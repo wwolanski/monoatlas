@@ -1,0 +1,16 @@
+import { defineMessage } from "../define-message.js";
+
+export const crossModuleDeepImport = defineMessage({
+  code: "ARCH-007",
+  summary: "Cross-module deep import is forbidden.",
+  reason: "Other modules may access this module only through its public API.",
+  fix: "Import the required symbol from the target module root entry point (index.ts). If it is not exported there, decide whether it should become part of the module's public API.",
+  executors: [
+    {
+      kind: "eslint-plugin",
+      plugin: "eslint-plugin-boundaries",
+      rule: "boundaries/dependencies",
+      file: "eslint.config.js",
+    },
+  ],
+});

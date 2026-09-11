@@ -1,0 +1,153 @@
+#!/usr/bin/env node
+
+import { spawnSync } from "node:child_process";
+import { realpathSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+import { shouldUseColor } from "../checks/type-locality.mjs";
+
+const ANSI_PATTERN = /\u001B\[[0-9;]*m/g;
+const SUMMARY_PATTERN =
+  /✖\s+(\d+)\s+problems?\s+\((\d+)\s+errors?,\s+(\d+)\s+warnings?\)/g;
+
+export function parseProblemSummary(output) {
+  const matches = [
+    ...output.replaceAll(ANSI_PATTERN, "").matchAll(SUMMARY_PATTERN),
+  ];
+  const match = matches.at(-1);
+  if (!match) return null;
+  return {
+    problems: Number(match[1]),
+    errors: Number(match[2]),
+    warnings: Number(match[3]),
+  };
+}
+
+export function formatCombinedSummary(
+  { problems, errors, warnings },
+  color = shouldUseColor(),
+) {
+  const summary = `✖ ${problems} problem${problems === 1 ? "" : "s"} (${errors} error${errors === 1 ? "" : "s"}, ${warnings} warning${warnings === 1 ? "" : "s"})`;
+  return color ? `\u001B[1;31m${summary}\u001B[22;39m` : summary;
+}
+
+export function resolveEslintBin() {
+  try {
+    return fileURLToPath(import.meta.resolve("eslint/bin/eslint.js"));
+  } catch (error) {
+    if (error?.code !== "ERR_PACKAGE_PATH_NOT_EXPORTED") throw error;
+    const eslintEntry = fileURLToPath(import.meta.resolve("eslint"));
+    return path.resolve(path.dirname(eslintEntry), "../bin/eslint.js");
+  }
+}
+
+export function runLint({
+  root = process.cwd(),
+  eslintArgs = process.argv.slice(2),
+  execute = spawnSync,
+  write = (message) => console.log(message),
+  writeOutput = (output) => {
+    if (!output) return;
+    process.stdout.write(output);
+  },
+  environment = process.env,
+  color = shouldUseColor({ stream: process.stdout, env: environment }),
+} = {}) {
+  const checksOnly = eslintArgs.includes("--checks-only");
+  const eslintOnly = eslintArgs.includes("--eslint-only");
+  if (checksOnly && eslintOnly) {
+    throw new Error("--checks-only and --eslint-only cannot be used together");
+  }
+  const forwardedEslintArgs = eslintArgs.filter(
+    (argument) => !["--checks-only", "--eslint-only"].includes(argument),
+  );
+  const childEnvironment =
+    color && !("FORCE_COLOR" in environment)
+      ? { ...environment, FORCE_COLOR: "1" }
+      : environment;
+  const checker = fileURLToPath(
+    new URL("../checks/check-type-locality.mjs", import.meta.url),
+  );
+  const commands = [
+    {
+      name: "eslint",
+      args: [
+        resolveEslintBin(),
+        ".",
+        "--cache",
+        "--max-warnings",
+        "0",
+        ...forwardedEslintArgs,
+      ],
+    },
+    {
+      name: "type-locality",
+      args: [checker],
+    },
+  ].filter(
+    (command) =>
+      (!checksOnly || command.name === "type-locality") &&
+      (!eslintOnly || command.name === "eslint"),
+  );
+  const results = [];
+  const summaries = [];
+
+  for (const command of commands) {
+    write(`\n=== ${command.name} ===`);
+    const result = execute(process.execPath, command.args, {
+      cwd: root,
+      encoding: "utf8",
+      env: childEnvironment,
+      maxBuffer: 16 * 1024 * 1024,
+      stdio: ["inherit", "pipe", "pipe"],
+    });
+    if (result.error) throw result.error;
+    writeOutput(result.stdout ?? "", "stdout");
+    writeOutput(result.stderr ?? "", "stderr");
+    const status = result.status ?? 1;
+    const summary =
+      parseProblemSummary(`${result.stdout ?? ""}\n${result.stderr ?? ""}`) ??
+      (status === 0 ? { problems: 0, errors: 0, warnings: 0 } : null);
+    summaries.push(summary);
+    results.push({ name: command.name, status });
+  }
+
+  const combinedSummary = summaries.every(Boolean)
+    ? summaries.reduce(
+        (total, summary) => ({
+          problems: total.problems + summary.problems,
+          errors: total.errors + summary.errors,
+          warnings: total.warnings + summary.warnings,
+        }),
+        { problems: 0, errors: 0, warnings: 0 },
+      )
+    : null;
+  if (combinedSummary) {
+    write("\n=== combined lint summary ===");
+    write(formatCombinedSummary(combinedSummary, color));
+  }
+
+  return {
+    ok: results.every((result) => result.status === 0),
+    results,
+    combinedSummary,
+  };
+}
+
+const isDirectExecution =
+  process.argv[1] &&
+  import.meta.url ===
+    pathToFileURL(realpathSync(path.resolve(process.argv[1]))).href;
+
+if (isDirectExecution) {
+  try {
+    const result = runLint();
+    if (!result.ok) process.exitCode = 1;
+  } catch (error) {
+    console.error(
+      `Lint runner failed: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    process.exitCode = 1;
+  }
+}

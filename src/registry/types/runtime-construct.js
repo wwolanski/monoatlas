@@ -1,0 +1,17 @@
+import { defineMessage } from "../define-message.js";
+
+export const runtimeConstruct = defineMessage({
+  code: "TYPE-002",
+  summary:
+    'Runtime construct "{{construct}}" is not allowed in a dedicated type file.',
+  reason:
+    "*.types.ts and types/** are reserved exclusively for compile-time type contracts.",
+  fix: "Move runtime values, functions, classes, enums, imports, re-exports or side effects to an implementation file.",
+  executors: [
+    {
+      kind: "custom-eslint-rule",
+      rule: "local/type-files-only",
+      file: "src/eslint-rules/type-files-only.js",
+    },
+  ],
+});

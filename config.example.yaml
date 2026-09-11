@@ -1,0 +1,29 @@
+# Copy this file to repoatlas-lint.config.yaml in the repository being checked.
+paths:
+  source: src
+  features: src/features
+  packages: packages
+  tests: test
+  tsconfig: tsconfig.json
+
+alias: "@"
+
+ignores:
+  - coverage/**
+  - dist/**
+  - node_modules/**
+
+typescript:
+  manifest:
+    - src/**/*.ts
+    - src/**/*.tsx
+    - packages/**/*.ts
+    - packages/**/*.tsx
+  defaultProjectFiles: []
+
+typeLocality:
+  ignoredPrefixes: []
+
+# Repository-owned policy is deliberately isolated from portable rules.
+repoSpecific:
+  preset: none

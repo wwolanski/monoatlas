@@ -1,0 +1,17 @@
+import { defineMessage } from "../define-message.js";
+
+export const innerLayerToComposition = defineMessage({
+  code: "ARCH-015",
+  summary: "Inner feature layers must not depend on Composition.",
+  reason:
+    "Composition is the outermost wiring layer and may depend inward; reversing that direction couples business code to bootstrap details.",
+  fix: "Move the wiring to Composition and make the inner layer depend on an Application/Domain contract.",
+  executors: [
+    {
+      kind: "eslint-plugin",
+      plugin: "eslint-plugin-boundaries",
+      rule: "boundaries/dependencies",
+      file: "eslint.config.js",
+    },
+  ],
+});

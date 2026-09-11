@@ -1,0 +1,11 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "project": [
+    "src/**/*.js",
+    "src/**/*.mjs",
+    "repo-specific/**/*.js",
+    "tests/**/*.js",
+    "!tests/fixtures/**"
+  ],
+  "exclude": ["exports"]
+}

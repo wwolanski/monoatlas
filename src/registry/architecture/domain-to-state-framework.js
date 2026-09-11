@@ -1,0 +1,18 @@
+import { defineMessage } from "../define-message.js";
+
+export const domainToStateFramework = defineMessage({
+  code: "ARCH-016",
+  summary:
+    "Domain must not depend on application state frameworks or stores.",
+  reason:
+    "Domain logic must remain independent of application state management and workflow runtimes.",
+  fix: "Pass framework-independent values or ports into Domain and keep Zustand/XState/store access in Application or Composition.",
+  executors: [
+    {
+      kind: "eslint-plugin",
+      plugin: "eslint-plugin-boundaries",
+      rule: "boundaries/dependencies",
+      file: "eslint.config.js",
+    },
+  ],
+});

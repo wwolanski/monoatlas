@@ -1,0 +1,17 @@
+import { defineMessage } from "../define-message.js";
+
+export const privateInfrastructure = defineMessage({
+  code: "ARCH-009",
+  summary: "Infrastructure is private to its owning module.",
+  reason:
+    "Other modules must not depend on another module's technical implementation.",
+  fix: "Use the target module's public API. If a capability is missing, expose an appropriate Application/Domain contract through that public API.",
+  executors: [
+    {
+      kind: "eslint-plugin",
+      plugin: "eslint-plugin-boundaries",
+      rule: "boundaries/dependencies",
+      file: "eslint.config.js",
+    },
+  ],
+});

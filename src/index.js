@@ -1,0 +1,50 @@
+import noInternalReexports from "./eslint-rules/no-internal-reexports.js";
+import noPassThroughPublicApi from "./eslint-rules/no-pass-through-public-api.js";
+import noPublicApiExportAlias from "./eslint-rules/no-public-api-export-alias.js";
+import noPublicApiWildcardExport from "./eslint-rules/no-public-api-wildcard-export.js";
+import noTypesTypesFile from "./eslint-rules/no-types-types-file.js";
+import relativeImportExtension from "./eslint-rules/relative-import-extension.js";
+import typeFileRequiresExport from "./eslint-rules/type-file-requires-export.js";
+import typeFilesOnly from "./eslint-rules/type-files-only.js";
+
+import { lintMessageRegistry } from "./registry/index.js";
+
+const plugin = {
+  meta: {
+    name: "repoatlas-lint-rules",
+    version: "1.0.0",
+  },
+  configs: {},
+  rules: {
+    "no-internal-reexports": noInternalReexports,
+    "no-pass-through-public-api": noPassThroughPublicApi,
+    "no-public-api-export-alias": noPublicApiExportAlias,
+    "no-public-api-wildcard-export": noPublicApiWildcardExport,
+    "no-types-types-file": noTypesTypesFile,
+    "relative-import-extension": relativeImportExtension,
+    "type-file-requires-export": typeFileRequiresExport,
+    "type-files-only": typeFilesOnly,
+  },
+  processors: {},
+};
+
+Object.assign(plugin.configs, {
+  "flat/recommended": [
+    {
+      plugins: { repoatlas: plugin },
+      rules: {
+        "repoatlas/no-internal-reexports": "error",
+        "repoatlas/no-pass-through-public-api": "error",
+        "repoatlas/no-public-api-export-alias": "error",
+        "repoatlas/no-public-api-wildcard-export": "error",
+        "repoatlas/no-types-types-file": "error",
+        "repoatlas/relative-import-extension": "error",
+        "repoatlas/type-file-requires-export": "error",
+        "repoatlas/type-files-only": "error",
+      },
+    },
+  ],
+});
+
+export { lintMessageRegistry };
+export default plugin;

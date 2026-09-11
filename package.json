@@ -1,0 +1,57 @@
+{
+  "name": "repoatlas-lint-rules",
+  "version": "1.0.0",
+  "description": "Portable ESLint plugin, flat config, and repository checks.",
+  "type": "module",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./config": "./src/config/index.js",
+    "./registry": "./src/registry/index.js"
+  },
+  "bin": {
+    "repoatlas-lint": "./src/cli/repoatlas-lint.mjs"
+  },
+  "files": [
+    "src",
+    "repo-specific",
+    "config.example.yaml",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "vitest run --config vitest.config.js",
+    "check": "npm test && knip --config knip.json --treat-config-hints-as-errors"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "peerDependencies": {
+    "eslint": ">=9.39.0 <11"
+  },
+  "dependencies": {
+    "@eslint/js": "^9.39.0",
+    "eslint-import-resolver-typescript": "^4.4.5",
+    "eslint-plugin-boundaries": "^7.2.0",
+    "eslint-plugin-import-x": "^4.17.1",
+    "eslint-plugin-react": "^7.35.0",
+    "eslint-plugin-react-hooks": "^5.1.0-rc.0",
+    "eslint-plugin-react-refresh": "^0.4.9",
+    "globals": "^15.9.0",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.64.0",
+    "yaml": "^2.8.1"
+  },
+  "devDependencies": {
+    "eslint": "^9.39.0",
+    "knip": "^6.20.0",
+    "vitest": "^4.1.9"
+  },
+  "keywords": [
+    "eslint",
+    "eslintplugin",
+    "eslint-plugin",
+    "flat-config",
+    "architecture"
+  ],
+  "license": "MIT"
+}

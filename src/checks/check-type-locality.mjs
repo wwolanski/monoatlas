@@ -1,0 +1,29 @@
+import {
+  analyzeTypeLocality,
+  formatTypeLocalityReport,
+} from "./type-locality.mjs";
+import { loadConfig } from "../config/load-config.js";
+
+let diagnostics;
+try {
+  const config = loadConfig();
+  diagnostics = analyzeTypeLocality({
+    tsconfigPath: config.paths.tsconfig,
+    sourceRoots: [config.paths.source, config.paths.packages],
+    ignoredPrefixes: config.typeLocality?.ignoredPrefixes,
+    featuresRoot: config.paths.features,
+    packagesRoot: config.paths.packages,
+  });
+} catch (error) {
+  console.error(
+    `Type locality check could not start: ${error instanceof Error ? error.message : String(error)}`,
+  );
+  process.exitCode = 1;
+}
+
+if (diagnostics?.length === 0) {
+  console.log("Type locality: no violations");
+} else if (diagnostics) {
+  process.stderr.write(`${formatTypeLocalityReport(diagnostics)}\n`);
+  process.exitCode = 1;
+}
