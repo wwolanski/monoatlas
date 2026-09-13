@@ -5,7 +5,7 @@ import { ESLint, RuleTester } from "eslint";
 import tseslint from "typescript-eslint";
 import { describe, expect, it } from "vitest";
 
-import { createKukla2dConfig } from "../repo-specific/kukla2d.js";
+import { createConfig } from "../src/config/create-config.js";
 import noTypesTypesFile from "../src/eslint-rules/no-types-types-file.js";
 import typeFileRequiresExport from "../src/eslint-rules/type-file-requires-export.js";
 import typeFilesOnly from "../src/eslint-rules/type-files-only.js";
@@ -227,10 +227,11 @@ describe("local TYPE rules flat config integration", () => {
     const eslint = new ESLint({
       cwd: projectRoot,
       overrideConfigFile: true,
-      overrideConfig: createKukla2dConfig({
-        root: projectRoot,
-        includeRepoSpecific: true,
-        typescript: { manifest: ["src/**/*.ts"], defaultProjectFiles: [] },
+      overrideConfig: createConfig({
+        config: {
+          root: projectRoot,
+          typescript: { manifest: ["src/**/*.ts"], defaultProjectFiles: [] },
+        },
       }),
     });
     const config = await eslint.calculateConfigForFile(

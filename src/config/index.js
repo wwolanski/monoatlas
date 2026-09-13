@@ -1,13 +1,10 @@
-import { createKukla2dConfig } from "../../repo-specific/kukla2d.js";
-
+import { loadWorkspaceCustomization } from "../workspace/workspace.js";
+import { createConfig } from "./create-config.js";
 import { loadConfig } from "./load-config.js";
 
-const config = loadConfig();
+const { extension } = await loadWorkspaceCustomization(process.cwd());
+const config = loadConfig(process.cwd());
 
-export default createKukla2dConfig({
-  ...config,
-  includeRepoSpecific: config.repoSpecific.preset === "kukla2d",
-});
+export default createConfig({ config, extension });
 
-export { loadConfig };
-
+export { createConfig, loadConfig, loadWorkspaceCustomization };

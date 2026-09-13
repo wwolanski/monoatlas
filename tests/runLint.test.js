@@ -163,4 +163,53 @@ describe("lint runner", () => {
 
     expect(execute.mock.calls[0][2].env).toBe(environment);
   });
+
+  it("runs repository extension checks and respects mode switches", () => {
+    const execute = vi
+      .fn()
+      .mockReturnValue({ status: 0, stdout: "", stderr: "" });
+    const extensionChecks = [
+      { name: "generated-contract", ruleId: "CHECK-GENERATED", run() {} },
+    ];
+
+    const checksOnly = runLint({
+      root: "/repo",
+      eslintArgs: ["--checks-only"],
+      extensionChecks,
+      execute,
+      write: vi.fn(),
+      writeOutput: vi.fn(),
+      environment: {},
+      color: false,
+    });
+
+    expect(checksOnly.results.map(({ name }) => name)).toEqual([
+      "type-locality",
+      "generated-contract",
+    ]);
+    expect(execute.mock.calls[1][1].at(-1)).toBe("generated-contract");
+  });
+
+  it("skips a disabled extension check before spawning its runner", () => {
+    const execute = vi
+      .fn()
+      .mockReturnValue({ status: 0, stdout: "", stderr: "" });
+
+    const result = runLint({
+      root: "/repo",
+      eslintArgs: ["--checks-only"],
+      extensionChecks: [
+        { name: "disabled-check", ruleId: "CHECK-DISABLED", run() {} },
+      ],
+      ruleControls: { "CHECK-DISABLED": false },
+      execute,
+      write: vi.fn(),
+      writeOutput: vi.fn(),
+      environment: {},
+      color: false,
+    });
+
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(result.results).toEqual([{ name: "type-locality", status: 0 }]);
+  });
 });

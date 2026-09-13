@@ -3,13 +3,11 @@ import path from "node:path";
 
 import ts from "typescript";
 
+import { isRuleEnabled } from "../config/rule-controls.js";
 import { typesMessages } from "../registry/index.js";
 
 const DEFAULT_SOURCE_ROOTS = ["src", "packages"];
-const DEFAULT_IGNORED_PREFIXES = [
-  "src/io/live2d/",
-  "packages/adapters/live2d/",
-];
+const DEFAULT_IGNORED_PREFIXES = [];
 
 function normalizePath(value) {
   return value.replaceAll(path.sep, "/");
@@ -220,6 +218,7 @@ export function analyzeTypeLocality({
   tsconfigPath = "tsconfig.json",
   sourceRoots = DEFAULT_SOURCE_ROOTS,
   ignoredPrefixes = DEFAULT_IGNORED_PREFIXES,
+  ruleControls = {},
   publicApiFiles,
   featuresRoot = "src/features",
   packagesRoot = "packages",
@@ -387,13 +386,19 @@ export function analyzeTypeLocality({
     }
   }
 
-  return diagnostics.sort(
+  return diagnostics
+    .filter((diagnostic) =>
+      isRuleEnabled(ruleControls, diagnostic.code, diagnostic.file, {
+        root: absoluteRoot,
+      }),
+    )
+    .sort(
     (left, right) =>
       left.file.localeCompare(right.file) ||
       left.line - right.line ||
       left.column - right.column ||
       left.code.localeCompare(right.code),
-  );
+    );
 }
 
 export function formatTypeLocalityDiagnostic(diagnostic) {

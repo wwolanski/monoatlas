@@ -1,4 +1,4 @@
-# Copy this file to repoatlas-lint.config.yaml in the repository being checked.
+# This is the default `.repoatlas-custom-rules/config.yaml` shape.
 paths:
   source: src
   features: src/features
@@ -24,6 +24,13 @@ typescript:
 typeLocality:
   ignoredPrefixes: []
 
-# Repository-owned policy is deliberately isolated from portable rules.
-repoSpecific:
-  preset: none
+# Every rule is enabled by default. Exception globs are relative to this
+# repository root and apply only to their own rule.
+rules: {}
+# Example:
+# rules:
+#   "RULE-ID":
+#     enabled: true
+#     exceptions:
+#       - src/legacy/**
+#   "ANOTHER-RULE": false

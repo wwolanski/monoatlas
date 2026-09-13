@@ -5,7 +5,7 @@ import { ESLint, RuleTester } from "eslint";
 import tseslint from "typescript-eslint";
 import { describe, expect, it } from "vitest";
 
-import { createKukla2dConfig } from "../repo-specific/kukla2d.js";
+import { createConfig } from "../src/config/create-config.js";
 import rule from "../src/eslint-rules/no-pass-through-public-api.js";
 
 RuleTester.describe = describe;
@@ -233,10 +233,11 @@ describe("ARCH-014 flat config integration", () => {
     const eslint = new ESLint({
       cwd: projectRoot,
       overrideConfigFile: true,
-      overrideConfig: createKukla2dConfig({
-        root: projectRoot,
-        includeRepoSpecific: true,
-        typescript: { manifest: ["src/**/*.ts"], defaultProjectFiles: [] },
+      overrideConfig: createConfig({
+        config: {
+          root: projectRoot,
+          typescript: { manifest: ["src/**/*.ts"], defaultProjectFiles: [] },
+        },
       }),
     });
     const rootConfig = await eslint.calculateConfigForFile(

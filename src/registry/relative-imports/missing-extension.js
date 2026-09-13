@@ -1,6 +1,7 @@
 import { defineMessage } from "../define-message.js";
 
 export const missingExtension = defineMessage({
+  code: "IMPORT-001",
   summary: "Relative import must include its emitted file extension.",
   executors: [
     {

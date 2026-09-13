@@ -1,0 +1,98 @@
+import boundaries from "eslint-plugin-boundaries";
+
+import { getRuleControl, isRuleExcepted } from "./rule-controls.js";
+
+/**
+ * The portable registry describes boundary diagnostics by their stable code
+ * (for example ARCH-007), while eslint-plugin-boundaries executes all of them
+ * through one rule.  Keep the public boundaries options intact and filter
+ * only the policies that are disabled for the current file.
+ */
+export const CONTROLLED_BOUNDARIES_PLUGIN_NAME = "repoatlas-boundaries";
+export const CONTROLLED_BOUNDARIES_RULE_NAME = `${CONTROLLED_BOUNDARIES_PLUGIN_NAME}/dependencies`;
+export const BOUNDARIES_RULE_NAME = "boundaries/dependencies";
+
+const POLICY_CODE_PATTERN = /^([A-Za-z][A-Za-z0-9-]*-\d+)\s*:/;
+
+function policyCode(policy) {
+  if (typeof policy?.message !== "string") return null;
+  return policy.message.match(POLICY_CODE_PATTERN)?.[1] ?? null;
+}
+
+function ruleIsAllowed(ruleControls, ruleId, filePath, root) {
+  const control = getRuleControl(ruleControls, ruleId);
+  if (!control.enabled) return false;
+  return !isRuleExcepted(ruleControls, ruleId, filePath, { root });
+}
+
+function filteredPolicies(policies, { ruleControls, filePath, root }) {
+  const boundaryRuleEnabled =
+    ruleIsAllowed(ruleControls, BOUNDARIES_RULE_NAME, filePath, root) &&
+    ruleIsAllowed(ruleControls, CONTROLLED_BOUNDARIES_RULE_NAME, filePath, root);
+
+  if (!boundaryRuleEnabled) return [];
+
+  return policies.filter((policy) => {
+    const code = policyCode(policy);
+    return !code || ruleIsAllowed(ruleControls, code, filePath, root);
+  });
+}
+
+function contextWithOptions(context, options) {
+  const wrapped = Object.create(context);
+  Object.defineProperty(wrapped, "options", {
+    configurable: true,
+    enumerable: true,
+    value: options,
+    writable: false,
+  });
+  return wrapped;
+}
+
+/**
+ * Wrap eslint-plugin-boundaries' dependencies rule without changing its
+ * schema or its option shape.  The wrapper is deliberately a plugin rule
+ * instead of an ESLint `off` override: one boundaries invocation contains
+ * multiple RepoAtlas policies and each policy needs an independent control.
+ */
+export function createControlledBoundariesRule({
+  ruleControls = {},
+  root = process.cwd(),
+} = {}) {
+  const originalRule = boundaries.rules.dependencies;
+
+  return {
+    meta: originalRule.meta,
+    create(context) {
+      const options = context.options ?? [];
+      const [ruleOptions, ...restOptions] = options;
+      const policies = ruleOptions?.policies;
+
+      if (!ruleOptions || !Array.isArray(policies)) {
+        return originalRule.create(context);
+      }
+
+      const optionsForFile = [
+        {
+          ...ruleOptions,
+          policies: filteredPolicies(policies, {
+            ruleControls,
+            filePath: context.filename,
+            root,
+          }),
+        },
+        ...restOptions,
+      ];
+
+      return originalRule.create(contextWithOptions(context, optionsForFile));
+    },
+  };
+}
+
+export function createControlledBoundariesPlugin(options) {
+  return {
+    rules: {
+      dependencies: createControlledBoundariesRule(options),
+    },
+  };
+}

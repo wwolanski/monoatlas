@@ -10,20 +10,32 @@ import { createTypeScriptImportResolver } from "eslint-import-resolver-typescrip
 import { importX } from "eslint-plugin-import-x";
 import tseslint from "typescript-eslint";
 
-import noPassThroughPublicApi from "../src/eslint-rules/no-pass-through-public-api.js";
-import noInternalReExports from "../src/eslint-rules/no-internal-reexports.js";
-import noPublicApiExportAlias from "../src/eslint-rules/no-public-api-export-alias.js";
-import noPublicApiWildcardExport from "../src/eslint-rules/no-public-api-wildcard-export.js";
-import noTypesTypesFile from "../src/eslint-rules/no-types-types-file.js";
-import relativeImportExtensionRule from "../src/eslint-rules/relative-import-extension.js";
-import typeFileRequiresExport from "../src/eslint-rules/type-file-requires-export.js";
-import typeFilesOnly from "../src/eslint-rules/type-files-only.js";
+import noPassThroughPublicApi from "../eslint-rules/no-pass-through-public-api.js";
+import noInternalReExports from "../eslint-rules/no-internal-reexports.js";
+import noPublicApiExportAlias from "../eslint-rules/no-public-api-export-alias.js";
+import noPublicApiWildcardExport from "../eslint-rules/no-public-api-wildcard-export.js";
+import noTypesTypesFile from "../eslint-rules/no-types-types-file.js";
+import relativeImportExtensionRule from "../eslint-rules/relative-import-extension.js";
+import typeFileRequiresExport from "../eslint-rules/type-file-requires-export.js";
+import typeFilesOnly from "../eslint-rules/type-files-only.js";
+import { createExtensionRuleConfig } from "../extension/index.js";
 import {
-  architectureMessages,
-  repositoryPolicyMessages,
-  typescriptMessages,
-} from "../src/registry/index.js";
-import { DEFAULT_CONFIG } from "../src/config/load-config.js";
+  lintMessageRegistry,
+} from "../registry/index.js";
+import {
+  BOUNDARIES_RULE_NAME,
+  CONTROLLED_BOUNDARIES_PLUGIN_NAME,
+  CONTROLLED_BOUNDARIES_RULE_NAME,
+  createControlledBoundariesPlugin,
+} from "./controlled-boundaries.js";
+import { DEFAULT_CONFIG } from "./load-config.js";
+import {
+  getRuleControl,
+  normalizeRuleControls,
+} from "./rule-controls.js";
+
+const { architecture: architectureMessages, typescript: typescriptMessages } =
+  lintMessageRegistry;
 
 const featureElementTypes = [
   "feature-domain",
@@ -69,7 +81,249 @@ function mergeConfig(config) {
   };
 }
 
-export function createKukla2dConfig(config = {}) {
+function isRecord(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function mergeRegistries(base, extension) {
+  if (!isRecord(base)) return extension;
+  if (!isRecord(extension)) return base;
+
+  const merged = { ...base };
+  for (const [key, value] of Object.entries(extension)) {
+    if (isRecord(merged[key]) && isRecord(value)) {
+      merged[key] = mergeRegistries(merged[key], value);
+    } else {
+      merged[key] = value;
+    }
+  }
+  return merged;
+}
+
+function isMessageDefinition(value) {
+  return (
+    isRecord(value) &&
+    typeof value.message === "string" &&
+    Array.isArray(value.executors)
+  );
+}
+
+function collectDefinitions(value, definitions = [], seen = new Set()) {
+  if (!isRecord(value) || seen.has(value)) return definitions;
+  seen.add(value);
+
+  if (isMessageDefinition(value)) {
+    definitions.push(value);
+    return definitions;
+  }
+
+  for (const child of Object.values(value)) {
+    collectDefinitions(child, definitions, seen);
+  }
+  return definitions;
+}
+
+function collectConfiguredRuleNames(config) {
+  const names = new Set();
+  for (const entry of config) {
+    if (!isRecord(entry?.rules)) continue;
+    for (const ruleName of Object.keys(entry.rules)) names.add(ruleName);
+  }
+  return names;
+}
+
+function collectRuleBindings(registry) {
+  const bindings = new Map();
+  for (const definition of collectDefinitions(registry)) {
+    if (typeof definition.code !== "string" || definition.code === "") continue;
+    const ruleNames = new Set();
+    for (const executor of definition.executors) {
+      if (typeof executor?.rule === "string" && executor.rule !== "") {
+        ruleNames.add(executor.rule);
+      }
+    }
+    if (ruleNames.size > 0) bindings.set(definition.code, ruleNames);
+  }
+  return bindings;
+}
+
+function actualRuleName(ruleName) {
+  return ruleName === BOUNDARIES_RULE_NAME
+    ? CONTROLLED_BOUNDARIES_RULE_NAME
+    : ruleName;
+}
+
+function addRuleBindingAliases(bindings, configuredRuleNames) {
+  const actualBindings = new Map();
+  for (const [code, ruleNames] of bindings) {
+    const names = new Set();
+    for (const ruleName of ruleNames) {
+      names.add(actualRuleName(ruleName));
+      // Keep the executor's original name as an accepted control identifier.
+      // It is useful to users who read the registry before inspecting the
+      // generated flat config.
+      if (configuredRuleNames.has(ruleName)) names.add(ruleName);
+    }
+    actualBindings.set(code, names);
+  }
+  return actualBindings;
+}
+
+function mergeRuleBindings(registryBindings, extensionBindings) {
+  const merged = new Map();
+  for (const [ruleId, ruleNames] of registryBindings) {
+    merged.set(ruleId, new Set(ruleNames));
+  }
+  for (const [ruleId, ruleNames] of extensionBindings) {
+    const names = merged.get(ruleId) ?? new Set();
+    for (const ruleName of ruleNames) names.add(ruleName);
+    merged.set(ruleId, names);
+  }
+  return merged;
+}
+
+function validateRuleControlIds(ruleControls, configuredRuleNames, bindings) {
+  const known = new Set(configuredRuleNames);
+  // The source executor name remains a supported public control alias even
+  // after the final flat config swaps it for the per-policy wrapper rule.
+  known.add(BOUNDARIES_RULE_NAME);
+  known.add(CONTROLLED_BOUNDARIES_RULE_NAME);
+  for (const ruleNames of bindings.values()) {
+    for (const ruleName of ruleNames) known.add(ruleName);
+  }
+
+  for (const ruleId of Object.keys(ruleControls)) {
+    if (known.has(ruleId) || bindings.has(ruleId)) continue;
+    throw new Error(
+      `Unknown RepoAtlas rule identifier "${ruleId}" in config.rules. ` +
+        "Use a registered rule code or an ESLint rule name present in the generated config.",
+    );
+  }
+}
+
+function controlledBoundariesConfig(config, { ruleControls, repositoryRoot }) {
+  const plugin = createControlledBoundariesPlugin({
+    ruleControls,
+    root: repositoryRoot,
+  });
+
+  return config.map((entry) => {
+    if (!isRecord(entry)) return entry;
+
+    const originalRule = entry.rules?.[BOUNDARIES_RULE_NAME];
+    const alreadyControlledRule =
+      entry.rules?.[CONTROLLED_BOUNDARIES_RULE_NAME];
+    const dependenciesRule = alreadyControlledRule ?? originalRule;
+    if (dependenciesRule === undefined) return entry;
+
+    return {
+      ...entry,
+      plugins: {
+        ...(entry.plugins ?? {}),
+        [CONTROLLED_BOUNDARIES_PLUGIN_NAME]: plugin,
+      },
+      rules: {
+        ...entry.rules,
+        [CONTROLLED_BOUNDARIES_RULE_NAME]: dependenciesRule,
+        ...(originalRule === undefined
+          ? {}
+          : { [BOUNDARIES_RULE_NAME]: undefined }),
+      },
+    };
+  });
+}
+
+function removeUndefinedRuleEntries(config) {
+  return config.map((entry) => {
+    if (!isRecord(entry?.rules)) return entry;
+    const rules = Object.fromEntries(
+      Object.entries(entry.rules).filter(([, value]) => value !== undefined),
+    );
+    return { ...entry, rules };
+  });
+}
+
+function addRuleOverrides(config, ruleControls, ruleBindings, repositoryRoot) {
+  const configuredRuleNames = collectConfiguredRuleNames(config);
+  const overrides = [];
+
+  for (const ruleId of Object.keys(ruleControls)) {
+    const control = getRuleControl(ruleControls, ruleId);
+    if (!control.enabled || control.exceptions.length === 0) continue;
+
+    const ruleNames = ruleBindings.get(ruleId) ?? new Set([ruleId]);
+    // boundaries/dependencies is controlled inside the wrapper because one
+    // invocation contains policies belonging to many independent rule codes.
+    const effectiveRuleNames = [...ruleNames].filter(
+      (ruleName) =>
+        configuredRuleNames.has(ruleName) &&
+        ruleName !== CONTROLLED_BOUNDARIES_RULE_NAME &&
+        ruleName !== BOUNDARIES_RULE_NAME,
+    );
+
+    for (const ruleName of effectiveRuleNames) {
+      overrides.push({
+        files: [...control.exceptions],
+        rules: { [ruleName]: "off" },
+      });
+    }
+  }
+
+  return overrides.length > 0 ? [...config, ...overrides] : config;
+}
+
+function applyRuleControls(
+  config,
+  ruleControls,
+  registry,
+  repositoryRoot,
+  extensionBindings = new Map(),
+) {
+  const withControlledBoundaries = removeUndefinedRuleEntries(
+    controlledBoundariesConfig(config, { ruleControls, repositoryRoot }),
+  );
+  const configuredRuleNames = collectConfiguredRuleNames(
+    withControlledBoundaries,
+  );
+  const ruleBindings = mergeRuleBindings(
+    addRuleBindingAliases(collectRuleBindings(registry), configuredRuleNames),
+    extensionBindings,
+  );
+
+  validateRuleControlIds(ruleControls, configuredRuleNames, ruleBindings);
+
+  const disabledRuleNames = new Set();
+  for (const [ruleId, control] of Object.entries(ruleControls)) {
+    if (control.enabled) continue;
+    const ruleNames = ruleBindings.get(ruleId) ?? new Set([ruleId]);
+    for (const ruleName of ruleNames) {
+      if (
+        ruleName === BOUNDARIES_RULE_NAME ||
+        ruleName === CONTROLLED_BOUNDARIES_RULE_NAME
+      )
+        continue;
+      disabledRuleNames.add(ruleName);
+    }
+  }
+
+  const disabledConfig = withControlledBoundaries.map((entry) => {
+    if (!isRecord(entry?.rules)) return entry;
+    const rules = { ...entry.rules };
+    for (const ruleName of disabledRuleNames) {
+      if (Object.hasOwn(rules, ruleName)) rules[ruleName] = "off";
+    }
+    return { ...entry, rules };
+  });
+
+  return addRuleOverrides(
+    disabledConfig,
+    ruleControls,
+    ruleBindings,
+    repositoryRoot,
+  );
+}
+
+export function createConfig({ config = {}, extension = null } = {}) {
   const effectiveConfig = mergeConfig(config);
   const { paths, typescript } = effectiveConfig;
   const source = normalizePath(paths.source);
@@ -90,17 +344,15 @@ export function createKukla2dConfig(config = {}) {
     "**/*.{test,spec}.{js,jsx,ts,tsx}",
   ];
   const featurePath = (suffix) => `${features}/*/${suffix}`;
-  const includeRepoSpecific = effectiveConfig.includeRepoSpecific !== false;
   const tsManifest = typescript.manifest;
   const defaultProjectFiles = typescript.defaultProjectFiles;
 
-  return [
+  const baseConfig = [
   {
     ignores: effectiveConfig.ignores,
   },
   {
     files: [sourceFiles, packageFiles],
-    ignores: [`${source}/io/live2d/**`, `${packages}/adapters/live2d/**`],
     settings: {
       repoatlas: {
         root: repositoryRoot,
@@ -135,15 +387,6 @@ export function createKukla2dConfig(config = {}) {
             "type",
           ],
           pathGroups: [
-            ...(includeRepoSpecific
-              ? [
-                  {
-                    pattern: "@kukla2d/**",
-                    group: "external",
-                    position: "after",
-                  },
-                ]
-              : []),
             {
               pattern: aliasPath("platform/**"),
               group: "internal",
@@ -181,7 +424,6 @@ export function createKukla2dConfig(config = {}) {
         },
       ],
       "relative-import-extension/require-extension": "error",
-      "id-denylist": ["error", "ed", "proj", "anim", "kfOv", "drOv"],
     },
   },
   {
@@ -263,30 +505,6 @@ export function createKukla2dConfig(config = {}) {
           pattern: source,
           partialMatch: false,
         },
-        ...(includeRepoSpecific
-          ? [
-              {
-                type: "workspace-package-contract-consumer",
-                pattern: [
-                  `${packages}/engine/src`,
-                  `${packages}/platform-browser/src`,
-                ],
-                partialMatch: false,
-              },
-              {
-                type: "workspace-package-isolated",
-                pattern: [
-                  `${packages}/application/src`,
-                  `${packages}/contracts/src`,
-                  `${packages}/document/src`,
-                  `${packages}/math2d/src`,
-                  `${packages}/modular-sprite-schema/src`,
-                  `${packages}/adapters/*/src`,
-                ],
-                partialMatch: false,
-              },
-            ]
-          : []),
       ],
       "boundaries/files": testOnlyFilePatterns.map((pattern) => ({
         category: "test-only",
@@ -439,24 +657,6 @@ export function createKukla2dConfig(config = {}) {
               },
               message: architectureMessages.crossModuleDeepImport.message,
             },
-            ...(includeRepoSpecific
-              ? [{
-              from: {
-                file: { path: `${source}/app/layout/components/EditorModals.jsx` },
-              },
-              allow: {
-                dependency: {
-                  source: [
-                    aliasPath("features/export/components/ExportModal"),
-                    aliasPath("features/modular-sprite/wizard"),
-                    aliasPath("features/preferences/components/PreferencesModal"),
-                    aliasPath("features/projects/components/LoadModal"),
-                    aliasPath("features/projects/components/SaveModal"),
-                  ],
-                },
-              },
-              }]
-              : []),
             {
               from: {
                 element: {
@@ -489,8 +689,7 @@ export function createKukla2dConfig(config = {}) {
               disallow: { to: { element: { type: "feature-infrastructure" } } },
               message: architectureMessages.privateInfrastructure.message,
             },
-            ...(includeRepoSpecific
-              ? [{
+            {
               from: { element: { type: ["feature-domain", "shared-domain"] } },
               disallow: {
                 to: {
@@ -511,31 +710,6 @@ export function createKukla2dConfig(config = {}) {
               },
               message: architectureMessages.domainToUiFramework.message,
             },
-            {
-              from: { element: { type: ["feature-domain", "shared-domain"] } },
-              disallow: {
-                to: {
-                  module: {
-                    origin: "external",
-                    source: [
-                      "@kukla2d/adapter-*",
-                      "@kukla2d/platform-browser",
-                      "ag-psd",
-                      "gifenc",
-                      "jszip",
-                      "phaser",
-                      "phaser/**",
-                      "pixi-viewport",
-                      "pixi.js",
-                      "pixi.js/**",
-                    ],
-                  },
-                },
-              },
-              message:
-                architectureMessages.domainToInfrastructureFramework.message,
-              }]
-              : []),
             {
               from: { element: { type: ["feature-domain", "shared-domain"] } },
               disallow: {
@@ -561,31 +735,6 @@ export function createKukla2dConfig(config = {}) {
               },
               message: architectureMessages.domainToUi.message,
             },
-            ...(includeRepoSpecific
-              ? [{
-              from: {
-                element: {
-                  type: "feature-domain",
-                  captured: { feature: "canvas" },
-                },
-              },
-              disallow: { dependency: { source: aliasPath("contexts/**") } },
-              message: architectureMessages.domainToUi.message,
-              }]
-              : []),
-            ...(includeRepoSpecific
-              ? [{
-              from: {
-                element: {
-                  type: "feature-domain",
-                  captured: { feature: "canvas" },
-                },
-              },
-              disallow: { dependency: { source: aliasPath("io/**") } },
-              message:
-                architectureMessages.domainToInfrastructureFramework.message,
-              }]
-              : []),
             {
               from: {
                 element: {
@@ -607,90 +756,6 @@ export function createKukla2dConfig(config = {}) {
               },
               message: architectureMessages.innerLayerToComposition.message,
             },
-            ...(includeRepoSpecific
-              ? [{
-              from: {
-                file: {
-                  path: `${features}/modular-sprite/components/ModularSpriteWizard.tsx`,
-                },
-              },
-              allow: { to: { element: { type: "feature-composition" } } },
-              }]
-              : []),
-            ...(includeRepoSpecific
-              ? [{
-              from: {
-                element: {
-                  type: [
-                    "feature-application",
-                    "feature-infrastructure",
-                    "feature-ui",
-                  ],
-                  captured: { feature: "modular-sprite" },
-                },
-              },
-              disallow: { dependency: { source: aliasPath("store/**") } },
-              message:
-                repositoryPolicyMessages.modularSpriteToGlobalStore.message,
-              }]
-              : []),
-            ...(includeRepoSpecific
-              ? [{
-              from: { element: { type: "workspace-package-isolated" } },
-              disallow: { dependency: { source: "@kukla2d/**" } },
-              message:
-                repositoryPolicyMessages.workspacePackageDependency.message,
-              }]
-              : []),
-            ...(includeRepoSpecific
-              ? [{
-              from: {
-                element: { type: "workspace-package-contract-consumer" },
-              },
-              disallow: {
-                dependency: {
-                  source: ["@kukla2d/!(contracts)", "@kukla2d/!(contracts)/**"],
-                },
-              },
-              message:
-                repositoryPolicyMessages.workspacePackageDependency.message,
-              }]
-              : []),
-            ...(includeRepoSpecific
-              ? [{
-              from: { element: { type: ["app-composition", "feature-ui"] } },
-              disallow: {
-                dependency: {
-                  source: [
-                    aliasPath("components/!(ui)"),
-                    aliasPath("components/!(ui)/**"),
-                  ],
-                },
-              },
-              message: repositoryPolicyMessages.legacyFeatureComponent.message,
-              }]
-              : []),
-            ...(includeRepoSpecific
-              ? [{
-              from: {
-                element: {
-                  type: "feature-ui",
-                  captured: { feature: "canvas" },
-                },
-              },
-              disallow: {
-                dependency: {
-                  source: [
-                    aliasPath("io/psd"),
-                    aliasPath("io/psd/**"),
-                    aliasPath("io/projectFile"),
-                    aliasPath("io/projectFile/**"),
-                  ],
-                },
-              },
-              message: repositoryPolicyMessages.canvasUiToLegacyIo.message,
-              }]
-              : []),
             {
               disallow: { to: { file: { categories: "test-only" } } },
               message: architectureMessages.productionToTests.message,
@@ -700,47 +765,12 @@ export function createKukla2dConfig(config = {}) {
       ],
     },
   },
-  ...(includeRepoSpecific
-    ? [
-        {
-    files: [
-      `${source}/domain/**/*.{js,jsx,ts,tsx}`,
-      `${features}/*/domain/**/*.{js,jsx,ts,tsx}`,
-    ],
-    rules: {
-      "no-restricted-globals": [
-        "error",
-        {
-          globals: ["window", "document", "Worker", "Image"].map((name) => ({
-            name,
-            message: repositoryPolicyMessages.domainBrowserGlobal.message,
-          })),
-        },
-      ],
-    },
-        },
-        {
-    files: [`${features}/canvas/**/*.{js,jsx,ts,tsx}`],
-    rules: {
-      "max-lines": [
-        "error",
-        {
-          max: 1000,
-          skipBlankLines: false,
-          skipComments: false,
-        },
-      ],
-    },
-        },
-      ]
-    : []),
   {
     // TYPE-002/006/007 describe local production module boundaries. TYPE-001,
     // TYPE-003 and TYPE-004 require the repository-wide type-locality checker.
     // executable TypeScript contract fixtures under test/types are kept out
     // of this production-only policy block.
     files: [sourceTypeScriptFiles, packageTypeScriptFiles],
-    ignores: [`${source}/io/live2d/**`, `${packages}/adapters/live2d/**`],
     plugins: {
       "@typescript-eslint": tseslint.plugin,
       local: localArchitectureRules,
@@ -775,7 +805,7 @@ export function createKukla2dConfig(config = {}) {
     files: ["**/*.{js,jsx}"],
     languageOptions: {
       ecmaVersion: "latest",
-      globals: { ...globals.browser, __APP_VERSION__: "readonly" },
+      globals: { ...globals.browser },
       parserOptions: {
         ecmaVersion: "latest",
         ecmaFeatures: { jsx: true },
@@ -812,7 +842,6 @@ export function createKukla2dConfig(config = {}) {
     files: [
       `${source}/components/**/*.{js,jsx}`,
       `${source}/app/providers/**/*.{js,jsx}`,
-      `${features}/canvas/**/*.{js,jsx}`,
       `${features}/*/components/**/*.{js,jsx}`,
     ],
     rules: {
@@ -822,8 +851,7 @@ export function createKukla2dConfig(config = {}) {
   {
     files: [
       "scripts/**/*.{js,mjs,mts}",
-      "repoatlas-lint-rules/**/*.js",
-      "repoatlas-lint-rules/**/*.mjs",
+      ".repoatlas-custom-rules/**/*.{js,mjs}",
       "*.config.js",
     ],
     languageOptions: {
@@ -858,4 +886,61 @@ export function createKukla2dConfig(config = {}) {
     },
   }),
   ];
+
+  const extensionRuleConfig = createExtensionRuleConfig(extension?.rules ?? {});
+  const configBeforeExtension = [
+    ...baseConfig,
+    ...extensionRuleConfig.config,
+  ];
+  const extensionRegistry = extension?.registry ?? {};
+  const registry = mergeRegistries(lintMessageRegistry, extensionRegistry);
+  const ruleControls = normalizeRuleControls(effectiveConfig.rules ?? {});
+
+  if (extension?.extendConfig === undefined) {
+    return applyRuleControls(
+      configBeforeExtension,
+      ruleControls,
+      registry,
+      repositoryRoot,
+      extensionRuleConfig.bindings,
+    );
+  }
+
+  const extendedConfig = extension.extendConfig({
+    config: configBeforeExtension,
+    context: {
+      alias,
+      aliasPath,
+      config: effectiveConfig,
+      featureElementTypes,
+      featurePath,
+      features,
+      packageFiles,
+      packages,
+      repositoryRoot,
+      ruleControls,
+      source,
+      sourceFiles,
+      testOnlyFilePatterns,
+      tests,
+    },
+    registry: {
+      ...registry,
+      architectureMessages: registry.architecture,
+      lintMessageRegistry: registry,
+      typescriptMessages: registry.typescript,
+    },
+  });
+
+  if (!Array.isArray(extendedConfig)) {
+    throw new TypeError("repoatlas extension.extendConfig must return an ESLint config array");
+  }
+
+  return applyRuleControls(
+    extendedConfig,
+    ruleControls,
+    registry,
+    repositoryRoot,
+    extensionRuleConfig.bindings,
+  );
 }

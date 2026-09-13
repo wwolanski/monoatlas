@@ -61,6 +61,36 @@ describe("type locality project checker", () => {
     ]);
   });
 
+  it("can disable TYPE-001 for the whole repository", () => {
+    const diagnostics = project(
+      {
+        "src/shared.ts": "export interface Shared { value: string }",
+        "src/first.ts":
+          "import type { Shared } from './shared.js'; export const first = (value: Shared) => value.value",
+        "src/second.ts":
+          "import type { Shared } from './shared.js'; export const second = (value: Shared) => value.value",
+      },
+      { ruleControls: { "TYPE-001": false } },
+    );
+
+    expect(diagnostics).toEqual([]);
+  });
+
+  it("can except TYPE-001 for a matching declaration path", () => {
+    const diagnostics = project(
+      {
+        "src/shared.ts": "export interface Shared { value: string }",
+        "src/first.ts":
+          "import type { Shared } from './shared.js'; export const first = (value: Shared) => value.value",
+        "src/second.ts":
+          "import type { Shared } from './shared.js'; export const second = (value: Shared) => value.value",
+      },
+      { ruleControls: { "TYPE-001": { exceptions: ["src/shared.ts"] } } },
+    );
+
+    expect(diagnostics).toEqual([]);
+  });
+
   it.each([
     ["suffix file", "src/shared.types.ts"],
     ["types directory", "src/types/shared.ts"],

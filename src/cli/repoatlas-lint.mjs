@@ -6,6 +6,12 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { shouldUseColor } from "../checks/type-locality.mjs";
+import {
+  validateExtensionChecks,
+} from "../checks/run-extension-check.mjs";
+import { isRuleEnabled } from "../config/rule-controls.js";
+import { loadConfig } from "../config/load-config.js";
+import { loadWorkspaceCustomization } from "../workspace/workspace.js";
 
 const ANSI_PATTERN = /\u001B\[[0-9;]*m/g;
 const SUMMARY_PATTERN =
@@ -45,6 +51,8 @@ export function resolveEslintBin() {
 export function runLint({
   root = process.cwd(),
   eslintArgs = process.argv.slice(2),
+  extensionChecks = [],
+  ruleControls = {},
   execute = spawnSync,
   write = (message) => console.log(message),
   writeOutput = (output) => {
@@ -69,9 +77,14 @@ export function runLint({
   const checker = fileURLToPath(
     new URL("../checks/check-type-locality.mjs", import.meta.url),
   );
+  const extensionChecker = fileURLToPath(
+    new URL("../checks/run-extension-check.mjs", import.meta.url),
+  );
+  const validatedExtensionChecks = validateExtensionChecks(extensionChecks);
   const commands = [
     {
       name: "eslint",
+      kind: "eslint",
       args: [
         resolveEslintBin(),
         ".",
@@ -83,12 +96,20 @@ export function runLint({
     },
     {
       name: "type-locality",
+      kind: "check",
       args: [checker],
     },
+    ...validatedExtensionChecks
+      .filter((check) => isRuleEnabled(ruleControls, check.ruleId))
+      .map((check) => ({
+        name: check.name,
+        kind: "check",
+        args: [extensionChecker, check.name],
+      })),
   ].filter(
     (command) =>
-      (!checksOnly || command.name === "type-locality") &&
-      (!eslintOnly || command.name === "eslint"),
+      (!checksOnly || command.kind === "check") &&
+      (!eslintOnly || command.kind === "eslint"),
   );
   const results = [];
   const summaries = [];
@@ -141,13 +162,20 @@ const isDirectExecution =
     pathToFileURL(realpathSync(path.resolve(process.argv[1]))).href;
 
 if (isDirectExecution) {
-  try {
-    const result = runLint();
-    if (!result.ok) process.exitCode = 1;
-  } catch (error) {
-    console.error(
-      `Lint runner failed: ${error instanceof Error ? error.message : String(error)}`,
-    );
-    process.exitCode = 1;
-  }
+  void (async () => {
+    try {
+      const workspace = await loadWorkspaceCustomization(process.cwd());
+      const config = loadConfig(process.cwd());
+      const result = runLint({
+        extensionChecks: workspace.extension.checks,
+        ruleControls: config.rules,
+      });
+      if (!result.ok) process.exitCode = 1;
+    } catch (error) {
+      console.error(
+        `Lint runner failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      process.exitCode = 1;
+    }
+  })();
 }

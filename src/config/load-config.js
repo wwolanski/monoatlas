@@ -3,7 +3,9 @@ import path from "node:path";
 
 import { parse } from "yaml";
 
-const CONFIG_FILE_NAME = "repoatlas-lint.config.yaml";
+import { normalizeRuleControls } from "./rule-controls.js";
+
+const CONFIG_FILE_NAME = ".repoatlas-custom-rules/config.yaml";
 
 const STANDARD_IGNORES = [
   "coverage/**",
@@ -24,32 +26,9 @@ const TS_MANIFEST = [
   "test/**/*.test.ts",
   "test/**/*.test.tsx",
   "test/types/**/*.ts",
-  "test/fixtures/goldenProject.ts",
 ];
 
-const DEFAULT_PROJECT_FILES = [
-  "test/projectSchema.test.ts",
-  "test/migrateProject.test.ts",
-  "test/projectDocumentContract.test.ts",
-  "test/trackBinding.test.ts",
-  "test/typescriptMigrationScope.test.ts",
-  "test/fixtures/goldenProject.ts",
-  "test/domain/animationTransport.test.ts",
-  "test/export/exportAreaPresets.test.ts",
-  "test/domain/animationTargets.test.ts",
-  "test/domain/editorModeFeedback.test.ts",
-  "test/layers/buildLibraryTree.test.ts",
-  "test/modularSpriteProcessor.test.ts",
-  "test/modularSpriteGrouping.test.ts",
-  "test/modularSpriteWizardState.test.ts",
-  "test/modularSpriteFinalize.test.ts",
-  "test/modularSpriteProjectSchema.test.ts",
-  "test/modularSpriteSchema.test.ts",
-  "test/runtime/pathConstraint.test.ts",
-  "test/runtime/physicsRig.test.ts",
-  "test/runtime/skin.test.ts",
-  "test/timeline/timelineTime.test.ts",
-];
+const DEFAULT_PROJECT_FILES = [];
 
 export const DEFAULT_CONFIG = {
   paths: {
@@ -65,12 +44,10 @@ export const DEFAULT_CONFIG = {
     manifest: TS_MANIFEST,
     defaultProjectFiles: DEFAULT_PROJECT_FILES,
   },
-  repoSpecific: {
-    preset: "none",
-  },
   typeLocality: {
-    ignoredPrefixes: ["src/io/live2d/", "packages/adapters/live2d/"],
+    ignoredPrefixes: [],
   },
+  rules: {},
 };
 
 function cloneDefaults(root = process.cwd()) {
@@ -83,10 +60,10 @@ function cloneDefaults(root = process.cwd()) {
       manifest: [...DEFAULT_CONFIG.typescript.manifest],
       defaultProjectFiles: [...DEFAULT_CONFIG.typescript.defaultProjectFiles],
     },
-    repoSpecific: { ...DEFAULT_CONFIG.repoSpecific },
     typeLocality: {
       ignoredPrefixes: [...DEFAULT_CONFIG.typeLocality.ignoredPrefixes],
     },
+    rules: {},
   };
 }
 
@@ -112,22 +89,7 @@ function validateConfig(config) {
   }
 
   if (config.paths !== undefined) validatePaths(config.paths);
-
-  if (
-    config.repoSpecific !== undefined &&
-    (!config.repoSpecific ||
-      typeof config.repoSpecific !== "object" ||
-      Array.isArray(config.repoSpecific))
-  ) {
-    throw configError("repoSpecific must be a mapping");
-  }
-
-  const preset = config.repoSpecific?.preset ?? "none";
-  if (preset !== "none" && preset !== "kukla2d") {
-    throw configError(
-      'repoSpecific.preset must be either "none" or "kukla2d"',
-    );
-  }
+  if (config.rules !== undefined) normalizeRuleControls(config.rules);
 }
 
 function mergeConfig(parsed) {
@@ -145,10 +107,6 @@ function mergeConfig(parsed) {
         parsed.typescript?.defaultProjectFiles ??
         [...DEFAULT_CONFIG.typescript.defaultProjectFiles],
     },
-    repoSpecific: {
-      ...DEFAULT_CONFIG.repoSpecific,
-      ...parsed.repoSpecific,
-    },
     typeLocality: {
       ...DEFAULT_CONFIG.typeLocality,
       ...parsed.typeLocality,
@@ -156,6 +114,7 @@ function mergeConfig(parsed) {
         parsed.typeLocality?.ignoredPrefixes ??
         [...DEFAULT_CONFIG.typeLocality.ignoredPrefixes],
     },
+    rules: normalizeRuleControls(parsed.rules ?? {}),
   };
 }
 
@@ -189,7 +148,7 @@ export function loadConfig(cwd = process.cwd()) {
   }
 
   validateConfig(parsed);
-  return { ...mergeConfig(parsed), root: path.dirname(configPath) };
+  return { ...mergeConfig(parsed), root: directory };
 }
 
 export { CONFIG_FILE_NAME };

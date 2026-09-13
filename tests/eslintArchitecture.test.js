@@ -4,17 +4,18 @@ import { fileURLToPath } from "node:url";
 import { ESLint } from "eslint";
 import { describe, expect, it } from "vitest";
 
-import { createKukla2dConfig } from "../repo-specific/kukla2d.js";
+import { createConfig } from "../src/config/create-config.js";
 
 const testDir = dirname(fileURLToPath(import.meta.url));
 const rootDir = resolve(testDir, "fixtures/eslint-architecture");
 const eslint = new ESLint({
   cwd: rootDir,
   overrideConfigFile: true,
-  overrideConfig: createKukla2dConfig({
-    root: rootDir,
-    includeRepoSpecific: true,
-    typescript: { manifest: ["src/**/*.ts"], defaultProjectFiles: [] },
+  overrideConfig: createConfig({
+    config: {
+      root: rootDir,
+      typescript: { manifest: ["src/**/*.ts"], defaultProjectFiles: [] },
+    },
   }),
 });
 
@@ -88,19 +89,6 @@ describe("ESLint feature boundaries", () => {
     expect(architectureMessages(sameFeature)).toEqual([]);
     expect(architectureMessages(publicEntryPoint)).toEqual([]);
   });
-
-  it("allows the exact app modal React.lazy import exception", async () => {
-    const messages = await lintFixture(
-      "src/app/layout/components/EditorModals.jsx",
-      [
-        "import React from 'react'",
-        "const ExportModal = React.lazy(() => import('@/features/export/components/ExportModal'))",
-        "export default ExportModal",
-      ].join("\n"),
-    );
-
-    expect(architectureMessages(messages)).toEqual([]);
-  });
 });
 
 describe("ESLint domain purity", () => {
@@ -127,21 +115,6 @@ describe("ESLint domain purity", () => {
     ).toContainEqual(
       expect.stringContaining(
         "ARCH-016: Domain must not depend on application state frameworks or stores.",
-      ),
-    );
-  });
-
-  it("rejects browser globals with ARCH-RS-1", async () => {
-    const messages = await lintFixture(
-      domainFixture,
-      "export const browserDocument = document\n",
-    );
-
-    expect(
-      architectureMessages(messages).map((message) => message.message),
-    ).toContainEqual(
-      expect.stringContaining(
-        "ARCH-RS-1: Domain must not use browser runtime globals.",
       ),
     );
   });

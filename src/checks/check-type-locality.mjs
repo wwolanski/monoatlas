@@ -11,6 +11,7 @@ try {
     tsconfigPath: config.paths.tsconfig,
     sourceRoots: [config.paths.source, config.paths.packages],
     ignoredPrefixes: config.typeLocality?.ignoredPrefixes,
+    ruleControls: config.rules,
     featuresRoot: config.paths.features,
     packagesRoot: config.paths.packages,
   });

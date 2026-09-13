@@ -1,0 +1,139 @@
+import fs from "node:fs";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+
+export const CUSTOM_RULES_DIR = ".repoatlas-custom-rules";
+
+const SCAFFOLD_FILES = {
+  "README.md": `# Repository-specific RepoAtlas rules
+
+This directory belongs to this repository. It is never part of the shared
+\`repoatlas-lint-rules\` package.
+
+Connect the shared package and keep the root ESLint config minimal:
+
+\`\`\`bash
+npm link repoatlas-lint-rules --no-save
+\`\`\`
+
+\`\`\`js
+// eslint.config.js
+export { default } from "repoatlas-lint-rules/config";
+\`\`\`
+
+- Keep one rule or repository check per file.
+- Export the composed extension as the default export from \`index.js\`.
+- Use \`defineRepoExtension\` and \`defineMessage\` from
+  \`repoatlas-lint-rules/extension\`.
+- Put repository paths and TypeScript scope in \`config.yaml\`.
+- Declare packages imported only by custom rules in this repository's
+  \`package.json\`.
+
+An extension can provide \`registry\`, \`rules\`, \`checks\`, and an
+\`extendConfig({ config, context, registry })\` callback. The callback must
+return the final flat-config array. Existing files in this directory are never
+overwritten by RepoAtlas.
+
+An extension ESLint rule is a descriptor with \`ruleId\`, \`rule\`, and optional
+\`files\`, \`severity\`, and \`options\`. A repository check is an object with
+\`name\`, \`ruleId\`, and \`run(context)\`; use \`context.isExcepted(file)\` when
+filtering its diagnostics.
+
+Rule controls are configured in \`config.yaml\` under \`rules\`. An omitted
+entry is enabled everywhere. Use \`enabled: false\` to disable a rule for the
+whole repository, or \`exceptions\` to skip only matching paths for that rule.
+Exception globs are relative to the repository root and use forward slashes;
+they apply only to the rule that contains them. A boolean shorthand such as
+\`RULE-ID: false\` is also accepted.
+
+\`\`\`yaml
+rules:
+  ARCH-007:
+    enabled: true
+    exceptions:
+      - src/legacy/domain/**
+\`\`\`
+`,
+  "config.yaml": `paths:
+  source: src
+  features: src/features
+  packages: packages
+  tests: test
+  tsconfig: tsconfig.json
+
+alias: "@"
+
+ignores:
+  - coverage/**
+  - dist/**
+  - node_modules/**
+
+typescript:
+  manifest:
+    - src/**/*.ts
+    - src/**/*.tsx
+    - packages/**/*.ts
+    - packages/**/*.tsx
+  defaultProjectFiles: []
+
+typeLocality:
+  ignoredPrefixes: []
+
+# Every rule is enabled by default. Exception globs are relative to this
+# repository root and apply only to their own rule.
+rules: {}
+# Example:
+# rules:
+#   "RULE-ID":
+#     enabled: true
+#     exceptions:
+#       - src/legacy/**
+#   "ANOTHER-RULE": false
+`,
+  "index.js": `import { defineRepoExtension } from "repoatlas-lint-rules/extension";
+
+export default defineRepoExtension({
+  name: "repository-custom-rules",
+});
+`,
+};
+
+function writeMissingFile(filePath, contents) {
+  try {
+    fs.writeFileSync(filePath, contents, { encoding: "utf8", flag: "wx" });
+    return true;
+  } catch (error) {
+    if (error?.code === "EEXIST") return false;
+    throw error;
+  }
+}
+
+export function ensureCustomRulesScaffold(root = process.cwd()) {
+  const directory = path.resolve(root, CUSTOM_RULES_DIR);
+  fs.mkdirSync(directory, { recursive: true });
+  const created = [];
+  for (const [name, contents] of Object.entries(SCAFFOLD_FILES)) {
+    if (writeMissingFile(path.join(directory, name), contents)) created.push(name);
+  }
+  return {
+    directory,
+    configPath: path.join(directory, "config.yaml"),
+    entryPath: path.join(directory, "index.js"),
+    created,
+  };
+}
+
+export async function loadWorkspaceCustomization(root = process.cwd()) {
+  const scaffold = ensureCustomRulesScaffold(root);
+  const modified = fs.statSync(scaffold.entryPath).mtimeMs;
+  const moduleUrl = pathToFileURL(scaffold.entryPath);
+  moduleUrl.searchParams.set("repoatlas_mtime", String(modified));
+  const loaded = await import(moduleUrl.href);
+  const extension = loaded.default;
+  if (!extension || typeof extension !== "object" || Array.isArray(extension)) {
+    throw new TypeError(
+      `${path.relative(root, scaffold.entryPath)} must default-export a RepoAtlas extension object.`,
+    );
+  }
+  return { ...scaffold, extension };
+}
