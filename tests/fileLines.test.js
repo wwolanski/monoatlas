@@ -38,11 +38,15 @@ describe("QUALITY-001 file-lines provider", () => {
     for (const directory of ["test", "tests", "__tests__"]) {
       writeLines(root, `${directory}/too-long.js`, 1_000);
     }
+    writeLines(root, "client/dist/assets/bundle.js", 1_000);
     for (const extension of ["json", "md", "yaml"]) {
       writeLines(root, `too-long.${extension}`, 1_000);
     }
 
-    const diagnostics = checkFileLines({ root });
+    const diagnostics = checkFileLines({
+      root,
+      ignores: ["**/dist/**"],
+    });
 
     expect(diagnostics).toHaveLength(1);
     expect(diagnostics[0]).toMatchObject({

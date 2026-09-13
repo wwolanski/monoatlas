@@ -167,6 +167,12 @@ export function runKnip({
 
   const runtime = resolveKnipRuntime();
   const configPath = path.resolve(root, config);
+  if (!fs.existsSync(configPath)) {
+    throw new Error(
+      `Knip config "${config}" could not be found at "${configPath}". ` +
+        "Set tools.knip.config to an existing repository-relative file.",
+    );
+  }
   const args = [
     runtime.bin,
     "--reporter",
@@ -176,7 +182,8 @@ export function runKnip({
     enabledIssueTypes.join(","),
     "--tsConfig",
     project,
-    ...(fs.existsSync(configPath) ? ["--config", configPath] : []),
+    "--config",
+    configPath,
   ];
   const result = execute(process.execPath, args, {
     cwd: root,

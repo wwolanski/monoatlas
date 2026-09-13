@@ -1,17 +1,24 @@
 # This is the default `.repoatlas/config.yaml` shape.
 paths:
+  # All paths are relative to the repository root, not to client/ or src/.
+  # Use source: . when production code is stored at the repository root.
   source: src
   features: src/features
   packages: packages
   tests: test
   tsconfig: tsconfig.json
 
+# Set an optional directory to null when it does not exist in this repository:
+# features: null
+# packages: null
+# tests: null
+
 alias: "@"
 
 ignores:
-  - coverage/**
-  - dist/**
-  - node_modules/**
+  - "**/coverage/**"
+  - "**/dist/**"
+  - "**/node_modules/**"
 
 typescript:
   manifest:

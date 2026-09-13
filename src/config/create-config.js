@@ -59,8 +59,18 @@ const localArchitectureRules = {
 };
 
 function normalizePath(value) {
+  if (value === null || value === undefined) return null;
   const normalized = value.replaceAll("\\", "/").replace(/^\.\//, "");
   return normalized.replace(/\/$/, "") || ".";
+}
+
+function nestedGlob(root, suffix) {
+  if (!root) return null;
+  return root === "." ? suffix : `${root}/${suffix}`;
+}
+
+function compact(values) {
+  return values.filter(Boolean);
 }
 
 function mergeConfig(config) {
@@ -376,26 +386,89 @@ export function createConfig({ config = {}, extension = null } = {}) {
   const alias = normalizePath(effectiveConfig.alias);
   const repositoryRoot = effectiveConfig.root ?? process.cwd();
   const aliasPath = (suffix) => `${alias}/${suffix}`;
-  const sourceFiles = `${source}/**/*.{js,jsx,ts,tsx}`;
-  const packageFiles = `${packages}/**/*.{js,jsx,ts,tsx}`;
-  const sourceTypeScriptFiles = `${source}/**/*.{ts,tsx}`;
-  const packageTypeScriptFiles = `${packages}/**/*.{ts,tsx}`;
-  const testOnlyFilePatterns = [
-    `${tests}/**/*.{js,jsx,ts,tsx}`,
+  const sourceFiles = nestedGlob(source, "**/*.{js,jsx,ts,tsx}");
+  const packageFiles = nestedGlob(packages, "**/*.{js,jsx,ts,tsx}");
+  const sourceTypeScriptFiles = nestedGlob(source, "**/*.{ts,tsx}");
+  const packageTypeScriptFiles = nestedGlob(packages, "**/*.{ts,tsx}");
+  const testOnlyFilePatterns = compact([
+    nestedGlob(tests, "**/*.{js,jsx,ts,tsx}"),
     "**/__tests__/**/*.{js,jsx,ts,tsx}",
     "**/{test,tests,fixtures,mocks,__mocks__,testing}/**/*.{js,jsx,ts,tsx}",
     "**/*.{test,spec}.{js,jsx,ts,tsx}",
-  ];
-  const featurePath = (suffix) => `${features}/*/${suffix}`;
+  ]);
+  const disabledFeaturePath = "__repoatlas_features_disabled__";
+  const featurePath = (suffix) =>
+    features
+      ? nestedGlob(features, `*/${suffix}`)
+      : `${disabledFeaturePath}/*/${suffix}`;
+  const featureModulePattern = features
+    ? nestedGlob(features, "*")
+    : disabledFeaturePath;
+  const sourceElementPattern = source === "." ? "**/*" : source;
   const tsManifest = typescript.manifest;
   const defaultProjectFiles = typescript.defaultProjectFiles;
+  const featureIndexConfig = features
+    ? {
+        files: [nestedGlob(features, "*/index.{ts,tsx,js,jsx}")],
+        plugins: { local: localArchitectureRules },
+        rules: {
+          "local/no-pass-through-public-api": "error",
+          "local/no-public-api-export-alias": "error",
+          "local/no-public-api-wildcard-export": "error",
+        },
+      }
+    : null;
+  const testFixtureConfig = tests
+    ? {
+        // TypeScript fixtures are lint-staged source files, but they are not
+        // production modules and therefore intentionally bypass production rules.
+        files: [nestedGlob(tests, "fixtures/**/*.{ts,tsx}")],
+        languageOptions: {
+          parser: tseslint.parser,
+          parserOptions: {
+            ecmaVersion: "latest",
+            sourceType: "module",
+          },
+        },
+      }
+    : null;
+  const typeScriptConfig =
+    tsManifest.length > 0
+      ? tseslint.config({
+          files: tsManifest,
+          extends: [...tseslint.configs.recommendedTypeChecked],
+          languageOptions: {
+            parserOptions: {
+              projectService: {
+                allowDefaultProject: defaultProjectFiles,
+                defaultProject: paths.tsconfig,
+                maximumDefaultProjectFileMatchCount_THIS_WILL_SLOW_DOWN_LINTING: 21,
+              },
+              tsconfigRootDir: repositoryRoot,
+            },
+          },
+          rules: {
+            "@typescript-eslint/no-explicit-any": "error",
+            "@typescript-eslint/consistent-type-imports": [
+              "error",
+              {
+                prefer: "type-imports",
+                fixStyle: "separate-type-imports",
+              },
+            ],
+            "@typescript-eslint/consistent-type-exports": "error",
+            "@typescript-eslint/no-unnecessary-type-assertion": "error",
+            "@typescript-eslint/no-floating-promises": "error",
+          },
+        })
+      : [];
 
   const baseConfig = [
   {
     ignores: effectiveConfig.ignores,
   },
   {
-    files: [sourceFiles, packageFiles],
+    files: compact([sourceFiles, packageFiles]),
     settings: {
       repoatlas: {
         root: repositoryRoot,
@@ -469,17 +542,9 @@ export function createConfig({ config = {}, extension = null } = {}) {
       "relative-import-extension/require-extension": "error",
     },
   },
+  ...(featureIndexConfig ? [featureIndexConfig] : []),
   {
-    files: [`${features}/*/index.{ts,tsx,js,jsx}`],
-    plugins: { local: localArchitectureRules },
-    rules: {
-      "local/no-pass-through-public-api": "error",
-      "local/no-public-api-export-alias": "error",
-      "local/no-public-api-wildcard-export": "error",
-    },
-  },
-  {
-    files: [sourceFiles, packageFiles],
+    files: compact([sourceFiles, packageFiles]),
     ignores: testOnlyFilePatterns,
     plugins: { boundaries },
     settings: {
@@ -524,28 +589,28 @@ export function createConfig({ config = {}, extension = null } = {}) {
         },
         {
           type: "feature-module",
-          pattern: `${features}/*`,
+          pattern: featureModulePattern,
           capture: ["feature"],
           partialMatch: false,
         },
         {
           type: "shared-domain",
-          pattern: `${source}/domain`,
+          pattern: nestedGlob(source, "domain"),
           partialMatch: false,
         },
         {
           type: "app-composition",
-          pattern: `${source}/app`,
+          pattern: nestedGlob(source, "app"),
           partialMatch: false,
         },
         {
           type: "shared-ui",
-          pattern: `${source}/components/ui`,
+          pattern: nestedGlob(source, "components/ui"),
           partialMatch: false,
         },
         {
           type: "src-support",
-          pattern: source,
+          pattern: sourceElementPattern,
           partialMatch: false,
         },
       ],
@@ -813,7 +878,7 @@ export function createConfig({ config = {}, extension = null } = {}) {
     // TYPE-003 and TYPE-004 require the repository-wide type-locality checker.
     // executable TypeScript contract fixtures under test/types are kept out
     // of this production-only policy block.
-    files: [sourceTypeScriptFiles, packageTypeScriptFiles],
+    files: compact([sourceTypeScriptFiles, packageTypeScriptFiles]),
     plugins: {
       "@typescript-eslint": tseslint.plugin,
       local: localArchitectureRules,
@@ -832,18 +897,7 @@ export function createConfig({ config = {}, extension = null } = {}) {
       "local/type-files-only": "error",
     },
   },
-  {
-    // TypeScript fixtures are lint-staged source files, but they are not
-    // production modules and therefore intentionally bypass production rules.
-    files: [`${tests}/fixtures/**/*.{ts,tsx}`],
-    languageOptions: {
-      parser: tseslint.parser,
-      parserOptions: {
-        ecmaVersion: "latest",
-        sourceType: "module",
-      },
-    },
-  },
+  ...(testFixtureConfig ? [testFixtureConfig] : []),
   {
     files: ["**/*.{js,jsx}"],
     languageOptions: {
@@ -882,11 +936,11 @@ export function createConfig({ config = {}, extension = null } = {}) {
     },
   },
   {
-    files: [
-      `${source}/components/**/*.{js,jsx}`,
-      `${source}/app/providers/**/*.{js,jsx}`,
-      `${features}/*/components/**/*.{js,jsx}`,
-    ],
+    files: compact([
+      nestedGlob(source, "components/**/*.{js,jsx}"),
+      nestedGlob(source, "app/providers/**/*.{js,jsx}"),
+      nestedGlob(features, "*/components/**/*.{js,jsx}"),
+    ]),
     rules: {
       "react/prop-types": "off",
     },
@@ -901,33 +955,7 @@ export function createConfig({ config = {}, extension = null } = {}) {
       globals: globals.node,
     },
   },
-  ...tseslint.config({
-    files: tsManifest,
-    extends: [...tseslint.configs.recommendedTypeChecked],
-    languageOptions: {
-      parserOptions: {
-        projectService: {
-          allowDefaultProject: defaultProjectFiles,
-          defaultProject: paths.tsconfig,
-          maximumDefaultProjectFileMatchCount_THIS_WILL_SLOW_DOWN_LINTING: 21,
-        },
-        tsconfigRootDir: repositoryRoot,
-      },
-    },
-    rules: {
-      "@typescript-eslint/no-explicit-any": "error",
-      "@typescript-eslint/consistent-type-imports": [
-        "error",
-        {
-          prefer: "type-imports",
-          fixStyle: "separate-type-imports",
-        },
-      ],
-      "@typescript-eslint/consistent-type-exports": "error",
-      "@typescript-eslint/no-unnecessary-type-assertion": "error",
-      "@typescript-eslint/no-floating-promises": "error",
-    },
-  }),
+  ...typeScriptConfig,
   ];
 
   const extensionRuleConfig = createExtensionRuleConfig(extension?.rules ?? {});

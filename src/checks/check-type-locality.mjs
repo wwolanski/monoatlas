@@ -8,8 +8,9 @@ let diagnostics;
 try {
   const config = loadConfig();
   diagnostics = analyzeTypeLocality({
+    root: config.root,
     tsconfigPath: config.paths.tsconfig,
-    sourceRoots: [config.paths.source, config.paths.packages],
+    sourceRoots: [config.paths.source, config.paths.packages].filter(Boolean),
     ignoredPrefixes: config.typeLocality?.ignoredPrefixes,
     ruleControls: config.rules,
     featuresRoot: config.paths.features,

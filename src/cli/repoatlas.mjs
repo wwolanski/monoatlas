@@ -14,10 +14,12 @@ import { checkFileLines } from "../providers/file-lines.js";
 import { runKnip } from "../providers/knip.js";
 import { runTypecheck } from "../providers/typecheck.js";
 import { lintMessageRegistry } from "../registry/index.js";
+import { validateRepositoryLayout } from "../config/validate-layout.js";
 import {
   ensureCustomRulesScaffold,
   loadWorkspaceCustomization,
 } from "../workspace/workspace.js";
+import { resolveRepositoryRoot } from "../workspace/repository-root.js";
 
 const COMMANDS = new Set([
   "check",
@@ -120,12 +122,53 @@ function providerStage(name, run, diagnostics, errors, write) {
   }
 }
 
+function configurationFailure({ command, root, format, issues, write }) {
+  const errors = issues.map((issue) => ({
+    stage: "configuration",
+    field: issue.field,
+    message: issue.message,
+  }));
+
+  if (format === "json") {
+    write(
+      JSON.stringify({
+        command,
+        diagnostics: [],
+        errors,
+        lint: [],
+        summary: diagnosticsSummary([]),
+      }),
+    );
+  } else {
+    write("\n=== configuration ===");
+    write(`RepoAtlas configuration is invalid for \"${command}\".`);
+    write(`Repository root: ${root}`);
+    for (const issue of issues) {
+      write(`\nERROR ${issue.field}\n${issue.message}`);
+    }
+    write(
+      "\nUpdate .repoatlas/config.yaml so every configured path points to " +
+        "the intended location. Use null for an optional features, packages, " +
+        "or tests directory that this repository does not have.",
+    );
+  }
+
+  return {
+    ok: false,
+    command,
+    diagnostics: [],
+    errors,
+    lintResults: [],
+  };
+}
+
 export async function runRepoAtlas({
   root = process.cwd(),
   argv = process.argv.slice(2),
   write = (message) => console.log(message),
   writeOutput,
 } = {}) {
+  const repositoryRoot = resolveRepositoryRoot(root);
   const {
     command,
     format: requestedFormat,
@@ -137,10 +180,10 @@ export async function runRepoAtlas({
     return { ok: true, command, diagnostics: [], errors: [] };
   }
   if (command === "init") {
-    const scaffold = ensureCustomRulesScaffold(root);
+    const scaffold = ensureCustomRulesScaffold(repositoryRoot);
     write(
       scaffold.created.length > 0
-        ? `Created ${scaffold.created.map((name) => `.repoatlas/${name}`).join(", ")}`
+        ? `Created ${scaffold.created.map((name) => `.repoatlas/${name}`).join(", ")} in ${repositoryRoot}\nReview .repoatlas/config.yaml; all paths are relative to this repository root.`
         : ".repoatlas is already initialized; no files were overwritten.",
     );
     return { ok: true, command, diagnostics: [], errors: [] };
@@ -156,9 +199,40 @@ export async function runRepoAtlas({
     return { ok: true, command, diagnostics: [], errors: [] };
   }
 
-  const workspace = await loadWorkspaceCustomization(root);
-  const config = loadConfig(root);
+  ensureCustomRulesScaffold(repositoryRoot);
+
+  let config;
+  try {
+    config = loadConfig(repositoryRoot);
+  } catch (error) {
+    const format = requestedFormat ?? "text";
+    return configurationFailure({
+      command,
+      root: repositoryRoot,
+      format,
+      issues: [
+        {
+          field: ".repoatlas/config.yaml",
+          message: error instanceof Error ? error.message : String(error),
+        },
+      ],
+      write,
+    });
+  }
+
   const format = requestedFormat ?? config.tools.output.format;
+  const layoutIssues = validateRepositoryLayout(config, { command });
+  if (layoutIssues.length > 0) {
+    return configurationFailure({
+      command,
+      root: repositoryRoot,
+      format,
+      issues: layoutIssues,
+      write,
+    });
+  }
+
+  const workspace = await loadWorkspaceCustomization(repositoryRoot);
   const diagnostics = [];
   const errors = [];
   const lintResults = [];
@@ -181,7 +255,7 @@ export async function runRepoAtlas({
             ? ["--checks-only"]
             : forwarded;
       const lintResult = runLint({
-        root,
+        root: repositoryRoot,
         eslintArgs,
         extensionChecks: workspace.extension.checks,
         ruleControls: config.rules,
@@ -197,7 +271,7 @@ export async function runRepoAtlas({
       "file-lines",
       () =>
         checkFileLines({
-          root,
+          root: repositoryRoot,
           ignores: config.ignores,
           ruleControls: config.rules,
         }),
@@ -215,7 +289,7 @@ export async function runRepoAtlas({
       "typecheck",
       () =>
         runTypecheck({
-          root,
+          root: repositoryRoot,
           project: config.tools.typecheck.project,
           ruleControls: config.rules,
         }),
@@ -230,7 +304,7 @@ export async function runRepoAtlas({
       "dead-code",
       () =>
         runKnip({
-          root,
+          root: repositoryRoot,
           config: config.tools.knip.config,
           project: config.tools.typecheck.project,
           ruleControls: config.rules,

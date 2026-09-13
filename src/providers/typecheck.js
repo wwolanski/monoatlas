@@ -32,7 +32,9 @@ export function runTypecheck({
   const configPath = path.resolve(absoluteRoot, project);
   const config = ts.readConfigFile(configPath, ts.sys.readFile);
   if (config.error) {
-    throw new Error(diagnosticMessage(config.error));
+    throw new Error(
+      `TypeScript project "${project}" could not be loaded from "${configPath}": ${diagnosticMessage(config.error)}`,
+    );
   }
 
   const parsed = ts.parseJsonConfigFileContent(

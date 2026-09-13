@@ -117,4 +117,51 @@ tools:
 
     expect(() => loadConfig(root)).toThrow("tools.eslint.enabled");
   });
+
+  it("normalizes repository-relative paths and accepts disabled optional scopes", () => {
+    const root = writeConfig(`
+paths:
+  source: ./client/src/
+  features: ./client/src/features/
+  packages: null
+  tests: null
+  tsconfig: ./client/tsconfig.json
+tools:
+  typecheck:
+    project: ./client/tsconfig.json
+`);
+
+    expect(loadConfig(root).paths).toEqual({
+      source: "client/src",
+      features: "client/src/features",
+      packages: null,
+      tests: null,
+      tsconfig: "client/tsconfig.json",
+    });
+    expect(loadConfig(root).tools.typecheck.project).toBe("client/tsconfig.json");
+  });
+
+  it("makes legacy output ignore patterns recursive", () => {
+    const root = writeConfig(`
+ignores:
+  - dist/**
+  - client/generated/**
+`);
+
+    expect(loadConfig(root).ignores).toEqual([
+      "**/dist/**",
+      "client/generated/**",
+    ]);
+  });
+
+  it("rejects absolute, escaping, and globbed repository paths", () => {
+    const absolute = writeConfig(`paths:\n  source: /tmp/source\n`);
+    expect(() => loadConfig(absolute)).toThrow("paths.source must be relative");
+
+    const escaping = writeConfig(`paths:\n  source: ../source\n`);
+    expect(() => loadConfig(escaping)).toThrow("paths.source must not escape");
+
+    const glob = writeConfig(`paths:\n  source: client/*\n`);
+    expect(() => loadConfig(glob)).toThrow("paths.source must be a path");
+  });
 });

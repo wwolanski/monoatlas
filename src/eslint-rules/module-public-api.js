@@ -9,7 +9,8 @@ export function moduleRootForPublicApi(filename, options) {
 
   const moduleRoot = path.dirname(normalized);
   const featuresRoot = path.dirname(moduleRoot);
-  if (options?.paths?.features) {
+  if (options?.paths && Object.hasOwn(options.paths, "features")) {
+    if (!options.paths.features) return null;
     const repositoryRoot = options.root ?? process.cwd();
     if (
       path.normalize(featuresRoot) !==

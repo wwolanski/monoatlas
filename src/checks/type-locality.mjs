@@ -10,7 +10,9 @@ const DEFAULT_SOURCE_ROOTS = ["src", "packages"];
 const DEFAULT_IGNORED_PREFIXES = [];
 
 function normalizePath(value) {
-  return value.replaceAll(path.sep, "/");
+  return path.posix
+    .normalize(value.replaceAll("\\", "/"))
+    .replace(/^\.\//, "");
 }
 
 function relativePath(root, value) {
@@ -19,7 +21,10 @@ function relativePath(root, value) {
 
 function isInsideSourceRoots(relativeFile, sourceRoots) {
   return sourceRoots.some(
-    (root) => relativeFile === root || relativeFile.startsWith(`${root}/`),
+    (root) =>
+      root === "." ||
+      relativeFile === root ||
+      relativeFile.startsWith(`${root}/`),
   );
 }
 
@@ -121,8 +126,10 @@ export function discoverPublicApiFiles(
   { featuresRoot = "src/features", packagesRoot = "packages" } = {},
 ) {
   const publicApiFiles = new Set();
-  const absoluteFeaturesRoot = path.resolve(root, featuresRoot);
-  if (fs.existsSync(absoluteFeaturesRoot)) {
+  const absoluteFeaturesRoot = featuresRoot
+    ? path.resolve(root, featuresRoot)
+    : null;
+  if (absoluteFeaturesRoot && fs.existsSync(absoluteFeaturesRoot)) {
     for (const entry of fs.readdirSync(absoluteFeaturesRoot, {
       withFileTypes: true,
     })) {
@@ -133,9 +140,10 @@ export function discoverPublicApiFiles(
     }
   }
 
-  for (const packageJsonPath of collectPackageJsonFiles(
-    path.resolve(root, packagesRoot),
-  )) {
+  const packageJsonFiles = packagesRoot
+    ? collectPackageJsonFiles(path.resolve(root, packagesRoot))
+    : [];
+  for (const packageJsonPath of packageJsonFiles) {
     let manifest;
     try {
       manifest = JSON.parse(fs.readFileSync(packageJsonPath, "utf8"));
@@ -161,7 +169,10 @@ function loadProgram(root, tsconfigPath) {
   const configPath = path.resolve(root, tsconfigPath);
   const config = ts.readConfigFile(configPath, ts.sys.readFile);
   if (config.error) {
-    throw new Error(ts.formatDiagnostic(config.error, diagnosticHost(root)));
+    throw new Error(
+      `TypeScript project "${tsconfigPath}" could not be loaded from "${configPath}": ` +
+        ts.formatDiagnostic(config.error, diagnosticHost(root)),
+    );
   }
   const parsed = ts.parseJsonConfigFileContent(
     config.config,
@@ -225,6 +236,9 @@ export function analyzeTypeLocality({
 } = {}) {
   const absoluteRoot = path.resolve(root);
   const program = loadProgram(absoluteRoot, tsconfigPath);
+  const normalizedSourceRoots = sourceRoots
+    .filter(Boolean)
+    .map((sourceRoot) => normalizePath(sourceRoot));
   const checker = program.getTypeChecker();
   const sourceFiles = program
     .getSourceFiles()
@@ -232,7 +246,7 @@ export function analyzeTypeLocality({
       isProductionSourceFile(
         absoluteRoot,
         sourceFile,
-        sourceRoots,
+        normalizedSourceRoots,
         ignoredPrefixes,
       ),
     );

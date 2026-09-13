@@ -4,17 +4,18 @@ import path from "node:path";
 import { parse } from "yaml";
 
 import { normalizeRuleControls } from "./rule-controls.js";
+import { resolveRepositoryRoot } from "../workspace/repository-root.js";
 
 const CONFIG_FILE_NAME = ".repoatlas/config.yaml";
 
 const STANDARD_IGNORES = [
-  "coverage/**",
-  "dist/**",
-  "external_repos/**",
-  "_context/**",
-  "node_modules/**",
-  "playwright-report/**",
-  "test-results/**",
+  "**/coverage/**",
+  "**/dist/**",
+  "**/external_repos/**",
+  "**/_context/**",
+  "**/node_modules/**",
+  "**/playwright-report/**",
+  "**/test-results/**",
 ];
 
 const TS_MANIFEST = [
@@ -38,6 +39,23 @@ const DEFAULT_TOOLS = {
 };
 
 const TOOL_KEYS = new Set(["eslint", "typecheck", "knip", "output"]);
+const PATH_KEYS = new Set([
+  "source",
+  "features",
+  "packages",
+  "tests",
+  "tsconfig",
+]);
+const OPTIONAL_PATH_KEYS = new Set(["features", "packages", "tests"]);
+const RECURSIVE_IGNORE_DIRECTORIES = new Set([
+  "coverage",
+  "dist",
+  "external_repos",
+  "_context",
+  "node_modules",
+  "playwright-report",
+  "test-results",
+]);
 const TOOL_CONFIG_KEYS = {
   eslint: new Set(["enabled"]),
   typecheck: new Set(["enabled", "project"]),
@@ -93,15 +111,85 @@ function configError(message) {
   return new Error(`${CONFIG_FILE_NAME}: ${message}`);
 }
 
-function validatePaths(paths) {
-  if (!paths || typeof paths !== "object" || Array.isArray(paths)) {
-    throw configError("paths must be a mapping of path names to strings");
+function normalizePathValue(value) {
+  const normalized = path.posix
+    .normalize(value.trim().replaceAll("\\", "/"))
+    .replace(/^(?:\.\/)+/, "")
+    .replace(/\/+$/, "");
+  return normalized || ".";
+}
+
+function validateRepositoryPath(name, value, { optional = false } = {}) {
+  if (optional && value === null) return null;
+  if (typeof value !== "string" || value.trim() === "") {
+    throw configError(
+      `${name} must be ${optional ? "a non-empty string or null" : "a non-empty string"}`,
+    );
   }
 
-  for (const [name, value] of Object.entries(paths)) {
-    if (typeof value !== "string" || value.trim() === "") {
-      throw configError(`paths.${name} must be a non-empty string`);
+  const source = value.trim().replaceAll("\\", "/");
+  if (
+    path.posix.isAbsolute(source) ||
+    source.startsWith("//") ||
+    /^[A-Za-z]:\//.test(source)
+  ) {
+    throw configError(`${name} must be relative to the repository root`);
+  }
+
+  const normalized = normalizePathValue(value);
+  if (normalized === ".." || normalized.startsWith("../")) {
+    throw configError(`${name} must not escape the repository root`);
+  }
+  if (/[?*\[\]{}]/.test(normalized)) {
+    throw configError(`${name} must be a path, not a glob pattern`);
+  }
+  return normalized;
+}
+
+function validateRelativePattern(name, value) {
+  if (typeof value !== "string" || value.trim() === "") {
+    throw configError(`${name} must be a non-empty string`);
+  }
+
+  const source = value.trim().replaceAll("\\", "/");
+  if (
+    path.posix.isAbsolute(source) ||
+    source.startsWith("//") ||
+    /^[A-Za-z]:\//.test(source)
+  ) {
+    throw configError(`${name} must be relative to the repository root`);
+  }
+  const normalized = path.posix.normalize(source);
+  if (normalized === ".." || normalized.startsWith("../")) {
+    throw configError(`${name} must not escape the repository root`);
+  }
+  return normalized.replace(/^\.\//, "");
+}
+
+function validateStringArray(name, value, { patterns = false } = {}) {
+  if (!Array.isArray(value)) throw configError(`${name} must be an array`);
+  for (const [index, item] of value.entries()) {
+    if (patterns) validateRelativePattern(`${name}[${index}]`, item);
+    else if (typeof item !== "string" || item.trim() === "") {
+      throw configError(`${name}[${index}] must be a non-empty string`);
     }
+  }
+}
+
+function validatePaths(paths) {
+  if (!paths || typeof paths !== "object" || Array.isArray(paths)) {
+    throw configError(
+      "paths must be a mapping of path names to strings (or null for optional directories)",
+    );
+  }
+
+  for (const name of Object.keys(paths)) {
+    if (!PATH_KEYS.has(name)) {
+      throw configError(`paths has unknown key "${name}"`);
+    }
+    validateRepositoryPath(`paths.${name}`, paths[name], {
+      optional: OPTIONAL_PATH_KEYS.has(name),
+    });
   }
 }
 
@@ -121,9 +209,8 @@ function validateToolMapping(name, value) {
   }
 
   for (const field of ["project", "config"]) {
-    if (value[field] !== undefined &&
-        (typeof value[field] !== "string" || value[field].trim() === "")) {
-      throw configError(`tools.${name}.${field} must be a non-empty string`);
+    if (value[field] !== undefined) {
+      validateRepositoryPath(`tools.${name}.${field}`, value[field]);
     }
   }
 
@@ -143,39 +230,150 @@ function validateTools(tools) {
   }
 }
 
+function validateTypescript(typescript) {
+  if (!typescript || typeof typescript !== "object" || Array.isArray(typescript)) {
+    throw configError("typescript must be a mapping");
+  }
+  for (const key of Object.keys(typescript)) {
+    if (!new Set(["manifest", "defaultProjectFiles"]).has(key)) {
+      throw configError(`typescript has unknown key "${key}"`);
+    }
+  }
+  if (typescript.manifest !== undefined) {
+    validateStringArray("typescript.manifest", typescript.manifest, {
+      patterns: true,
+    });
+  }
+  if (typescript.defaultProjectFiles !== undefined) {
+    validateStringArray(
+      "typescript.defaultProjectFiles",
+      typescript.defaultProjectFiles,
+      { patterns: true },
+    );
+  }
+}
+
+function validateTypeLocality(typeLocality) {
+  if (
+    !typeLocality ||
+    typeof typeLocality !== "object" ||
+    Array.isArray(typeLocality)
+  ) {
+    throw configError("typeLocality must be a mapping");
+  }
+  for (const key of Object.keys(typeLocality)) {
+    if (key !== "ignoredPrefixes") {
+      throw configError(`typeLocality has unknown key "${key}"`);
+    }
+  }
+  if (typeLocality.ignoredPrefixes !== undefined) {
+    validateStringArray(
+      "typeLocality.ignoredPrefixes",
+      typeLocality.ignoredPrefixes,
+      { patterns: true },
+    );
+  }
+}
+
 function validateConfig(config) {
   if (!config || typeof config !== "object" || Array.isArray(config)) {
     throw configError("top-level value must be a mapping");
   }
 
   if (config.paths !== undefined) validatePaths(config.paths);
+  if (config.alias !== undefined) {
+    if (typeof config.alias !== "string" || config.alias.trim() === "") {
+      throw configError("alias must be a non-empty string");
+    }
+  }
+  if (config.ignores !== undefined) {
+    validateStringArray("ignores", config.ignores, { patterns: true });
+  }
+  if (config.typescript !== undefined) validateTypescript(config.typescript);
+  if (config.typeLocality !== undefined) {
+    validateTypeLocality(config.typeLocality);
+  }
   if (config.tools !== undefined) validateTools(config.tools);
   if (config.rules !== undefined) normalizeRuleControls(config.rules);
 }
 
-function mergeConfig(parsed) {
+function normalizeConfiguredPaths(paths) {
+  const normalized = { ...paths };
+  for (const name of PATH_KEYS) {
+    if (normalized[name] === null) continue;
+    normalized[name] = normalizePathValue(normalized[name]);
+  }
+  return normalized;
+}
+
+function normalizeConfiguredPatterns(patterns) {
+  return patterns.map((pattern) =>
+    path.posix.normalize(pattern.trim().replaceAll("\\", "/")).replace(/^\.\//, ""),
+  );
+}
+
+function normalizeIgnorePatterns(patterns) {
+  return patterns.map((pattern) => {
+    const normalized = normalizeConfiguredPatterns([pattern])[0];
+    const match = normalized.match(/^([^/]+)\/\*\*$/);
+    if (match && RECURSIVE_IGNORE_DIRECTORIES.has(match[1])) {
+      return `**/${normalized}`;
+    }
+    return normalized;
+  });
+}
+
+function normalizeConfiguredTools(tools) {
+  const normalized = {
+    eslint: { ...tools.eslint },
+    typecheck: { ...tools.typecheck },
+    knip: { ...tools.knip },
+    output: { ...tools.output },
+  };
+  for (const [name, field] of [
+    ["typecheck", "project"],
+    ["knip", "config"],
+  ]) {
+    if (normalized[name][field] !== undefined) {
+      normalized[name][field] = normalizePathValue(normalized[name][field]);
+    }
+  }
+  return normalized;
+}
+
+function mergeConfig(parsed, root) {
+  const mergedPaths = normalizeConfiguredPaths({
+    ...DEFAULT_CONFIG.paths,
+    ...parsed.paths,
+  });
   return {
-    ...cloneDefaults(),
+    ...cloneDefaults(root),
     ...parsed,
-    paths: { ...DEFAULT_CONFIG.paths, ...parsed.paths },
-    ignores: parsed.ignores ?? [...DEFAULT_CONFIG.ignores],
+    paths: mergedPaths,
+    ignores: parsed.ignores
+      ? normalizeIgnorePatterns(parsed.ignores)
+      : [...DEFAULT_CONFIG.ignores],
     typescript: {
       ...DEFAULT_CONFIG.typescript,
       ...parsed.typescript,
       manifest:
-        parsed.typescript?.manifest ?? [...DEFAULT_CONFIG.typescript.manifest],
+        parsed.typescript?.manifest
+          ? normalizeConfiguredPatterns(parsed.typescript.manifest)
+          : [...DEFAULT_CONFIG.typescript.manifest],
       defaultProjectFiles:
-        parsed.typescript?.defaultProjectFiles ??
-        [...DEFAULT_CONFIG.typescript.defaultProjectFiles],
+        parsed.typescript?.defaultProjectFiles
+          ? normalizeConfiguredPatterns(parsed.typescript.defaultProjectFiles)
+          : [...DEFAULT_CONFIG.typescript.defaultProjectFiles],
     },
     typeLocality: {
       ...DEFAULT_CONFIG.typeLocality,
       ...parsed.typeLocality,
       ignoredPrefixes:
-        parsed.typeLocality?.ignoredPrefixes ??
-        [...DEFAULT_CONFIG.typeLocality.ignoredPrefixes],
+        parsed.typeLocality?.ignoredPrefixes
+          ? normalizeConfiguredPatterns(parsed.typeLocality.ignoredPrefixes)
+          : [...DEFAULT_CONFIG.typeLocality.ignoredPrefixes],
     },
-    tools: {
+    tools: normalizeConfiguredTools({
       eslint: {
         ...DEFAULT_CONFIG.tools.eslint,
         ...(parsed.tools?.eslint ?? {}),
@@ -192,27 +390,18 @@ function mergeConfig(parsed) {
         ...DEFAULT_CONFIG.tools.output,
         ...(parsed.tools?.output ?? {}),
       },
-    },
+    }),
     rules: normalizeRuleControls(parsed.rules ?? {}),
   };
 }
 
 export function loadConfig(cwd = process.cwd()) {
-  let directory = path.resolve(cwd);
-  let configPath;
-  while (true) {
-    const candidate = path.join(directory, CONFIG_FILE_NAME);
-    if (fs.existsSync(candidate)) {
-      configPath = candidate;
-      break;
-    }
-    const parent = path.dirname(directory);
-    if (parent === directory) break;
-    directory = parent;
-  }
+  const directory = resolveRepositoryRoot(cwd);
+  const candidate = path.join(directory, CONFIG_FILE_NAME);
+  const configPath = fs.existsSync(candidate) ? candidate : undefined;
 
   let source;
-  if (!configPath) return cloneDefaults(cwd);
+  if (!configPath) return cloneDefaults(directory);
   try {
     source = fs.readFileSync(configPath, "utf8");
   } catch (error) {
@@ -227,7 +416,7 @@ export function loadConfig(cwd = process.cwd()) {
   }
 
   validateConfig(parsed);
-  return { ...mergeConfig(parsed), root: directory };
+  return { ...mergeConfig(parsed, directory), root: directory };
 }
 
 export { CONFIG_FILE_NAME };

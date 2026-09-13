@@ -11,7 +11,9 @@ import {
 } from "../checks/run-extension-check.mjs";
 import { isRuleEnabled } from "../config/rule-controls.js";
 import { loadConfig } from "../config/load-config.js";
+import { validateRepositoryLayout } from "../config/validate-layout.js";
 import { loadWorkspaceCustomization } from "../workspace/workspace.js";
+import { resolveRepositoryRoot } from "../workspace/repository-root.js";
 
 const ANSI_PATTERN = /\u001B\[[0-9;]*m/g;
 const SUMMARY_PATTERN =
@@ -66,6 +68,7 @@ export function runLint({
   environment = process.env,
   color = shouldUseColor({ stream: process.stdout, env: environment }),
 } = {}) {
+  const repositoryRoot = resolveRepositoryRoot(root);
   const checksOnly = eslintArgs.includes("--checks-only");
   const eslintOnly = eslintArgs.includes("--eslint-only");
   if (checksOnly && eslintOnly) {
@@ -135,7 +138,7 @@ export function runLint({
   for (const command of commands) {
     write(`\n=== ${command.name} ===`);
     const result = execute(process.execPath, command.args, {
-      cwd: root,
+      cwd: repositoryRoot,
       encoding: "utf8",
       env: childEnvironment,
       maxBuffer: 16 * 1024 * 1024,
@@ -184,7 +187,16 @@ if (isDirectExecution) {
     try {
       const workspace = await loadWorkspaceCustomization(process.cwd());
       const config = loadConfig(process.cwd());
+      const layoutIssues = validateRepositoryLayout(config, { command: "lint" });
+      if (layoutIssues.length > 0) {
+        for (const issue of layoutIssues) {
+          console.error(`Configuration error ${issue.field}: ${issue.message}`);
+        }
+        process.exitCode = 1;
+        return;
+      }
       const result = runLint({
+        root: config.root,
         extensionChecks: workspace.extension.checks,
         ruleControls: config.rules,
       });

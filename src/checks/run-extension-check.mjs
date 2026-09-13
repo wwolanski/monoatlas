@@ -5,6 +5,7 @@ import { pathToFileURL } from "node:url";
 import { getRuleControl, isRuleExcepted } from "../config/rule-controls.js";
 import { loadConfig } from "../config/load-config.js";
 import { loadWorkspaceCustomization } from "../workspace/workspace.js";
+import { resolveRepositoryRoot } from "../workspace/repository-root.js";
 
 function checkLabel(check, index) {
   if (check && typeof check.name === "string" && check.name.trim() !== "") {
@@ -68,7 +69,7 @@ export async function runExtensionCheck(check, context) {
   validateExtensionChecks([check]);
 
   const runContext = context ?? {};
-  const root = runContext.root ?? process.cwd();
+  const root = resolveRepositoryRoot(runContext.root ?? process.cwd());
   const ruleControls = runContext.ruleControls ?? {};
   const control = getRuleControl(ruleControls, check.ruleId);
   const isExcepted = (file) =>
@@ -108,7 +109,7 @@ async function runDirect() {
     throw new Error("An extension check name is required.");
   }
 
-  const root = process.cwd();
+  const root = resolveRepositoryRoot(process.cwd());
   const workspace = await loadWorkspaceCustomization(root);
   const config = loadConfig(root);
   const checks = validateExtensionChecks(workspace.extension.checks);
