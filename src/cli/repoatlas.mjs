@@ -35,7 +35,7 @@ function printHelp(write) {
   write(`RepoAtlas repository quality orchestration
 
 Usage:
-  repoatlas [check]             Run lint, repository checks, tsc and Knip
+  repoatlas [check]             Run enabled lint, repository, typecheck and Knip layers
   repoatlas lint [eslint args]  Run ESLint
   repoatlas repo                Run native and repository-defined checks
   repoatlas typecheck           Run TypeScript with noEmit
@@ -46,7 +46,48 @@ Usage:
 Options:
   --format text|json            Diagnostic output format
   --full                        Include full rule metadata with "rules"
-  --help                        Show this help`);
+  --help                        Show this help
+
+Configuration:
+  repoatlas init                Detect scopes and create .repoatlas/ with its own tsconfig
+  paths.tests                   Optional dedicated test directory; use null if absent
+  paths.tsconfig                RepoAtlas-owned TS project; defaults to .repoatlas/tsconfig.json
+  tools.typecheck.project       Defaults to paths.tsconfig; set only for a separate project`);
+}
+
+function describeInitialization(scaffold, repositoryRoot) {
+  if (scaffold.created.length === 0) {
+    return [
+      ".repoatlas is already initialized; no files were overwritten.",
+      "Existing config.yaml and tsconfig.json were preserved.",
+      "If this repository was initialized by an older RepoAtlas version, set",
+      "paths.tsconfig to .repoatlas/tsconfig.json and remove any duplicated",
+      "tools.typecheck.project line unless a separate project is intentional.",
+    ].join("\n");
+  }
+
+  const created = scaffold.created
+    .map((name) => `.repoatlas/${name}`)
+    .join(", ");
+  const messages = [`Created ${created} in ${repositoryRoot}`];
+  if (scaffold.created.includes("config.yaml")) {
+    messages.push(
+      "Generated config.yaml from the detected source, package, feature, and test scopes.",
+    );
+  } else {
+    messages.push("Kept the existing config.yaml; it was not overwritten.");
+  }
+  if (scaffold.created.includes("tsconfig.json")) {
+    messages.push(
+      "Created the independent RepoAtlas project .repoatlas/tsconfig.json.",
+    );
+  } else {
+    messages.push("Kept the existing .repoatlas/tsconfig.json; it was not overwritten.");
+  }
+  messages.push(
+    "All paths are relative to the repository root. Typecheck is disabled by default: set tools.typecheck.enabled: true to run RepoAtlas's own project. A root tsconfig.json is not used automatically.",
+  );
+  return messages.join("\n");
 }
 
 function parseArguments(argv) {
@@ -127,6 +168,7 @@ function configurationFailure({ command, root, format, issues, write }) {
     stage: "configuration",
     field: issue.field,
     message: issue.message,
+    ...(issue.hint ? { hint: issue.hint } : {}),
   }));
 
   if (format === "json") {
@@ -144,12 +186,19 @@ function configurationFailure({ command, root, format, issues, write }) {
     write(`RepoAtlas configuration is invalid for \"${command}\".`);
     write(`Repository root: ${root}`);
     for (const issue of issues) {
-      write(`\nERROR ${issue.field}\n${issue.message}`);
+      write(
+        `\nERROR ${issue.field}\n${issue.message}` +
+          (issue.hint ? `\nHint: ${issue.hint}` : ""),
+      );
     }
     write(
-      "\nUpdate .repoatlas/config.yaml so every configured path points to " +
-        "the intended location. Use null for an optional features, packages, " +
-        "or tests directory that this repository does not have.",
+      "\nEdit .repoatlas/config.yaml: `paths` describe your repository layout, " +
+        "while `tools` select the projects used by individual providers. " +
+        "Use null for an optional features, packages, or tests directory that " +
+        "this repository does not have. `repoatlas init` creates the independent " +
+        "`.repoatlas/tsconfig.json`; typecheck is disabled until you set " +
+        "`tools.typecheck.enabled: true`. The repository's root `tsconfig.json` " +
+        "is ignored unless you explicitly configure another project.",
     );
   }
 
@@ -159,6 +208,26 @@ function configurationFailure({ command, root, format, issues, write }) {
     diagnostics: [],
     errors,
     lintResults: [],
+  };
+}
+
+function workspaceLoadIssue(error, repositoryRoot) {
+  const message = error instanceof Error ? error.message : String(error);
+  if (!message.includes("Cannot find package 'repoatlas")) {
+    return {
+      field: ".repoatlas/index.js",
+      message,
+    };
+  }
+
+  return {
+    field: ".repoatlas/index.js",
+    message:
+      `${message}\n` +
+      "The repository extension is loaded from the repository root, so Node " +
+      "must be able to resolve the RepoAtlas package from that root.",
+    hint:
+      `Run \`npm link repoatlas --no-save\` from \`${repositoryRoot}\` (not from a nested package such as \`client/\`), then run RepoAtlas again.`,
   };
 }
 
@@ -181,11 +250,7 @@ export async function runRepoAtlas({
   }
   if (command === "init") {
     const scaffold = ensureCustomRulesScaffold(repositoryRoot);
-    write(
-      scaffold.created.length > 0
-        ? `Created ${scaffold.created.map((name) => `.repoatlas/${name}`).join(", ")} in ${repositoryRoot}\nReview .repoatlas/config.yaml; all paths are relative to this repository root.`
-        : ".repoatlas is already initialized; no files were overwritten.",
-    );
+    write(describeInitialization(scaffold, repositoryRoot));
     return { ok: true, command, diagnostics: [], errors: [] };
   }
   if (command === "rules") {
@@ -232,7 +297,18 @@ export async function runRepoAtlas({
     });
   }
 
-  const workspace = await loadWorkspaceCustomization(repositoryRoot);
+  let workspace;
+  try {
+    workspace = await loadWorkspaceCustomization(repositoryRoot);
+  } catch (error) {
+    return configurationFailure({
+      command,
+      root: repositoryRoot,
+      format,
+      issues: [workspaceLoadIssue(error, repositoryRoot)],
+      write,
+    });
+  }
   const diagnostics = [];
   const errors = [];
   const lintResults = [];
@@ -306,7 +382,7 @@ export async function runRepoAtlas({
         runKnip({
           root: repositoryRoot,
           config: config.tools.knip.config,
-          project: config.tools.typecheck.project,
+          project: config.tools.knip.project,
           ruleControls: config.rules,
         }),
       diagnostics,

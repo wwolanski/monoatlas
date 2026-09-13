@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
 import { createDiagnostic } from "../core/diagnostic.js";
+import { DEFAULT_REPOATLAS_TSCONFIG } from "../config/load-config.js";
 import { getRuleControl, isRuleEnabled } from "../config/rule-controls.js";
 
 export const TYPECHECK_RULE_ID = "TYPECHECK-001";
@@ -23,12 +24,17 @@ function diagnosticMessage(diagnostic) {
 
 export function runTypecheck({
   root = process.cwd(),
-  project = "tsconfig.json",
+  project = DEFAULT_REPOATLAS_TSCONFIG,
   ruleControls = {},
 } = {}) {
   const absoluteRoot = path.resolve(root);
   const control = getRuleControl(ruleControls, TYPECHECK_RULE_ID);
   if (!control.enabled) return [];
+  if (!project) {
+    throw new Error(
+      "TypeScript checking has no project configured. Normally enable tools.typecheck and use the generated .repoatlas/tsconfig.json, or set tools.typecheck.project to a separate project.",
+    );
+  }
   const configPath = path.resolve(absoluteRoot, project);
   const config = ts.readConfigFile(configPath, ts.sys.readFile);
   if (config.error) {
@@ -44,12 +50,21 @@ export function runTypecheck({
     { noEmit: true },
     configPath,
   );
+  // The generated RepoAtlas project is valid for JavaScript repositories too.
+  // TypeScript reports TS18003 when its include globs find no TS files; that
+  // means there is simply nothing for this optional layer to check.
+  const configDiagnostics = parsed.errors.filter(
+    (diagnostic) => diagnostic.code !== 18003,
+  );
   const program = ts.createProgram({
     rootNames: parsed.fileNames,
     options: { ...parsed.options, noEmit: true },
     projectReferences: parsed.projectReferences,
   });
-  const diagnostics = [...parsed.errors, ...ts.getPreEmitDiagnostics(program)];
+  const diagnostics = [
+    ...configDiagnostics,
+    ...ts.getPreEmitDiagnostics(program),
+  ];
   const severity = control.severity ?? "error";
 
   return diagnostics

@@ -4,7 +4,10 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { createDiagnostic } from "../core/diagnostic.js";
+import { DEFAULT_REPOATLAS_TSCONFIG } from "../config/load-config.js";
 import { getRuleControl, isRuleEnabled } from "../config/rule-controls.js";
+
+const KNIP_NO_TSCONFIG = ".repoatlas/.repoatlas-no-tsconfig.json";
 
 export const KNIP_ISSUE_RULES = Object.freeze({
   files: {
@@ -154,7 +157,7 @@ export function normalizeKnipReport(
 export function runKnip({
   root = process.cwd(),
   config = ".repoatlas/knip.json",
-  project = "tsconfig.json",
+  project = DEFAULT_REPOATLAS_TSCONFIG,
   ruleControls = {},
   execute = spawnSync,
 } = {}) {
@@ -180,11 +183,12 @@ export function runKnip({
     "--no-progress",
     "--include",
     enabledIssueTypes.join(","),
-    "--tsConfig",
-    project,
-    "--config",
-    configPath,
   ];
+  // Always pass a project explicitly. This keeps Knip independent from a
+  // consumer-owned root tsconfig.json. An explicit null is still supported
+  // for advanced callers that want Knip's non-TypeScript mode.
+  args.push("--tsConfig", project ?? KNIP_NO_TSCONFIG);
+  args.push("--config", configPath);
   const result = execute(process.execPath, args, {
     cwd: root,
     encoding: "utf8",

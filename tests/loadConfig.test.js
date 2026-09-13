@@ -67,8 +67,12 @@ tools:
 
     expect(loadConfig(root).tools).toEqual({
       eslint: { enabled: false },
-      typecheck: { enabled: true, project: "tsconfig.build.json" },
-      knip: { enabled: true, config: ".repoatlas/knip.json" },
+      typecheck: { enabled: false, project: "tsconfig.build.json" },
+      knip: {
+        enabled: true,
+        config: ".repoatlas/knip.json",
+        project: ".repoatlas/tsconfig.json",
+      },
       output: { format: "json" },
     });
   });
@@ -79,10 +83,24 @@ tools:
     const first = loadConfig(root);
     const second = loadConfig(root);
 
+    expect(first.paths).toEqual({
+      source: "src",
+      features: null,
+      packages: null,
+      tests: null,
+      tsconfig: ".repoatlas/tsconfig.json",
+    });
     expect(first.tools).toEqual({
       eslint: { enabled: true },
-      typecheck: { enabled: true, project: "tsconfig.json" },
-      knip: { enabled: true, config: ".repoatlas/knip.json" },
+      typecheck: {
+        enabled: false,
+        project: ".repoatlas/tsconfig.json",
+      },
+      knip: {
+        enabled: true,
+        config: ".repoatlas/knip.json",
+        project: ".repoatlas/tsconfig.json",
+      },
       output: { format: "text" },
     });
     expect(first.tools).not.toBe(second.tools);
@@ -139,6 +157,23 @@ tools:
       tsconfig: "client/tsconfig.json",
     });
     expect(loadConfig(root).tools.typecheck.project).toBe("client/tsconfig.json");
+  });
+
+  it("uses the RepoAtlas project as the default for TypeScript tools", () => {
+    const root = writeConfig(`
+paths:
+  source: client/src
+  tsconfig: client/tsconfig.json
+tools:
+  typecheck:
+    enabled: true
+`);
+
+    expect(loadConfig(root).tools.typecheck).toEqual({
+      enabled: true,
+      project: "client/tsconfig.json",
+    });
+    expect(loadConfig(root).tools.knip.project).toBe("client/tsconfig.json");
   });
 
   it("makes legacy output ignore patterns recursive", () => {

@@ -179,8 +179,11 @@ function loadProgram(root, tsconfigPath) {
     ts.sys,
     path.dirname(configPath),
   );
-  if (parsed.errors.length > 0) {
-    throw new Error(ts.formatDiagnostics(parsed.errors, diagnosticHost(root)));
+  const configErrors = parsed.errors.filter(
+    (diagnostic) => diagnostic.code !== 18003,
+  );
+  if (configErrors.length > 0) {
+    throw new Error(ts.formatDiagnostics(configErrors, diagnosticHost(root)));
   }
   return ts.createProgram({
     rootNames: parsed.fileNames,

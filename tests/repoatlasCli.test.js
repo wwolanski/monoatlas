@@ -5,6 +5,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { runRepoAtlas } from "../src/cli/repoatlas.mjs";
+import { loadConfig } from "../src/config/load-config.js";
 import { lintMessageRegistry } from "../src/registry/index.js";
 
 const roots = [];
@@ -75,6 +76,54 @@ describe("repoatlas CLI", () => {
     expect(fs.existsSync(path.join(nested, ".repoatlas"))).toBe(false);
   });
 
+  it("explains that the linked package must be available from the resolved root", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-cli-link-"));
+    roots.push(root);
+    await runRepoAtlas({ root, argv: ["init"], write() {} });
+    const output = [];
+
+    const result = await runRepoAtlas({
+      root,
+      argv: ["check"],
+      write: (line) => output.push(line),
+    });
+
+    expect(result.ok).toBe(false);
+    expect(result.errors[0]).toMatchObject({
+      stage: "configuration",
+      field: ".repoatlas/index.js",
+    });
+    expect(output.join("\n")).toContain(
+      "npm link repoatlas --no-save",
+    );
+    expect(output.join("\n")).toContain(root);
+  });
+
+  it("runs repository checks with typecheck disabled", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-js-repo-"));
+    roots.push(root);
+    fs.mkdirSync(path.join(root, "src"));
+    await runRepoAtlas({ root, argv: ["init"], write() {} });
+    fs.writeFileSync(
+      path.join(root, ".repoatlas/index.js"),
+      "export default { name: 'js-repository' };\n",
+    );
+    const output = [];
+
+    const result = await runRepoAtlas({
+      root,
+      argv: ["repo"],
+      write: (line) => output.push(line),
+      writeOutput: () => {},
+    });
+
+    expect(result.ok).toBe(true);
+    expect(result.errors).toEqual([]);
+    expect(loadConfig(root).paths.tsconfig).toBe(".repoatlas/tsconfig.json");
+    expect(loadConfig(root).tools.typecheck.enabled).toBe(false);
+    expect(fs.existsSync(path.join(root, ".repoatlas/tsconfig.json"))).toBe(true);
+  });
+
   it("rejects unknown commands instead of forwarding them to ESLint", async () => {
     await expect(
       runRepoAtlas({ argv: ["unknown-command"], write() {} }),
@@ -122,6 +171,8 @@ tools:
       "tools.typecheck.project",
     ]);
     expect(output.join("\n")).toContain("RepoAtlas configuration is invalid");
+    expect(output.join("\n")).toContain("Hint:");
+    expect(output.join("\n")).toContain("dedicated test directory");
     expect(output.join("\n")).not.toContain("=== eslint ===");
   });
 });

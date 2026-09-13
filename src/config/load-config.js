@@ -7,6 +7,7 @@ import { normalizeRuleControls } from "./rule-controls.js";
 import { resolveRepositoryRoot } from "../workspace/repository-root.js";
 
 const CONFIG_FILE_NAME = ".repoatlas/config.yaml";
+export const DEFAULT_REPOATLAS_TSCONFIG = ".repoatlas/tsconfig.json";
 
 const STANDARD_IGNORES = [
   "**/coverage/**",
@@ -33,8 +34,15 @@ const DEFAULT_PROJECT_FILES = [];
 
 const DEFAULT_TOOLS = {
   eslint: { enabled: true },
-  typecheck: { enabled: true, project: "tsconfig.json" },
-  knip: { enabled: true, config: ".repoatlas/knip.json" },
+  typecheck: {
+    enabled: false,
+    project: DEFAULT_REPOATLAS_TSCONFIG,
+  },
+  knip: {
+    enabled: true,
+    config: ".repoatlas/knip.json",
+    project: DEFAULT_REPOATLAS_TSCONFIG,
+  },
   output: { format: "text" },
 };
 
@@ -46,7 +54,12 @@ const PATH_KEYS = new Set([
   "tests",
   "tsconfig",
 ]);
-const OPTIONAL_PATH_KEYS = new Set(["features", "packages", "tests"]);
+const OPTIONAL_PATH_KEYS = new Set([
+  "features",
+  "packages",
+  "tests",
+  "tsconfig",
+]);
 const RECURSIVE_IGNORE_DIRECTORIES = new Set([
   "coverage",
   "dist",
@@ -59,17 +72,17 @@ const RECURSIVE_IGNORE_DIRECTORIES = new Set([
 const TOOL_CONFIG_KEYS = {
   eslint: new Set(["enabled"]),
   typecheck: new Set(["enabled", "project"]),
-  knip: new Set(["enabled", "config"]),
+  knip: new Set(["enabled", "config", "project"]),
   output: new Set(["format"]),
 };
 
 export const DEFAULT_CONFIG = {
   paths: {
     source: "src",
-    features: "src/features",
-    packages: "packages",
-    tests: "test",
-    tsconfig: "tsconfig.json",
+    features: null,
+    packages: null,
+    tests: null,
+    tsconfig: DEFAULT_REPOATLAS_TSCONFIG,
   },
   alias: "@",
   ignores: STANDARD_IGNORES,
@@ -179,7 +192,7 @@ function validateStringArray(name, value, { patterns = false } = {}) {
 function validatePaths(paths) {
   if (!paths || typeof paths !== "object" || Array.isArray(paths)) {
     throw configError(
-      "paths must be a mapping of path names to strings (or null for optional directories)",
+      "paths must be a mapping of path names to strings (or null for optional scopes)",
     );
   }
 
@@ -209,7 +222,7 @@ function validateToolMapping(name, value) {
   }
 
   for (const field of ["project", "config"]) {
-    if (value[field] !== undefined) {
+    if (value[field] !== undefined && value[field] !== null) {
       validateRepositoryPath(`tools.${name}.${field}`, value[field]);
     }
   }
@@ -332,9 +345,13 @@ function normalizeConfiguredTools(tools) {
   };
   for (const [name, field] of [
     ["typecheck", "project"],
+    ["knip", "project"],
     ["knip", "config"],
   ]) {
-    if (normalized[name][field] !== undefined) {
+    if (
+      normalized[name][field] !== undefined &&
+      normalized[name][field] !== null
+    ) {
       normalized[name][field] = normalizePathValue(normalized[name][field]);
     }
   }
@@ -346,6 +363,32 @@ function mergeConfig(parsed, root) {
     ...DEFAULT_CONFIG.paths,
     ...parsed.paths,
   });
+  const parsedTypecheck = parsed.tools?.typecheck ?? {};
+  const parsedKnip = parsed.tools?.knip ?? {};
+  const mergedTools = {
+    eslint: {
+      ...DEFAULT_CONFIG.tools.eslint,
+      ...(parsed.tools?.eslint ?? {}),
+    },
+    typecheck: {
+      ...DEFAULT_CONFIG.tools.typecheck,
+      ...parsedTypecheck,
+      project: Object.hasOwn(parsedTypecheck, "project")
+        ? parsedTypecheck.project
+        : mergedPaths.tsconfig,
+    },
+    knip: {
+      ...DEFAULT_CONFIG.tools.knip,
+      ...parsedKnip,
+      project: Object.hasOwn(parsedKnip, "project")
+        ? parsedKnip.project
+        : mergedPaths.tsconfig,
+    },
+    output: {
+      ...DEFAULT_CONFIG.tools.output,
+      ...(parsed.tools?.output ?? {}),
+    },
+  };
   return {
     ...cloneDefaults(root),
     ...parsed,
@@ -373,24 +416,7 @@ function mergeConfig(parsed, root) {
           ? normalizeConfiguredPatterns(parsed.typeLocality.ignoredPrefixes)
           : [...DEFAULT_CONFIG.typeLocality.ignoredPrefixes],
     },
-    tools: normalizeConfiguredTools({
-      eslint: {
-        ...DEFAULT_CONFIG.tools.eslint,
-        ...(parsed.tools?.eslint ?? {}),
-      },
-      typecheck: {
-        ...DEFAULT_CONFIG.tools.typecheck,
-        ...(parsed.tools?.typecheck ?? {}),
-      },
-      knip: {
-        ...DEFAULT_CONFIG.tools.knip,
-        ...(parsed.tools?.knip ?? {}),
-      },
-      output: {
-        ...DEFAULT_CONFIG.tools.output,
-        ...(parsed.tools?.output ?? {}),
-      },
-    }),
+    tools: normalizeConfiguredTools(mergedTools),
     rules: normalizeRuleControls(parsed.rules ?? {}),
   };
 }

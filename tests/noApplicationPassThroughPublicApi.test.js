@@ -236,6 +236,12 @@ describe("ARCH-014 flat config integration", () => {
       overrideConfig: createConfig({
         config: {
           root: projectRoot,
+          paths: {
+            features: "src/features",
+            packages: null,
+            tests: null,
+            tsconfig: "tsconfig.json",
+          },
           typescript: { manifest: ["src/**/*.ts"], defaultProjectFiles: [] },
         },
       }),

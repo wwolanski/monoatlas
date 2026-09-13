@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { normalizeKnipReport } from "../src/providers/knip.js";
+import { normalizeKnipReport, runKnip } from "../src/providers/knip.js";
 import { runTypecheck } from "../src/providers/typecheck.js";
 
 const temporaryRoots = [];
@@ -44,7 +44,7 @@ describe("typecheck provider", () => {
       "const count: string = 42;\nexport { count };\n",
     );
 
-    const diagnostics = runTypecheck({ root });
+    const diagnostics = runTypecheck({ root, project: "tsconfig.json" });
     const typeError = diagnostics.find(
       (diagnostic) => diagnostic.provider.rule === "TS2322",
     );
@@ -60,6 +60,7 @@ describe("typecheck provider", () => {
     expect(
       runTypecheck({
         root,
+        project: "tsconfig.json",
         ruleControls: {
           "TYPECHECK-001": { exceptions: ["src/broken.ts"] },
         },
@@ -68,6 +69,7 @@ describe("typecheck provider", () => {
     expect(
       runTypecheck({
         root,
+        project: "tsconfig.json",
         ruleControls: { "TYPECHECK-001": false },
       }),
     ).toEqual([]);
@@ -75,6 +77,48 @@ describe("typecheck provider", () => {
 });
 
 describe("Knip provider", () => {
+  it("uses RepoAtlas's own TypeScript project by default", () => {
+    const root = createRoot("repoatlas-knip-no-tsconfig-");
+    fs.mkdirSync(path.join(root, ".repoatlas"));
+    fs.writeFileSync(path.join(root, ".repoatlas/knip.json"), "{}\n");
+    let commandArgs;
+
+    runKnip({
+      root,
+      config: ".repoatlas/knip.json",
+      execute: (_command, args) => {
+        commandArgs = args;
+        return { status: 0, stdout: '{"issues":[]}', stderr: "" };
+      },
+    });
+
+    expect(commandArgs).toContain("--tsConfig");
+    expect(commandArgs[commandArgs.indexOf("--tsConfig") + 1]).toBe(
+      ".repoatlas/tsconfig.json",
+    );
+  });
+
+  it("can explicitly disable Knip's TypeScript project", () => {
+    const root = createRoot("repoatlas-knip-null-project-");
+    fs.mkdirSync(path.join(root, ".repoatlas"));
+    fs.writeFileSync(path.join(root, ".repoatlas/knip.json"), "{}\n");
+    let commandArgs;
+
+    runKnip({
+      root,
+      config: ".repoatlas/knip.json",
+      project: null,
+      execute: (_command, args) => {
+        commandArgs = args;
+        return { status: 0, stdout: '{"issues":[]}', stderr: "" };
+      },
+    });
+
+    expect(commandArgs[commandArgs.indexOf("--tsConfig") + 1]).toBe(
+      ".repoatlas/.repoatlas-no-tsconfig.json",
+    );
+  });
+
   it("maps every supported issue type to its diagnostic metadata", () => {
     const root = createRoot("repoatlas-knip-");
     const expected = {

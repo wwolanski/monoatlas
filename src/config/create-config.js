@@ -74,10 +74,37 @@ function compact(values) {
 }
 
 function mergeConfig(config) {
+  const paths = { ...DEFAULT_CONFIG.paths, ...config.paths };
+  const configuredTypecheck = config.tools?.typecheck ?? {};
+  const configuredKnip = config.tools?.knip ?? {};
+  const tools = {
+    eslint: {
+      ...DEFAULT_CONFIG.tools.eslint,
+      ...(config.tools?.eslint ?? {}),
+    },
+    typecheck: {
+      ...DEFAULT_CONFIG.tools.typecheck,
+      ...configuredTypecheck,
+      project: Object.hasOwn(configuredTypecheck, "project")
+        ? configuredTypecheck.project
+        : paths.tsconfig,
+    },
+    knip: {
+      ...DEFAULT_CONFIG.tools.knip,
+      ...configuredKnip,
+      project: Object.hasOwn(configuredKnip, "project")
+        ? configuredKnip.project
+        : paths.tsconfig,
+    },
+    output: {
+      ...DEFAULT_CONFIG.tools.output,
+      ...(config.tools?.output ?? {}),
+    },
+  };
   return {
     ...DEFAULT_CONFIG,
     ...config,
-    paths: { ...DEFAULT_CONFIG.paths, ...config.paths },
+    paths,
     ignores: config.ignores ?? [...DEFAULT_CONFIG.ignores],
     typescript: {
       ...DEFAULT_CONFIG.typescript,
@@ -88,6 +115,7 @@ function mergeConfig(config) {
         config.typescript?.defaultProjectFiles ??
         [...DEFAULT_CONFIG.typescript.defaultProjectFiles],
     },
+    tools,
   };
 }
 
@@ -406,7 +434,6 @@ export function createConfig({ config = {}, extension = null } = {}) {
     : disabledFeaturePath;
   const sourceElementPattern = source === "." ? "**/*" : source;
   const tsManifest = typescript.manifest;
-  const defaultProjectFiles = typescript.defaultProjectFiles;
   const featureIndexConfig = features
     ? {
         files: [nestedGlob(features, "*/index.{ts,tsx,js,jsx}")],
@@ -433,35 +460,50 @@ export function createConfig({ config = {}, extension = null } = {}) {
       }
     : null;
   const typeScriptConfig =
-    tsManifest.length > 0
-      ? tseslint.config({
-          files: tsManifest,
-          extends: [...tseslint.configs.recommendedTypeChecked],
-          languageOptions: {
-            parserOptions: {
-              projectService: {
-                allowDefaultProject: defaultProjectFiles,
-                defaultProject: paths.tsconfig,
-                maximumDefaultProjectFileMatchCount_THIS_WILL_SLOW_DOWN_LINTING: 21,
+    tsManifest.length === 0
+      ? []
+      : paths.tsconfig
+        ? tseslint.config({
+            files: tsManifest,
+            extends: [...tseslint.configs.recommendedTypeChecked],
+            languageOptions: {
+              parserOptions: {
+                // Explicitly use the RepoAtlas project. Project service's
+                // nearest-tsconfig discovery would otherwise pick up a
+                // consumer-owned root tsconfig.json.
+                project: path.resolve(repositoryRoot, paths.tsconfig),
+                tsconfigRootDir: repositoryRoot,
               },
-              tsconfigRootDir: repositoryRoot,
             },
-          },
-          rules: {
-            "@typescript-eslint/no-explicit-any": "error",
-            "@typescript-eslint/consistent-type-imports": [
-              "error",
-              {
-                prefer: "type-imports",
-                fixStyle: "separate-type-imports",
-              },
-            ],
-            "@typescript-eslint/consistent-type-exports": "error",
-            "@typescript-eslint/no-unnecessary-type-assertion": "error",
-            "@typescript-eslint/no-floating-promises": "error",
-          },
-        })
-      : [];
+            rules: {
+              "@typescript-eslint/no-explicit-any": "error",
+              "@typescript-eslint/consistent-type-imports": [
+                "error",
+                {
+                  prefer: "type-imports",
+                  fixStyle: "separate-type-imports",
+                },
+              ],
+              "@typescript-eslint/consistent-type-exports": "error",
+              "@typescript-eslint/no-unnecessary-type-assertion": "error",
+              "@typescript-eslint/no-floating-promises": "error",
+            },
+          })
+        : tseslint.config({
+            files: tsManifest,
+            extends: [...tseslint.configs.recommended],
+          });
+
+  const typeScriptResolver = paths.tsconfig
+    ? {
+        "import-x/resolver-next": [
+          createTypeScriptImportResolver({
+            extensionAlias: { ".js": [".ts", ".tsx", ".js", ".jsx"] },
+            project: path.resolve(repositoryRoot, paths.tsconfig),
+          }),
+        ],
+      }
+    : {};
 
   const baseConfig = [
   {
@@ -475,12 +517,7 @@ export function createConfig({ config = {}, extension = null } = {}) {
         alias,
         paths: { source, features, packages, tests },
       },
-      "import-x/resolver-next": [
-        createTypeScriptImportResolver({
-          extensionAlias: { ".js": [".ts", ".tsx", ".js", ".jsx"] },
-          project: path.resolve(repositoryRoot, paths.tsconfig),
-        }),
-      ],
+      ...typeScriptResolver,
     },
     plugins: {
       "import-x": importX,
@@ -618,12 +655,16 @@ export function createConfig({ config = {}, extension = null } = {}) {
         category: "test-only",
         pattern,
       })),
-      "import/resolver": {
-        typescript: {
-          extensionAlias: { ".js": [".ts", ".tsx", ".js", ".jsx"] },
-          project: path.resolve(repositoryRoot, paths.tsconfig),
-        },
-      },
+      ...(paths.tsconfig
+        ? {
+            "import/resolver": {
+              typescript: {
+                extensionAlias: { ".js": [".ts", ".tsx", ".js", ".jsx"] },
+                project: path.resolve(repositoryRoot, paths.tsconfig),
+              },
+            },
+          }
+        : {}),
     },
     rules: {
       "boundaries/dependencies": [

@@ -1,3 +1,5 @@
+import path from "node:path";
+
 import { describe, expect, it } from "vitest";
 
 import { createConfig } from "../src/config/create-config.js";
@@ -30,5 +32,26 @@ describe("config paths", () => {
     expect(filePatterns).not.toContain("packages/**/*.{js,jsx,ts,tsx}");
     expect(filePatterns).not.toContain("test/**/*.{ts,tsx}");
   });
-});
 
+  it("uses the configured RepoAtlas project instead of nearest-tsconfig discovery", () => {
+    const root = "/repo";
+    const config = createConfig({
+      config: {
+        root,
+        paths: { tsconfig: ".repoatlas/tsconfig.json" },
+        typescript: {
+          manifest: ["src/**/*.ts"],
+          defaultProjectFiles: [],
+        },
+      },
+    });
+    const typedConfig = config.find(
+      (entry) => entry?.languageOptions?.parserOptions?.project,
+    );
+
+    expect(typedConfig.languageOptions.parserOptions.project).toBe(
+      path.resolve(root, ".repoatlas/tsconfig.json"),
+    );
+    expect(typedConfig.languageOptions.parserOptions.projectService).toBeUndefined();
+  });
+});

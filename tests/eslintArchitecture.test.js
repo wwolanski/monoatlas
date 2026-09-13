@@ -12,9 +12,15 @@ const eslint = new ESLint({
   cwd: rootDir,
   overrideConfigFile: true,
   overrideConfig: createConfig({
-    config: {
-      root: rootDir,
-      typescript: { manifest: ["src/**/*.ts"], defaultProjectFiles: [] },
+        config: {
+          root: rootDir,
+          paths: {
+            features: "src/features",
+            packages: null,
+            tests: null,
+            tsconfig: "tsconfig.json",
+          },
+          typescript: { manifest: ["src/**/*.ts"], defaultProjectFiles: [] },
     },
   }),
 });

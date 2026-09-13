@@ -230,6 +230,7 @@ describe("local TYPE rules flat config integration", () => {
       overrideConfig: createConfig({
         config: {
           root: projectRoot,
+          paths: { tsconfig: "tsconfig.json" },
           typescript: { manifest: ["src/**/*.ts"], defaultProjectFiles: [] },
         },
       }),
