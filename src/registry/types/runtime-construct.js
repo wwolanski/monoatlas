@@ -9,7 +9,8 @@ export const runtimeConstruct = defineMessage({
   fix: "Move runtime values, functions, classes, enums, imports, re-exports or side effects to an implementation file.",
   executors: [
     {
-      kind: "custom-eslint-rule",
+      provider: "repoatlas",
+      integration: "custom-eslint-rule",
       rule: "local/type-files-only",
       file: "src/eslint-rules/type-files-only.js",
     },

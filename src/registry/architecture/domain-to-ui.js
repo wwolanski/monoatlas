@@ -8,8 +8,8 @@ export const domainToUi = defineMessage({
   fix: "Move shared domain concepts into Domain and let UI depend on them, not the other way around.",
   executors: [
     {
-      kind: "eslint-plugin",
-      plugin: "eslint-plugin-boundaries",
+      provider: "eslint-plugin-boundaries",
+      integration: "eslint-plugin",
       rule: "boundaries/dependencies",
       file: "eslint.config.js",
     },

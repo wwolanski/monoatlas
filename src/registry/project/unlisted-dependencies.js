@@ -12,8 +12,8 @@ export const unlistedDependencies = defineMessage({
   defaultSeverity: "error",
   executors: [
     {
-      kind: "provider-adapter",
       provider: "knip",
+      integration: "cli",
       rule: "unlisted",
     },
   ],

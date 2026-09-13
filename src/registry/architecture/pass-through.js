@@ -13,7 +13,8 @@ export const passThrough = defineMessage({
   fix: 'Re-export "{{symbol}}" directly from its actual owner in the module root public API, or make the intermediate layer a genuine owner by adding the behavior or composition that belongs there.',
   executors: [
     {
-      kind: "custom-eslint-rule",
+      provider: "repoatlas",
+      integration: "custom-eslint-rule",
       rule: "local/no-pass-through-public-api",
       file: "src/eslint-rules/no-pass-through-public-api.js",
     },

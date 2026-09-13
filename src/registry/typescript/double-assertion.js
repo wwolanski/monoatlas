@@ -5,7 +5,8 @@ export const doubleAssertion = defineMessage({
   summary: "Double TypeScript assertions bypass validated boundaries.",
   executors: [
     {
-      kind: "eslint-core",
+      provider: "eslint",
+      integration: "core-rule",
       rule: "no-restricted-syntax",
       file: "eslint.config.js",
     },

@@ -7,8 +7,55 @@ export const CHECKER_CERTAINTIES = Object.freeze([
   "semantic-review",
 ]);
 
+export const EXECUTOR_INTEGRATIONS = Object.freeze([
+  "core-rule",
+  "eslint-plugin",
+  "custom-eslint-rule",
+  "repository-check",
+  "cli",
+  "library",
+  "native",
+]);
+
 const CHECKER_CERTAINTY_SET = new Set(CHECKER_CERTAINTIES);
+const EXECUTOR_INTEGRATION_SET = new Set(EXECUTOR_INTEGRATIONS);
 const MESSAGE_SEVERITIES = new Set(["info", "warning", "error"]);
+
+function nonEmptyString(value) {
+  return typeof value === "string" && value.trim() !== "";
+}
+
+function normalizeExecutors(executors = []) {
+  if (!Array.isArray(executors)) {
+    throw new TypeError("executors must be an array");
+  }
+
+  return executors.map((executor, index) => {
+    if (!executor || typeof executor !== "object" || Array.isArray(executor)) {
+      throw new TypeError(`executors[${index}] must be an object`);
+    }
+    if (Object.hasOwn(executor, "kind") || Object.hasOwn(executor, "plugin")) {
+      throw new TypeError(
+        `executors[${index}] must use provider and integration instead of kind or plugin`,
+      );
+    }
+    if (!nonEmptyString(executor.provider)) {
+      throw new TypeError(`executors[${index}].provider must be a non-empty string`);
+    }
+    if (!EXECUTOR_INTEGRATION_SET.has(executor.integration)) {
+      throw new TypeError(
+        `executors[${index}].integration must be one of: ${EXECUTOR_INTEGRATIONS.join(", ")}`,
+      );
+    }
+    if (!nonEmptyString(executor.rule)) {
+      throw new TypeError(`executors[${index}].rule must be a non-empty string`);
+    }
+    if (executor.file !== undefined && !nonEmptyString(executor.file)) {
+      throw new TypeError(`executors[${index}].file must be a non-empty string`);
+    }
+    return { ...executor };
+  });
+}
 
 export function defineMessage({
   code,
@@ -23,6 +70,8 @@ export function defineMessage({
   tags,
   defaultSeverity = "error",
 }) {
+  const normalizedExecutors = normalizeExecutors(executors);
+
   if (!CHECKER_CERTAINTY_SET.has(certainty)) {
     throw new TypeError(
       `certainty must be one of: ${CHECKER_CERTAINTIES.join(", ")}`,
@@ -35,6 +84,21 @@ export function defineMessage({
 
   if (provider !== null && typeof provider !== "string") {
     throw new TypeError("provider must be a string or null");
+  }
+
+  const executorProviders = [
+    ...new Set(normalizedExecutors.map((executor) => executor.provider)),
+  ];
+  const resolvedProvider =
+    provider ?? (executorProviders.length === 1 ? executorProviders[0] : null);
+  if (
+    provider !== null &&
+    executorProviders.length === 1 &&
+    provider !== executorProviders[0]
+  ) {
+    throw new TypeError(
+      `provider must match the executor provider "${executorProviders[0]}"`,
+    );
   }
 
   if (tags !== undefined && !Array.isArray(tags)) {
@@ -66,10 +130,10 @@ export function defineMessage({
     details: normalizedDetails,
     fix: fix ?? null,
     message: lines.join("\n"),
-    executors: executors ?? [],
+    executors: normalizedExecutors,
     capability,
     certainty,
-    provider,
+    provider: resolvedProvider,
     tags: [...new Set(normalizedTags)],
     defaultSeverity,
   };

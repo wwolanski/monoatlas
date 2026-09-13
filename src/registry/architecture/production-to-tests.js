@@ -8,8 +8,8 @@ export const productionToTests = defineMessage({
   fix: "Move reusable production logic/data into a production module and let the tests import it from there.",
   executors: [
     {
-      kind: "eslint-plugin",
-      plugin: "eslint-plugin-boundaries",
+      provider: "eslint-plugin-boundaries",
+      integration: "eslint-plugin",
       rule: "boundaries/dependencies",
       file: "eslint.config.js",
     },

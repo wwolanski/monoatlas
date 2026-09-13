@@ -8,8 +8,8 @@ export const domainToInfrastructure = defineMessage({
   fix: "Define the required contract/port in Domain or Application and implement it in Infrastructure.",
   executors: [
     {
-      kind: "eslint-plugin",
-      plugin: "eslint-plugin-boundaries",
+      provider: "eslint-plugin-boundaries",
+      integration: "eslint-plugin",
       rule: "boundaries/dependencies",
       file: "eslint.config.js",
     },

@@ -9,7 +9,8 @@ export const singleConsumerType = defineMessage({
   fix: 'Move "{{name}}" next to its sole consumer and keep it non-exported.',
   executors: [
     {
-      kind: "repository-check",
+      provider: "repoatlas",
+      integration: "repository-check",
       rule: "type-locality",
       file: "src/checks/check-type-locality.mjs",
     },

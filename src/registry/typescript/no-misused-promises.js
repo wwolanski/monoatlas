@@ -10,8 +10,8 @@ export const noMisusedPromises = defineMessage({
   defaultSeverity: "error",
   executors: [
     {
-      kind: "eslint-plugin",
-      plugin: "@typescript-eslint",
+      provider: "typescript-eslint",
+      integration: "eslint-plugin",
       rule: "@typescript-eslint/no-misused-promises",
     },
   ],

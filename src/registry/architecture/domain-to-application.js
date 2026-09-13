@@ -8,8 +8,8 @@ export const domainToApplication = defineMessage({
   fix: "Move the required abstraction or domain concept into Domain, or invert the dependency so Application depends on Domain.",
   executors: [
     {
-      kind: "eslint-plugin",
-      plugin: "eslint-plugin-boundaries",
+      provider: "eslint-plugin-boundaries",
+      integration: "eslint-plugin",
       rule: "boundaries/dependencies",
       file: "eslint.config.js",
     },

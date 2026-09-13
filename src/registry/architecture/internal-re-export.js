@@ -12,7 +12,8 @@ export const internalReExport = defineMessage({
   fix: 'Remove the forwarding export and update consumers to import "{{symbol}}" directly from its owner. If it belongs to the public API, export it from the designated feature or package entrypoint.',
   executors: [
     {
-      kind: "custom-eslint-rule",
+      provider: "repoatlas",
+      integration: "custom-eslint-rule",
       rule: "local/no-internal-reexports",
       file: "src/eslint-rules/no-internal-reexports.js",
     },

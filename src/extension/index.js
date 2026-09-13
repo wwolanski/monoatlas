@@ -1,4 +1,8 @@
-import { defineMessage } from "../registry/define-message.js";
+import {
+  CHECKER_CERTAINTIES,
+  EXECUTOR_INTEGRATIONS,
+  defineMessage,
+} from "../registry/define-message.js";
 
 const EXTENSION_KEYS = new Set([
   "name",
@@ -187,7 +191,7 @@ export function defineRepoExtension(extension = {}) {
   });
 }
 
-export { defineMessage };
+export { CHECKER_CERTAINTIES, EXECUTOR_INTEGRATIONS, defineMessage };
 export {
   getRuleControl,
   isRuleEnabled,

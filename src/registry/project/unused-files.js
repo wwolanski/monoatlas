@@ -12,8 +12,8 @@ export const unusedFiles = defineMessage({
   defaultSeverity: "warning",
   executors: [
     {
-      kind: "provider-adapter",
       provider: "knip",
+      integration: "cli",
       rule: "files",
     },
   ],

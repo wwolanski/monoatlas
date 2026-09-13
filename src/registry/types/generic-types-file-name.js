@@ -8,7 +8,8 @@ export const genericTypesFileName = defineMessage({
   fix: "Rename the file to describe the contained contract group, for example contracts.ts, api.ts, processing.ts, or another domain-specific name.",
   executors: [
     {
-      kind: "custom-eslint-rule",
+      provider: "repoatlas",
+      integration: "custom-eslint-rule",
       rule: "local/no-types-types-file",
       file: "src/eslint-rules/no-types-types-file.js",
     },

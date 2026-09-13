@@ -8,8 +8,8 @@ export const privateInfrastructure = defineMessage({
   fix: "Use the target module's public API. If a capability is missing, expose an appropriate Application/Domain contract through that public API.",
   executors: [
     {
-      kind: "eslint-plugin",
-      plugin: "eslint-plugin-boundaries",
+      provider: "eslint-plugin-boundaries",
+      integration: "eslint-plugin",
       rule: "boundaries/dependencies",
       file: "eslint.config.js",
     },

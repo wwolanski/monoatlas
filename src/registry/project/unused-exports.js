@@ -12,8 +12,8 @@ export const unusedExports = defineMessage({
   defaultSeverity: "warning",
   executors: [
     {
-      kind: "provider-adapter",
       provider: "knip",
+      integration: "cli",
       rule: "exports",
     },
   ],

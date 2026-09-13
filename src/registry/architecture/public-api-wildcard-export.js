@@ -8,7 +8,8 @@ export const publicApiWildcardExport = defineMessage({
   fix: "Replace export * / export type * with explicit named re-exports of the symbols intentionally belonging to the module public API.",
   executors: [
     {
-      kind: "custom-eslint-rule",
+      provider: "repoatlas",
+      integration: "custom-eslint-rule",
       rule: "local/no-public-api-wildcard-export",
       file: "src/eslint-rules/no-public-api-wildcard-export.js",
     },

@@ -9,8 +9,8 @@ export const domainToInfrastructureFramework = defineMessage({
   fix: "Introduce a framework-independent contract/port and move the concrete integration to Infrastructure.",
   executors: [
     {
-      kind: "eslint-plugin",
-      plugin: "eslint-plugin-boundaries",
+      provider: "eslint-plugin-boundaries",
+      integration: "eslint-plugin",
       rule: "boundaries/dependencies",
       file: "eslint.config.js",
     },

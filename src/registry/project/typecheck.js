@@ -10,8 +10,8 @@ export const typeCheck = defineMessage({
   defaultSeverity: "error",
   executors: [
     {
-      kind: "provider-adapter",
       provider: "typescript",
+      integration: "library",
       rule: "tsc",
     },
   ],

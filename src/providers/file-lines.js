@@ -107,7 +107,7 @@ export function checkFileLines({
       createDiagnostic({
         ruleId: FILE_LINES_RULE_ID,
         capability: "code.file.lines",
-        provider: { id: "repoatlas-native", rule: "file-lines", version: "1" },
+        provider: { id: "repoatlas", rule: "file-lines", version: "1" },
         severity,
         certainty: "heuristic",
         location: { file: relative, line: 1, column: 1 },

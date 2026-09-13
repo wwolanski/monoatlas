@@ -12,8 +12,8 @@ export const circularDependencies = defineMessage({
   defaultSeverity: "warning",
   executors: [
     {
-      kind: "provider-adapter",
       provider: "knip",
+      integration: "cli",
       rule: "cycles",
     },
   ],

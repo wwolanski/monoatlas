@@ -6,6 +6,12 @@ import { typesMessages } from "./types/index.js";
 import { typescriptMessages } from "./typescript/index.js";
 
 export {
+  CHECKER_CERTAINTIES,
+  EXECUTOR_INTEGRATIONS,
+  defineMessage,
+} from "./define-message.js";
+
+export {
   architectureMessages,
   projectMessages,
   qualityMessages,

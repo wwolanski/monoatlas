@@ -391,7 +391,7 @@ td small {
   --tag-background: #ecfdf3;
 }
 
-.executor-tag-eslint-core {
+.executor-tag-core-rule {
   --tag-color: #175cd3;
   --tag-background: #eff8ff;
 }

@@ -12,8 +12,8 @@ export const unresolvedImports = defineMessage({
   defaultSeverity: "error",
   executors: [
     {
-      kind: "provider-adapter",
       provider: "knip",
+      integration: "cli",
       rule: "unresolved",
     },
   ],

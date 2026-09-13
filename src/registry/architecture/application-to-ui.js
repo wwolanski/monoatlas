@@ -8,8 +8,8 @@ export const applicationToUi = defineMessage({
   fix: "Move the required contract to Application/Domain or make UI call Application instead.",
   executors: [
     {
-      kind: "eslint-plugin",
-      plugin: "eslint-plugin-boundaries",
+      provider: "eslint-plugin-boundaries",
+      integration: "eslint-plugin",
       rule: "boundaries/dependencies",
       file: "eslint.config.js",
     },

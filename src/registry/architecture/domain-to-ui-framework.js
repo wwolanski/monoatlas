@@ -7,8 +7,8 @@ export const domainToUiFramework = defineMessage({
   fix: "Move presentation-specific code to UI and keep only framework-agnostic domain logic/types in Domain.",
   executors: [
     {
-      kind: "eslint-plugin",
-      plugin: "eslint-plugin-boundaries",
+      provider: "eslint-plugin-boundaries",
+      integration: "eslint-plugin",
       rule: "boundaries/dependencies",
       file: "eslint.config.js",
     },

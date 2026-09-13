@@ -23,7 +23,7 @@ function getPrefix(code, fallback) {
 
 function getExecutorText(executors) {
   return executors
-    .map((executor) => [executor.kind, executor.plugin]
+    .map((executor) => [executor.provider, executor.integration]
       .filter(Boolean)
       .join(" · "))
     .join(" | ");

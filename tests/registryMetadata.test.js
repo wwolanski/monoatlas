@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { defineMessage, CHECKER_CERTAINTIES } from "../src/registry/define-message.js";
+import {
+  CHECKER_CERTAINTIES,
+  EXECUTOR_INTEGRATIONS,
+  defineMessage,
+} from "../src/registry/define-message.js";
 import { lintMessageRegistry } from "../src/registry/index.js";
 
 const entries = Object.entries(lintMessageRegistry).flatMap(
@@ -63,6 +67,45 @@ describe("registry metadata", () => {
     }
   });
 
+  it("uses provider + integration consistently for every executor", () => {
+    for (const { category, name, definition } of entries) {
+      const providers = new Set();
+      for (const executor of definition.executors) {
+        expect(executor.provider, `${category}.${name}`).toEqual(
+          expect.any(String),
+        );
+        expect(EXECUTOR_INTEGRATIONS, `${category}.${name}`).toContain(
+          executor.integration,
+        );
+        expect(executor.rule, `${category}.${name}`).toEqual(expect.any(String));
+        expect(executor, `${category}.${name}`).not.toHaveProperty("kind");
+        expect(executor, `${category}.${name}`).not.toHaveProperty("plugin");
+        providers.add(executor.provider);
+      }
+      if (providers.size === 1) {
+        expect(definition.provider, `${category}.${name}`).toBe(
+          [...providers][0],
+        );
+      }
+    }
+  });
+
+  it("rejects the legacy kind/plugin executor convention", () => {
+    expect(() =>
+      defineMessage({
+        code: "TEST-002",
+        summary: "Legacy executor.",
+        executors: [
+          {
+            kind: "eslint-plugin",
+            plugin: "example-plugin",
+            rule: "example/rule",
+          },
+        ],
+      }),
+    ).toThrow(/provider and integration/);
+  });
+
   it("keeps registered definition codes unique", () => {
     const codes = entries.map(({ definition }) => definition.code);
 
@@ -79,13 +122,13 @@ describe("registry metadata", () => {
       code: "QUALITY-001",
       capability: "code.file.lines",
       certainty: "heuristic",
-      provider: "repoatlas-native",
+      provider: "repoatlas",
       defaultSeverity: "warning",
       tags: expect.arrayContaining(["heuristic", "quality"]),
       executors: [
         expect.objectContaining({
-          kind: "provider-adapter",
-          provider: "repoatlas-native",
+          provider: "repoatlas",
+          integration: "native",
           rule: "file-lines",
         }),
       ],
@@ -106,8 +149,8 @@ describe("registry metadata", () => {
       tags: expect.arrayContaining(["deterministic", "typescript"]),
       executors: [
         expect.objectContaining({
-          kind: "provider-adapter",
           provider: "typescript",
+          integration: "library",
           rule: "tsc",
         }),
       ],
@@ -140,8 +183,8 @@ describe("registry metadata", () => {
         ]),
         executors: [
           expect.objectContaining({
-            kind: "eslint-plugin",
-            plugin: "@typescript-eslint",
+            provider: "typescript-eslint",
+            integration: "eslint-plugin",
             rule,
           }),
         ],
@@ -173,8 +216,8 @@ describe("registry metadata", () => {
         tags: expect.arrayContaining(["static-approximation", "knip"]),
         executors: [
           expect.objectContaining({
-            kind: "provider-adapter",
             provider: "knip",
+            integration: "cli",
             rule,
           }),
         ],

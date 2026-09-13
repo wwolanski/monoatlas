@@ -9,7 +9,8 @@ export const publicApiExportAlias = defineMessage({
   fix: 'Export "{{localName}}" under its original name. If the public name should be different, rename the symbol at its actual owner instead of aliasing it in the module public API.',
   executors: [
     {
-      kind: "custom-eslint-rule",
+      provider: "repoatlas",
+      integration: "custom-eslint-rule",
       rule: "local/no-public-api-export-alias",
       file: "src/eslint-rules/no-public-api-export-alias.js",
     },

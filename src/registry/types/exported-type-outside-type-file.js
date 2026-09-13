@@ -9,7 +9,8 @@ export const exportedTypeOutsideTypeFile = defineMessage({
   fix: 'Move "{{name}}" to a *.types.ts file or a file inside types/, then import or re-export it from there.',
   executors: [
     {
-      kind: "repository-check",
+      provider: "repoatlas",
+      integration: "repository-check",
       rule: "type-locality",
       file: "src/checks/check-type-locality.mjs",
     },

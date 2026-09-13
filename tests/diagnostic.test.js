@@ -9,7 +9,7 @@ import {
 const baseDiagnostic = {
   ruleId: "QUALITY-001",
   capability: "code.file.lines",
-  provider: { id: "repoatlas-native", rule: "file-lines", version: "1" },
+  provider: { id: "repoatlas", rule: "file-lines", version: "1" },
   message: "The file is too large.",
 };
 
@@ -81,7 +81,7 @@ describe("diagnostics", () => {
       "WARNING QUALITY-001\n" +
         "src/example.ts:4:2\n" +
         "The file is too large.\n" +
-        "certainty: heuristic | provider: repoatlas-native/file-lines",
+        "certainty: heuristic | provider: repoatlas/file-lines",
     );
   });
 

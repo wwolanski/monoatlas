@@ -7,13 +7,13 @@ export const fileLines = defineMessage({
     "A large file may contain multiple responsibilities; if it is cohesive, document a QUALITY-001 exception instead of splitting it artificially.",
   capability: "code.file.lines",
   certainty: "heuristic",
-  provider: "repoatlas-native",
+  provider: "repoatlas",
   tags: ["quality"],
   defaultSeverity: "warning",
   executors: [
     {
-      kind: "provider-adapter",
-      provider: "repoatlas-native",
+      provider: "repoatlas",
+      integration: "native",
       rule: "file-lines",
     },
   ],

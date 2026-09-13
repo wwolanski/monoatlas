@@ -8,8 +8,8 @@ export const applicationToInfrastructure = defineMessage({
   fix: "Depend on a port/interface defined in Application or Domain and provide its implementation from Infrastructure.",
   executors: [
     {
-      kind: "eslint-plugin",
-      plugin: "eslint-plugin-boundaries",
+      provider: "eslint-plugin-boundaries",
+      integration: "eslint-plugin",
       rule: "boundaries/dependencies",
       file: "eslint.config.js",
     },

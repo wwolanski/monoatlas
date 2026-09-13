@@ -92,11 +92,11 @@ function getCategoryTagClass(prefix) {
   return ["arch", "type", "import"].includes(token) ? token : "default";
 }
 
-function getExecutorTagClass(kind) {
-  const token = toClassToken(kind);
+function getExecutorTagClass(integration) {
+  const token = toClassToken(integration);
   return [
     "eslint-plugin",
-    "eslint-core",
+    "core-rule",
     "custom-eslint-rule",
     "repository-check",
   ].includes(token)
@@ -165,11 +165,11 @@ function renderDescription(row) {
 function renderExecutors(row) {
   return row.executors.length
     ? row.executors.map((executor) => `<div class="executor-item">
-        <span class="executor-tag executor-tag-${getExecutorTagClass(executor.kind)}">
+        <span class="executor-tag executor-tag-${getExecutorTagClass(executor.integration)}">
           <span class="tag-dot" aria-hidden="true"></span>
-          <span>${escapeHtml(executor.kind)}</span>
+          <span>${escapeHtml(executor.integration)}</span>
         </span>
-        ${executor.plugin ? `<code>${escapeHtml(executor.plugin)}</code>` : ""}
+        <code>${escapeHtml(executor.provider)}</code>
       </div>`).join("")
     : "—";
 }

@@ -71,7 +71,8 @@ describe("lint message registry", () => {
       expect(definition.executors, `${category}.${messageId}`).toEqual(
         expect.arrayContaining([
           expect.objectContaining({
-            kind: expect.any(String),
+            provider: expect.any(String),
+            integration: expect.any(String),
             rule: expect.any(String),
           }),
         ]),
@@ -82,7 +83,11 @@ describe("lint message registry", () => {
   it("points custom executors and repository checks at existing files", () => {
     for (const { category, messageId, definition } of entries) {
       for (const executor of definition.executors) {
-        if (!["custom-eslint-rule", "repository-check"].includes(executor.kind))
+        if (
+          !["custom-eslint-rule", "repository-check"].includes(
+            executor.integration,
+          )
+        )
           continue;
 
         expect(
