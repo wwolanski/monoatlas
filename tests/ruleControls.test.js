@@ -4,6 +4,10 @@ import { ESLint } from "eslint";
 import { describe, expect, it } from "vitest";
 
 import { createConfig } from "../src/config/create-config.js";
+import {
+  getRuleControl,
+  normalizeRuleControls,
+} from "../src/config/rule-controls.js";
 
 const root = path.resolve("tests/fixtures/eslint-architecture");
 
@@ -33,6 +37,51 @@ function hasCode(messages, code) {
 }
 
 describe("RepoAtlas rule controls", () => {
+  it("normalizes severity aliases and options mappings", () => {
+    expect(
+      normalizeRuleControls({
+        CUSTOM: {
+          severity: "warn",
+          options: { mode: "strict" },
+        },
+      }),
+    ).toEqual({
+      CUSTOM: {
+        enabled: true,
+        exceptions: [],
+        severity: "warning",
+        options: { mode: "strict" },
+      },
+    });
+  });
+
+  it("returns a complete fresh default control", () => {
+    const first = getRuleControl({}, "CUSTOM");
+    const second = getRuleControl({}, "CUSTOM");
+
+    expect(first).toEqual({
+      enabled: true,
+      exceptions: [],
+      severity: null,
+      options: {},
+    });
+    expect(first).not.toBe(second);
+    expect(first.exceptions).not.toBe(second.exceptions);
+    expect(first.options).not.toBe(second.options);
+  });
+
+  it("rejects unknown keys and invalid severity/options types", () => {
+    expect(() => normalizeRuleControls({ CUSTOM: { unknown: true } })).toThrow(
+      'unknown key "unknown"',
+    );
+    expect(() => normalizeRuleControls({ CUSTOM: { severity: "warnish" } })).toThrow(
+      "severity",
+    );
+    expect(() => normalizeRuleControls({ CUSTOM: { options: [] } })).toThrow(
+      "options must be a mapping",
+    );
+  });
+
   it("disables ARCH-019 globally and for an exception path", async () => {
     const source = "export { Button } from '@/components/ui/button'\n";
     const file = "src/features/layers/domain/__eslintArchitectureFixture.jsx";
@@ -102,4 +151,3 @@ describe("RepoAtlas rule controls", () => {
     ).toThrow(/Unknown RepoAtlas rule identifier "UNKNOWN-999"/);
   });
 });
-

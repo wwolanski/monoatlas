@@ -2,29 +2,29 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-export const CUSTOM_RULES_DIR = ".repoatlas-custom-rules";
+export const CUSTOM_RULES_DIR = ".repoatlas";
 
 const SCAFFOLD_FILES = {
   "README.md": `# Repository-specific RepoAtlas rules
 
 This directory belongs to this repository. It is never part of the shared
-\`repoatlas-lint-rules\` package.
+\`repoatlas\` package.
 
 Connect the shared package and keep the root ESLint config minimal:
 
 \`\`\`bash
-npm link repoatlas-lint-rules --no-save
+npm link repoatlas --no-save
 \`\`\`
 
 \`\`\`js
 // eslint.config.js
-export { default } from "repoatlas-lint-rules/config";
+export { default } from "repoatlas/config";
 \`\`\`
 
 - Keep one rule or repository check per file.
 - Export the composed extension as the default export from \`index.js\`.
 - Use \`defineRepoExtension\` and \`defineMessage\` from
-  \`repoatlas-lint-rules/extension\`.
+  \`repoatlas/extension\`.
 - Put repository paths and TypeScript scope in \`config.yaml\`.
 - Declare packages imported only by custom rules in this repository's
   \`package.json\`.
@@ -79,22 +79,58 @@ typescript:
 typeLocality:
   ignoredPrefixes: []
 
+tools:
+  eslint:
+    enabled: true
+  typecheck:
+    enabled: true
+    project: tsconfig.json
+  knip:
+    enabled: true
+    config: .repoatlas/knip.json
+  output:
+    format: text
+
 # Every rule is enabled by default. Exception globs are relative to this
 # repository root and apply only to their own rule.
 rules: {}
 # Example:
 # rules:
-#   "RULE-ID":
-#     enabled: true
+#   "QUALITY-001":
+#     severity: warning
+#     options:
+#       maxLines: 999
 #     exceptions:
 #       - src/legacy/**
-#   "ANOTHER-RULE": false
 `,
-  "index.js": `import { defineRepoExtension } from "repoatlas-lint-rules/extension";
+  "index.js": `import { defineRepoExtension } from "repoatlas/extension";
 
 export default defineRepoExtension({
   name: "repository-custom-rules",
 });
+`,
+  "tsconfig.json": `{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true
+  }
+}
+`,
+  "knip.json": `{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "rules": {
+    "files": "warn",
+    "exports": "warn",
+    "types": "warn",
+    "enumMembers": "warn",
+    "duplicates": "warn",
+    "dependencies": "warn",
+    "devDependencies": "warn",
+    "cycles": "warn",
+    "unlisted": "error",
+    "unresolved": "error"
+  }
+}
 `,
 };
 

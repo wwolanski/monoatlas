@@ -272,6 +272,44 @@ function addRuleOverrides(config, ruleControls, ruleBindings, repositoryRoot) {
   return overrides.length > 0 ? [...config, ...overrides] : config;
 }
 
+function eslintSeverity(severity) {
+  if (severity === "info" || severity === "warning") return "warn";
+  return severity;
+}
+
+function applyConfiguredSeverities(config, ruleControls, ruleBindings) {
+  const configuredRuleNames = collectConfiguredRuleNames(config);
+  const severities = new Map();
+  for (const ruleId of Object.keys(ruleControls)) {
+    const control = getRuleControl(ruleControls, ruleId);
+    if (!control.enabled || control.severity === null) continue;
+    const ruleNames = ruleBindings.get(ruleId) ?? new Set([ruleId]);
+    for (const ruleName of ruleNames) {
+      if (
+        configuredRuleNames.has(ruleName) &&
+        ruleName !== BOUNDARIES_RULE_NAME &&
+        ruleName !== CONTROLLED_BOUNDARIES_RULE_NAME
+      ) {
+        severities.set(ruleName, eslintSeverity(control.severity));
+      }
+    }
+  }
+
+  if (severities.size === 0) return config;
+  return config.map((entry) => {
+    if (!isRecord(entry?.rules)) return entry;
+    const rules = { ...entry.rules };
+    for (const [ruleName, severity] of severities) {
+      if (!Object.hasOwn(rules, ruleName)) continue;
+      const current = rules[ruleName];
+      rules[ruleName] = Array.isArray(current)
+        ? [severity, ...current.slice(1)]
+        : severity;
+    }
+    return { ...entry, rules };
+  });
+}
+
 function applyRuleControls(
   config,
   ruleControls,
@@ -306,7 +344,12 @@ function applyRuleControls(
     }
   }
 
-  const disabledConfig = withControlledBoundaries.map((entry) => {
+  const severityConfig = applyConfiguredSeverities(
+    withControlledBoundaries,
+    ruleControls,
+    ruleBindings,
+  );
+  const disabledConfig = severityConfig.map((entry) => {
     if (!isRecord(entry?.rules)) return entry;
     const rules = { ...entry.rules };
     for (const ruleName of disabledRuleNames) {
@@ -851,7 +894,7 @@ export function createConfig({ config = {}, extension = null } = {}) {
   {
     files: [
       "scripts/**/*.{js,mjs,mts}",
-      ".repoatlas-custom-rules/**/*.{js,mjs}",
+      ".repoatlas/**/*.{js,mjs}",
       "*.config.js",
     ],
     languageOptions: {

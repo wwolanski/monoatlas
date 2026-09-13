@@ -3,6 +3,10 @@ import { lintMessageRegistry } from "../registry/index.js";
 const CATEGORY_LABELS = {
   ARCH: "Architecture",
   IMPORT: "Imports",
+  DEAD: "Dead code",
+  DEPS: "Dependencies",
+  QUALITY: "Quality signals",
+  TYPECHECK: "Type checking",
   TYPE: "Types",
 };
 
@@ -44,6 +48,14 @@ export function getRegistryRows(registry = lintMessageRegistry) {
         category: CATEGORY_LABELS[prefix] ?? humanizeIdentifier(registryCategory),
         registryCategory,
         summary: definition.summary ?? definition.message?.split("\n")[0] ?? "",
+        capability: definition.capability ?? "",
+        certainty: definition.certainty ?? "deterministic",
+        tags: definition.tags ?? [],
+        metadataText: [
+          definition.capability,
+          definition.certainty,
+          ...(definition.tags ?? []),
+        ].filter(Boolean).join(" | "),
         reason: definition.reason ?? "",
         details: definition.details ?? [],
         fix: definition.fix ?? "",

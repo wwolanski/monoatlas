@@ -1,4 +1,4 @@
-# This is the default `.repoatlas-custom-rules/config.yaml` shape.
+# This is the default `.repoatlas/config.yaml` shape.
 paths:
   source: src
   features: src/features
@@ -24,9 +24,26 @@ typescript:
 typeLocality:
   ignoredPrefixes: []
 
+tools:
+  eslint:
+    enabled: true
+  typecheck:
+    enabled: true
+    project: tsconfig.json
+  knip:
+    enabled: true
+    config: .repoatlas/knip.json
+  output:
+    format: text
+
 # Every rule is enabled by default. Exception globs are relative to this
 # repository root and apply only to their own rule.
-rules: {}
+rules:
+  QUALITY-001:
+    severity: warning
+    options:
+      maxLines: 999
+    exceptions: []
 # Example:
 # rules:
 #   "RULE-ID":

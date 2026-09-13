@@ -218,6 +218,11 @@ td[data-column-id="executor"] {
   width: 185px;
 }
 
+th[data-column-id="metadata"],
+td[data-column-id="metadata"] {
+  width: 230px;
+}
+
 th[data-column-id="rule"],
 td[data-column-id="rule"] {
   width: 155px;

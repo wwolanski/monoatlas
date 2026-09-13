@@ -5,7 +5,7 @@ import { parse } from "yaml";
 
 import { normalizeRuleControls } from "./rule-controls.js";
 
-const CONFIG_FILE_NAME = ".repoatlas-custom-rules/config.yaml";
+const CONFIG_FILE_NAME = ".repoatlas/config.yaml";
 
 const STANDARD_IGNORES = [
   "coverage/**",
@@ -30,6 +30,21 @@ const TS_MANIFEST = [
 
 const DEFAULT_PROJECT_FILES = [];
 
+const DEFAULT_TOOLS = {
+  eslint: { enabled: true },
+  typecheck: { enabled: true, project: "tsconfig.json" },
+  knip: { enabled: true, config: ".repoatlas/knip.json" },
+  output: { format: "text" },
+};
+
+const TOOL_KEYS = new Set(["eslint", "typecheck", "knip", "output"]);
+const TOOL_CONFIG_KEYS = {
+  eslint: new Set(["enabled"]),
+  typecheck: new Set(["enabled", "project"]),
+  knip: new Set(["enabled", "config"]),
+  output: new Set(["format"]),
+};
+
 export const DEFAULT_CONFIG = {
   paths: {
     source: "src",
@@ -47,6 +62,7 @@ export const DEFAULT_CONFIG = {
   typeLocality: {
     ignoredPrefixes: [],
   },
+  tools: DEFAULT_TOOLS,
   rules: {},
 };
 
@@ -62,6 +78,12 @@ function cloneDefaults(root = process.cwd()) {
     },
     typeLocality: {
       ignoredPrefixes: [...DEFAULT_CONFIG.typeLocality.ignoredPrefixes],
+    },
+    tools: {
+      eslint: { ...DEFAULT_CONFIG.tools.eslint },
+      typecheck: { ...DEFAULT_CONFIG.tools.typecheck },
+      knip: { ...DEFAULT_CONFIG.tools.knip },
+      output: { ...DEFAULT_CONFIG.tools.output },
     },
     rules: {},
   };
@@ -83,12 +105,51 @@ function validatePaths(paths) {
   }
 }
 
+function validateToolMapping(name, value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw configError(`tools.${name} must be a mapping`);
+  }
+
+  for (const key of Object.keys(value)) {
+    if (!TOOL_CONFIG_KEYS[name].has(key)) {
+      throw configError(`tools.${name} has unknown key "${key}"`);
+    }
+  }
+
+  if (value.enabled !== undefined && typeof value.enabled !== "boolean") {
+    throw configError(`tools.${name}.enabled must be a boolean`);
+  }
+
+  for (const field of ["project", "config"]) {
+    if (value[field] !== undefined &&
+        (typeof value[field] !== "string" || value[field].trim() === "")) {
+      throw configError(`tools.${name}.${field} must be a non-empty string`);
+    }
+  }
+
+  if (value.format !== undefined && !["text", "json"].includes(value.format)) {
+    throw configError("tools.output.format must be \"text\" or \"json\"");
+  }
+}
+
+function validateTools(tools) {
+  if (!tools || typeof tools !== "object" || Array.isArray(tools)) {
+    throw configError("tools must be a mapping");
+  }
+
+  for (const key of Object.keys(tools)) {
+    if (!TOOL_KEYS.has(key)) throw configError(`tools has unknown key "${key}"`);
+    validateToolMapping(key, tools[key]);
+  }
+}
+
 function validateConfig(config) {
   if (!config || typeof config !== "object" || Array.isArray(config)) {
     throw configError("top-level value must be a mapping");
   }
 
   if (config.paths !== undefined) validatePaths(config.paths);
+  if (config.tools !== undefined) validateTools(config.tools);
   if (config.rules !== undefined) normalizeRuleControls(config.rules);
 }
 
@@ -113,6 +174,24 @@ function mergeConfig(parsed) {
       ignoredPrefixes:
         parsed.typeLocality?.ignoredPrefixes ??
         [...DEFAULT_CONFIG.typeLocality.ignoredPrefixes],
+    },
+    tools: {
+      eslint: {
+        ...DEFAULT_CONFIG.tools.eslint,
+        ...(parsed.tools?.eslint ?? {}),
+      },
+      typecheck: {
+        ...DEFAULT_CONFIG.tools.typecheck,
+        ...(parsed.tools?.typecheck ?? {}),
+      },
+      knip: {
+        ...DEFAULT_CONFIG.tools.knip,
+        ...(parsed.tools?.knip ?? {}),
+      },
+      output: {
+        ...DEFAULT_CONFIG.tools.output,
+        ...(parsed.tools?.output ?? {}),
+      },
     },
     rules: normalizeRuleControls(parsed.rules ?? {}),
   };

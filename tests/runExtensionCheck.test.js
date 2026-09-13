@@ -70,7 +70,12 @@ describe("repository extension checks", () => {
       }),
     ).resolves.toEqual({ ok: true });
     expect(seen).toEqual([
-      { enabled: true, exceptions: ["src/legacy/**"] },
+      {
+        enabled: true,
+        exceptions: ["src/legacy/**"],
+        severity: null,
+        options: {},
+      },
     ]);
   });
 });

@@ -19,7 +19,43 @@ describe("repository custom-rules scaffold", () => {
       "README.md",
       "config.yaml",
       "index.js",
+      "knip.json",
+      "tsconfig.json",
     ]);
+    expect(first.directory).toBe(path.join(root, ".repoatlas"));
+    expect(fs.readFileSync(path.join(first.directory, "README.md"), "utf8"))
+      .toContain("npm link repoatlas --no-save");
+    expect(fs.readFileSync(path.join(first.directory, "index.js"), "utf8"))
+      .toContain('from "repoatlas/extension"');
+    expect(fs.readFileSync(path.join(first.directory, "config.yaml"), "utf8"))
+      .toMatch(/QUALITY-001[":]+[\s\S]*severity: warning[\s\S]*maxLines: 999[\s\S]*exceptions:/);
+    expect(
+      JSON.parse(
+        fs.readFileSync(path.join(first.directory, "tsconfig.json"), "utf8"),
+      ),
+    ).toEqual({
+      extends: "../tsconfig.json",
+      compilerOptions: { noEmit: true },
+    });
+    expect(
+      JSON.parse(
+        fs.readFileSync(path.join(first.directory, "knip.json"), "utf8"),
+      ),
+    ).toMatchObject({
+      $schema: "https://unpkg.com/knip@6/schema.json",
+      rules: {
+        files: "warn",
+        exports: "warn",
+        types: "warn",
+        enumMembers: "warn",
+        duplicates: "warn",
+        dependencies: "warn",
+        devDependencies: "warn",
+        cycles: "warn",
+        unlisted: "error",
+        unresolved: "error",
+      },
+    });
     const entry = path.join(root, CUSTOM_RULES_DIR, "index.js");
     fs.writeFileSync(entry, "export default { name: 'kept' };\n");
 

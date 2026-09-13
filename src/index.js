@@ -11,8 +11,8 @@ import { lintMessageRegistry } from "./registry/index.js";
 
 const plugin = {
   meta: {
-    name: "repoatlas-lint-rules",
-    version: "1.0.0",
+    name: "repoatlas",
+    version: "2.0.0",
   },
   configs: {},
   rules: {
@@ -46,5 +46,27 @@ Object.assign(plugin.configs, {
   ],
 });
 
-export { lintMessageRegistry };
-export default plugin;
+const repoatlas = Object.freeze({
+  name: "repoatlas",
+  version: "2.0.0",
+  eslintPlugin: plugin,
+  registry: lintMessageRegistry,
+});
+
+export { lintMessageRegistry, plugin as eslintPlugin };
+export {
+  checkerCertainties,
+  createDiagnostic,
+  diagnosticSeverities,
+  diagnosticsSummary,
+  formatDiagnostic,
+} from "./core/index.js";
+export { defineRepoExtension } from "./extension/index.js";
+export {
+  checkFileLines,
+  normalizeKnipReport,
+  resolveTypeScriptBin,
+  runKnip,
+  runTypecheck,
+} from "./providers/index.js";
+export default repoatlas;

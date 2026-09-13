@@ -2,8 +2,19 @@ import path from "node:path";
 
 import { minimatch } from "minimatch";
 
-const CONTROL_KEYS = new Set(["enabled", "exceptions"]);
-const DEFAULT_CONTROL = Object.freeze({ enabled: true, exceptions: [] });
+const CONTROL_KEYS = new Set([
+  "enabled",
+  "exceptions",
+  "severity",
+  "options",
+]);
+const DEFAULT_CONTROL = Object.freeze({
+  enabled: true,
+  exceptions: [],
+  severity: null,
+  options: {},
+});
+const SEVERITIES = new Set(["info", "warning", "error"]);
 
 function controlsError(message) {
   return new TypeError(`rules: ${message}`);
@@ -11,6 +22,23 @@ function controlsError(message) {
 
 function isMapping(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function normalizeSeverity(value, ruleId) {
+  if (value === undefined || value === null) return DEFAULT_CONTROL.severity;
+  if (typeof value !== "string") {
+    throw controlsError(
+      `rules.${ruleId}.severity must be "info", "warning", "error", or "warn"`,
+    );
+  }
+
+  const normalized = value === "warn" ? "warning" : value;
+  if (!SEVERITIES.has(normalized)) {
+    throw controlsError(
+      `rules.${ruleId}.severity must be "info", "warning", "error", or "warn"`,
+    );
+  }
+  return normalized;
 }
 
 function normalizeExceptionPattern(pattern, index, ruleId) {
@@ -54,11 +82,16 @@ function normalizeExceptionPattern(pattern, index, ruleId) {
 
 function normalizeRuleControl(value, ruleId) {
   if (typeof value === "boolean") {
-    return { enabled: value, exceptions: [] };
+    return {
+      enabled: value,
+      exceptions: [],
+      severity: DEFAULT_CONTROL.severity,
+      options: {},
+    };
   }
   if (!isMapping(value)) {
     throw controlsError(
-      `rules.${ruleId} must be a boolean or a mapping with enabled/exceptions`,
+      `rules.${ruleId} must be a boolean or a mapping with enabled, exceptions, severity, and options`,
     );
   }
 
@@ -86,7 +119,18 @@ function normalizeRuleControl(value, ruleId) {
     }
   }
 
-  return { enabled, exceptions: normalizedExceptions };
+  const severity = normalizeSeverity(value.severity, ruleId);
+  const options = value.options ?? {};
+  if (!isMapping(options)) {
+    throw controlsError(`rules.${ruleId}.options must be a mapping`);
+  }
+
+  return {
+    enabled,
+    exceptions: normalizedExceptions,
+    severity,
+    options: { ...options },
+  };
 }
 
 function asRulesMapping(value) {
@@ -116,7 +160,12 @@ export function normalizeRuleControls(value = {}) {
 export function getRuleControl(ruleControls, ruleId) {
   const rules = asRulesMapping(ruleControls);
   if (!Object.hasOwn(rules, ruleId)) {
-    return { enabled: DEFAULT_CONTROL.enabled, exceptions: [] };
+    return {
+      enabled: DEFAULT_CONTROL.enabled,
+      exceptions: [],
+      severity: DEFAULT_CONTROL.severity,
+      options: {},
+    };
   }
   return normalizeRuleControl(rules[ruleId], ruleId);
 }

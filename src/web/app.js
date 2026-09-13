@@ -41,6 +41,7 @@ const columns = [
     filterFn: "equalsString",
   },
   { accessorKey: "summary", header: "Description" },
+  { accessorKey: "metadataText", id: "metadata", header: "Capability / certainty" },
   { accessorKey: "executorText", id: "executor", header: "Executor" },
   { accessorKey: "ruleText", id: "rule", header: "Rule" },
   { accessorKey: "fileText", id: "file", header: "File" },
@@ -190,6 +191,8 @@ function renderCell(row, columnId) {
       </span><small>${escapeHtml(row.prefix)}</small>`;
     case "summary":
       return renderDescription(row);
+    case "metadata":
+      return `<div class="name-cell"><code>${escapeHtml(row.capability || "—")}</code><small>${escapeHtml(row.certainty)}</small></div>`;
     case "executor":
       return renderExecutors(row);
     case "rule":
