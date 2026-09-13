@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>RepoAtlas rule registry</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <main class="page-shell">
+      <header class="page-header">
+        <div>
+          <p class="eyebrow">RepoAtlas / registry</p>
+          <h1>Lint rule catalog</h1>
+          <p class="intro">
+            A live view of the rules registered in <code>src/registry</code>.
+          </p>
+        </div>
+        <div class="header-mark" aria-hidden="true">RA</div>
+      </header>
+
+      <section class="toolbar" aria-label="Registry filters">
+        <label class="search-field">
+          <span>Search rules</span>
+          <input
+            id="registry-search"
+            type="search"
+            placeholder="Search by code, name, executor, rule or file…"
+            autocomplete="off"
+          />
+        </label>
+
+        <label class="select-field">
+          <span>Code prefix</span>
+          <select id="category-filter"></select>
+        </label>
+
+        <button id="reset-filters" class="secondary-button" type="button">
+          Reset
+        </button>
+      </section>
+
+      <section class="registry-card" aria-label="Registered rules">
+        <div class="table-meta">
+          <span id="result-count"></span>
+          <span class="meta-hint">Click a column heading to sort</span>
+        </div>
+
+        <div class="table-scroll">
+          <table id="registry-table">
+            <thead id="registry-table-head"></thead>
+            <tbody id="registry-table-body"></tbody>
+          </table>
+        </div>
+
+        <footer class="pagination-bar">
+          <label>
+            Rows per page
+            <select id="page-size">
+              <option value="100">100</option>
+              <option value="10">10</option>
+              <option value="25">25</option>
+              <option value="50">50</option>
+            </select>
+          </label>
+          <span id="page-label"></span>
+          <div class="pagination-actions">
+            <button id="previous-page" class="secondary-button" type="button">
+              Previous
+            </button>
+            <button id="next-page" class="secondary-button" type="button">
+              Next
+            </button>
+          </div>
+        </footer>
+      </section>
+    </main>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

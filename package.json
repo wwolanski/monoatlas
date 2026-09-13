@@ -19,6 +19,7 @@
     "README.md"
   ],
   "scripts": {
+    "web": "node src/web/server.mjs",
     "test": "vitest run --config vitest.config.js",
     "check": "npm test && knip --config knip.json --treat-config-hints-as-errors"
   },

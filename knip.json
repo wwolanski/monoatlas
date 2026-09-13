@@ -6,5 +6,8 @@
     "tests/**/*.js",
     "!tests/fixtures/**"
   ],
+  "entry": [
+    "src/web/app.js"
+  ],
   "exclude": ["exports"]
 }

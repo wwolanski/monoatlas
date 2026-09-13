@@ -1,0 +1,276 @@
+import {
+  columnFilteringFeature,
+  constructTable,
+  createCoreRowModel,
+  createFilteredRowModel,
+  createPaginatedRowModel,
+  createSortedRowModel,
+  filterFn_equalsString,
+  globalFilteringFeature,
+  rowPaginationFeature,
+  rowSortingFeature,
+  tableFeatures,
+} from "https://esm.sh/@tanstack/table-core@9.2.4?target=es2022";
+import { storeReactivityBindings } from "https://esm.sh/@tanstack/table-core@9.2.4/store-reactivity-bindings?target=es2022";
+
+import { CATEGORY_LABELS, getRegistryRows } from "./registry-data.js";
+
+const rows = getRegistryRows();
+const categoryOptions = [...new Set(rows.map((row) => row.prefix))].sort();
+
+const features = tableFeatures({
+  coreReactivityFeature: storeReactivityBindings(),
+  columnFilteringFeature,
+  globalFilteringFeature,
+  rowPaginationFeature,
+  rowSortingFeature,
+  filteredRowModel: createFilteredRowModel(),
+  sortedRowModel: createSortedRowModel(),
+  paginatedRowModel: createPaginatedRowModel(),
+  filterFns: {
+    equalsString: filterFn_equalsString,
+  },
+});
+
+const columns = [
+  { accessorKey: "code", header: "Code" },
+  { accessorKey: "displayName", id: "name", header: "Name" },
+  {
+    accessorKey: "prefix",
+    header: "Category",
+    filterFn: "equalsString",
+  },
+  { accessorKey: "summary", header: "Description" },
+  { accessorKey: "executorText", id: "executor", header: "Executor" },
+  { accessorKey: "ruleText", id: "rule", header: "Rule" },
+  { accessorKey: "fileText", id: "file", header: "File" },
+];
+
+const table = constructTable({
+  features,
+  columns,
+  data: rows,
+  initialState: {
+    sorting: [{ id: "code", desc: false }],
+    pagination: { pageIndex: 0, pageSize: 100 },
+  },
+});
+
+const elements = {
+  search: document.querySelector("#registry-search"),
+  category: document.querySelector("#category-filter"),
+  reset: document.querySelector("#reset-filters"),
+  table: document.querySelector("#registry-table"),
+  tableHead: document.querySelector("#registry-table-head"),
+  tableBody: document.querySelector("#registry-table-body"),
+  resultCount: document.querySelector("#result-count"),
+  pageLabel: document.querySelector("#page-label"),
+  previousPage: document.querySelector("#previous-page"),
+  nextPage: document.querySelector("#next-page"),
+  pageSize: document.querySelector("#page-size"),
+};
+
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#039;");
+}
+
+function toClassToken(value) {
+  return String(value ?? "")
+    .toLowerCase()
+    .replaceAll(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+}
+
+function getCategoryTagClass(prefix) {
+  const token = toClassToken(prefix);
+  return ["arch", "type", "import"].includes(token) ? token : "default";
+}
+
+function getExecutorTagClass(kind) {
+  const token = toClassToken(kind);
+  return [
+    "eslint-plugin",
+    "eslint-core",
+    "custom-eslint-rule",
+    "repository-check",
+  ].includes(token)
+    ? token
+    : "default";
+}
+
+function getDisplayColumns() {
+  return table.getAllLeafColumns().filter((column) => column.id !== "prefix");
+}
+
+function renderCategoryOptions() {
+  elements.category.innerHTML = [
+    '<option value="">All prefixes</option>',
+    ...categoryOptions.map((prefix) =>
+      `<option value="${escapeHtml(prefix)}">${escapeHtml(
+        CATEGORY_LABELS[prefix] ?? prefix,
+      )} (${escapeHtml(prefix)})</option>`,
+    ),
+  ].join("");
+}
+
+function getSortIndicator(column) {
+  const sorted = column.getIsSorted();
+  if (sorted === "asc") return " ↑";
+  if (sorted === "desc") return " ↓";
+  return "";
+}
+
+function renderHead() {
+  const visibleColumns = getDisplayColumns();
+  elements.tableHead.innerHTML = `<tr>${visibleColumns
+    .map((column) => {
+      const label = column.columnDef.header ?? column.id;
+      return `<th scope="col" data-column-id="${escapeHtml(column.id)}">
+        <button class="sort-button" type="button" data-sort-column="${escapeHtml(
+          column.id,
+        )}">
+          ${escapeHtml(label)}<span aria-hidden="true">${getSortIndicator(column)}</span>
+        </button>
+      </th>`;
+    })
+    .join("")}</tr>`;
+
+  elements.tableHead.querySelectorAll("[data-sort-column]").forEach((button) => {
+    const column = table.getColumn(button.dataset.sortColumn);
+    button.addEventListener("click", column.getToggleSortingHandler());
+  });
+}
+
+function renderDescription(row) {
+  const details = [
+    row.reason ? `<p><strong>Reason:</strong> ${escapeHtml(row.reason)}</p>` : "",
+    row.details.length
+      ? `<ul>${row.details.map((detail) => `<li>${escapeHtml(detail)}</li>`).join("")}</ul>`
+      : "",
+    row.fix ? `<p><strong>Fix:</strong> ${escapeHtml(row.fix)}</p>` : "",
+  ].filter(Boolean).join("");
+
+  return `<div class="description-cell">
+    <strong>${escapeHtml(row.summary)}</strong>
+    ${details ? `<details><summary>Details</summary>${details}</details>` : ""}
+  </div>`;
+}
+
+function renderExecutors(row) {
+  return row.executors.length
+    ? row.executors.map((executor) => `<div class="executor-item">
+        <span class="executor-tag executor-tag-${getExecutorTagClass(executor.kind)}">
+          <span class="tag-dot" aria-hidden="true"></span>
+          <span>${escapeHtml(executor.kind)}</span>
+        </span>
+        ${executor.plugin ? `<code>${escapeHtml(executor.plugin)}</code>` : ""}
+      </div>`).join("")
+    : "—";
+}
+
+function renderCell(row, columnId) {
+  switch (columnId) {
+    case "code":
+      return `<code class="code-tag code-tag-${getCategoryTagClass(row.prefix)}">${escapeHtml(
+        row.code,
+      )}</code>`;
+    case "name":
+      return `<div class="name-cell"><strong>${escapeHtml(
+        row.displayName,
+      )}</strong><small>${escapeHtml(row.name)}</small></div>`;
+    case "prefix":
+      return `<span class="category-tag category-tag-${getCategoryTagClass(row.prefix)}">
+        <span class="tag-dot" aria-hidden="true"></span>
+        <span>${escapeHtml(row.category)}</span>
+      </span><small>${escapeHtml(row.prefix)}</small>`;
+    case "summary":
+      return renderDescription(row);
+    case "executor":
+      return renderExecutors(row);
+    case "rule":
+      return row.rules.length
+        ? row.rules.map((rule) => `<code class="block-code">${escapeHtml(rule)}</code>`).join("")
+        : "—";
+    case "file":
+      return row.files.length
+        ? row.files.map((file) => `<code class="block-code path-code">${escapeHtml(file)}</code>`).join("")
+        : "—";
+    default:
+      return escapeHtml(row[columnId]);
+  }
+}
+
+function renderBody() {
+  const visibleColumns = getDisplayColumns();
+  const visibleRows = table.getRowModel().rows;
+  let previousPrefix = null;
+
+  elements.tableBody.innerHTML = visibleRows.length
+    ? visibleRows.map((tableRow) => {
+      const row = tableRow.original;
+      const categoryRow = row.prefix !== previousPrefix
+        ? `<tr class="category-row"><th colspan="${visibleColumns.length}" scope="rowgroup">
+            ${escapeHtml(row.category)} <span>${escapeHtml(row.prefix)}</span>
+          </th></tr>`
+        : "";
+      previousPrefix = row.prefix;
+      return `${categoryRow}<tr>${visibleColumns
+        .map((column) => `<td data-column-id="${escapeHtml(column.id)}">${renderCell(row, column.id)}</td>`)
+        .join("")}</tr>`;
+    }).join("")
+    : `<tr><td class="empty-state" colspan="${visibleColumns.length}">
+        No registry entries match the current filters.
+      </td></tr>`;
+}
+
+function renderFooter() {
+  const state = table.store.state;
+  const filteredRows = table.getPrePaginatedRowModel().rows.length;
+  const pageCount = Math.max(table.getPageCount(), 1);
+  const currentPage = (state.pagination?.pageIndex ?? 0) + 1;
+  const totalRows = table.getPreFilteredRowModel().rows.length;
+
+  elements.resultCount.textContent = `${filteredRows} of ${totalRows} rules`;
+  elements.pageLabel.textContent = `Page ${currentPage} of ${pageCount}`;
+  elements.previousPage.disabled = !table.getCanPreviousPage();
+  elements.nextPage.disabled = !table.getCanNextPage();
+  elements.pageSize.value = String(state.pagination?.pageSize ?? 100);
+}
+
+function renderTable() {
+  renderHead();
+  renderBody();
+  renderFooter();
+}
+
+elements.search.addEventListener("input", (event) => {
+  table.setGlobalFilter(event.target.value);
+});
+
+elements.category.addEventListener("change", (event) => {
+  table.getColumn("prefix").setFilterValue(event.target.value || undefined);
+});
+
+elements.reset.addEventListener("click", () => {
+  elements.search.value = "";
+  elements.category.value = "";
+  table.resetGlobalFilter();
+  table.resetColumnFilters();
+  table.resetSorting();
+  table.resetPagination();
+});
+
+elements.previousPage.addEventListener("click", () => table.previousPage());
+elements.nextPage.addEventListener("click", () => table.nextPage());
+elements.pageSize.addEventListener("change", (event) => {
+  table.setPageSize(Number(event.target.value));
+});
+
+renderCategoryOptions();
+table.store.subscribe(renderTable);
+renderTable();
