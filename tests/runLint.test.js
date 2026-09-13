@@ -6,6 +6,7 @@ import {
   formatCombinedSummary,
   parseProblemSummary,
   resolveEslintBin,
+  resolveEslintConfig,
   runLint,
 } from "../src/cli/repoatlas-lint.mjs";
 
@@ -38,6 +39,8 @@ describe("lint runner", () => {
     expect(execute.mock.calls[0][1]).toEqual([
       resolveEslintBin(),
       ".",
+      "--config",
+      resolveEslintConfig(),
       "--cache",
       "--max-warnings",
       "0",
@@ -56,6 +59,20 @@ describe("lint runner", () => {
       ],
       combinedSummary: { problems: 2, errors: 2, warnings: 0 },
     });
+  });
+
+  it("always uses the bundled config and rejects a competing --config", () => {
+    expect(() =>
+      runLint({
+        root: "/repo",
+        eslintArgs: ["--config", "eslint.config.js"],
+        execute: vi.fn(),
+        write: vi.fn(),
+        writeOutput: vi.fn(),
+        environment: {},
+        color: false,
+      }),
+    ).toThrow(/owns the ESLint configuration/);
   });
 
   it("fails when type locality reports violations", () => {

@@ -38,11 +38,12 @@ Usage:
   repoatlas repo                Run native and repository-defined checks
   repoatlas typecheck           Run TypeScript with noEmit
   repoatlas dead-code           Run Knip project analysis
-  repoatlas rules               Print the public rule registry as JSON
+  repoatlas rules [--full]      Print the public rule registry as JSON
   repoatlas init                Create missing .repoatlas files
 
 Options:
   --format text|json            Diagnostic output format
+  --full                        Include full rule metadata with "rules"
   --help                        Show this help`);
 }
 
@@ -53,11 +54,16 @@ function parseArguments(argv) {
   }
   const command = args[0] && COMMANDS.has(args[0]) ? args.shift() : "check";
   let format;
+  let full = false;
   const forwarded = [];
   for (let index = 0; index < args.length; index += 1) {
     const argument = args[index];
     if (argument === "--help" || argument === "-h") {
       return { command: "help", format, forwarded: [] };
+    }
+    if (argument === "--full" && command === "rules") {
+      full = true;
+      continue;
     }
     if (argument === "--format") {
       format = args[index + 1];
@@ -73,7 +79,21 @@ function parseArguments(argv) {
   if (format !== undefined && !["text", "json"].includes(format)) {
     throw new Error('--format must be either "text" or "json"');
   }
-  return { command, format, forwarded };
+  return { command, format, full, forwarded };
+}
+
+function getCompactRuleRegistry(registry) {
+  return Object.fromEntries(
+    Object.values(registry).flatMap((messages) =>
+      Object.entries(messages).map(([name, definition]) => [
+        name,
+        {
+          code: definition.code,
+          summary: definition.summary,
+        },
+      ]),
+    ),
+  );
 }
 
 function outputDiagnostics(diagnostics, format, write) {
@@ -106,7 +126,12 @@ export async function runRepoAtlas({
   write = (message) => console.log(message),
   writeOutput,
 } = {}) {
-  const { command, format: requestedFormat, forwarded } = parseArguments(argv);
+  const {
+    command,
+    format: requestedFormat,
+    full,
+    forwarded,
+  } = parseArguments(argv);
   if (command === "help") {
     printHelp(write);
     return { ok: true, command, diagnostics: [], errors: [] };
@@ -121,7 +146,13 @@ export async function runRepoAtlas({
     return { ok: true, command, diagnostics: [], errors: [] };
   }
   if (command === "rules") {
-    write(JSON.stringify(lintMessageRegistry, null, 2));
+    write(
+      JSON.stringify(
+        full ? lintMessageRegistry : getCompactRuleRegistry(lintMessageRegistry),
+        null,
+        2,
+      ),
+    );
     return { ok: true, command, diagnostics: [], errors: [] };
   }
 

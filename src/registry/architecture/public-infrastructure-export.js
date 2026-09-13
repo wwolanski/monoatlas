@@ -10,7 +10,7 @@ export const publicInfrastructureExport = defineMessage({
       provider: "eslint-plugin-boundaries",
       integration: "eslint-plugin",
       rule: "boundaries/dependencies",
-      file: "eslint.config.js",
+      file: "src/config/create-config.js",
     },
   ],
 });

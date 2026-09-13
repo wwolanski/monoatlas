@@ -48,6 +48,10 @@ export function resolveEslintBin() {
   }
 }
 
+export function resolveEslintConfig() {
+  return fileURLToPath(new URL("../config/index.js", import.meta.url));
+}
+
 export function runLint({
   root = process.cwd(),
   eslintArgs = process.argv.slice(2),
@@ -70,6 +74,18 @@ export function runLint({
   const forwardedEslintArgs = eslintArgs.filter(
     (argument) => !["--checks-only", "--eslint-only"].includes(argument),
   );
+  if (
+    forwardedEslintArgs.some(
+      (argument) =>
+        argument === "--config" ||
+        argument === "-c" ||
+        argument.startsWith("--config="),
+    )
+  ) {
+    throw new Error(
+      "RepoAtlas owns the ESLint configuration; configure it through .repoatlas instead of --config.",
+    );
+  }
   const childEnvironment =
     color && !("FORCE_COLOR" in environment)
       ? { ...environment, FORCE_COLOR: "1" }
@@ -88,6 +104,8 @@ export function runLint({
       args: [
         resolveEslintBin(),
         ".",
+        "--config",
+        resolveEslintConfig(),
         "--cache",
         "--max-warnings",
         "0",

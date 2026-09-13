@@ -10,16 +10,14 @@ const SCAFFOLD_FILES = {
 This directory belongs to this repository. It is never part of the shared
 \`repoatlas\` package.
 
-Connect the shared package and keep the root ESLint config minimal:
+Connect the shared package:
 
 \`\`\`bash
 npm link repoatlas --no-save
 \`\`\`
-
-\`\`\`js
-// eslint.config.js
-export { default } from "repoatlas/config";
-\`\`\`
+\`repoatlas lint\` injects the bundled flat config, so the consumer does not
+need a root \`eslint.config.js\`. Configure shared paths and policies in
+\`config.yaml\`; use \`extendConfig\` below only for repository-owned additions.
 
 - Keep one rule or repository check per file.
 - Export the composed extension as the default export from \`index.js\`.
