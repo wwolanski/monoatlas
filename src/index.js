@@ -4,6 +4,7 @@ import noPublicApiExportAlias from "#src/eslint-rules/no-public-api-export-alias
 import noPublicApiWildcardExport from "#src/eslint-rules/no-public-api-wildcard-export.js";
 import noTypesTypesFile from "#src/eslint-rules/no-types-types-file.js";
 import relativeImportExtension from "#src/eslint-rules/relative-import-extension.js";
+import noRelativeInternalImports from "#src/eslint-rules/no-relative-internal-imports.js";
 import typeFileRequiresExport from "#src/eslint-rules/type-file-requires-export.js";
 import typeFilesOnly from "#src/eslint-rules/type-files-only.js";
 
@@ -22,6 +23,7 @@ const plugin = {
     "no-public-api-wildcard-export": noPublicApiWildcardExport,
     "no-types-types-file": noTypesTypesFile,
     "relative-import-extension": relativeImportExtension,
+    "no-relative-internal-imports": noRelativeInternalImports,
     "type-file-requires-export": typeFileRequiresExport,
     "type-files-only": typeFilesOnly,
   },
@@ -64,6 +66,7 @@ export {
 export { defineRepoExtension } from "#src/extension/index.js";
 export {
   checkFileLines,
+  checkSourceDirectory,
   normalizeKnipReport,
   resolveTypeScriptBin,
   runKnip,

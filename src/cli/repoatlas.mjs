@@ -11,6 +11,7 @@ import {
 import { runLint } from "#src/cli/repoatlas-lint.mjs";
 import { loadConfig } from "#src/config/load-config.js";
 import { checkFileLines } from "#src/providers/file-lines.js";
+import { checkSourceDirectory } from "#src/providers/source-directory.js";
 import { runKnip } from "#src/providers/knip.js";
 import { runTypecheck } from "#src/providers/typecheck.js";
 import { lintMessageRegistry } from "#src/registry/index.js";
@@ -357,6 +358,18 @@ export async function runRepoAtlas({
   }
 
   if (["check", "repo"].includes(command)) {
+    providerStage(
+      "source-directory",
+      () =>
+        checkSourceDirectory({
+          root: repositoryRoot,
+          defaultDirectory: config.paths.source,
+          ruleControls: config.rules,
+        }),
+      diagnostics,
+      errors,
+      textWrite,
+    );
     providerStage(
       "file-lines",
       () =>

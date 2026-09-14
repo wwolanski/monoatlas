@@ -151,6 +151,32 @@ describe("repoatlas CLI", () => {
     expect(fs.existsSync(path.join(root, ".repoatlas/tsconfig.json"))).toBe(true);
   });
 
+  it("runs the configurable STRUCTURE-001 source-directory check", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-cli-structure-"));
+    roots.push(root);
+    fs.mkdirSync(path.join(root, "src"));
+    await runRepoAtlas({ root, argv: ["init"], write() {} });
+    fs.appendFileSync(
+      path.join(root, ".repoatlas/config.yaml"),
+      "  STRUCTURE-001:\n    options:\n      directory: application/src\n",
+    );
+
+    const result = await runRepoAtlas({
+      root,
+      argv: ["repo"],
+      write() {},
+      writeOutput() {},
+    });
+
+    expect(result.ok).toBe(false);
+    expect(result.diagnostics).toMatchObject([
+      {
+        ruleId: "STRUCTURE-001",
+        evidence: { directory: "application/src" },
+      },
+    ]);
+  });
+
   it("rejects unknown commands instead of forwarding them to ESLint", async () => {
     await expect(
       runRepoAtlas({ argv: ["unknown-command"], write() {} }),

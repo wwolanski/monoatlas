@@ -1,4 +1,8 @@
 export { checkFileLines, FILE_LINES_RULE_ID } from "#src/providers/file-lines.js";
+export {
+  checkSourceDirectory,
+  SOURCE_DIRECTORY_RULE_ID,
+} from "#src/providers/source-directory.js";
 export { KNIP_ISSUE_RULES, normalizeKnipReport, runKnip } from "#src/providers/knip.js";
 export {
   resolveTypeScriptBin,

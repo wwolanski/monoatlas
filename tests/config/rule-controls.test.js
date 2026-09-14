@@ -149,6 +149,57 @@ describe("RepoAtlas rule controls", () => {
     ).toBe(false);
   });
 
+  it("controls IMPORT-002 by public ID, severity, scope, and exceptions", async () => {
+    const file = "src/features/layers/domain/__eslintArchitectureFixture.jsx";
+    const source = 'import value from "./value.js"; export { value };\n';
+
+    expect(hasCode(await lintWithRules(file, source), "IMPORT-002")).toBe(true);
+    expect(
+      hasCode(await lintWithRules(file, source, { "IMPORT-002": false }), "IMPORT-002"),
+    ).toBe(false);
+    expect(
+      hasCode(
+        await lintWithRules(file, source, {
+          "IMPORT-002": { exceptions: ["src/features/layers/domain/**"] },
+        }),
+        "IMPORT-002",
+      ),
+    ).toBe(false);
+
+    const warning = await lintWithRules(file, source, {
+      "IMPORT-002": { severity: "warning" },
+    });
+    expect(
+      warning.find((message) => message.message.startsWith("IMPORT-002:"))?.severity,
+    ).toBe(1);
+  });
+
+  it("does not apply IMPORT-002 outside its source scope unless files override it", async () => {
+    const source = 'import value from "./value.js"; export { value };\n';
+
+    expect(hasCode(await lintWithRules("vite.config.js", source), "IMPORT-002")).toBe(
+      false,
+    );
+    expect(
+      hasCode(
+        await lintWithRules("vite.config.js", source, {
+          "IMPORT-002": { options: { files: ["vite.config.js"] } },
+        }),
+        "IMPORT-002",
+      ),
+    ).toBe(true);
+  });
+
+  it("applies IMPORT-002 to TypeScript module extensions without extra setup", async () => {
+    const messages = await lintWithRules(
+      "src/module.mts",
+      'import type { Value } from "./value.mjs"; export type { Value };\n',
+    );
+
+    expect(hasCode(messages, "IMPORT-002")).toBe(true);
+    expect(messages.some((message) => message.fatal)).toBe(false);
+  });
+
   it("rejects unknown rule identifiers", () => {
     expect(() =>
       createConfig({ config: { rules: { "UNKNOWN-999": false } } }),

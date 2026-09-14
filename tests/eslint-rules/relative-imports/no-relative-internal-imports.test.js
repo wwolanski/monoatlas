@@ -1,0 +1,143 @@
+import { RuleTester } from "eslint";
+import tseslint from "typescript-eslint";
+import { describe, it } from "vitest";
+
+import noRelativeInternalImports from "@/eslint-rules/no-relative-internal-imports.js";
+
+RuleTester.describe = describe;
+RuleTester.it = it;
+RuleTester.itOnly = it.only;
+
+const ruleTester = new RuleTester({
+  languageOptions: {
+    ecmaVersion: "latest",
+    parser: tseslint.parser,
+    sourceType: "module",
+  },
+});
+
+ruleTester.run("no-relative-internal-imports", noRelativeInternalImports, {
+  valid: [
+    { name: "canonical alias", code: 'import { x } from "@/feature/x"' },
+    { name: "external package", code: 'import { x } from "react"' },
+    {
+      name: "scoped package is not the canonical alias",
+      code: 'import { x } from "@tanstack/react-query"',
+    },
+    { name: "platform module", code: 'import path from "node:path"' },
+    {
+      name: "type-only canonical import",
+      code: 'import type { X } from "@/feature/x"',
+    },
+    {
+      name: "canonical re-export",
+      code: 'export { x } from "@/feature/x"',
+    },
+    {
+      name: "canonical dynamic import",
+      code: 'await import("@/feature/x")',
+    },
+    {
+      name: "non-static dynamic import",
+      code: "await import(moduleName)",
+    },
+    {
+      name: "template without a statically relative prefix",
+      code: "await import(`${prefix}/module.js`)",
+    },
+    { name: "dot-prefixed package name", code: 'import x from ".package"' },
+    { name: "three-dot specifier", code: 'import x from ".../module"' },
+    {
+      name: "custom canonical alias",
+      code: 'import x from "~app/module"',
+      options: [{ canonicalAlias: "~app" }],
+    },
+  ],
+  invalid: [
+    {
+      name: "same-directory import",
+      code: 'import { x } from "./x"',
+      errors: [
+        {
+          messageId: "relativeSpecifier",
+          data: { canonicalAlias: "@/", specifier: "./x" },
+          type: "Literal",
+        },
+      ],
+    },
+    {
+      name: "parent import",
+      code: 'import { x } from "../x"',
+      errors: [{ messageId: "relativeSpecifier" }],
+    },
+    {
+      name: "bare dot and dot-dot specifiers",
+      code: 'import here from "."; import parent from ".."',
+      errors: 2,
+    },
+    {
+      name: "deep relative import",
+      code: 'import { x } from "../../../shared/x"',
+      errors: [{ messageId: "relativeSpecifier" }],
+    },
+    {
+      name: "type-only relative import",
+      code: 'import type { X } from "./x"',
+      errors: [{ messageId: "relativeSpecifier" }],
+    },
+    {
+      name: "named and wildcard relative re-exports",
+      code: 'export { x } from "./x"; export * from "../all"',
+      errors: 2,
+    },
+    {
+      name: "type-only relative re-export",
+      code: 'export type { X } from "../types"',
+      errors: [{ messageId: "relativeSpecifier" }],
+    },
+    {
+      name: "side-effect import",
+      code: 'import "./setup"',
+      errors: [{ messageId: "relativeSpecifier" }],
+    },
+    {
+      name: "literal dynamic import",
+      code: 'await import("../heavy-module")',
+      errors: [{ messageId: "relativeSpecifier" }],
+    },
+    {
+      name: "static template dynamic import",
+      code: "await import(`../heavy-module`)",
+      errors: [{ messageId: "relativeSpecifier" }],
+    },
+    {
+      name: "interpolated template with relative prefix",
+      code: "await import(`../locales/${locale}.ts`)",
+      errors: [
+        {
+          messageId: "relativeSpecifier",
+          data: {
+            canonicalAlias: "@/",
+            specifier: "../locales/${locale}.ts",
+          },
+        },
+      ],
+    },
+    {
+      name: "TypeScript import type expression",
+      code: 'type Lazy = import("./lazy").Lazy',
+      errors: [{ messageId: "relativeSpecifier" }],
+    },
+    {
+      name: "configured alias appears in the diagnostic",
+      code: 'import x from "./x"',
+      options: [{ canonicalAlias: "~app/" }],
+      errors: [
+        {
+          messageId: "relativeSpecifier",
+          data: { canonicalAlias: "~app/", specifier: "./x" },
+        },
+      ],
+    },
+  ],
+});

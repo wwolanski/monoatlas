@@ -6,7 +6,7 @@ describe("relativeImportMessages", () => {
   it("exports exactly the category rules", () => {
     expect(Object.keys(relativeImportMessages).sort()).toEqual([
       "missingExtension",
+      "noRelativeInternalImports",
     ]);
   });
 });
-

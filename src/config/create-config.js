@@ -12,6 +12,7 @@ import tseslint from "typescript-eslint";
 
 import noPassThroughPublicApi from "#src/eslint-rules/no-pass-through-public-api.js";
 import noInternalReExports from "#src/eslint-rules/no-internal-reexports.js";
+import noRelativeInternalImports from "#src/eslint-rules/no-relative-internal-imports.js";
 import noPublicApiExportAlias from "#src/eslint-rules/no-public-api-export-alias.js";
 import noPublicApiWildcardExport from "#src/eslint-rules/no-public-api-wildcard-export.js";
 import noTypesTypesFile from "#src/eslint-rules/no-types-types-file.js";
@@ -71,6 +72,96 @@ function nestedGlob(root, suffix) {
 
 function compact(values) {
   return values.filter(Boolean);
+}
+
+const NO_RELATIVE_INTERNAL_IMPORTS_RULE_ID = "IMPORT-002";
+const NO_RELATIVE_INTERNAL_IMPORTS_OPTION_KEYS = new Set([
+  "canonicalAlias",
+  "files",
+]);
+
+function normalizeImportRuleFiles(value, defaultFiles) {
+  if (value === undefined) return defaultFiles;
+  if (!Array.isArray(value) || value.length === 0) {
+    throw new TypeError(
+      `rules.${NO_RELATIVE_INTERNAL_IMPORTS_RULE_ID}.options.files must be a non-empty array of repository-relative globs`,
+    );
+  }
+
+  return value.map((pattern, index) => {
+    if (typeof pattern !== "string" || pattern.trim() === "") {
+      throw new TypeError(
+        `rules.${NO_RELATIVE_INTERNAL_IMPORTS_RULE_ID}.options.files[${index}] must be a non-empty string`,
+      );
+    }
+    const normalized = pattern.trim().replaceAll("\\", "/").replace(/^\.\//, "");
+    if (
+      normalized.startsWith("!") ||
+      path.posix.isAbsolute(normalized) ||
+      normalized.startsWith("//") ||
+      /^[A-Za-z]:\//.test(normalized)
+    ) {
+      throw new TypeError(
+        `rules.${NO_RELATIVE_INTERNAL_IMPORTS_RULE_ID}.options.files[${index}] must be a non-negated glob relative to the repository root`,
+      );
+    }
+    const pathPrefix = normalized.split(/[?*\[\]{]/, 1)[0];
+    const normalizedPrefix = path.posix.normalize(pathPrefix || ".");
+    if (normalizedPrefix === ".." || normalizedPrefix.startsWith("../")) {
+      throw new TypeError(
+        `rules.${NO_RELATIVE_INTERNAL_IMPORTS_RULE_ID}.options.files[${index}] must not escape the repository root`,
+      );
+    }
+    return normalized;
+  });
+}
+
+function noRelativeInternalImportsConfig({ alias, sourceFiles, ruleControls }) {
+  const control = getRuleControl(
+    ruleControls,
+    NO_RELATIVE_INTERNAL_IMPORTS_RULE_ID,
+  );
+  for (const key of Object.keys(control.options)) {
+    if (!NO_RELATIVE_INTERNAL_IMPORTS_OPTION_KEYS.has(key)) {
+      throw new TypeError(
+        `rules.${NO_RELATIVE_INTERNAL_IMPORTS_RULE_ID}.options has unknown key "${key}"`,
+      );
+    }
+  }
+
+  const canonicalAlias = control.options.canonicalAlias ?? alias;
+  const normalizedAlias =
+    typeof canonicalAlias === "string"
+      ? canonicalAlias.trim().replace(/\/+$/, "")
+      : "";
+  if (
+    typeof canonicalAlias !== "string" ||
+    normalizedAlias === "" ||
+    normalizedAlias.startsWith("/") ||
+    /^\.{1,2}(?:\/|$)/.test(normalizedAlias)
+  ) {
+    throw new TypeError(
+      `rules.${NO_RELATIVE_INTERNAL_IMPORTS_RULE_ID}.options.canonicalAlias must be a non-relative, non-empty string`,
+    );
+  }
+
+  return {
+    files: normalizeImportRuleFiles(control.options.files, [sourceFiles]),
+    languageOptions: {
+      parser: tseslint.parser,
+    },
+    plugins: {
+      "internal-import-alias": {
+        rules: { "no-relative-imports": noRelativeInternalImports },
+      },
+    },
+    rules: {
+      "internal-import-alias/no-relative-imports": [
+        "error",
+        { canonicalAlias: normalizedAlias },
+      ],
+    },
+  };
 }
 
 function mergeConfig(config) {
@@ -415,6 +506,10 @@ export function createConfig({ config = {}, extension = null } = {}) {
   const repositoryRoot = effectiveConfig.root ?? process.cwd();
   const aliasPath = (suffix) => `${alias}/${suffix}`;
   const sourceFiles = nestedGlob(source, "**/*.{js,jsx,ts,tsx}");
+  const sourceModuleFiles = nestedGlob(
+    source,
+    "**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}",
+  );
   const packageFiles = nestedGlob(packages, "**/*.{js,jsx,ts,tsx}");
   const sourceTypeScriptFiles = nestedGlob(source, "**/*.{ts,tsx}");
   const packageTypeScriptFiles = nestedGlob(packages, "**/*.{ts,tsx}");
@@ -509,6 +604,11 @@ export function createConfig({ config = {}, extension = null } = {}) {
   {
     ignores: effectiveConfig.ignores,
   },
+  noRelativeInternalImportsConfig({
+    alias,
+    sourceFiles: sourceModuleFiles,
+    ruleControls: effectiveConfig.rules,
+  }),
   {
     files: compact([sourceFiles, packageFiles]),
     settings: {

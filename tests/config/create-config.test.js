@@ -33,6 +33,73 @@ describe("config paths", () => {
     expect(filePatterns).not.toContain("test/**/*.{ts,tsx}");
   });
 
+  it("scopes IMPORT-002 to paths.source and uses the configured alias", () => {
+    const config = createConfig({
+      config: {
+        root: "/repo",
+        alias: "~app",
+        paths: { source: "client/source" },
+      },
+    });
+    const importPolicy = config.find(
+      (entry) => entry.rules?.["internal-import-alias/no-relative-imports"],
+    );
+
+    expect(importPolicy).toMatchObject({
+      files: ["client/source/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}"],
+      rules: {
+        "internal-import-alias/no-relative-imports": [
+          "error",
+          { canonicalAlias: "~app" },
+        ],
+      },
+    });
+  });
+
+  it("allows IMPORT-002 to override files and canonical alias", () => {
+    const config = createConfig({
+      config: {
+        rules: {
+          "IMPORT-002": {
+            options: {
+              canonicalAlias: "#src/",
+              files: [
+                "apps/web/src/**/*.{js,jsx,ts,tsx}",
+                "packages/ui/src/**/*.ts",
+              ],
+            },
+          },
+        },
+      },
+    });
+    const importPolicy = config.find(
+      (entry) => entry.rules?.["internal-import-alias/no-relative-imports"],
+    );
+
+    expect(importPolicy.files).toEqual([
+      "apps/web/src/**/*.{js,jsx,ts,tsx}",
+      "packages/ui/src/**/*.ts",
+    ]);
+    expect(importPolicy.rules["internal-import-alias/no-relative-imports"][1]).toEqual(
+      { canonicalAlias: "#src" },
+    );
+  });
+
+  it("rejects invalid IMPORT-002 options", () => {
+    for (const options of [
+      { unknown: true },
+      { canonicalAlias: "../src" },
+      { canonicalAlias: "/src" },
+      { files: [] },
+      { files: ["../outside/**/*.ts"] },
+      { files: ["!src/generated/**"] },
+    ]) {
+      expect(() =>
+        createConfig({ config: { rules: { "IMPORT-002": { options } } } }),
+      ).toThrow(/IMPORT-002/);
+    }
+  });
+
   it("uses the configured RepoAtlas project instead of nearest-tsconfig discovery", () => {
     const root = "/repo";
     const config = createConfig({

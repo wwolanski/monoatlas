@@ -51,6 +51,19 @@ tools:
 # Every rule is enabled by default. Exception globs are relative to this
 # repository root and apply only to their own rule.
 rules:
+  # Relative module specifiers are forbidden inside paths.source by default.
+  # Override files for multiple alias-backed roots; canonicalAlias inherits alias.
+  IMPORT-002:
+    options:
+      canonicalAlias: "@"
+      files:
+        - "src/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}"
+    exceptions:
+      - "src/generated/**"
+  # Requires paths.source by default. Set directory: src to require root src/.
+  STRUCTURE-001:
+    options:
+      directory: src
   QUALITY-001:
     severity: warning
     options:
