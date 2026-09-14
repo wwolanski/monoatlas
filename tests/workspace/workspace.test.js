@@ -171,6 +171,25 @@ describe("repository custom-rules scaffold", () => {
       });
   });
 
+  it.each(["frontend/src", "web/src", "www/src"])(
+    "detects %s as a source root",
+    (source) => {
+      const root = createTemporaryRoot("repoatlas-nested-source-layout-");
+      fs.mkdirSync(path.join(root, source), { recursive: true });
+
+      const scaffold = ensureCustomRulesScaffold(root);
+      const config = loadConfig(root);
+
+      expect(config.paths.source).toBe(source);
+      expect(fs.readFileSync(path.join(scaffold.directory, "config.yaml"), "utf8"))
+        .toContain(`source: ${source}`);
+      expect(readTsconfig(path.join(scaffold.directory, "tsconfig.json")))
+        .toMatchObject({
+          include: [`../${source}/**/*.ts`, `../${source}/**/*.tsx`],
+        });
+    },
+  );
+
   it("upgrades only the old generated defaults", () => {
     const root = createTemporaryRoot("repoatlas-migrate-");
     fs.mkdirSync(path.join(root, "client/src"), { recursive: true });

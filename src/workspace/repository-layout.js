@@ -3,7 +3,16 @@ import path from "node:path";
 
 const REPOATLAS_TSCONFIG = ".repoatlas/tsconfig.json";
 
-const SOURCE_CANDIDATES = ["src", "app", "lib", "source", "client/src"];
+const SOURCE_CANDIDATES = [
+  "src",
+  "app",
+  "lib",
+  "source",
+  "client/src",
+  "frontend/src",
+  "web/src",
+  "www/src",
+];
 const TEST_CANDIDATES = ["test", "tests", "__tests__"];
 
 function isDirectory(root, relativePath) {
