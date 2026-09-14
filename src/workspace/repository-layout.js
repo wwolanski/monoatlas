@@ -135,7 +135,7 @@ ${typeRootsOption}    // Optional repository-specific settings can be enabled
     // below when the project needs them. Keep them here rather than extending
     // the consumer repository's tsconfig.json.
     // "baseUrl": "../",
-    // "paths": { "@/*": ["../client/src/*"] },
+    // "paths": { "@/*": ["src/*"] },
     // "lib": ["ES2022", "DOM", "DOM.Iterable"],
     // "types": ["node", "vite/client"],
     // "esModuleInterop": true,
