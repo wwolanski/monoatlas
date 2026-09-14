@@ -13,10 +13,17 @@ import {
 } from "https://esm.sh/@tanstack/table-core@9.2.4?target=es2022";
 import { storeReactivityBindings } from "https://esm.sh/@tanstack/table-core@9.2.4/store-reactivity-bindings?target=es2022";
 
-import { CATEGORY_LABELS, getRegistryRows } from "#src/web/registry-data.js";
+import { getRegistryRows } from "#src/web/registry-data.js";
 
 const rows = getRegistryRows();
-const categoryOptions = [...new Set(rows.map((row) => row.prefix))].sort();
+const directoryOptions = [
+  ...new Map(
+    rows.map((row) => [
+      row.directory,
+      { label: row.directoryLabel, value: row.directory },
+    ]),
+  ).values(),
+];
 
 const features = tableFeatures({
   coreReactivityFeature: storeReactivityBindings(),
@@ -37,7 +44,11 @@ const columns = [
   { accessorKey: "displayName", id: "name", header: "Name" },
   {
     accessorKey: "prefix",
-    header: "Category",
+    header: "Prefix",
+  },
+  {
+    accessorKey: "directory",
+    header: "Directory",
     filterFn: "equalsString",
   },
   { accessorKey: "summary", header: "Description" },
@@ -87,9 +98,20 @@ function toClassToken(value) {
     .replace(/^-|-$/g, "");
 }
 
-function getCategoryTagClass(prefix) {
+function getPrefixTagClass(prefix) {
   const token = toClassToken(prefix);
-  return ["arch", "type", "import"].includes(token) ? token : "default";
+  return [
+    "arch",
+    "import",
+    "dead",
+    "deps",
+    "quality",
+    "typecheck",
+    "type",
+    "typescript",
+  ].includes(token)
+    ? token
+    : "default";
 }
 
 function getExecutorTagClass(integration) {
@@ -105,16 +127,18 @@ function getExecutorTagClass(integration) {
 }
 
 function getDisplayColumns() {
-  return table.getAllLeafColumns().filter((column) => column.id !== "prefix");
+  return table
+    .getAllLeafColumns()
+    .filter((column) => !["prefix", "directory"].includes(column.id));
 }
 
-function renderCategoryOptions() {
+function renderDirectoryOptions() {
   elements.category.innerHTML = [
-    '<option value="">All prefixes</option>',
-    ...categoryOptions.map((prefix) =>
-      `<option value="${escapeHtml(prefix)}">${escapeHtml(
-        CATEGORY_LABELS[prefix] ?? prefix,
-      )} (${escapeHtml(prefix)})</option>`,
+    '<option value="">All directories</option>',
+    ...directoryOptions.map(({ label, value }) =>
+      `<option value="${escapeHtml(value)}">${escapeHtml(
+        label,
+      )} · src/registry/${escapeHtml(value)}</option>`,
     ),
   ].join("");
 }
@@ -177,7 +201,7 @@ function renderExecutors(row) {
 function renderCell(row, columnId) {
   switch (columnId) {
     case "code":
-      return `<code class="code-tag code-tag-${getCategoryTagClass(row.prefix)}">${escapeHtml(
+      return `<code class="code-tag code-tag-${getPrefixTagClass(row.prefix)}">${escapeHtml(
         row.code,
       )}</code>`;
     case "name":
@@ -185,7 +209,7 @@ function renderCell(row, columnId) {
         row.displayName,
       )}</strong><small>${escapeHtml(row.name)}</small></div>`;
     case "prefix":
-      return `<span class="category-tag category-tag-${getCategoryTagClass(row.prefix)}">
+      return `<span class="category-tag category-tag-${getPrefixTagClass(row.prefix)}">
         <span class="tag-dot" aria-hidden="true"></span>
         <span>${escapeHtml(row.category)}</span>
       </span><small>${escapeHtml(row.prefix)}</small>`;
@@ -211,21 +235,46 @@ function renderCell(row, columnId) {
 function renderBody() {
   const visibleColumns = getDisplayColumns();
   const visibleRows = table.getRowModel().rows;
-  let previousPrefix = null;
+  const groups = new Map();
+
+  visibleRows.forEach((tableRow) => {
+    const row = tableRow.original;
+    const group = groups.get(row.directory);
+    if (group) group.rows.push(tableRow);
+    else {
+      groups.set(row.directory, {
+        directory: row.directory,
+        directoryLabel: row.directoryLabel,
+        directoryOrder: row.directoryOrder,
+        rows: [tableRow],
+      });
+    }
+  });
 
   elements.tableBody.innerHTML = visibleRows.length
-    ? visibleRows.map((tableRow) => {
-      const row = tableRow.original;
-      const categoryRow = row.prefix !== previousPrefix
-        ? `<tr class="category-row"><th colspan="${visibleColumns.length}" scope="rowgroup">
-            ${escapeHtml(row.category)} <span>${escapeHtml(row.prefix)}</span>
-          </th></tr>`
-        : "";
-      previousPrefix = row.prefix;
-      return `${categoryRow}<tr>${visibleColumns
-        .map((column) => `<td data-column-id="${escapeHtml(column.id)}">${renderCell(row, column.id)}</td>`)
-        .join("")}</tr>`;
-    }).join("")
+    ? [...groups.values()]
+      .sort((left, right) => left.directoryOrder - right.directoryOrder)
+      .map((group) => {
+        const categoryRow = `<tr class="category-row">
+          <th colspan="${visibleColumns.length}" scope="rowgroup">
+            <span class="category-heading">${escapeHtml(group.directoryLabel)}</span>
+            <code>src/registry/${escapeHtml(group.directory)}</code>
+            <span class="category-count">${group.rows.length} ${group.rows.length === 1 ? "rule" : "rules"}</span>
+          </th>
+        </tr>`;
+        const ruleRows = group.rows.map((tableRow) => {
+          const row = tableRow.original;
+          return `<tr>${visibleColumns
+            .map((column) => {
+              const label = column.columnDef.header ?? column.id;
+              return `<td data-column-id="${escapeHtml(column.id)}" data-label="${escapeHtml(label)}">${renderCell(row, column.id)}</td>`;
+            })
+            .join("")}</tr>`;
+        }).join("");
+
+        return `${categoryRow}${ruleRows}`;
+      })
+      .join("")
     : `<tr><td class="empty-state" colspan="${visibleColumns.length}">
         No registry entries match the current filters.
       </td></tr>`;
@@ -256,7 +305,7 @@ elements.search.addEventListener("input", (event) => {
 });
 
 elements.category.addEventListener("change", (event) => {
-  table.getColumn("prefix").setFilterValue(event.target.value || undefined);
+  table.getColumn("directory").setFilterValue(event.target.value || undefined);
 });
 
 elements.reset.addEventListener("click", () => {
@@ -274,6 +323,6 @@ elements.pageSize.addEventListener("change", (event) => {
   table.setPageSize(Number(event.target.value));
 });
 
-renderCategoryOptions();
+renderDirectoryOptions();
 table.store.subscribe(renderTable);
 renderTable();
