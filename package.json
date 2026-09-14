@@ -28,7 +28,8 @@
   "scripts": {
     "web": "node src/web/server.mjs",
     "test": "vitest run --config vitest.config.js",
-    "check": "npm test && knip --config knip.json --treat-config-hints-as-errors"
+    "check:registry-coverage": "node scripts/check-registry-coverage.mjs",
+    "check": "npm test && npm run check:registry-coverage && knip --config knip.json --treat-config-hints-as-errors"
   },
   "engines": {
     "node": ">=20"

@@ -3,6 +3,8 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
+import { getRegistryCoverage } from "../../scripts/check-registry-coverage.mjs";
+
 const root = process.cwd();
 const testsRoot = path.join(root, "tests");
 
@@ -30,13 +32,11 @@ function filesBelow(directory, suffix) {
 
 describe("test layout", () => {
   it("mirrors every registry module with exactly one dedicated test file", () => {
-    const sourceFiles = filesBelow(path.join(root, "src/registry"), ".js");
-    const testFiles = filesBelow(path.join(testsRoot, "registry"), ".test.js");
-    const expectedTestFiles = sourceFiles.map((file) =>
-      file.replace(/\.js$/, ".test.js"),
-    );
+    const coverage = getRegistryCoverage(root);
 
-    expect(testFiles).toEqual(expectedTestFiles);
+    expect(coverage.missing).toEqual([]);
+    expect(coverage.orphan).toEqual([]);
+    expect(coverage.percentage).toBe(100);
   });
 
   it("keeps test files out of the tests root", () => {
