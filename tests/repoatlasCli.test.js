@@ -76,10 +76,15 @@ describe("repoatlas CLI", () => {
     expect(fs.existsSync(path.join(nested, ".repoatlas"))).toBe(false);
   });
 
-  it("explains that the linked package must be available from the resolved root", async () => {
+  it("explains how to fix a custom extension import that is unavailable from the root", async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-cli-link-"));
     roots.push(root);
     await runRepoAtlas({ root, argv: ["init"], write() {} });
+    fs.writeFileSync(
+      path.join(root, ".repoatlas/index.js"),
+      'import { defineRepoExtension } from "repoatlas/extension";\n\n' +
+        "export default defineRepoExtension({ name: 'custom' });\n",
+    );
     const output = [];
 
     const result = await runRepoAtlas({
@@ -97,6 +102,28 @@ describe("repoatlas CLI", () => {
       "npm link repoatlas --no-save",
     );
     expect(output.join("\n")).toContain(root);
+  });
+
+  it("can run the generated dependency-free extension from a monorepo root", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-cli-monorepo-"));
+    roots.push(root);
+    fs.mkdirSync(path.join(root, "client/src"), { recursive: true });
+    fs.writeFileSync(
+      path.join(root, "client/package.json"),
+      JSON.stringify({ name: "client", private: true }),
+    );
+    await runRepoAtlas({ root, argv: ["init"], write() {} });
+
+    const result = await runRepoAtlas({
+      root,
+      argv: ["repo"],
+      write() {},
+      writeOutput() {},
+    });
+
+    expect(result.ok).toBe(true);
+    expect(result.errors).toEqual([]);
+    expect(loadConfig(root).tools.knip.directory).toBe("client");
   });
 
   it("runs repository checks with typecheck disabled", async () => {

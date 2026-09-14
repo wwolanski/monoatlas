@@ -52,11 +52,14 @@ Configuration:
   repoatlas init                Detect scopes and create .repoatlas/ with its own tsconfig
   paths.tests                   Optional dedicated test directory; use null if absent
   paths.tsconfig                RepoAtlas-owned TS project; defaults to .repoatlas/tsconfig.json
-  tools.typecheck.project       Defaults to paths.tsconfig; set only for a separate project`);
+  tools.typecheck.enabled       Disabled by default; enable RepoAtlas's own TypeScript check
+  tools.typecheck.project       Defaults to paths.tsconfig; set only for a separate project
+  tools.knip.project            Defaults to paths.tsconfig; independent from a root tsconfig
+  tools.knip.directory          Optional monorepo package directory, e.g. client`);
 }
 
 function describeInitialization(scaffold, repositoryRoot) {
-  if (scaffold.created.length === 0) {
+  if (scaffold.created.length === 0 && scaffold.updated?.length === 0) {
     return [
       ".repoatlas is already initialized; no files were overwritten.",
       "Existing config.yaml and tsconfig.json were preserved.",
@@ -69,7 +72,9 @@ function describeInitialization(scaffold, repositoryRoot) {
   const created = scaffold.created
     .map((name) => `.repoatlas/${name}`)
     .join(", ");
-  const messages = [`Created ${created} in ${repositoryRoot}`];
+  const messages = scaffold.created.length
+    ? [`Created ${created} in ${repositoryRoot}`]
+    : [`Updated generated RepoAtlas defaults in ${repositoryRoot}`];
   if (scaffold.created.includes("config.yaml")) {
     messages.push(
       "Generated config.yaml from the detected source, package, feature, and test scopes.",
@@ -81,8 +86,17 @@ function describeInitialization(scaffold, repositoryRoot) {
     messages.push(
       "Created the independent RepoAtlas project .repoatlas/tsconfig.json.",
     );
+  } else if (scaffold.updated?.includes("tsconfig.json")) {
+    messages.push(
+      "Updated the old generated .repoatlas/tsconfig.json with RepoAtlas's standalone baseline.",
+    );
   } else {
     messages.push("Kept the existing .repoatlas/tsconfig.json; it was not overwritten.");
+  }
+  if (scaffold.updated?.includes("index.js")) {
+    messages.push(
+      "Updated the old generated no-op .repoatlas/index.js; custom files were not overwritten.",
+    );
   }
   messages.push(
     "All paths are relative to the repository root. Typecheck is disabled by default: set tools.typecheck.enabled: true to run RepoAtlas's own project. A root tsconfig.json is not used automatically.",
@@ -382,6 +396,7 @@ export async function runRepoAtlas({
         runKnip({
           root: repositoryRoot,
           config: config.tools.knip.config,
+          directory: config.tools.knip.directory,
           project: config.tools.knip.project,
           ruleControls: config.rules,
         }),

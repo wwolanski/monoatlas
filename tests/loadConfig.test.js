@@ -71,6 +71,7 @@ tools:
       knip: {
         enabled: true,
         config: ".repoatlas/knip.json",
+        directory: null,
         project: ".repoatlas/tsconfig.json",
       },
       output: { format: "json" },
@@ -99,6 +100,7 @@ tools:
       knip: {
         enabled: true,
         config: ".repoatlas/knip.json",
+        directory: null,
         project: ".repoatlas/tsconfig.json",
       },
       output: { format: "text" },
@@ -174,6 +176,17 @@ tools:
       project: "client/tsconfig.json",
     });
     expect(loadConfig(root).tools.knip.project).toBe("client/tsconfig.json");
+  });
+
+  it("infers a nested Knip package only when directory is not configured", () => {
+    const root = writeConfig("paths:\n  source: client/src\n");
+    fs.mkdirSync(path.join(root, "client/src"), { recursive: true });
+    fs.writeFileSync(
+      path.join(root, "client/package.json"),
+      JSON.stringify({ name: "client" }),
+    );
+
+    expect(loadConfig(root).tools.knip.directory).toBe("client");
   });
 
   it("makes legacy output ignore patterns recursive", () => {

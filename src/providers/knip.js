@@ -157,6 +157,7 @@ export function normalizeKnipReport(
 export function runKnip({
   root = process.cwd(),
   config = ".repoatlas/knip.json",
+  directory = null,
   project = DEFAULT_REPOATLAS_TSCONFIG,
   ruleControls = {},
   execute = spawnSync,
@@ -184,6 +185,10 @@ export function runKnip({
     "--include",
     enabledIssueTypes.join(","),
   ];
+  // A monorepo may keep package.json and node_modules below the repository
+  // root. Run Knip from that package when init detected one, while keeping
+  // repository-relative config and project paths explicit.
+  if (directory) args.push("--directory", directory);
   // Always pass a project explicitly. This keeps Knip independent from a
   // consumer-owned root tsconfig.json. An explicit null is still supported
   // for advanced callers that want Knip's non-TypeScript mode.

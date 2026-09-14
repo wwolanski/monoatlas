@@ -14,12 +14,44 @@ function isDirectory(root, relativePath) {
   }
 }
 
+function isFile(root, relativePath) {
+  try {
+    return fs.statSync(path.join(root, relativePath)).isFile();
+  } catch {
+    return false;
+  }
+}
+
 function firstDirectory(root, candidates) {
   return candidates.find((candidate) => isDirectory(root, candidate)) ?? null;
 }
 
 function unique(values) {
   return [...new Set(values.filter(Boolean))];
+}
+
+function packageDirectoryCandidates(source) {
+  if (source === ".") return ["."];
+  const parent = path.posix.dirname(source);
+  return unique([".", parent === "." ? source : parent, source]);
+}
+
+function detectPackageDirectories(root, source) {
+  return packageDirectoryCandidates(source).filter((directory) =>
+    isFile(root, path.posix.join(directory, "package.json")),
+  );
+}
+
+function typeRootsForPackages(root, packageDirectories) {
+  return packageDirectories
+    .map((directory) => {
+      const packageRoot = directory === "." ? ".." : `../${directory}`;
+      const typeRoot = `${packageRoot}/node_modules/@types`;
+      return isDirectory(root, path.posix.join(directory, "node_modules/@types"))
+        ? typeRoot
+        : null;
+    })
+    .filter(Boolean);
 }
 
 function manifestPatterns(layout) {
@@ -59,24 +91,86 @@ export function detectRepositoryLayout(root) {
   );
   const packages = firstDirectory(root, ["packages"]);
   const tests = firstDirectory(root, TEST_CANDIDATES);
+  const packageDirectories = detectPackageDirectories(root, source);
 
-  return { source, features, packages, tests };
+  return {
+    source,
+    features,
+    packages,
+    tests,
+    // A monorepo without a root package.json needs Knip to run from the
+    // package that owns the detected source tree (for example client/).
+    knipDirectory: packageDirectories.includes(".")
+      ? null
+      : packageDirectories[0] ?? null,
+    typeRoots: typeRootsForPackages(root, packageDirectories),
+  };
 }
 
 export function createScaffoldTsconfig(layout) {
-  return `${JSON.stringify(
-    {
-      $schema: "https://json.schemastore.org/tsconfig",
-      compilerOptions: {
-        noEmit: true,
-        skipLibCheck: true,
-      },
-      include: tsconfigPatterns(layout),
-      exclude: ["../node_modules/**", "../.repoatlas/**"],
+  const typeRoots = layout.typeRoots ?? [];
+  const typeRootsOption = typeRoots.length
+    ? `    "typeRoots": ${JSON.stringify(typeRoots)},\n`
+    : "";
+  const include = tsconfigPatterns(layout);
+  const formatArray = (values) =>
+    values.length === 0
+      ? "[]"
+      : `[\n${values.map((value) => `    ${JSON.stringify(value)}`).join(",\n")}\n  ]`;
+
+  return `{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "compilerOptions": {
+    // This project is intentionally standalone. These are RepoAtlas's
+    // portable baseline settings, not settings imported from a consumer
+    // repository's tsconfig.json.
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "jsx": "preserve",
+    "noEmit": true,
+    "skipLibCheck": true,
+${typeRootsOption}    // Optional repository-specific settings can be enabled
+    // below when the project needs them. Keep them here rather than extending
+    // the consumer repository's tsconfig.json.
+    // "baseUrl": "../",
+    // "paths": { "@/*": ["../client/src/*"] },
+    // "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    // "types": ["node", "vite/client"],
+    // "esModuleInterop": true,
+    // "allowSyntheticDefaultImports": true,
+    // "resolveJsonModule": true,
+    // "isolatedModules": true,
+    // "jsxImportSource": "preact"
+  },
+  "include": ${formatArray(include)},
+  "exclude": [
+    "../node_modules/**",
+    "../.repoatlas/**"
+  ]
+}
+`;
+}
+
+export function isLegacyScaffoldTsconfig(contents, layout) {
+  let parsed;
+  try {
+    parsed = JSON.parse(contents);
+  } catch {
+    return false;
+  }
+
+  const expected = {
+    $schema: "https://json.schemastore.org/tsconfig",
+    compilerOptions: {
+      noEmit: true,
+      skipLibCheck: true,
     },
-    null,
-    2,
-  )}\n`;
+    include: tsconfigPatterns(layout),
+    exclude: ["../node_modules/**", "../.repoatlas/**"],
+  };
+  return JSON.stringify(parsed) === JSON.stringify(expected);
 }
 
 export function createScaffoldConfig(layout) {
@@ -84,6 +178,9 @@ export function createScaffoldConfig(layout) {
   const manifestYaml = manifest.length
     ? manifest.map((pattern) => `    - ${yamlString(pattern)}`).join("\n")
     : "    []";
+  const knipDirectoryYaml = layout.knipDirectory
+    ? `    directory: ${layout.knipDirectory}`
+    : "    # directory: client  # set only for a monorepo package; leave commented at the root";
 
   return `# RepoAtlas configuration. All paths below are relative to the repository root.
 # RepoAtlas detects these scopes during init, but you can adjust them when the
@@ -127,6 +224,7 @@ tools:
   knip:
     enabled: true
     config: .repoatlas/knip.json
+${knipDirectoryYaml}
     # project also defaults to paths.tsconfig, so Knip never discovers a root
     # tsconfig.json by accident.
   output:

@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 import { loadConfig } from "../src/config/load-config.js";
@@ -10,6 +11,14 @@ import {
   ensureCustomRulesScaffold,
   loadWorkspaceCustomization,
 } from "../src/workspace/workspace.js";
+
+function readTsconfig(filePath) {
+  const result = ts.readConfigFile(filePath, ts.sys.readFile);
+  if (result.error) {
+    throw new Error(ts.flattenDiagnosticMessageText(result.error.messageText, "\n"));
+  }
+  return result.config;
+}
 
 describe("repository custom-rules scaffold", () => {
   it("creates documented defaults without overwriting repository files", async () => {
@@ -26,7 +35,7 @@ describe("repository custom-rules scaffold", () => {
     expect(fs.readFileSync(path.join(first.directory, "README.md"), "utf8"))
       .toContain("npm link repoatlas --no-save");
     expect(fs.readFileSync(path.join(first.directory, "index.js"), "utf8"))
-      .toContain('from "repoatlas/extension"');
+      .not.toContain('from "repoatlas/extension"');
     expect(fs.readFileSync(path.join(first.directory, "config.yaml"), "utf8"))
       .toMatch(/QUALITY-001[":]+[\s\S]*severity: warning[\s\S]*maxLines: 999[\s\S]*exceptions:/);
     expect(loadConfig(root).paths).toMatchObject({
@@ -41,11 +50,17 @@ describe("repository custom-rules scaffold", () => {
       project: ".repoatlas/tsconfig.json",
     });
     expect(
-      JSON.parse(
-        fs.readFileSync(path.join(first.directory, "tsconfig.json"), "utf8"),
-      ),
+      readTsconfig(path.join(first.directory, "tsconfig.json")),
     ).toMatchObject({
-      compilerOptions: { noEmit: true, skipLibCheck: true },
+      compilerOptions: {
+        target: "ES2022",
+        module: "ESNext",
+        moduleResolution: "Bundler",
+        strict: true,
+        jsx: "preserve",
+        noEmit: true,
+        skipLibCheck: true,
+      },
       include: ["../**/*.ts", "../**/*.tsx"],
       exclude: ["../node_modules/**", "../.repoatlas/**"],
     });
@@ -104,7 +119,7 @@ describe("repository custom-rules scaffold", () => {
     expect(scaffold.created).toContain("tsconfig.json");
     expect(fs.existsSync(path.join(root, ".repoatlas/tsconfig.json"))).toBe(true);
     expect(
-      JSON.parse(fs.readFileSync(path.join(root, ".repoatlas/tsconfig.json"))),
+      readTsconfig(path.join(root, ".repoatlas/tsconfig.json")),
     ).toMatchObject({
       include: [
         "../src/**/*.ts",
@@ -117,5 +132,62 @@ describe("repository custom-rules scaffold", () => {
         "../tests/**/*.tsx",
       ],
     });
+  });
+
+  it("detects a nested package for Knip and its type declarations", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-monorepo-"));
+    fs.mkdirSync(path.join(root, "client/src"), { recursive: true });
+    fs.mkdirSync(path.join(root, "client/node_modules/@types"), { recursive: true });
+    fs.writeFileSync(
+      path.join(root, "client/package.json"),
+      JSON.stringify({ name: "client", private: true }),
+    );
+
+    const scaffold = ensureCustomRulesScaffold(root);
+    const config = loadConfig(root);
+
+    expect(config.tools.knip.directory).toBe("client");
+    expect(fs.readFileSync(path.join(scaffold.directory, "config.yaml"), "utf8"))
+      .toContain("directory: client");
+    expect(readTsconfig(path.join(scaffold.directory, "tsconfig.json")))
+      .toMatchObject({
+        compilerOptions: {
+          typeRoots: ["../client/node_modules/@types"],
+        },
+      });
+  });
+
+  it("upgrades only the old generated defaults", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-migrate-"));
+    fs.mkdirSync(path.join(root, "client/src"), { recursive: true });
+    const first = ensureCustomRulesScaffold(root);
+    const oldIndex = [
+      'import { defineRepoExtension } from "repoatlas/extension";',
+      "",
+      "export default defineRepoExtension({",
+      '  name: "repository-custom-rules",',
+      "});",
+      "",
+    ].join("\n");
+    fs.writeFileSync(path.join(first.directory, "index.js"), oldIndex);
+    fs.writeFileSync(
+      path.join(first.directory, "tsconfig.json"),
+      JSON.stringify({
+        $schema: "https://json.schemastore.org/tsconfig",
+        compilerOptions: { noEmit: true, skipLibCheck: true },
+        include: ["../client/src/**/*.ts", "../client/src/**/*.tsx"],
+        exclude: ["../node_modules/**", "../.repoatlas/**"],
+      }),
+    );
+
+    const second = ensureCustomRulesScaffold(root);
+
+    expect(second.updated.sort()).toEqual(["index.js", "tsconfig.json"]);
+    expect(fs.readFileSync(path.join(first.directory, "index.js"), "utf8"))
+      .not.toContain('from "repoatlas/extension"');
+    expect(readTsconfig(path.join(first.directory, "tsconfig.json")))
+      .toMatchObject({
+        compilerOptions: { target: "ES2022", strict: true, jsx: "preserve" },
+      });
   });
 });

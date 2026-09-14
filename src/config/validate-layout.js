@@ -27,6 +27,8 @@ function pathHint(field) {
       "The project used by `repoatlas typecheck`. It normally inherits `paths.tsconfig`, so enabling `tools.typecheck` is enough. Set it only when you intentionally want a separate project.",
     "tools.knip.project":
       "The TypeScript project passed to Knip. It normally inherits `paths.tsconfig`; set it only when Knip should use a separate project.",
+    "tools.knip.directory":
+      "The optional working directory passed to Knip. In a monorepo this is usually the package directory such as `client`; leave it unset when the repository has a root package.json.",
     "tools.knip.config":
       "The Knip configuration file. `repoatlas init` creates `.repoatlas/knip.json`; point this field to another repository-relative Knip config only when needed.",
   };
@@ -143,6 +145,12 @@ function getRequirements(config, command) {
   const knipRuns =
     config.tools.knip.enabled && (command === "check" || command === "dead-code");
   if (knipRuns) {
+    if (config.tools.knip.directory !== null && config.tools.knip.directory !== undefined) {
+      requirements.set("tools.knip.directory", {
+        value: config.tools.knip.directory,
+        expected: "directory",
+      });
+    }
     requirements.set("tools.knip.config", {
       value: config.tools.knip.config,
       expected: "file",

@@ -7,6 +7,7 @@ import {
   createScaffoldConfig,
   createScaffoldTsconfig,
   detectRepositoryLayout,
+  isLegacyScaffoldTsconfig,
 } from "./repository-layout.js";
 
 export const CUSTOM_RULES_DIR = ".repoatlas";
@@ -22,11 +23,12 @@ Connect the shared package:
 \`\`\`bash
 npm link repoatlas --no-save
 \`\`\`
-Run the link command from the repository root (the directory containing
-\`package.json\`, or the Git root for a monorepo). \`repoatlas lint\` injects
-the bundled flat config, so the consumer does not need a root
-\`eslint.config.js\`. Configure shared paths and policies in \`config.yaml\`;
-use \`extendConfig\` below only for repository-owned additions.
+Run it in the package whose node_modules/.bin will provide the command; in
+a monorepo that can be client/. The generated index.js is dependency-free,
+so the default checks work from the Git root without a root package link.
+repoatlas lint injects the bundled flat config, so the consumer does not
+need a root eslint.config.js. Configure shared paths and policies in
+config.yaml; use extendConfig below only for repository-owned additions.
 
 - Keep one rule or repository check per file.
 - Export the composed extension as the default export from \`index.js\`.
@@ -50,11 +52,23 @@ use \`extendConfig\` below only for repository-owned additions.
   repository's root \`tsconfig.json\` automatically.
 - Declare packages imported only by custom rules in this repository's
   \`package.json\`.
+- The generated .repoatlas/tsconfig.json starts with a portable baseline:
+  ES2022, strict, ESNext/Bundler, JSX support, noEmit, and skipLibCheck.
+  Optional repository-specific settings are left commented in that file.
+- In a monorepo, repoatlas init sets tools.knip.directory to the detected
+  package directory (for example client/) so Knip can find that package's
+  package.json and dependencies. Leave it unset when the repository has a
+  root package.json.
 
-An extension can provide \`registry\`, \`rules\`, \`checks\`, and an
+The generated index.js is a dependency-free no-op extension, so a fresh
+installation works even when RepoAtlas is installed in a nested workspace.
+When adding custom rules, import defineRepoExtension from repoatlas/extension
+and export the composed extension. An extension can provide registry, rules,
+checks, and
 \`extendConfig({ config, context, registry })\` callback. The callback must
-return the final flat-config array. Existing files in this directory are never
-overwritten by RepoAtlas.
+return the final flat-config array. User-edited files in this directory are
+never overwritten by RepoAtlas; only exact legacy generated defaults may be
+upgraded.
 
 An extension ESLint rule is a descriptor with \`ruleId\`, \`rule\`, and optional
 \`files\`, \`severity\`, and \`options\`. A repository check is an object with
@@ -80,11 +94,15 @@ rules:
       - src/legacy/domain/**
 \`\`\`
 `,
-  "index.js": `import { defineRepoExtension } from "repoatlas/extension";
-
-export default defineRepoExtension({
+  "index.js": `// This default extension intentionally has no RepoAtlas import. It lets
+// repoatlas init and repoatlas check work from a monorepo root even when
+// the CLI package is installed in a nested workspace such as client/.
+export default {
   name: "repository-custom-rules",
-});
+  rules: {},
+  checks: [],
+};
+
 `,
   "knip.json": `{
   "$schema": "https://unpkg.com/knip@6/schema.json",
@@ -104,8 +122,19 @@ export default defineRepoExtension({
 `,
 };
 
-function getScaffoldFiles(repositoryRoot) {
-  const layout = detectRepositoryLayout(repositoryRoot);
+const LEGACY_DEFAULT_INDEX = [
+  'import { defineRepoExtension } from "repoatlas/extension";',
+  "",
+  "export default defineRepoExtension({",
+  '  name: "repository-custom-rules",',
+  "});",
+  "",
+].join("\n");
+
+function getScaffoldFiles(
+  repositoryRoot,
+  layout = detectRepositoryLayout(repositoryRoot),
+) {
   return {
     ...SCAFFOLD_FILES,
     "config.yaml": createScaffoldConfig(layout),
@@ -126,18 +155,34 @@ function writeMissingFile(filePath, contents) {
 export function ensureCustomRulesScaffold(root = process.cwd()) {
   const repositoryRoot = resolveRepositoryRoot(root);
   const directory = path.resolve(repositoryRoot, CUSTOM_RULES_DIR);
+  const layout = detectRepositoryLayout(repositoryRoot);
   fs.mkdirSync(directory, { recursive: true });
   const created = [];
+  const updated = [];
   for (const [name, contents] of Object.entries(
-    getScaffoldFiles(repositoryRoot),
+    getScaffoldFiles(repositoryRoot, layout),
   )) {
-    if (writeMissingFile(path.join(directory, name), contents)) created.push(name);
+    const filePath = path.join(directory, name);
+    if (writeMissingFile(filePath, contents)) {
+      created.push(name);
+      continue;
+    }
+    if (!['index.js', 'tsconfig.json'].includes(name)) continue;
+    const existing = fs.readFileSync(filePath, "utf8");
+    const isLegacyDefault =
+      (name === "index.js" && existing.trim() === LEGACY_DEFAULT_INDEX.trim()) ||
+      (name === "tsconfig.json" && isLegacyScaffoldTsconfig(existing, layout));
+    if (isLegacyDefault) {
+      fs.writeFileSync(filePath, contents, "utf8");
+      updated.push(name);
+    }
   }
   return {
     directory,
     configPath: path.join(directory, "config.yaml"),
     entryPath: path.join(directory, "index.js"),
     created,
+    updated,
   };
 }
 

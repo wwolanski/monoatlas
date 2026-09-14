@@ -5,6 +5,7 @@ import { parse } from "yaml";
 
 import { normalizeRuleControls } from "./rule-controls.js";
 import { resolveRepositoryRoot } from "../workspace/repository-root.js";
+import { detectRepositoryLayout } from "../workspace/repository-layout.js";
 
 const CONFIG_FILE_NAME = ".repoatlas/config.yaml";
 export const DEFAULT_REPOATLAS_TSCONFIG = ".repoatlas/tsconfig.json";
@@ -41,6 +42,7 @@ const DEFAULT_TOOLS = {
   knip: {
     enabled: true,
     config: ".repoatlas/knip.json",
+    directory: null,
     project: DEFAULT_REPOATLAS_TSCONFIG,
   },
   output: { format: "text" },
@@ -72,7 +74,7 @@ const RECURSIVE_IGNORE_DIRECTORIES = new Set([
 const TOOL_CONFIG_KEYS = {
   eslint: new Set(["enabled"]),
   typecheck: new Set(["enabled", "project"]),
-  knip: new Set(["enabled", "config", "project"]),
+  knip: new Set(["enabled", "config", "directory", "project"]),
   output: new Set(["format"]),
 };
 
@@ -221,7 +223,7 @@ function validateToolMapping(name, value) {
     throw configError(`tools.${name}.enabled must be a boolean`);
   }
 
-  for (const field of ["project", "config"]) {
+  for (const field of ["project", "config", "directory"]) {
     if (value[field] !== undefined && value[field] !== null) {
       validateRepositoryPath(`tools.${name}.${field}`, value[field]);
     }
@@ -347,6 +349,7 @@ function normalizeConfiguredTools(tools) {
     ["typecheck", "project"],
     ["knip", "project"],
     ["knip", "config"],
+    ["knip", "directory"],
   ]) {
     if (
       normalized[name][field] !== undefined &&
@@ -380,6 +383,9 @@ function mergeConfig(parsed, root) {
     knip: {
       ...DEFAULT_CONFIG.tools.knip,
       ...parsedKnip,
+      directory: Object.hasOwn(parsedKnip, "directory")
+        ? parsedKnip.directory
+        : detectRepositoryLayout(root).knipDirectory,
       project: Object.hasOwn(parsedKnip, "project")
         ? parsedKnip.project
         : mergedPaths.tsconfig,

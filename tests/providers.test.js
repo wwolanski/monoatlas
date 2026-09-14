@@ -119,6 +119,25 @@ describe("Knip provider", () => {
     );
   });
 
+  it("passes a monorepo package directory to Knip", () => {
+    const root = createRoot("repoatlas-knip-directory-");
+    fs.mkdirSync(path.join(root, ".repoatlas"));
+    fs.writeFileSync(path.join(root, ".repoatlas/knip.json"), "{}\n");
+    let commandArgs;
+
+    runKnip({
+      root,
+      config: ".repoatlas/knip.json",
+      directory: "client",
+      execute: (_command, args) => {
+        commandArgs = args;
+        return { status: 0, stdout: '{"issues":[]}', stderr: "" };
+      },
+    });
+
+    expect(commandArgs[commandArgs.indexOf("--directory") + 1]).toBe("client");
+  });
+
   it("maps every supported issue type to its diagnostic metadata", () => {
     const root = createRoot("repoatlas-knip-");
     const expected = {

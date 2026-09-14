@@ -34,7 +34,7 @@ function config(root, overrides = {}) {
     tools: {
       eslint: { enabled: true },
       typecheck: { enabled: true, project: "tsconfig.json" },
-      knip: { enabled: false, config: ".repoatlas/knip.json" },
+      knip: { enabled: false, config: ".repoatlas/knip.json", directory: null },
       output: { format: "text" },
       ...overrides.tools,
     },
@@ -88,4 +88,3 @@ describe("repository layout validation", () => {
     expect(issues[0].message).toContain("/client/src");
   });
 });
-
