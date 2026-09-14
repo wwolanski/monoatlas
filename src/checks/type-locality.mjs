@@ -3,7 +3,7 @@ import path from "node:path";
 
 import ts from "typescript";
 
-import { isRuleEnabled } from "#src/config/rule-controls.js";
+import { getRuleControl, isRuleEnabled } from "#src/config/rule-controls.js";
 import { typesMessages } from "#src/registry/index.js";
 
 const DEFAULT_SOURCE_ROOTS = ["src", "packages"];
@@ -409,6 +409,13 @@ export function analyzeTypeLocality({
         root: absoluteRoot,
       }),
     )
+    .map((diagnostic) => {
+      const configured = getRuleControl(ruleControls, diagnostic.code).severity;
+      return {
+        ...diagnostic,
+        severity: configured === "info" ? "warning" : configured ?? "error",
+      };
+    })
     .sort(
     (left, right) =>
       left.file.localeCompare(right.file) ||
@@ -434,7 +441,8 @@ export function formatTypeLocalityDiagnostic(diagnostic) {
     /\{\{(\w+)\}\}/g,
     (_match, key) => replacements[key] ?? key,
   );
-  return `${diagnostic.file}:${diagnostic.line}:${diagnostic.column}  error  ${message}`;
+  const severity = diagnostic.severity ?? "error";
+  return `${diagnostic.file}:${diagnostic.line}:${diagnostic.column}  ${severity}  ${message}`;
 }
 
 function paint(enabled, open, close, value) {
@@ -463,25 +471,30 @@ export function formatTypeLocalityReport(
   }
 
   const lines = [];
+  let errors = 0;
+  let warnings = 0;
   for (const [file, entries] of groups) {
     const absoluteFile = path.resolve(root, file);
     lines.push(paint(color, "4", "24", absoluteFile));
     for (const diagnostic of entries) {
       const rendered = formatTypeLocalityDiagnostic(diagnostic);
+      const severity = diagnostic.severity ?? "error";
+      if (severity === "error") errors += 1;
+      else warnings += 1;
       const message = rendered.slice(
-        rendered.indexOf("  error  ") + "  error  ".length,
+        rendered.indexOf(`  ${severity}  `) + `  ${severity}  `.length,
       );
       const [summary, ...details] = message.split("\n");
       const location = `${diagnostic.line}:${diagnostic.column}`.padStart(7);
       lines.push(
-        `  ${paint(color, "2", "22", location)}  ${paint(color, "31", "39", "error")}  ${summary}  ${paint(color, "2", "22", "type-locality")}`,
+        `  ${paint(color, "2", "22", location)}  ${paint(color, severity === "error" ? "31" : "33", "39", severity)}  ${summary}  ${paint(color, "2", "22", "type-locality")}`,
       );
       for (const detail of details) lines.push(`           ${detail}`);
     }
     lines.push("");
   }
 
-  const summary = `✖ ${diagnostics.length} problem${diagnostics.length === 1 ? "" : "s"} (${diagnostics.length} error${diagnostics.length === 1 ? "" : "s"}, 0 warnings)`;
+  const summary = `✖ ${diagnostics.length} problem${diagnostics.length === 1 ? "" : "s"} (${errors} error${errors === 1 ? "" : "s"}, ${warnings} warning${warnings === 1 ? "" : "s"})`;
   lines.push(paint(color, "1;31", "22;39", summary));
   return lines.join("\n");
 }

@@ -10,6 +10,7 @@ import { getRuleControl, isRuleExcepted } from "#src/config/rule-controls.js";
  */
 export const CONTROLLED_BOUNDARIES_PLUGIN_NAME = "repoatlas-boundaries";
 export const CONTROLLED_BOUNDARIES_RULE_NAME = `${CONTROLLED_BOUNDARIES_PLUGIN_NAME}/dependencies`;
+export const CONTROLLED_BOUNDARIES_WARNING_RULE_NAME = `${CONTROLLED_BOUNDARIES_PLUGIN_NAME}/dependencies-warning`;
 export const BOUNDARIES_RULE_NAME = "boundaries/dependencies";
 
 const POLICY_CODE_PATTERN = /^([A-Za-z][A-Za-z0-9-]*-\d+)\s*:/;
@@ -25,7 +26,16 @@ function ruleIsAllowed(ruleControls, ruleId, filePath, root) {
   return !isRuleExcepted(ruleControls, ruleId, filePath, { root });
 }
 
-function filteredPolicies(policies, { ruleControls, filePath, root }) {
+function policySeverity(ruleControls, code) {
+  if (!code) return "error";
+  const severity = getRuleControl(ruleControls, code).severity ?? "error";
+  return severity === "error" ? "error" : "warning";
+}
+
+function filteredPolicies(
+  policies,
+  { ruleControls, filePath, root, severity },
+) {
   const boundaryRuleEnabled =
     ruleIsAllowed(ruleControls, BOUNDARIES_RULE_NAME, filePath, root) &&
     ruleIsAllowed(ruleControls, CONTROLLED_BOUNDARIES_RULE_NAME, filePath, root);
@@ -34,7 +44,10 @@ function filteredPolicies(policies, { ruleControls, filePath, root }) {
 
   return policies.filter((policy) => {
     const code = policyCode(policy);
-    return !code || ruleIsAllowed(ruleControls, code, filePath, root);
+    return (
+      (!code || ruleIsAllowed(ruleControls, code, filePath, root)) &&
+      policySeverity(ruleControls, code) === severity
+    );
   });
 }
 
@@ -58,6 +71,7 @@ function contextWithOptions(context, options) {
 export function createControlledBoundariesRule({
   ruleControls = {},
   root = process.cwd(),
+  severity = "error",
 } = {}) {
   const originalRule = boundaries.rules.dependencies;
 
@@ -79,6 +93,7 @@ export function createControlledBoundariesRule({
             ruleControls,
             filePath: context.filename,
             root,
+            severity,
           }),
         },
         ...restOptions,
@@ -92,7 +107,14 @@ export function createControlledBoundariesRule({
 export function createControlledBoundariesPlugin(options) {
   return {
     rules: {
-      dependencies: createControlledBoundariesRule(options),
+      dependencies: createControlledBoundariesRule({
+        ...options,
+        severity: "error",
+      }),
+      "dependencies-warning": createControlledBoundariesRule({
+        ...options,
+        severity: "warning",
+      }),
     },
   };
 }

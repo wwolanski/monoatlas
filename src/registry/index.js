@@ -9,11 +9,16 @@ export {
   CHECKER_CERTAINTIES,
   EXECUTOR_INTEGRATIONS,
   defineMessage,
+  withConfigurationInputs,
 } from "#src/registry/define-message.js";
 export {
   formatRuleInspection,
+  collectRuleDefinitions,
   inspectRule,
   INSPECTION_API_VERSION,
+  mergeRuleRegistries,
+  validateRuleConfiguration,
+  validateRuleRegistry,
 } from "#src/registry/inspect-rule.js";
 
 export {

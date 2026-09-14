@@ -32,5 +32,7 @@ describe("local TYPE rules flat config integration", () => {
     expect(config.rules["@typescript-eslint/consistent-type-exports"]).toEqual([
       2,
     ]);
+    expect(config.rules["@typescript-eslint/no-floating-promises"]).toEqual([2]);
+    expect(config.rules["@typescript-eslint/no-misused-promises"]).toEqual([2]);
   });
 });

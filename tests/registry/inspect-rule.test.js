@@ -4,7 +4,12 @@ import {
   formatRuleInspection,
   inspectRule,
   INSPECTION_API_VERSION,
+  collectRuleDefinitions,
+  mergeRuleRegistries,
+  validateRuleConfiguration,
+  validateRuleRegistry,
 } from "@/registry/inspect-rule.js";
+import { defineMessage } from "@/registry/define-message.js";
 import { lintMessageRegistry } from "@/registry/index.js";
 
 describe("rule inspection API", () => {
@@ -41,6 +46,12 @@ describe("rule inspection API", () => {
       },
     });
     expect(inspection.configuration.examples).toHaveLength(1);
+    expect(inspection.configuration.options.supported).toBe(true);
+    expect(inspection.configuration.inputs.map(({ path }) => path)).toEqual([
+      "paths.source",
+      "alias",
+    ]);
+    expect(inspection.configuration.providerOptions.exposed).toBe(false);
   });
 
   it("reports an empty options object for rules without custom options", () => {
@@ -53,6 +64,122 @@ describe("rule inspection API", () => {
       properties: {},
       additionalProperties: false,
     });
+    expect(inspection.configuration.options.supported).toBe(false);
+  });
+
+  it("gives every public rule an explicit and valid configuration contract", () => {
+    expect(() => validateRuleRegistry(lintMessageRegistry)).not.toThrow();
+    const definitions = collectRuleDefinitions(lintMessageRegistry);
+    expect(definitions).toHaveLength(43);
+    for (const { definition } of definitions) {
+      expect(definition.configuration).toMatchObject({
+        optionsSchema: {
+          type: "object",
+          additionalProperties: false,
+        },
+        examples: expect.any(Array),
+        inputs: expect.any(Array),
+        providerOptions: {
+          exposed: expect.any(Boolean),
+          reason: expect.any(String),
+        },
+      });
+      expect(() =>
+        validateRuleConfiguration(lintMessageRegistry, {
+          [definition.code]: { options: {} },
+        }),
+      ).not.toThrow();
+      if (
+        Object.keys(definition.configuration.optionsSchema.properties ?? {})
+          .length === 0
+      ) {
+        expect(() =>
+          validateRuleConfiguration(lintMessageRegistry, {
+            [definition.code]: { options: { undocumented: true } },
+          }),
+        ).toThrow(/additional properties/);
+      }
+    }
+  });
+
+  it("uses the published schema as runtime validation", () => {
+    expect(() =>
+      validateRuleConfiguration(lintMessageRegistry, {
+        "QUALITY-001": { options: { maxLines: 0 } },
+      }),
+    ).toThrow(/maxLines.*>= 1/);
+    expect(() =>
+      validateRuleConfiguration(lintMessageRegistry, {
+        "STRUCTURE-001": { options: { directory: "../outside" } },
+      }),
+    ).toThrow(/directory.*pattern/);
+    expect(() =>
+      validateRuleConfiguration(lintMessageRegistry, {
+        "IMPORT-002": { options: { files: ["!src/generated/**"] } },
+      }),
+    ).toThrow(/files.*pattern/);
+    expect(() =>
+      validateRuleConfiguration(lintMessageRegistry, {
+        "TYPECHECK-001": { exceptions: ["../outside/**"] },
+      }),
+    ).toThrow(/exceptions.*pattern/);
+  });
+
+  it("merges extension registries and rejects malformed or duplicate metadata", () => {
+    const custom = {
+      custom: {
+        customRule: defineMessage({
+          code: "CUSTOM-001",
+          summary: "Custom rule.",
+          executors: [
+            {
+              provider: "custom",
+              integration: "native",
+              rule: "custom-rule",
+            },
+          ],
+        }),
+      },
+    };
+    const merged = mergeRuleRegistries(lintMessageRegistry, custom);
+    expect(inspectRule(merged, "CUSTOM-001").rule.name).toBe("customRule");
+    expect(() =>
+      mergeRuleRegistries(lintMessageRegistry, {
+        custom: { duplicate: custom.custom.customRule, malformed: {} },
+      }),
+    ).toThrow();
+    expect(() => validateRuleRegistry({ custom: { malformed: {} } })).toThrow(
+      /defineMessage/,
+    );
+  });
+
+  it("rejects examples that do not satisfy the published configuration schema", () => {
+    const invalidExample = defineMessage({
+      code: "CUSTOM-002",
+      summary: "Custom rule with an invalid example.",
+      configuration: {
+        optionsSchema: {
+          type: "object",
+          additionalProperties: false,
+          properties: {
+            limit: { type: "integer", minimum: 1 },
+          },
+        },
+        examples: [
+          {
+            description: "Invalid limit.",
+            config: { options: { limit: 0 } },
+          },
+        ],
+      },
+      executors: [
+        { provider: "custom", integration: "native", rule: "custom-rule" },
+      ],
+    });
+
+    expect(() =>
+      validateRuleRegistry({ custom: { invalidExample } }),
+    ).toThrow(/examples\[0\].*limit.*>= 1/);
   });
 
   it("formats human-readable option defaults and rejects unknown IDs", () => {

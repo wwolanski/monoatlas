@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
+import { defineRepoExtension } from "#src/extension/index.js";
 import { resolveRepositoryRoot } from "#src/workspace/repository-root.js";
 import {
   createScaffoldConfig,
@@ -34,6 +35,8 @@ config.yaml; use extendConfig below only for repository-owned additions.
 - Export the composed extension as the default export from \`index.js\`.
 - Use \`defineRepoExtension\` and \`defineMessage\` from
   \`repoatlas/extension\`.
+- Give every executable rule/check a matching \`defineMessage\` entry in the
+  extension registry so \`repoatlas inspect-rule <ID>\` can expose its API.
 - Put repository-root-relative paths and TypeScript scope in \`config.yaml\`.
 - \`paths.source\` is the production-code directory; \`features\`,
   \`packages\`, and \`tests\` are optional scopes, not directories required by
@@ -199,5 +202,5 @@ export async function loadWorkspaceCustomization(root = process.cwd()) {
       `${path.relative(repositoryRoot, scaffold.entryPath)} must default-export a RepoAtlas extension object.`,
     );
   }
-  return { ...scaffold, extension };
+  return { ...scaffold, extension: defineRepoExtension(extension) };
 }

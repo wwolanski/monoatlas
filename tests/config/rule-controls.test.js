@@ -20,6 +20,12 @@ async function lintWithRules(filePath, source, rules = {}) {
       config: {
         root,
         rules,
+        paths: {
+          features: "src/features",
+          packages: null,
+          tests: null,
+          tsconfig: "tsconfig.json",
+        },
         typescript: {
           manifest: ["src/**/*.ts"],
           defaultProjectFiles: [],
@@ -107,6 +113,7 @@ describe("RepoAtlas rule controls", () => {
     const source = "import '@/features/canvas/domain/canvasFrame'\n";
     const file = "src/features/layers/components/__eslintArchitectureFixture.jsx";
 
+    expect(hasCode(await lintWithRules(file, source), "ARCH-007")).toBe(true);
     expect(
       hasCode(await lintWithRules(file, source, { "ARCH-007": false }), "ARCH-007"),
     ).toBe(false);
@@ -121,6 +128,22 @@ describe("RepoAtlas rule controls", () => {
         "ARCH-007",
       ),
     ).toBe(false);
+  });
+
+  it("applies per-policy warning severity to a boundaries rule", async () => {
+    const messages = await lintWithRules(
+      "src/features/layers/components/__eslintArchitectureFixture.jsx",
+      "import '@/features/canvas/domain/canvasFrame'\n",
+      { "ARCH-007": { severity: "warning" } },
+    );
+    const diagnostic = messages.find((message) =>
+      message.message.startsWith("ARCH-007:"),
+    );
+
+    expect(diagnostic?.severity).toBe(1);
+    expect(diagnostic?.ruleId).toBe(
+      "repoatlas-boundaries/dependencies-warning",
+    );
   });
 
   it("disables TYPESCRIPT-003 globally and for an exception path", async () => {

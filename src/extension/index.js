@@ -3,6 +3,10 @@ import {
   EXECUTOR_INTEGRATIONS,
   defineMessage,
 } from "#src/registry/define-message.js";
+import {
+  collectRuleDefinitions,
+  validateRuleRegistry,
+} from "#src/registry/inspect-rule.js";
 
 const EXTENSION_KEYS = new Set([
   "name",
@@ -104,6 +108,24 @@ function validateChecks(checks) {
   return checks;
 }
 
+function validateExecutableMetadata(registry, rules, checks) {
+  validateRuleRegistry(registry);
+  const ruleIds = new Set(
+    collectRuleDefinitions(registry).map(({ definition }) => definition.code),
+  );
+  const executableIds = [
+    ...Object.values(rules).map(({ ruleId }) => ruleId),
+    ...checks.map(({ ruleId }) => ruleId),
+  ];
+  for (const ruleId of executableIds) {
+    if (!ruleIds.has(ruleId)) {
+      throw new TypeError(
+        `RepoAtlas extension rule "${ruleId}" must have a defineMessage() entry in extension.registry`,
+      );
+    }
+  }
+}
+
 export function normalizeExtensionRules(rules = {}) {
   if (!isRecord(rules)) {
     throw extensionError("must be a mapping of local names to descriptors");
@@ -182,9 +204,11 @@ export function defineRepoExtension(extension = {}) {
   }
   const checks = validateChecks(extension.checks ?? []);
   const rules = normalizeExtensionRules(extension.rules ?? {});
+  const registry = extension.registry ?? {};
+  validateExecutableMetadata(registry, rules, checks);
   return Object.freeze({
     name: extension.name ?? "repository-custom-rules",
-    registry: extension.registry ?? {},
+    registry,
     rules,
     checks,
     extendConfig: extension.extendConfig,

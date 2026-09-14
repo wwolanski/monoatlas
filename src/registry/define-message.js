@@ -21,7 +21,12 @@ const CHECKER_CERTAINTY_SET = new Set(CHECKER_CERTAINTIES);
 const EXECUTOR_INTEGRATION_SET = new Set(EXECUTOR_INTEGRATIONS);
 const MESSAGE_SEVERITIES = new Set(["info", "warning", "error"]);
 const JSON_SCHEMA_DIALECT = "https://json-schema.org/draft/2020-12/schema";
-const CONFIGURATION_KEYS = new Set(["optionsSchema", "examples"]);
+const CONFIGURATION_KEYS = new Set([
+  "optionsSchema",
+  "examples",
+  "inputs",
+  "providerOptions",
+]);
 
 function nonEmptyString(value) {
   return typeof value === "string" && value.trim() !== "";
@@ -91,6 +96,42 @@ function normalizeConfiguration(configuration = {}) {
   if (!Array.isArray(examples)) {
     throw new TypeError("configuration.examples must be an array");
   }
+
+  const inputs = configuration.inputs ?? [];
+  if (!Array.isArray(inputs)) {
+    throw new TypeError("configuration.inputs must be an array");
+  }
+  for (const [index, input] of inputs.entries()) {
+    if (
+      !input ||
+      typeof input !== "object" ||
+      Array.isArray(input) ||
+      !nonEmptyString(input.path) ||
+      !nonEmptyString(input.role) ||
+      !nonEmptyString(input.description)
+    ) {
+      throw new TypeError(
+        `configuration.inputs[${index}] must contain path, role, and description strings`,
+      );
+    }
+  }
+
+  const providerOptions = configuration.providerOptions ?? {
+    exposed: false,
+    reason:
+      "Provider-specific options are owned by RepoAtlas; only optionsSchema is public configuration.",
+  };
+  if (
+    !providerOptions ||
+    typeof providerOptions !== "object" ||
+    Array.isArray(providerOptions) ||
+    typeof providerOptions.exposed !== "boolean" ||
+    !nonEmptyString(providerOptions.reason)
+  ) {
+    throw new TypeError(
+      "configuration.providerOptions must contain exposed:boolean and reason:string",
+    );
+  }
   for (const [index, example] of examples.entries()) {
     if (
       !example ||
@@ -118,6 +159,18 @@ function normalizeConfiguration(configuration = {}) {
       description: example.description,
       config: { ...example.config },
     })),
+    inputs: inputs.map((input) => ({ ...input })),
+    providerOptions: { ...providerOptions },
+  };
+}
+
+export function withConfigurationInputs(definition, inputs) {
+  return {
+    ...definition,
+    configuration: normalizeConfiguration({
+      ...definition.configuration,
+      inputs,
+    }),
   };
 }
 

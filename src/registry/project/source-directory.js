@@ -19,6 +19,8 @@ export const sourceDirectory = defineMessage({
         directory: {
           type: "string",
           minLength: 1,
+          pattern:
+            "^(?![!/]|[A-Za-z]:/)(?!.*(?:^|/)\\.\\.(?:/|$))[^?*\\[\\]{}]+$",
           "x-defaultFrom": "paths.source",
           description:
             "Repository-relative directory that must exist; glob patterns are not accepted.",

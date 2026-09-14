@@ -91,6 +91,27 @@ describe("type locality project checker", () => {
     expect(diagnostics).toEqual([]);
   });
 
+  it("applies configured severity to type-locality diagnostics and reports", () => {
+    const diagnostics = project(
+      {
+        "src/shared.ts": "export interface Shared { value: string }",
+        "src/first.ts":
+          "import type { Shared } from './shared.js'; export const first = (value: Shared) => value.value",
+        "src/second.ts":
+          "import type { Shared } from './shared.js'; export const second = (value: Shared) => value.value",
+      },
+      { ruleControls: { "TYPE-001": { severity: "warning" } } },
+    );
+
+    expect(diagnostics[0].severity).toBe("warning");
+    const report = formatTypeLocalityReport(diagnostics, {
+      root: "/repo",
+      color: false,
+    });
+    expect(report).toContain("warning  TYPE-001:");
+    expect(report).toContain("✖ 1 problem (0 errors, 1 warning)");
+  });
+
   it.each([
     ["suffix file", "src/shared.types.ts"],
     ["types directory", "src/types/shared.ts"],

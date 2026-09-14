@@ -65,6 +65,36 @@ describe("repoatlas CLI", () => {
     ).rejects.toThrow(/Unknown RepoAtlas rule ID/);
   });
 
+  it("discovers repository-owned rule metadata", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-inspect-custom-"));
+    roots.push(root);
+    fs.mkdirSync(path.join(root, ".repoatlas"), { recursive: true });
+    const extensionUrl = new URL("../../src/extension/index.js", import.meta.url).href;
+    fs.writeFileSync(
+      path.join(root, ".repoatlas/index.js"),
+      `import { defineMessage, defineRepoExtension } from ${JSON.stringify(extensionUrl)};\n` +
+        "export default defineRepoExtension({\n" +
+        "  registry: { custom: { localRule: defineMessage({\n" +
+        "    code: 'CUSTOM-101', summary: 'Repository-owned policy.',\n" +
+        "    executors: [{ provider: 'custom', integration: 'native', rule: 'local-rule' }]\n" +
+        "  }) } }\n" +
+        "});\n",
+    );
+
+    const output = [];
+    await runRepoAtlas({
+      root,
+      argv: ["inspect-rule", "CUSTOM-101"],
+      write: (line) => output.push(line),
+    });
+
+    expect(JSON.parse(output.join("")).rule).toMatchObject({
+      id: "CUSTOM-101",
+      category: "custom",
+      name: "localRule",
+    });
+  });
+
   it("prints compact rule metadata by default and full metadata with --full", async () => {
     const compactOutput = [];
     await runRepoAtlas({
@@ -73,14 +103,18 @@ describe("repoatlas CLI", () => {
     });
 
     const compactRegistry = JSON.parse(compactOutput.join(""));
-    expect(compactRegistry.genericTypesFileName).toEqual({
-      code: "TYPE-006",
+    expect(compactRegistry.apiVersion).toBe("repoatlas.rule-discovery/v1");
+    expect(
+      compactRegistry.rules.find(({ id }) => id === "TYPE-006"),
+    ).toEqual({
+      id: "TYPE-006",
+      name: "genericTypesFileName",
+      category: "types",
       summary: "A file inside a types/ tree must not be named types.ts.",
     });
-    expect(compactRegistry.types).toBeUndefined();
-    expect(Object.values(compactRegistry).every((rule) =>
-      Object.keys(rule).sort().join(",") === "code,summary",
-    )).toBe(true);
+    expect(compactRegistry.rules.every((rule) => Object.hasOwn(rule, "summary"))).toBe(
+      true,
+    );
 
     const fullOutput = [];
     await runRepoAtlas({
@@ -88,7 +122,11 @@ describe("repoatlas CLI", () => {
       write: (line) => fullOutput.push(line),
     });
 
-    expect(JSON.parse(fullOutput.join(""))).toEqual(lintMessageRegistry);
+    const fullRegistry = JSON.parse(fullOutput.join(""));
+    expect(fullRegistry.apiVersion).toBe("repoatlas.rule-discovery/v1");
+    expect(
+      fullRegistry.rules.find(({ id }) => id === "TYPE-006")?.definition,
+    ).toEqual(lintMessageRegistry.types.genericTypesFileName);
   });
 
   it("initializes .repoatlas without overwriting files", async () => {

@@ -21,6 +21,7 @@ export const noRelativeInternalImports = defineMessage({
         canonicalAlias: {
           type: "string",
           minLength: 1,
+          pattern: "^(?!\\s*$)(?!\\.{1,2}(?:/|$))(?!/).+",
           "x-defaultFrom": "alias",
           description:
             'Non-relative alias used in diagnostics, for example "@" or "#src".',
@@ -28,7 +29,13 @@ export const noRelativeInternalImports = defineMessage({
         files: {
           type: "array",
           minItems: 1,
-          items: { type: "string", minLength: 1 },
+          uniqueItems: true,
+          items: {
+            type: "string",
+            minLength: 1,
+            pattern:
+              "^(?![!/]|[A-Za-z]:/)(?!.*(?:^|/)\\.\\.(?:/|$)).+",
+          },
           "x-defaultFrom": "paths.source",
           description:
             "Repository-relative globs defining files addressable through the canonical alias.",

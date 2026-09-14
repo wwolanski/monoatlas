@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { realpathSync } from "node:fs";
+import fs, { realpathSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -16,8 +16,11 @@ import { runKnip } from "#src/providers/knip.js";
 import { runTypecheck } from "#src/providers/typecheck.js";
 import {
   formatRuleInspection,
+  collectRuleDefinitions,
   inspectRule,
   lintMessageRegistry,
+  mergeRuleRegistries,
+  validateRuleConfiguration,
 } from "#src/registry/index.js";
 import { validateRepositoryLayout } from "#src/config/validate-layout.js";
 import {
@@ -146,18 +149,25 @@ function parseArguments(argv) {
   return { command, format, full, forwarded };
 }
 
-function getCompactRuleRegistry(registry) {
-  return Object.fromEntries(
-    Object.values(registry).flatMap((messages) =>
-      Object.entries(messages).map(([name, definition]) => [
+function getRuleDiscovery(registry, { full = false } = {}) {
+  return {
+    apiVersion: "repoatlas.rule-discovery/v1",
+    rules: collectRuleDefinitions(registry)
+      .map(({ category, name, definition }) => ({
+        id: definition.code,
         name,
-        {
-          code: definition.code,
-          summary: definition.summary,
-        },
-      ]),
-    ),
-  );
+        category,
+        ...(full ? { definition } : { summary: definition.summary }),
+      }))
+      .sort((left, right) => left.id.localeCompare(right.id)),
+  };
+}
+
+async function loadDiscoveryRegistry(repositoryRoot) {
+  const extensionEntry = path.join(repositoryRoot, ".repoatlas/index.js");
+  if (!fs.existsSync(extensionEntry)) return lintMessageRegistry;
+  const { extension } = await loadWorkspaceCustomization(repositoryRoot);
+  return mergeRuleRegistries(lintMessageRegistry, extension.registry);
 }
 
 function outputDiagnostics(diagnostics, format, write) {
@@ -275,12 +285,9 @@ export async function runRepoAtlas({
     return { ok: true, command, diagnostics: [], errors: [] };
   }
   if (command === "rules") {
+    const registry = await loadDiscoveryRegistry(repositoryRoot);
     write(
-      JSON.stringify(
-        full ? lintMessageRegistry : getCompactRuleRegistry(lintMessageRegistry),
-        null,
-        2,
-      ),
+      JSON.stringify(getRuleDiscovery(registry, { full }), null, 2),
     );
     return { ok: true, command, diagnostics: [], errors: [] };
   }
@@ -288,7 +295,8 @@ export async function runRepoAtlas({
     if (forwarded.length !== 1) {
       throw new Error("Usage: repoatlas inspect-rule <ID> [--format json|text]");
     }
-    const inspection = inspectRule(lintMessageRegistry, forwarded[0]);
+    const registry = await loadDiscoveryRegistry(repositoryRoot);
+    const inspection = inspectRule(registry, forwarded[0]);
     const format = requestedFormat ?? "json";
     write(
       format === "text"
@@ -340,6 +348,26 @@ export async function runRepoAtlas({
       root: repositoryRoot,
       format,
       issues: [workspaceLoadIssue(error, repositoryRoot)],
+      write,
+    });
+  }
+  try {
+    const registry = mergeRuleRegistries(
+      lintMessageRegistry,
+      workspace.extension.registry,
+    );
+    validateRuleConfiguration(registry, config.rules);
+  } catch (error) {
+    return configurationFailure({
+      command,
+      root: repositoryRoot,
+      format,
+      issues: [
+        {
+          field: ".repoatlas/config.yaml",
+          message: error instanceof Error ? error.message : String(error),
+        },
+      ],
       write,
     });
   }

@@ -17,25 +17,57 @@ import { publicApiExportAlias } from "#src/registry/architecture/public-api-expo
 import { publicApiWildcardExport } from "#src/registry/architecture/public-api-wildcard-export.js";
 import { publicInfrastructureExport } from "#src/registry/architecture/public-infrastructure-export.js";
 import { uiToInfrastructure } from "#src/registry/architecture/ui-to-infrastructure.js";
+import { withConfigurationInputs } from "#src/registry/define-message.js";
+
+const architectureInputs = [
+  {
+    path: "paths.source",
+    role: "scope",
+    description: "Production source root analyzed by architecture rules.",
+  },
+  {
+    path: "paths.features",
+    role: "layout",
+    description: "Feature-module root and public API entrypoint scope.",
+  },
+  {
+    path: "paths.packages",
+    role: "scope",
+    description: "Optional package source scope.",
+  },
+  {
+    path: "paths.tests",
+    role: "classification",
+    description: "Optional dedicated test-only scope.",
+  },
+  {
+    path: "alias",
+    role: "resolution",
+    description: "Canonical internal import alias used in dependency patterns.",
+  },
+];
+
+const configured = (definition) =>
+  withConfigurationInputs(definition, architectureInputs);
 
 export const architectureMessages = {
-  domainToApplication,
-  domainToInfrastructure,
-  domainToUi,
-  applicationToInfrastructure,
-  applicationToUi,
-  uiToInfrastructure,
-  crossModuleDeepImport,
-  publicInfrastructureExport,
-  privateInfrastructure,
-  infrastructureToUi,
-  productionToTests,
-  domainToUiFramework,
-  domainToInfrastructureFramework,
-  passThrough,
-  publicApiWildcardExport,
-  publicApiExportAlias,
-  internalReExport,
-  innerLayerToComposition,
-  domainToStateFramework,
+  domainToApplication: configured(domainToApplication),
+  domainToInfrastructure: configured(domainToInfrastructure),
+  domainToUi: configured(domainToUi),
+  applicationToInfrastructure: configured(applicationToInfrastructure),
+  applicationToUi: configured(applicationToUi),
+  uiToInfrastructure: configured(uiToInfrastructure),
+  crossModuleDeepImport: configured(crossModuleDeepImport),
+  publicInfrastructureExport: configured(publicInfrastructureExport),
+  privateInfrastructure: configured(privateInfrastructure),
+  infrastructureToUi: configured(infrastructureToUi),
+  productionToTests: configured(productionToTests),
+  domainToUiFramework: configured(domainToUiFramework),
+  domainToInfrastructureFramework: configured(domainToInfrastructureFramework),
+  passThrough: configured(passThrough),
+  publicApiWildcardExport: configured(publicApiWildcardExport),
+  publicApiExportAlias: configured(publicApiExportAlias),
+  internalReExport: configured(internalReExport),
+  innerLayerToComposition: configured(innerLayerToComposition),
+  domainToStateFramework: configured(domainToStateFramework),
 };

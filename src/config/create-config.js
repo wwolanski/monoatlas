@@ -22,11 +22,14 @@ import typeFilesOnly from "#src/eslint-rules/type-files-only.js";
 import { createExtensionRuleConfig } from "#src/extension/index.js";
 import {
   lintMessageRegistry,
+  mergeRuleRegistries,
+  validateRuleConfiguration,
 } from "#src/registry/index.js";
 import {
   BOUNDARIES_RULE_NAME,
   CONTROLLED_BOUNDARIES_PLUGIN_NAME,
   CONTROLLED_BOUNDARIES_RULE_NAME,
+  CONTROLLED_BOUNDARIES_WARNING_RULE_NAME,
   createControlledBoundariesPlugin,
 } from "#src/config/controlled-boundaries.js";
 import { DEFAULT_CONFIG } from "#src/config/load-config.js";
@@ -103,6 +106,11 @@ function normalizeImportRuleFiles(value, defaultFiles) {
     ) {
       throw new TypeError(
         `rules.${NO_RELATIVE_INTERNAL_IMPORTS_RULE_ID}.options.files[${index}] must be a non-negated glob relative to the repository root`,
+      );
+    }
+    if (/(?:^|\/)\.\.(?:\/|$)/.test(normalized)) {
+      throw new TypeError(
+        `rules.${NO_RELATIVE_INTERNAL_IMPORTS_RULE_ID}.options.files[${index}] must not escape the repository root`,
       );
     }
     const pathPrefix = normalized.split(/[?*\[\]{]/, 1)[0];
@@ -214,21 +222,6 @@ function isRecord(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-function mergeRegistries(base, extension) {
-  if (!isRecord(base)) return extension;
-  if (!isRecord(extension)) return base;
-
-  const merged = { ...base };
-  for (const [key, value] of Object.entries(extension)) {
-    if (isRecord(merged[key]) && isRecord(value)) {
-      merged[key] = mergeRegistries(merged[key], value);
-    } else {
-      merged[key] = value;
-    }
-  }
-  return merged;
-}
-
 function isMessageDefinition(value) {
   return (
     isRecord(value) &&
@@ -317,6 +310,7 @@ function validateRuleControlIds(ruleControls, configuredRuleNames, bindings) {
   // after the final flat config swaps it for the per-policy wrapper rule.
   known.add(BOUNDARIES_RULE_NAME);
   known.add(CONTROLLED_BOUNDARIES_RULE_NAME);
+  known.add(CONTROLLED_BOUNDARIES_WARNING_RULE_NAME);
   for (const ruleNames of bindings.values()) {
     for (const ruleName of ruleNames) known.add(ruleName);
   }
@@ -354,6 +348,9 @@ function controlledBoundariesConfig(config, { ruleControls, repositoryRoot }) {
       rules: {
         ...entry.rules,
         [CONTROLLED_BOUNDARIES_RULE_NAME]: dependenciesRule,
+        [CONTROLLED_BOUNDARIES_WARNING_RULE_NAME]: Array.isArray(dependenciesRule)
+          ? ["warn", ...dependenciesRule.slice(1)]
+          : "warn",
         ...(originalRule === undefined
           ? {}
           : { [BOUNDARIES_RULE_NAME]: undefined }),
@@ -387,6 +384,7 @@ function addRuleOverrides(config, ruleControls, ruleBindings, repositoryRoot) {
       (ruleName) =>
         configuredRuleNames.has(ruleName) &&
         ruleName !== CONTROLLED_BOUNDARIES_RULE_NAME &&
+        ruleName !== CONTROLLED_BOUNDARIES_WARNING_RULE_NAME &&
         ruleName !== BOUNDARIES_RULE_NAME,
     );
 
@@ -417,7 +415,8 @@ function applyConfiguredSeverities(config, ruleControls, ruleBindings) {
       if (
         configuredRuleNames.has(ruleName) &&
         ruleName !== BOUNDARIES_RULE_NAME &&
-        ruleName !== CONTROLLED_BOUNDARIES_RULE_NAME
+        ruleName !== CONTROLLED_BOUNDARIES_RULE_NAME &&
+        ruleName !== CONTROLLED_BOUNDARIES_WARNING_RULE_NAME
       ) {
         severities.set(ruleName, eslintSeverity(control.severity));
       }
@@ -466,7 +465,8 @@ function applyRuleControls(
     for (const ruleName of ruleNames) {
       if (
         ruleName === BOUNDARIES_RULE_NAME ||
-        ruleName === CONTROLLED_BOUNDARIES_RULE_NAME
+        ruleName === CONTROLLED_BOUNDARIES_RULE_NAME ||
+        ruleName === CONTROLLED_BOUNDARIES_WARNING_RULE_NAME
       )
         continue;
       disabledRuleNames.add(ruleName);
@@ -582,6 +582,7 @@ export function createConfig({ config = {}, extension = null } = {}) {
               "@typescript-eslint/consistent-type-exports": "error",
               "@typescript-eslint/no-unnecessary-type-assertion": "error",
               "@typescript-eslint/no-floating-promises": "error",
+              "@typescript-eslint/no-misused-promises": "error",
             },
           })
         : tseslint.config({
@@ -1105,7 +1106,8 @@ export function createConfig({ config = {}, extension = null } = {}) {
     ...extensionRuleConfig.config,
   ];
   const extensionRegistry = extension?.registry ?? {};
-  const registry = mergeRegistries(lintMessageRegistry, extensionRegistry);
+  const registry = mergeRuleRegistries(lintMessageRegistry, extensionRegistry);
+  validateRuleConfiguration(registry, effectiveConfig.rules ?? {});
   const ruleControls = normalizeRuleControls(effectiveConfig.rules ?? {});
 
   if (extension?.extendConfig === undefined) {

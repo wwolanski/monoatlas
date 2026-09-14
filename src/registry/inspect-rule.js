@@ -1,7 +1,9 @@
+import Ajv2020 from "ajv/dist/2020.js";
+
 const INSPECTION_API_VERSION = "repoatlas.rule-inspection/v1";
 const JSON_SCHEMA_DIALECT = "https://json-schema.org/draft/2020-12/schema";
 
-function definitionsIn(registry) {
+export function collectRuleDefinitions(registry) {
   return Object.entries(registry).flatMap(([category, definitions]) =>
     Object.entries(definitions).map(([name, definition]) => ({
       category,
@@ -10,6 +12,10 @@ function definitionsIn(registry) {
     })),
   );
 }
+
+const ajv = new Ajv2020({ allErrors: true, strict: true });
+ajv.addKeyword({ keyword: "x-defaultFrom", schemaType: "string" });
+const validatorCache = new WeakMap();
 
 function controlSchema(definition) {
   return {
@@ -41,7 +47,11 @@ function controlSchema(definition) {
             type: "array",
             default: [],
             uniqueItems: true,
-            items: { type: "string", minLength: 1 },
+            items: {
+              type: "string",
+              minLength: 1,
+              pattern: "^(?![!/]|[A-Za-z]:/)(?!.*(?:^|/)\\.\\.(?:/|$)).+",
+            },
             description:
               "Non-negated repository-relative glob patterns excluded from this rule.",
           },
@@ -52,16 +62,25 @@ function controlSchema(definition) {
   };
 }
 
+function validatorFor(definition) {
+  let validate = validatorCache.get(definition);
+  if (!validate) {
+    validate = ajv.compile(controlSchema(definition));
+    validatorCache.set(definition, validate);
+  }
+  return validate;
+}
+
 export function inspectRule(registry, ruleId) {
   if (typeof ruleId !== "string" || ruleId.trim() === "") {
     throw new TypeError("A non-empty RepoAtlas rule ID is required.");
   }
   const requestedId = ruleId.trim().toUpperCase();
-  const match = definitionsIn(registry).find(
+  const match = collectRuleDefinitions(registry).find(
     ({ definition }) => definition.code?.toUpperCase() === requestedId,
   );
   if (!match) {
-    const available = definitionsIn(registry)
+    const available = collectRuleDefinitions(registry)
       .map(({ definition }) => definition.code)
       .filter(Boolean)
       .sort();
@@ -88,6 +107,14 @@ export function inspectRule(registry, ruleId) {
     },
     configuration: {
       path: `rules.${definition.code}`,
+      options: {
+        supported:
+          Object.keys(definition.configuration.optionsSchema.properties ?? {})
+            .length > 0,
+        schema: definition.configuration.optionsSchema,
+      },
+      inputs: definition.configuration.inputs,
+      providerOptions: definition.configuration.providerOptions,
       defaults: {
         enabled: true,
         severity: definition.defaultSeverity,
@@ -97,6 +124,128 @@ export function inspectRule(registry, ruleId) {
       examples: definition.configuration.examples,
     },
   };
+}
+
+function definitionForControl(registry, identifier) {
+  return collectRuleDefinitions(registry).find(
+    ({ definition }) =>
+      definition.code === identifier ||
+      definition.executors.some((executor) => executor.rule === identifier),
+  )?.definition;
+}
+
+function assertDefinition(definition, location) {
+  if (
+    !definition ||
+    typeof definition !== "object" ||
+    typeof definition.code !== "string" ||
+    definition.code === "" ||
+    !definition.configuration?.optionsSchema
+  ) {
+    throw new TypeError(
+      `${location} must be created with defineMessage() and expose configuration.optionsSchema`,
+    );
+  }
+}
+
+export function validateRuleRegistry(registry) {
+  if (!registry || typeof registry !== "object" || Array.isArray(registry)) {
+    throw new TypeError("Rule registry must be an object grouped by category.");
+  }
+  for (const [category, definitions] of Object.entries(registry)) {
+    if (
+      !definitions ||
+      typeof definitions !== "object" ||
+      Array.isArray(definitions)
+    ) {
+      throw new TypeError(`registry.${category} must be an object of rule definitions`);
+    }
+  }
+  const ids = new Map();
+  for (const { category, name, definition } of collectRuleDefinitions(registry)) {
+    const location = `registry.${category}.${name}`;
+    assertDefinition(definition, location);
+    const previous = ids.get(definition.code);
+    if (previous) {
+      throw new TypeError(
+        `Duplicate rule ID "${definition.code}" in ${previous} and ${location}`,
+      );
+    }
+    ids.set(definition.code, location);
+    const validate = validatorFor(definition);
+    for (const [index, example] of definition.configuration.examples.entries()) {
+      if (!validate(example.config)) {
+        throw new TypeError(
+          `${location}.configuration.examples[${index}].config is invalid: ` +
+            validationMessage(definition.code, validate.errors ?? []),
+        );
+      }
+    }
+  }
+  return registry;
+}
+
+export function mergeRuleRegistries(base, extension = {}) {
+  validateRuleRegistry(base);
+  validateRuleRegistry(extension);
+  const merged = Object.fromEntries(
+    Object.entries(base).map(([category, definitions]) => [
+      category,
+      { ...definitions },
+    ]),
+  );
+  for (const [category, definitions] of Object.entries(extension)) {
+    const target = merged[category] ?? {};
+    for (const [name, definition] of Object.entries(definitions)) {
+      if (Object.hasOwn(target, name)) {
+        throw new TypeError(
+          `Duplicate registry entry registry.${category}.${name}`,
+        );
+      }
+      target[name] = definition;
+    }
+    merged[category] = target;
+  }
+  return validateRuleRegistry(merged);
+}
+
+function validationMessage(ruleId, errors) {
+  return errors
+    .map((error) => {
+      const path = error.instancePath
+        ? error.instancePath.replaceAll("/", ".")
+        : "";
+      const additional = error.params?.additionalProperty
+        ? ` (${error.params.additionalProperty})`
+        : "";
+      return `rules.${ruleId}${path} ${error.message}${additional}`;
+    })
+    .join("; ");
+}
+
+/** Validate configured built-in controls against the same schema exposed by CLI. */
+export function validateRuleConfiguration(registry, ruleControls = {}) {
+  for (const [identifier, value] of Object.entries(ruleControls)) {
+    const definition = definitionForControl(registry, identifier);
+    // Direct ESLint provider names configured by advanced users may not have a
+    // public RepoAtlas definition. Public IDs and executor aliases always use
+    // the published contract when a definition exists.
+    if (!definition) continue;
+
+    const candidate =
+      value && typeof value === "object" && !Array.isArray(value)
+        ? Object.fromEntries(
+            Object.entries(value).filter(
+              ([key, entry]) => !(key === "severity" && entry === null),
+            ),
+          )
+        : value;
+    const validate = validatorFor(definition);
+    if (!validate(candidate)) {
+      throw new TypeError(validationMessage(identifier, validate.errors ?? []));
+    }
+  }
+  return ruleControls;
 }
 
 function describeOption(name, schema) {
@@ -137,6 +286,15 @@ export function formatRuleInspection(inspection) {
       lines.push(`  ${example.description}: ${JSON.stringify(example.config)}`);
     }
   }
+  if (configuration.inputs.length > 0) {
+    lines.push("Other configuration inputs:");
+    for (const input of configuration.inputs) {
+      lines.push(`  ${input.path} (${input.role}) — ${input.description}`);
+    }
+  }
+  lines.push(
+    `Provider options exposed: ${configuration.providerOptions.exposed ? "yes" : "no"} — ${configuration.providerOptions.reason}`,
+  );
   lines.push(`Machine-readable schema: repoatlas inspect-rule ${rule.id} --format json`);
   return lines.join("\n");
 }

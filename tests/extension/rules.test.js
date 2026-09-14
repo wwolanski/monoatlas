@@ -4,7 +4,7 @@ import { ESLint } from "eslint";
 import { describe, expect, it } from "vitest";
 
 import { createConfig } from "@/config/create-config.js";
-import { defineRepoExtension } from "@/extension/index.js";
+import { defineMessage, defineRepoExtension } from "@/extension/index.js";
 import { fixturePath } from "@tests/support/fixture-path.js";
 
 const root = fixturePath("shared", "eslint-project");
@@ -30,8 +30,25 @@ const noForbiddenIdentifier = {
   },
 };
 
+const customRegistry = {
+  custom: {
+    noForbidden: defineMessage({
+      code: "CUSTOM-001",
+      summary: "The forbidden identifier must not be used.",
+      executors: [
+        {
+          provider: "repoatlas-custom",
+          integration: "custom-eslint-rule",
+          rule: "repoatlas-custom/no-forbidden",
+        },
+      ],
+    }),
+  },
+};
+
 function extension() {
   return defineRepoExtension({
+    registry: customRegistry,
     rules: {
       "no-forbidden": {
         ruleId: "CUSTOM-001",
@@ -89,6 +106,7 @@ describe("extension.rules", () => {
   it("passes extension rule config to extendConfig before final controls", () => {
     let sawRuleConfig = false;
     const configuredExtension = defineRepoExtension({
+      registry: customRegistry,
       rules: {
         "no-forbidden": {
           ruleId: "CUSTOM-001",
@@ -117,5 +135,17 @@ describe("extension.rules", () => {
       }),
     ).toThrow(/duplicate ruleId "CUSTOM-001"/);
   });
-});
 
+  it("requires discoverable defineMessage metadata for every executable", () => {
+    expect(() =>
+      defineRepoExtension({
+        rules: {
+          "no-forbidden": {
+            ruleId: "CUSTOM-001",
+            rule: noForbiddenIdentifier,
+          },
+        },
+      }),
+    ).toThrow(/defineMessage.*extension\.registry/);
+  });
+});
