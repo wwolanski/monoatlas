@@ -20,6 +20,8 @@ export const EXECUTOR_INTEGRATIONS = Object.freeze([
 const CHECKER_CERTAINTY_SET = new Set(CHECKER_CERTAINTIES);
 const EXECUTOR_INTEGRATION_SET = new Set(EXECUTOR_INTEGRATIONS);
 const MESSAGE_SEVERITIES = new Set(["info", "warning", "error"]);
+const JSON_SCHEMA_DIALECT = "https://json-schema.org/draft/2020-12/schema";
+const CONFIGURATION_KEYS = new Set(["optionsSchema", "examples"]);
 
 function nonEmptyString(value) {
   return typeof value === "string" && value.trim() !== "";
@@ -57,6 +59,68 @@ function normalizeExecutors(executors = []) {
   });
 }
 
+function normalizeConfiguration(configuration = {}) {
+  if (
+    configuration === null ||
+    typeof configuration !== "object" ||
+    Array.isArray(configuration)
+  ) {
+    throw new TypeError("configuration must be an object");
+  }
+  for (const key of Object.keys(configuration)) {
+    if (!CONFIGURATION_KEYS.has(key)) {
+      throw new TypeError(`configuration has unknown key "${key}"`);
+    }
+  }
+
+  const optionsSchema = configuration.optionsSchema ?? {
+    type: "object",
+    properties: {},
+    additionalProperties: false,
+  };
+  if (
+    optionsSchema === null ||
+    typeof optionsSchema !== "object" ||
+    Array.isArray(optionsSchema) ||
+    optionsSchema.type !== "object"
+  ) {
+    throw new TypeError("configuration.optionsSchema must be an object JSON Schema");
+  }
+
+  const examples = configuration.examples ?? [];
+  if (!Array.isArray(examples)) {
+    throw new TypeError("configuration.examples must be an array");
+  }
+  for (const [index, example] of examples.entries()) {
+    if (
+      !example ||
+      typeof example !== "object" ||
+      Array.isArray(example) ||
+      !nonEmptyString(example.description) ||
+      !Object.hasOwn(example, "config") ||
+      !example.config ||
+      typeof example.config !== "object" ||
+      Array.isArray(example.config)
+    ) {
+      throw new TypeError(
+        `configuration.examples[${index}] must contain a description and config object`,
+      );
+    }
+  }
+
+  return {
+    optionsSchema: {
+      $schema: JSON_SCHEMA_DIALECT,
+      default: {},
+      ...optionsSchema,
+    },
+    examples: examples.map((example) => ({
+      description: example.description,
+      config: { ...example.config },
+    })),
+  };
+}
+
 export function defineMessage({
   code,
   summary,
@@ -69,8 +133,10 @@ export function defineMessage({
   provider = null,
   tags,
   defaultSeverity = "error",
+  configuration,
 }) {
   const normalizedExecutors = normalizeExecutors(executors);
+  const normalizedConfiguration = normalizeConfiguration(configuration);
 
   if (!CHECKER_CERTAINTY_SET.has(certainty)) {
     throw new TypeError(
@@ -136,5 +202,6 @@ export function defineMessage({
     provider: resolvedProvider,
     tags: [...new Set(normalizedTags)],
     defaultSeverity,
+    configuration: normalizedConfiguration,
   };
 }

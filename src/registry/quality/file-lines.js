@@ -10,6 +10,26 @@ export const fileLines = defineMessage({
   provider: "repoatlas",
   tags: ["quality"],
   defaultSeverity: "warning",
+  configuration: {
+    optionsSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        maxLines: {
+          type: "integer",
+          minimum: 1,
+          default: 999,
+          description: "Maximum allowed number of physical lines in a code file.",
+        },
+      },
+    },
+    examples: [
+      {
+        description: "Use a stricter warning threshold",
+        config: { severity: "warning", options: { maxLines: 500 } },
+      },
+    ],
+  },
   executors: [
     {
       provider: "repoatlas",

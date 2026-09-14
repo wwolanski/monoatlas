@@ -83,6 +83,18 @@ describe("QUALITY-001 file-lines provider", () => {
     });
   });
 
+  it("rejects undocumented options", () => {
+    const root = createRoot();
+    expect(() =>
+      checkFileLines({
+        root,
+        ruleControls: {
+          "QUALITY-001": { options: { undocumented: true } },
+        },
+      }),
+    ).toThrow(/QUALITY-001.*unknown key/);
+  });
+
   it("respects disabled rules and file exceptions", () => {
     const root = createRoot();
     writeLines(root, "disabled.js", 1_000);

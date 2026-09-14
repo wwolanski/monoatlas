@@ -10,6 +10,11 @@ export {
   EXECUTOR_INTEGRATIONS,
   defineMessage,
 } from "#src/registry/define-message.js";
+export {
+  formatRuleInspection,
+  inspectRule,
+  INSPECTION_API_VERSION,
+} from "#src/registry/inspect-rule.js";
 
 export {
   architectureMessages,

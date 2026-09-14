@@ -11,6 +11,27 @@ export const sourceDirectory = defineMessage({
   provider: "repoatlas",
   tags: ["repository-structure"],
   defaultSeverity: "error",
+  configuration: {
+    optionsSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        directory: {
+          type: "string",
+          minLength: 1,
+          "x-defaultFrom": "paths.source",
+          description:
+            "Repository-relative directory that must exist; glob patterns are not accepted.",
+        },
+      },
+    },
+    examples: [
+      {
+        description: "Require a root-level src directory",
+        config: { options: { directory: "src" } },
+      },
+    ],
+  },
   executors: [
     {
       provider: "repoatlas",

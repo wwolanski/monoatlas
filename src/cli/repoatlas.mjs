@@ -14,7 +14,11 @@ import { checkFileLines } from "#src/providers/file-lines.js";
 import { checkSourceDirectory } from "#src/providers/source-directory.js";
 import { runKnip } from "#src/providers/knip.js";
 import { runTypecheck } from "#src/providers/typecheck.js";
-import { lintMessageRegistry } from "#src/registry/index.js";
+import {
+  formatRuleInspection,
+  inspectRule,
+  lintMessageRegistry,
+} from "#src/registry/index.js";
 import { validateRepositoryLayout } from "#src/config/validate-layout.js";
 import {
   ensureCustomRulesScaffold,
@@ -26,6 +30,7 @@ const COMMANDS = new Set([
   "check",
   "dead-code",
   "init",
+  "inspect-rule",
   "lint",
   "repo",
   "rules",
@@ -42,10 +47,11 @@ Usage:
   repoatlas typecheck           Run TypeScript with noEmit
   repoatlas dead-code           Run Knip project analysis
   repoatlas rules [--full]      Print the public rule registry as JSON
+  repoatlas inspect-rule <ID>   Print a rule's configuration API (JSON by default)
   repoatlas init                Create missing .repoatlas files
 
 Options:
-  --format text|json            Diagnostic output format
+  --format text|json            Output format for diagnostics or inspect-rule
   --full                        Include full rule metadata with "rules"
   --help                        Show this help
 
@@ -277,6 +283,19 @@ export async function runRepoAtlas({
       ),
     );
     return { ok: true, command, diagnostics: [], errors: [] };
+  }
+  if (command === "inspect-rule") {
+    if (forwarded.length !== 1) {
+      throw new Error("Usage: repoatlas inspect-rule <ID> [--format json|text]");
+    }
+    const inspection = inspectRule(lintMessageRegistry, forwarded[0]);
+    const format = requestedFormat ?? "json";
+    write(
+      format === "text"
+        ? formatRuleInspection(inspection)
+        : JSON.stringify(inspection, null, 2),
+    );
+    return { ok: true, command, diagnostics: [], errors: [], inspection };
   }
 
   ensureCustomRulesScaffold(repositoryRoot);

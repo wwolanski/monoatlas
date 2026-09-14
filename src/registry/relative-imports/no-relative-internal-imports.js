@@ -3,9 +3,9 @@ import { defineMessage } from "#src/registry/define-message.js";
 export const noRelativeInternalImports = defineMessage({
   code: "IMPORT-002",
   summary:
-    'Relative module specifier "{{specifier}}" is forbidden in the configured source scope.',
+    "Internal imports in the configured source scope must not use relative module specifiers.",
   reason:
-    'Internal project modules must use the canonical "{{canonicalAlias}}" alias.',
+    'Specifier "{{specifier}}" must use the canonical "{{canonicalAlias}}" alias.',
   fix:
     'Replace the relative specifier with the equivalent "{{canonicalAlias}}..." path.',
   capability: "code.imports.canonical-internal-alias",
@@ -13,6 +13,44 @@ export const noRelativeInternalImports = defineMessage({
   provider: "repoatlas",
   tags: ["imports", "architecture"],
   defaultSeverity: "error",
+  configuration: {
+    optionsSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        canonicalAlias: {
+          type: "string",
+          minLength: 1,
+          "x-defaultFrom": "alias",
+          description:
+            'Non-relative alias used in diagnostics, for example "@" or "#src".',
+        },
+        files: {
+          type: "array",
+          minItems: 1,
+          items: { type: "string", minLength: 1 },
+          "x-defaultFrom": "paths.source",
+          description:
+            "Repository-relative globs defining files addressable through the canonical alias.",
+        },
+      },
+    },
+    examples: [
+      {
+        description: "Check two alias-backed source roots",
+        config: {
+          options: {
+            canonicalAlias: "@",
+            files: [
+              "apps/web/src/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}",
+              "packages/ui/src/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}",
+            ],
+          },
+          exceptions: ["apps/web/src/generated/**"],
+        },
+      },
+    ],
+  },
   executors: [
     {
       provider: "repoatlas",

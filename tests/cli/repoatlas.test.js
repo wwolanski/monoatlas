@@ -25,6 +25,44 @@ describe("repoatlas CLI", () => {
     expect(output.join("\n")).toContain("repoatlas typecheck");
     expect(output.join("\n")).toContain("repoatlas dead-code");
     expect(output.join("\n")).toContain("repoatlas rules [--full]");
+    expect(output.join("\n")).toContain("repoatlas inspect-rule <ID>");
+  });
+
+  it("inspects a rule as versioned JSON by default and text on request", async () => {
+    const jsonOutput = [];
+    const jsonResult = await runRepoAtlas({
+      argv: ["inspect-rule", "IMPORT-002"],
+      write: (line) => jsonOutput.push(line),
+    });
+    const inspection = JSON.parse(jsonOutput.join(""));
+
+    expect(jsonResult).toMatchObject({ ok: true, command: "inspect-rule" });
+    expect(inspection).toMatchObject({
+      apiVersion: "repoatlas.rule-inspection/v1",
+      rule: { id: "IMPORT-002" },
+      configuration: { path: "rules.IMPORT-002" },
+    });
+    expect(
+      inspection.configuration.schema.oneOf[1].properties.options.properties.files,
+    ).toMatchObject({ type: "array", "x-defaultFrom": "paths.source" });
+
+    const textOutput = [];
+    await runRepoAtlas({
+      argv: ["inspect-rule", "structure-001", "--format", "text"],
+      write: (line) => textOutput.push(line),
+    });
+    expect(textOutput.join("\n")).toContain(
+      "directory (string; default from: paths.source)",
+    );
+  });
+
+  it("rejects missing and unknown inspect-rule identifiers", async () => {
+    await expect(
+      runRepoAtlas({ argv: ["inspect-rule"], write() {} }),
+    ).rejects.toThrow(/inspect-rule <ID>/);
+    await expect(
+      runRepoAtlas({ argv: ["inspect-rule", "UNKNOWN-999"], write() {} }),
+    ).rejects.toThrow(/Unknown RepoAtlas rule ID/);
   });
 
   it("prints compact rule metadata by default and full metadata with --full", async () => {

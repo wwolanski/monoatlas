@@ -79,6 +79,13 @@ export function checkFileLines({
   const absoluteRoot = path.resolve(root);
   const control = getRuleControl(ruleControls, FILE_LINES_RULE_ID);
   if (!control.enabled) return [];
+  for (const key of Object.keys(control.options)) {
+    if (key !== "maxLines") {
+      throw new TypeError(
+        `rules.${FILE_LINES_RULE_ID}.options has unknown key "${key}"`,
+      );
+    }
+  }
   const maxLines = control.options?.maxLines ?? DEFAULT_MAX_LINES;
   if (!Number.isInteger(maxLines) || maxLines < 1) {
     throw new TypeError(
