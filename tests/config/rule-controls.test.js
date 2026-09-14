@@ -123,7 +123,7 @@ describe("RepoAtlas rule controls", () => {
     ).toBe(false);
   });
 
-  it("disables TYPE-005 globally and for an exception path", async () => {
+  it("disables TYPESCRIPT-003 globally and for an exception path", async () => {
     const source =
       'const input: unknown = "value";\n' +
       "const output = input as unknown as string;\n" +
@@ -131,17 +131,20 @@ describe("RepoAtlas rule controls", () => {
     const file = "src/features/canvas/domain/canvasFrame.ts";
 
     expect(
-      hasCode(await lintWithRules(file, source, { "TYPE-005": false }), "TYPE-005"),
+      hasCode(
+        await lintWithRules(file, source, { "TYPESCRIPT-003": false }),
+        "TYPESCRIPT-003",
+      ),
     ).toBe(false);
     expect(
       hasCode(
         await lintWithRules(file, source, {
-          "TYPE-005": {
+          "TYPESCRIPT-003": {
             enabled: true,
             exceptions: ["src/features/canvas/domain/**"],
           },
         }),
-        "TYPE-005",
+        "TYPESCRIPT-003",
       ),
     ).toBe(false);
   });

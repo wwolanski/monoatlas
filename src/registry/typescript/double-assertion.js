@@ -1,7 +1,7 @@
 import { defineMessage } from "#src/registry/define-message.js";
 
 export const doubleAssertion = defineMessage({
-  code: "TYPE-005",
+  code: "TYPESCRIPT-003",
   summary: "Double TypeScript assertions bypass validated boundaries.",
   executors: [
     {

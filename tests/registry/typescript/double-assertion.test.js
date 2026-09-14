@@ -3,10 +3,10 @@ import { describe, it } from "vitest";
 import { doubleAssertion } from "@/registry/typescript/double-assertion.js";
 import { expectRegistryRule } from "@tests/support/registry-rule.js";
 
-describe("TYPE-005 doubleAssertion", () => {
+describe("TYPESCRIPT-003 doubleAssertion", () => {
   it("keeps the stable registry identity and executor contract", () => {
     expectRegistryRule(doubleAssertion, {
-      code: "TYPE-005",
+      code: "TYPESCRIPT-003",
       provider: "eslint",
       certainty: "deterministic",
       defaultSeverity: "error",
@@ -21,4 +21,3 @@ describe("TYPE-005 doubleAssertion", () => {
     });
   });
 });
-
