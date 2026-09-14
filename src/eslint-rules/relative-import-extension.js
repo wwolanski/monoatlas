@@ -1,4 +1,4 @@
-import { relativeImportMessages } from "../registry/index.js";
+import { relativeImportMessages } from "#src/registry/index.js";
 
 export default {
   meta: {

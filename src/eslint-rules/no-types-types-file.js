@@ -3,8 +3,8 @@ import path from "node:path";
 import {
   isInsideTypesDirectory,
   isTypeScriptImplementationFile,
-} from "./type-file-utils.js";
-import { typesMessages } from "../registry/index.js";
+} from "#src/eslint-rules/type-file-utils.js";
+import { typesMessages } from "#src/registry/index.js";
 
 export default {
   meta: {

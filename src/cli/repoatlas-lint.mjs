@@ -5,15 +5,15 @@ import { realpathSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { shouldUseColor } from "../checks/type-locality.mjs";
+import { shouldUseColor } from "#src/checks/type-locality.mjs";
 import {
   validateExtensionChecks,
-} from "../checks/run-extension-check.mjs";
-import { isRuleEnabled } from "../config/rule-controls.js";
-import { loadConfig } from "../config/load-config.js";
-import { validateRepositoryLayout } from "../config/validate-layout.js";
-import { loadWorkspaceCustomization } from "../workspace/workspace.js";
-import { resolveRepositoryRoot } from "../workspace/repository-root.js";
+} from "#src/checks/run-extension-check.mjs";
+import { isRuleEnabled } from "#src/config/rule-controls.js";
+import { loadConfig } from "#src/config/load-config.js";
+import { validateRepositoryLayout } from "#src/config/validate-layout.js";
+import { loadWorkspaceCustomization } from "#src/workspace/workspace.js";
+import { resolveRepositoryRoot } from "#src/workspace/repository-root.js";
 
 const ANSI_PATTERN = /\u001B\[[0-9;]*m/g;
 const SUMMARY_PATTERN =

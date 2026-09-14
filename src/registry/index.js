@@ -1,15 +1,15 @@
-import { architectureMessages } from "./architecture/index.js";
-import { projectMessages } from "./project/index.js";
-import { qualityMessages } from "./quality/index.js";
-import { relativeImportMessages } from "./relative-imports/index.js";
-import { typesMessages } from "./types/index.js";
-import { typescriptMessages } from "./typescript/index.js";
+import { architectureMessages } from "#src/registry/architecture/index.js";
+import { projectMessages } from "#src/registry/project/index.js";
+import { qualityMessages } from "#src/registry/quality/index.js";
+import { relativeImportMessages } from "#src/registry/relative-imports/index.js";
+import { typesMessages } from "#src/registry/types/index.js";
+import { typescriptMessages } from "#src/registry/typescript/index.js";
 
 export {
   CHECKER_CERTAINTIES,
   EXECUTOR_INTEGRATIONS,
   defineMessage,
-} from "./define-message.js";
+} from "#src/registry/define-message.js";
 
 export {
   architectureMessages,

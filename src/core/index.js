@@ -4,4 +4,4 @@ export {
   diagnosticSeverities,
   diagnosticsSummary,
   formatDiagnostic,
-} from "./diagnostic.js";
+} from "#src/core/diagnostic.js";

@@ -1,7 +1,7 @@
 import path from "node:path";
 
-import { architectureMessages } from "../registry/index.js";
-import { isDesignatedPublicApi } from "./module-public-api.js";
+import { architectureMessages } from "#src/registry/index.js";
+import { isDesignatedPublicApi } from "#src/eslint-rules/module-public-api.js";
 
 function nodeName(node) {
   if (node?.type === "Identifier") return node.name;

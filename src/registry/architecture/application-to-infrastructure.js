@@ -1,4 +1,4 @@
-import { defineMessage } from "../define-message.js";
+import { defineMessage } from "#src/registry/define-message.js";
 
 export const applicationToInfrastructure = defineMessage({
   code: "ARCH-004",

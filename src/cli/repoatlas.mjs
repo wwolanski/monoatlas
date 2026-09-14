@@ -7,19 +7,19 @@ import { pathToFileURL } from "node:url";
 import {
   diagnosticsSummary,
   formatDiagnostic,
-} from "../core/diagnostic.js";
-import { runLint } from "./repoatlas-lint.mjs";
-import { loadConfig } from "../config/load-config.js";
-import { checkFileLines } from "../providers/file-lines.js";
-import { runKnip } from "../providers/knip.js";
-import { runTypecheck } from "../providers/typecheck.js";
-import { lintMessageRegistry } from "../registry/index.js";
-import { validateRepositoryLayout } from "../config/validate-layout.js";
+} from "#src/core/diagnostic.js";
+import { runLint } from "#src/cli/repoatlas-lint.mjs";
+import { loadConfig } from "#src/config/load-config.js";
+import { checkFileLines } from "#src/providers/file-lines.js";
+import { runKnip } from "#src/providers/knip.js";
+import { runTypecheck } from "#src/providers/typecheck.js";
+import { lintMessageRegistry } from "#src/registry/index.js";
+import { validateRepositoryLayout } from "#src/config/validate-layout.js";
 import {
   ensureCustomRulesScaffold,
   loadWorkspaceCustomization,
-} from "../workspace/workspace.js";
-import { resolveRepositoryRoot } from "../workspace/repository-root.js";
+} from "#src/workspace/workspace.js";
+import { resolveRepositoryRoot } from "#src/workspace/repository-root.js";
 
 const COMMANDS = new Set([
   "check",

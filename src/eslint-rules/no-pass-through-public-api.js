@@ -3,8 +3,8 @@ import path from "node:path";
 
 import ts from "typescript";
 
-import { moduleRootForPublicApi } from "./module-public-api.js";
-import { architectureMessages } from "../registry/index.js";
+import { moduleRootForPublicApi } from "#src/eslint-rules/module-public-api.js";
+import { architectureMessages } from "#src/registry/index.js";
 
 const SOURCE_EXTENSIONS = [".ts", ".tsx", ".js", ".jsx"];
 const parsedFileCache = new Map();

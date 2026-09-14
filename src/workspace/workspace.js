@@ -2,13 +2,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { resolveRepositoryRoot } from "./repository-root.js";
+import { resolveRepositoryRoot } from "#src/workspace/repository-root.js";
 import {
   createScaffoldConfig,
   createScaffoldTsconfig,
   detectRepositoryLayout,
   isLegacyScaffoldTsconfig,
-} from "./repository-layout.js";
+} from "#src/workspace/repository-layout.js";
 
 export const CUSTOM_RULES_DIR = ".repoatlas";
 

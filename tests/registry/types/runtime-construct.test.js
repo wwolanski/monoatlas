@@ -1,0 +1,24 @@
+import { describe, it } from "vitest";
+
+import { runtimeConstruct } from "@/registry/types/runtime-construct.js";
+import { expectRegistryRule } from "@tests/support/registry-rule.js";
+
+describe("TYPE-002 runtimeConstruct", () => {
+  it("keeps the stable registry identity and executor contract", () => {
+    expectRegistryRule(runtimeConstruct, {
+      code: "TYPE-002",
+      provider: "repoatlas",
+      certainty: "deterministic",
+      defaultSeverity: "error",
+      executors: [
+        {
+          provider: "repoatlas",
+          integration: "custom-eslint-rule",
+          rule: "local/type-files-only",
+          file: "src/eslint-rules/type-files-only.js",
+        },
+      ],
+    });
+  });
+});
+

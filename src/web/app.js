@@ -13,7 +13,7 @@ import {
 } from "https://esm.sh/@tanstack/table-core@9.2.4?target=es2022";
 import { storeReactivityBindings } from "https://esm.sh/@tanstack/table-core@9.2.4/store-reactivity-bindings?target=es2022";
 
-import { CATEGORY_LABELS, getRegistryRows } from "./registry-data.js";
+import { CATEGORY_LABELS, getRegistryRows } from "#src/web/registry-data.js";
 
 const rows = getRegistryRows();
 const categoryOptions = [...new Set(rows.map((row) => row.prefix))].sort();

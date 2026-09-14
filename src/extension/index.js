@@ -2,7 +2,7 @@ import {
   CHECKER_CERTAINTIES,
   EXECUTOR_INTEGRATIONS,
   defineMessage,
-} from "../registry/define-message.js";
+} from "#src/registry/define-message.js";
 
 const EXTENSION_KEYS = new Set([
   "name",
@@ -196,4 +196,4 @@ export {
   getRuleControl,
   isRuleEnabled,
   isRuleExcepted,
-} from "../config/rule-controls.js";
+} from "#src/config/rule-controls.js";

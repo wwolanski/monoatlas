@@ -2,8 +2,8 @@ import {
   isDedicatedTypeFile,
   isTypeDeclaration,
   isTypeScriptImplementationFile,
-} from "./type-file-utils.js";
-import { typesMessages } from "../registry/index.js";
+} from "#src/eslint-rules/type-file-utils.js";
+import { typesMessages } from "#src/registry/index.js";
 
 function declarationLabel(node) {
   const labels = {

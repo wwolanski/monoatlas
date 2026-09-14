@@ -1,5 +1,5 @@
-import { architectureMessages } from "../registry/index.js";
-import { moduleRootForPublicApi } from "./module-public-api.js";
+import { architectureMessages } from "#src/registry/index.js";
+import { moduleRootForPublicApi } from "#src/eslint-rules/module-public-api.js";
 
 export default {
   meta: {

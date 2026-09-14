@@ -1,4 +1,4 @@
-import { lintMessageRegistry } from "../registry/index.js";
+import { lintMessageRegistry } from "#src/registry/index.js";
 
 const CATEGORY_LABELS = {
   ARCH: "Architecture",

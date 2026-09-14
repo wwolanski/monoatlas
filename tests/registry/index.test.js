@@ -1,0 +1,176 @@
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { describe, expect, it } from "vitest";
+
+import {
+  CHECKER_CERTAINTIES,
+  EXECUTOR_INTEGRATIONS,
+} from "@/registry/define-message.js";
+import { lintMessageRegistry } from "@/registry/index.js";
+
+const packageRoot = fileURLToPath(new URL("../..", import.meta.url));
+const entries = Object.entries(lintMessageRegistry).flatMap(
+  ([category, messages]) =>
+    Object.entries(messages).map(([name, definition]) => ({
+      category,
+      name,
+      definition,
+    })),
+);
+
+describe("lint message registry", () => {
+  it("exports exactly the registered categories", () => {
+    expect(Object.keys(lintMessageRegistry).sort()).toEqual([
+      "architecture",
+      "project",
+      "quality",
+      "relativeImports",
+      "types",
+      "typescript",
+    ]);
+  });
+
+  it("registers the module public API architecture diagnostics", () => {
+    expect(lintMessageRegistry.architecture.passThrough).toMatchObject({
+      code: "ARCH-014",
+      message: expect.stringContaining(
+        'Public API symbol "{{symbol}}" is exposed through a pass-through forwarding layer.',
+      ),
+    });
+    expect(
+      lintMessageRegistry.architecture.publicApiWildcardExport,
+    ).toMatchObject({
+      code: "ARCH-017",
+      message: expect.stringContaining(
+        "Module public API must not use wildcard re-exports.",
+      ),
+    });
+    expect(lintMessageRegistry.architecture.publicApiExportAlias).toMatchObject(
+      {
+        code: "ARCH-018",
+        message: expect.stringContaining(
+          'Module public API must not rename "{{localName}}" to "{{exportedName}}".',
+        ),
+      },
+    );
+    expect(lintMessageRegistry.architecture.internalReExport).toMatchObject({
+      code: "ARCH-019",
+      message: expect.stringContaining(
+        'Non-public-API file re-exports "{{symbol}}" from another module.',
+      ),
+    });
+  });
+
+  it("keeps registered definition codes unique and non-empty", () => {
+    const codes = entries.map(({ definition }) => definition.code);
+
+    expect(codes.every((code) => typeof code === "string" && code !== "")).toBe(
+      true,
+    );
+    expect(new Set(codes).size).toBe(codes.length);
+  });
+
+  it("keeps the portable architecture namespace consistent", () => {
+    for (const definition of Object.values(lintMessageRegistry.architecture)) {
+      expect(definition.code).toMatch(/^ARCH-\d+$/);
+    }
+  });
+
+  it("documents at least one executor for every message", () => {
+    for (const { category, name, definition } of entries) {
+      expect(definition.message, `${category}.${name}`).toEqual(
+        expect.any(String),
+      );
+      expect(definition.executors, `${category}.${name}`).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            provider: expect.any(String),
+            integration: expect.any(String),
+            rule: expect.any(String),
+          }),
+        ]),
+      );
+    }
+  });
+
+  it("uses supported certainty values, tags, severities, and executor metadata", () => {
+    for (const { category, name, definition } of entries) {
+      expect(CHECKER_CERTAINTIES, `${category}.${name}`).toContain(
+        definition.certainty,
+      );
+      expect(definition.tags, `${category}.${name}`).toEqual([
+        ...new Set(definition.tags),
+      ]);
+      expect(definition.tags, `${category}.${name}`).toContain(
+        definition.certainty,
+      );
+      expect(["info", "warning", "error"], `${category}.${name}`).toContain(
+        definition.defaultSeverity,
+      );
+
+      const providers = new Set();
+      for (const executor of definition.executors) {
+        expect(executor.provider, `${category}.${name}`).toEqual(
+          expect.any(String),
+        );
+        expect(EXECUTOR_INTEGRATIONS, `${category}.${name}`).toContain(
+          executor.integration,
+        );
+        expect(executor.rule, `${category}.${name}`).toEqual(expect.any(String));
+        expect(executor, `${category}.${name}`).not.toHaveProperty("kind");
+        expect(executor, `${category}.${name}`).not.toHaveProperty("plugin");
+        providers.add(executor.provider);
+      }
+      if (providers.size === 1) {
+        expect(definition.provider, `${category}.${name}`).toBe(
+          [...providers][0],
+        );
+      }
+    }
+  });
+
+  it("keeps deterministic metadata for deterministic registry rules", () => {
+    const exceptions = new Set([
+      "QUALITY-001",
+      "TYPESCRIPT-001",
+      "TYPESCRIPT-002",
+      "DEAD-001",
+      "DEAD-002",
+      "DEAD-003",
+      "DEAD-004",
+      "DEAD-005",
+      "DEPS-001",
+      "DEPS-002",
+      "DEPS-003",
+      "DEPS-004",
+      "DEPS-005",
+    ]);
+
+    for (const { category, name, definition } of entries) {
+      if (exceptions.has(definition.code)) continue;
+      expect(definition.certainty, `${category}.${name}`).toBe("deterministic");
+      expect(definition.tags, `${category}.${name}`).toContain("deterministic");
+    }
+  });
+
+  it("points custom executors and repository checks at existing files", () => {
+    for (const { category, name, definition } of entries) {
+      for (const executor of definition.executors) {
+        if (
+          !["custom-eslint-rule", "repository-check"].includes(
+            executor.integration,
+          )
+        )
+          continue;
+
+        expect(
+          fs.existsSync(path.join(packageRoot, executor.file)),
+          `${category}.${name} -> ${executor.file}`,
+        ).toBe(true);
+      }
+    }
+  });
+});
+

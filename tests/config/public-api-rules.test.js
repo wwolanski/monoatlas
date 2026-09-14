@@ -1,0 +1,54 @@
+import path from "node:path";
+
+import { ESLint } from "eslint";
+import { describe, expect, it } from "vitest";
+
+import { createConfig } from "@/config/create-config.js";
+import { fixturePath } from "@tests/support/fixture-path.js";
+
+const projectRoot = fixturePath("shared", "eslint-project");
+
+describe("ARCH-014 flat config integration", () => {
+  it("enables all public API rules only on feature root public APIs", async () => {
+    const eslint = new ESLint({
+      cwd: projectRoot,
+      overrideConfigFile: true,
+      overrideConfig: createConfig({
+        config: {
+          root: projectRoot,
+          paths: {
+            features: "src/features",
+            packages: null,
+            tests: null,
+            tsconfig: "tsconfig.json",
+          },
+          typescript: { manifest: ["src/**/*.ts"], defaultProjectFiles: [] },
+        },
+      }),
+    });
+    const rootConfig = await eslint.calculateConfigForFile(
+      path.join(projectRoot, "src/features/canvas/index.ts"),
+    );
+    const applicationConfig = await eslint.calculateConfigForFile(
+      path.join(
+        projectRoot,
+        "src/features/canvas/application/useCanvasController.ts",
+      ),
+    );
+
+    expect(rootConfig.rules["local/no-pass-through-public-api"]).toEqual([2]);
+    expect(rootConfig.rules["local/no-public-api-wildcard-export"]).toEqual([
+      2,
+    ]);
+    expect(rootConfig.rules["local/no-public-api-export-alias"]).toEqual([2]);
+    expect(
+      applicationConfig.rules["local/no-pass-through-public-api"],
+    ).toBeUndefined();
+    expect(
+      applicationConfig.rules["local/no-public-api-wildcard-export"],
+    ).toBeUndefined();
+    expect(
+      applicationConfig.rules["local/no-public-api-export-alias"],
+    ).toBeUndefined();
+  });
+});

@@ -1,8 +1,8 @@
 import {
   analyzeTypeLocality,
   formatTypeLocalityReport,
-} from "./type-locality.mjs";
-import { loadConfig } from "../config/load-config.js";
+} from "#src/checks/type-locality.mjs";
+import { loadConfig } from "#src/config/load-config.js";
 
 let diagnostics;
 try {

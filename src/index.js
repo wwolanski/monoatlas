@@ -1,13 +1,13 @@
-import noInternalReexports from "./eslint-rules/no-internal-reexports.js";
-import noPassThroughPublicApi from "./eslint-rules/no-pass-through-public-api.js";
-import noPublicApiExportAlias from "./eslint-rules/no-public-api-export-alias.js";
-import noPublicApiWildcardExport from "./eslint-rules/no-public-api-wildcard-export.js";
-import noTypesTypesFile from "./eslint-rules/no-types-types-file.js";
-import relativeImportExtension from "./eslint-rules/relative-import-extension.js";
-import typeFileRequiresExport from "./eslint-rules/type-file-requires-export.js";
-import typeFilesOnly from "./eslint-rules/type-files-only.js";
+import noInternalReexports from "#src/eslint-rules/no-internal-reexports.js";
+import noPassThroughPublicApi from "#src/eslint-rules/no-pass-through-public-api.js";
+import noPublicApiExportAlias from "#src/eslint-rules/no-public-api-export-alias.js";
+import noPublicApiWildcardExport from "#src/eslint-rules/no-public-api-wildcard-export.js";
+import noTypesTypesFile from "#src/eslint-rules/no-types-types-file.js";
+import relativeImportExtension from "#src/eslint-rules/relative-import-extension.js";
+import typeFileRequiresExport from "#src/eslint-rules/type-file-requires-export.js";
+import typeFilesOnly from "#src/eslint-rules/type-files-only.js";
 
-import { lintMessageRegistry } from "./registry/index.js";
+import { lintMessageRegistry } from "#src/registry/index.js";
 
 const plugin = {
   meta: {
@@ -60,13 +60,13 @@ export {
   diagnosticSeverities,
   diagnosticsSummary,
   formatDiagnostic,
-} from "./core/index.js";
-export { defineRepoExtension } from "./extension/index.js";
+} from "#src/core/index.js";
+export { defineRepoExtension } from "#src/extension/index.js";
 export {
   checkFileLines,
   normalizeKnipReport,
   resolveTypeScriptBin,
   runKnip,
   runTypecheck,
-} from "./providers/index.js";
+} from "#src/providers/index.js";
 export default repoatlas;

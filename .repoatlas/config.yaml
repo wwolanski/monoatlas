@@ -1,0 +1,59 @@
+# RepoAtlas configuration. All paths below are relative to the repository root.
+# RepoAtlas detects these scopes during init, but you can adjust them when the
+# repository uses a different layout. Use null for an optional scope that does
+# not exist. A test scope means a dedicated test directory; colocated tests do
+# not require one.
+paths:
+  source: src
+  features: null
+  packages: null
+  tests: tests
+
+  # This is RepoAtlas's own TypeScript project, generated in .repoatlas/.
+  # It is independent from any tsconfig.json in the repository root.
+  tsconfig: .repoatlas/tsconfig.json
+
+alias: "@"
+
+ignores:
+  - "**/coverage/**"
+  - "**/dist/**"
+  - "**/node_modules/**"
+
+typescript:
+  # These globs are relative to the repository root and describe files that
+  # RepoAtlas may lint with typed ESLint. They do not use the repository's own
+  # tsconfig.json unless you explicitly change paths.tsconfig.
+  manifest:
+    - "src/**/*.ts"
+    - "src/**/*.tsx"
+    - "tests/**/*.ts"
+    - "tests/**/*.tsx"
+
+typeLocality:
+  ignoredPrefixes: []
+
+tools:
+  eslint:
+    enabled: true
+  typecheck:
+    # Set this to true to run tsc against .repoatlas/tsconfig.json.
+    enabled: false
+    # project defaults to paths.tsconfig; set it only for a separate project.
+  knip:
+    enabled: true
+    config: .repoatlas/knip.json
+    # directory: client  # set only for a monorepo package; leave commented at the root
+    # project also defaults to paths.tsconfig, so Knip never discovers a root
+    # tsconfig.json by accident.
+  output:
+    format: text
+
+# Every rule is enabled by default. Exceptions are relative to the repository
+# root and apply only to their own rule.
+rules:
+  QUALITY-001:
+    severity: warning
+    options:
+      maxLines: 999
+    exceptions: []

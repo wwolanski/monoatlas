@@ -3,8 +3,8 @@ import path from "node:path";
 
 import { minimatch } from "minimatch";
 
-import { createDiagnostic } from "../core/diagnostic.js";
-import { getRuleControl, isRuleEnabled } from "../config/rule-controls.js";
+import { createDiagnostic } from "#src/core/diagnostic.js";
+import { getRuleControl, isRuleEnabled } from "#src/config/rule-controls.js";
 
 export const FILE_LINES_RULE_ID = "QUALITY-001";
 const DEFAULT_MAX_LINES = 999;

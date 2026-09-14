@@ -13,6 +13,9 @@
     "./providers": "./src/providers/index.js",
     "./registry": "./src/registry/index.js"
   },
+  "imports": {
+    "#src/*": "./src/*"
+  },
   "bin": {
     "repoatlas": "./src/cli/repoatlas.mjs",
     "repoatlas-lint": "./src/cli/repoatlas-lint.mjs"

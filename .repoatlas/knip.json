@@ -1,0 +1,15 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "rules": {
+    "files": "warn",
+    "exports": "warn",
+    "types": "warn",
+    "enumMembers": "warn",
+    "duplicates": "warn",
+    "dependencies": "warn",
+    "devDependencies": "warn",
+    "cycles": "warn",
+    "unlisted": "error",
+    "unresolved": "error"
+  }
+}

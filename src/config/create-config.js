@@ -10,29 +10,29 @@ import { createTypeScriptImportResolver } from "eslint-import-resolver-typescrip
 import { importX } from "eslint-plugin-import-x";
 import tseslint from "typescript-eslint";
 
-import noPassThroughPublicApi from "../eslint-rules/no-pass-through-public-api.js";
-import noInternalReExports from "../eslint-rules/no-internal-reexports.js";
-import noPublicApiExportAlias from "../eslint-rules/no-public-api-export-alias.js";
-import noPublicApiWildcardExport from "../eslint-rules/no-public-api-wildcard-export.js";
-import noTypesTypesFile from "../eslint-rules/no-types-types-file.js";
-import relativeImportExtensionRule from "../eslint-rules/relative-import-extension.js";
-import typeFileRequiresExport from "../eslint-rules/type-file-requires-export.js";
-import typeFilesOnly from "../eslint-rules/type-files-only.js";
-import { createExtensionRuleConfig } from "../extension/index.js";
+import noPassThroughPublicApi from "#src/eslint-rules/no-pass-through-public-api.js";
+import noInternalReExports from "#src/eslint-rules/no-internal-reexports.js";
+import noPublicApiExportAlias from "#src/eslint-rules/no-public-api-export-alias.js";
+import noPublicApiWildcardExport from "#src/eslint-rules/no-public-api-wildcard-export.js";
+import noTypesTypesFile from "#src/eslint-rules/no-types-types-file.js";
+import relativeImportExtensionRule from "#src/eslint-rules/relative-import-extension.js";
+import typeFileRequiresExport from "#src/eslint-rules/type-file-requires-export.js";
+import typeFilesOnly from "#src/eslint-rules/type-files-only.js";
+import { createExtensionRuleConfig } from "#src/extension/index.js";
 import {
   lintMessageRegistry,
-} from "../registry/index.js";
+} from "#src/registry/index.js";
 import {
   BOUNDARIES_RULE_NAME,
   CONTROLLED_BOUNDARIES_PLUGIN_NAME,
   CONTROLLED_BOUNDARIES_RULE_NAME,
   createControlledBoundariesPlugin,
-} from "./controlled-boundaries.js";
-import { DEFAULT_CONFIG } from "./load-config.js";
+} from "#src/config/controlled-boundaries.js";
+import { DEFAULT_CONFIG } from "#src/config/load-config.js";
 import {
   getRuleControl,
   normalizeRuleControls,
-} from "./rule-controls.js";
+} from "#src/config/rule-controls.js";
 
 const { architecture: architectureMessages, typescript: typescriptMessages } =
   lintMessageRegistry;

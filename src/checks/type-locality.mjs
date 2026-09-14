@@ -3,8 +3,8 @@ import path from "node:path";
 
 import ts from "typescript";
 
-import { isRuleEnabled } from "../config/rule-controls.js";
-import { typesMessages } from "../registry/index.js";
+import { isRuleEnabled } from "#src/config/rule-controls.js";
+import { typesMessages } from "#src/registry/index.js";
 
 const DEFAULT_SOURCE_ROOTS = ["src", "packages"];
 const DEFAULT_IGNORED_PREFIXES = [];

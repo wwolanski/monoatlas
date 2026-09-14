@@ -3,9 +3,9 @@ import path from "node:path";
 
 import { parse } from "yaml";
 
-import { normalizeRuleControls } from "./rule-controls.js";
-import { resolveRepositoryRoot } from "../workspace/repository-root.js";
-import { detectRepositoryLayout } from "../workspace/repository-layout.js";
+import { normalizeRuleControls } from "#src/config/rule-controls.js";
+import { resolveRepositoryRoot } from "#src/workspace/repository-root.js";
+import { detectRepositoryLayout } from "#src/workspace/repository-layout.js";
 
 const CONFIG_FILE_NAME = ".repoatlas/config.yaml";
 export const DEFAULT_REPOATLAS_TSCONFIG = ".repoatlas/tsconfig.json";

@@ -1,4 +1,4 @@
-import { defineMessage } from "../define-message.js";
+import { defineMessage } from "#src/registry/define-message.js";
 
 export const noFloatingPromises = defineMessage({
   code: "TYPESCRIPT-001",

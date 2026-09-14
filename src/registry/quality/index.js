@@ -1,4 +1,4 @@
-import { fileLines } from "./file-lines.js";
+import { fileLines } from "#src/registry/quality/file-lines.js";
 
 export const qualityMessages = {
   fileLines,

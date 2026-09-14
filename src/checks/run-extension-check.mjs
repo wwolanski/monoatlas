@@ -2,10 +2,10 @@ import { realpathSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { getRuleControl, isRuleExcepted } from "../config/rule-controls.js";
-import { loadConfig } from "../config/load-config.js";
-import { loadWorkspaceCustomization } from "../workspace/workspace.js";
-import { resolveRepositoryRoot } from "../workspace/repository-root.js";
+import { getRuleControl, isRuleExcepted } from "#src/config/rule-controls.js";
+import { loadConfig } from "#src/config/load-config.js";
+import { loadWorkspaceCustomization } from "#src/workspace/workspace.js";
+import { resolveRepositoryRoot } from "#src/workspace/repository-root.js";
 
 function checkLabel(check, index) {
   if (check && typeof check.name === "string" && check.name.trim() !== "") {

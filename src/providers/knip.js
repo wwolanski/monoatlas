@@ -3,9 +3,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { createDiagnostic } from "../core/diagnostic.js";
-import { DEFAULT_REPOATLAS_TSCONFIG } from "../config/load-config.js";
-import { getRuleControl, isRuleEnabled } from "../config/rule-controls.js";
+import { createDiagnostic } from "#src/core/diagnostic.js";
+import { DEFAULT_REPOATLAS_TSCONFIG } from "#src/config/load-config.js";
+import { getRuleControl, isRuleEnabled } from "#src/config/rule-controls.js";
 
 const KNIP_NO_TSCONFIG = ".repoatlas/.repoatlas-no-tsconfig.json";
 

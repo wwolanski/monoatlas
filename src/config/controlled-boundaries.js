@@ -1,6 +1,6 @@
 import boundaries from "eslint-plugin-boundaries";
 
-import { getRuleControl, isRuleExcepted } from "./rule-controls.js";
+import { getRuleControl, isRuleExcepted } from "#src/config/rule-controls.js";
 
 /**
  * The portable registry describes boundary diagnostics by their stable code
