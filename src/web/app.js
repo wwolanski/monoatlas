@@ -25,6 +25,15 @@ const directoryOptions = [
   ).values(),
 ];
 
+const CERTAINTY_ICONS = Object.freeze({
+  deterministic: "✓",
+  "static-approximation": "≈",
+  heuristic: "✦",
+  "runtime-measurement": "◷",
+  "external-state": "↗",
+  "semantic-review": "◉",
+});
+
 const features = tableFeatures({
   coreReactivityFeature: storeReactivityBindings(),
   columnFilteringFeature,
@@ -198,6 +207,15 @@ function renderExecutors(row) {
     : "—";
 }
 
+function renderCertainty(certainty) {
+  const value = String(certainty ?? "");
+  const icon = CERTAINTY_ICONS[value] ?? "•";
+  return `<small class="certainty-value certainty-${toClassToken(value)}">
+    <span class="certainty-icon" aria-hidden="true">${icon}</span>
+    <span class="certainty-text">${escapeHtml(value)}</span>
+  </small>`;
+}
+
 function renderCell(row, columnId) {
   switch (columnId) {
     case "code":
@@ -216,7 +234,7 @@ function renderCell(row, columnId) {
     case "summary":
       return renderDescription(row);
     case "metadata":
-      return `<div class="name-cell"><code>${escapeHtml(row.capability || "—")}</code><small>${escapeHtml(row.certainty)}</small></div>`;
+      return `<div class="name-cell"><code>${escapeHtml(row.capability || "—")}</code>${renderCertainty(row.certainty)}</div>`;
     case "executor":
       return renderExecutors(row);
     case "rule":
