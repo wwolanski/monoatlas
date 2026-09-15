@@ -1,0 +1,39 @@
+import { describe, expect, it } from "vitest";
+
+import { testsMessages } from "@/registry/tests/index.js";
+import { expectRegistryRule } from "@tests/support/registry-rule.js";
+
+describe("TEST-001 crossModulePrivateImport", () => {
+  const crossModulePrivateImport = testsMessages.crossModulePrivateImport;
+
+  it("keeps the stable registry identity and executor contract", () => {
+    expectRegistryRule(crossModulePrivateImport, {
+      code: "TEST-001",
+      provider: "repoatlas",
+      certainty: "deterministic",
+      defaultSeverity: "error",
+      executors: [
+        {
+          provider: "repoatlas",
+          integration: "custom-eslint-rule",
+          rule: "local/test-module-boundary",
+          file: "src/eslint-rules/test-module-boundary.js",
+        },
+      ],
+    });
+    expect(crossModulePrivateImport.capability).toBe(
+      "tests.boundaries.owned-module-only",
+    );
+  });
+
+  it("declares the test ownership inputs", () => {
+    expect(
+      crossModulePrivateImport.configuration.inputs.map(({ path }) => path),
+    ).toEqual([
+      "paths.features",
+      "testing.roots",
+      "testing.externalPatterns",
+      "rules.ARCH-007.options.entrypoints",
+    ]);
+  });
+});

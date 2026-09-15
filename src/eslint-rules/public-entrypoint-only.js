@@ -5,10 +5,10 @@ import {
   featuresRootForSettings,
   hasExistingFeatureEntrypoint,
   isFeatureEntrypoint,
-  mirroredTestFeatureForFile,
   resolveModuleSpecifier,
   staticModuleSpecifier,
 } from "#src/eslint-rules/module-specifier-resolver.js";
+import { classifyTestFile } from "#src/testing/test-policy.js";
 
 const crossModuleMessage = architectureMessages.crossModuleDeepImport.message;
 
@@ -34,7 +34,6 @@ export default {
             uniqueItems: true,
             items: { type: "string", minLength: 1 },
           },
-          allowMirroredTestInternals: { type: "boolean" },
         },
         additionalProperties: false,
       },
@@ -50,11 +49,13 @@ export default {
     const filename = context.physicalFilename ?? context.filename;
     if (!featuresRootForSettings(settings, cwd)) return {};
 
-    const sourceFeature =
-      featureForFile(filename, settings, cwd) ??
-      (context.options[0]?.allowMirroredTestInternals
-        ? mirroredTestFeatureForFile(filename, settings, cwd)
-        : null);
+    const testClassification = classifyTestFile(filename, settings, cwd);
+    // TEST-001 owns module-test to foreign-module diagnostics. Skipping owned
+    // tests here prevents duplicate ARCH-007 + TEST-001 reports.
+    if (testClassification?.kind === "module") return {};
+    const sourceFeature = testClassification
+      ? null
+      : featureForFile(filename, settings, cwd);
     const entrypoints = entrypointOptions(context);
 
     const check = (source) => {

@@ -7,6 +7,7 @@ const DIRECTORY_LABELS = {
   "relative-imports": "Relative imports",
   types: "Types",
   typescript: "TypeScript",
+  tests: "Tests",
 };
 
 function humanizeIdentifier(value) {

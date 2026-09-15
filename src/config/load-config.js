@@ -4,6 +4,7 @@ import path from "node:path";
 import { parse } from "yaml";
 
 import { normalizeRuleControls } from "#src/config/rule-controls.js";
+import { DEFAULT_TESTING_CONFIG } from "#src/testing/test-policy.js";
 import { resolveRepositoryRoot } from "#src/workspace/repository-root.js";
 import { detectRepositoryLayout } from "#src/workspace/repository-layout.js";
 
@@ -49,6 +50,12 @@ const DEFAULT_TOOLS = {
 };
 
 const TOOL_KEYS = new Set(["eslint", "typecheck", "knip", "output"]);
+const TESTING_KEYS = new Set([
+  "roots",
+  "filePatterns",
+  "externalPatterns",
+  "supportPatterns",
+]);
 const PATH_KEYS = new Set([
   "source",
   "features",
@@ -95,6 +102,12 @@ export const DEFAULT_CONFIG = {
   typeLocality: {
     ignoredPrefixes: [],
   },
+  testing: {
+    roots: [],
+    filePatterns: [...DEFAULT_TESTING_CONFIG.filePatterns],
+    externalPatterns: [...DEFAULT_TESTING_CONFIG.externalPatterns],
+    supportPatterns: [...DEFAULT_TESTING_CONFIG.supportPatterns],
+  },
   tools: DEFAULT_TOOLS,
   rules: {},
 };
@@ -111,6 +124,12 @@ function cloneDefaults(root = process.cwd()) {
     },
     typeLocality: {
       ignoredPrefixes: [...DEFAULT_CONFIG.typeLocality.ignoredPrefixes],
+    },
+    testing: {
+      roots: DEFAULT_CONFIG.testing.roots.map((entry) => ({ ...entry })),
+      filePatterns: [...DEFAULT_CONFIG.testing.filePatterns],
+      externalPatterns: [...DEFAULT_CONFIG.testing.externalPatterns],
+      supportPatterns: [...DEFAULT_CONFIG.testing.supportPatterns],
     },
     tools: {
       eslint: { ...DEFAULT_CONFIG.tools.eslint },
@@ -304,6 +323,59 @@ function validateTypeLocality(typeLocality) {
   }
 }
 
+function validateTesting(testing) {
+  if (!testing || typeof testing !== "object" || Array.isArray(testing)) {
+    throw configError("testing must be a mapping");
+  }
+  for (const key of Object.keys(testing)) {
+    if (!TESTING_KEYS.has(key)) {
+      throw configError(`testing has unknown key "${key}"`);
+    }
+  }
+  if (testing.roots !== undefined) {
+    if (!Array.isArray(testing.roots)) {
+      throw configError("testing.roots must be an array");
+    }
+    const seenPaths = new Set();
+    for (const [index, root] of testing.roots.entries()) {
+      if (!root || typeof root !== "object" || Array.isArray(root)) {
+        throw configError(`testing.roots[${index}] must be a mapping`);
+      }
+      for (const key of Object.keys(root)) {
+        if (!new Set(["path", "ownership"]).has(key)) {
+          throw configError(
+            `testing.roots[${index}] has unknown key "${key}"`,
+          );
+        }
+      }
+      const normalizedPath = validateRepositoryPath(
+        `testing.roots[${index}].path`,
+        root.path,
+      );
+      if (seenPaths.has(normalizedPath)) {
+        throw configError(
+          `testing.roots must not contain duplicate path "${normalizedPath}"`,
+        );
+      }
+      seenPaths.add(normalizedPath);
+      if (!new Set(["external", "mirrored"]).has(root.ownership)) {
+        throw configError(
+          `testing.roots[${index}].ownership must be "external" or "mirrored"`,
+        );
+      }
+    }
+  }
+  for (const name of [
+    "filePatterns",
+    "externalPatterns",
+    "supportPatterns",
+  ]) {
+    if (testing[name] !== undefined) {
+      validateStringArray(`testing.${name}`, testing[name], { patterns: true });
+    }
+  }
+}
+
 function validateConfig(config) {
   if (!config || typeof config !== "object" || Array.isArray(config)) {
     throw configError("top-level value must be a mapping");
@@ -322,6 +394,7 @@ function validateConfig(config) {
   if (config.typeLocality !== undefined) {
     validateTypeLocality(config.typeLocality);
   }
+  if (config.testing !== undefined) validateTesting(config.testing);
   if (config.tools !== undefined) validateTools(config.tools);
   if (config.rules !== undefined) normalizeRuleControls(config.rules);
 }
@@ -373,6 +446,18 @@ function normalizeConfiguredTools(tools) {
     }
   }
   return normalized;
+}
+
+function normalizeConfiguredTesting(testing) {
+  return {
+    roots: testing.roots.map((root) => ({
+      path: normalizePathValue(root.path),
+      ownership: root.ownership,
+    })),
+    filePatterns: normalizeConfiguredPatterns(testing.filePatterns),
+    externalPatterns: normalizeConfiguredPatterns(testing.externalPatterns),
+    supportPatterns: normalizeConfiguredPatterns(testing.supportPatterns),
+  };
 }
 
 function mergeConfig(parsed, root) {
@@ -436,6 +521,18 @@ function mergeConfig(parsed, root) {
           ? normalizeConfiguredPatterns(parsed.typeLocality.ignoredPrefixes)
           : [...DEFAULT_CONFIG.typeLocality.ignoredPrefixes],
     },
+    testing: normalizeConfiguredTesting({
+      ...DEFAULT_CONFIG.testing,
+      ...parsed.testing,
+      roots: parsed.testing?.roots ?? DEFAULT_CONFIG.testing.roots,
+      filePatterns:
+        parsed.testing?.filePatterns ?? DEFAULT_CONFIG.testing.filePatterns,
+      externalPatterns:
+        parsed.testing?.externalPatterns ??
+        DEFAULT_CONFIG.testing.externalPatterns,
+      supportPatterns:
+        parsed.testing?.supportPatterns ?? DEFAULT_CONFIG.testing.supportPatterns,
+    }),
     tools: normalizeConfiguredTools(mergedTools),
     rules: normalizeRuleControls(parsed.rules ?? {}),
   };

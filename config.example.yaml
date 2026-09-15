@@ -32,6 +32,18 @@ typescript:
 typeLocality:
   ignoredPrefixes: []
 
+# Colocated *.test.* and __tests__ files are detected automatically. Under a
+# mirrored root, the first directory names the owning feature. External tests
+# remain ordinary public-API consumers.
+testing:
+  roots:
+    - path: test
+      ownership: mirrored
+    - path: e2e
+      ownership: external
+  externalPatterns:
+    - "**/{integration,e2e,contract,contracts,acceptance}/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}"
+
 tools:
   eslint:
     enabled: true
@@ -81,8 +93,6 @@ rules:
   ARCH-007:
     options:
       entrypoints: [index.ts, index.tsx, index.js, index.jsx]
-      # Optional: tests/<feature>/** may import internals of that feature only.
-      allowMirroredTestInternals: false
   # Internal code cannot import its own public entrypoint. Keep contract-test
   # exceptions narrow and scoped to this rule.
   ARCH-020:

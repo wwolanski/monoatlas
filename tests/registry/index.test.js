@@ -27,6 +27,7 @@ describe("lint message registry", () => {
       "project",
       "quality",
       "relativeImports",
+      "tests",
       "types",
       "typescript",
     ]);

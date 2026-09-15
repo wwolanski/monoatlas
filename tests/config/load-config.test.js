@@ -107,6 +107,16 @@ tools:
     });
     expect(first.tools).not.toBe(second.tools);
     expect(first.rules).not.toBe(second.rules);
+    expect(first.testing).toMatchObject({
+      roots: [],
+      filePatterns: expect.arrayContaining([expect.stringContaining("*.{test,spec}")]),
+      externalPatterns: expect.arrayContaining([
+        expect.stringContaining("integration"),
+      ]),
+      supportPatterns: expect.arrayContaining([
+        expect.stringContaining("fixtures"),
+      ]),
+    });
   });
 
   it("uses an empty rule-control map when no config exists", () => {
@@ -169,6 +179,52 @@ tools:
       tsconfig: "client/tsconfig.json",
     });
     expect(loadConfig(root).tools.typecheck.project).toBe("client/tsconfig.json");
+  });
+
+  it("loads and normalizes test ownership conventions", () => {
+    const root = writeConfig(`
+testing:
+  roots:
+    - path: ./tests/unit/
+      ownership: mirrored
+    - path: ./e2e/
+      ownership: external
+  filePatterns:
+    - "qa/**/*.check.ts"
+  externalPatterns:
+    - "qa/system/**"
+  supportPatterns:
+    - "qa/data/**"
+`);
+
+    expect(loadConfig(root).testing).toEqual({
+      roots: [
+        { path: "tests/unit", ownership: "mirrored" },
+        { path: "e2e", ownership: "external" },
+      ],
+      filePatterns: ["qa/**/*.check.ts"],
+      externalPatterns: ["qa/system/**"],
+      supportPatterns: ["qa/data/**"],
+    });
+  });
+
+  it("rejects ambiguous or malformed test ownership configuration", () => {
+    const duplicate = writeConfig(`
+testing:
+  roots:
+    - { path: tests, ownership: mirrored }
+    - { path: ./tests/, ownership: external }
+`);
+    expect(() => loadConfig(duplicate)).toThrow("duplicate path");
+
+    const invalidOwnership = writeConfig(`
+testing:
+  roots:
+    - { path: tests, ownership: automatic }
+`);
+    expect(() => loadConfig(invalidOwnership)).toThrow(
+      'must be "external" or "mirrored"',
+    );
   });
 
   it("uses the RepoAtlas project as the default for TypeScript tools", () => {

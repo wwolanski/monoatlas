@@ -22,22 +22,8 @@ export const crossModuleDeepImport = defineMessage({
           description:
             "Module-relative public entrypoint paths. Defaults to supported index source files.",
         },
-        allowMirroredTestInternals: {
-          type: "boolean",
-          description:
-            "Treat <paths.tests>/<feature>/** as internal to the matching feature while preserving boundaries to every other feature.",
-        },
       },
     },
-    examples: [
-      {
-        description:
-          "Allow white-box tests in directories that mirror feature names",
-        config: {
-          options: { allowMirroredTestInternals: true },
-        },
-      },
-    ],
   },
   executors: [
     {

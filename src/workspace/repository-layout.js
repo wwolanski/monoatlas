@@ -13,7 +13,26 @@ const SOURCE_CANDIDATES = [
   "web/src",
   "www/src",
 ];
-const TEST_CANDIDATES = ["test", "tests", "__tests__"];
+const TEST_CANDIDATES = [
+  "test",
+  "tests",
+  "__tests__",
+  "spec",
+  "specs",
+  "e2e",
+  "integration",
+  "integration-tests",
+  "cypress",
+  "playwright",
+];
+const MIRRORED_TEST_CONTAINER_CANDIDATES = ["unit", "features", "modules"];
+const EXTERNAL_TEST_ROOT_CANDIDATES = new Set([
+  "e2e",
+  "integration",
+  "integration-tests",
+  "cypress",
+  "playwright",
+]);
 
 function isDirectory(root, relativePath) {
   try {
@@ -37,6 +56,67 @@ function firstDirectory(root, candidates) {
 
 function unique(values) {
   return [...new Set(values.filter(Boolean))];
+}
+
+function testDirectoryCandidates(source) {
+  const sourceParent = path.posix.dirname(source);
+  return unique([
+    ...TEST_CANDIDATES,
+    ...(sourceParent === "."
+      ? []
+      : TEST_CANDIDATES.map((candidate) =>
+          path.posix.join(sourceParent, candidate),
+        )),
+  ]);
+}
+
+function childDirectoryNames(root, relativePath) {
+  try {
+    return fs
+      .readdirSync(path.join(root, relativePath), { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name);
+  } catch {
+    return [];
+  }
+}
+
+function mirrorsFeatures(root, testRoot, featureNames) {
+  if (featureNames.size === 0) return false;
+  return childDirectoryNames(root, testRoot).some((name) =>
+    featureNames.has(name),
+  );
+}
+
+function detectTestRoots(root, features, candidates) {
+  const featureNames = new Set(
+    features ? childDirectoryNames(root, features) : [],
+  );
+  const result = [];
+  for (const candidate of candidates.filter((entry) =>
+    isDirectory(root, entry),
+  )) {
+    result.push({
+      path: candidate,
+      // Mirrored ownership is safe as a low-configuration default: it is
+      // granted only when the first child matches a real feature. Root files
+      // and unknown children remain external. End-to-end roots are explicit
+      // public-API consumers regardless of directory names below them.
+      ownership: EXTERNAL_TEST_ROOT_CANDIDATES.has(path.posix.basename(candidate))
+        ? "external"
+        : "mirrored",
+    });
+    for (const container of MIRRORED_TEST_CONTAINER_CANDIDATES) {
+      const nested = path.posix.join(candidate, container);
+      if (
+        isDirectory(root, nested) &&
+        mirrorsFeatures(root, nested, featureNames)
+      ) {
+        result.push({ path: nested, ownership: "mirrored" });
+      }
+    }
+  }
+  return result;
 }
 
 function packageDirectoryCandidates(source) {
@@ -64,7 +144,13 @@ function typeRootsForPackages(root, packageDirectories) {
 }
 
 function manifestPatterns(layout) {
-  return unique([layout.source, layout.features, layout.packages, layout.tests])
+  return unique([
+    layout.source,
+    layout.features,
+    layout.packages,
+    layout.tests,
+    ...(layout.testRoots ?? []).map((root) => root.path),
+  ])
     .flatMap((scope) => {
       const relativeScope = scope === "." ? "" : `${scope}/`;
       return [
@@ -75,7 +161,13 @@ function manifestPatterns(layout) {
 }
 
 function tsconfigPatterns(layout) {
-  return unique([layout.source, layout.features, layout.packages, layout.tests])
+  return unique([
+    layout.source,
+    layout.features,
+    layout.packages,
+    layout.tests,
+    ...(layout.testRoots ?? []).map((root) => root.path),
+  ])
     .flatMap((scope) => {
       const relativeScope = scope === "." ? "" : `${scope}/`;
       return [
@@ -99,7 +191,9 @@ export function detectRepositoryLayout(root) {
     ]),
   );
   const packages = firstDirectory(root, ["packages"]);
-  const tests = firstDirectory(root, TEST_CANDIDATES);
+  const testCandidates = testDirectoryCandidates(source);
+  const tests = firstDirectory(root, testCandidates);
+  const testRoots = detectTestRoots(root, features, testCandidates);
   const packageDirectories = detectPackageDirectories(root, source);
 
   return {
@@ -107,6 +201,7 @@ export function detectRepositoryLayout(root) {
     features,
     packages,
     tests,
+    testRoots,
     // A monorepo without a root package.json needs Knip to run from the
     // package that owns the detected source tree (for example client/).
     knipDirectory: packageDirectories.includes(".")
@@ -190,6 +285,15 @@ export function createScaffoldConfig(layout) {
   const knipDirectoryYaml = layout.knipDirectory
     ? `    directory: ${layout.knipDirectory}`
     : "    # directory: client  # set only for a monorepo package; leave commented at the root";
+  const testRoots = layout.testRoots ?? [];
+  const testRootsYaml = testRoots.length
+    ? testRoots
+        .map(
+          (root) =>
+            `    - path: ${yamlString(root.path)}\n      ownership: ${root.ownership}`,
+        )
+        .join("\n")
+    : "    []";
 
   return `# RepoAtlas configuration. All paths below are relative to the repository root.
 # RepoAtlas detects these scopes during init, but you can adjust them when the
@@ -207,6 +311,13 @@ paths:
   tsconfig: ${REPOATLAS_TSCONFIG}
 
 alias: "@"
+
+# Test files colocated with a feature are owned by that feature automatically.
+# In a mirrored root, the first child directory is matched to a feature name;
+# unmatched and external-root tests consume production modules through public APIs.
+testing:
+  roots:
+${testRootsYaml}
 
 ignores:
   - "**/coverage/**"

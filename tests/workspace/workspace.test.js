@@ -130,6 +130,9 @@ describe("repository custom-rules scaffold", () => {
       tests: "tests",
       tsconfig: ".repoatlas/tsconfig.json",
     });
+    expect(config.testing.roots).toEqual([
+      { path: "tests", ownership: "mirrored" },
+    ]);
     expect(scaffold.created).toContain("tsconfig.json");
     expect(fs.existsSync(path.join(root, ".repoatlas/tsconfig.json"))).toBe(true);
     expect(
@@ -146,6 +149,33 @@ describe("repository custom-rules scaffold", () => {
         "../tests/**/*.tsx",
       ],
     });
+  });
+
+  it("detects multiple external and feature-mirrored test conventions", () => {
+    const root = createTemporaryRoot("repoatlas-test-layout-");
+    fs.mkdirSync(path.join(root, "src/features/canvas"), { recursive: true });
+    fs.mkdirSync(path.join(root, "src/features/timeline"), { recursive: true });
+    fs.mkdirSync(path.join(root, "test/canvas"), { recursive: true });
+    fs.mkdirSync(path.join(root, "tests/unit/timeline"), { recursive: true });
+    fs.mkdirSync(path.join(root, "e2e/specs"), { recursive: true });
+
+    const scaffold = ensureCustomRulesScaffold(root);
+    const config = loadConfig(root);
+
+    expect(config.paths.tests).toBe("test");
+    expect(config.testing.roots).toEqual([
+      { path: "test", ownership: "mirrored" },
+      { path: "tests", ownership: "mirrored" },
+      { path: "tests/unit", ownership: "mirrored" },
+      { path: "e2e", ownership: "external" },
+    ]);
+    expect(readTsconfig(path.join(scaffold.directory, "tsconfig.json")).include)
+      .toEqual(expect.arrayContaining([
+        "../test/**/*.ts",
+        "../tests/**/*.ts",
+        "../tests/unit/**/*.ts",
+        "../e2e/**/*.ts",
+      ]));
   });
 
   it("detects a nested package for Knip and its type declarations", () => {
@@ -189,6 +219,22 @@ describe("repository custom-rules scaffold", () => {
         });
     },
   );
+
+  it("detects test roots next to a nested source directory", () => {
+    const root = createTemporaryRoot("repoatlas-nested-tests-");
+    fs.mkdirSync(path.join(root, "client/src/features/editor"), {
+      recursive: true,
+    });
+    fs.mkdirSync(path.join(root, "client/tests/editor"), { recursive: true });
+
+    ensureCustomRulesScaffold(root);
+    const config = loadConfig(root);
+
+    expect(config.paths.tests).toBe("client/tests");
+    expect(config.testing.roots).toEqual([
+      { path: "client/tests", ownership: "mirrored" },
+    ]);
+  });
 
   it("upgrades only the old generated defaults", () => {
     const root = createTemporaryRoot("repoatlas-migrate-");

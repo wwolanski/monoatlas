@@ -21,6 +21,7 @@ import relativeImportExtensionRule from "#src/eslint-rules/relative-import-exten
 import publicEntrypointOnly from "#src/eslint-rules/public-entrypoint-only.js";
 import typeFileRequiresExport from "#src/eslint-rules/type-file-requires-export.js";
 import typeFilesOnly from "#src/eslint-rules/type-files-only.js";
+import testModuleBoundary from "#src/eslint-rules/test-module-boundary.js";
 import { createExtensionRuleConfig } from "#src/extension/index.js";
 import {
   lintMessageRegistry,
@@ -39,6 +40,10 @@ import {
   getRuleControl,
   normalizeRuleControls,
 } from "#src/config/rule-controls.js";
+import {
+  DEFAULT_TESTING_CONFIG,
+  testFilePatterns,
+} from "#src/testing/test-policy.js";
 
 const { architecture: architectureMessages, typescript: typescriptMessages } =
   lintMessageRegistry;
@@ -62,6 +67,7 @@ const localArchitectureRules = {
     "no-public-api-export-alias": noPublicApiExportAlias,
     "no-public-api-wildcard-export": noPublicApiWildcardExport,
     "public-entrypoint-only": publicEntrypointOnly,
+    "test-module-boundary": testModuleBoundary,
     "no-types-types-file": noTypesTypesFile,
     "type-file-requires-export": typeFileRequiresExport,
     "type-files-only": typeFilesOnly,
@@ -96,10 +102,6 @@ const EXPLICIT_EXTENSION_OPTION_KEYS = new Set([
   "extensionMap",
 ]);
 const PUBLIC_ENTRYPOINT_OPTION_KEYS = new Set(["entrypoints"]);
-const ARCH_007_OPTION_KEYS = new Set([
-  ...PUBLIC_ENTRYPOINT_OPTION_KEYS,
-  "allowMirroredTestInternals",
-]);
 
 function normalizeImportRuleFiles(value, defaultFiles) {
   if (value === undefined) return defaultFiles;
@@ -246,29 +248,13 @@ function explicitExtensionOptions(ruleControls) {
 
 function publicEntrypointOptions(ruleControls, ruleId) {
   const control = getRuleControl(ruleControls, ruleId);
-  const allowedKeys =
-    ruleId === "ARCH-007" ? ARCH_007_OPTION_KEYS : PUBLIC_ENTRYPOINT_OPTION_KEYS;
   for (const key of Object.keys(control.options)) {
-    if (!allowedKeys.has(key)) {
+    if (!PUBLIC_ENTRYPOINT_OPTION_KEYS.has(key)) {
       throw new TypeError(`rules.${ruleId}.options has unknown key "${key}"`);
     }
   }
-  const { allowMirroredTestInternals, entrypoints } = control.options;
-  if (
-    allowMirroredTestInternals !== undefined &&
-    typeof allowMirroredTestInternals !== "boolean"
-  ) {
-    throw new TypeError(
-      `rules.${ruleId}.options.allowMirroredTestInternals must be a boolean`,
-    );
-  }
-  if (entrypoints === undefined) {
-    return {
-      ...(allowMirroredTestInternals === undefined
-        ? {}
-        : { allowMirroredTestInternals }),
-    };
-  }
+  const { entrypoints } = control.options;
+  if (entrypoints === undefined) return {};
   if (!Array.isArray(entrypoints) || entrypoints.length === 0) {
     throw new TypeError(
       `rules.${ruleId}.options.entrypoints must be a non-empty array`,
@@ -299,12 +285,7 @@ function publicEntrypointOptions(ruleControls, ruleId) {
       `rules.${ruleId}.options.entrypoints must not contain duplicates`,
     );
   }
-  return {
-    entrypoints: normalized,
-    ...(allowMirroredTestInternals === undefined
-      ? {}
-      : { allowMirroredTestInternals }),
-  };
+  return { entrypoints: normalized };
 }
 
 function mergeConfig(config) {
@@ -348,6 +329,19 @@ function mergeConfig(config) {
       defaultProjectFiles:
         config.typescript?.defaultProjectFiles ??
         [...DEFAULT_CONFIG.typescript.defaultProjectFiles],
+    },
+    testing: {
+      ...DEFAULT_CONFIG.testing,
+      ...config.testing,
+      roots: config.testing?.roots ?? DEFAULT_CONFIG.testing.roots,
+      filePatterns:
+        config.testing?.filePatterns ?? DEFAULT_TESTING_CONFIG.filePatterns,
+      externalPatterns:
+        config.testing?.externalPatterns ??
+        DEFAULT_TESTING_CONFIG.externalPatterns,
+      supportPatterns:
+        config.testing?.supportPatterns ??
+        DEFAULT_TESTING_CONFIG.supportPatterns,
     },
     tools,
   };
@@ -638,6 +632,7 @@ export function createConfig({ config = {}, extension = null } = {}) {
   const features = normalizePath(paths.features);
   const packages = normalizePath(paths.packages);
   const tests = normalizePath(paths.tests);
+  const testing = effectiveConfig.testing;
   const alias = normalizePath(effectiveConfig.alias);
   const repositoryRoot = effectiveConfig.root ?? process.cwd();
   const aliasPath = (suffix) => `${alias}/${suffix}`;
@@ -649,12 +644,7 @@ export function createConfig({ config = {}, extension = null } = {}) {
   const packageFiles = nestedGlob(packages, "**/*.{js,jsx,ts,tsx}");
   const sourceTypeScriptFiles = nestedGlob(source, "**/*.{ts,tsx}");
   const packageTypeScriptFiles = nestedGlob(packages, "**/*.{ts,tsx}");
-  const testOnlyFilePatterns = compact([
-    nestedGlob(tests, "**/*.{js,jsx,ts,tsx}"),
-    "**/__tests__/**/*.{js,jsx,ts,tsx}",
-    "**/{test,tests,fixtures,mocks,__mocks__,testing}/**/*.{js,jsx,ts,tsx}",
-    "**/*.{test,spec}.{js,jsx,ts,tsx}",
-  ]);
+  const testOnlyFilePatterns = testFilePatterns(paths, testing);
   const disabledFeaturePath = "__repoatlas_features_disabled__";
   const featurePath = (suffix) =>
     features
@@ -674,6 +664,7 @@ export function createConfig({ config = {}, extension = null } = {}) {
             root: repositoryRoot,
             alias,
             paths: { source, features, packages, tests },
+            testing,
           },
         },
         plugins: { local: localArchitectureRules },
@@ -684,10 +675,9 @@ export function createConfig({ config = {}, extension = null } = {}) {
         },
       }
     : null;
-  const dedicatedTestBoundaryConfig = tests
+  const dedicatedTestBoundaryConfig = testOnlyFilePatterns.length
     ? {
-        files: [nestedGlob(tests, "**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}")],
-        ignores: [nestedGlob(tests, "fixtures/**")],
+        files: testOnlyFilePatterns,
         languageOptions: { parser: tseslint.parser },
         settings: {
           repoatlas: {
@@ -695,6 +685,7 @@ export function createConfig({ config = {}, extension = null } = {}) {
             root: repositoryRoot,
             alias,
             paths: { source, features, packages, tests },
+            testing,
           },
         },
         plugins: { local: localArchitectureRules },
@@ -703,14 +694,18 @@ export function createConfig({ config = {}, extension = null } = {}) {
             "error",
             publicEntrypointOptions(effectiveConfig.rules, "ARCH-007"),
           ],
+          "local/test-module-boundary": [
+            "error",
+            publicEntrypointOptions(effectiveConfig.rules, "ARCH-007"),
+          ],
         },
       }
     : null;
-  const testFixtureConfig = tests
+  const testSupportConfig = testing.supportPatterns.length
     ? {
-        // TypeScript fixtures are lint-staged source files, but they are not
-        // production modules and therefore intentionally bypass production rules.
-        files: [nestedGlob(tests, "fixtures/**/*.{ts,tsx}")],
+        // Test-support TypeScript is executable fixture/mock code rather than
+        // part of the production typed-ESLint project.
+        files: testing.supportPatterns,
         languageOptions: {
           parser: tseslint.parser,
           parserOptions: {
@@ -784,6 +779,7 @@ export function createConfig({ config = {}, extension = null } = {}) {
         root: repositoryRoot,
         alias,
         paths: { source, features, packages, tests },
+        testing,
       },
       ...typeScriptResolver,
     },
@@ -802,6 +798,10 @@ export function createConfig({ config = {}, extension = null } = {}) {
         publicEntrypointOptions(effectiveConfig.rules, "ARCH-020"),
       ],
       "local/public-entrypoint-only": [
+        "error",
+        publicEntrypointOptions(effectiveConfig.rules, "ARCH-007"),
+      ],
+      "local/test-module-boundary": [
         "error",
         publicEntrypointOptions(effectiveConfig.rules, "ARCH-007"),
       ],
@@ -1122,7 +1122,7 @@ export function createConfig({ config = {}, extension = null } = {}) {
       "local/type-files-only": "error",
     },
   },
-  ...(testFixtureConfig ? [testFixtureConfig] : []),
+  ...(testSupportConfig ? [testSupportConfig] : []),
   {
     files: ["**/*.{js,jsx}"],
     languageOptions: {

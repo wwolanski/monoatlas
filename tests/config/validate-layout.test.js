@@ -38,6 +38,7 @@ function config(root, overrides = {}) {
       output: { format: "text" },
       ...overrides.tools,
     },
+    testing: overrides.testing ?? { roots: [] },
   };
 }
 
@@ -55,6 +56,30 @@ describe("repository layout validation", () => {
         { command: "check" },
       ),
     ).toEqual([]);
+  });
+
+  it("validates every configured test root used by lint", () => {
+    const root = createRoot();
+    fs.mkdirSync(path.join(root, "src"));
+    fs.writeFileSync(path.join(root, "tsconfig.json"), "{}");
+
+    const issues = validateRepositoryLayout(
+      config(root, {
+        testing: {
+          roots: [
+            { path: "tests/unit", ownership: "mirrored" },
+            { path: "e2e", ownership: "external" },
+          ],
+        },
+        tools: { typecheck: { enabled: false, project: "tsconfig.json" } },
+      }),
+      { command: "lint" },
+    );
+
+    expect(issues.map((issue) => issue.field)).toEqual([
+      "testing.roots[0].path",
+      "testing.roots[1].path",
+    ]);
   });
 
   it("reports every missing active path before a provider starts", () => {

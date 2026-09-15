@@ -61,6 +61,7 @@ Options:
 Configuration:
   repoatlas init                Detect scopes and create .repoatlas/ with its own tsconfig
   paths.tests                   Optional dedicated test directory; use null if absent
+  testing.roots                Mirrored or external test roots; multiple roots are supported
   paths.tsconfig                RepoAtlas-owned TS project; defaults to .repoatlas/tsconfig.json
   tools.typecheck.enabled       Disabled by default; enable RepoAtlas's own TypeScript check
   tools.typecheck.project       Defaults to paths.tsconfig; set only for a separate project

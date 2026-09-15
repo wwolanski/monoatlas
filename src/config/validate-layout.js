@@ -12,6 +12,9 @@ function relativePath(root, value) {
 }
 
 function pathHint(field) {
+  if (field.startsWith("testing.roots[")) {
+    return "A test root must be an existing repository-relative directory. Use ownership: mirrored when its first child directories match feature names, otherwise use external.";
+  }
   const hints = {
     "paths.source":
       "The production-code directory scanned by ESLint and architecture checks. Use `.` when code lives at the repository root.",
@@ -115,6 +118,12 @@ function getRequirements(config, command) {
       requirements.set("paths.tsconfig", {
         value: config.paths.tsconfig,
         expected: "file",
+      });
+    }
+    for (const [index, testRoot] of (config.testing?.roots ?? []).entries()) {
+      requirements.set(`testing.roots[${index}].path`, {
+        value: testRoot.path,
+        expected: "directory",
       });
     }
   } else if (typeLocalityRuns) {

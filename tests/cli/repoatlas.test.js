@@ -139,6 +139,22 @@ describe("repoatlas CLI", () => {
     expect(fs.readFileSync(configPath, "utf8")).toBe("rules: {}\n");
   });
 
+  it("initializes detected mirrored and external test roots end to end", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-cli-tests-"));
+    roots.push(root);
+    fs.mkdirSync(path.join(root, "src/features/canvas"), { recursive: true });
+    fs.mkdirSync(path.join(root, "tests/unit/canvas"), { recursive: true });
+    fs.mkdirSync(path.join(root, "e2e/specs"), { recursive: true });
+
+    await runRepoAtlas({ root, argv: ["init"], write() {} });
+
+    expect(loadConfig(root).testing.roots).toEqual([
+      { path: "tests", ownership: "mirrored" },
+      { path: "tests/unit", ownership: "mirrored" },
+      { path: "e2e", ownership: "external" },
+    ]);
+  });
+
   it("initializes at the Git root when invoked from a nested directory", async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-cli-root-"));
     roots.push(root);

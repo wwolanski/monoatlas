@@ -9,7 +9,7 @@ import { fixturePath } from "@tests/support/fixture-path.js";
 const sharedRoot = fixturePath("shared", "eslint-project");
 const referenceRoot = fixturePath("eslint-rules", "reference-policies");
 
-function configFor(root, rules = {}, paths = {}) {
+function configFor(root, rules = {}, paths = {}, testing = {}) {
   return createConfig({
     config: {
       root,
@@ -23,15 +23,23 @@ function configFor(root, rules = {}, paths = {}) {
         ...paths,
       },
       typescript: { manifest: ["src/**/*.ts"], defaultProjectFiles: [] },
+      testing,
     },
   });
 }
 
-async function lint(root, filePath, source, rules = {}, paths = {}) {
+async function lint(
+  root,
+  filePath,
+  source,
+  rules = {},
+  paths = {},
+  testing = {},
+) {
   const eslint = new ESLint({
     cwd: root,
     overrideConfigFile: true,
-    overrideConfig: configFor(root, rules, paths),
+    overrideConfig: configFor(root, rules, paths, testing),
   });
   const [result] = await eslint.lintText(source, {
     filePath: path.join(root, filePath),
@@ -135,7 +143,7 @@ describe("createConfig integration for new import and boundary rules", () => {
     expect(
       hasCode(
         await lint(
-          sharedRoot,
+          referenceRoot,
           "src/features/canvas/components/__import002-same.jsx",
           'import "../domain/canvasFrame.js";\n',
           rules,
@@ -241,7 +249,7 @@ describe("createConfig integration for new import and boundary rules", () => {
     }
   });
 
-  it("checks dedicated tests with ARCH-007 and ignores configured test fixtures", async () => {
+  it("checks external dedicated tests and shared fixtures with ARCH-007", async () => {
     const source = 'import "@/features/canvas/domain/canvasFrame.js";\n';
     const paths = { tests: "tests" };
     expect(
@@ -261,13 +269,13 @@ describe("createConfig integration for new import and boundary rules", () => {
         ),
         "ARCH-007",
       ),
-    ).toBe(false);
+    ).toBe(true);
   });
 
-  it("allows only same-feature internals for opt-in mirrored tests", async () => {
+  it("splits mirrored test ownership between ARCH-007 and TEST-001", async () => {
     const paths = { tests: "tests" };
-    const rules = {
-      "ARCH-007": { options: { allowMirroredTestInternals: true } },
+    const testing = {
+      roots: [{ path: "tests", ownership: "mirrored" }],
     };
     expect(
       hasCode(
@@ -275,44 +283,49 @@ describe("createConfig integration for new import and boundary rules", () => {
           sharedRoot,
           "tests/canvas/consumer.test.jsx",
           'import "@/features/canvas/domain/canvasFrame.js";\n',
-          rules,
+          {},
           paths,
+          testing,
         ),
         "ARCH-007",
+      ),
+    ).toBe(false);
+    const crossOwner = await lint(
+      referenceRoot,
+      "tests/layers/consumer.test.jsx",
+      'import "@/features/canvas/domain/canvasFrame.js";\n',
+      {},
+      paths,
+      testing,
+    );
+    expect(hasCode(crossOwner, "ARCH-007")).toBe(false);
+    expect(hasCode(crossOwner, "TEST-001")).toBe(true);
+    expect(
+      hasCode(
+        await lint(
+          referenceRoot,
+          "tests/layers/consumer.test.jsx",
+          'import "@/features/canvas/domain/canvasFrame.js";\n',
+          { "TEST-001": false },
+          paths,
+          testing,
+        ),
+        "TEST-001",
       ),
     ).toBe(false);
     expect(
       hasCode(
         await lint(
-          sharedRoot,
-          "tests/layers/consumer.test.jsx",
-          'import "@/features/canvas/domain/canvasFrame.js";\n',
-          rules,
-          paths,
-        ),
-        "ARCH-007",
-      ),
-    ).toBe(true);
-    expect(
-      hasCode(
-        await lint(
-          sharedRoot,
+          referenceRoot,
           "tests/consumer.test.jsx",
           'import "@/features/canvas/domain/canvasFrame.js";\n',
-          rules,
+          {},
           paths,
+          testing,
         ),
         "ARCH-007",
       ),
     ).toBe(true);
-  });
-
-  it("rejects invalid ARCH-007 mirrored-test configuration", () => {
-    expect(() =>
-      configFor(sharedRoot, {
-        "ARCH-007": { options: { allowMirroredTestInternals: "yes" } },
-      }),
-    ).toThrow(/allowMirroredTestInternals must be a boolean/);
   });
 
   it("enforces ARCH-020 through local/no-self-public-entrypoint-import", async () => {
@@ -340,6 +353,24 @@ describe("createConfig integration for new import and boundary rules", () => {
         "ARCH-020",
       ),
     ).toBe(false);
+  });
+
+  it("treats colocated contract tests as external public-API consumers", async () => {
+    const publicImport = await lint(
+      referenceRoot,
+      "src/features/canvas/contract/public-api.test.jsx",
+      'import "@/features/canvas/index.js";\n',
+    );
+    expect(hasCode(publicImport, "ARCH-020")).toBe(false);
+    expect(hasCode(publicImport, "ARCH-007")).toBe(false);
+
+    const privateImport = await lint(
+      referenceRoot,
+      "src/features/canvas/contract/private-api.test.jsx",
+      'import "@/features/canvas/domain/canvasFrame.js";\n',
+    );
+    expect(hasCode(privateImport, "ARCH-007")).toBe(true);
+    expect(hasCode(privateImport, "TEST-001")).toBe(false);
   });
 
   it("recognizes custom ARCH-020 testing.ts and controls default self entrypoint", async () => {

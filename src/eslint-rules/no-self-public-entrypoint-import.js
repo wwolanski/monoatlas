@@ -9,6 +9,7 @@ import {
   resolveModuleSpecifier,
   staticModuleSpecifier,
 } from "#src/eslint-rules/module-specifier-resolver.js";
+import { classifyTestFile } from "#src/testing/test-policy.js";
 
 const noSelfMessage = architectureMessages.selfPublicEntrypointImport.message;
 
@@ -49,7 +50,10 @@ export default {
     const filename = context.physicalFilename ?? context.filename;
     if (!featuresRootForSettings(settings, cwd)) return {};
 
-    const sourceFeature = featureForFile(filename, settings, cwd);
+    const testClassification = classifyTestFile(filename, settings, cwd);
+    if (testClassification?.kind === "external") return {};
+    const sourceFeature =
+      testClassification?.feature ?? featureForFile(filename, settings, cwd);
     if (!sourceFeature) return {};
     const sourcePath =
       typeof filename === "string" && filename !== "<input>" && filename !== "<text>"

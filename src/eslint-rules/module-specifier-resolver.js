@@ -515,43 +515,6 @@ export function featureForFile(filename, settings, cwd = process.cwd()) {
   return publicResult;
 }
 
-/**
- * Map a dedicated test path such as tests/canvas/example.test.ts to the
- * corresponding feature module. Root-level tests deliberately have no owner.
- * Callers decide whether this opt-in ownership model is appropriate for the
- * policy they implement.
- */
-export function mirroredTestFeatureForFile(
-  filename,
-  settings,
-  cwd = process.cwd(),
-) {
-  const configuredTests = settings?.paths?.tests;
-  const featuresRoot = featuresRootForSettings(settings, cwd);
-  const absoluteFilename = absolutePath(filename, cwd);
-  if (
-    typeof configuredTests !== "string" ||
-    configuredTests.trim() === "" ||
-    !featuresRoot ||
-    !absoluteFilename
-  ) {
-    return null;
-  }
-
-  const testsRoot = path.normalize(
-    path.resolve(repositoryRoot(settings, cwd), configuredTests),
-  );
-  if (!isInside(testsRoot, absoluteFilename)) return null;
-
-  const segments = path.relative(testsRoot, absoluteFilename).split(path.sep);
-  if (segments.length < 2 || !segments[0] || segments[0] === ".") return null;
-
-  return {
-    name: segments[0],
-    root: path.normalize(path.join(featuresRoot, segments[0])),
-  };
-}
-
 export function entrypointPaths(feature, entrypoints = DEFAULT_PUBLIC_ENTRYPOINTS) {
   const cacheKey = stableSerialize({
     feature: { name: feature?.name, root: feature?.root },

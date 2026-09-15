@@ -4,6 +4,7 @@ import { qualityMessages } from "#src/registry/quality/index.js";
 import { relativeImportMessages } from "#src/registry/relative-imports/index.js";
 import { typesMessages } from "#src/registry/types/index.js";
 import { typescriptMessages } from "#src/registry/typescript/index.js";
+import { testsMessages } from "#src/registry/tests/index.js";
 
 export {
   CHECKER_CERTAINTIES,
@@ -28,6 +29,7 @@ export {
   relativeImportMessages,
   typesMessages,
   typescriptMessages,
+  testsMessages,
 };
 
 export const lintMessageRegistry = {
@@ -37,4 +39,5 @@ export const lintMessageRegistry = {
   project: projectMessages,
   relativeImports: relativeImportMessages,
   typescript: typescriptMessages,
+  tests: testsMessages,
 };
