@@ -51,15 +51,41 @@ tools:
 # Every rule is enabled by default. Exception globs are relative to this
 # repository root and apply only to their own rule.
 rules:
+  # Local relative and canonical-alias imports must name the emitted suffix.
+  IMPORT-001:
+    options:
+      extensionMap:
+        .ts: .js
+        .tsx: .js
+        .mts: .mjs
+        .cts: .cjs
+        .js: .js
+        .jsx: .jsx
+        .mjs: .mjs
+        .cjs: .cjs
+      assetExtensions: preserve
   # Relative module specifiers are forbidden inside paths.source by default.
-  # Override files for multiple alias-backed roots; canonicalAlias inherits alias.
+  # Set relativePolicy: allow-within-module to permit relative imports only
+  # within one configured feature. canonicalAlias inherits alias when omitted.
   IMPORT-002:
     options:
       canonicalAlias: "@"
+      relativePolicy: forbid-all
       files:
         - "src/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}"
     exceptions:
       - "src/generated/**"
+  # A feature consumer may use only these module-relative public entrypoints.
+  ARCH-007:
+    options:
+      entrypoints: [index.ts, index.tsx, index.js, index.jsx]
+  # Internal code cannot import its own public entrypoint. Keep contract-test
+  # exceptions narrow and scoped to this rule.
+  ARCH-020:
+    options:
+      entrypoints: [index.ts, index.tsx, index.js, index.jsx]
+    exceptions:
+      - "src/features/*/__contract__/public-api.test.ts"
   # Requires paths.source by default. Set directory: src to require root src/.
   STRUCTURE-001:
     options:

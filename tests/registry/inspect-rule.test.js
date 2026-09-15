@@ -43,6 +43,11 @@ describe("rule inspection API", () => {
       properties: {
         canonicalAlias: { type: "string", "x-defaultFrom": "alias" },
         files: { type: "array", "x-defaultFrom": "paths.source" },
+        relativePolicy: {
+          type: "string",
+          enum: ["forbid-all", "allow-within-module"],
+          default: "forbid-all",
+        },
       },
     });
     expect(inspection.configuration.examples).toHaveLength(1);
@@ -70,7 +75,7 @@ describe("rule inspection API", () => {
   it("gives every public rule an explicit and valid configuration contract", () => {
     expect(() => validateRuleRegistry(lintMessageRegistry)).not.toThrow();
     const definitions = collectRuleDefinitions(lintMessageRegistry);
-    expect(definitions).toHaveLength(43);
+    expect(definitions).toHaveLength(44);
     for (const { definition } of definitions) {
       expect(definition.configuration).toMatchObject({
         optionsSchema: {

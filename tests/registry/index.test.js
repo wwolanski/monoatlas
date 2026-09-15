@@ -61,6 +61,14 @@ describe("lint message registry", () => {
         'Non-public-API file re-exports "{{symbol}}" from another module.',
       ),
     });
+    expect(
+      lintMessageRegistry.architecture.selfPublicEntrypointImport,
+    ).toMatchObject({
+      code: "ARCH-020",
+      message: expect.stringContaining(
+        "Module code must not import through its own public entrypoint.",
+      ),
+    });
   });
 
   it("keeps registered definition codes unique and non-empty", () => {
@@ -173,4 +181,3 @@ describe("lint message registry", () => {
     }
   });
 });
-

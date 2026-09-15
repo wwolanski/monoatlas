@@ -17,5 +17,15 @@ describe("IMPORT-002 no relative internal imports", () => {
         },
       ],
     });
+
+    expect(
+      noRelativeInternalImports.configuration.optionsSchema.properties,
+    ).toMatchObject({
+      relativePolicy: {
+        type: "string",
+        enum: ["forbid-all", "allow-within-module"],
+        default: "forbid-all",
+      },
+    });
   });
 });

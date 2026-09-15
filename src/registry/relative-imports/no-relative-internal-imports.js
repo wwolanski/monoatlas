@@ -40,6 +40,13 @@ export const noRelativeInternalImports = defineMessage({
           description:
             "Repository-relative globs defining files addressable through the canonical alias.",
         },
+        relativePolicy: {
+          type: "string",
+          enum: ["forbid-all", "allow-within-module"],
+          default: "forbid-all",
+          description:
+            "Whether relative imports are forbidden everywhere in scope or allowed inside one configured feature module.",
+        },
       },
     },
     examples: [
@@ -48,6 +55,7 @@ export const noRelativeInternalImports = defineMessage({
         config: {
           options: {
             canonicalAlias: "@",
+            relativePolicy: "allow-within-module",
             files: [
               "apps/web/src/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}",
               "packages/ui/src/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}",

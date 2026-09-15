@@ -16,6 +16,7 @@ import { productionToTests } from "#src/registry/architecture/production-to-test
 import { publicApiExportAlias } from "#src/registry/architecture/public-api-export-alias.js";
 import { publicApiWildcardExport } from "#src/registry/architecture/public-api-wildcard-export.js";
 import { publicInfrastructureExport } from "#src/registry/architecture/public-infrastructure-export.js";
+import { selfPublicEntrypointImport } from "#src/registry/architecture/self-public-entrypoint-import.js";
 import { uiToInfrastructure } from "#src/registry/architecture/ui-to-infrastructure.js";
 import { withConfigurationInputs } from "#src/registry/define-message.js";
 
@@ -70,4 +71,5 @@ export const architectureMessages = {
   internalReExport: configured(internalReExport),
   innerLayerToComposition: configured(innerLayerToComposition),
   domainToStateFramework: configured(domainToStateFramework),
+  selfPublicEntrypointImport: configured(selfPublicEntrypointImport),
 };

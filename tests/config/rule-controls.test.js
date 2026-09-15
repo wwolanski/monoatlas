@@ -130,7 +130,7 @@ describe("RepoAtlas rule controls", () => {
     ).toBe(false);
   });
 
-  it("applies per-policy warning severity to a boundaries rule", async () => {
+  it("applies per-policy warning severity to the public entrypoint rule", async () => {
     const messages = await lintWithRules(
       "src/features/layers/components/__eslintArchitectureFixture.jsx",
       "import '@/features/canvas/domain/canvasFrame'\n",
@@ -141,9 +141,7 @@ describe("RepoAtlas rule controls", () => {
     );
 
     expect(diagnostic?.severity).toBe(1);
-    expect(diagnostic?.ruleId).toBe(
-      "repoatlas-boundaries/dependencies-warning",
-    );
+    expect(diagnostic?.ruleId).toBe("local/public-entrypoint-only");
   });
 
   it("disables TYPESCRIPT-003 globally and for an exception path", async () => {

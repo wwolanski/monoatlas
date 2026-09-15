@@ -3,6 +3,7 @@ import tseslint from "typescript-eslint";
 import { describe, it } from "vitest";
 
 import noRelativeInternalImports from "@/eslint-rules/no-relative-internal-imports.js";
+import { fixturePath } from "@tests/support/fixture-path.js";
 
 RuleTester.describe = describe;
 RuleTester.it = it;
@@ -16,8 +17,38 @@ const ruleTester = new RuleTester({
   },
 });
 
+const projectRoot = fixturePath("eslint-rules", "reference-policies");
+const fixture = (...parts) => fixturePath("eslint-rules", "reference-policies", ...parts);
+const projectSettings = {
+  repoatlas: {
+    root: projectRoot,
+    alias: "@",
+    paths: {
+      source: "src",
+      features: "src/features",
+      packages: null,
+      tests: null,
+    },
+  },
+};
+
 ruleTester.run("no-relative-internal-imports", noRelativeInternalImports, {
   valid: [
+    {
+      name: "allows a same-feature relative import in allow-within-module mode",
+      code: 'import { canvasFrame } from "../domain/canvasFrame.js"',
+      filename: fixture(
+        "src",
+        "features",
+        "canvas",
+        "components",
+        "Toolbar.tsx",
+      ),
+      settings: projectSettings,
+      options: [
+        { canonicalAlias: "@", relativePolicy: "allow-within-module" },
+      ],
+    },
     { name: "canonical alias", code: 'import { x } from "@/feature/x"' },
     { name: "external package", code: 'import { x } from "react"' },
     {
@@ -52,8 +83,47 @@ ruleTester.run("no-relative-internal-imports", noRelativeInternalImports, {
       code: 'import x from "~app/module"',
       options: [{ canonicalAlias: "~app" }],
     },
+    {
+      name: "unresolved relative import is inconclusive in allow-within-module mode",
+      code: 'import x from "./missing.js"',
+      filename: fixture(
+        "src",
+        "features",
+        "canvas",
+        "components",
+        "Toolbar.tsx",
+      ),
+      settings: projectSettings,
+      options: [
+        { canonicalAlias: "@", relativePolicy: "allow-within-module" },
+      ],
+    },
   ],
   invalid: [
+    {
+      name: "rejects a cross-feature relative import in allow-within-module mode",
+      code: 'import { canvasFrame } from "../../canvas/domain/canvasFrame.js"',
+      filename: fixture(
+        "src",
+        "features",
+        "layers",
+        "components",
+        "LayersToolbar.tsx",
+      ),
+      settings: projectSettings,
+      options: [
+        { canonicalAlias: "@", relativePolicy: "allow-within-module" },
+      ],
+      errors: [
+        {
+          messageId: "relativeSpecifier",
+          data: {
+            canonicalAlias: "@/",
+            specifier: "../../canvas/domain/canvasFrame.js",
+          },
+        },
+      ],
+    },
     {
       name: "same-directory import",
       code: 'import { x } from "./x"',

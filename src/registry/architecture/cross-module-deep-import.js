@@ -5,12 +5,32 @@ export const crossModuleDeepImport = defineMessage({
   summary: "Cross-module deep import is forbidden.",
   reason: "Other modules may access this module only through its public API.",
   fix: "Import the required symbol from the target module root entry point (index.ts). If it is not exported there, decide whether it should become part of the module's public API.",
+  capability: "code.architecture.public-entrypoint-only",
+  certainty: "deterministic",
+  tags: ["architecture", "boundaries", "imports", "public-api"],
+  defaultSeverity: "error",
+  configuration: {
+    optionsSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        entrypoints: {
+          type: "array",
+          minItems: 1,
+          uniqueItems: true,
+          items: { type: "string", minLength: 1 },
+          description:
+            "Module-relative public entrypoint paths. Defaults to supported index source files.",
+        },
+      },
+    },
+  },
   executors: [
     {
-      provider: "eslint-plugin-boundaries",
-      integration: "eslint-plugin",
-      rule: "boundaries/dependencies",
-      file: "src/config/create-config.js",
+      provider: "repoatlas",
+      integration: "custom-eslint-rule",
+      rule: "local/public-entrypoint-only",
+      file: "src/eslint-rules/public-entrypoint-only.js",
     },
   ],
 });

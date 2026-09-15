@@ -28,7 +28,9 @@ describe("config paths", () => {
 
     expect(filePatterns).not.toContain(null);
     expect(filePatterns).toContain("**/*.{js,jsx,ts,tsx}");
-    expect(filePatterns).toContain("features/*/index.{ts,tsx,js,jsx}");
+    expect(filePatterns).toContain(
+      "features/*/index.{cjs,cts,js,jsx,mjs,mts,ts,tsx}",
+    );
     expect(filePatterns).not.toContain("packages/**/*.{js,jsx,ts,tsx}");
     expect(filePatterns).not.toContain("test/**/*.{ts,tsx}");
   });
@@ -50,7 +52,7 @@ describe("config paths", () => {
       rules: {
         "internal-import-alias/no-relative-imports": [
           "error",
-          { canonicalAlias: "~app" },
+          { canonicalAlias: "~app", relativePolicy: "forbid-all" },
         ],
       },
     });
@@ -81,7 +83,7 @@ describe("config paths", () => {
       "packages/ui/src/**/*.ts",
     ]);
     expect(importPolicy.rules["internal-import-alias/no-relative-imports"][1]).toEqual(
-      { canonicalAlias: "#src" },
+      { canonicalAlias: "#src", relativePolicy: "forbid-all" },
     );
   });
 

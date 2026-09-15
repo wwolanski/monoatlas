@@ -1,4 +1,4 @@
-import { describe, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { missingExtension } from "@/registry/relative-imports/missing-extension.js";
 import { expectRegistryRule } from "@tests/support/registry-rule.js";
@@ -19,6 +19,20 @@ describe("IMPORT-001 missingExtension", () => {
         },
       ],
     });
+
+    expect(missingExtension).toMatchObject({
+      summary: "Local module specifier must include its emitted file extension.",
+      configuration: {
+        optionsSchema: {
+          properties: {
+            extensionMap: expect.objectContaining({
+              type: "object",
+              minProperties: 1,
+            }),
+            assetExtensions: { const: "preserve" },
+          },
+        },
+      },
+    });
   });
 });
-

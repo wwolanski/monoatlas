@@ -1,4 +1,9 @@
 import { relativeImportMessages } from "#src/registry/index.js";
+import {
+  featureForFile,
+  isRelativeSpecifier,
+  resolveModuleSpecifier,
+} from "#src/eslint-rules/module-specifier-resolver.js";
 
 const RELATIVE_SPECIFIER = /^\.{1,2}(?:\/|$)/;
 const DEFAULT_CANONICAL_ALIAS = "@";
@@ -45,6 +50,11 @@ export default {
         type: "object",
         properties: {
           canonicalAlias: { type: "string", minLength: 1 },
+          relativePolicy: {
+            type: "string",
+            enum: ["forbid-all", "allow-within-module"],
+            default: "forbid-all",
+          },
         },
         additionalProperties: false,
       },
@@ -60,10 +70,36 @@ export default {
     const configuredAlias =
       context.options[0]?.canonicalAlias ?? DEFAULT_CANONICAL_ALIAS;
     const canonicalAlias = canonicalAliasPrefix(configuredAlias);
+    const relativePolicy =
+      context.options[0]?.relativePolicy ?? "forbid-all";
+    const settings = context.settings?.repoatlas ?? {};
+    const filename = context.physicalFilename ?? context.filename;
+    const cwd = context.cwd ?? process.cwd();
 
     const check = (source) => {
       const specifier = staticSpecifier(source, sourceCode);
-      if (specifier === null || !RELATIVE_SPECIFIER.test(specifier)) return;
+      if (specifier === null || !isRelativeSpecifier(specifier)) return;
+
+      if (relativePolicy === "allow-within-module") {
+        const sourceFeature = featureForFile(filename, settings, cwd);
+        const resolution = resolveModuleSpecifier({
+          importerPath: filename,
+          specifier,
+          settings,
+          cwd,
+        });
+        if (!resolution?.target) return;
+        const targetFeature = resolution?.target
+          ? featureForFile(resolution.target, settings, cwd)
+          : null;
+        if (
+          sourceFeature &&
+          targetFeature &&
+          sourceFeature.root === targetFeature.root
+        ) {
+          return;
+        }
+      }
 
       context.report({
         node: source,

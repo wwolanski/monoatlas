@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-const MODULE_ROOT_FILE_PATTERN = /^index\.(?:ts|tsx|js|jsx)$/;
+const MODULE_ROOT_FILE_PATTERN = /^index\.(?:[cm]?[jt]s|[jt]sx)$/;
 
 export function moduleRootForPublicApi(filename, options) {
   const normalized = path.resolve(filename);

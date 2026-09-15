@@ -23,8 +23,8 @@ describe("architectureMessages", () => {
       "publicApiExportAlias",
       "publicApiWildcardExport",
       "publicInfrastructureExport",
+      "selfPublicEntrypointImport",
       "uiToInfrastructure",
     ]);
   });
 });
-

@@ -13,10 +13,12 @@ import tseslint from "typescript-eslint";
 import noPassThroughPublicApi from "#src/eslint-rules/no-pass-through-public-api.js";
 import noInternalReExports from "#src/eslint-rules/no-internal-reexports.js";
 import noRelativeInternalImports from "#src/eslint-rules/no-relative-internal-imports.js";
+import noSelfPublicEntrypointImport from "#src/eslint-rules/no-self-public-entrypoint-import.js";
 import noPublicApiExportAlias from "#src/eslint-rules/no-public-api-export-alias.js";
 import noPublicApiWildcardExport from "#src/eslint-rules/no-public-api-wildcard-export.js";
 import noTypesTypesFile from "#src/eslint-rules/no-types-types-file.js";
 import relativeImportExtensionRule from "#src/eslint-rules/relative-import-extension.js";
+import publicEntrypointOnly from "#src/eslint-rules/public-entrypoint-only.js";
 import typeFileRequiresExport from "#src/eslint-rules/type-file-requires-export.js";
 import typeFilesOnly from "#src/eslint-rules/type-files-only.js";
 import { createExtensionRuleConfig } from "#src/extension/index.js";
@@ -53,9 +55,11 @@ const featureElementTypes = [
 const localArchitectureRules = {
   rules: {
     "no-internal-reexports": noInternalReExports,
+    "no-self-public-entrypoint-import": noSelfPublicEntrypointImport,
     "no-pass-through-public-api": noPassThroughPublicApi,
     "no-public-api-export-alias": noPublicApiExportAlias,
     "no-public-api-wildcard-export": noPublicApiWildcardExport,
+    "public-entrypoint-only": publicEntrypointOnly,
     "no-types-types-file": noTypesTypesFile,
     "type-file-requires-export": typeFileRequiresExport,
     "type-files-only": typeFilesOnly,
@@ -81,7 +85,15 @@ const NO_RELATIVE_INTERNAL_IMPORTS_RULE_ID = "IMPORT-002";
 const NO_RELATIVE_INTERNAL_IMPORTS_OPTION_KEYS = new Set([
   "canonicalAlias",
   "files",
+  "relativePolicy",
 ]);
+
+const EXPLICIT_EXTENSION_RULE_ID = "IMPORT-001";
+const EXPLICIT_EXTENSION_OPTION_KEYS = new Set([
+  "assetExtensions",
+  "extensionMap",
+]);
+const PUBLIC_ENTRYPOINT_OPTION_KEYS = new Set(["entrypoints"]);
 
 function normalizeImportRuleFiles(value, defaultFiles) {
   if (value === undefined) return defaultFiles;
@@ -153,6 +165,13 @@ function noRelativeInternalImportsConfig({ alias, sourceFiles, ruleControls }) {
     );
   }
 
+  const relativePolicy = control.options.relativePolicy ?? "forbid-all";
+  if (!["forbid-all", "allow-within-module"].includes(relativePolicy)) {
+    throw new TypeError(
+      `rules.${NO_RELATIVE_INTERNAL_IMPORTS_RULE_ID}.options.relativePolicy must be "forbid-all" or "allow-within-module"`,
+    );
+  }
+
   return {
     files: normalizeImportRuleFiles(control.options.files, [sourceFiles]),
     languageOptions: {
@@ -166,10 +185,99 @@ function noRelativeInternalImportsConfig({ alias, sourceFiles, ruleControls }) {
     rules: {
       "internal-import-alias/no-relative-imports": [
         "error",
-        { canonicalAlias: normalizedAlias },
+        { canonicalAlias: normalizedAlias, relativePolicy },
       ],
     },
   };
+}
+
+function explicitExtensionOptions(ruleControls) {
+  const control = getRuleControl(ruleControls, EXPLICIT_EXTENSION_RULE_ID);
+  for (const key of Object.keys(control.options)) {
+    if (!EXPLICIT_EXTENSION_OPTION_KEYS.has(key)) {
+      throw new TypeError(
+        `rules.${EXPLICIT_EXTENSION_RULE_ID}.options has unknown key "${key}"`,
+      );
+    }
+  }
+
+  const { assetExtensions, extensionMap } = control.options;
+  if (assetExtensions !== undefined && assetExtensions !== "preserve") {
+    throw new TypeError(
+      `rules.${EXPLICIT_EXTENSION_RULE_ID}.options.assetExtensions must be "preserve"`,
+    );
+  }
+  if (
+    extensionMap !== undefined &&
+    (extensionMap === null ||
+      typeof extensionMap !== "object" ||
+      Array.isArray(extensionMap) ||
+      Object.keys(extensionMap).length === 0)
+  ) {
+    throw new TypeError(
+      `rules.${EXPLICIT_EXTENSION_RULE_ID}.options.extensionMap must be a non-empty mapping`,
+    );
+  }
+  for (const [sourceExtension, specifierExtension] of Object.entries(
+    extensionMap ?? {},
+  )) {
+    if (
+      !/^\.[A-Za-z0-9]+$/.test(sourceExtension) ||
+      typeof specifierExtension !== "string" ||
+      !/^\.[A-Za-z0-9]+$/.test(specifierExtension)
+    ) {
+      throw new TypeError(
+        `rules.${EXPLICIT_EXTENSION_RULE_ID}.options.extensionMap must map dot-prefixed source extensions to dot-prefixed specifier extensions`,
+      );
+    }
+  }
+
+  return {
+    ...(extensionMap === undefined ? {} : { extensionMap }),
+    ...(assetExtensions === undefined ? {} : { assetExtensions }),
+  };
+}
+
+function publicEntrypointOptions(ruleControls, ruleId) {
+  const control = getRuleControl(ruleControls, ruleId);
+  for (const key of Object.keys(control.options)) {
+    if (!PUBLIC_ENTRYPOINT_OPTION_KEYS.has(key)) {
+      throw new TypeError(`rules.${ruleId}.options has unknown key "${key}"`);
+    }
+  }
+  const { entrypoints } = control.options;
+  if (entrypoints === undefined) return {};
+  if (!Array.isArray(entrypoints) || entrypoints.length === 0) {
+    throw new TypeError(
+      `rules.${ruleId}.options.entrypoints must be a non-empty array`,
+    );
+  }
+  const normalized = entrypoints.map((entrypoint, index) => {
+    if (typeof entrypoint !== "string" || entrypoint.trim() === "") {
+      throw new TypeError(
+        `rules.${ruleId}.options.entrypoints[${index}] must be a non-empty string`,
+      );
+    }
+    const sourceValue = entrypoint.trim().replaceAll("\\", "/").replace(/^\.\//, "");
+    const value = path.posix.normalize(sourceValue);
+    if (
+      path.posix.isAbsolute(value) ||
+      /^[A-Za-z]:\//.test(value) ||
+      /(?:^|\/)\.\.(?:\/|$)/.test(sourceValue) ||
+      value === "."
+    ) {
+      throw new TypeError(
+        `rules.${ruleId}.options.entrypoints[${index}] must be relative to a module root`,
+      );
+    }
+    return value;
+  });
+  if (new Set(normalized).size !== normalized.length) {
+    throw new TypeError(
+      `rules.${ruleId}.options.entrypoints must not contain duplicates`,
+    );
+  }
+  return { entrypoints: normalized };
 }
 
 function mergeConfig(config) {
@@ -531,12 +639,40 @@ export function createConfig({ config = {}, extension = null } = {}) {
   const tsManifest = typescript.manifest;
   const featureIndexConfig = features
     ? {
-        files: [nestedGlob(features, "*/index.{ts,tsx,js,jsx}")],
+        files: [nestedGlob(features, "*/index.{cjs,cts,js,jsx,mjs,mts,ts,tsx}")],
+        settings: {
+          repoatlas: {
+            root: repositoryRoot,
+            alias,
+            paths: { source, features, packages, tests },
+          },
+        },
         plugins: { local: localArchitectureRules },
         rules: {
           "local/no-pass-through-public-api": "error",
           "local/no-public-api-export-alias": "error",
           "local/no-public-api-wildcard-export": "error",
+        },
+      }
+    : null;
+  const dedicatedTestBoundaryConfig = tests
+    ? {
+        files: [nestedGlob(tests, "**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}")],
+        ignores: [nestedGlob(tests, "fixtures/**")],
+        languageOptions: { parser: tseslint.parser },
+        settings: {
+          repoatlas: {
+            root: repositoryRoot,
+            alias,
+            paths: { source, features, packages, tests },
+          },
+        },
+        plugins: { local: localArchitectureRules },
+        rules: {
+          "local/public-entrypoint-only": [
+            "error",
+            publicEntrypointOptions(effectiveConfig.rules, "ARCH-007"),
+          ],
         },
       }
     : null;
@@ -630,6 +766,14 @@ export function createConfig({ config = {}, extension = null } = {}) {
     rules: {
       "import-x/no-unresolved": "error",
       "local/no-internal-reexports": "error",
+      "local/no-self-public-entrypoint-import": [
+        "error",
+        publicEntrypointOptions(effectiveConfig.rules, "ARCH-020"),
+      ],
+      "local/public-entrypoint-only": [
+        "error",
+        publicEntrypointOptions(effectiveConfig.rules, "ARCH-007"),
+      ],
       "import-x/order": [
         "error",
         {
@@ -677,10 +821,14 @@ export function createConfig({ config = {}, extension = null } = {}) {
           "newlines-between": "always",
         },
       ],
-      "relative-import-extension/require-extension": "error",
+      "relative-import-extension/require-extension": [
+        "error",
+        explicitExtensionOptions(effectiveConfig.rules),
+      ],
     },
   },
   ...(featureIndexConfig ? [featureIndexConfig] : []),
+  ...(dedicatedTestBoundaryConfig ? [dedicatedTestBoundaryConfig] : []),
   {
     files: compact([sourceFiles, packageFiles]),
     ignores: testOnlyFilePatterns,
@@ -810,102 +958,6 @@ export function createConfig({ config = {}, extension = null } = {}) {
               from: { element: { type: "feature-infrastructure" } },
               disallow: { to: { element: { type: "feature-ui" } } },
               message: architectureMessages.infrastructureToUi.message,
-            },
-            {
-              from: { element: { type: featureElementTypes } },
-              disallow: {
-                to: {
-                  element: {
-                    type: [
-                      "feature-domain",
-                      "feature-application",
-                      "feature-infrastructure",
-                      "feature-ui",
-                      "feature-composition",
-                    ],
-                    captured: { feature: "!{{from.element.captured.feature}}" },
-                  },
-                },
-              },
-              message: architectureMessages.crossModuleDeepImport.message,
-            },
-            {
-              from: { element: { type: featureElementTypes } },
-              disallow: {
-                to: {
-                  element: {
-                    type: "feature-module",
-                    captured: { feature: "!{{from.element.captured.feature}}" },
-                    fileInternalPath: "!index.ts",
-                  },
-                },
-              },
-              message: architectureMessages.crossModuleDeepImport.message,
-            },
-            {
-              from: {
-                element: {
-                  type: ["src-support", "shared-domain", "shared-ui"],
-                },
-              },
-              disallow: {
-                to: {
-                  element: {
-                    type: [
-                      "feature-domain",
-                      "feature-application",
-                      "feature-infrastructure",
-                      "feature-ui",
-                      "feature-composition",
-                    ],
-                  },
-                },
-              },
-              message: architectureMessages.crossModuleDeepImport.message,
-            },
-            {
-              from: {
-                element: {
-                  type: ["src-support", "shared-domain", "shared-ui"],
-                },
-              },
-              disallow: {
-                to: {
-                  element: {
-                    type: "feature-module",
-                    fileInternalPath: "!index.ts",
-                  },
-                },
-              },
-              message: architectureMessages.crossModuleDeepImport.message,
-            },
-            {
-              from: { element: { type: "app-composition" } },
-              disallow: {
-                to: {
-                  element: {
-                    type: [
-                      "feature-domain",
-                      "feature-application",
-                      "feature-ui",
-                      "feature-composition",
-                    ],
-                  },
-                },
-              },
-              message: architectureMessages.crossModuleDeepImport.message,
-            },
-            {
-              from: { element: { type: "app-composition" } },
-              disallow: {
-                to: {
-                  element: {
-                    type: "feature-module",
-                    fileInternalPath: "!index.ts",
-                  },
-                },
-              },
-              message: architectureMessages.crossModuleDeepImport.message,
             },
             {
               from: {

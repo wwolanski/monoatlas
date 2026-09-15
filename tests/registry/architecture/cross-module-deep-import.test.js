@@ -7,18 +7,17 @@ describe("ARCH-007 crossModuleDeepImport", () => {
   it("keeps the stable registry identity and executor contract", () => {
     expectRegistryRule(crossModuleDeepImport, {
       code: "ARCH-007",
-      provider: "eslint-plugin-boundaries",
+      provider: "repoatlas",
       certainty: "deterministic",
       defaultSeverity: "error",
       executors: [
         {
-          provider: "eslint-plugin-boundaries",
-          integration: "eslint-plugin",
-          rule: "boundaries/dependencies",
-          file: "src/config/create-config.js",
+          provider: "repoatlas",
+          integration: "custom-eslint-rule",
+          rule: "local/public-entrypoint-only",
+          file: "src/eslint-rules/public-entrypoint-only.js",
         },
       ],
     });
   });
 });
-

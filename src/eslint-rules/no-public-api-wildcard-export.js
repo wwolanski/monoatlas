@@ -20,6 +20,7 @@ export default {
 
     return {
       ExportAllDeclaration(node) {
+        if (node.exported) return;
         context.report({ node, messageId: "wildcardExport" });
       },
     };

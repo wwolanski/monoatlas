@@ -48,6 +48,11 @@ ruleTester.run("no-public-api-wildcard-export", rule, {
       filename: featureIndex("wildcard"),
     },
     {
+      name: "allows an explicitly named namespace export at the module root",
+      code: "export * as testing from './testing/index.js'\n",
+      filename: featureIndex("wildcard"),
+    },
+    {
       name: "does not lint an internal index barrel",
       code: "export * from './foo.js'\n",
       filename: internalIndex,
