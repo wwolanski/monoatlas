@@ -5,6 +5,7 @@ import { relativeImportMessages } from "#src/registry/relative-imports/index.js"
 import { typesMessages } from "#src/registry/types/index.js";
 import { typescriptMessages } from "#src/registry/typescript/index.js";
 import { testsMessages } from "#src/registry/tests/index.js";
+export { lintMessageRegistry } from "#src/registry/message-registry.js";
 
 export {
   CHECKER_CERTAINTIES,
@@ -30,14 +31,4 @@ export {
   typesMessages,
   typescriptMessages,
   testsMessages,
-};
-
-export const lintMessageRegistry = {
-  types: typesMessages,
-  architecture: architectureMessages,
-  quality: qualityMessages,
-  project: projectMessages,
-  relativeImports: relativeImportMessages,
-  typescript: typescriptMessages,
-  tests: testsMessages,
 };

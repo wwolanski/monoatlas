@@ -1,4 +1,4 @@
-import { lintMessageRegistry } from "#src/registry/index.js";
+import { lintMessageRegistry } from "#src/registry/message-registry.js";
 
 const DIRECTORY_LABELS = {
   architecture: "Architecture",
