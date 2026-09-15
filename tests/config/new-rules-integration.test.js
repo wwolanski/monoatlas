@@ -264,6 +264,57 @@ describe("createConfig integration for new import and boundary rules", () => {
     ).toBe(false);
   });
 
+  it("allows only same-feature internals for opt-in mirrored tests", async () => {
+    const paths = { tests: "tests" };
+    const rules = {
+      "ARCH-007": { options: { allowMirroredTestInternals: true } },
+    };
+    expect(
+      hasCode(
+        await lint(
+          sharedRoot,
+          "tests/canvas/consumer.test.jsx",
+          'import "@/features/canvas/domain/canvasFrame.js";\n',
+          rules,
+          paths,
+        ),
+        "ARCH-007",
+      ),
+    ).toBe(false);
+    expect(
+      hasCode(
+        await lint(
+          sharedRoot,
+          "tests/layers/consumer.test.jsx",
+          'import "@/features/canvas/domain/canvasFrame.js";\n',
+          rules,
+          paths,
+        ),
+        "ARCH-007",
+      ),
+    ).toBe(true);
+    expect(
+      hasCode(
+        await lint(
+          sharedRoot,
+          "tests/consumer.test.jsx",
+          'import "@/features/canvas/domain/canvasFrame.js";\n',
+          rules,
+          paths,
+        ),
+        "ARCH-007",
+      ),
+    ).toBe(true);
+  });
+
+  it("rejects invalid ARCH-007 mirrored-test configuration", () => {
+    expect(() =>
+      configFor(sharedRoot, {
+        "ARCH-007": { options: { allowMirroredTestInternals: "yes" } },
+      }),
+    ).toThrow(/allowMirroredTestInternals must be a boolean/);
+  });
+
   it("enforces ARCH-020 through local/no-self-public-entrypoint-import", async () => {
     const file = "src/features/canvas/components/__arch020-self.jsx";
     expect(

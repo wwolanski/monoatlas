@@ -19,7 +19,7 @@ const settings = {
       source: "src",
       features: "src/features",
       packages: null,
-      tests: null,
+      tests: "tests",
     },
   },
 };
@@ -40,6 +40,8 @@ const layersComponent = fixture(
 );
 const appFile = fixture("src", "app", "AppShell.tsx");
 const canvasIndex = fixture("src", "features", "canvas", "index.ts");
+const mirroredCanvasTest = fixture("tests", "canvas", "canvasFrame.test.ts");
+const mirroredLayersTest = fixture("tests", "layers", "canvasFrame.test.ts");
 
 const error = { message: /ARCH-007: Cross-module deep import is forbidden/ };
 
@@ -85,6 +87,13 @@ ruleTester.run("public-entrypoint-only", publicEntrypointOnly, {
       options: [{ entrypoints: ["index.ts", "testing.ts"] }],
     },
     {
+      name: "allows a mirrored test to import its feature internals",
+      code: 'import { canvasFrame } from "@/features/canvas/domain/canvasFrame.js"',
+      filename: mirroredCanvasTest,
+      settings,
+      options: [{ allowMirroredTestInternals: true }],
+    },
+    {
       name: "allows the public index to export an internal module",
       code: 'export { canvasFrame } from "./domain/canvasFrame.js"',
       filename: canvasIndex,
@@ -97,6 +106,14 @@ ruleTester.run("public-entrypoint-only", publicEntrypointOnly, {
       code: 'import { canvasFrame } from "@/features/canvas/domain/canvasFrame.js"',
       filename: layersComponent,
       settings,
+      errors: [error],
+    },
+    {
+      name: "rejects a mirrored test importing another feature internals",
+      code: 'import { canvasFrame } from "@/features/canvas/domain/canvasFrame.js"',
+      filename: mirroredLayersTest,
+      settings,
+      options: [{ allowMirroredTestInternals: true }],
       errors: [error],
     },
     {

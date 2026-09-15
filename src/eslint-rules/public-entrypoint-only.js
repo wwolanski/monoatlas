@@ -5,6 +5,7 @@ import {
   featuresRootForSettings,
   hasExistingFeatureEntrypoint,
   isFeatureEntrypoint,
+  mirroredTestFeatureForFile,
   resolveModuleSpecifier,
   staticModuleSpecifier,
 } from "#src/eslint-rules/module-specifier-resolver.js";
@@ -33,6 +34,7 @@ export default {
             uniqueItems: true,
             items: { type: "string", minLength: 1 },
           },
+          allowMirroredTestInternals: { type: "boolean" },
         },
         additionalProperties: false,
       },
@@ -48,7 +50,11 @@ export default {
     const filename = context.physicalFilename ?? context.filename;
     if (!featuresRootForSettings(settings, cwd)) return {};
 
-    const sourceFeature = featureForFile(filename, settings, cwd);
+    const sourceFeature =
+      featureForFile(filename, settings, cwd) ??
+      (context.options[0]?.allowMirroredTestInternals
+        ? mirroredTestFeatureForFile(filename, settings, cwd)
+        : null);
     const entrypoints = entrypointOptions(context);
 
     const check = (source) => {

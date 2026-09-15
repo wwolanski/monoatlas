@@ -81,6 +81,8 @@ rules:
   ARCH-007:
     options:
       entrypoints: [index.ts, index.tsx, index.js, index.jsx]
+      # Optional: tests/<feature>/** may import internals of that feature only.
+      allowMirroredTestInternals: false
   # Internal code cannot import its own public entrypoint. Keep contract-test
   # exceptions narrow and scoped to this rule.
   ARCH-020:

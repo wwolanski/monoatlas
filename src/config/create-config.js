@@ -96,6 +96,10 @@ const EXPLICIT_EXTENSION_OPTION_KEYS = new Set([
   "extensionMap",
 ]);
 const PUBLIC_ENTRYPOINT_OPTION_KEYS = new Set(["entrypoints"]);
+const ARCH_007_OPTION_KEYS = new Set([
+  ...PUBLIC_ENTRYPOINT_OPTION_KEYS,
+  "allowMirroredTestInternals",
+]);
 
 function normalizeImportRuleFiles(value, defaultFiles) {
   if (value === undefined) return defaultFiles;
@@ -242,13 +246,29 @@ function explicitExtensionOptions(ruleControls) {
 
 function publicEntrypointOptions(ruleControls, ruleId) {
   const control = getRuleControl(ruleControls, ruleId);
+  const allowedKeys =
+    ruleId === "ARCH-007" ? ARCH_007_OPTION_KEYS : PUBLIC_ENTRYPOINT_OPTION_KEYS;
   for (const key of Object.keys(control.options)) {
-    if (!PUBLIC_ENTRYPOINT_OPTION_KEYS.has(key)) {
+    if (!allowedKeys.has(key)) {
       throw new TypeError(`rules.${ruleId}.options has unknown key "${key}"`);
     }
   }
-  const { entrypoints } = control.options;
-  if (entrypoints === undefined) return {};
+  const { allowMirroredTestInternals, entrypoints } = control.options;
+  if (
+    allowMirroredTestInternals !== undefined &&
+    typeof allowMirroredTestInternals !== "boolean"
+  ) {
+    throw new TypeError(
+      `rules.${ruleId}.options.allowMirroredTestInternals must be a boolean`,
+    );
+  }
+  if (entrypoints === undefined) {
+    return {
+      ...(allowMirroredTestInternals === undefined
+        ? {}
+        : { allowMirroredTestInternals }),
+    };
+  }
   if (!Array.isArray(entrypoints) || entrypoints.length === 0) {
     throw new TypeError(
       `rules.${ruleId}.options.entrypoints must be a non-empty array`,
@@ -279,7 +299,12 @@ function publicEntrypointOptions(ruleControls, ruleId) {
       `rules.${ruleId}.options.entrypoints must not contain duplicates`,
     );
   }
-  return { entrypoints: normalized };
+  return {
+    entrypoints: normalized,
+    ...(allowMirroredTestInternals === undefined
+      ? {}
+      : { allowMirroredTestInternals }),
+  };
 }
 
 function mergeConfig(config) {
