@@ -51,7 +51,7 @@ Usage:
   repoatlas typecheck           Run TypeScript with noEmit
   repoatlas dead-code           Run Knip project analysis
   repoatlas rules               Print rule IDs and summaries as JSON
-  repoatlas inspect-rule <ID>   Print a rule's configuration API (example: 'inspect-rule ARCH-020')
+  repoatlas inspect-rule <ID>   Print a rule's configuration API (example: 'repoatlas inspect-rule ARCH-020')
   repoatlas init                Create missing .repoatlas files
 
 Options:
