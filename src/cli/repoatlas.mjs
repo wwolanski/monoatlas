@@ -50,13 +50,12 @@ Usage:
   repoatlas repo                Run native and repository-defined checks
   repoatlas typecheck           Run TypeScript with noEmit
   repoatlas dead-code           Run Knip project analysis
-  repoatlas rules [--full]      Print the public rule registry as JSON
+  repoatlas rules                Print rule IDs and summaries as JSON
   repoatlas inspect-rule <ID>   Print a rule's configuration API (JSON by default)
   repoatlas init                Create missing .repoatlas files
 
 Options:
   --format text|json            Output format for diagnostics or inspect-rule
-  --full                        Include full rule metadata with "rules"
   --help                        Show this help
 
 Configuration:
@@ -123,16 +122,11 @@ function parseArguments(argv) {
   }
   const command = args[0] && COMMANDS.has(args[0]) ? args.shift() : "check";
   let format;
-  let full = false;
   const forwarded = [];
   for (let index = 0; index < args.length; index += 1) {
     const argument = args[index];
     if (argument === "--help" || argument === "-h") {
       return { command: "help", format, forwarded: [] };
-    }
-    if (argument === "--full" && command === "rules") {
-      full = true;
-      continue;
     }
     if (argument === "--format") {
       format = args[index + 1];
@@ -148,18 +142,16 @@ function parseArguments(argv) {
   if (format !== undefined && !["text", "json"].includes(format)) {
     throw new Error('--format must be either "text" or "json"');
   }
-  return { command, format, full, forwarded };
+  return { command, format, forwarded };
 }
 
-function getRuleDiscovery(registry, { full = false } = {}) {
+function getRuleDiscovery(registry) {
   return {
     apiVersion: "repoatlas.rule-discovery/v1",
     rules: collectRuleDefinitions(registry)
-      .map(({ category, name, definition }) => ({
+      .map(({ definition }) => ({
         id: definition.code,
-        name,
-        category,
-        ...(full ? { definition } : { summary: definition.summary }),
+        summary: definition.summary,
       }))
       .sort((left, right) => left.id.localeCompare(right.id)),
   };
@@ -274,7 +266,6 @@ export async function runRepoAtlas({
   const {
     command,
     format: requestedFormat,
-    full,
     forwarded,
   } = parseArguments(argv);
   if (command === "help") {
@@ -287,9 +278,14 @@ export async function runRepoAtlas({
     return { ok: true, command, diagnostics: [], errors: [] };
   }
   if (command === "rules") {
+    if (forwarded.length > 0) {
+      throw new Error(
+        "Usage: repoatlas rules. Use repoatlas inspect-rule <ID> for full rule metadata.",
+      );
+    }
     const registry = await loadDiscoveryRegistry(repositoryRoot);
     write(
-      JSON.stringify(getRuleDiscovery(registry, { full }), null, 2),
+      JSON.stringify(getRuleDiscovery(registry), null, 2),
     );
     return { ok: true, command, diagnostics: [], errors: [] };
   }

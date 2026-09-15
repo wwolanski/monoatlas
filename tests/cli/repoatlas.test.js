@@ -6,7 +6,6 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { runRepoAtlas } from "@/cli/repoatlas.mjs";
 import { loadConfig } from "@/config/load-config.js";
-import { lintMessageRegistry } from "@/registry/index.js";
 
 const roots = [];
 
@@ -24,7 +23,7 @@ describe("repoatlas CLI", () => {
     ).resolves.toMatchObject({ ok: true, command: "help" });
     expect(output.join("\n")).toContain("repoatlas typecheck");
     expect(output.join("\n")).toContain("repoatlas dead-code");
-    expect(output.join("\n")).toContain("repoatlas rules [--full]");
+    expect(output.join("\n")).toContain("repoatlas rules");
     expect(output.join("\n")).toContain("repoatlas inspect-rule <ID>");
   });
 
@@ -95,7 +94,7 @@ describe("repoatlas CLI", () => {
     });
   });
 
-  it("prints compact rule metadata by default and full metadata with --full", async () => {
+  it("prints only rule IDs and summaries", async () => {
     const compactOutput = [];
     await runRepoAtlas({
       argv: ["rules"],
@@ -104,29 +103,21 @@ describe("repoatlas CLI", () => {
 
     const compactRegistry = JSON.parse(compactOutput.join(""));
     expect(compactRegistry.apiVersion).toBe("repoatlas.rule-discovery/v1");
-    expect(
-      compactRegistry.rules.find(({ id }) => id === "TYPE-006"),
-    ).toEqual({
+    expect(compactRegistry.rules.find(({ id }) => id === "TYPE-006")).toEqual({
       id: "TYPE-006",
-      name: "genericTypesFileName",
-      category: "types",
       summary: "A file inside a types/ tree must not be named types.ts.",
     });
-    expect(compactRegistry.rules.every((rule) => Object.hasOwn(rule, "summary"))).toBe(
-      true,
-    );
-
-    const fullOutput = [];
-    await runRepoAtlas({
-      argv: ["rules", "--full"],
-      write: (line) => fullOutput.push(line),
-    });
-
-    const fullRegistry = JSON.parse(fullOutput.join(""));
-    expect(fullRegistry.apiVersion).toBe("repoatlas.rule-discovery/v1");
     expect(
-      fullRegistry.rules.find(({ id }) => id === "TYPE-006")?.definition,
-    ).toEqual(lintMessageRegistry.types.genericTypesFileName);
+      compactRegistry.rules.every(
+        (rule) => Object.keys(rule).sort().join(",") === "id,summary",
+      ),
+    ).toBe(true);
+  });
+
+  it("directs removed full rule output to inspect-rule", async () => {
+    await expect(
+      runRepoAtlas({ argv: ["rules", "--full"], write() {} }),
+    ).rejects.toThrow(/inspect-rule <ID>/);
   });
 
   it("initializes .repoatlas without overwriting files", async () => {
