@@ -14,6 +14,7 @@ import { checkFileLines } from "#src/providers/file-lines.js";
 import { checkSourceDirectory } from "#src/providers/source-directory.js";
 import { runKnip } from "#src/providers/knip.js";
 import { runTypecheck } from "#src/providers/typecheck.js";
+import { checkTestOnlyPublicExports } from "#src/providers/test-only-public-exports.js";
 import {
   formatRuleInspection,
   collectRuleDefinitions,
@@ -424,6 +425,21 @@ export async function runRepoAtlas({
       () =>
         checkFileLines({
           root: repositoryRoot,
+          ignores: config.ignores,
+          ruleControls: config.rules,
+        }),
+      diagnostics,
+      errors,
+      textWrite,
+    );
+    providerStage(
+      "test-public-api",
+      () =>
+        checkTestOnlyPublicExports({
+          root: repositoryRoot,
+          paths: config.paths,
+          testing: config.testing,
+          alias: config.alias,
           ignores: config.ignores,
           ruleControls: config.rules,
         }),

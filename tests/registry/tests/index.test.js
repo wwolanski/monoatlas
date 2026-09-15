@@ -6,6 +6,7 @@ describe("testsMessages", () => {
   it("exports exactly the category rules", () => {
     expect(Object.keys(testsMessages).sort()).toEqual([
       "crossModulePrivateImport",
+      "testOnlyPublicExport",
     ]);
   });
 });

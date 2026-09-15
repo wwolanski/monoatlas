@@ -1,4 +1,5 @@
 import { crossModulePrivateImport } from "#src/registry/tests/cross-module-private-import.js";
+import { testOnlyPublicExport } from "#src/registry/tests/test-only-public-export.js";
 import { withConfigurationInputs } from "#src/registry/define-message.js";
 
 const testInputs = [
@@ -30,4 +31,12 @@ export const testsMessages = {
     crossModulePrivateImport,
     testInputs,
   ),
+  testOnlyPublicExport: withConfigurationInputs(testOnlyPublicExport, [
+    ...testInputs,
+    {
+      path: "testing.filePatterns",
+      role: "test-scope",
+      description: "Patterns used to distinguish tests from production consumers.",
+    },
+  ]),
 };

@@ -155,6 +155,7 @@ describe("lint message registry", () => {
       "DEPS-003",
       "DEPS-004",
       "DEPS-005",
+      "TEST-002",
     ]);
 
     for (const { category, name, definition } of entries) {

@@ -24,6 +24,12 @@ describe("TEST-001 crossModulePrivateImport", () => {
     expect(crossModulePrivateImport.capability).toBe(
       "tests.boundaries.owned-module-only",
     );
+    expect(crossModulePrivateImport.fix).toContain(
+      "Do not publish the private symbol merely to satisfy this rule",
+    );
+    expect(crossModulePrivateImport.fix).toContain(
+      "do not change the public API as a lint fix",
+    );
   });
 
   it("declares the test ownership inputs", () => {

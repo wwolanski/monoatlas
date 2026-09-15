@@ -15,6 +15,14 @@ describe("registry web data", () => {
         prefix: "TEST",
         displayName: "Cross Module Private Import",
       },
+      {
+        code: "TEST-002",
+        category: "Tests",
+        registryCategory: "tests",
+        directory: "tests",
+        prefix: "TEST",
+        displayName: "Test Only Public Export",
+      },
     ]);
   });
 });

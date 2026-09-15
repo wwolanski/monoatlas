@@ -9,3 +9,7 @@ export {
   runTypecheck,
   TYPECHECK_RULE_ID,
 } from "#src/providers/typecheck.js";
+export {
+  checkTestOnlyPublicExports,
+  TEST_ONLY_PUBLIC_EXPORT_RULE_ID,
+} from "#src/providers/test-only-public-exports.js";

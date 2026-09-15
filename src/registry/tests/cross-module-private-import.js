@@ -6,7 +6,7 @@ export const crossModulePrivateImport = defineMessage({
   reason:
     "Tests may use private implementation details of their owning module, but cross-module private imports bypass the target module's contract and couple tests to internals.",
   fix:
-    "Import from the target module's public or testing entrypoint, or move and reclassify the test under the module that owns the private implementation.",
+    "Do not publish the private symbol merely to satisfy this rule. Test through the target module's existing public behavior, or move the white-box test under the module that owns the implementation. If neither is appropriate, stop and request a separate API-design decision; do not change the public API as a lint fix.",
   capability: "tests.boundaries.owned-module-only",
   certainty: "deterministic",
   provider: "repoatlas",
