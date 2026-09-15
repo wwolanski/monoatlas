@@ -37,6 +37,7 @@ describe("lint runner", () => {
 
     expect(execute).toHaveBeenCalledTimes(2);
     expect(execute.mock.calls[0][1]).toEqual([
+      "--max-old-space-size=1536",
       resolveEslintBin(),
       ".",
       "--config",
@@ -73,6 +74,32 @@ describe("lint runner", () => {
         color: false,
       }),
     ).toThrow(/owns the ESLint configuration/);
+  });
+
+  it("allows disabling the ESLint heap limit", () => {
+    const execute = vi
+      .fn()
+      .mockReturnValue({ status: 0, stdout: "", stderr: "" });
+
+    runLint({
+      root: "/repo",
+      maxOldSpaceSizeMb: null,
+      execute,
+      write: vi.fn(),
+      writeOutput: vi.fn(),
+      environment: {},
+      color: false,
+    });
+
+    expect(execute.mock.calls[0][1]).toEqual([
+      resolveEslintBin(),
+      ".",
+      "--config",
+      resolveEslintConfig(),
+      "--cache",
+      "--max-warnings",
+      "0",
+    ]);
   });
 
   it("fails when type locality reports violations", () => {

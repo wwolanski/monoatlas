@@ -57,6 +57,7 @@ export function resolveEslintConfig() {
 export function runLint({
   root = process.cwd(),
   eslintArgs = process.argv.slice(2),
+  maxOldSpaceSizeMb = 1536,
   extensionChecks = [],
   ruleControls = {},
   execute = spawnSync,
@@ -105,6 +106,9 @@ export function runLint({
       name: "eslint",
       kind: "eslint",
       args: [
+        ...(maxOldSpaceSizeMb === null
+          ? []
+          : [`--max-old-space-size=${maxOldSpaceSizeMb}`]),
         resolveEslintBin(),
         ".",
         "--config",
@@ -197,6 +201,7 @@ if (isDirectExecution) {
       }
       const result = runLint({
         root: config.root,
+        maxOldSpaceSizeMb: config.tools.eslint.maxOldSpaceSizeMb,
         extensionChecks: workspace.extension.checks,
         ruleControls: config.rules,
       });

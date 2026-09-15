@@ -44,6 +44,152 @@ const RUNTIME_EXTENSION_ALIASES = {
 const RELATIVE_SPECIFIER = /^\.{1,2}(?:\/|$)/;
 const URL_SPECIFIER = /^[A-Za-z][A-Za-z0-9+.-]*:/;
 
+// These caches are intentionally bounded. ESLint normally lives for one
+// invocation, but keeping the bound also makes the module safe for editors
+// and other long-lived hosts which lint many projects in one process.
+const CACHE_LIMITS = Object.freeze({
+  stat: 150_000,
+  resolve: 100_000,
+  sourceRoot: 10_000,
+  featuresRoot: 10_000,
+  projectRoots: 10_000,
+  feature: 100_000,
+  entrypointPaths: 25_000,
+  featureEntrypoint: 25_000,
+});
+
+function createLruCache(limit) {
+  const entries = new Map();
+
+  return {
+    get(key) {
+      if (!entries.has(key)) return undefined;
+      const value = entries.get(key);
+      // Refresh the entry so frequently used imports survive large runs.
+      entries.delete(key);
+      entries.set(key, value);
+      return value;
+    },
+
+    set(key, value) {
+      if (entries.has(key)) entries.delete(key);
+      entries.set(key, value);
+      while (entries.size > limit) {
+        entries.delete(entries.keys().next().value);
+      }
+    },
+
+    clear() {
+      entries.clear();
+    },
+  };
+}
+
+function stableSerialize(value, seen = new Set()) {
+  if (value === null) return "null";
+  if (value === undefined) return "undefined";
+
+  switch (typeof value) {
+    case "string":
+      return `string:${JSON.stringify(value)}`;
+    case "number":
+      return `number:${String(value)}`;
+    case "boolean":
+      return `boolean:${String(value)}`;
+    case "bigint":
+      return `bigint:${String(value)}`;
+    case "function":
+      return `function:${String(value)}`;
+    case "symbol":
+      return `symbol:${String(value)}`;
+    default:
+      break;
+  }
+
+  if (seen.has(value)) return "circular";
+  seen.add(value);
+
+  let serialized;
+  if (Array.isArray(value)) {
+    serialized = `array:[${value
+      .map((item) => stableSerialize(item, seen))
+      .join(",")}]`;
+  } else {
+    serialized = `object:{${Object.keys(value)
+      .sort()
+      .map(
+        (key) =>
+          `${JSON.stringify(key)}:${stableSerialize(value[key], seen)}`,
+      )
+      .join(",")}}`;
+  }
+
+  seen.delete(value);
+  return serialized;
+}
+
+function settingsCacheValue(settings) {
+  return {
+    // createConfig() may provide either key. They isolate caches when a
+    // long-lived ESLint process reuses otherwise identical paths.
+    cacheKey: settings?.cacheKey,
+    resolverCacheKey: settings?.resolverCacheKey,
+    root: settings?.root,
+    source: settings?.paths?.source,
+    features: settings?.paths?.features,
+    packages: settings?.paths?.packages,
+    alias: settings?.alias,
+  };
+}
+
+function sameSettingsCacheValue(left, right) {
+  return Object.keys(right).every((key) => left[key] === right[key]);
+}
+
+let settingsKeyCache = new WeakMap();
+
+function settingsCacheKey(settings, cwd) {
+  if (
+    settings !== null &&
+    (typeof settings === "object" || typeof settings === "function")
+  ) {
+    let keysByCwd = settingsKeyCache.get(settings);
+    if (!keysByCwd) {
+      keysByCwd = new Map();
+      settingsKeyCache.set(settings, keysByCwd);
+    }
+    const cached = keysByCwd.get(cwd);
+    const currentValue = settingsCacheValue(settings);
+    if (cached && sameSettingsCacheValue(cached.value, currentValue)) {
+      return cached.key;
+    }
+
+    const key = stableSerialize({ cwd, settings: currentValue });
+    keysByCwd.set(cwd, { key, value: currentValue });
+    return key;
+  }
+
+  return stableSerialize({ cwd, settings: settingsCacheValue(settings) });
+}
+
+const statCache = createLruCache(CACHE_LIMITS.stat);
+const resolveCache = createLruCache(CACHE_LIMITS.resolve);
+const sourceRootCache = createLruCache(CACHE_LIMITS.sourceRoot);
+const featuresRootCache = createLruCache(CACHE_LIMITS.featuresRoot);
+const projectRootsCache = createLruCache(CACHE_LIMITS.projectRoots);
+const featureCache = createLruCache(CACHE_LIMITS.feature);
+const entrypointPathsCache = createLruCache(CACHE_LIMITS.entrypointPaths);
+const featureEntrypointCache = createLruCache(CACHE_LIMITS.featureEntrypoint);
+
+const cacheStats = {
+  statHits: 0,
+  statMisses: 0,
+  resolveHits: 0,
+  resolveMisses: 0,
+};
+
+let featureCacheNamespaces = new WeakMap();
+
 export function isRelativeSpecifier(value) {
   return typeof value === "string" && RELATIVE_SPECIFIER.test(value);
 }
@@ -111,10 +257,16 @@ function repositoryRoot(settings, cwd = process.cwd()) {
 }
 
 export function sourceRootForSettings(settings, cwd = process.cwd()) {
+  const cacheKey = settingsCacheKey(settings, cwd);
+  const cached = sourceRootCache.get(cacheKey);
+  if (cached !== undefined) return cached;
+
   const root = repositoryRoot(settings, cwd);
   const configuredSource = settings?.paths?.source;
   if (typeof configuredSource === "string" && configuredSource.trim() !== "") {
-    return path.normalize(path.resolve(root, configuredSource));
+    const sourceRoot = path.normalize(path.resolve(root, configuredSource));
+    sourceRootCache.set(cacheKey, sourceRoot);
+    return sourceRoot;
   }
 
   // Configurations used directly with a rule sometimes provide only the
@@ -124,22 +276,34 @@ export function sourceRootForSettings(settings, cwd = process.cwd()) {
     typeof configuredFeatures === "string" &&
     configuredFeatures.trim() !== ""
   ) {
-    return path.normalize(path.dirname(path.resolve(root, configuredFeatures)));
+    const sourceRoot = path.normalize(
+      path.dirname(path.resolve(root, configuredFeatures)),
+    );
+    sourceRootCache.set(cacheKey, sourceRoot);
+    return sourceRoot;
   }
+  sourceRootCache.set(cacheKey, root);
   return root;
 }
 
 export function featuresRootForSettings(settings, cwd = process.cwd()) {
+  const cacheKey = settingsCacheKey(settings, cwd);
+  const cached = featuresRootCache.get(cacheKey);
+  if (cached !== undefined) return cached;
+
   const configuredFeatures = settings?.paths?.features;
   if (
     typeof configuredFeatures !== "string" ||
     configuredFeatures.trim() === ""
   ) {
+    featuresRootCache.set(cacheKey, null);
     return null;
   }
-  return path.normalize(
+  const featuresRoot = path.normalize(
     path.resolve(repositoryRoot(settings, cwd), configuredFeatures),
   );
+  featuresRootCache.set(cacheKey, featuresRoot);
+  return featuresRoot;
 }
 
 function isInside(parentPath, candidatePath) {
@@ -154,33 +318,53 @@ export function isConfiguredProjectFile(filename, settings, cwd = process.cwd())
   const candidate = absolutePath(filename, cwd);
   if (!candidate) return false;
 
-  const roots = [sourceRootForSettings(settings, cwd)];
-  const configuredPackages = settings?.paths?.packages;
-  if (
-    typeof configuredPackages === "string" &&
-    configuredPackages.trim() !== ""
-  ) {
-    roots.push(
-      path.normalize(
-        path.resolve(repositoryRoot(settings, cwd), configuredPackages),
-      ),
-    );
+  const rootsKey = settingsCacheKey(settings, cwd);
+  let roots = projectRootsCache.get(rootsKey);
+  if (roots === undefined) {
+    roots = [sourceRootForSettings(settings, cwd)];
+    const configuredPackages = settings?.paths?.packages;
+    if (
+      typeof configuredPackages === "string" &&
+      configuredPackages.trim() !== ""
+    ) {
+      roots.push(
+        path.normalize(
+          path.resolve(repositoryRoot(settings, cwd), configuredPackages),
+        ),
+      );
+    }
+    projectRootsCache.set(rootsKey, roots);
   }
   return roots.some((root) => isInside(root, candidate));
 }
 
-function existingFile(candidate) {
-  try {
-    return fs.statSync(candidate).isFile();
-  } catch {
-    return false;
+function existingFile(candidate, namespace) {
+  const normalizedCandidate = path.normalize(candidate);
+  const cacheKey =
+    namespace === undefined
+      ? normalizedCandidate
+      : `${namespace}\u0000${normalizedCandidate}`;
+  const cached = statCache.get(cacheKey);
+  if (cached !== undefined) {
+    cacheStats.statHits += 1;
+    return cached;
   }
+
+  cacheStats.statMisses += 1;
+  let result = false;
+  try {
+    result = fs.statSync(normalizedCandidate).isFile();
+  } catch {
+    result = false;
+  }
+  statCache.set(cacheKey, result);
+  return result;
 }
 
-function uniqueExistingFile(candidates) {
+function uniqueExistingFile(candidates, namespace) {
   const existing = [
     ...new Set(candidates.map((candidate) => path.normalize(candidate))),
-  ].filter(existingFile);
+  ].filter((candidate) => existingFile(candidate, namespace));
   return existing.length === 1 ? existing[0] : null;
 }
 
@@ -237,17 +421,42 @@ export function resolveModuleSpecifier({
   extensionMap,
   cwd = process.cwd(),
 } = {}) {
-  if (typeof specifier !== "string") return null;
+  const namespace = settingsCacheKey(settings, cwd);
+  const cacheKey = stableSerialize({
+    cwd,
+    settings: namespace,
+    importerPath,
+    specifier,
+    extensionMap,
+  });
+  const cached = resolveCache.get(cacheKey);
+  if (cached !== undefined) {
+    cacheStats.resolveHits += 1;
+    return cached === null ? null : { ...cached };
+  }
+
+  cacheStats.resolveMisses += 1;
+  if (typeof specifier !== "string") {
+    resolveCache.set(cacheKey, null);
+    return null;
+  }
 
   const cleanSpecifier = stripSpecifierQueryAndHash(specifier);
   const alias = normalizeAlias(settings?.alias);
   const kind = specifierKind(cleanSpecifier, alias);
-  if (!kind) return null;
+  if (!kind) {
+    resolveCache.set(cacheKey, null);
+    return null;
+  }
 
   let unresolved;
   if (kind === "relative") {
     const importer = absolutePath(importerPath, cwd);
-    if (!importer) return { kind, cleanSpecifier, target: null };
+    if (!importer) {
+      const result = { kind, cleanSpecifier, target: null };
+      resolveCache.set(cacheKey, result);
+      return { ...result };
+    }
     unresolved = path.resolve(path.dirname(importer), cleanSpecifier);
   } else {
     const sourceRoot = sourceRootForSettings(settings, cwd);
@@ -258,32 +467,72 @@ export function resolveModuleSpecifier({
   const extension = path.posix.extname(cleanSpecifier);
   const target = uniqueExistingFile(
     sourceCandidates(unresolved, extension, extensionMap),
+    namespace,
   );
-  return { kind, cleanSpecifier, target };
+  const result = { kind, cleanSpecifier, target };
+  resolveCache.set(cacheKey, result);
+  return { ...result };
 }
 
 export function featureForFile(filename, settings, cwd = process.cwd()) {
+  const namespace = settingsCacheKey(settings, cwd);
+  const cacheKey = stableSerialize({
+    cwd,
+    settings: namespace,
+    filename,
+  });
+  const cached = featureCache.get(cacheKey);
+  if (cached !== undefined) {
+    if (cached === null) return null;
+    const result = { ...cached };
+    featureCacheNamespaces.set(result, namespace);
+    return result;
+  }
+
   const featuresRoot = featuresRootForSettings(settings, cwd);
   const absoluteFilename = absolutePath(filename, cwd);
   if (!featuresRoot || !absoluteFilename || !isInside(featuresRoot, absoluteFilename)) {
+    featureCache.set(cacheKey, null);
     return null;
   }
 
   const relative = path.relative(featuresRoot, absoluteFilename);
   const [featureName] = relative.split(path.sep);
-  if (!featureName || featureName === ".") return null;
+  if (!featureName || featureName === ".") {
+    featureCache.set(cacheKey, null);
+    return null;
+  }
 
   const moduleRoot = path.normalize(path.join(featuresRoot, featureName));
-  if (!isInside(moduleRoot, absoluteFilename)) return null;
-  return { name: featureName, root: moduleRoot };
+  if (!isInside(moduleRoot, absoluteFilename)) {
+    featureCache.set(cacheKey, null);
+    return null;
+  }
+  const result = { name: featureName, root: moduleRoot };
+  featureCache.set(cacheKey, result);
+  const publicResult = { ...result };
+  featureCacheNamespaces.set(publicResult, namespace);
+  return publicResult;
 }
 
 export function entrypointPaths(feature, entrypoints = DEFAULT_PUBLIC_ENTRYPOINTS) {
-  if (!feature?.root || !Array.isArray(entrypoints)) return [];
-  return entrypoints
+  const cacheKey = stableSerialize({
+    feature: { name: feature?.name, root: feature?.root },
+    entrypoints,
+  });
+  const cached = entrypointPathsCache.get(cacheKey);
+  if (cached !== undefined) return cached.slice();
+
+  if (!feature?.root || !Array.isArray(entrypoints)) {
+    entrypointPathsCache.set(cacheKey, []);
+    return [];
+  }
+  const result = entrypoints
     .filter((entrypoint) => typeof entrypoint === "string" && entrypoint !== "")
     .map((entrypoint) => path.normalize(path.resolve(feature.root, entrypoint)))
     .filter((entrypoint) => isInside(feature.root, entrypoint));
+  entrypointPathsCache.set(cacheKey, result);
+  return result.slice();
 }
 
 export function isFeatureEntrypoint(
@@ -301,8 +550,44 @@ export function isFeatureEntrypoint(
 export function hasExistingFeatureEntrypoint(
   feature,
   entrypoints = DEFAULT_PUBLIC_ENTRYPOINTS,
+  namespace = featureCacheNamespaces.get(feature),
 ) {
-  return entrypointPaths(feature, entrypoints).some(existingFile);
+  const cacheKey = stableSerialize({
+    feature: { name: feature?.name, root: feature?.root },
+    entrypoints,
+    namespace,
+  });
+  const cached = featureEntrypointCache.get(cacheKey);
+  if (cached !== undefined) return cached;
+
+  const result = entrypointPaths(feature, entrypoints).some((entrypoint) =>
+    existingFile(entrypoint, namespace),
+  );
+  featureEntrypointCache.set(cacheKey, result);
+  return result;
+}
+
+/** Clear resolver caches between tests or benchmark scenarios. */
+export function resetModuleSpecifierResolverCaches() {
+  statCache.clear();
+  resolveCache.clear();
+  sourceRootCache.clear();
+  featuresRootCache.clear();
+  projectRootsCache.clear();
+  featureCache.clear();
+  entrypointPathsCache.clear();
+  featureEntrypointCache.clear();
+  settingsKeyCache = new WeakMap();
+  featureCacheNamespaces = new WeakMap();
+  cacheStats.statHits = 0;
+  cacheStats.statMisses = 0;
+  cacheStats.resolveHits = 0;
+  cacheStats.resolveMisses = 0;
+}
+
+/** Return a snapshot of resolver cache counters without changing them. */
+export function getModuleSpecifierResolverCacheStats() {
+  return { ...cacheStats };
 }
 
 export function staticModuleSpecifier(source) {

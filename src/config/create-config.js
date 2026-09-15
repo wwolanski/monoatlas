@@ -43,6 +43,8 @@ import {
 const { architecture: architectureMessages, typescript: typescriptMessages } =
   lintMessageRegistry;
 
+let resolverRunSequence = 0;
+
 const featureElementTypes = [
   "feature-domain",
   "feature-application",
@@ -604,6 +606,7 @@ function applyRuleControls(
 }
 
 export function createConfig({ config = {}, extension = null } = {}) {
+  const resolverCacheKey = ++resolverRunSequence;
   const effectiveConfig = mergeConfig(config);
   const { paths, typescript } = effectiveConfig;
   const source = normalizePath(paths.source);
@@ -642,6 +645,7 @@ export function createConfig({ config = {}, extension = null } = {}) {
         files: [nestedGlob(features, "*/index.{cjs,cts,js,jsx,mjs,mts,ts,tsx}")],
         settings: {
           repoatlas: {
+            resolverCacheKey,
             root: repositoryRoot,
             alias,
             paths: { source, features, packages, tests },
@@ -662,6 +666,7 @@ export function createConfig({ config = {}, extension = null } = {}) {
         languageOptions: { parser: tseslint.parser },
         settings: {
           repoatlas: {
+            resolverCacheKey,
             root: repositoryRoot,
             alias,
             paths: { source, features, packages, tests },
@@ -750,6 +755,7 @@ export function createConfig({ config = {}, extension = null } = {}) {
     files: compact([sourceFiles, packageFiles]),
     settings: {
       repoatlas: {
+        resolverCacheKey,
         root: repositoryRoot,
         alias,
         paths: { source, features, packages, tests },

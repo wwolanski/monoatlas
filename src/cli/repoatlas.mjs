@@ -394,6 +394,7 @@ export async function runRepoAtlas({
             : forwarded;
       const lintResult = runLint({
         root: repositoryRoot,
+        maxOldSpaceSizeMb: config.tools.eslint.maxOldSpaceSizeMb,
         eslintArgs,
         extensionChecks: workspace.extension.checks,
         ruleControls: config.rules,

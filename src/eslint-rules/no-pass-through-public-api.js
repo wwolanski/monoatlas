@@ -7,7 +7,102 @@ import { moduleRootForPublicApi } from "#src/eslint-rules/module-public-api.js";
 import { architectureMessages } from "#src/registry/index.js";
 
 const SOURCE_EXTENSIONS = [".ts", ".tsx", ".js", ".jsx"];
+const MAX_CACHE_ENTRIES = 100_000;
+
+// ESLint creates one rule instance per file. Keep the expensive, process-wide
+// filesystem and TypeScript work shared between those instances, while
+// bounding memory use for long-lived editor processes.
 const parsedFileCache = new Map();
+const fileStatCache = new Map();
+const resolvedModuleCache = new Map();
+let resolverOptionsCacheKeys = new WeakMap();
+
+function setBounded(cache, key, value) {
+  if (cache.has(key)) cache.delete(key);
+  else if (cache.size >= MAX_CACHE_ENTRIES) {
+    cache.delete(cache.keys().next().value);
+  }
+  cache.set(key, value);
+}
+
+function stableCacheValue(value, seen = new Set()) {
+  if (value === null) return "null";
+  if (value === undefined) return "undefined";
+  if (typeof value !== "object") return JSON.stringify(value);
+  if (seen.has(value)) return "[Circular]";
+
+  seen.add(value);
+  if (Array.isArray(value)) {
+    const result = `[${value
+      .map((entry) => stableCacheValue(entry, seen))
+      .join(",")}]`;
+    seen.delete(value);
+    return result;
+  }
+
+  const result = `{${Object.keys(value)
+    .sort()
+    .map(
+      (key) =>
+        `${JSON.stringify(key)}:${stableCacheValue(value[key], seen)}`,
+    )
+    .join(",")}}`;
+  seen.delete(value);
+  return result;
+}
+
+function resolverOptionsCacheKey(options) {
+  if (!options || typeof options !== "object") {
+    return stableCacheValue(options);
+  }
+  const cached = resolverOptionsCacheKeys.get(options);
+  if (cached) return cached;
+  const key = stableCacheValue(options);
+  resolverOptionsCacheKeys.set(options, key);
+  return key;
+}
+
+function cacheNamespaceFor(options) {
+  const resolverCacheKey = options?.resolverCacheKey;
+  if (resolverCacheKey !== undefined && resolverCacheKey !== null) {
+    return `run:${stableCacheValue(resolverCacheKey)}`;
+  }
+  return `fallback:${resolverOptionsCacheKey(options)}`;
+}
+
+function resolutionCacheKey(importerPath, specifier, cwd, resolverOptions) {
+  return JSON.stringify([
+    cacheNamespaceFor(resolverOptions),
+    path.resolve(importerPath),
+    specifier,
+    path.resolve(cwd),
+    resolverOptionsCacheKey(resolverOptions),
+  ]);
+}
+
+function statFor(filePath, cacheNamespace) {
+  const normalizedFilePath = path.normalize(path.resolve(filePath));
+  const cacheKey = `${cacheNamespace}\0${normalizedFilePath}`;
+  if (fileStatCache.has(cacheKey)) {
+    return fileStatCache.get(cacheKey);
+  }
+
+  let stat = null;
+  try {
+    stat = fs.statSync(normalizedFilePath);
+  } catch {
+    // A missing candidate is expected while applying extension aliases.
+  }
+  setBounded(fileStatCache, cacheKey, stat);
+  return stat;
+}
+
+export function resetNoPassThroughPublicApiCaches() {
+  parsedFileCache.clear();
+  fileStatCache.clear();
+  resolvedModuleCache.clear();
+  resolverOptionsCacheKeys = new WeakMap();
+}
 
 function isInside(parentPath, candidatePath) {
   const relative = path.relative(parentPath, candidatePath);
@@ -31,31 +126,33 @@ function hasModifier(node, kind) {
   return Boolean(modifiers?.some((modifier) => modifier.kind === kind));
 }
 
-function readModule(filePath) {
-  let stat;
-  try {
-    stat = fs.statSync(filePath);
-  } catch {
+function readModule(filePath, cacheNamespace) {
+  const normalizedFilePath = path.normalize(path.resolve(filePath));
+  const cacheKey = `${cacheNamespace}\0${normalizedFilePath}`;
+  if (parsedFileCache.has(cacheKey)) {
+    return parsedFileCache.get(cacheKey);
+  }
+
+  const stat = statFor(normalizedFilePath, cacheNamespace);
+  if (!stat) {
+    setBounded(parsedFileCache, cacheKey, null);
     return null;
   }
 
-  const cached = parsedFileCache.get(filePath);
-  if (cached?.mtimeMs === stat.mtimeMs && cached.size === stat.size)
-    return cached.module;
-
   let sourceText;
   try {
-    sourceText = fs.readFileSync(filePath, "utf8");
+    sourceText = fs.readFileSync(normalizedFilePath, "utf8");
   } catch {
+    setBounded(parsedFileCache, cacheKey, null);
     return null;
   }
 
   const sourceFile = ts.createSourceFile(
-    filePath,
+    normalizedFilePath,
     sourceText,
     ts.ScriptTarget.Latest,
     true,
-    scriptKind(filePath),
+    scriptKind(normalizedFilePath),
   );
   const explicit = new Map();
   const local = new Set();
@@ -224,15 +321,25 @@ function readModule(filePath) {
     sourceFile,
     stars,
   };
-  parsedFileCache.set(filePath, {
-    module,
-    mtimeMs: stat.mtimeMs,
-    size: stat.size,
-  });
+  setBounded(parsedFileCache, cacheKey, module);
   return module;
 }
 
 function resolveModule(importerPath, specifier, cwd, resolverOptions = {}) {
+  const cacheKey = resolutionCacheKey(
+    importerPath,
+    specifier,
+    cwd,
+    resolverOptions,
+  );
+  if (resolvedModuleCache.has(cacheKey)) {
+    return resolvedModuleCache.get(cacheKey);
+  }
+
+  const cacheResult = (result) => {
+    setBounded(resolvedModuleCache, cacheKey, result);
+    return result;
+  };
   const cleanSpecifier = specifier.replace(/[?#].*$/, "");
   const alias = resolverOptions.alias ?? "@";
   const source = resolverOptions.paths?.source ?? "src";
@@ -242,7 +349,7 @@ function resolveModule(importerPath, specifier, cwd, resolverOptions = {}) {
   } else if (cleanSpecifier.startsWith(`${alias}/`)) {
     unresolved = path.resolve(cwd, source, cleanSpecifier.slice(alias.length + 1));
   } else {
-    return null;
+    return cacheResult(null);
   }
 
   const extension = path.extname(unresolved);
@@ -266,13 +373,10 @@ function resolveModule(importerPath, specifier, cwd, resolverOptions = {}) {
       ];
 
   for (const candidate of [...new Set(candidates)]) {
-    try {
-      if (fs.statSync(candidate).isFile()) return path.normalize(candidate);
-    } catch {
-      // An unresolved candidate is expected while applying extension aliases.
-    }
+    const stat = statFor(candidate, cacheNamespaceFor(resolverOptions));
+    if (stat?.isFile()) return cacheResult(path.normalize(candidate));
   }
-  return null;
+  return cacheResult(null);
 }
 
 function relativeDisplayPath(moduleRoot, filePath) {
@@ -292,6 +396,7 @@ function forwardResult(passThroughFile, result) {
 
 function createTracer({ cwd, moduleRoot, resolverOptions }) {
   const namedCache = new Map();
+  const cacheNamespace = cacheNamespaceFor(resolverOptions);
 
   const traceTarget = (filePath, entry, visited) => {
     const target = resolveModule(filePath, entry.source, cwd, resolverOptions);
@@ -307,7 +412,7 @@ function createTracer({ cwd, moduleRoot, resolverOptions }) {
     if (visited.has(key)) return { kind: "ambiguous" };
     if (namedCache.has(key)) return namedCache.get(key);
     const nextVisited = new Set(visited).add(key);
-    const module = readModule(filePath);
+    const module = readModule(filePath, cacheNamespace);
     if (!module) return { kind: "absent" };
 
     const explicitEntries = module.explicit.get(exportName) ?? [];
@@ -346,7 +451,7 @@ function createTracer({ cwd, moduleRoot, resolverOptions }) {
 
   const tracePureExportAll = (filePath, visited = new Set()) => {
     if (visited.has(filePath)) return null;
-    const module = readModule(filePath);
+    const module = readModule(filePath, cacheNamespace);
     if (
       !module ||
       module.sourceFile.statements.length !== 1 ||
@@ -369,7 +474,7 @@ function createTracer({ cwd, moduleRoot, resolverOptions }) {
     const nested = tracePureExportAll(target, nextVisited);
     if (nested) return nested;
 
-    const targetModule = readModule(target);
+    const targetModule = readModule(target, cacheNamespace);
     if (
       !targetModule ||
       targetModule.local.size === 0 ||
@@ -508,7 +613,7 @@ export default {
 
   create(context) {
     const filename = context.physicalFilename ?? context.filename;
-    const resolverOptions = context.settings?.repoatlas;
+    const resolverOptions = context.settings?.repoatlas ?? {};
     const moduleRoot = moduleRootForPublicApi(filename, resolverOptions);
     if (!moduleRoot) return {};
 

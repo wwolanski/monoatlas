@@ -35,6 +35,8 @@ typeLocality:
 tools:
   eslint:
     enabled: true
+    # Node heap limit for ESLint in megabytes; set null to disable it.
+    maxOldSpaceSizeMb: 1536
   typecheck:
     # TypeScript is opt-in and this is disabled by default.
     enabled: false

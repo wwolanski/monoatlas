@@ -34,7 +34,7 @@ const TS_MANIFEST = [
 const DEFAULT_PROJECT_FILES = [];
 
 const DEFAULT_TOOLS = {
-  eslint: { enabled: true },
+  eslint: { enabled: true, maxOldSpaceSizeMb: 1536 },
   typecheck: {
     enabled: false,
     project: DEFAULT_REPOATLAS_TSCONFIG,
@@ -72,7 +72,7 @@ const RECURSIVE_IGNORE_DIRECTORIES = new Set([
   "test-results",
 ]);
 const TOOL_CONFIG_KEYS = {
-  eslint: new Set(["enabled"]),
+  eslint: new Set(["enabled", "maxOldSpaceSizeMb"]),
   typecheck: new Set(["enabled", "project"]),
   knip: new Set(["enabled", "config", "directory", "project"]),
   output: new Set(["format"]),
@@ -221,6 +221,20 @@ function validateToolMapping(name, value) {
 
   if (value.enabled !== undefined && typeof value.enabled !== "boolean") {
     throw configError(`tools.${name}.enabled must be a boolean`);
+  }
+
+  if (name === "eslint" && value.maxOldSpaceSizeMb !== undefined) {
+    const memoryLimit = value.maxOldSpaceSizeMb;
+    if (
+      memoryLimit !== null &&
+      (!Number.isInteger(memoryLimit) ||
+        memoryLimit < 256 ||
+        memoryLimit > 16384)
+    ) {
+      throw configError(
+        "tools.eslint.maxOldSpaceSizeMb must be null or an integer between 256 and 16384",
+      );
+    }
   }
 
   for (const field of ["project", "config", "directory"]) {

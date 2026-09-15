@@ -66,7 +66,7 @@ tools:
 `);
 
     expect(loadConfig(root).tools).toEqual({
-      eslint: { enabled: false },
+      eslint: { enabled: false, maxOldSpaceSizeMb: 1536 },
       typecheck: { enabled: false, project: "tsconfig.build.json" },
       knip: {
         enabled: true,
@@ -92,7 +92,7 @@ tools:
       tsconfig: ".repoatlas/tsconfig.json",
     });
     expect(first.tools).toEqual({
-      eslint: { enabled: true },
+      eslint: { enabled: true, maxOldSpaceSizeMb: 1536 },
       typecheck: {
         enabled: false,
         project: ".repoatlas/tsconfig.json",
@@ -136,6 +136,16 @@ tools:
 `);
 
     expect(() => loadConfig(root)).toThrow("tools.eslint.enabled");
+  });
+
+  it("validates the optional ESLint heap limit and accepts null", () => {
+    for (const value of [255, 16385, 256.5, '"2048"']) {
+      const root = writeConfig(`tools:\n  eslint:\n    maxOldSpaceSizeMb: ${value}\n`);
+      expect(() => loadConfig(root)).toThrow("tools.eslint.maxOldSpaceSizeMb");
+    }
+
+    const root = writeConfig("tools:\n  eslint:\n    maxOldSpaceSizeMb: null\n");
+    expect(loadConfig(root).tools.eslint.maxOldSpaceSizeMb).toBeNull();
   });
 
   it("normalizes repository-relative paths and accepts disabled optional scopes", () => {

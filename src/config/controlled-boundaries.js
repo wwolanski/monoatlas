@@ -86,15 +86,27 @@ export function createControlledBoundariesRule({
         return originalRule.create(context);
       }
 
+      const filtered = filteredPolicies(policies, {
+        ruleControls,
+        filePath: context.filename,
+        root,
+        severity,
+      });
+
+      // The boundaries rule treats every default other than "allow" as a
+      // default deny.  Keep delegating in that case even when all explicit
+      // policies were filtered out, because the delegate still has work to
+      // do for dependencies which did not match a policy.  With an allowing
+      // default and no remaining policies, the rule is a guaranteed no-op;
+      // avoid constructing the expensive plugin visitor for this file.
+      if (filtered.length === 0 && ruleOptions.default === "allow") {
+        return {};
+      }
+
       const optionsForFile = [
         {
           ...ruleOptions,
-          policies: filteredPolicies(policies, {
-            ruleControls,
-            filePath: context.filename,
-            root,
-            severity,
-          }),
+          policies: filtered,
         },
         ...restOptions,
       ];
