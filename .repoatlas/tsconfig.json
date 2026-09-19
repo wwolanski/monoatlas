@@ -11,12 +11,14 @@
     "jsx": "preserve",
     "noEmit": true,
     "skipLibCheck": true,
-    "typeRoots": ["../node_modules/@types"],
+    // RepoAtlas detects ambient type packages declared by the source package
+    // and entries from its compilerOptions.types when they are available.
+    "types": [],
+    "typeRoots": ["../node_modules/@types","../node_modules"],
+    "paths": { "@/*": ["../src/*"] },
     // Optional repository-specific settings can be enabled
     // below when the project needs them. Keep them here rather than extending
     // the consumer repository's tsconfig.json.
-    // "baseUrl": "../",
-    // "paths": { "@/*": ["src/*"] },
     // "lib": ["ES2022", "DOM", "DOM.Iterable"],
     // "types": ["node", "vite/client"],
     // "esModuleInterop": true,

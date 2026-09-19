@@ -21,6 +21,7 @@ ignores:
   - "**/coverage/**"
   - "**/dist/**"
   - "**/node_modules/**"
+  - "tmp/**"
 
 typescript:
   # Repository-root-relative globs used by typed ESLint. `init` fills these
@@ -56,8 +57,9 @@ tools:
   knip:
     enabled: true
     config: .repoatlas/knip.json
-    # In a monorepo set this to the package containing package.json, e.g. client.
-    # directory: client  # leave commented/null when package.json is at the root
+    # In a monorepo set this to the package owning the source tree, e.g. client.
+    # A root workspace package.json does not replace that package ownership.
+    # directory: client
     # project also defaults to paths.tsconfig.
   output:
     format: text

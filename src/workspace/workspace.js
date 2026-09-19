@@ -63,12 +63,14 @@ config.yaml; use extendConfig below only for repository-owned additions.
   ES2022, strict, ESNext/Bundler, JSX support, noEmit, and skipLibCheck.
   Optional repository-specific settings are left commented in that file.
 - In a monorepo, repoatlas init sets tools.knip.directory to the detected
-  package directory (for example client/) so Knip can find that package's
-  package.json and dependencies. Leave it unset when the repository has a
-  root package.json.
+  package directory that owns the source tree (for example client/) so Knip
+  can find that package's entry points, scripts, and dependencies. A workspace
+  manifest at the repository root does not override the source owner.
 
 The generated index.js is a dependency-free no-op extension, so a fresh
 installation works even when RepoAtlas is installed in a nested workspace.
+The local package.json marks .repoatlas JavaScript files as ES modules without
+requiring the consumer repository to change its own package type.
 When adding custom rules, import defineRepoExtension from repoatlas/extension
 and export the composed extension. An extension can provide registry, rules,
 checks, and
@@ -110,6 +112,11 @@ export default {
   checks: [],
 };
 
+`,
+  "package.json": `{
+  "private": true,
+  "type": "module"
+}
 `,
   "knip.json": `{
   "$schema": "https://unpkg.com/knip@6/schema.json",

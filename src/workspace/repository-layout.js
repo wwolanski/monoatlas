@@ -1,6 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import ts from "typescript";
+
 const REPOATLAS_TSCONFIG = ".repoatlas/tsconfig.json";
 
 const SOURCE_CANDIDATES = [
@@ -131,16 +133,73 @@ function detectPackageDirectories(root, source) {
   );
 }
 
-function typeRootsForPackages(root, packageDirectories) {
-  return packageDirectories
-    .map((directory) => {
+function typeRootsForPackages(packageDirectories) {
+  return [...packageDirectories]
+    .sort((left, right) => {
+      if (left === ".") return 1;
+      if (right === ".") return -1;
+      return right.length - left.length;
+    })
+    .flatMap((directory) => {
       const packageRoot = directory === "." ? ".." : `../${directory}`;
-      const typeRoot = `${packageRoot}/node_modules/@types`;
-      return isDirectory(root, path.posix.join(directory, "node_modules/@types"))
-        ? typeRoot
-        : null;
+      return [
+        `${packageRoot}/node_modules/@types`,
+        `${packageRoot}/node_modules`,
+      ];
     })
     .filter(Boolean);
+}
+
+function typeNameFromPackage(packageName) {
+  if (!packageName.startsWith("@types/")) return null;
+  return packageName.slice("@types/".length).replace("__", "/");
+}
+
+function typesForPackages(root, packageDirectories) {
+  const types = [];
+  for (const directory of packageDirectories) {
+    const manifestPath = path.join(root, directory, "package.json");
+    try {
+      const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+      for (const dependencies of [
+        manifest.dependencies,
+        manifest.devDependencies,
+        manifest.optionalDependencies,
+        manifest.peerDependencies,
+      ]) {
+        for (const packageName of Object.keys(dependencies ?? {})) {
+          types.push(typeNameFromPackage(packageName));
+        }
+      }
+    } catch {
+      // Invalid manifests are reported by package tooling; layout detection
+      // remains best-effort and must not make `repoatlas init` unusable.
+    }
+
+    const tsconfigPath = path.join(root, directory, "tsconfig.json");
+    try {
+      const parsed = ts.parseConfigFileTextToJson(
+        tsconfigPath,
+        fs.readFileSync(tsconfigPath, "utf8"),
+      );
+      if (!parsed.error && Array.isArray(parsed.config?.compilerOptions?.types)) {
+        types.push(...parsed.config.compilerOptions.types);
+      }
+    } catch {
+      // A package does not need its own tsconfig. The RepoAtlas project is
+      // generated independently when this optional hint is unavailable.
+    }
+  }
+  return unique(types);
+}
+
+function sourcePackageDirectory(source, packageDirectories) {
+  if (source === ".") return null;
+  return (
+    [...packageDirectories]
+      .filter((directory) => directory !== ".")
+      .sort((left, right) => right.length - left.length)[0] ?? null
+  );
 }
 
 function manifestPatterns(layout) {
@@ -202,20 +261,22 @@ export function detectRepositoryLayout(root) {
     packages,
     tests,
     testRoots,
-    // A monorepo without a root package.json needs Knip to run from the
-    // package that owns the detected source tree (for example client/).
-    knipDirectory: packageDirectories.includes(".")
-      ? null
-      : packageDirectories[0] ?? null,
-    typeRoots: typeRootsForPackages(root, packageDirectories),
+    // A nested package owns its source tree even when a workspace manifest
+    // also exists at the repository root. Knip resolves entry points,
+    // dependencies, and scripts from that owning package (for example client/).
+    knipDirectory: sourcePackageDirectory(source, packageDirectories),
+    typeRoots: typeRootsForPackages(packageDirectories),
+    types: typesForPackages(root, packageDirectories),
   };
 }
 
 export function createScaffoldTsconfig(layout) {
   const typeRoots = layout.typeRoots ?? [];
+  const types = layout.types ?? [];
   const typeRootsOption = typeRoots.length
     ? `    "typeRoots": ${JSON.stringify(typeRoots)},\n`
     : "";
+  const typesOption = `    "types": ${JSON.stringify(types)},\n`;
   const include = tsconfigPatterns(layout);
   const formatArray = (values) =>
     values.length === 0
@@ -235,11 +296,12 @@ export function createScaffoldTsconfig(layout) {
     "jsx": "preserve",
     "noEmit": true,
     "skipLibCheck": true,
-${typeRootsOption}    // Optional repository-specific settings can be enabled
+    // RepoAtlas detects ambient type packages declared by the source package
+    // and entries from its compilerOptions.types when they are available.
+${typesOption}${typeRootsOption}    "paths": { "@/*": [${JSON.stringify(`../${layout.source === "." ? "" : `${layout.source}/`}*`)}] },
+    // Optional repository-specific settings can be enabled
     // below when the project needs them. Keep them here rather than extending
     // the consumer repository's tsconfig.json.
-    // "baseUrl": "../",
-    // "paths": { "@/*": ["src/*"] },
     // "lib": ["ES2022", "DOM", "DOM.Iterable"],
     // "types": ["node", "vite/client"],
     // "esModuleInterop": true,
@@ -258,14 +320,11 @@ ${typeRootsOption}    // Optional repository-specific settings can be enabled
 }
 
 export function isLegacyScaffoldTsconfig(contents, layout) {
-  let parsed;
-  try {
-    parsed = JSON.parse(contents);
-  } catch {
-    return false;
-  }
+  const parsedResult = ts.parseConfigFileTextToJson(REPOATLAS_TSCONFIG, contents);
+  if (parsedResult.error) return false;
+  const parsed = parsedResult.config;
 
-  const expected = {
+  const expectedLegacy = {
     $schema: "https://json.schemastore.org/tsconfig",
     compilerOptions: {
       noEmit: true,
@@ -274,7 +333,32 @@ export function isLegacyScaffoldTsconfig(contents, layout) {
     include: tsconfigPatterns(layout),
     exclude: ["../node_modules/**", "../.repoatlas/**"],
   };
-  return JSON.stringify(parsed) === JSON.stringify(expected);
+  if (JSON.stringify(parsed) === JSON.stringify(expectedLegacy)) return true;
+
+  const { typeRoots, ...compilerOptions } = parsed.compilerOptions ?? {};
+  const previousPortableDefault = {
+    $schema: "https://json.schemastore.org/tsconfig",
+    compilerOptions: {
+      target: "ES2022",
+      module: "ESNext",
+      moduleResolution: "Bundler",
+      strict: true,
+      jsx: "preserve",
+      noEmit: true,
+      skipLibCheck: true,
+    },
+    include: tsconfigPatterns(layout),
+    exclude: ["../node_modules/**", "../.repoatlas/**"],
+  };
+  const withoutTypeRoots = { ...parsed, compilerOptions };
+  const hasOnlyGeneratedTypeRoots =
+    typeRoots === undefined ||
+    (Array.isArray(typeRoots) &&
+      typeRoots.every((entry) => (layout.typeRoots ?? []).includes(entry)));
+  return (
+    hasOnlyGeneratedTypeRoots &&
+    JSON.stringify(withoutTypeRoots) === JSON.stringify(previousPortableDefault)
+  );
 }
 
 export function createScaffoldConfig(layout) {
@@ -323,6 +407,7 @@ ignores:
   - "**/coverage/**"
   - "**/dist/**"
   - "**/node_modules/**"
+  - "tmp/**"
 
 typescript:
   # These globs are relative to the repository root and describe files that
