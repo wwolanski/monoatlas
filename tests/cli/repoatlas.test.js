@@ -154,6 +154,9 @@ describe("repoatlas CLI", () => {
       check: "repoatlas check",
     });
     expect(fs.existsSync(path.join(root, ".repoatlas/tsconfig.json"))).toBe(false);
+    expect(
+      fs.existsSync(path.join(root, ".repoatlas/tsconfig.eslint.json")),
+    ).toBe(true);
   });
 
   it("can leave package scripts untouched during init", async () => {
@@ -348,7 +351,7 @@ tools:
       "paths.packages",
       "paths.tests",
       "paths.tsconfig",
-      "typescript.projects[0]",
+      "typescript.lintProject",
       "tools.typecheck.projects[0]",
     ]);
     expect(output.join("\n")).toContain("RepoAtlas configuration is invalid");

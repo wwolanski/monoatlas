@@ -237,8 +237,12 @@ describe("repository custom-rules scaffold", () => {
     const scaffold = ensureCustomRulesScaffold(root);
     const config = loadConfig(root);
     expect(scaffold.created).not.toContain("tsconfig.json");
+    expect(scaffold.created).toContain("tsconfig.eslint.json");
     expect(config.paths.tsconfig).toBe("client/tsconfig.json");
     expect(config.typescript.projects).toEqual(["client/tsconfig.json"]);
+    expect(config.typescript.lintProject).toBe(
+      ".repoatlas/tsconfig.eslint.json",
+    );
     expect(config.tools.typecheck).toMatchObject({
       enabled: true,
       projects: ["client/tsconfig.json"],
@@ -284,6 +288,10 @@ describe("repository custom-rules scaffold", () => {
       JSON.stringify({ include: ["src/**/*.ts"] }),
     );
     fs.writeFileSync(
+      path.join(root, "packages/shared/tsconfig.build.json"),
+      JSON.stringify({ extends: "./tsconfig.json" }),
+    );
+    fs.writeFileSync(
       path.join(root, "tests/tsconfig.json"),
       JSON.stringify({ include: ["**/*.ts"] }),
     );
@@ -295,6 +303,7 @@ describe("repository custom-rules scaffold", () => {
     );
 
     expect(scaffold.created).not.toContain("tsconfig.json");
+    expect(scaffold.created).toContain("tsconfig.eslint.json");
     expect(config.paths).toMatchObject({
       source: "client/src",
       packages: "packages",
@@ -307,6 +316,21 @@ describe("repository custom-rules scaffold", () => {
       "tests/tsconfig.json",
       "packages/shared/tsconfig.json",
     ]);
+    expect(config.typescript.lintProject).toBe(
+      ".repoatlas/tsconfig.eslint.json",
+    );
+    expect(
+      readTsconfig(path.join(scaffold.directory, "tsconfig.eslint.json")),
+    ).toMatchObject({
+      extends: "../client/tsconfig.json",
+      compilerOptions: { noEmit: true },
+      include: expect.arrayContaining([
+        "../client/src/**/*.ts",
+        "../client/e2e/**/*.ts",
+        "../client/scripts/**/*.ts",
+        "../packages/**/*.ts",
+      ]),
+    });
     expect(config.tools.typecheck.projects).toEqual([
       "client/tsconfig.json",
       "client/tsconfig.e2e.json",

@@ -4,6 +4,7 @@ import path from "node:path";
 import ts from "typescript";
 
 const REPOATLAS_TSCONFIG = ".repoatlas/tsconfig.json";
+const REPOATLAS_ESLINT_TSCONFIG = ".repoatlas/tsconfig.eslint.json";
 
 const SOURCE_CANDIDATES = [
   "src",
@@ -123,7 +124,13 @@ function tsconfigFilesInDirectory(root, directory) {
   try {
     return fs
       .readdirSync(path.join(root, directory), { withFileTypes: true })
-      .filter((entry) => entry.isFile() && TSCONFIG_NAME.test(entry.name))
+      .filter(
+        (entry) =>
+          entry.isFile() &&
+          TSCONFIG_NAME.test(entry.name) &&
+          !/^tsconfig(?:\.[^/]+)?\.build\.json$/.test(entry.name) &&
+          entry.name !== "tsconfig.build.json",
+      )
       .map((entry) => path.posix.join(directory, entry.name))
       .sort((left, right) => {
         const leftPrimary = path.posix.basename(left) === "tsconfig.json";
@@ -473,6 +480,30 @@ ${typesOption}${typeRootsOption}    "paths": { "@/*": [${JSON.stringify(`../${la
 `;
 }
 
+export function createScaffoldEslintTsconfig(layout) {
+  const primaryTsconfig = layout.primaryTsconfig ?? REPOATLAS_TSCONFIG;
+  const extendsPath = path.posix.relative(
+    path.posix.dirname(REPOATLAS_ESLINT_TSCONFIG),
+    primaryTsconfig,
+  );
+  const include = unique([
+    ...manifestPatterns(layout),
+    ...(layout.typescriptManifest ?? []),
+  ]).map((pattern) => `../${pattern}`);
+
+  return `${JSON.stringify(
+    {
+      $schema: "https://json.schemastore.org/tsconfig",
+      extends: extendsPath.startsWith(".") ? extendsPath : `./${extendsPath}`,
+      compilerOptions: { noEmit: true },
+      include,
+      exclude: ["../**/node_modules/**", "../**/dist/**", "../.repoatlas/**"],
+    },
+    null,
+    2,
+  )}\n`;
+}
+
 export function isLegacyScaffoldTsconfig(contents, layout) {
   const parsedResult = ts.parseConfigFileTextToJson(REPOATLAS_TSCONFIG, contents);
   if (parsedResult.error) return false;
@@ -539,6 +570,11 @@ export function createScaffoldConfig(layout) {
         .join("\n")}`
     : "    # projects defaults to paths.tsconfig";
   const typecheckEnabled = !layout.usesFallbackTsconfig;
+  const lintProject = layout.usesFallbackTsconfig
+    ? REPOATLAS_TSCONFIG
+    : REPOATLAS_ESLINT_TSCONFIG;
+  const eslintMemoryLimit =
+    typescriptProjects.length > 1 || layout.packages ? 4096 : 1536;
   const unmanagedScopes = layout.unmanagedScopes ?? [];
   const unmanagedIgnores = unmanagedScopes
     .map((scope) => `  - ${yamlString(`${scope}/**`)}`)
@@ -584,8 +620,9 @@ ignores:
 ${unmanagedIgnores ? `${unmanagedIgnores}\n` : ""}
 
 typescript:
-  # Typed ESLint uses every detected frontend/shared TypeScript project. This
-  # preserves framework, test-runner and script-specific compiler semantics.
+  # Typed ESLint uses one generated project to avoid loading many overlapping
+  # TypeScript programs. The detected projects remain listed as source metadata.
+  lintProject: ${lintProject}
   projects:
 ${projectsYaml}
   manifest:
@@ -597,6 +634,7 @@ typeLocality:
 tools:
   eslint:
     enabled: true
+    maxOldSpaceSizeMb: ${eslintMemoryLimit}
   typecheck:
     # Existing frontend TS projects are checked by RepoAtlas automatically.
     enabled: ${typecheckEnabled}

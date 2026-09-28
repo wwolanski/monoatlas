@@ -100,6 +100,7 @@ export const DEFAULT_CONFIG = {
     manifest: TS_MANIFEST,
     defaultProjectFiles: DEFAULT_PROJECT_FILES,
     projects: [DEFAULT_REPOATLAS_TSCONFIG],
+    lintProject: DEFAULT_REPOATLAS_TSCONFIG,
   },
   typeLocality: {
     ignoredPrefixes: [],
@@ -124,6 +125,7 @@ function cloneDefaults(root = process.cwd()) {
       manifest: [...DEFAULT_CONFIG.typescript.manifest],
       defaultProjectFiles: [...DEFAULT_CONFIG.typescript.defaultProjectFiles],
       projects: [...DEFAULT_CONFIG.typescript.projects],
+      lintProject: DEFAULT_CONFIG.typescript.lintProject,
     },
     typeLocality: {
       ignoredPrefixes: [...DEFAULT_CONFIG.typeLocality.ignoredPrefixes],
@@ -299,7 +301,14 @@ function validateTypescript(typescript) {
     throw configError("typescript must be a mapping");
   }
   for (const key of Object.keys(typescript)) {
-    if (!new Set(["manifest", "defaultProjectFiles", "projects"]).has(key)) {
+    if (
+      !new Set([
+        "manifest",
+        "defaultProjectFiles",
+        "projects",
+        "lintProject",
+      ]).has(key)
+    ) {
       throw configError(`typescript has unknown key "${key}"`);
     }
   }
@@ -320,6 +329,11 @@ function validateTypescript(typescript) {
     for (const [index, project] of typescript.projects.entries()) {
       validateRepositoryPath(`typescript.projects[${index}]`, project);
     }
+  }
+  if (typescript.lintProject !== undefined) {
+    validateRepositoryPath("typescript.lintProject", typescript.lintProject, {
+      optional: true,
+    });
   }
 }
 
@@ -495,6 +509,14 @@ function mergeConfig(parsed, root) {
   const configuredTypeScriptProjects = parsed.typescript?.projects
     ? normalizeConfiguredPatterns(parsed.typescript.projects)
     : [mergedPaths.tsconfig].filter(Boolean);
+  const configuredLintProject = Object.hasOwn(
+    parsed.typescript ?? {},
+    "lintProject",
+  )
+    ? parsed.typescript.lintProject === null
+      ? null
+      : normalizePathValue(parsed.typescript.lintProject)
+    : configuredTypeScriptProjects[0] ?? null;
   const typecheckProject = Object.hasOwn(parsedTypecheck, "project")
     ? parsedTypecheck.project
     : mergedPaths.tsconfig;
@@ -547,6 +569,7 @@ function mergeConfig(parsed, root) {
           ? normalizeConfiguredPatterns(parsed.typescript.defaultProjectFiles)
           : [...DEFAULT_CONFIG.typescript.defaultProjectFiles],
       projects: configuredTypeScriptProjects,
+      lintProject: configuredLintProject,
     },
     typeLocality: {
       ...DEFAULT_CONFIG.typeLocality,

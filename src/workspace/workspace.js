@@ -6,6 +6,7 @@ import { defineRepoExtension } from "#src/extension/index.js";
 import { resolveRepositoryRoot } from "#src/workspace/repository-root.js";
 import {
   createScaffoldConfig,
+  createScaffoldEslintTsconfig,
   createScaffoldTsconfig,
   detectRepositoryLayout,
   isLegacyScaffoldTsconfig,
@@ -48,8 +49,10 @@ config.yaml; use extendConfig below only for repository-owned additions.
   \`ownership: external\` keeps tests on public APIs. Colocated test/spec files
   are recognized automatically, and external patterns override ownership.
 - RepoAtlas adopts existing frontend \`tsconfig*.json\` files. The primary
-  project is \`paths.tsconfig\`; \`typescript.projects\` feeds typed ESLint and
-  \`tools.typecheck.projects\` lists every frontend context checked by RepoAtlas.
+  project is \`paths.tsconfig\`; \`typescript.projects\` records detected
+  contexts and \`tools.typecheck.projects\` lists every frontend context checked
+  by RepoAtlas. Typed ESLint uses one generated \`tsconfig.eslint.json\` to keep
+  memory bounded instead of loading every overlapping project.
   Keeping those files is intentional because build tools, editors and test
   runners use their distinct options and scopes.
 - If no frontend TypeScript project exists, init creates the portable fallback
@@ -136,6 +139,8 @@ function getScaffoldFiles(
   };
   if (layout.usesFallbackTsconfig) {
     files["tsconfig.json"] = createScaffoldTsconfig(layout);
+  } else {
+    files["tsconfig.eslint.json"] = createScaffoldEslintTsconfig(layout);
   }
   return files;
 }

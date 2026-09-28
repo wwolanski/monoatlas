@@ -292,6 +292,9 @@ function mergeConfig(config) {
   const paths = { ...DEFAULT_CONFIG.paths, ...config.paths };
   const typescriptProjects = config.typescript?.projects ??
     [paths.tsconfig].filter(Boolean);
+  const lintProject = config.typescript?.lintProject ??
+    typescriptProjects[0] ??
+    null;
   const configuredTypecheck = config.tools?.typecheck ?? {};
   const configuredKnip = config.tools?.knip ?? {};
   const tools = {
@@ -337,6 +340,7 @@ function mergeConfig(config) {
         config.typescript?.defaultProjectFiles ??
         [...DEFAULT_CONFIG.typescript.defaultProjectFiles],
       projects: typescriptProjects,
+      lintProject,
     },
     testing: {
       ...DEFAULT_CONFIG.testing,
@@ -663,13 +667,9 @@ export function createConfig({ config = {}, extension = null } = {}) {
     : disabledFeaturePath;
   const sourceElementPattern = source === "." ? "**/*" : source;
   const tsManifest = typescript.manifest;
-  const typescriptProjectPaths = (typescript.projects ?? [])
-    .filter(Boolean)
-    .map((project) => path.resolve(repositoryRoot, project));
-  const parserProject =
-    typescriptProjectPaths.length === 1
-      ? typescriptProjectPaths[0]
-      : typescriptProjectPaths;
+  const parserProject = typescript.lintProject
+    ? path.resolve(repositoryRoot, typescript.lintProject)
+    : null;
   const featureIndexConfig = features
     ? {
         files: [nestedGlob(features, "*/index.{cjs,cts,js,jsx,mjs,mts,ts,tsx}")],
@@ -733,7 +733,7 @@ export function createConfig({ config = {}, extension = null } = {}) {
   const typeScriptConfig =
     tsManifest.length === 0
       ? []
-      : typescriptProjectPaths.length > 0
+      : parserProject
         ? tseslint.config({
             files: tsManifest,
             extends: [...tseslint.configs.recommendedTypeChecked],
@@ -765,7 +765,7 @@ export function createConfig({ config = {}, extension = null } = {}) {
             extends: [...tseslint.configs.recommended],
           });
 
-  const typeScriptResolver = typescriptProjectPaths.length > 0
+  const typeScriptResolver = parserProject
     ? {
         "import-x/resolver-next": [
           createTypeScriptImportResolver({
@@ -949,7 +949,7 @@ export function createConfig({ config = {}, extension = null } = {}) {
         category: "test-only",
         pattern,
       })),
-      ...(typescriptProjectPaths.length > 0
+      ...(parserProject
         ? {
             "import/resolver": {
               typescript: {

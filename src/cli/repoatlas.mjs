@@ -64,7 +64,8 @@ Configuration:
   paths.tests                   Optional dedicated test directory; use null if absent
   testing.roots                Mirrored or external test roots; multiple roots are supported
   paths.tsconfig                Primary production TS project used by type-locality
-  typescript.projects           Projects used by typed ESLint (frontend and shared packages)
+  typescript.lintProject        Single generated project used by typed ESLint
+  typescript.projects           Detected frontend and shared-package projects
   tools.typecheck.projects      Frontend projects checked by RepoAtlas
   tools.knip.project            Primary TS project passed explicitly to Knip
   tools.knip.directory          Optional monorepo package directory, e.g. client`);
@@ -113,6 +114,11 @@ function describeInitialization(scaffold, repositoryRoot) {
       !scaffold.layout.usesFallbackTsconfig
         ? `Using detected frontend TypeScript projects: ${scaffold.layout.frontendProjects.join(", ")}.`
         : "Kept the existing .repoatlas/tsconfig.json; it was not overwritten.",
+    );
+  }
+  if (scaffold.created.includes("tsconfig.eslint.json")) {
+    messages.push(
+      "Created one .repoatlas/tsconfig.eslint.json for memory-efficient typed ESLint across detected scopes.",
     );
   }
   if (scaffold.updated?.includes("index.js")) {

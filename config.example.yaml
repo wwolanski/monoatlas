@@ -24,7 +24,9 @@ ignores:
   - "tmp/**"
 
 typescript:
-  # Existing app/test/script and shared-package projects used by typed ESLint.
+  # One generated project keeps typed ESLint memory usage bounded.
+  lintProject: .repoatlas/tsconfig.eslint.json
+  # Existing app/test/script and shared-package projects detected by init.
   projects:
     - tsconfig.json
     - tsconfig.e2e.json

@@ -132,6 +132,7 @@ describe("config paths", () => {
         paths: { source: "client/src", tsconfig: "client/tsconfig.json" },
         typescript: {
           manifest: ["client/**/*.ts"],
+          lintProject: ".repoatlas/tsconfig.eslint.json",
           projects: [
             "client/tsconfig.json",
             "client/tsconfig.e2e.json",
@@ -144,10 +145,8 @@ describe("config paths", () => {
       (entry) => entry?.languageOptions?.parserOptions?.project,
     );
 
-    expect(typedConfig.languageOptions.parserOptions.project).toEqual([
-      path.resolve(root, "client/tsconfig.json"),
-      path.resolve(root, "client/tsconfig.e2e.json"),
-      path.resolve(root, "client/tsconfig.scripts.json"),
-    ]);
+    expect(typedConfig.languageOptions.parserOptions.project).toBe(
+      path.resolve(root, ".repoatlas/tsconfig.eslint.json"),
+    );
   });
 });

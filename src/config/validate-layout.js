@@ -18,6 +18,9 @@ function pathHint(field) {
   if (field.startsWith("typescript.projects[")) {
     return "Each typed-ESLint project must be an existing repository-relative tsconfig file. Rerun `repoatlas init` after adding or moving frontend projects.";
   }
+  if (field === "typescript.lintProject") {
+    return "The single TypeScript project used by typed ESLint. `repoatlas init` generates `.repoatlas/tsconfig.eslint.json` when the frontend has multiple contexts.";
+  }
   if (field.startsWith("tools.typecheck.projects[")) {
     return "Each frontend typecheck project must be an existing repository-relative tsconfig file. Keep separate app, e2e and scripts projects when they model different environments.";
   }
@@ -126,9 +129,9 @@ function getRequirements(config, command) {
         expected: "file",
       });
     }
-    for (const [index, project] of (config.typescript?.projects ?? []).entries()) {
-      requirements.set(`typescript.projects[${index}]`, {
-        value: project,
+    if (config.typescript?.lintProject) {
+      requirements.set("typescript.lintProject", {
+        value: config.typescript.lintProject,
         expected: "file",
       });
     }
