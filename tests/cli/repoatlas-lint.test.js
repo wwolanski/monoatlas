@@ -11,6 +11,28 @@ import {
 } from "@/cli/repoatlas-lint.mjs";
 
 describe("lint runner", () => {
+  it("preserves ESLint output and counts for JSON callers", () => {
+    const execute = vi.fn()
+      .mockReturnValueOnce({ status: 1, stdout: "ARCH-019: example\n✖ 1 problem (1 error, 0 warnings)", stderr: "" })
+      .mockReturnValueOnce({ status: 0, stdout: "Type locality: no violations", stderr: "" });
+    const result = runLint({
+      root: "/repo",
+      execute,
+      includeOutput: true,
+      write: vi.fn(),
+      writeOutput: vi.fn(),
+      environment: {},
+      color: false,
+    });
+    expect(result.results[0]).toMatchObject({
+      name: "eslint",
+      status: 1,
+      stdout: expect.stringContaining("ARCH-019"),
+      summary: { problems: 1, errors: 1, warnings: 0 },
+    });
+    expect(result.combinedSummary?.problems).toBe(1);
+  });
+
   it("runs ESLint and type locality even when ESLint reports violations", () => {
     const execute = vi
       .fn()

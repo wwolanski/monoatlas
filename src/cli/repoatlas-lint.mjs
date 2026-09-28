@@ -68,6 +68,7 @@ export function runLint({
   },
   environment = process.env,
   color = shouldUseColor({ stream: process.stdout, env: environment }),
+  includeOutput = false,
 } = {}) {
   const repositoryRoot = resolveRepositoryRoot(root);
   const checksOnly = eslintArgs.includes("--checks-only");
@@ -156,7 +157,15 @@ export function runLint({
       parseProblemSummary(`${result.stdout ?? ""}\n${result.stderr ?? ""}`) ??
       (status === 0 ? { problems: 0, errors: 0, warnings: 0 } : null);
     summaries.push(summary);
-    results.push({ name: command.name, status });
+    results.push({
+      name: command.name,
+      status,
+      ...(includeOutput ? {
+        stdout: result.stdout ?? "",
+        stderr: result.stderr ?? "",
+        summary,
+      } : {}),
+    });
   }
 
   const combinedSummary = summaries.every(Boolean)

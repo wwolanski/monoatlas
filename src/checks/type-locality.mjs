@@ -4,6 +4,7 @@ import path from "node:path";
 import ts from "typescript";
 
 import { getRuleControl, isRuleEnabled } from "#src/config/rule-controls.js";
+import { discoverPackageSourceEntrypoints } from "#src/eslint-rules/module-public-api.js";
 import { typesMessages } from "#src/registry/index.js";
 
 const DEFAULT_SOURCE_ROOTS = ["src", "packages"];
@@ -28,13 +29,43 @@ function isInsideSourceRoots(relativeFile, sourceRoots) {
   );
 }
 
+function packageTypeLocalityEnabled(root, fileName, packagesRoot, packagePolicy) {
+  // Calls that predate package policy keep their original analysis behavior.
+  if (packagePolicy === undefined || !packagesRoot) return true;
+
+  const absolutePackagesRoot = path.resolve(root, packagesRoot);
+  const absoluteFile = path.resolve(root, fileName);
+  const relativeToPackages = path.relative(absolutePackagesRoot, absoluteFile);
+  if (
+    relativeToPackages.startsWith("..") ||
+    path.isAbsolute(relativeToPackages)
+  ) {
+    return true;
+  }
+  if (packagePolicy.enabled === false) return false;
+
+  const relativeFile = relativePath(root, absoluteFile);
+  const matchingPackages = Object.entries(packagePolicy.packages ?? {})
+    .filter(([configuredPath]) =>
+      relativeFile === configuredPath ||
+      relativeFile.startsWith(`${configuredPath}/`),
+    )
+    .sort(([left], [right]) => right.length - left.length);
+  const configuredPackage = matchingPackages[0]?.[1];
+  if (configuredPackage?.enabled === false) return false;
+  return configuredPackage?.typeLocality ?? packagePolicy.typeLocality ?? false;
+}
+
 function isProductionSourceFile(
   root,
   sourceFile,
   sourceRoots,
   ignoredPrefixes,
 ) {
-  if (sourceFile.isDeclarationFile || !/\.tsx?$/.test(sourceFile.fileName))
+  if (
+    sourceFile.isDeclarationFile ||
+    !/\.(?:[cm]?ts|tsx)$/.test(sourceFile.fileName)
+  )
     return false;
   const relativeFile = relativePath(root, sourceFile.fileName);
   return (
@@ -107,23 +138,13 @@ function collectPackageJsonFiles(directory, result = []) {
   return result;
 }
 
-function collectTypeEntrypoints(value, result = []) {
-  if (typeof value === "string") {
-    if (/\.tsx?$/.test(value)) result.push(value);
-    return result;
-  }
-  if (!value || typeof value !== "object") return result;
-  if (typeof value.types === "string")
-    collectTypeEntrypoints(value.types, result);
-  else
-    for (const child of Object.values(value))
-      collectTypeEntrypoints(child, result);
-  return result;
-}
-
 export function discoverPublicApiFiles(
   root,
-  { featuresRoot = "src/features", packagesRoot = "packages" } = {},
+  {
+    featuresRoot = "src/features",
+    packagesRoot = "packages",
+    packagePolicy,
+  } = {},
 ) {
   const publicApiFiles = new Set();
   const absoluteFeaturesRoot = featuresRoot
@@ -144,23 +165,11 @@ export function discoverPublicApiFiles(
     ? collectPackageJsonFiles(path.resolve(root, packagesRoot))
     : [];
   for (const packageJsonPath of packageJsonFiles) {
-    let manifest;
-    try {
-      manifest = JSON.parse(fs.readFileSync(packageJsonPath, "utf8"));
-    } catch (error) {
-      throw new Error(
-        `Cannot read ${relativePath(root, packageJsonPath)}: ${error.message}`,
-      );
-    }
     const packageRoot = path.dirname(packageJsonPath);
-    for (const entrypoint of collectTypeEntrypoints(manifest.exports)) {
-      const resolved = path.resolve(packageRoot, entrypoint);
-      if (fs.existsSync(resolved)) publicApiFiles.add(resolved);
-    }
-    if (typeof manifest.types === "string") {
-      const resolved = path.resolve(packageRoot, manifest.types);
-      if (fs.existsSync(resolved)) publicApiFiles.add(resolved);
-    }
+    for (const entrypoint of discoverPackageSourceEntrypoints(packageRoot, {
+      repositoryRoot: root,
+      packagePolicy,
+    })) publicApiFiles.add(path.resolve(entrypoint));
   }
   return [...publicApiFiles];
 }
@@ -227,7 +236,7 @@ function createDiagnostic(
   };
 }
 
-export function analyzeTypeLocality({
+function analyzeTypeLocalityProject({
   root = process.cwd(),
   tsconfigPath = "tsconfig.json",
   sourceRoots = DEFAULT_SOURCE_ROOTS,
@@ -236,6 +245,7 @@ export function analyzeTypeLocality({
   publicApiFiles,
   featuresRoot = "src/features",
   packagesRoot = "packages",
+  packagePolicy,
 } = {}) {
   const absoluteRoot = path.resolve(root);
   const program = loadProgram(absoluteRoot, tsconfigPath);
@@ -258,7 +268,11 @@ export function analyzeTypeLocality({
   );
   const resolvedPublicApiFiles = (
     publicApiFiles ??
-    discoverPublicApiFiles(absoluteRoot, { featuresRoot, packagesRoot })
+    discoverPublicApiFiles(absoluteRoot, {
+      featuresRoot,
+      packagesRoot,
+      packagePolicy,
+    })
   )
     .map((fileName) => path.resolve(absoluteRoot, fileName))
     .filter((fileName) => sourceFileSet.has(fileName));
@@ -405,6 +419,14 @@ export function analyzeTypeLocality({
 
   return diagnostics
     .filter((diagnostic) =>
+      packageTypeLocalityEnabled(
+        absoluteRoot,
+        diagnostic.file,
+        packagesRoot,
+        packagePolicy,
+      ),
+    )
+    .filter((diagnostic) =>
       isRuleEnabled(ruleControls, diagnostic.code, diagnostic.file, {
         root: absoluteRoot,
       }),
@@ -423,6 +445,45 @@ export function analyzeTypeLocality({
       left.column - right.column ||
       left.code.localeCompare(right.code),
     );
+}
+
+export function analyzeTypeLocality(options = {}) {
+  const projects = [...new Set([
+    ...(options.tsconfigPaths ?? []),
+    options.tsconfigPath ?? "tsconfig.json",
+  ].filter(Boolean))];
+  const combined = new Map();
+  for (const tsconfigPath of projects) {
+    for (const diagnostic of analyzeTypeLocalityProject({
+      ...options,
+      tsconfigPath,
+    })) {
+      const key = JSON.stringify([
+        diagnostic.code,
+        diagnostic.name,
+        diagnostic.file,
+        diagnostic.line,
+        diagnostic.column,
+      ]);
+      const previous = combined.get(key);
+      if (!previous) {
+        combined.set(key, diagnostic);
+        continue;
+      }
+      combined.set(key, {
+        ...previous,
+        consumers: [...new Set([...previous.consumers, ...diagnostic.consumers])].sort(),
+        publicContract: previous.publicContract || diagnostic.publicContract,
+      });
+    }
+  }
+  return [...combined.values()].sort(
+    (left, right) =>
+      left.file.localeCompare(right.file) ||
+      left.line - right.line ||
+      left.column - right.column ||
+      left.code.localeCompare(right.code),
+  );
 }
 
 export function formatTypeLocalityDiagnostic(diagnostic) {

@@ -35,6 +35,27 @@ describe("config paths", () => {
     expect(filePatterns).not.toContain("test/**/*.{ts,tsx}");
   });
 
+  it("applies package rules to package sources and accepts path-specific exceptions", () => {
+    const config = createConfig({
+      config: {
+        root: "/repo",
+        paths: { source: "client/src", packages: "packages" },
+        rules: { "ARCH-021": { exceptions: ["packages/legacy/**"] } },
+      },
+    });
+    const packageRules = config.find((entry) => entry.rules?.["local/no-private-package-imports"]);
+    expect(packageRules.files).toContain("packages/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}");
+    expect(packageRules.rules).toMatchObject({
+      "local/no-private-package-imports": "error",
+      "local/allowed-package-dependencies": "error",
+      "local/package-layer-boundaries": "error",
+    });
+    expect(config).toContainEqual({
+      files: ["packages/legacy/**"],
+      rules: { "local/no-private-package-imports": "off" },
+    });
+  });
+
   it("scopes IMPORT-002 to paths.source and uses the configured alias", () => {
     const config = createConfig({
       config: {

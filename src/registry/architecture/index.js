@@ -10,6 +10,9 @@ import { domainToUiFramework } from "#src/registry/architecture/domain-to-ui-fra
 import { infrastructureToUi } from "#src/registry/architecture/infrastructure-to-ui.js";
 import { innerLayerToComposition } from "#src/registry/architecture/inner-layer-to-composition.js";
 import { internalReExport } from "#src/registry/architecture/internal-re-export.js";
+import { privatePackageImport } from "#src/registry/architecture/private-package-import.js";
+import { forbiddenPackageDependency } from "#src/registry/architecture/forbidden-package-dependency.js";
+import { packageLayerDependency } from "#src/registry/architecture/package-layer-dependency.js";
 import { passThrough } from "#src/registry/architecture/pass-through.js";
 import { privateInfrastructure } from "#src/registry/architecture/private-infrastructure.js";
 import { productionToTests } from "#src/registry/architecture/production-to-tests.js";
@@ -51,6 +54,24 @@ const architectureInputs = [
 const configured = (definition) =>
   withConfigurationInputs(definition, architectureInputs);
 
+const packageInputs = [
+  {
+    path: "paths.packages",
+    role: "scope",
+    description: "Root directory containing package workspaces; null disables package-specific checks.",
+  },
+  {
+    path: "packagePolicy.enabled",
+    role: "policy-toggle",
+    description: "Enables package-specific architecture checks for the repository.",
+  },
+  {
+    path: "packagePolicy.packages.<path>.enabled",
+    role: "package-toggle",
+    description: "Enables package-specific checks for an individual workspace package.",
+  },
+];
+
 export const architectureMessages = {
   domainToApplication: configured(domainToApplication),
   domainToInfrastructure: configured(domainToInfrastructure),
@@ -68,7 +89,53 @@ export const architectureMessages = {
   passThrough: configured(passThrough),
   publicApiWildcardExport: configured(publicApiWildcardExport),
   publicApiExportAlias: configured(publicApiExportAlias),
-  internalReExport: configured(internalReExport),
+  internalReExport: withConfigurationInputs(internalReExport, [
+    ...architectureInputs,
+    {
+      path: "packagePolicy.packages.<path>.sourceEntrypoints",
+      role: "public-api",
+      description: "Additional source entrypoints when package exports cannot be mapped from build output through rootDir and outDir.",
+    },
+  ]),
+  privatePackageImport: withConfigurationInputs(privatePackageImport, [
+    ...packageInputs,
+    {
+      path: "packagePolicy.packages.<path>.enforcePublicImports",
+      role: "package-policy",
+      description: "Requires consumers of this package to import only declared package exports; defaults to true.",
+    },
+    {
+      path: "package.json#exports",
+      role: "public-api",
+      description: "Declared public import specifiers, including exported subpaths.",
+    },
+  ]),
+  forbiddenPackageDependency: withConfigurationInputs(forbiddenPackageDependency, [
+    ...packageInputs,
+    {
+      path: "packagePolicy.packages.<path>.allowedDependencies",
+      role: "package-policy",
+      description: "Optional allowlist of workspace package names; omitted means unrestricted, [] allows none.",
+    },
+  ]),
+  packageLayerDependency: withConfigurationInputs(packageLayerDependency, [
+    ...packageInputs,
+    {
+      path: "packagePolicy.defaultLayout",
+      role: "default-layout",
+      description: "Default package layout: flat (no layer checks), layered, or auto; defaults to flat.",
+    },
+    {
+      path: "packagePolicy.packages.<path>.layout",
+      role: "package-layout",
+      description: "Overrides the layout for one package. Layer checks run only for layered or detected auto layouts.",
+    },
+    {
+      path: "packagePolicy.packages.<path>.layers",
+      role: "layer-paths",
+      description: "Optional package-relative domain, application, infrastructure, UI, and composition directories.",
+    },
+  ]),
   innerLayerToComposition: configured(innerLayerToComposition),
   domainToStateFramework: configured(domainToStateFramework),
   selfPublicEntrypointImport: configured(selfPublicEntrypointImport),

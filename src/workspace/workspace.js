@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
+import { discoverPackageSourceEntrypoints } from "#src/eslint-rules/module-public-api.js";
 import { defineRepoExtension } from "#src/extension/index.js";
 import { resolveRepositoryRoot } from "#src/workspace/repository-root.js";
 import {
@@ -57,6 +58,16 @@ config.yaml; use extendConfig below only for repository-owned additions.
   runners use their distinct options and scopes.
 - If no frontend TypeScript project exists, init creates the portable fallback
   \`.repoatlas/tsconfig.json\` and leaves typechecking disabled.
+- Package workspaces are discovered from root npm workspace patterns. Knip
+  receives a project scope for each package and entry files from declared
+  exports when their source can be resolved. This keeps files visible to
+  unused-file checks without treating every source file as an entrypoint.
+- Package policy defaults to the \`flat\` layout. Choose
+  \`packagePolicy.defaultLayout: layered\` or configure a package's layers when
+  its directory structure represents those dependency boundaries.
+- In npm workspaces, \`tools.knip.project: auto\` lets Knip load each workspace's
+  own \`tsconfig.json\`. An explicit project path is passed through when Knip
+  should use one project; \`null\` disables TypeScript project loading.
 - Declare packages imported only by custom rules in this repository's
   \`package.json\`.
 - The fallback .repoatlas/tsconfig.json starts with a portable baseline:
@@ -135,7 +146,7 @@ function getScaffoldFiles(
   const files = {
     ...SCAFFOLD_FILES,
     "config.yaml": createScaffoldConfig(layout),
-    "knip.json": createScaffoldKnipConfig(layout),
+    "knip.json": createScaffoldKnipConfig(layout, repositoryRoot),
   };
   if (layout.usesFallbackTsconfig) {
     files["tsconfig.json"] = createScaffoldTsconfig(layout);
@@ -145,11 +156,106 @@ function getScaffoldFiles(
   return files;
 }
 
-function createScaffoldKnipConfig(layout) {
+const KNIP_SOURCE_EXTENSIONS = "{js,mjs,cjs,jsx,ts,tsx,mts,cts}";
+const KNIP_SOURCE_DIRECTORY_NAMES = [
+  "src",
+  "app",
+  "lib",
+  "source",
+  "scripts",
+  "bin",
+  "test",
+  "tests",
+  "e2e",
+  "integration",
+];
+
+function readPackageManifest(root, directory) {
+  try {
+    return JSON.parse(
+      fs.readFileSync(path.join(root, directory, "package.json"), "utf8"),
+    );
+  } catch {
+    return null;
+  }
+}
+
+function sourceProjectPatterns(root, directory) {
+  const project = [];
+  for (const child of KNIP_SOURCE_DIRECTORY_NAMES) {
+    const relative = path.posix.join(directory, child);
+    const absolute = path.join(root, relative);
+    try {
+      if (fs.statSync(absolute).isDirectory()) {
+        project.push(`${child}/**/*.${KNIP_SOURCE_EXTENSIONS}`);
+      }
+    } catch {
+      // A missing source or test folder simply contributes no project glob.
+    }
+  }
+  if (project.length === 0) project.push(`*.${KNIP_SOURCE_EXTENSIONS}`);
+  return project;
+}
+
+function sourceEntrypointPatterns(root, directory, layout) {
+  const packageRoot = path.join(root, directory);
+  const packageEntrypoints = discoverPackageSourceEntrypoints(packageRoot, {
+    repositoryRoot: root,
+    packagePolicy: layout.packagePolicy,
+  });
+  const entry = packageEntrypoints.map((file) =>
+    path.relative(packageRoot, file).replaceAll(path.sep, "/"),
+  );
+
+  // HTML module scripts are explicit browser entrypoints (for example a
+  // Vite app's /src/main.tsx). This is narrower than treating all app source
+  // files as entrypoints and works when the app package has no exports map.
+  if (directory === layout.frontendRoot) {
+    try {
+      const html = fs.readFileSync(path.join(packageRoot, "index.html"), "utf8");
+      for (const match of html.matchAll(/<script\b([^>]*)>/gi)) {
+        const attributes = match[1] ?? "";
+        const source = attributes.match(/\bsrc\s*=\s*["']([^"']+)["']/i)?.[1];
+        if (!source || /^(?:[a-z]+:|\/\/)/i.test(source)) continue;
+        const cleanSource = source.split(/[?#]/, 1)[0].replace(/^\//, "");
+        const absolute = path.resolve(packageRoot, cleanSource);
+        const relative = path.relative(packageRoot, absolute);
+        if (
+          relative.startsWith("..") ||
+          path.isAbsolute(relative) ||
+          !fs.existsSync(absolute)
+        ) {
+          continue;
+        }
+        entry.push(relative.replaceAll(path.sep, "/"));
+      }
+    } catch {
+      // Apps without index.html can still use manifest or conventional entries.
+    }
+  }
+
+  return [...new Set(entry)];
+}
+
+function createScaffoldKnipConfig(layout, root) {
+  const workspaceConfigs = {};
+  for (const directory of layout.workspaceDirectories ?? []) {
+    if ((layout.unmanagedScopes ?? []).includes(directory)) continue;
+    const manifest = readPackageManifest(root, directory);
+    if (!manifest) continue;
+    const entry = sourceEntrypointPatterns(root, directory, layout);
+    workspaceConfigs[directory] = {
+      ...(entry.length ? { entry } : {}),
+      project: sourceProjectPatterns(root, directory),
+    };
+  }
   return `${JSON.stringify(
     {
       $schema: "https://unpkg.com/knip@6/schema.json",
       ignoreFiles: [".repoatlas/**"],
+      ...(Object.keys(workspaceConfigs).length
+        ? { workspaces: workspaceConfigs }
+        : {}),
       ...((layout.unmanagedScopes ?? []).length
         ? { ignoreWorkspaces: layout.unmanagedScopes }
         : {}),

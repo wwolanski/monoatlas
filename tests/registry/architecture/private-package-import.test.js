@@ -1,0 +1,16 @@
+import { describe, it } from "vitest";
+
+import { privatePackageImport } from "@/registry/architecture/private-package-import.js";
+import { expectRegistryRule } from "@tests/support/registry-rule.js";
+
+describe("ARCH-021 privatePackageImport", () => {
+  it("keeps the registry and executor contract", () => {
+    expectRegistryRule(privatePackageImport, {
+      code: "ARCH-021",
+      provider: "repoatlas",
+      certainty: "deterministic",
+      defaultSeverity: "error",
+      executors: [{ provider: "repoatlas", integration: "custom-eslint-rule", rule: "local/no-private-package-imports", file: "src/eslint-rules/package-boundaries.js" }],
+    });
+  });
+});

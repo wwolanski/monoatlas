@@ -1,11 +1,18 @@
+import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { RuleTester } from "eslint";
 import tseslint from "typescript-eslint";
-import { describe, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import rule from "@/eslint-rules/no-internal-reexports.js";
+import {
+  discoverPackageSourceEntrypoints,
+  isDesignatedPublicApi,
+  resetModulePublicApiCaches,
+} from "@/eslint-rules/module-public-api.js";
 import { fixturePath } from "@tests/support/fixture-path.js";
 
 RuleTester.describe = describe;
@@ -56,6 +63,26 @@ const ruleTester = new RuleTester({
     sourceType: "module",
   },
 });
+
+const temporaryRoots = [];
+
+afterEach(() => {
+  resetModulePublicApiCaches();
+  for (const root of temporaryRoots.splice(0)) {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+function createPackageRoot(files) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-package-api-"));
+  temporaryRoots.push(root);
+  for (const [relativePath, contents] of Object.entries(files)) {
+    const filePath = path.join(root, relativePath);
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    fs.writeFileSync(filePath, contents);
+  }
+  return root;
+}
 
 const error = (symbol, source, filename = internalFile) => ({
   messageId: "internalReExport",
@@ -156,4 +183,121 @@ ruleTester.run("no-internal-reexports", rule, {
       errors: [error("run", "./run.js", internalIndex)],
     },
   ],
+});
+
+describe("package source public API discovery", () => {
+  it("maps conditional and subpath dist exports through tsconfig.build.json", () => {
+    const root = createPackageRoot({
+      "packages/jpk/package.json": JSON.stringify({
+        exports: {
+          ".": { types: "./dist/index.d.ts", import: "./dist/index.js" },
+          "./schema": { import: "./dist/schema/index.js" },
+        },
+        main: "./dist/index.js",
+        types: "./dist/index.d.ts",
+      }),
+      "packages/jpk/tsconfig.build.json": JSON.stringify({
+        compilerOptions: { rootDir: "src", outDir: "dist" },
+      }),
+      "packages/jpk/src/index.ts": "export const api = true",
+      "packages/jpk/src/schema/index.ts": "export const schema = true",
+      "packages/jpk/src/private/index.ts": "export const privateApi = true",
+    });
+    const packageRoot = path.join(root, "packages/jpk");
+
+    expect(
+      discoverPackageSourceEntrypoints(packageRoot, { repositoryRoot: root })
+        .map((file) => path.relative(packageRoot, file).split(path.sep).join("/"))
+        .sort(),
+    ).toEqual(["src/index.ts", "src/schema/index.ts"]);
+    expect(
+      isDesignatedPublicApi(path.join(packageRoot, "src/index.ts"), root, {
+        root,
+      }),
+    ).toBe(true);
+    expect(
+      isDesignatedPublicApi(path.join(packageRoot, "src/private/index.ts"), root, {
+        root,
+      }),
+    ).toBe(false);
+  });
+
+  it("accepts explicit source entrypoint overrides relative to the package root", () => {
+    const root = createPackageRoot({
+      "packages/kukla/package.json": JSON.stringify({
+        exports: { ".": "./dist/index.js", "./declared": "./src/declared.ts" },
+      }),
+      "packages/kukla/src/public.ts": "export const api = true",
+      "packages/kukla/src/declared.ts": "export const declared = true",
+      "packages/kukla/src/index.ts": "export const internal = true",
+    });
+    const packageRoot = path.join(root, "packages/kukla");
+    const options = {
+      root,
+      packagePolicy: {
+        enabled: true,
+        packages: {
+          "packages/kukla": { enabled: true, sourceEntrypoints: ["src/public.ts"] },
+        },
+      },
+    };
+
+    expect(isDesignatedPublicApi(path.join(packageRoot, "src/public.ts"), root, options))
+      .toBe(true);
+    expect(isDesignatedPublicApi(path.join(packageRoot, "src/declared.ts"), root, options))
+      .toBe(true);
+    expect(isDesignatedPublicApi(path.join(packageRoot, "src/index.ts"), root, options))
+      .toBe(false);
+  });
+
+  it("expands manifest wildcard exports through the configured build output", () => {
+    const root = createPackageRoot({
+      "packages/wildcard/package.json": JSON.stringify({
+        exports: { "./*": "./dist/*.js" },
+      }),
+      "packages/wildcard/tsconfig.build.json": JSON.stringify({
+        compilerOptions: { rootDir: "src", outDir: "dist" },
+        files: [
+          "src/contract.ts",
+          "src/nested/entry.ts",
+          "src/ambiguous.ts",
+          "src/ambiguous.tsx",
+        ],
+      }),
+      "packages/wildcard/src/contract.ts": "export interface Contract {}",
+      "packages/wildcard/src/nested/entry.ts": "export const entry = true",
+      "packages/wildcard/src/ambiguous.ts": "export const fromTs = true",
+      "packages/wildcard/src/ambiguous.tsx": "export const fromTsx = true",
+    });
+    const packageRoot = path.join(root, "packages/wildcard");
+
+    expect(
+      discoverPackageSourceEntrypoints(packageRoot, { repositoryRoot: root })
+        .map((file) => path.relative(packageRoot, file).split(path.sep).join("/"))
+        .sort(),
+    ).toEqual(["src/contract.ts", "src/nested/entry.ts"]);
+  });
+
+  it("keeps manifest direct source exports when package policy is disabled", () => {
+    const root = createPackageRoot({
+      "packages/demo/package.json": JSON.stringify({
+        exports: { ".": "./src/index.ts" },
+      }),
+      "packages/demo/src/index.ts": "export const api = true",
+      "packages/demo/src/override.ts": "export const other = true",
+    });
+    const packageRoot = path.join(root, "packages/demo");
+
+    expect(
+      discoverPackageSourceEntrypoints(packageRoot, {
+        repositoryRoot: root,
+        packagePolicy: {
+          enabled: false,
+          packages: {
+            "packages/demo": { enabled: true, sourceEntrypoints: ["src/override.ts"] },
+          },
+        },
+      }),
+    ).toEqual([path.join(packageRoot, "src/index.ts")]);
+  });
 });

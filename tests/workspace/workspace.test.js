@@ -35,6 +35,27 @@ function readTsconfig(filePath) {
 }
 
 describe("repository custom-rules scaffold", () => {
+  it("discovers a frontend inside an npm workspace outside the fixed source candidates", () => {
+    const root = createTemporaryRoot("repoatlas-apps-workspace-");
+    fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({
+      private: true,
+      workspaces: { packages: ["apps/*", "packages/*", "packages/adapters/*"] },
+    }));
+    fs.mkdirSync(path.join(root, "apps", "web", "src"), { recursive: true });
+    fs.writeFileSync(path.join(root, "apps", "web", "package.json"), JSON.stringify({
+      name: "@example/web",
+      dependencies: { react: "*" },
+    }));
+    fs.writeFileSync(path.join(root, "apps", "web", "tsconfig.json"), "{}");
+    fs.mkdirSync(path.join(root, "packages", "adapters", "canvas", "src"), { recursive: true });
+    fs.writeFileSync(path.join(root, "packages", "adapters", "canvas", "package.json"), JSON.stringify({ name: "@example/canvas" }));
+    ensureCustomRulesScaffold(root);
+    const config = loadConfig(root);
+    expect(config.paths.source).toBe("apps/web/src");
+    expect(config.paths.packages).toBe("packages");
+    expect(config.tools.typecheck.projects).toContain("apps/web/tsconfig.json");
+  });
+
   it("creates documented defaults without overwriting repository files", async () => {
     const root = createTemporaryRoot("repoatlas-scaffold-");
     const first = ensureCustomRulesScaffold(root);
@@ -153,6 +174,8 @@ describe("repository custom-rules scaffold", () => {
         "../src/features/**/*.tsx",
         "../packages/**/*.ts",
         "../packages/**/*.tsx",
+        "../packages/**/*.mts",
+        "../packages/**/*.cts",
         "../tests/**/*.ts",
         "../tests/**/*.tsx",
       ],
@@ -336,7 +359,13 @@ describe("repository custom-rules scaffold", () => {
       "client/tsconfig.e2e.json",
       "client/tsconfig.scripts.json",
       "tests/tsconfig.json",
+      "packages/shared/tsconfig.json",
     ]);
+    expect(config.packagePolicy).toMatchObject({
+      enabled: true,
+      defaultLayout: "flat",
+      packages: {},
+    });
     expect(config.typescript.manifest).toEqual(
       expect.arrayContaining([
         "client/playwright.config.ts",

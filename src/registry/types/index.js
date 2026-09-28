@@ -6,7 +6,7 @@ import { singleConsumerType } from "#src/registry/types/single-consumer-type.js"
 import { unnecessaryTypeExport } from "#src/registry/types/unnecessary-type-export.js";
 import { withConfigurationInputs } from "#src/registry/define-message.js";
 
-const typeInputs = [
+const typeScopeInputs = [
   {
     path: "paths.source",
     role: "scope",
@@ -17,6 +17,10 @@ const typeInputs = [
     role: "scope",
     description: "Optional package root containing type declarations.",
   },
+];
+
+const typeLocalityInputs = [
+  ...typeScopeInputs,
   {
     path: "paths.features",
     role: "public-api",
@@ -25,7 +29,22 @@ const typeInputs = [
   {
     path: "paths.tsconfig",
     role: "analysis-project",
-    description: "TypeScript project used for typed analysis.",
+    description: "Primary TypeScript project used for typed analysis.",
+  },
+  {
+    path: "typescript.projects",
+    role: "analysis-projects",
+    description: "Package TypeScript projects used when package type-locality is enabled.",
+  },
+  {
+    path: "packagePolicy.typeLocality",
+    role: "package-default",
+    description: "Enables type-locality diagnostics in packages globally; defaults to false.",
+  },
+  {
+    path: "packagePolicy.packages.<path>.typeLocality",
+    role: "package-override",
+    description: "Enables or disables type-locality diagnostics in one package.",
   },
   {
     path: "typeLocality.ignoredPrefixes",
@@ -34,12 +53,12 @@ const typeInputs = [
   },
 ];
 
-const configured = (definition) => withConfigurationInputs(definition, typeInputs);
+const configured = (definition, inputs = typeScopeInputs) => withConfigurationInputs(definition, inputs);
 
 export const typesMessages = {
-  exportedTypeOutsideTypeFile: configured(exportedTypeOutsideTypeFile),
-  unnecessaryTypeExport: configured(unnecessaryTypeExport),
-  singleConsumerType: configured(singleConsumerType),
+  exportedTypeOutsideTypeFile: configured(exportedTypeOutsideTypeFile, typeLocalityInputs),
+  unnecessaryTypeExport: configured(unnecessaryTypeExport, typeLocalityInputs),
+  singleConsumerType: configured(singleConsumerType, typeLocalityInputs),
   runtimeConstruct: configured(runtimeConstruct),
   genericTypesFileName: configured(genericTypesFileName),
   missingTypeExport: configured(missingTypeExport),

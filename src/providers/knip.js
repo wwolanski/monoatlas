@@ -189,10 +189,15 @@ export function runKnip({
   // root. Run Knip from that package when init detected one, while keeping
   // repository-relative config and project paths explicit.
   if (directory) args.push("--directory", directory);
-  // Always pass a project explicitly. This keeps Knip independent from a
-  // consumer-owned root tsconfig.json. An explicit null is still supported
-  // for advanced callers that want Knip's non-TypeScript mode.
-  args.push("--tsConfig", project ?? KNIP_NO_TSCONFIG);
+  // In workspaces, Knip resolves its default tsconfig independently for each
+  // workspace. A single --tsConfig path is joined to every workspace path,
+  // so `client/tsconfig.json` would incorrectly become
+  // `client/client/tsconfig.json` for the frontend and an invalid path for
+  // sibling packages. `auto` therefore leaves tsconfig discovery to Knip.
+  // An explicit null still uses the sentinel file for non-TypeScript mode.
+  if (project !== "auto") {
+    args.push("--tsConfig", project ?? KNIP_NO_TSCONFIG);
+  }
   args.push("--config", configPath);
   const result = execute(process.execPath, args, {
     cwd: root,

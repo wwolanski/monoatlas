@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import ts from "typescript";
+import { minimatch } from "minimatch";
 
 const REPOATLAS_TSCONFIG = ".repoatlas/tsconfig.json";
 const REPOATLAS_ESLINT_TSCONFIG = ".repoatlas/tsconfig.eslint.json";
@@ -72,7 +73,9 @@ function firstDirectory(root, candidates) {
 }
 
 function detectSourceDirectory(root) {
-  const existing = SOURCE_CANDIDATES.filter((candidate) =>
+  const workspaceCandidates = workspacePackageDirectories(root)
+    .flatMap((directory) => ["src", "app", "source"].map((leaf) => path.posix.join(directory, leaf)));
+  const existing = unique([...SOURCE_CANDIDATES, ...workspaceCandidates]).filter((candidate) =>
     isDirectory(root, candidate),
   );
   if (existing.length === 0) return ".";
@@ -89,7 +92,7 @@ function detectSourceDirectory(root) {
       const hasFrontendMarker = Object.keys(dependencies).some((name) =>
         FRONTEND_PACKAGE_MARKERS.has(name),
       );
-      const namedFrontend = ["client", "frontend", "web", "www"].includes(owner);
+      const namedFrontend = ["client", "frontend", "web", "www"].includes(path.posix.basename(owner));
       return {
         candidate,
         score: (hasFrontendMarker ? 100 : 0) + (namedFrontend ? 25 : 0) - index,
@@ -118,6 +121,32 @@ function packageWorkspacePatterns(root) {
   return Array.isArray(workspaces)
     ? workspaces.filter((entry) => typeof entry === "string")
     : [];
+}
+
+function workspacePackageDirectories(root) {
+  const found = new Set();
+  for (const pattern of packageWorkspacePatterns(root)) {
+    const normalizedPattern = pattern.replaceAll("\\", "/").replace(/^\.\//, "");
+    const prefix = normalizedPattern.split(/[?*\[{]/, 1)[0].replace(/\/$/, "") || ".";
+    if (prefix === "." || prefix.startsWith("../") || path.posix.isAbsolute(prefix)) continue;
+    const base = path.join(root, prefix);
+    if (!isDirectory(root, prefix)) continue;
+    const visit = (directory, depth) => {
+      if (depth > 4) return;
+      const relative = path.relative(root, directory).replaceAll(path.sep, "/");
+      if (isFile(root, path.posix.join(relative, "package.json")) &&
+          minimatch(relative, normalizedPattern)) {
+        found.add(relative);
+      }
+      for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+        if (entry.isDirectory() && !["node_modules", "dist", "coverage", ".git", ".repoatlas"].includes(entry.name)) {
+          visit(path.join(directory, entry.name), depth + 1);
+        }
+      }
+    };
+    visit(base, 0);
+  }
+  return [...found].sort();
 }
 
 function tsconfigFilesInDirectory(root, directory) {
@@ -349,6 +378,10 @@ function manifestPatterns(layout) {
       return [
         `${relativeScope}**/*.ts`,
         `${relativeScope}**/*.tsx`,
+        ...(scope === layout.packages ? [
+          `${relativeScope}**/*.mts`,
+          `${relativeScope}**/*.cts`,
+        ] : []),
       ];
     });
 }
@@ -366,6 +399,10 @@ function tsconfigPatterns(layout) {
       return [
         `../${relativeScope}**/*.ts`,
         `../${relativeScope}**/*.tsx`,
+        ...(scope === layout.packages ? [
+          `../${relativeScope}**/*.mts`,
+          `../${relativeScope}**/*.cts`,
+        ] : []),
       ];
     });
 }
@@ -401,6 +438,7 @@ export function detectRepositoryLayout(root) {
   const typescriptProjects = unique([...frontendProjects, ...packageProjects]);
   const primaryTsconfig = sourceProjects[0] ?? REPOATLAS_TSCONFIG;
   const workspacePatterns = packageWorkspacePatterns(root);
+  const workspaceDirectories = workspacePackageDirectories(root);
   const unmanagedScopes = UNMANAGED_SCOPE_CANDIDATES.filter((candidate) =>
     isDirectory(root, candidate),
   ).filter((candidate) => candidate !== frontendRoot);
@@ -427,6 +465,7 @@ export function detectRepositoryLayout(root) {
     typescriptProjects,
     typescriptManifest: patternsFromTsconfigs(root, typescriptProjects),
     workspacePatterns,
+    workspaceDirectories,
     unmanagedScopes,
   };
 }
@@ -564,8 +603,8 @@ export function createScaffoldConfig(layout) {
   const projectsYaml = typescriptProjects.length
     ? typescriptProjects.map((project) => `    - ${yamlString(project)}`).join("\n")
     : `    - ${REPOATLAS_TSCONFIG}`;
-  const typecheckProjectsYaml = frontendProjects.length
-    ? `    projects:\n${frontendProjects
+  const typecheckProjectsYaml = typescriptProjects.length
+    ? `    projects:\n${typescriptProjects
         .map((project) => `      - ${yamlString(project)}`)
         .join("\n")}`
     : "    # projects defaults to paths.tsconfig";
@@ -631,12 +670,20 @@ ${manifestYaml}
 typeLocality:
   ignoredPrefixes: []
 
+# Package manifests define public APIs. Opt into DDD layer checks per package;
+# directory names alone do not prove the intended dependency direction.
+packagePolicy:
+  enabled: true
+  defaultLayout: flat
+  typeLocality: false
+  packages: {}
+
 tools:
   eslint:
     enabled: true
     maxOldSpaceSizeMb: ${eslintMemoryLimit}
   typecheck:
-    # Existing frontend TS projects are checked by RepoAtlas automatically.
+    # Existing frontend and package TS projects are checked by RepoAtlas.
     enabled: ${typecheckEnabled}
 ${typecheckProjectsYaml}
   knip:

@@ -18,11 +18,14 @@ function pathHint(field) {
   if (field.startsWith("typescript.projects[")) {
     return "Each typed-ESLint project must be an existing repository-relative tsconfig file. Rerun `repoatlas init` after adding or moving frontend projects.";
   }
+  if (field.startsWith("packagePolicy.packages[")) {
+    return "Each configured package and source entrypoint must exist under paths.packages. Use the package directory and source paths from its build configuration.";
+  }
   if (field === "typescript.lintProject") {
     return "The single TypeScript project used by typed ESLint. `repoatlas init` generates `.repoatlas/tsconfig.eslint.json` when the frontend has multiple contexts.";
   }
   if (field.startsWith("tools.typecheck.projects[")) {
-    return "Each frontend typecheck project must be an existing repository-relative tsconfig file. Keep separate app, e2e and scripts projects when they model different environments.";
+    return "Each frontend or package typecheck project must be an existing repository-relative tsconfig file. Keep separate app, package, e2e and scripts projects when they model different environments.";
   }
   const hints = {
     "paths.source":
@@ -38,7 +41,7 @@ function pathHint(field) {
     "tools.typecheck.project":
       "The legacy single project used by `repoatlas typecheck`. Prefer tools.typecheck.projects when the frontend has app, e2e, or scripts projects.",
     "tools.knip.project":
-      "The TypeScript project passed to Knip. It normally inherits `paths.tsconfig`; set it only when Knip should use a separate project.",
+      "Use `auto` to let Knip read each workspace's own TypeScript project, or set an explicit repository-relative tsconfig for a single project.",
     "tools.knip.directory":
       "The optional working directory passed to Knip. In a monorepo this is usually the package directory such as `client`; leave it unset when the repository has a root package.json.",
     "tools.knip.config":
@@ -115,6 +118,27 @@ function addDirectoryRequirements(requirements, config, names) {
 
 function getRequirements(config, command) {
   const requirements = new Map();
+  for (const [packagePath, packageConfig] of Object.entries(config.packagePolicy?.packages ?? {})) {
+    requirements.set(`packagePolicy.packages[${packagePath}]`, {
+      value: packagePath,
+      expected: "directory",
+      required: true,
+    });
+    for (const [index, entrypoint] of packageConfig.sourceEntrypoints.entries()) {
+      requirements.set(`packagePolicy.packages[${packagePath}].sourceEntrypoints[${index}]`, {
+        value: path.posix.join(packagePath, entrypoint),
+        expected: "file",
+        required: true,
+      });
+    }
+    for (const [layer, layerPath] of Object.entries(packageConfig.layers)) {
+      requirements.set(`packagePolicy.packages[${packagePath}].layers.${layer}`, {
+        value: path.posix.join(packagePath, layerPath),
+        expected: "directory",
+        required: true,
+      });
+    }
+  }
   const eslintRuns =
     command === "lint"
       ? config.tools.eslint.enabled
@@ -190,7 +214,7 @@ function getRequirements(config, command) {
       value: config.tools.knip.config,
       expected: "file",
     });
-    if (config.tools.knip.project !== null && config.tools.knip.project !== undefined) {
+    if (config.tools.knip.project !== null && config.tools.knip.project !== undefined && config.tools.knip.project !== "auto") {
       requirements.set("tools.knip.project", {
         value: config.tools.knip.project,
         expected: "file",

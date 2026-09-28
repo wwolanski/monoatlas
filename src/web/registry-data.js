@@ -53,6 +53,7 @@ export function getRegistryRows(registry = lintMessageRegistry) {
         const rules = [
           ...new Set(executors.map((executor) => executor.rule).filter(Boolean)),
         ];
+        const configuration = definition.configuration ?? {};
 
         return {
           id: definition.code ?? `${prefix}-${name}`,
@@ -69,6 +70,7 @@ export function getRegistryRows(registry = lintMessageRegistry) {
           capability: definition.capability ?? "",
           certainty: definition.certainty ?? "deterministic",
           tags: definition.tags ?? [],
+          packageRule: (definition.tags ?? []).includes("packages"),
           metadataText: [
             definition.capability,
             definition.certainty,
@@ -83,6 +85,17 @@ export function getRegistryRows(registry = lintMessageRegistry) {
           fileText: files.join(" | "),
           rules,
           ruleText: rules.join(" | "),
+          configuration: {
+            path: `rules.${definition.code}`,
+            defaults: {
+              enabled: true,
+              severity: definition.defaultSeverity ?? "error",
+              exceptions: [],
+            },
+            options: configuration.optionsSchema?.properties ?? {},
+            inputs: configuration.inputs ?? [],
+            examples: configuration.examples ?? [],
+          },
         };
       });
     },

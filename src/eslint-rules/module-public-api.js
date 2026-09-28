@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import ts from "typescript";
 
 const MODULE_ROOT_FILE_PATTERN = /^index\.(?:[cm]?[jt]s|[jt]sx)$/;
 const MAX_CACHE_ENTRIES = 100_000;
@@ -98,6 +99,260 @@ function collectManifestEntrypoints(value, result = []) {
   return result;
 }
 
+function normalizeRelativePath(value) {
+  return path.posix.normalize(String(value).replaceAll("\\", "/"));
+}
+
+function packagePolicyFor(packageRoot, repositoryRoot, packagePolicy) {
+  const relativeRoot = normalizeRelativePath(
+    path.relative(repositoryRoot, packageRoot),
+  );
+  const policy = packagePolicy?.packages?.[relativeRoot];
+  return {
+    enabled: packagePolicy?.enabled !== false && policy?.enabled !== false,
+    entry: policy ?? null,
+  };
+}
+
+function readPackageManifest(packageRoot) {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(packageRoot, "package.json"), "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+function sourceEntrypointsFromManifest(packageRoot, manifest) {
+  const targets = collectManifestEntrypoints(manifest.exports);
+  for (const field of ["main", "module", "types", "typings"]) {
+    if (typeof manifest[field] === "string") targets.push(manifest[field]);
+  }
+  return [...new Set(targets)]
+    .filter((target) =>
+      /\.(?:[cm]?tsx?|[cm]?jsx?)$/.test(target) &&
+      !/\.d\.[cm]?ts$/.test(target),
+    )
+    .map((target) => path.resolve(packageRoot, target));
+}
+
+function isInsideDirectory(directory, candidate) {
+  const relative = path.relative(directory, candidate);
+  return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
+}
+
+function packageCompilerOptions(packageRoot) {
+  for (const name of ["tsconfig.build.json", "tsconfig.json"]) {
+    const configPath = path.join(packageRoot, name);
+    if (!fs.existsSync(configPath)) continue;
+    try {
+      const read = ts.readConfigFile(configPath, ts.sys.readFile);
+      if (read.error) continue;
+      const parsed = ts.parseJsonConfigFileContent(
+        read.config,
+        ts.sys,
+        packageRoot,
+        undefined,
+        configPath,
+      );
+      const rootDir = parsed.options.rootDir;
+      const outDir = parsed.options.outDir;
+      if (rootDir && outDir) {
+        return {
+          rootDir,
+          outDir,
+          sourceFiles: new Set(parsed.fileNames.map((file) => path.normalize(file))),
+        };
+      }
+    } catch {
+      // A malformed package tsconfig must not make public API classification fail.
+    }
+  }
+  return null;
+}
+
+function sourceCandidatesForOutput(outputFile) {
+  const basename = path.basename(outputFile);
+  let stem = basename;
+  let extensions;
+  if (basename.endsWith(".d.mts")) {
+    stem = basename.slice(0, -".d.mts".length);
+    extensions = [".mts"];
+  } else if (basename.endsWith(".d.cts")) {
+    stem = basename.slice(0, -".d.cts".length);
+    extensions = [".cts"];
+  } else if (basename.endsWith(".d.ts")) {
+    stem = basename.slice(0, -".d.ts".length);
+    extensions = [".ts", ".tsx"];
+  } else {
+    const extension = path.extname(basename);
+    stem = basename.slice(0, -extension.length);
+    extensions = extension === ".mjs"
+      ? [".mts", ".mjs"]
+      : extension === ".cjs"
+        ? [".cts", ".cjs"]
+        : [".ts", ".tsx", ".js", ".jsx"];
+  }
+  return extensions.map((extension) => path.join(path.dirname(outputFile), `${stem}${extension}`));
+}
+
+function sourceEntrypointForOutput(packageRoot, target, compilerOptions) {
+  const absoluteTarget = path.resolve(packageRoot, target);
+  const directRelative = path.relative(packageRoot, absoluteTarget);
+  if (
+    !directRelative.startsWith("..") &&
+    !path.isAbsolute(directRelative) &&
+    (!compilerOptions || !isInsideDirectory(compilerOptions.outDir, absoluteTarget)) &&
+    /\.(?:[cm]?tsx?|[cm]?jsx?)$/.test(absoluteTarget) &&
+    !/\.d\.[cm]?ts$/.test(absoluteTarget) &&
+    fs.existsSync(absoluteTarget)
+  ) {
+    return absoluteTarget;
+  }
+
+  if (!compilerOptions) return null;
+  const relativeOutput = path.relative(compilerOptions.outDir, absoluteTarget);
+  if (
+    relativeOutput === "" ||
+    relativeOutput.startsWith("..") ||
+    path.isAbsolute(relativeOutput)
+  ) {
+    return null;
+  }
+  const sourceStem = path.resolve(compilerOptions.rootDir, relativeOutput);
+  const candidates = sourceCandidatesForOutput(sourceStem).filter((candidate) =>
+    fs.existsSync(candidate) && compilerOptions.sourceFiles.has(path.normalize(candidate)),
+  );
+  return candidates.length === 1 ? candidates[0] : null;
+}
+
+function emittedPathsForSource(sourceFile, packageRoot, rootDir, outDir) {
+  const relative = path.relative(rootDir, sourceFile);
+  const extension = path.extname(relative);
+  const stem = relative.slice(0, -extension.length);
+  const outputs = {
+    ".ts": [".js", ".d.ts"],
+    ".tsx": [".js", ".d.ts"],
+    ".mts": [".mjs", ".d.mts"],
+    ".cts": [".cjs", ".d.cts"],
+    ".js": [".js"],
+    ".jsx": [".js"],
+    ".mjs": [".mjs"],
+    ".cjs": [".cjs"],
+  }[extension] ?? [];
+  return outputs.map((outputExtension) =>
+    normalizeRelativePath(
+      path.relative(
+        packageRoot,
+        path.join(outDir, `${stem}${outputExtension}`),
+      ),
+    ),
+  );
+}
+
+function sourceFilesUnder(directory, ignoredDirectory, result = []) {
+  if (!fs.existsSync(directory)) return result;
+  for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+    if (entry.name === "node_modules" || entry.name === ".git") continue;
+    const entryPath = path.join(directory, entry.name);
+    if (
+      entry.isDirectory() &&
+      !(ignoredDirectory && isInsideDirectory(ignoredDirectory, entryPath))
+    ) {
+      sourceFilesUnder(entryPath, ignoredDirectory, result);
+    }
+    else if (
+      /\.(?:[cm]?[jt]sx?)$/.test(entry.name) &&
+      !/\.d\.[cm]?ts$/.test(entry.name)
+    ) {
+      result.push(entryPath);
+    }
+  }
+  return result;
+}
+
+function sourceEntrypointsForWildcard(packageRoot, target, compilerOptions) {
+  if (!compilerOptions || target.indexOf("*") !== target.lastIndexOf("*")) return [];
+  const [prefix, suffix] = target.split("*");
+  const normalizedPatternPrefix = normalizeRelativePath(prefix);
+  const normalizedPatternSuffix = suffix.replaceAll("\\", "/");
+  const sourcesByOutput = new Map();
+  for (const sourceFile of sourceFilesUnder(
+    compilerOptions.rootDir,
+    compilerOptions.outDir,
+  )) {
+    if (!compilerOptions.sourceFiles.has(path.normalize(sourceFile))) continue;
+    for (const output of emittedPathsForSource(
+      sourceFile,
+      packageRoot,
+      compilerOptions.rootDir,
+      compilerOptions.outDir,
+    )) {
+      const normalized = normalizeRelativePath(output);
+      const sources = sourcesByOutput.get(normalized) ?? [];
+      sources.push(sourceFile);
+      sourcesByOutput.set(normalized, sources);
+    }
+  }
+  const publicSources = new Set();
+  for (const [output, sources] of sourcesByOutput) {
+    const matchesPattern =
+      output.startsWith(normalizedPatternPrefix) &&
+      output.endsWith(normalizedPatternSuffix) &&
+      output.length >= normalizedPatternPrefix.length + normalizedPatternSuffix.length;
+    if (matchesPattern && sources.length === 1) publicSources.add(sources[0]);
+  }
+  return [...publicSources];
+}
+
+/** Discover source files that implement a package's manifest public entrypoints. */
+export function discoverPackageSourceEntrypoints(
+  packageRoot,
+  { repositoryRoot = packageRoot, packagePolicy } = {},
+) {
+  const absolutePackageRoot = path.resolve(packageRoot);
+  const absoluteRepositoryRoot = path.resolve(repositoryRoot);
+  const packageConfiguration = packagePolicyFor(
+    absolutePackageRoot,
+    absoluteRepositoryRoot,
+    packagePolicy,
+  );
+
+  const manifest = readPackageManifest(absolutePackageRoot);
+  if (!manifest) return [];
+  const compilerOptions = packageCompilerOptions(absolutePackageRoot);
+  const directEntrypoints = sourceEntrypointsFromManifest(absolutePackageRoot, manifest)
+    .filter((entrypoint) =>
+      !compilerOptions || !isInsideDirectory(compilerOptions.outDir, entrypoint),
+    );
+  if (!packageConfiguration.enabled) return [...new Set(directEntrypoints)];
+
+  const policy = packageConfiguration.entry;
+  const configuredEntrypoints = policy && Array.isArray(policy.sourceEntrypoints)
+    ? [...new Set(policy.sourceEntrypoints)]
+      .map((entrypoint) => path.resolve(absolutePackageRoot, entrypoint))
+      .filter((entrypoint) => {
+        const relative = path.relative(absolutePackageRoot, entrypoint);
+        return !relative.startsWith("..") && !path.isAbsolute(relative) && fs.existsSync(entrypoint);
+      })
+    : [];
+
+  const mappedEntrypoints = collectManifestEntrypoints(manifest.exports);
+  for (const field of ["main", "module", "types", "typings"]) {
+    if (typeof manifest[field] === "string") mappedEntrypoints.push(manifest[field]);
+  }
+  for (const target of mappedEntrypoints) {
+    if (target.includes("*")) {
+      directEntrypoints.push(
+        ...sourceEntrypointsForWildcard(absolutePackageRoot, target, compilerOptions),
+      );
+      continue;
+    }
+    const mapped = sourceEntrypointForOutput(absolutePackageRoot, target, compilerOptions);
+    if (mapped) directEntrypoints.push(mapped);
+  }
+  return [...new Set([...directEntrypoints, ...configuredEntrypoints])];
+}
+
 function packageManifestFor(filename, cwd, options) {
   const cacheKey = filenameCwdCacheKey(filename, cwd, options);
   if (packageManifestCache.has(cacheKey)) {
@@ -132,14 +387,12 @@ function packageDataFor(manifestPath, cwd, options) {
     return null;
   }
 
-  const entrypoints = collectManifestEntrypoints(manifest.exports);
-  for (const field of ["main", "module", "types", "typings"]) {
-    if (typeof manifest[field] === "string") entrypoints.push(manifest[field]);
-  }
-
   const data = {
-    entrypoints,
     packageRoot: path.dirname(manifestPath),
+    entrypoints: discoverPackageSourceEntrypoints(path.dirname(manifestPath), {
+      repositoryRoot: options?.root ?? cwd,
+      packagePolicy: options?.packagePolicy,
+    }),
   };
   setBounded(packageDataCache, cacheKey, data);
   return data;

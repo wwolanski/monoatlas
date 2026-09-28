@@ -4,6 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>RepoAtlas rule registry</title>
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
@@ -13,11 +14,54 @@
           <p class="eyebrow">RepoAtlas / registry</p>
           <h1>Quality rule catalog</h1>
           <p class="intro">
-            A live view of the rules registered in <code>src/registry</code>.
+            A live view of the rules registered in <code>src/registry</code> and their configuration contracts.
           </p>
         </div>
         <div class="header-mark" aria-hidden="true">RA</div>
       </header>
+
+      <section class="package-guide" aria-labelledby="package-guide-title">
+        <div>
+          <p class="eyebrow">Package workspaces</p>
+          <h2 id="package-guide-title">Policy for <code>packages/</code></h2>
+          <p>
+            RepoAtlas checks package public imports by default. Dependency allowlists can
+            restrict imports between workspace packages. Layer checks apply when a package uses a layered layout. The default layout is
+            <code>flat</code>. The cross-file type-locality analysis of packages is off
+            until enabled explicitly; local type-file lint rules still apply.
+          </p>
+          <p>
+            Public source entrypoints come from <code>package.json#exports</code>, mapped
+            from build output through TypeScript <code>rootDir</code> and <code>outDir</code>.
+            Use <code>sourceEntrypoints</code> when that mapping is ambiguous.
+          </p>
+          <p>
+            In monorepos, <code>tools.knip.project: auto</code> lets Knip load each
+            workspace's TypeScript project. Its entry and project patterns live in
+            <code>.repoatlas/knip.json#workspaces</code>.
+          </p>
+          <p>
+            Package-specific rules: <code>ARCH-021–023</code>. Shared rules relevant
+            to packages include <code>ARCH-019</code>, <code>TYPE-001</code>, and
+            <code>DEAD-001–003</code>.
+          </p>
+        </div>
+        <div class="package-guide-config">
+          <strong>Configuration in .repoatlas/config.yaml</strong>
+          <pre><code>paths:
+  packages: packages
+packagePolicy:
+  enabled: true
+  defaultLayout: flat
+  typeLocality: false
+  packages:
+    packages/example:
+      layout: layered
+      typeLocality: true
+      allowedDependencies: []</code></pre>
+          <small>Use the rule details below for path-specific controls and exceptions.</small>
+        </div>
+      </section>
 
       <section class="toolbar" aria-label="Registry filters">
         <label class="search-field">
@@ -33,6 +77,11 @@
         <label class="select-field">
           <span>Registry directory</span>
           <select id="category-filter"></select>
+        </label>
+
+        <label class="package-filter">
+          <input id="package-only" type="checkbox" />
+          <span>Package rules only</span>
         </label>
 
         <button id="reset-filters" class="secondary-button" type="button">

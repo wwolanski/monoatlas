@@ -12,6 +12,11 @@ import tseslint from "typescript-eslint";
 
 import noPassThroughPublicApi from "#src/eslint-rules/no-pass-through-public-api.js";
 import noInternalReExports from "#src/eslint-rules/no-internal-reexports.js";
+import {
+  allowedPackageDependencies,
+  noPrivatePackageImports,
+  packageLayerBoundaries,
+} from "#src/eslint-rules/package-boundaries.js";
 import noRelativeInternalImports from "#src/eslint-rules/no-relative-internal-imports.js";
 import noSelfPublicEntrypointImport from "#src/eslint-rules/no-self-public-entrypoint-import.js";
 import noPublicApiExportAlias from "#src/eslint-rules/no-public-api-export-alias.js";
@@ -36,6 +41,7 @@ import {
   createControlledBoundariesPlugin,
 } from "#src/config/controlled-boundaries.js";
 import { DEFAULT_CONFIG } from "#src/config/load-config.js";
+import { normalizePackagePolicy } from "#src/config/package-policy.js";
 import {
   getRuleControl,
   normalizeRuleControls,
@@ -62,6 +68,9 @@ const featureElementTypes = [
 const localArchitectureRules = {
   rules: {
     "no-internal-reexports": noInternalReExports,
+    "no-private-package-imports": noPrivatePackageImports,
+    "allowed-package-dependencies": allowedPackageDependencies,
+    "package-layer-boundaries": packageLayerBoundaries,
     "no-self-public-entrypoint-import": noSelfPublicEntrypointImport,
     "no-pass-through-public-api": noPassThroughPublicApi,
     "no-public-api-export-alias": noPublicApiExportAlias,
@@ -330,6 +339,7 @@ function mergeConfig(config) {
     ...DEFAULT_CONFIG,
     ...config,
     paths,
+    packagePolicy: normalizePackagePolicy(config.packagePolicy, paths.packages),
     ignores: config.ignores ?? [...DEFAULT_CONFIG.ignores],
     typescript: {
       ...DEFAULT_CONFIG.typescript,
@@ -653,9 +663,9 @@ export function createConfig({ config = {}, extension = null } = {}) {
     source,
     "**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}",
   );
-  const packageFiles = nestedGlob(packages, "**/*.{js,jsx,ts,tsx}");
+  const packageFiles = nestedGlob(packages, "**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}");
   const sourceTypeScriptFiles = nestedGlob(source, "**/*.{ts,tsx}");
-  const packageTypeScriptFiles = nestedGlob(packages, "**/*.{ts,tsx}");
+  const packageTypeScriptFiles = nestedGlob(packages, "**/*.{cts,mts,ts,tsx}");
   const testOnlyFilePatterns = testFilePatterns(paths, testing);
   const disabledFeaturePath = "__repoatlas_features_disabled__";
   const featurePath = (suffix) =>
@@ -679,6 +689,7 @@ export function createConfig({ config = {}, extension = null } = {}) {
             root: repositoryRoot,
             alias,
             paths: { source, features, packages, tests },
+            packagePolicy: effectiveConfig.packagePolicy,
             testing,
           },
         },
@@ -700,6 +711,7 @@ export function createConfig({ config = {}, extension = null } = {}) {
             root: repositoryRoot,
             alias,
             paths: { source, features, packages, tests },
+            packagePolicy: effectiveConfig.packagePolicy,
             testing,
           },
         },
@@ -793,6 +805,7 @@ export function createConfig({ config = {}, extension = null } = {}) {
         root: repositoryRoot,
         alias,
         paths: { source, features, packages, tests },
+        packagePolicy: effectiveConfig.packagePolicy,
         testing,
       },
       ...typeScriptResolver,
@@ -807,6 +820,9 @@ export function createConfig({ config = {}, extension = null } = {}) {
     rules: {
       "import-x/no-unresolved": "error",
       "local/no-internal-reexports": "error",
+      "local/no-private-package-imports": "error",
+      "local/allowed-package-dependencies": "error",
+      "local/package-layer-boundaries": "error",
       "local/no-self-public-entrypoint-import": [
         "error",
         publicEntrypointOptions(effectiveConfig.rules, "ARCH-020"),
@@ -1227,6 +1243,7 @@ export function createConfig({ config = {}, extension = null } = {}) {
       featurePath,
       features,
       packageFiles,
+      packagePolicy: effectiveConfig.packagePolicy,
       packages,
       repositoryRoot,
       ruleControls,

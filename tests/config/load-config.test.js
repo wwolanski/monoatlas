@@ -24,6 +24,52 @@ function writeConfig(contents) {
 }
 
 describe("RepoAtlas config rule controls", () => {
+  it("normalizes package policies for nested workspaces and validates their scope", () => {
+    const root = writeConfig(`
+paths:
+  packages: packages
+packagePolicy:
+  defaultLayout: flat
+  typeLocality: true
+  packages:
+    packages/adapters/phaser:
+      layout: layered
+      layers:
+        domain: src/core
+        infrastructure: src/browser
+      sourceEntrypoints:
+        - src/index.ts
+      allowedDependencies:
+        - "@kukla2d/contracts"
+    packages/legacy:
+      enabled: false
+      typeLocality: false
+`);
+    const policy = loadConfig(root).packagePolicy;
+    expect(policy.defaultLayout).toBe("flat");
+    expect(policy.typeLocality).toBe(true);
+    expect(policy.packages["packages/adapters/phaser"]).toMatchObject({
+      layout: "layered",
+      layers: { domain: "src/core", infrastructure: "src/browser" },
+      sourceEntrypoints: ["src/index.ts"],
+      allowedDependencies: ["@kukla2d/contracts"],
+      typeLocality: true,
+    });
+    expect(policy.packages["packages/legacy"].enabled).toBe(false);
+    expect(policy.packages["packages/legacy"].typeLocality).toBe(false);
+
+    const outside = writeConfig(`paths:\n  packages: packages\npackagePolicy:\n  packages:\n    client/app: { layout: layered }\n`);
+    expect(() => loadConfig(outside)).toThrow("must be inside paths.packages");
+    const missingRoot = writeConfig(`packagePolicy:\n  packages:\n    packages/foo: {}\n`);
+    expect(() => loadConfig(missingRoot)).toThrow("requires paths.packages");
+    const unsafe = writeConfig(`paths:\n  packages: packages\npackagePolicy:\n  packages:\n    packages/foo:\n      sourceEntrypoints: [../outside.ts]\n`);
+    expect(() => loadConfig(unsafe)).toThrow("parent segments");
+    const overlapping = writeConfig(`paths:\n  packages: packages\npackagePolicy:\n  packages:\n    packages/foo:\n      layers: { domain: src/core, ui: src/core/ui }\n`);
+    expect(() => loadConfig(overlapping)).toThrow("must not overlap");
+    const invalidTypeLocality = writeConfig(`paths:\n  packages: packages\npackagePolicy:\n  typeLocality: strict\n`);
+    expect(() => loadConfig(invalidTypeLocality)).toThrow("typeLocality must be boolean");
+  });
+
   it("loads normalized rule controls from .repoatlas/config.yaml", () => {
     const root = writeConfig(`
 rules:
@@ -248,6 +294,11 @@ tools:
       projects: ["client/tsconfig.json"],
     });
     expect(loadConfig(root).tools.knip.project).toBe("client/tsconfig.json");
+  });
+
+  it("uses workspace TypeScript projects for Knip when packages are configured", () => {
+    const root = writeConfig(`paths:\n  source: client/src\n  packages: packages\n  tsconfig: client/tsconfig.json\n`);
+    expect(loadConfig(root).tools.knip.project).toBe("auto");
   });
 
   it("infers a nested Knip package only when directory is not configured", () => {

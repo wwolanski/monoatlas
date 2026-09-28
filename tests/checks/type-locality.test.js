@@ -285,6 +285,208 @@ describe("type locality project checker", () => {
     expect(diagnostics).toEqual([]);
   });
 
+  it("maps built package type entrypoints to source for public contract discovery", () => {
+    const diagnostics = project(
+      {
+        "tsconfig.json": JSON.stringify({
+          compilerOptions: {
+            module: "ESNext",
+            moduleResolution: "Bundler",
+            strict: true,
+            target: "ES2022",
+          },
+          include: ["packages/**/*.ts"],
+        }),
+        "packages/jpk/package.json": JSON.stringify({
+          exports: {
+            ".": { types: "./dist/index.d.ts", import: "./dist/index.js" },
+            "./schema": { import: "./dist/schema/index.js" },
+          },
+        }),
+        "packages/jpk/tsconfig.build.json": JSON.stringify({
+          compilerOptions: { rootDir: "src", outDir: "dist" },
+        }),
+        "packages/jpk/src/index.ts":
+          "export type { PublicContract } from './contracts.types.js'",
+        "packages/jpk/src/schema/index.ts": "export const schema = 'schema'",
+        "packages/jpk/src/contracts.types.ts":
+          "export interface PublicContract { id: string }",
+      },
+      {
+        publicApiFiles: undefined,
+        featuresRoot: null,
+        packagesRoot: "packages",
+        sourceRoots: ["packages"],
+      },
+    );
+
+    expect(diagnostics).toEqual([]);
+  });
+
+  it("analyzes package projects alongside the primary project and deduplicates results", () => {
+    const diagnostics = project(
+      {
+        "tsconfig.json": JSON.stringify({
+          compilerOptions: {
+            module: "ESNext",
+            moduleResolution: "Bundler",
+            strict: true,
+            target: "ES2022",
+          },
+          include: ["src/**/*.ts", "packages/**/*.ts"],
+        }),
+        "src/app.ts": "export const app = true",
+        "packages/demo/tsconfig.json": JSON.stringify({
+          compilerOptions: {
+            module: "ESNext",
+            moduleResolution: "Bundler",
+            strict: true,
+            target: "ES2022",
+          },
+          include: ["**/*.ts"],
+        }),
+        "packages/demo/types.ts": "export interface Shared { id: string }",
+        "packages/demo/first.ts":
+          "import type { Shared } from './types.js'; export const first = (value: Shared) => value.id",
+        "packages/demo/second.ts":
+          "import type { Shared } from './types.js'; export const second = (value: Shared) => value.id",
+      },
+      {
+        tsconfigPaths: ["packages/demo/tsconfig.json"],
+        sourceRoots: ["src", "packages"],
+        featuresRoot: null,
+        packagesRoot: "packages",
+      },
+    );
+
+    expect(diagnostics).toEqual([
+      expect.objectContaining({
+        code: "TYPE-001",
+        name: "Shared",
+        file: "packages/demo/types.ts",
+        consumers: ["packages/demo/first.ts", "packages/demo/second.ts"],
+      }),
+    ]);
+  });
+
+  it("keeps package TYPE-001 opt-in through packagePolicy.typeLocality", () => {
+    const files = {
+      "packages/demo/package.json": JSON.stringify({
+        exports: { ".": "./src/index.ts" },
+      }),
+      "packages/demo/src/index.ts":
+        "export interface PublicContract { id: string }",
+    };
+    const baseOptions = {
+      publicApiFiles: undefined,
+      featuresRoot: null,
+      packagesRoot: "packages",
+      sourceRoots: ["packages"],
+    };
+
+    expect(
+      project(files, {
+        ...baseOptions,
+        packagePolicy: { enabled: true, typeLocality: false, packages: {} },
+      }),
+    ).toEqual([]);
+    expect(
+      project(files, {
+        ...baseOptions,
+        packagePolicy: {
+          enabled: true,
+          typeLocality: false,
+          packages: {
+            "packages/demo": { enabled: true, typeLocality: true },
+          },
+        },
+      }),
+    ).toEqual([
+      expect.objectContaining({
+        code: "TYPE-001",
+        name: "PublicContract",
+        file: "packages/demo/src/index.ts",
+        publicContract: true,
+      }),
+    ]);
+
+    // Direct analysis calls without package policy retain the legacy behavior.
+    expect(project(files, baseOptions)).toEqual([
+      expect.objectContaining({ code: "TYPE-001", publicContract: true }),
+    ]);
+  });
+
+  it("includes .mts package source files when package type locality is enabled", () => {
+    const diagnostics = project(
+      {
+        "tsconfig.json": JSON.stringify({
+          compilerOptions: {
+            module: "NodeNext",
+            moduleResolution: "NodeNext",
+            strict: true,
+            target: "ES2022",
+          },
+          include: ["packages/**/*.mts"],
+        }),
+        "packages/demo/package.json": JSON.stringify({
+          exports: { ".": "./src/index.mts" },
+        }),
+        "packages/demo/src/index.mts":
+          "export interface PublicMtsContract { id: string }",
+      },
+      {
+        publicApiFiles: undefined,
+        featuresRoot: null,
+        packagesRoot: "packages",
+        sourceRoots: ["packages"],
+        packagePolicy: {
+          enabled: true,
+          typeLocality: false,
+          packages: {
+            "packages/demo": { enabled: true, typeLocality: true },
+          },
+        },
+      },
+    );
+
+    expect(diagnostics).toEqual([
+      expect.objectContaining({
+        code: "TYPE-001",
+        name: "PublicMtsContract",
+        file: "packages/demo/src/index.mts",
+        publicContract: true,
+      }),
+    ]);
+  });
+
+  it("keeps non-package type locality active when package policy is disabled", () => {
+    const diagnostics = project(
+      {
+        "src/types.ts": "export interface Shared { id: string }",
+        "src/first.ts":
+          "import type { Shared } from './types.js'; export const first = (value: Shared) => value.id",
+        "src/second.ts":
+          "import type { Shared } from './types.js'; export const second = (value: Shared) => value.id",
+        "packages/demo/package.json": JSON.stringify({
+          exports: { ".": "./src/index.ts" },
+        }),
+        "packages/demo/src/index.ts":
+          "export interface PackageContract { id: string }",
+      },
+      {
+        packagePolicy: { enabled: false, typeLocality: false, packages: {} },
+      },
+    );
+
+    expect(diagnostics).toEqual([
+      expect.objectContaining({
+        code: "TYPE-001",
+        name: "Shared",
+        file: "src/types.ts",
+      }),
+    ]);
+  });
+
   it("formats diagnostics from the central lint message registry", () => {
     const message = formatTypeLocalityDiagnostic({
       code: "TYPE-004",

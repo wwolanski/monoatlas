@@ -13,14 +13,25 @@ try {
     );
     diagnostics = [];
   } else {
+    const packagesRoot = config.paths.packages
+      ? config.paths.packages.replaceAll("\\", "/").replace(/\/$/, "")
+      : null;
+    const packageProjects = packagesRoot
+      ? (config.typescript?.projects ?? []).filter((project) => {
+          const normalized = project.replaceAll("\\", "/");
+          return normalized.startsWith(`${packagesRoot}/`);
+        })
+      : [];
     diagnostics = analyzeTypeLocality({
       root: config.root,
       tsconfigPath: config.paths.tsconfig,
+      tsconfigPaths: packageProjects,
       sourceRoots: [config.paths.source, config.paths.packages].filter(Boolean),
       ignoredPrefixes: config.typeLocality?.ignoredPrefixes,
       ruleControls: config.rules,
       featuresRoot: config.paths.features,
       packagesRoot: config.paths.packages,
+      packagePolicy: config.packagePolicy,
     });
   }
 } catch (error) {

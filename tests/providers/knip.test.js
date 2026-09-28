@@ -42,6 +42,47 @@ describe("Knip provider", () => {
     );
   });
 
+  it("lets Knip discover a TypeScript project per workspace in auto mode", () => {
+    const root = createRoot("repoatlas-knip-auto-project-");
+    fs.mkdirSync(path.join(root, ".repoatlas"));
+    fs.writeFileSync(path.join(root, ".repoatlas/knip.json"), "{}\n");
+    let commandArgs;
+
+    runKnip({
+      root,
+      config: ".repoatlas/knip.json",
+      project: "auto",
+      execute: (_command, args) => {
+        commandArgs = args;
+        return { status: 0, stdout: '{"issues":[]}', stderr: "" };
+      },
+    });
+
+    expect(commandArgs).not.toContain("--tsConfig");
+  });
+
+  it("passes an explicit TypeScript project path through to Knip", () => {
+    const root = createRoot("repoatlas-knip-explicit-project-");
+    fs.mkdirSync(path.join(root, ".repoatlas"));
+    fs.writeFileSync(path.join(root, ".repoatlas/knip.json"), "{}\n");
+    let commandArgs;
+
+    runKnip({
+      root,
+      config: ".repoatlas/knip.json",
+      project: "client/tsconfig.json",
+      execute: (_command, args) => {
+        commandArgs = args;
+        return { status: 0, stdout: '{"issues":[]}', stderr: "" };
+      },
+    });
+
+    expect(commandArgs).toContain("--tsConfig");
+    expect(commandArgs[commandArgs.indexOf("--tsConfig") + 1]).toBe(
+      "client/tsconfig.json",
+    );
+  });
+
   it("can explicitly disable Knip's TypeScript project", () => {
     const root = createRoot("repoatlas-knip-null-project-");
     fs.mkdirSync(path.join(root, ".repoatlas"));

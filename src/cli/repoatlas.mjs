@@ -66,8 +66,8 @@ Configuration:
   paths.tsconfig                Primary production TS project used by type-locality
   typescript.lintProject        Single generated project used by typed ESLint
   typescript.projects           Detected frontend and shared-package projects
-  tools.typecheck.projects      Frontend projects checked by RepoAtlas
-  tools.knip.project            Primary TS project passed explicitly to Knip
+  tools.typecheck.projects      Frontend and package projects checked by RepoAtlas
+  tools.knip.project            auto for per-workspace TS discovery, or an explicit project
   tools.knip.directory          Optional monorepo package directory, e.g. client`);
 }
 
@@ -410,6 +410,7 @@ export async function runRepoAtlas({
   const diagnostics = [];
   const errors = [];
   const lintResults = [];
+  let combinedLintSummary = null;
   const textWrite = format === "text" ? write : () => {};
   const textWriteOutput =
     format === "text"
@@ -434,10 +435,12 @@ export async function runRepoAtlas({
         eslintArgs,
         extensionChecks: workspace.extension.checks,
         ruleControls: config.rules,
+        includeOutput: format === "json",
         write: textWrite,
         ...(textWriteOutput ? { writeOutput: textWriteOutput } : {}),
       });
       lintResults.push(...lintResult.results);
+      combinedLintSummary = lintResult.combinedSummary;
     }
   }
 
@@ -520,13 +523,23 @@ export async function runRepoAtlas({
   }
 
   if (format === "json") {
+    const providerSummary = diagnosticsSummary(diagnostics);
+    const summary = combinedLintSummary
+      ? {
+          problems: providerSummary.problems + combinedLintSummary.problems,
+          errors: providerSummary.errors + combinedLintSummary.errors,
+          warnings: providerSummary.warnings + combinedLintSummary.warnings,
+          info: providerSummary.info,
+        }
+      : providerSummary;
     write(
       JSON.stringify({
         command,
         diagnostics,
         errors,
         lint: lintResults,
-        summary: diagnosticsSummary(diagnostics),
+        summary,
+        providerSummary,
       }),
     );
   } else {

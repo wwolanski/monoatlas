@@ -45,6 +45,7 @@ const features = tableFeatures({
   paginatedRowModel: createPaginatedRowModel(),
   filterFns: {
     equalsString: filterFn_equalsString,
+    packageOnly: (row, columnId, active) => !active || row.getValue(columnId) === true,
   },
 });
 
@@ -60,6 +61,7 @@ const columns = [
     header: "Directory",
     filterFn: "equalsString",
   },
+  { accessorKey: "packageRule", filterFn: "packageOnly" },
   { accessorKey: "summary", header: "Description" },
   { accessorKey: "metadataText", id: "metadata", header: "Capability / certainty" },
   { accessorKey: "executorText", id: "executor", header: "Executor" },
@@ -80,6 +82,7 @@ const table = constructTable({
 const elements = {
   search: document.querySelector("#registry-search"),
   category: document.querySelector("#category-filter"),
+  packageOnly: document.querySelector("#package-only"),
   reset: document.querySelector("#reset-filters"),
   table: document.querySelector("#registry-table"),
   tableHead: document.querySelector("#registry-table-head"),
@@ -138,7 +141,7 @@ function getExecutorTagClass(integration) {
 function getDisplayColumns() {
   return table
     .getAllLeafColumns()
-    .filter((column) => !["prefix", "directory"].includes(column.id));
+    .filter((column) => !["prefix", "directory", "packageRule"].includes(column.id));
 }
 
 function renderDirectoryOptions() {
@@ -180,6 +183,32 @@ function renderHead() {
   });
 }
 
+function renderConfiguration(row) {
+  const { path, defaults, options, inputs, examples } = row.configuration;
+  const optionRows = Object.entries(options).map(([name, schema]) => {
+    const defaultValue = Object.hasOwn(schema, "default")
+      ? ` Default: ${JSON.stringify(schema.default)}.`
+      : schema["x-defaultFrom"]
+        ? ` Default from: ${schema["x-defaultFrom"]}.`
+        : "";
+    return `<li><code>${escapeHtml(name)}</code> — ${escapeHtml(schema.description ?? "Rule-specific option.")}${escapeHtml(defaultValue)}</li>`;
+  });
+  const inputRows = inputs.map((input) =>
+    `<li><code>${escapeHtml(input.path)}</code> — ${escapeHtml(input.description)} <small>${escapeHtml(input.role)}</small></li>`,
+  );
+  const exampleRows = examples.map((example) =>
+    `<li>${escapeHtml(example.description)}<pre><code>${escapeHtml(JSON.stringify(example.config, null, 2))}</code></pre></li>`,
+  );
+  return `<details class="configuration-details"><summary>Configuration</summary>
+    <p><strong>Rule control:</strong> <code>${escapeHtml(path)}</code></p>
+    <p>Defaults: enabled=${escapeHtml(defaults.enabled)}, severity=${escapeHtml(defaults.severity)}, exceptions=[].
+      Every rule accepts enabled, severity and repository-relative exception globs.</p>
+    ${optionRows.length ? `<strong>Rule options</strong><ul>${optionRows.join("")}</ul>` : `<p>No rule-specific options.${inputRows.length ? " See other inputs below for scope and policy." : ""}</p>`}
+    ${inputRows.length ? `<strong>Other inputs</strong><ul>${inputRows.join("")}</ul>` : ""}
+    ${exampleRows.length ? `<strong>Examples</strong><ul>${exampleRows.join("")}</ul>` : ""}
+  </details>`;
+}
+
 function renderDescription(row) {
   const details = [
     row.reason ? `<p><strong>Reason:</strong> ${escapeHtml(row.reason)}</p>` : "",
@@ -191,7 +220,9 @@ function renderDescription(row) {
 
   return `<div class="description-cell">
     <strong>${escapeHtml(row.summary)}</strong>
-    ${details ? `<details><summary>Details</summary>${details}</details>` : ""}
+    ${row.packageRule ? '<span class="scope-label">Package workspace</span>' : ""}
+    ${details ? `<details><summary>Reason and fix</summary>${details}</details>` : ""}
+    ${renderConfiguration(row)}
   </div>`;
 }
 
@@ -326,9 +357,14 @@ elements.category.addEventListener("change", (event) => {
   table.getColumn("directory").setFilterValue(event.target.value || undefined);
 });
 
+elements.packageOnly.addEventListener("change", (event) => {
+  table.getColumn("packageRule").setFilterValue(event.target.checked || undefined);
+});
+
 elements.reset.addEventListener("click", () => {
   elements.search.value = "";
   elements.category.value = "";
+  elements.packageOnly.checked = false;
   table.resetGlobalFilter();
   table.resetColumnFilters();
   table.resetSorting();

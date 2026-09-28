@@ -4,6 +4,7 @@ import path from "node:path";
 import { parse } from "yaml";
 
 import { normalizeRuleControls } from "#src/config/rule-controls.js";
+import { DEFAULT_PACKAGE_POLICY, normalizePackagePolicy } from "#src/config/package-policy.js";
 import { DEFAULT_TESTING_CONFIG } from "#src/testing/test-policy.js";
 import { resolveRepositoryRoot } from "#src/workspace/repository-root.js";
 import { detectRepositoryLayout } from "#src/workspace/repository-layout.js";
@@ -26,6 +27,8 @@ const TS_MANIFEST = [
   "src/**/*.tsx",
   "packages/**/*.ts",
   "packages/**/*.tsx",
+  "packages/**/*.mts",
+  "packages/**/*.cts",
   "scripts/**/*.mts",
   "test/**/*.test.ts",
   "test/**/*.test.tsx",
@@ -105,6 +108,7 @@ export const DEFAULT_CONFIG = {
   typeLocality: {
     ignoredPrefixes: [],
   },
+  packagePolicy: DEFAULT_PACKAGE_POLICY,
   testing: {
     roots: [],
     filePatterns: [...DEFAULT_TESTING_CONFIG.filePatterns],
@@ -130,6 +134,7 @@ function cloneDefaults(root = process.cwd()) {
     typeLocality: {
       ignoredPrefixes: [...DEFAULT_CONFIG.typeLocality.ignoredPrefixes],
     },
+    packagePolicy: normalizePackagePolicy(),
     testing: {
       roots: DEFAULT_CONFIG.testing.roots.map((entry) => ({ ...entry })),
       filePatterns: [...DEFAULT_CONFIG.testing.filePatterns],
@@ -266,6 +271,7 @@ function validateToolMapping(name, value) {
 
   for (const field of ["project", "config", "directory"]) {
     if (value[field] !== undefined && value[field] !== null) {
+      if (name === "knip" && field === "project" && value[field] === "auto") continue;
       validateRepositoryPath(`tools.${name}.${field}`, value[field]);
     }
   }
@@ -430,6 +436,13 @@ function validateConfig(config) {
   if (config.typeLocality !== undefined) {
     validateTypeLocality(config.typeLocality);
   }
+  if (config.packagePolicy !== undefined) {
+    try {
+      normalizePackagePolicy(config.packagePolicy, config.paths?.packages ?? null);
+    } catch (error) {
+      throw configError(error.message);
+    }
+  }
   if (config.testing !== undefined) validateTesting(config.testing);
   if (config.tools !== undefined) validateTools(config.tools);
   if (config.rules !== undefined) normalizeRuleControls(config.rules);
@@ -476,7 +489,8 @@ function normalizeConfiguredTools(tools) {
   ]) {
     if (
       normalized[name][field] !== undefined &&
-      normalized[name][field] !== null
+      normalized[name][field] !== null &&
+      !(name === "knip" && field === "project" && normalized[name][field] === "auto")
     ) {
       normalized[name][field] = normalizePathValue(normalized[name][field]);
     }
@@ -543,7 +557,7 @@ function mergeConfig(parsed, root) {
         : detectRepositoryLayout(root).knipDirectory,
       project: Object.hasOwn(parsedKnip, "project")
         ? parsedKnip.project
-        : mergedPaths.tsconfig,
+        : mergedPaths.packages ? "auto" : mergedPaths.tsconfig,
     },
     output: {
       ...DEFAULT_CONFIG.tools.output,
@@ -579,6 +593,7 @@ function mergeConfig(parsed, root) {
           ? normalizeConfiguredPatterns(parsed.typeLocality.ignoredPrefixes)
           : [...DEFAULT_CONFIG.typeLocality.ignoredPrefixes],
     },
+    packagePolicy: normalizePackagePolicy(parsed.packagePolicy, mergedPaths.packages),
     testing: normalizeConfiguredTesting({
       ...DEFAULT_CONFIG.testing,
       ...parsed.testing,
