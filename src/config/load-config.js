@@ -39,6 +39,7 @@ const DEFAULT_TOOLS = {
   typecheck: {
     enabled: false,
     project: DEFAULT_REPOATLAS_TSCONFIG,
+    projects: [DEFAULT_REPOATLAS_TSCONFIG],
   },
   knip: {
     enabled: true,
@@ -80,7 +81,7 @@ const RECURSIVE_IGNORE_DIRECTORIES = new Set([
 ]);
 const TOOL_CONFIG_KEYS = {
   eslint: new Set(["enabled", "maxOldSpaceSizeMb"]),
-  typecheck: new Set(["enabled", "project"]),
+  typecheck: new Set(["enabled", "project", "projects"]),
   knip: new Set(["enabled", "config", "directory", "project"]),
   output: new Set(["format"]),
 };
@@ -98,6 +99,7 @@ export const DEFAULT_CONFIG = {
   typescript: {
     manifest: TS_MANIFEST,
     defaultProjectFiles: DEFAULT_PROJECT_FILES,
+    projects: [DEFAULT_REPOATLAS_TSCONFIG],
   },
   typeLocality: {
     ignoredPrefixes: [],
@@ -121,6 +123,7 @@ function cloneDefaults(root = process.cwd()) {
     typescript: {
       manifest: [...DEFAULT_CONFIG.typescript.manifest],
       defaultProjectFiles: [...DEFAULT_CONFIG.typescript.defaultProjectFiles],
+      projects: [...DEFAULT_CONFIG.typescript.projects],
     },
     typeLocality: {
       ignoredPrefixes: [...DEFAULT_CONFIG.typeLocality.ignoredPrefixes],
@@ -133,7 +136,10 @@ function cloneDefaults(root = process.cwd()) {
     },
     tools: {
       eslint: { ...DEFAULT_CONFIG.tools.eslint },
-      typecheck: { ...DEFAULT_CONFIG.tools.typecheck },
+      typecheck: {
+        ...DEFAULT_CONFIG.tools.typecheck,
+        projects: [...DEFAULT_CONFIG.tools.typecheck.projects],
+      },
       knip: { ...DEFAULT_CONFIG.tools.knip },
       output: { ...DEFAULT_CONFIG.tools.output },
     },
@@ -262,6 +268,16 @@ function validateToolMapping(name, value) {
     }
   }
 
+  if (value.projects !== undefined) {
+    if (name !== "typecheck") {
+      throw configError(`tools.${name}.projects is not supported`);
+    }
+    validateStringArray(`tools.${name}.projects`, value.projects);
+    for (const [index, project] of value.projects.entries()) {
+      validateRepositoryPath(`tools.${name}.projects[${index}]`, project);
+    }
+  }
+
   if (value.format !== undefined && !["text", "json"].includes(value.format)) {
     throw configError("tools.output.format must be \"text\" or \"json\"");
   }
@@ -283,7 +299,7 @@ function validateTypescript(typescript) {
     throw configError("typescript must be a mapping");
   }
   for (const key of Object.keys(typescript)) {
-    if (!new Set(["manifest", "defaultProjectFiles"]).has(key)) {
+    if (!new Set(["manifest", "defaultProjectFiles", "projects"]).has(key)) {
       throw configError(`typescript has unknown key "${key}"`);
     }
   }
@@ -298,6 +314,12 @@ function validateTypescript(typescript) {
       typescript.defaultProjectFiles,
       { patterns: true },
     );
+  }
+  if (typescript.projects !== undefined) {
+    validateStringArray("typescript.projects", typescript.projects);
+    for (const [index, project] of typescript.projects.entries()) {
+      validateRepositoryPath(`typescript.projects[${index}]`, project);
+    }
   }
 }
 
@@ -445,6 +467,9 @@ function normalizeConfiguredTools(tools) {
       normalized[name][field] = normalizePathValue(normalized[name][field]);
     }
   }
+  normalized.typecheck.projects = normalized.typecheck.projects.map((project) =>
+    normalizePathValue(project),
+  );
   return normalized;
 }
 
@@ -467,6 +492,12 @@ function mergeConfig(parsed, root) {
   });
   const parsedTypecheck = parsed.tools?.typecheck ?? {};
   const parsedKnip = parsed.tools?.knip ?? {};
+  const configuredTypeScriptProjects = parsed.typescript?.projects
+    ? normalizeConfiguredPatterns(parsed.typescript.projects)
+    : [mergedPaths.tsconfig].filter(Boolean);
+  const typecheckProject = Object.hasOwn(parsedTypecheck, "project")
+    ? parsedTypecheck.project
+    : mergedPaths.tsconfig;
   const mergedTools = {
     eslint: {
       ...DEFAULT_CONFIG.tools.eslint,
@@ -475,9 +506,12 @@ function mergeConfig(parsed, root) {
     typecheck: {
       ...DEFAULT_CONFIG.tools.typecheck,
       ...parsedTypecheck,
-      project: Object.hasOwn(parsedTypecheck, "project")
-        ? parsedTypecheck.project
-        : mergedPaths.tsconfig,
+      project: typecheckProject,
+      projects: Object.hasOwn(parsedTypecheck, "projects")
+        ? parsedTypecheck.projects
+        : Object.hasOwn(parsedTypecheck, "project")
+          ? [parsedTypecheck.project].filter(Boolean)
+          : configuredTypeScriptProjects,
     },
     knip: {
       ...DEFAULT_CONFIG.tools.knip,
@@ -512,6 +546,7 @@ function mergeConfig(parsed, root) {
         parsed.typescript?.defaultProjectFiles
           ? normalizeConfiguredPatterns(parsed.typescript.defaultProjectFiles)
           : [...DEFAULT_CONFIG.typescript.defaultProjectFiles],
+      projects: configuredTypeScriptProjects,
     },
     typeLocality: {
       ...DEFAULT_CONFIG.typeLocality,

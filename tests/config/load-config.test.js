@@ -67,7 +67,11 @@ tools:
 
     expect(loadConfig(root).tools).toEqual({
       eslint: { enabled: false, maxOldSpaceSizeMb: 1536 },
-      typecheck: { enabled: false, project: "tsconfig.build.json" },
+      typecheck: {
+        enabled: false,
+        project: "tsconfig.build.json",
+        projects: ["tsconfig.build.json"],
+      },
       knip: {
         enabled: true,
         config: ".repoatlas/knip.json",
@@ -96,6 +100,7 @@ tools:
       typecheck: {
         enabled: false,
         project: ".repoatlas/tsconfig.json",
+        projects: [".repoatlas/tsconfig.json"],
       },
       knip: {
         enabled: true,
@@ -240,6 +245,7 @@ tools:
     expect(loadConfig(root).tools.typecheck).toEqual({
       enabled: true,
       project: "client/tsconfig.json",
+      projects: ["client/tsconfig.json"],
     });
     expect(loadConfig(root).tools.knip.project).toBe("client/tsconfig.json");
   });

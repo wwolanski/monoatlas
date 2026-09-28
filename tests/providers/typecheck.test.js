@@ -73,4 +73,78 @@ describe("typecheck provider", () => {
       }),
     ).toEqual([]);
   });
+
+  it("checks multiple projects without repeating the same diagnostic", () => {
+    const root = createRoot("repoatlas-typecheck-projects-");
+    fs.mkdirSync(path.join(root, "src"));
+    const config = JSON.stringify({
+      compilerOptions: { strict: true, noEmit: true, skipLibCheck: true },
+      include: ["src/**/*.ts"],
+    });
+    fs.writeFileSync(path.join(root, "tsconfig.json"), config);
+    fs.writeFileSync(path.join(root, "tsconfig.scripts.json"), config);
+    fs.writeFileSync(
+      path.join(root, "src/broken.ts"),
+      "const count: string = 42;\nexport { count };\n",
+    );
+
+    const diagnostics = runTypecheck({
+      root,
+      projects: ["tsconfig.json", "tsconfig.scripts.json"],
+    });
+
+    expect(
+      diagnostics.filter((diagnostic) => diagnostic.provider.rule === "TS2322"),
+    ).toHaveLength(1);
+  });
+
+  it("uses a project's CLI when its TypeScript package has no stable compiler API", () => {
+    const root = createRoot("repoatlas-typecheck-cli-");
+    fs.mkdirSync(path.join(root, "node_modules/typescript/bin"), { recursive: true });
+    fs.mkdirSync(path.join(root, "node_modules/typescript/lib"), { recursive: true });
+    fs.writeFileSync(
+      path.join(root, "node_modules/typescript/package.json"),
+      JSON.stringify({
+        name: "typescript",
+        version: "7.0.2",
+        main: "./lib/version.cjs",
+        bin: { tsc: "./bin/tsc" },
+      }),
+    );
+    fs.writeFileSync(
+      path.join(root, "node_modules/typescript/lib/version.cjs"),
+      'module.exports = { version: "7.0.2" };\n',
+    );
+    fs.writeFileSync(path.join(root, "node_modules/typescript/bin/tsc"), "\n");
+    fs.writeFileSync(path.join(root, "tsconfig.json"), "{}\n");
+    const calls = [];
+
+    const diagnostics = runTypecheck({
+      root,
+      project: "tsconfig.json",
+      execute(command, args, options) {
+        calls.push({ command, args, options });
+        return {
+          status: 1,
+          stdout: "src/broken.ts(2,7): error TS2322: Type 'number' is not assignable to type 'string'.\n",
+          stderr: "",
+        };
+      },
+    });
+
+    expect(calls[0].args).toEqual([
+      path.join(root, "node_modules/typescript/bin/tsc"),
+      "--pretty",
+      "false",
+      "--noEmit",
+      "-p",
+      "tsconfig.json",
+    ]);
+    expect(diagnostics).toMatchObject([
+      {
+        provider: { id: "typescript", rule: "TS2322", version: "7.0.2" },
+        location: { file: "src/broken.ts", line: 2, column: 7 },
+      },
+    ]);
+  });
 });

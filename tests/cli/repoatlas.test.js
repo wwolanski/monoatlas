@@ -130,6 +130,50 @@ describe("repoatlas CLI", () => {
     expect(fs.readFileSync(configPath, "utf8")).toBe("rules: {}\n");
   });
 
+  it("adds a missing frontend check script and preserves existing scripts", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-cli-script-"));
+    roots.push(root);
+    fs.mkdirSync(path.join(root, "client/src"), { recursive: true });
+    const manifestPath = path.join(root, "client/package.json");
+    fs.writeFileSync(
+      manifestPath,
+      JSON.stringify({
+        name: "frontend",
+        private: true,
+        scripts: { typecheck: "tsc --noEmit", build: "vite build" },
+      }),
+    );
+    fs.writeFileSync(path.join(root, "client/tsconfig.json"), "{}\n");
+
+    await runRepoAtlas({ root, argv: ["init"], write() {} });
+
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+    expect(manifest.scripts).toEqual({
+      typecheck: "tsc --noEmit",
+      build: "vite build",
+      check: "repoatlas check",
+    });
+    expect(fs.existsSync(path.join(root, ".repoatlas/tsconfig.json"))).toBe(false);
+  });
+
+  it("can leave package scripts untouched during init", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-cli-no-script-"));
+    roots.push(root);
+    fs.mkdirSync(path.join(root, "src"));
+    const manifestPath = path.join(root, "package.json");
+    fs.writeFileSync(manifestPath, JSON.stringify({ name: "frontend" }));
+
+    await runRepoAtlas({
+      root,
+      argv: ["init", "--no-install-scripts"],
+      write() {},
+    });
+
+    expect(JSON.parse(fs.readFileSync(manifestPath, "utf8"))).toEqual({
+      name: "frontend",
+    });
+  });
+
   it("initializes detected mirrored and external test roots end to end", async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-cli-tests-"));
     roots.push(root);
@@ -304,7 +348,8 @@ tools:
       "paths.packages",
       "paths.tests",
       "paths.tsconfig",
-      "tools.typecheck.project",
+      "typescript.projects[0]",
+      "tools.typecheck.projects[0]",
     ]);
     expect(output.join("\n")).toContain("RepoAtlas configuration is invalid");
     expect(output.join("\n")).toContain("Hint:");

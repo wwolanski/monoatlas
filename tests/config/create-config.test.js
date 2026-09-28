@@ -123,4 +123,31 @@ describe("config paths", () => {
     );
     expect(typedConfig.languageOptions.parserOptions.projectService).toBeUndefined();
   });
+
+  it("passes every detected TypeScript project to typed ESLint", () => {
+    const root = "/repo";
+    const config = createConfig({
+      config: {
+        root,
+        paths: { source: "client/src", tsconfig: "client/tsconfig.json" },
+        typescript: {
+          manifest: ["client/**/*.ts"],
+          projects: [
+            "client/tsconfig.json",
+            "client/tsconfig.e2e.json",
+            "client/tsconfig.scripts.json",
+          ],
+        },
+      },
+    });
+    const typedConfig = config.find(
+      (entry) => entry?.languageOptions?.parserOptions?.project,
+    );
+
+    expect(typedConfig.languageOptions.parserOptions.project).toEqual([
+      path.resolve(root, "client/tsconfig.json"),
+      path.resolve(root, "client/tsconfig.e2e.json"),
+      path.resolve(root, "client/tsconfig.scripts.json"),
+    ]);
+  });
 });

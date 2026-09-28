@@ -290,6 +290,8 @@ function publicEntrypointOptions(ruleControls, ruleId) {
 
 function mergeConfig(config) {
   const paths = { ...DEFAULT_CONFIG.paths, ...config.paths };
+  const typescriptProjects = config.typescript?.projects ??
+    [paths.tsconfig].filter(Boolean);
   const configuredTypecheck = config.tools?.typecheck ?? {};
   const configuredKnip = config.tools?.knip ?? {};
   const tools = {
@@ -303,6 +305,11 @@ function mergeConfig(config) {
       project: Object.hasOwn(configuredTypecheck, "project")
         ? configuredTypecheck.project
         : paths.tsconfig,
+      projects: Object.hasOwn(configuredTypecheck, "projects")
+        ? configuredTypecheck.projects
+        : Object.hasOwn(configuredTypecheck, "project")
+          ? [configuredTypecheck.project].filter(Boolean)
+          : typescriptProjects,
     },
     knip: {
       ...DEFAULT_CONFIG.tools.knip,
@@ -329,6 +336,7 @@ function mergeConfig(config) {
       defaultProjectFiles:
         config.typescript?.defaultProjectFiles ??
         [...DEFAULT_CONFIG.typescript.defaultProjectFiles],
+      projects: typescriptProjects,
     },
     testing: {
       ...DEFAULT_CONFIG.testing,
@@ -655,6 +663,13 @@ export function createConfig({ config = {}, extension = null } = {}) {
     : disabledFeaturePath;
   const sourceElementPattern = source === "." ? "**/*" : source;
   const tsManifest = typescript.manifest;
+  const typescriptProjectPaths = (typescript.projects ?? [])
+    .filter(Boolean)
+    .map((project) => path.resolve(repositoryRoot, project));
+  const parserProject =
+    typescriptProjectPaths.length === 1
+      ? typescriptProjectPaths[0]
+      : typescriptProjectPaths;
   const featureIndexConfig = features
     ? {
         files: [nestedGlob(features, "*/index.{cjs,cts,js,jsx,mjs,mts,ts,tsx}")],
@@ -718,16 +733,15 @@ export function createConfig({ config = {}, extension = null } = {}) {
   const typeScriptConfig =
     tsManifest.length === 0
       ? []
-      : paths.tsconfig
+      : typescriptProjectPaths.length > 0
         ? tseslint.config({
             files: tsManifest,
             extends: [...tseslint.configs.recommendedTypeChecked],
             languageOptions: {
               parserOptions: {
-                // Explicitly use the RepoAtlas project. Project service's
-                // nearest-tsconfig discovery would otherwise pick up a
-                // consumer-owned root tsconfig.json.
-                project: path.resolve(repositoryRoot, paths.tsconfig),
+                // Explicitly use init's detected project set. This preserves
+                // app/e2e/scripts boundaries without nearest-config guesses.
+                project: parserProject,
                 tsconfigRootDir: repositoryRoot,
               },
             },
@@ -751,12 +765,12 @@ export function createConfig({ config = {}, extension = null } = {}) {
             extends: [...tseslint.configs.recommended],
           });
 
-  const typeScriptResolver = paths.tsconfig
+  const typeScriptResolver = typescriptProjectPaths.length > 0
     ? {
         "import-x/resolver-next": [
           createTypeScriptImportResolver({
             extensionAlias: { ".js": [".ts", ".tsx", ".js", ".jsx"] },
-            project: path.resolve(repositoryRoot, paths.tsconfig),
+            project: parserProject,
           }),
         ],
       }
@@ -935,12 +949,12 @@ export function createConfig({ config = {}, extension = null } = {}) {
         category: "test-only",
         pattern,
       })),
-      ...(paths.tsconfig
+      ...(typescriptProjectPaths.length > 0
         ? {
             "import/resolver": {
               typescript: {
                 extensionAlias: { ".js": [".ts", ".tsx", ".js", ".jsx"] },
-                project: path.resolve(repositoryRoot, paths.tsconfig),
+                project: parserProject,
               },
             },
           }

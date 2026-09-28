@@ -35,6 +35,20 @@ const EXTERNAL_TEST_ROOT_CANDIDATES = new Set([
   "cypress",
   "playwright",
 ]);
+const UNMANAGED_SCOPE_CANDIDATES = ["server", "backend", "api", "extension"];
+const TSCONFIG_NAME = /^tsconfig(?:\.[^/]+)?\.json$/;
+const FRONTEND_PACKAGE_MARKERS = new Set([
+  "@angular/core",
+  "astro",
+  "next",
+  "nuxt",
+  "preact",
+  "react",
+  "solid-js",
+  "svelte",
+  "vite",
+  "vue",
+]);
 
 function isDirectory(root, relativePath) {
   try {
@@ -56,8 +70,121 @@ function firstDirectory(root, candidates) {
   return candidates.find((candidate) => isDirectory(root, candidate)) ?? null;
 }
 
+function detectSourceDirectory(root) {
+  const existing = SOURCE_CANDIDATES.filter((candidate) =>
+    isDirectory(root, candidate),
+  );
+  if (existing.length === 0) return ".";
+  return existing
+    .map((candidate, index) => {
+      const owner = candidate === "src" || !candidate.includes("/")
+        ? "."
+        : path.posix.dirname(candidate);
+      const manifest = readJsonFile(path.join(root, owner, "package.json"));
+      const dependencies = {
+        ...(manifest?.dependencies ?? {}),
+        ...(manifest?.devDependencies ?? {}),
+      };
+      const hasFrontendMarker = Object.keys(dependencies).some((name) =>
+        FRONTEND_PACKAGE_MARKERS.has(name),
+      );
+      const namedFrontend = ["client", "frontend", "web", "www"].includes(owner);
+      return {
+        candidate,
+        score: (hasFrontendMarker ? 100 : 0) + (namedFrontend ? 25 : 0) - index,
+      };
+    })
+    .sort((left, right) => right.score - left.score)[0].candidate;
+}
+
 function unique(values) {
   return [...new Set(values.filter(Boolean))];
+}
+
+function readJsonFile(filePath) {
+  try {
+    return JSON.parse(fs.readFileSync(filePath, "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+function packageWorkspacePatterns(root) {
+  const manifest = readJsonFile(path.join(root, "package.json"));
+  const workspaces = Array.isArray(manifest?.workspaces)
+    ? manifest.workspaces
+    : manifest?.workspaces?.packages;
+  return Array.isArray(workspaces)
+    ? workspaces.filter((entry) => typeof entry === "string")
+    : [];
+}
+
+function tsconfigFilesInDirectory(root, directory) {
+  try {
+    return fs
+      .readdirSync(path.join(root, directory), { withFileTypes: true })
+      .filter((entry) => entry.isFile() && TSCONFIG_NAME.test(entry.name))
+      .map((entry) => path.posix.join(directory, entry.name))
+      .sort((left, right) => {
+        const leftPrimary = path.posix.basename(left) === "tsconfig.json";
+        const rightPrimary = path.posix.basename(right) === "tsconfig.json";
+        if (leftPrimary !== rightPrimary) return leftPrimary ? -1 : 1;
+        return left.localeCompare(right);
+      });
+  } catch {
+    return [];
+  }
+}
+
+function collectPackageTsconfigs(root, packagesDirectory) {
+  if (!packagesDirectory) return [];
+  const result = [];
+  const visit = (directory, depth) => {
+    if (depth > 3) return;
+    for (const entry of fs.readdirSync(path.join(root, directory), {
+      withFileTypes: true,
+    })) {
+      if (!entry.isDirectory()) continue;
+      if (["node_modules", "dist", "coverage", ".repoatlas"].includes(entry.name))
+        continue;
+      const child = path.posix.join(directory, entry.name);
+      result.push(...tsconfigFilesInDirectory(root, child));
+      visit(child, depth + 1);
+    }
+  };
+  try {
+    visit(packagesDirectory, 0);
+  } catch {
+    return [];
+  }
+  return unique(result);
+}
+
+function patternsFromTsconfigs(root, projects) {
+  const patterns = [];
+  for (const project of projects) {
+    const filePath = path.join(root, project);
+    try {
+      const parsed = ts.parseConfigFileTextToJson(
+        filePath,
+        fs.readFileSync(filePath, "utf8"),
+      );
+      if (parsed.error || !Array.isArray(parsed.config?.include)) continue;
+      const directory = path.posix.dirname(project);
+      for (const include of parsed.config.include) {
+        if (typeof include !== "string" || include.trim() === "") continue;
+        patterns.push(
+          path.posix.normalize(
+            directory === "." ? include : path.posix.join(directory, include),
+          ),
+        );
+      }
+    } catch {
+      // Invalid TS configs are reported by the typecheck provider. Discovery
+      // remains best-effort so init can still explain and scaffold the repo.
+    }
+  }
+  return unique(patterns);
 }
 
 function testDirectoryCandidates(source) {
@@ -241,7 +368,8 @@ function yamlString(value) {
 }
 
 export function detectRepositoryLayout(root) {
-  const source = firstDirectory(root, SOURCE_CANDIDATES) ?? ".";
+  const source = detectSourceDirectory(root);
+  const frontendRoot = source === "." ? "." : path.posix.dirname(source);
   const features = firstDirectory(
     root,
     unique([
@@ -249,14 +377,31 @@ export function detectRepositoryLayout(root) {
       "features",
     ]),
   );
-  const packages = firstDirectory(root, ["packages"]);
+  const packages = firstDirectory(root, ["packages", "shared", "libs"]);
   const testCandidates = testDirectoryCandidates(source);
   const tests = firstDirectory(root, testCandidates);
   const testRoots = detectTestRoots(root, features, testCandidates);
   const packageDirectories = detectPackageDirectories(root, source);
+  const sourceProjects = tsconfigFilesInDirectory(root, frontendRoot);
+  const usesFallbackTsconfig = sourceProjects.length === 0;
+  const frontendProjects = unique([
+    ...(usesFallbackTsconfig ? [REPOATLAS_TSCONFIG] : sourceProjects),
+    ...testRoots.flatMap((testRoot) =>
+      tsconfigFilesInDirectory(root, testRoot.path),
+    ),
+  ]);
+  const packageProjects = collectPackageTsconfigs(root, packages);
+  const typescriptProjects = unique([...frontendProjects, ...packageProjects]);
+  const primaryTsconfig = sourceProjects[0] ?? REPOATLAS_TSCONFIG;
+  const workspacePatterns = packageWorkspacePatterns(root);
+  const unmanagedScopes = UNMANAGED_SCOPE_CANDIDATES.filter((candidate) =>
+    isDirectory(root, candidate),
+  ).filter((candidate) => candidate !== frontendRoot);
+  const hasWorkspaceRoot = workspacePatterns.length > 0;
 
   return {
     source,
+    frontendRoot,
     features,
     packages,
     tests,
@@ -264,9 +409,18 @@ export function detectRepositoryLayout(root) {
     // A nested package owns its source tree even when a workspace manifest
     // also exists at the repository root. Knip resolves entry points,
     // dependencies, and scripts from that owning package (for example client/).
-    knipDirectory: sourcePackageDirectory(source, packageDirectories),
+    knipDirectory: hasWorkspaceRoot
+      ? null
+      : sourcePackageDirectory(source, packageDirectories),
     typeRoots: typeRootsForPackages(packageDirectories),
     types: typesForPackages(root, packageDirectories),
+    primaryTsconfig,
+    usesFallbackTsconfig,
+    frontendProjects,
+    typescriptProjects,
+    typescriptManifest: patternsFromTsconfigs(root, typescriptProjects),
+    workspacePatterns,
+    unmanagedScopes,
   };
 }
 
@@ -362,7 +516,10 @@ export function isLegacyScaffoldTsconfig(contents, layout) {
 }
 
 export function createScaffoldConfig(layout) {
-  const manifest = manifestPatterns(layout);
+  const manifest = unique([
+    ...manifestPatterns(layout),
+    ...(layout.typescriptManifest ?? []),
+  ]);
   const manifestYaml = manifest.length
     ? manifest.map((pattern) => `    - ${yamlString(pattern)}`).join("\n")
     : "    []";
@@ -370,6 +527,22 @@ export function createScaffoldConfig(layout) {
     ? `    directory: ${layout.knipDirectory}`
     : "    # directory: client  # set only for a monorepo package; leave commented at the root";
   const testRoots = layout.testRoots ?? [];
+  const typescriptProjects = layout.typescriptProjects ?? [];
+  const frontendProjects = layout.frontendProjects ?? [];
+  const primaryTsconfig = layout.primaryTsconfig ?? REPOATLAS_TSCONFIG;
+  const projectsYaml = typescriptProjects.length
+    ? typescriptProjects.map((project) => `    - ${yamlString(project)}`).join("\n")
+    : `    - ${REPOATLAS_TSCONFIG}`;
+  const typecheckProjectsYaml = frontendProjects.length
+    ? `    projects:\n${frontendProjects
+        .map((project) => `      - ${yamlString(project)}`)
+        .join("\n")}`
+    : "    # projects defaults to paths.tsconfig";
+  const typecheckEnabled = !layout.usesFallbackTsconfig;
+  const unmanagedScopes = layout.unmanagedScopes ?? [];
+  const unmanagedIgnores = unmanagedScopes
+    .map((scope) => `  - ${yamlString(`${scope}/**`)}`)
+    .join("\n");
   const testRootsYaml = testRoots.length
     ? testRoots
         .map(
@@ -390,9 +563,9 @@ paths:
   packages: ${layout.packages ?? "null"}
   tests: ${layout.tests ?? "null"}
 
-  # This is RepoAtlas's own TypeScript project, generated in .repoatlas/.
-  # It is independent from any tsconfig.json in the repository root.
-  tsconfig: ${REPOATLAS_TSCONFIG}
+  # Primary production project used by type-locality. Existing frontend
+  # projects are preferred; .repoatlas/tsconfig.json is the fallback.
+  tsconfig: ${primaryTsconfig}
 
 alias: "@"
 
@@ -408,11 +581,13 @@ ignores:
   - "**/dist/**"
   - "**/node_modules/**"
   - "tmp/**"
+${unmanagedIgnores ? `${unmanagedIgnores}\n` : ""}
 
 typescript:
-  # These globs are relative to the repository root and describe files that
-  # RepoAtlas may lint with typed ESLint. They do not use the repository's own
-  # tsconfig.json unless you explicitly change paths.tsconfig.
+  # Typed ESLint uses every detected frontend/shared TypeScript project. This
+  # preserves framework, test-runner and script-specific compiler semantics.
+  projects:
+${projectsYaml}
   manifest:
 ${manifestYaml}
 
@@ -423,15 +598,15 @@ tools:
   eslint:
     enabled: true
   typecheck:
-    # Set this to true to run tsc against .repoatlas/tsconfig.json.
-    enabled: false
-    # project defaults to paths.tsconfig; set it only for a separate project.
+    # Existing frontend TS projects are checked by RepoAtlas automatically.
+    enabled: ${typecheckEnabled}
+${typecheckProjectsYaml}
   knip:
     enabled: true
     config: .repoatlas/knip.json
 ${knipDirectoryYaml}
-    # project also defaults to paths.tsconfig, so Knip never discovers a root
-    # tsconfig.json by accident.
+    # Knip uses the primary frontend project explicitly.
+    project: ${primaryTsconfig}
   output:
     format: text
 

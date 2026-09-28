@@ -52,31 +52,36 @@ Usage:
   repoatlas dead-code           Run Knip project analysis
   repoatlas rules               Print rule IDs and summaries as JSON
   repoatlas inspect-rule <ID>   Print a rule's configuration API (example: 'repoatlas inspect-rule ARCH-020')
-  repoatlas init                Create missing .repoatlas files
+  repoatlas init                Detect the frontend and create missing .repoatlas files
 
 Options:
   --format text|json            Output format for diagnostics or inspect-rule
+  --no-install-scripts          Do not add a missing package.json "check" script during init
   --help                        Show this help
 
 Configuration:
-  repoatlas init                Detect scopes and create .repoatlas/ with its own tsconfig
+  repoatlas init                Detect scopes, TypeScript projects and workspace boundaries
   paths.tests                   Optional dedicated test directory; use null if absent
   testing.roots                Mirrored or external test roots; multiple roots are supported
-  paths.tsconfig                RepoAtlas-owned TS project; defaults to .repoatlas/tsconfig.json
-  tools.typecheck.enabled       Disabled by default; enable RepoAtlas's own TypeScript check
-  tools.typecheck.project       Defaults to paths.tsconfig; set only for a separate project
-  tools.knip.project            Defaults to paths.tsconfig; independent from a root tsconfig
+  paths.tsconfig                Primary production TS project used by type-locality
+  typescript.projects           Projects used by typed ESLint (frontend and shared packages)
+  tools.typecheck.projects      Frontend projects checked by RepoAtlas
+  tools.knip.project            Primary TS project passed explicitly to Knip
   tools.knip.directory          Optional monorepo package directory, e.g. client`);
 }
 
 function describeInitialization(scaffold, repositoryRoot) {
-  if (scaffold.created.length === 0 && scaffold.updated?.length === 0) {
+  if (
+    scaffold.created.length === 0 &&
+    scaffold.updated?.length === 0 &&
+    scaffold.packageScripts.length === 0
+  ) {
     return [
       ".repoatlas is already initialized; no files were overwritten.",
-      "Existing config.yaml and tsconfig.json were preserved.",
-      "If this repository was initialized by an older RepoAtlas version, set",
-      "paths.tsconfig to .repoatlas/tsconfig.json and remove any duplicated",
-      "tools.typecheck.project line unless a separate project is intentional.",
+      "Existing configuration and repository scripts were preserved.",
+      !scaffold.layout.usesFallbackTsconfig
+        ? `Configured frontend projects remain: ${scaffold.layout.frontendProjects.join(", ")}.`
+        : "The fallback .repoatlas/tsconfig.json remains active because no frontend project was detected.",
     ].join("\n");
   }
 
@@ -85,7 +90,9 @@ function describeInitialization(scaffold, repositoryRoot) {
     .join(", ");
   const messages = scaffold.created.length
     ? [`Created ${created} in ${repositoryRoot}`]
-    : [`Updated generated RepoAtlas defaults in ${repositoryRoot}`];
+    : scaffold.updated?.length
+      ? [`Updated generated RepoAtlas defaults in ${repositoryRoot}`]
+      : [`Updated frontend package scripts in ${repositoryRoot}`];
   if (scaffold.created.includes("config.yaml")) {
     messages.push(
       "Generated config.yaml from the detected source, package, feature, and test scopes.",
@@ -95,22 +102,39 @@ function describeInitialization(scaffold, repositoryRoot) {
   }
   if (scaffold.created.includes("tsconfig.json")) {
     messages.push(
-      "Created the independent RepoAtlas project .repoatlas/tsconfig.json.",
+      "No frontend tsconfig was found; created fallback .repoatlas/tsconfig.json.",
     );
   } else if (scaffold.updated?.includes("tsconfig.json")) {
     messages.push(
       "Updated the old generated .repoatlas/tsconfig.json with RepoAtlas's standalone baseline.",
     );
   } else {
-    messages.push("Kept the existing .repoatlas/tsconfig.json; it was not overwritten.");
+    messages.push(
+      !scaffold.layout.usesFallbackTsconfig
+        ? `Using detected frontend TypeScript projects: ${scaffold.layout.frontendProjects.join(", ")}.`
+        : "Kept the existing .repoatlas/tsconfig.json; it was not overwritten.",
+    );
   }
   if (scaffold.updated?.includes("index.js")) {
     messages.push(
       "Updated the old generated no-op .repoatlas/index.js; custom files were not overwritten.",
     );
   }
+  if (scaffold.layout.packages) {
+    messages.push(`Detected shared package scope: ${scaffold.layout.packages}.`);
+  }
+  if (scaffold.layout.unmanagedScopes.length > 0) {
+    messages.push(
+      `Detected but excluded from the frontend scope: ${scaffold.layout.unmanagedScopes.join(", ")}.`,
+    );
+  }
+  if (scaffold.packageScripts.length > 0) {
+    messages.push(
+      `Added "check": "repoatlas check" to ${scaffold.packageScripts.join(", ")}.`,
+    );
+  }
   messages.push(
-    "All paths are relative to the repository root. Typecheck is disabled by default: set tools.typecheck.enabled: true to run RepoAtlas's own project. A root tsconfig.json is not used automatically.",
+    "All paths are relative to the repository root. Existing tsconfig files stay in place because build tools, editors and test runners use them; RepoAtlas orchestrates them as the main checker.",
   );
   return messages.join("\n");
 }
@@ -220,10 +244,9 @@ function configurationFailure({ command, root, format, issues, write }) {
       "\nEdit .repoatlas/config.yaml: `paths` describe your repository layout, " +
         "while `tools` select the projects used by individual providers. " +
         "Use null for an optional features, packages, or tests directory that " +
-        "this repository does not have. `repoatlas init` creates the independent " +
-        "`.repoatlas/tsconfig.json`; typecheck is disabled until you set " +
-        "`tools.typecheck.enabled: true`. The repository's root `tsconfig.json` " +
-        "is ignored unless you explicitly configure another project.",
+        "this repository does not have. `repoatlas init` adopts detected frontend " +
+        "TypeScript projects for typed ESLint and typecheck; it creates " +
+        "`.repoatlas/tsconfig.json` only as a fallback when none exists.",
     );
   }
 
@@ -273,7 +296,16 @@ export async function runRepoAtlas({
     return { ok: true, command, diagnostics: [], errors: [] };
   }
   if (command === "init") {
-    const scaffold = ensureCustomRulesScaffold(repositoryRoot);
+    const allowed = new Set(["--no-install-scripts"]);
+    const unknown = forwarded.filter((argument) => !allowed.has(argument));
+    if (unknown.length > 0) {
+      throw new Error(
+        `Unknown repoatlas init option: ${unknown[0]}. Use --no-install-scripts to preserve package.json scripts.`,
+      );
+    }
+    const scaffold = ensureCustomRulesScaffold(repositoryRoot, {
+      installScripts: !forwarded.includes("--no-install-scripts"),
+    });
     write(describeInitialization(scaffold, repositoryRoot));
     return { ok: true, command, diagnostics: [], errors: [] };
   }
@@ -455,6 +487,7 @@ export async function runRepoAtlas({
         runTypecheck({
           root: repositoryRoot,
           project: config.tools.typecheck.project,
+          projects: config.tools.typecheck.projects,
           ruleControls: config.rules,
         }),
       diagnostics,
