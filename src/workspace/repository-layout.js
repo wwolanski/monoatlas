@@ -411,19 +411,19 @@ function yamlString(value) {
   return JSON.stringify(value);
 }
 
-export function detectRepositoryLayout(root) {
-  const source = detectSourceDirectory(root);
+export function detectRepositoryLayout(root, { paths = {} } = {}) {
+  const source = paths.source ?? detectSourceDirectory(root);
   const frontendRoot = source === "." ? "." : path.posix.dirname(source);
-  const features = firstDirectory(
+  const features = Object.hasOwn(paths, "features") ? paths.features : firstDirectory(
     root,
     unique([
       source === "." ? "features" : `${source}/features`,
       "features",
     ]),
   );
-  const packages = firstDirectory(root, ["packages", "shared", "libs"]);
+  const packages = Object.hasOwn(paths, "packages") ? paths.packages : firstDirectory(root, ["packages", "shared", "libs"]);
   const testCandidates = testDirectoryCandidates(source);
-  const tests = firstDirectory(root, testCandidates);
+  const tests = Object.hasOwn(paths, "tests") ? paths.tests : firstDirectory(root, testCandidates);
   const testRoots = detectTestRoots(root, features, testCandidates);
   const packageDirectories = detectPackageDirectories(root, source);
   const sourceProjects = tsconfigFilesInDirectory(root, frontendRoot);

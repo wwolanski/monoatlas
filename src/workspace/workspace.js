@@ -5,6 +5,7 @@ import { pathToFileURL } from "node:url";
 import { discoverPackageSourceEntrypoints } from "#src/eslint-rules/module-public-api.js";
 import { defineRepoExtension } from "#src/extension/index.js";
 import { resolveRepositoryRoot } from "#src/workspace/repository-root.js";
+import { createScaffoldState, SYNC_STATE_FILE } from "#src/workspace/scaffold-state.js";
 import {
   createScaffoldConfig,
   createScaffoldEslintTsconfig,
@@ -40,6 +41,11 @@ config.yaml; use extendConfig below only for repository-owned additions.
 - Give every executable rule/check a matching \`defineMessage\` entry in the
   extension registry so \`repoatlas inspect-rule <ID>\` can expose its API.
 - Put repository-root-relative paths and TypeScript scope in \`config.yaml\`.
+- Run \`repoatlas sync --dry-run\` to preview changes after adding packages or
+  TypeScript projects, then \`repoatlas sync\` to apply them. Keep
+  \`sync-state.json\` versioned: it records detected defaults so synchronization
+  preserves manual edits and can remove stale generated entries. Sync leaves
+  rule policies, provider switches, custom extensions and package scripts intact.
 - \`paths.source\` is the production-code directory; \`features\`,
   \`packages\`, and \`tests\` are optional scopes, not directories required by
   RepoAtlas.
@@ -85,9 +91,9 @@ When adding custom rules, import defineRepoExtension from repoatlas/extension
 and export the composed extension. An extension can provide registry, rules,
 checks, and
 \`extendConfig({ config, context, registry })\` callback. The callback must
-return the final flat-config array. User-edited files in this directory are
-never overwritten by RepoAtlas; only exact legacy generated defaults may be
-upgraded.
+return the final flat-config array. Init preserves user-edited files; only
+exact legacy generated defaults may be upgraded. Sync reconciles detected
+structure with existing configuration while preserving custom settings.
 
 An extension ESLint rule is a descriptor with \`ruleId\`, \`rule\`, and optional
 \`files\`, \`severity\`, and \`options\`. A repository check is an object with
@@ -139,7 +145,7 @@ const LEGACY_DEFAULT_INDEX = [
   "",
 ].join("\n");
 
-function getScaffoldFiles(
+export function getScaffoldFiles(
   repositoryRoot,
   layout = detectRepositoryLayout(repositoryRoot),
 ) {
@@ -314,9 +320,8 @@ export function ensureCustomRulesScaffold(
   fs.mkdirSync(directory, { recursive: true });
   const created = [];
   const updated = [];
-  for (const [name, contents] of Object.entries(
-    getScaffoldFiles(repositoryRoot, layout),
-  )) {
+  const files = getScaffoldFiles(repositoryRoot, layout);
+  for (const [name, contents] of Object.entries(files)) {
     const filePath = path.join(directory, name);
     if (writeMissingFile(filePath, contents)) {
       created.push(name);
@@ -330,6 +335,12 @@ export function ensureCustomRulesScaffold(
     if (isLegacyDefault) {
       fs.writeFileSync(filePath, contents, "utf8");
       updated.push(name);
+    }
+  }
+  if (created.includes("config.yaml")) {
+    const state = `${JSON.stringify(createScaffoldState(files), null, 2)}\n`;
+    if (writeMissingFile(path.join(directory, SYNC_STATE_FILE), state)) {
+      created.push(SYNC_STATE_FILE);
     }
   }
   const packageScript = installScripts

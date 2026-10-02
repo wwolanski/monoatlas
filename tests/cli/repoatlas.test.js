@@ -25,6 +25,8 @@ describe("repoatlas CLI", () => {
     expect(output.join("\n")).toContain("repoatlas dead-code");
     expect(output.join("\n")).toContain("repoatlas rules");
     expect(output.join("\n")).toContain("repoatlas inspect-rule <ID>");
+    expect(output.join("\n")).toContain("repoatlas sync");
+    expect(output.join("\n")).toContain("--dry-run");
   });
 
   it("inspects a rule as versioned JSON by default and text on request", async () => {
@@ -128,6 +130,40 @@ describe("repoatlas CLI", () => {
     fs.writeFileSync(configPath, "rules: {}\n");
     await runRepoAtlas({ root, argv: ["init"], write() {} });
     expect(fs.readFileSync(configPath, "utf8")).toBe("rules: {}\n");
+  });
+
+  it("previews sync as JSON from a nested directory and then applies the same changes", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-cli-sync-"));
+    roots.push(root);
+    fs.mkdirSync(path.join(root, ".git"));
+    fs.mkdirSync(path.join(root, "client/src"), { recursive: true });
+    await runRepoAtlas({ root, argv: ["init"], write() {} });
+    const configPath = path.join(root, ".repoatlas/config.yaml");
+    const original = fs.readFileSync(configPath, "utf8");
+    fs.mkdirSync(path.join(root, "packages/new"), { recursive: true });
+    fs.writeFileSync(path.join(root, "packages/new/tsconfig.json"), "{}");
+    const output = [];
+    const preview = await runRepoAtlas({
+      root: path.join(root, "client"), argv: ["sync", "--dry-run", "--format=json"],
+      write: (line) => output.push(line),
+    });
+    expect(preview).toMatchObject({ ok: true, command: "sync" });
+    expect(JSON.parse(output.join(""))).toMatchObject({ command: "sync", root, dryRun: true });
+    expect(fs.readFileSync(configPath, "utf8")).toBe(original);
+    const applied = await runRepoAtlas({ root, argv: ["sync"], write() {} });
+    expect(applied.sync.changes).toEqual(preview.sync.changes);
+    expect(loadConfig(root).paths.packages).toBe("packages");
+    const repeated = [];
+    await runRepoAtlas({ root, argv: ["sync"], write: (line) => repeated.push(line) });
+    expect(repeated.join("\n")).toContain("up to date");
+  });
+
+  it("rejects unknown sync options without initializing the repository", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-cli-sync-invalid-"));
+    roots.push(root);
+    await expect(runRepoAtlas({ root, argv: ["sync", "--force"], write() {} }))
+      .rejects.toThrow(/Unknown repoatlas sync option/);
+    expect(fs.readdirSync(root)).toEqual([]);
   });
 
   it("adds a missing frontend check script and preserves existing scripts", async () => {

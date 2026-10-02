@@ -65,6 +65,7 @@ describe("repository custom-rules scaffold", () => {
       "index.js",
       "knip.json",
       "package.json",
+      "sync-state.json",
       "tsconfig.json",
     ]);
     expect(first.directory).toBe(path.join(root, ".repoatlas"));

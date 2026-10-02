@@ -29,6 +29,7 @@ import {
   loadWorkspaceCustomization,
 } from "#src/workspace/workspace.js";
 import { resolveRepositoryRoot } from "#src/workspace/repository-root.js";
+import { syncWorkspace } from "#src/workspace/sync-workspace.js";
 
 const COMMANDS = new Set([
   "check",
@@ -38,6 +39,7 @@ const COMMANDS = new Set([
   "lint",
   "repo",
   "rules",
+  "sync",
   "typecheck",
 ]);
 
@@ -53,10 +55,12 @@ Usage:
   repoatlas rules               Print rule IDs and summaries as JSON
   repoatlas inspect-rule <ID>   Print a rule's configuration API (example: 'repoatlas inspect-rule ARCH-020')
   repoatlas init                Detect the frontend and create missing .repoatlas files
+  repoatlas sync                Refresh detected scopes, TS projects and Knip workspaces
 
 Options:
   --format text|json            Output format for diagnostics or inspect-rule
   --no-install-scripts          Do not add a missing package.json "check" script during init
+  --dry-run                     Preview sync changes without writing any files
   --help                        Show this help
 
 Configuration:
@@ -314,6 +318,33 @@ export async function runRepoAtlas({
     });
     write(describeInitialization(scaffold, repositoryRoot));
     return { ok: true, command, diagnostics: [], errors: [] };
+  }
+  if (command === "sync") {
+    const unknown = forwarded.filter((argument) => argument !== "--dry-run");
+    if (unknown.length > 0) {
+      throw new Error(`Unknown repoatlas sync option: ${unknown[0]}. Usage: repoatlas sync [--dry-run] [--format text|json]`);
+    }
+    const sync = syncWorkspace(repositoryRoot, { dryRun: forwarded.includes("--dry-run") });
+    if (requestedFormat === "json") {
+      write(JSON.stringify({ command, ...sync }));
+    } else {
+      write(sync.changes.length
+        ? `${sync.dryRun ? "Planned" : "Applied"} ${sync.changes.length} RepoAtlas configuration changes in ${repositoryRoot}:`
+        : `RepoAtlas configuration is up to date in ${repositoryRoot}.`);
+      for (const change of sync.changes) {
+        write(`  ${change.file}${change.field ? `: ${change.field}` : " (create)"}\n    ${JSON.stringify(change.before) ?? "missing"} -> ${JSON.stringify(change.after) ?? "removed"}`);
+      }
+      if (sync.legacy) {
+        write("No previous discovery snapshot: sync preserves existing settings, fills missing scopes and adds discovered entries.");
+      }
+      if (sync.preserved.length) {
+        write(`Preserved configured values in: ${sync.preserved.map(({ file, field }) => `${file}:${field}`).join(", ")}.`);
+      }
+      if (sync.files.includes(".repoatlas/sync-state.json")) {
+        write(`${sync.dryRun ? "Would save" : "Saved"} discovery history in .repoatlas/sync-state.json; keep it versioned for future synchronization.`);
+      }
+    }
+    return { ok: true, command, diagnostics: [], errors: [], sync };
   }
   if (command === "rules") {
     if (forwarded.length > 0) {
