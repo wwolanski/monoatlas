@@ -26,7 +26,8 @@
     "README.md"
   ],
   "scripts": {
-    "web": "node src/web/server.mjs",
+    "dev": "vite",
+    "web": "npm run dev",
     "test": "vitest run --config vitest.config.js",
     "check:registry-coverage": "node scripts/check-registry-coverage.mjs",
     "check": "npm test && npm run check:registry-coverage && knip --config knip.json --treat-config-hints-as-errors"
@@ -52,6 +53,7 @@
     "yaml": "^2.8.1"
   },
   "devDependencies": {
+    "vite": "^6.4.4",
     "vitest": "^4.1.9"
   },
   "keywords": [
