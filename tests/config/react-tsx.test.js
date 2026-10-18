@@ -1,0 +1,46 @@
+import path from "node:path";
+
+import { ESLint } from "eslint";
+import { describe, expect, it } from "vitest";
+
+import { createConfig } from "@/config/create-config.js";
+import { fixturePath } from "@tests/support/fixture-path.js";
+
+const projectRoot = fixturePath("shared", "eslint-project");
+describe("React rules for TypeScript", () => {
+  it.each(["Example.tsx", "useConditional.ts"])("checks hooks and typed props in %s", async (filename) => {
+    const typedFile = path.join(projectRoot, "src/features/canvas", filename);
+    const eslint = new ESLint({
+      cwd: projectRoot,
+      overrideConfigFile: true,
+      overrideConfig: createConfig({
+        config: {
+          root: projectRoot,
+          paths: { tsconfig: "tsconfig.json" },
+          typescript: {
+            lintProject: "tsconfig.json",
+            manifest: ["src/**/*.ts", "src/**/*.tsx"],
+          },
+        },
+      }),
+    });
+    const config = await eslint.calculateConfigForFile(typedFile);
+
+    expect(config.rules["react-hooks/rules-of-hooks"]).toEqual([2]);
+    expect(config.rules["react-refresh/only-export-components"]).toEqual([
+      2,
+      { allowConstantExport: true },
+    ]);
+    expect(config.rules["react/prop-types"]).toEqual([0]);
+    expect(config.rules["no-undef"][0]).toBe(0);
+    expect(config.rules["no-unused-vars"][0]).toBe(0);
+
+    const [result] = await eslint.lintFiles([typedFile]);
+    expect(result.messages.map(({ ruleId }) => ruleId)).toContain(
+      "react-hooks/rules-of-hooks",
+    );
+    expect(result.messages.map(({ ruleId }) => ruleId)).not.toContain(
+      "react/prop-types",
+    );
+  });
+});
