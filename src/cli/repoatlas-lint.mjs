@@ -2,6 +2,7 @@
 
 import { spawnSync } from "node:child_process";
 import { realpathSync } from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -41,11 +42,12 @@ export function formatCombinedSummary(
 }
 
 export function resolveEslintBin() {
+  const require = createRequire(import.meta.url);
   try {
-    return fileURLToPath(import.meta.resolve("eslint/bin/eslint.js"));
+    return require.resolve("eslint/bin/eslint.js");
   } catch (error) {
     if (error?.code !== "ERR_PACKAGE_PATH_NOT_EXPORTED") throw error;
-    const eslintEntry = fileURLToPath(import.meta.resolve("eslint"));
+    const eslintEntry = require.resolve("eslint");
     return path.resolve(path.dirname(eslintEntry), "../bin/eslint.js");
   }
 }
@@ -114,7 +116,8 @@ export function runLint({
         ".",
         "--config",
         resolveEslintConfig(),
-        "--cache",
+        // Typed rules and import checks depend on other files. ESLint's
+        // per-file cache cannot invalidate results when those dependencies change.
         "--max-warnings",
         "0",
         ...forwardedEslintArgs,

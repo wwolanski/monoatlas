@@ -52,6 +52,9 @@
     "typescript-eslint": "^8.64.0",
     "yaml": "^2.8.1"
   },
+  "overrides": {
+    "handlebars": "4.7.10"
+  },
   "devDependencies": {
     "vite": "^6.4.4",
     "vitest": "^4.1.9"

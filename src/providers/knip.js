@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 
 import { createDiagnostic } from "#src/core/diagnostic.js";
 import { DEFAULT_REPOATLAS_TSCONFIG } from "#src/config/load-config.js";
@@ -63,7 +63,8 @@ export const KNIP_ISSUE_RULES = Object.freeze({
 });
 
 export function resolveKnipRuntime() {
-  const entry = fileURLToPath(import.meta.resolve("knip"));
+  const require = createRequire(import.meta.url);
+  const entry = require.resolve("knip");
   const packageRoot = path.resolve(path.dirname(entry), "..");
   const manifest = JSON.parse(
     fs.readFileSync(path.join(packageRoot, "package.json"), "utf8"),

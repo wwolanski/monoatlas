@@ -2,7 +2,6 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
-import { fileURLToPath } from "node:url";
 
 import ts from "typescript";
 
@@ -13,7 +12,8 @@ import { getRuleControl, isRuleEnabled } from "#src/config/rule-controls.js";
 export const TYPECHECK_RULE_ID = "TYPECHECK-001";
 
 export function resolveTypeScriptBin() {
-  const entry = fileURLToPath(import.meta.resolve("typescript"));
+  const require = createRequire(import.meta.url);
+  const entry = require.resolve("typescript");
   return path.resolve(path.dirname(entry), "../bin/tsc");
 }
 

@@ -29,6 +29,9 @@ typescript:
     - "src/**/*.tsx"
     - "tests/**/*.ts"
     - "tests/**/*.tsx"
+  projects:
+    - .repoatlas/tsconfig.json
+  lintProject: .repoatlas/tsconfig.json
 
 typeLocality:
   ignoredPrefixes: []
@@ -39,10 +42,13 @@ tools:
   typecheck:
     # Set this to true to run tsc against .repoatlas/tsconfig.json.
     enabled: false
+    projects:
+      - .repoatlas/tsconfig.json
     # project defaults to paths.tsconfig; set it only for a separate project.
   knip:
     enabled: true
     config: .repoatlas/knip.json
+    project: .repoatlas/tsconfig.json
     # directory: client  # set only for a monorepo package; leave commented at the root
     # project also defaults to paths.tsconfig, so Knip never discovers a root
     # tsconfig.json by accident.
@@ -57,3 +63,7 @@ rules:
     options:
       maxLines: 999
     exceptions: []
+testing:
+  roots:
+    - path: tests
+      ownership: mirrored

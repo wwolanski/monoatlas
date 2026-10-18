@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "files": {
+    "config.yaml": {
+      "paths": {
+        "source": "src",
+        "features": null,
+        "packages": null,
+        "tests": "tests",
+        "tsconfig": ".repoatlas/tsconfig.json"
+      },
+      "testing": {
+        "roots": [
+          {
+            "path": "tests",
+            "ownership": "mirrored"
+          }
+        ]
+      },
+      "typescript": {
+        "projects": [
+          ".repoatlas/tsconfig.json"
+        ],
+        "manifest": [
+          "src/**/*.ts",
+          "src/**/*.tsx",
+          "tests/**/*.ts",
+          "tests/**/*.tsx"
+        ],
+        "lintProject": ".repoatlas/tsconfig.json"
+      },
+      "tools": {
+        "typecheck": {
+          "projects": [
+            ".repoatlas/tsconfig.json"
+          ]
+        },
+        "knip": {
+          "project": ".repoatlas/tsconfig.json"
+        }
+      }
+    },
+    "knip.json": {},
+    "tsconfig.json": {
+      "include": [
+        "../src/**/*.ts",
+        "../src/**/*.tsx",
+        "../tests/**/*.ts",
+        "../tests/**/*.tsx"
+      ],
+      "compilerOptions": {
+        "paths": {
+          "@/*": [
+            "../src/*"
+          ]
+        }
+      }
+    }
+  }
+}

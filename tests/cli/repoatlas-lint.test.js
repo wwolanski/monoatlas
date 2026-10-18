@@ -64,7 +64,6 @@ describe("lint runner", () => {
       ".",
       "--config",
       resolveEslintConfig(),
-      "--cache",
       "--max-warnings",
       "0",
       "--fix",
@@ -118,7 +117,6 @@ describe("lint runner", () => {
       ".",
       "--config",
       resolveEslintConfig(),
-      "--cache",
       "--max-warnings",
       "0",
     ]);
