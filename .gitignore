@@ -1,5 +1,8 @@
 node_modules/
 .vite/
+dist/
+test-results/
+playwright-report/
 coverage/
 *.tgz
 .kilo/

@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import {
   buildReferenceTree,
   filterReferenceTree,
-  renderReferenceTree,
 } from "@/web/reference-tree.js";
 import { createReferenceArchitecture } from "@/architecture/reference.js";
 
@@ -85,24 +84,16 @@ describe("reference tree", () => {
       .toEqual([]);
   });
 
-  it("renders accessible expandable nodes and escapes authored text", () => {
-    const html = renderReferenceTree([
-      {
-        ...nodes[0],
-        description: "Contains <script>alert('x')</script>.",
-      },
-    ]);
-
-    expect(html).toContain("<details class=\"reference-node");
-    expect(html).toContain("<summary class=\"reference-node-summary\">");
-    expect(html).toContain("Enforced");
-    expect(html).toContain("&lt;script&gt;");
-    expect(html).not.toContain("<script>");
+  it("keeps the complete tree available after clearing a search", () => {
+    const tree = buildReferenceTree(nodes);
+    const original = structuredClone(tree);
+    filterReferenceTree(tree, "remote contract");
+    expect(tree).toEqual(original);
+    expect(filterReferenceTree(tree, "  ")).toBe(tree);
   });
 
-  it("returns a clear empty state when no entry matches", () => {
-    expect(renderReferenceTree(nodes, "missing responsibility"))
-      .toContain("No folders or responsibilities match this search.");
+  it("returns no entries when a query does not match", () => {
+    expect(filterReferenceTree(buildReferenceTree(nodes), "missing responsibility")).toEqual([]);
   });
 
   it("reflects API, UI and HTTP placement choices in the generated reference", () => {

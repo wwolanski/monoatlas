@@ -74,6 +74,7 @@ describe("test layout", () => {
   it("keeps production module dependencies root-based", () => {
     const productionFiles = [
       ...filesBelow(path.join(root, "src"), ".js"),
+      ...filesBelow(path.join(root, "src"), ".jsx"),
       ...filesBelow(path.join(root, "src"), ".mjs"),
     ];
 

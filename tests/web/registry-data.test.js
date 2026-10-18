@@ -48,9 +48,9 @@ describe("registry web data", () => {
   });
 
   it("keeps the package guide aligned with package-policy defaults", () => {
-    const html = fs.readFileSync(path.resolve("src/web/index.html"), "utf8");
-    expect(html).toContain(`defaultLayout: ${DEFAULT_PACKAGE_POLICY.defaultLayout}`);
-    expect(html).toContain(`typeLocality: ${DEFAULT_PACKAGE_POLICY.typeLocality}`);
-    expect(html).toContain("id=\"package-only\"");
+    const source = fs.readFileSync(path.resolve("src/web/registry-page.jsx"), "utf8");
+    expect(source).toContain(`<code>${DEFAULT_PACKAGE_POLICY.defaultLayout}</code> layout by default`);
+    expect(source).toContain(`Cross-file type locality is ${DEFAULT_PACKAGE_POLICY.typeLocality ? "on" : "off"} by default`);
+    expect(source).toContain("Package rules only");
   });
 });

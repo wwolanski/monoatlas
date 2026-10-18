@@ -3,11 +3,14 @@
   "project": [
     "src/**/*.js",
     "src/**/*.mjs",
+    "src/**/*.jsx",
     "tests/**/*.js",
     "!tests/fixtures/**"
   ],
   "entry": [
-    "src/web/app.js"
+    "src/web/main.jsx"
   ],
-  "exclude": ["exports"]
+  "exclude": [
+    "exports"
+  ]
 }

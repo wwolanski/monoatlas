@@ -1,0 +1,493 @@
+.registry-page {
+  min-width: 0;
+}
+
+.registry-sidebar {
+  display: grid;
+  align-content: start;
+  gap: 1.1rem;
+}
+
+.registry-sidebar-intro {
+  margin-top: -0.75rem;
+  line-height: 1.45;
+}
+
+.registry-sidebar-section {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.registry-category-list {
+  display: grid;
+  gap: 0.18rem;
+}
+
+.registry-category {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 2.15rem;
+  padding: 0.4rem 0.55rem;
+  border: 0;
+  border-radius: 0.45rem;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.82rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.registry-category:hover,
+.registry-category.is-active {
+  background: var(--accent-soft);
+}
+
+.registry-category.is-active {
+  color: var(--accent);
+  font-weight: 650;
+}
+
+.registry-category-count {
+  color: var(--muted);
+  font-size: 0.73rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.registry-package-filter {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.62rem;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.registry-package-filter > span {
+  display: grid;
+  gap: 0.18rem;
+}
+
+.registry-package-filter strong {
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.registry-package-filter small {
+  color: var(--muted);
+  font-size: 0.72rem;
+  line-height: 1.4;
+}
+
+.registry-reset-button {
+  justify-self: start;
+}
+
+.registry-package-guide {
+  border: 1px solid var(--border);
+  border-radius: 0.55rem;
+  background: var(--surface-subtle);
+  color: var(--text);
+  font-size: 0.76rem;
+}
+
+.registry-package-guide summary {
+  padding: 0.6rem 0.65rem;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.registry-package-guide-content {
+  display: grid;
+  gap: 0.55rem;
+  padding: 0 0.65rem 0.7rem;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.registry-package-guide-content p {
+  margin: 0;
+}
+
+.registry-package-guide-content code {
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.registry-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  width: 100%;
+}
+
+.registry-search-wrap {
+  flex: 1 1 auto;
+  min-width: 10rem;
+}
+
+.registry-toolbar .search-field {
+  width: 100%;
+}
+
+.registry-toolbar .field {
+  flex: 0 0 155px;
+  width: 155px;
+  min-width: 0;
+  margin: 0;
+}
+
+.registry-toolbar .field-label { display: none; }
+.registry-search-wrap { min-width: 0; }
+
+.registry-sort-control {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--muted);
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+
+.registry-sort-control .rt-SelectTrigger {
+  min-width: 7.8rem;
+}
+
+.registry-linked-filter {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.75rem 0;
+  color: var(--muted);
+  font-size: 0.76rem;
+}
+
+.registry-list {
+  display: grid;
+  gap: 0;
+  margin-top: 0.45rem;
+}
+
+.registry-list-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.15rem 0 0.35rem;
+  color: var(--muted);
+  font-size: 0.73rem;
+}
+
+.registry-card {
+  min-width: 0;
+  overflow: hidden;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  transition: border-color 120ms ease, background 120ms ease;
+}
+
+.registry-card:first-child {
+  border-top: 1px solid var(--border);
+}
+
+.registry-card:hover,
+.registry-card.is-selected {
+  background: var(--accent-soft);
+}
+
+.registry-card.is-selected {
+  box-shadow: inset 3px 0 var(--accent);
+}
+
+.registry-card-button {
+  display: grid;
+  align-content: center;
+  gap: 0.3rem;
+  width: 100%;
+  min-height: 4rem;
+  padding: 0.55rem 0.8rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.registry-card-button:focus-visible,
+.registry-category:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.registry-card-topline,
+.registry-card-title,
+.registry-tags {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.registry-card-topline {
+  gap: 0.38rem;
+  line-height: 1;
+}
+
+.registry-card-topline .registry-rule-code,
+.registry-card-category,
+.registry-card-topline .rt-Badge {
+  font-size: 0.66rem;
+}
+
+.registry-card-category {
+  color: var(--muted);
+}
+
+.registry-card-topline .rt-Badge {
+  padding: 0.08rem 0.35rem;
+}
+
+.registry-rule-code {
+  color: var(--accent);
+  font-weight: 650;
+}
+
+.registry-card-title {
+  flex-wrap: nowrap;
+  gap: 0.38rem;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.registry-card-title strong {
+  flex: 0 0 auto;
+  max-width: 38%;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 0.82rem;
+  font-weight: 650;
+  text-overflow: ellipsis;
+}
+
+.registry-card-title > span {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.registry-card-title > p {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+  text-overflow: ellipsis;
+}
+
+.registry-tags .rt-Badge {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.registry-pagination,
+.registry-page-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.registry-page-controls {
+  justify-content: flex-end;
+}
+
+.registry-inspector-content {
+  display: grid;
+  align-content: start;
+  gap: 1rem;
+  min-width: 0;
+  padding: 1.1rem;
+}
+
+.registry-inspector-heading {
+  display: grid;
+  justify-items: start;
+  gap: 0.48rem;
+}
+
+.registry-inspector-heading h2 {
+  margin: 0;
+  color: var(--text);
+  font-size: 1.15rem;
+  line-height: 1.25;
+}
+
+.registry-inspector-heading p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.registry-inspector-tabs {
+  min-width: 0;
+}
+
+.registry-tab-content {
+  display: grid;
+  gap: 0.9rem;
+  padding-top: 0.9rem;
+}
+
+.registry-detail-block {
+  display: grid;
+  align-content: start;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.registry-detail-block > p {
+  margin: 0;
+  line-height: 1.55;
+}
+
+.registry-value-list {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding-left: 1.1rem;
+  color: var(--text);
+  font-size: 0.79rem;
+  line-height: 1.5;
+}
+
+.registry-breakable {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.registry-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.6rem;
+  background: var(--surface-subtle);
+}
+
+.registry-meta-grid > div {
+  display: grid;
+  justify-items: start;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.registry-options {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.registry-option {
+  display: grid;
+  gap: 0.3rem;
+  padding: 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 0.55rem;
+  background: var(--surface-subtle);
+  min-width: 0;
+}
+
+.registry-option > p {
+  margin: 0;
+  line-height: 1.45;
+}
+
+.registry-option-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.registry-defaults {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.4rem;
+}
+
+.registry-defaults > div {
+  display: grid;
+  gap: 0.18rem;
+  min-width: 0;
+  padding: 0.55rem;
+  border-radius: 0.5rem;
+  background: var(--surface-subtle);
+}
+
+.registry-defaults strong {
+  overflow-wrap: anywhere;
+  color: var(--text);
+  font-size: 0.77rem;
+  font-weight: 600;
+}
+
+.registry-config-path {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 0.55rem;
+}
+
+.registry-json {
+  max-width: 100%;
+  overflow: auto;
+  margin: 0.25rem 0 0;
+  padding: 0.65rem;
+  border-radius: 0.45rem;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.69rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.registry-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (max-width: 680px) {
+  .registry-toolbar .field { flex: 0 0 auto; width: 100%; }
+  .registry-toolbar,
+  .registry-pagination {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .registry-sort-control {
+    justify-content: space-between;
+  }
+
+  .registry-page-controls {
+    justify-content: space-between;
+  }
+
+  .registry-defaults {
+    grid-template-columns: 1fr;
+  }
+}
