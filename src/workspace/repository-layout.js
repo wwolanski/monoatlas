@@ -426,7 +426,24 @@ export function detectRepositoryLayout(root, { paths = {} } = {}) {
   const tests = Object.hasOwn(paths, "tests") ? paths.tests : firstDirectory(root, testCandidates);
   const testRoots = detectTestRoots(root, features, testCandidates);
   const packageDirectories = detectPackageDirectories(root, source);
-  const sourceProjects = tsconfigFilesInDirectory(root, frontendRoot);
+  const configuredTsconfig =
+    typeof paths.tsconfig === "string"
+      ? path.posix.normalize(paths.tsconfig.replaceAll("\\", "/"))
+      : null;
+  const hasExistingConfiguredTsconfig =
+    configuredTsconfig !== null &&
+    configuredTsconfig !== REPOATLAS_TSCONFIG &&
+    isFile(root, configuredTsconfig);
+  const configuredProjectDirectory = hasExistingConfiguredTsconfig
+    ? path.posix.dirname(configuredTsconfig)
+    : null;
+  const sourceProjects = unique([
+    ...(hasExistingConfiguredTsconfig ? [configuredTsconfig] : []),
+    ...tsconfigFilesInDirectory(root, frontendRoot),
+    ...(configuredProjectDirectory === null
+      ? []
+      : tsconfigFilesInDirectory(root, configuredProjectDirectory)),
+  ]);
   const usesFallbackTsconfig = sourceProjects.length === 0;
   const frontendProjects = unique([
     ...(usesFallbackTsconfig ? [REPOATLAS_TSCONFIG] : sourceProjects),
@@ -436,7 +453,9 @@ export function detectRepositoryLayout(root, { paths = {} } = {}) {
   ]);
   const packageProjects = collectPackageTsconfigs(root, packages);
   const typescriptProjects = unique([...frontendProjects, ...packageProjects]);
-  const primaryTsconfig = sourceProjects[0] ?? REPOATLAS_TSCONFIG;
+  const primaryTsconfig = hasExistingConfiguredTsconfig
+    ? configuredTsconfig
+    : sourceProjects[0] ?? REPOATLAS_TSCONFIG;
   const workspacePatterns = packageWorkspacePatterns(root);
   const workspaceDirectories = workspacePackageDirectories(root);
   const unmanagedScopes = UNMANAGED_SCOPE_CANDIDATES.filter((candidate) =>

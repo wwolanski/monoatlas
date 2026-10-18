@@ -11,6 +11,7 @@ import {
   ensureCustomRulesScaffold,
   loadWorkspaceCustomization,
 } from "@/workspace/workspace.js";
+import { detectRepositoryLayout } from "@/workspace/repository-layout.js";
 
 const temporaryRoots = [];
 
@@ -35,6 +36,35 @@ function readTsconfig(filePath) {
 }
 
 describe("repository custom-rules scaffold", () => {
+  it("uses an existing configured root TypeScript project and its companion projects", () => {
+    const root = createTemporaryRoot("repoatlas-configured-root-tsconfig-");
+    fs.mkdirSync(path.join(root, "src/web"), { recursive: true });
+    fs.writeFileSync(path.join(root, "tsconfig.json"), JSON.stringify({ include: ["src/web/**/*.tsx"] }));
+    fs.writeFileSync(path.join(root, "tsconfig.e2e.json"), JSON.stringify({ include: ["e2e/**/*.ts"] }));
+
+    const layout = detectRepositoryLayout(root, {
+      paths: { source: "src/web", tsconfig: "tsconfig.json" },
+    });
+
+    expect(layout.usesFallbackTsconfig).toBe(false);
+    expect(layout.primaryTsconfig).toBe("tsconfig.json");
+    expect(layout.frontendProjects).toContain("tsconfig.json");
+    expect(layout.frontendProjects).toContain("tsconfig.e2e.json");
+  });
+
+  it("rediscovers source projects when the configured TypeScript path is stale", () => {
+    const root = createTemporaryRoot("repoatlas-stale-tsconfig-");
+    fs.mkdirSync(path.join(root, "client/src"), { recursive: true });
+    fs.writeFileSync(path.join(root, "client/tsconfig.json"), JSON.stringify({ include: ["src/**/*.tsx"] }));
+
+    const layout = detectRepositoryLayout(root, {
+      paths: { source: "client/src", tsconfig: "client/missing.json" },
+    });
+
+    expect(layout.usesFallbackTsconfig).toBe(false);
+    expect(layout.primaryTsconfig).toBe("client/tsconfig.json");
+  });
+
   it("discovers a frontend inside an npm workspace outside the fixed source candidates", () => {
     const root = createTemporaryRoot("repoatlas-apps-workspace-");
     fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({

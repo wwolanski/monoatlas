@@ -259,6 +259,25 @@ describe("workspace synchronization", () => {
     expect(fs.existsSync(path.join(root, ".repoatlas/tsconfig.eslint.json"))).toBe(true);
   });
 
+  it("does not plan a fallback project when an explicit root tsconfig covers a custom source", () => {
+    const root = createRoot({ fallback: true });
+    write(root, "src/web/main.tsx", "export {};\n");
+    write(root, "tsconfig.json", { include: ["src/web/**/*.tsx"] });
+    fs.rmSync(path.join(root, ".repoatlas/tsconfig.json"));
+    editConfig(root, (config) => {
+      config.paths.source = "src/web";
+      config.paths.tsconfig = "tsconfig.json";
+    });
+
+    const sync = syncWorkspace(root, { dryRun: true });
+
+    expect(sync.files).not.toContain(".repoatlas/tsconfig.json");
+    expect(sync.changes).not.toContainEqual(
+      expect.objectContaining({ file: ".repoatlas/tsconfig.json", action: "create" }),
+    );
+    expect(loadConfig(root).paths.tsconfig).toBe("tsconfig.json");
+  });
+
   it("migrates older configs additively and preserves custom Knip and primary settings", () => {
     const root = createRoot();
     fs.unlinkSync(path.join(root, ".repoatlas/sync-state.json"));
