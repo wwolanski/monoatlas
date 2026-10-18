@@ -109,6 +109,14 @@ rules:
       entrypoints: [index.ts, index.tsx, index.js, index.jsx]
     exceptions:
       - "src/features/*/__contract__/public-api.test.ts"
+  # Shared code must remain independent of features, including their public
+  # APIs and types. Pass feature-specific data or callbacks into shared.
+  ARCH-024:
+    enabled: true
+  # Keep application wiring in <paths.source>/app; inject implementations
+  # into shared through contracts owned by shared.
+  ARCH-025:
+    enabled: true
   # Warn when a feature export exists only for module-owned tests. Keep this a
   # warning because published consumers may live outside the repository.
   TEST-002:

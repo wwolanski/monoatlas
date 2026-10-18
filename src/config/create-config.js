@@ -798,7 +798,7 @@ export function createConfig({ config = {}, extension = null } = {}) {
     ruleControls: effectiveConfig.rules,
   }),
   {
-    files: compact([sourceFiles, packageFiles]),
+    files: compact([sourceModuleFiles, packageFiles]),
     settings: {
       repoatlas: {
         resolverCacheKey,
@@ -891,7 +891,7 @@ export function createConfig({ config = {}, extension = null } = {}) {
   ...(featureIndexConfig ? [featureIndexConfig] : []),
   ...(dedicatedTestBoundaryConfig ? [dedicatedTestBoundaryConfig] : []),
   {
-    files: compact([sourceFiles, packageFiles]),
+    files: compact([sourceModuleFiles, packageFiles]),
     ignores: testOnlyFilePatterns,
     plugins: { boundaries },
     settings: {
@@ -938,6 +938,11 @@ export function createConfig({ config = {}, extension = null } = {}) {
           type: "feature-module",
           pattern: featureModulePattern,
           capture: ["feature"],
+          partialMatch: false,
+        },
+        {
+          type: "shared",
+          pattern: nestedGlob(source, "shared"),
           partialMatch: false,
         },
         {
@@ -1046,7 +1051,7 @@ export function createConfig({ config = {}, extension = null } = {}) {
             {
               from: {
                 element: {
-                  type: ["src-support", "shared-domain", "shared-ui"],
+                  type: ["src-support", "shared", "shared-domain", "shared-ui"],
                 },
               },
               disallow: { to: { element: { type: "feature-infrastructure" } } },
@@ -1122,6 +1127,16 @@ export function createConfig({ config = {}, extension = null } = {}) {
             {
               disallow: { to: { file: { categories: "test-only" } } },
               message: architectureMessages.productionToTests.message,
+            },
+            {
+              from: { element: { type: "shared" } },
+              disallow: { to: { element: { type: featureElementTypes } } },
+              message: architectureMessages.sharedToFeature.message,
+            },
+            {
+              from: { element: { type: "shared" } },
+              disallow: { to: { element: { type: "app-composition" } } },
+              message: architectureMessages.sharedToApp.message,
             },
           ],
         },

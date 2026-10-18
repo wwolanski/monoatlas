@@ -20,6 +20,8 @@ import { publicApiExportAlias } from "#src/registry/architecture/public-api-expo
 import { publicApiWildcardExport } from "#src/registry/architecture/public-api-wildcard-export.js";
 import { publicInfrastructureExport } from "#src/registry/architecture/public-infrastructure-export.js";
 import { selfPublicEntrypointImport } from "#src/registry/architecture/self-public-entrypoint-import.js";
+import { sharedToApp } from "#src/registry/architecture/shared-to-app.js";
+import { sharedToFeature } from "#src/registry/architecture/shared-to-feature.js";
 import { uiToInfrastructure } from "#src/registry/architecture/ui-to-infrastructure.js";
 import { withConfigurationInputs } from "#src/registry/define-message.js";
 
@@ -139,4 +141,6 @@ export const architectureMessages = {
   innerLayerToComposition: configured(innerLayerToComposition),
   domainToStateFramework: configured(domainToStateFramework),
   selfPublicEntrypointImport: configured(selfPublicEntrypointImport),
+  sharedToFeature: configured(sharedToFeature),
+  sharedToApp: configured(sharedToApp),
 };

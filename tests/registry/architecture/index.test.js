@@ -27,6 +27,8 @@ describe("architectureMessages", () => {
       "publicApiWildcardExport",
       "publicInfrastructureExport",
       "selfPublicEntrypointImport",
+      "sharedToApp",
+      "sharedToFeature",
       "uiToInfrastructure",
     ]);
   });

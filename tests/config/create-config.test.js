@@ -27,7 +27,7 @@ describe("config paths", () => {
     );
 
     expect(filePatterns).not.toContain(null);
-    expect(filePatterns).toContain("**/*.{js,jsx,ts,tsx}");
+    expect(filePatterns).toContain("**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}");
     expect(filePatterns).toContain(
       "features/*/index.{cjs,cts,js,jsx,mjs,mts,ts,tsx}",
     );
