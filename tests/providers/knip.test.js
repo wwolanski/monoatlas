@@ -123,6 +123,40 @@ describe("Knip provider", () => {
     expect(commandArgs[commandArgs.indexOf("--directory") + 1]).toBe("client");
   });
 
+  it("filters report paths using the configured repository ignores", () => {
+    const root = createRoot("repoatlas-knip-ignores-");
+    fs.mkdirSync(path.join(root, ".repoatlas"));
+    fs.writeFileSync(path.join(root, ".repoatlas/knip.json"), "{}\n");
+
+    const diagnostics = runKnip({
+      root,
+      config: ".repoatlas/knip.json",
+      ignores: ["src/!(web)/**"],
+      execute: () => ({
+        status: 0,
+        stdout: JSON.stringify({
+          issues: [
+            {
+              file: "src\\config\\unused.js",
+              exports: [{ name: "internalExport" }],
+            },
+            {
+              file: "src/web/unused.tsx",
+              exports: [{ name: "webExport" }],
+            },
+          ],
+        }),
+        stderr: "",
+      }),
+    });
+
+    expect(diagnostics).toHaveLength(1);
+    expect(diagnostics[0]).toMatchObject({
+      ruleId: "DEAD-002",
+      location: { file: "src/web/unused.tsx" },
+    });
+  });
+
   it("maps every supported issue type to its diagnostic metadata", () => {
     const root = createRoot("repoatlas-knip-");
     const expected = {
@@ -203,21 +237,34 @@ describe("Knip provider", () => {
           file: "src/current.ts",
           types: [{ name: "UnusedType", line: 4, col: 5 }],
         },
+        {
+          file: "src/config/internal.ts",
+          exports: [{ name: "InternalExport", line: 5, col: 2 }],
+        },
+        {
+          file: "src/web/current.tsx",
+          types: [{ name: "WebType", line: 6, col: 3 }],
+        },
       ],
     };
 
     const diagnostics = normalizeKnipReport(report, {
       root,
+      ignores: ["src/!(web)/**"],
       ruleControls: {
         "DEAD-002": false,
         "DEPS-001": { exceptions: ["src/legacy.ts"] },
       },
     });
 
-    expect(diagnostics).toHaveLength(1);
+    expect(diagnostics).toHaveLength(2);
     expect(diagnostics[0]).toMatchObject({
       ruleId: "DEAD-003",
       location: { file: "src/current.ts" },
+    });
+    expect(diagnostics[1]).toMatchObject({
+      ruleId: "DEAD-003",
+      location: { file: "src/web/current.tsx" },
     });
   });
 });

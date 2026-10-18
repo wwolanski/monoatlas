@@ -561,6 +561,7 @@ export async function runRepoAtlas({
           directory: config.tools.knip.directory,
           project: config.tools.knip.project,
           ruleControls: config.rules,
+          ignores: config.ignores,
         }),
       diagnostics,
       errors,

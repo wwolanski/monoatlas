@@ -3,6 +3,8 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 
+import { minimatch } from "minimatch";
+
 import { createDiagnostic } from "#src/core/diagnostic.js";
 import { DEFAULT_REPOATLAS_TSCONFIG } from "#src/config/load-config.js";
 import { getRuleControl, isRuleEnabled } from "#src/config/rule-controls.js";
@@ -100,9 +102,31 @@ function itemName(item, issueType) {
   return item.name || item.specifier || issueType;
 }
 
+function normalizeKnipFile(root, file) {
+  const normalized = file.replaceAll("\\", "/");
+  const relative = path.isAbsolute(normalized)
+    ? path.relative(root, normalized)
+    : normalized;
+  return path.posix.normalize(
+    relative.replaceAll("\\", "/").replace(/^\.\//, ""),
+  );
+}
+
+function isIgnoredKnipFile(file, ignores) {
+  if (!file || file === ".") return false;
+  return ignores.some((pattern) =>
+    minimatch(file, pattern, { dot: true, matchBase: false }),
+  );
+}
+
 export function normalizeKnipReport(
   report,
-  { root = process.cwd(), ruleControls = {}, version = "unknown" } = {},
+  {
+    root = process.cwd(),
+    ruleControls = {},
+    ignores = [],
+    version = "unknown",
+  } = {},
 ) {
   const diagnostics = [];
   for (const entry of report.issues ?? []) {
@@ -115,7 +139,8 @@ export function normalizeKnipReport(
 
       for (const item of flattenItems(values)) {
         const locationItem = Array.isArray(item) ? item[0] : item;
-        const file = entry.file?.replaceAll("\\", "/");
+        const file = entry.file ? normalizeKnipFile(root, entry.file) : null;
+        if (isIgnoredKnipFile(file, ignores)) continue;
         if (
           file &&
           !isRuleEnabled(ruleControls, metadata.ruleId, file, { root })
@@ -161,6 +186,7 @@ export function runKnip({
   directory = null,
   project = DEFAULT_REPOATLAS_TSCONFIG,
   ruleControls = {},
+  ignores = [],
   execute = spawnSync,
 } = {}) {
   const enabledIssueTypes = Object.entries(KNIP_ISSUE_RULES)
@@ -219,6 +245,7 @@ export function runKnip({
   return normalizeKnipReport(report, {
     root,
     ruleControls,
+    ignores,
     version: runtime.version,
   });
 }
