@@ -1,69 +1,64 @@
-# RepoAtlas configuration. All paths below are relative to the repository root.
-# RepoAtlas detects these scopes during init, but you can adjust them when the
-# repository uses a different layout. Use null for an optional scope that does
-# not exist. A test scope means a dedicated test directory; colocated tests do
-# not require one.
+# Dogfood RepoAtlas against the browser client. Paths are repository-relative.
 paths:
-  source: src
+  source: src/web
   features: null
   packages: null
-  tests: tests
+  tests: tests/web
+  tsconfig: tsconfig.json
 
-  # This is RepoAtlas's own TypeScript project, generated in .repoatlas/.
-  # It is independent from any tsconfig.json in the repository root.
-  tsconfig: .repoatlas/tsconfig.json
-
-alias: "@"
+alias: "@web"
 
 ignores:
   - "**/coverage/**"
   - "**/dist/**"
   - "**/node_modules/**"
+  - "**/test-results/**"
+  - "**/playwright-report/**"
+  # The analyzer is a separate Node.js codebase; this policy owns the client.
+  - "src/!(web)/**"
+  - "src/*.{js,mjs}"
+  - "tests/**"
+  - "scripts/**"
+  - "*.config.{js,ts}"
+  - ".repoatlas/**"
 
 typescript:
-  # These globs are relative to the repository root and describe files that
-  # RepoAtlas may lint with typed ESLint. They do not use the repository's own
-  # tsconfig.json unless you explicitly change paths.tsconfig.
   manifest:
-    - "src/**/*.ts"
-    - "src/**/*.tsx"
-    - "tests/**/*.ts"
-    - "tests/**/*.tsx"
+    - "src/web/**/*.ts"
+    - "src/web/**/*.tsx"
   projects:
-    - .repoatlas/tsconfig.json
-  lintProject: .repoatlas/tsconfig.json
+    - tsconfig.json
+    - tsconfig.web-tools.json
+  lintProject: .repoatlas/tsconfig.eslint.json
 
 typeLocality:
   ignoredPrefixes: []
+
+testing:
+  roots:
+    - path: tests/web
+      ownership: external
+    - path: tests/web-e2e
+      ownership: external
 
 tools:
   eslint:
     enabled: true
   typecheck:
-    # Set this to true to run tsc against .repoatlas/tsconfig.json.
-    enabled: false
+    enabled: true
     projects:
-      - .repoatlas/tsconfig.json
-    # project defaults to paths.tsconfig; set it only for a separate project.
+      - tsconfig.json
+      - tsconfig.web-tools.json
   knip:
     enabled: true
-    config: .repoatlas/knip.json
-    project: .repoatlas/tsconfig.json
-    # directory: client  # set only for a monorepo package; leave commented at the root
-    # project also defaults to paths.tsconfig, so Knip never discovers a root
-    # tsconfig.json by accident.
+    config: knip.json
+    project: tsconfig.web-tools.json
   output:
     format: text
 
-# Every rule is enabled by default. Exceptions are relative to the repository
-# root and apply only to their own rule.
 rules:
   QUALITY-001:
     severity: warning
     options:
       maxLines: 999
     exceptions: []
-testing:
-  roots:
-    - path: tests
-      ownership: mirrored

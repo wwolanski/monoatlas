@@ -7,7 +7,7 @@
         "features": null,
         "packages": null,
         "tests": "tests",
-        "tsconfig": ".repoatlas/tsconfig.json"
+        "tsconfig": "tsconfig.json"
       },
       "testing": {
         "roots": [
@@ -19,42 +19,48 @@
       },
       "typescript": {
         "projects": [
-          ".repoatlas/tsconfig.json"
+          "tsconfig.json",
+          "tsconfig.web-tools.json"
         ],
         "manifest": [
-          "src/**/*.ts",
-          "src/**/*.tsx",
+          "src/web/**/*.ts",
+          "src/web/**/*.tsx",
+          "tests/web/**/*.ts",
+          "tests/web/**/*.tsx",
           "tests/**/*.ts",
-          "tests/**/*.tsx"
+          "tests/**/*.tsx",
+          "vite.config.ts",
+          "playwright.config.ts",
+          "tests/web-e2e/**/*.ts"
         ],
-        "lintProject": ".repoatlas/tsconfig.json"
+        "lintProject": ".repoatlas/tsconfig.eslint.json"
       },
       "tools": {
         "typecheck": {
           "projects": [
-            ".repoatlas/tsconfig.json"
+            "tsconfig.json",
+            "tsconfig.web-tools.json"
           ]
         },
         "knip": {
-          "project": ".repoatlas/tsconfig.json"
+          "project": "tsconfig.json"
         }
       }
     },
     "knip.json": {},
-    "tsconfig.json": {
+    "tsconfig.eslint.json": {
       "include": [
-        "../src/**/*.ts",
-        "../src/**/*.tsx",
+        "../src/web/**/*.ts",
+        "../src/web/**/*.tsx",
+        "../tests/web/**/*.ts",
+        "../tests/web/**/*.tsx",
         "../tests/**/*.ts",
-        "../tests/**/*.tsx"
+        "../tests/**/*.tsx",
+        "../vite.config.ts",
+        "../playwright.config.ts",
+        "../tests/web-e2e/**/*.ts"
       ],
-      "compilerOptions": {
-        "paths": {
-          "@/*": [
-            "../src/*"
-          ]
-        }
-      }
+      "extends": "../tsconfig.json"
     }
   }
 }

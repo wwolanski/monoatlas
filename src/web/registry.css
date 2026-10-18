@@ -57,6 +57,19 @@
   font-variant-numeric: tabular-nums;
 }
 
+.registry-category-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.registry-category-dot {
+  width: 0.45rem;
+  height: 0.45rem;
+  flex-shrink: 0;
+  border-radius: 50%;
+}
+
 .registry-package-filter {
   display: flex;
   align-items: flex-start;
@@ -244,16 +257,11 @@
   font-size: 0.66rem;
 }
 
-.registry-card-category {
-  color: var(--muted);
-}
-
 .registry-card-topline .rt-Badge {
   padding: 0.08rem 0.35rem;
 }
 
 .registry-rule-code {
-  color: var(--accent);
   font-weight: 650;
 }
 
@@ -294,16 +302,8 @@
   overflow-wrap: anywhere;
 }
 
-.registry-pagination,
-.registry-page-controls {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-}
-
-.registry-page-controls {
-  justify-content: flex-end;
+.registry-result-count {
+  width: 100%;
 }
 
 .registry-inspector-content {
@@ -473,17 +473,12 @@
 
 @media (max-width: 680px) {
   .registry-toolbar .field { flex: 0 0 auto; width: 100%; }
-  .registry-toolbar,
-  .registry-pagination {
+  .registry-toolbar {
     align-items: stretch;
     flex-direction: column;
   }
 
   .registry-sort-control {
-    justify-content: space-between;
-  }
-
-  .registry-page-controls {
     justify-content: space-between;
   }
 

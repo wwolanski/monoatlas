@@ -1,29 +1,34 @@
 import { expect, test } from "@playwright/test";
 
+import type { Locator, Page, TestInfo } from "@playwright/test";
+import { lintMessageRegistry } from "../../src/registry/message-registry.js";
+
 const STRUCTURE_URL = "/src/web/structure.html";
 const RULES_URL = "/src/web/index.html";
 const DESKTOP_PROJECTS = ["desktop", "desktop1440"];
 const MOBILE_PROJECTS = ["mobile", "mobile390"];
+const REGISTRY_RULE_COUNT = Object.values(lintMessageRegistry)
+  .reduce((total, messages) => total + Object.keys(messages).length, 0);
 
-async function capturePage(page, testInfo, name) {
+async function capturePage(page: Page, testInfo: TestInfo, name: string): Promise<void> {
   await page.screenshot({
     path: testInfo.outputPath(`${name}.png`),
     fullPage: true,
   });
 }
 
-async function chooseRadixOption(page, label, option) {
+async function chooseRadixOption(page: Page, label: string, option: string): Promise<void> {
   const trigger = page.getByRole("combobox", { name: label });
   await trigger.click();
   await page.getByRole("option", { name: option, exact: true }).click();
 }
 
-async function expandPathIfNeeded(scope, path) {
+async function expandPathIfNeeded(scope: Locator, path: string): Promise<void> {
   const expand = scope.getByRole("button", { name: `Expand ${path}`, exact: true });
   if (await expand.count()) await expand.click();
 }
 
-function inspectButton(scope, path) {
+function inspectButton(scope: Locator, path: string): Locator {
   return scope.getByRole("button", { name: `Inspect ${path}`, exact: true });
 }
 
@@ -32,7 +37,7 @@ test.describe("repository structure explorer", () => {
     page,
   }, testInfo) => {
     test.skip(!DESKTOP_PROJECTS.includes(testInfo.project.name));
-    const pageErrors = [];
+    const pageErrors: string[] = [];
     page.on("pageerror", (error) => pageErrors.push(error.message));
 
     await page.goto(STRUCTURE_URL);
@@ -53,6 +58,7 @@ test.describe("repository structure explorer", () => {
       explorer.boundingBox(),
       inspector.boundingBox(),
     ]);
+    if (!configurationBox || !explorerBox || !inspectorBox) throw new Error("Desktop panels must have visible bounds");
     expect(configurationBox.x).toBeLessThan(explorerBox.x);
     expect(explorerBox.x).toBeLessThan(inspectorBox.x);
 
@@ -66,7 +72,7 @@ test.describe("repository structure explorer", () => {
     page,
   }, testInfo) => {
     test.skip(!DESKTOP_PROJECTS.includes(testInfo.project.name));
-    const pageErrors = [];
+    const pageErrors: string[] = [];
     page.on("pageerror", (error) => pageErrors.push(error.message));
 
     await page.goto(STRUCTURE_URL);
@@ -130,7 +136,7 @@ test.describe("repository structure explorer", () => {
     page,
   }, testInfo) => {
     test.skip(!MOBILE_PROJECTS.includes(testInfo.project.name));
-    const pageErrors = [];
+    const pageErrors: string[] = [];
     page.on("pageerror", (error) => pageErrors.push(error.message));
 
     await page.goto(STRUCTURE_URL);
@@ -165,11 +171,49 @@ test.describe("repository structure explorer", () => {
 });
 
 test.describe("rule catalog", () => {
+  test("shows the complete catalog and category lists with distinct category colors", async ({ page }, testInfo) => {
+    test.skip(!DESKTOP_PROJECTS.includes(testInfo.project.name));
+    await page.goto(RULES_URL);
+
+    const catalog = page.getByRole("list", { name: "Rules catalog" });
+    const cards = catalog.getByRole("listitem");
+    const categories = page.getByRole("navigation", { name: "Filter rules by category" });
+    const allCategories = categories.getByRole("button", { name: /All categories/ });
+    const total = Number(await allCategories.locator(".registry-category-count").innerText());
+    expect(total).toBe(REGISTRY_RULE_COUNT);
+    expect(total).toBeGreaterThan(25);
+    await expect(cards).toHaveCount(total);
+    await expect(page.getByRole("button", { name: /^(Previous|Next)$/ })).toHaveCount(0);
+
+    const colors = await catalog.locator(".registry-card-category").evaluateAll((badges) =>
+      [...new Map(badges.map((badge) => [badge.textContent, getComputedStyle(badge).color])).values()],
+    );
+    expect(new Set(colors).size).toBe(await categories.getByRole("button").count() - 1);
+
+    const categoryButtons = categories.getByRole("button");
+    for (let index = 1; index < await categoryButtons.count(); index += 1) {
+      const category = categoryButtons.nth(index);
+      const count = Number(await category.locator(".registry-category-count").innerText());
+      await category.click();
+      await expect(cards).toHaveCount(count);
+      await cards.first().getByRole("button").click();
+      const color = await cards.first().locator(".registry-card-category").evaluate((badge) => getComputedStyle(badge).color);
+      await expect(page.getByRole("complementary", { name: "Inspector" }).locator(".registry-card-category")).toHaveCSS("color", color);
+    }
+
+    await allCategories.click();
+    await expect(cards).toHaveCount(total);
+    await cards.last().getByRole("button").click();
+    await expect(page.getByRole("complementary", { name: "Inspector" })).toContainText(
+      await cards.last().locator(".registry-rule-code").innerText(),
+    );
+  });
+
   test("filters and selects rules, supports deep links, and keeps navigation separate", async ({
     page,
   }, testInfo) => {
     test.skip(!DESKTOP_PROJECTS.includes(testInfo.project.name));
-    const pageErrors = [];
+    const pageErrors: string[] = [];
     page.on("pageerror", (error) => pageErrors.push(error.message));
 
     await page.goto(RULES_URL);
@@ -216,7 +260,7 @@ test.describe("rule catalog", () => {
     page,
   }, testInfo) => {
     test.skip(!MOBILE_PROJECTS.includes(testInfo.project.name));
-    const pageErrors = [];
+    const pageErrors: string[] = [];
     page.on("pageerror", (error) => pageErrors.push(error.message));
 
     await page.goto(RULES_URL);

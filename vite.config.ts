@@ -2,7 +2,10 @@ import { defineConfig } from "vite";
 import { fileURLToPath } from "node:url";
 
 export default defineConfig({
-  resolve: { alias: { "#src": fileURLToPath(new URL("./src", import.meta.url)) } },
+  resolve: { alias: {
+    "#src": fileURLToPath(new URL("./src", import.meta.url)),
+    "@web": fileURLToPath(new URL("./src/web", import.meta.url)),
+  } },
   esbuild: { jsx: "automatic" },
   build: {
     outDir: "dist/web",

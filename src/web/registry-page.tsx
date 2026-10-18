@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { MagnifyingGlassIcon, ResetIcon } from "@radix-ui/react-icons";
 import {
   Badge,
   Button,
@@ -9,24 +9,54 @@ import {
   Text,
   TextField,
 } from "@radix-ui/themes";
-import { MagnifyingGlassIcon, ResetIcon } from "@radix-ui/react-icons";
-import { AppShell, EmptyState, FieldSelect, PanelHeading, StatusBadge } from "#src/web/components.jsx";
-import { getRegistryRows } from "#src/web/registry-data.js";
+import { useMemo, useState, type ReactElement } from "react";
+
+import { AppShell, EmptyState, FieldSelect, PanelHeading, StatusBadge } from "@web/components.js";
+import { getRegistryRows } from "@web/registry-data.js";
+
+import type { RegistryRow } from "@web/registry.types.js";
 import "#src/web/registry.css";
 
-const rows = getRegistryRows();
-const categoryCounts = rows.reduce((counts, row) => {
+type RegistrySort = "code" | "name" | "severity";
+type RuleSeverity = "error" | "warning" | "info";
+type RegistryColor = "orange" | "blue" | "yellow" | "violet" | "green" | "cyan" | "crimson" | "pink" | "indigo" | "gray" | "iris" | "red" | "amber";
+interface RegistryCategory {
+  id: string;
+  label: string;
+  order: number;
+}
+
+const rows: RegistryRow[] = getRegistryRows();
+const categoryCounts = rows.reduce<Map<string, number>>((counts, row) => {
   counts.set(row.directory, (counts.get(row.directory) ?? 0) + 1);
   return counts;
 }, new Map());
-const categories = [...new Map(rows.map((row) => [row.directory, {
+const categories: RegistryCategory[] = [...new Map(rows.map((row): [string, RegistryCategory] => [row.directory, {
   id: row.directory,
   label: row.directoryLabel,
   order: row.directoryOrder,
 }])).values()].sort((a, b) => a.order - b.order);
-const SEVERITY_RANK = { error: 0, warning: 1, info: 2 };
+const SEVERITY_RANK: Record<RuleSeverity, number> = { error: 0, warning: 1, info: 2 };
+const CATEGORY_COLORS: Record<string, RegistryColor> = {
+  architecture: "orange",
+  project: "blue",
+  quality: "yellow",
+  "relative-imports": "violet",
+  types: "green",
+  typescript: "cyan",
+  tests: "crimson",
+};
+const RULE_COLORS: Record<string, RegistryColor> = { DEAD: "pink", DEPS: "blue", TYPECHECK: "indigo" };
 
-function readLinkedRule() {
+function ruleColor(row: RegistryRow): RegistryColor {
+  return RULE_COLORS[row.prefix] ?? CATEGORY_COLORS[row.directory] ?? "gray";
+}
+
+function CategoryBadge({ row }: { row: RegistryRow }) {
+  return <Badge size="1" variant="soft" color={CATEGORY_COLORS[row.directory] ?? "gray"} className="registry-card-category">{row.category}</Badge>;
+}
+
+function readLinkedRule(): string {
   if (typeof window === "undefined") return "";
   return new URLSearchParams(window.location.search).get("rule") ?? "";
 }
@@ -35,7 +65,7 @@ const linkedRule = readLinkedRule();
 const linkedRow = rows.find((row) => row.code.toLowerCase() === linkedRule.toLowerCase());
 const firstSortedRow = sortRows(rows, "code")[0];
 
-function sortRows(source, sortBy) {
+function sortRows(source: readonly RegistryRow[], sortBy: RegistrySort): RegistryRow[] {
   return [...source].sort((a, b) => {
     if (sortBy === "name") return a.displayName.localeCompare(b.displayName) || a.code.localeCompare(b.code);
     if (sortBy === "severity") {
@@ -47,22 +77,22 @@ function sortRows(source, sortBy) {
   });
 }
 
-function RuleTags({ row }) {
+function RuleTags({ row }: { row: RegistryRow }) {
   return (
     <span className="registry-tags">
-      <Badge size="1" variant="soft">{row.category}</Badge>
+      <CategoryBadge row={row} />
       {row.packageRule ? <Badge size="1" variant="soft" color="iris">Packages</Badge> : null}
       {row.capability ? <Badge size="1" variant="outline">{row.capability}</Badge> : null}
     </span>
   );
 }
 
-function SeverityBadge({ severity }) {
-  const colors = { error: "red", warning: "amber", info: "blue" };
+function SeverityBadge({ severity }: { severity: RuleSeverity }) {
+  const colors: Record<RuleSeverity, RegistryColor> = { error: "red", warning: "amber", info: "blue" };
   return <Badge size="1" variant="soft" color={colors[severity] ?? "gray"}>{severity}</Badge>;
 }
 
-function ValueList({ label, values, code = false }) {
+function ValueList({ label, values, code = false }: { label: string; values: readonly string[]; code?: boolean }) {
   if (!values?.length) return null;
   return (
     <div className="registry-detail-block">
@@ -76,13 +106,13 @@ function ValueList({ label, values, code = false }) {
   );
 }
 
-function SchemaValue({ schema }) {
+function SchemaValue({ schema }: { schema: RegistryRow["configuration"]["options"][string] }) {
   if (Object.hasOwn(schema, "default")) return <Code size="1">{JSON.stringify(schema.default)}</Code>;
   if (schema["x-defaultFrom"]) return <span>From <Code size="1">{schema["x-defaultFrom"]}</Code></span>;
   return <Text size="1" color="gray">No default</Text>;
 }
 
-function ConfigurationDetails({ row }) {
+function ConfigurationDetails({ row }: { row: RegistryRow }) {
   const { path, defaults, options, inputs, examples } = row.configuration;
   const optionEntries = Object.entries(options ?? {});
   return (
@@ -143,13 +173,13 @@ function ConfigurationDetails({ row }) {
   );
 }
 
-function RuleInspector({ row }) {
+function RuleInspector({ row }: { row: RegistryRow | null }) {
   if (!row) return <EmptyState title="Select a rule">Choose a rule from the catalog to inspect its guidance and configuration.</EmptyState>;
   const integrations = [...new Set(row.executors.map((executor) => executor.integration))];
   return (
     <div className="registry-inspector-content">
       <div className="registry-inspector-heading">
-        <Code size="2" className="registry-rule-code">{row.code}</Code>
+        <Code size="2" color={ruleColor(row)} className="registry-rule-code">{row.code}</Code>
         <h2>{row.displayName}</h2>
         <Text as="p" size="2" color="gray">{row.summary}</Text>
         <RuleTags row={row} />
@@ -182,14 +212,12 @@ function RuleInspector({ row }) {
   );
 }
 
-export default function RegistryPage() {
+export default function RegistryPage(): ReactElement {
   const [query, setQuery] = useState(linkedRow ? linkedRow.code : "");
   const [category, setCategory] = useState("");
   const [packagesOnly, setPackagesOnly] = useState(false);
-  const [sortBy, setSortBy] = useState("code");
-  const [page, setPage] = useState(0);
+  const [sortBy, setSortBy] = useState<RegistrySort>("code");
   const [selectedId, setSelectedId] = useState(linkedRow?.id ?? firstSortedRow?.id ?? "");
-  const pageSize = 25;
 
   const filteredRows = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase();
@@ -202,9 +230,6 @@ export default function RegistryPage() {
         .some((value) => String(value).toLocaleLowerCase().includes(needle));
     }), sortBy);
   }, [category, packagesOnly, query, sortBy]);
-  const pageCount = Math.max(1, Math.ceil(filteredRows.length / pageSize));
-  const currentPage = Math.min(page, pageCount - 1);
-  const pageRows = filteredRows.slice(currentPage * pageSize, (currentPage + 1) * pageSize);
   const effectiveSelectedId = filteredRows.some((row) => row.id === selectedId)
     ? selectedId
     : filteredRows[0]?.id ?? "";
@@ -215,12 +240,7 @@ export default function RegistryPage() {
     setCategory("");
     setPackagesOnly(false);
     setSortBy("code");
-    setPage(0);
   }
-
-  function changeQuery(value) { setQuery(value); setPage(0); }
-  function changeCategory(value) { setCategory(value); setPage(0); }
-  function changeSort(value) { setSortBy(value); setPage(0); }
 
   const sidebar = (
     <div className="registry-sidebar">
@@ -230,19 +250,19 @@ export default function RegistryPage() {
       <div className="registry-sidebar-section">
         <Text as="div" size="1" weight="bold" className="section-label">Categories</Text>
         <nav className="registry-category-list" aria-label="Filter rules by category">
-          <button type="button" className={`registry-category${category === "" ? " is-active" : ""}`} aria-pressed={category === ""} onClick={() => changeCategory("")}>
+          <button type="button" className={`registry-category${category === "" ? " is-active" : ""}`} aria-pressed={category === ""} onClick={() => setCategory("")}>
             <span>All categories</span><span className="registry-category-count">{rows.length}</span>
           </button>
           {categories.map((item) => (
-            <button type="button" className={`registry-category${category === item.id ? " is-active" : ""}`} aria-pressed={category === item.id} key={item.id} onClick={() => changeCategory(item.id)}>
-              <span>{item.label}</span><span className="registry-category-count">{categoryCounts.get(item.id)}</span>
+            <button type="button" className={`registry-category${category === item.id ? " is-active" : ""}`} aria-pressed={category === item.id} key={item.id} onClick={() => setCategory(item.id)}>
+              <span className="registry-category-label"><span className="registry-category-dot" style={{ backgroundColor: `var(--${CATEGORY_COLORS[item.id] ?? "gray"}-9)` }} aria-hidden="true" />{item.label}</span><span className="registry-category-count">{categoryCounts.get(item.id)}</span>
             </button>
           ))}
         </nav>
       </div>
       <Separator size="4" />
       <label className="registry-package-filter">
-        <Checkbox checked={packagesOnly} onCheckedChange={(checked) => { setPackagesOnly(checked === true); setPage(0); }} />
+        <Checkbox checked={packagesOnly} onCheckedChange={(checked) => setPackagesOnly(checked === true)} />
         <span><strong>Package rules only</strong><small>Rules that govern package boundaries</small></span>
       </label>
       <details className="registry-package-guide">
@@ -262,11 +282,11 @@ export default function RegistryPage() {
     <div className="registry-toolbar">
       <div className="registry-search-wrap">
         <label htmlFor="registry-search" className="registry-visually-hidden">Search rules</label>
-        <TextField.Root id="registry-search" type="search" aria-label="Search rules" size="2" placeholder="Search by rule, guidance, file or provider…" value={query} onChange={(event) => changeQuery(event.target.value)}>
+        <TextField.Root id="registry-search" type="search" aria-label="Search rules" size="2" placeholder="Search by rule, guidance, file or provider…" value={query} onChange={(event) => setQuery(event.target.value)}>
           <TextField.Slot side="left"><MagnifyingGlassIcon aria-hidden="true" /></TextField.Slot>
         </TextField.Root>
       </div>
-      <FieldSelect label="Sort by" value={sortBy} onValueChange={changeSort} options={[
+      <FieldSelect label="Sort by" value={sortBy} onValueChange={setSortBy} options={[
         { value: "code", label: "Rule code" },
         { value: "name", label: "Name" },
         { value: "severity", label: "Severity" },
@@ -276,13 +296,8 @@ export default function RegistryPage() {
 
   const inspector = <RuleInspector row={selectedRow} />;
   const footer = (
-    <div className="registry-pagination">
+    <div className="registry-result-count">
       <Text size="1" color="gray" aria-live="polite">{filteredRows.length} {filteredRows.length === 1 ? "rule" : "rules"}{query ? " matching search" : ""}</Text>
-      <div className="registry-page-controls">
-        <Text size="1" color="gray">Page {currentPage + 1} of {pageCount}</Text>
-        <Button size="1" variant="soft" color="gray" disabled={currentPage === 0} onClick={() => setPage(Math.max(0, currentPage - 1))}>Previous</Button>
-        <Button size="1" variant="soft" color="gray" disabled={currentPage >= pageCount - 1} onClick={() => setPage(Math.min(pageCount - 1, currentPage + 1))}>Next</Button>
-      </div>
     </div>
   );
 
@@ -292,15 +307,15 @@ export default function RegistryPage() {
         <div className="registry-list-heading"><span className="section-label">Rules</span><span>{filteredRows.length} {filteredRows.length === 1 ? "rule" : "rules"}</span></div>
         {linkedRow && query === linkedRow.code ? <div className="registry-linked-filter"><span>Opened from repository structure</span><Code size="1">{linkedRow.code}</Code><Button size="1" variant="ghost" onClick={resetFilters}>Clear search</Button></div> : null}
         <div className="registry-list" role="list" aria-label="Rules catalog">
-          {pageRows.map((row) => (
+          {filteredRows.map((row) => (
             <article className={`registry-card${effectiveSelectedId === row.id ? " is-selected" : ""}`} role="listitem" key={row.id}>
               <button type="button" className="registry-card-button" aria-pressed={effectiveSelectedId === row.id} onClick={() => setSelectedId(row.id)}>
-                <div className="registry-card-topline"><Code size="1" className="registry-rule-code">{row.code}</Code><span className="registry-card-category">{row.category}</span><SeverityBadge severity={row.configuration.defaults.severity} /></div>
+                <div className="registry-card-topline"><Code size="1" color={ruleColor(row)} className="registry-rule-code">{row.code}</Code><CategoryBadge row={row} /><SeverityBadge severity={row.configuration.defaults.severity} /></div>
                 <div className="registry-card-title"><strong>{row.displayName}</strong><span aria-hidden="true">·</span><p>{row.summary}</p></div>
               </button>
             </article>
           ))}
-          {!pageRows.length ? <EmptyState title="No rules match these filters">Adjust the search or category filters to see catalog entries.</EmptyState> : null}
+          {!filteredRows.length ? <EmptyState title="No rules match these filters">Adjust the search or category filters to see catalog entries.</EmptyState> : null}
         </div>
       </div>
     </AppShell>

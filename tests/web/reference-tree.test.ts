@@ -4,9 +4,10 @@ import {
   buildReferenceTree,
   filterReferenceTree,
 } from "@/web/reference-tree.js";
+import type { ReferenceNode } from "@web/reference-tree.types.js";
 import { createReferenceArchitecture } from "@/architecture/reference.js";
 
-const nodes = [
+const nodes: ReferenceNode[] = [
   {
     path: "src",
     kind: "directory",
@@ -97,7 +98,7 @@ describe("reference tree", () => {
   });
 
   it("reflects API, UI and HTTP placement choices in the generated reference", () => {
-    const reference = createReferenceArchitecture({
+    const reference: { profile: string; nodes: ReferenceNode[] } = createReferenceArchitecture({
       featureName: "orders",
       architecture: {
         profile: "feature-layered",

@@ -203,7 +203,6 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
 .registry-inspector-content { padding: 24px 20px; }
 .registry-page { padding: 20px 24px; }
 .registry-page .panel-heading { padding: 0 0 16px; }
-.registry-pagination { width: 100%; }
 .registry-meta-grid { grid-template-columns: minmax(0, 1fr) !important; }
 .registry-meta-grid span { overflow-wrap: anywhere; }
 .registry-configuration { display: grid; gap: 22px; }
