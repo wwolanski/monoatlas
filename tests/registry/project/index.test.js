@@ -7,6 +7,7 @@ describe("projectMessages", () => {
     expect(Object.keys(projectMessages).sort()).toEqual([
       "circularDependencies",
       "duplicateExports",
+      "referenceStructure",
       "sourceDirectory",
       "typeCheck",
       "unlistedDependencies",

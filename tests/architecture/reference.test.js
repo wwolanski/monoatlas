@@ -1,0 +1,27 @@
+import { describe, expect, it } from "vitest";
+import { createReferenceArchitecture, normalizeArchitecture } from "@/architecture/reference.js";
+import { lintMessageRegistry } from "@/registry/message-registry.js";
+
+describe("versioned architecture reference", () => {
+  it("covers reference rule links with real registered rules", () => {
+    const codes = new Set(Object.values(lintMessageRegistry).flatMap((category) => Object.values(category).map((rule) => rule.code)));
+    for (const node of createReferenceArchitecture().nodes) for (const code of node.rules) expect(codes.has(code), `${node.path}: ${code}`).toBe(true);
+  });
+  it.each([{}, { apiStyle: "dto", uiStyle: "flat", httpClient: "feature" }, { apiStyle: "flat", layers: { ui: "presentation" } }])("has unique parented paths and preserves choices %j", (architecture) => {
+    const { nodes } = createReferenceArchitecture({ architecture });
+    const paths = new Set(nodes.map((node) => node.path));
+    expect(paths.size).toBe(nodes.length);
+    for (const node of nodes) if (node.path.includes("/")) expect(paths.has(node.path.slice(0, node.path.lastIndexOf("/")))).toBe(true);
+  });
+  it.each([{ version: 2 }, { profile: "other" }, { layers: { ui: "../app" } }, { layers: { ui: "domain" } }, { layers: { wrong: "value" } }, { apiStyle: "typo" }, { strict: true }])("rejects unsupported or ambiguous contract %j", (value) => {
+    expect(() => normalizeArchitecture(value)).toThrow();
+  });
+  it("leaves existing repositories without an explicit profile", () => {
+    expect(normalizeArchitecture()).toBeNull();
+  });
+  it("rejects scopes that could evade ownership", () => {
+    expect(() => createReferenceArchitecture({ paths: { features: "elsewhere" } })).toThrow(/immediate child/);
+    expect(() => createReferenceArchitecture({ paths: { source: "../src" } })).toThrow(/relative/);
+    expect(() => createReferenceArchitecture({ paths: { packages: "src/packages" } })).toThrow(/outside/);
+  });
+});

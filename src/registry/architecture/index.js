@@ -16,6 +16,7 @@ import { packageLayerDependency } from "#src/registry/architecture/package-layer
 import { passThrough } from "#src/registry/architecture/pass-through.js";
 import { privateInfrastructure } from "#src/registry/architecture/private-infrastructure.js";
 import { productionToTests } from "#src/registry/architecture/production-to-tests.js";
+import { profileDependency } from "#src/registry/architecture/profile-dependency.js";
 import { publicApiExportAlias } from "#src/registry/architecture/public-api-export-alias.js";
 import { publicApiWildcardExport } from "#src/registry/architecture/public-api-wildcard-export.js";
 import { publicInfrastructureExport } from "#src/registry/architecture/public-infrastructure-export.js";
@@ -26,6 +27,11 @@ import { uiToInfrastructure } from "#src/registry/architecture/ui-to-infrastruct
 import { withConfigurationInputs } from "#src/registry/define-message.js";
 
 const architectureInputs = [
+  {
+    path: "architecture",
+    role: "architecture-profile",
+    description: "Optional versioned feature-layered contract; layers maps architectural roles to directory names.",
+  },
   {
     path: "paths.source",
     role: "scope",
@@ -75,6 +81,7 @@ const packageInputs = [
 ];
 
 export const architectureMessages = {
+  profileDependency,
   domainToApplication: configured(domainToApplication),
   domainToInfrastructure: configured(domainToInfrastructure),
   domainToUi: configured(domainToUi),

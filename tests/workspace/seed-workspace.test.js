@@ -1,0 +1,143 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+import { afterEach, describe, expect, it } from "vitest";
+
+import { seedWorkspace } from "@/workspace/seed-workspace.js";
+import { syncWorkspace } from "@/workspace/sync-workspace.js";
+
+const roots = [];
+
+afterEach(() => {
+  for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
+});
+
+function createRoot() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-seed-"));
+  roots.push(root);
+  return root;
+}
+
+describe("seedWorkspace", () => {
+  it("previews the complete deterministic file and directory plan without writing", () => {
+    const root = createRoot();
+
+    const first = seedWorkspace(root, { dryRun: true });
+    const second = seedWorkspace(root, { dryRun: true });
+
+    expect(first).toEqual(second);
+    expect(first.files).toContain(".repoatlas/config.yaml");
+    expect(first.files).toContain(".repoatlas/index.js");
+    expect(first.files).toContain(".repoatlas/sync-state.json");
+    expect(first.files).toContain("package.json");
+    expect(first.files).toContain("src/app/main.ts");
+    expect(first.files).toContain("src/features/example/index.ts");
+    expect(first.directories).toContain("src/features/example/domain");
+    expect(first.directories).not.toContain("packages/example-package");
+    expect(first.files).toContain("packages/.gitkeep");
+    expect(fs.readdirSync(root)).toEqual([]);
+  });
+
+  it("creates a runnable seed and treats an unchanged repeat as a no-op", () => {
+    const root = createRoot();
+
+    const created = seedWorkspace(root);
+    const repeated = seedWorkspace(root);
+    const packageJson = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
+    const config = fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8");
+    const knip = JSON.parse(fs.readFileSync(path.join(root, ".repoatlas/knip.json"), "utf8"));
+
+    expect(created.files).toContain(".repoatlas/tsconfig.eslint.json");
+    expect(created.files).toContain("src/features/example/domain/.gitkeep");
+    expect(repeated.files).toEqual([]);
+    expect(repeated.directories).toEqual([]);
+    expect(packageJson.scripts.check).toBe("repoatlas check");
+    expect(packageJson.type).toBe("module");
+    expect(config).toContain("  enabled: true");
+    expect(config).toContain('  profile: "feature-layered"');
+    expect(knip.entry).toEqual(["src/app/main.ts"]);
+    expect(fs.readFileSync(path.join(root, "src/app/main.ts"), "utf8"))
+      .toContain('import "@/features/example/index.js";');
+    expect(fs.readFileSync(path.join(root, "src/features/example/index.ts"), "utf8"))
+      .not.toContain("export ");
+  });
+
+  it("supports custom paths, feature names, and architecture variants", () => {
+    const root = createRoot();
+    const result = seedWorkspace(root, {
+      paths: { source: "client/src", features: "client/src/capabilities", packages: null, tests: "client/test" },
+      featureName: "billing",
+      architecture: {
+        apiStyle: "dto",
+        uiStyle: "flat",
+        httpClient: "feature",
+        layers: { domain: "core" },
+      },
+    });
+
+    expect(result.files).toContain("client/src/capabilities/billing/index.ts");
+    expect(result.files).toContain("client/src/capabilities/billing/infrastructure/api/dto/.gitkeep");
+    expect(result.files).toContain("client/src/capabilities/billing/infrastructure/http/.gitkeep");
+    expect(result.files).toContain("client/src/capabilities/billing/core/.gitkeep");
+    expect(result.files).not.toContain("packages/.gitkeep");
+    expect(fs.readFileSync(path.join(root, "client/src/app/main.ts"), "utf8"))
+      .toContain('import "@/capabilities/billing/index.js";');
+    expect(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8"))
+      .toContain('    domain: "core"');
+  });
+
+  it("keeps the selected profile and Knip entry when the seed is synchronized", () => {
+    const root = createRoot();
+    seedWorkspace(root);
+
+    syncWorkspace(root);
+
+    const config = fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8");
+    const knip = JSON.parse(fs.readFileSync(path.join(root, ".repoatlas/knip.json"), "utf8"));
+    expect(config).toContain('  profile: "feature-layered"');
+    expect(knip.entry).toEqual(["src/app/main.ts"]);
+  });
+
+  it("preflights all conflicts before creating any files or directories", () => {
+    const root = createRoot();
+    fs.writeFileSync(path.join(root, "package.json"), "{\"user\":true}\n");
+
+    expect(() => seedWorkspace(root)).toThrow(/different content: package\.json/);
+    expect(fs.readdirSync(root)).toEqual(["package.json"]);
+  });
+
+  it("preserves user edits and rejects file-directory conflicts", () => {
+    const root = createRoot();
+    seedWorkspace(root);
+    fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), "user configuration\n");
+
+    expect(() => seedWorkspace(root)).toThrow(/different content: \.repoatlas\/config\.yaml/);
+    expect(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8"))
+      .toBe("user configuration\n");
+
+    const secondRoot = createRoot();
+    fs.mkdirSync(path.join(secondRoot, "src"));
+    fs.mkdirSync(path.join(secondRoot, "src/app/main.ts"), { recursive: true });
+    expect(() => seedWorkspace(secondRoot)).toThrow(/conflicts with an existing directory/);
+    expect(fs.readdirSync(secondRoot, { withFileTypes: true }).map((entry) => entry.name))
+      .toEqual(["src"]);
+  });
+
+  it("rejects symlinked roots, directory ancestors, and dangling file targets", () => {
+    const parent = createRoot();
+    const root = path.join(parent, "root");
+    const external = path.join(parent, "external");
+    fs.mkdirSync(root);
+    fs.mkdirSync(external);
+    fs.symlinkSync(external, path.join(root, "src"), "dir");
+    expect(() => seedWorkspace(root)).toThrow(/symbolic link/);
+
+    const danglingRoot = path.join(parent, "dangling-root");
+    fs.mkdirSync(danglingRoot);
+    fs.mkdirSync(path.join(danglingRoot, ".repoatlas"));
+    fs.symlinkSync(path.join(parent, "absent-target"), path.join(danglingRoot, ".repoatlas/config.yaml"));
+    expect(() => seedWorkspace(danglingRoot)).toThrow(/symbolic link/);
+    expect(fs.existsSync(path.join(parent, "absent-target"))).toBe(false);
+  });
+});

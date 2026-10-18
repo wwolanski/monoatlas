@@ -30,6 +30,8 @@ import {
 } from "#src/workspace/workspace.js";
 import { resolveRepositoryRoot } from "#src/workspace/repository-root.js";
 import { syncWorkspace } from "#src/workspace/sync-workspace.js";
+import { runArchitectureCommand } from "#src/cli/architecture-commands.js";
+import { checkReferenceStructure } from "#src/providers/reference-structure.js";
 
 const COMMANDS = new Set([
   "check",
@@ -40,6 +42,8 @@ const COMMANDS = new Set([
   "repo",
   "rules",
   "sync",
+  "seed",
+  "reference",
   "typecheck",
 ]);
 
@@ -56,11 +60,18 @@ Usage:
   repoatlas inspect-rule <ID>   Print a rule's configuration API (example: 'repoatlas inspect-rule ARCH-020')
   repoatlas init                Detect the frontend and create missing .repoatlas files
   repoatlas sync                Refresh detected scopes, TS projects and Knip workspaces
+  repoatlas seed                Create a feature-layered frontend foundation in the current directory
+  repoatlas reference           Show the configured reference structure (defaults when no profile is selected)
 
 Options:
   --format text|json            Output format for diagnostics or inspect-rule
   --no-install-scripts          Do not add a missing package.json "check" script during init
-  --dry-run                     Preview sync changes without writing any files
+  --dry-run                     Preview sync or seed changes without writing any files
+  --feature NAME                Feature name for seed/reference (default: example)
+  --api-style flat|read-write|dto  API organization for seed/reference
+  --ui-style flat|split         UI organization for seed/reference
+  --http-client shared|feature  HTTP transport ownership for seed/reference
+  --layer ROLE=NAME             Rename a layer in seed/reference; repeat for several roles
   --help                        Show this help
 
 Configuration:
@@ -305,6 +316,9 @@ export async function runRepoAtlas({
     printHelp(write);
     return { ok: true, command, diagnostics: [], errors: [] };
   }
+  if (["seed", "reference"].includes(command)) {
+    return runArchitectureCommand({ command, root, repositoryRoot, forwarded, format: requestedFormat, write });
+  }
   if (command === "init") {
     const allowed = new Set(["--no-install-scripts"]);
     const unknown = forwarded.filter((argument) => !allowed.has(argument));
@@ -476,6 +490,7 @@ export async function runRepoAtlas({
   }
 
   if (["check", "repo"].includes(command)) {
+    providerStage("reference-structure", () => checkReferenceStructure(config), diagnostics, errors, textWrite);
     providerStage(
       "source-directory",
       () =>

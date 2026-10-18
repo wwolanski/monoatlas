@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>RepoAtlas repository structure</title>
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <main class="page-shell">
+      <nav class="page-navigation" aria-label="Main navigation">
+        <a href="./index.html">Rules</a>
+        <a href="./structure.html" aria-current="page">Repository structure</a>
+      </nav>
+      <header class="page-header">
+        <div>
+          <p class="eyebrow">RepoAtlas / architecture</p>
+          <h1>Repository structure</h1>
+          <p class="intro">
+            Configure and explore the feature-oriented frontend reference. It demonstrates
+            supported boundaries; it does not scan the current repository.
+          </p>
+        </div>
+        <div class="header-mark" aria-hidden="true">RA</div>
+      </header>
+
+      <section class="reference-section" aria-labelledby="reference-title">
+        <div class="reference-intro">
+          <div>
+            <p class="eyebrow">Architecture reference</p>
+            <h2 id="reference-title">Feature-oriented frontend tree</h2>
+            <p>
+              Explore one configurable feature-layered layout. Every folder has a clear
+              owner and responsibility; the tree is a seed reference, not a scan of this repository.
+            </p>
+          </div>
+          <span class="reference-profile">Feature layered · packages</span>
+        </div>
+
+        <div class="reference-controls" aria-label="Reference tree options">
+          <label class="reference-control">
+            <span>Feature name</span>
+            <input id="reference-feature-name" value="orders" autocomplete="off" pattern="[a-zA-Z][a-zA-Z0-9_-]*" title="Use one folder name starting with a letter; letters, numbers, hyphens and underscores are allowed." />
+          </label>
+          <label class="reference-control">
+            <span>API layout</span>
+            <select id="reference-api-style">
+              <option value="read-write">Read / write</option>
+              <option value="dto">DTO boundary</option>
+              <option value="flat">Single gateway</option>
+            </select>
+          </label>
+          <label class="reference-control">
+            <span>UI layout</span>
+            <select id="reference-ui-style">
+              <option value="split">Components + logic</option>
+              <option value="flat">Single UI folder</option>
+            </select>
+          </label>
+          <label class="reference-control">
+            <span>HTTP client</span>
+            <select id="reference-http-client">
+              <option value="shared">Shared transport</option>
+              <option value="feature">Feature-owned client</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="reference-toolbar">
+          <label class="reference-search">
+            <span>Find a folder or responsibility</span>
+            <input id="reference-search" type="search" placeholder="Search paths, roles, rules…" autocomplete="off" />
+          </label>
+          <p id="reference-count" class="reference-count" aria-live="polite"></p>
+        </div>
+
+        <div class="reference-layout">
+          <section class="reference-tree-card" aria-label="Reference repository tree">
+            <div class="reference-tree-heading">
+              <strong>Repository structure</strong>
+              <span>Expand a node to inspect its role and guidance</span>
+            </div>
+            <div id="reference-tree" class="reference-tree" aria-label="Feature layered repository tree"></div>
+          </section>
+
+          <aside class="reference-aside" aria-label="Seed and state guidance">
+            <section class="reference-note">
+              <p class="eyebrow">Generate a starting point</p>
+              <h3>Seed this structure</h3>
+              <p>Use the selected options to create a reviewable project skeleton.</p>
+              <pre><code id="reference-seed-command"></code></pre>
+              <p class="reference-path-note">Source scopes use <code>paths</code>; layer names use <code>architecture.layers</code> (CLI: <code>--layer ui=presentation</code>). Subfolder names follow the selected v1 variant.</p>
+            </section>
+            <section class="reference-note state-note">
+              <p class="eyebrow">State ownership</p>
+              <h3>Keep state with its lifecycle</h3>
+              <ul>
+                <li><strong>Component state</strong> stays beside the component that owns a short UI interaction.</li>
+                <li><strong>Feature state</strong> belongs in <code>application/state</code> when multiple screens or operations share it.</li>
+                <li><strong>Global state</strong> is composed in <code>app/state</code> only for genuinely cross-feature ownership.</li>
+                <li><strong>Server cache</strong> belongs at the API boundary and remains distinct from client state.</li>
+              </ul>
+            </section>
+            <div class="reference-legend" aria-label="Coverage legend">
+              <span><i class="coverage-dot coverage-enforced" aria-hidden="true"></i> Enforced boundary</span>
+              <span><i class="coverage-dot coverage-guidance" aria-hidden="true"></i> Architectural guidance</span>
+            </div>
+            <p class="reference-path-note">Enforced means the linked structure and import checks apply. State lifetimes and business responsibilities still require code review.</p>
+          </aside>
+        </div>
+      </section>
+    </main>
+
+    <script type="importmap">
+      {
+        "imports": {
+          "#src/": "/src/"
+        }
+      }
+    </script>
+    <script type="module" src="./reference-tree.js"></script>
+  </body>
+</html>

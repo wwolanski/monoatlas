@@ -1,5 +1,9 @@
 export { checkFileLines, FILE_LINES_RULE_ID } from "#src/providers/file-lines.js";
 export {
+  checkReferenceStructure,
+  REFERENCE_STRUCTURE_RULE_ID,
+} from "#src/providers/reference-structure.js";
+export {
   checkSourceDirectory,
   SOURCE_DIRECTORY_RULE_ID,
 } from "#src/providers/source-directory.js";

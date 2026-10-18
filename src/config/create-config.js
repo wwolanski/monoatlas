@@ -41,6 +41,8 @@ import {
   createControlledBoundariesPlugin,
 } from "#src/config/controlled-boundaries.js";
 import { DEFAULT_CONFIG } from "#src/config/load-config.js";
+import { normalizeArchitecture, createReferenceArchitecture } from "#src/architecture/reference.js";
+import { profileBoundaryElements, profileBoundaryPolicies } from "#src/architecture/boundaries.js";
 import { normalizePackagePolicy } from "#src/config/package-policy.js";
 import {
   getRuleControl,
@@ -649,6 +651,8 @@ function applyRuleControls(
 export function createConfig({ config = {}, extension = null } = {}) {
   const resolverCacheKey = ++resolverRunSequence;
   const effectiveConfig = mergeConfig(config);
+  const architecture = normalizeArchitecture(effectiveConfig.architecture);
+  if (architecture) createReferenceArchitecture({ architecture, paths: effectiveConfig.paths });
   const { paths, typescript } = effectiveConfig;
   const source = normalizePath(paths.source);
   const features = normalizePath(paths.features);
@@ -670,7 +674,7 @@ export function createConfig({ config = {}, extension = null } = {}) {
   const disabledFeaturePath = "__repoatlas_features_disabled__";
   const featurePath = (suffix) =>
     features
-      ? nestedGlob(features, `*/${suffix}`)
+      ? nestedGlob(features, `*/${architecture?.layers[suffix] ?? suffix}`)
       : `${disabledFeaturePath}/*/${suffix}`;
   const featureModulePattern = features
     ? nestedGlob(features, "*")
@@ -917,13 +921,13 @@ export function createConfig({ config = {}, extension = null } = {}) {
         },
         {
           type: "feature-ui",
-          pattern: featurePath("components"),
+          pattern: featurePath(architecture ? "ui" : "components"),
           capture: ["feature"],
           partialMatch: false,
         },
         {
           type: "feature-ui",
-          pattern: featurePath("overlays"),
+          pattern: architecture ? "__repoatlas_legacy_overlays_disabled__" : featurePath("overlays"),
           capture: ["feature"],
           partialMatch: false,
         },
@@ -940,6 +944,7 @@ export function createConfig({ config = {}, extension = null } = {}) {
           capture: ["feature"],
           partialMatch: false,
         },
+        ...(architecture ? profileBoundaryElements(source) : []),
         {
           type: "shared",
           pattern: nestedGlob(source, "shared"),
@@ -990,6 +995,12 @@ export function createConfig({ config = {}, extension = null } = {}) {
           checkInternals: true,
           checkUnknownLocals: true,
           policies: [
+            ...(architecture ? profileBoundaryPolicies(architectureMessages.profileDependency.message) : []),
+            ...(architecture ? [{
+              from: { element: { type: ["feature-domain", "shared-domain", "shared-pure"] } },
+              disallow: { dependency: { source: ["axios", "axios/**", "ky", "ky/**", "@tanstack/*query*", "@tanstack/*query*/**", "firebase", "firebase/**", "@supabase/**", "localforage", "idb", "idb/**"] } },
+              message: architectureMessages.domainToInfrastructureFramework.message,
+            }] : []),
             {
               from: { element: { type: "feature-domain" } },
               disallow: { to: { element: { type: "feature-application" } } },
@@ -1029,7 +1040,7 @@ export function createConfig({ config = {}, extension = null } = {}) {
               from: {
                 element: {
                   type: "feature-module",
-                  fileInternalPath: "index.ts",
+                  fileInternalPath: "index.{cjs,cts,js,jsx,mjs,mts,ts,tsx}",
                 },
               },
               dependency: { nodeKind: "export" },
@@ -1058,7 +1069,7 @@ export function createConfig({ config = {}, extension = null } = {}) {
               message: architectureMessages.privateInfrastructure.message,
             },
             {
-              from: { element: { type: ["feature-domain", "shared-domain"] } },
+              from: { element: { type: ["feature-domain", "shared-domain", ...(architecture ? ["shared-pure"] : [])] } },
               disallow: {
                 to: {
                   module: {
@@ -1079,7 +1090,7 @@ export function createConfig({ config = {}, extension = null } = {}) {
               message: architectureMessages.domainToUiFramework.message,
             },
             {
-              from: { element: { type: ["feature-domain", "shared-domain"] } },
+              from: { element: { type: ["feature-domain", "shared-domain", ...(architecture ? ["shared-pure"] : [])] } },
               disallow: {
                 dependency: {
                     source: [

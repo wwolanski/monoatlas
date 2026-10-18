@@ -23,6 +23,7 @@ describe("architectureMessages", () => {
       "privateInfrastructure",
       "privatePackageImport",
       "productionToTests",
+      "profileDependency",
       "publicApiExportAlias",
       "publicApiWildcardExport",
       "publicInfrastructureExport",

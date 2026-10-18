@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { parse } from "yaml";
+import { normalizeArchitecture, createReferenceArchitecture } from "#src/architecture/reference.js";
 
 import { normalizeRuleControls } from "#src/config/rule-controls.js";
 import { DEFAULT_PACKAGE_POLICY, normalizePackagePolicy } from "#src/config/package-policy.js";
@@ -90,6 +91,7 @@ const TOOL_CONFIG_KEYS = {
 };
 
 export const DEFAULT_CONFIG = {
+  architecture: null,
   paths: {
     source: "src",
     features: null,
@@ -122,6 +124,7 @@ export const DEFAULT_CONFIG = {
 function cloneDefaults(root = process.cwd()) {
   return {
     root: path.resolve(root),
+    architecture: null,
     paths: { ...DEFAULT_CONFIG.paths },
     alias: DEFAULT_CONFIG.alias,
     ignores: [...DEFAULT_CONFIG.ignores],
@@ -424,6 +427,7 @@ function validateConfig(config) {
   }
 
   if (config.paths !== undefined) validatePaths(config.paths);
+  if (config.architecture !== undefined) normalizeArchitecture(config.architecture);
   if (config.alias !== undefined) {
     if (typeof config.alias !== "string" || config.alias.trim() === "") {
       throw configError("alias must be a non-empty string");
@@ -518,6 +522,11 @@ function mergeConfig(parsed, root) {
     ...DEFAULT_CONFIG.paths,
     ...parsed.paths,
   });
+  const architecture = normalizeArchitecture(parsed.architecture);
+  if (architecture) {
+    if (!mergedPaths.features) throw configError("feature-layered requires paths.features");
+    createReferenceArchitecture({ architecture, paths: mergedPaths });
+  }
   const parsedTypecheck = parsed.tools?.typecheck ?? {};
   const parsedKnip = parsed.tools?.knip ?? {};
   const configuredTypeScriptProjects = parsed.typescript?.projects
@@ -567,6 +576,7 @@ function mergeConfig(parsed, root) {
   return {
     ...cloneDefaults(root),
     ...parsed,
+    architecture,
     paths: mergedPaths,
     ignores: parsed.ignores
       ? normalizeIgnorePatterns(parsed.ignores)
