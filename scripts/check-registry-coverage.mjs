@@ -64,13 +64,13 @@ export function runRegistryCoverageCheck(root = projectRoot) {
 
   if (isComplete) {
     console.log(
-      `Registry test coverage: ${report.percentage}% (${report.covered}/${report.total} modules).`,
+      `Registry test-file coverage: ${report.percentage}% (${report.covered}/${report.total} modules).`,
     );
     return report;
   }
 
   console.error(
-    `Registry test coverage: ${report.percentage}% (${report.covered}/${report.total} modules).`,
+    `Registry test-file coverage: ${report.percentage}% (${report.covered}/${report.total} modules).`,
   );
   printFiles("Missing registry tests", report.missing);
   printFiles("Orphan registry tests", report.orphan);
