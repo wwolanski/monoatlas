@@ -5,7 +5,7 @@ import { createReferenceArchitecture } from "#src/architecture/reference.js";
 import { getNodeInspection, resolveArchitecturePath } from "#src/architecture/node-inspection.js";
 import { readRepositoryConfig, resolveRepositoryConfig } from "#src/config/load-config.js";
 import { featureForFile } from "#src/repository/module-specifier-resolver.js";
-import { observeRepositoryPath } from "#src/repository/inspect-path.js";
+import { normalizeRepositoryTarget, observeRepositoryPath } from "#src/repository/inspect-path.js";
 import { resolveRepositoryRoot } from "#src/workspace/repository-root.js";
 
 function unsupportedArchitecture(architecture) {
@@ -22,15 +22,19 @@ export function inspectRepositoryPath({ root = process.cwd(), target } = {}) {
     throw Object.assign(new TypeError("inspectRepositoryPath requires a non-empty target path."), { stage: "inspection", code: "INVALID_PATH" });
   }
   const repositoryRoot = resolveRepositoryRoot(root);
-  const absolute = path.resolve(root, target);
-  const existence = observeRepositoryPath(repositoryRoot, absolute);
-  observeRepositoryPath(repositoryRoot, path.join(repositoryRoot, ".repoatlas/config.yaml"));
+  const absoluteTarget = normalizeRepositoryTarget(repositoryRoot, path.resolve(root, target));
+  const existence = observeRepositoryPath(repositoryRoot, absoluteTarget);
+  const configPath = path.join(repositoryRoot, ".repoatlas/config.yaml");
+  const configExistence = observeRepositoryPath(repositoryRoot, configPath);
+  if (configExistence.exists && configExistence.kind !== "file") {
+    throw new TypeError(`Configuration path "${configPath}" must be a regular file.`);
+  }
   const { directory, parsed } = readRepositoryConfig(repositoryRoot);
   const unsupported = unsupportedArchitecture(parsed?.architecture);
   const result = {
     apiVersion: "repoatlas.path-inspection/v1",
     root: repositoryRoot,
-    path: path.relative(repositoryRoot, absolute).split(path.sep).join("/") || ".",
+    path: path.relative(repositoryRoot, absoluteTarget).split(path.sep).join("/") || ".",
     status: unsupported,
     existence,
     architecture: parsed?.architecture ? { profile: parsed.architecture.profile ?? "feature-layered", version: parsed.architecture.version ?? null } : null,
@@ -46,10 +50,10 @@ export function inspectRepositoryPath({ root = process.cwd(), target } = {}) {
   const config = resolveRepositoryConfig(parsed, directory, { discoverTools: false });
   if (!config.architecture) return result;
   result.architecture = { profile: config.architecture.profile, version: config.architecture.version };
-  const feature = featureForFile(absolute, config);
+  const feature = featureForFile(absoluteTarget, config);
   // Unrecognized names are not feature instances and must not enter the resolver.
   const validFeature = feature && /^[a-zA-Z][a-zA-Z0-9_-]*$/.test(feature.name) &&
-    !(absolute === feature.root && existence.exists && existence.kind !== "directory");
+    !(absoluteTarget === feature.root && existence.exists && existence.kind !== "directory");
   const reference = createReferenceArchitecture({ architecture: config.architecture, paths: config.paths, ...(validFeature ? { featureName: feature.name } : {}) });
   const match = resolveArchitecturePath(reference, result.path, existence.exists ? existence.kind : "unknown");
   result.status = match.kind === "declared" && !existence.exists ? "missing-declared" : match.kind;

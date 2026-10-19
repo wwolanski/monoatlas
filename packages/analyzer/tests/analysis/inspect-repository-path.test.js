@@ -27,6 +27,12 @@ function fixture() {
   }
   return { root, config };
 }
+function symlinkRoot(root) {
+  const alias = `${root}-alias`;
+  roots.push(alias);
+  fs.symlinkSync(root, alias, "dir");
+  return alias;
+}
 function snapshot(root) {
   return fs.readdirSync(root, { recursive: true, withFileTypes: true }).map((entry) => {
     const absolute = path.join(entry.parentPath, entry.name);
@@ -132,6 +138,62 @@ describe("public repository path inspection", () => {
     expect(inspectRepositoryPath({ root, target: "client/src/modules/orders/presentation/custom/view.tsx" }).status).toBe("unrecognized");
   });
 
+  it("accepts relative and lexical absolute targets through a symlinked repository root", () => {
+    const { root } = fixture();
+    const alias = symlinkRoot(root);
+    const target = "client/src/modules/orders/adapters/api";
+    const relative = inspectRepositoryPath({ root: alias, target });
+    const lexicalAbsolute = inspectRepositoryPath({ root: alias, target: path.join(alias, target) });
+
+    expect(relative).toMatchObject({ root: alias, path: target, status: "declared" });
+    expect(lexicalAbsolute).toEqual(relative);
+  });
+
+  it("maps canonical absolute targets under a symlinked root to the same repository path", () => {
+    const { root } = fixture();
+    const alias = symlinkRoot(root);
+    const target = "client/src/modules/orders/adapters/api";
+    const relative = inspectRepositoryPath({ root: alias, target });
+    const canonicalAbsolute = inspectRepositoryPath({ root: alias, target: path.join(root, target) });
+
+    expect(canonicalAbsolute).toEqual(relative);
+    expect(canonicalAbsolute).toMatchObject({ root: alias, path: target, status: "declared" });
+  });
+
+  it("keeps missing declared targets missing through an absolute real-root address", () => {
+    const { root } = fixture();
+    const alias = symlinkRoot(root);
+    const target = "client/src/modules/orders/adapters/api/write";
+    const result = inspectRepositoryPath({ root: alias, target: path.join(root, target) });
+
+    expect(result).toMatchObject({
+      root: alias,
+      path: target,
+      status: "missing-declared",
+      existence: { exists: false, kind: "missing" },
+    });
+  });
+
+  it("still refuses an interior symlink addressed through the real root", () => {
+    const { root } = fixture();
+    const alias = symlinkRoot(root);
+    const link = path.join(root, "client/src/modules/orders/domain/link");
+    fs.symlinkSync(path.join(root, "client/src/modules/billing"), link, "dir");
+
+    expect(() => inspectRepositoryPath({
+      root: alias,
+      target: path.join(root, "client/src/modules/orders/domain/link/orders"),
+    })).toThrow(/symbolic link/);
+  });
+
+  it("still refuses an absolute target outside a symlinked repository root", () => {
+    const { root } = fixture();
+    const alias = symlinkRoot(root);
+    const outside = path.join(path.dirname(root), "outside-repository-path");
+
+    expect(() => inspectRepositoryPath({ root: alias, target: outside })).toThrow(/outside repository/);
+  });
+
   it("reports observed kind independently from the declared kind", () => {
     const { root } = fixture();
     fs.mkdirSync(path.join(root, "client/src/modules/orders/index.ts"));
@@ -215,6 +277,26 @@ describe("public repository path inspection", () => {
     fs.writeFileSync(path.join(external, "config.yaml"), "invalid: [");
     fs.symlinkSync(external, path.join(root, ".repoatlas"));
     expect(() => inspectRepositoryPath({ root, target: "src" })).toThrow(/symbolic link/);
+  });
+
+  it("rejects non-regular configuration entries before reading them", () => {
+    const { root } = fixture();
+    const configPath = path.join(root, ".repoatlas/config.yaml");
+    const originalLstat = fs.lstatSync;
+    vi.spyOn(fs, "lstatSync").mockImplementation((candidate, ...args) => {
+      if (candidate === configPath) {
+        return {
+          isSymbolicLink: () => false,
+          isDirectory: () => false,
+          isFile: () => false,
+        };
+      }
+      return originalLstat(candidate, ...args);
+    });
+    const readFile = vi.spyOn(fs, "readFileSync");
+
+    expect(() => inspectRepositoryPath({ root, target: "client/src" })).toThrow(/must be a regular file/);
+    expect(readFile).not.toHaveBeenCalled();
   });
 
   it("distinguishes access errors and invalid path ancestors from missing paths", () => {

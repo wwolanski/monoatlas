@@ -5,10 +5,24 @@ function refusal(code, message) {
   return Object.assign(new Error(message), { code, stage: "inspection" });
 }
 
+function isWithinRoot(root, target) {
+  const relative = path.relative(root, target);
+  return relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
+}
+
+/** Map a canonical root address to its opened alias without following target links. */
+export function normalizeRepositoryTarget(root, target) {
+  if (isWithinRoot(root, target)) return target;
+  const realRoot = fs.realpathSync(root);
+  if (!isWithinRoot(realRoot, target)) return target;
+  // Preserve every target component so observation still refuses interior symlinks.
+  return path.resolve(root, path.relative(realRoot, target));
+}
+
 /** Observe one path without following symlinks or enumerating repository contents. */
 export function observeRepositoryPath(root, target) {
   const relative = path.relative(root, target);
-  if (relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+  if (!isWithinRoot(root, target)) {
     throw refusal("OUTSIDE_REPOSITORY", `Cannot inspect "${target}" outside repository "${root}".`);
   }
   const parts = relative.split(path.sep).filter(Boolean);
