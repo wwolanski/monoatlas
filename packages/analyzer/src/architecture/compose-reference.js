@@ -25,7 +25,8 @@ export function composeReferenceArchitecture({ architecture, source, features, p
     const kind = fields.kind ?? "directory";
     const presence = fields.presence ?? "optional";
     const open = kind === "directory" && (fields.open ?? true);
-    nodes.set(path, { ...fields, path, kind, presence, open, allowFiles: fields.allowFiles ?? open,
+    nodes.set(path, { ...fields, path, kind, presence, open, allowFiles: kind === "directory" && (fields.allowFiles ?? open),
+      ...(kind === "file" ? { requirement: fields.requirement ?? "exact" } : {}),
       ...(fields.module || provenance.module ? { module: fields.module ?? provenance.module } : {}),
       required: presence === "required", coverage: fields.coverage ?? "enforced",
       rules: [...new Set(["STRUCTURE-002", ...(fields.rules ?? [])])], provenance: [provenance] });

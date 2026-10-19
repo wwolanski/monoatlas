@@ -12,7 +12,7 @@
   { "path": "{source}/shared/lib", "role": "shared", "description": "Feature-independent utility functions.", "coverage": "guidance" },
   { "path": "{features}", "role": "features", "description": "Business capability modules; each instance resolves its own feature-scoped decisions.", "open": false, "presence": "required" },
   { "path": "{feature}", "role": "feature", "description": "Public feature boundary with private responsibility layers.", "open": false },
-  { "path": "{feature}/index.ts", "kind": "file", "role": "public-api", "description": "Explicit named exports for actual consumers. Keep infrastructure private and import owned internals directly.", "presence": "required", "rules": ["ARCH-007", "ARCH-008", "ARCH-014", "ARCH-017", "ARCH-018", "ARCH-020"] },
+  { "path": "{feature}/index.ts", "kind": "file", "role": "public-api", "description": "One of the configured ARCH-007 public entrypoints is required; index.ts is the seed default. Export named symbols for actual consumers and keep infrastructure private.", "presence": "required", "requirement": "feature-entrypoint", "rules": ["ARCH-007", "ARCH-008", "ARCH-014", "ARCH-017", "ARCH-018", "ARCH-020"] },
   { "path": "{domain}", "role": "domain", "description": "Pure business rules and values.", "rules": ["ARCH-001", "ARCH-002", "ARCH-003", "ARCH-012", "ARCH-013", "ARCH-015", "ARCH-016", "ARCH-026"] },
   { "path": "{application}", "role": "application", "description": "Use cases and contracts without concrete transport or UI.", "open": false, "rules": ["ARCH-004", "ARCH-005", "ARCH-015", "ARCH-026"] },
   { "path": "{application}/ports", "role": "application", "description": "Contracts implemented by adapters and injected by composition." },

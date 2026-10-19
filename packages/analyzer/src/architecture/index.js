@@ -5,3 +5,4 @@ export { architectureConfigSchema } from "#src/architecture/schema.js";
 export { getNodeInspection, resolveArchitecturePath } from "#src/architecture/node-inspection.js";
 export { getArchitectureOptions } from "#src/architecture/decision-options.js";
 export { getControlCoverage } from "#src/architecture/control-coverage.js";
+export { getArchitectureSeedPlan } from "#src/architecture/seed-plan.js";

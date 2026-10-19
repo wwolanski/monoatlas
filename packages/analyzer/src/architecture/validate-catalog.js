@@ -6,6 +6,16 @@ function validateNode(node, field, fail) {
   }
   if (node.kind !== undefined && !["file", "directory"].includes(node.kind)) fail(field, "unknown node kind");
   if (node.presence !== undefined && !["required", "optional", "illustrative"].includes(node.presence)) fail(field, "unknown node presence");
+  for (const key of ["open", "allowFiles"]) {
+    if (node[key] !== undefined && typeof node[key] !== "boolean") fail(field, `${key} must be a boolean`);
+    if (node.kind === "file" && node[key] === true) fail(field, `${key} only applies to directory children`);
+  }
+  if (node.kind !== "file" && node.open !== false && node.allowFiles === false) {
+    fail(field, "open directories permit implementation files; use a closed directory to limit direct files");
+  }
+  if (node.requirement !== undefined && (node.kind !== "file" || node.requirement !== "exact")) {
+    fail(field, "catalog file contributions use exact path requirements; feature entrypoint alternatives belong to the profile boundary");
+  }
   const anchor = node.path.match(/^\{([^}]+)\}(?:\/|$)/)?.[1];
   const layer = LAYERS.includes(anchor) ? anchor
     : node.path === "{source}/shared/http" || node.path.startsWith("{source}/shared/http/") ? "infrastructure" : null;

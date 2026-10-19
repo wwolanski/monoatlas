@@ -66,8 +66,8 @@ export function runArchitectureCommand({ command, root, repositoryRoot, forwarde
     const seed = seedWorkspace(path.resolve(root), options);
     write(format === "json" ? JSON.stringify({ command, ...seed }) :
       `${seed.dryRun ? "Planned" : "Created"} feature-layered v${seed.architecture.version} seed in ${path.resolve(root)}\n` +
-      seed.files.map((file) => `  ${file}`).join("\n") +
-      "\nRun repoatlas check from the new repository. Configure your frontend build tool to use src/app/main.ts.");
+      seed.entries.map((entry) => `  ${entry.path}${entry.kind === "directory" ? "/" : ""} — ${entry.reason.message}`).join("\n") +
+      "\nRun repoatlas check from the new repository. Add application code and configure your framework and build tool when needed.");
     return { ok: true, command, diagnostics: [], errors: [], seed };
   }
   const config = loadConfig(repositoryRoot);

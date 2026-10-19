@@ -14,8 +14,13 @@ describe("consistent public analysis outcomes", () => {
     roots.push(root);
     await runRepoAtlas({ root, argv: ["seed", "--feature", "orders"], write() {} });
     fs.mkdirSync(path.join(root, "src/misc"));
+    fs.mkdirSync(path.join(root, "src/features/orders/domain"));
     fs.writeFileSync(path.join(root, "src/features/orders/domain/private.ts"), "export {};\n");
-    fs.appendFileSync(path.join(root, "src/app/main.ts"), 'import "@/features/orders/domain/private.js";\n');
+    fs.writeFileSync(path.join(root, "src/app/main.ts"), 'import "@/features/orders/index.js";\nimport "@/features/orders/domain/private.js";\n');
+    const knipPath = path.join(root, ".repoatlas/knip.json");
+    const knip = JSON.parse(fs.readFileSync(knipPath, "utf8"));
+    knip.entry = ["src/app/main.ts"];
+    fs.writeFileSync(knipPath, JSON.stringify(knip));
     const file = path.join(root, ".repoatlas/config.yaml");
     const config = loadConfig(root);
     delete config.root;

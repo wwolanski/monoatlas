@@ -18,6 +18,25 @@ const choices = ["--extension", "backend-integration=true",
   "--decision", "api-operations=read-write", "--decision", "api-contracts=dto"];
 
 describe("decision architecture public commands", () => {
+  it("explains the minimal dry run in JSON and text, and the simplest seed passes check", async () => {
+    const root = rootDirectory();
+    const json = [];
+    await runRepoAtlas({ root, argv: ["seed", "--feature", "orders", "--dry-run", "--format=json"], write: (value) => json.push(value) });
+    const plan = JSON.parse(json.join(""));
+    expect(plan.apiVersion).toBe("repoatlas.seed/v1");
+    expect(plan.entries).toContainEqual(expect.objectContaining({ path: "src/features/orders/index.ts", reason: expect.objectContaining({ code: "feature-entrypoint" }) }));
+    expect(plan.directories).not.toContain("src/features/orders/application");
+    expect(plan.files).not.toContain("src/app/main.ts");
+    const text = [];
+    await runRepoAtlas({ root, argv: ["seed", "--feature", "orders", "--dry-run"], write: (value) => text.push(value) });
+    expect(text.join("\n")).toContain("explicitly selected feature");
+    expect(fs.readdirSync(root)).toEqual([]);
+    await runRepoAtlas({ root, argv: ["seed", "--feature", "orders"], write() {} });
+    const checked = await runRepoAtlas({ root, argv: ["check", "--format=json"], write() {} });
+    expect(checked.ok, JSON.stringify(checked)).toBe(true);
+    expect(checked.diagnostics).toEqual([]);
+  }, 30000);
+
   it("discovers supported decisions and schema without initializing a workspace", async () => {
     const root = rootDirectory();
     const catalog = await runRepoAtlas({ root, argv: ["decisions"], write() {} });

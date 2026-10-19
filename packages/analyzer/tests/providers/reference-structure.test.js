@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { checkReferenceStructure } from "@/providers/reference-structure.js";
 
@@ -21,7 +21,11 @@ function createRoot({ features = ["orders"], entrypoint = "index.ts" } = {}) {
   for (const feature of features) {
     const featureRoot = path.join(root, "src/features", feature);
     fs.mkdirSync(featureRoot, { recursive: true });
-    if (entrypoint) fs.writeFileSync(path.join(featureRoot, entrypoint), "export {};\n");
+    if (entrypoint) {
+      const target = path.join(featureRoot, entrypoint);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, "export {};\n");
+    }
   }
   return root;
 }
@@ -33,6 +37,55 @@ function check(root, config = {}) {
     paths: { source: "src", features: "src/features", packages: null, tests: null },
     ...config,
   });
+}
+
+async function checkWithFeatureFileNode(root, requiredPath, config = {}, nodeOverrides = {}, contributionFeature = "orders") {
+  vi.resetModules();
+  vi.doMock("#src/architecture/reference.js", async (importOriginal) => {
+    const original = await importOriginal();
+    return {
+      ...original,
+      createReferenceArchitecture(options) {
+        const reference = original.createReferenceArchitecture(options);
+        if (options.featureName !== contributionFeature) return reference;
+        return {
+          ...reference,
+          nodes: [...reference.nodes, {
+            path: requiredPath,
+            kind: "file",
+            role: "public-api",
+            module: "domain",
+            description: "A required contract file for this provider test.",
+            open: false,
+            allowFiles: false,
+            presence: "required",
+            required: true,
+            requirement: "exact",
+            rules: ["STRUCTURE-002"],
+            coverage: "enforced",
+            provenance: [{ kind: "decision", id: "test-required-file", scope: "feature", owner: "orders", source: "configuration" }],
+            policyIds: ["test-file-policy"],
+            ...nodeOverrides,
+          }],
+        };
+      },
+    };
+  });
+
+  try {
+    const { checkReferenceStructure: run } = await import("@/providers/reference-structure.js");
+    let evidence;
+    const diagnostics = run({
+      root,
+      architecture,
+      paths: { source: "src", features: "src/features", packages: null, tests: null },
+      ...config,
+    }, { onEvidence: (value) => { evidence = value; } });
+    return { diagnostics, evidence };
+  } finally {
+    vi.doUnmock("#src/architecture/reference.js");
+    vi.resetModules();
+  }
 }
 
 afterEach(() => {
@@ -153,6 +206,22 @@ describe("STRUCTURE-002 reference structure provider", () => {
     expect(diagnostics).toEqual([]);
   });
 
+  it.each(["index.tsx", "public.ts", "api/index.ts"])(
+    "accepts %s as one of the configured ARCH-007 public entrypoints",
+    (entrypoint) => {
+      const root = createRoot({ entrypoint: null });
+      const target = path.join(root, "src/features/orders", entrypoint);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, "export {};\n");
+
+      const result = check(root, {
+        rules: { "ARCH-007": { options: { entrypoints: [entrypoint, "alternate.ts"] } } },
+      });
+
+      expect(result).toEqual([]);
+    },
+  );
+
   it("requires a public entrypoint for every actual feature", () => {
     const root = createRoot({ features: ["orders", "billing"] });
     fs.rmSync(path.join(root, "src/features/billing/index.ts"));
@@ -199,6 +268,117 @@ describe("STRUCTURE-002 reference structure provider", () => {
   it("does not require every optional layer directory", () => {
     const root = createRoot();
     expect(check(root)).toEqual([]);
+  });
+
+  it("checks exact required files beneath real open parents and reports a wrong kind once", async () => {
+    const root = createRoot();
+    const parent = path.join(root, "src/features/orders/domain");
+    const required = "src/features/orders/domain/model.ts";
+    fs.mkdirSync(parent, { recursive: true });
+
+    const missing = await checkWithFeatureFileNode(root, required);
+    expect(missing.diagnostics).toHaveLength(1);
+    expect(missing.diagnostics[0]).toMatchObject({
+      location: { file: required },
+      evidence: {
+        expected: "file",
+        role: "public-api",
+        provenance: expect.arrayContaining([expect.objectContaining({ id: "test-required-file" })]),
+        policyIds: ["test-file-policy"],
+      },
+    });
+    expect(missing.diagnostics[0].message).toContain(`Required architecture file "${required}" is missing`);
+    expect(missing.evidence.paths).toContain(required);
+
+    fs.writeFileSync(path.join(root, required), "export {};\n");
+    const present = await checkWithFeatureFileNode(root, required);
+    expect(present.diagnostics).toEqual([]);
+    expect(present.evidence.paths).toContain(required);
+
+    fs.rmSync(path.join(root, required));
+    fs.mkdirSync(path.join(root, required));
+    const wrongKind = await checkWithFeatureFileNode(root, required);
+    expect(wrongKind.diagnostics).toHaveLength(1);
+    expect(wrongKind.diagnostics[0]).toMatchObject({
+      location: { file: required },
+      evidence: { expected: "file", actual: "directory" },
+    });
+    expect(wrongKind.diagnostics[0].message).toContain("exists as a directory");
+  });
+
+  it("does not activate exact required files below absent optional parents or illustrative file nodes", async () => {
+    const root = createRoot();
+    const required = "src/features/orders/application/state/model.ts";
+    const result = await checkWithFeatureFileNode(root, required);
+
+    expect(result.diagnostics).toEqual([]);
+    expect(result.evidence.paths).not.toContain(required);
+    expect(check(root)).toEqual([]);
+
+    const domain = path.join(root, "src/features/orders/domain");
+    const illustrative = "src/features/orders/domain/example.ts";
+    fs.mkdirSync(domain, { recursive: true });
+    fs.mkdirSync(path.join(root, illustrative));
+    const example = await checkWithFeatureFileNode(root, illustrative, {}, {
+      presence: "illustrative",
+      required: false,
+    });
+    expect(example.diagnostics).toEqual([]);
+    expect(example.evidence.paths).not.toContain(illustrative);
+  });
+
+  it("checks an exact required file at the repository root", async () => {
+    const root = createRoot();
+    const required = "repo-config.ts";
+    const missing = await checkWithFeatureFileNode(root, required, {}, {}, "reference");
+    expect(missing.diagnostics).toHaveLength(1);
+    expect(missing.diagnostics[0].location.file).toBe(required);
+    expect(missing.evidence.paths).toContain(required);
+
+    fs.writeFileSync(path.join(root, required), "export {};\n");
+    const present = await checkWithFeatureFileNode(root, required, {}, {}, "reference");
+    expect(present.diagnostics).toEqual([]);
+    expect(present.evidence.paths).toContain(required);
+  });
+
+  it("honors ignores and exceptions for required files and reports a symlink only once", async () => {
+    const root = createRoot();
+    const required = "src/features/orders/domain/model.ts";
+    fs.mkdirSync(path.dirname(path.join(root, required)), { recursive: true });
+
+    const ignoredFile = await checkWithFeatureFileNode(root, required, { ignores: [required] });
+    expect(ignoredFile.diagnostics).toEqual([]);
+    expect(ignoredFile.evidence.paths).not.toContain(required);
+
+    const exceptedFile = await checkWithFeatureFileNode(root, required, {
+      rules: { "STRUCTURE-002": { exceptions: [required] } },
+    });
+    expect(exceptedFile.diagnostics).toEqual([]);
+    expect(exceptedFile.evidence.paths).not.toContain(required);
+
+    const outside = path.join(root, "outside.ts");
+    fs.writeFileSync(outside, "export {};\n");
+    fs.symlinkSync(outside, path.join(root, required));
+    const symlink = await checkWithFeatureFileNode(root, required);
+    expect(symlink.diagnostics).toHaveLength(1);
+    expect(symlink.diagnostics[0]).toMatchObject({
+      location: { file: required },
+      evidence: { kind: "symbolic-link" },
+    });
+    expect(symlink.evidence.paths).toContain(required);
+  });
+
+  it("enforces exact required files even when another configured entrypoint satisfies ARCH-007", async () => {
+    const root = createRoot({ entrypoint: "index.tsx" });
+    const required = "src/features/orders/public.ts";
+    const result = await checkWithFeatureFileNode(root, required, {
+      rules: { "ARCH-007": { options: { entrypoints: ["index.tsx", "public.ts"] } } },
+    });
+
+    expect(result.diagnostics).toHaveLength(1);
+    expect(result.diagnostics[0].location.file).toBe(required);
+    expect(result.diagnostics[0].message).toContain(`Required architecture file "${required}" is missing`);
+    expect(result.diagnostics[0].message).not.toContain("has no public entrypoint");
   });
 
   it("exempts tests classified by existing patterns but still reports symlinks in test trees", () => {

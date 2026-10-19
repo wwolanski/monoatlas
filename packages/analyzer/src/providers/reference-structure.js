@@ -27,11 +27,16 @@ function relativePath(root, absolute) {
 
 function ignored(relative, patterns) {
   if (!relative || relative === ".") return false;
-  const probe = relative.replace(/\/$/, "") + "/__repoatlas_ignore_probe__";
-  return patterns.some((pattern) =>
-    minimatch(relative, pattern, { dot: true, matchBase: false }) ||
-    minimatch(probe, pattern, { dot: true, matchBase: false }),
-  );
+  let current = relative.replace(/\/$/, "");
+  while (current && current !== ".") {
+    const probe = current + "/__repoatlas_ignore_probe__";
+    if (patterns.some((pattern) =>
+      minimatch(current, pattern, { dot: true, matchBase: false }) ||
+      minimatch(probe, pattern, { dot: true, matchBase: false }),
+    )) return true;
+    current = path.posix.dirname(current);
+  }
+  return false;
 }
 
 function isCodeFile(filename) {
@@ -114,6 +119,142 @@ function testOnlySubtree(relative, entries, settings, root) {
     hasTestCode = true;
   }
   return hasTestCode;
+}
+
+function requiredNode(node) {
+  return node.required === true || node.presence === "required";
+}
+
+function featureEntrypointRequirement(node) {
+  return node.requirement === "feature-entrypoint";
+}
+
+function enforceableNode(node) {
+  return !(node.kind === "file" && node.presence === "illustrative");
+}
+
+function hasRealDirectory(root, relative, entries) {
+  let current = "";
+  for (const segment of relative === "." ? [] : relative.split("/")) {
+    current = current ? current + "/" + segment : segment;
+    const entry = entries.get(current);
+    if (entry) {
+      if (entry.kind !== "directory") return false;
+      continue;
+    }
+    try {
+      if (!fs.lstatSync(path.resolve(root, current)).isDirectory()) return false;
+    } catch (error) {
+      if (error?.code === "ENOENT") return false;
+      throw error;
+    }
+  }
+  try {
+    return fs.lstatSync(root).isDirectory();
+  } catch (error) {
+    if (error?.code === "ENOENT") return false;
+    throw error;
+  }
+}
+
+function hasSymlinkAncestor(relative, entries) {
+  let current = path.posix.dirname(relative);
+  while (current !== ".") {
+    const entry = entries.get(current);
+    if (entry?.kind === "symlink") return true;
+    current = path.posix.dirname(current);
+  }
+  return false;
+}
+
+function checkRequiredNodes(nodes, {
+  entries,
+  ignores,
+  rules,
+  root,
+  source,
+  observe,
+  report,
+  reportSymlink,
+}) {
+  for (const node of nodes) {
+    if (!requiredNode(node) || ignored(node.path, ignores)) continue;
+    if (!isRuleEnabled(rules, REFERENCE_STRUCTURE_RULE_ID, node.path, { root })) continue;
+
+    const parent = path.posix.dirname(node.path);
+    const parentIsReal = hasRealDirectory(root, parent, entries);
+    if (node.path !== source && (ignored(parent, ignores) || !parentIsReal)) continue;
+    if (node.path === source && !parentIsReal && hasSymlinkAncestor(node.path, entries)) continue;
+    const current = entries.get(node.path) ?? (parentIsReal ? inspectEntry(root, node.path) : null);
+    if (node.kind === "directory") {
+      if (current?.kind === "symlink") {
+        reportSymlink(node.path);
+        continue;
+      }
+      if (current?.kind === "directory") {
+        observe(node.path);
+        continue;
+      }
+      if (current && current.kind !== "directory") {
+        report({
+          relative: node.path,
+          message: current.kind === "file"
+            ? 'Required architecture folder "' + node.path + '" exists as a file. Replace it with a directory so this owned boundary can contain its code.'
+            : `Required architecture folder "${node.path}" exists as a non-directory filesystem entry. Replace it with a directory so this owned boundary can contain its code.`,
+          evidence: { path: node.path, expected: "directory", actual: current.kind, role: node.role },
+        });
+        continue;
+      }
+
+      const selected = node.provenance?.findLast((origin) => origin.kind !== "blueprint");
+      const reason = selected
+        ? ` Selected ${selected.kind} "${selected.id}"${selected.value ? ` = ${selected.value}` : ""} assigns this boundary to the feature.`
+        : "";
+      const detail = node.description ? ` Responsibility: ${node.description}` : "";
+      report({
+        relative: node.path,
+        message: `Required architecture folder "${node.path}" is missing.${reason} Create the declared directory and place the code it owns there.${detail}`,
+        evidence: { path: node.path, expected: "directory", provenance: node.provenance ?? [],
+          ...(node.module ? { module: node.module } : {}), ...(node.policyIds ? { policyIds: node.policyIds } : {}) },
+      });
+      continue;
+    }
+
+    if (node.kind !== "file" || featureEntrypointRequirement(node)) continue;
+    if (current?.kind === "symlink") {
+      reportSymlink(node.path);
+      continue;
+    }
+    if (current?.kind === "file") {
+      observe(node.path);
+      continue;
+    }
+
+    const actual = current?.kind;
+    report({
+      relative: node.path,
+      message: actual
+        ? `Required architecture file "${node.path}" exists as a ${actual === "directory" ? "directory" : "non-file filesystem entry"}. Replace it with a file so this declared ${node.role} module occupies its configured path.`
+        : `Required architecture file "${node.path}" is missing. Create this declared ${node.role} file under the existing "${parent}" directory.`,
+      evidence: { path: node.path, expected: "file", ...(actual ? { actual } : {}), role: node.role,
+        ...(node.provenance ? { provenance: node.provenance } : {}),
+        ...(node.module ? { module: node.module } : {}), ...(node.policyIds ? { policyIds: node.policyIds } : {}) },
+    });
+  }
+}
+
+function inspectEntry(root, relative) {
+  try {
+    const absolute = path.resolve(root, relative);
+    const stats = fs.lstatSync(absolute);
+    return {
+      kind: stats.isSymbolicLink() ? "symlink" : stats.isDirectory() ? "directory" : stats.isFile() ? "file" : "other",
+      absolute,
+    };
+  } catch (error) {
+    if (error?.code === "ENOENT") return null;
+    throw error;
+  }
 }
 
 function expectedChildren(node, modelByPath) {
@@ -230,9 +371,10 @@ export function checkReferenceStructure(config = {}, { onEvidence } = {}) {
   };
 
   const reference = createReferenceArchitecture({ architecture, paths, featureName: "reference" });
-  const modelNodes = reference.nodes.filter((node) => !node.template);
+  const modelNodes = reference.nodes.filter((node) => !node.template && enforceableNode(node));
   const source = modelNodes.find((node) => node.role === "source").path;
   const features = modelNodes.find((node) => node.role === "features").path;
+  const entrypoints = configuredEntrypoints(rules);
   const referenceFeature = features + "/reference";
   const baseNodes = modelNodes.filter((node) => node.path !== referenceFeature && !node.path.startsWith(referenceFeature + "/"));
   const sourceSnapshot = scanScope({ root: absoluteRoot, scope: source, ignores, reportSymlink });
@@ -242,32 +384,9 @@ export function checkReferenceStructure(config = {}, { onEvidence } = {}) {
     for (const [relative, entry] of snapshot.entries) entries.set(relative, entry);
   }
 
-  const requiredRoots = baseNodes.filter((node) => node.kind === "directory" && node.required).map((node) => node.path);
-  for (const required of requiredRoots) {
-    if (ignored(required, ignores)) continue;
-    if (!isRuleEnabled(rules, REFERENCE_STRUCTURE_RULE_ID, required, { root: absoluteRoot })) continue;
-    const current = entries.get(required);
-    if (current?.kind === "directory" || current?.kind === "symlink") {
-      observe(required);
-      continue;
-    }
-    if (current?.kind === "file") {
-      report({
-        relative: required,
-        message: 'Required architecture folder "' + required + '" exists as a file. Replace it with a directory so this owned boundary can contain its code.',
-        evidence: { path: required, expected: "directory", actual: "file" },
-      });
-      continue;
-    }
-    const parent = required.includes("/") ? required.slice(0, required.lastIndexOf("/")) : ".";
-    const parentEntry = entries.get(parent);
-    if (required !== source && parent !== "." && parentEntry?.kind !== "directory") continue;
-    report({
-      relative: required,
-      message: 'Required architecture folder "' + required + '" is missing. Create this owned boundary; the reference profile uses it to keep application composition, shared code, and feature modules in predictable places.',
-      evidence: { path: required, expected: "directory" },
-    });
-  }
+  checkRequiredNodes(baseNodes, {
+    entries, ignores, rules, root: absoluteRoot, source, observe, report, reportSymlink,
+  });
 
   if (!sourceSnapshot.exists) {
     emitEvidence();
@@ -293,7 +412,6 @@ export function checkReferenceStructure(config = {}, { onEvidence } = {}) {
     }
   }
 
-  const entrypoints = configuredEntrypoints(rules);
   const settings = { root: absoluteRoot, paths, testing };
   const allNodes = new Map(baseNodes.map((node) => [node.path, node]));
   const featuresEntry = entries.get(features);
@@ -321,24 +439,12 @@ export function checkReferenceStructure(config = {}, { onEvidence } = {}) {
       continue;
     }
     const featureNodes = featureReference.nodes.filter((node) =>
-      node.path === featureRoot.relative || node.path.startsWith(featureRoot.relative + "/"),
+      enforceableNode(node) &&
+      (node.path === featureRoot.relative || node.path.startsWith(featureRoot.relative + "/")),
     );
     for (const node of featureNodes) allNodes.set(node.path, node);
 
-    for (const node of featureNodes) {
-      if (node.kind !== "directory" || !node.required || entries.has(node.path)) continue;
-      const parent = path.posix.dirname(node.path);
-      if (entries.get(parent)?.kind !== "directory") continue;
-      observe(node.path);
-      const selected = node.provenance?.findLast((origin) => origin.kind !== "blueprint");
-      const reason = selected ? ` Selected ${selected.kind} "${selected.id}"${selected.value ? ` = ${selected.value}` : ""} assigns this boundary to the feature.` : "";
-      report({
-        relative: node.path,
-        message: `Required architecture folder "${node.path}" is missing.${reason} Create the declared directory and place the code it owns there. Responsibility: ${node.description}`,
-        evidence: { path: node.path, expected: "directory", provenance: node.provenance ?? [],
-          ...(node.module ? { module: node.module } : {}), ...(node.policyIds ? { policyIds: node.policyIds } : {}) },
-      });
-    }
+    checkRequiredNodes(featureNodes, { entries, ignores, rules, root: absoluteRoot, source, observe, report, reportSymlink });
 
     const entrypointPaths = entrypoints.map((name) => featureRoot.relative + "/" + name);
     const foundEntrypoints = entrypointPaths
@@ -387,7 +493,9 @@ export function checkReferenceStructure(config = {}, { onEvidence } = {}) {
       const name = path.posix.basename(child.relative);
       const expectedNode = expectedByName.get(name);
       if (expectedNode) {
-        if (child.kind !== expectedNode.kind) {
+        const requiredKindAlreadyChecked = requiredNode(expectedNode) &&
+          !featureEntrypointRequirement(expectedNode);
+        if (child.kind !== expectedNode.kind && !requiredKindAlreadyChecked) {
           report({
             relative: child.relative,
             message: '"' + child.relative + '" is a ' + child.kind + ', but this path is declared as the ' +

@@ -31,15 +31,18 @@ describe("seedWorkspace", () => {
     expect(first.files).toContain(".repoatlas/index.js");
     expect(first.files).toContain(".repoatlas/sync-state.json");
     expect(first.files).toContain("package.json");
-    expect(first.files).toContain("src/app/main.ts");
+    expect(first.files).not.toContain("src/app/main.ts");
     expect(first.files).toContain("src/features/example/index.ts");
-    expect(first.directories).toContain("src/features/example/domain");
+    expect(first.directories).toEqual([".repoatlas", "src", "src/app", "src/features", "src/shared", "src/features/example"]);
     expect(first.directories).not.toContain("packages/example-package");
-    expect(first.files).toContain("packages/.gitkeep");
+    expect(first.files).not.toContain("packages/.gitkeep");
+    expect(first.entries).toHaveLength(first.directories.length + first.files.length);
+    expect(first.entries).toContainEqual(expect.objectContaining({ path: "src/features/example", reason: expect.objectContaining({ code: "selected-feature" }) }));
+    expect(first.entries.every((entry) => entry.reason.message.length > 0)).toBe(true);
     expect(fs.readdirSync(root)).toEqual([]);
   });
 
-  it("creates a runnable seed and treats an unchanged repeat as a no-op", () => {
+  it("creates a minimal seed and treats an unchanged repeat as a no-op", () => {
     const root = createRoot();
 
     const created = seedWorkspace(root);
@@ -49,7 +52,7 @@ describe("seedWorkspace", () => {
     const knip = JSON.parse(fs.readFileSync(path.join(root, ".repoatlas/knip.json"), "utf8"));
 
     expect(created.files).toContain(".repoatlas/tsconfig.eslint.json");
-    expect(created.files).toContain("src/features/example/domain/.gitkeep");
+    expect(created.files).toContain("src/shared/.gitkeep");
     expect(repeated.files).toEqual([]);
     expect(repeated.directories).toEqual([]);
     expect(packageJson.scripts.check).toBe("repoatlas check");
@@ -57,9 +60,9 @@ describe("seedWorkspace", () => {
     expect(config).toContain("  enabled: true");
     expect(config).toContain("  profile: feature-layered");
     expect(config).toContain("  version: 2");
-    expect(knip.entry).toEqual(["src/app/main.ts"]);
-    expect(fs.readFileSync(path.join(root, "src/app/main.ts"), "utf8"))
-      .toContain('import "@/features/example/index.js";');
+    expect(knip.entry).toEqual(["src/features/example/index.ts"]);
+    expect(repeated.entries).toEqual([]);
+    expect(fs.existsSync(path.join(root, "src/app/main.ts"))).toBe(false);
     expect(fs.readFileSync(path.join(root, "src/features/example/index.ts"), "utf8"))
       .not.toContain("export ");
   });
@@ -80,10 +83,9 @@ describe("seedWorkspace", () => {
     expect(result.files).toContain("client/src/capabilities/billing/index.ts");
     expect(result.files).toContain("client/src/capabilities/billing/infrastructure/api/dto/.gitkeep");
     expect(result.files).toContain("client/src/capabilities/billing/infrastructure/http/.gitkeep");
-    expect(result.files).toContain("client/src/capabilities/billing/core/.gitkeep");
+    expect(result.files).not.toContain("client/src/capabilities/billing/core/.gitkeep");
     expect(result.files).not.toContain("packages/.gitkeep");
-    expect(fs.readFileSync(path.join(root, "client/src/app/main.ts"), "utf8"))
-      .toContain('import "@/capabilities/billing/index.js";');
+    expect(fs.existsSync(path.join(root, "client/src/app/main.ts"))).toBe(false);
     expect(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8"))
       .toContain("domain: core");
   });
@@ -98,7 +100,7 @@ describe("seedWorkspace", () => {
     const knip = JSON.parse(fs.readFileSync(path.join(root, ".repoatlas/knip.json"), "utf8"));
     expect(config).toContain("  profile: feature-layered");
     expect(config).toContain("  version: 2");
-    expect(knip.entry).toEqual(["src/app/main.ts"]);
+    expect(knip.entry).toEqual(["src/features/example/index.ts"]);
   });
 
   it("preflights all conflicts before creating any files or directories", () => {
@@ -120,7 +122,7 @@ describe("seedWorkspace", () => {
 
     const secondRoot = createRoot();
     fs.mkdirSync(path.join(secondRoot, "src"));
-    fs.mkdirSync(path.join(secondRoot, "src/app/main.ts"), { recursive: true });
+    fs.mkdirSync(path.join(secondRoot, "src/features/example/index.ts"), { recursive: true });
     expect(() => seedWorkspace(secondRoot)).toThrow(/conflicts with an existing directory/);
     expect(fs.readdirSync(secondRoot, { withFileTypes: true }).map((entry) => entry.name))
       .toEqual(["src"]);

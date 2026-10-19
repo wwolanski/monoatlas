@@ -15,6 +15,7 @@ function inspectionText(inspection) {
   if (node) {
     lines.push(`Boundary: ${node.path}`, `Role: ${node.role}`, `Module: ${node.module ?? node.role}`, node.description,
       `Presence: ${node.presence}; kind: ${node.kind}; open: ${node.open}; allow files: ${node.allowFiles}`);
+    if (node.requirement) lines.push(`File requirement: ${node.requirement}`);
     for (const origin of node.provenance ?? []) {
       lines.push(`Origin: ${origin.kind} ${origin.id} (${origin.scope ?? "repository"}; ${origin.source ?? "blueprint"})`);
     }

@@ -3,6 +3,7 @@ import path from "node:path";
 import { stringify } from "yaml";
 
 import { createReferenceArchitecture } from "#src/architecture/reference.js";
+import { getArchitectureSeedPlan } from "#src/architecture/seed-plan.js";
 import {
   createScaffoldConfig,
   createScaffoldEslintTsconfig,
@@ -12,8 +13,8 @@ import { createScaffoldState } from "#src/workspace/scaffold-state.js";
 const DEFAULT_PATHS = Object.freeze({
   source: "src",
   features: "src/features",
-  packages: "packages",
-  tests: "tests",
+  packages: null,
+  tests: null,
 });
 
 const EXTENSION_FILES = {
@@ -152,7 +153,7 @@ function createTsconfig(paths) {
   )}\n`;
 }
 
-function createKnipConfig(paths) {
+function createKnipConfig(paths, entrypoints) {
   const project = [
     `${paths.source}/**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts}`,
     ...(paths.packages
@@ -165,7 +166,7 @@ function createKnipConfig(paths) {
       "$schema": "https://unpkg.com/knip@6/schema.json",
       ignoreFiles: [".repoatlas/**"],
       project,
-      entry: [`${paths.source}/app/main.ts`],
+      entry: entrypoints,
       rules: {
         files: "warn",
         exports: "warn",
@@ -184,7 +185,10 @@ function createKnipConfig(paths) {
   )}\n`;
 }
 
-function createSeedFiles(reference, paths) {
+function createSeedFiles(reference, paths, selection) {
+  const entrypoints = selection.entries.filter((entry) =>
+    entry.reason.code === "feature-entrypoint",
+  ).map((entry) => entry.path);
   const files = {
     ...EXTENSION_FILES,
     "package.json": createPackageJson(),
@@ -198,13 +202,13 @@ function createSeedFiles(reference, paths) {
       primaryTsconfig: "tsconfig.json",
       typescriptManifest: [],
     }),
-    ".repoatlas/knip.json": createKnipConfig(paths),
-    [`${paths.source}/app/main.ts`]: `// Application composition belongs here. Feature code should be wired through public APIs.
-import "@/${paths.features.slice(paths.source.length + 1)}/${reference.featureName}/index.js";
-`,
-    [`${paths.features}/${reference.featureName}/index.ts`]: `// This feature is a starting point. Export named symbols only when the feature has a real public API.
-`,
+    ".repoatlas/knip.json": createKnipConfig(paths, entrypoints),
   };
+  for (const entry of selection.entries) {
+    if (entry.kind !== "file") continue;
+    files[entry.path] = entry.reason.code === "feature-entrypoint"
+      ? "// Export named symbols here when the feature has a real public API.\n" : "";
+  }
 
   const configLayout = {
     source: paths.source,
@@ -240,10 +244,9 @@ import "@/${paths.features.slice(paths.source.length + 1)}/${reference.featureNa
   return files;
 }
 
-function createDirectoryMarkers(reference, plannedFiles) {
-  const directories = reference.nodes
-    .filter((node) => node.kind === "directory" && !node.template)
-    .map((node) => node.path);
+function createDirectoryMarkers(reference, selection, plannedFiles) {
+  const nodes = new Map(reference.nodes.map((node) => [node.path, node]));
+  const directories = selection.entries.filter((entry) => entry.kind === "directory").map((entry) => entry.path);
   const filePaths = new Set(Object.keys(plannedFiles));
   const childDirectories = new Set();
   for (const directory of directories) {
@@ -254,8 +257,9 @@ function createDirectoryMarkers(reference, plannedFiles) {
     const parent = path.posix.dirname(file);
     if (parent !== ".") childDirectories.add(parent);
   }
-  for (const node of reference.nodes) {
-    if (node.kind !== "directory" || node.template || childDirectories.has(node.path)) continue;
+  for (const directory of directories) {
+    if (childDirectories.has(directory)) continue;
+    const node = nodes.get(directory);
     const comments = [node.role, node.description]
       .flatMap((value) => String(value).split(/\r?\n/))
       .map((line) => `# ${line.trim()}`)
@@ -292,10 +296,9 @@ function planSeed(root, options) {
     paths,
     featureName,
   });
-  reference.featureName = featureName;
-
-  const files = createSeedFiles(reference, paths);
-  const directories = createDirectoryMarkers(reference, files);
+  const selection = getArchitectureSeedPlan(reference, { includeRoots: ["packages", "tests"].filter((role) => paths[role]) });
+  const files = createSeedFiles(reference, paths, selection);
+  const directories = createDirectoryMarkers(reference, selection, files);
   directories.push(".repoatlas");
 
   const allDirectories = new Set(directories);
@@ -358,6 +361,22 @@ function planSeed(root, options) {
       throw error;
     }
   });
+  const selectedByPath = new Map(selection.entries.map((entry) => [entry.path, entry]));
+  const entries = [
+    ...newDirectories.map((directory) => ({ path: directory, kind: "directory" })),
+    ...plannedFiles.map((file) => ({ path: file, kind: "file" })),
+  ].map((entry) => {
+    const selected = selectedByPath.get(entry.path);
+    if (selected) return selected;
+    const parent = path.posix.dirname(entry.path);
+    const marker = path.posix.basename(entry.path) === ".gitkeep";
+    const reason = marker
+      ? { code: "directory-marker", message: `Keep the selected empty directory "${parent}" in version control.` }
+      : entry.kind === "directory" && entry.path !== ".repoatlas"
+        ? { code: "parent-directory", message: "Parent directory needed by a selected seed item." }
+        : { code: "tooling", message: "RepoAtlas configuration or analysis tooling for the new repository." };
+    return { ...entry, reason, provenance: marker ? selectedByPath.get(parent)?.provenance ?? [] : [] };
+  });
   return {
     root: rootPath,
     files,
@@ -365,6 +384,7 @@ function planSeed(root, options) {
     plannedFiles,
     unchangedFiles,
     architecture: reference.architecture,
+    entries,
   };
 }
 
@@ -373,12 +393,14 @@ export function seedWorkspace(root = process.cwd(), { dryRun = false, architectu
   const plan = planSeed(root, { architecture, paths, featureName });
   if (dryRun) {
     return {
+      apiVersion: "repoatlas.seed/v1",
       dryRun: true,
       root: plan.root,
       files: plan.plannedFiles,
       directories: plan.directories,
       unchanged: plan.unchangedFiles,
       architecture: plan.architecture,
+      entries: plan.entries,
     };
   }
 
@@ -402,11 +424,13 @@ export function seedWorkspace(root = process.cwd(), { dryRun = false, architectu
     throw error;
   }
   return {
+    apiVersion: "repoatlas.seed/v1",
     dryRun: false,
     root: plan.root,
     files: plan.plannedFiles,
     directories: plan.directories,
     unchanged: plan.unchangedFiles,
     architecture: plan.architecture,
+    entries: plan.entries,
   };
 }

@@ -5,6 +5,7 @@ export type ArchitectureRecordScope = ArchitectureScope | "feature-template";
 export type ArchitectureRecordSource = "feature" | "configuration" | "blueprint";
 export type ArchitectureNodeKind = "directory" | "file";
 export type ArchitectureNodePresence = "required" | "optional" | "illustrative";
+export type ArchitectureFileRequirement = "exact" | "feature-entrypoint";
 export type ArchitectureCoverage = "enforced" | "guidance";
 
 export interface SemanticIdentity {
@@ -21,6 +22,7 @@ export interface ArchitectureNodeContribution {
   readonly open?: boolean;
   readonly allowFiles?: boolean;
   readonly presence?: ArchitectureNodePresence;
+  readonly requirement?: ArchitectureFileRequirement;
   readonly coverage?: ArchitectureCoverage;
   readonly rules?: readonly string[];
   readonly requires?: ArchitectureRequirement;
@@ -188,6 +190,7 @@ export interface ArchitectureReferenceNode {
   readonly allowFiles?: boolean;
   readonly required: boolean;
   readonly presence?: ArchitectureNodePresence;
+  readonly requirement?: ArchitectureFileRequirement;
   readonly rules: string[];
   readonly coverage: ArchitectureCoverage;
   readonly provenance?: ArchitectureOrigin[];
@@ -333,6 +336,23 @@ export interface DecisionReferenceArchitecture {
 }
 
 export type ReferenceArchitecture = DecisionReferenceArchitecture;
+
+export interface ArchitectureSeedEntry {
+  readonly path: string;
+  readonly kind: ArchitectureNodeKind;
+  readonly reason: {
+    readonly code: "selected-feature" | "selected-root" | "feature-entrypoint" | "active-responsibility" | "required-file" | "required-boundary";
+    readonly message: string;
+  };
+  readonly provenance: readonly ArchitectureOrigin[];
+}
+
+export interface ArchitectureSeedPlan {
+  readonly apiVersion: "repoatlas.architecture-seed/v1";
+  readonly entries: readonly ArchitectureSeedEntry[];
+}
+
+export function getArchitectureSeedPlan(reference: ReferenceArchitecture, options?: { readonly includeRoots?: readonly ("packages" | "tests")[] }): ArchitectureSeedPlan;
 
 export interface ReferenceArchitecturePaths {
   readonly source?: string;
