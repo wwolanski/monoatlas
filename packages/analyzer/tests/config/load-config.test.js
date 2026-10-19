@@ -66,6 +66,8 @@ packagePolicy:
     expect(() => loadConfig(unsafe)).toThrow("parent segments");
     const overlapping = writeConfig(`paths:\n  packages: packages\npackagePolicy:\n  packages:\n    packages/foo:\n      layers: { domain: src/core, ui: src/core/ui }\n`);
     expect(() => loadConfig(overlapping)).toThrow("must not overlap");
+    const overlapsDefaultLayer = writeConfig(`paths:\n  packages: packages\npackagePolicy:\n  packages:\n    packages/foo:\n      layers: { domain: src }\n`);
+    expect(() => loadConfig(overlapsDefaultLayer)).toThrow("must not overlap");
     const invalidTypeLocality = writeConfig(`paths:\n  packages: packages\npackagePolicy:\n  typeLocality: strict\n`);
     expect(() => loadConfig(invalidTypeLocality)).toThrow("typeLocality must be boolean");
   });

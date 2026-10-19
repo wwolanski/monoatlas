@@ -9,6 +9,17 @@ export const DEFAULT_PACKAGE_POLICY = Object.freeze({
 
 const LAYOUTS = new Set(["auto", "flat", "layered"]);
 const LAYERS = new Set(["domain", "application", "infrastructure", "ui", "composition"]);
+const DEFAULT_PACKAGE_LAYERS = Object.freeze({
+  domain: "src/domain",
+  application: "src/application",
+  infrastructure: "src/infrastructure",
+  ui: "src/ui",
+  composition: "src/composition",
+});
+
+export function resolvePackageLayers(overrides = {}) {
+  return { ...DEFAULT_PACKAGE_LAYERS, ...overrides };
+}
 const ENTRY_KEYS = new Set([
   "enabled",
   "layout",
@@ -38,7 +49,7 @@ function relativePath(value, field) {
   ) {
     throw new TypeError(`${field} must be a repository-relative path without globs or parent segments`);
   }
-  const normalized = path.posix.normalize(source).replace(/^\.\//, "");
+  const normalized = path.posix.normalize(source).replace(/^\.\//, "").replace(/\/+$/, "");
   if (normalized === "." || normalized.startsWith("../")) {
     throw new TypeError(`${field} must name a directory or file`);
   }
@@ -116,12 +127,12 @@ export function normalizePackagePolicy(value = {}, packagesRoot = null) {
         if (!LAYERS.has(layer)) throw new TypeError(`${prefix}.layers has unknown layer "${layer}"`);
         item.layers[layer] = relativePath(layerPath, `${prefix}.layers.${layer}`);
       }
-      const layerPaths = Object.values(item.layers);
-      for (const [index, left] of layerPaths.entries()) {
-        if (layerPaths.some((right, otherIndex) => otherIndex !== index &&
-            (left === right || left.startsWith(`${right}/`)))) {
-          throw new TypeError(`${prefix}.layers paths must not overlap`);
-        }
+    }
+    const layerPaths = Object.values(resolvePackageLayers(item.layers));
+    for (const [index, left] of layerPaths.entries()) {
+      if (layerPaths.some((right, otherIndex) => otherIndex !== index &&
+          (left === right || left.startsWith(`${right}/`)))) {
+        throw new TypeError(`${prefix}.layers paths must not overlap`);
       }
     }
     packages[packagePath] = item;

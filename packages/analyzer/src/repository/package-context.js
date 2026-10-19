@@ -1,46 +1,15 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { normalizePackagePolicy } from "#src/config/package-policy.js";
+import { normalizePackagePolicy, resolvePackageLayers } from "#src/config/package-policy.js";
+import { readPackageManifest, scanPackageInventory } from "#src/repository/package-inventory.js";
 
-const DEFAULT_LAYERS = Object.freeze({
-  domain: "src/domain",
-  application: "src/application",
-  infrastructure: "src/infrastructure",
-  ui: "src/ui",
-  composition: "src/composition",
-});
-const SKIP_DIRECTORIES = new Set(["node_modules", "dist", "coverage", ".git", ".repoatlas"]);
 const inventoryCache = new Map();
 const INVENTORY_CACHE_LIMIT = 64;
 
 function inside(parent, candidate) {
   const relative = path.relative(parent, candidate);
   return relative === "" || (relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
-}
-
-function readPackage(manifestPath) {
-  try {
-    const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
-    if (!manifest || typeof manifest !== "object" || typeof manifest.name !== "string") return null;
-    return { root: path.dirname(manifestPath), manifest, name: manifest.name };
-  } catch {
-    return null;
-  }
-}
-
-function collectPackages(directory, result) {
-  if (!fs.existsSync(directory)) return;
-  const manifestPath = path.join(directory, "package.json");
-  if (fs.existsSync(manifestPath)) {
-    const found = readPackage(manifestPath);
-    if (found) result.push(found);
-  }
-  for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
-    if (entry.isDirectory() && !entry.name.startsWith(".") && !SKIP_DIRECTORIES.has(entry.name)) {
-      collectPackages(path.join(directory, entry.name), result);
-    }
-  }
 }
 
 function packageInventory(settings = {}, cwd = process.cwd()) {
@@ -50,22 +19,34 @@ function packageInventory(settings = {}, cwd = process.cwd()) {
   const policy = normalizePackagePolicy(settings.packagePolicy, packagesPath);
   const cacheKey = JSON.stringify([repositoryRoot, packagesPath, settings.resolverCacheKey, policy]);
   if (inventoryCache.has(cacheKey)) return inventoryCache.get(cacheKey);
-  const root = path.resolve(repositoryRoot, packagesPath);
-  const packages = [];
-  collectPackages(root, packages);
-  const result = packages.map((entry) => {
-    const relative = path.relative(repositoryRoot, entry.root).replaceAll(path.sep, "/");
+  const inventory = scanPackageInventory(repositoryRoot, { scope: packagesPath });
+  const packageNames = new Map();
+  const result = inventory.packages.map((entry) => {
+    const manifest = readPackageManifest(entry, { requireName: true });
+    const name = manifest.name;
+    const previous = packageNames.get(name);
+    if (previous) {
+      throw new Error(
+        `Duplicate package name "${name}" under paths.packages: "${previous}" and "${entry.relative}".`,
+      );
+    }
+    packageNames.set(name, entry.relative);
+    const packagePolicy = policy.packages[entry.relative] ?? {
+      enabled: true,
+      layout: policy.defaultLayout,
+      enforcePublicImports: true,
+      typeLocality: policy.typeLocality,
+      sourceEntrypoints: [],
+      allowedDependencies: null,
+      layers: {},
+    };
     return {
       ...entry,
-      relative,
-      policy: policy.packages[relative] ?? {
-        enabled: true,
-        layout: policy.defaultLayout,
-        enforcePublicImports: true,
-        typeLocality: policy.typeLocality,
-        sourceEntrypoints: [],
-        allowedDependencies: null,
-        layers: {},
+      manifest,
+      name,
+      policy: {
+        ...packagePolicy,
+        resolvedLayers: resolvePackageLayers(packagePolicy.layers),
       },
     };
   });
@@ -115,7 +96,7 @@ export function packageExportAllows(packageEntry, specifier) {
 
 export function packageLayerForFile(filename, packageEntry) {
   if (!packageEntry?.policy.enabled) return null;
-  const paths = { ...DEFAULT_LAYERS, ...packageEntry.policy.layers };
+  const paths = packageEntry.policy.resolvedLayers;
   const mode = packageEntry.policy.layout;
   if (mode === "flat") return null;
   if (mode === "auto") {

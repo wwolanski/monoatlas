@@ -4,6 +4,8 @@ import path from "node:path";
 import ts from "typescript";
 import { minimatch } from "minimatch";
 
+import { readPackageManifest, scanPackageInventory } from "#src/repository/package-inventory.js";
+
 const REPOATLAS_TSCONFIG = ".repoatlas/tsconfig.json";
 const REPOATLAS_ESLINT_TSCONFIG = ".repoatlas/tsconfig.eslint.json";
 
@@ -72,8 +74,8 @@ function firstDirectory(root, candidates) {
   return candidates.find((candidate) => isDirectory(root, candidate)) ?? null;
 }
 
-function detectSourceDirectory(root) {
-  const workspaceCandidates = workspacePackageDirectories(root)
+function detectSourceDirectory(root, workspaceDirectories) {
+  const workspaceCandidates = workspaceDirectories
     .flatMap((directory) => ["src", "app", "source"].map((leaf) => path.posix.join(directory, leaf)));
   const existing = unique([...SOURCE_CANDIDATES, ...workspaceCandidates]).filter((candidate) =>
     isDirectory(root, candidate),
@@ -114,37 +116,35 @@ function readJsonFile(filePath) {
 }
 
 function packageWorkspacePatterns(root) {
-  const manifest = readJsonFile(path.join(root, "package.json"));
-  const workspaces = Array.isArray(manifest?.workspaces)
-    ? manifest.workspaces
-    : manifest?.workspaces?.packages;
-  return Array.isArray(workspaces)
-    ? workspaces.filter((entry) => typeof entry === "string")
-    : [];
+  const manifestPath = path.join(root, "package.json");
+  if (!fs.existsSync(manifestPath)) return [];
+  const manifest = readPackageManifest({ relative: ".", manifestPath });
+  const configured = manifest.workspaces;
+  const workspaces = Array.isArray(configured)
+    ? configured
+    : configured && typeof configured === "object" && !Array.isArray(configured)
+      ? configured.packages
+      : configured === undefined
+        ? []
+        : null;
+  if (!Array.isArray(workspaces) || workspaces.some((entry) => typeof entry !== "string" || !entry.trim())) {
+    throw new TypeError('Invalid package manifest at "./package.json": workspaces must be an array of non-empty patterns');
+  }
+  return workspaces;
 }
 
-function workspacePackageDirectories(root) {
+function workspacePackageDirectories(root, patterns) {
   const found = new Set();
-  for (const pattern of packageWorkspacePatterns(root)) {
+  for (const pattern of patterns) {
     const normalizedPattern = pattern.replaceAll("\\", "/").replace(/^\.\//, "");
     const prefix = normalizedPattern.split(/[?*\u005B{]/, 1)[0].replace(/\/$/, "") || ".";
     if (prefix === "." || prefix.startsWith("../") || path.posix.isAbsolute(prefix)) continue;
-    const base = path.join(root, prefix);
-    if (!isDirectory(root, prefix)) continue;
-    const visit = (directory, depth) => {
-      if (depth > 4) return;
-      const relative = path.relative(root, directory).replaceAll(path.sep, "/");
-      if (isFile(root, path.posix.join(relative, "package.json")) &&
-          minimatch(relative, normalizedPattern)) {
-        found.add(relative);
-      }
-      for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
-        if (entry.isDirectory() && !["node_modules", "dist", "coverage", ".git", ".repoatlas"].includes(entry.name)) {
-          visit(path.join(directory, entry.name), depth + 1);
-        }
-      }
-    };
-    visit(base, 0);
+    const inventory = scanPackageInventory(root, { scope: prefix });
+    for (const packageEntry of inventory.packages) {
+      if (!minimatch(packageEntry.relative, normalizedPattern)) continue;
+      readPackageManifest(packageEntry);
+      found.add(packageEntry.relative);
+    }
   }
   return [...found].sort();
 }
@@ -174,26 +174,10 @@ function tsconfigFilesInDirectory(root, directory) {
 
 function collectPackageTsconfigs(root, packagesDirectory) {
   if (!packagesDirectory) return [];
-  const result = [];
-  const visit = (directory, depth) => {
-    if (depth > 3) return;
-    for (const entry of fs.readdirSync(path.join(root, directory), {
-      withFileTypes: true,
-    })) {
-      if (!entry.isDirectory()) continue;
-      if (["node_modules", "dist", "coverage", ".repoatlas"].includes(entry.name))
-        continue;
-      const child = path.posix.join(directory, entry.name);
-      result.push(...tsconfigFilesInDirectory(root, child));
-      visit(child, depth + 1);
-    }
-  };
-  try {
-    visit(packagesDirectory, 0);
-  } catch {
-    return [];
-  }
-  return unique(result);
+  const inventory = scanPackageInventory(root, { scope: packagesDirectory });
+  return unique(inventory.directories.flatMap((directory) =>
+    tsconfigFilesInDirectory(root, directory),
+  )).sort();
 }
 
 function patternsFromTsconfigs(root, projects) {
@@ -322,21 +306,16 @@ function typesForPackages(root, packageDirectories) {
   const types = [];
   for (const directory of packageDirectories) {
     const manifestPath = path.join(root, directory, "package.json");
-    try {
-      const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
-      for (const dependencies of [
-        manifest.dependencies,
-        manifest.devDependencies,
-        manifest.optionalDependencies,
-        manifest.peerDependencies,
-      ]) {
-        for (const packageName of Object.keys(dependencies ?? {})) {
-          types.push(typeNameFromPackage(packageName));
-        }
+    const manifest = readPackageManifest({ relative: directory, manifestPath });
+    for (const dependencies of [
+      manifest.dependencies,
+      manifest.devDependencies,
+      manifest.optionalDependencies,
+      manifest.peerDependencies,
+    ]) {
+      for (const packageName of Object.keys(dependencies ?? {})) {
+        types.push(typeNameFromPackage(packageName));
       }
-    } catch {
-      // Invalid manifests are reported by package tooling; layout detection
-      // remains best-effort and must not make `repoatlas init` unusable.
     }
 
     const tsconfigPath = path.join(root, directory, "tsconfig.json");
@@ -412,7 +391,9 @@ function yamlString(value) {
 }
 
 export function detectRepositoryLayout(root, { paths = {} } = {}) {
-  const source = paths.source ?? detectSourceDirectory(root);
+  const workspacePatterns = packageWorkspacePatterns(root);
+  const workspaceDirectories = workspacePackageDirectories(root, workspacePatterns);
+  const source = paths.source ?? detectSourceDirectory(root, workspaceDirectories);
   const frontendRoot = source === "." ? "." : path.posix.dirname(source);
   const features = Object.hasOwn(paths, "features") ? paths.features : firstDirectory(
     root,
@@ -456,8 +437,6 @@ export function detectRepositoryLayout(root, { paths = {} } = {}) {
   const primaryTsconfig = hasExistingConfiguredTsconfig
     ? configuredTsconfig
     : sourceProjects[0] ?? REPOATLAS_TSCONFIG;
-  const workspacePatterns = packageWorkspacePatterns(root);
-  const workspaceDirectories = workspacePackageDirectories(root);
   const unmanagedScopes = UNMANAGED_SCOPE_CANDIDATES.filter((candidate) =>
     isDirectory(root, candidate),
   ).filter((candidate) => candidate !== frontendRoot);

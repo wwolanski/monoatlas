@@ -410,6 +410,46 @@ describe("repository custom-rules scaffold", () => {
     expect(knip.ignoreWorkspaces).toEqual(["server", "extension"]);
   });
 
+  it("keeps workspace membership separate from the configured package-scope TypeScript inventory", () => {
+    const root = createTemporaryRoot("repoatlas-deep-package-inventory-");
+    const workspace = "packages/group/a/b/c/workspace";
+    const policyOnly = "packages/group/a/b/c/policy-only";
+    fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({
+      private: true,
+      workspaces: ["packages/**/workspace"],
+    }));
+    for (const [directory, name] of [[workspace, "@example/workspace"], [policyOnly, "@example/policy-only"]]) {
+      fs.mkdirSync(path.join(root, directory), { recursive: true });
+      fs.writeFileSync(path.join(root, directory, "package.json"), JSON.stringify({ name }));
+      fs.writeFileSync(path.join(root, directory, "tsconfig.json"), JSON.stringify({ include: ["src/**/*.ts"] }));
+    }
+
+    const scaffold = ensureCustomRulesScaffold(root);
+    const config = loadConfig(root);
+    const knip = JSON.parse(fs.readFileSync(path.join(scaffold.directory, "knip.json"), "utf8"));
+
+    expect(config.paths.packages).toBe("packages");
+    expect(config.typescript.projects).toEqual(expect.arrayContaining([
+      `${workspace}/tsconfig.json`,
+      `${policyOnly}/tsconfig.json`,
+    ]));
+    expect(Object.keys(knip.workspaces)).toEqual([workspace]);
+  });
+
+  it("reports malformed package manifests selected by npm workspace patterns", () => {
+    const root = createTemporaryRoot("repoatlas-malformed-workspace-package-");
+    fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({
+      private: true,
+      workspaces: ["packages/*"],
+    }));
+    const malformed = path.join(root, "packages", "broken");
+    fs.mkdirSync(malformed, { recursive: true });
+    fs.writeFileSync(path.join(malformed, "package.json"), "{");
+
+    expect(() => detectRepositoryLayout(root))
+      .toThrow(/Invalid package manifest.*packages\/broken\/package\.json/);
+  });
+
   it("prefers a named frontend workspace over an unrelated root src", () => {
     const root = createTemporaryRoot("repoatlas-frontend-score-");
     fs.mkdirSync(path.join(root, "src"));
