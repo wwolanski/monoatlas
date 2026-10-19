@@ -46,6 +46,10 @@ describe("browser-safe change comparison", () => {
 
   it.each([
     { kind: "organize-api", feature: "orders", decisions: { "http-client": "feature" } },
+    { kind: "add-feature", feature: "orders", decisions: { "http-client": null } },
+    { kind: "add-feature", feature: "orders", decisions: { typo: null } },
+    { kind: "add-feature", feature: "orders", extensions: { typo: null } },
+    { kind: "add-feature", feature: "orders", presets: { typo: null } },
     { kind: "organize-api", feature: "orders", decisions: { "ui-logic": "hooks" } },
     { kind: "add-feature", feature: "../outside" },
     { kind: "add-feature", feature: "orders", command: "touch marker" },

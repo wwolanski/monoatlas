@@ -210,6 +210,39 @@ describe("repository change planning public API", () => {
     expect(plan.tasks).toContainEqual(expect.objectContaining({ code: "review-public-entrypoint", path: "src/features/orders/feature.ts" }));
   });
 
+  it.each(["ambiguous", "missing"])("keeps %s incoming dependencies visible and invalidates their edits", (kind) => {
+    const root = rootWithOrders();
+    if (kind === "ambiguous") {
+      write(root, "src/features/orders/infrastructure/api/orders.ts", "export const orders = 1;\n");
+      write(root, "src/features/orders/infrastructure/api/orders.js", "export const orders = 2;\n");
+    }
+    const importer = "src/shared/consumer.ts";
+    const source = 'import "@/features/orders/infrastructure/api/orders.js";\n';
+    write(root, importer, source);
+    const plan = planRepositoryChange({ root, change: {
+      kind: "organize-api", feature: "orders", decisions: { "api-operations": "read-write" },
+    } });
+    expect(plan.impact.imports).toContainEqual(expect.objectContaining({ path: importer, target: null, status: "unresolved" }));
+    expect(plan.limitations).toContainEqual(expect.objectContaining({ code: "unresolved-dependency", path: importer }));
+    write(root, importer, `${source}// changed consumer\n`);
+    expect(validateRepositoryChangePlan({ root, plan }).issues)
+      .toContainEqual(expect.objectContaining({ code: "files-changed" }));
+  });
+
+  it("observes new incoming references to a not-yet-created feature without including unrelated unresolved imports", () => {
+    const root = rootWithOrders();
+    const change = { kind: "add-feature", feature: "returns" };
+    const plan = planRepositoryChange({ root, change });
+    write(root, "src/shared/unrelated.ts", 'import "./missing.js";\n');
+    expect(validateRepositoryChangePlan({ root, plan }).valid).toBe(true);
+    const importer = "src/shared/returns.ts";
+    write(root, importer, 'export { returns } from "../features/returns/index.js";\n');
+    const updated = planRepositoryChange({ root, change });
+    expect(updated.impact.imports).toEqual([expect.objectContaining({ path: importer, target: null, status: "unresolved" })]);
+    expect(validateRepositoryChangePlan({ root, plan }).issues)
+      .toContainEqual(expect.objectContaining({ code: "files-changed" }));
+  });
+
   it("keeps retiring API boundaries out of proposed file destinations", () => {
     const root = rootWithOrders();
     editConfig(root, (config) => { config.architecture.features.orders.presets["backend-integration"].preset = "advanced"; });

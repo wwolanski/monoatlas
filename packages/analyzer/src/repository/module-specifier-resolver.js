@@ -481,7 +481,9 @@ export function resolveModuleSpecifier({
     sourceCandidates(unresolved, extension, extensionMap),
     namespace,
   );
-  const result = { kind, cleanSpecifier, target };
+  // Preserve the lexical destination even when no unique source file exists.
+  // Impact inventories need it to retain unresolved incoming dependencies.
+  const result = { kind, cleanSpecifier, target, unresolved };
   resolveCache.set(cacheKey, result);
   return { ...result };
 }

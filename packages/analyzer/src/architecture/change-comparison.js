@@ -40,13 +40,17 @@ function proposeArchitectureContract(contract, change) {
   const feature = { ...next.architecture.features?.[change.feature] };
   for (const key of ["decisions", "extensions", "presets"]) {
     if (change[key] === undefined) continue;
-    feature[key] = patchMapping(feature[key], change[key], `change.${key}`);
-    if (change.kind === "organize-api") for (const id of Object.keys(change[key])) {
-      const definition = catalog[key]?.[id];
-      if (!definition || definition.module !== "backend-integration") {
+    mapping(change[key], `change.${key}`);
+    // Validate patch addresses before null removes them from the target contract.
+    for (const id of Object.keys(change[key])) {
+      if (!Object.hasOwn(catalog[key], id)) throw new TypeError(`change.${key} has unknown key "${id}".`);
+      const definition = catalog[key][id];
+      if (definition.scope !== "feature") throw new TypeError(`change.${key}.${id} is repository-scoped and cannot be overridden by a feature.`);
+      if (change.kind === "organize-api" && definition.module !== "backend-integration") {
         throw new TypeError(`organize-api only changes feature-local backend-integration choices; "${id}" is outside that module.`);
       }
     }
+    feature[key] = patchMapping(feature[key], change[key], `change.${key}`);
   }
   // Adding an instance with inherited choices does not materialize default selections.
   if (Object.keys(feature).length) next.architecture.features = { ...next.architecture.features, [change.feature]: feature };

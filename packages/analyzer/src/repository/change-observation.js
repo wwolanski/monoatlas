@@ -99,7 +99,8 @@ export function observeArchitectureChange(root, config, comparison, proposed = c
     for (const dependency of parsed.dependencies) {
       const resolved = resolveModuleSpecifier({ importerPath: path.join(root, file), specifier: dependency.specifier, settings: config, cwd: root });
       const target = resolved?.target ? path.relative(root, resolved.target).split(path.sep).join("/") : null;
-      if (!inside(featurePath, file) && !(target && inside(featurePath, target))) continue;
+      const candidate = resolved?.unresolved ? path.relative(root, resolved.unresolved).split(path.sep).join("/") : null;
+      if (!inside(featurePath, file) && !(target && inside(featurePath, target)) && !(candidate && inside(featurePath, candidate))) continue;
       if (target) {
         // Do not read targets reached through links or outside the repository.
         entries.set(target, observeChangePath(root, target));
@@ -107,6 +108,8 @@ export function observeArchitectureChange(root, config, comparison, proposed = c
       }
       relevant.add(file);
       imports.push({ path: file, ...dependency, target, status: target ? "resolved" : "unresolved", automatic: false });
+      if (!target) limitations.push({ code: "unresolved-dependency", path: file, specifier: dependency.specifier,
+        message: "No unique static target was resolved. Review this dependency before changing the feature's files or public contract." });
     }
   }
   for (const target of [...relevant]) {
