@@ -16,7 +16,7 @@ import type { ArchitectureReferenceNode } from "@repoatlas/analyzer/architecture
 import type { WorkspaceSlots } from "@web/shared/ui/workspace-slots.types.js";
 
 export function StructureFeature({ renderWorkspace }: { renderWorkspace: (slots: WorkspaceSlots) => ReactElement }): ReactElement {
-  const { featureName, setFeatureName, options, valid, reference, updateDecision, updateExtension, reset } = useStructureReference();
+  const { featureName, setFeatureName, options, valid, reference, updateDecision, updateExtension, updatePreset, reset } = useStructureReference();
   const [search, setSearch] = useState("");
   const [selectedPath, setSelectedPath] = useState("src/features/orders");
   const [collapsed, setCollapsed] = useState(() => new Set(["src/app", "src/shared"]));
@@ -24,7 +24,7 @@ export function StructureFeature({ renderWorkspace }: { renderWorkspace: (slots:
   const selected: ArchitectureReferenceNode | undefined = reference.nodes.find((node) => node.path === selectedPath) ?? reference.nodes.find((node) => node.role === "feature");
   const toggle = (path: string): void => setCollapsed((previous) => { const next = new Set(previous); if (next.has(path)) next.delete(path); else next.add(path); return next; });
   return renderWorkspace({
-    sidebar: <Configuration featureName={featureName} setFeatureName={setFeatureName} options={options} reference={reference} moduleRecord={reference.moduleRecord} decisionRecord={reference.decisionRecord} valid={valid} updateDecision={updateDecision} updateExtension={updateExtension} reset={reset} />,
+    sidebar: <Configuration featureName={featureName} setFeatureName={setFeatureName} options={options} reference={reference} moduleRecord={reference.moduleRecord} decisionRecord={reference.decisionRecord} valid={valid} updateDecision={updateDecision} updateExtension={updateExtension} updatePreset={updatePreset} reset={reset} />,
     toolbar: <><div className="toolbar-title"><StackIcon /><span>Explorer</span><span className="toolbar-separator">/</span><span className="muted">Reference</span></div><SearchField label="Search structure" placeholder="Find a file, folder or rule…" value={search} onChange={setSearch} /></>,
     inspector: selected ? <NodeInspector node={selected} reference={reference} featureName={featureName} decisionRecord={reference.decisionRecord} policyBindings={reference.policyBindings} flows={reference.flows} /> : <EmptyState title="No structure available">The reference architecture has no nodes to inspect.</EmptyState>,
     footer: <><span><span className="local-indicator" />Live reference</span><span>{reference.nodes.filter((node) => node.kind === "directory").length} folders <span className="footer-dot">·</span> {reference.nodes.filter((node) => node.kind === "file").length} files <span className="footer-dot">·</span> feature-layered v{reference.version}</span></>,

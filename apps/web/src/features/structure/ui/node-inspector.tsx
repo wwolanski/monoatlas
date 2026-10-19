@@ -16,10 +16,11 @@ interface NodeInspectorProps { node: ArchitectureReferenceNode; reference: Decis
 export function NodeInspector({ node, reference, featureName, decisionRecord = [], policyBindings = [], flows = [] }: NodeInspectorProps): ReactElement {
   const role = ROLES[node.role];
   const moduleId = node.module ?? node.role;
-  const inspection = getNodeInspection(node, decisionRecord, policyBindings, flows);
-  const featureRoot = reference.nodes.find((candidate) => candidate.role === "feature" && candidate.path.split("/").at(-1) === featureName);
+  const normalizedFeatureName = reference.nodes.find((candidate) => candidate.role === "feature")?.path.split("/").at(-1) ?? featureName.trim();
+  const inspection = getNodeInspection(node, decisionRecord, policyBindings, flows, reference.presetRecord);
+  const featureRoot = reference.nodes.find((candidate) => candidate.role === "feature" && candidate.path.split("/").at(-1) === normalizedFeatureName);
   const inSelectedFeature = node.role === "feature" && node.path === featureRoot?.path || Boolean(featureRoot && node.path.startsWith(`${featureRoot.path}/`));
-  const architectureOptions: ArchitectureOptions = getArchitectureOptions(reference, node, { ...(inSelectedFeature ? { featureName } : {}) });
+  const architectureOptions: ArchitectureOptions = getArchitectureOptions(reference, node, { ...(inSelectedFeature ? { featureName: normalizedFeatureName } : {}) });
   type RuleDefinition = NonNullable<NonNullable<Parameters<typeof getControlCoverage>[0]>["definitions"]>[number];
   const registry: Record<string, Record<string, RuleDefinition>> = lintMessageRegistry;
   const coverage = getControlCoverage({ rules: inspection.rules, reviews: inspection.reviews, path: node.path,
@@ -52,7 +53,7 @@ export function NodeInspector({ node, reference, featureName, decisionRecord = [
         </div>)}</details>}
       </Tabs.Content>
       <Tabs.Content value="checks"><NodeChecks coverage={coverage} /></Tabs.Content>
-      <Tabs.Content value="decisions"><NodeDecisions decisions={inspection.decisions} origins={node.provenance ?? []} options={architectureOptions} /></Tabs.Content>
+      <Tabs.Content value="decisions"><NodeDecisions decisions={inspection.decisions} origins={node.provenance ?? []} options={architectureOptions} presets={inspection.presets} /></Tabs.Content>
     </Tabs.Root>
   </>;
 }

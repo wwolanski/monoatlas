@@ -13,12 +13,19 @@ type SeedMode = "preview" | "generate";
 
 export function SeedDialog({ featureName, options, reference, disabled }: SeedDialogProps): ReactElement {
   const [mode, setMode] = useState<SeedMode>("preview");
+  const normalizedFeatureName = featureName.trim();
   const seedPlan = getArchitectureSeedPlan(reference);
   const extensionArgs = extensions.filter(([id]) => options.extensions[id] !== baseline.extensions[id]).map(([id]) => `--extension ${id}=${options.extensions[id] ? "true" : "false"}`).join(" ");
+  const featurePresets = reference.presetRecord.filter((preset) => preset.owner === normalizedFeatureName && preset.source === "feature");
+  const featureDecisions = reference.architecture.features[normalizedFeatureName]?.decisions ?? {};
+  const profileDecisionIds = new Set(featurePresets.flatMap((preset) => Object.keys(preset.decisions)));
   const decisionArgs = decisions.filter(([id, definition]) =>
-    architectureRequirementsEnabled(definition.requires, options.extensions) && options.decisions[id] !== baseline.decisions[id],
+    architectureRequirementsEnabled(definition.requires, options.extensions) && options.decisions[id] !== baseline.decisions[id] &&
+    !Object.hasOwn(featureDecisions, id) && !profileDecisionIds.has(id),
   ).map(([id]) => `--decision ${id}=${options.decisions[id]}`).join(" ");
-  const command = ["repoatlas seed", extensionArgs, decisionArgs, `--feature ${featureName}`, mode === "preview" ? "--dry-run" : ""].filter(Boolean).join(" ");
+  const presetArgs = featurePresets.map((preset) => `--preset ${preset.module}=${preset.preset}@${preset.version}`).join(" ");
+  const featureDecisionArgs = Object.entries(featureDecisions).map(([id, value]) => `--decision ${id}=${value}`).join(" ");
+  const command = ["repoatlas seed", extensionArgs, decisionArgs, `--feature ${normalizedFeatureName}`, presetArgs, featureDecisionArgs, mode === "preview" ? "--dry-run" : ""].filter(Boolean).join(" ");
   const handleModeChange = (value: string): void => {
     if (value === "preview" || value === "generate") setMode(value);
   };

@@ -2,10 +2,10 @@ import { type ReactElement } from "react";
 
 import { catalog } from "@web/features/structure/ui/structure-model.js";
 
-import type { ArchitectureDecisionRecord, ArchitectureOptions, ArchitectureOrigin } from "@repoatlas/analyzer/architecture";
+import type { ArchitectureDecisionRecord, ArchitectureOptions, ArchitectureOrigin, ArchitecturePresetRecord } from "@repoatlas/analyzer/architecture";
 
 function sourceLabel(source?: string): string {
-  return source === "feature" ? "Feature override" : source === "configuration" ? "Repository choice" : "Blueprint default";
+  return source === "preset" ? "Feature profile" : source === "feature" ? "Feature override" : source === "configuration" ? "Repository choice" : "Blueprint default";
 }
 
 function originLabel(origin: ArchitectureOrigin): string {
@@ -15,7 +15,7 @@ function originLabel(origin: ArchitectureOrigin): string {
   return `${decision?.label ?? origin.id}: ${decision?.options[origin.value]?.label ?? origin.value}`;
 }
 
-export function NodeDecisions({ decisions, origins, options }: { decisions: readonly ArchitectureDecisionRecord[]; origins: readonly ArchitectureOrigin[]; options: ArchitectureOptions }): ReactElement {
+export function NodeDecisions({ decisions, origins, options, presets = [] }: { decisions: readonly ArchitectureDecisionRecord[]; origins: readonly ArchitectureOrigin[]; options: ArchitectureOptions; presets?: readonly ArchitecturePresetRecord[] }): ReactElement {
   return <div className="node-tab-content">
     <p className="inspector-intro">The choices that shape this part of the tree. Change them in Configuration on the left.</p>
     {decisions.length ? <div className="node-choice-list">{decisions.map((decision) => {
@@ -23,12 +23,20 @@ export function NodeDecisions({ decisions, origins, options }: { decisions: read
       const option = definition?.options[decision.value];
       return <section className="node-choice" key={decision.id}>
         <h3>{definition?.label ?? decision.id}</h3><strong>{option?.label ?? decision.value}</strong>
-        <p>{option?.description ?? definition?.description}</p><span className="choice-source">{sourceLabel(decision.source)}</span>
+          <p>{option?.description ?? definition?.description}</p><span className="choice-source">{sourceLabel(decision.source)}</span>
+          {decision.preset && <p className="choice-provenance">Profile default: {decision.preset.value}{decision.deviation ? ` · locally changed to ${decision.value}` : " · effective value"}</p>}
       </section>;
     })}</div> : <p className="inspector-empty">No configurable choices directly affect this location.</p>}
     <details className="inspector-disclosure">
-      <summary>Available choices <span>{options.decisions.length + options.extensions.length}</span></summary>
+      <summary>Available choices <span>{options.decisions.length + options.extensions.length + options.presets.length}</span></summary>
       <p>These choices come from the shared architecture catalog for {options.owner} ({options.scope} scope). Availability reflects resolver and composition checks for this scope.</p>
+      {presets.map((preset) => <section className="node-choice" key={`profile-${preset.module}`}>
+        <h3>{catalog.modules[preset.module]?.label ?? preset.module} feature profile</h3>
+        <strong>{preset.preset} · v{preset.version}</strong>
+        <p>Profile choices are local to {preset.owner}. Effective decisions below show which defaults apply.</p>
+        <span className="choice-source">{preset.status === "exact" ? "Profile defaults unchanged" : "Profile has local deviations"}</span>
+        {preset.deviations.length > 0 && <ul>{preset.deviations.map((deviation) => <li key={deviation.id}><strong>{catalog.decisions[deviation.id]?.label ?? deviation.id}</strong><p>Profile: {deviation.presetValue} · Effective: {deviation.value} · {sourceLabel(deviation.source)}</p></li>)}</ul>}
+      </section>)}
       {options.decisions.map((decision) => <section className="node-choice" key={`decision-${decision.id}`}>
         <h3>{decision.label}</h3><span className="choice-source">Owner: {decision.current.owner} · Scope: {decision.scope} · Module: {decision.module}</span>
         <p>Current choice: {decision.current.value}</p>
@@ -52,7 +60,19 @@ export function NodeDecisions({ decisions, origins, options }: { decisions: read
           {option.reasons.map((reason, index) => <p key={`${reason.code}-${index}`}>{reason.message}</p>)}
         </li>)}</ul>
       </section>)}
-      {options.decisions.length + options.extensions.length === 0 && <p className="inspector-empty">No architecture choices are declared for this location.</p>}
+      {options.presets.map((profile) => <section className="node-choice" key={`available-profile-${profile.module}`}>
+        <h3>{catalog.modules[profile.module]?.label ?? profile.module} profile options</h3>
+        <span className="choice-source">Owner: {profile.current?.owner ?? options.owner} · Scope: {profile.scope} · Module: {profile.module}</span>
+        {profile.options.map((option) => <div className="profile-option-detail" key={`${option.value}@${option.version}`}>
+          <strong>{option.label ?? option.value} · v{option.version}</strong>
+          <span className="choice-source">{option.available ? "Available" : "Unavailable"}</span>
+          {option.description && <p>{option.description}</p>}
+          <p>Affects: {option.affects?.join(", ") ?? profile.module}{option.requires.length ? ` · Requires: ${option.requires.join(", ")}` : ""}</p>
+          <ul>{Object.entries(option.decisions).map(([id, value]) => <li key={id}><strong>{catalog.decisions[id]?.label ?? id}</strong>: {catalog.decisions[id]?.options[value]?.label ?? value}</li>)}</ul>
+          {option.reasons.map((reason, index) => <p key={`${reason.code}-${index}`}>{reason.message}</p>)}
+        </div>)}
+      </section>)}
+      {options.decisions.length + options.extensions.length + options.presets.length === 0 && <p className="inspector-empty">No architecture choices are declared for this location.</p>}
     </details>
     {origins.length > 0 && <details className="inspector-disclosure node-origins"><summary>Why this location exists</summary><p>These parts of the architecture added this location to the reference.</p><ul>{origins.map((origin, index) => <li key={`${origin.kind}-${origin.id}-${index}`}><strong>{originLabel(origin)}</strong><span>{origin.kind === "blueprint" ? "Base structure" : sourceLabel(origin.source)}</span></li>)}</ul></details>}
   </div>;
