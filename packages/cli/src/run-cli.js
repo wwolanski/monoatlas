@@ -94,7 +94,7 @@ export async function runRepoAtlas({
     }
     outputDiagnostics({
       diagnostics: result.diagnostics,
-      summary: result.providerSummary,
+      summary: result.summary,
       format,
       write,
     });

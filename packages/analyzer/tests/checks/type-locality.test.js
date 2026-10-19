@@ -109,7 +109,28 @@ describe("type locality project checker", () => {
       color: false,
     });
     expect(report).toContain("warning  TYPE-001:");
-    expect(report).toContain("✖ 1 problem (0 errors, 1 warning)");
+    expect(report).toContain("✖ 1 problem (0 errors, 1 warning, 0 info)");
+  });
+
+  it("counts info diagnostics separately from warnings in the summary", () => {
+    const report = formatTypeLocalityReport(
+      [
+        {
+          code: "TYPE-003",
+          name: "Unused",
+          file: "src/unused.types.ts",
+          line: 2,
+          column: 13,
+          consumers: [],
+          publicContract: false,
+          severity: "info",
+        },
+      ],
+      { root: "/repo", color: false },
+    );
+
+    expect(report).toContain("info  TYPE-003:");
+    expect(report).toContain("✖ 1 problem (0 errors, 0 warnings, 1 info)");
   });
 
   it.each([
@@ -566,7 +587,7 @@ describe("type locality project checker", () => {
       '1:18  error  TYPE-004: Type declaration "FeedbackEntry"',
     );
     expect(report).toContain("type-locality");
-    expect(report).toContain("✖ 1 problem (1 error, 0 warnings)");
+    expect(report).toContain("✖ 1 problem (1 error, 0 warnings, 0 info)");
     expect(report).not.toContain("\u001B[");
   });
 

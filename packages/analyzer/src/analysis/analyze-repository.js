@@ -113,8 +113,9 @@ export async function analyzeRepository({
       write,
     });
   }
+  let registry;
   try {
-    const registry = mergeRuleRegistries(
+    registry = mergeRuleRegistries(
       lintMessageRegistry,
       workspace.extension.registry,
     );
@@ -136,7 +137,7 @@ export async function analyzeRepository({
   const diagnostics = [];
   const errors = [];
   const lintResults = [];
-  let combinedLintSummary = null;
+  const lintDiagnostics = [];
   const textWrite = write;
   const textWriteOutput = writeOutput;
 
@@ -159,12 +160,14 @@ export async function analyzeRepository({
           eslintArgs: lintArguments,
           extensionChecks: workspace.extension.checks,
           ruleControls: config.rules,
+          registry,
           includeOutput: true,
           write: textWrite,
           writeOutput: textWriteOutput,
         });
         lintResults.push(...lintResult.results);
-        combinedLintSummary = lintResult.combinedSummary;
+        lintDiagnostics.push(...lintResult.diagnostics);
+        errors.push(...lintResult.errors);
       } catch (error) {
         errors.push({ stage: "lint", message: error instanceof Error ? error.message : String(error) });
       }
@@ -252,12 +255,8 @@ export async function analyzeRepository({
   }
 
   const providerSummary = diagnosticsSummary(diagnostics);
-  const summary = combinedLintSummary ? {
-    problems: providerSummary.problems + combinedLintSummary.problems,
-    errors: providerSummary.errors + combinedLintSummary.errors,
-    warnings: providerSummary.warnings + combinedLintSummary.warnings,
-    info: providerSummary.info,
-  } : providerSummary;
+  diagnostics.unshift(...lintDiagnostics);
+  const summary = diagnosticsSummary(diagnostics);
   return {
     ok: summary.errors === 0 && errors.length === 0 && lintResults.every((result) => result.status === 0),
     command, root: repositoryRoot, format, diagnostics, errors, lintResults, summary, providerSummary,

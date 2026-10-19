@@ -1,7 +1,10 @@
 import { loadConfig } from "#src/config/load-config.js";
+import { getRuleControl } from "#src/config/rule-controls.js";
 import { loadWorkspaceCustomization } from "#src/workspace/workspace.js";
 import { resolveRepositoryRoot } from "#src/workspace/repository-root.js";
 import { runExtensionCheck, validateExtensionChecks } from "#src/checks/extension-check.js";
+
+const json = process.argv.includes("--format=json");
 
 async function runDirect() {
   const checkName = process.argv[2];
@@ -18,18 +21,34 @@ async function runDirect() {
     throw new Error(`Unknown RepoAtlas extension check "${checkName}".`);
   }
 
+  const definition = Object.values(workspace.extension.registry)
+    .flatMap((category) => Object.values(category))
+    .find((candidate) => candidate.code === check.ruleId);
+  const severity =
+    getRuleControl(config.rules, check.ruleId).severity ??
+    definition?.defaultSeverity ??
+    "error";
+
   const result = await runExtensionCheck(check, {
     root,
     configPath: workspace.configPath,
     ruleControls: config.rules,
   });
-  if (!result.ok) {
+  if (json) {
+    console.log(JSON.stringify({
+      diagnostics: !result.ok && !result.error ? [{ code: check.ruleId, message: result.output }] : [],
+      errors: result.error ? [{ message: result.output }] : [],
+    }));
+    if (result.error) process.exitCode = 1;
+  } else if (!result.ok) {
     process.stderr.write(`${result.output}\n`);
-    process.exitCode = 1;
+    if (result.error || !["info", "warning"].includes(severity)) process.exitCode = 1;
   }
 }
 
 runDirect().catch((error) => {
-  console.error(`Extension check runner failed: ${error instanceof Error ? error.message : String(error)}`);
+  const message = `Extension check runner failed: ${error instanceof Error ? error.message : String(error)}`;
+  if (json) console.log(JSON.stringify({ diagnostics: [], errors: [{ message }] }));
+  else console.error(message);
   process.exitCode = 1;
 });

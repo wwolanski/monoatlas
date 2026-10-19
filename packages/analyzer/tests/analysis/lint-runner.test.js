@@ -1,279 +1,85 @@
-import { fileURLToPath } from "node:url";
-
 import { describe, expect, it, vi } from "vitest";
+import { runLint, resolveEslintBin } from "@/analysis/lint-runner.js";
+import { defineMessage, lintMessageRegistry } from "@/registry/index.js";
 
-import {
-  formatCombinedSummary,
-  parseProblemSummary,
-  resolveEslintBin,
-  resolveEslintConfig,
-  runLint,
-} from "@/analysis/lint-runner.js";
+const lintMessage = { ruleId: "local/public-entrypoint-only", message: "ARCH-007: Private import", severity: 1, line: 3, column: 8 };
+const eslintResult = (messages = [], status = 0) => ({ status, stdout: JSON.stringify([{ filePath: "/repo/src/app/main.ts", messages }]), stderr: "" });
+const checkResult = (diagnostics = [], errors = []) => ({ status: 0, stdout: JSON.stringify({ diagnostics, errors }), stderr: "" });
+function run(responses = [eslintResult(), checkResult()], options = {}) {
+  const execute = vi.fn();
+  for (const response of responses) execute.mockReturnValueOnce(response);
+  const result = runLint({ root: "/repo", execute, write: vi.fn(), writeOutput: vi.fn(), environment: {}, includeOutput: true, ...options });
+  return { result, execute };
+}
 
-describe("lint runner", () => {
-  it("preserves ESLint output and counts for JSON callers", () => {
-    const execute = vi.fn()
-      .mockReturnValueOnce({ status: 1, stdout: "ARCH-019: example\n✖ 1 problem (1 error, 0 warnings)", stderr: "" })
-      .mockReturnValueOnce({ status: 0, stdout: "Type locality: no violations", stderr: "" });
-    const result = runLint({
-      root: "/repo",
-      execute,
-      includeOutput: true,
-      write: vi.fn(),
-      writeOutput: vi.fn(),
-      environment: {},
-      color: false,
-    });
-    expect(result.results[0]).toMatchObject({
-      name: "eslint",
-      status: 1,
-      stdout: expect.stringContaining("ARCH-019"),
-      summary: { problems: 1, errors: 1, warnings: 0 },
-    });
-    expect(result.combinedSummary?.problems).toBe(1);
+describe("structured lint runner", () => {
+  it("normalizes ESLint warnings without blocking and preserves evidence", () => {
+    const { result } = run([eslintResult([lintMessage]), checkResult()]);
+    expect(result).toMatchObject({ ok: true, errors: [], combinedSummary: { problems: 1, errors: 0, warnings: 1, info: 0 } });
+    expect(result.diagnostics[0]).toMatchObject({ ruleId: "ARCH-007", severity: "warning", location: { file: "src/app/main.ts", line: 3, column: 8 } });
+    expect(result.results[0].stdout).toContain("ARCH-007");
   });
-
-  it("runs ESLint and type locality even when ESLint reports violations", () => {
-    const execute = vi
-      .fn()
-      .mockReturnValueOnce({
-        status: 1,
-        stdout: "✖ 2 problems (2 errors, 0 warnings)",
-        stderr: "",
-      })
-      .mockReturnValueOnce({
-        status: 0,
-        stdout: "Type locality: no violations",
-        stderr: "",
-      });
-
-    const result = runLint({
-      root: "/repo",
-      eslintArgs: ["--fix"],
-      execute,
-      write: vi.fn(),
-      writeOutput: vi.fn(),
-      environment: {},
-      color: false,
-    });
-
+  it("preserves configured info severity", () => {
+    const { result } = run([eslintResult([lintMessage]), checkResult()], { ruleControls: { "ARCH-007": { severity: "info" } } });
+    expect(result).toMatchObject({ ok: true, combinedSummary: { errors: 0, warnings: 0, info: 1 } });
+  });
+  it("preserves info configured through an ESLint executor alias", () => {
+    const { result } = run([eslintResult([lintMessage]), checkResult()], { ruleControls: { "local/public-entrypoint-only": { severity: "info" } } });
+    expect(result).toMatchObject({ ok: true, combinedSummary: { errors: 0, warnings: 0, info: 1 } });
+  });
+  it("preserves a registered info default when ESLint emits warn", () => {
+    const definition = defineMessage({ code: "CUSTOM-002", summary: "Suggestion", defaultSeverity: "info", executors: [{ provider: "eslint", integration: "custom-eslint-rule", rule: "example/suggestion" }] });
+    const { result } = run([eslintResult([{ ...lintMessage, ruleId: "example/suggestion", message: "CUSTOM-002: Suggestion" }]), checkResult()], { registry: { ...lintMessageRegistry, custom: { suggestion: definition } } });
+    expect(result).toMatchObject({ ok: true, combinedSummary: { errors: 0, warnings: 0, info: 1 } });
+  });
+  it("runs subsequent checks after lint errors and counts each violation once", () => {
+    const { result, execute } = run([eslintResult([{ ...lintMessage, severity: 2 }], 1), checkResult([{ code: "TYPE-003", file: "src/value.types.ts", name: "Value", severity: "warning" }])], { eslintArgs: ["--fix"] });
+    expect(result).toMatchObject({ ok: false, errors: [], combinedSummary: { problems: 2, errors: 1, warnings: 1, info: 0 } });
     expect(execute).toHaveBeenCalledTimes(2);
-    expect(execute.mock.calls[0][1]).toEqual([
-      "--max-old-space-size=1536",
-      resolveEslintBin(),
-      ".",
-      "--config",
-      resolveEslintConfig(),
-      "--max-warnings",
-      "0",
-      "--fix",
-    ]);
-    expect(execute.mock.calls[1][1]).toEqual([
-      fileURLToPath(
-        new URL("../../src/checks/check-type-locality.mjs", import.meta.url),
-      ),
-    ]);
-    expect(result).toEqual({
-      ok: false,
-      results: [
-        { name: "eslint", status: 1 },
-        { name: "type-locality", status: 0 },
-      ],
-      combinedSummary: { problems: 2, errors: 2, warnings: 0 },
-    });
+    expect(execute.mock.calls[0][1]).toContain("--fix");
+    expect(execute.mock.calls[0][1]).not.toContain("--max-warnings");
+    expect(execute.mock.calls[1][1].at(-1)).toBe("--format=json");
   });
-
-  it("always uses the bundled config and rejects a competing --config", () => {
-    expect(() =>
-      runLint({
-        root: "/repo",
-        eslintArgs: ["--config", "eslint.config.js"],
-        execute: vi.fn(),
-        write: vi.fn(),
-        writeOutput: vi.fn(),
-        environment: {},
-        color: false,
-      }),
-    ).toThrow(/owns the ESLint configuration/);
+  it("preserves unregistered rules and fatal parser errors", () => {
+    const { result } = run([eslintResult([{ ...lintMessage, ruleId: "no-unused-vars", message: "Unused", severity: 2 }, { ...lintMessage, ruleId: null, message: "Parsing error", severity: 2, fatal: true }], 1), checkResult()]);
+    expect(result.diagnostics.map(({ ruleId }) => ruleId)).toEqual(["no-unused-vars", "eslint/parsing-error"]);
+    expect(result.diagnostics[1].evidence.fatal).toBe(true);
   });
-
-  it("allows disabling the ESLint heap limit", () => {
-    const execute = vi
-      .fn()
-      .mockReturnValue({ status: 0, stdout: "", stderr: "" });
-
-    runLint({
-      root: "/repo",
-      maxOldSpaceSizeMb: null,
-      execute,
-      write: vi.fn(),
-      writeOutput: vi.fn(),
-      environment: {},
-      color: false,
-    });
-
-    expect(execute.mock.calls[0][1]).toEqual([
-      resolveEslintBin(),
-      ".",
-      "--config",
-      resolveEslintConfig(),
-      "--max-warnings",
-      "0",
-    ]);
+  it.each(["--config", "-cother.js", "--format=json", "-fjson", "--output-file=result.json", "--max-warnings=3", "--quiet"])("rejects conflicting option %s", (argument) => {
+    expect(() => run([], { eslintArgs: [argument] })).toThrow(/RepoAtlas owns/);
   });
-
-  it("fails when type locality reports violations", () => {
-    const execute = vi
-      .fn()
-      .mockReturnValueOnce({ status: 0, stdout: "", stderr: "" })
-      .mockReturnValueOnce({
-        status: 1,
-        stdout: "",
-        stderr: "✖ 3 problems (3 errors, 0 warnings)",
-      });
-
-    expect(
-      runLint({
-        root: "/repo",
-        execute,
-        write: vi.fn(),
-        writeOutput: vi.fn(),
-        environment: {},
-        color: false,
-      }),
-    ).toMatchObject({
-      ok: false,
-      results: [
-        { name: "eslint", status: 0 },
-        { name: "type-locality", status: 1 },
-      ],
-      combinedSummary: { problems: 3, errors: 3, warnings: 0 },
-    });
+  it.each([
+    { status: 2, stdout: "", stderr: "Broken config" },
+    { status: 0, stdout: "not JSON", stderr: "" },
+    { status: null, signal: "SIGTERM", stdout: "", stderr: "" },
+    { error: new Error("spawn failed"), stdout: "", stderr: "" },
+    { status: 0, stdout: "{}", stderr: "" },
+  ])("fails closed on process/protocol errors and continues other checks", (response) => {
+    const { result, execute } = run([response, checkResult()]);
+    expect(result.ok).toBe(false);
+    expect(result.errors).toHaveLength(1);
+    expect(execute).toHaveBeenCalledTimes(2);
   });
-
-  it("passes only when both lint stages pass", () => {
-    const execute = vi
-      .fn()
-      .mockReturnValue({ status: 0, stdout: "", stderr: "" });
-
-    expect(
-      runLint({
-        root: "/repo",
-        execute,
-        write: vi.fn(),
-        writeOutput: vi.fn(),
-        environment: {},
-        color: false,
-      }),
-    ).toMatchObject({
-      ok: true,
-      combinedSummary: { problems: 0, errors: 0, warnings: 0 },
-    });
+  it("reports checker exceptions as operational errors", () => {
+    const { result } = run([eslintResult(), checkResult([], [{ message: "Broken TS project" }])]);
+    expect(result).toMatchObject({ ok: false, diagnostics: [], errors: [{ stage: "type-locality", message: "Broken TS project" }] });
   });
-
-  it("parses colored stylish summaries and formats an aggregate result", () => {
-    expect(
-      parseProblemSummary(
-        "\u001B[31m✖ 390 problems (390 errors, 0 warnings)\u001B[39m",
-      ),
-    ).toEqual({
-      problems: 390,
-      errors: 390,
-      warnings: 0,
-    });
-    expect(
-      formatCombinedSummary({ problems: 1, errors: 1, warnings: 0 }, false),
-    ).toBe("✖ 1 problem (1 error, 0 warnings)");
+  it("preserves native warning and info counts", () => {
+    const { result } = run([eslintResult(), checkResult([{ code: "TYPE-003", name: "Value", severity: "info" }, { code: "TYPE-004", name: "Other", severity: "warning" }])]);
+    expect(result).toMatchObject({ ok: true, combinedSummary: { problems: 2, errors: 0, warnings: 1, info: 1 } });
   });
-
-  it("forces colors in captured child output only when the parent supports colors", () => {
-    const execute = vi
-      .fn()
-      .mockReturnValue({ status: 0, stdout: "", stderr: "" });
-
-    runLint({
-      root: "/repo",
-      execute,
-      write: vi.fn(),
-      writeOutput: vi.fn(),
-      environment: { CI: "false" },
-      color: true,
-    });
-
-    expect(execute.mock.calls[0][2].env).toEqual({
-      CI: "false",
-      FORCE_COLOR: "1",
-    });
-    expect(execute.mock.calls[1][2].env).toEqual({
-      CI: "false",
-      FORCE_COLOR: "1",
-    });
+  it("uses registered extension metadata and severity", () => {
+    const definition = defineMessage({ code: "CUSTOM-001", summary: "Stale file", defaultSeverity: "warning", executors: [{ provider: "example", integration: "repository-check", rule: "generated" }] });
+    const { result } = run([checkResult(), checkResult([{ code: "CUSTOM-001", message: "Regenerate schema" }])], { eslintArgs: ["--checks-only"], extensionChecks: [{ name: "generated", ruleId: "CUSTOM-001", run() {} }], registry: { ...lintMessageRegistry, custom: { generated: definition } } });
+    expect(result).toMatchObject({ ok: true, combinedSummary: { warnings: 1, errors: 0 } });
+    expect(result.diagnostics[0]).toMatchObject({ ruleId: "CUSTOM-001", provider: { id: "example", rule: "generated" } });
   });
-
-  it("preserves explicit NO_COLOR behavior", () => {
-    const execute = vi
-      .fn()
-      .mockReturnValue({ status: 0, stdout: "", stderr: "" });
-    const environment = { NO_COLOR: "" };
-
-    runLint({
-      root: "/repo",
-      execute,
-      write: vi.fn(),
-      writeOutput: vi.fn(),
-      environment,
-      color: false,
-    });
-
-    expect(execute.mock.calls[0][2].env).toBe(environment);
-  });
-
-  it("runs repository extension checks and respects mode switches", () => {
-    const execute = vi
-      .fn()
-      .mockReturnValue({ status: 0, stdout: "", stderr: "" });
-    const extensionChecks = [
-      { name: "generated-contract", ruleId: "CHECK-GENERATED", run() {} },
-    ];
-
-    const checksOnly = runLint({
-      root: "/repo",
-      eslintArgs: ["--checks-only"],
-      extensionChecks,
-      execute,
-      write: vi.fn(),
-      writeOutput: vi.fn(),
-      environment: {},
-      color: false,
-    });
-
-    expect(checksOnly.results.map(({ name }) => name)).toEqual([
-      "type-locality",
-      "generated-contract",
-    ]);
-    expect(execute.mock.calls[1][1].at(-1)).toBe("generated-contract");
-  });
-
-  it("skips a disabled extension check before spawning its runner", () => {
-    const execute = vi
-      .fn()
-      .mockReturnValue({ status: 0, stdout: "", stderr: "" });
-
-    const result = runLint({
-      root: "/repo",
-      eslintArgs: ["--checks-only"],
-      extensionChecks: [
-        { name: "disabled-check", ruleId: "CHECK-DISABLED", run() {} },
-      ],
-      ruleControls: { "CHECK-DISABLED": false },
-      execute,
-      write: vi.fn(),
-      writeOutput: vi.fn(),
-      environment: {},
-      color: false,
-    });
-
+  it("honors modes, disabled extension checks and unlimited heap", () => {
+    const { result, execute } = run([eslintResult()], { eslintArgs: ["--eslint-only"], maxOldSpaceSizeMb: null });
+    expect(result.ok).toBe(true);
+    expect(execute.mock.calls[0][1][0]).toBe(resolveEslintBin());
     expect(execute).toHaveBeenCalledTimes(1);
-    expect(result.results).toEqual([{ name: "type-locality", status: 0 }]);
+    const checks = run([checkResult()], { eslintArgs: ["--checks-only"], extensionChecks: [{ name: "disabled", ruleId: "CUSTOM-001", run() {} }], ruleControls: { "CUSTOM-001": false } });
+    expect(checks.result.results.map(({ name }) => name)).toEqual(["type-locality"]);
   });
 });

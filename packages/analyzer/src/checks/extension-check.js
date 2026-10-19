@@ -78,7 +78,7 @@ export async function runExtensionCheck(check, context) {
       isExcepted,
     });
   } catch (error) {
-    return { ok: false, output: failureOutput(check, errorMessage(error)) };
+    return { ok: false, error: true, output: failureOutput(check, errorMessage(error)) };
   }
 
   if (result === false || (result && result.ok === false)) {

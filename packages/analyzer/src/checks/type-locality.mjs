@@ -453,7 +453,7 @@ function analyzeTypeLocalityProject({
       const configured = getRuleControl(ruleControls, diagnostic.code).severity;
       return {
         ...diagnostic,
-        severity: configured === "info" ? "warning" : configured ?? "error",
+        severity: configured ?? "error",
       };
     })
     .sort(
@@ -552,6 +552,7 @@ export function formatTypeLocalityReport(
   const lines = [];
   let errors = 0;
   let warnings = 0;
+  let info = 0;
   for (const [file, entries] of groups) {
     const absoluteFile = path.resolve(root, file);
     lines.push(paint(color, "4", "24", absoluteFile));
@@ -559,7 +560,8 @@ export function formatTypeLocalityReport(
       const rendered = formatTypeLocalityDiagnostic(diagnostic);
       const severity = diagnostic.severity ?? "error";
       if (severity === "error") errors += 1;
-      else warnings += 1;
+      else if (severity === "warning") warnings += 1;
+      else if (severity === "info") info += 1;
       const message = rendered.slice(
         rendered.indexOf(`  ${severity}  `) + `  ${severity}  `.length,
       );
@@ -573,7 +575,7 @@ export function formatTypeLocalityReport(
     lines.push("");
   }
 
-  const summary = `✖ ${diagnostics.length} problem${diagnostics.length === 1 ? "" : "s"} (${errors} error${errors === 1 ? "" : "s"}, ${warnings} warning${warnings === 1 ? "" : "s"})`;
+  const summary = `✖ ${diagnostics.length} problem${diagnostics.length === 1 ? "" : "s"} (${errors} error${errors === 1 ? "" : "s"}, ${warnings} warning${warnings === 1 ? "" : "s"}, ${info} info)`;
   lines.push(paint(color, "1;31", "22;39", summary));
   return lines.join("\n");
 }

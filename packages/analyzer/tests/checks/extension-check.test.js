@@ -1,3 +1,9 @@
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
 import { describe, expect, it } from "vitest";
 
 import {
@@ -6,6 +12,53 @@ import {
 } from "@/checks/extension-check.js";
 
 describe("repository extension checks", () => {
+  it("uses the registry default severity in the standalone runner", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-extension-check-"));
+    try {
+      const analyzerRoot = path.resolve(
+        path.dirname(fileURLToPath(import.meta.url)),
+        "../..",
+      );
+      const extensionDirectory = path.join(root, ".repoatlas");
+      fs.mkdirSync(extensionDirectory, { recursive: true });
+      fs.writeFileSync(
+        path.join(root, "package.json"),
+        JSON.stringify({ name: "extension-check-fixture", private: true }),
+      );
+      const defineMessageUrl = pathToFileURL(
+        path.join(analyzerRoot, "src/registry/define-message.js"),
+      ).href;
+      fs.writeFileSync(
+        path.join(extensionDirectory, "index.js"),
+        `import { defineMessage } from ${JSON.stringify(defineMessageUrl)};
+const warning = defineMessage({
+  code: "CUSTOM-WARN-001",
+  summary: "Generated files are stale",
+  defaultSeverity: "warning",
+  executors: [{ provider: "workspace", integration: "repository-check", rule: "stale-generated" }],
+});
+export default {
+  name: "extension-check-fixture",
+  registry: { custom: { staleGenerated: warning } },
+  checks: [{ name: "stale-generated", ruleId: "CUSTOM-WARN-001", run: () => false }],
+};
+`,
+      );
+
+      const result = spawnSync(
+        process.execPath,
+        [path.join(analyzerRoot, "src/checks/run-extension-check.mjs"), "stale-generated"],
+        { cwd: root, encoding: "utf8" },
+      );
+
+      expect(result.error).toBeUndefined();
+      expect(result.status).toBe(0);
+      expect(result.stderr).toContain('Extension check "stale-generated" failed');
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("validates a named check and accepts synchronous and asynchronous success", async () => {
     const checks = [
       { name: "sync-check", ruleId: "CHECK-SYNC", run: () => true },

@@ -1,39 +1,16 @@
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { stripVTControlCharacters } from "node:util";
 import { fileURLToPath } from "node:url";
 
-import { shouldUseColor } from "#src/checks/type-locality.mjs";
+import { diagnosticsSummary } from "#src/core/diagnostic.js";
+import { lintMessageRegistry } from "#src/registry/index.js";
+import { lintDiagnostics } from "#src/analysis/lint-diagnostics.js";
 import {
   validateExtensionChecks,
 } from "#src/checks/extension-check.js";
 import { isRuleEnabled } from "#src/config/rule-controls.js";
 import { resolveRepositoryRoot } from "#src/workspace/repository-root.js";
-
-const SUMMARY_PATTERN =
-  /✖\s+(\d+)\s+problems?\s+\((\d+)\s+errors?,\s+(\d+)\s+warnings?\)/g;
-
-export function parseProblemSummary(output) {
-  const matches = [
-    ...stripVTControlCharacters(output).matchAll(SUMMARY_PATTERN),
-  ];
-  const match = matches.at(-1);
-  if (!match) return null;
-  return {
-    problems: Number(match[1]),
-    errors: Number(match[2]),
-    warnings: Number(match[3]),
-  };
-}
-
-export function formatCombinedSummary(
-  { problems, errors, warnings },
-  color = shouldUseColor(),
-) {
-  const summary = `✖ ${problems} problem${problems === 1 ? "" : "s"} (${errors} error${errors === 1 ? "" : "s"}, ${warnings} warning${warnings === 1 ? "" : "s"})`;
-  return color ? `\u001B[1;31m${summary}\u001B[22;39m` : summary;
-}
 
 export function resolveEslintBin() {
   const require = createRequire(import.meta.url);
@@ -46,7 +23,7 @@ export function resolveEslintBin() {
   }
 }
 
-export function resolveEslintConfig() {
+function resolveEslintConfig() {
   return fileURLToPath(new URL("../eslint/config.js", import.meta.url));
 }
 
@@ -63,7 +40,7 @@ export function runLint({
     process.stdout.write(output);
   },
   environment = process.env,
-  color = shouldUseColor({ stream: process.stdout, env: environment }),
+  registry = lintMessageRegistry,
   includeOutput = false,
 } = {}) {
   const repositoryRoot = resolveRepositoryRoot(root);
@@ -75,22 +52,10 @@ export function runLint({
   const forwardedEslintArgs = eslintArgs.filter(
     (argument) => !["--checks-only", "--eslint-only"].includes(argument),
   );
-  if (
-    forwardedEslintArgs.some(
-      (argument) =>
-        argument === "--config" ||
-        argument === "-c" ||
-        argument.startsWith("--config="),
-    )
-  ) {
-    throw new Error(
-      "RepoAtlas owns the ESLint configuration; configure it through .repoatlas instead of --config.",
-    );
+  const ownedOptions = ["--config", "-c", "--format", "-f", "--output-file", "-o", "--max-warnings", "--quiet"];
+  if (forwardedEslintArgs.some((argument) => ownedOptions.some((flag) => argument === flag || argument.startsWith(`${flag}=`) || (flag.length === 2 && argument.startsWith(flag))))) {
+    throw new Error("RepoAtlas owns the ESLint configuration, diagnostic format and failure policy; configure rules through .repoatlas.");
   }
-  const childEnvironment =
-    color && !("FORCE_COLOR" in environment)
-      ? { ...environment, FORCE_COLOR: "1" }
-      : environment;
   const checker = fileURLToPath(
     new URL("../checks/check-type-locality.mjs", import.meta.url),
   );
@@ -110,24 +75,22 @@ export function runLint({
         ".",
         "--config",
         resolveEslintConfig(),
-        // Typed rules and import checks depend on other files. ESLint's
-        // per-file cache cannot invalidate results when those dependencies change.
-        "--max-warnings",
-        "0",
+        "--format",
+        "json",
         ...forwardedEslintArgs,
       ],
     },
     {
       name: "type-locality",
       kind: "check",
-      args: [checker],
+      args: [checker, "--format=json"],
     },
     ...validatedExtensionChecks
       .filter((check) => isRuleEnabled(ruleControls, check.ruleId))
       .map((check) => ({
         name: check.name,
         kind: "check",
-        args: [extensionChecker, check.name],
+        args: [extensionChecker, check.name, "--format=json"],
       })),
   ].filter(
     (command) =>
@@ -135,54 +98,51 @@ export function runLint({
       (!eslintOnly || command.kind === "eslint"),
   );
   const results = [];
-  const summaries = [];
-
+  const diagnostics = [];
+  const errors = [];
   for (const command of commands) {
     write(`\n=== ${command.name} ===`);
     const result = execute(process.execPath, command.args, {
       cwd: repositoryRoot,
       encoding: "utf8",
-      env: childEnvironment,
+      env: environment,
       maxBuffer: 16 * 1024 * 1024,
       stdio: ["inherit", "pipe", "pipe"],
     });
-    if (result.error) throw result.error;
-    writeOutput(result.stdout ?? "", "stdout");
     writeOutput(result.stderr ?? "", "stderr");
-    const status = result.status ?? 1;
-    const summary =
-      parseProblemSummary(`${result.stdout ?? ""}\n${result.stderr ?? ""}`) ??
-      (status === 0 ? { problems: 0, errors: 0, warnings: 0 } : null);
-    summaries.push(summary);
+    let found = [];
+    let failure;
+    try {
+      if (result.error) throw result.error;
+      if (result.signal || result.status === null || result.status > 1) {
+        throw new Error(result.stderr?.trim() || `${command.name} terminated (${result.signal ?? result.status})`);
+      }
+      const payload = JSON.parse(result.stdout);
+      if (command.kind !== "eslint") for (const notice of payload.notices ?? []) write(notice);
+      if (command.kind !== "eslint" && payload.errors?.length) {
+        throw new Error(payload.errors.map((error) => error.message).join("\n"));
+      }
+      found = lintDiagnostics(payload, { kind: command.kind === "eslint" ? "eslint" : command.name, root: repositoryRoot, registry, ruleControls });
+      if (result.status !== 0 && !found.some((diagnostic) => diagnostic.severity === "error")) {
+        throw new Error(result.stderr?.trim() || `${command.name} failed without error diagnostics (exit ${result.status})`);
+      }
+    } catch (error) {
+      failure = { stage: command.name, message: error instanceof Error ? error.message : String(error) };
+      errors.push(failure);
+    }
+    diagnostics.push(...found);
+    const summary = diagnosticsSummary(found);
     results.push({
       name: command.name,
-      status,
-      ...(includeOutput ? {
-        stdout: result.stdout ?? "",
-        stderr: result.stderr ?? "",
-        summary,
-      } : {}),
+      status: failure || summary.errors ? 1 : 0,
+      ...(includeOutput ? { stdout: result.stdout ?? "", stderr: result.stderr ?? "", summary } : {}),
     });
   }
-
-  const combinedSummary = summaries.every(Boolean)
-    ? summaries.reduce(
-        (total, summary) => ({
-          problems: total.problems + summary.problems,
-          errors: total.errors + summary.errors,
-          warnings: total.warnings + summary.warnings,
-        }),
-        { problems: 0, errors: 0, warnings: 0 },
-      )
-    : null;
-  if (combinedSummary) {
-    write("\n=== combined lint summary ===");
-    write(formatCombinedSummary(combinedSummary, color));
-  }
-
   return {
-    ok: results.every((result) => result.status === 0),
+    ok: errors.length === 0 && diagnostics.every((diagnostic) => diagnostic.severity !== "error"),
     results,
-    combinedSummary,
+    diagnostics,
+    errors,
+    combinedSummary: diagnosticsSummary(diagnostics),
   };
 }

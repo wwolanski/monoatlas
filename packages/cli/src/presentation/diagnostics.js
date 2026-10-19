@@ -10,7 +10,7 @@ export function outputDiagnostics({ diagnostics, summary, format, write }) {
     write(`\n${formatDiagnostic(diagnostic)}`);
   }
   write(
-    `\n${resolvedSummary.problems} provider problem${resolvedSummary.problems === 1 ? "" : "s"} ` +
+    `\n${resolvedSummary.problems} problem${resolvedSummary.problems === 1 ? "" : "s"} ` +
       `(${resolvedSummary.errors} errors, ${resolvedSummary.warnings} warnings, ${resolvedSummary.info} info)`,
   );
 }
