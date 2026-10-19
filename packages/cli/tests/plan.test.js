@@ -1,0 +1,106 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { afterEach, describe, expect, it } from "vitest";
+import { seedWorkspace } from "@repoatlas/analyzer/workspace";
+import { runRepoAtlas } from "@cli/run-cli.js";
+
+const roots = [];
+const cli = fileURLToPath(new URL("../bin/repoatlas.js", import.meta.url));
+function fixture(change = { kind: "add-feature", feature: "billing" }) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-plan-cli-"));
+  roots.push(root);
+  seedWorkspace(root, { featureName: "orders" });
+  fs.writeFileSync(path.join(root, "request.json"), JSON.stringify(change));
+  fs.writeFileSync(path.join(root, ".repoatlas/index.js"), 'throw new Error("Planning must not execute extensions");\n');
+  return root;
+}
+async function run(root, argv) {
+  const output = [];
+  const result = await runRepoAtlas({ root, argv, write: (line) => output.push(line) });
+  return { result, output: output.join("\n") };
+}
+function tree(root) {
+  return fs.readdirSync(root, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name)).map((entry) =>
+    [entry.name, entry.isDirectory() ? tree(path.join(root, entry.name)) : fs.readFileSync(path.join(root, entry.name), "utf8")]);
+}
+afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { force: true, recursive: true })));
+
+describe("CLI change plans", () => {
+  it("returns one deterministic JSON document without writes or extension execution", async () => {
+    const root = fixture();
+    const before = tree(root);
+    const { result, output } = await run(root, ["plan", "request.json"]);
+    expect(result.ok).toBe(true);
+    const plan = JSON.parse(output);
+    expect(plan.apiVersion).toBe("repoatlas.change-plan/v1");
+    expect(plan.executable).toBe(false);
+    expect(plan.operations.map((operation) => operation.path)).toEqual(["src/features/billing", "src/features/billing/index.ts"]);
+    expect(tree(root)).toEqual(before);
+    const process = spawnSync(globalThis.process.execPath, [cli, "plan", "request.json", "--format=json"], { cwd: root, encoding: "utf8" });
+    expect(process.status).toBe(0);
+    expect(process.stderr).toBe("");
+    expect(JSON.parse(process.stdout)).toEqual(plan);
+    expect(tree(root)).toEqual(before);
+  });
+
+  it("shows manual work, policy changes, impact and preconditions in text", async () => {
+    const root = fixture({ kind: "add-feature", feature: "billing", policy: { rules: { "ARCH-004": false } } });
+    const { output } = await run(root, ["plan", "request.json", "--format", "text"]);
+    for (const label of ["Execution: unavailable", "Operation:", "Policy change: rules.ARCH-004", "rule-disabled", "Manual task: policy-change", "Fingerprint configuration:", "Precondition:", "Limitation:"]) expect(output).toContain(label);
+  });
+
+  it("resolves input/output paths from the invocation directory and uses the repository root", async () => {
+    const root = fixture();
+    const nested = path.join(root, ".repoatlas");
+    fs.copyFileSync(path.join(root, "request.json"), path.join(nested, "request.json"));
+    const { result, output } = await run(nested, ["plan", "request.json", "--save=plan.json"]);
+    expect(result.ok).toBe(true);
+    expect(JSON.parse(output).root).toBe(root);
+    expect(result.saved.path).toBe(".repoatlas/plan.json");
+    const validation = await run(nested, ["validate-plan", "plan.json"]);
+    expect(JSON.parse(validation.output)).toMatchObject({ apiVersion: "repoatlas.plan-validation/v1", valid: true });
+    const original = fs.readFileSync(path.join(nested, "plan.json"));
+    expect((await run(nested, ["plan", "request.json", "--save", "plan.json"])).result.ok).toBe(false);
+    expect(fs.readFileSync(path.join(nested, "plan.json"))).toEqual(original);
+  });
+
+  it("returns a failing process status for stale or modified plans", async () => {
+    const root = fixture();
+    await run(root, ["plan", "request.json", "--save", "plan.json"]);
+    fs.mkdirSync(path.join(root, "src/features/billing"));
+    const process = spawnSync(globalThis.process.execPath, [cli, "validate-plan", "plan.json"], { cwd: root, encoding: "utf8" });
+    expect(process.status).toBe(1);
+    expect(JSON.parse(process.stdout)).toMatchObject({ valid: false, issues: expect.arrayContaining([expect.objectContaining({ code: "files-changed" })]) });
+    expect(process.stderr).toBe("");
+  });
+
+  it("names unsupported work and returns blockers for existing feature targets", async () => {
+    const root = fixture({ kind: "unknown-operation", feature: "orders" });
+    const unknown = JSON.parse((await run(root, ["plan", "request.json"])).output);
+    expect(unknown.status).toBe("manual");
+    expect(unknown.tasks).toContainEqual(expect.objectContaining({ code: "unsupported-change", automatic: false }));
+    fs.writeFileSync(path.join(root, "request.json"), JSON.stringify({ kind: "add-feature", feature: "orders" }));
+    const blocked = await run(root, ["plan", "request.json"]);
+    expect(blocked.result.ok).toBe(false);
+    expect(JSON.parse(blocked.output).status).toBe("blocked");
+  });
+
+  it.each(["missing-config", "invalid-json", "invalid-request", "symlink-config"])("reports %s as JSON without writes", async (scenario) => {
+    const root = fixture();
+    if (scenario === "missing-config") fs.rmSync(path.join(root, ".repoatlas/config.yaml"));
+    if (scenario === "invalid-json") fs.writeFileSync(path.join(root, "request.json"), "{");
+    if (scenario === "invalid-request") fs.writeFileSync(path.join(root, "request.json"), JSON.stringify({ kind: "add-feature", feature: "../outside" }));
+    if (scenario === "symlink-config") {
+      fs.renameSync(path.join(root, ".repoatlas/config.yaml"), path.join(root, "config-backup.yaml"));
+      fs.symlinkSync("../config-backup.yaml", path.join(root, ".repoatlas/config.yaml"));
+    }
+    const before = tree(root);
+    const { result, output } = await run(root, ["plan", "request.json"]);
+    expect(result.ok).toBe(false);
+    expect(JSON.parse(output).errors[0]).toMatchObject({ stage: "planning" });
+    expect(tree(root)).toEqual(before);
+  });
+});

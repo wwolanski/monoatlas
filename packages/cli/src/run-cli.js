@@ -4,6 +4,7 @@ import { analyzeRepository } from "@repoatlas/analyzer";
 import { resolveRepositoryRoot } from "@repoatlas/analyzer/workspace";
 import { runArchitectureCommand } from "#cli/commands/architecture.js";
 import { runInspectCommand } from "#cli/commands/inspect.js";
+import { runPlanCommand } from "#cli/commands/plan.js";
 import { runRulesCommand } from "#cli/commands/rules.js";
 import { runWorkspaceCommand } from "#cli/commands/workspace.js";
 import { parseArguments } from "#cli/arguments.js";
@@ -29,6 +30,10 @@ export async function runRepoAtlas({
   }
 
   const repositoryRoot = resolveRepositoryRoot(root);
+
+  if (["plan", "validate-plan"].includes(command)) {
+    return runPlanCommand({ command, root, forwarded, format: requestedFormat, write });
+  }
 
   if (["inspect", "options"].includes(command)) {
     return runInspectCommand({ command, root, repositoryRoot, forwarded, format: requestedFormat, write });

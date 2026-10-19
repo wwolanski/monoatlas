@@ -1,0 +1,52 @@
+import fs from "node:fs";
+import path from "node:path";
+import { planRepositoryChange, validateRepositoryChangePlan, saveRepositoryChangePlan } from "@repoatlas/analyzer/workspace";
+
+function planText(plan) {
+  const lines = [`RepoAtlas change plan — ${plan.status}`, `Plan: ${plan.id}`, `Feature: ${plan.scope.feature} (${plan.scope.path})`,
+    "Execution: unavailable; this is a review document. Checks: not run."];
+  for (const choice of plan.choices.explicit) lines.push(`Explicit: ${choice.field}: ${JSON.stringify(choice.before)} -> ${JSON.stringify(choice.after)}`);
+  for (const choice of plan.choices.effective) lines.push(`Effective: ${choice.id}: ${choice.before?.value ?? "none"} -> ${choice.after?.value ?? "none"} (module: ${choice.after?.module}; scope: ${choice.after?.scope}; source: ${choice.after?.source})`);
+  for (const operation of plan.operations) lines.push(`Operation: ${operation.kind} ${operation.path} (${operation.automatic ? "mechanical" : "manual"}) — ${operation.reason.message}`);
+  for (const binding of plan.policies.bindings) lines.push(`Declared policy: ${binding.id} (checks not run)`);
+  for (const control of plan.policies.controls) lines.push(`Policy change: ${control.field}; weakening: ${control.weakening}; ${control.reasons.join(", ")}; before: ${JSON.stringify(control.before)}; after: ${JSON.stringify(control.after)}`);
+  for (const entrypoint of plan.impact.publicEntrypoints) lines.push(`Public entrypoint: ${entrypoint}`);
+  for (const dependency of plan.impact.imports) lines.push(`Import: ${dependency.path} -> ${dependency.specifier} (${dependency.status}; target: ${dependency.target ?? "unknown"})`);
+  for (const blocker of plan.blockers) lines.push(`Blocker: ${blocker.code} ${blocker.path ?? ""} — ${blocker.message}`);
+  for (const task of plan.tasks) lines.push(`Manual task: ${task.code} ${task.path ?? task.field ?? ""} — ${task.message}`);
+  for (const [field, fingerprint] of Object.entries(plan.fingerprints)) lines.push(`Fingerprint ${field}: ${fingerprint}`);
+  for (const condition of plan.preconditions) lines.push(`Precondition: ${condition.path} (${condition.kind})${condition.fingerprint ? ` ${condition.fingerprint}` : ""}`);
+  for (const limitation of plan.limitations) lines.push(`Limitation: ${limitation.code} ${limitation.path ?? ""} ${limitation.message ?? ""}`);
+  return lines.join("\n");
+}
+
+export function runPlanCommand({ command, root, forwarded, format = "json", write }) {
+  let target;
+  let save;
+  for (let index = 0; index < forwarded.length; index += 1) {
+    const argument = forwarded[index];
+    if (argument === "--save" || argument.startsWith("--save=")) {
+      if (save !== undefined) throw new Error("--save can only be supplied once.");
+      save = argument === "--save" ? forwarded[++index] : argument.slice(7);
+      if (!save || save.startsWith("-")) throw new Error("--save requires a plan JSON output path.");
+    } else if (target === undefined && !argument.startsWith("-")) target = argument;
+    else throw new Error(`Usage: repoatlas ${command} <${command === "plan" ? "request" : "plan"}.json> [--format json|text]${command === "plan" ? " [--save plan.json]" : ""}`);
+  }
+  if (!target) throw new Error(`repoatlas ${command} requires a JSON input path. Run \`repoatlas ${command} --help\`.`);
+  try {
+    const input = JSON.parse(fs.readFileSync(path.resolve(root, target), "utf8"));
+    if (command === "validate-plan") {
+      const validation = validateRepositoryChangePlan({ root, plan: input });
+      write(format === "json" ? JSON.stringify(validation) : [`Plan validation: ${validation.valid ? "current" : "invalid"}`, ...validation.issues.map((issue) => `${issue.code}: ${issue.message}`)].join("\n"));
+      return { ok: validation.valid, command, diagnostics: [], errors: validation.issues, validation };
+    }
+    const plan = planRepositoryChange({ root, change: input });
+    const saved = save === undefined ? null : saveRepositoryChangePlan({ root, plan, target: save });
+    write(format === "json" ? JSON.stringify(plan) : `${planText(plan)}${saved ? `\nSaved: ${saved.path}` : ""}`);
+    return { ok: plan.status !== "blocked", command, diagnostics: [], errors: [], plan, saved };
+  } catch (error) {
+    const errors = [{ stage: "planning", code: error.code ?? "PLAN_INPUT_ERROR", message: error.message }];
+    write(format === "json" ? JSON.stringify({ apiVersion: "repoatlas.change-plan/v1", command, errors }) : `ERROR ${errors[0].code}\n${error.message}`);
+    return { ok: false, command, diagnostics: [], errors };
+  }
+}
