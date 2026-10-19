@@ -1,0 +1,56 @@
+import { minimatch } from "minimatch";
+import { getControlCoverage } from "#src/architecture/control-coverage.js";
+import { getRuleControl, isRuleExcepted } from "#src/config/rule-controls.js";
+import { hasBuiltinEslintExecutor } from "#src/config/base-eslint-config.js";
+import { lintMessageRegistry, collectRuleDefinitions } from "#src/registry/index.js";
+import { EXECUTABLE_CHECKS } from "#src/analysis/execution-evidence.js";
+
+const executorKey = (executor) => `${executor.provider}:${executor.integration}:${executor.rule}`;
+const builtinExecutors = new Set(EXECUTABLE_CHECKS.map(executorKey));
+const eslintIntegrations = new Set(["custom-eslint-rule", "eslint-plugin", "core-rule"]);
+
+function builtinAvailable(executor) {
+  if (eslintIntegrations.has(executor.integration)) return hasBuiltinEslintExecutor(executor);
+  return builtinExecutors.has(executorKey(executor));
+}
+
+/** Runtime facts for the pure coverage projection; never execute repository code. */
+export function repositoryControlCoverage({ config, rules, reviews = [], path = null,
+  registry = lintMessageRegistry, execution = null, diagnostics = [], command = null,
+  extension = null } = {}) {
+  const definitions = collectRuleDefinitions(registry).map(({ definition }) => definition);
+  const controls = {};
+  const exceptedRules = [];
+  const availableExecutors = [];
+  const providerStates = {};
+  for (const definition of definitions) {
+    const control = getRuleControl(config.rules, definition.code);
+    const eslintExecutors = definition.executors.filter((executor) => eslintIntegrations.has(executor.integration));
+    const aliases = eslintExecutors.map((executor) => getRuleControl(config.rules, executor.rule));
+    controls[definition.code] = { ...control, enabled: control.enabled && aliases.every((alias) => alias.enabled),
+      exceptions: [...new Set([...control.exceptions, ...aliases.flatMap((alias) => alias.exceptions)])] };
+    if (path !== null && (isRuleExcepted(config.rules, definition.code, path, { root: config.root }) ||
+      eslintExecutors.some((executor) => isRuleExcepted(config.rules, executor.rule, path, { root: config.root })))) exceptedRules.push(definition.code);
+    for (const executor of definition.executors) {
+      const extensionAvailable = executor.integration === "repository-check" && extension?.checks?.some((check) => check.name === executor.rule && check.ruleId === definition.code) ||
+        executor.integration === "custom-eslint-rule" && Object.entries(extension?.rules ?? {}).some(([name, rule]) =>
+          rule.ruleId === definition.code && executor.rule === `repoatlas-custom/${name}` && typeof rule.rule?.create === "function");
+      if (builtinAvailable(executor) || extensionAvailable) availableExecutors.push(executor);
+      const tool = eslintIntegrations.has(executor.integration) ? "eslint" : executor.provider === "typescript" ? "typecheck" : executor.provider === "knip" ? "knip" : null;
+      const selected = command === null || (tool === "eslint" ? ["check", "lint"].includes(command) :
+        tool === "typecheck" ? ["check", "typecheck"].includes(command) : tool === "knip" ? ["check", "dead-code"].includes(command) : ["check", "repo"].includes(command));
+      providerStates[`${executor.provider}:${executor.integration}:${executor.rule}`] = { enabled: tool ? config.tools[tool].enabled : true, selected };
+    }
+  }
+  // An excluded parent excludes this target too. Glob matching stays in Node.
+  const parts = path?.split("/") ?? [];
+  const ignored = parts.some((_, index) => config.ignores.some((pattern) =>
+    minimatch(parts.slice(0, index + 1).join("/"), pattern, { dot: true }) ||
+    minimatch(`${parts.slice(0, index + 1).join("/")}/__repoatlas_ignore_probe__`, pattern, { dot: true })));
+  const ignoredRules = ignored ? definitions.filter((definition) => definition.executors.some((executor) =>
+    eslintIntegrations.has(executor.integration) || executor.provider === "knip" ||
+    executor.integration === "native" && ["reference-structure", "file-lines", "test-only-public-export"].includes(executor.rule)))
+    .map((definition) => definition.code) : [];
+  return getControlCoverage({ rules: rules ?? definitions.map((definition) => definition.code), reviews,
+    path, definitions, controls, exceptedRules, ignoredRules, availableExecutors, providerStates, execution, diagnostics });
+}

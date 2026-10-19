@@ -37,6 +37,25 @@ function inspectButton(scope: Locator, path: string): Locator {
 }
 
 test.describe("repository structure explorer", () => {
+  test("explains unavailable local choices and keeps reference checks unexecuted", async ({ page }) => {
+    await page.goto(STRUCTURE_URL);
+    const inspector = page.getByRole("complementary", { name: "Inspector" });
+    await inspector.getByRole("tab", { name: "Decisions", exact: true }).click();
+    await inspector.getByText("Available choices", { exact: false }).click();
+    const api = inspector.locator(".node-choice").filter({ has: page.getByRole("heading", { name: "API operations", exact: true }) });
+    await expect(api).toContainText("Unavailable");
+    await expect(api).toContainText("Enable required extension: backend-integration.");
+    const http = inspector.locator(".node-choice").filter({ has: page.getByRole("heading", { name: "HTTP client", exact: true }) }).last();
+    await expect(http).toContainText("cannot be changed for one feature");
+    await inspector.getByRole("tab", { name: /^Checks/ }).click();
+    const controls = inspector.getByRole("region", { name: "Automated checks" });
+    await expect(controls).toContainText("Not run");
+    await controls.getByText("Control status", { exact: true }).first().click();
+    await expect(controls).toContainText("Runtime configuration: unknown");
+    await expect(controls).toContainText("availability unknown");
+    await expect(controls).not.toContainText("passed");
+  });
+
   test("groups decisions by module and resolves dependent cross-module flows", async ({ page }, testInfo) => {
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));

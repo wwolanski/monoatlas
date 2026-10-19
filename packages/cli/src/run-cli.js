@@ -28,8 +28,8 @@ export async function runRepoAtlas({
     return { ok: true, command, diagnostics: [], errors: [] };
   }
 
-  if (command === "inspect") {
-    return runInspectCommand({ root, repositoryRoot, forwarded, format: requestedFormat, write });
+  if (["inspect", "options"].includes(command)) {
+    return runInspectCommand({ command, root, repositoryRoot, forwarded, format: requestedFormat, write });
   }
 
   if (["seed", "reference", "decisions"].includes(command)) {
@@ -113,12 +113,16 @@ export async function runRepoAtlas({
   if (format === "json") {
     write(
       JSON.stringify({
+        apiVersion: "repoatlas.analysis/v1",
         command,
+        root: result.root,
         diagnostics: result.diagnostics,
         errors: result.errors,
         lint: result.lintResults,
         summary: result.summary,
         providerSummary: result.providerSummary,
+        execution: result.execution,
+        coverage: result.coverage,
       }),
     );
   } else {

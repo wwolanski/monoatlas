@@ -260,6 +260,84 @@ export interface ArchitectureNodeInspection {
   readonly policies: ArchitecturePolicyBinding[];
 }
 
+export interface ArchitectureOptionReason {
+  readonly code: "repository-scope" | "override-not-allowed" | "extension-required" | "invalid-composition";
+  readonly message: string;
+}
+
+export interface ArchitectureChoiceOption<T> {
+  readonly value: T;
+  readonly label?: string;
+  readonly description?: string;
+  readonly available: boolean;
+  readonly requires: readonly string[];
+  readonly affects?: readonly string[];
+  readonly reasons: readonly ArchitectureOptionReason[];
+}
+
+export interface ArchitectureOptions {
+  readonly apiVersion: "repoatlas.architecture-options/v1";
+  readonly scope: ArchitectureScope;
+  readonly owner: string;
+  readonly decisions: readonly {
+    readonly id: string; readonly label: string; readonly description: string;
+    readonly module: string; readonly scope: ArchitectureScope;
+    readonly current: ArchitectureDecisionRecord;
+    readonly affects: readonly string[];
+    readonly options: readonly ArchitectureChoiceOption<string>[];
+  }[];
+  readonly extensions: readonly {
+    readonly id: string; readonly label: string; readonly description: string;
+    readonly module: string; readonly current: ArchitectureExtensionRecord;
+    readonly options: readonly ArchitectureChoiceOption<boolean>[];
+  }[];
+}
+
+export type ControlStatus = "not-run" | "disabled" | "excepted" | "ignored" | "unavailable" |
+  "provider-disabled" | "command-excluded" | "failed" | "violations" | "passed" | "unknown" | "review";
+
+export interface ControlExecutor {
+  readonly provider: string; readonly integration: string; readonly rule: string;
+  readonly file?: string;
+}
+
+export interface ExecutionEvidence {
+  readonly apiVersion: "repoatlas.execution/v1";
+  readonly records: readonly {
+    readonly executor: ControlExecutor;
+    readonly status: "completed" | "failed";
+    readonly scope: { readonly kind: "paths" | "repository" | "projects"; readonly paths: readonly string[]; readonly coverage: "observed" | "unknown"; readonly description: string };
+    readonly error?: string;
+  }[];
+}
+
+export interface ControlCoverage {
+  readonly apiVersion: "repoatlas.control-coverage/v1";
+  readonly scope: { readonly kind: "repository" | "path"; readonly path?: string };
+  readonly analysis: { readonly status: "recorded" | "not-run" };
+  readonly rules: readonly {
+    readonly ruleId: string; readonly capability: string | null; readonly certainty: string | null;
+    readonly configuration: { readonly enabled: boolean | null; readonly severity: string | null; readonly exceptions: readonly string[]; readonly excepted: boolean | null };
+    readonly status: ControlStatus;
+    readonly executors: readonly { readonly executor: ControlExecutor; readonly availability: "available" | "unavailable" | "unknown";
+      readonly provider: { readonly enabled?: boolean; readonly selected?: boolean }; readonly status: ControlStatus;
+      readonly evidence: ExecutionEvidence["records"]; readonly error?: string }[];
+    readonly findings: readonly { readonly ruleId: string; readonly location?: { readonly file?: string } }[];
+  }[];
+  readonly reviews: readonly { readonly id: string; readonly label: string; readonly description: string; readonly status: "review" }[];
+}
+
+export function getArchitectureOptions(reference: DecisionReferenceArchitecture, node: ArchitectureReferenceNode | null, options?: { featureName?: string }): ArchitectureOptions;
+export function getControlCoverage(options?: {
+  rules?: readonly string[]; reviews?: ArchitectureNodeInspection["reviews"]; path?: string | null;
+  definitions?: readonly { readonly code: string; readonly capability?: string | null; readonly certainty?: string;
+    readonly defaultSeverity?: string; readonly executors: readonly ControlExecutor[] }[];
+  controls?: Readonly<Record<string, { readonly enabled: boolean; readonly severity?: string | null; readonly exceptions?: readonly string[] }>> | null;
+  exceptedRules?: readonly string[]; ignored?: boolean; ignoredRules?: readonly string[]; availableExecutors?: readonly ControlExecutor[] | null;
+  providerStates?: Readonly<Record<string, { readonly enabled?: boolean; readonly selected?: boolean }>>;
+  execution?: ExecutionEvidence | null; diagnostics?: ControlCoverage["rules"][number]["findings"];
+}): ControlCoverage;
+
 export type ArchitecturePathResolution =
   | { readonly kind: "declared"; readonly node: ArchitectureReferenceNode }
   | { readonly kind: "within-boundary"; readonly node: ArchitectureReferenceNode }

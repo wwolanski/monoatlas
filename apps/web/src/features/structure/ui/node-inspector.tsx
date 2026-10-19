@@ -1,6 +1,7 @@
 import { ArrowRightIcon, InfoCircledIcon } from "@radix-ui/react-icons";
 import { Tabs } from "@radix-ui/themes";
-import { getNodeInspection, type ArchitectureDecisionRecord, type ArchitectureFlow, type ArchitecturePolicyBinding, type ArchitectureReferenceNode } from "@repoatlas/analyzer/architecture";
+import { getArchitectureOptions, getControlCoverage, getNodeInspection, type ArchitectureDecisionRecord, type ArchitectureFlow, type ArchitectureOptions, type ArchitecturePolicyBinding, type ArchitectureReferenceNode, type DecisionReferenceArchitecture } from "@repoatlas/analyzer/architecture";
+import { lintMessageRegistry } from "@repoatlas/analyzer/registry";
 import { type ReactElement } from "react";
 
 import { PanelHeading, StatusBadge } from "@web/shared/ui/fields.js";
@@ -10,12 +11,19 @@ import { NodeDecisions } from "@web/features/structure/ui/node-decisions.js";
 import { catalog, ROLES } from "@web/features/structure/ui/structure-model.js";
 import { FolderIcon, ModuleLabel, SemanticMark } from "@web/features/structure/ui/structure-visuals.js";
 
-interface NodeInspectorProps { node: ArchitectureReferenceNode; decisionRecord?: ArchitectureDecisionRecord[]; policyBindings?: ArchitecturePolicyBinding[]; flows?: ArchitectureFlow[]; }
+interface NodeInspectorProps { node: ArchitectureReferenceNode; reference: DecisionReferenceArchitecture; featureName: string; decisionRecord?: ArchitectureDecisionRecord[]; policyBindings?: ArchitecturePolicyBinding[]; flows?: ArchitectureFlow[]; }
 
-export function NodeInspector({ node, decisionRecord = [], policyBindings = [], flows = [] }: NodeInspectorProps): ReactElement {
+export function NodeInspector({ node, reference, featureName, decisionRecord = [], policyBindings = [], flows = [] }: NodeInspectorProps): ReactElement {
   const role = ROLES[node.role];
   const moduleId = node.module ?? node.role;
   const inspection = getNodeInspection(node, decisionRecord, policyBindings, flows);
+  const featureRoot = reference.nodes.find((candidate) => candidate.role === "feature" && candidate.path.split("/").at(-1) === featureName);
+  const inSelectedFeature = node.role === "feature" && node.path === featureRoot?.path || Boolean(featureRoot && node.path.startsWith(`${featureRoot.path}/`));
+  const architectureOptions: ArchitectureOptions = getArchitectureOptions(reference, node, { ...(inSelectedFeature ? { featureName } : {}) });
+  type RuleDefinition = NonNullable<NonNullable<Parameters<typeof getControlCoverage>[0]>["definitions"]>[number];
+  const registry: Record<string, Record<string, RuleDefinition>> = lintMessageRegistry;
+  const coverage = getControlCoverage({ rules: inspection.rules, reviews: inspection.reviews, path: node.path,
+    definitions: Object.values(registry).flatMap((category) => Object.values(category)), controls: null, execution: null });
   const presence = node.presence ?? (node.required ? "required" : "optional");
   const presenceLabel = presence === "illustrative" ? "Example only" : node.template ? "Reference only" : presence === "required" ? "Required location" : "Optional location";
   return <>
@@ -43,8 +51,8 @@ export function NodeInspector({ node, decisionRecord = [], policyBindings = [], 
           <div className="flow-route"><ModuleLabel id={flow.from} />{flow.via && <><ArrowRightIcon /><ModuleLabel id={flow.via} /></>}<ArrowRightIcon /><ModuleLabel id={flow.to} /></div><p>{flow.description}</p>
         </div>)}</details>}
       </Tabs.Content>
-      <Tabs.Content value="checks"><NodeChecks rules={inspection.rules} reviews={inspection.reviews} /></Tabs.Content>
-      <Tabs.Content value="decisions"><NodeDecisions decisions={inspection.decisions} origins={node.provenance ?? []} /></Tabs.Content>
+      <Tabs.Content value="checks"><NodeChecks coverage={coverage} /></Tabs.Content>
+      <Tabs.Content value="decisions"><NodeDecisions decisions={inspection.decisions} origins={node.provenance ?? []} options={architectureOptions} /></Tabs.Content>
     </Tabs.Root>
   </>;
 }

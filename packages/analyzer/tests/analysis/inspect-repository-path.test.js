@@ -39,6 +39,22 @@ afterEach(() => {
 });
 
 describe("public repository path inspection", () => {
+  it("exposes local options and honest configuration states without running checks", () => {
+    const { root, config } = fixture();
+    const target = "client/src/modules/orders/adapters/api";
+    config.rules = { "STRUCTURE-002": false, "ARCH-008": { exceptions: [target] } };
+    config.tools = { eslint: { enabled: false } };
+    fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(config));
+    const result = inspectRepositoryPath({ root, target });
+    expect(result.options).toMatchObject({ apiVersion: "repoatlas.architecture-options/v1", scope: "feature", owner: "orders" });
+    expect(result.options.decisions.find((decision) => decision.id === "http-client").options.every((option) => !option.available && option.reasons.some((reason) => reason.code === "repository-scope"))).toBe(true);
+    expect(result.options.decisions.find((decision) => decision.id === "api-operations").options.every((option) => option.available)).toBe(true);
+    expect(result.coverage).toMatchObject({ analysis: { status: "not-run" }, scope: { kind: "path", path: target } });
+    expect(result.coverage.rules.find((rule) => rule.ruleId === "STRUCTURE-002").status).toBe("disabled");
+    expect(result.coverage.rules.find((rule) => rule.ruleId === "ARCH-008").status).toBe("excepted");
+    expect(result.coverage.rules.some((rule) => rule.status === "provider-disabled")).toBe(true);
+    expect(result.coverage.rules.some((rule) => rule.status === "passed")).toBe(false);
+  });
   it("does not enumerate source trees or discover provider inputs", () => {
     const { root } = fixture();
     const readDirectory = vi.spyOn(fs, "readdirSync").mockImplementation(() => {

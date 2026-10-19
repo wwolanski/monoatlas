@@ -10,6 +10,7 @@ Usage:
   repoatlas rules               Print rule IDs and summaries as JSON
   repoatlas inspect-rule <ID>   Print a rule's configuration API (example: 'repoatlas inspect-rule ARCH-020')
   repoatlas inspect <path>      Inspect a repository path's architectural intent and existence (JSON by default)
+  repoatlas options <path>      Inspect available choices and declared control coverage for that path
   repoatlas init                Detect the frontend and create missing .repoatlas files
   repoatlas sync                Refresh detected scopes, TS projects and Knip workspaces
   repoatlas seed                Create a feature-layered frontend foundation in the current directory

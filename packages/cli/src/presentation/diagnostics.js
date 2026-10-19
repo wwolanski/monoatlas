@@ -26,11 +26,16 @@ export function configurationFailure({ command, root, format, issues, write }) {
   if (format === "json") {
     write(
       JSON.stringify({
+        apiVersion: ["inspect", "options"].includes(command) ? "repoatlas.path-inspection/v1" : "repoatlas.analysis/v1",
         command,
+        root,
         diagnostics: [],
         errors,
         lint: [],
+        execution: { apiVersion: "repoatlas.execution/v1", records: [] },
+        coverage: null,
         summary: diagnosticsSummary([]),
+        providerSummary: diagnosticsSummary([]),
       }),
     );
   } else {

@@ -1,7 +1,13 @@
 import {
   diagnosticsSummary,
 } from "#src/core/diagnostic.js";
+import { getRuleControl, isRuleEnabled } from "#src/config/rule-controls.js";
+import {
+  createExecutionEvidence,
+  createExecutionRecord,
+} from "#src/analysis/execution-evidence.js";
 import { runLint } from "#src/analysis/lint-runner.js";
+import { repositoryControlCoverage } from "#src/analysis/control-coverage.js";
 import { loadConfig } from "#src/config/load-config.js";
 import { checkFileLines } from "#src/providers/file-lines.js";
 import { checkSourceDirectory } from "#src/providers/source-directory.js";
@@ -20,20 +26,60 @@ import {
 import { resolveRepositoryRoot } from "#src/workspace/repository-root.js";
 import { checkReferenceStructure } from "#src/providers/reference-structure.js";
 
-function providerStage(name, run, diagnostics, errors, write) {
+function providerStage(name, run, diagnostics, errors, write, execution) {
   if (write) write(`\n=== ${name} ===`);
   try {
     diagnostics.push(...run());
+    if (execution) {
+      for (const item of [execution, ...(execution.additionalExecutions ?? [])]) {
+        execution.ledger.records.push(createExecutionRecord({
+          executor: item.executor,
+          status: "completed",
+          scope: item.scope,
+        }));
+      }
+    }
   } catch (error) {
-    errors.push({ stage: name, message: error instanceof Error ? error.message : String(error) });
+    const message = error instanceof Error ? error.message : String(error);
+    errors.push({ stage: name, message });
+    if (execution) {
+      for (const item of [execution, ...(execution.additionalExecutions ?? [])]) {
+        execution.ledger.records.push(createExecutionRecord({
+          executor: item.executor,
+          status: "failed",
+          scope: { ...item.scope, coverage: "unknown", paths: [] },
+          error: message,
+        }));
+      }
+    }
   }
+}
+
+const repositoryScope = (description) => ({
+  kind: "repository",
+  paths: [],
+  coverage: "unknown",
+  description,
+});
+
+function executor(provider, integration, rule) {
+  return { provider, integration, rule };
+}
+
+function enabledExecution(rules, ruleId, execution, ledger) {
+  return getRuleControl(rules, ruleId).enabled
+    ? { ...execution, ledger }
+    : undefined;
 }
 
 function configurationFailure({ command, root, format, issues }) {
   const summary = diagnosticsSummary([]);
   return {
+    apiVersion: "repoatlas.analysis/v1",
     ok: false, command, root, format, diagnostics: [], lintResults: [],
     errors: issues.map((issue) => ({ stage: "configuration", ...issue })),
+    execution: createExecutionEvidence(),
+    coverage: null,
     summary, providerSummary: summary,
   };
 }
@@ -136,6 +182,7 @@ export async function analyzeRepository({
   }
   const diagnostics = [];
   const errors = [];
+  const execution = createExecutionEvidence();
   const lintResults = [];
   const lintDiagnostics = [];
   const textWrite = write;
@@ -168,14 +215,84 @@ export async function analyzeRepository({
         lintResults.push(...lintResult.results);
         lintDiagnostics.push(...lintResult.diagnostics);
         errors.push(...lintResult.errors);
+        for (const result of lintResult.results) {
+          const failure = lintResult.errors.find((item) => item.stage === result.name);
+          if (result.name === "eslint") {
+            execution.records.push(createExecutionRecord({
+              executor: executor("eslint", "command", "eslint"),
+              status: failure ? "failed" : "completed",
+              scope: repositoryScope("ESLint command outcome only; per-rule and per-path coverage is unknown."),
+              ...(failure ? { error: failure.message } : {}),
+            }));
+            continue;
+          }
+
+          const linkedExecutors = Object.values(registry)
+            .flatMap((definitions) => Object.values(definitions))
+            .flatMap((definition) => definition.executors ?? [])
+            .filter((candidate) => candidate.rule === result.name);
+          const uniqueExecutors = new Map(linkedExecutors.map((candidate) => [
+            JSON.stringify({ provider: candidate.provider, integration: candidate.integration, rule: candidate.rule }),
+            executor(candidate.provider, candidate.integration, candidate.rule),
+          ]));
+          for (const linkedExecutor of uniqueExecutors.values()) {
+            execution.records.push(createExecutionRecord({
+              executor: linkedExecutor,
+              status: failure ? "failed" : "completed",
+              scope: repositoryScope(`${result.name} command outcome only; per-rule and per-path coverage is unknown.`),
+              ...(failure ? { error: failure.message } : {}),
+            }));
+          }
+        }
       } catch (error) {
-        errors.push({ stage: "lint", message: error instanceof Error ? error.message : String(error) });
+        const message = error instanceof Error ? error.message : String(error);
+        errors.push({ stage: "lint", message });
+        if (shouldRunEslint) {
+          execution.records.push(createExecutionRecord({
+            executor: executor("eslint", "command", "eslint"),
+            status: "failed",
+            scope: repositoryScope("ESLint command could not produce a command result; per-rule and per-path coverage is unknown."),
+            error: message,
+          }));
+        } else if (lintArguments.includes("--checks-only")) {
+          execution.records.push(createExecutionRecord({
+            executor: executor("repoatlas", "repository-check", "type-locality"),
+            status: "failed",
+            scope: repositoryScope("Type-locality command could not produce a command result; per-rule and per-path coverage is unknown."),
+            error: message,
+          }));
+        }
       }
     }
   }
 
   if (["check", "repo"].includes(command)) {
-    providerStage("reference-structure", () => checkReferenceStructure(config), diagnostics, errors, textWrite);
+    let referenceEvidence;
+    providerStage(
+      "reference-structure",
+      () => checkReferenceStructure(config, { onEvidence: (evidence) => { referenceEvidence = evidence; } }),
+      diagnostics,
+      errors,
+      textWrite,
+      config.architecture === null || config.architecture === undefined
+        ? undefined
+        : enabledExecution(config.rules, "STRUCTURE-002", {
+        executor: executor("repoatlas", "native", "reference-structure"),
+        scope: {
+          kind: "paths",
+          paths: [],
+          coverage: "unknown",
+          description: "Only required directories, closed boundaries, and configured feature entrypoints actually checked by STRUCTURE-002; this does not establish semantic correctness or general required-file coverage.",
+        },
+      }, execution),
+    );
+    if (referenceEvidence) {
+      const record = execution.records.at(-1);
+      if (record?.executor.rule === "reference-structure") {
+        record.scope.paths = referenceEvidence.paths;
+        record.scope.coverage = referenceEvidence.coverage;
+      }
+    }
     providerStage(
       "source-directory",
       () =>
@@ -187,6 +304,16 @@ export async function analyzeRepository({
       diagnostics,
       errors,
       textWrite,
+      (() => {
+        const sourceDirectoryControl = getRuleControl(config.rules, "STRUCTURE-001");
+        const sourceDirectory = sourceDirectoryControl.options.directory ?? config.paths.source;
+        return isRuleEnabled(config.rules, "STRUCTURE-001", sourceDirectory, { root: repositoryRoot })
+          ? enabledExecution(config.rules, "STRUCTURE-001", {
+              executor: executor("repoatlas", "native", "source-directory"),
+              scope: repositoryScope("Checks only the configured source directory path."),
+            }, execution)
+          : undefined;
+      })(),
     );
     providerStage(
       "file-lines",
@@ -199,6 +326,10 @@ export async function analyzeRepository({
       diagnostics,
       errors,
       textWrite,
+      enabledExecution(config.rules, "QUALITY-001", {
+        executor: executor("repoatlas", "native", "file-lines"),
+        scope: repositoryScope("Per-file traversal scope is not reported by this provider."),
+      }, execution),
     );
     providerStage(
       "test-public-api",
@@ -214,6 +345,10 @@ export async function analyzeRepository({
       diagnostics,
       errors,
       textWrite,
+      enabledExecution(config.rules, "TEST-002", {
+        executor: executor("repoatlas", "native", "test-only-public-export"),
+        scope: repositoryScope("Entrypoint and consumer traversal scope is not reported by this provider."),
+      }, execution),
     );
   }
 
@@ -233,10 +368,31 @@ export async function analyzeRepository({
       diagnostics,
       errors,
       textWrite,
+      enabledExecution(config.rules, "TYPECHECK-001", {
+        executor: executor("typescript", "library", "tsc"),
+        scope: {
+          kind: "projects",
+          paths: config.tools.typecheck.projects ?? [config.tools.typecheck.project].filter(Boolean),
+          coverage: "unknown",
+          description: "Configured TypeScript projects were invoked; per-file coverage is unknown.",
+        },
+      }, execution),
     );
   }
 
   if (config.tools.knip.enabled && ["check", "dead-code"].includes(command)) {
+    const knipRules = [
+      ["DEAD-001", "files"], ["DEAD-002", "exports"], ["DEAD-003", "types"],
+      ["DEAD-004", "enumMembers"], ["DEAD-005", "duplicates"],
+      ["DEPS-001", "dependencies"], ["DEPS-002", "devDependencies"],
+      ["DEPS-003", "unlisted"], ["DEPS-004", "unresolved"], ["DEPS-005", "cycles"],
+    ];
+    const knipExecutions = knipRules
+      .filter(([ruleId]) => getRuleControl(config.rules, ruleId).enabled)
+      .map(([, rule]) => ({
+        executor: executor("knip", "cli", rule),
+        scope: repositoryScope("Knip command outcome only; its per-path analysis scope is not reported."),
+      }));
     providerStage(
       "dead-code",
       () =>
@@ -251,6 +407,12 @@ export async function analyzeRepository({
       diagnostics,
       errors,
       textWrite,
+      knipExecutions.length > 0 ? {
+        executor: knipExecutions[0].executor,
+        scope: knipExecutions[0].scope,
+        additionalExecutions: knipExecutions.slice(1),
+        ledger: execution,
+      } : undefined,
     );
   }
 
@@ -258,7 +420,10 @@ export async function analyzeRepository({
   diagnostics.unshift(...lintDiagnostics);
   const summary = diagnosticsSummary(diagnostics);
   return {
+    apiVersion: "repoatlas.analysis/v1",
     ok: summary.errors === 0 && errors.length === 0 && lintResults.every((result) => result.status === 0),
     command, root: repositoryRoot, format, diagnostics, errors, lintResults, summary, providerSummary,
+    execution,
+    coverage: repositoryControlCoverage({ config, registry, execution, diagnostics, command, extension: workspace.extension }),
   };
 }

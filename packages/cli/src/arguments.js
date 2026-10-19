@@ -4,6 +4,7 @@ const COMMANDS = new Set([
   "init",
   "inspect-rule",
   "inspect",
+  "options",
   "lint",
   "repo",
   "rules",

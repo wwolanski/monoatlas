@@ -36,6 +36,16 @@ function snapshot(root) {
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
 
 describe("inspect command", () => {
+  it("offers the same read-only options through the options command", async () => {
+    const root = fixture();
+    const before = snapshot(root);
+    const output = [];
+    const result = await runRepoAtlas({ root, argv: ["options", "src/features/orders/adapters/api"], write: (line) => output.push(line) });
+    expect(result.ok).toBe(true);
+    expect(JSON.parse(output[0])).toEqual(inspectRepositoryPath({ root, target: "src/features/orders/adapters/api" }));
+    expect(result.inspection.options.decisions.some((decision) => decision.id === "api-operations")).toBe(true);
+    expect(snapshot(root)).toEqual(before);
+  });
   it.each([[], ["--format", "json"], ["--format=json"]].map((options) => [options]))("prints the public versioned result as one JSON document: %j", async (options) => {
     const root = fixture();
     const target = "src/features/orders/adapters/api";

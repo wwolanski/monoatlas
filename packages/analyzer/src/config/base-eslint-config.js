@@ -22,6 +22,7 @@ import noPublicApiExportAlias from "#src/eslint-rules/architecture/no-public-api
 import noPublicApiWildcardExport from "#src/eslint-rules/architecture/no-public-api-wildcard-export.js";
 import noTypesTypesFile from "#src/eslint-rules/types/no-types-types-file.js";
 import relativeImportExtensionRule from "#src/eslint-rules/relative-imports/relative-import-extension.js";
+import noRelativeInternalImportsRule from "#src/eslint-rules/relative-imports/no-relative-internal-imports.js";
 import publicEntrypointOnly from "#src/eslint-rules/architecture/public-entrypoint-only.js";
 import typeFileRequiresExport from "#src/eslint-rules/types/type-file-requires-export.js";
 import typeFilesOnly from "#src/eslint-rules/types/type-files-only.js";
@@ -80,6 +81,20 @@ const localArchitectureRules = {
     "type-files-only": typeFilesOnly,
   },
 };
+
+/** Inspect shipped implementations without constructing config or scanning a repo. */
+export function hasBuiltinEslintExecutor(executor) {
+  if (executor.integration === "core-rule") return executor.provider === "eslint" && executor.rule === "no-restricted-syntax";
+  const plugins = {
+    local: localArchitectureRules,
+    boundaries,
+    "@typescript-eslint": tseslint.plugin,
+    "relative-import-extension": { rules: { "require-extension": relativeImportExtensionRule } },
+    "internal-import-alias": { rules: { "no-relative-imports": noRelativeInternalImportsRule } },
+  };
+  const separator = executor.rule.lastIndexOf("/");
+  return typeof plugins[executor.rule.slice(0, separator)]?.rules?.[executor.rule.slice(separator + 1)]?.create === "function";
+}
 
 export function createBaseEslintConfig({ effectiveConfig, resolverCacheKey }) {
   const architecture = normalizeArchitecture(effectiveConfig.architecture);

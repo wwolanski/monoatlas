@@ -1,0 +1,110 @@
+import { describe, expect, it } from "vitest";
+import { architectureDecisionCatalog, createReferenceArchitecture, normalizeArchitecture } from "@/architecture/index.js";
+import { getArchitectureOptions } from "@/architecture/decision-options.js";
+import { resolveArchitectureSelections } from "@/architecture/decisions.js";
+
+const paths = { source: "src", features: "src/features", packages: null, tests: null };
+function reference(input = {}, featureName = "orders") {
+  return createReferenceArchitecture({ architecture: normalizeArchitecture({ version: 2, ...input }), paths, featureName });
+}
+function get(ref, suffix, featureName = "orders") {
+  const node = ref.nodes.find((entry) => entry.path.endsWith(suffix));
+  return getArchitectureOptions(ref, node, { featureName });
+}
+
+describe("getArchitectureOptions", () => {
+  it("shows inactive extension dependencies as unavailable without enabling them", () => {
+    const ref = reference();
+    const result = get(ref, "/features/orders");
+    const operations = result.decisions.find(({ id }) => id === "api-operations");
+    expect(operations.options.every(({ available, reasons }) => !available && reasons.some(({ code }) => code === "extension-required"))).toBe(true);
+    expect(ref.architecture.extensions["backend-integration"]).toBeUndefined();
+  });
+
+  it("blocks a feature-local change to repository-scoped http-client even at its current value", () => {
+    const ref = reference();
+    const record = ref.decisionRecord.find(({ id }) => id === "http-client");
+    expect(getArchitectureOptions(ref, ref.nodes.find(({ role }) => role === "feature"), { featureName: "orders" })
+      .decisions.find(({ id }) => id === "http-client").options.find(({ value }) => value === record.value))
+      .toMatchObject({ available: false, reasons: [{ code: "repository-scope" }] });
+  });
+
+  it("offers repository choices after checking the template against every named feature", () => {
+    const ref = reference({ features: {
+      orders: { extensions: { "backend-integration": true }, decisions: { "api-operations": "read-write" } },
+      billing: { extensions: { "backend-integration": true }, decisions: { "api-operations": "flat" } },
+    } });
+    const result = getArchitectureOptions(ref, ref.nodes.find(({ role }) => role === "feature"));
+    const httpClient = result.decisions.find(({ id }) => id === "http-client");
+    expect(httpClient.options.map(({ value, available }) => [value, available])).toEqual([["shared", true], ["feature", true]]);
+    for (const option of httpClient.options) {
+      const candidate = structuredClone(ref.architecture);
+      candidate.decisions["http-client"] = option.value;
+      for (const name of Object.keys(candidate.features)) {
+        expect(() => createReferenceArchitecture({ architecture: candidate, paths, featureName: name })).not.toThrow();
+      }
+    }
+  });
+
+  it("checks repository template candidates while retaining explicit local feature selections", () => {
+    const ref = reference({ features: {
+      orders: { extensions: { "backend-integration": true }, decisions: { "api-operations": "read-write" } },
+    } });
+    const result = getArchitectureOptions(ref, ref.nodes.find(({ role }) => role === "feature"));
+    const option = result.decisions.find(({ id }) => id === "http-client").options.find(({ value }) => value === "feature");
+    expect(option.available).toBe(true);
+    for (const name of Object.keys(ref.architecture.features)) {
+      const candidate = structuredClone(ref.architecture);
+      candidate.decisions["http-client"] = "feature";
+      expect(candidate.features[name].decisions["api-operations"]).toBe("read-write");
+      expect(() => createReferenceArchitecture({ architecture: candidate, paths, featureName: name })).not.toThrow();
+    }
+  });
+
+  it("isolates orders and billing choices and preserves custom layer names", () => {
+    const ref = reference({ layers: { domain: "core", application: "usecases", infrastructure: "adapters", ui: "presentation", composition: "wiring" },
+      features: { orders: { extensions: { "backend-integration": true }, decisions: { "api-operations": "read-write" } }, billing: {} } });
+    const orders = get(ref, "/features/orders");
+    const billingRef = createReferenceArchitecture({ architecture: ref.architecture, paths, featureName: "billing" });
+    const billing = get(billingRef, "/features/billing", "billing");
+    expect(orders.decisions.find(({ id }) => id === "api-operations").current).toMatchObject({ owner: "orders", value: "read-write" });
+    expect(billing.decisions.find(({ id }) => id === "api-operations").current).toMatchObject({ owner: "billing", value: "flat" });
+    expect(orders.decisions.find(({ id }) => id === "api-operations").options.every(({ available }) => available)).toBe(true);
+  });
+
+  it("reports conflicts when disabling an extension required by an explicit selection", () => {
+    const ref = reference({ features: { orders: { extensions: { "backend-integration": true, "server-cache": true } } } });
+    const option = get(ref, "/features/orders").extensions.find(({ id }) => id === "backend-integration").options.find(({ value }) => !value);
+    expect(option).toMatchObject({ available: false, reasons: [{ code: "invalid-composition" }] });
+  });
+
+  it("returns deterministic results and no options for an unknown node", () => {
+    const ref = reference();
+    const node = ref.nodes.find(({ role }) => role === "feature");
+    expect(getArchitectureOptions(ref, node, { featureName: "orders" })).toEqual(getArchitectureOptions(ref, node, { featureName: "orders" }));
+    expect(getArchitectureOptions(ref, null)).toEqual({ apiVersion: "repoatlas.architecture-options/v1", scope: "repository", owner: "repository", decisions: [], extensions: [] });
+  });
+
+  it("marks every available decision and extension state as resolvable and composable", () => {
+    const ref = reference({ extensions: { "backend-integration": true, "client-state": true, "ui-logic": true, "server-cache": true } });
+    const result = get(ref, "/features/orders", "orders");
+    for (const decision of result.decisions) for (const option of decision.options) if (option.available) {
+      const selections = { ...ref.architecture, features: structuredClone(ref.architecture.features) };
+      selections.features.orders ??= {};
+      selections.features.orders.decisions ??= {};
+      selections.features.orders.decisions[decision.id] = option.value;
+      const resolved = resolveArchitectureSelections(selections, "orders");
+      expect(resolved.decisionRecord.some(({ id, value }) => id === decision.id && value === option.value)).toBe(true);
+      expect(() => createReferenceArchitecture({ architecture: selections, paths, featureName: "orders" })).not.toThrow();
+    }
+    for (const extension of result.extensions) for (const option of extension.options) if (option.available) {
+      const selections = { ...ref.architecture, features: structuredClone(ref.architecture.features) };
+      selections.features.orders ??= {};
+      selections.features.orders.extensions ??= {};
+      selections.features.orders.extensions[extension.id] = option.value;
+      expect(() => resolveArchitectureSelections(selections, "orders")).not.toThrow();
+      expect(() => createReferenceArchitecture({ architecture: selections, paths, featureName: "orders" })).not.toThrow();
+    }
+    expect(Object.keys(architectureDecisionCatalog.decisions).length).toBeGreaterThan(0);
+  });
+});

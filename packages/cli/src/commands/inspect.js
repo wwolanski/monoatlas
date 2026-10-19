@@ -24,26 +24,36 @@ function inspectionText(inspection) {
     for (const policy of context.policies) lines.push(`Policy: ${policy.id} — ${policy.description}`);
     if (context.rules.length) lines.push(`Related rules: ${context.rules.join(", ")}`);
     for (const review of context.reviews) lines.push(`Review: ${review.label} — ${review.description}`);
+    for (const decision of inspection.options?.decisions ?? []) {
+      lines.push(`Options: ${decision.id} (module: ${decision.module}; scope: ${decision.scope}; affects: ${decision.affects.join(", ")})`);
+      for (const option of decision.options) lines.push(`  ${option.value}: ${option.available ? "available" : "unavailable"}${option.reasons.length ? ` — ${option.reasons.map((reason) => `${reason.code}: ${reason.message}`).join("; ")}` : ""}`);
+    }
+    for (const extension of inspection.options?.extensions ?? []) {
+      for (const option of extension.options) lines.push(`Extension option: ${extension.id}=${option.value}: ${option.available ? "available" : "unavailable"}${option.reasons.length ? ` — ${option.reasons.map((reason) => `${reason.code}: ${reason.message}`).join("; ")}` : ""}`);
+    }
+    for (const rule of inspection.coverage?.rules ?? []) {
+      lines.push(`Control: ${rule.ruleId} — ${rule.status}; configured: ${rule.configuration.enabled}; executor: ${rule.executors.map((executor) => executor.availability).join(", ") || "unavailable"}`);
+    }
   }
   return lines.join("\n");
 }
 
-export function runInspectCommand({ root, repositoryRoot, forwarded, format = "json", write }) {
+export function runInspectCommand({ command = "inspect", root, repositoryRoot, forwarded, format = "json", write }) {
   if (forwarded.length !== 1 || forwarded[0].startsWith("-")) {
-    throw new Error("Usage: repoatlas inspect <path> [--format json|text]");
+    throw new Error(`Usage: repoatlas ${command} <path> [--format json|text]`);
   }
   let inspection;
   try {
     inspection = inspectRepositoryPath({ root, target: forwarded[0] });
   } catch (error) {
     if (error.stage !== "inspection") {
-      return configurationFailure({ command: "inspect", root: repositoryRoot, format,
+      return configurationFailure({ command, root: repositoryRoot, format,
         issues: [{ field: ".repoatlas/config.yaml", message: error.message }], write });
     }
     const errors = [{ stage: "inspection", code: error.code, message: error.message }];
-    write(format === "json" ? JSON.stringify({ apiVersion: "repoatlas.path-inspection/v1", command: "inspect", errors }) : `ERROR ${error.code}\n${error.message}`);
-    return { ok: false, command: "inspect", diagnostics: [], errors };
+    write(format === "json" ? JSON.stringify({ apiVersion: "repoatlas.path-inspection/v1", command, errors }) : `ERROR ${error.code}\n${error.message}`);
+    return { ok: false, command, diagnostics: [], errors };
   }
   write(format === "json" ? JSON.stringify(inspection) : inspectionText(inspection));
-  return { ok: true, command: "inspect", diagnostics: [], errors: [], inspection };
+  return { ok: true, command, diagnostics: [], errors: [], inspection };
 }

@@ -1,4 +1,6 @@
 import path from "node:path";
+import { getArchitectureOptions } from "#src/architecture/decision-options.js";
+import { repositoryControlCoverage } from "#src/analysis/control-coverage.js";
 import { createReferenceArchitecture, normalizeArchitecture } from "#src/architecture/reference.js";
 import { getNodeInspection, resolveArchitecturePath } from "#src/architecture/node-inspection.js";
 import { readRepositoryConfig, resolveRepositoryConfig } from "#src/config/load-config.js";
@@ -37,6 +39,8 @@ export function inspectRepositoryPath({ root = process.cwd(), target } = {}) {
     module: null,
     context: { rules: [], reviews: [], decisions: [], policies: [], flows: [] },
     analysis: { status: "not-run" },
+    options: null,
+    coverage: null,
   };
   if (unsupported && unsupported !== "no-profile") return result;
   const architecture = normalizeArchitecture(parsed?.architecture);
@@ -66,6 +70,8 @@ export function inspectRepositoryPath({ root = process.cwd(), target } = {}) {
     const flows = validFeature ? reference.flows : reference.flows
       .map((flow) => ({ ...flow, origins: flow.origins.filter(repositoryOrigin) })).filter((flow) => flow.origins.length);
     result.context = getNodeInspection(match.node, validFeature ? reference.decisionRecord : reference.decisionRecord.filter((decision) => decision.scope === "repository"), policies, flows);
+    result.options = getArchitectureOptions(reference, match.node, validFeature ? { featureName: feature.name } : {});
+    result.coverage = repositoryControlCoverage({ config, rules: result.context.rules, reviews: result.context.reviews, path: result.path });
   }
   return result;
 }

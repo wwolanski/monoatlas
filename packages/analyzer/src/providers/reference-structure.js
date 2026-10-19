@@ -167,7 +167,7 @@ function structureMessage(node, child, names, featureName, guidance) {
     "Place the code in the declared child whose responsibility matches it."));
 }
 
-export function checkReferenceStructure(config = {}) {
+export function checkReferenceStructure(config = {}, { onEvidence } = {}) {
   const {
     root = process.cwd(),
     architecture = null,
@@ -186,10 +186,27 @@ export function checkReferenceStructure(config = {}) {
   }
 
   const diagnostics = [];
+  const observedPaths = new Set();
+  const observe = (relative) => {
+    if (
+      typeof relative === "string" &&
+      !ignored(relative, ignores) &&
+      isRuleEnabled(rules, REFERENCE_STRUCTURE_RULE_ID, relative, { root: absoluteRoot })
+    ) {
+      observedPaths.add(relative);
+    }
+  };
+  const emitEvidence = () => {
+    if (typeof onEvidence === "function") {
+      const paths = [...observedPaths].sort();
+      onEvidence({ paths, coverage: paths.length > 0 ? "observed" : "unknown" });
+    }
+  };
   const reportedSymlinks = new Set();
   const report = ({ relative, message, evidence }) => {
     if (ignored(relative, ignores)) return;
     if (!isRuleEnabled(rules, REFERENCE_STRUCTURE_RULE_ID, relative, { root: absoluteRoot })) return;
+    observe(relative);
     diagnostics.push(createDiagnostic({
       ruleId: REFERENCE_STRUCTURE_RULE_ID,
       capability: "repository.structure.reference",
@@ -228,8 +245,12 @@ export function checkReferenceStructure(config = {}) {
   const requiredRoots = baseNodes.filter((node) => node.kind === "directory" && node.required).map((node) => node.path);
   for (const required of requiredRoots) {
     if (ignored(required, ignores)) continue;
+    if (!isRuleEnabled(rules, REFERENCE_STRUCTURE_RULE_ID, required, { root: absoluteRoot })) continue;
     const current = entries.get(required);
-    if (current?.kind === "directory" || current?.kind === "symlink") continue;
+    if (current?.kind === "directory" || current?.kind === "symlink") {
+      observe(required);
+      continue;
+    }
     if (current?.kind === "file") {
       report({
         relative: required,
@@ -248,10 +269,14 @@ export function checkReferenceStructure(config = {}) {
     });
   }
 
-  if (!sourceSnapshot.exists) return diagnostics;
+  if (!sourceSnapshot.exists) {
+    emitEvidence();
+    return diagnostics;
+  }
 
   const assetsNode = modelNodes.find((node) => node.role === "assets");
   if (assetsNode && entries.get(assetsNode.path)?.kind === "directory") {
+    observe(assetsNode.path);
     for (const [relative, entry] of entries) {
       if (
         entry.kind !== "file" ||
@@ -259,6 +284,7 @@ export function checkReferenceStructure(config = {}) {
         !EXECUTABLE_EXTENSIONS.has(path.extname(relative).toLowerCase()) ||
         testFile(entry.absolute, { root: absoluteRoot, paths, testing }, absoluteRoot)
       ) continue;
+      observe(relative);
       report({
         relative,
         message: 'Executable source file "' + relative + '" is inside the static assets tree. Keep assets limited to media and presentation resources; place application behavior in app or in the feature layer that owns it.',
@@ -277,8 +303,10 @@ export function checkReferenceStructure(config = {}) {
         !testOnlySubtree(entry.relative, entries, settings, absoluteRoot),
       )
     : [];
+  if (featuresEntry?.kind === "directory") observe(features);
 
   for (const featureRoot of featureRoots) {
+    observe(featureRoot.relative);
     const featureName = path.posix.basename(featureRoot.relative);
     let featureReference;
     try {
@@ -301,6 +329,7 @@ export function checkReferenceStructure(config = {}) {
       if (node.kind !== "directory" || !node.required || entries.has(node.path)) continue;
       const parent = path.posix.dirname(node.path);
       if (entries.get(parent)?.kind !== "directory") continue;
+      observe(node.path);
       const selected = node.provenance?.findLast((origin) => origin.kind !== "blueprint");
       const reason = selected ? ` Selected ${selected.kind} "${selected.id}"${selected.value ? ` = ${selected.value}` : ""} assigns this boundary to the feature.` : "";
       report({
@@ -311,9 +340,14 @@ export function checkReferenceStructure(config = {}) {
       });
     }
 
-    const foundEntrypoints = entrypoints
-      .map((name) => featureRoot.relative + "/" + name)
+    const entrypointPaths = entrypoints.map((name) => featureRoot.relative + "/" + name);
+    const foundEntrypoints = entrypointPaths
       .filter((name) => entries.get(name)?.kind === "file" && !ignored(name, ignores));
+    if (foundEntrypoints.length > 0) {
+      for (const name of foundEntrypoints) observe(name);
+    } else {
+      observe(featureRoot.relative);
+    }
     if (foundEntrypoints.length === 0) {
       report({
         relative: featureRoot.relative,
@@ -341,12 +375,15 @@ export function checkReferenceStructure(config = {}) {
   for (const node of allNodes.values()) {
     if (node.kind !== "directory" || node.open) continue;
     if (ignored(node.path, ignores) || entries.get(node.path)?.kind !== "directory") continue;
+    observe(node.path);
     const expected = expectedChildren(node, allNodes);
     const expectedByName = new Map(expected.map((child) => [path.posix.basename(child.path), child]));
     const expectedNames = [...expectedByName.keys()].sort();
 
     for (const child of directChildren(entries, node.path)) {
       if (child.kind === "symlink" || ignored(child.relative, ignores)) continue;
+      if (!isRuleEnabled(rules, REFERENCE_STRUCTURE_RULE_ID, child.relative, { root: absoluteRoot })) continue;
+      observe(child.relative);
       const name = path.posix.basename(child.relative);
       const expectedNode = expectedByName.get(name);
       if (expectedNode) {
@@ -384,5 +421,6 @@ export function checkReferenceStructure(config = {}) {
     }
   }
 
+  emitEvidence();
   return diagnostics;
 }
