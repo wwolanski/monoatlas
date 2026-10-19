@@ -5,6 +5,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { seedWorkspace } from "@repoatlas/analyzer/workspace";
+import { createSeedDesign, createSeedProject } from "@repoatlas/analyzer/architecture";
 import { runRepoAtlas } from "@cli/run-cli.js";
 
 const roots = [];
@@ -37,7 +38,12 @@ describe("CLI change plans", () => {
     const plan = JSON.parse(output);
     expect(plan.apiVersion).toBe("repoatlas.change-plan/v1");
     expect(plan.executable).toBe(false);
-    expect(plan.operations.map((operation) => operation.path)).toEqual(["src/features/billing", "src/features/billing/index.ts"]);
+    const expected = createSeedProject(createSeedDesign({ featureNames: ["billing"] })).entries
+      .filter((entry) => entry.path === "src/features/billing" || entry.path.startsWith("src/features/billing/"));
+    expect(plan.operations.map((operation) => operation.path)).toEqual(expected.map((entry) => entry.path));
+    for (const file of expected.filter((entry) => entry.kind === "file")) {
+      expect(plan.operations.find((operation) => operation.path === file.path)).toMatchObject({ contents: file.content, templateId: file.templateId, templateVersion: file.templateVersion });
+    }
     expect(tree(root)).toEqual(before);
     const process = spawnSync(globalThis.process.execPath, [cli, "plan", "request.json", "--format=json"], { cwd: root, encoding: "utf8" });
     expect(process.status).toBe(0);

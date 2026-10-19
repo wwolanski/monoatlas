@@ -1,26 +1,433 @@
 [
-  { "path": "{source}", "role": "source", "description": "Production sources with explicitly owned boundaries.", "open": false, "presence": "required" },
-  { "path": "{source}/app", "role": "composition", "description": "Application bootstrap, routes and dependency assembly. Features must not depend on app.", "open": false, "allowFiles": true, "presence": "required", "rules": ["ARCH-026"] },
-  { "path": "{source}/app/main.ts", "kind": "file", "role": "entrypoint", "description": "Starter composition entry. Existing applications may keep a different entry inside app.", "presence": "illustrative", "rules": ["ARCH-007"] },
-  { "path": "{source}/app/routes", "role": "composition", "description": "Route composition and navigation." },
-  { "path": "{source}/app/providers", "role": "composition", "description": "Application-wide dependency assembly." },
-  { "path": "{source}/app/state", "role": "state", "description": "Application-owned state. Pass values or contracts to features; do not import app stores from features.", "coverage": "guidance", "rules": ["ARCH-026"] },
-  { "path": "{source}/assets", "role": "assets", "description": "Static media and presentation resources." },
-  { "path": "{source}/shared", "role": "shared", "description": "Feature-independent code, with no dependency on features or app.", "open": false, "presence": "required", "rules": ["ARCH-024", "ARCH-025"] },
-  { "path": "{source}/shared/domain", "role": "domain", "description": "Pure shared domain concepts.", "rules": ["ARCH-026"] },
-  { "path": "{source}/shared/ui", "role": "ui", "description": "Reusable presentation components.", "rules": ["ARCH-024", "ARCH-025"] },
-  { "path": "{source}/shared/lib", "role": "shared", "description": "Feature-independent utility functions.", "coverage": "guidance" },
-  { "path": "{features}", "role": "features", "description": "Business capability modules; each instance resolves its own feature-scoped decisions.", "open": false, "presence": "required" },
-  { "path": "{feature}", "role": "feature", "description": "Public feature boundary with private responsibility layers.", "open": false },
-  { "path": "{feature}/index.ts", "kind": "file", "role": "public-api", "description": "One of the configured ARCH-007 public entrypoints is required; index.ts is the seed default. Export named symbols for actual consumers and keep infrastructure private.", "presence": "required", "requirement": "feature-entrypoint", "rules": ["ARCH-007", "ARCH-008", "ARCH-014", "ARCH-017", "ARCH-018", "ARCH-020"] },
-  { "path": "{domain}", "role": "domain", "description": "Pure business rules and values.", "rules": ["ARCH-001", "ARCH-002", "ARCH-003", "ARCH-012", "ARCH-013", "ARCH-015", "ARCH-016", "ARCH-026"] },
-  { "path": "{application}", "role": "application", "description": "Use cases and contracts without concrete transport or UI.", "open": false, "rules": ["ARCH-004", "ARCH-005", "ARCH-015", "ARCH-026"] },
-  { "path": "{application}/ports", "role": "application", "description": "Contracts implemented by adapters and injected by composition." },
-  { "path": "{infrastructure}", "role": "infrastructure", "description": "Private adapters implementing application ports.", "open": false, "rules": ["ARCH-008", "ARCH-009", "ARCH-010", "ARCH-015"] },
-  { "path": "{infrastructure}/storage", "role": "infrastructure", "description": "Persistence adapters such as browser storage." },
-  { "path": "{ui}", "role": "ui", "description": "Presentation and interaction. Consume application contracts; no direct infrastructure dependency.", "open": false, "allowFiles": true, "rules": ["ARCH-006", "ARCH-015", "ARCH-026"] },
-  { "path": "{ui}/components", "role": "ui", "description": "Components with their local state, styles and tests.", "coverage": "guidance" },
-  { "path": "{composition}", "role": "composition", "description": "Feature wiring joins ports, adapters and presentation.", "rules": ["ARCH-015"] },
-  { "path": "{packages}", "role": "packages", "description": "Reusable packages with their own package.json exports and package policy.", "rules": ["ARCH-021", "ARCH-022", "ARCH-023"], "coverage": "guidance" },
-  { "path": "{tests}", "role": "tests", "description": "Mirrored feature tests and external integration tests follow the configured ownership policy.", "rules": ["TEST-001", "TEST-002", "ARCH-011"] }
+  {
+    "path": "{source}",
+    "role": "source",
+    "description": "Production sources with explicitly owned boundaries.",
+    "open": false,
+    "nodeId": "repository.source",
+    "owner": "repository",
+    "contentKind": "structural",
+    "presence": "required"
+  },
+  {
+    "path": "{source}/app",
+    "role": "composition",
+    "description": "Application bootstrap, routes and dependency assembly. Features must not depend on app.",
+    "open": false,
+    "allowFiles": true,
+    "rules": [
+      "ARCH-026"
+    ],
+    "nodeId": "repository.app",
+    "owner": "repository",
+    "contentKind": "structural",
+    "presence": "required"
+  },
+  {
+    "path": "{source}/app/main.ts",
+    "kind": "file",
+    "role": "entrypoint",
+    "description": "Starter composition entry. Existing applications may keep a different entry inside app.",
+    "presence": "optional",
+    "rules": [
+      "ARCH-007"
+    ],
+    "nodeId": "repository.app-main",
+    "owner": "repository",
+    "contentKind": "base",
+    "templateId": "seed.base.app-main",
+    "templateVersion": 1
+  },
+  {
+    "path": "{source}/app/routes",
+    "role": "composition",
+    "description": "Route composition and navigation.",
+    "nodeId": "repository.app-routes",
+    "owner": "repository",
+    "contentKind": "structural",
+    "presence": "optional"
+  },
+  {
+    "path": "{source}/app/providers",
+    "role": "composition",
+    "description": "Application-wide dependency assembly.",
+    "nodeId": "repository.app-providers",
+    "owner": "repository",
+    "contentKind": "structural",
+    "presence": "optional"
+  },
+  {
+    "path": "{source}/app/state",
+    "role": "state",
+    "description": "Application-owned state. Pass values or contracts to features; do not import app stores from features.",
+    "coverage": "guidance",
+    "rules": [
+      "ARCH-026"
+    ],
+    "nodeId": "repository.app-state-dir",
+    "owner": "repository",
+    "contentKind": "structural",
+    "presence": "optional"
+  },
+  {
+    "path": "{source}/assets",
+    "role": "assets",
+    "description": "Static media and presentation resources.",
+    "nodeId": "repository.assets",
+    "owner": "repository",
+    "contentKind": "structural",
+    "markerTemplateId": "seed.directory-marker",
+    "markerTemplateVersion": 1,
+    "presence": "optional"
+  },
+  {
+    "path": "{source}/shared",
+    "role": "shared",
+    "description": "Feature-independent code, with no dependency on features or app.",
+    "open": false,
+    "rules": [
+      "ARCH-024",
+      "ARCH-025"
+    ],
+    "nodeId": "repository.shared",
+    "owner": "repository",
+    "contentKind": "structural",
+    "presence": "required"
+  },
+  {
+    "path": "{source}/shared/domain",
+    "role": "domain",
+    "description": "Pure shared domain concepts.",
+    "rules": [
+      "ARCH-026"
+    ],
+    "nodeId": "repository.shared-domain-dir",
+    "owner": "repository",
+    "contentKind": "structural",
+    "presence": "optional"
+  },
+  {
+    "path": "{source}/shared/ui",
+    "role": "ui",
+    "description": "Reusable presentation components.",
+    "rules": [
+      "ARCH-024",
+      "ARCH-025"
+    ],
+    "nodeId": "repository.shared-ui",
+    "owner": "repository",
+    "contentKind": "structural",
+    "presence": "optional"
+  },
+  {
+    "path": "{source}/shared/lib",
+    "role": "shared",
+    "description": "Feature-independent utility functions.",
+    "coverage": "guidance",
+    "nodeId": "repository.shared-lib",
+    "owner": "repository",
+    "contentKind": "structural",
+    "markerTemplateId": "seed.directory-marker",
+    "markerTemplateVersion": 1,
+    "presence": "optional"
+  },
+  {
+    "path": "{features}",
+    "role": "features",
+    "description": "Business capability modules; each instance resolves its own feature-scoped decisions.",
+    "open": false,
+    "nodeId": "repository.features",
+    "owner": "repository",
+    "contentKind": "structural",
+    "presence": "required"
+  },
+  {
+    "path": "{feature}",
+    "role": "feature",
+    "description": "Public feature boundary with private responsibility layers.",
+    "open": false,
+    "nodeId": "feature.boundary",
+    "owner": "feature",
+    "contentKind": "structural",
+    "presence": "optional"
+  },
+  {
+    "path": "{feature}/index.ts",
+    "kind": "file",
+    "role": "public-api",
+    "description": "One of the configured ARCH-007 public entrypoints is required; index.ts is the seed default. Export named symbols for actual consumers and keep infrastructure private.",
+    "presence": "required",
+    "requirement": "feature-entrypoint",
+    "rules": [
+      "ARCH-007",
+      "ARCH-008",
+      "ARCH-014",
+      "ARCH-017",
+      "ARCH-018",
+      "ARCH-020"
+    ],
+    "nodeId": "feature.public-entry",
+    "owner": "feature",
+    "contentKind": "base",
+    "templateId": "seed.base.feature-entry",
+    "templateVersion": 1
+  },
+  {
+    "path": "{domain}",
+    "role": "domain",
+    "description": "Pure business rules and values.",
+    "rules": [
+      "ARCH-001",
+      "ARCH-002",
+      "ARCH-003",
+      "ARCH-012",
+      "ARCH-013",
+      "ARCH-015",
+      "ARCH-016",
+      "ARCH-026"
+    ],
+    "nodeId": "feature.domain",
+    "owner": "feature",
+    "contentKind": "structural",
+    "presence": "optional"
+  },
+  {
+    "path": "{application}",
+    "role": "application",
+    "description": "Use cases and contracts without concrete transport or UI.",
+    "open": false,
+    "rules": [
+      "ARCH-004",
+      "ARCH-005",
+      "ARCH-015",
+      "ARCH-026"
+    ],
+    "nodeId": "feature.application",
+    "owner": "feature",
+    "contentKind": "structural",
+    "presence": "optional"
+  },
+  {
+    "path": "{application}/ports",
+    "role": "application",
+    "description": "Contracts implemented by adapters and injected by composition.",
+    "nodeId": "feature.ports-dir",
+    "owner": "feature",
+    "contentKind": "structural",
+    "presence": "optional"
+  },
+  {
+    "path": "{infrastructure}",
+    "role": "infrastructure",
+    "description": "Private adapters implementing application ports.",
+    "open": false,
+    "rules": [
+      "ARCH-008",
+      "ARCH-009",
+      "ARCH-010",
+      "ARCH-015"
+    ],
+    "nodeId": "feature.infrastructure",
+    "owner": "feature",
+    "contentKind": "structural",
+    "presence": "optional"
+  },
+  {
+    "path": "{infrastructure}/storage",
+    "role": "infrastructure",
+    "description": "Persistence adapters such as browser storage.",
+    "nodeId": "feature.storage-dir",
+    "owner": "feature",
+    "contentKind": "structural",
+    "presence": "optional"
+  },
+  {
+    "path": "{ui}",
+    "role": "ui",
+    "description": "Presentation and interaction. Consume application contracts; no direct infrastructure dependency.",
+    "open": false,
+    "allowFiles": true,
+    "rules": [
+      "ARCH-006",
+      "ARCH-015",
+      "ARCH-026"
+    ],
+    "nodeId": "feature.ui",
+    "owner": "feature",
+    "contentKind": "structural",
+    "presence": "optional"
+  },
+  {
+    "path": "{ui}/components",
+    "role": "ui",
+    "description": "Components with their local state, styles and tests.",
+    "coverage": "guidance",
+    "nodeId": "feature.ui-components",
+    "owner": "feature",
+    "contentKind": "structural",
+    "markerTemplateId": "seed.directory-marker",
+    "markerTemplateVersion": 1,
+    "presence": "optional"
+  },
+  {
+    "path": "{composition}",
+    "role": "composition",
+    "description": "Feature wiring joins ports, adapters and presentation.",
+    "rules": [
+      "ARCH-015"
+    ],
+    "nodeId": "feature.composition",
+    "owner": "feature",
+    "contentKind": "structural",
+    "presence": "optional"
+  },
+  {
+    "path": "{packages}",
+    "role": "packages",
+    "description": "Reusable packages with their own package.json exports and package policy.",
+    "rules": [
+      "ARCH-021",
+      "ARCH-022",
+      "ARCH-023"
+    ],
+    "coverage": "guidance",
+    "nodeId": "repository.packages",
+    "owner": "repository",
+    "contentKind": "structural",
+    "markerTemplateId": "seed.directory-marker",
+    "markerTemplateVersion": 1,
+    "presence": "optional"
+  },
+  {
+    "path": "{tests}",
+    "role": "tests",
+    "description": "Mirrored feature tests and external integration tests follow the configured ownership policy.",
+    "rules": [
+      "TEST-001",
+      "TEST-002",
+      "ARCH-011"
+    ],
+    "nodeId": "repository.tests",
+    "owner": "repository",
+    "contentKind": "structural",
+    "markerTemplateId": "seed.directory-marker",
+    "markerTemplateVersion": 1,
+    "presence": "optional"
+  },
+  {
+    "path": "{source}/app/routes/routes.ts",
+    "nodeId": "repository.app-routes-file",
+    "owner": "repository",
+    "module": "composition",
+    "kind": "file",
+    "role": "composition",
+    "description": "Compose routes from feature public APIs.",
+    "presence": "optional",
+    "contentKind": "base",
+    "templateId": "seed.base.app-routes",
+    "templateVersion": 1
+  },
+  {
+    "path": "{source}/app/providers/dependencies.ts",
+    "nodeId": "repository.app-dependencies",
+    "owner": "repository",
+    "module": "composition",
+    "kind": "file",
+    "role": "composition",
+    "description": "Create and inject application dependencies.",
+    "presence": "optional",
+    "contentKind": "base",
+    "templateId": "seed.base.app-dependencies",
+    "templateVersion": 1
+  },
+  {
+    "path": "{source}/app/state/store.ts",
+    "nodeId": "repository.app-state",
+    "owner": "repository",
+    "module": "state",
+    "kind": "file",
+    "role": "state",
+    "description": "Own application-wide client state.",
+    "presence": "optional",
+    "contentKind": "base",
+    "templateId": "seed.base.app-state",
+    "templateVersion": 1
+  },
+  {
+    "path": "{source}/shared/domain/domain.ts",
+    "nodeId": "repository.shared-domain",
+    "owner": "repository",
+    "module": "domain",
+    "kind": "file",
+    "role": "domain",
+    "description": "Define concepts shared by independent features.",
+    "presence": "optional",
+    "contentKind": "base",
+    "templateId": "seed.base.shared-domain",
+    "templateVersion": 1
+  },
+  {
+    "path": "{domain}/model.ts",
+    "nodeId": "feature.domain-model",
+    "owner": "feature",
+    "module": "domain",
+    "kind": "file",
+    "role": "domain",
+    "description": "Define feature values, invariants and pure rules.",
+    "presence": "optional",
+    "contentKind": "base",
+    "templateId": "seed.base.feature-domain",
+    "templateVersion": 1
+  },
+  {
+    "path": "{application}/ports/ports.ts",
+    "nodeId": "feature.ports",
+    "owner": "feature",
+    "module": "application",
+    "kind": "file",
+    "role": "application",
+    "description": "Define contracts required by application operations.",
+    "presence": "optional",
+    "contentKind": "base",
+    "templateId": "seed.base.ports",
+    "templateVersion": 1
+  },
+  {
+    "path": "{infrastructure}/storage/storage.ts",
+    "nodeId": "feature.storage-file",
+    "owner": "feature",
+    "module": "infrastructure",
+    "kind": "file",
+    "role": "infrastructure",
+    "description": "Implement application persistence ports when requirements are known.",
+    "presence": "optional",
+    "contentKind": "base",
+    "templateId": "seed.base.storage",
+    "templateVersion": 1
+  },
+  {
+    "path": "{composition}/create-feature.ts",
+    "nodeId": "feature.create-feature",
+    "owner": "feature",
+    "module": "composition",
+    "kind": "file",
+    "role": "composition",
+    "description": "Assemble feature ports, adapters and presentation dependencies.",
+    "presence": "optional",
+    "contentKind": "base",
+    "templateId": "seed.base.create-feature",
+    "templateVersion": 1
+  },
+  {
+    "path": "{source}/shared/ui/globals.css",
+    "nodeId": "repository.global-styles",
+    "owner": "repository",
+    "kind": "file",
+    "role": "ui",
+    "description": "Shared global presentation styles.",
+    "presence": "optional",
+    "contentKind": "base",
+    "templateId": "seed.base.global-styles",
+    "templateVersion": 1
+  }
 ]

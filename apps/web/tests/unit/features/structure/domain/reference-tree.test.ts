@@ -8,6 +8,9 @@ import { createReferenceArchitecture, type ArchitectureReferenceNode, type Refer
 
 const nodes: ArchitectureReferenceNode[] = [
   {
+    nodeId: "repository.source",
+    owner: "repository",
+    contentKind: "structural",
     path: "src",
     kind: "directory",
     role: "source-root",
@@ -18,6 +21,9 @@ const nodes: ArchitectureReferenceNode[] = [
     open: true,
   },
   {
+    nodeId: "repository.features",
+    owner: "repository",
+    contentKind: "structural",
     path: "src/features",
     kind: "directory",
     role: "feature-container",
@@ -28,6 +34,9 @@ const nodes: ArchitectureReferenceNode[] = [
     open: false,
   },
   {
+    nodeId: "feature.orders",
+    owner: "orders",
+    contentKind: "structural",
     path: "src/features/orders",
     kind: "directory",
     role: "feature-module",
@@ -38,6 +47,9 @@ const nodes: ArchitectureReferenceNode[] = [
     open: false,
   },
   {
+    nodeId: "feature.orders.api",
+    owner: "orders",
+    contentKind: "structural",
     path: "src/features/orders/api",
     kind: "directory",
     role: "feature-api",
@@ -48,6 +60,9 @@ const nodes: ArchitectureReferenceNode[] = [
     open: false,
   },
   {
+    nodeId: "feature.orders.gateway",
+    owner: "orders",
+    contentKind: "base",
     path: "src/features/orders/api/gateway.ts",
     kind: "file",
     role: "gateway",

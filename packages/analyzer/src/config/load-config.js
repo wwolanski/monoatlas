@@ -3,6 +3,7 @@ import path from "node:path";
 
 import { parse } from "yaml";
 import { normalizeArchitecture, createReferenceArchitecture } from "#src/architecture/reference.js";
+import { normalizeScaffolding } from "#src/architecture/seed-project.js";
 
 import { normalizeRuleControls } from "#src/config/rule-controls.js";
 import { DEFAULT_PACKAGE_POLICY, normalizePackagePolicy } from "#src/config/package-policy.js";
@@ -428,6 +429,7 @@ function validateConfig(config) {
 
   if (config.paths !== undefined) validatePaths(config.paths);
   if (config.architecture !== undefined) normalizeArchitecture(config.architecture);
+  if (config.scaffolding !== undefined) normalizeScaffolding(config.scaffolding);
   if (config.alias !== undefined) {
     if (typeof config.alias !== "string" || config.alias.trim() === "") {
       throw configError("alias must be a non-empty string");
@@ -523,6 +525,7 @@ function mergeConfig(parsed, root, { discoverTools = true } = {}) {
     ...parsed.paths,
   });
   const architecture = normalizeArchitecture(parsed.architecture);
+  const scaffolding = parsed.scaffolding === undefined ? undefined : normalizeScaffolding(parsed.scaffolding);
   if (architecture) {
     if (!mergedPaths.features) throw configError("feature-layered requires paths.features");
     createReferenceArchitecture({ architecture, paths: mergedPaths });
@@ -577,6 +580,7 @@ function mergeConfig(parsed, root, { discoverTools = true } = {}) {
     ...cloneDefaults(root),
     ...parsed,
     architecture,
+    ...(scaffolding === undefined ? {} : { scaffolding }),
     paths: mergedPaths,
     ignores: parsed.ignores
       ? normalizeIgnorePatterns(parsed.ignores)

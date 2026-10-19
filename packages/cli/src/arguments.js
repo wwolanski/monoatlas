@@ -62,7 +62,7 @@ export function parseArguments(argv) {
       continue;
     }
     const value = inline ?? args[++index];
-    if (!value || value.startsWith("-")) throw argumentError(command, `${flag} requires ${option.value}`);
+    if (!value || (value.startsWith("-") && !(flag === "--design" && value === "-"))) throw argumentError(command, `${flag} requires ${option.value}`);
     if (flag === "--format") format = value;
     else if (inline === undefined) forwarded.push(argument, value);
     else forwarded.push(argument);

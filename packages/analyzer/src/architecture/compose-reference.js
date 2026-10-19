@@ -22,6 +22,10 @@ export function composeReferenceArchitecture({ architecture, source, features, p
     if (nodes.has(path)) throw new TypeError(`Architecture contributions collide at "${path}"`);
     const fields = { ...definition };
     delete fields.requires;
+    if (typeof fields.nodeId !== "string" || !["repository", "feature"].includes(fields.owner) || !["structural", "base", "example"].includes(fields.contentKind)) {
+      throw new TypeError(`Architecture contribution "${path}" must declare nodeId, owner, and contentKind`);
+    }
+    fields.owner = fields.owner === "feature" ? featureName : "repository";
     const kind = fields.kind ?? "directory";
     const presence = fields.presence ?? "optional";
     const open = kind === "directory" && (fields.open ?? true);
@@ -54,6 +58,9 @@ export function composeReferenceArchitecture({ architecture, source, features, p
     const provenance = { kind: "decision", ...entry };
     requireLayers(definition.options[entry.value], provenance);
     for (const node of definition.options[entry.value].nodes) contribute(node, provenance);
+  }
+  for (const [setId, definition] of Object.entries(architectureDecisionCatalog.examples ?? {})) {
+    for (const node of definition.nodes) contribute(node, { kind: "example", id: setId, scope: "feature", owner: featureName, source: "catalog" });
   }
   for (const node of nodes.values()) {
     const parent = node.path.slice(0, node.path.lastIndexOf("/"));

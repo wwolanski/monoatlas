@@ -20,6 +20,15 @@ function createRoot(prefix) {
   return root;
 }
 
+const scaffoldSettings = {
+  architecture: {},
+  paths: { source: "src", features: "src/features", packages: null, tests: null },
+};
+
+function fileIssue(file) {
+  return { file, files: [{ name: file }] };
+}
+
 describe("Knip provider", () => {
   it("uses RepoAtlas's own TypeScript project by default", () => {
     const root = createRoot("repoatlas-knip-no-tsconfig-");
@@ -266,5 +275,135 @@ describe("Knip provider", () => {
       ruleId: "DEAD-003",
       location: { file: "src/web/current.tsx" },
     });
+  });
+
+  it("reports an unused-file scaffold as awaiting implementation only while it is comment-only", () => {
+    const root = createRoot("repoatlas-knip-scaffold-");
+    fs.mkdirSync(path.join(root, "src/app"), { recursive: true });
+    fs.writeFileSync(path.join(root, "src/app/main.ts"), "// Starter composition entry.\n\n");
+
+    const diagnostics = normalizeKnipReport(
+      { issues: [fileIssue("src/app/main.ts")] },
+      { root, scaffoldSettings },
+    );
+
+    expect(diagnostics).toHaveLength(0);
+    expect(diagnostics.scaffoldFiles).toEqual([
+      { file: "src/app/main.ts", status: "awaiting-implementation" },
+    ]);
+
+    fs.writeFileSync(path.join(root, "src/app/main.ts"), "export const start = () => {};\n");
+    const afterImplementation = normalizeKnipReport(
+      { issues: [fileIssue("src/app/main.ts")] },
+      { root, scaffoldSettings },
+    );
+    expect(afterImplementation).toHaveLength(1);
+    expect(afterImplementation[0]).toMatchObject({
+      ruleId: "DEAD-001",
+      location: { file: "src/app/main.ts" },
+    });
+    expect(afterImplementation.scaffoldFiles).toEqual([]);
+  });
+
+  it("leaves empty undeclared files, code, imports, exports, and syntax errors to Knip", () => {
+    const root = createRoot("repoatlas-knip-scaffold-content-");
+    fs.mkdirSync(path.join(root, "src/app"), { recursive: true });
+    fs.writeFileSync(path.join(root, "src/app/main.ts"), "// comment only\n");
+    fs.writeFileSync(path.join(root, "src/app/unused.ts"), "  \n// not declared\n");
+    fs.writeFileSync(path.join(root, "src/app/import.ts"), 'import "./dep.js";\n');
+    fs.writeFileSync(path.join(root, "src/app/export.ts"), "export {};\n");
+    fs.writeFileSync(path.join(root, "src/app/invalid.ts"), "const =\n");
+
+    const diagnostics = normalizeKnipReport(
+      {
+        issues: [
+          fileIssue("src/app/main.ts"),
+          fileIssue("src/app/unused.ts"),
+          fileIssue("src/app/import.ts"),
+          fileIssue("src/app/export.ts"),
+          fileIssue("src/app/invalid.ts"),
+        ],
+      },
+      { root, scaffoldSettings },
+    );
+
+    expect(diagnostics.map(({ location }) => location.file)).toEqual([
+      "src/app/unused.ts",
+      "src/app/import.ts",
+      "src/app/export.ts",
+      "src/app/invalid.ts",
+    ]);
+    expect(diagnostics.scaffoldFiles).toEqual([
+      { file: "src/app/main.ts", status: "awaiting-implementation" },
+    ]);
+  });
+
+  it("does not read symlinks or non-file targets as empty scaffold files", () => {
+    const root = createRoot("repoatlas-knip-scaffold-special-");
+    fs.mkdirSync(path.join(root, "src/app"), { recursive: true });
+    fs.writeFileSync(path.join(root, "src/app/comment.ts"), "// comment only\n");
+    fs.symlinkSync("comment.ts", path.join(root, "src/app/main.ts"));
+
+    const diagnostics = normalizeKnipReport(
+      { issues: [fileIssue("src/app/main.ts")] },
+      { root, scaffoldSettings },
+    );
+
+    expect(diagnostics).toHaveLength(1);
+    expect(diagnostics[0]).toMatchObject({
+      ruleId: "DEAD-001",
+      location: { file: "src/app/main.ts" },
+    });
+    expect(diagnostics.scaffoldFiles).toEqual([]);
+  });
+
+  it("resolves a feature base file through the configured feature root", () => {
+    const root = createRoot("repoatlas-knip-feature-scaffold-");
+    const settings = {
+      architecture: {},
+      paths: { source: "code", features: "code/modules", packages: null, tests: null },
+    };
+    const file = "code/modules/orders/index.ts";
+    fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+    fs.writeFileSync(path.join(root, file), "/* waiting for an endpoint contract */\n");
+
+    const diagnostics = normalizeKnipReport(
+      { issues: [fileIssue(file)] },
+      { root, scaffoldSettings: settings },
+    );
+
+    expect(diagnostics).toHaveLength(0);
+    expect(diagnostics.scaffoldFiles).toEqual([
+      { file, status: "awaiting-implementation" },
+    ]);
+  });
+
+  it("keeps excluded base files as unused findings within their own owner scope", () => {
+    const root = createRoot("repoatlas-knip-scaffold-excluded-");
+    const settings = {
+      ...scaffoldSettings,
+      selection: {
+        excluded: [
+          { nodeId: "repository.app-main", owner: "repository" },
+          { nodeId: "feature.public-entry", owner: "orders" },
+        ],
+        examples: [],
+      },
+    };
+    const files = ["src/app/main.ts", "src/features/orders/index.ts", "src/features/billing/index.ts"];
+    for (const file of files) {
+      fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+      fs.writeFileSync(path.join(root, file), "// empty scaffold content\n");
+    }
+
+    const diagnostics = normalizeKnipReport(
+      { issues: files.map(fileIssue) },
+      { root, scaffoldSettings: settings },
+    );
+
+    expect(diagnostics.map(({ location }) => location.file)).toEqual(files.slice(0, 2));
+    expect(diagnostics.scaffoldFiles).toEqual([
+      { file: "src/features/billing/index.ts", status: "awaiting-implementation" },
+    ]);
   });
 });

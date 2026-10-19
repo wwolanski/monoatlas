@@ -1,23 +1,25 @@
 import { InfoCircledIcon, LayersIcon, ResetIcon } from "@radix-ui/react-icons";
 import { IconButton, TextField, Tooltip } from "@radix-ui/themes";
 import { getArchitectureOptions } from "@repoatlas/analyzer/architecture";
-import { type ReactElement } from "react";
+import { useState, type ReactElement } from "react";
 
 import { PanelHeading, StatusBadge } from "@web/shared/ui/fields.js";
 
 import { architectureRequirementIds, architectureRequirementsEnabled } from "@web/features/structure/domain/architecture-requirements.js";
-import { SeedDialog } from "@web/features/structure/ui/seed-dialog.js";
 import { baseline, catalog, decisions, extensions } from "@web/features/structure/ui/structure-model.js";
 import { DecisionSelect, SemanticMark } from "@web/features/structure/ui/structure-visuals.js";
 
-import type { ArchitectureDecisionRecord, ArchitectureModuleRecord, ArchitectureSelections, DecisionReferenceArchitecture } from "@repoatlas/analyzer/architecture";
+import type { ArchitectureDecisionRecord, ArchitectureSelections, DecisionReferenceArchitecture } from "@repoatlas/analyzer/architecture";
 
-interface ConfigurationProps { featureName: string; setFeatureName: (name: string) => void; options: ArchitectureSelections; reference: DecisionReferenceArchitecture; updateDecision: (id: string, value: string) => void; updateExtension: (id: string, enabled: boolean) => void; updatePreset: (module: string, preset: string | null, version?: number) => void; moduleRecord?: ArchitectureModuleRecord[]; decisionRecord?: ArchitectureDecisionRecord[]; valid: boolean; reset: () => void; }
+interface ConfigurationProps { featureNames: string[]; featureName: string; setFeatureName: (name: string) => void; selectFeatureName: (name: string) => void; addFeature: (name: string) => void; removeFeature: (name: string) => void; options: ArchitectureSelections; reference: DecisionReferenceArchitecture; references: readonly DecisionReferenceArchitecture[]; rootPaths: { packages: string | null; tests: string | null }; selection: { excluded: Array<{ nodeId: string; owner: string }>; examples: Array<{ id: string; owner: string }> }; toggleExcluded: (nodeId: string, owner: string, excluded: boolean) => void; toggleExample: (id: string, owner: string, included: boolean) => void; setRootEnabled: (root: "packages" | "tests", enabled: boolean) => void; updateDecision: (id: string, value: string) => void; updateExtension: (id: string, enabled: boolean) => void; updatePreset: (module: string, preset: string | null, version?: number) => void; decisionRecord?: ArchitectureDecisionRecord[]; valid: boolean; reset: () => void; }
 
-export function Configuration({ featureName, setFeatureName, options, reference, updateDecision, updateExtension, updatePreset, moduleRecord = [], decisionRecord = [], valid, reset }: ConfigurationProps): ReactElement {
-  const activeExtensionIds = new Set(moduleRecord.filter((module) => module.enabled).flatMap((module) =>
-    extensions.filter(([, definition]) => definition.module === module.id).map(([id]) => id),
-  ));
+export function Configuration({ featureNames, featureName, setFeatureName, selectFeatureName, addFeature, removeFeature, options, reference, references, rootPaths, selection, toggleExcluded, toggleExample, setRootEnabled, updateDecision, updateExtension, updatePreset, decisionRecord = [], valid, reset }: ConfigurationProps): ReactElement {
+  const [newFeatureName, setNewFeatureName] = useState("");
+  const featureNameFormatIsValid = /^[a-zA-Z][a-zA-Z0-9_-]*$/.test(featureName.trim());
+  const featureNameIsReserved = ["__proto__", "constructor", "prototype", "repository"].includes(featureName.trim());
+  const featureNameIsDuplicate = featureNames.filter((name) => name.trim() === featureName.trim()).length > 1;
+  const featureNameError = featureNameIsReserved ? "This name is reserved. Choose a different feature name." : featureNameIsDuplicate ? "Each feature needs a unique name." : "Start with a letter. Use letters, numbers, hyphens or underscores.";
+  const activeExtensionIds = new Set(extensions.filter(([id]) => options.extensions[id]).map(([id]) => id));
   const moduleCards = Object.entries(catalog.modules).map(([id, module]) => ({
     id,
     module,
@@ -31,12 +33,23 @@ export function Configuration({ featureName, setFeatureName, options, reference,
   const featureNode = reference.nodes.find((node) => node.role === "feature");
   const normalizedFeatureName = featureNode?.path.split("/").at(-1) ?? featureName.trim();
   const featureOptions = getArchitectureOptions(reference, featureNode ?? null, { featureName: normalizedFeatureName });
+  const optionalChoices = new Map<string, { nodeId: string; owner: string; path: string }>();
+  for (const ownerReference of references) {
+    const featureOwner = ownerReference.nodes.find((node) => node.role === "feature")?.path.split("/").at(-1) ?? "repository";
+    for (const node of ownerReference.nodes) {
+      if (node.kind !== "directory" || node.presence !== "optional" || ["source", "features", "feature", "packages", "tests"].includes(node.role) || node.contentKind === "example") continue;
+      const owner = node.owner ?? (node.path.startsWith("src/features/") ? featureOwner : "repository");
+      optionalChoices.set(`${owner}:${node.nodeId}`, { nodeId: node.nodeId, owner, path: node.path });
+    }
+  }
   return <div className="sidebar-inner">
     <PanelHeading eyebrow="WORKSPACE" title="Configuration"><Tooltip content="Reset configuration"><IconButton size="1" variant="ghost" color="gray" aria-label="Reset configuration" onClick={reset}><ResetIcon /></IconButton></Tooltip></PanelHeading>
     <div className="profile-card"><span className="profile-icon"><LayersIcon /></span><div><strong>Feature layered</strong><span>Decision-based architecture</span></div><StatusBadge>v{catalog.version}</StatusBadge></div>
     <section className="config-section"><h3 className="section-label">MODULE</h3>
+      <div className="feature-instance-list" role="group" aria-label="Feature instances">{featureNames.map((name) => <div className="feature-instance" key={name}><button type="button" className="feature-instance-select" aria-current={name === featureName ? "true" : undefined} onClick={() => selectFeatureName(name)}>{name}</button>{featureNames.length > 1 && <button type="button" className="feature-instance-remove" aria-label={`Remove feature ${name}`} onClick={() => removeFeature(name)}>Remove</button>}</div>)}</div>
+      <form className="add-feature-form" onSubmit={(event) => { event.preventDefault(); addFeature(newFeatureName); setNewFeatureName(""); }}><TextField.Root aria-label="New feature name" placeholder="billing" value={newFeatureName} onChange={(event) => setNewFeatureName(event.target.value)} /><button type="submit" disabled={!/^[a-zA-Z][a-zA-Z0-9_-]*$/.test(newFeatureName.trim()) || featureNames.includes(newFeatureName.trim())}>Add feature</button></form>
       <label className="field"><span className="field-label">Feature name</span><TextField.Root aria-label="Feature name" value={featureName} onChange={(event) => setFeatureName(event.target.value)} aria-invalid={!valid} aria-describedby={!valid ? "feature-error" : undefined} placeholder="orders" /></label>
-      {!valid ? <p className="field-error" id="feature-error" role="alert">Start with a letter. Use letters, numbers, hyphens or underscores.</p> : <p className="field-hint">One business capability, one owner.</p>}
+      {!valid ? <p className="field-error" id="feature-error" role="alert">{featureNameFormatIsValid && !featureNameIsReserved && !featureNameIsDuplicate ? "Another feature name needs attention before export." : featureNameError}</p> : <p className="field-hint">One business capability, one owner.</p>}
     </section>
     {featureOptions.presets.length > 0 && <section className="config-section profile-config-section"><h3 className="section-label">FEATURE PROFILES</h3>
       {featureOptions.presets.map((profile) => <label className="field" key={profile.module}>
@@ -52,6 +65,17 @@ export function Configuration({ featureName, setFeatureName, options, reference,
         {profile.options.filter((option) => !option.available).map((option) => <p className="module-requirement" key={`unavailable-${option.value}`}>{option.label}: {option.reasons.map((reason) => reason.message).join(" ")}</p>)}
       </label>)}
     </section>}
+    <section className="config-section project-selection-section"><h3 className="section-label">PROJECT ROOTS</h3>
+      <p className="field-hint">Choose the shared roots included in this seed.</p>
+      {(["packages", "tests"] as const).map((root) => <label className="root-toggle" key={root}><span>{root}/</span><input type="checkbox" aria-label={`Include ${root} root`} checked={rootPaths[root] !== null} onChange={(event) => setRootEnabled(root, event.target.checked)} /></label>)}
+    </section>
+    <section className="config-section project-selection-section"><h3 className="section-label">OPTIONAL PROJECT AREAS</h3>
+      <p className="field-hint">Clear an area to remove it and its contents from the project.</p>
+      {[...optionalChoices.values()].map(({ nodeId, owner, path }) => { const excluded = selection.excluded.some((item) => item.nodeId === nodeId && item.owner === owner); return <label className="root-toggle" key={`${owner}:${nodeId}`}><span>{path.split("/").at(-1)} <small>{owner}</small></span><input type="checkbox" aria-label={`Include optional ${path}`} checked={!excluded} onChange={(event) => toggleExcluded(nodeId, owner, !event.target.checked)} /></label>; })}
+    </section>
+    <section className="config-section project-selection-section"><h3 className="section-label">EXAMPLE CONTENT</h3>
+      {Object.entries(catalog.examples ?? {}).flatMap(([id, example]) => featureNames.map((owner) => { const included = selection.examples.some((item) => item.id === id && item.owner === owner); return <label className="root-toggle" key={`${id}:${owner}`}><span>{example.label} <small>{owner}</small></span><input type="checkbox" aria-label={`Include ${example.label} example for ${owner}`} checked={included} onChange={(event) => toggleExample(id, owner, event.target.checked)} /></label>; }))}
+    </section>
     <section className="config-section module-config-section"><h3 className="section-label">MODULES &amp; CAPABILITIES</h3>
       {orderedModuleCards.map(({ id, module, extension, decisions: ownedDecisions }) => {
         const extensionId = extension?.[0];
@@ -88,6 +112,6 @@ export function Configuration({ featureName, setFeatureName, options, reference,
         </div>;
       })}
     </section>
-    <div className="sidebar-bottom"><div className="sidebar-tip"><InfoCircledIcon /><p>Changes update the reference instantly. Your repository stays untouched.</p></div><SeedDialog featureName={featureName.trim()} options={options} reference={reference} disabled={!valid} /><p className="caption centered">Ready to scaffold with <code>repoatlas seed</code></p></div>
+    <div className="sidebar-bottom"><div className="sidebar-tip"><InfoCircledIcon /><p>Changes update the project projection instantly. Your repository stays untouched.</p></div><p className="caption centered">Review or export the full design from Your project.</p></div>
   </div>;
 }

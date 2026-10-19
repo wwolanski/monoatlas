@@ -9,29 +9,55 @@ import { buildReferenceTree, filterReferenceTree } from "@web/features/structure
 import { Configuration } from "@web/features/structure/ui/configuration-panel.js";
 import { NodeInspector } from "@web/features/structure/ui/node-inspector.js";
 import { ReferenceRows } from "@web/features/structure/ui/reference-rows.js";
+import { SeedDialog } from "@web/features/structure/ui/seed-dialog.js";
 import { TreeGuide } from "@web/features/structure/ui/tree-guide.js";
 import "@web/features/structure/ui/structure.css";
 
-import type { ArchitectureReferenceNode } from "@repoatlas/analyzer/architecture";
+import type { ArchitectureReferenceNode, SeedProjectEntry } from "@repoatlas/analyzer/architecture";
 import type { WorkspaceSlots } from "@web/shared/ui/workspace-slots.types.js";
 
+type TreeView = "project" | "reference";
+
+function ProjectEntryInspector({ entry }: { entry: SeedProjectEntry }): ReactElement {
+  return <div className="project-entry-inspector"><div className="node-identity"><div className="node-heading"><h3>{entry.path.split("/").at(-1)}</h3><span className="muted">{entry.contentKind} · {entry.kind}</span></div><code className="node-path">{entry.path}</code><p className="node-description">{entry.description}</p>{entry.templateId && <p className="field-hint">Template {entry.templateId}@{entry.templateVersion}</p>}</div>{entry.content !== undefined && <section className="inspector-content-preview"><h3>Full file content</h3><pre><code>{entry.content}</code></pre></section>}</div>;
+}
+
 export function StructureFeature({ renderWorkspace }: { renderWorkspace: (slots: WorkspaceSlots) => ReactElement }): ReactElement {
-  const { featureName, setFeatureName, options, valid, reference, updateDecision, updateExtension, updatePreset, reset } = useStructureReference();
+  const state = useStructureReference();
+  const { featureNames, activeFeatureName, setActiveFeatureName, addFeature, removeFeature, renameFeature, options, valid, project, design, projectionError, selection, rootPaths, updateDecision, updateExtension, updatePreset, toggleExcluded, toggleExample, setRootEnabled, reset } = state;
   const [search, setSearch] = useState("");
+  const [treeView, setTreeView] = useState<TreeView>("project");
   const [selectedPath, setSelectedPath] = useState("src/features/orders");
-  const [collapsed, setCollapsed] = useState(() => new Set(["src/app", "src/shared"]));
-  const tree = useMemo(() => filterReferenceTree(buildReferenceTree(reference.nodes), search), [reference.nodes, search]);
-  const selected: ArchitectureReferenceNode | undefined = reference.nodes.find((node) => node.path === selectedPath) ?? reference.nodes.find((node) => node.role === "feature");
+  const [selectedOwner, setSelectedOwner] = useState("orders");
+  const [collapsed, setCollapsed] = useState(() => new Set<string>(["src/app", "src/shared"]));
+  const projectTreeEntries = useMemo<ArchitectureReferenceNode[]>(() => project.entries.map((entry) => ({ ...entry, provenance: entry.provenance.map((origin) => ({ ...origin })) })), [project.entries]);
+  const activeReference = project.references.find((item) => item.nodes.some((node) => node.role === "feature" && node.path.endsWith(`/${activeFeatureName}`))) ?? project.references[0];
+  const selectedEntry = project.entries.find((entry) => entry.path === selectedPath && entry.owner === selectedOwner);
+  const selectedReference = project.references.find((item) => item.nodes.some((node) => node.role === "feature" && node.path.endsWith(`/${selectedOwner}`))) ?? activeReference;
+  const referenceNode: ArchitectureReferenceNode | undefined = selectedReference?.nodes.find((node) => node.path === selectedPath);
+  const selected = selectedEntry ?? referenceNode ?? project.entries.find((node) => node.owner === activeFeatureName && node.kind === "directory") ?? project.entries[0];
+  const treeSource = useMemo(() => treeView === "project" ? projectTreeEntries : activeReference?.nodes ?? [], [treeView, projectTreeEntries, activeReference]);
+  const tree = useMemo(() => filterReferenceTree(buildReferenceTree(treeSource), search), [treeSource, search]);
   const toggle = (path: string): void => setCollapsed((previous) => { const next = new Set(previous); if (next.has(path)) next.delete(path); else next.add(path); return next; });
+  const select = (path: string, owner: string): void => { setSelectedPath(path); setSelectedOwner(owner); };
+  const renderInspector = (): ReactElement => {
+    if (selectedEntry && (selectedEntry.technical || !referenceNode)) return <ProjectEntryInspector entry={selectedEntry} />;
+    if (referenceNode && selectedReference) return <NodeInspector node={referenceNode} reference={selectedReference} featureName={activeFeatureName} decisionRecord={selectedReference.decisionRecord} policyBindings={selectedReference.policyBindings} flows={selectedReference.flows} />;
+    return <EmptyState title="No structure available">The selected design has no entries.</EmptyState>;
+  };
   return renderWorkspace({
-    sidebar: <Configuration featureName={featureName} setFeatureName={setFeatureName} options={options} reference={reference} moduleRecord={reference.moduleRecord} decisionRecord={reference.decisionRecord} valid={valid} updateDecision={updateDecision} updateExtension={updateExtension} updatePreset={updatePreset} reset={reset} />,
-    toolbar: <><div className="toolbar-title"><StackIcon /><span>Explorer</span><span className="toolbar-separator">/</span><span className="muted">Reference</span></div><SearchField label="Search structure" placeholder="Find a file, folder or rule…" value={search} onChange={setSearch} /></>,
-    inspector: selected ? <NodeInspector node={selected} reference={reference} featureName={featureName} decisionRecord={reference.decisionRecord} policyBindings={reference.policyBindings} flows={reference.flows} /> : <EmptyState title="No structure available">The reference architecture has no nodes to inspect.</EmptyState>,
-    footer: <><span><span className="local-indicator" />Live reference</span><span>{reference.nodes.filter((node) => node.kind === "directory").length} folders <span className="footer-dot">·</span> {reference.nodes.filter((node) => node.kind === "file").length} files <span className="footer-dot">·</span> feature-layered v{reference.version}</span></>,
+    sidebar: activeReference ? <Configuration featureNames={featureNames} featureName={activeFeatureName} setFeatureName={(value) => renameFeature(activeFeatureName, value)} selectFeatureName={setActiveFeatureName} addFeature={addFeature} removeFeature={removeFeature} options={options} reference={activeReference} references={project.references} rootPaths={rootPaths} selection={selection} toggleExcluded={toggleExcluded} toggleExample={toggleExample} setRootEnabled={setRootEnabled} decisionRecord={activeReference.decisionRecord} valid={valid} updateDecision={updateDecision} updateExtension={updateExtension} updatePreset={updatePreset} reset={reset} /> : <EmptyState title="No architecture">Configure a feature to begin.</EmptyState>,
+    toolbar: <><div className="toolbar-title"><StackIcon /><span>Explorer</span><span className="toolbar-separator">/</span><span className="muted">{treeView === "project" ? "Your project" : "Reference overlay"}</span></div><SearchField label="Search structure" placeholder="Find a file, folder or rule…" value={search} onChange={setSearch} /></>,
+    inspector: renderInspector(),
+    footer: <><span><span className="local-indicator" />Seed projection</span><span>{project.entries.filter((node) => node.kind === "directory").length} folders <span className="footer-dot">·</span> {project.entries.filter((node) => node.kind === "file").length} files <span className="footer-dot">·</span> {design.featureNames.length} features</span></>,
     children: <>
-      <div className="explorer-heading"><div><span className="section-label">PROJECT FILES</span><span className="entry-count">{reference.nodes.length}</span></div><div className="explorer-actions"><TreeGuide /><Tooltip content="Expand all folders"><IconButton size="1" variant="ghost" color="gray" aria-label="Expand all" onClick={() => setCollapsed(new Set())}><ChevronDownIcon /></IconButton></Tooltip><Tooltip content="Collapse all folders"><IconButton size="1" variant="ghost" color="gray" aria-label="Collapse all" onClick={() => setCollapsed(new Set(reference.nodes.map((node) => node.path)))}><ChevronRightIcon /></IconButton></Tooltip></div></div>
-      {tree.length ? <ReferenceRows nodes={tree} collapsed={collapsed} toggle={toggle} selected={selected?.path ?? ""} select={setSelectedPath} searching={Boolean(search.trim())} /> : <EmptyState title="No matching files or folders">Try a role, a folder name or a rule ID.</EmptyState>}
-      <div className="explorer-footnote"><InfoCircledIcon /><span>A reference layout for your next project. Select a node to explore its responsibility.</span></div>
+      <div className="explorer-heading"><div><span className="section-label">{treeView === "project" ? "PROJECT FILES" : "AVAILABLE REFERENCE"}</span><span className="entry-count">{treeSource.length}</span></div><div className="explorer-actions">
+        <div className="tree-view-switch" role="group" aria-label="Structure view"><button type="button" aria-pressed={treeView === "project"} onClick={() => setTreeView("project")}>Your project</button><button type="button" aria-pressed={treeView === "reference"} onClick={() => setTreeView("reference")}>Reference overlay</button></div>
+        {treeView === "project" && <SeedDialog design={design} project={project} disabled={!valid || Boolean(projectionError)} />}
+        <TreeGuide /><Tooltip content="Expand all folders"><IconButton size="1" variant="ghost" color="gray" aria-label="Expand all" onClick={() => setCollapsed(new Set())}><ChevronDownIcon /></IconButton></Tooltip><Tooltip content="Collapse all folders"><IconButton size="1" variant="ghost" color="gray" aria-label="Collapse all" onClick={() => setCollapsed(new Set(treeSource.map((node) => node.path)))}><ChevronRightIcon /></IconButton></Tooltip></div></div>
+      {projectionError && <p className="projection-error" role="alert">Seed design needs attention: {projectionError} The tree shows the last valid projection; export stays disabled until you correct this selection.</p>}
+      {tree.length ? <ReferenceRows nodes={tree} collapsed={collapsed} toggle={toggle} selected={selected?.path ?? ""} select={(path, owner) => select(path, owner)} searching={Boolean(search.trim())} defaultOwner={treeView === "reference" ? activeFeatureName : "repository"} /> : <EmptyState title="No matching files or folders">Try a role, a folder name or a rule ID.</EmptyState>}
+      <div className="explorer-footnote"><InfoCircledIcon /><span>{treeView === "project" ? "Every row shown here is included in the current seed design." : "Reference overlay shows available structure for the selected feature."}</span></div>
     </>,
   });
 }

@@ -1,4 +1,5 @@
 import path from "node:path";
+import fs from "node:fs";
 
 import { createReferenceArchitecture } from "@repoatlas/analyzer/architecture";
 import { loadConfig } from "@repoatlas/analyzer/config";
@@ -22,12 +23,15 @@ function parseOptions(command, args) {
       options.dryRun = true;
       continue;
     }
-    if (!["--feature", "--layer", "--blueprint", "--decision", "--feature-decision", "--extension", "--preset"].includes(flag)) {
+    if (!["--feature", "--layer", "--blueprint", "--decision", "--feature-decision", "--extension", "--preset", ...(command === "seed" ? ["--design"] : [])].includes(flag)) {
       throw new Error(`Unknown repoatlas ${command} option: ${args[index]}`);
     }
     const value = inline ?? args[++index];
     if (!value || value.startsWith("--")) throw new Error(`${flag} requires a value`);
-    if (flag === "--preset") {
+    if (flag === "--design") {
+      if (options.designFile !== undefined) throw new Error("Duplicate --design option");
+      options.designFile = value;
+    } else if (flag === "--preset") {
       if (command !== "seed" && command !== "reference") throw new Error(`Unknown repoatlas ${command} option: ${args[index]}`);
       const [module, selection, extra] = value.split("=");
       const match = /^([^@=]+)@(\d+)$/.exec(selection ?? "");
@@ -64,7 +68,25 @@ function parseOptions(command, args) {
     if (options.presets) feature.presets = { ...(feature.presets ?? {}), ...options.presets };
     if (Object.keys(featureDecisions).length) feature.decisions = { ...(feature.decisions ?? {}), ...featureDecisions };
   }
+  delete options.presets;
+  if (options.designFile !== undefined && (Object.keys(options.architecture).length || options.featureName)) {
+    throw new Error("--design cannot be combined with feature, blueprint, layer, decision, extension or preset overrides. Edit and re-export the complete design instead.");
+  }
   return options;
+}
+
+function readDesign(root, filename) {
+  let contents;
+  if (filename === "-") {
+    if (process.stdin.isTTY) throw new Error("--design - requires a JSON document on standard input.");
+    contents = fs.readFileSync(0, "utf8");
+  } else {
+    const absolute = path.resolve(root, filename);
+    if (!fs.lstatSync(absolute).isFile()) throw new Error("Seed design must be a regular JSON file.");
+    contents = fs.readFileSync(absolute, "utf8");
+  }
+  try { return JSON.parse(contents); }
+  catch { throw new Error("Seed design must contain valid JSON exported by the repository designer."); }
 }
 
 function mergeArchitecture(configArchitecture, overrideArchitecture) {
@@ -115,7 +137,9 @@ export function runArchitectureCommand({ command, root, repositoryRoot, forwarde
   }
   const options = parseOptions(command, forwarded);
   if (command === "seed") {
-    const seed = seedWorkspace(path.resolve(root), options);
+    const seedOptions = options.designFile === undefined ? options
+      : { design: readDesign(root, options.designFile), ...(options.dryRun === undefined ? {} : { dryRun: options.dryRun }) };
+    const seed = seedWorkspace(path.resolve(root), seedOptions);
     write(format === "json" ? JSON.stringify({ command, ...seed }) :
       `${seed.dryRun ? "Planned" : "Created"} feature-layered v${seed.architecture.version} seed in ${path.resolve(root)}\n` +
       seed.entries.map((entry) => `  ${entry.path}${entry.kind === "directory" ? "/" : ""} — ${entry.reason.message}`).join("\n") +

@@ -1,32 +1,161 @@
-/** Select the minimal architecture without activating optional parents for their children. */
-export function getArchitectureSeedPlan(reference, { includeRoots = [] } = {}) {
+import templates from "#src/architecture/seed-templates.json" with { type: "json" };
+import { architectureDecisionCatalog } from "#src/architecture/decisions.js";
+
+function renderTemplate(id, node) {
+  const template = templates.templates[id];
+  if (!template) throw new TypeError(`Unknown seed template "${id}"`);
+  if (node.templateVersion !== template.version) {
+    throw new TypeError(`Seed template "${id}" version ${node.templateVersion} is unavailable (catalog has ${template.version})`);
+  }
+  if (template.kind === "typescript-comment") return `/**\n${template.sentences.map((sentence) => ` * ${sentence}`).join("\n")}\n */\n`;
+  if (template.kind === "css-comment") return `/*\n${template.sentences.map((sentence) => ` * ${sentence}`).join("\n")}\n */\n`;
+  if (template.kind === "gitkeep") return template.content.replaceAll("{{role}}", node.role).replaceAll("{{description}}", node.description);
+  if (template.kind === "typescript-example") return template.content;
+  throw new TypeError(`Unknown seed template kind "${template.kind}"`);
+}
+
+function pairKey({ nodeId, owner }) { return `${nodeId}\0${owner}`; }
+
+function selectedReason(node) {
+  if (node.contentKind === "example") return { code: "selected-example", message: `Explicitly selected the "${node.exampleSet}" example set for ${node.owner}.` };
+  if (node.role === "feature") return { code: "selected-feature", message: "The explicitly selected feature needs its public boundary." };
+  if (["packages", "tests"].includes(node.role)) return { code: "selected-root", message: `Explicitly selected ${node.role} root for this new repository.` };
+  if (node.requirement === "feature-entrypoint") return { code: "feature-entrypoint", message: "Default public entrypoint for the ARCH-007 alternatives." };
+  const origin = node.provenance?.findLast((entry) => entry.kind !== "blueprint");
+  if (origin) return { code: "active-responsibility", message: `Selected ${origin.kind} "${origin.id}"${origin.value === undefined ? "" : ` = ${origin.value}`} requires this ${node.kind}. ${node.description}` };
+  if (node.required) return { code: node.kind === "file" ? "required-file" : "required-boundary", message: `Required by the architecture inside its active parent. ${node.description}` };
+  return { code: node.kind === "file" ? "base-file" : "selected-boundary", message: node.description };
+}
+
+function makeEntry(node, reason, { content, templateId, templateVersion } = {}) {
+  return {
+    ...node,
+    path: node.path,
+    kind: node.kind,
+    nodeId: node.nodeId,
+    owner: node.owner,
+    contentKind: node.contentKind ?? (node.kind === "file" ? "base" : "structural"),
+    required: Boolean(node.required || node.presence === "required"),
+    reason,
+    provenance: node.provenance ?? [],
+    ...(node.kind === "file" ? {
+      content: content ?? renderTemplate(templateId ?? node.templateId, { ...node, templateVersion: templateVersion ?? node.templateVersion }),
+      templateId: templateId ?? node.templateId,
+      templateVersion: templateVersion ?? node.templateVersion,
+    } : {}),
+  };
+}
+
+/** Return the complete, deterministic source-file projection for one resolved feature. */
+export function getArchitectureSeedPlan(reference, { includeRoots = [], selection = { excluded: [], examples: [] } } = {}) {
   if (includeRoots.some((role) => !["packages", "tests"].includes(role))) {
     throw new TypeError("Seed includeRoots only accepts packages and tests");
   }
-  const nodes = reference.nodes.filter((node) => !node.template && node.presence !== "illustrative");
-  const byPath = new Map(reference.nodes.map((node) => [node.path, node]));
-  const selected = new Set();
-  const entries = [];
-  const ordered = [...nodes].sort((left, right) =>
-    left.path.split("/").length - right.path.split("/").length || left.path.localeCompare(right.path),
-  );
+  if (new Set(includeRoots).size !== includeRoots.length) throw new TypeError("Seed includeRoots contains duplicates");
+  const excluded = selection.excluded ?? [];
+  const examples = selection.examples ?? [];
+  if (!Array.isArray(excluded) || !Array.isArray(examples)) throw new TypeError("Seed selection requires excluded and examples arrays");
+  const allNodes = reference.nodes;
+  const nodes = allNodes.filter((node) => node.contentKind !== "example" && node.presence !== "illustrative");
+  const byIdentity = new Map(allNodes.filter((node) => node.nodeId && node.owner).map((node) => [pairKey(node), node]));
+  const excludedKeys = new Set();
+  for (const item of excluded) {
+    if (!item || typeof item.nodeId !== "string" || typeof item.owner !== "string") throw new TypeError("Seed exclusions require nodeId and owner");
+    const key = pairKey(item);
+    if (excludedKeys.has(key)) throw new TypeError(`Duplicate seed exclusion "${item.nodeId}" for "${item.owner}"`);
+    excludedKeys.add(key);
+    const node = byIdentity.get(key);
+    if (!node) throw new TypeError(`Unknown seed node "${item.nodeId}" for "${item.owner}"`);
+    if (node.role === "feature") throw new TypeError(`Selected feature root "${item.nodeId}" for "${item.owner}" cannot be excluded`);
+    if (node.required || node.presence === "required") throw new TypeError(`Required seed node "${item.nodeId}" for "${item.owner}" cannot be excluded`);
+  }
+
+  const exampleKeys = new Set();
+  for (const item of examples) {
+    if (!item || typeof item.id !== "string" || typeof item.owner !== "string") throw new TypeError("Example selections require id and owner");
+    const key = `${item.id}\0${item.owner}`;
+    if (exampleKeys.has(key)) throw new TypeError(`Duplicate example selection "${item.id}" for "${item.owner}"`);
+    exampleKeys.add(key);
+    const definition = architectureDecisionCatalog.examples?.[item.id];
+    if (!definition) throw new TypeError(`Unknown seed example "${item.id}"`);
+    if (definition.owner !== "feature" || !allNodes.some((node) => node.role === "feature" && node.owner === item.owner)) {
+      throw new TypeError(`Example "${item.id}" is unavailable for owner "${item.owner}"`);
+    }
+  }
+
+  const selected = new Map();
+  const ordered = [...nodes].sort((a, b) => a.path.split("/").length - b.path.split("/").length || a.path.localeCompare(b.path));
   for (const node of ordered) {
     const parent = node.path.slice(0, node.path.lastIndexOf("/"));
-    if (byPath.has(parent) && !selected.has(parent)) continue;
-    const explicitRoot = includeRoots.includes(node.role);
-    if (node.role !== "feature" && !explicitRoot && !node.required) continue;
-    const origin = node.provenance?.findLast((entry) => entry.kind !== "blueprint");
-    const reason = node.role === "feature"
-      ? { code: "selected-feature", message: "The explicitly selected feature needs its public boundary." }
-      : explicitRoot
-        ? { code: "selected-root", message: `Explicitly selected ${node.role} root for this new repository.` }
-      : node.requirement === "feature-entrypoint"
-        ? { code: "feature-entrypoint", message: "Default public entrypoint for the ARCH-007 alternatives." }
-        : origin
-          ? { code: "active-responsibility", message: `Selected ${origin.kind} "${origin.id}"${origin.value === undefined ? "" : ` = ${origin.value}`} requires this ${node.kind}. ${node.description}` }
-          : { code: node.kind === "file" ? "required-file" : "required-boundary", message: `Required by the architecture inside its active parent. ${node.description}` };
-    selected.add(node.path);
-    entries.push({ path: node.path, kind: node.kind, reason, provenance: node.provenance ?? [] });
+    if (parent && ordered.some((candidate) => candidate.path === parent) && !selected.has(parent)) continue;
+    if (excludedKeys.has(pairKey(node))) continue;
+    if (["packages", "tests"].includes(node.role) && !includeRoots.includes(node.role)) continue;
+    if (node.role === "package" && !includeRoots.includes("packages")) continue;
+    if (node.contentKind === "example") continue;
+    selected.set(node.path, node);
   }
-  return { apiVersion: "repoatlas.architecture-seed/v1", entries };
+
+  // Parents are required for every selected descendant; an exclusion removes its whole subtree.
+  for (const nodePath of [...selected.keys()]) {
+    const parent = nodePath.slice(0, nodePath.lastIndexOf("/"));
+    if (selected.has(parent)) continue;
+    if (ordered.some((candidate) => candidate.path === parent)) {
+      for (const childPath of [...selected.keys()]) if (childPath === nodePath || childPath.startsWith(`${nodePath}/`)) selected.delete(childPath);
+    }
+  }
+
+  const dependencies = (architectureDecisionCatalog.generationDependencies ?? []).filter((item) =>
+    reference.extensionRecord.some((entry) => entry.id === item.when.extension && entry.enabled === item.when.enabled) &&
+    reference.decisionRecord.some((entry) => entry.id === item.when.decision && entry.value === item.when.value && entry.active));
+  for (const dependency of dependencies) {
+    const required = byIdentity.get(pairKey(dependency.requires));
+    const blocked = required && excluded.some((item) => {
+      const excludedNode = byIdentity.get(pairKey(item));
+      return excludedNode && excludedNode.owner === required.owner &&
+        (required.path === excludedNode.path || required.path.startsWith(`${excludedNode.path}/`));
+    });
+    if (blocked) throw new TypeError(dependency.message);
+  }
+
+  // Add selected example sets only after validating their complete feature ownership.
+  for (const item of examples) {
+    const definition = architectureDecisionCatalog.examples[item.id];
+    for (const definitionNode of definition.nodes) {
+      const node = allNodes.find((candidate) => candidate.nodeId === definitionNode.nodeId && candidate.owner === item.owner);
+      if (!node) throw new TypeError(`Example "${item.id}" is unavailable for owner "${item.owner}"`);
+      const parent = node.path.slice(0, node.path.lastIndexOf("/"));
+      const parentNode = allNodes.find((candidate) => candidate.path === parent && candidate.owner === item.owner);
+      if (excludedKeys.has(pairKey(node)) || (parentNode && excludedKeys.has(pairKey(parentNode)))) throw new TypeError(`Example "${item.id}" conflicts with an excluded example node`);
+      const ancestor = parentNode?.path.slice(0, parentNode.path.lastIndexOf("/"));
+      if (parentNode && !selected.has(ancestor)) throw new TypeError(`Example "${item.id}" requires its selected parent directory "${ancestor}"`);
+      if (parentNode) selected.set(parent, parentNode);
+      selected.set(node.path, node);
+    }
+  }
+
+  const entries = [...selected.values()].map((node) => makeEntry(node, selectedReason(node)));
+  for (const node of selected.values()) {
+    if (node.kind !== "directory" || !node.markerTemplateId) continue;
+    const hasChildren = [...selected.keys()].some((candidate) => candidate.startsWith(`${node.path}/`));
+    if (hasChildren) continue;
+    const marker = { ...node, path: `${node.path}/.gitkeep`, nodeId: `${node.nodeId}.gitkeep`, kind: "file", presence: "optional", required: false,
+      contentKind: "structural", templateId: node.markerTemplateId, templateVersion: node.markerTemplateVersion };
+    entries.push(makeEntry(marker, { code: "empty-directory-marker", message: `Keep the selected empty ${node.role} directory in version control.` }));
+  }
+
+  for (const example of examples) {
+    const definition = architectureDecisionCatalog.examples[example.id];
+    for (const item of definition.publicExports ?? []) {
+      const entry = entries.find((candidate) => candidate.nodeId === item.nodeId && candidate.owner === example.owner);
+      const target = entries.find((candidate) => candidate.nodeId === item.targetNodeId && candidate.owner === example.owner);
+      if (!entry || !target) throw new TypeError(`Example "${example.id}" public export target is not in the selected plan`);
+      const sourceRoot = reference.nodes.find((node) => node.role === "source")?.path;
+      if (!sourceRoot || !target.path.startsWith(`${sourceRoot}/`)) throw new TypeError(`Example "${example.id}" public export target is outside the source root`);
+      const sourceRelative = target.path.slice(sourceRoot.length + 1).replace(/\.ts$/, ".js");
+      entry.content += `\nexport { ${item.name} } from "@/${sourceRelative}";\n`;
+    }
+  }
+
+  entries.sort((a, b) => a.path.split("/").length - b.path.split("/").length || a.path.localeCompare(b.path));
+  return { apiVersion: "repoatlas.architecture-seed/v2", entries };
 }

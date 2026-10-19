@@ -3,6 +3,7 @@ import {
   isTypeDeclaration,
   isTypeScriptImplementationFile,
 } from "#src/eslint-rules/types/type-file-utils.js";
+import { selectedBaseScaffoldNode } from "#src/config/base-scaffold.js";
 import { typesMessages } from "#src/registry/index.js";
 
 function hasTypeOnlyReExport(statement) {
@@ -63,6 +64,7 @@ export default {
 
   create(context) {
     const filename = context.physicalFilename ?? context.filename;
+    const settings = context.settings?.repoatlas ?? {};
     if (
       !isTypeScriptImplementationFile(filename) ||
       !isDedicatedTypeFile(filename)
@@ -71,6 +73,7 @@ export default {
 
     return {
       Program(program) {
+        if (program.body.length === 0 && selectedBaseScaffoldNode(filename, settings)) return;
         const declarations = declaredTypeNames(program);
         const hasContract = program.body.some(
           (statement) =>

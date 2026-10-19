@@ -1,65 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { stringify } from "yaml";
-
-import { createReferenceArchitecture } from "#src/architecture/reference.js";
-import { getArchitectureSeedPlan } from "#src/architecture/seed-plan.js";
-import {
-  createScaffoldConfig,
-  createScaffoldEslintTsconfig,
-} from "#src/workspace/repository-layout.js";
-import { createScaffoldState } from "#src/workspace/scaffold-state.js";
-
-const DEFAULT_PATHS = Object.freeze({
-  source: "src",
-  features: "src/features",
-  packages: null,
-  tests: null,
-});
-
-const EXTENSION_FILES = {
-  ".repoatlas/README.md": `# Repository-specific RepoAtlas extension
-
-This directory contains configuration and optional repository-owned checks.
-The generated extension is intentionally empty; add rules only when the
-repository has a concrete policy that the shared checks cannot express.
-\n`,
-  ".repoatlas/index.js": `// Keep repository-owned rules and checks here when the repository needs them.
-export default {
-  name: "repository-custom-rules",
-  rules: {},
-  checks: [],
-};
-`,
-  ".repoatlas/package.json": `{
-  "private": true,
-  "type": "module"
-}
-`,
-};
-
-function normalizedRelativePath(value, field, { optional = false } = {}) {
-  if (optional && value === null) return null;
-  if (typeof value !== "string" || value.trim() === "") {
-    throw new TypeError(`${field} must be a non-empty repository-relative path`);
-  }
-  const normalized = value.trim().replaceAll("\\", "/");
-  if (
-    normalized.startsWith("/") ||
-    /^[A-Za-z]:\//.test(normalized) ||
-    normalized.split("/").some((part) => !part || part === "." || part === "..")
-  ) {
-    throw new TypeError(`${field} must be a normalized path inside the repository`);
-  }
-  return normalized;
-}
-
-function assertPlainFeatureName(value) {
-  if (typeof value !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(value)) {
-    throw new TypeError("featureName must be a single directory name without path separators");
-  }
-  return value;
-}
+import { createSeedDesign, createSeedProject } from "#src/architecture/seed-project.js";
 
 function ensureRealDirectoryAncestors(root) {
   const absolute = path.resolve(root);
@@ -68,369 +9,95 @@ function ensureRealDirectoryAncestors(root) {
   for (const part of absolute.slice(parsed.root.length).split(path.sep).filter(Boolean)) {
     current = path.join(current, part);
     let stat;
-    try {
-      stat = fs.lstatSync(current);
-    } catch (error) {
-      if (error?.code === "ENOENT") {
-        throw new Error(`Seed root does not exist: ${absolute}`);
-      }
+    try { stat = fs.lstatSync(current); }
+    catch (error) {
+      if (error.code === "ENOENT") throw new Error(`Seed root does not exist: ${absolute}`);
       throw error;
     }
-    if (stat.isSymbolicLink()) {
-      throw new Error(`Seed root contains a symbolic link: ${current}`);
-    }
+    if (stat.isSymbolicLink()) throw new Error(`Seed root contains a symbolic link: ${current}`);
     if (!stat.isDirectory()) throw new Error(`Seed root is not a directory: ${current}`);
   }
   return absolute;
 }
 
-function pathParts(relativePath) {
-  return relativePath.split("/").filter(Boolean);
-}
-
-function assertSafeTargetChain(root, relativePath) {
+function inspectTarget(root, relative) {
   let current = root;
-  for (const part of pathParts(relativePath)) {
-    current = path.join(current, part);
+  const parts = relative.split("/");
+  for (let index = 0; index < parts.length; index += 1) {
+    current = path.join(current, parts[index]);
     let stat;
-    try {
-      stat = fs.lstatSync(current);
-    } catch (error) {
-      if (error?.code === "ENOENT") return;
-      throw error;
-    }
-    if (stat.isSymbolicLink()) {
-      throw new Error(`Seed target contains a symbolic link: ${current}`);
-    }
+    try { stat = fs.lstatSync(current); }
+    catch (error) { if (error.code === "ENOENT") return null; throw error; }
+    if (stat.isSymbolicLink()) throw new Error(`Seed target contains a symbolic link: ${current}`);
+    if (index < parts.length - 1 && !stat.isDirectory()) throw new Error(`Seed parent conflicts with an existing file: ${current}`);
+    if (index === parts.length - 1) return stat;
   }
-}
-
-function createPackageJson() {
-  return `${JSON.stringify(
-    {
-      name: "repoatlas-seeded-workspace",
-      private: true,
-      type: "module",
-      scripts: { check: "repoatlas check" },
-    },
-    null,
-    2,
-  )}\n`;
-}
-
-function createTsconfig(paths) {
-  const include = [
-    `${paths.source}/**/*.ts`,
-    `${paths.source}/**/*.tsx`,
-    ...(paths.packages
-      ? [
-          `${paths.packages}/**/*.ts`,
-          `${paths.packages}/**/*.tsx`,
-          `${paths.packages}/**/*.mts`,
-          `${paths.packages}/**/*.cts`,
-        ]
-      : []),
-    ...(paths.tests ? [`${paths.tests}/**/*.ts`, `${paths.tests}/**/*.tsx`] : []),
-  ];
-  return `${JSON.stringify(
-    {
-      "$schema": "https://json.schemastore.org/tsconfig",
-      compilerOptions: {
-        target: "ES2022",
-        module: "ESNext",
-        moduleResolution: "Bundler",
-        strict: true,
-        noEmit: true,
-        skipLibCheck: true,
-        baseUrl: ".",
-        paths: { "@/*": [`${paths.source}/*`] },
-      },
-      include,
-      exclude: ["node_modules/**", "dist/**"],
-    },
-    null,
-    2,
-  )}\n`;
-}
-
-function createKnipConfig(paths, entrypoints) {
-  const project = [
-    `${paths.source}/**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts}`,
-    ...(paths.packages
-      ? [`${paths.packages}/**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts}`]
-      : []),
-    ...(paths.tests ? [`${paths.tests}/**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts}`] : []),
-  ];
-  return `${JSON.stringify(
-    {
-      "$schema": "https://unpkg.com/knip@6/schema.json",
-      ignoreFiles: [".repoatlas/**"],
-      project,
-      entry: entrypoints,
-      rules: {
-        files: "warn",
-        exports: "warn",
-        types: "warn",
-        enumMembers: "warn",
-        duplicates: "warn",
-        dependencies: "warn",
-        devDependencies: "warn",
-        cycles: "warn",
-        unlisted: "error",
-        unresolved: "error",
-      },
-    },
-    null,
-    2,
-  )}\n`;
-}
-
-function createSeedFiles(reference, paths, selection) {
-  const entrypoints = selection.entries.filter((entry) =>
-    entry.reason.code === "feature-entrypoint",
-  ).map((entry) => entry.path);
-  const files = {
-    ...EXTENSION_FILES,
-    "package.json": createPackageJson(),
-    "tsconfig.json": createTsconfig(paths),
-    ".repoatlas/tsconfig.eslint.json": createScaffoldEslintTsconfig({
-      source: paths.source,
-      features: paths.features,
-      packages: paths.packages,
-      tests: paths.tests,
-      testRoots: paths.tests ? [{ path: paths.tests, ownership: "mirrored" }] : [],
-      primaryTsconfig: "tsconfig.json",
-      typescriptManifest: [],
-    }),
-    ".repoatlas/knip.json": createKnipConfig(paths, entrypoints),
-  };
-  for (const entry of selection.entries) {
-    if (entry.kind !== "file") continue;
-    files[entry.path] = entry.reason.code === "feature-entrypoint"
-      ? "// Export named symbols here when the feature has a real public API.\n" : "";
-  }
-
-  const configLayout = {
-    source: paths.source,
-    frontendRoot: ".",
-    features: paths.features,
-    packages: paths.packages,
-    tests: paths.tests,
-    testRoots: paths.tests ? [{ path: paths.tests, ownership: "mirrored" }] : [],
-    primaryTsconfig: "tsconfig.json",
-    usesFallbackTsconfig: false,
-    frontendProjects: ["tsconfig.json"],
-    typescriptProjects: ["tsconfig.json"],
-    typescriptManifest: [
-      `${paths.source}/**/*.ts`,
-      `${paths.source}/**/*.tsx`,
-      ...(paths.packages ? [`${paths.packages}/**/*.ts`, `${paths.packages}/**/*.tsx`] : []),
-      ...(paths.tests ? [`${paths.tests}/**/*.ts`, `${paths.tests}/**/*.tsx`] : []),
-    ],
-    knipDirectory: null,
-    unmanagedScopes: [],
-  };
-  files[".repoatlas/config.yaml"] =
-    `${createScaffoldConfig(configLayout)}\n${stringify({ architecture: reference.architecture })}`;
-  files[".repoatlas/sync-state.json"] = `${JSON.stringify(
-    createScaffoldState({
-      "config.yaml": files[".repoatlas/config.yaml"],
-      "knip.json": files[".repoatlas/knip.json"],
-      "tsconfig.eslint.json": files[".repoatlas/tsconfig.eslint.json"],
-    }),
-    null,
-    2,
-  )}\n`;
-  return files;
-}
-
-function createDirectoryMarkers(reference, selection, plannedFiles) {
-  const nodes = new Map(reference.nodes.map((node) => [node.path, node]));
-  const directories = selection.entries.filter((entry) => entry.kind === "directory").map((entry) => entry.path);
-  const filePaths = new Set(Object.keys(plannedFiles));
-  const childDirectories = new Set();
-  for (const directory of directories) {
-    const parent = path.posix.dirname(directory);
-    if (parent !== ".") childDirectories.add(parent);
-  }
-  for (const file of filePaths) {
-    const parent = path.posix.dirname(file);
-    if (parent !== ".") childDirectories.add(parent);
-  }
-  for (const directory of directories) {
-    if (childDirectories.has(directory)) continue;
-    const node = nodes.get(directory);
-    const comments = [node.role, node.description]
-      .flatMap((value) => String(value).split(/\r?\n/))
-      .map((line) => `# ${line.trim()}`)
-      .join("\n");
-    plannedFiles[`${node.path}/.gitkeep`] = `${comments}\n`;
-  }
-  return directories;
+  return null;
 }
 
 function planSeed(root, options) {
   const rootPath = ensureRealDirectoryAncestors(root);
-  const suppliedPaths = options.paths ?? {};
-  if (!suppliedPaths || typeof suppliedPaths !== "object" || Array.isArray(suppliedPaths)) {
-    throw new TypeError("paths must be a mapping of source, features, packages and tests paths");
+  const hasDesign = Object.hasOwn(options, "design");
+  if (hasDesign && Object.keys(options).some((key) => !["design", "dryRun"].includes(key))) {
+    throw new TypeError("A seed design cannot be combined with architecture, path, feature or selection overrides.");
   }
-  for (const key of Object.keys(suppliedPaths)) {
-    if (!Object.hasOwn(DEFAULT_PATHS, key)) {
-      throw new TypeError(`paths has unknown key "${key}"`);
-    }
-  }
-  const paths = {
-    ...DEFAULT_PATHS,
-    ...suppliedPaths,
-  };
-  for (const key of ["source", "features"]) {
-    paths[key] = normalizedRelativePath(paths[key], `paths.${key}`);
-  }
-  for (const key of ["packages", "tests"]) {
-    paths[key] = normalizedRelativePath(paths[key], `paths.${key}`, { optional: true });
-  }
-  const featureName = assertPlainFeatureName(options.featureName ?? "example");
-  const reference = createReferenceArchitecture({
-    architecture: options.architecture ?? {},
-    paths,
-    featureName,
+  const design = hasDesign ? options.design : createSeedDesign({
+    architecture: options.architecture, paths: options.paths,
+    featureNames: options.featureNames === undefined ? [options.featureName ?? "example"] : options.featureNames, selection: options.selection,
   });
-  const selection = getArchitectureSeedPlan(reference, { includeRoots: ["packages", "tests"].filter((role) => paths[role]) });
-  const files = createSeedFiles(reference, paths, selection);
-  const directories = createDirectoryMarkers(reference, selection, files);
-  directories.push(".repoatlas");
-
-  const allDirectories = new Set(directories);
-  for (const file of Object.keys(files)) {
-    let parent = path.posix.dirname(file);
-    while (parent !== ".") {
-      allDirectories.add(parent);
-      parent = path.posix.dirname(parent);
+  const project = createSeedProject(design);
+  const files = [], directories = [], unchanged = [], entries = [];
+  const initialized = [".repoatlas/config.yaml", ".repoatlas/sync-state.json"].some((name) => inspectTarget(rootPath, name));
+  for (const entry of project.entries) {
+    const state = inspectTarget(rootPath, entry.path);
+    if (entry.kind === "directory") {
+      if (state && !state.isDirectory()) throw new Error(`Seed directory conflicts with an existing file: ${entry.path}`);
+      if (!state) { directories.push(entry.path); entries.push(entry); }
+    } else {
+      if (state && !state.isFile()) throw new Error(`Seed file conflicts with an existing directory or special file: ${entry.path}`);
+      if (state) {
+        if (fs.readFileSync(path.join(rootPath, entry.path), "utf8") !== entry.content) {
+          throw new Error(`Seed file already exists with different content: ${entry.path}. Preserve the file and use an explicit change plan for an existing repository.`);
+        }
+        unchanged.push(entry.path);
+      } else { files.push(entry.path); entries.push(entry); }
     }
   }
-
-  // Check the complete target graph before making any directory or file.
-  const directoryList = [...allDirectories].sort((left, right) =>
-    left.split("/").length - right.split("/").length || left.localeCompare(right),
-  );
-  const fileList = Object.keys(files).sort();
-  const fileSet = new Set(fileList);
-  for (const directory of directoryList) {
-    if (fileSet.has(directory)) {
-      throw new Error(`Seed path is both a file and a directory: ${directory}`);
-    }
-    assertSafeTargetChain(rootPath, directory);
-    const absolute = path.join(rootPath, ...pathParts(directory));
-    try {
-      const stat = fs.lstatSync(absolute);
-      if (!stat.isDirectory()) throw new Error(`Seed directory conflicts with an existing file: ${directory}`);
-    } catch (error) {
-      if (error?.code !== "ENOENT") throw error;
-    }
+  if (initialized && (files.length || directories.length)) {
+    throw new Error("Seed cannot add or restore files in an initialized repository. Review an explicit change plan instead; existing files have been preserved.");
   }
-
-  const plannedFiles = [];
-  const unchangedFiles = [];
-  for (const file of fileList) {
-    assertSafeTargetChain(rootPath, file);
-    const absolute = path.join(rootPath, ...pathParts(file));
-    let stat;
-    try {
-      stat = fs.lstatSync(absolute);
-    } catch (error) {
-      if (error?.code === "ENOENT") {
-        plannedFiles.push(file);
-        continue;
-      }
-      throw error;
-    }
-    if (!stat.isFile()) throw new Error(`Seed file conflicts with an existing directory or special file: ${file}`);
-    if (fs.readFileSync(absolute, "utf8") !== files[file]) {
-      throw new Error(`Seed file already exists with different content: ${file}`);
-    }
-    unchangedFiles.push(file);
-  }
-
-  const newDirectories = directoryList.filter((directory) => {
-    try {
-      fs.lstatSync(path.join(rootPath, ...pathParts(directory)));
-      return false;
-    } catch (error) {
-      if (error?.code === "ENOENT") return true;
-      throw error;
-    }
-  });
-  const selectedByPath = new Map(selection.entries.map((entry) => [entry.path, entry]));
-  const entries = [
-    ...newDirectories.map((directory) => ({ path: directory, kind: "directory" })),
-    ...plannedFiles.map((file) => ({ path: file, kind: "file" })),
-  ].map((entry) => {
-    const selected = selectedByPath.get(entry.path);
-    if (selected) return selected;
-    const parent = path.posix.dirname(entry.path);
-    const marker = path.posix.basename(entry.path) === ".gitkeep";
-    const reason = marker
-      ? { code: "directory-marker", message: `Keep the selected empty directory "${parent}" in version control.` }
-      : entry.kind === "directory" && entry.path !== ".repoatlas"
-        ? { code: "parent-directory", message: "Parent directory needed by a selected seed item." }
-        : { code: "tooling", message: "RepoAtlas configuration or analysis tooling for the new repository." };
-    return { ...entry, reason, provenance: marker ? selectedByPath.get(parent)?.provenance ?? [] : [] };
-  });
-  return {
-    root: rootPath,
-    files,
-    directories: newDirectories,
-    plannedFiles,
-    unchangedFiles,
-    architecture: reference.architecture,
-    entries,
-  };
+  return { root: rootPath, project, files, directories, unchanged, entries };
 }
 
-/** Create a new RepoAtlas reference workspace after preflighting every target. */
-export function seedWorkspace(root = process.cwd(), { dryRun = false, architecture = {}, paths = {}, featureName = "example" } = {}) {
-  const plan = planSeed(root, { architecture, paths, featureName });
-  if (dryRun) {
-    return {
-      apiVersion: "repoatlas.seed/v1",
-      dryRun: true,
-      root: plan.root,
-      files: plan.plannedFiles,
-      directories: plan.directories,
-      unchanged: plan.unchangedFiles,
-      architecture: plan.architecture,
-      entries: plan.entries,
-    };
-  }
-
-  const createdDirectories = [];
-  const createdFiles = [];
-  try {
-    for (const directory of plan.directories) {
-      const absolute = path.join(plan.root, ...pathParts(directory));
-      fs.mkdirSync(absolute);
-      createdDirectories.push(absolute);
+/** Write exactly the browser-safe project after checking every target. */
+export function seedWorkspace(root = process.cwd(), options = {}) {
+  const allowed = ["dryRun", "design", "architecture", "paths", "featureName", "featureNames", "selection"];
+  for (const key of Object.keys(options)) if (!allowed.includes(key)) throw new TypeError(`Unknown seed option "${key}".`);
+  const plan = planSeed(root, options);
+  const dryRun = options.dryRun ?? false;
+  if (typeof dryRun !== "boolean") throw new TypeError("dryRun must be a boolean.");
+  if (!dryRun) {
+    const createdDirectories = [], createdFiles = [];
+    try {
+      for (const directory of plan.directories) {
+        inspectTarget(plan.root, directory);
+        fs.mkdirSync(path.join(plan.root, directory));
+        createdDirectories.push(directory);
+      }
+      const entries = new Map(plan.project.entries.map((entry) => [entry.path, entry]));
+      for (const file of plan.files) {
+        inspectTarget(plan.root, file);
+        fs.writeFileSync(path.join(plan.root, file), entries.get(file).content, { encoding: "utf8", flag: "wx" });
+        createdFiles.push(file);
+      }
+    } catch (error) {
+      for (const file of createdFiles.reverse()) fs.rmSync(path.join(plan.root, file), { force: true });
+      for (const directory of createdDirectories.reverse()) fs.rmdirSync(path.join(plan.root, directory));
+      throw error;
     }
-    for (const file of plan.plannedFiles) {
-      assertSafeTargetChain(plan.root, file);
-      const absolute = path.join(plan.root, ...pathParts(file));
-      fs.writeFileSync(absolute, plan.files[file], { encoding: "utf8", flag: "wx" });
-      createdFiles.push(absolute);
-    }
-  } catch (error) {
-    for (const file of createdFiles.reverse()) fs.rmSync(file, { force: true });
-    for (const directory of createdDirectories.reverse()) fs.rmdirSync(directory);
-    throw error;
   }
-  return {
-    apiVersion: "repoatlas.seed/v1",
-    dryRun: false,
-    root: plan.root,
-    files: plan.plannedFiles,
-    directories: plan.directories,
-    unchanged: plan.unchangedFiles,
-    architecture: plan.architecture,
-    entries: plan.entries,
-  };
+  return { apiVersion: "repoatlas.seed/v2", dryRun, root: plan.root,
+    files: plan.files, directories: plan.directories, unchanged: plan.unchanged,
+    architecture: plan.project.architecture, design: plan.project.design,
+    entries: plan.entries, projection: plan.project.entries, fingerprint: plan.project.fingerprint };
 }

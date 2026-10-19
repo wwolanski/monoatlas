@@ -1,0 +1,241 @@
+{
+  "version": 1,
+  "templates": {
+    "seed.base.app-main": {
+      "version": 1,
+      "kind": "typescript-comment",
+      "sentences": [
+        "Start the application and own its lifetime here.",
+        "Assemble dependencies from app/providers and consume features through their public entrypoints."
+      ]
+    },
+    "seed.base.app-routes": {
+      "version": 1,
+      "kind": "typescript-comment",
+      "sentences": [
+        "Assemble application routes from feature public APIs here.",
+        "Add router-specific code only when the routing integration is selected."
+      ]
+    },
+    "seed.base.app-dependencies": {
+      "version": 1,
+      "kind": "typescript-comment",
+      "sentences": [
+        "Create application dependencies and inject them into feature composition.",
+        "Keep business decisions in their owning features."
+      ]
+    },
+    "seed.base.app-state": {
+      "version": 1,
+      "kind": "typescript-comment",
+      "sentences": [
+        "Own application-wide client state and its lifetime here.",
+        "Pass values or contracts into features through composition."
+      ]
+    },
+    "seed.base.shared-domain": {
+      "version": 1,
+      "kind": "typescript-comment",
+      "sentences": [
+        "Define pure concepts that are shared by independent features here.",
+        "Keep feature-specific rules in their owning domain modules."
+      ]
+    },
+    "seed.base.feature-entry": {
+      "version": 1,
+      "kind": "typescript-comment",
+      "sentences": [
+        "Export named symbols needed by consumers outside this feature.",
+        "Keep infrastructure private and use direct internal imports within the feature."
+      ]
+    },
+    "seed.base.feature-domain": {
+      "version": 1,
+      "kind": "typescript-comment",
+      "sentences": [
+        "Define this feature's values, invariants and pure business rules here.",
+        "Keep framework, transport and persistence concerns in their owning layers."
+      ]
+    },
+    "seed.base.use-cases": {
+      "version": 1,
+      "kind": "typescript-comment",
+      "sentences": [
+        "Orchestrate application operations through injected ports here.",
+        "Delegate business invariants to domain and concrete effects to adapters."
+      ]
+    },
+    "seed.base.app-queries": {
+      "version": 1,
+      "kind": "typescript-comment",
+      "sentences": [
+        "Define application read operations through injected ports here.",
+        "Keep transport contracts and concrete cache implementations in infrastructure."
+      ]
+    },
+    "seed.base.app-commands": {
+      "version": 1,
+      "kind": "typescript-comment",
+      "sentences": [
+        "Define application commands and business transitions here.",
+        "Use domain rules and injected ports for external effects."
+      ]
+    },
+    "seed.base.ports": {
+      "version": 1,
+      "kind": "typescript-comment",
+      "sentences": [
+        "Define contracts required by application operations here.",
+        "Implement them in infrastructure and supply implementations through composition."
+      ]
+    },
+    "seed.base.events": {
+      "version": 1,
+      "kind": "typescript-comment",
+      "sentences": [
+        "Define application-owned events and publication contracts here.",
+        "Let composition connect subscribers without importing cache or UI implementations."
+      ]
+    },
+    "seed.base.http-client": {
+      "version": 1,
+      "kind": "typescript-comment",
+      "sentences": [
+        "Configure technical HTTP transport here.",
+        "Keep feature endpoints, DTOs and business rules in their owning feature adapters."
+      ]
+    },
+    "seed.base.gateway": {
+      "version": 1,
+      "kind": "typescript-comment",
+      "sentences": [
+        "Implement this feature's application ports using the configured HTTP client.",
+        "Keep endpoint contracts and transport-to-domain mapping inside infrastructure.",
+        "Construct the adapter in composition and inject it into application use cases."
+      ]
+    },
+    "seed.base.api-queries": {
+      "version": 1,
+      "kind": "typescript-comment",
+      "sentences": [
+        "Implement remote read operations behind application contracts here.",
+        "Keep endpoint details and remote cache access inside infrastructure."
+      ]
+    },
+    "seed.base.api-commands": {
+      "version": 1,
+      "kind": "typescript-comment",
+      "sentences": [
+        "Implement remote write operations behind application contracts here.",
+        "Coordinate selected cache invalidation through injected integration contracts."
+      ]
+    },
+    "seed.base.dto": {
+      "version": 1,
+      "kind": "typescript-comment",
+      "sentences": [
+        "Define actual backend request and response shapes here when endpoints are known.",
+        "Translate transport shapes before returning owned values to application."
+      ]
+    },
+    "seed.base.mappers": {
+      "version": 1,
+      "kind": "typescript-comment",
+      "sentences": [
+        "Translate transport shapes into values owned by domain or application here.",
+        "Make conversions explicit and add mappings when real contracts are known."
+      ]
+    },
+    "seed.base.feature-store": {
+      "version": 1,
+      "kind": "typescript-comment",
+      "sentences": [
+        "Own this feature's client state, initialization and explicit transitions.",
+        "Keep derived reads here unless the selected layout separates selectors.",
+        "Let composition own each instance's lifetime; keep React bindings in UI."
+      ]
+    },
+    "seed.base.selectors": {
+      "version": 1,
+      "kind": "typescript-comment",
+      "sentences": [
+        "Derive values from this feature's client state here.",
+        "Keep selectors pure and follow the selected store contract."
+      ]
+    },
+    "seed.base.view-model": {
+      "version": 1,
+      "kind": "typescript-comment",
+      "sentences": [
+        "Adapt application values and interactions for presentation here.",
+        "Keep business rules in domain/application and concrete data access in infrastructure."
+      ]
+    },
+    "seed.base.cache": {
+      "version": 1,
+      "kind": "typescript-comment",
+      "sentences": [
+        "Configure the selected remote-data cache integration here.",
+        "Keep server cache separate from client-owned working state and let composition own its lifetime."
+      ]
+    },
+    "seed.base.cache-keys": {
+      "version": 1,
+      "kind": "typescript-comment",
+      "sentences": [
+        "Define cache keys for actual remote-data operations here.",
+        "Keep keys aligned with request identity and the selected invalidation strategy."
+      ]
+    },
+    "seed.base.invalidate": {
+      "version": 1,
+      "kind": "typescript-comment",
+      "sentences": [
+        "Translate injected application events into targeted cache invalidation here.",
+        "Keep the cache implementation private to infrastructure."
+      ]
+    },
+    "seed.base.create-feature": {
+      "version": 1,
+      "kind": "typescript-comment",
+      "sentences": [
+        "Assemble this feature's application ports, concrete adapters and presentation dependencies here.",
+        "Own instance creation and cleanup without moving business rules into composition."
+      ]
+    },
+    "seed.base.connect-cache": {
+      "version": 1,
+      "kind": "typescript-comment",
+      "sentences": [
+        "Connect application event publication to private cache invalidation here.",
+        "Return cleanup for subscriptions owned by the feature instance."
+      ]
+    },
+    "seed.base.storage": {
+      "version": 1,
+      "kind": "typescript-comment",
+      "sentences": [
+        "Implement application persistence ports here when storage requirements are known.",
+        "Keep storage keys and serialization separate from domain rules."
+      ]
+    },
+    "seed.base.global-styles": {
+      "version": 1,
+      "kind": "css-comment",
+      "sentences": [
+        "Define shared global presentation styles here.",
+        "Import this stylesheet once from the selected application bootstrap."
+      ]
+    },
+    "seed.directory-marker": {
+      "version": 1,
+      "kind": "gitkeep",
+      "content": "# {{role}}: {{description}}\n"
+    },
+    "seed.example.inventory-reservation": {
+      "version": 1,
+      "kind": "typescript-example",
+      "content": "export function reserveStock(available: number, requested: number): number {\n  if (!Number.isInteger(available) || available < 0) throw new RangeError(\"available must be a non-negative integer\");\n  if (!Number.isInteger(requested) || requested <= 0) throw new RangeError(\"requested must be a positive integer\");\n  if (requested > available) throw new RangeError(\"requested stock exceeds availability\");\n  return available - requested;\n}\n"
+    }
+  }
+}

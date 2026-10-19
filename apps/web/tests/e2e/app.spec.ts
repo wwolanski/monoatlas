@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 
 import type { Locator, Page, TestInfo } from "@playwright/test";
 import { lintMessageRegistry } from "@repoatlas/analyzer/registry";
@@ -65,7 +66,7 @@ test.describe("repository structure explorer", () => {
     await expect(profile.locator("option[value=advanced]")).toHaveAttribute("disabled", "");
     await expect(configuration).toContainText("Advanced: Enable required extension: backend-integration.");
 
-    await chooseRadixOption(page, "Backend integration", "On");
+    await configuration.getByRole("group", { name: "Backend integration", exact: true }).getByRole("switch", { name: "Backend integration", exact: true }).click();
     await chooseRadixOption(page, "API contracts", "DTO boundary");
     await profile.selectOption("simple");
     await expect(backend.getByRole("combobox", { name: "API operations" })).toHaveText("Operations together");
@@ -79,26 +80,26 @@ test.describe("repository structure explorer", () => {
     await expect(profileOptions).toContainText("API operations: Operations together");
     await chooseRadixOption(page, "API operations", "Read / write");
     await expect(backend.getByRole("switch", { name: "Backend integration", exact: true })).toHaveAttribute("aria-checked", "true");
-    await configuration.getByRole("textbox", { name: "Feature name" }).fill(" orders ");
+    await configuration.getByRole("textbox", { name: "Feature name", exact: true }).fill(" orders ");
     await expect(profile).toHaveValue("simple");
 
-    await configuration.getByRole("button", { name: /Preview seed/ }).click();
+    await page.getByRole("button", { name: /Preview seed/ }).click();
     const dialog = page.getByRole("dialog", { name: "Start with this structure" });
-    await expect(dialog.locator("pre code")).toContainText("--decision api-contracts=dto");
-    await expect(dialog.locator("pre code")).toContainText("--preset backend-integration=simple@1");
-    await expect(dialog.locator("pre code")).toContainText("--feature-decision api-operations=read-write");
-    await expect(dialog.locator("pre code")).toContainText("--feature orders");
-    const commandText = await dialog.locator("pre code").innerText();
-    expect(commandText).not.toMatch(/--feature\s{2,}orders/);
-    expect(commandText.match(/--decision api-contracts=dto/g)).toHaveLength(1);
-    expect(commandText.match(/--feature-decision api-operations=read-write/g)).toHaveLength(1);
+    await expect(dialog.locator(".code-block pre code")).toContainText('"apiVersion": "repoatlas.seed-design/v1"');
+    await expect(dialog.locator(".code-block pre code")).toContainText('"backend-integration": {');
+    await expect(dialog.locator(".code-block pre code")).toContainText('"preset": "simple"');
+    await expect(dialog.locator(".code-block pre code")).toContainText('"api-operations": "read-write"');
+    await expect(dialog.locator(".code-block pre code")).toContainText('"orders"');
+    const commandText = await dialog.locator(".code-block pre code").innerText();
+    expect(commandText).toContain("repoatlas seed --design - --dry-run");
+    expect(commandText.match(/"api-operations": "read-write"/g)).toHaveLength(1);
     await dialog.getByRole("button", { name: "Close seed preview" }).click();
 
-    await configuration.getByRole("textbox", { name: "Feature name" }).fill("");
+    await configuration.getByRole("textbox", { name: "Feature name", exact: true }).fill("");
     await expect(profile).toHaveValue("simple");
     await expect(backend.getByRole("switch", { name: "Backend integration", exact: true })).toBeDisabled();
-    await expect(configuration.getByRole("button", { name: /Preview seed/ })).toBeDisabled();
-    await configuration.getByRole("textbox", { name: "Feature name" }).fill("orders");
+    await expect(page.getByRole("button", { name: /Preview seed/ })).toBeDisabled();
+    await configuration.getByRole("textbox", { name: "Feature name", exact: true }).fill("orders");
     await profile.selectOption("");
     const backendSwitch = backend.getByRole("switch", { name: "Backend integration", exact: true });
     await expect(backendSwitch).toBeEnabled();
@@ -174,7 +175,7 @@ test.describe("repository structure explorer", () => {
     await expect(configuration).toBeVisible();
     await expect(explorer).toBeVisible();
     await expect(inspector).toBeVisible();
-    await expect(configuration).toContainText("v2");
+    await expect(configuration).toContainText("v3");
     await expect(inspector.getByRole("tab", { name: "Overview", exact: true })).toHaveAttribute("aria-selected", "true");
     await expect(inspector.getByText("What belongs here", { exact: true })).toBeVisible();
     await expect(inspector.getByText("Use-case organization", { exact: true })).toBeHidden();
@@ -298,11 +299,11 @@ test.describe("repository structure explorer", () => {
 
     await page.getByRole("button", { name: "Preview seed" }).click();
     const initialSeedDialog = page.getByRole("dialog", { name: "Start with this structure" });
-    await expect(initialSeedDialog).not.toContainText("src/features/orders/infrastructure");
-    await expect(initialSeedDialog).not.toContainText("src/app/main.ts");
+    await expect(initialSeedDialog).not.toContainText("src/features/orders/infrastructure/api/gateway.ts");
+    await expect(initialSeedDialog).toContainText("src/app/main.ts");
     await page.keyboard.press("Escape");
 
-    const featureName = page.getByRole("textbox", { name: "Feature name" });
+    const featureName = page.getByRole("textbox", { name: "Feature name", exact: true });
     await featureName.fill("billing");
     await chooseRadixOption(page, "Backend integration", "On");
     await chooseRadixOption(page, "API operations", "Read / write");
@@ -311,7 +312,7 @@ test.describe("repository structure explorer", () => {
     const tree = page.getByRole("main", { name: "Repository explorer" });
     await expect(inspectButton(tree, "src/app/routes")).toBeHidden();
     await tree.getByRole("button", { name: "Expand src/app", exact: true }).click();
-    await expect(tree.getByRole("button", { name: "Collapse src/app" })).toHaveAttribute(
+    await expect(tree.getByRole("button", { name: "Collapse src/app", exact: true })).toHaveAttribute(
       "aria-expanded",
       "true",
     );
@@ -345,16 +346,15 @@ test.describe("repository structure explorer", () => {
     await page.getByRole("button", { name: "Preview seed" }).click();
     const seedDialog = page.getByRole("dialog", { name: "Start with this structure" });
     await expect(seedDialog).toBeVisible();
-    await expect(seedDialog).toContainText("--feature billing");
-    await expect(seedDialog).not.toContainText("--architecture-version 2");
-    await expect(seedDialog).toContainText("--extension backend-integration=true");
-    await expect(seedDialog).toContainText("--decision api-contracts=dto");
-    await expect(seedDialog.getByRole("heading", { name: "Selected structure" })).toBeVisible();
+    await expect(seedDialog).toContainText('"apiVersion": "repoatlas.seed-design/v1"');
+    await expect(seedDialog).toContainText('"billing"');
+    await expect(seedDialog).toContainText('"backend-integration": true');
+    await expect(seedDialog).toContainText('"api-contracts": "dto"');
+    await expect(seedDialog.getByRole("heading", { name: "Your project" })).toBeVisible();
     await expect(seedDialog).toContainText("src/features/billing/infrastructure/api");
-    await expect(seedDialog).toContainText("Selected extension");
-    await expect(seedDialog).not.toContainText("src/app/main.ts");
-    await expect(seedDialog).toContainText("Optional and example nodes remain visible in the full reference tree");
-    await expect(seedDialog).toContainText(".gitkeep files for selected directories");
+    await expect(seedDialog).toContainText("Technical files");
+    await expect(seedDialog).toContainText("src/app/main.ts");
+    await expect(seedDialog.getByRole("button", { name: "Download design JSON" })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(seedDialog).toBeHidden();
     await expect(page.getByRole("button", { name: "Preview seed" })).toBeFocused();
@@ -362,7 +362,7 @@ test.describe("repository structure explorer", () => {
     await featureName.fill("../escape");
     await expect(featureName).toHaveAttribute("aria-invalid", "true");
     await expect(page.getByRole("button", { name: "Preview seed" })).toBeDisabled();
-    await expect(page.getByRole("alert")).toContainText("Start with a letter");
+    await expect(page.locator("#feature-error")).toContainText("Start with a letter");
 
     await featureName.fill("billing");
     await page.getByRole("button", { name: "Expand all" }).click();
@@ -370,6 +370,84 @@ test.describe("repository structure explorer", () => {
     await page.getByRole("button", { name: "Collapse all" }).click();
     await capturePage(page, testInfo, "structure-desktop-interactions");
     expect(pageErrors).toEqual([]);
+  });
+  test("projects isolated feature profiles, optional areas, roots and examples into a complete export", async ({ page }) => {
+    await page.goto(STRUCTURE_URL);
+    const configuration = page.getByRole("complementary", { name: "Configuration" });
+    await configuration.getByRole("group", { name: "Backend integration", exact: true }).getByRole("switch", { name: "Backend integration", exact: true }).click();
+    await configuration.getByRole("combobox", { name: "Backend integration profile" }).selectOption("simple");
+
+    await configuration.getByRole("textbox", { name: "New feature name" }).fill("billing");
+    await configuration.getByRole("button", { name: "Add feature" }).click();
+    await configuration.getByRole("combobox", { name: "Backend integration profile" }).selectOption("advanced");
+    await configuration.getByRole("button", { name: "orders", exact: true }).click();
+    await expect(configuration.getByRole("combobox", { name: "Backend integration profile" })).toHaveValue("simple");
+    await configuration.getByRole("button", { name: "billing", exact: true }).click();
+    await expect(configuration.getByRole("combobox", { name: "Backend integration profile" })).toHaveValue("advanced");
+
+    await configuration.getByRole("button", { name: "orders", exact: true }).click();
+    const storage = configuration.getByRole("checkbox", { name: "Include optional src/features/orders/infrastructure/storage" });
+    await expect(storage).toBeChecked();
+    await storage.uncheck();
+    await configuration.getByRole("checkbox", { name: "Include tests root" }).check();
+    await configuration.getByRole("checkbox", { name: "Include packages root" }).check();
+    await configuration.getByRole("button", { name: "billing", exact: true }).click();
+    await configuration.getByRole("checkbox", { name: "Include inventory reservation example for billing" }).check();
+
+    await page.getByRole("button", { name: "Preview seed" }).click();
+    const dialog = page.getByRole("dialog", { name: "Start with this structure" });
+    const command = await dialog.locator(".code-block pre code").innerText();
+    expect(command).toContain("repoatlas seed --design - --dry-run");
+    await expect(dialog).toContainText("src/features/orders");
+    await expect(dialog).toContainText("src/features/billing");
+    await expect(dialog).not.toContainText("src/features/orders/infrastructure/storage/storage.ts");
+    await expect(dialog).toContainText("reserve-stock.ts");
+    await expect(dialog.getByText("Technical files", { exact: false })).toBeVisible();
+    await dialog.getByText("Technical files", { exact: false }).click();
+    await dialog.getByText("Preview full file content", { exact: true }).first().click();
+    await expect(dialog.locator(".seed-content-preview pre code").first()).not.toBeEmpty();
+
+    const downloadPromise = page.waitForEvent("download");
+    await dialog.getByRole("button", { name: "Download design JSON" }).click();
+    const download = await downloadPromise;
+    const design = JSON.parse(await readFile((await download.path())!, "utf8")) as { featureNames: string[]; selection: { excluded: Array<{ nodeId: string; owner: string }>; examples: Array<{ id: string; owner: string }> }; paths: { packages: string | null; tests: string | null }; architecture: { features: Record<string, { presets: Record<string, { preset: string }> }> } };
+    expect(design.featureNames).toEqual(["billing", "orders"]);
+    expect(design.selection.excluded).toContainEqual({ nodeId: "feature.storage-dir", owner: "orders" });
+    expect(design.selection.examples).toContainEqual({ id: "inventory-reservation", owner: "billing" });
+    expect(design.paths.packages).toBe("packages");
+    expect(design.paths.tests).toBe("tests");
+    expect(design.architecture.features.orders.presets["backend-integration"]?.preset).toBe("simple");
+    expect(design.architecture.features.billing.presets["backend-integration"]?.preset).toBe("advanced");
+  });
+
+  test("keeps the last valid projection visible and explains invalid names and generation dependencies", async ({ page }) => {
+    await page.goto(STRUCTURE_URL);
+    const configuration = page.getByRole("complementary", { name: "Configuration" });
+    const featureName = configuration.getByRole("textbox", { name: "Feature name", exact: true });
+    await configuration.getByRole("group", { name: "Backend integration", exact: true }).getByRole("switch", { name: "Backend integration", exact: true }).click();
+    await configuration.getByRole("combobox", { name: "Backend integration profile" }).selectOption("simple");
+
+    await featureName.fill("constructor");
+    await expect(page.locator(".projection-error")).toContainText("reserved");
+    await expect(page.getByRole("button", { name: "Preview seed" })).toBeDisabled();
+    await expect(page.getByRole("main", { name: "Repository explorer" })).toContainText("orders/");
+    await featureName.fill("orders");
+    await expect(page.locator(".projection-error")).toHaveCount(0);
+    await expect(configuration.getByRole("combobox", { name: "Backend integration profile" })).toHaveValue("simple");
+    await configuration.getByRole("combobox", { name: "Backend integration profile" }).selectOption("");
+    const backend = configuration.getByRole("group", { name: "Backend integration", exact: true }).getByRole("switch", { name: "Backend integration", exact: true });
+    await backend.click();
+
+    const sharedHttp = configuration.getByRole("checkbox", { name: "Include optional src/shared/http" });
+    await expect(sharedHttp).toBeChecked();
+    await sharedHttp.uncheck();
+    await backend.click();
+    await expect(page.locator(".projection-error")).toContainText(/shared|http/i);
+    await expect(page.getByRole("button", { name: "Preview seed" })).toBeDisabled();
+    await backend.click();
+    await sharedHttp.check();
+    await expect(page.locator(".projection-error")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Preview seed" })).toBeEnabled();
   });
 });
 

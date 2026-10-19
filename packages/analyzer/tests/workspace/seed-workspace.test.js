@@ -20,7 +20,7 @@ function createRoot() {
 }
 
 describe("seedWorkspace", () => {
-  it("previews the complete deterministic file and directory plan without writing", () => {
+  it("previews the complete deterministic projection and its source file contents without writing", () => {
     const root = createRoot();
 
     const first = seedWorkspace(root, { dryRun: true });
@@ -31,38 +31,50 @@ describe("seedWorkspace", () => {
     expect(first.files).toContain(".repoatlas/index.js");
     expect(first.files).toContain(".repoatlas/sync-state.json");
     expect(first.files).toContain("package.json");
-    expect(first.files).not.toContain("src/app/main.ts");
+    expect(first.files).toContain("src/app/main.ts");
     expect(first.files).toContain("src/features/example/index.ts");
-    expect(first.directories).toEqual([".repoatlas", "src", "src/app", "src/features", "src/shared", "src/features/example"]);
+    expect(first.files).toContain("src/assets/.gitkeep");
+    expect(first.files).toContain("src/shared/lib/.gitkeep");
+    expect(first.files).toContain("src/features/example/ui/components/.gitkeep");
+    expect([...first.directories].sort()).toEqual(first.projection.filter((entry) => entry.kind === "directory").map((entry) => entry.path).sort());
+    expect([...first.files].sort()).toEqual(first.projection.filter((entry) => entry.kind === "file").map((entry) => entry.path).sort());
     expect(first.directories).not.toContain("packages/example-package");
     expect(first.files).not.toContain("packages/.gitkeep");
     expect(first.entries).toHaveLength(first.directories.length + first.files.length);
     expect(first.entries).toContainEqual(expect.objectContaining({ path: "src/features/example", reason: expect.objectContaining({ code: "selected-feature" }) }));
     expect(first.entries.every((entry) => entry.reason.message.length > 0)).toBe(true);
+    const sourceFiles = first.projection.filter((entry) => !entry.technical && entry.kind === "file");
+    expect(sourceFiles.length).toBeGreaterThan(10);
+    for (const sourceFile of sourceFiles) {
+      expect(first.entries.find((entry) => entry.path === sourceFile.path)).toMatchObject({
+        contentKind: sourceFile.contentKind, templateId: sourceFile.templateId, content: sourceFile.content,
+      });
+    }
     expect(fs.readdirSync(root)).toEqual([]);
   });
 
-  it("creates a minimal seed and treats an unchanged repeat as a no-op", () => {
+  it("creates the full base projection and treats an unchanged repeat as a no-op", () => {
     const root = createRoot();
 
     const created = seedWorkspace(root);
     const repeated = seedWorkspace(root);
     const packageJson = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
-    const config = fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8");
+    const config = JSON.parse(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8"));
     const knip = JSON.parse(fs.readFileSync(path.join(root, ".repoatlas/knip.json"), "utf8"));
 
     expect(created.files).toContain(".repoatlas/tsconfig.eslint.json");
-    expect(created.files).toContain("src/shared/.gitkeep");
+    expect(created.files).toContain("src/assets/.gitkeep");
+    expect(created.files).toContain("src/shared/lib/.gitkeep");
     expect(repeated.files).toEqual([]);
     expect(repeated.directories).toEqual([]);
     expect(packageJson.scripts.check).toBe("repoatlas check");
     expect(packageJson.type).toBe("module");
-    expect(config).toContain("  enabled: true");
-    expect(config).toContain("  profile: feature-layered");
-    expect(config).toContain("  version: 2");
+    expect(config.architecture).toMatchObject({ profile: "feature-layered", version: 2 });
+    expect(config.scaffolding).toMatchObject({ version: 1, selection: { excluded: [], examples: [] } });
     expect(knip.entry).toEqual(["src/features/example/index.ts"]);
     expect(repeated.entries).toEqual([]);
-    expect(fs.existsSync(path.join(root, "src/app/main.ts"))).toBe(false);
+    expect(fs.existsSync(path.join(root, "src/app/main.ts"))).toBe(true);
+    expect(fs.readFileSync(path.join(root, "src/app/main.ts"), "utf8")).toBe(created.entries.find((entry) => entry.path === "src/app/main.ts").content);
     expect(fs.readFileSync(path.join(root, "src/features/example/index.ts"), "utf8"))
       .not.toContain("export ");
   });
@@ -81,13 +93,13 @@ describe("seedWorkspace", () => {
     });
 
     expect(result.files).toContain("client/src/capabilities/billing/index.ts");
-    expect(result.files).toContain("client/src/capabilities/billing/infrastructure/api/dto/.gitkeep");
-    expect(result.files).toContain("client/src/capabilities/billing/infrastructure/http/.gitkeep");
+    expect(result.files).toContain("client/src/capabilities/billing/infrastructure/api/dto/transport.types.ts");
+    expect(result.files).toContain("client/src/capabilities/billing/infrastructure/api/mappers/mappers.ts");
+    expect(result.files).toContain("client/src/capabilities/billing/infrastructure/http/client.ts");
     expect(result.files).not.toContain("client/src/capabilities/billing/core/.gitkeep");
     expect(result.files).not.toContain("packages/.gitkeep");
-    expect(fs.existsSync(path.join(root, "client/src/app/main.ts"))).toBe(false);
-    expect(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8"))
-      .toContain("domain: core");
+    expect(fs.existsSync(path.join(root, "client/src/app/main.ts"))).toBe(true);
+    expect(JSON.parse(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8")).architecture.layers.domain).toBe("core");
   });
 
   it("keeps the selected profile and Knip entry when the seed is synchronized", () => {
@@ -96,10 +108,9 @@ describe("seedWorkspace", () => {
 
     syncWorkspace(root);
 
-    const config = fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8");
+    const config = JSON.parse(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8"));
     const knip = JSON.parse(fs.readFileSync(path.join(root, ".repoatlas/knip.json"), "utf8"));
-    expect(config).toContain("  profile: feature-layered");
-    expect(config).toContain("  version: 2");
+    expect(config.architecture).toMatchObject({ profile: "feature-layered", version: 2 });
     expect(knip.entry).toEqual(["src/features/example/index.ts"]);
   });
 

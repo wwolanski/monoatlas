@@ -1,50 +1,51 @@
-import { ArrowRightIcon, CheckCircledIcon, CodeIcon, Cross2Icon } from "@radix-ui/react-icons";
+import { ArrowRightIcon, CheckCircledIcon, CodeIcon, Cross2Icon, DownloadIcon } from "@radix-ui/react-icons";
 import { Button, Dialog, IconButton, SegmentedControl } from "@radix-ui/themes";
-import { getArchitectureSeedPlan, type ArchitectureSelections, type DecisionReferenceArchitecture } from "@repoatlas/analyzer/architecture";
 import { useState, type ReactElement } from "react";
 
 import { CopyButton } from "@web/shared/ui/fields.js";
 
-import { architectureRequirementsEnabled } from "@web/features/structure/domain/architecture-requirements.js";
-import { baseline, decisions, extensions } from "@web/features/structure/ui/structure-model.js";
+import { seedDesignCommand } from "@web/features/structure/domain/seed-command.js";
+import type { SeedCommandMode } from "@web/features/structure/domain/seed-command.types.js";
 
-interface SeedDialogProps { featureName: string; options: ArchitectureSelections; reference: DecisionReferenceArchitecture; disabled: boolean; }
-type SeedMode = "preview" | "generate";
+import type { SeedDesign, SeedProject } from "@repoatlas/analyzer/architecture";
 
-export function SeedDialog({ featureName, options, reference, disabled }: SeedDialogProps): ReactElement {
-  const [mode, setMode] = useState<SeedMode>("preview");
-  const normalizedFeatureName = featureName.trim();
-  const seedPlan = getArchitectureSeedPlan(reference);
-  const extensionArgs = extensions.filter(([id]) => options.extensions[id] !== baseline.extensions[id]).map(([id]) => `--extension ${id}=${options.extensions[id] ? "true" : "false"}`).join(" ");
-  const featurePresets = reference.presetRecord.filter((preset) => preset.owner === normalizedFeatureName && preset.source === "feature");
-  const featureDecisions = reference.architecture.features[normalizedFeatureName]?.decisions ?? {};
-  const decisionArgs = decisions.filter(([id, definition]) =>
-    architectureRequirementsEnabled(definition.requires, options.extensions) && options.decisions[id] !== baseline.decisions[id],
-  ).map(([id]) => `--decision ${id}=${options.decisions[id]}`).join(" ");
-  const presetArgs = featurePresets.map((preset) => `--preset ${preset.module}=${preset.preset}@${preset.version}`).join(" ");
-  const featureDecisionArgs = Object.entries(featureDecisions).map(([id, value]) => `--feature-decision ${id}=${value}`).join(" ");
-  const command = ["repoatlas seed", extensionArgs, decisionArgs, `--feature ${normalizedFeatureName}`, presetArgs, featureDecisionArgs, mode === "preview" ? "--dry-run" : ""].filter(Boolean).join(" ");
-  const handleModeChange = (value: string): void => {
-    if (value === "preview" || value === "generate") setMode(value);
+interface SeedDialogProps { design: SeedDesign; project: SeedProject; disabled: boolean; }
+
+export function SeedDialog({ design, project, disabled }: SeedDialogProps): ReactElement {
+  const [mode, setMode] = useState<SeedCommandMode>("preview");
+  const command = seedDesignCommand(design, mode);
+  const technicalEntries = project.entries.filter((entry) => entry.technical);
+  const handleModeChange = (value: string): void => { if (value === "preview" || value === "generate") setMode(value); };
+  const downloadDesign = (): void => {
+    const blob = new Blob([`${JSON.stringify(design, null, 2)}\n`], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a"); anchor.href = url; anchor.download = "repoatlas-seed-design.json"; anchor.click();
+    URL.revokeObjectURL(url);
   };
   return <Dialog.Root>
     <Dialog.Trigger><Button className="seed-button" disabled={disabled}><CodeIcon />Preview seed<ArrowRightIcon /></Button></Dialog.Trigger>
-    <Dialog.Content maxWidth="620px" className="seed-dialog">
+    <Dialog.Content maxWidth="760px" className="seed-dialog">
       <div className="dialog-heading"><Dialog.Title>Start with this structure</Dialog.Title><Dialog.Close><IconButton color="gray" variant="ghost" aria-label="Close seed preview"><Cross2Icon /></IconButton></Dialog.Close></div>
-      <Dialog.Description size="2" color="gray">Run this command in your new repository. Your selected decisions are included.</Dialog.Description>
+      <Dialog.Description size="2" color="gray">This command carries every feature, preset, root and selection in the design document.</Dialog.Description>
       <SegmentedControl.Root aria-label="Seed command mode" value={mode} onValueChange={handleModeChange} className="seed-mode"><SegmentedControl.Item value="preview">Preview changes</SegmentedControl.Item><SegmentedControl.Item value="generate">Generate files</SegmentedControl.Item></SegmentedControl.Root>
+      <div className="seed-export-actions"><CopyButton value={command} label="Copy complete command" /><Button size="1" variant="soft" color="gray" onClick={downloadDesign}><DownloadIcon />Download design JSON</Button></div>
       <div className="code-block"><div className="code-block-heading"><span>TERMINAL</span><CopyButton value={command} label="Copy command" /></div><pre><code>{command}</code></pre></div>
-      <div className="seed-checklist"><p><CheckCircledIcon />{mode === "preview" ? "Dry run shows the file plan without writing." : "Creates folders, entrypoints and RepoAtlas configuration."}</p><p><CheckCircledIcon />Existing files are checked before any changes.</p></div>
+      <div className="seed-checklist"><p><CheckCircledIcon />{mode === "preview" ? "Dry run shows the complete plan without writing." : "Creates exactly the files in the resolved project."}</p><p><CheckCircledIcon />The design JSON preserves names, local presets, optional folders and examples.</p></div>
       <section className="seed-plan" aria-labelledby="seed-plan-title">
-        <div className="seed-plan-heading"><h3 id="seed-plan-title">Selected structure</h3><span>{seedPlan.entries.length} entries</span></div>
-        <p className="seed-plan-note">Only the minimal structure selected by these decisions is created. Optional and example nodes remain visible in the full reference tree but are excluded from this seed.</p>
-        <ul className="seed-plan-list">{seedPlan.entries.map((entry) => <li key={entry.path}>
-          <div className="seed-plan-path"><code>{entry.path}</code><span>{entry.kind}</span></div>
-          <p>{entry.reason.message}</p>
-          {entry.provenance.length > 0 && <ul className="seed-plan-origins">{entry.provenance.map((origin, index) => <li key={`${entry.path}-${origin.kind}-${origin.id}-${index}`}>{origin.kind}: {origin.id}{"value" in origin && origin.value !== undefined ? ` = ${origin.value}` : ""}</li>)}</ul>}
+        <div className="seed-plan-heading"><h3 id="seed-plan-title">Your project</h3><span>{project.entries.length} entries</span></div>
+        <ul className="seed-plan-list">{project.entries.filter((entry) => !entry.technical).map((entry) => <li key={`${entry.owner}:${entry.path}`}>
+          <div className="seed-plan-path"><code>{entry.path}</code><span>{entry.contentKind === "base" ? "base file" : entry.contentKind === "example" ? "example" : entry.kind}</span></div>
+          {entry.content && <details className="seed-content-preview"><summary>Preview full file content</summary><pre><code>{entry.content}</code></pre></details>}
         </li>)}</ul>
       </section>
-      <p className="caption">Seed also writes RepoAtlas and TypeScript tool configuration, a public feature entry, and .gitkeep files for selected directories. It does not generate a runnable framework scaffold. Example nodes illustrate possible structure.</p>
+      <details className="seed-technical" open>
+        <summary>Technical files <span>{technicalEntries.length}</span></summary>
+        <p>Tool configuration and seed metadata are part of the same project plan.</p>
+        <ul className="seed-plan-list">{technicalEntries.map((entry) => <li key={`${entry.owner}:${entry.path}`}>
+          <div className="seed-plan-path"><code>{entry.path}</code><span>{entry.kind}</span></div>
+          {entry.content !== undefined && <details className="seed-content-preview"><summary>Preview full file content</summary><pre><code>{entry.content}</code></pre></details>}
+        </li>)}</ul>
+      </details>
     </Dialog.Content>
   </Dialog.Root>;
 }

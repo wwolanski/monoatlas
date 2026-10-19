@@ -1,0 +1,134 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { createHash } from "node:crypto";
+import { afterEach, describe, expect, it } from "vitest";
+import { createSeedDesign, createSeedProject, architectureDecisionCatalog } from "@repoatlas/analyzer/architecture";
+import { seedWorkspace, planRepositoryChange } from "@repoatlas/analyzer/workspace";
+import { analyzeRepository } from "@repoatlas/analyzer";
+import { loadConfig } from "@repoatlas/analyzer/config";
+
+const roots = [];
+function repository() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-seed-project-"));
+  roots.push(root);
+  return root;
+}
+afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
+
+describe("portable seed projection", () => {
+  it("renders equivalent key and instance order into identical file contents", () => {
+    const left = createSeedDesign({ featureNames: ["orders", "billing"], architecture: {
+      extensions: { "backend-integration": true }, decisions: { "api-operations": "read-write", "api-contracts": "dto" },
+    } });
+    const right = createSeedDesign({ featureNames: ["billing", "orders"], architecture: {
+      decisions: { "api-contracts": "dto", "api-operations": "read-write" }, extensions: { "backend-integration": true },
+    } });
+    expect(JSON.stringify(left)).toBe(JSON.stringify(right));
+    expect(createSeedProject(left).entries).toEqual(createSeedProject(right).entries);
+  });
+  it("renders every decision option with its selected modules and valid content fingerprints", () => {
+    const extensions = Object.fromEntries(Object.keys(architectureDecisionCatalog.extensions).map((id) => [id, true]));
+    for (const [id, decision] of Object.entries(architectureDecisionCatalog.decisions)) {
+      for (const value of Object.keys(decision.options)) {
+        const project = createSeedProject(createSeedDesign({ featureNames: ["orders"], architecture: { extensions, decisions: { [id]: value } } }));
+        expect(new Set(project.entries.map((entry) => entry.path)).size).toBe(project.entries.length);
+        const byPath = new Map(project.entries.map((entry) => [entry.path, entry]));
+        for (const entry of project.entries) {
+          const parent = path.posix.dirname(entry.path);
+          if (parent !== ".") expect(byPath.get(parent)?.kind).toBe("directory");
+          if (entry.kind === "file") expect(entry.contentFingerprint).toBe(createHash("sha256").update(entry.content).digest("hex"));
+        }
+        expect(byPath.get("src/features/orders/application/state/store.ts").content).toContain("Keep derived reads here");
+      }
+    }
+  });
+
+  it("keeps a local plan equal to the feature projection and leaves unrelated foundations untouched", () => {
+    const root = repository();
+    seedWorkspace(root, { featureName: "orders" });
+    const plan = planRepositoryChange({ root, change: { kind: "add-feature", feature: "billing" } });
+    const projection = createSeedProject(createSeedDesign({ featureNames: ["billing"] })).entries
+      .filter((entry) => entry.path.startsWith("src/features/billing"));
+    expect(plan.status).toBe("reviewable");
+    expect(plan.operations.map((entry) => entry.path)).toEqual(projection.map((entry) => entry.path));
+    for (const file of projection.filter((entry) => entry.kind === "file")) {
+      expect(plan.operations.find((entry) => entry.path === file.path)).toMatchObject({ contents: file.content, templateVersion: file.templateVersion });
+    }
+  });
+
+  it("preserves removed and edited source files on a repeated seed", () => {
+    const root = repository();
+    seedWorkspace(root, { featureName: "orders" });
+    const file = path.join(root, "src/app/routes/routes.ts");
+    fs.unlinkSync(file);
+    expect(() => seedWorkspace(root, { featureName: "orders" })).toThrow("explicit change plan");
+    expect(fs.existsSync(file)).toBe(false);
+    fs.writeFileSync(file, "// User-owned routing\n");
+    expect(() => seedWorkspace(root, { featureName: "orders" })).toThrow("different content");
+    expect(fs.readFileSync(file, "utf8")).toBe("// User-owned routing\n");
+  });
+
+  it("keeps API organization within its module when another responsibility needs repair", () => {
+    const root = repository();
+    seedWorkspace(root, { featureName: "orders", architecture: { extensions: { "backend-integration": true, "client-state": true } } });
+    fs.rmSync(path.join(root, "src/features/orders/application/state"), { recursive: true });
+    const plan = planRepositoryChange({ root, change: { kind: "organize-api", feature: "orders", decisions: { "api-operations": "read-write" } } });
+    const creates = plan.operations.filter((entry) => ["create-file", "create-directory"].includes(entry.kind));
+    expect(creates.map((entry) => entry.path)).toEqual([
+      "src/features/orders/infrastructure/api/read", "src/features/orders/infrastructure/api/write",
+    ]);
+    expect(plan.operations.some((entry) => entry.path.startsWith("src/features/orders/application/state"))).toBe(false);
+  });
+
+  it("preserves scaffolding preferences for a retired API variant without blocking its plan", () => {
+    const root = repository();
+    const selection = { excluded: [{ nodeId: "feature.api-dto", owner: "orders" }] };
+    seedWorkspace(root, { featureName: "orders", architecture: {
+      extensions: { "backend-integration": true }, decisions: { "api-contracts": "dto" },
+    }, selection });
+    const plan = planRepositoryChange({ root, change: { kind: "organize-api", feature: "orders", decisions: { "api-contracts": "colocated" } } });
+    expect(plan.status).not.toBe("blocked");
+    expect(plan.targetContract.scaffolding.selection.excluded).toEqual(selection.excluded);
+    expect(plan.operations.filter((entry) => entry.kind === "create-file")).toEqual([]);
+  });
+
+  it("validates complete design documents and independently versioned scaffolding", () => {
+    const design = createSeedDesign();
+    for (const key of ["architecture", "featureNames", "paths", "selection"]) {
+      const incomplete = structuredClone(design);
+      delete incomplete[key];
+      expect(() => createSeedProject(incomplete)).toThrow("requires");
+    }
+    const rootForInvalid = repository();
+    for (const invalid of [null, { ...design, architecture: null }, { ...design, featureNames: null },
+      { ...design, selection: { excluded: null, examples: [] } }]) {
+      expect(() => seedWorkspace(rootForInvalid, { design: invalid })).toThrow();
+      expect(fs.readdirSync(rootForInvalid)).toEqual([]);
+    }
+    expect(() => createSeedDesign({ selection: { excluded: [{ nodeId: "unknown.role", owner: "repository" }] } })).toThrow("Unknown seed node");
+    expect(() => createSeedDesign({ selection: { excluded: [{ nodeId: "feature.domain", owner: "missing" }] } })).toThrow("not a selected feature");
+    const canonical = createSeedDesign({ featureNames: ["orders"], selection: { excluded: [
+      { nodeId: "feature.domain", owner: "orders" }, { nodeId: "feature.domain-model", owner: "orders" },
+    ] } });
+    expect(canonical.selection.excluded).toEqual([{ nodeId: "feature.domain", owner: "orders" }]);
+    const root = repository();
+    seedWorkspace(root);
+    const file = path.join(root, ".repoatlas/config.yaml");
+    const config = JSON.parse(fs.readFileSync(file, "utf8"));
+    config.scaffolding.version = 999;
+    fs.writeFileSync(file, JSON.stringify(config));
+    expect(() => loadConfig(root)).toThrow("scaffolding.version must be 1");
+  });
+
+  it("generates an explicitly selected domain example that passes all providers", async () => {
+    const root = repository();
+    const seed = seedWorkspace(root, { featureName: "orders", selection: { examples: [{ id: "inventory-reservation", owner: "orders" }] } });
+    expect(seed.projection.some((entry) => entry.contentKind === "example")).toBe(true);
+    const result = await analyzeRepository({ root });
+    expect(result.errors).toEqual([]);
+    expect(result.diagnostics).toEqual([]);
+    expect(result.ok).toBe(true);
+    expect(result.scaffoldFiles).toContainEqual({ file: "src/app/main.ts", status: "awaiting-implementation" });
+  }, 30000);
+});

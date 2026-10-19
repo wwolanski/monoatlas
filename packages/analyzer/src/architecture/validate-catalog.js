@@ -16,6 +16,18 @@ function validateNode(node, field, fail) {
   if (node.requirement !== undefined && (node.kind !== "file" || node.requirement !== "exact")) {
     fail(field, "catalog file contributions use exact path requirements; feature entrypoint alternatives belong to the profile boundary");
   }
+  if (typeof node.nodeId !== "string" || !/^[a-z][a-z0-9.-]*$/.test(node.nodeId)) fail(field, "must declare a stable nodeId");
+  if (!["repository", "feature"].includes(node.owner)) fail(field, "must declare repository or feature ownership");
+  if (!["structural", "base", "example"].includes(node.contentKind)) fail(field, "must declare structural, base, or example contentKind");
+  if (node.kind === "file" && node.contentKind !== "base" && node.contentKind !== "example") fail(field, "file contentKind must be base or example");
+  if (node.kind !== "file" && node.contentKind === "base") fail(field, "base contentKind only applies to files");
+  if (node.kind === "file" && (node.contentKind === "base" || node.contentKind === "example") &&
+      (typeof node.templateId !== "string" || !Number.isInteger(node.templateVersion) || node.templateVersion < 1)) {
+    fail(field, "base and example content must declare a versioned template");
+  }
+  if (node.markerTemplateId !== undefined && (node.kind !== "directory" || !Number.isInteger(node.markerTemplateVersion) || node.markerTemplateVersion < 1)) {
+    fail(field, "directory marker metadata requires a directory and a positive template version");
+  }
   const anchor = node.path.match(/^\{([^}]+)\}(?:\/|$)/)?.[1];
   const layer = LAYERS.includes(anchor) ? anchor
     : node.path === "{source}/shared/http" || node.path.startsWith("{source}/shared/http/") ? "infrastructure" : null;
@@ -37,6 +49,7 @@ export function validateArchitectureCatalog(catalog, { ruleIds } = {}) {
   const extensions = Object.keys(catalog.extensions);
   const policies = Object.keys(catalog.policies);
   const decisions = Object.keys(catalog.decisions);
+  if (catalog.version !== 3) fail("version", "must be 3");
   const identity = (value, field) => {
     if (!value || typeof value.icon !== "string" || !/^[a-z][a-z0-9-]*$/.test(value.icon) || typeof value.color !== "string" || !/^[a-z][a-z0-9-]*$/.test(value.color)) {
       fail(field, "must declare a semantic icon and color");
@@ -129,6 +142,29 @@ export function validateArchitectureCatalog(catalog, { ruleIds } = {}) {
         if (!Object.hasOwn(decision.options, value)) fail(`${field}.${name}.${key}`, "unknown decision option");
       }
     }
+  }
+  const exampleNodeIds = new Set();
+  for (const [id, example] of Object.entries(catalog.examples ?? {})) {
+    const field = `examples.${id}`;
+    if (example.owner !== "feature" || !example.nodes?.length) fail(field, "must declare feature-owned example nodes");
+    for (const node of example.nodes) {
+      validateNode(node, `${field}.nodes`, fail);
+      if (node.contentKind !== "example" || node.exampleSet !== id) fail(`${field}.nodes`, "example nodes must identify their example set");
+      if (exampleNodeIds.has(node.nodeId)) fail(`${field}.nodes`, `duplicate example nodeId "${node.nodeId}"`);
+      exampleNodeIds.add(node.nodeId);
+    }
+    for (const entry of example.publicExports ?? []) {
+      if (typeof entry.name !== "string" || !/^[A-Za-z_$][\w$]*$/.test(entry.name)) fail(`${field}.publicExports`, "must declare named exports");
+      if (!example.nodes.some((node) => node.nodeId === entry.targetNodeId && node.kind === "file")) fail(`${field}.publicExports`, "targetNodeId must identify an example file");
+    }
+  }
+  for (const [index, dependency] of (catalog.generationDependencies ?? []).entries()) {
+    const field = `generationDependencies.${index}`;
+    refs([dependency.when.extension], extensions, `${field}.when.extension`);
+    refs([dependency.when.decision], decisions, `${field}.when.decision`);
+    if (!dependency.when || typeof dependency.when.enabled !== "boolean" || typeof dependency.when.value !== "string") fail(field, "must declare an extension and decision condition");
+    if (!dependency.requires || typeof dependency.requires.nodeId !== "string" || !["repository", "feature"].includes(dependency.requires.owner)) fail(field, "must identify a required seed node");
+    if (typeof dependency.message !== "string" || !dependency.message) fail(field, "must explain the generation dependency");
   }
   const order = [];
   const visiting = new Set();

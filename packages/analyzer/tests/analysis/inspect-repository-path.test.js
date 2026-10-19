@@ -116,12 +116,12 @@ describe("public repository path inspection", () => {
     expect(inspectRepositoryPath({ root, target })).toMatchObject({ status: "within-boundary", existence: { exists: true, kind: "file" }, node: { path: "client/src/modules/orders/domain", role: "domain" } });
   });
 
-  it("reports missing declared paths without pretending that checks ran or requiring illustrative files", () => {
+  it("reports missing declared paths without pretending that checks ran or requiring optional base files", () => {
     const { root } = fixture();
     const result = inspectRepositoryPath({ root, target: "client/src/modules/orders/adapters/api/dto" });
     expect(result).toMatchObject({ status: "missing-declared", existence: { exists: false, kind: "missing" }, node: { presence: "required", module: "backend-integration" }, analysis: { status: "not-run" } });
-    const example = inspectRepositoryPath({ root, target: "client/src/app/main.ts" });
-    expect(example).toMatchObject({ status: "missing-declared", node: { presence: "illustrative", required: false } });
+    const base = inspectRepositoryPath({ root, target: "client/src/app/main.ts" });
+    expect(base).toMatchObject({ status: "missing-declared", node: { presence: "optional", contentKind: "base", required: false } });
   });
 
   it.each(["client/src/modules/orders/infrastructure/api", "client/src/modules/orders/misc/api", "client/src/api", "client/src/modules/invalid.name", "unknown/api"])("does not guess a role for %s", (target) => {

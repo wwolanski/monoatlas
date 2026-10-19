@@ -22,6 +22,8 @@ it("generates exact required files only within selected parents and the checker 
       const requiredFile = (parent) => ({
         ...parent, path: `${parent.path}/contract.ts`, kind: "file", role: parent.role,
         open: false, allowFiles: false, required: true, presence: "required", requirement: "exact",
+        nodeId: `${parent.nodeId}.contract`, owner: parent.owner, contentKind: "base",
+        templateId: parent.role === "composition" ? "seed.base.app-main" : "seed.base.feature-domain", templateVersion: 1,
       });
       return { ...reference, nodes: [...reference.nodes, requiredFile(app), requiredFile(domain)] };
     } };
@@ -32,10 +34,11 @@ it("generates exact required files only within selected parents and the checker 
   roots.push(root);
   const preview = seedWorkspace(root, { dryRun: true });
   expect(preview.entries).toContainEqual(expect.objectContaining({ path: "src/app/contract.ts", reason: expect.objectContaining({ code: "required-file" }) }));
-  expect(preview.files).not.toContain("src/features/example/domain/contract.ts");
+  expect(preview.files).toContain("src/features/example/domain/contract.ts");
   expect(fs.readdirSync(root)).toEqual([]);
   seedWorkspace(root);
-  expect(fs.readFileSync(path.join(root, "src/app/contract.ts"), "utf8")).toBe("");
+  expect(fs.readFileSync(path.join(root, "src/app/contract.ts"), "utf8")).toContain("Start the application");
+  expect(fs.readFileSync(path.join(root, "src/features/example/domain/contract.ts"), "utf8")).toContain("Define this feature's values");
   const config = { root, architecture: {}, paths: { source: "src", features: "src/features", packages: null, tests: null } };
   expect(checkReferenceStructure(config)).toEqual([]);
   fs.rmSync(path.join(root, "src/app/contract.ts"));

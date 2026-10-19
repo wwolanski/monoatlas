@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "blueprints": {
     "feature-layered": {
       "label": "Feature layered",
@@ -51,16 +51,24 @@
           "description": "Feature API adapters. Direct files may implement the gateway; operation folders are selected separately.",
           "open": false,
           "allowFiles": true,
-          "presence": "required",
-          "coverage": "guidance"
+          "coverage": "guidance",
+          "nodeId": "feature.backend-integration.infrastructure.api",
+          "owner": "feature",
+          "contentKind": "structural",
+          "presence": "required"
         },
         {
           "path": "{infrastructure}/api/gateway.ts",
+          "nodeId": "feature.api-gateway",
+          "owner": "feature",
+          "module": "backend-integration",
           "kind": "file",
           "role": "infrastructure",
-          "description": "Example gateway implementing an application port. Choose a descriptive implementation name and create it only for real endpoints.",
-          "presence": "illustrative",
-          "coverage": "guidance"
+          "description": "Implement feature application ports with configured HTTP transport.",
+          "presence": "optional",
+          "contentKind": "base",
+          "templateId": "seed.base.gateway",
+          "templateVersion": 1
         }
       ],
       "requiresLayers": [
@@ -88,8 +96,24 @@
           "description": "Feature-owned state and transitions. Selectors derive values from this state; do not copy remote cache here.",
           "open": false,
           "allowFiles": true,
-          "presence": "required",
-          "coverage": "guidance"
+          "coverage": "guidance",
+          "nodeId": "feature.client-state.application.state",
+          "owner": "feature",
+          "contentKind": "structural",
+          "presence": "required"
+        },
+        {
+          "path": "{application}/state/store.ts",
+          "nodeId": "feature.store",
+          "owner": "feature",
+          "module": "client-state",
+          "kind": "file",
+          "role": "state",
+          "description": "Own feature client state, initialization and transitions.",
+          "presence": "optional",
+          "contentKind": "base",
+          "templateId": "seed.base.feature-store",
+          "templateVersion": 1
         }
       ],
       "requiresLayers": [
@@ -151,8 +175,11 @@
           "description": "Remote query cache and its private integration adapters. This is not a client-state store.",
           "open": false,
           "allowFiles": true,
-          "presence": "required",
-          "coverage": "guidance"
+          "coverage": "guidance",
+          "nodeId": "feature.server-cache.infrastructure.api.cache",
+          "owner": "feature",
+          "contentKind": "structural",
+          "presence": "required"
         }
       ]
     }
@@ -172,7 +199,23 @@
               "path": "{application}/use-cases",
               "role": "application",
               "description": "Application operations and orchestration.",
+              "nodeId": "feature.use-case-organization.flat.application-use-cases",
+              "owner": "feature",
+              "contentKind": "structural",
               "presence": "optional"
+            },
+            {
+              "path": "{application}/use-cases/use-cases.ts",
+              "nodeId": "feature.use-cases",
+              "owner": "feature",
+              "module": "application",
+              "kind": "file",
+              "role": "application",
+              "description": "Orchestrate operations through injected ports.",
+              "presence": "optional",
+              "contentKind": "base",
+              "templateId": "seed.base.use-cases",
+              "templateVersion": 1
             }
           ],
           "identity": {
@@ -188,13 +231,45 @@
               "path": "{application}/read",
               "role": "application",
               "description": "Application queries; this is independent of API operation grouping.",
+              "nodeId": "feature.use-case-organization.read-write.application-read",
+              "owner": "feature",
+              "contentKind": "structural",
               "presence": "required"
             },
             {
               "path": "{application}/write",
               "role": "application",
               "description": "Application commands and business transitions.",
+              "nodeId": "feature.use-case-organization.read-write.application-write",
+              "owner": "feature",
+              "contentKind": "structural",
               "presence": "required"
+            },
+            {
+              "path": "{application}/read/queries.ts",
+              "nodeId": "feature.app-queries",
+              "owner": "feature",
+              "module": "application",
+              "kind": "file",
+              "role": "application",
+              "description": "Define application read operations through injected ports.",
+              "presence": "optional",
+              "contentKind": "base",
+              "templateId": "seed.base.app-queries",
+              "templateVersion": 1
+            },
+            {
+              "path": "{application}/write/commands.ts",
+              "nodeId": "feature.app-commands",
+              "owner": "feature",
+              "module": "application",
+              "kind": "file",
+              "role": "application",
+              "description": "Define application commands and transitions.",
+              "presence": "optional",
+              "contentKind": "base",
+              "templateId": "seed.base.app-commands",
+              "templateVersion": 1
             }
           ],
           "identity": {
@@ -232,7 +307,24 @@
               "rules": [
                 "ARCH-026"
               ],
+              "nodeId": "transport.shared-http",
+              "owner": "repository",
+              "contentKind": "structural",
+              "module": "transport",
               "presence": "optional"
+            },
+            {
+              "path": "{source}/shared/http/client.ts",
+              "nodeId": "transport.shared-http-client",
+              "owner": "repository",
+              "module": "transport",
+              "kind": "file",
+              "role": "infrastructure",
+              "description": "Configure shared technical HTTP transport.",
+              "presence": "optional",
+              "contentKind": "base",
+              "templateId": "seed.base.http-client",
+              "templateVersion": 1
             }
           ],
           "identity": {
@@ -261,7 +353,24 @@
               "role": "infrastructure",
               "description": "Feature-local transport behind application ports.",
               "requires": "backend-integration",
+              "nodeId": "feature.http-client.feature.infrastructure-http",
+              "owner": "feature",
+              "contentKind": "structural",
               "presence": "required"
+            },
+            {
+              "path": "{infrastructure}/http/client.ts",
+              "nodeId": "feature.http-client",
+              "owner": "feature",
+              "module": "transport",
+              "kind": "file",
+              "role": "infrastructure",
+              "description": "Configure feature-local technical HTTP transport.",
+              "presence": "optional",
+              "contentKind": "base",
+              "templateId": "seed.base.http-client",
+              "templateVersion": 1,
+              "requires": "backend-integration"
             }
           ],
           "identity": {
@@ -319,13 +428,45 @@
               "path": "{infrastructure}/api/read",
               "role": "infrastructure",
               "description": "Read adapters and remote cache queries.",
+              "nodeId": "feature.api-operations.read-write.api-read",
+              "owner": "feature",
+              "contentKind": "structural",
               "presence": "required"
             },
             {
               "path": "{infrastructure}/api/write",
               "role": "infrastructure",
               "description": "Write adapters, mutations and cache invalidation.",
+              "nodeId": "feature.api-operations.read-write.api-write",
+              "owner": "feature",
+              "contentKind": "structural",
               "presence": "required"
+            },
+            {
+              "path": "{infrastructure}/api/read/queries.ts",
+              "nodeId": "feature.api-queries",
+              "owner": "feature",
+              "module": "backend-integration",
+              "kind": "file",
+              "role": "infrastructure",
+              "description": "Implement remote reads behind application contracts.",
+              "presence": "optional",
+              "contentKind": "base",
+              "templateId": "seed.base.api-queries",
+              "templateVersion": 1
+            },
+            {
+              "path": "{infrastructure}/api/write/commands.ts",
+              "nodeId": "feature.api-commands",
+              "owner": "feature",
+              "module": "backend-integration",
+              "kind": "file",
+              "role": "infrastructure",
+              "description": "Implement remote writes behind application contracts.",
+              "presence": "optional",
+              "contentKind": "base",
+              "templateId": "seed.base.api-commands",
+              "templateVersion": 1
             }
           ],
           "identity": {
@@ -374,14 +515,46 @@
                 "TYPE-001",
                 "TYPE-002"
               ],
+              "nodeId": "feature.api-contracts.dto.api-dto",
+              "owner": "feature",
+              "contentKind": "structural",
               "presence": "required"
             },
             {
               "path": "{infrastructure}/api/mappers",
               "role": "infrastructure",
               "description": "Translate transport shapes into owned values.",
-              "presence": "required",
-              "coverage": "guidance"
+              "coverage": "guidance",
+              "nodeId": "feature.api-contracts.dto.api-mappers",
+              "owner": "feature",
+              "contentKind": "structural",
+              "presence": "required"
+            },
+            {
+              "path": "{infrastructure}/api/dto/transport.types.ts",
+              "nodeId": "feature.api-dto",
+              "owner": "feature",
+              "module": "backend-integration",
+              "kind": "file",
+              "role": "infrastructure",
+              "description": "Define real backend request and response shapes.",
+              "presence": "optional",
+              "contentKind": "base",
+              "templateId": "seed.base.dto",
+              "templateVersion": 1
+            },
+            {
+              "path": "{infrastructure}/api/mappers/mappers.ts",
+              "nodeId": "feature.api-mappers",
+              "owner": "feature",
+              "module": "backend-integration",
+              "kind": "file",
+              "role": "infrastructure",
+              "description": "Translate transport shapes into owned values.",
+              "presence": "optional",
+              "contentKind": "base",
+              "templateId": "seed.base.mappers",
+              "templateVersion": 1
             }
           ],
           "identity": {
@@ -430,8 +603,13 @@
               "kind": "file",
               "role": "state",
               "description": "Example selector module. Export real derived state access only when needed.",
-              "presence": "illustrative",
-              "coverage": "guidance"
+              "presence": "optional",
+              "coverage": "guidance",
+              "nodeId": "feature.state-selectors.file.feature-selectors-file",
+              "owner": "feature",
+              "contentKind": "base",
+              "templateId": "seed.base.selectors",
+              "templateVersion": 1
             }
           ],
           "identity": {
@@ -447,8 +625,24 @@
               "path": "{application}/state/selectors",
               "role": "state",
               "description": "Feature-state selectors and derived values.",
-              "presence": "required",
-              "coverage": "guidance"
+              "coverage": "guidance",
+              "nodeId": "feature.state-selectors.directory.state-selectors",
+              "owner": "feature",
+              "contentKind": "structural",
+              "presence": "required"
+            },
+            {
+              "path": "{application}/state/selectors/selectors.ts",
+              "nodeId": "feature.selectors-directory",
+              "owner": "feature",
+              "module": "client-state",
+              "kind": "file",
+              "role": "state",
+              "description": "Derive values from feature client state.",
+              "presence": "optional",
+              "contentKind": "base",
+              "templateId": "seed.base.selectors",
+              "templateVersion": 1
             }
           ],
           "identity": {
@@ -479,7 +673,21 @@
         "colocated": {
           "label": "Beside components",
           "description": "Keep component-owned logic next to the component.",
-          "nodes": [],
+          "nodes": [
+            {
+              "path": "{ui}/view-model.ts",
+              "nodeId": "feature.view-model-colocated",
+              "owner": "feature",
+              "module": "ui-logic",
+              "kind": "file",
+              "role": "ui",
+              "description": "Adapt application values and interactions for presentation.",
+              "presence": "optional",
+              "contentKind": "base",
+              "templateId": "seed.base.view-model",
+              "templateVersion": 1
+            }
+          ],
           "identity": {
             "icon": "link",
             "color": "amber"
@@ -493,8 +701,24 @@
               "path": "{ui}/logic",
               "role": "ui",
               "description": "Presentation logic. Business rules remain in domain/application; transport stays in infrastructure.",
-              "presence": "required",
-              "coverage": "guidance"
+              "coverage": "guidance",
+              "nodeId": "feature.ui-logic.directory.ui-logic",
+              "owner": "feature",
+              "contentKind": "structural",
+              "presence": "required"
+            },
+            {
+              "path": "{ui}/logic/view-model.ts",
+              "nodeId": "feature.view-model-directory",
+              "owner": "feature",
+              "module": "ui-logic",
+              "kind": "file",
+              "role": "ui",
+              "description": "Adapt application values and interactions for presentation.",
+              "presence": "optional",
+              "contentKind": "base",
+              "templateId": "seed.base.view-model",
+              "templateVersion": 1
             }
           ],
           "identity": {
@@ -510,8 +734,24 @@
               "path": "{ui}/hooks",
               "role": "ui",
               "description": "UI-owned hooks. Data-access adapters do not become UI code merely because they use a hook API.",
-              "presence": "required",
-              "coverage": "guidance"
+              "coverage": "guidance",
+              "nodeId": "feature.ui-logic.hooks.ui-hooks",
+              "owner": "feature",
+              "contentKind": "structural",
+              "presence": "required"
+            },
+            {
+              "path": "{ui}/hooks/view-model.ts",
+              "nodeId": "feature.view-model-hooks",
+              "owner": "feature",
+              "module": "ui-logic",
+              "kind": "file",
+              "role": "ui",
+              "description": "Adapt application values and interactions for presentation.",
+              "presence": "optional",
+              "contentKind": "base",
+              "templateId": "seed.base.view-model",
+              "templateVersion": 1
             }
           ],
           "identity": {
@@ -584,6 +824,9 @@
               "role": "application",
               "module": "application",
               "description": "Application-owned events and publication contracts. No dependency on cache infrastructure.",
+              "nodeId": "feature.cache-invalidation.events.application-events",
+              "owner": "feature",
+              "contentKind": "structural",
               "presence": "required"
             },
             {
@@ -591,16 +834,61 @@
               "role": "composition",
               "module": "composition",
               "description": "Wire application event contracts to cache invalidation adapters.",
-              "presence": "required",
-              "coverage": "guidance"
+              "coverage": "guidance",
+              "nodeId": "feature.cache-invalidation.events.composition-cache",
+              "owner": "feature",
+              "contentKind": "structural",
+              "presence": "required"
             },
             {
               "path": "{infrastructure}/api/cache/invalidation",
               "role": "infrastructure",
               "module": "server-cache",
               "description": "Private cache invalidation adapters receiving application events through injected contracts.",
-              "presence": "required",
-              "coverage": "guidance"
+              "coverage": "guidance",
+              "nodeId": "feature.cache-invalidation.events.cache-invalidation",
+              "owner": "feature",
+              "contentKind": "structural",
+              "presence": "required"
+            },
+            {
+              "path": "{application}/events/events.ts",
+              "nodeId": "feature.events",
+              "owner": "feature",
+              "module": "application",
+              "kind": "file",
+              "role": "application",
+              "description": "Define application-owned events and publication contracts.",
+              "presence": "optional",
+              "contentKind": "base",
+              "templateId": "seed.base.events",
+              "templateVersion": 1
+            },
+            {
+              "path": "{composition}/cache/connect-cache.ts",
+              "nodeId": "feature.connect-cache",
+              "owner": "feature",
+              "module": "composition",
+              "kind": "file",
+              "role": "composition",
+              "description": "Connect event publication to private cache invalidation.",
+              "presence": "optional",
+              "contentKind": "base",
+              "templateId": "seed.base.connect-cache",
+              "templateVersion": 1
+            },
+            {
+              "path": "{infrastructure}/api/cache/invalidation/invalidate.ts",
+              "nodeId": "feature.cache-invalidate",
+              "owner": "feature",
+              "module": "server-cache",
+              "kind": "file",
+              "role": "infrastructure",
+              "description": "Translate application events into targeted cache invalidation.",
+              "presence": "optional",
+              "contentKind": "base",
+              "templateId": "seed.base.invalidate",
+              "templateVersion": 1
             }
           ],
           "flows": [
@@ -963,6 +1251,65 @@
           }
         }
       }
+    }
+  },
+  "generationDependencies": [
+    {
+      "when": {
+        "extension": "backend-integration",
+        "enabled": true,
+        "decision": "http-client",
+        "value": "shared"
+      },
+      "requires": {
+        "nodeId": "transport.shared-http",
+        "owner": "repository"
+      },
+      "message": "The active backend uses the selected shared HTTP transport; keep the shared HTTP boundary in the project."
+    }
+  ],
+  "examples": {
+    "inventory-reservation": {
+      "label": "Inventory reservation",
+      "owner": "feature",
+      "nodes": [
+        {
+          "path": "{domain}/examples",
+          "nodeId": "feature.example.inventory-reservation.directory",
+          "owner": "feature",
+          "module": "domain",
+          "kind": "directory",
+          "role": "domain",
+          "description": "Optional directory containing the selected inventory reservation example.",
+          "presence": "optional",
+          "contentKind": "example",
+          "exampleSet": "inventory-reservation",
+          "open": false,
+          "allowFiles": true
+        },
+        {
+          "path": "{domain}/examples/reserve-stock.ts",
+          "nodeId": "feature.example.inventory-reservation.reserve-stock",
+          "owner": "feature",
+          "module": "domain",
+          "kind": "file",
+          "role": "domain",
+          "description": "Example business rule that reserves a positive quantity from available stock.",
+          "presence": "optional",
+          "contentKind": "example",
+          "templateId": "seed.example.inventory-reservation",
+          "templateVersion": 1,
+          "exampleSet": "inventory-reservation"
+        }
+      ],
+      "publicExports": [
+        {
+          "nodeId": "feature.public-entry",
+          "name": "reserveStock",
+          "targetNodeId": "feature.example.inventory-reservation.reserve-stock"
+        }
+      ],
+      "description": "A small pure domain operation that reserves a positive quantity from available stock."
     }
   }
 }

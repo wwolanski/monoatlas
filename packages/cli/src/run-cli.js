@@ -130,6 +130,7 @@ export async function runRepoAtlas({
         providerSummary: result.providerSummary,
         execution: result.execution,
         coverage: result.coverage,
+        scaffoldFiles: result.scaffoldFiles ?? [],
       }),
     );
   } else {

@@ -7,6 +7,7 @@ export type ArchitectureNodeKind = "directory" | "file";
 export type ArchitectureNodePresence = "required" | "optional" | "illustrative";
 export type ArchitectureFileRequirement = "exact" | "feature-entrypoint";
 export type ArchitectureCoverage = "enforced" | "guidance";
+export type ArchitectureContentKind = "structural" | "base" | "example";
 
 export interface SemanticIdentity {
   readonly icon: string;
@@ -14,6 +15,11 @@ export interface SemanticIdentity {
 }
 
 export interface ArchitectureNodeContribution {
+  readonly nodeId: string;
+  readonly owner: "repository" | "feature";
+  readonly contentKind: ArchitectureContentKind;
+  readonly templateId?: string;
+  readonly templateVersion?: number;
   readonly path: string;
   readonly kind?: ArchitectureNodeKind;
   readonly role: string;
@@ -108,13 +114,20 @@ export interface ArchitecturePolicyDefinition {
 }
 
 export interface ArchitectureDecisionCatalog {
-  readonly version: 2;
+  readonly version: 3;
   readonly blueprints: Readonly<Record<string, ArchitectureBlueprintDefinition>>;
   readonly decisions: Readonly<Record<string, ArchitectureDecisionDefinition>>;
   readonly extensions: Readonly<Record<string, ArchitectureExtensionDefinition>>;
   readonly modules: Readonly<Record<string, ArchitectureModuleDefinition>>;
   readonly policies: Readonly<Record<string, ArchitecturePolicyDefinition>>;
   readonly presets: Readonly<Record<string, ArchitecturePresetDefinition>>;
+  readonly examples: Readonly<Record<string, {
+    readonly label: string;
+    readonly description: string;
+    readonly owner: "feature";
+    readonly nodes: readonly ArchitectureNodeContribution[];
+    readonly publicExports: readonly { readonly nodeId: string; readonly name: string; readonly targetNodeId: string }[];
+  }>>;
 }
 
 export interface ArchitecturePresetDefinition {
@@ -214,6 +227,11 @@ export type ArchitectureOrigin =
   | ({ readonly kind: "decision" } & ArchitectureDecisionRecord);
 
 export interface ArchitectureReferenceNode {
+  readonly nodeId: string;
+  readonly owner: string;
+  readonly contentKind: ArchitectureContentKind;
+  readonly templateId?: string;
+  readonly templateVersion?: number;
   readonly path: string;
   readonly kind: ArchitectureNodeKind;
   readonly role: string;
@@ -379,22 +397,69 @@ export interface DecisionReferenceArchitecture {
 
 export type ReferenceArchitecture = DecisionReferenceArchitecture;
 
-export interface ArchitectureSeedEntry {
-  readonly path: string;
-  readonly kind: ArchitectureNodeKind;
+export interface ArchitectureSeedEntry extends ArchitectureReferenceNode {
+  readonly content?: string;
   readonly reason: {
-    readonly code: "selected-feature" | "selected-root" | "feature-entrypoint" | "active-responsibility" | "required-file" | "required-boundary";
+    readonly code: string;
     readonly message: string;
   };
   readonly provenance: readonly ArchitectureOrigin[];
 }
 
 export interface ArchitectureSeedPlan {
-  readonly apiVersion: "repoatlas.architecture-seed/v1";
+  readonly apiVersion: "repoatlas.architecture-seed/v2";
   readonly entries: readonly ArchitectureSeedEntry[];
 }
 
-export function getArchitectureSeedPlan(reference: ReferenceArchitecture, options?: { readonly includeRoots?: readonly ("packages" | "tests")[] }): ArchitectureSeedPlan;
+export interface SeedSelection {
+  readonly excluded: readonly { readonly nodeId: string; readonly owner: string }[];
+  readonly examples: readonly { readonly id: string; readonly owner: string }[];
+}
+
+export interface SeedPaths {
+  readonly source: string;
+  readonly features: string;
+  readonly packages: string | null;
+  readonly tests: string | null;
+}
+
+export interface SeedDesign {
+  readonly apiVersion: "repoatlas.seed-design/v1";
+  readonly catalogFingerprint: string;
+  readonly architecture: NormalizedDecisionArchitecture;
+  readonly paths: SeedPaths;
+  readonly featureNames: readonly string[];
+  readonly selection: SeedSelection;
+}
+
+export interface SeedProjectEntry extends ArchitectureSeedEntry {
+  readonly technical: boolean;
+  readonly contentFingerprint?: string;
+}
+
+export interface SeedProject {
+  readonly apiVersion: "repoatlas.seed-project/v1";
+  readonly design: SeedDesign;
+  readonly architecture: NormalizedDecisionArchitecture;
+  readonly entries: readonly SeedProjectEntry[];
+  readonly references: readonly DecisionReferenceArchitecture[];
+  readonly fingerprint: string;
+}
+
+export function getArchitectureSeedPlan(reference: ReferenceArchitecture, options?: {
+  readonly includeRoots?: readonly ("packages" | "tests")[];
+  readonly selection?: Partial<SeedSelection>;
+}): ArchitectureSeedPlan;
+export function createSeedDesign(options?: {
+  readonly architecture?: ArchitectureInput;
+  readonly paths?: Partial<SeedPaths>;
+  readonly featureNames?: readonly string[];
+  readonly selection?: Partial<SeedSelection>;
+}): SeedDesign;
+export function createSeedProject(design: SeedDesign): SeedProject;
+export function getSeedCatalogFingerprint(): string;
+export function normalizeSeedSelection(selection?: Partial<SeedSelection>): SeedSelection;
+export function normalizeScaffolding(value?: { readonly version: 1; readonly selection?: Partial<SeedSelection> }): { readonly version: 1; readonly selection: SeedSelection };
 
 export interface ArchitectureChangeRequest {
   /** Unknown kinds are retained as non-automatic work in a plan. */

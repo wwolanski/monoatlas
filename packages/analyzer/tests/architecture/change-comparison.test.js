@@ -41,7 +41,9 @@ describe("browser-safe change comparison", () => {
     expect(result.targetContract).toEqual(contract);
     expect(result.choices.explicit).toEqual([]);
     expect(result.boundaries).toContainEqual(expect.objectContaining({ path: "src/features/reports", before: null }));
-    expect(result.boundaries.some((entry) => entry.path.endsWith("gateway.ts"))).toBe(false);
+    expect(result.boundaries.find((entry) => entry.path.endsWith("gateway.ts"))).toMatchObject({
+      after: expect.objectContaining({ kind: "file", presence: "optional", role: "infrastructure" }),
+    });
   });
 
   it.each([

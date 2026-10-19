@@ -1,12 +1,10 @@
 import { architectureDecisionCatalog as catalog } from "#src/architecture/decisions.js";
 import { createReferenceArchitecture } from "#src/architecture/reference.js";
 import { getArchitectureSeedPlan } from "#src/architecture/seed-plan.js";
+import { canonicalJson } from "#src/architecture/canonical-json.js";
+import { normalizeScaffolding } from "#src/architecture/seed-project.js";
 
-/** Canonical JSON for data comparisons and content-addressed Node plans. */
-export function canonicalJson(value) {
-  return JSON.stringify(value, (_, item) => item && typeof item === "object" && !Array.isArray(item)
-    ? Object.fromEntries(Object.keys(item).sort().map((key) => [key, item[key]])) : item);
-}
+export { canonicalJson } from "#src/architecture/canonical-json.js";
 
 function mapping(value, field, keys) {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new TypeError(`${field} must be a mapping.`);
@@ -87,7 +85,7 @@ function recordChanges(before, after, key = "id") {
 }
 
 function structure(nodes, featurePath) {
-  return nodes.filter((node) => (node.path === featurePath || node.path.startsWith(`${featurePath}/`)) && node.presence !== "illustrative")
+  return nodes.filter((node) => (node.path === featurePath || node.path.startsWith(`${featurePath}/`)) && node.presence !== "illustrative" && node.contentKind !== "example")
     .map(({ path, kind, role, module, presence, open, allowFiles, requirement }) =>
       ({ path, kind, role, module: module ?? null, presence, open, allowFiles, requirement: requirement ?? null }));
 }
@@ -103,6 +101,17 @@ export function compareArchitectureChange({ contract, change, observation = { en
   }
   const baseline = change.kind === "add-feature" ? [] : before.nodes;
   const boundaries = recordChanges(structure(baseline, featurePath), structure(after.nodes, featurePath), "path");
+  const selection = normalizeScaffolding(contract.scaffolding).selection;
+  const localSelection = Object.fromEntries(Object.entries(selection).map(([key, entries]) =>
+    [key, entries.filter((entry) => entry.owner === "repository" || entry.owner === change.feature)]));
+  // Scaffolding preferences for inactive variants remain persisted; they do not
+  // introduce paths into a migration or require a configuration write in advance.
+  localSelection.excluded = localSelection.excluded.filter((entry) =>
+    after.nodes.some((node) => node.nodeId === entry.nodeId && node.owner === entry.owner));
+  if (change.kind === "organize-api") localSelection.examples = [];
+  const requirements = getArchitectureSeedPlan(after, {
+    includeRoots: ["packages", "tests"].filter((role) => paths?.[role]), selection: localSelection,
+  }).entries.filter((entry) => change.kind === "add-feature" || (entry.required && entry.module === "backend-integration"));
   return {
     apiVersion: "repoatlas.architecture-change/v1",
     supported: proposal.supported,
@@ -119,7 +128,7 @@ export function compareArchitectureChange({ contract, change, observation = { en
     moduleBoundaries: { before: structure(before.nodes, featurePath).filter((node) => node.module === "backend-integration"),
       after: structure(after.nodes, featurePath).filter((node) => node.module === "backend-integration") },
     policies: { bindings: recordChanges(before.policyBindings, after.policyBindings), analysis: "not-run" },
-    requirements: getArchitectureSeedPlan(after).entries,
+    requirements,
     observation: structuredClone(observation),
   };
 }

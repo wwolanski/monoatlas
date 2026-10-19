@@ -10,6 +10,21 @@ RuleTester.it = it;
 RuleTester.itOnly = it.only;
 
 const fixture = (...parts) => fixturePath("eslint-rules", "type-policy", ...parts);
+const scaffoldRoot = "/tmp/repoatlas-type-file-scaffold";
+const dtoScaffold = (feature) =>
+  `${scaffoldRoot}/src/features/${feature}/infrastructure/api/dto/transport.types.ts`;
+const scaffoldSettings = (selection = { excluded: [], examples: [] }) => ({
+  repoatlas: {
+    root: scaffoldRoot,
+    paths: { source: "src", features: "src/features", packages: null, tests: null },
+    architecture: {
+      version: 2,
+      extensions: { "backend-integration": true },
+      decisions: { "api-contracts": "dto" },
+    },
+    scaffolding: { version: 1, selection },
+  },
+});
 
 const ruleTesterOptions = {
   languageOptions: {
@@ -38,6 +53,12 @@ new RuleTester(ruleTesterOptions).run(
         name: "accepts a type-only barrel",
         code: "export type { Public } from './public.js'",
         filename: fixture("types", "index.ts"),
+      },
+      {
+        name: "accepts a comment-only selected base type file",
+        code: "/** Define transport contracts when endpoints are known. */",
+        filename: dtoScaffold("orders"),
+        settings: scaffoldSettings(),
       },
       {
         name: "accepts a type-only export specifier barrel",
@@ -71,6 +92,29 @@ new RuleTester(ruleTesterOptions).run(
         name: "rejects an empty barrel",
         code: "export {}",
         filename: fixture("types", "index.ts"),
+        errors: [{ messageId: "missingTypeExport" }],
+      },
+      {
+        name: "still rejects an ordinary empty dedicated type file",
+        code: "// no declarations yet",
+        filename: fixture("contracts.types.ts"),
+        errors: [{ messageId: "missingTypeExport" }],
+      },
+      {
+        name: "still rejects code without a public type export in a base file",
+        code: "interface Internal {}",
+        filename: dtoScaffold("orders"),
+        settings: scaffoldSettings(),
+        errors: [{ messageId: "missingTypeExport" }],
+      },
+      {
+        name: "still rejects an excluded base type file",
+        code: "// no declarations yet",
+        filename: dtoScaffold("orders"),
+        settings: scaffoldSettings({
+          excluded: [{ nodeId: "feature.api-dto", owner: "orders" }],
+          examples: [],
+        }),
         errors: [{ messageId: "missingTypeExport" }],
       },
     ],

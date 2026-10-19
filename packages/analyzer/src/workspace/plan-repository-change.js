@@ -12,7 +12,7 @@ const digest = (value) => contentFingerprint(canonicalJson(value));
 const inside = (parent, target) => target === parent || target.startsWith(`${parent}/`);
 
 function catalogFingerprint() {
-  return digest(["decision-catalog.json", "decision-skeleton.json"].map((file) =>
+  return digest(["decision-catalog.json", "decision-skeleton.json", "seed-templates.json"].map((file) =>
     JSON.parse(fs.readFileSync(new URL(`../architecture/${file}`, import.meta.url), "utf8"))));
 }
 
@@ -43,12 +43,15 @@ function planOperations(comparison) {
       continue;
     }
     if (!inside(scope.path, entryPath)) {
-      blockers.push({ code: "repository-foundation-missing", path: entryPath, message: "A required repository boundary is missing. Prepare that boundary explicitly before adding or reorganizing this feature." });
+      if (entry.required) blockers.push({ code: "repository-foundation-missing", path: entryPath, message: "A required repository boundary is missing. Prepare that boundary explicitly before adding or reorganizing this feature." });
       continue;
     }
     scheduled.add(entryPath);
     operations.push({ kind: entry.kind === "directory" ? "create-directory" : "create-file", path: entryPath,
-      automatic: true, reason: entry.reason, ...(entry.kind === "file" ? { contents: "// Public feature boundary. Export the intended application contract here.\n" } : {}) });
+      automatic: true, reason: entry.reason, ...(entry.kind === "file" ? {
+        contents: entry.content, templateId: entry.templateId, templateVersion: entry.templateVersion,
+        contentFingerprint: contentFingerprint(entry.content),
+      } : {}) });
   }
   // Required children of an already active optional parent are still requirements.
   for (const boundary of comparison.boundaries) {

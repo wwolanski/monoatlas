@@ -181,6 +181,7 @@ export async function analyzeRepository({
     });
   }
   const diagnostics = [];
+  const scaffoldFiles = [];
   const errors = [];
   const execution = createExecutionEvidence();
   const lintResults = [];
@@ -395,15 +396,19 @@ export async function analyzeRepository({
       }));
     providerStage(
       "dead-code",
-      () =>
-        runKnip({
+      () => {
+        const result = runKnip({
           root: repositoryRoot,
           config: config.tools.knip.config,
           directory: config.tools.knip.directory,
           project: config.tools.knip.project,
           ruleControls: config.rules,
           ignores: config.ignores,
-        }),
+        });
+        scaffoldFiles.push(...(result.scaffoldFiles ?? []));
+        if (result.scaffoldFiles?.length) textWrite(`\n${result.scaffoldFiles.length} base files await implementation; these contain comments only.`);
+        return result;
+      },
       diagnostics,
       errors,
       textWrite,
@@ -424,6 +429,7 @@ export async function analyzeRepository({
     ok: summary.errors === 0 && errors.length === 0 && lintResults.every((result) => result.status === 0),
     command, root: repositoryRoot, format, diagnostics, errors, lintResults, summary, providerSummary,
     execution,
+    scaffoldFiles,
     coverage: repositoryControlCoverage({ config, registry, execution, diagnostics, command, extension: workspace.extension }),
   };
 }

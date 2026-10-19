@@ -4,9 +4,11 @@ import { createRequire } from "node:module";
 import path from "node:path";
 
 import { minimatch } from "minimatch";
+import ts from "typescript";
 
+import { selectedBaseScaffoldNode } from "#src/config/base-scaffold.js";
 import { createDiagnostic } from "#src/core/diagnostic.js";
-import { DEFAULT_REPOATLAS_TSCONFIG } from "#src/config/load-config.js";
+import { DEFAULT_REPOATLAS_TSCONFIG, loadConfig } from "#src/config/load-config.js";
 import { getRuleControl, isRuleEnabled } from "#src/config/rule-controls.js";
 
 const KNIP_NO_TSCONFIG = ".repoatlas/.repoatlas-no-tsconfig.json";
@@ -119,6 +121,67 @@ function isIgnoredKnipFile(file, ignores) {
   );
 }
 
+const TYPESCRIPT_SOURCE_EXTENSIONS = new Set([
+  ".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".ts", ".tsx",
+]);
+
+function safeReadRegularFile(root, relativeFile) {
+  const absoluteRoot = path.resolve(root);
+  const absoluteFile = path.resolve(absoluteRoot, relativeFile);
+  const relative = path.relative(absoluteRoot, absoluteFile);
+  if (!relative || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+    return null;
+  }
+
+  let current = absoluteRoot;
+  try {
+    if (fs.lstatSync(current).isSymbolicLink()) return null;
+    const segments = relative.split(path.sep);
+    for (const [index, segment] of segments.entries()) {
+      current = path.join(current, segment);
+      const stats = fs.lstatSync(current);
+      if (stats.isSymbolicLink()) return null;
+      if (index < segments.length - 1 && !stats.isDirectory()) return null;
+      if (index === segments.length - 1 && !stats.isFile()) return null;
+    }
+
+    const descriptor = fs.openSync(absoluteFile, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+    try {
+      if (!fs.fstatSync(descriptor).isFile()) return null;
+      return fs.readFileSync(descriptor, "utf8");
+    } finally {
+      fs.closeSync(descriptor);
+    }
+  } catch {
+    return null;
+  }
+}
+
+function sourceKind(filename) {
+  switch (path.extname(filename).toLowerCase()) {
+    case ".jsx": return ts.ScriptKind.JSX;
+    case ".tsx": return ts.ScriptKind.TSX;
+    case ".js":
+    case ".cjs":
+    case ".mjs": return ts.ScriptKind.JS;
+    default: return ts.ScriptKind.TS;
+  }
+}
+
+function isCommentOnlySource(root, file) {
+  if (!TYPESCRIPT_SOURCE_EXTENSIONS.has(path.extname(file).toLowerCase())) return false;
+  const sourceText = safeReadRegularFile(root, file);
+  if (sourceText === null) return false;
+  const source = ts.createSourceFile(
+    file,
+    sourceText,
+    ts.ScriptTarget.Latest,
+    true,
+    sourceKind(file),
+  );
+  return source.parseDiagnostics.length === 0 && source.statements.length === 0;
+}
+
 export function normalizeKnipReport(
   report,
   {
@@ -126,9 +189,11 @@ export function normalizeKnipReport(
     ruleControls = {},
     ignores = [],
     version = "unknown",
+    scaffoldSettings = null,
   } = {},
 ) {
   const diagnostics = [];
+  const scaffoldFiles = [];
   for (const entry of report.issues ?? []) {
     for (const [issueType, metadata] of Object.entries(KNIP_ISSUE_RULES)) {
       const values = entry[issueType];
@@ -145,6 +210,16 @@ export function normalizeKnipReport(
           file &&
           !isRuleEnabled(ruleControls, metadata.ruleId, file, { root })
         ) {
+          continue;
+        }
+        if (
+          issueType === "files" &&
+          file &&
+          scaffoldSettings &&
+          selectedBaseScaffoldNode(path.resolve(root, file), { root, ...scaffoldSettings }) &&
+          isCommentOnlySource(root, file)
+        ) {
+          scaffoldFiles.push({ file, status: "awaiting-implementation" });
           continue;
         }
         const name = itemName(item, issueType);
@@ -177,6 +252,7 @@ export function normalizeKnipReport(
       }
     }
   }
+  diagnostics.scaffoldFiles = scaffoldFiles;
   return diagnostics;
 }
 
@@ -242,10 +318,24 @@ export function runKnip({
     }
     throw error;
   }
+  let scaffoldSettings = null;
+  try {
+    const repositoryConfig = loadConfig(root);
+    scaffoldSettings = {
+      architecture: repositoryConfig.architecture,
+      paths: repositoryConfig.paths,
+      selection: repositoryConfig.scaffolding?.selection ?? { excluded: [], examples: [] },
+      includeRoots: ["packages", "tests"].filter((role) => repositoryConfig.paths[role] !== null),
+    };
+  } catch {
+    // Config loading is already reported by the analyzer orchestration layer.
+    // Knip normalization can still preserve its normal diagnostics without scaffold context.
+  }
   return normalizeKnipReport(report, {
     root,
     ruleControls,
     ignores,
     version: runtime.version,
+    scaffoldSettings,
   });
 }

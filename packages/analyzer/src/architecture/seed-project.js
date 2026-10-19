@@ -1,0 +1,170 @@
+import catalog from "#src/architecture/decision-catalog.json" with { type: "json" };
+import skeleton from "#src/architecture/decision-skeleton.json" with { type: "json" };
+import templates from "#src/architecture/seed-templates.json" with { type: "json" };
+import { createReferenceArchitecture, normalizeArchitecture } from "#src/architecture/reference.js";
+import { getArchitectureSeedPlan } from "#src/architecture/seed-plan.js";
+import { seedContentFingerprint, seedDataFingerprint } from "#src/architecture/seed-fingerprint.js";
+import { createSeedTooling } from "#src/architecture/seed-tooling.js";
+import { canonicalJson } from "#src/architecture/canonical-json.js";
+
+const featurePattern = /^[a-zA-Z][a-zA-Z0-9_-]*$/;
+const lexical = (left, right) => left < right ? -1 : left > right ? 1 : 0;
+
+function mapping(value, field, keys) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new TypeError(`${field} must be a mapping.`);
+  for (const key of Object.keys(value)) if (!keys.includes(key)) throw new TypeError(`${field} has unknown field "${key}".`);
+}
+
+function featureName(value, field) {
+  if (typeof value !== "string" || !featurePattern.test(value) || ["__proto__", "constructor", "prototype", "repository"].includes(value)) {
+    throw new TypeError(`${field} must be a single feature name; repository and prototype names are reserved.`);
+  }
+  return value;
+}
+
+function authoredNodes() {
+  return [...skeleton, ...Object.values(catalog.extensions).flatMap((entry) => entry.nodes),
+    ...Object.values(catalog.decisions).flatMap((entry) => Object.values(entry.options).flatMap((option) => option.nodes)),
+    ...Object.values(catalog.examples ?? {}).flatMap((entry) => entry.nodes)];
+}
+
+/** Validate the persisted selection without inventing filesystem or library defaults. */
+export function normalizeSeedSelection(value = {}) {
+  mapping(value, "selection", ["excluded", "examples"]);
+  return Object.fromEntries(["excluded", "examples"].map((group) => {
+    const entries = value[group] === undefined ? [] : value[group];
+    if (!Array.isArray(entries)) throw new TypeError(`selection.${group} must be an array.`);
+    const seen = new Set();
+    const idKey = group === "excluded" ? "nodeId" : "id";
+    return [group, entries.map((entry) => {
+      mapping(entry, `selection.${group}[]`, [idKey, "owner"]);
+      if (typeof entry[idKey] !== "string" || !/^[a-z][a-z0-9.-]*$/.test(entry[idKey])) throw new TypeError(`selection.${group} requires a catalog ${idKey}.`);
+      if (entry.owner !== "repository") featureName(entry.owner, `selection.${group}.owner`);
+      if (group === "examples" && entry.owner === "repository") throw new TypeError("Examples need a feature owner.");
+      if (group === "excluded") {
+        const nodes = authoredNodes().filter((node) => node.nodeId === entry.nodeId);
+        if (!nodes.length) throw new TypeError(`Unknown seed node "${entry.nodeId}".`);
+        if (!nodes.some((node) => (node.owner === "repository") === (entry.owner === "repository"))) throw new TypeError(`Invalid owner for seed node "${entry.nodeId}".`);
+        if (nodes.some((node) => ["source", "features", "feature", "packages", "tests"].includes(node.role))) {
+          throw new TypeError("Use paths and featureNames to choose roots and instances; required roots cannot be excluded.");
+        }
+      } else if (!Object.hasOwn(catalog.examples ?? {}, entry.id)) throw new TypeError(`Unknown seed example "${entry.id}".`);
+      const key = `${entry.owner}:${entry[idKey]}`;
+      if (seen.has(key)) throw new TypeError(`Duplicate selection.${group} entry: ${key}.`);
+      seen.add(key);
+      return { [idKey]: entry[idKey], owner: entry.owner };
+    }).sort((left, right) => lexical(`${left.owner}:${left[idKey]}`, `${right.owner}:${right[idKey]}`))];
+  }));
+}
+
+export function normalizeScaffolding(value = { version: 1 }) {
+  mapping(value, "scaffolding", ["version", "selection"]);
+  if (value.version !== 1) throw new TypeError("scaffolding.version must be 1.");
+  return { version: 1, selection: normalizeSeedSelection(value.selection) };
+}
+
+function normalizePaths(value = {}) {
+  mapping(value, "paths", ["source", "features", "packages", "tests"]);
+  const source = value.source === undefined ? "src" : value.source;
+  const paths = { source, features: value.features === undefined ? `${source}/features` : value.features,
+    packages: value.packages === undefined ? null : value.packages,
+    tests: value.tests === undefined ? null : value.tests };
+  for (const [key, name] of Object.entries(paths)) {
+    if (["packages", "tests"].includes(key) && name === null) continue;
+    if (typeof name !== "string" || !name || name.startsWith("/") || /[\\:*?{}\u005B\u005D]/.test(name) ||
+      name.split("/").some((part) => !part || part === "." || part === "..")) throw new TypeError(`paths.${key} must be a normalized repository-relative path.`);
+  }
+  return paths;
+}
+
+function sourceProjection(design) {
+  const references = design.featureNames.map((name) => createReferenceArchitecture({
+    architecture: design.architecture, paths: design.paths, featureName: name,
+  }));
+  const entries = new Map();
+  for (const reference of references) {
+    const name = reference.nodes.find((node) => node.role === "feature" && !node.template).owner;
+    const selection = Object.fromEntries(Object.entries(design.selection).map(([group, values]) =>
+      [group, values.filter((entry) => entry.owner === "repository" || entry.owner === name)]));
+    const plan = getArchitectureSeedPlan(reference, {
+      includeRoots: ["packages", "tests"].filter((role) => design.paths[role] !== null), selection,
+    });
+    for (const entry of plan.entries) {
+      const previous = entries.get(entry.path);
+      if (previous && (previous.kind !== entry.kind || previous.content !== entry.content)) throw new TypeError(`Feature projections conflict at "${entry.path}".`);
+      if (!previous) entries.set(entry.path, { ...entry, technical: false });
+    }
+  }
+  return { references, entries: [...entries.values()] };
+}
+
+export function getSeedCatalogFingerprint() {
+  return seedDataFingerprint({ catalog, skeleton, templates, toolingVersion: 1 });
+}
+
+/** A portable, closed data contract; it cannot carry code or shell commands. */
+export function createSeedDesign(options = {}) {
+  mapping(options, "seed design options", ["architecture", "paths", "featureNames", "selection"]);
+  for (const name of Object.keys(options.architecture?.features ?? {})) featureName(name, "architecture.features key");
+  const featureNames = options.featureNames === undefined ? ["example"] : options.featureNames;
+  if (!Array.isArray(featureNames) || featureNames.length === 0) throw new TypeError("featureNames must contain at least one feature.");
+  const names = featureNames.map((name) => featureName(name, "featureNames[]")).sort(lexical);
+  if (new Set(names).size !== names.length) throw new TypeError("featureNames contains duplicate instances.");
+  const selection = normalizeSeedSelection(options.selection);
+  for (const selected of [...selection.excluded, ...selection.examples]) {
+    if (selected.owner !== "repository" && !names.includes(selected.owner)) throw new TypeError(`Selection owner "${selected.owner}" is not a selected feature.`);
+  }
+  const design = {
+    apiVersion: "repoatlas.seed-design/v1", catalogFingerprint: getSeedCatalogFingerprint(),
+    architecture: JSON.parse(canonicalJson(normalizeArchitecture(options.architecture === undefined ? {} : options.architecture))), paths: normalizePaths(options.paths),
+    featureNames: names, selection,
+  };
+  if (!design.architecture) throw new TypeError("A seed design requires a feature-layered architecture mapping.");
+  const projection = sourceProjection(design);
+  const nodes = projection.references.flatMap((reference) => reference.nodes);
+  const excludedNodes = selection.excluded.map((entry) => nodes.find((node) => node.nodeId === entry.nodeId && node.owner === entry.owner));
+  design.selection = { ...selection, excluded: selection.excluded.filter((entry, index) =>
+    !excludedNodes.some((parent, parentIndex) => parentIndex !== index && parent?.owner === entry.owner &&
+      excludedNodes[index]?.path.startsWith(`${parent.path}/`))) };
+  return design;
+}
+
+/** Render the exact filesystem projection before either previewing or writing it. */
+export function createSeedProject(input) {
+  mapping(input, "seed design", ["apiVersion", "catalogFingerprint", "architecture", "paths", "featureNames", "selection"]);
+  for (const key of ["apiVersion", "catalogFingerprint", "architecture", "paths", "featureNames", "selection"]) {
+    if (!Object.hasOwn(input, key)) throw new TypeError(`Seed design requires "${key}". Export the complete design again.`);
+  }
+  if (input.apiVersion !== "repoatlas.seed-design/v1") throw new TypeError("Expected repoatlas.seed-design/v1. Export a new seed design.");
+  if (input.catalogFingerprint !== getSeedCatalogFingerprint()) throw new TypeError("Seed catalog/templates changed. Export a design using the installed RepoAtlas version.");
+  const design = createSeedDesign({ architecture: input.architecture, paths: input.paths, featureNames: input.featureNames, selection: input.selection });
+  const source = sourceProjection(design);
+  const byPath = new Map(source.entries.map((entry) => [entry.path, entry]));
+  const technicalNode = (name, kind) => ({
+    path: name, nodeId: `tooling.${name}`, owner: "repository", kind, contentKind: "base",
+    technical: true, role: "tooling", description: "RepoAtlas configuration or tooling for this project.",
+    presence: "optional", required: false, open: false, allowFiles: false, coverage: "guidance",
+    rules: [], provenance: [], reason: { code: "tooling", message: "RepoAtlas configuration or analysis tooling for the new repository." },
+  });
+  for (const [name, content] of Object.entries(createSeedTooling(design, source.entries))) {
+    if (byPath.has(name)) throw new TypeError(`Seed tooling conflicts with a source path: ${name}.`);
+    byPath.set(name, { ...technicalNode(name, "file"), templateId: "seed.tooling", templateVersion: 1, content });
+  }
+  for (const entry of [...byPath.values()]) {
+    const parts = entry.path.split("/");
+    for (let index = 1; index < parts.length; index += 1) {
+      const parent = parts.slice(0, index).join("/");
+      if (byPath.get(parent)?.kind === "file") throw new TypeError(`Seed path is both a file and a directory: ${parent}.`);
+      if (!byPath.has(parent)) byPath.set(parent, { ...technicalNode(parent, "directory"),
+        contentKind: "structural", role: "directory", technical: entry.technical,
+        ...(!entry.technical ? { description: "Parent directory for the selected project paths.",
+          reason: { code: "parent-directory", message: "Parent directory for the selected project paths." } } : {}),
+      });
+    }
+  }
+  const entries = [...byPath.values()].map((entry) => entry.kind === "file"
+    ? { ...entry, contentFingerprint: seedContentFingerprint(entry.content) } : entry)
+    .sort((left, right) => left.path.split("/").length - right.path.split("/").length || lexical(left.path, right.path));
+  return { apiVersion: "repoatlas.seed-project/v1", design, architecture: design.architecture,
+    references: source.references, entries, fingerprint: seedDataFingerprint(entries) };
+}

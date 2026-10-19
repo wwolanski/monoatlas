@@ -18,15 +18,17 @@ const choices = ["--extension", "backend-integration=true",
   "--decision", "api-operations=read-write", "--decision", "api-contracts=dto"];
 
 describe("decision architecture public commands", () => {
-  it("explains the minimal dry run in JSON and text, and the simplest seed passes check", async () => {
+  it("explains the full seed projection in JSON and text, and the simplest seed passes check", async () => {
     const root = rootDirectory();
     const json = [];
     await runRepoAtlas({ root, argv: ["seed", "--feature", "orders", "--dry-run", "--format=json"], write: (value) => json.push(value) });
     const plan = JSON.parse(json.join(""));
-    expect(plan.apiVersion).toBe("repoatlas.seed/v1");
+    expect(plan.apiVersion).toBe("repoatlas.seed/v2");
     expect(plan.entries).toContainEqual(expect.objectContaining({ path: "src/features/orders/index.ts", reason: expect.objectContaining({ code: "feature-entrypoint" }) }));
-    expect(plan.directories).not.toContain("src/features/orders/application");
-    expect(plan.files).not.toContain("src/app/main.ts");
+    expect(plan.directories).toContain("src/features/orders/application");
+    expect(plan.directories).toContain("src/features/orders/infrastructure/storage");
+    expect(plan.files).toContain("src/app/main.ts");
+    expect(plan.files).toContain("src/features/orders/domain/model.ts");
     const text = [];
     await runRepoAtlas({ root, argv: ["seed", "--feature", "orders", "--dry-run"], write: (value) => text.push(value) });
     expect(text.join("\n")).toContain("explicitly selected feature");
@@ -62,8 +64,11 @@ describe("decision architecture public commands", () => {
     const root = rootDirectory();
     await runRepoAtlas({ root, argv: ["seed", "--feature", "orders", ...choices], write() {} });
     const config = loadConfig(root);
+    const serializedConfig = JSON.parse(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8"));
     expect(config.architecture).toMatchObject({ version: 2, extensions: { "backend-integration": true }, decisions: { "api-operations": "read-write", "api-contracts": "dto" } });
-    expect(fs.existsSync(path.join(root, "src/features/orders/infrastructure/api/gateway.ts"))).toBe(false);
+    expect(serializedConfig.architecture).toEqual(config.architecture);
+    expect(serializedConfig.scaffolding).toMatchObject({ version: 1, selection: { excluded: [], examples: [] } });
+    expect(fs.existsSync(path.join(root, "src/features/orders/infrastructure/api/gateway.ts"))).toBe(true);
     const result = await runRepoAtlas({ root, argv: ["check", "--format=json"], write() {} });
     expect(result.ok, JSON.stringify(result)).toBe(true);
     expect(result.diagnostics).toEqual([]);
