@@ -28,6 +28,28 @@ describe("architecture commands", () => {
     expect(reference.nodes.map((node) => node.path)).toContain("src/features/orders/infrastructure/api/dto");
     expect(fs.readdirSync(root)).toEqual([]);
   });
+  it("previews one feature preset without dropping sibling presets or configured feature extensions", async () => {
+    const root = temporaryRoot();
+    fs.mkdirSync(path.join(root, ".repoatlas"));
+    fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify({
+      paths: { source: "src", features: "src/features", packages: null, tests: null },
+      architecture: { version: 2, extensions: { "backend-integration": true }, features: {
+        orders: { presets: { "backend-integration": { preset: "standard", version: 1 } } },
+        billing: { presets: { "backend-integration": { preset: "simple", version: 1 } }, extensions: { "backend-integration": true } },
+      } },
+    }));
+    const configPath = path.join(root, ".repoatlas/config.yaml");
+    const before = fs.readFileSync(configPath, "utf8");
+    const output = [];
+    const result = await runRepoAtlas({ root, argv: ["reference", "--feature", "orders", "--preset", "backend-integration=advanced@1", "--format", "json"], write: (line) => output.push(line) });
+    const reference = JSON.parse(output[0]);
+    expect(result.ok).toBe(true);
+    expect(reference.architecture.features.orders.presets["backend-integration"]).toEqual({ preset: "advanced", version: 1 });
+    expect(reference.architecture.features.billing.presets["backend-integration"]).toEqual({ preset: "simple", version: 1 });
+    expect(reference.architecture.features.billing.extensions["backend-integration"]).toBe(true);
+    expect(reference.presetRecord).toContainEqual(expect.objectContaining({ module: "backend-integration", preset: "advanced", status: "exact" }));
+    expect(fs.readFileSync(configPath, "utf8")).toBe(before);
+  });
   it.each([
     [],
     ["--extension", "backend-integration=true", "--extension", "ui-logic=true", "--decision", "api-contracts=dto", "--decision", "http-client=feature", "--decision", "ui-logic=directory", "--layer", "ui=presentation", "--feature", "orders"],
@@ -46,6 +68,56 @@ describe("architecture commands", () => {
     const reference = await runRepoAtlas({ root, argv: ["reference"], write() {} });
     expect(reference.reference.architecture).toEqual(config.architecture);
   }, 30000);
+  it("persists a local versioned preset and routes explicit feature decisions", async () => {
+    const root = temporaryRoot();
+    await runRepoAtlas({ root, argv: ["seed", "--feature", "orders", "--extension", "backend-integration=true", "--preset", "backend-integration=standard@1", "--decision", "api-operations=read-write", "--decision", "http-client=feature"], write() {} });
+    const config = loadConfig(root);
+    expect(config.architecture.features.orders.presets["backend-integration"]).toEqual({ preset: "standard", version: 1 });
+    expect(config.architecture.features.orders.decisions["api-operations"]).toBe("read-write");
+    expect(config.architecture.features.orders.decisions["http-client"]).toBeUndefined();
+    expect(config.architecture.decisions?.["api-operations"]).toBeUndefined();
+    expect(config.architecture.decisions?.["http-client"]).toBe("feature");
+    expect(config.architecture.extensions?.["backend-integration"]).toBe(true);
+
+    const inspected = await runRepoAtlas({ root, argv: ["inspect", "src/features/orders"], write() {} });
+    expect(inspected.inspection.context.presets).toContainEqual(expect.objectContaining({
+      module: "backend-integration", preset: "standard", version: 1, status: "modified",
+      deviations: [expect.objectContaining({ id: "api-operations", value: "read-write" })],
+    }));
+    expect(inspected.inspection.options.presets).toEqual(expect.arrayContaining([
+      expect.objectContaining({ module: "backend-integration", options: expect.arrayContaining([
+        expect.objectContaining({ value: "simple", version: 1 }),
+        expect.objectContaining({ value: "standard", version: 1 }),
+        expect.objectContaining({ value: "advanced", version: 1 }),
+      ]) }),
+    ]));
+    const options = await runRepoAtlas({ root, argv: ["options", "src/features/orders/infrastructure/api"], write() {} });
+    expect(options.inspection.options.presets).toEqual(inspected.inspection.options.presets);
+
+    const output = [];
+    await runRepoAtlas({ root, argv: ["inspect", "src/features/orders", "--format", "text"], write: (line) => output.push(line) });
+    expect(output[0]).toContain("Module preset: backend-integration=standard@1");
+    expect(output[0]).toContain("Preset deviation: api-operations=read-write");
+    expect(output[0]).toContain("advanced@1:");
+    expect(output[0]).toContain("maps api-operations=flat, api-contracts=dto");
+  });
+  it.each([
+    ["--preset", "backend-integration=simple@1"],
+    ["--feature", "orders", "--preset", "unknown=simple@1"],
+    ["--feature", "orders", "--preset", "backend-integration=unknown@1"],
+    ["--feature", "orders", "--preset", "backend-integration=simple"],
+    ["--feature", "orders", "--preset", "backend-integration=simple@2"],
+    ["--feature", "orders", "--preset", "backend-integration=simple@1", "--preset", "backend-integration=advanced@1"],
+  ])("rejects invalid preset flags before writing: %j", async (...args) => {
+    const root = temporaryRoot();
+    await expect(runRepoAtlas({ root, argv: ["seed", ...args], write() {} })).rejects.toThrow();
+    expect(fs.readdirSync(root)).toEqual([]);
+  });
+  it("does not implicitly enable a preset's required extension", async () => {
+    const root = temporaryRoot();
+    await expect(runRepoAtlas({ root, argv: ["seed", "--feature", "orders", "--preset", "backend-integration=simple@1"], write() {} })).rejects.toThrow(/requires enabled extension "backend-integration"/);
+    expect(fs.readdirSync(root)).toEqual([]);
+  });
   it.each([["--layer", "unknown=value"], ["--layer", "ui=domain"], ["--feature", "../escape"], ["--api-style", "dto"], ["--ui-style", "split"], ["--http-client", "shared"], ["--architecture-version", "2"], ["--unknown"]].map((args) => [args]))("rejects invalid seed options before writing: %j", async (args) => {
     const root = temporaryRoot();
     await expect(runRepoAtlas({ root, argv: ["seed", ...args], write() {} })).rejects.toThrow();

@@ -37,7 +37,7 @@ export function inspectRepositoryPath({ root = process.cwd(), target } = {}) {
     feature: null,
     node: null,
     module: null,
-    context: { rules: [], reviews: [], decisions: [], policies: [], flows: [] },
+    context: { rules: [], reviews: [], decisions: [], presets: [], policies: [], flows: [] },
     analysis: { status: "not-run" },
     options: null,
     coverage: null,
@@ -65,7 +65,7 @@ export function inspectRepositoryPath({ root = process.cwd(), target } = {}) {
       .map((policy) => ({ ...policy, origins: policy.origins.filter(repositoryOrigin) })).filter((policy) => policy.origins.length);
     const flows = validFeature ? reference.flows : reference.flows
       .map((flow) => ({ ...flow, origins: flow.origins.filter(repositoryOrigin) })).filter((flow) => flow.origins.length);
-    result.context = getNodeInspection(match.node, validFeature ? reference.decisionRecord : reference.decisionRecord.filter((decision) => decision.scope === "repository"), policies, flows);
+    result.context = getNodeInspection(match.node, validFeature ? reference.decisionRecord : reference.decisionRecord.filter((decision) => decision.scope === "repository"), policies, flows, validFeature ? reference.presetRecord : []);
     result.options = getArchitectureOptions(reference, match.node, validFeature ? { featureName: feature.name } : {});
     result.coverage = repositoryControlCoverage({ config, rules: result.context.rules, reviews: result.context.reviews, path: result.path });
   }

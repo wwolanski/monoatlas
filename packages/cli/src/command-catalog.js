@@ -10,6 +10,7 @@ const eslintOptions = {
 };
 const architectureOptions = {
   "--feature": { value: "NAME", description: "Feature name to generate or display (default: example)." },
+  "--preset": { value: "MODULE=PRESET@VERSION", description: "Select a versioned module preset for the named feature; e.g. backend-integration=standard@1 (requires --feature)." },
   "--layer": { value: "ROLE=NAME", description: "Rename a layer; repeat for different roles, e.g. ui=presentation." },
   "--blueprint": { value: "ID", description: "Starting architecture blueprint; list IDs with repoatlas decisions." },
   "--decision": { value: "ID=OPTION", description: "Select an architecture choice; repeat for different IDs." },
@@ -94,7 +95,8 @@ export const commandCatalog = {
     options: { "--dry-run": { description: "Preview the generated foundation without writing files." },
       ...architectureOptions, "--format": textFormat },
     examples: ["repoatlas seed --dry-run", "repoatlas seed --feature orders",
-      "repoatlas seed --dry-run --extension backend-integration=true --decision api-operations=read-write"],
+      "repoatlas seed --dry-run --extension backend-integration=true --decision api-operations=read-write",
+      "repoatlas seed --dry-run --feature orders --extension backend-integration=true --preset backend-integration=standard@1"],
     notes: ["Writes source, package and configuration files in the current directory; does not overwrite conflicting files.",
       "Use repoatlas init to prepare an existing repository without generating application code.",
       "Use repoatlas decisions --format text to discover decision IDs, choices and extension requirements."],
@@ -123,7 +125,7 @@ export const commandCatalog = {
     summary: "Show the reference tree for configured or default architecture choices.",
     arguments: [],
     options: { ...architectureOptions, "--format": textFormat },
-    examples: ["repoatlas reference --feature orders", "repoatlas reference --decision api-operations=read-write --extension backend-integration=true"],
+    examples: ["repoatlas reference --feature orders", "repoatlas reference --feature orders --extension backend-integration=true --preset backend-integration=standard@1", "repoatlas reference --decision api-operations=read-write --extension backend-integration=true"],
     notes: ["Read-only. Uses configured choices when available; flags preview overrides without saving them.",
       "Use repoatlas decisions --format text to discover supported choices and extensions."],
   },

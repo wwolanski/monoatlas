@@ -7,7 +7,7 @@ export function composeReferenceArchitecture({ architecture, source, features, p
   const feature = `${features}/${featureName}`;
   const anchors = { source, features, packages, tests, feature, featureName,
     ...Object.fromEntries(Object.entries(architecture.layers).map(([role, name]) => [role, `${feature}/${name}`])) };
-  const { decisionRecord, extensionRecord } = resolveArchitectureSelections(architecture, featureName);
+  const { decisionRecord, extensionRecord, presetRecord } = resolveArchitectureSelections(architecture, featureName);
   const enabled = Object.fromEntries(extensionRecord.map((entry) => [entry.id, entry.enabled]));
   const nodes = new Map();
   function contribute(definition, provenance) {
@@ -63,5 +63,5 @@ export function composeReferenceArchitecture({ architecture, source, features, p
   }
   const resolvedNodes = [...nodes.values()];
   const effects = resolveArchitectureEffects({ architecture, featureName, decisionRecord, extensionRecord, nodes: resolvedNodes });
-  return { profile: architecture.profile, version: 2, architecture, nodes: resolvedNodes, decisionRecord, extensionRecord, ...effects };
+  return { profile: architecture.profile, version: 2, architecture, nodes: resolvedNodes, decisionRecord, extensionRecord, presetRecord, ...effects };
 }

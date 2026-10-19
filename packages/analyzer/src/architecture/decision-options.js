@@ -54,10 +54,10 @@ function composeReasons(reference, candidate, featureName, required, activeExten
 export function getArchitectureOptions(reference, node, { featureName } = {}) {
   const scope = featureName === undefined ? "repository" : "feature";
   const owner = scope === "repository" ? "repository" : featureName;
-  if (!node) return { apiVersion: API_VERSION, scope, owner, decisions: [], extensions: [] };
+  if (!node) return { apiVersion: API_VERSION, scope, owner, decisions: [], extensions: [], presets: [] };
 
   const architecture = reference.architecture;
-  const { decisionRecord, extensionRecord } = resolveArchitectureSelections(architecture, featureName);
+  const { decisionRecord, extensionRecord, presetRecord } = resolveArchitectureSelections(architecture, featureName);
   const decisionsById = new Map(decisionRecord.map((entry) => [entry.id, entry]));
   const extensionsById = new Map(extensionRecord.map((entry) => [entry.id, entry]));
   const activeExtensions = Object.fromEntries(extensionRecord.map(({ id, enabled }) => [id, enabled]));
@@ -106,5 +106,18 @@ export function getArchitectureOptions(reference, node, { featureName } = {}) {
       });
       return { id, label: definition.label, description: definition.description, module: definition.module, current, options };
     });
-  return { apiVersion: API_VERSION, scope, owner, decisions, extensions };
+  const presets = Object.entries(catalog.presets).filter(([module]) => featureNode || module === nodeModule)
+    .map(([module, definition]) => {
+      const requires = extensionRequirements(definition);
+      const restriction = featureName === undefined
+        ? { code: "feature-required", message: "Select a feature instance to choose a local module preset." } : null;
+      const options = Object.entries(definition.options).map(([value, option]) => {
+        const candidate = replaceChoice(architecture, featureName, "presets", module, { preset: value, version: definition.version }, "feature");
+        const reasons = composeReasons(reference, candidate, featureName, requires, activeExtensions, restriction);
+        return { value, label: option.label, description: option.description, version: definition.version,
+          decisions: { ...option.decisions }, requires: [...requires], affects: [module], available: reasons.length === 0, reasons };
+      });
+      return { module, label: definition.label, scope: definition.scope, current: presetRecord.find((entry) => entry.module === module) ?? null, options };
+    });
+  return { apiVersion: API_VERSION, scope, owner, decisions, extensions, presets };
 }

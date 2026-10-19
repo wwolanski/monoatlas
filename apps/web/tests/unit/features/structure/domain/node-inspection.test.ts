@@ -8,12 +8,12 @@ const reference = createReferenceArchitecture({ featureName: "orders", architect
 function inspect(path: string) {
   const node = reference.nodes.find((candidate) => candidate.path === path);
   if (!node) throw new Error(`Missing fixture node: ${path}`);
-  return getNodeInspection(node, reference.decisionRecord, reference.policyBindings, reference.flows);
+  return getNodeInspection(node, reference.decisionRecord, reference.policyBindings, reference.flows, reference.presetRecord);
 }
 
 describe("node inspection context", () => {
   it("keeps feature decisions, flows and reviews out of unrelated repository locations", () => {
-    expect(inspect("src")).toEqual({ rules: ["STRUCTURE-002"], reviews: [], decisions: [], flows: [], policies: [] });
+    expect(inspect("src")).toEqual({ rules: ["STRUCTURE-002"], reviews: [], decisions: [], presets: [], flows: [], policies: [] });
   });
   it("lists each automated rule once and separates review guidance", () => {
     const result = inspect("src/features/orders/infrastructure/api/cache/invalidation");

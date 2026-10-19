@@ -1,5 +1,6 @@
 import catalog from "#src/architecture/decision-catalog.json" with { type: "json" };
 import { extensionRequirements, validateArchitectureCatalog } from "#src/architecture/validate-catalog.js";
+import { normalizeArchitecturePresets, resolveArchitecturePresets } from "#src/architecture/presets.js";
 
 const { extensionOrder } = validateArchitectureCatalog(catalog);
 
@@ -75,11 +76,17 @@ export function resolveArchitectureSelections(architecture, featureName) {
     }
   }
   const enabled = Object.fromEntries(extensionRecord.map((entry) => [entry.id, entry.enabled]));
+  const { presetRecord, presetDecisions } = resolveArchitecturePresets(architecture, featureName, enabled);
   const decisionRecord = Object.entries(catalog.decisions).map(([id, definition]) => {
     if (Object.hasOwn(feature.decisions ?? {}, id) && !blueprint.featureOverrides.includes(id)) {
       throw new TypeError(`Blueprint ${architecture.blueprint} does not allow feature overrides of decision ${id}`);
     }
     const entry = record(id, definition, architecture.decisions, feature.decisions, "value", blueprint.decisions);
+    const preset = presetDecisions.get(id);
+    if (preset) {
+      if (!Object.hasOwn(feature.decisions ?? {}, id)) Object.assign(entry, { value: preset.value, source: "preset" });
+      Object.assign(entry, { preset, deviation: entry.value !== preset.value });
+    }
     const required = [...new Set([...extensionRequirements(definition), ...extensionRequirements(definition.options[entry.value])])];
     const active = required.every((id) => enabled[id]);
     const explicitlySelectedHere = featureName === undefined
@@ -92,7 +99,7 @@ export function resolveArchitectureSelections(architecture, featureName) {
     return { ...entry, active, module: definition.module,
       affectedModules: active ? affectedModules.filter((id) => !catalog.modules[id].extension || enabled[catalog.modules[id].extension]) : [] };
   });
-  return { decisionRecord, extensionRecord };
+  return { decisionRecord, extensionRecord, presetRecord };
 }
 
 /**
@@ -147,10 +154,11 @@ export function normalizeDecisionArchitecture(value, layers) {
   const features = {};
   for (const [name, feature] of Object.entries(value.features ?? {})) {
     if (!/^[a-zA-Z][a-zA-Z0-9_-]*$/.test(name)) throw new TypeError(`architecture.features has invalid feature name "${name}"`);
-    knownKeys(feature, ["decisions", "extensions"], `architecture.features.${name}`);
+    knownKeys(feature, ["decisions", "extensions", "presets"], `architecture.features.${name}`);
     features[name] = {
       decisions: selections(feature.decisions, `architecture.features.${name}.decisions`, true),
       extensions: extensions(feature.extensions, `architecture.features.${name}.extensions`),
+      ...(feature.presets === undefined ? {} : { presets: normalizeArchitecturePresets(feature.presets, `architecture.features.${name}.presets`) }),
     };
   }
   const normalized = { profile: "feature-layered", version: 2, blueprint, layers,

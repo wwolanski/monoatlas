@@ -22,7 +22,7 @@ function node(path) {
 describe("public architecture node inspection", () => {
   it("retains local context and summarizes all active feature context at its root", () => {
     expect(getNodeInspection(node("src"))).toEqual({
-      rules: ["STRUCTURE-002"], reviews: [], decisions: [], flows: [], policies: [],
+      rules: ["STRUCTURE-002"], reviews: [], decisions: [], presets: [], flows: [], policies: [],
     });
     const feature = getNodeInspection(node("src/features/orders"), reference.decisionRecord, reference.policyBindings, reference.flows);
     expect(feature.decisions).toEqual(reference.decisionRecord.filter(({ active }) => active));

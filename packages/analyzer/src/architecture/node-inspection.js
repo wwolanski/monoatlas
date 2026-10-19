@@ -1,4 +1,4 @@
-/** @import { ArchitectureReferenceNode, ArchitecturePolicyBinding, ArchitectureDecisionRecord, ArchitectureFlow, DecisionReferenceArchitecture } from "./index.d.ts" */
+/** @import { ArchitectureReferenceNode, ArchitecturePolicyBinding, ArchitectureDecisionRecord, ArchitectureFlow, ArchitecturePresetRecord, DecisionReferenceArchitecture } from "./index.d.ts" */
 
 /**
  * Return the policy and decision context that applies to one declared node.
@@ -8,8 +8,9 @@
  * @param {readonly ArchitectureDecisionRecord[]} [decisions]
  * @param {readonly ArchitecturePolicyBinding[]} [policies]
  * @param {readonly ArchitectureFlow[]} [flows]
+ * @param {readonly ArchitecturePresetRecord[]} [presets]
  */
-export function getNodeInspection(node, decisions = [], policies = [], flows = []) {
+export function getNodeInspection(node, decisions = [], policies = [], flows = [], presets = []) {
   const owner = node.module ?? node.role;
   const wholeFeature = node.role === "feature";
   const relevantPolicies = uniqueById(policies.filter((policy) =>
@@ -30,6 +31,7 @@ export function getNodeInspection(node, decisions = [], policies = [], flows = [
       .filter((check) => check.kind === "review")
       .map((check, index) => ({ id: `${policy.id}-${index}`, label: policy.label, description: check.description })))),
     decisions: relevantDecisions,
+    presets: presets.filter((preset) => wholeFeature || preset.module === owner),
     flows: relevantFlows,
     policies: relevantPolicies,
   };

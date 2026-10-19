@@ -2,7 +2,7 @@ export type ArchitectureRequirement = string | readonly string[];
 export type ArchitectureLayer = "domain" | "application" | "infrastructure" | "ui" | "composition";
 export type ArchitectureScope = "repository" | "feature";
 export type ArchitectureRecordScope = ArchitectureScope | "feature-template";
-export type ArchitectureRecordSource = "feature" | "configuration" | "blueprint";
+export type ArchitectureRecordSource = "feature" | "configuration" | "blueprint" | "preset";
 export type ArchitectureNodeKind = "directory" | "file";
 export type ArchitectureNodePresence = "required" | "optional" | "illustrative";
 export type ArchitectureFileRequirement = "exact" | "feature-entrypoint";
@@ -114,6 +114,36 @@ export interface ArchitectureDecisionCatalog {
   readonly extensions: Readonly<Record<string, ArchitectureExtensionDefinition>>;
   readonly modules: Readonly<Record<string, ArchitectureModuleDefinition>>;
   readonly policies: Readonly<Record<string, ArchitecturePolicyDefinition>>;
+  readonly presets: Readonly<Record<string, ArchitecturePresetDefinition>>;
+}
+
+export interface ArchitecturePresetDefinition {
+  readonly module: string;
+  readonly label: string;
+  readonly scope: "feature";
+  readonly version: number;
+  readonly requires: ArchitectureRequirement;
+  readonly options: Readonly<Record<string, {
+    readonly label: string;
+    readonly description: string;
+    readonly decisions: Readonly<Record<string, string>>;
+  }>>;
+}
+
+export interface ArchitecturePresetSelection {
+  readonly preset: string;
+  readonly version: number;
+}
+
+export interface ArchitecturePresetRecord extends ArchitecturePresetSelection {
+  readonly module: string;
+  readonly scope: "feature";
+  readonly owner: string;
+  readonly source: "feature";
+  /** The preset baseline; explicit feature decisions may override these values. */
+  readonly decisions: Readonly<Record<string, string>>;
+  readonly status: "exact" | "modified";
+  readonly deviations: readonly { readonly id: string; readonly presetValue: string; readonly value: string; readonly source: "feature" }[];
 }
 
 export interface ArchitectureSelections {
@@ -125,6 +155,7 @@ export interface ArchitectureSelections {
 export interface ArchitectureFeatureSelections {
   readonly decisions?: Readonly<Record<string, string>>;
   readonly extensions?: Readonly<Record<string, boolean>>;
+  readonly presets?: Readonly<Record<string, ArchitecturePresetSelection>>;
 }
 
 export type ArchitectureLayerPaths = Readonly<Record<ArchitectureLayer, string>>;
@@ -148,7 +179,7 @@ export interface NormalizedDecisionArchitecture {
   readonly layers: ArchitectureLayerPaths;
   readonly decisions: Readonly<Record<string, string>>;
   readonly extensions: Readonly<Record<string, boolean>>;
-  readonly features: Readonly<Record<string, Required<ArchitectureFeatureSelections>>>;
+  readonly features: Readonly<Record<string, ArchitectureFeatureSelections & Required<Pick<ArchitectureFeatureSelections, "decisions" | "extensions">>>>;
 }
 
 export type NormalizedArchitecture = NormalizedDecisionArchitecture;
@@ -162,6 +193,8 @@ export interface ArchitectureDecisionRecord {
   readonly active: boolean;
   readonly module: string;
   readonly affectedModules: string[];
+  readonly preset?: ArchitecturePresetSelection & { readonly module: string; readonly value: string };
+  readonly deviation?: boolean;
 }
 
 export interface ArchitectureExtensionRecord {
@@ -235,13 +268,14 @@ export interface ArchitectureNodeInspection {
   readonly rules: string[];
   readonly reviews: { readonly id: string; readonly label: string; readonly description: string }[];
   readonly decisions: ArchitectureDecisionRecord[];
+  readonly presets: ArchitecturePresetRecord[];
   readonly flows: ArchitectureFlow[];
   /** Declared policy relationships; this field does not indicate execution. */
   readonly policies: ArchitecturePolicyBinding[];
 }
 
 export interface ArchitectureOptionReason {
-  readonly code: "repository-scope" | "override-not-allowed" | "extension-required" | "invalid-composition";
+  readonly code: "repository-scope" | "override-not-allowed" | "extension-required" | "invalid-composition" | "feature-required";
   readonly message: string;
 }
 
@@ -270,6 +304,13 @@ export interface ArchitectureOptions {
     readonly id: string; readonly label: string; readonly description: string;
     readonly module: string; readonly current: ArchitectureExtensionRecord;
     readonly options: readonly ArchitectureChoiceOption<boolean>[];
+  }[];
+  readonly presets: readonly {
+    readonly module: string; readonly label: string; readonly scope: "feature";
+    readonly current: ArchitecturePresetRecord | null;
+    readonly options: readonly (ArchitectureChoiceOption<string> & {
+      readonly version: number; readonly decisions: Readonly<Record<string, string>>;
+    })[];
   }[];
 }
 
@@ -330,6 +371,7 @@ export interface DecisionReferenceArchitecture {
   readonly nodes: DecisionArchitectureReferenceNode[];
   readonly decisionRecord: ArchitectureDecisionRecord[];
   readonly extensionRecord: ArchitectureExtensionRecord[];
+  readonly presetRecord: ArchitecturePresetRecord[];
   readonly moduleRecord: ArchitectureModuleRecord[];
   readonly policyBindings: ArchitecturePolicyBinding[];
   readonly flows: ArchitectureFlow[];
@@ -396,6 +438,7 @@ export function getNodeInspection(
   decisions?: readonly ArchitectureDecisionRecord[],
   policies?: readonly ArchitecturePolicyBinding[],
   flows?: readonly ArchitectureFlow[],
+  presets?: readonly ArchitecturePresetRecord[],
 ): ArchitectureNodeInspection;
 export function resolveArchitecturePath(
   reference: DecisionReferenceArchitecture,

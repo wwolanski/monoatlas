@@ -111,6 +111,25 @@ export function validateArchitectureCatalog(catalog, { ruleIds } = {}) {
     for (const key of decisions) if (!Object.hasOwn(catalog.decisions[key].options, blueprint.decisions[key])) fail(`blueprints.${id}.decisions.${key}`, "must select a known option");
     for (const key of extensions) if (typeof blueprint.extensions[key] !== "boolean") fail(`blueprints.${id}.extensions.${key}`, "must select a boolean");
   }
+  for (const [id, preset] of Object.entries(catalog.presets ?? {})) {
+    const field = `presets.${id}`;
+    refs([id], modules, `${field}.module`);
+    if (preset.module !== id || preset.scope !== "feature" || catalog.modules[id].scope !== "feature") fail(field, "presets belong to one feature-scoped owner module");
+    if (!Number.isInteger(preset.version) || preset.version < 1) fail(field, "preset semantics require a positive integer version");
+    refs(extensionRequirements(preset), extensions, `${field}.requires`);
+    const extension = catalog.modules[id].extension;
+    if (extension && !extensionRequirements(preset).includes(extension)) fail(field, "preset must require its owner's extension without enabling it");
+    if (!preset.options || !Object.keys(preset.options).length) fail(field, "must declare preset options");
+    for (const [name, option] of Object.entries(preset.options)) {
+      if (!option.decisions || !Object.keys(option.decisions).length) fail(`${field}.${name}`, "must select concrete decisions");
+      refs(Object.keys(option.decisions), decisions, `${field}.${name}.decisions`);
+      for (const [key, value] of Object.entries(option.decisions)) {
+        const decision = catalog.decisions[key];
+        if (decision.module !== id || decision.scope !== "feature") fail(`${field}.${name}.${key}`, "preset decisions must belong to its owner and feature scope");
+        if (!Object.hasOwn(decision.options, value)) fail(`${field}.${name}.${key}`, "unknown decision option");
+      }
+    }
+  }
   const order = [];
   const visiting = new Set();
   const visited = new Set();

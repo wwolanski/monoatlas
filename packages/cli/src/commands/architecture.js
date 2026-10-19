@@ -21,12 +21,20 @@ function parseOptions(command, args) {
       options.dryRun = true;
       continue;
     }
-    if (!["--feature", "--layer", "--blueprint", "--decision", "--extension"].includes(flag)) {
+    if (!["--feature", "--layer", "--blueprint", "--decision", "--extension", "--preset"].includes(flag)) {
       throw new Error(`Unknown repoatlas ${command} option: ${args[index]}`);
     }
     const value = inline ?? args[++index];
     if (!value || value.startsWith("--")) throw new Error(`${flag} requires a value`);
-    if (flag === "--decision" || flag === "--extension") {
+    if (flag === "--preset") {
+      if (command !== "seed" && command !== "reference") throw new Error(`Unknown repoatlas ${command} option: ${args[index]}`);
+      const [module, selection, extra] = value.split("=");
+      const match = /^([^@=]+)@(\d+)$/.exec(selection ?? "");
+      if (!module || !match || extra !== undefined) throw new Error("--preset requires MODULE=PRESET@VERSION, for example --preset backend-integration=standard@1");
+      const presets = (options.presets ??= {});
+      if (Object.hasOwn(presets, module)) throw new Error(`Duplicate --preset selection for ${module}`);
+      presets[module] = { preset: match[1], version: Number(match[2]) };
+    } else if (flag === "--decision" || flag === "--extension") {
       const [id, choice, extra] = value.split("=");
       if (!id || !choice || extra !== undefined) throw new Error(`${flag} requires ID=value`);
       const key = `${flag}:${id}`;
@@ -43,7 +51,51 @@ function parseOptions(command, args) {
       (options.architecture.layers ??= {})[role] = name;
     }
   }
+  if (options.presets && !options.featureName) throw new Error("--preset requires an explicit --feature NAME");
+  if (options.presets) {
+    const featureName = options.featureName;
+    const feature = (options.architecture.features ??= {})[featureName] ??= {};
+    feature.presets = { ...(feature.presets ?? {}), ...options.presets };
+    const localDecisions = {};
+    for (const [id, choice] of Object.entries(options.architecture.decisions ?? {})) {
+      if (architectureDecisionCatalog.decisions[id]?.scope === "repository") continue;
+      localDecisions[id] = choice;
+      delete options.architecture.decisions[id];
+    }
+    if (Object.keys(localDecisions).length) feature.decisions = { ...(feature.decisions ?? {}), ...localDecisions };
+  }
   return options;
+}
+
+function mergeArchitecture(configArchitecture, overrideArchitecture) {
+  if (!configArchitecture) return overrideArchitecture;
+  return {
+    ...configArchitecture,
+    ...overrideArchitecture,
+    layers: { ...configArchitecture.layers, ...overrideArchitecture.layers },
+    decisions: { ...configArchitecture.decisions, ...overrideArchitecture.decisions },
+    extensions: { ...configArchitecture.extensions, ...overrideArchitecture.extensions },
+    features: Object.fromEntries([...new Set([
+      ...Object.keys(configArchitecture.features ?? {}),
+      ...Object.keys(overrideArchitecture.features ?? {}),
+    ])].map((featureName) => {
+      const configured = configArchitecture.features?.[featureName] ?? {};
+      const override = overrideArchitecture.features?.[featureName] ?? {};
+      const merged = {
+        ...configured,
+        ...override,
+        decisions: { ...configured.decisions, ...override.decisions },
+        extensions: { ...configured.extensions, ...override.extensions },
+      };
+      const presets = { ...configured.presets, ...override.presets };
+      if (Object.keys(presets).length || Object.hasOwn(configured, "presets") || Object.hasOwn(override, "presets")) {
+        merged.presets = presets;
+      } else {
+        delete merged.presets;
+      }
+      return [featureName, merged];
+    })),
+  };
 }
 
 export function runArchitectureCommand({ command, root, repositoryRoot, forwarded, format, write }) {
@@ -71,15 +123,14 @@ export function runArchitectureCommand({ command, root, repositoryRoot, forwarde
     return { ok: true, command, diagnostics: [], errors: [], seed };
   }
   const config = loadConfig(repositoryRoot);
-  const architecture = config.architecture
-    ? { ...config.architecture, ...options.architecture, layers: { ...config.architecture.layers, ...options.architecture.layers },
-      decisions: { ...config.architecture.decisions, ...options.architecture.decisions },
-      extensions: { ...config.architecture.extensions, ...options.architecture.extensions } }
-    : options.architecture;
+  const architecture = mergeArchitecture(config.architecture, options.architecture);
   const reference = createReferenceArchitecture({ ...options, architecture, ...(config.architecture ? { paths: config.paths } : {}) });
   write(format === "json" ? JSON.stringify({ apiVersion: `repoatlas.reference/v${reference.version}`, ...reference }) :
     `RepoAtlas feature-layered v${reference.version} — frontend reference\n` +
     reference.decisionRecord.filter((entry) => entry.active).map((entry) => `  [${architectureDecisionCatalog.modules[entry.module].label}] ${entry.id}=${entry.value} (${entry.scope}; ${entry.source})\n`).join("") +
+    (reference.presetRecord ?? []).map((preset) => `  [${preset.module}] preset ${preset.preset}@${preset.version} (${preset.scope}; ${preset.status})\n` +
+      Object.entries(preset.decisions ?? {}).map(([id, value]) => `    ${id}=${value} (preset)\n`).join("") +
+      (preset.deviations ?? []).map((deviation) => `    ${deviation.id}=${deviation.value} (deviation from ${deviation.presetValue}; ${deviation.source})\n`).join("")).join("") +
     (reference.flows?.length ? reference.flows.map((flow) => `  ${flow.kind} flow: ${[flow.from, flow.via, flow.to].filter(Boolean).join(" -> ")}\n    ${flow.description}\n`).join("") : "") +
     reference.nodes.map((node) => `${"  ".repeat(node.path.split("/").length - 1)}${node.path.split("/").at(-1)}${node.kind === "directory" ? "/" : ""} — ${node.description}`).join("\n"));
   return { ok: true, command, diagnostics: [], errors: [], reference };

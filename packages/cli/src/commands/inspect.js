@@ -22,12 +22,31 @@ function inspectionText(inspection) {
     for (const decision of context.decisions) {
       lines.push(`Decision: ${decision.id}=${decision.value} (module: ${decision.module}; scope: ${decision.scope}; owner: ${decision.owner}; source: ${decision.source})`);
     }
+    for (const profile of context.presets ?? []) {
+      lines.push(`Module preset: ${profile.module}=${profile.preset}@${profile.version} (scope: ${profile.scope}; owner: ${profile.owner}; source: ${profile.source}; status: ${profile.status})`);
+      for (const [id, value] of Object.entries(profile.decisions ?? {})) {
+        lines.push(`Preset value: ${id}=${value}`);
+      }
+      for (const deviation of profile.deviations ?? []) {
+        lines.push(`Preset deviation: ${deviation.id}=${deviation.value} (preset value: ${deviation.presetValue}; source: ${deviation.source})`);
+      }
+    }
     for (const policy of context.policies) lines.push(`Policy: ${policy.id} — ${policy.description}`);
     if (context.rules.length) lines.push(`Related rules: ${context.rules.join(", ")}`);
     for (const review of context.reviews) lines.push(`Review: ${review.label} — ${review.description}`);
     for (const decision of inspection.options?.decisions ?? []) {
       lines.push(`Options: ${decision.id} (module: ${decision.module}; scope: ${decision.scope}; affects: ${decision.affects.join(", ")})`);
       for (const option of decision.options) lines.push(`  ${option.value}: ${option.available ? "available" : "unavailable"}${option.reasons.length ? ` — ${option.reasons.map((reason) => `${reason.code}: ${reason.message}`).join("; ")}` : ""}`);
+    }
+    for (const profile of inspection.options?.presets ?? []) {
+      const selected = profile.current
+        ? `${profile.current.preset}@${profile.current.version} (${profile.current.status})`
+        : "not selected";
+      lines.push(`Preset options: ${profile.module} (scope: ${profile.scope}; current: ${selected})`);
+      for (const option of profile.options) {
+        const decisions = Object.entries(option.decisions ?? {}).map(([id, value]) => `${id}=${value}`).join(", ");
+        lines.push(`  ${option.value}@${option.version}: ${option.available ? "available" : "unavailable"}${decisions ? `; maps ${decisions}` : ""}${option.requires?.length ? `; requires ${option.requires.join(", ")}` : ""}${option.reasons?.length ? ` — ${option.reasons.map((reason) => `${reason.code}: ${reason.message}`).join("; ")}` : ""}`);
+      }
     }
     for (const extension of inspection.options?.extensions ?? []) {
       for (const option of extension.options) lines.push(`Extension option: ${extension.id}=${option.value}: ${option.available ? "available" : "unavailable"}${option.reasons.length ? ` — ${option.reasons.map((reason) => `${reason.code}: ${reason.message}`).join("; ")}` : ""}`);

@@ -927,5 +927,42 @@
         }
       ]
     }
+  },
+  "presets": {
+    "backend-integration": {
+      "module": "backend-integration",
+      "label": "API granularity",
+      "scope": "feature",
+      "version": 1,
+      "requires": [
+        "backend-integration"
+      ],
+      "options": {
+        "simple": {
+          "label": "Simple",
+          "description": "Keep flat API operations and colocate their transport contracts.",
+          "decisions": {
+            "api-operations": "flat",
+            "api-contracts": "colocated"
+          }
+        },
+        "standard": {
+          "label": "Standard",
+          "description": "Keep flat API operations and separate DTO contracts and mappers.",
+          "decisions": {
+            "api-operations": "flat",
+            "api-contracts": "dto"
+          }
+        },
+        "advanced": {
+          "label": "Advanced",
+          "description": "Separate read and write operations, DTO contracts and mappers. Layer import boundaries stay the same.",
+          "decisions": {
+            "api-operations": "read-write",
+            "api-contracts": "dto"
+          }
+        }
+      }
+    }
   }
 }

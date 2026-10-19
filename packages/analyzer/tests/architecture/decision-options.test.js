@@ -82,7 +82,7 @@ describe("getArchitectureOptions", () => {
     const ref = reference();
     const node = ref.nodes.find(({ role }) => role === "feature");
     expect(getArchitectureOptions(ref, node, { featureName: "orders" })).toEqual(getArchitectureOptions(ref, node, { featureName: "orders" }));
-    expect(getArchitectureOptions(ref, null)).toEqual({ apiVersion: "repoatlas.architecture-options/v1", scope: "repository", owner: "repository", decisions: [], extensions: [] });
+    expect(getArchitectureOptions(ref, null)).toEqual({ apiVersion: "repoatlas.architecture-options/v1", scope: "repository", owner: "repository", decisions: [], extensions: [], presets: [] });
   });
 
   it("marks every available decision and extension state as resolvable and composable", () => {
