@@ -18,6 +18,11 @@ async function capturePage(page: Page, testInfo: TestInfo, name: string): Promis
 }
 
 async function chooseRadixOption(page: Page, label: string, option: string): Promise<void> {
+  const toggle = page.getByRole("switch", { name: label, exact: true });
+  if (["On", "Off"].includes(option) && await toggle.count()) {
+    if (await toggle.getAttribute("aria-checked") !== String(option === "On")) await toggle.click();
+    return;
+  }
   const trigger = page.getByRole("combobox", { name: label });
   await trigger.click();
   await page.getByRole("option", { name: option, exact: true }).click();
@@ -33,6 +38,54 @@ function inspectButton(scope: Locator, path: string): Locator {
 }
 
 test.describe("repository structure explorer", () => {
+  test("groups decisions by module and resolves dependent cross-module flows", async ({ page }, testInfo) => {
+    test.skip(!DESKTOP_PROJECTS.includes(testInfo.project.name));
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.goto(STRUCTURE_URL);
+    const configuration = page.getByRole("complementary", { name: "Configuration" });
+    const backend = configuration.getByRole("group", { name: "Backend integration", exact: true });
+    const cache = configuration.getByRole("group", { name: "Server cache", exact: true });
+    await expect(backend.getByRole("combobox", { name: "API operations" })).toHaveCount(0);
+    await expect(cache.getByRole("switch", { name: "Server cache", exact: true })).toBeDisabled();
+    await expect(cache).toContainText("Enable Backend integration first.");
+    await expect(backend.locator('svg[data-icon="network"]').first()).toHaveAttribute("data-color", "violet");
+
+    await chooseRadixOption(page, "Backend integration", "On");
+    await expect(backend.getByRole("combobox", { name: "API operations" })).toBeVisible();
+    await expect(backend.getByRole("combobox", { name: "API contracts" })).toBeVisible();
+    await expect(configuration.getByRole("group", { name: "Application", exact: true }).getByRole("combobox", { name: "API contracts" })).toHaveCount(0);
+    await chooseRadixOption(page, "API operations", "Read / write");
+    await chooseRadixOption(page, "API contracts", "DTO boundary");
+    await expect(backend.getByRole("combobox", { name: "API contracts" }).locator('svg[data-icon="braces"]')).toHaveCount(1);
+
+    await chooseRadixOption(page, "Server cache", "On");
+    await chooseRadixOption(page, "Cache invalidation", "Application events");
+    const impacts = cache.getByRole("list", { name: "Modules affected by Cache invalidation" });
+    await expect(impacts.getByRole("listitem")).toHaveCount(2);
+    await expect(impacts).toContainText("Application");
+    await expect(impacts).toContainText("Composition");
+    await expect(cache.locator('svg[data-icon="layers"]').first()).toHaveAttribute("data-color", "teal");
+
+    const tree = page.getByRole("main", { name: "Repository explorer" });
+    const invalidation = "src/features/orders/infrastructure/api/cache/invalidation";
+    await page.getByRole("textbox", { name: "Search structure" }).fill(invalidation);
+    await inspectButton(tree, invalidation).click();
+    const inspector = page.getByRole("complementary", { name: "Inspector" });
+    await expect(inspector.locator(".architecture-flow").filter({ hasText: "Composition" })).toContainText("Application");
+    await expect(inspector.locator(".architecture-flow").filter({ hasText: "Composition" })).toContainText("Server cache");
+    await expect(inspector.locator(".policy-check-kind").filter({ hasText: "imports" }).first()).toBeVisible();
+    await expect(inspector.locator(".policy-check-kind").filter({ hasText: /review/i }).first()).toBeVisible();
+    await capturePage(page, testInfo, "module-composition");
+
+    await chooseRadixOption(page, "Backend integration", "Off");
+    await expect(backend.getByRole("combobox", { name: "API contracts" })).toHaveCount(0);
+    await expect(cache.getByRole("switch", { name: "Server cache", exact: true })).toBeDisabled();
+    await expect(cache.getByRole("combobox", { name: "Cache invalidation" })).toHaveCount(0);
+    await expect(inspector.locator(".architecture-flow")).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+
   test("keeps configuration, tree, and inspector in their desktop regions", async ({
     page,
   }, testInfo) => {
@@ -51,6 +104,10 @@ test.describe("repository structure explorer", () => {
     await expect(configuration).toBeVisible();
     await expect(explorer).toBeVisible();
     await expect(inspector).toBeVisible();
+    await expect(configuration).toContainText("v2");
+    await expect(inspector.getByText("ARCHITECTURE DECISIONS")).toBeVisible();
+    await expect(inspector).toContainText("Use-case organization");
+    await expect(inspector).toContainText("from the blueprint default");
     await expect(page.getByRole("heading", { level: 1 })).toHaveCount(0);
 
     const [configurationBox, explorerBox, inspectorBox] = await Promise.all([
@@ -79,9 +136,9 @@ test.describe("repository structure explorer", () => {
 
     const featureName = page.getByRole("textbox", { name: "Feature name" });
     await featureName.fill("billing");
-    await chooseRadixOption(page, "API layout", "DTO boundary");
-    await chooseRadixOption(page, "UI layout", "Components + logic");
-    await chooseRadixOption(page, "HTTP client", "Shared transport");
+    await chooseRadixOption(page, "Backend integration", "On");
+    await chooseRadixOption(page, "API operations", "Read / write");
+    await chooseRadixOption(page, "API contracts", "DTO boundary");
 
     const tree = page.getByRole("main", { name: "Repository explorer" });
     await expect(inspectButton(tree, "src/app/routes")).toBeHidden();
@@ -109,12 +166,18 @@ test.describe("repository structure explorer", () => {
     await expect(
       inspectButton(tree, "src/features/billing/infrastructure/api/dto"),
     ).toBeVisible();
+    await inspectButton(tree, "src/features/billing/infrastructure/api/dto").click();
+    const inspector = page.getByRole("complementary", { name: "Inspector" });
+    await expect(inspector).toContainText("decision: api-contracts");
     await search.clear();
 
     await page.getByRole("button", { name: "Preview seed" }).click();
     const seedDialog = page.getByRole("dialog", { name: "Start with this structure" });
     await expect(seedDialog).toBeVisible();
     await expect(seedDialog).toContainText("--feature billing");
+    await expect(seedDialog).toContainText("--architecture-version 2");
+    await expect(seedDialog).toContainText("--extension backend-integration=true");
+    await expect(seedDialog).toContainText("--decision api-contracts=dto");
     await page.keyboard.press("Escape");
     await expect(seedDialog).toBeHidden();
     await expect(page.getByRole("button", { name: "Preview seed" })).toBeFocused();

@@ -94,7 +94,7 @@ export function AppShell({ page, sidebar, toolbar, inspector, children, footer }
         <a href="./structure.html" aria-current={page === "structure" ? "page" : undefined}><StackIcon />Structure</a>
         <a href="./index.html" aria-current={page === "rules" ? "page" : undefined}><FileTextIcon />Rules</a>
       </nav>
-      <div className="topbar-end"><span className="local-indicator" /><span>Architecture workspace</span><span className="version-label">v1</span></div>
+      <div className="topbar-end"><span className="local-indicator" /><span>Architecture workspace</span></div>
     </header>
     <div className={`workspace-grid${showSidebar ? " has-sidebar" : ""}${showInspector ? " has-inspector" : ""}`}>
       {showSidebar && <aside className="workspace-sidebar" aria-label={sidebarLabel}>{sidebar}</aside>}

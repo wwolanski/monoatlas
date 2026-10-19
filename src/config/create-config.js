@@ -43,6 +43,8 @@ import {
 import { DEFAULT_CONFIG } from "#src/config/load-config.js";
 import { normalizeArchitecture, createReferenceArchitecture } from "#src/architecture/reference.js";
 import { profileBoundaryElements, profileBoundaryPolicies } from "#src/architecture/boundaries.js";
+import { architectureDecisionCatalog } from "#src/architecture/decisions.js";
+import { validateArchitectureCatalog } from "#src/architecture/validate-catalog.js";
 import { normalizePackagePolicy } from "#src/config/package-policy.js";
 import {
   getRuleControl,
@@ -55,6 +57,12 @@ import {
 
 const { architecture: architectureMessages, typescript: typescriptMessages } =
   lintMessageRegistry;
+
+// The provider adapter supplies its registry; the architecture domain stays
+// independent of ESLint and cannot claim checks the adapter does not expose.
+validateArchitectureCatalog(architectureDecisionCatalog, {
+  ruleIds: Object.values(lintMessageRegistry).flatMap((category) => Object.values(category).map((rule) => rule.code)),
+});
 
 let resolverRunSequence = 0;
 

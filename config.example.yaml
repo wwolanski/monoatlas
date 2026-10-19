@@ -5,16 +5,28 @@
 # tests must be outside source. Review docs/reference-architecture.md first.
 # architecture:
 #   profile: feature-layered
-#   version: 1
-#   apiStyle: read-write
-#   uiStyle: split
-#   httpClient: shared
+#   version: 2
+#   blueprint: feature-layered
+#   extensions:
+#     backend-integration: true
+#   decisions:
+#     http-client: shared
+#     use-case-organization: flat
+#     api-operations: read-write
+#     api-contracts: dto
+#   features:
+#     billing:
+#       extensions:
+#         client-state: true
+#       decisions:
+#         state-selectors: directory
 #   layers:
 #     domain: domain
 #     application: application
 #     infrastructure: infrastructure
 #     ui: ui
 #     composition: composition
+# v1 remains supported: version: 1 with apiStyle, uiStyle and httpClient.
 paths:
   # All paths are relative to the repository root, not to .repoatlas/.
   # Production code scanned by ESLint and architecture checks.

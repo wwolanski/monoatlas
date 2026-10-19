@@ -193,7 +193,8 @@ export function checkReferenceStructure(config = {}) {
   const modelNodes = reference.nodes.filter((node) => !node.template);
   const source = modelNodes.find((node) => node.role === "source").path;
   const features = modelNodes.find((node) => node.role === "features").path;
-  const baseNodes = modelNodes.filter((node) => node.path !== features + "/reference");
+  const referenceFeature = features + "/reference";
+  const baseNodes = modelNodes.filter((node) => node.path !== referenceFeature && !node.path.startsWith(referenceFeature + "/"));
   const sourceSnapshot = scanScope({ root: absoluteRoot, scope: source, ignores, reportSymlink });
   const entries = sourceSnapshot.entries;
   for (const optionalScope of [paths.packages, paths.tests].filter(Boolean)) {
@@ -201,7 +202,7 @@ export function checkReferenceStructure(config = {}) {
     for (const [relative, entry] of snapshot.entries) entries.set(relative, entry);
   }
 
-  const requiredRoots = modelNodes.filter((node) => node.kind === "directory" && node.required).map((node) => node.path);
+  const requiredRoots = baseNodes.filter((node) => node.kind === "directory" && node.required).map((node) => node.path);
   for (const required of requiredRoots) {
     if (ignored(required, ignores)) continue;
     const current = entries.get(required);
@@ -273,6 +274,20 @@ export function checkReferenceStructure(config = {}) {
     );
     for (const node of featureNodes) allNodes.set(node.path, node);
 
+    for (const node of featureNodes) {
+      if (node.kind !== "directory" || !node.required || entries.has(node.path)) continue;
+      const parent = path.posix.dirname(node.path);
+      if (entries.get(parent)?.kind !== "directory") continue;
+      const selected = node.provenance?.findLast((origin) => origin.kind !== "blueprint");
+      const reason = selected ? ` Selected ${selected.kind} "${selected.id}"${selected.value ? ` = ${selected.value}` : ""} assigns this boundary to the feature.` : "";
+      report({
+        relative: node.path,
+        message: `Required architecture folder "${node.path}" is missing.${reason} Create the declared directory and place the code it owns there. Responsibility: ${node.description}`,
+        evidence: { path: node.path, expected: "directory", provenance: node.provenance ?? [],
+          ...(node.module ? { module: node.module } : {}), ...(node.policyIds ? { policyIds: node.policyIds } : {}) },
+      });
+    }
+
     const foundEntrypoints = entrypoints
       .map((name) => featureRoot.relative + "/" + name)
       .filter((name) => entries.get(name)?.kind === "file" && !ignored(name, ignores));
@@ -337,6 +352,9 @@ export function checkReferenceStructure(config = {}) {
           ownerRole: node.role,
           declaredChildren: expectedNames,
           kind: child.kind,
+          ...(node.provenance ? { provenance: node.provenance } : {}),
+          ...(node.module ? { module: node.module } : {}),
+          ...(node.policyIds ? { policyIds: node.policyIds } : {}),
         },
       });
     }

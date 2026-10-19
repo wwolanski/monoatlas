@@ -44,6 +44,7 @@ const COMMANDS = new Set([
   "sync",
   "seed",
   "reference",
+  "decisions",
   "typecheck",
 ]);
 
@@ -62,6 +63,7 @@ Usage:
   repoatlas sync                Refresh detected scopes, TS projects and Knip workspaces
   repoatlas seed                Create a feature-layered frontend foundation in the current directory
   repoatlas reference           Show the configured reference structure (defaults when no profile is selected)
+  repoatlas decisions           Discover supported architectural decisions and optional extensions
 
 Options:
   --format text|json            Output format for diagnostics or inspect-rule
@@ -72,6 +74,11 @@ Options:
   --ui-style flat|split         UI organization for seed/reference
   --http-client shared|feature  HTTP transport ownership for seed/reference
   --layer ROLE=NAME             Rename a layer in seed/reference; repeat for several roles
+  --architecture-version 1|2    Select legacy variants or decision composition
+  --blueprint ID                Starting blueprint for decision composition (v2)
+  --decision ID=OPTION          Select an architectural decision (v2); repeat for different IDs
+  --extension ID=true|false     Enable or disable an optional capability (v2)
+  --schema                      Print the v2 architecture JSON Schema with decisions
   --help                        Show this help
 
 Configuration:
@@ -316,7 +323,7 @@ export async function runRepoAtlas({
     printHelp(write);
     return { ok: true, command, diagnostics: [], errors: [] };
   }
-  if (["seed", "reference"].includes(command)) {
+  if (["seed", "reference", "decisions"].includes(command)) {
     return runArchitectureCommand({ command, root, repositoryRoot, forwarded, format: requestedFormat, write });
   }
   if (command === "init") {

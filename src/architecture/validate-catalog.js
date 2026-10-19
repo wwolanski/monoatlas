@@ -1,0 +1,102 @@
+const LAYERS = ["domain", "application", "infrastructure", "ui", "composition"];
+
+export function extensionRequirements(definition) {
+  return typeof definition.requires === "string" ? [definition.requires] : definition.requires ?? [];
+}
+
+/** Validate authored references before resolving any user configuration. */
+export function validateArchitectureCatalog(catalog, { ruleIds } = {}) {
+  const fail = (field, message) => { throw new TypeError(`Architecture catalog ${field}: ${message}`); };
+  const registeredRules = ruleIds === undefined ? null : new Set(ruleIds);
+  const modules = Object.keys(catalog.modules);
+  const extensions = Object.keys(catalog.extensions);
+  const policies = Object.keys(catalog.policies);
+  const decisions = Object.keys(catalog.decisions);
+  const identity = (value, field) => {
+    if (!value || typeof value.icon !== "string" || !/^[a-z][a-z0-9-]*$/.test(value.icon) || typeof value.color !== "string" || !/^[a-z][a-z0-9-]*$/.test(value.color)) {
+      fail(field, "must declare a semantic icon and color");
+    }
+  };
+  const refs = (values, allowed, field) => {
+    if (!Array.isArray(values)) fail(field, "must be an array of references");
+    if (new Set(values).size !== values.length) fail(field, "contains duplicate references");
+    for (const id of values) if (!allowed.includes(id)) fail(field, `unknown reference "${id}"`);
+  };
+  const contribution = (definition, field, owner, affected = [owner]) => {
+    refs(extensionRequirements(definition), extensions, `${field}.requires`);
+    refs(definition.policies ?? [], policies, `${field}.policies`);
+    refs(definition.requiresLayers ?? [], LAYERS, `${field}.requiresLayers`);
+    refs(affected, modules, `${field}.affects`);
+    for (const node of definition.nodes ?? []) {
+      if (node.module && !affected.includes(node.module)) fail(`${field}.nodes`, `module "${node.module}" is outside the declared effects`);
+      refs(extensionRequirements(node), extensions, `${field}.nodes.requires`);
+    }
+    const flowIds = new Set();
+    for (const flow of definition.flows ?? []) {
+      if (flowIds.has(flow.id)) fail(`${field}.flows`, `duplicate flow "${flow.id}"`);
+      flowIds.add(flow.id);
+      refs([...new Set([flow.from, ...(flow.via ? [flow.via] : []), flow.to])], modules, `${field}.flows.${flow.id}`);
+      if (!["event", "dependency"].includes(flow.kind)) fail(`${field}.flows.${flow.id}`, "unknown flow kind");
+      refs(extensionRequirements(flow), extensions, `${field}.flows.${flow.id}.requires`);
+      for (const endpoint of [flow.from, flow.via, flow.to].filter(Boolean)) {
+        if (!affected.includes(endpoint)) fail(`${field}.flows.${flow.id}`, `endpoint "${endpoint}" is outside the declared effects`);
+      }
+    }
+  };
+  for (const [id, module] of Object.entries(catalog.modules)) {
+    identity(module.identity, `modules.${id}.identity`);
+    if (module.extension && !extensions.includes(module.extension)) fail(`modules.${id}`, `unknown extension "${module.extension}"`);
+    if (!["repository", "feature"].includes(module.scope)) fail(`modules.${id}`, "unknown scope");
+  }
+  for (const [id, policy] of Object.entries(catalog.policies)) {
+    refs(policy.modules, modules, `policies.${id}.modules`);
+    if (!policy.checks.length) fail(`policies.${id}`, "must describe at least one check or review obligation");
+    for (const check of policy.checks) {
+      if (!["structure", "imports", "review"].includes(check.kind)) fail(`policies.${id}.checks`, "unknown check kind");
+      if (!Array.isArray(check.rules) || check.rules.some((rule) => !/^[A-Z]+-\d{3}$/.test(rule))) fail(`policies.${id}.checks`, "invalid rule references");
+      if (registeredRules) for (const rule of check.rules) if (!registeredRules.has(rule)) fail(`policies.${id}.checks`, `unregistered rule "${rule}"`);
+      if (check.kind === "review" ? check.rules.length !== 0 : check.rules.length === 0) fail(`policies.${id}.checks`, "executable checks require rules; review obligations must not claim executable coverage");
+    }
+  }
+  for (const [id, extension] of Object.entries(catalog.extensions)) {
+    refs([extension.module], modules, `extensions.${id}.module`);
+    const module = catalog.modules[extension.module];
+    if (module.extension !== id || module.scope !== extension.scope) fail(`extensions.${id}.module`, "extension and owner module must reference each other and share their scope");
+    identity(extension.identity, `extensions.${id}.identity`);
+    contribution(extension, `extensions.${id}`, extension.module);
+  }
+  for (const [id, decision] of Object.entries(catalog.decisions)) {
+    identity(decision.identity, `decisions.${id}.identity`);
+    refs([decision.module], modules, `decisions.${id}.module`);
+    if (catalog.modules[decision.module].scope !== decision.scope) fail(`decisions.${id}`, "owner module and decision scopes differ");
+    if (!Object.hasOwn(decision.options, decision.default)) fail(`decisions.${id}.default`, "unknown option");
+    contribution(decision, `decisions.${id}`, decision.module, decision.affects ?? [decision.module]);
+    for (const [value, option] of Object.entries(decision.options)) {
+      identity(option.identity, `decisions.${id}.options.${value}.identity`);
+      contribution(option, `decisions.${id}.options.${value}`, decision.module, option.affects ?? decision.affects ?? [decision.module]);
+    }
+  }
+  for (const [id, blueprint] of Object.entries(catalog.blueprints)) {
+    refs(blueprint.featureOverrides, decisions.filter((key) => catalog.decisions[key].scope === "feature"), `blueprints.${id}.featureOverrides`);
+    refs(blueprint.extensionOverrides, extensions, `blueprints.${id}.extensionOverrides`);
+    refs(blueprint.policies ?? [], policies, `blueprints.${id}.policies`);
+    refs(Object.keys(blueprint.decisions), decisions, `blueprints.${id}.decisions`);
+    refs(Object.keys(blueprint.extensions), extensions, `blueprints.${id}.extensions`);
+    for (const key of decisions) if (!Object.hasOwn(catalog.decisions[key].options, blueprint.decisions[key])) fail(`blueprints.${id}.decisions.${key}`, "must select a known option");
+    for (const key of extensions) if (typeof blueprint.extensions[key] !== "boolean") fail(`blueprints.${id}.extensions.${key}`, "must select a boolean");
+  }
+  const order = [];
+  const visiting = new Set();
+  const visited = new Set();
+  function visit(id) {
+    if (visiting.has(id)) fail(`extensions.${id}.requires`, "contains a dependency cycle");
+    if (visited.has(id)) return;
+    visiting.add(id);
+    for (const dependency of extensionRequirements(catalog.extensions[id])) visit(dependency);
+    visiting.delete(id);
+    visited.add(id);
+    order.push(id);
+  }
+  extensions.forEach(visit);
+  return { extensionOrder: order };
+}

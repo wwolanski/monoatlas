@@ -17,9 +17,9 @@ for (const file of files) {
 }
 fs.writeFileSync(path.join(root, "tsconfig.json"), JSON.stringify({ compilerOptions: { allowJs: true, baseUrl: ".", paths: { "@/*": [`${source}/*`] } }, include: [`${source}/**/*`] }));
 
-async function lint(from, to, rules = {}, statement = "import") {
+async function lint(from, to, rules = {}, statement = "import", version = 1) {
   const eslint = new ESLint({ cwd: root, overrideConfigFile: true, overrideConfig: createConfig({ config: {
-    root, architecture: { profile: "feature-layered", layers },
+    root, architecture: { profile: "feature-layered", layers, version },
     paths: { source, features: `${source}/features`, packages: null, tests: null, tsconfig: "tsconfig.json" },
     typescript: { manifest: [] }, rules,
   } }) });
@@ -30,6 +30,13 @@ async function lint(from, to, rules = {}, statement = "import") {
 }
 
 describe("reference profile boundaries", () => {
+  it("preserves layer and shared-transport boundaries under decision composition", async () => {
+    expect(await lint("features/cart/presentation/value.js", "features/cart/adapters/value.js", {}, "import", 2))
+      .toContainEqual(expect.objectContaining({ message: expect.stringContaining("ARCH-006:") }));
+    expect(await lint("features/cart/usecases/value.js", "shared/http/client.js", {}, "import", 2))
+      .toContainEqual(expect.objectContaining({ message: expect.stringContaining("ARCH-026:") }));
+    expect(await lint("features/cart/wiring/value.js", "features/cart/adapters/value.js", {}, "import", 2)).toEqual([]);
+  });
   it.each([
     ["business", "usecases", "ARCH-001"], ["business", "adapters", "ARCH-002"],
     ["business", "presentation", "ARCH-003"], ["usecases", "adapters", "ARCH-004"],

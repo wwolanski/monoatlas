@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { stringify } from "yaml";
 
 import { createReferenceArchitecture } from "#src/architecture/reference.js";
 import {
@@ -104,6 +105,7 @@ function assertSafeTargetChain(root, relativePath) {
 }
 
 function architectureConfigYaml(architecture) {
+  if (architecture.version === 2) return stringify({ architecture });
   const lines = [
     "architecture:",
     `  profile: ${JSON.stringify(architecture.profile)}`,

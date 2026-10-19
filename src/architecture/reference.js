@@ -1,3 +1,6 @@
+import { normalizeDecisionArchitecture } from "#src/architecture/decisions.js";
+import { composeReferenceArchitecture } from "#src/architecture/compose-reference.js";
+
 // Browser-safe contract shared by the reference explorer, seed and checks.
 const LAYERS = Object.freeze({
   domain: "domain", application: "application", infrastructure: "infrastructure",
@@ -20,6 +23,10 @@ function relativeName(value, field) {
 export function normalizeArchitecture(value) {
   if (value === undefined || value === null) return null;
   mapping(value, "architecture");
+  if (value.version === 2) {
+    const { layers } = normalizeArchitecture({ layers: value.layers });
+    return normalizeDecisionArchitecture(value, layers);
+  }
   const keys = new Set(["profile", "version", "layers", "apiStyle", "uiStyle", "httpClient"]);
   for (const key of Object.keys(value)) {
     if (!keys.has(key)) throw new TypeError(`architecture has unknown key "${key}"`);
@@ -27,7 +34,7 @@ export function normalizeArchitecture(value) {
   const profile = value.profile ?? "feature-layered";
   const version = value.version ?? 1;
   if (profile !== "feature-layered") throw new TypeError('architecture.profile must be "feature-layered"');
-  if (version !== 1) throw new TypeError("architecture.version must be 1");
+  if (version !== 1) throw new TypeError("architecture.version must be 1 or 2");
   const result = { profile, version, apiStyle: "read-write", uiStyle: "split", httpClient: "shared", ...value };
   for (const [key, choices] of Object.entries({
     apiStyle: ["flat", "read-write", "dto"], uiStyle: ["flat", "split"], httpClient: ["shared", "feature"],
@@ -76,6 +83,7 @@ export function createReferenceArchitecture({ architecture = {}, paths = {}, fea
   if (packages && tests && (packages === tests || packages.startsWith(`${tests}/`) || tests.startsWith(`${packages}/`))) {
     throw new TypeError("paths.packages and paths.tests must not overlap");
   }
+  if (options.version === 2) return composeReferenceArchitecture({ architecture: options, source, features, packages, tests, featureName });
   const nodes = [];
   function dir(path, role, description, { open = true, allowFiles = open, required = false, rules = [], coverage = "enforced" } = {}) {
     nodes.push({ path, kind: "directory", role, description, open, allowFiles, required, rules: ["STRUCTURE-002", ...rules], coverage });

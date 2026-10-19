@@ -13,7 +13,7 @@ describe("versioned architecture reference", () => {
     expect(paths.size).toBe(nodes.length);
     for (const node of nodes) if (node.path.includes("/")) expect(paths.has(node.path.slice(0, node.path.lastIndexOf("/")))).toBe(true);
   });
-  it.each([{ version: 2 }, { profile: "other" }, { layers: { ui: "../app" } }, { layers: { ui: "domain" } }, { layers: { wrong: "value" } }, { apiStyle: "typo" }, { strict: true }])("rejects unsupported or ambiguous contract %j", (value) => {
+  it.each([{ version: 3 }, { profile: "other" }, { layers: { ui: "../app" } }, { layers: { ui: "domain" } }, { layers: { wrong: "value" } }, { apiStyle: "typo" }, { strict: true }])("rejects unsupported or ambiguous contract %j", (value) => {
     expect(() => normalizeArchitecture(value)).toThrow();
   });
   it("leaves existing repositories without an explicit profile", () => {

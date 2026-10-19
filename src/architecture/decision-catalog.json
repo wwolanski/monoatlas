@@ -1,0 +1,931 @@
+{
+  "version": 2,
+  "blueprints": {
+    "feature-layered": {
+      "label": "Feature layered",
+      "description": "Feature-owned layers with a public boundary. Optional capabilities are selected explicitly.",
+      "decisions": {
+        "use-case-organization": "flat",
+        "http-client": "shared",
+        "api-operations": "flat",
+        "api-contracts": "colocated",
+        "state-selectors": "colocated",
+        "ui-logic": "colocated",
+        "cache-invalidation": "colocated"
+      },
+      "extensions": {
+        "backend-integration": false,
+        "client-state": false,
+        "ui-logic": false,
+        "server-cache": false
+      },
+      "featureOverrides": [
+        "use-case-organization",
+        "api-operations",
+        "api-contracts",
+        "state-selectors",
+        "ui-logic",
+        "cache-invalidation"
+      ],
+      "extensionOverrides": [
+        "backend-integration",
+        "client-state",
+        "ui-logic",
+        "server-cache"
+      ],
+      "policies": [
+        "layer-boundaries"
+      ]
+    }
+  },
+  "extensions": {
+    "backend-integration": {
+      "label": "Backend integration",
+      "scope": "feature",
+      "description": "Feature-owned endpoints and transport adapters, private behind application ports.",
+      "default": false,
+      "nodes": [
+        {
+          "path": "{infrastructure}/api",
+          "role": "infrastructure",
+          "description": "Feature API adapters. Direct files may implement the gateway; operation folders are selected separately.",
+          "open": false,
+          "allowFiles": true,
+          "presence": "required",
+          "coverage": "guidance"
+        },
+        {
+          "path": "{infrastructure}/api/gateway.ts",
+          "kind": "file",
+          "role": "infrastructure",
+          "description": "Example gateway implementing an application port. Choose a descriptive implementation name and create it only for real endpoints.",
+          "presence": "illustrative",
+          "coverage": "guidance"
+        }
+      ],
+      "requiresLayers": [
+        "infrastructure"
+      ],
+      "module": "backend-integration",
+      "identity": {
+        "icon": "network",
+        "color": "violet"
+      },
+      "policies": [
+        "backend-privacy"
+      ],
+      "requires": []
+    },
+    "client-state": {
+      "label": "Client state",
+      "scope": "feature",
+      "description": "Feature-owned client state and transitions. Component state stays with UI; remote cache stays with API adapters.",
+      "default": false,
+      "nodes": [
+        {
+          "path": "{application}/state",
+          "role": "state",
+          "description": "Feature-owned state and transitions. Selectors derive values from this state; do not copy remote cache here.",
+          "open": false,
+          "allowFiles": true,
+          "presence": "required",
+          "coverage": "guidance"
+        }
+      ],
+      "requiresLayers": [
+        "application"
+      ],
+      "module": "client-state",
+      "identity": {
+        "icon": "database",
+        "color": "emerald"
+      },
+      "policies": [
+        "state-ownership"
+      ],
+      "requires": []
+    },
+    "ui-logic": {
+      "label": "UI logic",
+      "scope": "feature",
+      "description": "Presentation controllers, view models or hooks. Select placement according to the UI adapter used by this feature.",
+      "default": false,
+      "nodes": [],
+      "requiresLayers": [
+        "ui"
+      ],
+      "module": "ui-logic",
+      "identity": {
+        "icon": "panels",
+        "color": "amber"
+      },
+      "policies": [
+        "ui-ownership"
+      ],
+      "requires": []
+    },
+    "server-cache": {
+      "label": "Server cache",
+      "scope": "feature",
+      "module": "server-cache",
+      "identity": {
+        "icon": "layers",
+        "color": "teal"
+      },
+      "description": "Cache remote data inside backend adapters. Application and UI consume injected contracts, not cache internals.",
+      "default": false,
+      "requires": [
+        "backend-integration"
+      ],
+      "requiresLayers": [
+        "infrastructure"
+      ],
+      "policies": [
+        "cache-ownership"
+      ],
+      "nodes": [
+        {
+          "path": "{infrastructure}/api/cache",
+          "role": "infrastructure",
+          "module": "server-cache",
+          "description": "Remote query cache and its private integration adapters. This is not a client-state store.",
+          "open": false,
+          "allowFiles": true,
+          "presence": "required",
+          "coverage": "guidance"
+        }
+      ]
+    }
+  },
+  "decisions": {
+    "use-case-organization": {
+      "label": "Use-case organization",
+      "description": "Physical organization of application use cases. Read/write grouping does not imply HTTP methods or CQRS.",
+      "scope": "feature",
+      "default": "flat",
+      "options": {
+        "flat": {
+          "label": "Use cases together",
+          "description": "Keep application operations in one owned directory.",
+          "nodes": [
+            {
+              "path": "{application}/use-cases",
+              "role": "application",
+              "description": "Application operations and orchestration.",
+              "presence": "optional"
+            }
+          ],
+          "identity": {
+            "icon": "group",
+            "color": "blue"
+          }
+        },
+        "read-write": {
+          "label": "Read / write",
+          "description": "Group application queries separately from commands.",
+          "nodes": [
+            {
+              "path": "{application}/read",
+              "role": "application",
+              "description": "Application queries; this is independent of API operation grouping.",
+              "presence": "required"
+            },
+            {
+              "path": "{application}/write",
+              "role": "application",
+              "description": "Application commands and business transitions.",
+              "presence": "required"
+            }
+          ],
+          "identity": {
+            "icon": "split",
+            "color": "blue"
+          }
+        }
+      },
+      "module": "application",
+      "affects": [
+        "application"
+      ],
+      "identity": {
+        "icon": "workflow",
+        "color": "blue"
+      },
+      "policies": [
+        "layer-boundaries"
+      ]
+    },
+    "http-client": {
+      "label": "HTTP client",
+      "description": "Repository-wide transport ownership. Endpoint logic remains owned by each feature.",
+      "scope": "repository",
+      "default": "shared",
+      "options": {
+        "shared": {
+          "label": "Shared transport",
+          "description": "A feature-independent technical client under shared/http.",
+          "nodes": [
+            {
+              "path": "{source}/shared/http",
+              "role": "infrastructure",
+              "description": "Generic transport configuration only. Feature endpoints and DTO mapping remain private to features.",
+              "rules": [
+                "ARCH-026"
+              ],
+              "presence": "optional"
+            }
+          ],
+          "identity": {
+            "icon": "network",
+            "color": "cyan"
+          },
+          "flows": [
+            {
+              "id": "backend-to-transport",
+              "from": "backend-integration",
+              "to": "transport",
+              "kind": "dependency",
+              "requires": [
+                "backend-integration"
+              ],
+              "description": "Backend adapters use feature-independent HTTP transport; UI and application stay behind contracts."
+            }
+          ]
+        },
+        "feature": {
+          "label": "Feature-owned transport",
+          "description": "Each backend-consuming feature owns its transport adapter.",
+          "nodes": [
+            {
+              "path": "{infrastructure}/http",
+              "role": "infrastructure",
+              "description": "Feature-local transport behind application ports.",
+              "requires": "backend-integration",
+              "presence": "required"
+            }
+          ],
+          "identity": {
+            "icon": "package",
+            "color": "cyan"
+          },
+          "flows": [
+            {
+              "id": "backend-to-transport",
+              "from": "backend-integration",
+              "to": "transport",
+              "kind": "dependency",
+              "requires": [
+                "backend-integration"
+              ],
+              "description": "Backend adapters use their own technical HTTP client behind application contracts."
+            }
+          ]
+        }
+      },
+      "module": "transport",
+      "affects": [
+        "transport",
+        "backend-integration"
+      ],
+      "identity": {
+        "icon": "router",
+        "color": "cyan"
+      },
+      "policies": [
+        "transport-ownership"
+      ]
+    },
+    "api-operations": {
+      "label": "API operations",
+      "description": "Operation grouping inside feature infrastructure, independent of DTO separation and application use cases.",
+      "scope": "feature",
+      "requires": "backend-integration",
+      "default": "flat",
+      "options": {
+        "flat": {
+          "label": "Operations together",
+          "description": "Keep API operations beside the gateway.",
+          "nodes": [],
+          "identity": {
+            "icon": "group",
+            "color": "violet"
+          }
+        },
+        "read-write": {
+          "label": "Read / write",
+          "description": "Separate read adapters from mutations and invalidation.",
+          "nodes": [
+            {
+              "path": "{infrastructure}/api/read",
+              "role": "infrastructure",
+              "description": "Read adapters and remote cache queries.",
+              "presence": "required"
+            },
+            {
+              "path": "{infrastructure}/api/write",
+              "role": "infrastructure",
+              "description": "Write adapters, mutations and cache invalidation.",
+              "presence": "required"
+            }
+          ],
+          "identity": {
+            "icon": "arrow-right-left",
+            "color": "violet"
+          }
+        }
+      },
+      "module": "backend-integration",
+      "affects": [
+        "backend-integration"
+      ],
+      "identity": {
+        "icon": "arrow-right-left",
+        "color": "violet"
+      },
+      "policies": [
+        "backend-privacy"
+      ]
+    },
+    "api-contracts": {
+      "label": "API contracts",
+      "description": "Placement of transport types and mapping. This decision composes with either API operation layout.",
+      "scope": "feature",
+      "requires": "backend-integration",
+      "default": "colocated",
+      "options": {
+        "colocated": {
+          "label": "Colocated contracts",
+          "description": "Keep private transport types and mapping beside their operation.",
+          "nodes": [],
+          "identity": {
+            "icon": "link",
+            "color": "violet"
+          }
+        },
+        "dto": {
+          "label": "DTO boundary",
+          "description": "Separate external transport types and mappings into owned directories.",
+          "nodes": [
+            {
+              "path": "{infrastructure}/api/dto",
+              "role": "infrastructure",
+              "description": "Transport contracts. Shared type files use descriptive *.types.ts names.",
+              "rules": [
+                "TYPE-001",
+                "TYPE-002"
+              ],
+              "presence": "required"
+            },
+            {
+              "path": "{infrastructure}/api/mappers",
+              "role": "infrastructure",
+              "description": "Translate transport shapes into owned values.",
+              "presence": "required",
+              "coverage": "guidance"
+            }
+          ],
+          "identity": {
+            "icon": "braces",
+            "color": "violet"
+          },
+          "policies": [
+            "dto-boundary"
+          ]
+        }
+      },
+      "module": "backend-integration",
+      "affects": [
+        "backend-integration"
+      ],
+      "identity": {
+        "icon": "braces",
+        "color": "violet"
+      },
+      "policies": [
+        "backend-privacy"
+      ]
+    },
+    "state-selectors": {
+      "label": "State selectors",
+      "description": "Organization of derived client-state access. No store library or selector implementation is prescribed.",
+      "scope": "feature",
+      "requires": "client-state",
+      "default": "colocated",
+      "options": {
+        "colocated": {
+          "label": "Beside state",
+          "description": "Keep selectors with their owning state implementation.",
+          "nodes": [],
+          "identity": {
+            "icon": "link",
+            "color": "emerald"
+          }
+        },
+        "file": {
+          "label": "Separate file",
+          "description": "Use a descriptive selector file beside the state implementation; the filename is illustrative.",
+          "nodes": [
+            {
+              "path": "{application}/state/{featureName}.selectors.ts",
+              "kind": "file",
+              "role": "state",
+              "description": "Example selector module. Export real derived state access only when needed.",
+              "presence": "illustrative",
+              "coverage": "guidance"
+            }
+          ],
+          "identity": {
+            "icon": "file-code",
+            "color": "emerald"
+          }
+        },
+        "directory": {
+          "label": "Selectors directory",
+          "description": "Group selectors within the same feature-owned state boundary.",
+          "nodes": [
+            {
+              "path": "{application}/state/selectors",
+              "role": "state",
+              "description": "Feature-state selectors and derived values.",
+              "presence": "required",
+              "coverage": "guidance"
+            }
+          ],
+          "identity": {
+            "icon": "folder-tree",
+            "color": "emerald"
+          }
+        }
+      },
+      "module": "client-state",
+      "affects": [
+        "client-state"
+      ],
+      "identity": {
+        "icon": "list-filter",
+        "color": "emerald"
+      },
+      "policies": [
+        "state-ownership"
+      ]
+    },
+    "ui-logic": {
+      "label": "UI logic placement",
+      "description": "Place presentation logic beside components or in a dedicated directory. Hooks are an explicit UI-adapter convention.",
+      "scope": "feature",
+      "requires": "ui-logic",
+      "default": "colocated",
+      "options": {
+        "colocated": {
+          "label": "Beside components",
+          "description": "Keep component-owned logic next to the component.",
+          "nodes": [],
+          "identity": {
+            "icon": "link",
+            "color": "amber"
+          }
+        },
+        "directory": {
+          "label": "Logic directory",
+          "description": "Separate controllers, view models and presentation logic.",
+          "nodes": [
+            {
+              "path": "{ui}/logic",
+              "role": "ui",
+              "description": "Presentation logic. Business rules remain in domain/application; transport stays in infrastructure.",
+              "presence": "required",
+              "coverage": "guidance"
+            }
+          ],
+          "identity": {
+            "icon": "folder-tree",
+            "color": "amber"
+          }
+        },
+        "hooks": {
+          "label": "Hooks directory",
+          "description": "Use when the selected UI adapter expresses presentation logic through hooks.",
+          "nodes": [
+            {
+              "path": "{ui}/hooks",
+              "role": "ui",
+              "description": "UI-owned hooks. Data-access adapters do not become UI code merely because they use a hook API.",
+              "presence": "required",
+              "coverage": "guidance"
+            }
+          ],
+          "identity": {
+            "icon": "git-branch",
+            "color": "amber"
+          }
+        }
+      },
+      "module": "ui-logic",
+      "affects": [
+        "ui-logic"
+      ],
+      "identity": {
+        "icon": "panels",
+        "color": "amber"
+      },
+      "policies": [
+        "ui-ownership"
+      ]
+    },
+    "cache-invalidation": {
+      "label": "Cache invalidation",
+      "description": "Keep invalidation local to adapters or connect application events through composition. An event flow does not permit reverse source imports.",
+      "scope": "feature",
+      "module": "server-cache",
+      "affects": [
+        "server-cache"
+      ],
+      "requires": "server-cache",
+      "default": "colocated",
+      "identity": {
+        "icon": "refresh-cw",
+        "color": "teal"
+      },
+      "policies": [
+        "cache-ownership"
+      ],
+      "options": {
+        "colocated": {
+          "label": "With cache adapters",
+          "description": "Keep invalidation behavior beside the cache adapter.",
+          "identity": {
+            "icon": "layers",
+            "color": "teal"
+          },
+          "nodes": []
+        },
+        "events": {
+          "label": "Application events",
+          "description": "Application events reach cache adapters through composition-owned subscriptions.",
+          "identity": {
+            "icon": "radio",
+            "color": "indigo"
+          },
+          "affects": [
+            "application",
+            "composition",
+            "server-cache"
+          ],
+          "requiresLayers": [
+            "application",
+            "composition"
+          ],
+          "policies": [
+            "event-invalidation"
+          ],
+          "nodes": [
+            {
+              "path": "{application}/events",
+              "role": "application",
+              "module": "application",
+              "description": "Application-owned events and publication contracts. No dependency on cache infrastructure.",
+              "presence": "required"
+            },
+            {
+              "path": "{composition}/cache",
+              "role": "composition",
+              "module": "composition",
+              "description": "Wire application event contracts to cache invalidation adapters.",
+              "presence": "required",
+              "coverage": "guidance"
+            },
+            {
+              "path": "{infrastructure}/api/cache/invalidation",
+              "role": "infrastructure",
+              "module": "server-cache",
+              "description": "Private cache invalidation adapters receiving application events through injected contracts.",
+              "presence": "required",
+              "coverage": "guidance"
+            }
+          ],
+          "flows": [
+            {
+              "id": "application-event-invalidation",
+              "from": "application",
+              "via": "composition",
+              "to": "server-cache",
+              "kind": "event",
+              "description": "Composition connects application event contracts to private cache adapters. This runtime flow does not authorize application-to-infrastructure imports."
+            }
+          ]
+        }
+      }
+    }
+  },
+  "modules": {
+    "application": {
+      "label": "Application",
+      "description": "Use cases and contracts owned by the feature.",
+      "scope": "feature",
+      "identity": {
+        "icon": "workflow",
+        "color": "blue"
+      }
+    },
+    "transport": {
+      "label": "HTTP transport",
+      "description": "Repository-wide ownership of the technical HTTP client.",
+      "scope": "repository",
+      "identity": {
+        "icon": "router",
+        "color": "cyan"
+      }
+    },
+    "backend-integration": {
+      "label": "Backend integration",
+      "description": "Endpoints and private adapters behind application contracts.",
+      "scope": "feature",
+      "extension": "backend-integration",
+      "identity": {
+        "icon": "network",
+        "color": "violet"
+      }
+    },
+    "client-state": {
+      "label": "Client state",
+      "description": "Feature-owned client state, transitions and derived access.",
+      "scope": "feature",
+      "extension": "client-state",
+      "identity": {
+        "icon": "database",
+        "color": "emerald"
+      }
+    },
+    "ui-logic": {
+      "label": "UI logic",
+      "description": "Presentation controllers, view models and UI hooks.",
+      "scope": "feature",
+      "extension": "ui-logic",
+      "identity": {
+        "icon": "panels",
+        "color": "amber"
+      }
+    },
+    "server-cache": {
+      "label": "Server cache",
+      "description": "Remote data cache owned by backend adapters, separate from client state.",
+      "scope": "feature",
+      "extension": "server-cache",
+      "identity": {
+        "icon": "layers",
+        "color": "teal"
+      }
+    },
+    "composition": {
+      "label": "Composition",
+      "description": "Wiring that connects contracts, adapters and presentation.",
+      "scope": "feature",
+      "identity": {
+        "icon": "plug",
+        "color": "indigo"
+      }
+    },
+    "domain": {
+      "label": "Domain",
+      "description": "Pure business rules and values.",
+      "scope": "feature",
+      "identity": {
+        "icon": "scale",
+        "color": "slate"
+      }
+    }
+  },
+  "policies": {
+    "layer-boundaries": {
+      "label": "Layer dependency direction",
+      "description": "Layer dependency direction. Checks describe structural and import guarantees; behavioral intent is reviewed separately.",
+      "modules": [
+        "application",
+        "domain",
+        "composition",
+        "backend-integration",
+        "ui-logic",
+        "server-cache"
+      ],
+      "checks": [
+        {
+          "kind": "imports",
+          "rules": [
+            "ARCH-001",
+            "ARCH-002",
+            "ARCH-003",
+            "ARCH-004",
+            "ARCH-005",
+            "ARCH-006",
+            "ARCH-010",
+            "ARCH-015"
+          ],
+          "description": "Keep dependency direction based on architectural roles, regardless of directory granularity."
+        }
+      ]
+    },
+    "backend-privacy": {
+      "label": "Private backend adapters",
+      "description": "Private backend adapters. Checks describe structural and import guarantees; behavioral intent is reviewed separately.",
+      "modules": [
+        "backend-integration",
+        "application",
+        "ui-logic"
+      ],
+      "checks": [
+        {
+          "kind": "structure",
+          "rules": [
+            "STRUCTURE-002"
+          ],
+          "description": "Keep endpoints in the declared feature infrastructure."
+        },
+        {
+          "kind": "imports",
+          "rules": [
+            "ARCH-004",
+            "ARCH-006",
+            "ARCH-008"
+          ],
+          "description": "Application and UI depend on contracts; infrastructure remains private."
+        },
+        {
+          "kind": "review",
+          "rules": [],
+          "description": "Confirm adapters implement the intended application contracts."
+        }
+      ]
+    },
+    "transport-ownership": {
+      "label": "Transport ownership",
+      "description": "Transport ownership. Checks describe structural and import guarantees; behavioral intent is reviewed separately.",
+      "modules": [
+        "transport",
+        "backend-integration",
+        "application",
+        "ui-logic"
+      ],
+      "checks": [
+        {
+          "kind": "structure",
+          "rules": [
+            "STRUCTURE-002"
+          ],
+          "description": "Use the selected shared or feature-local transport boundary."
+        },
+        {
+          "kind": "imports",
+          "rules": [
+            "ARCH-026",
+            "ARCH-004",
+            "ARCH-006"
+          ],
+          "description": "Do not import concrete HTTP transport from application or UI."
+        }
+      ]
+    },
+    "dto-boundary": {
+      "label": "Transport contract boundary",
+      "description": "Transport contract boundary. Checks describe structural and import guarantees; behavioral intent is reviewed separately.",
+      "modules": [
+        "backend-integration"
+      ],
+      "checks": [
+        {
+          "kind": "structure",
+          "rules": [
+            "STRUCTURE-002"
+          ],
+          "description": "Keep transport contracts and mappings in the selected directories."
+        },
+        {
+          "kind": "review",
+          "rules": [],
+          "description": "Check response validation and mapping correctness; folders do not prove either."
+        }
+      ]
+    },
+    "state-ownership": {
+      "label": "Client state ownership",
+      "description": "Client state ownership. Checks describe structural and import guarantees; behavioral intent is reviewed separately.",
+      "modules": [
+        "client-state",
+        "application"
+      ],
+      "checks": [
+        {
+          "kind": "structure",
+          "rules": [
+            "STRUCTURE-002"
+          ],
+          "description": "Keep state and selectors in their selected feature-owned locations."
+        },
+        {
+          "kind": "imports",
+          "rules": [
+            "ARCH-005"
+          ],
+          "description": "Application state cannot depend on presentation."
+        },
+        {
+          "kind": "review",
+          "rules": [],
+          "description": "Check state lifetime, pure derivation and avoidance of duplicate remote caches."
+        }
+      ]
+    },
+    "ui-ownership": {
+      "label": "Presentation logic ownership",
+      "description": "Presentation logic ownership. Checks describe structural and import guarantees; behavioral intent is reviewed separately.",
+      "modules": [
+        "ui-logic"
+      ],
+      "checks": [
+        {
+          "kind": "structure",
+          "rules": [
+            "STRUCTURE-002"
+          ],
+          "description": "Place UI logic in its chosen component, logic or hooks location."
+        },
+        {
+          "kind": "imports",
+          "rules": [
+            "ARCH-006",
+            "ARCH-026"
+          ],
+          "description": "UI consumes application contracts and does not import transport."
+        },
+        {
+          "kind": "review",
+          "rules": [],
+          "description": "Verify each hook belongs to presentation rather than data transport."
+        }
+      ]
+    },
+    "cache-ownership": {
+      "label": "Private server cache",
+      "description": "Private server cache. Checks describe structural and import guarantees; behavioral intent is reviewed separately.",
+      "modules": [
+        "server-cache",
+        "backend-integration",
+        "application",
+        "ui-logic"
+      ],
+      "checks": [
+        {
+          "kind": "structure",
+          "rules": [
+            "STRUCTURE-002"
+          ],
+          "description": "Keep the remote cache under feature infrastructure."
+        },
+        {
+          "kind": "imports",
+          "rules": [
+            "ARCH-004",
+            "ARCH-006",
+            "ARCH-008"
+          ],
+          "description": "Application and UI cannot import cache adapters directly; composition injects contracts."
+        },
+        {
+          "kind": "review",
+          "rules": [],
+          "description": "Check freshness, cache keys and invalidation behavior; these are not established by import rules."
+        }
+      ]
+    },
+    "event-invalidation": {
+      "label": "Event-driven cache invalidation",
+      "description": "Event-driven cache invalidation. Checks describe structural and import guarantees; behavioral intent is reviewed separately.",
+      "modules": [
+        "application",
+        "composition",
+        "server-cache"
+      ],
+      "checks": [
+        {
+          "kind": "structure",
+          "rules": [
+            "STRUCTURE-002"
+          ],
+          "description": "Declare application events, cache invalidation adapters and composition wiring."
+        },
+        {
+          "kind": "imports",
+          "rules": [
+            "ARCH-004",
+            "ARCH-015"
+          ],
+          "description": "Events cross through injected contracts; application cannot import cache infrastructure or composition."
+        },
+        {
+          "kind": "review",
+          "rules": [],
+          "description": "Check that composition subscribes to the correct events and invalidates the intended entries."
+        }
+      ]
+    }
+  }
+}

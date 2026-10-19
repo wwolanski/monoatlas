@@ -1,0 +1,174 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+import { afterEach, describe, expect, it } from "vitest";
+
+import { checkReferenceStructure } from "@/providers/reference-structure.js";
+
+const roots = [];
+const paths = { source: "src", features: "src/features", packages: null, tests: null };
+
+function createRoot(featureNames = ["orders"]) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-decision-structure-"));
+  roots.push(root);
+  fs.mkdirSync(path.join(root, "src/app"), { recursive: true });
+  fs.mkdirSync(path.join(root, "src/shared"), { recursive: true });
+  fs.mkdirSync(path.join(root, "src/features"), { recursive: true });
+  for (const name of featureNames) {
+    const feature = path.join(root, "src/features", name);
+    fs.mkdirSync(feature, { recursive: true });
+    fs.writeFileSync(path.join(feature, "index.ts"), "export {};\n");
+  }
+  return root;
+}
+
+function check(root, architecture = { version: 2 }) {
+  return checkReferenceStructure({ root, architecture, paths });
+}
+
+function mkdir(root, relative) {
+  fs.mkdirSync(path.join(root, relative), { recursive: true });
+}
+
+afterEach(() => {
+  for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
+});
+
+describe("STRUCTURE-002 decision-composed reference provider", () => {
+  it("requires selected extension folders only; disabled API and state extensions add no requirements", () => {
+    const root = createRoot();
+    expect(check(root)).toEqual([]);
+
+    mkdir(root, "src/features/orders/infrastructure");
+    mkdir(root, "src/features/orders/application");
+    expect(check(root, { version: 2 })).toEqual([]);
+    const diagnostics = check(root, {
+      version: 2,
+      extensions: { "backend-integration": true, "client-state": true },
+    });
+    expect(diagnostics.map(({ location }) => location.file)).toContain("src/features/orders/infrastructure/api");
+    expect(diagnostics.map(({ location }) => location.file)).toContain("src/features/orders/application/state");
+
+    mkdir(root, "src/features/orders/infrastructure/api");
+    mkdir(root, "src/features/orders/application/state");
+    const selected = check(root, {
+      version: 2,
+      extensions: { "backend-integration": true, "client-state": true },
+    });
+    expect(selected).toEqual([]);
+  });
+
+  it("reports a missing selected folder with the extension provenance", () => {
+    const root = createRoot();
+    mkdir(root, "src/features/orders/infrastructure");
+    const diagnostics = check(root, {
+      version: 2,
+      extensions: { "backend-integration": true },
+    });
+    const missing = diagnostics.find(({ location }) => location.file === "src/features/orders/infrastructure/api");
+    expect(missing).toMatchObject({
+      ruleId: "STRUCTURE-002",
+      severity: "error",
+      certainty: "deterministic",
+      evidence: {
+        expected: "directory",
+        provenance: expect.arrayContaining([
+          expect.objectContaining({ kind: "extension", id: "backend-integration", source: "configuration", enabled: true }),
+        ]),
+      },
+    });
+    expect(missing.message).toContain('Selected extension "backend-integration"');
+  });
+
+  it("treats an API directory as undeclared while backend integration is disabled", () => {
+    const root = createRoot();
+    mkdir(root, "src/features/orders/infrastructure/api");
+    const diagnostics = check(root);
+    expect(diagnostics).toHaveLength(1);
+    expect(diagnostics[0].location.file).toBe("src/features/orders/infrastructure/api");
+  });
+
+  it("requires API read/write and DTO directories while keeping application read/write separate", () => {
+    const root = createRoot();
+    const feature = "src/features/orders";
+    for (const directory of [
+      `${feature}/infrastructure/api/read`,
+      `${feature}/infrastructure/api/write`,
+      `${feature}/infrastructure/api/dto`,
+      `${feature}/infrastructure/api/mappers`,
+      `${feature}/application/read`,
+      `${feature}/application/write`,
+    ]) mkdir(root, directory);
+
+    const architecture = {
+      version: 2,
+      extensions: { "backend-integration": true },
+      decisions: {
+        "api-operations": "read-write",
+        "api-contracts": "dto",
+        "use-case-organization": "read-write",
+      },
+    };
+    expect(check(root, architecture)).toEqual([]);
+
+    fs.rmSync(path.join(root, feature, "application/read"), { recursive: true, force: true });
+    const diagnostics = check(root, architecture);
+    expect(diagnostics.map(({ location }) => location.file)).toContain(`${feature}/application/read`);
+    expect(diagnostics.map(({ location }) => location.file)).not.toContain(`${feature}/infrastructure/api/read`);
+  });
+
+  it("applies feature extension and decision overrides only to their named feature", () => {
+    const root = createRoot(["orders", "billing"]);
+    for (const directory of [
+      "src/features/orders/infrastructure/api/read",
+      "src/features/orders/infrastructure/api/write",
+      "src/features/billing/infrastructure",
+    ]) mkdir(root, directory);
+    const diagnostics = check(root, {
+      version: 2,
+      features: {
+        orders: {
+          extensions: { "backend-integration": true },
+          decisions: { "api-operations": "read-write" },
+        },
+      },
+    });
+    expect(diagnostics).toEqual([]);
+
+    fs.rmSync(path.join(root, "src/features/orders/infrastructure/api/read"), { recursive: true, force: true });
+    const missing = check(root, {
+      version: 2,
+      features: {
+        orders: { extensions: { "backend-integration": true }, decisions: { "api-operations": "read-write" } },
+      },
+    });
+    expect(missing.map(({ location }) => location.file)).toContain("src/features/orders/infrastructure/api/read");
+    expect(missing.map(({ location }) => location.file)).not.toContain("src/features/billing/infrastructure/api/read");
+  });
+
+  it("does not require illustrative gateway or selector files", () => {
+    const root = createRoot();
+    mkdir(root, "src/features/orders/infrastructure/api");
+    mkdir(root, "src/features/orders/application/state");
+    const diagnostics = check(root, {
+      version: 2,
+      extensions: { "backend-integration": true, "client-state": true },
+      decisions: { "state-selectors": "file" },
+    });
+    expect(diagnostics).toEqual([]);
+    expect(fs.existsSync(path.join(root, "src/features/orders/infrastructure/api/gateway.ts"))).toBe(false);
+    expect(fs.existsSync(path.join(root, "src/features/orders/application/state/orders.selectors.ts"))).toBe(false);
+  });
+
+  it("requires an explicit selector directory only when that choice is selected", () => {
+    const root = createRoot();
+    mkdir(root, "src/features/orders/application/state");
+    const diagnostics = check(root, {
+      version: 2,
+      extensions: { "client-state": true },
+      decisions: { "state-selectors": "directory" },
+    });
+    expect(diagnostics.map(({ location }) => location.file)).toContain("src/features/orders/application/state/selectors");
+  });
+});

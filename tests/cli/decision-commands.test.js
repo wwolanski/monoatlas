@@ -1,0 +1,93 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { runRepoAtlas } from "@/cli/repoatlas.mjs";
+import { loadConfig } from "@/config/load-config.js";
+import { seedWorkspace } from "@/workspace/seed-workspace.js";
+
+const roots = [];
+function rootDirectory() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-decisions-cli-"));
+  roots.push(root);
+  return root;
+}
+afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
+
+const choices = ["--architecture-version", "2", "--extension", "backend-integration=true",
+  "--decision", "api-operations=read-write", "--decision", "api-contracts=dto"];
+
+describe("decision architecture public commands", () => {
+  it("discovers supported decisions and schema without initializing a workspace", async () => {
+    const root = rootDirectory();
+    const catalog = await runRepoAtlas({ root, argv: ["decisions"], write() {} });
+    expect(catalog.discovery.decisions["api-contracts"].requires).toBe("backend-integration");
+    const schema = await runRepoAtlas({ root, argv: ["decisions", "--schema"], write() {} });
+    expect(schema.discovery.properties.version.const).toBe(2);
+    expect(fs.readdirSync(root)).toEqual([]);
+  });
+
+  it("previews composed decisions and provenance without writes", async () => {
+    const root = rootDirectory();
+    const output = [];
+    const result = await runRepoAtlas({ root, argv: ["reference", "--format=json", "--feature", "orders", ...choices], write: (text) => output.push(text) });
+    expect(JSON.parse(output.join("")).apiVersion).toBe("repoatlas.reference/v2");
+    expect(result.reference.nodes.map((node) => node.path)).toEqual(expect.arrayContaining([
+      "src/features/orders/infrastructure/api/read", "src/features/orders/infrastructure/api/dto",
+    ]));
+    expect(result.reference.decisionRecord).toContainEqual(expect.objectContaining({ id: "api-contracts", value: "dto", source: "configuration" }));
+    expect(fs.readdirSync(root)).toEqual([]);
+  });
+
+  it("seeds a composed workspace, round-trips YAML, and passes every enabled provider", async () => {
+    const root = rootDirectory();
+    await runRepoAtlas({ root, argv: ["seed", "--feature", "orders", ...choices], write() {} });
+    const config = loadConfig(root);
+    expect(config.architecture).toMatchObject({ version: 2, extensions: { "backend-integration": true }, decisions: { "api-operations": "read-write", "api-contracts": "dto" } });
+    expect(fs.existsSync(path.join(root, "src/features/orders/infrastructure/api/gateway.ts"))).toBe(false);
+    const result = await runRepoAtlas({ root, argv: ["check", "--format=json"], write() {} });
+    expect(result.ok, JSON.stringify(result)).toBe(true);
+    expect(result.diagnostics).toEqual([]);
+    const reference = await runRepoAtlas({ root, argv: ["reference", "--feature", "orders"], write() {} });
+    expect(reference.reference.architecture).toEqual(config.architecture);
+  }, 30000);
+
+  it("persists feature-specific selections through the library seed API", () => {
+    const root = rootDirectory();
+    seedWorkspace(root, { featureName: "billing", architecture: { version: 2, features: {
+      billing: { extensions: { "client-state": true }, decisions: { "state-selectors": "directory" } },
+    } } });
+    expect(loadConfig(root).architecture.features.billing.decisions["state-selectors"]).toBe("directory");
+    expect(fs.existsSync(path.join(root, "src/features/billing/application/state/selectors"))).toBe(true);
+  });
+
+  it("seeds the cross-module event-invalidation example and checks its required boundaries", async () => {
+    const root = rootDirectory();
+    await runRepoAtlas({ root, argv: ["seed", "--feature", "orders", "--extension", "backend-integration=true",
+      "--extension", "server-cache=true", "--decision", "cache-invalidation=events"], write() {} });
+    const result = await runRepoAtlas({ root, argv: ["check", "--format=json"], write() {} });
+    expect(result.ok, JSON.stringify(result)).toBe(true);
+    const reference = await runRepoAtlas({ root, argv: ["reference", "--feature", "orders"], write() {} });
+    expect(reference.reference.flows).toContainEqual(expect.objectContaining({ from: "application", via: "composition", to: "server-cache" }));
+    fs.rmSync(path.join(root, "src/features/orders/composition/cache"), { recursive: true });
+    const invalid = await runRepoAtlas({ root, argv: ["repo", "--format=json"], write() {} });
+    expect(invalid.ok).toBe(false);
+    expect(invalid.diagnostics).toContainEqual(expect.objectContaining({
+      ruleId: "STRUCTURE-002", location: { file: "src/features/orders/composition/cache" },
+      evidence: expect.objectContaining({ module: "composition", policyIds: expect.arrayContaining(["event-invalidation"]) }),
+    }));
+  }, 30000);
+
+  it.each([
+    ["--architecture-version", "2", "--api-style", "dto"],
+    ["--architecture-version", "1", "--extension", "backend-integration=true"],
+    ["--decision", "api-contracts=dto"],
+    ["--extension", "backend-integration=maybe"],
+    ["--decision", "unknown=flat"],
+    ["--decision", "use-case-organization=flat", "--decision", "use-case-organization=read-write"],
+  ])("rejects invalid or ambiguous selections before seed writes: %j", async (...args) => {
+    const root = rootDirectory();
+    await expect(runRepoAtlas({ root, argv: ["seed", ...args], write() {} })).rejects.toThrow();
+    expect(fs.readdirSync(root)).toEqual([]);
+  });
+});

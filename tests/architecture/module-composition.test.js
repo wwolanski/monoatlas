@@ -1,0 +1,188 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  architectureDecisionCatalog,
+  createReferenceArchitecture,
+  normalizeArchitecture,
+  setArchitectureExtension,
+  validateArchitectureCatalog,
+} from "@/architecture/index.js";
+import { lintMessageRegistry } from "@/registry/message-registry.js";
+
+const layers = { domain: "domain", application: "application", infrastructure: "infrastructure", ui: "ui", composition: "composition" };
+const featureName = "orders";
+
+function resolve(overrides = {}) {
+  const architecture = normalizeArchitecture({ version: 2, ...overrides });
+  return createReferenceArchitecture({ architecture, paths: { source: "src", features: "src/features", packages: null, tests: null }, featureName });
+}
+
+function nodeMap(reference) {
+  return new Map(reference.nodes.map((node) => [node.path, node]));
+}
+
+describe("module-aware architecture composition", () => {
+  it("keeps module ownership distinct from structural role and records incoming impacts", () => {
+    const reference = resolve({ extensions: { "backend-integration": true }, decisions: { "http-client": "feature" } });
+    const modules = architectureDecisionCatalog.modules;
+    expect(modules).toEqual(expect.objectContaining({
+      application: expect.any(Object), transport: expect.any(Object), "backend-integration": expect.any(Object),
+      "client-state": expect.any(Object), "ui-logic": expect.any(Object), "server-cache": expect.any(Object), composition: expect.any(Object),
+    }));
+
+    const apiContracts = architectureDecisionCatalog.decisions["api-contracts"];
+    expect(apiContracts.module).toBe("backend-integration");
+    expect(apiContracts.affects).toContain("backend-integration");
+    const record = reference.decisionRecord.find(({ id }) => id === "http-client");
+    expect(record).toMatchObject({ module: "transport", affectedModules: expect.arrayContaining(["backend-integration"]) });
+    const moduleRecord = reference.moduleRecord.find(({ id }) => id === "transport");
+    expect(moduleRecord).toMatchObject({ id: "transport", decisions: expect.arrayContaining(["http-client"]) });
+    expect(reference.moduleRecord.find(({ id }) => id === "backend-integration").affectedBy).toContain("http-client");
+    expect(reference.nodes.find(({ path }) => path === "src/features/orders/infrastructure/http").role).toBe("infrastructure");
+  });
+
+  it("allows one module to own several decisions and one decision to affect several modules", () => {
+    const owned = Object.entries(architectureDecisionCatalog.decisions)
+      .filter(([, definition]) => definition.module === "backend-integration").map(([id]) => id);
+    expect(owned.length).toBeGreaterThan(1);
+    const crossCutting = Object.entries(architectureDecisionCatalog.decisions)
+      .filter(([, definition]) => (definition.affects ?? []).length > 1);
+    expect(crossCutting.length).toBeGreaterThan(0);
+    expect(crossCutting[0][1].affects).toEqual(expect.arrayContaining([crossCutting[0][1].module]));
+  });
+
+  it("resolves server cache only with backend integration and removes it on inherited opt-out", () => {
+    expect(architectureDecisionCatalog.extensions["server-cache"]).toMatchObject({ module: "server-cache", requires: ["backend-integration"] });
+    expect(() => normalizeArchitecture({ version: 2, extensions: { "server-cache": true } })).toThrow(/backend-integration/);
+    expect(() => normalizeArchitecture({ version: 2, decisions: { "cache-invalidation": "events" } })).toThrow(/server-cache/);
+    expect(() => normalizeArchitecture({ version: 2, features: { offline: { decisions: { "cache-invalidation": "events" } } } })).toThrow(/server-cache/);
+
+    const architecture = {
+      version: 2,
+      extensions: { "backend-integration": true, "server-cache": true },
+      decisions: { "cache-invalidation": "events" },
+      features: { offline: { extensions: { "backend-integration": false } } },
+    };
+    const online = createReferenceArchitecture({ architecture: normalizeArchitecture(architecture), featureName: "online", paths: { source: "src", features: "src/features", packages: null, tests: null } });
+    const offline = createReferenceArchitecture({ architecture: normalizeArchitecture(architecture), featureName: "offline", paths: { source: "src", features: "src/features", packages: null, tests: null } });
+    expect(online.extensionRecord.find(({ id }) => id === "server-cache")).toMatchObject({ enabled: true, module: "server-cache" });
+    expect(offline.extensionRecord.find(({ id }) => id === "server-cache")).toMatchObject({ enabled: false, blockedBy: expect.arrayContaining(["backend-integration"]) });
+    expect(offline.decisionRecord.find(({ id }) => id === "cache-invalidation")).toMatchObject({ active: false, value: "events" });
+    expect(offline.nodes.some(({ path }) => path.includes("/api/cache"))).toBe(false);
+    expect(online.nodes.some(({ path }) => path.includes("/api/cache"))).toBe(true);
+  });
+
+  it("validates catalog references and extension dependency cycles", () => {
+    expect(() => validateArchitectureCatalog({ ...structuredClone(architectureDecisionCatalog), decisions: {
+      ...structuredClone(architectureDecisionCatalog.decisions), misplaced: { ...structuredClone(architectureDecisionCatalog.decisions["api-contracts"]), module: "missing-module" },
+    } })).toThrow(/unknown reference "missing-module"/);
+    const cyclic = structuredClone(architectureDecisionCatalog);
+    cyclic.extensions["backend-integration"].requires = ["server-cache"];
+    expect(() => validateArchitectureCatalog(cyclic)).toThrow(/dependency cycle/);
+  });
+
+  it("rejects contradictory module links, missing identities and unregistered executable coverage", () => {
+    const mismatched = structuredClone(architectureDecisionCatalog);
+    mismatched.modules["backend-integration"].extension = "server-cache";
+    expect(() => validateArchitectureCatalog(mismatched)).toThrow(/reference each other/);
+    const wrongScope = structuredClone(architectureDecisionCatalog);
+    wrongScope.extensions["server-cache"].scope = "repository";
+    expect(() => validateArchitectureCatalog(wrongScope)).toThrow(/share their scope/);
+    const noIdentity = structuredClone(architectureDecisionCatalog);
+    delete noIdentity.modules.application.identity;
+    expect(() => validateArchitectureCatalog(noIdentity)).toThrow(/semantic icon and color/);
+    const missingOptionIdentity = structuredClone(architectureDecisionCatalog);
+    delete missingOptionIdentity.decisions["cache-invalidation"].options.events.identity;
+    expect(() => validateArchitectureCatalog(missingOptionIdentity)).toThrow(/semantic icon and color/);
+    const unknownRule = structuredClone(architectureDecisionCatalog);
+    unknownRule.policies["event-invalidation"].checks[0].rules = ["ARCH-999"];
+    const ruleIds = Object.values(lintMessageRegistry).flatMap((category) => Object.values(category).map(({ code }) => code));
+    expect(() => validateArchitectureCatalog(unknownRule, { ruleIds })).toThrow(/unregistered rule "ARCH-999"/);
+  });
+
+  it("removes dormant impacts, flows and cache policies after a feature opts out", () => {
+    const architecture = { version: 2,
+      extensions: { "backend-integration": true, "server-cache": true },
+      decisions: { "cache-invalidation": "events" },
+      features: { offline: { extensions: { "backend-integration": false } } },
+    };
+    const offline = createReferenceArchitecture({ architecture, featureName: "offline" });
+    expect(offline.flows).toEqual([]);
+    expect(offline.policyBindings.map((policy) => policy.id)).not.toContain("event-invalidation");
+    expect(offline.decisionRecord.find((decision) => decision.id === "cache-invalidation").affectedModules).toEqual([]);
+    expect(offline.moduleRecord.find((module) => module.id === "server-cache")).toMatchObject({ enabled: false, paths: [] });
+    expect(offline.decisionRecord.find((decision) => decision.id === "http-client").affectedModules).toEqual(["transport"]);
+  });
+
+  it("combines cache strategies with both API dimensions and application and transport choices", () => {
+    for (const api of ["flat", "read-write"]) for (const contracts of ["colocated", "dto"]) for (const useCases of ["flat", "read-write"]) for (const http of ["shared", "feature"]) for (const cache of [null, "colocated", "events"]) {
+      const reference = resolve({
+        extensions: { "backend-integration": true, "server-cache": cache !== null },
+        decisions: { "api-operations": api, "api-contracts": contracts, "use-case-organization": useCases, "http-client": http,
+          ...(cache ? { "cache-invalidation": cache } : {}) },
+      });
+      const paths = new Set(reference.nodes.map((node) => node.path));
+      expect(paths.size).toBe(reference.nodes.length);
+      expect(paths.has("src/features/orders/application/events")).toBe(cache === "events");
+      expect(paths.has("src/features/orders/infrastructure/api/dto")).toBe(contracts === "dto");
+      expect(paths.has("src/features/orders/infrastructure/api/read")).toBe(api === "read-write");
+      expect(reference.flows.some((flow) => flow.kind === "event")).toBe(cache === "events");
+    }
+  });
+
+  it("updates extension choices immutably and clears dependent extensions and decisions", () => {
+    const choices = {
+      extensions: { "backend-integration": true, "server-cache": true },
+      decisions: { "cache-invalidation": "events" },
+    };
+    const before = structuredClone(choices);
+    expect(() => setArchitectureExtension({ extensions: {}, decisions: {} }, "server-cache", true)).toThrow(/requires enabled extension/);
+    const next = setArchitectureExtension(choices, "backend-integration", false);
+    expect(choices).toEqual(before);
+    expect(next.extensions).toMatchObject({ "backend-integration": false, "server-cache": false });
+    expect(next.decisions).not.toHaveProperty("cache-invalidation");
+    const backend = setArchitectureExtension(next, "backend-integration", true);
+    const cache = setArchitectureExtension(backend, "server-cache", true);
+    expect(cache.decisions["cache-invalidation"]).toBe("colocated");
+    expect(() => normalizeArchitecture({ version: 2, ...cache })).not.toThrow();
+  });
+
+  it("composes event invalidation nodes beneath their declared parents without collisions", () => {
+    const reference = resolve({
+      extensions: { "backend-integration": true, "server-cache": true },
+      decisions: { "cache-invalidation": "events" },
+    });
+    const nodes = nodeMap(reference);
+    for (const path of [
+      "src/features/orders/application/events",
+      "src/features/orders/composition/cache",
+      "src/features/orders/infrastructure/api/cache",
+      "src/features/orders/infrastructure/api/cache/invalidation",
+    ]) expect(nodes.has(path), path).toBe(true);
+    expect(nodes.size).toBe(reference.nodes.length);
+    for (const node of reference.nodes) {
+      const parent = node.path.slice(0, node.path.lastIndexOf("/"));
+      if (node.path !== "src" && node.path !== "src/features" && node.path !== "src/features/orders") expect(nodes.has(parent), `${node.path} parent`).toBe(true);
+    }
+    expect(reference.flows).toEqual(expect.arrayContaining([expect.objectContaining({
+      from: "application", via: "composition", to: "server-cache",
+    })]));
+  });
+
+  it("binds selected policies only to registered checks and marks review as guidance", () => {
+    const reference = resolve({ extensions: { "backend-integration": true, "server-cache": true }, decisions: { "cache-invalidation": "events" } });
+    expect(reference.policyBindings.length).toBeGreaterThan(0);
+    const registered = new Set(Object.values(lintMessageRegistry).flatMap((category) => Object.values(category).map(({ code }) => code)));
+    for (const binding of reference.policyBindings) {
+      expect(binding.checks.length).toBeGreaterThan(0);
+      for (const check of binding.checks) {
+        if (check.kind === "review") expect(check.rules).toEqual([]);
+        else {
+          expect(check.rules.length).toBeGreaterThan(0);
+          for (const rule of check.rules) expect(registered.has(rule), rule).toBe(true);
+        }
+      }
+    }
+    expect(reference.policyBindings.some(({ checks }) => checks.some(({ kind }) => kind === "review"))).toBe(true);
+  });
+});

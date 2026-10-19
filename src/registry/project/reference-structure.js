@@ -15,7 +15,7 @@ export const referenceStructure = defineMessage({
   configuration: {
     optionsSchema: { type: "object", additionalProperties: false },
     inputs: [
-      { path: "architecture", role: "architecture-profile", description: "Enables the feature-layered reference and selects API, UI, HTTP, and layer-name choices." },
+      { path: "architecture", role: "architecture-profile", description: "Enables feature-layered: v1 variants or v2 scoped decisions, optional capabilities and feature overrides; layer names retain their architectural roles." },
       { path: "paths.source", role: "source-root", description: "Repository-relative production source root used by the structural model." },
       { path: "paths.features", role: "feature-root", description: "Immediate child of the source root whose directories are feature modules." },
       { path: "paths.packages", role: "package-root", description: "Optional package tree scanned for symlinks and honored ignores." },
