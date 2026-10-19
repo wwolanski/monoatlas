@@ -44,6 +44,33 @@ async function selectConfigurationCategory(page: Page, category: "Project" | "Ap
 }
 
 test.describe("repository structure explorer", () => {
+  test("preserves starter choices across architecture variants without blocking the seed", async ({ page }) => {
+    await page.goto(STRUCTURE_URL);
+    const configuration = page.getByRole("complementary", { name: "Configuration" });
+    await selectConfigurationCategory(page, "Seed");
+    await configuration.getByText("Starter files", { exact: true }).click();
+    const starter = configuration.getByRole("checkbox", { name: "Include starter file src/features/orders/application/use-cases/use-cases.ts", exact: true });
+    await starter.uncheck();
+
+    await selectConfigurationCategory(page, "Application");
+    await chooseRadixOption(page, "Use-case organization", "Read / write");
+    await expect(page.locator(".projection-error")).toHaveCount(0);
+    await page.getByRole("button", { name: "Preview seed" }).click();
+    const dialog = page.getByRole("dialog", { name: "Start with this structure" });
+    await expect(dialog).toContainText("src/features/orders/application/read/queries.ts");
+    await expect(dialog).not.toContainText("src/features/orders/application/use-cases");
+    await page.keyboard.press("Escape");
+
+    await chooseRadixOption(page, "Use-case organization", "Use cases together");
+    await selectConfigurationCategory(page, "Seed");
+    await configuration.getByText("Starter files", { exact: true }).click();
+    await expect(starter).not.toBeChecked();
+    await expect(page.getByRole("button", { name: "Preview seed" })).toBeEnabled();
+    await page.getByRole("button", { name: "Preview seed" }).click();
+    await expect(dialog).toContainText("src/features/orders/application/use-cases");
+    await expect(dialog).not.toContainText("src/features/orders/application/use-cases/use-cases.ts");
+  });
+
   test("shows checks from the selected boundary instead of every related policy", async ({ page }) => {
     await page.goto(STRUCTURE_URL);
     const tree = page.getByRole("main", { name: "Repository explorer" });

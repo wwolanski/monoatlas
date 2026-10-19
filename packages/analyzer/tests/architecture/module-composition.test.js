@@ -59,7 +59,19 @@ describe("module-aware architecture composition", () => {
 
     const duplicateArea = structuredClone(architectureDecisionCatalog);
     duplicateArea.configurationCategories.project.starterAreas.push("repository.shared-ui");
-    expect(() => validateArchitectureCatalog(duplicateArea)).toThrow(/starter areas must belong to exactly one category/);
+    expect(() => validateArchitectureCatalog(duplicateArea)).toThrow(/starter area "repository\.shared-ui" must belong to exactly one category/);
+
+    const movedArea = structuredClone(architectureDecisionCatalog);
+    movedArea.configurationCategories.project.starterAreas = movedArea.configurationCategories.project.starterAreas
+      .filter((area) => area !== "repository.shared-domain-dir");
+    movedArea.configurationCategories.state.starterAreas.push("repository.shared-domain-dir");
+    expect(() => validateArchitectureCatalog(movedArea)).not.toThrow();
+
+    const missingArea = structuredClone(architectureDecisionCatalog);
+    for (const category of Object.values(missingArea.configurationCategories)) {
+      category.starterAreas = category.starterAreas.filter((area) => area !== "repository.shared-domain-dir");
+    }
+    expect(() => validateArchitectureCatalog(missingArea)).toThrow(/starter area "repository\.shared-domain-dir" must belong to exactly one category/);
   });
 
   it("rejects contributions whose advertised role disagrees with import classification", () => {
@@ -127,6 +139,39 @@ describe("module-aware architecture composition", () => {
     const cyclic = structuredClone(architectureDecisionCatalog);
     cyclic.extensions["backend-integration"].requires = ["server-cache"];
     expect(() => validateArchitectureCatalog(cyclic)).toThrow(/dependency cycle/);
+
+    const unknownGenerationDependency = structuredClone(architectureDecisionCatalog);
+    unknownGenerationDependency.generationDependencies[0].requires.nodeId = "missing.seed-node";
+    expect(() => validateArchitectureCatalog(unknownGenerationDependency)).toThrow(/must reference a known seed node with matching ownership/);
+
+    const unknownDependencyOption = structuredClone(architectureDecisionCatalog);
+    unknownDependencyOption.generationDependencies[0].when.value = "missing-option";
+    expect(() => validateArchitectureCatalog(unknownDependencyOption)).toThrow(/unknown reference "missing-option"/);
+
+    const wrongDependencyOwner = structuredClone(architectureDecisionCatalog);
+    wrongDependencyOwner.generationDependencies[0].requires.owner = "feature";
+    expect(() => validateArchitectureCatalog(wrongDependencyOwner)).toThrow(/must reference a known seed node with matching ownership/);
+  });
+
+  it("allows seed exclusion metadata only for optional independent areas and base files", () => {
+    const catalog = structuredClone(architectureDecisionCatalog);
+    const contribution = catalog.extensions["backend-integration"].nodes[0];
+    contribution.seedSelection = "area";
+    contribution.presence = "optional";
+    expect(() => validateArchitectureCatalog(catalog)).toThrow(/independent repository skeleton directory/);
+
+    const invalidKind = structuredClone(architectureDecisionCatalog);
+    invalidKind.extensions["backend-integration"].nodes[0].seedSelection = "unsupported";
+    expect(() => validateArchitectureCatalog(invalidKind)).toThrow(/seedSelection must be area or file/);
+
+    const wrongKind = structuredClone(architectureDecisionCatalog);
+    wrongKind.decisions["use-case-organization"].options.flat.nodes[0].seedSelection = "file";
+    expect(() => validateArchitectureCatalog(wrongKind)).toThrow(/file seedSelection requires an optional base file/);
+
+    const invalidPresence = structuredClone(architectureDecisionCatalog);
+    invalidPresence.extensions["backend-integration"].nodes[0].seedSelection = "file";
+    invalidPresence.extensions["backend-integration"].nodes[0].presence = "required";
+    expect(() => validateArchitectureCatalog(invalidPresence)).toThrow(/seedSelection requires optional presence/);
   });
 
   it("rejects contradictory module links, missing identities and unregistered executable coverage", () => {

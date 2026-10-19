@@ -1,12 +1,22 @@
 import skeleton from "#src/architecture/decision-skeleton.json" with { type: "json" };
 
 const LAYERS = ["domain", "application", "infrastructure", "ui", "composition"];
-const optionalRepositoryDirectories = new Set(skeleton
-  .filter((node) => node.owner === "repository" && node.contentKind === "structural" &&
-    (node.kind ?? "directory") === "directory" && node.presence === "optional")
-  .map((node) => node.nodeId));
+function validateSeedSelection(node, field, fail, independent = false) {
+  if (node.seedSelection === undefined) return;
+  if (!["area", "file"].includes(node.seedSelection)) fail(field, "seedSelection must be area or file");
+  if (node.presence !== "optional") fail(field, "seedSelection requires optional presence");
+  if (node.seedSelection === "file" && (node.kind !== "file" || node.contentKind !== "base")) {
+    fail(field, "file seedSelection requires an optional base file");
+  }
+  if (node.seedSelection === "area" && (!independent || node.owner !== "repository" ||
+      (node.kind ?? "directory") !== "directory" || node.contentKind !== "structural" ||
+      ["source", "features", "packages", "tests"].includes(node.role))) {
+    fail(field, "area seedSelection requires an independent repository skeleton directory; architecture contributions and roots have their own controls");
+  }
+}
 
 function validateNode(node, field, fail) {
+  validateSeedSelection(node, field, fail);
   if (typeof node.path !== "string" || node.path.split("/").some((part) => !part || part === "." || part === "..") || node.path.includes("\\")) {
     fail(field, "node paths must be normalized structural paths without parent traversal");
   }
@@ -56,6 +66,8 @@ export function validateArchitectureCatalog(catalog, { ruleIds } = {}) {
   const extensions = Object.keys(catalog.extensions);
   const policies = Object.keys(catalog.policies);
   const decisions = Object.keys(catalog.decisions);
+  for (const node of skeleton) validateSeedSelection(node, `skeleton.${node.nodeId}`, fail, true);
+  const starterAreas = skeleton.filter((node) => node.seedSelection === "area").map((node) => node.nodeId);
   if (catalog.version !== 3) fail("version", "must be 3");
   const identity = (value, field) => {
     if (!value || typeof value.icon !== "string" || !/^[a-z][a-z0-9-]*$/.test(value.icon) || typeof value.color !== "string" || !/^[a-z][a-z0-9-]*$/.test(value.color)) {
@@ -79,7 +91,7 @@ export function validateArchitectureCatalog(catalog, { ruleIds } = {}) {
     if (typeof category.description !== "string" || !category.description.trim()) fail(`${field}.description`, "must be a non-empty string");
     identity(category.identity, `${field}.identity`);
     refs(category.modules, modules, `${field}.modules`);
-    refs(category.starterAreas, [...optionalRepositoryDirectories], `${field}.starterAreas`);
+    refs(category.starterAreas, starterAreas, `${field}.starterAreas`);
     categorizedModules.push(...category.modules);
     categorizedStarterAreas.push(...category.starterAreas);
   }
@@ -87,8 +99,10 @@ export function validateArchitectureCatalog(catalog, { ruleIds } = {}) {
     const count = categorizedModules.filter((candidate) => candidate === module).length;
     if (count !== 1) fail("configurationCategories", `module "${module}" must belong to exactly one category`);
   }
-  if (new Set(categorizedStarterAreas).size !== categorizedStarterAreas.length) {
-    fail("configurationCategories", "starter areas must belong to exactly one category");
+  for (const area of starterAreas) {
+    if (categorizedStarterAreas.filter((candidate) => candidate === area).length !== 1) {
+      fail("configurationCategories", `starter area "${area}" must belong to exactly one category`);
+    }
   }
   const contribution = (definition, field, owner, affected = [owner]) => {
     refs(extensionRequirements(definition), extensions, `${field}.requires`);
@@ -190,10 +204,16 @@ export function validateArchitectureCatalog(catalog, { ruleIds } = {}) {
   }
   for (const [index, dependency] of (catalog.generationDependencies ?? []).entries()) {
     const field = `generationDependencies.${index}`;
+    if (!dependency.when || typeof dependency.when.enabled !== "boolean" || typeof dependency.when.value !== "string") fail(field, "must declare an extension and decision condition");
     refs([dependency.when.extension], extensions, `${field}.when.extension`);
     refs([dependency.when.decision], decisions, `${field}.when.decision`);
-    if (!dependency.when || typeof dependency.when.enabled !== "boolean" || typeof dependency.when.value !== "string") fail(field, "must declare an extension and decision condition");
+    refs([dependency.when.value], Object.keys(catalog.decisions[dependency.when.decision].options), `${field}.when.value`);
     if (!dependency.requires || typeof dependency.requires.nodeId !== "string" || !["repository", "feature"].includes(dependency.requires.owner)) fail(field, "must identify a required seed node");
+    const nodes = [...skeleton, ...Object.values(catalog.extensions).flatMap((extension) => extension.nodes),
+      ...Object.values(catalog.decisions).flatMap((decision) => Object.values(decision.options).flatMap((option) => option.nodes))];
+    if (!nodes.some((node) => node.nodeId === dependency.requires.nodeId && node.owner === dependency.requires.owner)) {
+      fail(`${field}.requires`, "must reference a known seed node with matching ownership");
+    }
     if (typeof dependency.message !== "string" || !dependency.message) fail(field, "must explain the generation dependency");
   }
   const order = [];

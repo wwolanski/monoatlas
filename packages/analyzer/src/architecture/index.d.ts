@@ -8,6 +8,7 @@ export type ArchitectureNodePresence = "required" | "optional" | "illustrative";
 export type ArchitectureFileRequirement = "exact" | "feature-entrypoint";
 export type ArchitectureCoverage = "enforced" | "guidance";
 export type ArchitectureContentKind = "structural" | "base" | "example";
+export type ArchitectureSeedSelection = "area" | "file";
 
 export interface SemanticIdentity {
   readonly icon: string;
@@ -18,6 +19,8 @@ export interface ArchitectureNodeContribution {
   readonly nodeId: string;
   readonly owner: "repository" | "feature";
   readonly contentKind: ArchitectureContentKind;
+  /** Explicit seed customization; absent for architecture-controlled boundaries. */
+  readonly seedSelection?: ArchitectureSeedSelection;
   readonly templateId?: string;
   readonly templateVersion?: number;
   readonly path: string;
@@ -131,6 +134,11 @@ export interface ArchitectureDecisionCatalog {
   readonly modules: Readonly<Record<string, ArchitectureModuleDefinition>>;
   readonly policies: Readonly<Record<string, ArchitecturePolicyDefinition>>;
   readonly presets: Readonly<Record<string, ArchitecturePresetDefinition>>;
+  readonly generationDependencies?: readonly {
+    readonly when: { readonly extension: string; readonly enabled: boolean; readonly decision: string; readonly value: string };
+    readonly requires: { readonly nodeId: string; readonly owner: ArchitectureScope };
+    readonly message: string;
+  }[];
   readonly examples: Readonly<Record<string, {
     readonly label: string;
     readonly description: string;
@@ -240,6 +248,7 @@ export interface ArchitectureReferenceNode {
   readonly nodeId: string;
   readonly owner: string;
   readonly contentKind: ArchitectureContentKind;
+  readonly seedSelection?: ArchitectureSeedSelection;
   readonly templateId?: string;
   readonly templateVersion?: number;
   readonly path: string;
@@ -577,6 +586,8 @@ export interface ArchitectureJsonSchema {
 
 export const architectureDecisionCatalog: ArchitectureDecisionCatalog;
 export const architectureConfigSchema: ArchitectureJsonSchema;
+/** Null permits omission; otherwise explains the architecture or dependency constraint. */
+export function getSeedExclusionReason(node: ArchitectureReferenceNode, reference?: DecisionReferenceArchitecture): string | null;
 export function getNodeInspection(
   node: ArchitectureReferenceNode,
   decisions?: readonly ArchitectureDecisionRecord[],

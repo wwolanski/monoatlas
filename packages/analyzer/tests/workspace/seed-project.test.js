@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
-import { createSeedDesign, createSeedProject, architectureDecisionCatalog } from "@repoatlas/analyzer/architecture";
+import { createSeedDesign, createSeedProject, normalizeSeedSelection, architectureDecisionCatalog } from "@repoatlas/analyzer/architecture";
 import { seedWorkspace, planRepositoryChange } from "@repoatlas/analyzer/workspace";
 import { analyzeRepository } from "@repoatlas/analyzer";
 import { loadConfig } from "@repoatlas/analyzer/config";
@@ -107,11 +107,11 @@ describe("portable seed projection", () => {
       expect(fs.readdirSync(rootForInvalid)).toEqual([]);
     }
     expect(() => createSeedDesign({ selection: { excluded: [{ nodeId: "unknown.role", owner: "repository" }] } })).toThrow("Unknown seed node");
-    expect(() => createSeedDesign({ selection: { excluded: [{ nodeId: "feature.domain", owner: "missing" }] } })).toThrow("not a selected feature");
+    expect(() => createSeedDesign({ selection: { excluded: [{ nodeId: "feature.domain-model", owner: "missing" }] } })).toThrow("not a selected feature");
     const canonical = createSeedDesign({ featureNames: ["orders"], selection: { excluded: [
-      { nodeId: "feature.domain", owner: "orders" }, { nodeId: "feature.domain-model", owner: "orders" },
+      { nodeId: "repository.shared-domain-dir", owner: "repository" }, { nodeId: "repository.shared-domain", owner: "repository" },
     ] } });
-    expect(canonical.selection.excluded).toEqual([{ nodeId: "feature.domain", owner: "orders" }]);
+    expect(canonical.selection.excluded).toEqual([{ nodeId: "repository.shared-domain-dir", owner: "repository" }]);
     const root = repository();
     seedWorkspace(root);
     const file = path.join(root, ".repoatlas/config.yaml");
@@ -119,6 +119,72 @@ describe("portable seed projection", () => {
     config.scaffolding.version = 999;
     fs.writeFileSync(file, JSON.stringify(config));
     expect(() => loadConfig(root)).toThrow("scaffolding.version must be 1");
+  });
+
+  it("keeps repository areas shared and optional base files local to their feature owner", () => {
+    const design = createSeedDesign({ featureNames: ["billing", "orders"], selection: { excluded: [
+      { nodeId: "repository.shared-domain-dir", owner: "repository" },
+      { nodeId: "feature.domain-model", owner: "orders" },
+    ] } });
+    const project = createSeedProject(design);
+    expect(project.entries.some((entry) => entry.path === "src/shared/domain")).toBe(false);
+    expect(project.entries.some((entry) => entry.path === "src/features/orders/domain/model.ts")).toBe(false);
+    expect(project.entries.some((entry) => entry.path === "src/features/billing/domain/model.ts")).toBe(true);
+  });
+
+  it("rejects architecture contributions, examples and required roots as persisted exclusions", () => {
+    const architecture = { extensions: { "backend-integration": true }, decisions: { "use-case-organization": "flat" } };
+    const forbidden = [
+      ["feature.use-case-organization.flat.application-use-cases", "orders"],
+      ["feature.storage-dir", "orders"],
+      ["feature.composition", "orders"],
+      ["transport.shared-http", "repository"],
+      ["repository.features", "repository"],
+      ["feature.public-entry", "orders"],
+      ["feature.example.inventory-reservation.directory", "orders"],
+    ];
+    for (const [nodeId, owner] of forbidden) {
+      const selection = { excluded: [{ nodeId, owner }] };
+      expect(() => normalizeSeedSelection(selection), nodeId).toThrow();
+      expect(() => createSeedDesign({ featureNames: ["orders"], architecture, selection }), nodeId).toThrow();
+    }
+
+    const optionalFile = { excluded: [{ nodeId: "feature.domain-model", owner: "orders" }] };
+    expect(() => normalizeSeedSelection(optionalFile)).not.toThrow();
+    expect(() => createSeedProject(createSeedDesign({ featureNames: ["orders"], selection: optionalFile }))).not.toThrow();
+  });
+
+  it("preserves valid optional file preferences while their authored option or extension is inactive", () => {
+    const flat = createSeedDesign({ featureNames: ["orders"], architecture: { decisions: { "use-case-organization": "flat" } },
+      selection: { excluded: [{ nodeId: "feature.use-cases", owner: "orders" }] } });
+    const readWrite = createSeedDesign({ featureNames: ["orders"], architecture: { decisions: { "use-case-organization": "read-write" } },
+      selection: { excluded: [...flat.selection.excluded,
+        { nodeId: "feature.app-queries", owner: "orders" }, { nodeId: "feature.app-commands", owner: "orders" }] } });
+    const readWriteProject = createSeedProject(readWrite);
+    expect(readWrite.selection.excluded).toEqual(expect.arrayContaining(flat.selection.excluded));
+    expect(readWriteProject.entries.some((entry) => entry.path.endsWith("/application/use-cases/use-cases.ts"))).toBe(false);
+    expect(readWriteProject.entries.some((entry) => entry.path.endsWith("/application/read/queries.ts"))).toBe(false);
+    expect(readWriteProject.entries.some((entry) => entry.path.endsWith("/application/write/commands.ts"))).toBe(false);
+    const flatAgain = createSeedDesign({ featureNames: ["orders"], architecture: { decisions: { "use-case-organization": "flat" } },
+      selection: readWrite.selection });
+    expect(createSeedProject(flatAgain).entries.some((entry) => entry.path.endsWith("/application/use-cases/use-cases.ts"))).toBe(false);
+    expect(flatAgain.selection.excluded).toEqual(readWrite.selection.excluded);
+    const readWriteAgain = createSeedDesign({ featureNames: ["orders"], architecture: { decisions: { "use-case-organization": "read-write" } },
+      selection: flatAgain.selection });
+    expect(createSeedProject(readWriteAgain).entries.some((entry) => entry.path.endsWith("/application/read/queries.ts"))).toBe(false);
+    expect(createSeedProject(readWriteAgain).entries.some((entry) => entry.path.endsWith("/application/write/commands.ts"))).toBe(false);
+
+    const backend = createSeedDesign({ featureNames: ["orders"], architecture: { extensions: { "backend-integration": true } },
+      selection: { excluded: [{ nodeId: "feature.api-gateway", owner: "orders" }] } });
+    const noBackend = createSeedDesign({ featureNames: ["orders"], selection: backend.selection });
+    expect(noBackend.selection.excluded).toEqual(backend.selection.excluded);
+    expect(createSeedProject(noBackend).entries.some((entry) => entry.path.endsWith("/infrastructure/api/gateway.ts"))).toBe(false);
+    const backendAgain = createSeedDesign({ featureNames: ["orders"], architecture: { extensions: { "backend-integration": true } },
+      selection: noBackend.selection });
+    const backendAgainPaths = createSeedProject(backendAgain).entries.map((entry) => entry.path);
+    expect(backendAgain.selection.excluded).toEqual(backend.selection.excluded);
+    expect(backendAgainPaths).toContain("src/features/orders/infrastructure/api");
+    expect(backendAgainPaths).not.toContain("src/features/orders/infrastructure/api/gateway.ts");
   });
 
   it("generates an explicitly selected domain example that passes all providers", async () => {

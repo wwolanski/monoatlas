@@ -3,6 +3,7 @@ import { createReferenceArchitecture } from "#src/architecture/reference.js";
 import { getArchitectureSeedPlan } from "#src/architecture/seed-plan.js";
 import { canonicalJson } from "#src/architecture/canonical-json.js";
 import { normalizeScaffolding } from "#src/architecture/seed-project.js";
+import { selectActiveSeedSelection } from "#src/architecture/seed-selection.js";
 
 export { canonicalJson } from "#src/architecture/canonical-json.js";
 
@@ -102,12 +103,9 @@ export function compareArchitectureChange({ contract, change, observation = { en
   const baseline = change.kind === "add-feature" ? [] : before.nodes;
   const boundaries = recordChanges(structure(baseline, featurePath), structure(after.nodes, featurePath), "path");
   const selection = normalizeScaffolding(contract.scaffolding).selection;
-  const localSelection = Object.fromEntries(Object.entries(selection).map(([key, entries]) =>
-    [key, entries.filter((entry) => entry.owner === "repository" || entry.owner === change.feature)]));
   // Scaffolding preferences for inactive variants remain persisted; they do not
   // introduce paths into a migration or require a configuration write in advance.
-  localSelection.excluded = localSelection.excluded.filter((entry) =>
-    after.nodes.some((node) => node.nodeId === entry.nodeId && node.owner === entry.owner));
+  const localSelection = selectActiveSeedSelection(after, selection);
   if (change.kind === "organize-api") localSelection.examples = [];
   const requirements = getArchitectureSeedPlan(after, {
     includeRoots: ["packages", "tests"].filter((role) => paths?.[role]), selection: localSelection,

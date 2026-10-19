@@ -1,5 +1,6 @@
 import templates from "#src/architecture/seed-templates.json" with { type: "json" };
 import { architectureDecisionCatalog } from "#src/architecture/decisions.js";
+import { getSeedExclusionReason, getSeedGenerationRequirements } from "#src/architecture/seed-selection.js";
 
 function renderTemplate(id, node) {
   const template = templates.templates[id];
@@ -22,7 +23,7 @@ function selectedReason(node) {
   if (["packages", "tests"].includes(node.role)) return { code: "selected-root", message: `Explicitly selected ${node.role} root for this new repository.` };
   if (node.requirement === "feature-entrypoint") return { code: "feature-entrypoint", message: "Default public entrypoint for the ARCH-007 alternatives." };
   const origin = node.provenance?.findLast((entry) => entry.kind !== "blueprint");
-  if (origin) return { code: "active-responsibility", message: `Selected ${origin.kind} "${origin.id}"${origin.value === undefined ? "" : ` = ${origin.value}`} requires this ${node.kind}. ${node.description}` };
+  if (origin) return { code: "active-responsibility", message: `Selected ${origin.kind} "${origin.id}"${origin.value === undefined ? "" : ` = ${origin.value}`} contributes this ${node.kind}. ${node.description}` };
   if (node.required) return { code: node.kind === "file" ? "required-file" : "required-boundary", message: `Required by the architecture inside its active parent. ${node.description}` };
   return { code: node.kind === "file" ? "base-file" : "selected-boundary", message: node.description };
 }
@@ -66,8 +67,8 @@ export function getArchitectureSeedPlan(reference, { includeRoots = [], selectio
     excludedKeys.add(key);
     const node = byIdentity.get(key);
     if (!node) throw new TypeError(`Unknown seed node "${item.nodeId}" for "${item.owner}"`);
-    if (node.role === "feature") throw new TypeError(`Selected feature root "${item.nodeId}" for "${item.owner}" cannot be excluded`);
-    if (node.required || node.presence === "required") throw new TypeError(`Required seed node "${item.nodeId}" for "${item.owner}" cannot be excluded`);
+    const reason = getSeedExclusionReason(node, reference);
+    if (reason) throw new TypeError(reason);
   }
 
   const exampleKeys = new Set();
@@ -104,17 +105,8 @@ export function getArchitectureSeedPlan(reference, { includeRoots = [], selectio
     }
   }
 
-  const dependencies = (architectureDecisionCatalog.generationDependencies ?? []).filter((item) =>
-    reference.extensionRecord.some((entry) => entry.id === item.when.extension && entry.enabled === item.when.enabled) &&
-    reference.decisionRecord.some((entry) => entry.id === item.when.decision && entry.value === item.when.value && entry.active));
-  for (const dependency of dependencies) {
-    const required = byIdentity.get(pairKey(dependency.requires));
-    const blocked = required && excluded.some((item) => {
-      const excludedNode = byIdentity.get(pairKey(item));
-      return excludedNode && excludedNode.owner === required.owner &&
-        (required.path === excludedNode.path || required.path.startsWith(`${excludedNode.path}/`));
-    });
-    if (blocked) throw new TypeError(dependency.message);
+  for (const { node, message } of getSeedGenerationRequirements(reference)) {
+    if (!selected.has(node.path)) throw new TypeError(message);
   }
 
   // Add selected example sets only after validating their complete feature ownership.
@@ -140,6 +132,7 @@ export function getArchitectureSeedPlan(reference, { includeRoots = [], selectio
     if (hasChildren) continue;
     const marker = { ...node, path: `${node.path}/.gitkeep`, nodeId: `${node.nodeId}.gitkeep`, kind: "file", presence: "optional", required: false,
       contentKind: "structural", templateId: node.markerTemplateId, templateVersion: node.markerTemplateVersion };
+    delete marker.seedSelection;
     entries.push(makeEntry(marker, { code: "empty-directory-marker", message: `Keep the selected empty ${node.role} directory in version control.` }));
   }
 

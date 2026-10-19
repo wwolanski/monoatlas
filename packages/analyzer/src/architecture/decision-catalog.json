@@ -112,7 +112,8 @@
           "presence": "optional",
           "contentKind": "base",
           "templateId": "seed.base.gateway",
-          "templateVersion": 1
+          "templateVersion": 1,
+          "seedSelection": "file"
         }
       ],
       "requiresLayers": [
@@ -157,7 +158,8 @@
           "presence": "optional",
           "contentKind": "base",
           "templateId": "seed.base.feature-store",
-          "templateVersion": 1
+          "templateVersion": 1,
+          "seedSelection": "file"
         }
       ],
       "requiresLayers": [
@@ -259,7 +261,8 @@
               "presence": "optional",
               "contentKind": "base",
               "templateId": "seed.base.use-cases",
-              "templateVersion": 1
+              "templateVersion": 1,
+              "seedSelection": "file"
             }
           ],
           "identity": {
@@ -300,7 +303,8 @@
               "presence": "optional",
               "contentKind": "base",
               "templateId": "seed.base.app-queries",
-              "templateVersion": 1
+              "templateVersion": 1,
+              "seedSelection": "file"
             },
             {
               "path": "{application}/write/commands.ts",
@@ -313,7 +317,8 @@
               "presence": "optional",
               "contentKind": "base",
               "templateId": "seed.base.app-commands",
-              "templateVersion": 1
+              "templateVersion": 1,
+              "seedSelection": "file"
             }
           ],
           "identity": {
@@ -369,7 +374,8 @@
               "presence": "optional",
               "contentKind": "base",
               "templateId": "seed.base.http-client",
-              "templateVersion": 1
+              "templateVersion": 1,
+              "seedSelection": "file"
             }
           ],
           "identity": {
@@ -415,7 +421,8 @@
               "contentKind": "base",
               "templateId": "seed.base.http-client",
               "templateVersion": 1,
-              "requires": "backend-integration"
+              "requires": "backend-integration",
+              "seedSelection": "file"
             }
           ],
           "identity": {
@@ -498,7 +505,8 @@
               "presence": "optional",
               "contentKind": "base",
               "templateId": "seed.base.api-queries",
-              "templateVersion": 1
+              "templateVersion": 1,
+              "seedSelection": "file"
             },
             {
               "path": "{infrastructure}/api/write/commands.ts",
@@ -511,7 +519,8 @@
               "presence": "optional",
               "contentKind": "base",
               "templateId": "seed.base.api-commands",
-              "templateVersion": 1
+              "templateVersion": 1,
+              "seedSelection": "file"
             }
           ],
           "identity": {
@@ -586,7 +595,8 @@
               "presence": "optional",
               "contentKind": "base",
               "templateId": "seed.base.dto",
-              "templateVersion": 1
+              "templateVersion": 1,
+              "seedSelection": "file"
             },
             {
               "path": "{infrastructure}/api/mappers/mappers.ts",
@@ -599,7 +609,8 @@
               "presence": "optional",
               "contentKind": "base",
               "templateId": "seed.base.mappers",
-              "templateVersion": 1
+              "templateVersion": 1,
+              "seedSelection": "file"
             }
           ],
           "identity": {
@@ -654,7 +665,8 @@
               "owner": "feature",
               "contentKind": "base",
               "templateId": "seed.base.selectors",
-              "templateVersion": 1
+              "templateVersion": 1,
+              "seedSelection": "file"
             }
           ],
           "identity": {
@@ -687,7 +699,8 @@
               "presence": "optional",
               "contentKind": "base",
               "templateId": "seed.base.selectors",
-              "templateVersion": 1
+              "templateVersion": 1,
+              "seedSelection": "file"
             }
           ],
           "identity": {
@@ -730,7 +743,8 @@
               "presence": "optional",
               "contentKind": "base",
               "templateId": "seed.base.view-model",
-              "templateVersion": 1
+              "templateVersion": 1,
+              "seedSelection": "file"
             }
           ],
           "identity": {
@@ -763,7 +777,8 @@
               "presence": "optional",
               "contentKind": "base",
               "templateId": "seed.base.view-model",
-              "templateVersion": 1
+              "templateVersion": 1,
+              "seedSelection": "file"
             }
           ],
           "identity": {
@@ -796,7 +811,8 @@
               "presence": "optional",
               "contentKind": "base",
               "templateId": "seed.base.view-model",
-              "templateVersion": 1
+              "templateVersion": 1,
+              "seedSelection": "file"
             }
           ],
           "identity": {
@@ -907,7 +923,8 @@
               "presence": "optional",
               "contentKind": "base",
               "templateId": "seed.base.events",
-              "templateVersion": 1
+              "templateVersion": 1,
+              "seedSelection": "file"
             },
             {
               "path": "{composition}/cache/connect-cache.ts",
@@ -920,7 +937,8 @@
               "presence": "optional",
               "contentKind": "base",
               "templateId": "seed.base.connect-cache",
-              "templateVersion": 1
+              "templateVersion": 1,
+              "seedSelection": "file"
             },
             {
               "path": "{infrastructure}/api/cache/invalidation/invalidate.ts",
@@ -933,7 +951,8 @@
               "presence": "optional",
               "contentKind": "base",
               "templateId": "seed.base.invalidate",
-              "templateVersion": 1
+              "templateVersion": 1,
+              "seedSelection": "file"
             }
           ],
           "flows": [

@@ -3,6 +3,7 @@ import skeleton from "#src/architecture/decision-skeleton.json" with { type: "js
 import templates from "#src/architecture/seed-templates.json" with { type: "json" };
 import { createReferenceArchitecture, normalizeArchitecture } from "#src/architecture/reference.js";
 import { getArchitectureSeedPlan } from "#src/architecture/seed-plan.js";
+import { getSeedExclusionReason, selectActiveSeedSelection } from "#src/architecture/seed-selection.js";
 import { seedContentFingerprint, seedDataFingerprint } from "#src/architecture/seed-fingerprint.js";
 import { createSeedTooling } from "#src/architecture/seed-tooling.js";
 import { canonicalJson } from "#src/architecture/canonical-json.js";
@@ -24,7 +25,8 @@ function featureName(value, field) {
 
 function authoredNodes() {
   return [...skeleton, ...Object.values(catalog.extensions).flatMap((entry) => entry.nodes),
-    ...Object.values(catalog.decisions).flatMap((entry) => Object.values(entry.options).flatMap((option) => option.nodes)),
+    ...Object.entries(catalog.decisions).flatMap(([id, entry]) => Object.values(entry.options)
+      .flatMap((option) => option.nodes.map((node) => ({ ...node, provenance: [{ kind: "decision", id }] })))),
     ...Object.values(catalog.examples ?? {}).flatMap((entry) => entry.nodes)];
 }
 
@@ -45,8 +47,9 @@ export function normalizeSeedSelection(value = {}) {
         const nodes = authoredNodes().filter((node) => node.nodeId === entry.nodeId);
         if (!nodes.length) throw new TypeError(`Unknown seed node "${entry.nodeId}".`);
         if (!nodes.some((node) => (node.owner === "repository") === (entry.owner === "repository"))) throw new TypeError(`Invalid owner for seed node "${entry.nodeId}".`);
-        if (nodes.some((node) => ["source", "features", "feature", "packages", "tests"].includes(node.role))) {
-          throw new TypeError("Use paths and featureNames to choose roots and instances; required roots cannot be excluded.");
+        for (const node of nodes) {
+          const reason = getSeedExclusionReason(node);
+          if (reason) throw new TypeError(reason);
         }
       } else if (!Object.hasOwn(catalog.examples ?? {}, entry.id)) throw new TypeError(`Unknown seed example "${entry.id}".`);
       const key = `${entry.owner}:${entry[idKey]}`;
@@ -83,9 +86,7 @@ function sourceProjection(design) {
   }));
   const entries = new Map();
   for (const reference of references) {
-    const name = reference.nodes.find((node) => node.role === "feature" && !node.template).owner;
-    const selection = Object.fromEntries(Object.entries(design.selection).map(([group, values]) =>
-      [group, values.filter((entry) => entry.owner === "repository" || entry.owner === name)]));
+    const selection = selectActiveSeedSelection(reference, design.selection);
     const plan = getArchitectureSeedPlan(reference, {
       includeRoots: ["packages", "tests"].filter((role) => design.paths[role] !== null), selection,
     });

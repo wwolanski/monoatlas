@@ -1,0 +1,49 @@
+import catalog from "#src/architecture/decision-catalog.json" with { type: "json" };
+
+/** Project already-validated preferences without losing choices for inactive variants. */
+export function selectActiveSeedSelection(reference, selection) {
+  const feature = reference.nodes.find((node) => node.role === "feature")?.owner;
+  return {
+    excluded: selection.excluded.filter((entry) => reference.nodes.some((node) =>
+      node.nodeId === entry.nodeId && node.owner === entry.owner)),
+    examples: selection.examples.filter((entry) => entry.owner === feature),
+  };
+}
+
+/** Resolve generation dependencies against the active feature, not authored templates. */
+export function getSeedGenerationRequirements(reference) {
+  const feature = reference.nodes.find((node) => node.role === "feature")?.owner;
+  return (catalog.generationDependencies ?? []).filter((dependency) =>
+    reference.extensionRecord.some((entry) => entry.id === dependency.when.extension && entry.enabled === dependency.when.enabled) &&
+    reference.decisionRecord.some((entry) => entry.id === dependency.when.decision && entry.value === dependency.when.value && entry.active))
+    .map((dependency) => {
+      const owner = dependency.requires.owner === "feature" ? feature : "repository";
+      const node = reference.nodes.find((entry) => entry.nodeId === dependency.requires.nodeId && entry.owner === owner);
+      if (!node) throw new TypeError(`Missing generation dependency "${dependency.requires.nodeId}" for "${owner}". ${dependency.message}`);
+      return { node, message: dependency.message };
+    });
+}
+
+/** Null means this starter can be omitted. Architecture presence is a separate contract. */
+export function getSeedExclusionReason(node, reference) {
+  if (["source", "features", "feature", "packages", "tests"].includes(node.role)) {
+    return "Use paths and featureNames to choose roots and instances; required roots cannot be excluded.";
+  }
+  if (node.required || node.presence === "required") return `Required seed node "${node.nodeId}" cannot be excluded.`;
+  if (node.contentKind === "example" || node.presence === "illustrative") return "Choose example sets with selection.examples; example nodes cannot be excluded individually.";
+  if (reference) {
+    const dependency = getSeedGenerationRequirements(reference).find(({ node: required }) => required.owner === node.owner &&
+      (required.path === node.path || required.path.startsWith(`${node.path}/`)));
+    if (dependency) return dependency.message;
+  }
+  const area = node.seedSelection === "area" && node.owner === "repository" &&
+    (node.kind ?? "directory") === "directory" && node.contentKind === "structural";
+  const file = node.seedSelection === "file" && node.kind === "file" && node.contentKind === "base";
+  if (!area && !file) {
+    const decision = node.provenance?.findLast((origin) => origin.kind === "decision");
+    return decision
+      ? `Seed node "${node.nodeId}" is controlled by decision "${decision.id}". Change that architecture decision instead of excluding its generated boundary.`
+      : `Seed node "${node.nodeId}" is controlled by the architecture. Seed exclusions only select declared independent starter areas and starter files.`;
+  }
+  return null;
+}

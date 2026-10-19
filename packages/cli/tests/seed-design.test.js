@@ -106,6 +106,19 @@ describe("seed design API and CLI transport", () => {
     expect(() => createSeedProject({ ...design, apiVersion: "repoatlas.seed-design/v99" })).toThrow(/seed-design\/v1/i);
   });
 
+  it("rejects architecture-controlled directory exclusions in a persisted design before writing", () => {
+    const root = rootDirectory();
+    const design = designFixture();
+    design.selection.excluded.push({ nodeId: "feature.storage-dir", owner: "orders" });
+    const designPath = path.join(root, "design.json");
+    fs.writeFileSync(designPath, `${JSON.stringify(design, null, 2)}\n`);
+
+    const result = runCli(root, ["seed", "--design", "design.json", "--format=json"]);
+    expect(result.status).toBe(1);
+    expect(result.stdout + result.stderr).toMatch(/feature\.storage-dir.*controlled by the architecture|architecture.*starter areas/i);
+    expect(fs.readdirSync(root)).toEqual(["design.json"]);
+  });
+
   it("rejects combining a design document with command-line architecture choices", () => {
     const root = rootDirectory();
     fs.writeFileSync(path.join(root, "design.json"), JSON.stringify(designFixture()));

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { createReferenceArchitecture, getArchitectureSeedPlan, architectureDecisionCatalog, validateArchitectureCatalog } from "@/architecture/index.js";
+import { createReferenceArchitecture, getArchitectureSeedPlan, getSeedExclusionReason, architectureDecisionCatalog, validateArchitectureCatalog } from "@/architecture/index.js";
 
 describe("architecture seed projection", () => {
   it("projects every selected directory and versioned base file, independent of node order", () => {
@@ -49,12 +49,45 @@ describe("architecture seed projection", () => {
 
   it("omits an excluded optional subtree and rejects duplicate, unknown, and required exclusions", () => {
     const reference = createReferenceArchitecture({ featureName: "orders" });
-    const selection = { excluded: [{ nodeId: "feature.storage-dir", owner: "orders" }], examples: [] };
-    expect(getArchitectureSeedPlan(reference, { selection }).entries.some((entry) => entry.path.includes("/infrastructure/storage"))).toBe(false);
+    const selection = { excluded: [{ nodeId: "repository.shared-domain-dir", owner: "repository" }], examples: [] };
+    expect(getArchitectureSeedPlan(reference, { selection }).entries.some((entry) => entry.path === "src/shared/domain")).toBe(false);
     expect(() => getArchitectureSeedPlan(reference, { selection: { excluded: [selection.excluded[0], selection.excluded[0]] } })).toThrow(/Duplicate/);
     expect(() => getArchitectureSeedPlan(reference, { selection: { excluded: [{ nodeId: "unknown.node", owner: "orders" }] } })).toThrow(/Unknown seed node/);
     expect(() => getArchitectureSeedPlan(reference, { selection: { excluded: [{ nodeId: "feature.public-entry", owner: "orders" }] } })).toThrow(/Required/);
-    expect(() => getArchitectureSeedPlan(reference, { selection: { excluded: [{ nodeId: "feature.boundary", owner: "orders" }] } })).toThrow(/feature root/);
+    expect(() => getArchitectureSeedPlan(reference, { selection: { excluded: [{ nodeId: "feature.boundary", owner: "orders" }] } })).toThrow(/required roots/);
+  });
+
+  it("allows only declared areas and optional base files to be excluded", () => {
+    const reference = createReferenceArchitecture({ featureName: "orders" });
+    const byId = (nodeId, owner = "orders") => reference.nodes.find((node) => node.nodeId === nodeId && node.owner === owner);
+    expect(getSeedExclusionReason(byId("repository.shared-domain-dir", "repository"), reference)).toBeNull();
+    expect(getSeedExclusionReason(byId("feature.domain-model"), reference)).toBeNull();
+    expect(getArchitectureSeedPlan(reference, { selection: { excluded: [{ nodeId: "feature.domain-model", owner: "orders" }] } }).entries)
+      .not.toContainEqual(expect.objectContaining({ path: "src/features/orders/domain/model.ts" }));
+
+    const architecture = createReferenceArchitecture({ featureName: "orders", architecture: {
+      extensions: { "backend-integration": true },
+      decisions: { "use-case-organization": "flat" },
+    } });
+    for (const nodeId of ["feature.storage-dir", "feature.composition", "transport.shared-http", "feature.use-case-organization.flat.application-use-cases"]) {
+      const owner = nodeId.startsWith("transport.") ? "repository" : "orders";
+      const node = architecture.nodes.find((entry) => entry.nodeId === nodeId && entry.owner === owner);
+      expect(node, nodeId).toBeDefined();
+      expect(getSeedExclusionReason(node, architecture), nodeId).toMatch(/architecture|controlled|dependency|backend/i);
+      expect(() => getArchitectureSeedPlan(architecture, { selection: { excluded: [{ nodeId, owner }] } })).toThrow();
+    }
+
+    const readWrite = createReferenceArchitecture({ featureName: "orders", architecture: { decisions: { "use-case-organization": "read-write" } } });
+    expect(() => getArchitectureSeedPlan(readWrite, { selection: { excluded: [{ nodeId: "feature.use-cases", owner: "orders" }] } }))
+      .toThrow(/Unknown seed node/);
+  });
+
+  it("keeps shared transport dependency exclusions prohibited even when backend integration is inactive", () => {
+    const reference = createReferenceArchitecture({ featureName: "orders" });
+    const sharedHttp = reference.nodes.find((node) => node.nodeId === "transport.shared-http");
+    expect(sharedHttp).toBeDefined();
+    expect(getSeedExclusionReason(sharedHttp, reference)).not.toBeNull();
+    expect(() => getArchitectureSeedPlan(reference, { selection: { excluded: [{ nodeId: "transport.shared-http", owner: "repository" }] } })).toThrow();
   });
 
   it("omits packages and tests unless selected and emits markers for selected empty roots", () => {
@@ -63,12 +96,16 @@ describe("architecture seed projection", () => {
     const selected = getArchitectureSeedPlan(reference, { includeRoots: ["packages", "tests"] });
     expect(selected.entries.map((entry) => entry.path)).toEqual(expect.arrayContaining(["packages", "packages/.gitkeep", "tests", "tests/.gitkeep"]));
     expect(selected.entries.filter((entry) => entry.path.endsWith(".gitkeep")).every((entry) => entry.templateId === "seed.directory-marker")).toBe(true);
+    expect(selected.entries.filter((entry) => entry.path.endsWith(".gitkeep")).every((entry) => !Object.hasOwn(entry, "seedSelection"))).toBe(true);
     expect(() => getArchitectureSeedPlan(reference, { includeRoots: ["domain"] })).toThrow(/only accepts packages and tests/);
   });
 
   it("requires shared HTTP when an active backend selects the shared transport", () => {
     const reference = createReferenceArchitecture({ featureName: "orders", architecture: { extensions: { "backend-integration": true } } });
     expect(() => getArchitectureSeedPlan(reference, { selection: { excluded: [{ nodeId: "transport.shared-http", owner: "repository" }] } })).toThrow(/active backend uses the selected shared HTTP transport/);
+
+    const missingTarget = { ...reference, nodes: reference.nodes.filter((node) => node.nodeId !== "transport.shared-http") };
+    expect(() => getArchitectureSeedPlan(missingTarget)).toThrow(/Missing generation dependency.*transport\.shared-http/);
   });
 
   it("adds an explicitly selected complete example and its declared named public export", () => {
