@@ -2,11 +2,23 @@ import fs from "node:fs";
 import path from "node:path";
 import ts from "typescript";
 
-const MODULE_ROOT_FILE_PATTERN = /^index\.(?:[cm]?[jt]s|[jt]sx)$/;
+import {
+  publicEntrypointsForSettings,
+} from "#src/repository/module-specifier-resolver.js";
+
 const MAX_CACHE_ENTRIES = 100_000;
 const packageManifestCache = new Map();
 const packageDataCache = new Map();
 const packageEntrypointCache = new Map();
+
+function isOutsideDirectory(directory, candidate) {
+  const relative = path.relative(directory, candidate);
+  return (
+    relative === ".." ||
+    relative.startsWith(`..${path.sep}`) ||
+    path.isAbsolute(relative)
+  );
+}
 
 function setBounded(cache, key, value) {
   if (cache.has(key)) cache.delete(key);
@@ -66,24 +78,44 @@ export function resetModulePublicApiCaches() {
 
 export function moduleRootForPublicApi(filename, options) {
   const normalized = path.resolve(filename);
-  if (!MODULE_ROOT_FILE_PATTERN.test(path.basename(normalized))) return null;
-
-  const moduleRoot = path.dirname(normalized);
-  const featuresRoot = path.dirname(moduleRoot);
+  let featuresRoot = null;
   if (options?.paths && Object.hasOwn(options.paths, "features")) {
     if (!options.paths.features) return null;
     const repositoryRoot = options.root ?? process.cwd();
-    if (
-      path.normalize(featuresRoot) !==
-      path.normalize(path.resolve(repositoryRoot, options.paths.features))
-    ) {
-      return null;
-    }
+    featuresRoot = path.normalize(
+      path.resolve(repositoryRoot, options.paths.features),
+    );
   } else {
-    if (path.basename(featuresRoot) !== "features") return null;
-    if (path.basename(path.dirname(featuresRoot)) !== "src") return null;
+    let candidate = path.dirname(normalized);
+    while (candidate !== path.dirname(candidate)) {
+      if (
+        path.basename(candidate) === "features" &&
+        path.basename(path.dirname(candidate)) === "src"
+      ) {
+        featuresRoot = candidate;
+        break;
+      }
+      candidate = path.dirname(candidate);
+    }
   }
 
+  if (!featuresRoot) return null;
+  const relative = path.relative(featuresRoot, normalized);
+  if (!relative || isOutsideDirectory(featuresRoot, normalized)) {
+    return null;
+  }
+  const [featureName, ...entrypointSegments] = relative.split(path.sep);
+  if (!featureName || entrypointSegments.length === 0) return null;
+
+  const entrypoint = entrypointSegments.join("/");
+  const publicEntrypoints = publicEntrypointsForSettings(options);
+  if (!publicEntrypoints.includes(entrypoint)) return null;
+
+  const moduleRoot = path.join(featuresRoot, featureName);
+  const moduleRelative = path.relative(moduleRoot, normalized);
+  if (!moduleRelative || isOutsideDirectory(moduleRoot, normalized)) {
+    return null;
+  }
   return moduleRoot;
 }
 

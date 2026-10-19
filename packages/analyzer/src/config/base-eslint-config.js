@@ -29,6 +29,7 @@ import testModuleBoundary from "#src/eslint-rules/tests/test-module-boundary.js"
 import { lintMessageRegistry } from "#src/registry/index.js";
 import { profileBoundaryElements, profileBoundaryPolicies } from "#src/architecture/boundaries.js";
 import { normalizeArchitecture, createReferenceArchitecture } from "#src/architecture/reference.js";
+import { DEFAULT_PUBLIC_ENTRYPOINTS } from "#src/repository/module-specifier-resolver.js";
 import {
   explicitExtensionOptions,
   noRelativeInternalImportsConfig,
@@ -91,6 +92,17 @@ export function createBaseEslintConfig({ effectiveConfig, resolverCacheKey }) {
   const testing = effectiveConfig.testing;
   const alias = normalizePath(effectiveConfig.alias);
   const repositoryRoot = effectiveConfig.root ?? process.cwd();
+  const configuredPublicEntrypointOptions = publicEntrypointOptions(
+    effectiveConfig.rules,
+    "ARCH-007",
+  );
+  const publicEntrypoints =
+    configuredPublicEntrypointOptions.entrypoints ?? DEFAULT_PUBLIC_ENTRYPOINTS;
+  const featurePublicEntrypointPatterns = features
+    ? publicEntrypoints.map((entrypoint) =>
+        nestedGlob(features, `*/${entrypoint}`),
+      )
+    : [];
   const aliasPath = (suffix) => `${alias}/${suffix}`;
   const sourceFiles = nestedGlob(source, "**/*.{js,jsx,ts,tsx}");
   const sourceModuleFiles = nestedGlob(
@@ -114,15 +126,16 @@ export function createBaseEslintConfig({ effectiveConfig, resolverCacheKey }) {
   const parserProject = typescript.lintProject
     ? path.resolve(repositoryRoot, typescript.lintProject)
     : null;
-  const featureIndexConfig = features
+  const featurePublicApiConfig = features
     ? {
-        files: [nestedGlob(features, "*/index.{cjs,cts,js,jsx,mjs,mts,ts,tsx}")],
+        files: featurePublicEntrypointPatterns,
         settings: {
           repoatlas: {
             resolverCacheKey,
             root: repositoryRoot,
             alias,
             paths: { source, features, packages, tests },
+            publicEntrypoints,
             packagePolicy: effectiveConfig.packagePolicy,
             testing,
           },
@@ -145,6 +158,7 @@ export function createBaseEslintConfig({ effectiveConfig, resolverCacheKey }) {
             root: repositoryRoot,
             alias,
             paths: { source, features, packages, tests },
+            publicEntrypoints,
             packagePolicy: effectiveConfig.packagePolicy,
             testing,
           },
@@ -153,11 +167,11 @@ export function createBaseEslintConfig({ effectiveConfig, resolverCacheKey }) {
         rules: {
           "local/public-entrypoint-only": [
             "error",
-            publicEntrypointOptions(effectiveConfig.rules, "ARCH-007"),
+            configuredPublicEntrypointOptions,
           ],
           "local/test-module-boundary": [
             "error",
-            publicEntrypointOptions(effectiveConfig.rules, "ARCH-007"),
+            configuredPublicEntrypointOptions,
           ],
         },
       }
@@ -239,6 +253,7 @@ export function createBaseEslintConfig({ effectiveConfig, resolverCacheKey }) {
         root: repositoryRoot,
         alias,
         paths: { source, features, packages, tests },
+        publicEntrypoints,
         packagePolicy: effectiveConfig.packagePolicy,
         testing,
       },
@@ -259,15 +274,15 @@ export function createBaseEslintConfig({ effectiveConfig, resolverCacheKey }) {
       "local/package-layer-boundaries": "error",
       "local/no-self-public-entrypoint-import": [
         "error",
-        publicEntrypointOptions(effectiveConfig.rules, "ARCH-020"),
+        configuredPublicEntrypointOptions,
       ],
       "local/public-entrypoint-only": [
         "error",
-        publicEntrypointOptions(effectiveConfig.rules, "ARCH-007"),
+        configuredPublicEntrypointOptions,
       ],
       "local/test-module-boundary": [
         "error",
-        publicEntrypointOptions(effectiveConfig.rules, "ARCH-007"),
+        configuredPublicEntrypointOptions,
       ],
       "import-x/order": [
         "error",
@@ -322,7 +337,7 @@ export function createBaseEslintConfig({ effectiveConfig, resolverCacheKey }) {
       ],
     },
   },
-  ...(featureIndexConfig ? [featureIndexConfig] : []),
+  ...(featurePublicApiConfig ? [featurePublicApiConfig] : []),
   ...(dedicatedTestBoundaryConfig ? [dedicatedTestBoundaryConfig] : []),
   {
     files: compact([sourceModuleFiles, packageFiles]),
@@ -466,17 +481,17 @@ export function createBaseEslintConfig({ effectiveConfig, resolverCacheKey }) {
               disallow: { to: { element: { type: "feature-ui" } } },
               message: architectureMessages.infrastructureToUi.message,
             },
-            {
+            ...publicEntrypoints.map((entrypoint) => ({
               from: {
                 element: {
                   type: "feature-module",
-                  fileInternalPath: "index.{cjs,cts,js,jsx,mjs,mts,ts,tsx}",
+                  fileInternalPath: entrypoint,
                 },
               },
               dependency: { nodeKind: "export" },
               disallow: { to: { element: { type: "feature-infrastructure" } } },
               message: architectureMessages.publicInfrastructureExport.message,
-            },
+            })),
             {
               from: { element: { type: featureElementTypes } },
               disallow: {

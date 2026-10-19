@@ -175,6 +175,11 @@ export function publicEntrypointOptions(ruleControls, ruleId) {
     ) {
       throw new TypeError(`rules.${ruleId}.options.entrypoints[${index}] must be relative to a module root`);
     }
+    if ([...value].some((character) => "*?{}[]".includes(character))) {
+      throw new TypeError(
+        `rules.${ruleId}.options.entrypoints[${index}] must be a concrete path without glob characters`,
+      );
+    }
     return value;
   });
   if (new Set(normalized).size !== normalized.length) {

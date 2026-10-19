@@ -6,6 +6,7 @@ import {
   featureForFile,
   featuresRootForSettings,
   isFeatureEntrypoint,
+  publicEntrypointsForSettings,
   resolveModuleSpecifier,
   staticModuleSpecifier,
 } from "#src/repository/module-specifier-resolver.js";
@@ -14,8 +15,11 @@ import { classifyTestFile } from "#src/testing/test-policy.js";
 const noSelfMessage = architectureMessages.selfPublicEntrypointImport.message;
 
 function entrypointOptions(context) {
-  const configured = context.options[0]?.entrypoints;
-  return configured ?? DEFAULT_PUBLIC_ENTRYPOINTS;
+  const configured =
+    context.settings?.repoatlas?.publicEntrypoints ??
+    context.options[0]?.entrypoints ??
+    DEFAULT_PUBLIC_ENTRYPOINTS;
+  return publicEntrypointsForSettings({ publicEntrypoints: configured });
 }
 
 export default {

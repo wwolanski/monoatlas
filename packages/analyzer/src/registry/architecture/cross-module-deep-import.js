@@ -4,7 +4,7 @@ export const crossModuleDeepImport = defineMessage({
   code: "ARCH-007",
   summary: "Cross-module deep import is forbidden.",
   reason: "Other modules may access this module only through its public API.",
-  fix: "Import the required symbol from the target module root entry point (index.ts). If it is not exported there, decide whether it should become part of the module's public API.",
+  fix: "Import the required symbol from the target module's configured public entrypoint ({{entrypoint}}). If it is not exported there, decide whether it should become part of the module's public API.",
   capability: "code.architecture.public-entrypoint-only",
   certainty: "deterministic",
   tags: ["architecture", "boundaries", "imports", "public-api"],
@@ -20,7 +20,7 @@ export const crossModuleDeepImport = defineMessage({
           uniqueItems: true,
           items: { type: "string", minLength: 1 },
           description:
-            "Module-relative public entrypoint paths. Defaults to supported index source files.",
+            "Concrete module-relative public entrypoint file paths. Defaults to supported index source files.",
         },
       },
     },

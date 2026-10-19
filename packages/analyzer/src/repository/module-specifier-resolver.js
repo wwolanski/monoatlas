@@ -23,6 +23,18 @@ export const DEFAULT_PUBLIC_ENTRYPOINTS = Object.freeze([
   "index.cjs",
 ]);
 
+export function publicEntrypointsForSettings(settings) {
+  const configured = settings?.publicEntrypoints;
+  if (!Array.isArray(configured) || configured.length === 0) {
+    return DEFAULT_PUBLIC_ENTRYPOINTS;
+  }
+  return configured
+    .filter((entrypoint) => typeof entrypoint === "string" && entrypoint.trim() !== "")
+    .map((entrypoint) =>
+      path.posix.normalize(entrypoint.replaceAll("\\", "/").replace(/^\.\//, "")),
+    );
+}
+
 const SOURCE_EXTENSIONS = [
   ".ts",
   ".tsx",
@@ -565,6 +577,20 @@ export function hasExistingFeatureEntrypoint(
   );
   featureEntrypointCache.set(cacheKey, result);
   return result;
+}
+
+export function firstExistingFeatureEntrypoint(
+  feature,
+  entrypoints = DEFAULT_PUBLIC_ENTRYPOINTS,
+  namespace = featureCacheNamespaces.get(feature),
+) {
+  if (!feature?.root) return null;
+  const existing = entrypointPaths(feature, entrypoints).find((entrypoint) =>
+    existingFile(entrypoint, namespace),
+  );
+  return existing
+    ? path.relative(feature.root, existing).split(path.sep).join("/")
+    : null;
 }
 
 /** Clear resolver caches between tests or benchmark scenarios. */

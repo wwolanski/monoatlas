@@ -1,10 +1,11 @@
 import { architectureMessages } from "#src/registry/index.js";
 import {
   DEFAULT_PUBLIC_ENTRYPOINTS,
+  firstExistingFeatureEntrypoint,
   featureForFile,
   featuresRootForSettings,
-  hasExistingFeatureEntrypoint,
   isFeatureEntrypoint,
+  publicEntrypointsForSettings,
   resolveModuleSpecifier,
   staticModuleSpecifier,
 } from "#src/repository/module-specifier-resolver.js";
@@ -13,8 +14,11 @@ import { classifyTestFile } from "#src/testing/test-policy.js";
 const crossModuleMessage = architectureMessages.crossModuleDeepImport.message;
 
 function entrypointOptions(context) {
-  const configured = context.options[0]?.entrypoints;
-  return configured ?? DEFAULT_PUBLIC_ENTRYPOINTS;
+  const configured =
+    context.settings?.repoatlas?.publicEntrypoints ??
+    context.options[0]?.entrypoints ??
+    DEFAULT_PUBLIC_ENTRYPOINTS;
+  return publicEntrypointsForSettings({ publicEntrypoints: configured });
 }
 
 export default {
@@ -72,13 +76,20 @@ export default {
       if (!target) return;
 
       const targetFeature = featureForFile(target, settings, cwd);
-      if (!targetFeature || !hasExistingFeatureEntrypoint(targetFeature, entrypoints)) {
-        return;
-      }
+      if (!targetFeature) return;
+      const entrypoint = firstExistingFeatureEntrypoint(
+        targetFeature,
+        entrypoints,
+      );
+      if (!entrypoint) return;
       if (sourceFeature?.root === targetFeature.root) return;
       if (isFeatureEntrypoint(target, targetFeature, entrypoints)) return;
 
-      context.report({ node: source, messageId: "crossModuleDeepImport" });
+      context.report({
+        node: source,
+        messageId: "crossModuleDeepImport",
+        data: { entrypoint },
+      });
     };
 
     return {

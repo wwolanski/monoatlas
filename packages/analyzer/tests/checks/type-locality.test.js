@@ -258,12 +258,51 @@ describe("type locality project checker", () => {
       path.join(root, "src", "features", "demo", "index.ts"),
       "export type Feature = string",
     );
+    fs.writeFileSync(
+      path.join(root, "src", "features", "demo", "api.ts"),
+      "export type Feature = string",
+    );
 
     expect(
       discoverPublicApiFiles(root)
         .map((file) => path.relative(root, file))
         .sort(),
     ).toEqual(["packages/demo/src/index.ts", "src/features/demo/index.ts"]);
+
+    expect(
+      discoverPublicApiFiles(root, {
+        featuresRoot: "src/features",
+        packagesRoot: "packages",
+        entrypoints: ["api.ts"],
+      })
+        .map((file) => path.relative(root, file))
+        .sort(),
+    ).toEqual(["packages/demo/src/index.ts", "src/features/demo/api.ts"]);
+  });
+
+  it("uses configured feature entrypoints when collecting public type contracts", () => {
+    const diagnostics = project(
+      {
+        "src/features/demo/api.ts":
+          "export type { Shared } from './domain/shared.js'",
+        "src/features/demo/domain/shared.ts":
+          "export interface Shared { id: string }",
+      },
+      {
+        featuresRoot: "src/features",
+        packagesRoot: null,
+        entrypoints: ["api.ts"],
+        publicApiFiles: undefined,
+      },
+    );
+
+    expect(diagnostics).toEqual([
+      expect.objectContaining({
+        code: "TYPE-001",
+        name: "Shared",
+        publicContract: true,
+      }),
+    ]);
   });
 
   it("automatically protects contracts exposed by package type entrypoints", () => {

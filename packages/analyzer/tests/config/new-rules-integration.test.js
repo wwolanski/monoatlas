@@ -8,6 +8,11 @@ import { fixturePath } from "@tests/support/fixture-path.js";
 
 const sharedRoot = fixturePath("shared", "eslint-project");
 const referenceRoot = fixturePath("eslint-rules", "reference-policies");
+const publicApiRoot = fixturePath(
+  "eslint-rules",
+  "architecture",
+  "no-pass-through-public-api",
+);
 
 function configFor(root, rules = {}, paths = {}, testing = {}) {
   return createConfig({
@@ -239,8 +244,107 @@ describe("createConfig integration for new import and boundary rules", () => {
     ).toBe(false);
   });
 
+  it("uses ARCH-007 entrypoints for public API rules and ARCH-008", async () => {
+    const rules = { "ARCH-007": { options: { entrypoints: ["api.ts"] } } };
+    // This fixture exercises file-scoped rules, not typed linting, and has no tsconfig.
+    const noTsProject = { tsconfig: null };
+
+    const defaultIndexJs = await lint(
+      publicApiRoot,
+      "src/features/direct/index.js",
+      'export { foo } from "./application/foo.js";\n',
+      {},
+      noTsProject,
+    );
+    expect(hasCode(defaultIndexJs, "ARCH-014")).toBe(true);
+    expect(hasCode(defaultIndexJs, "ARCH-019")).toBe(false);
+
+    const defaultWildcardJs = await lint(
+      publicApiRoot,
+      "src/features/direct/index.js",
+      'export * from "./domain/foo.js";\n',
+      {},
+      noTsProject,
+    );
+    expect(hasCode(defaultWildcardJs, "ARCH-017")).toBe(true);
+
+    const forwarded = await lint(
+      publicApiRoot,
+      "src/features/direct/api.ts",
+      'export { foo } from "./application/foo.js";\n',
+      rules,
+      noTsProject,
+    );
+    expect(hasCode(forwarded, "ARCH-014")).toBe(true);
+    expect(hasCode(forwarded, "ARCH-019")).toBe(false);
+
+    const exportShape = await lint(
+      publicApiRoot,
+      "src/features/direct/api.ts",
+      'export { foo as publicFoo } from "./domain/foo.js";\n' +
+        'export * from "./domain/foo.js";\n',
+      rules,
+      noTsProject,
+    );
+    expect(hasCode(exportShape, "ARCH-018")).toBe(true);
+    expect(hasCode(exportShape, "ARCH-017")).toBe(true);
+    expect(hasCode(exportShape, "ARCH-019")).toBe(false);
+
+    const nestedRules = {
+      "ARCH-007": { options: { entrypoints: ["api.ts", "public/api.ts"] } },
+    };
+    const nestedApi = await lint(
+      publicApiRoot,
+      "src/features/direct/public/api.ts",
+      'export { foo as publicFoo } from "../domain/foo.js";\n',
+      nestedRules,
+      noTsProject,
+    );
+    expect(hasCode(nestedApi, "ARCH-018")).toBe(true);
+    expect(hasCode(nestedApi, "ARCH-019")).toBe(false);
+
+    const internalReexport = await lint(
+      publicApiRoot,
+      "src/features/direct/public/internal.ts",
+      'export { foo } from "../domain/foo.js";\n',
+      nestedRules,
+      noTsProject,
+    );
+    expect(hasCode(internalReexport, "ARCH-019")).toBe(true);
+
+    const infrastructure = await lint(
+      publicApiRoot,
+      "src/features/real-composition/public/api.ts",
+      'export { createBrowserRepository } from "../infrastructure/repository.ts";\n',
+      nestedRules,
+      noTsProject,
+    );
+    expect(hasCode(infrastructure, "ARCH-008")).toBe(true);
+  });
+
+  it("suggests the configured target entrypoint in ARCH-007", async () => {
+    const message = codeMessage(
+      await lint(
+        referenceRoot,
+        "src/app/__arch007-custom-fix.jsx",
+        'import "@/features/canvas/domain/canvasFrame.js";\n',
+        {
+          "ARCH-007": {
+            options: { entrypoints: ["server.ts", "testing.ts"] },
+          },
+        },
+      ),
+      "ARCH-007",
+    );
+    expect(message?.message).toContain("(testing.ts)");
+  });
+
   it("rejects entrypoint paths that escape or collapse to a module root", () => {
-    for (const entrypoints of [["nested/../../outside.ts"], ["."]]) {
+    for (const entrypoints of [
+      ["nested/../../outside.ts"],
+      ["."],
+      ["api-*.ts"],
+    ]) {
       expect(() =>
         configFor(referenceRoot, {
           "ARCH-007": { options: { entrypoints } },
@@ -379,12 +483,18 @@ describe("createConfig integration for new import and boundary rules", () => {
       "src/features/canvas/components/__arch020-testing.jsx",
       'import "@/features/canvas/testing.js";\n',
       {
-        "ARCH-020": {
+        "ARCH-007": {
           options: { entrypoints: ["index.ts", "testing.ts"] },
         },
       },
     );
     expect(hasCode(custom, "ARCH-020")).toBe(true);
+
+    expect(() =>
+      configFor(referenceRoot, {
+        "ARCH-020": { options: { entrypoints: ["testing.ts"] } },
+      }),
+    ).toThrow(/ARCH-020/);
 
     const file = "src/features/canvas/components/__arch020-controls.jsx";
     const source = 'import "@/features/canvas/index.js";\n';

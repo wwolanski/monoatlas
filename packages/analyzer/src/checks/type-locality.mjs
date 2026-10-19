@@ -5,6 +5,7 @@ import ts from "typescript";
 
 import { getRuleControl, isRuleEnabled } from "#src/config/rule-controls.js";
 import { discoverPackageSourceEntrypoints } from "#src/repository/module-public-api.js";
+import { publicEntrypointsForSettings } from "#src/repository/module-specifier-resolver.js";
 import { typesMessages } from "#src/registry/index.js";
 
 const DEFAULT_SOURCE_ROOTS = ["src", "packages"];
@@ -144,6 +145,7 @@ export function discoverPublicApiFiles(
     featuresRoot = "src/features",
     packagesRoot = "packages",
     packagePolicy,
+    entrypoints,
   } = {},
 ) {
   const publicApiFiles = new Set();
@@ -151,13 +153,27 @@ export function discoverPublicApiFiles(
     ? path.resolve(root, featuresRoot)
     : null;
   if (absoluteFeaturesRoot && fs.existsSync(absoluteFeaturesRoot)) {
+    const publicEntrypoints = publicEntrypointsForSettings({
+      publicEntrypoints: entrypoints,
+    });
     for (const entry of fs.readdirSync(absoluteFeaturesRoot, {
       withFileTypes: true,
     })) {
       if (!entry.isDirectory()) continue;
-      const entrypoint = path.join(absoluteFeaturesRoot, entry.name, "index.ts");
-      if (fs.existsSync(entrypoint))
-        publicApiFiles.add(path.resolve(entrypoint));
+      const featureRoot = path.join(absoluteFeaturesRoot, entry.name);
+      for (const configuredEntrypoint of publicEntrypoints) {
+        const entrypoint = path.resolve(featureRoot, configuredEntrypoint);
+        const relative = path.relative(featureRoot, entrypoint);
+        if (
+          relative &&
+          relative !== ".." &&
+          !relative.startsWith(`..${path.sep}`) &&
+          !path.isAbsolute(relative) &&
+          fs.existsSync(entrypoint)
+        ) {
+          publicApiFiles.add(entrypoint);
+        }
+      }
     }
   }
 
@@ -246,6 +262,7 @@ function analyzeTypeLocalityProject({
   featuresRoot = "src/features",
   packagesRoot = "packages",
   packagePolicy,
+  entrypoints,
 } = {}) {
   const absoluteRoot = path.resolve(root);
   const program = loadProgram(absoluteRoot, tsconfigPath);
@@ -272,6 +289,7 @@ function analyzeTypeLocalityProject({
       featuresRoot,
       packagesRoot,
       packagePolicy,
+      entrypoints,
     })
   )
     .map((fileName) => path.resolve(absoluteRoot, fileName))
