@@ -21,6 +21,47 @@ function nodeMap(reference) {
 }
 
 describe("module-aware architecture composition", () => {
+  it("maps every module and optional starter area into the ordered settings categories", () => {
+    expect(Object.keys(architectureDecisionCatalog.configurationCategories)).toEqual([
+      "project", "application", "backend", "state", "ui", "seed",
+    ]);
+    expect(architectureDecisionCatalog.configurationCategories).toEqual({
+      project: expect.objectContaining({ label: "Project", identity: { icon: "folder-tree", color: "slate" }, modules: [],
+        starterAreas: ["repository.app-routes", "repository.app-providers", "repository.assets", "repository.shared-domain-dir", "repository.shared-lib"] }),
+      application: expect.objectContaining({ label: "Application", identity: { icon: "workflow", color: "blue" }, modules: ["application", "domain", "composition"], starterAreas: [] }),
+      backend: expect.objectContaining({ label: "Backend", identity: { icon: "network", color: "violet" }, modules: ["backend-integration", "transport"], starterAreas: [] }),
+      state: expect.objectContaining({ label: "State", identity: { icon: "database", color: "teal" }, modules: ["client-state", "server-cache"], starterAreas: ["repository.app-state-dir"] }),
+      ui: expect.objectContaining({ label: "UI", identity: { icon: "panels", color: "amber" }, modules: ["ui-logic"], starterAreas: ["repository.shared-ui"] }),
+      seed: expect.objectContaining({ label: "Seed", identity: { icon: "file-code", color: "slate" }, modules: [], starterAreas: [] }),
+    });
+  });
+
+  it("rejects malformed settings category identities and module or starter-area references", () => {
+    const badIdentity = structuredClone(architectureDecisionCatalog);
+    badIdentity.configurationCategories.project.identity.icon = "Folder Tree";
+    expect(() => validateArchitectureCatalog(badIdentity)).toThrow(/configurationCategories\.project\.identity.*semantic icon and color/);
+
+    const unknownModule = structuredClone(architectureDecisionCatalog);
+    unknownModule.configurationCategories.application.modules.push("missing-module");
+    expect(() => validateArchitectureCatalog(unknownModule)).toThrow(/unknown reference "missing-module"/);
+
+    const duplicateModule = structuredClone(architectureDecisionCatalog);
+    duplicateModule.configurationCategories.project.modules.push("application");
+    expect(() => validateArchitectureCatalog(duplicateModule)).toThrow(/module "application" must belong to exactly one category/);
+
+    const missingModule = structuredClone(architectureDecisionCatalog);
+    missingModule.configurationCategories.application.modules = ["application", "composition"];
+    expect(() => validateArchitectureCatalog(missingModule)).toThrow(/module "domain" must belong to exactly one category/);
+
+    const requiredArea = structuredClone(architectureDecisionCatalog);
+    requiredArea.configurationCategories.project.starterAreas.push("repository.source");
+    expect(() => validateArchitectureCatalog(requiredArea)).toThrow(/unknown reference "repository.source"/);
+
+    const duplicateArea = structuredClone(architectureDecisionCatalog);
+    duplicateArea.configurationCategories.project.starterAreas.push("repository.shared-ui");
+    expect(() => validateArchitectureCatalog(duplicateArea)).toThrow(/starter areas must belong to exactly one category/);
+  });
+
   it("rejects contributions whose advertised role disagrees with import classification", () => {
     const catalog = structuredClone(architectureDecisionCatalog);
     catalog.extensions["backend-integration"].nodes[0].role = "ui";

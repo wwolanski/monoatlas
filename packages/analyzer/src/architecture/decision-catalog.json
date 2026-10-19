@@ -1,5 +1,49 @@
 {
   "version": 3,
+  "configurationCategories": {
+    "project": {
+      "label": "Project",
+      "description": "Repository structure and shared project folders.",
+      "identity": { "icon": "folder-tree", "color": "slate" },
+      "modules": [],
+      "starterAreas": ["repository.app-routes", "repository.app-providers", "repository.assets", "repository.shared-domain-dir", "repository.shared-lib"]
+    },
+    "application": {
+      "label": "Application",
+      "description": "How application work is organized and composed.",
+      "identity": { "icon": "workflow", "color": "blue" },
+      "modules": ["application", "domain", "composition"],
+      "starterAreas": []
+    },
+    "backend": {
+      "label": "Backend",
+      "description": "Feature API adapters and transport choices.",
+      "identity": { "icon": "network", "color": "violet" },
+      "modules": ["backend-integration", "transport"],
+      "starterAreas": []
+    },
+    "state": {
+      "label": "State",
+      "description": "Application and feature state boundaries, including server cache.",
+      "identity": { "icon": "database", "color": "teal" },
+      "modules": ["client-state", "server-cache"],
+      "starterAreas": ["repository.app-state-dir"]
+    },
+    "ui": {
+      "label": "UI",
+      "description": "Presentation logic and shared interface areas.",
+      "identity": { "icon": "panels", "color": "amber" },
+      "modules": ["ui-logic"],
+      "starterAreas": ["repository.shared-ui"]
+    },
+    "seed": {
+      "label": "Seed",
+      "description": "Optional starter files for a new repository.",
+      "identity": { "icon": "file-code", "color": "slate" },
+      "modules": [],
+      "starterAreas": []
+    }
+  },
   "blueprints": {
     "feature-layered": {
       "label": "Feature layered",

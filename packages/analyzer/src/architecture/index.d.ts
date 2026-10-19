@@ -114,8 +114,17 @@ export interface ArchitecturePolicyDefinition {
   readonly checks: readonly ArchitecturePolicyCheckDefinition[];
 }
 
+export interface ArchitectureConfigurationCategory {
+  readonly label: string;
+  readonly description: string;
+  readonly identity: SemanticIdentity;
+  readonly modules: readonly string[];
+  readonly starterAreas: readonly string[];
+}
+
 export interface ArchitectureDecisionCatalog {
   readonly version: 3;
+  readonly configurationCategories: Readonly<Record<string, ArchitectureConfigurationCategory>>;
   readonly blueprints: Readonly<Record<string, ArchitectureBlueprintDefinition>>;
   readonly decisions: Readonly<Record<string, ArchitectureDecisionDefinition>>;
   readonly extensions: Readonly<Record<string, ArchitectureExtensionDefinition>>;

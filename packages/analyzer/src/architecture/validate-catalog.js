@@ -1,4 +1,10 @@
+import skeleton from "#src/architecture/decision-skeleton.json" with { type: "json" };
+
 const LAYERS = ["domain", "application", "infrastructure", "ui", "composition"];
+const optionalRepositoryDirectories = new Set(skeleton
+  .filter((node) => node.owner === "repository" && node.contentKind === "structural" &&
+    (node.kind ?? "directory") === "directory" && node.presence === "optional")
+  .map((node) => node.nodeId));
 
 function validateNode(node, field, fail) {
   if (typeof node.path !== "string" || node.path.split("/").some((part) => !part || part === "." || part === "..") || node.path.includes("\\")) {
@@ -61,6 +67,29 @@ export function validateArchitectureCatalog(catalog, { ruleIds } = {}) {
     if (new Set(values).size !== values.length) fail(field, "contains duplicate references");
     for (const id of values) if (!allowed.includes(id)) fail(field, `unknown reference "${id}"`);
   };
+  if (!catalog.configurationCategories || typeof catalog.configurationCategories !== "object" || Array.isArray(catalog.configurationCategories)) {
+    fail("configurationCategories", "must be an ordered category record");
+  }
+  const categorizedModules = [];
+  const categorizedStarterAreas = [];
+  for (const [id, category] of Object.entries(catalog.configurationCategories)) {
+    const field = `configurationCategories.${id}`;
+    if (!category || typeof category !== "object" || Array.isArray(category)) fail(field, "must be a category record");
+    if (typeof category.label !== "string" || !category.label.trim()) fail(`${field}.label`, "must be a non-empty string");
+    if (typeof category.description !== "string" || !category.description.trim()) fail(`${field}.description`, "must be a non-empty string");
+    identity(category.identity, `${field}.identity`);
+    refs(category.modules, modules, `${field}.modules`);
+    refs(category.starterAreas, [...optionalRepositoryDirectories], `${field}.starterAreas`);
+    categorizedModules.push(...category.modules);
+    categorizedStarterAreas.push(...category.starterAreas);
+  }
+  for (const module of modules) {
+    const count = categorizedModules.filter((candidate) => candidate === module).length;
+    if (count !== 1) fail("configurationCategories", `module "${module}" must belong to exactly one category`);
+  }
+  if (new Set(categorizedStarterAreas).size !== categorizedStarterAreas.length) {
+    fail("configurationCategories", "starter areas must belong to exactly one category");
+  }
   const contribution = (definition, field, owner, affected = [owner]) => {
     refs(extensionRequirements(definition), extensions, `${field}.requires`);
     refs(definition.policies ?? [], policies, `${field}.policies`);

@@ -1,0 +1,78 @@
+import { getArchitectureOptions } from "@repoatlas/analyzer/architecture";
+
+import { architectureRequirementIds, architectureRequirementsEnabled } from "@web/features/structure/domain/architecture-requirements.js";
+import type { ConfigurationProps } from "@web/features/structure/ui/configuration-panel.types.js";
+import { baseline, catalog, decisions, extensions } from "@web/features/structure/ui/structure-model.js";
+import { DecisionSelect, SemanticMark } from "@web/features/structure/ui/structure-visuals.js";
+
+import type { ReactElement } from "react";
+
+export function ConfigurationModules({ moduleIds, options, reference, featureName, updatePreset, updateDecision, updateExtension, decisionRecord = [] }: ConfigurationProps & { moduleIds: readonly string[] }): ReactElement {
+  const activeExtensionIds = new Set(extensions.filter(([id]) => options.extensions[id]).map(([id]) => id));
+  const moduleCards = moduleIds.map((id) => ({
+    id,
+    module: catalog.modules[id],
+    extension: extensions.find(([, definition]) => definition.module === id),
+    decisions: decisions.filter(([, definition]) => definition.module === id),
+  })).filter(({ extension, decisions: ownedDecisions }) => extension || ownedDecisions.length > 0);
+  const orderedModuleCards = [
+    ...moduleCards.filter(({ extension }) => extension),
+    ...moduleCards.filter(({ extension }) => !extension),
+  ];
+  const featureNode = reference.nodes.find((node) => node.role === "feature");
+  const normalizedFeatureName = featureNode?.path.split("/").at(-1) ?? featureName.trim();
+  const featureOptions = getArchitectureOptions(reference, featureNode ?? null, { featureName: normalizedFeatureName });
+  return <>
+    <section className="config-section module-config-section">
+      {moduleCards.some(({ extension }) => extension) && <p className="field-hint">Capability switches apply to all features. Feature layout choices apply to {normalizedFeatureName}.</p>}
+      {orderedModuleCards.map(({ id, module, extension, decisions: ownedDecisions }) => {
+        const extensionId = extension?.[0];
+        const extensionDefinition = extension?.[1];
+        const requested = extensionId ? options.extensions[extensionId] : true;
+        const prerequisites = architectureRequirementIds(extensionDefinition?.requires);
+        const missingRequirements = prerequisites.filter((required) => !activeExtensionIds.has(required));
+        const canEnable = missingRequirements.length === 0;
+        const presetBlocksExtension = Boolean(extensionId && featureOptions.presets.some((profile) =>
+          profile.current && catalog.presets[profile.module]?.requires.includes(extensionId),
+        ));
+        return <div className="module-card" key={id} role="group" aria-label={module.label}>
+          <div className="module-card-heading"><SemanticMark identity={module.identity} /><h4>{module.label}</h4>
+            {extensionId && extensionDefinition && <button className="capability-switch" type="button" role="switch" aria-label={extensionDefinition.label} aria-checked={requested} disabled={!canEnable || presetBlocksExtension} data-color={module.identity.color} onClick={() => updateExtension(extensionId, !requested)}><span>{requested ? "On" : "Off"}</span><span className="switch-track" aria-hidden="true"><span className="switch-thumb" /></span></button>}
+          </div>
+          <p className="module-card-description">{module.description}</p>
+          {extensionId && !canEnable && <p className="module-requirement">Enable {missingRequirements.map((requirement) => catalog.extensions[requirement]?.label ?? requirement).join(", ")} first.</p>}
+          {extensionId && presetBlocksExtension && <p className="module-requirement">Remove the selected feature profile before turning this capability off.</p>}
+          {ownedDecisions.filter(([, definition]) => architectureRequirementsEnabled(definition.requires, options.extensions)).map(([decisionId, definition]) => {
+            const selectedValue = decisionRecord.find((decision) => decision.id === decisionId)?.value ?? options.decisions[decisionId] ?? baseline.decisions[decisionId];
+            const selectedOption = definition.options[selectedValue];
+            const decisionControl = <DecisionSelect label={definition.label} value={selectedValue} options={definition.options} onValueChange={(value) => updateDecision(decisionId, value)} />;
+            const affectedIds = decisionRecord.find((decision) => decision.id === decisionId)?.affectedModules ?? [];
+            const crossModuleEffects = affectedIds.filter((affectedId) => affectedId !== id);
+            return <div className="module-decision" key={decisionId}>
+              <div className="module-decision-heading"><SemanticMark identity={definition.identity} /><span>{definition.label}</span><span className="decision-scope">{definition.scope}</span></div>
+              {decisionControl}
+              <p className="field-hint">{selectedOption?.description ?? definition.description}</p>
+              {crossModuleEffects.length > 0 && <div className="influence-chips" role="list" aria-label={`Modules affected by ${definition.label}`}>
+                {crossModuleEffects.map((affectedId) => <span className="influence-chip" key={affectedId} role="listitem">{catalog.modules[affectedId] && <SemanticMark identity={catalog.modules[affectedId].identity} className="chip-identity" />}<span>{catalog.modules[affectedId]?.label ?? affectedId}</span></span>)}
+              </div>}
+            </div>;
+          })}
+        </div>;
+      })}
+    </section>
+    {featureOptions.presets.some((profile) => moduleIds.includes(profile.module)) && <section className="config-section profile-config-section"><h3 className="section-label">FEATURE PROFILES</h3>
+      {featureOptions.presets.filter((profile) => moduleIds.includes(profile.module)).map((profile) => <label className="field" key={profile.module}>
+        <span className="field-label">{catalog.modules[profile.module]?.label ?? profile.module} profile</span>
+        <select aria-label={`${catalog.modules[profile.module]?.label ?? profile.module} profile`} className="profile-select" value={profile.current?.preset ?? ""} onChange={(event) => {
+          const selected = profile.options.find((option) => option.value === event.target.value);
+          updatePreset(profile.module, selected?.value ?? null, selected?.version ?? 1);
+        }}>
+          <option value="">No profile</option>
+          {profile.options.map((option) => <option key={`${option.value}@${option.version}`} value={option.value} disabled={!option.available}>{option.label} · v{option.version}</option>)}
+        </select>
+        <p className="field-hint">Selects local defaults for this feature. It does not enable required capabilities automatically. Removing the profile also clears its local overrides.</p>
+        {profile.options.filter((option) => !option.available).map((option) => <p className="module-requirement" key={`unavailable-${option.value}`}>{option.label}: {option.reasons.map((reason) => reason.message).join(" ")}</p>)}
+      </label>)}
+    </section>}
+  </>;
+}
