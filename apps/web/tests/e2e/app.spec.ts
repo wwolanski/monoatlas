@@ -66,32 +66,36 @@ test.describe("repository structure explorer", () => {
     await expect(configuration).toContainText("Advanced: Enable required extension: backend-integration.");
 
     await chooseRadixOption(page, "Backend integration", "On");
-    await profile.selectOption("advanced");
-    await expect(backend.getByRole("combobox", { name: "API operations" })).toHaveText("Read / write");
+    await chooseRadixOption(page, "API contracts", "DTO boundary");
+    await profile.selectOption("simple");
+    await expect(backend.getByRole("combobox", { name: "API operations" })).toHaveText("Operations together");
+    await expect(backend.getByRole("combobox", { name: "API contracts" })).toHaveText("Colocated contracts");
     const inspector = page.getByRole("complementary", { name: "Inspector" });
     await inspector.getByRole("tab", { name: "Decisions", exact: true }).click();
     await inspector.getByText("Available choices", { exact: false }).click();
     const profileOptions = inspector.locator(".node-choice").filter({ has: page.getByRole("heading", { name: "Backend integration profile options", exact: true }) });
-    await expect(profileOptions).toContainText("Advanced · v1");
-    await expect(profileOptions).toContainText("Separate read and write operations, DTO contracts and mappers.");
-    await expect(profileOptions).toContainText("API operations: Read / write");
-    await chooseRadixOption(page, "API operations", "Operations together");
+    await expect(profileOptions).toContainText("Simple · v1");
+    await expect(profileOptions).toContainText("Keep flat API operations and colocate their transport contracts.");
+    await expect(profileOptions).toContainText("API operations: Operations together");
+    await chooseRadixOption(page, "API operations", "Read / write");
     await expect(backend.getByRole("switch", { name: "Backend integration", exact: true })).toHaveAttribute("aria-checked", "true");
     await configuration.getByRole("textbox", { name: "Feature name" }).fill(" orders ");
-    await expect(profile).toHaveValue("advanced");
+    await expect(profile).toHaveValue("simple");
 
     await configuration.getByRole("button", { name: /Preview seed/ }).click();
     const dialog = page.getByRole("dialog", { name: "Start with this structure" });
-    await expect(dialog.locator("pre code")).toContainText("--preset backend-integration=advanced@1");
-    await expect(dialog.locator("pre code")).toContainText("--decision api-operations=flat");
+    await expect(dialog.locator("pre code")).toContainText("--decision api-contracts=dto");
+    await expect(dialog.locator("pre code")).toContainText("--preset backend-integration=simple@1");
+    await expect(dialog.locator("pre code")).toContainText("--feature-decision api-operations=read-write");
     await expect(dialog.locator("pre code")).toContainText("--feature orders");
     const commandText = await dialog.locator("pre code").innerText();
     expect(commandText).not.toMatch(/--feature\s{2,}orders/);
-    expect(commandText.match(/--decision api-operations=flat/g)).toHaveLength(1);
+    expect(commandText.match(/--decision api-contracts=dto/g)).toHaveLength(1);
+    expect(commandText.match(/--feature-decision api-operations=read-write/g)).toHaveLength(1);
     await dialog.getByRole("button", { name: "Close seed preview" }).click();
 
     await configuration.getByRole("textbox", { name: "Feature name" }).fill("");
-    await expect(profile).toHaveValue("advanced");
+    await expect(profile).toHaveValue("simple");
     await expect(backend.getByRole("switch", { name: "Backend integration", exact: true })).toBeDisabled();
     await expect(configuration.getByRole("button", { name: /Preview seed/ })).toBeDisabled();
     await configuration.getByRole("textbox", { name: "Feature name" }).fill("orders");

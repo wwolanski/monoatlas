@@ -13,7 +13,8 @@ const architectureOptions = {
   "--preset": { value: "MODULE=PRESET@VERSION", description: "Select a versioned module preset for the named feature; e.g. backend-integration=standard@1 (requires --feature)." },
   "--layer": { value: "ROLE=NAME", description: "Rename a layer; repeat for different roles, e.g. ui=presentation." },
   "--blueprint": { value: "ID", description: "Starting architecture blueprint; list IDs with repoatlas decisions." },
-  "--decision": { value: "ID=OPTION", description: "Select an architecture choice; repeat for different IDs." },
+  "--decision": { value: "ID=OPTION", description: "Select a repository/template-scoped architecture choice; repeat for different IDs." },
+  "--feature-decision": { value: "ID=OPTION", description: "Select a decision for the named feature only; requires --feature and rejects repository-scoped decisions." },
   "--extension": { value: "ID=true|false", description: "Enable or disable an architecture capability; repeat for different IDs." },
 };
 const analysisNotes = [
@@ -96,9 +97,10 @@ export const commandCatalog = {
       ...architectureOptions, "--format": textFormat },
     examples: ["repoatlas seed --dry-run", "repoatlas seed --feature orders",
       "repoatlas seed --dry-run --extension backend-integration=true --decision api-operations=read-write",
-      "repoatlas seed --dry-run --feature orders --extension backend-integration=true --preset backend-integration=standard@1"],
+      "repoatlas seed --dry-run --feature orders --extension backend-integration=true --decision api-contracts=dto --preset backend-integration=simple@1 --feature-decision api-operations=read-write"],
     notes: ["Writes source, package and configuration files in the current directory; does not overwrite conflicting files.",
       "Use repoatlas init to prepare an existing repository without generating application code.",
+      "Use --decision for repository/template choices and --feature-decision for one named feature.",
       "Use repoatlas decisions --format text to discover decision IDs, choices and extension requirements."],
   },
   inspect: {
@@ -144,8 +146,9 @@ export const commandCatalog = {
     summary: "Show the reference tree for configured or default architecture choices.",
     arguments: [],
     options: { ...architectureOptions, "--format": textFormat },
-    examples: ["repoatlas reference --feature orders", "repoatlas reference --feature orders --extension backend-integration=true --preset backend-integration=standard@1", "repoatlas reference --decision api-operations=read-write --extension backend-integration=true"],
+    examples: ["repoatlas reference --feature orders", "repoatlas reference --feature orders --extension backend-integration=true --decision api-contracts=dto --preset backend-integration=simple@1 --feature-decision api-operations=read-write", "repoatlas reference --decision api-operations=read-write --extension backend-integration=true"],
     notes: ["Read-only. Uses configured choices when available; flags preview overrides without saving them.",
+      "Use --decision for repository/template choices and --feature-decision for one named feature.",
       "Use repoatlas decisions --format text to discover supported choices and extensions."],
   },
   decisions: {

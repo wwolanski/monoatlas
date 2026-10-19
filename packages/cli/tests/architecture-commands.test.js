@@ -68,20 +68,27 @@ describe("architecture commands", () => {
     const reference = await runRepoAtlas({ root, argv: ["reference"], write() {} });
     expect(reference.reference.architecture).toEqual(config.architecture);
   }, 30000);
-  it("persists a local versioned preset and routes explicit feature decisions", async () => {
+  it("keeps template decisions global and saves explicit feature decisions locally with a preset", async () => {
     const root = temporaryRoot();
-    await runRepoAtlas({ root, argv: ["seed", "--feature", "orders", "--extension", "backend-integration=true", "--preset", "backend-integration=standard@1", "--decision", "api-operations=read-write", "--decision", "http-client=feature"], write() {} });
+    await runRepoAtlas({ root, argv: ["seed", "--feature", "orders", "--extension", "backend-integration=true", "--decision", "api-contracts=dto", "--preset", "backend-integration=simple@1", "--feature-decision", "api-operations=read-write", "--decision", "http-client=feature"], write() {} });
     const config = loadConfig(root);
-    expect(config.architecture.features.orders.presets["backend-integration"]).toEqual({ preset: "standard", version: 1 });
+    expect(config.architecture.features.orders.presets["backend-integration"]).toEqual({ preset: "simple", version: 1 });
+    expect(config.architecture.decisions["api-contracts"]).toBe("dto");
+    expect(config.architecture.decisions["api-operations"]).toBeUndefined();
     expect(config.architecture.features.orders.decisions["api-operations"]).toBe("read-write");
     expect(config.architecture.features.orders.decisions["http-client"]).toBeUndefined();
-    expect(config.architecture.decisions?.["api-operations"]).toBeUndefined();
     expect(config.architecture.decisions?.["http-client"]).toBe("feature");
     expect(config.architecture.extensions?.["backend-integration"]).toBe(true);
 
+    const orders = await runRepoAtlas({ root, argv: ["reference", "--feature", "orders"], write() {} });
+    const billing = await runRepoAtlas({ root, argv: ["reference", "--feature", "billing"], write() {} });
+    expect(orders.reference.decisionRecord.find(({ id }) => id === "api-contracts")).toMatchObject({ value: "colocated", source: "preset" });
+    expect(orders.reference.decisionRecord.find(({ id }) => id === "api-operations")).toMatchObject({ value: "read-write", source: "feature", deviation: true });
+    expect(billing.reference.decisionRecord.find(({ id }) => id === "api-contracts")).toMatchObject({ value: "dto", source: "configuration" });
+
     const inspected = await runRepoAtlas({ root, argv: ["inspect", "src/features/orders"], write() {} });
     expect(inspected.inspection.context.presets).toContainEqual(expect.objectContaining({
-      module: "backend-integration", preset: "standard", version: 1, status: "modified",
+      module: "backend-integration", preset: "simple", version: 1, status: "modified",
       deviations: [expect.objectContaining({ id: "api-operations", value: "read-write" })],
     }));
     expect(inspected.inspection.options.presets).toEqual(expect.arrayContaining([
@@ -96,10 +103,41 @@ describe("architecture commands", () => {
 
     const output = [];
     await runRepoAtlas({ root, argv: ["inspect", "src/features/orders", "--format", "text"], write: (line) => output.push(line) });
-    expect(output[0]).toContain("Module preset: backend-integration=standard@1");
+    expect(output[0]).toContain("Module preset: backend-integration=simple@1");
     expect(output[0]).toContain("Preset deviation: api-operations=read-write");
     expect(output[0]).toContain("advanced@1:");
     expect(output[0]).toContain("maps api-operations=flat, api-contracts=dto");
+  });
+  it("accepts a feature decision without a preset and rejects missing feature or repository scope", async () => {
+    const root = temporaryRoot();
+    await runRepoAtlas({ root, argv: ["seed", "--feature", "orders", "--extension", "backend-integration=true", "--feature-decision", "api-operations=read-write"], write() {} });
+    const config = loadConfig(root);
+    expect(config.architecture.decisions?.["api-operations"]).toBeUndefined();
+    expect(config.architecture.features.orders.decisions["api-operations"]).toBe("read-write");
+    await expect(runRepoAtlas({ root: temporaryRoot(), argv: ["seed", "--feature-decision", "api-operations=read-write"], write() {} })).rejects.toThrow(/--feature-decision requires an explicit --feature NAME/);
+    await expect(runRepoAtlas({ root: temporaryRoot(), argv: ["seed", "--feature", "orders", "--feature-decision", "http-client=feature"], write() {} })).rejects.toThrow(/repository-scoped/);
+  });
+  it("keeps template and feature decisions separate in a reference preview", async () => {
+    const root = temporaryRoot();
+    const result = await runRepoAtlas({ root, argv: [
+      "reference", "--feature", "orders", "--extension", "backend-integration=true",
+      "--decision", "api-contracts=dto", "--preset", "backend-integration=simple@1",
+      "--feature-decision", "api-operations=read-write",
+    ], write() {} });
+
+    expect(result.reference.architecture.decisions["api-contracts"]).toBe("dto");
+    expect(result.reference.architecture.decisions["api-operations"]).toBeUndefined();
+    expect(result.reference.architecture.features.orders.decisions["api-operations"]).toBe("read-write");
+    expect(result.reference.decisionRecord.find(({ id }) => id === "api-contracts")).toMatchObject({
+      value: "colocated", source: "preset",
+    });
+    expect(result.reference.decisionRecord.find(({ id }) => id === "api-operations")).toMatchObject({
+      value: "read-write", source: "feature", deviation: true,
+    });
+    expect(result.reference.presetRecord[0]).toMatchObject({
+      preset: "simple", status: "modified",
+      deviations: [expect.objectContaining({ id: "api-operations", value: "read-write" })],
+    });
   });
   it.each([
     ["--preset", "backend-integration=simple@1"],

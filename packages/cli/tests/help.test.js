@@ -77,9 +77,11 @@ describe("CLI help", () => {
 
   it("documents options only on the commands that accept them", async () => {
     const seed = await helpText(["seed", "--help"]);
-    for (const option of ["--dry-run", "--feature", "--layer", "--blueprint", "--decision", "--extension", "--format", "--help"]) {
+    for (const option of ["--dry-run", "--feature", "--layer", "--blueprint", "--decision", "--feature-decision", "--extension", "--format", "--help"]) {
       expect(seed).toContain(option);
     }
+    expect(seed).toMatch(/--decision[\s\S]*repository\/template-scoped/);
+    expect(seed).toMatch(/--feature-decision[\s\S]*requires --feature/);
 
     const init = await helpText(["init", "--help"]);
     expect(init).toContain("--no-install-scripts");
@@ -89,6 +91,7 @@ describe("CLI help", () => {
     expect(seed).toMatch(/writes source, package and configuration files/i);
     const reference = await helpText(["reference", "--help"]);
     expect(reference).toContain("--feature");
+    expect(reference).toContain("--feature-decision");
     expect(reference).not.toContain("--dry-run");
 
     const decisions = await helpText(["decisions", "--help"]);

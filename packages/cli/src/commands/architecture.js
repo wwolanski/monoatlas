@@ -15,13 +15,14 @@ validateArchitectureCatalog(architectureDecisionCatalog, {
 function parseOptions(command, args) {
   const options = { architecture: {} };
   const assigned = new Set();
+  const featureDecisions = {};
   for (let index = 0; index < args.length; index += 1) {
     const [flag, inline] = args[index].split(/=(.*)/s);
     if (flag === "--dry-run" && inline === undefined && command === "seed") {
       options.dryRun = true;
       continue;
     }
-    if (!["--feature", "--layer", "--blueprint", "--decision", "--extension", "--preset"].includes(flag)) {
+    if (!["--feature", "--layer", "--blueprint", "--decision", "--feature-decision", "--extension", "--preset"].includes(flag)) {
       throw new Error(`Unknown repoatlas ${command} option: ${args[index]}`);
     }
     const value = inline ?? args[++index];
@@ -34,15 +35,18 @@ function parseOptions(command, args) {
       const presets = (options.presets ??= {});
       if (Object.hasOwn(presets, module)) throw new Error(`Duplicate --preset selection for ${module}`);
       presets[module] = { preset: match[1], version: Number(match[2]) };
-    } else if (flag === "--decision" || flag === "--extension") {
+    } else if (flag === "--decision" || flag === "--feature-decision" || flag === "--extension") {
       const [id, choice, extra] = value.split("=");
       if (!id || !choice || extra !== undefined) throw new Error(`${flag} requires ID=value`);
       const key = `${flag}:${id}`;
       if (assigned.has(key)) throw new Error(`Duplicate ${flag} selection for ${id}`);
       assigned.add(key);
       if (flag === "--extension" && !["true", "false"].includes(choice)) throw new Error("--extension requires ID=true or ID=false");
-      const group = flag === "--decision" ? "decisions" : "extensions";
-      (options.architecture[group] ??= {})[id] = flag === "--decision" ? choice : choice === "true";
+      if (flag === "--feature-decision") featureDecisions[id] = choice;
+      else {
+        const group = flag === "--decision" ? "decisions" : "extensions";
+        (options.architecture[group] ??= {})[id] = flag === "--decision" ? choice : choice === "true";
+      }
     } else if (flag === "--blueprint") options.architecture.blueprint = value;
     else if (flag === "--feature") options.featureName = value;
     else if (flag === "--layer") {
@@ -51,18 +55,14 @@ function parseOptions(command, args) {
       (options.architecture.layers ??= {})[role] = name;
     }
   }
-  if (options.presets && !options.featureName) throw new Error("--preset requires an explicit --feature NAME");
-  if (options.presets) {
+  if ((options.presets || Object.keys(featureDecisions).length) && !options.featureName) {
+    throw new Error(`${options.presets ? "--preset" : "--feature-decision"} requires an explicit --feature NAME`);
+  }
+  if (options.presets || Object.keys(featureDecisions).length) {
     const featureName = options.featureName;
     const feature = (options.architecture.features ??= {})[featureName] ??= {};
-    feature.presets = { ...(feature.presets ?? {}), ...options.presets };
-    const localDecisions = {};
-    for (const [id, choice] of Object.entries(options.architecture.decisions ?? {})) {
-      if (architectureDecisionCatalog.decisions[id]?.scope === "repository") continue;
-      localDecisions[id] = choice;
-      delete options.architecture.decisions[id];
-    }
-    if (Object.keys(localDecisions).length) feature.decisions = { ...(feature.decisions ?? {}), ...localDecisions };
+    if (options.presets) feature.presets = { ...(feature.presets ?? {}), ...options.presets };
+    if (Object.keys(featureDecisions).length) feature.decisions = { ...(feature.decisions ?? {}), ...featureDecisions };
   }
   return options;
 }
