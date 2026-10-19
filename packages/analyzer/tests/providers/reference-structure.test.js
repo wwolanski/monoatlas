@@ -9,10 +9,7 @@ import { checkReferenceStructure } from "@/providers/reference-structure.js";
 const roots = [];
 const architecture = {
   profile: "feature-layered",
-  version: 1,
-  apiStyle: "read-write",
-  uiStyle: "split",
-  httpClient: "shared",
+  version: 2,
 };
 
 function createRoot({ features = ["orders"], entrypoint = "index.ts" } = {}) {
@@ -172,6 +169,8 @@ describe("STRUCTURE-002 reference structure provider", () => {
     fs.mkdirSync(path.join(feature, "core"));
     fs.mkdirSync(path.join(feature, "application"));
     fs.mkdirSync(path.join(feature, "infrastructure/api/read"), { recursive: true });
+    fs.mkdirSync(path.join(feature, "infrastructure/api/dto"), { recursive: true });
+    fs.mkdirSync(path.join(feature, "infrastructure/api/mappers"), { recursive: true });
     fs.mkdirSync(path.join(feature, "infrastructure/storage"), { recursive: true });
     fs.mkdirSync(path.join(feature, "infrastructure/http"), { recursive: true });
     fs.mkdirSync(path.join(feature, "ui/components"), { recursive: true });
@@ -182,20 +181,19 @@ describe("STRUCTURE-002 reference structure provider", () => {
     const diagnostics = check(root, {
       architecture: {
         ...architecture,
-        apiStyle: "dto",
-        httpClient: "feature",
+        extensions: { "backend-integration": true, "ui-logic": true },
+        decisions: { "api-operations": "read-write", "api-contracts": "dto", "http-client": "feature", "ui-logic": "directory" },
         layers: { domain: "core" },
       },
     });
 
-    expect(diagnostics.map(({ location }) => location.file)).toContain(
-      "src/features/orders/infrastructure/api/read",
-    );
-    expect(diagnostics).toHaveLength(1);
+    expect(diagnostics.map(({ location }) => location.file)).toEqual([
+      "src/features/orders/infrastructure/api/write",
+    ]);
 
-    const flatUiRoot = createRoot();
-    fs.mkdirSync(path.join(flatUiRoot, "src/features/orders/ui/components"), { recursive: true });
-    expect(check(flatUiRoot, { architecture: { ...architecture, uiStyle: "flat" } })).toEqual([]);
+    const defaultUiRoot = createRoot();
+    fs.mkdirSync(path.join(defaultUiRoot, "src/features/orders/ui/components"), { recursive: true });
+    expect(check(defaultUiRoot, { architecture: { ...architecture, extensions: { "ui-logic": true } } })).toEqual([]);
   });
 
   it("does not require every optional layer directory", () => {

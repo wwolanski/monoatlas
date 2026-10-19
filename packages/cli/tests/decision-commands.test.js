@@ -14,7 +14,7 @@ function rootDirectory() {
 }
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
 
-const choices = ["--architecture-version", "2", "--extension", "backend-integration=true",
+const choices = ["--extension", "backend-integration=true",
   "--decision", "api-operations=read-write", "--decision", "api-contracts=dto"];
 
 describe("decision architecture public commands", () => {
@@ -79,7 +79,10 @@ describe("decision architecture public commands", () => {
   }, 30000);
 
   it.each([
-    ["--architecture-version", "2", "--api-style", "dto"],
+    ["--architecture-version", "2"],
+    ["--api-style", "dto"],
+    ["--ui-style", "split"],
+    ["--http-client", "feature"],
     ["--architecture-version", "1", "--extension", "backend-integration=true"],
     ["--decision", "api-contracts=dto"],
     ["--extension", "backend-integration=maybe"],

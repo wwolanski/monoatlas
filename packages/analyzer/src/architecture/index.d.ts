@@ -137,21 +137,7 @@ export interface DecisionArchitectureInput {
   readonly features?: Readonly<Record<string, ArchitectureFeatureSelections>>;
 }
 
-interface LegacyArchitectureFields {
-  readonly profile?: "feature-layered";
-  readonly layers?: Partial<Record<ArchitectureLayer, string>>;
-  readonly apiStyle?: "flat" | "read-write" | "dto";
-  readonly uiStyle?: "flat" | "split";
-  readonly httpClient?: "shared" | "feature";
-}
-
-export type LegacyArchitectureInput =
-  | (LegacyArchitectureFields & { readonly version: 1 })
-  | (LegacyArchitectureFields & { readonly version?: undefined; readonly apiStyle: "flat" | "read-write" | "dto" })
-  | (LegacyArchitectureFields & { readonly version?: undefined; readonly uiStyle: "flat" | "split" })
-  | (LegacyArchitectureFields & { readonly version?: undefined; readonly httpClient: "shared" | "feature" });
-
-export type ArchitectureInput = DecisionArchitectureInput | LegacyArchitectureInput;
+export type ArchitectureInput = DecisionArchitectureInput;
 
 export interface NormalizedDecisionArchitecture {
   readonly profile: "feature-layered";
@@ -163,16 +149,7 @@ export interface NormalizedDecisionArchitecture {
   readonly features: Readonly<Record<string, Required<ArchitectureFeatureSelections>>>;
 }
 
-export interface NormalizedLegacyArchitecture {
-  readonly profile: "feature-layered";
-  readonly version: 1;
-  readonly apiStyle: "flat" | "read-write" | "dto";
-  readonly uiStyle: "flat" | "split";
-  readonly httpClient: "shared" | "feature";
-  readonly layers: ArchitectureLayerPaths;
-}
-
-export type NormalizedArchitecture = NormalizedDecisionArchitecture | NormalizedLegacyArchitecture;
+export type NormalizedArchitecture = NormalizedDecisionArchitecture;
 
 export interface ArchitectureDecisionRecord {
   readonly id: string;
@@ -355,14 +332,7 @@ export interface DecisionReferenceArchitecture {
   readonly flows: ArchitectureFlow[];
 }
 
-export interface LegacyReferenceArchitecture {
-  readonly profile: "feature-layered";
-  readonly version: 1;
-  readonly architecture: NormalizedLegacyArchitecture;
-  readonly nodes: ArchitectureReferenceNode[];
-}
-
-export type ReferenceArchitecture = DecisionReferenceArchitecture | LegacyReferenceArchitecture;
+export type ReferenceArchitecture = DecisionReferenceArchitecture;
 
 export interface ReferenceArchitecturePaths {
   readonly source?: string;
@@ -377,10 +347,7 @@ export interface ReferenceArchitectureOptions<TArchitecture extends Architecture
   readonly featureName?: string;
 }
 
-export function createReferenceArchitecture(): DecisionReferenceArchitecture;
-export function createReferenceArchitecture(options: ReferenceArchitectureOptions<DecisionArchitectureInput>): DecisionReferenceArchitecture;
-export function createReferenceArchitecture(options: ReferenceArchitectureOptions<LegacyArchitectureInput>): LegacyReferenceArchitecture;
-export function createReferenceArchitecture(options: ReferenceArchitectureOptions<NormalizedArchitecture>): ReferenceArchitecture;
+export function createReferenceArchitecture(options?: ReferenceArchitectureOptions<ArchitectureInput>): DecisionReferenceArchitecture;
 
 export function normalizeArchitecture(value?: ArchitectureInput | null): NormalizedArchitecture | null;
 

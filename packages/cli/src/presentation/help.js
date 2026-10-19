@@ -22,15 +22,11 @@ Options:
   --no-install-scripts          Do not add a missing package.json "check" script during init
   --dry-run                     Preview sync or seed changes without writing any files
   --feature NAME                Feature name for seed/reference (default: example)
-  --api-style flat|read-write|dto  API organization for seed/reference
-  --ui-style flat|split         UI organization for seed/reference
-  --http-client shared|feature  HTTP transport ownership for seed/reference
   --layer ROLE=NAME             Rename a layer in seed/reference; repeat for several roles
-  --architecture-version 1|2    Select legacy variants or decision composition
-  --blueprint ID                Starting blueprint for decision composition (v2)
-  --decision ID=OPTION          Select an architectural decision (v2); repeat for different IDs
-  --extension ID=true|false     Enable or disable an optional capability (v2)
-  --schema                      Print the v2 architecture JSON Schema with decisions
+  --blueprint ID                Starting blueprint for decision composition
+  --decision ID=OPTION          Select an architectural decision; repeat for different IDs
+  --extension ID=true|false     Enable or disable an optional capability
+  --schema                      Print the architecture JSON Schema with decisions
   --help                        Show this help
 
 Configuration:

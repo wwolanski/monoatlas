@@ -10,10 +10,7 @@ import { checkReferenceStructure } from "@/providers/reference-structure.js";
 const roots = [];
 const architecture = {
   profile: "feature-layered",
-  version: 1,
-  apiStyle: "read-write",
-  uiStyle: "split",
-  httpClient: "shared",
+  version: 2,
 };
 
 function createRoot() {
@@ -118,10 +115,7 @@ describe("execution evidence", () => {
     writeConfig(root, `
 architecture:
   profile: feature-layered
-  version: 1
-  apiStyle: read-write
-  uiStyle: split
-  httpClient: shared
+  version: 2
 paths:
   source: src
   features: src/features

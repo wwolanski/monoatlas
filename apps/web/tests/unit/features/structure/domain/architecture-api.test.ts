@@ -4,7 +4,6 @@ import {
   architectureDecisionCatalog,
   createReferenceArchitecture,
   type DecisionReferenceArchitecture,
-  type ReferenceArchitecture,
 } from "@repoatlas/analyzer/architecture";
 import { architectureRequirementsEnabled } from "@web/features/structure/domain/architecture-requirements.js";
 
@@ -34,12 +33,12 @@ describe("shared architecture API types", () => {
     expect(reference.nodes.every(({ provenance, policyIds }) => Array.isArray(provenance) && Array.isArray(policyIds))).toBe(true);
   });
 
-  it("types explicit legacy resolver output through the shared union", () => {
-    const reference: ReferenceArchitecture = createReferenceArchitecture({
-      architecture: { apiStyle: "dto" },
-    });
-
-    expect(reference.version).toBe(1);
-    expect(reference.nodes.some(({ path }) => path.endsWith("/api/dto"))).toBe(true);
+  it("rejects legacy architecture fields through the shared API", () => {
+    expect(() => createReferenceArchitecture({
+      architecture: {
+        // @ts-expect-error apiStyle is a removed v1 field.
+        apiStyle: "dto",
+      },
+    })).toThrow();
   });
 });

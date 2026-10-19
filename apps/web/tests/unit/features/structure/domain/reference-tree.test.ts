@@ -101,9 +101,9 @@ describe("reference tree", () => {
       featureName: "orders",
       architecture: {
         profile: "feature-layered",
-        apiStyle: "dto",
-        uiStyle: "flat",
-        httpClient: "feature",
+        version: 2,
+        extensions: { "backend-integration": true, "ui-logic": true },
+        decisions: { "api-contracts": "dto", "http-client": "feature", "ui-logic": "directory" },
       },
     });
     const paths = new Set(reference.nodes.map(({ path }) => path));
@@ -113,6 +113,6 @@ describe("reference tree", () => {
     expect(paths.has("src/features/orders/infrastructure/api/mappers")).toBe(true);
     expect(paths.has("src/features/orders/infrastructure/http")).toBe(true);
     expect(paths.has("src/shared/http")).toBe(false);
-    expect(paths.has("src/features/orders/ui/components")).toBe(false);
+    expect(paths.has("src/features/orders/ui/logic")).toBe(true);
   });
 });

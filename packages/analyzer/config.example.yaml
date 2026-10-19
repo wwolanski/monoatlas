@@ -26,7 +26,6 @@
 #     infrastructure: infrastructure
 #     ui: ui
 #     composition: composition
-# v1 remains supported: version: 1 with apiStyle, uiStyle and httpClient.
 paths:
   # All paths are relative to the repository root, not to .repoatlas/.
   # Production code scanned by ESLint and architecture checks.

@@ -124,7 +124,7 @@ function expectedChildren(node, modelByPath) {
 }
 
 function extensionGuidance(relative, architecture, features, source) {
-  if (architecture.version !== 2 || !relative.startsWith(features + "/")) return "";
+  if (!relative.startsWith(features + "/")) return "";
   const featureName = relative.slice(features.length + 1).split("/")[0];
   const feature = `${features}/${featureName}`;
   const anchors = { source, features, feature, featureName,

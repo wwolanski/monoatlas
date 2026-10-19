@@ -22,15 +22,15 @@ describe("architecture commands", () => {
     expect(preview.files).toContain(".repoatlas/config.yaml");
     expect(fs.readdirSync(root)).toEqual([]);
     output.length = 0;
-    await runRepoAtlas({ root, argv: ["reference", "--format", "json", "--api-style=dto", "--feature", "orders"], write: (value) => output.push(value) });
+    await runRepoAtlas({ root, argv: ["reference", "--format", "json", "--extension", "backend-integration=true", "--decision", "api-contracts=dto", "--feature", "orders"], write: (value) => output.push(value) });
     const reference = JSON.parse(output.join(""));
-    expect(reference.apiVersion).toBe("repoatlas.reference/v1");
+    expect(reference.apiVersion).toBe("repoatlas.reference/v2");
     expect(reference.nodes.map((node) => node.path)).toContain("src/features/orders/infrastructure/api/dto");
     expect(fs.readdirSync(root)).toEqual([]);
   });
   it.each([
     [],
-    ["--api-style", "dto", "--ui-style", "flat", "--http-client", "feature", "--layer", "ui=presentation", "--feature", "orders"],
+    ["--extension", "backend-integration=true", "--extension", "ui-logic=true", "--decision", "api-contracts=dto", "--decision", "http-client=feature", "--decision", "ui-logic=directory", "--layer", "ui=presentation", "--feature", "orders"],
   ].map((options) => [options]))("generates a foundation that passes every enabled provider: %j", async (options) => {
     const root = temporaryRoot();
     await runRepoAtlas({ root, argv: ["seed", ...options], write() {} });
@@ -46,7 +46,7 @@ describe("architecture commands", () => {
     const reference = await runRepoAtlas({ root, argv: ["reference"], write() {} });
     expect(reference.reference.architecture).toEqual(config.architecture);
   }, 30000);
-  it.each([["--layer", "unknown=value"], ["--layer", "ui=domain"], ["--feature", "../escape"], ["--api-style"], ["--unknown"]].map((args) => [args]))("rejects invalid seed options before writing: %j", async (args) => {
+  it.each([["--layer", "unknown=value"], ["--layer", "ui=domain"], ["--feature", "../escape"], ["--api-style", "dto"], ["--ui-style", "split"], ["--http-client", "shared"], ["--architecture-version", "2"], ["--unknown"]].map((args) => [args]))("rejects invalid seed options before writing: %j", async (args) => {
     const root = temporaryRoot();
     await expect(runRepoAtlas({ root, argv: ["seed", ...args], write() {} })).rejects.toThrow();
     expect(fs.readdirSync(root)).toEqual([]);

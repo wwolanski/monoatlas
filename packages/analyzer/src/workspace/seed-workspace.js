@@ -104,23 +104,6 @@ function assertSafeTargetChain(root, relativePath) {
   }
 }
 
-function architectureConfigYaml(architecture) {
-  if (architecture.version === 2) return stringify({ architecture });
-  const lines = [
-    "architecture:",
-    `  profile: ${JSON.stringify(architecture.profile)}`,
-    `  version: ${architecture.version}`,
-    `  apiStyle: ${JSON.stringify(architecture.apiStyle)}`,
-    `  uiStyle: ${JSON.stringify(architecture.uiStyle)}`,
-    `  httpClient: ${JSON.stringify(architecture.httpClient)}`,
-    "  layers:",
-  ];
-  for (const [role, name] of Object.entries(architecture.layers)) {
-    lines.push(`    ${role}: ${JSON.stringify(name)}`);
-  }
-  return `${lines.join("\n")}\n`;
-}
-
 function createPackageJson() {
   return `${JSON.stringify(
     {
@@ -244,7 +227,7 @@ import "@/${paths.features.slice(paths.source.length + 1)}/${reference.featureNa
     unmanagedScopes: [],
   };
   files[".repoatlas/config.yaml"] =
-    `${createScaffoldConfig(configLayout)}\n${architectureConfigYaml(reference.architecture)}`;
+    `${createScaffoldConfig(configLayout)}\n${stringify({ architecture: reference.architecture })}`;
   files[".repoatlas/sync-state.json"] = `${JSON.stringify(
     createScaffoldState({
       "config.yaml": files[".repoatlas/config.yaml"],

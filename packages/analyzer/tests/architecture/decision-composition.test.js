@@ -143,7 +143,7 @@ describe("decision-composed reference architecture v2", () => {
   });
 
   it.each([
-    [{ version: 3 }, /version must be 1 or 2/],
+    [{ version: 3 }, /architecture\.version must be 2/],
     [{ version: 2, blueprint: "unknown" }, /architecture.blueprint must be one of/],
     [{ version: 2, decisions: { unknown: "x" } }, /unknown key "unknown"/],
     [{ version: 2, decisions: { "api-operations": "sometimes" } }, /api-operations must be one of/],

@@ -14,7 +14,6 @@ validateArchitectureCatalog(architectureDecisionCatalog, {
 
 function parseOptions(command, args) {
   const options = { architecture: {} };
-  const fields = { "--api-style": "apiStyle", "--ui-style": "uiStyle", "--http-client": "httpClient" };
   const assigned = new Set();
   for (let index = 0; index < args.length; index += 1) {
     const [flag, inline] = args[index].split(/=(.*)/s);
@@ -22,7 +21,7 @@ function parseOptions(command, args) {
       options.dryRun = true;
       continue;
     }
-    if (!["--feature", "--layer", "--architecture-version", "--blueprint", "--decision", "--extension", ...Object.keys(fields)].includes(flag)) {
+    if (!["--feature", "--layer", "--blueprint", "--decision", "--extension"].includes(flag)) {
       throw new Error(`Unknown repoatlas ${command} option: ${args[index]}`);
     }
     const value = inline ?? args[++index];
@@ -36,20 +35,14 @@ function parseOptions(command, args) {
       if (flag === "--extension" && !["true", "false"].includes(choice)) throw new Error("--extension requires ID=true or ID=false");
       const group = flag === "--decision" ? "decisions" : "extensions";
       (options.architecture[group] ??= {})[id] = flag === "--decision" ? choice : choice === "true";
-    } else if (flag === "--architecture-version") {
-      if (!["1", "2"].includes(value)) throw new Error("--architecture-version must be 1 or 2");
-      options.architecture.version = Number(value);
     } else if (flag === "--blueprint") options.architecture.blueprint = value;
     else if (flag === "--feature") options.featureName = value;
     else if (flag === "--layer") {
       const [role, name, extra] = value.split("=");
       if (!name || extra !== undefined) throw new Error("--layer requires role=name, for example --layer ui=presentation");
       (options.architecture.layers ??= {})[role] = name;
-    } else options.architecture[fields[flag]] = value;
+    }
   }
-  const decisionOptions = ["blueprint", "decisions", "extensions"].some((key) => Object.hasOwn(options.architecture, key));
-  if (decisionOptions && options.architecture.version === 1) throw new Error("Decision selections require --architecture-version 2");
-  if (decisionOptions) options.architecture.version = 2;
   return options;
 }
 
@@ -78,20 +71,15 @@ export function runArchitectureCommand({ command, root, repositoryRoot, forwarde
     return { ok: true, command, diagnostics: [], errors: [], seed };
   }
   const config = loadConfig(repositoryRoot);
-  if (config.architecture && options.architecture.version && options.architecture.version !== config.architecture.version) {
-    throw new Error("Cannot overlay architecture contract versions. Configure the intended version in .repoatlas/config.yaml before previewing its decisions.");
-  }
   const architecture = config.architecture
     ? { ...config.architecture, ...options.architecture, layers: { ...config.architecture.layers, ...options.architecture.layers },
-      ...(config.architecture.version === 2 ? {
-        decisions: { ...config.architecture.decisions, ...options.architecture.decisions },
-        extensions: { ...config.architecture.extensions, ...options.architecture.extensions },
-      } : {}) }
+      decisions: { ...config.architecture.decisions, ...options.architecture.decisions },
+      extensions: { ...config.architecture.extensions, ...options.architecture.extensions } }
     : options.architecture;
   const reference = createReferenceArchitecture({ ...options, architecture, ...(config.architecture ? { paths: config.paths } : {}) });
   write(format === "json" ? JSON.stringify({ apiVersion: `repoatlas.reference/v${reference.version}`, ...reference }) :
     `RepoAtlas feature-layered v${reference.version} — frontend reference\n` +
-    (reference.decisionRecord ? reference.decisionRecord.filter((entry) => entry.active).map((entry) => `  [${architectureDecisionCatalog.modules[entry.module].label}] ${entry.id}=${entry.value} (${entry.scope}; ${entry.source})\n`).join("") : "") +
+    reference.decisionRecord.filter((entry) => entry.active).map((entry) => `  [${architectureDecisionCatalog.modules[entry.module].label}] ${entry.id}=${entry.value} (${entry.scope}; ${entry.source})\n`).join("") +
     (reference.flows?.length ? reference.flows.map((flow) => `  ${flow.kind} flow: ${[flow.from, flow.via, flow.to].filter(Boolean).join(" -> ")}\n    ${flow.description}\n`).join("") : "") +
     reference.nodes.map((node) => `${"  ".repeat(node.path.split("/").length - 1)}${node.path.split("/").at(-1)}${node.kind === "directory" ? "/" : ""} — ${node.description}`).join("\n"));
   return { ok: true, command, diagnostics: [], errors: [], reference };

@@ -11,6 +11,24 @@ import { loadConfig } from "@repoatlas/analyzer/config";
 
 const roots = [];
 
+function snapshot(root) {
+  const entries = [];
+  const visit = (directory) => {
+    for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+      const absolute = path.join(directory, entry.name);
+      const relative = path.relative(root, absolute);
+      if (entry.isDirectory()) {
+        entries.push([relative, "directory"]);
+        visit(absolute);
+      } else {
+        entries.push([relative, "file", fs.readFileSync(absolute)]);
+      }
+    }
+  };
+  visit(root);
+  return entries.sort(([left], [right]) => left.localeCompare(right));
+}
+
 afterEach(() => {
   for (const root of roots.splice(0)) {
     fs.rmSync(root, { recursive: true, force: true });
@@ -132,6 +150,42 @@ describe("repoatlas CLI", () => {
     fs.writeFileSync(configPath, "rules: {}\n");
     await runRepoAtlas({ root, argv: ["init"], write() {} });
     expect(fs.readFileSync(configPath, "utf8")).toBe("rules: {}\n");
+  });
+
+  it("reports v1 config without writes and lets explicit init recreate config while preserving manual files", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-cli-v1-reinit-"));
+    roots.push(root);
+    await runRepoAtlas({ root, argv: ["init"], write() {} });
+
+    const configPath = path.join(root, ".repoatlas/config.yaml");
+    const backupPath = path.join(root, ".repoatlas/config.yaml.v1-backup");
+    const legacyConfig = "architecture:\n  profile: feature-layered\n  version: 1\n  apiStyle: read-write\n";
+    fs.writeFileSync(configPath, legacyConfig);
+    const extension = 'export default { name: "manual-extension" };\n';
+    const notes = "Keep this repository-specific note.\n";
+    const source = "export const orderId = \"order-1\";\n";
+    fs.writeFileSync(path.join(root, ".repoatlas/index.js"), extension);
+    fs.writeFileSync(path.join(root, ".repoatlas/manual-notes.md"), notes);
+    fs.mkdirSync(path.join(root, "src/features/orders/domain"), { recursive: true });
+    fs.writeFileSync(path.join(root, "src/features/orders/domain/order.ts"), source);
+
+    const beforeCheck = snapshot(root);
+    const failed = await runRepoAtlas({ root, argv: ["check"], write() {} });
+    expect(failed).toMatchObject({
+      ok: false,
+      errors: [expect.objectContaining({ stage: "configuration", field: ".repoatlas/config.yaml" })],
+    });
+    expect(snapshot(root)).toEqual(beforeCheck);
+
+    fs.renameSync(configPath, backupPath);
+    await runRepoAtlas({ root, argv: ["init"], write() {} });
+
+    expect(loadConfig(root).architecture).toBeNull();
+    expect(fs.readFileSync(configPath, "utf8")).not.toMatch(/version:\s*1|apiStyle|uiStyle|httpClient/);
+    expect(fs.readFileSync(backupPath, "utf8")).toBe(legacyConfig);
+    expect(fs.readFileSync(path.join(root, ".repoatlas/index.js"), "utf8")).toBe(extension);
+    expect(fs.readFileSync(path.join(root, ".repoatlas/manual-notes.md"), "utf8")).toBe(notes);
+    expect(fs.readFileSync(path.join(root, "src/features/orders/domain/order.ts"), "utf8")).toBe(source);
   });
 
   it("previews sync as JSON from a nested directory and then applies the same changes", async () => {

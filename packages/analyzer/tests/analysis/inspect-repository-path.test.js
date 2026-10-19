@@ -158,13 +158,22 @@ describe("public repository path inspection", () => {
     expect(snapshot(root)).toEqual(before);
   });
 
-  it.each([{ version: 1 }, { apiStyle: "flat" }, { version: 3 }, { profile: "unknown", version: 9 }])("reports an unsupported contract without migrating it: %j", (architecture) => {
+  it.each([{ version: 1 }, { version: 3 }, { profile: "unknown", version: 9 }])("reports an unsupported contract without migrating it: %j", (architecture) => {
     const root = temporaryRoot();
     fs.mkdirSync(path.join(root, ".repoatlas"));
     fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify({ architecture }));
     const before = snapshot(root);
     const result = inspectRepositoryPath({ root, target: "src/api" });
     expect(result).toMatchObject({ status: architecture.profile ? "unsupported-profile" : "unsupported-version", node: null, feature: null });
+    expect(snapshot(root)).toEqual(before);
+  });
+
+  it.each([{ apiStyle: "flat" }, { uiStyle: "split" }, { httpClient: "shared" }])("rejects unversioned legacy architecture fields as invalid configuration: %j", (architecture) => {
+    const root = temporaryRoot();
+    fs.mkdirSync(path.join(root, ".repoatlas"));
+    fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify({ architecture }));
+    const before = snapshot(root);
+    expect(() => inspectRepositoryPath({ root, target: "src/api" })).toThrow();
     expect(snapshot(root)).toEqual(before);
   });
 

@@ -5,7 +5,7 @@ import { useState, type ReactElement } from "react";
 import { CopyButton } from "@web/shared/ui/fields.js";
 
 import { architectureRequirementsEnabled } from "@web/features/structure/domain/architecture-requirements.js";
-import { baseline, catalog, decisions, extensions } from "@web/features/structure/ui/structure-model.js";
+import { baseline, decisions, extensions } from "@web/features/structure/ui/structure-model.js";
 
 import type { ArchitectureSelections } from "@repoatlas/analyzer/architecture";
 
@@ -18,7 +18,7 @@ export function SeedDialog({ featureName, options, disabled }: SeedDialogProps):
   const decisionArgs = decisions.filter(([id, definition]) =>
     architectureRequirementsEnabled(definition.requires, options.extensions) && options.decisions[id] !== baseline.decisions[id],
   ).map(([id]) => `--decision ${id}=${options.decisions[id]}`).join(" ");
-  const command = `repoatlas seed --architecture-version ${catalog.version} ${extensionArgs} ${decisionArgs} --feature ${featureName}${mode === "preview" ? " --dry-run" : ""}`;
+  const command = ["repoatlas seed", extensionArgs, decisionArgs, `--feature ${featureName}`, mode === "preview" ? "--dry-run" : ""].filter(Boolean).join(" ");
   const handleModeChange = (value: string): void => {
     if (value === "preview" || value === "generate") setMode(value);
   };

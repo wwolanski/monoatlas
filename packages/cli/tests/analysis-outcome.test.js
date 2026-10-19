@@ -12,7 +12,7 @@ describe("consistent public analysis outcomes", () => {
   it.each(["warning", "info", "error"])("uses the same %s outcome for lint and native diagnostics", async (severity) => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-outcome-"));
     roots.push(root);
-    await runRepoAtlas({ root, argv: ["seed", "--architecture-version", "2", "--feature", "orders"], write() {} });
+    await runRepoAtlas({ root, argv: ["seed", "--feature", "orders"], write() {} });
     fs.mkdirSync(path.join(root, "src/misc"));
     fs.writeFileSync(path.join(root, "src/features/orders/domain/private.ts"), "export {};\n");
     fs.appendFileSync(path.join(root, "src/app/main.ts"), 'import "@/features/orders/domain/private.js";\n');

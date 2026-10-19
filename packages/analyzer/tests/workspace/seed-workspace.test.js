@@ -70,9 +70,9 @@ describe("seedWorkspace", () => {
       paths: { source: "client/src", features: "client/src/capabilities", packages: null, tests: "client/test" },
       featureName: "billing",
       architecture: {
-        apiStyle: "dto",
-        uiStyle: "flat",
-        httpClient: "feature",
+        version: 2,
+        extensions: { "backend-integration": true },
+        decisions: { "api-contracts": "dto", "http-client": "feature" },
         layers: { domain: "core" },
       },
     });
@@ -85,7 +85,7 @@ describe("seedWorkspace", () => {
     expect(fs.readFileSync(path.join(root, "client/src/app/main.ts"), "utf8"))
       .toContain('import "@/capabilities/billing/index.js";');
     expect(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8"))
-      .toContain('    domain: "core"');
+      .toContain("domain: core");
   });
 
   it("keeps the selected profile and Knip entry when the seed is synchronized", () => {

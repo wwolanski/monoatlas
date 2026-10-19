@@ -290,7 +290,7 @@ test.describe("repository structure explorer", () => {
     const seedDialog = page.getByRole("dialog", { name: "Start with this structure" });
     await expect(seedDialog).toBeVisible();
     await expect(seedDialog).toContainText("--feature billing");
-    await expect(seedDialog).toContainText("--architecture-version 2");
+    await expect(seedDialog).not.toContainText("--architecture-version 2");
     await expect(seedDialog).toContainText("--extension backend-integration=true");
     await expect(seedDialog).toContainText("--decision api-contracts=dto");
     await page.keyboard.press("Escape");

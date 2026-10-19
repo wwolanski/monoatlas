@@ -1,7 +1,7 @@
 import path from "node:path";
 import { getArchitectureOptions } from "#src/architecture/decision-options.js";
 import { repositoryControlCoverage } from "#src/analysis/control-coverage.js";
-import { createReferenceArchitecture, normalizeArchitecture } from "#src/architecture/reference.js";
+import { createReferenceArchitecture } from "#src/architecture/reference.js";
 import { getNodeInspection, resolveArchitecturePath } from "#src/architecture/node-inspection.js";
 import { readRepositoryConfig, resolveRepositoryConfig } from "#src/config/load-config.js";
 import { featureForFile } from "#src/repository/module-specifier-resolver.js";
@@ -43,10 +43,6 @@ export function inspectRepositoryPath({ root = process.cwd(), target } = {}) {
     coverage: null,
   };
   if (unsupported && unsupported !== "no-profile") return result;
-  const architecture = normalizeArchitecture(parsed?.architecture);
-  if (architecture && architecture.version !== 2) {
-    return { ...result, status: "unsupported-version", architecture: { profile: architecture.profile, version: architecture.version } };
-  }
   const config = resolveRepositoryConfig(parsed, directory, { discoverTools: false });
   if (!config.architecture) return result;
   result.architecture = { profile: config.architecture.profile, version: config.architecture.version };
