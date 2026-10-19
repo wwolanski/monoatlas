@@ -9,6 +9,7 @@ import { minimatch } from "minimatch";
 import { loadConfig } from "#src/config/load-config.js";
 import { detectRepositoryLayout } from "#src/workspace/repository-layout.js";
 import { resolveRepositoryRoot } from "#src/workspace/repository-root.js";
+import { assertSafeWriteTargets, writeFilesAtomically } from "#src/workspace/safe-write.js";
 import { getScaffoldFiles } from "#src/workspace/workspace.js";
 import {
   createScaffoldState,
@@ -23,6 +24,11 @@ const equal = isDeepStrictEqual;
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const identity = (value) => isObject(value) && typeof value.path === "string"
   ? value.path : JSON.stringify(value);
+const INITIAL_SYNC_TARGETS = [
+  ".repoatlas/config.yaml",
+  ".repoatlas/knip.json",
+  ".repoatlas/sync-state.json",
+];
 
 // Compare generated values with the last discovery, retaining user edits.
 function reconcile(current, previous, detected) {
@@ -71,9 +77,9 @@ function reconcileWorkspaces(current, previous, detected) {
   return merged;
 }
 
-function readState(file) {
-  if (!fs.existsSync(file)) return { version: 1, files: {} };
-  const state = JSON.parse(fs.readFileSync(file, "utf8"));
+function readState(file, source) {
+  if (source === null) return { version: 1, files: {} };
+  const state = JSON.parse(source);
   if (state.version !== 1 || !isObject(state.files) || !isObject(state.files["config.yaml"])) {
     throw new Error(`Invalid ${SYNC_STATE_FILE}; restore its versioned copy before running repoatlas sync.`);
   }
@@ -164,6 +170,10 @@ export function syncWorkspace(root = process.cwd(), { dryRun = false } = {}) {
   const repositoryRoot = resolveRepositoryRoot(root);
   const directory = path.join(repositoryRoot, ".repoatlas");
   const configPath = path.join(directory, "config.yaml");
+  // Check managed paths before reading them so a linked config cannot redirect
+  // the planner to data outside this repository. Missing init files stay valid
+  // here so the command can keep its existing initialization error.
+  assertSafeWriteTargets(repositoryRoot, INITIAL_SYNC_TARGETS, { allowMissingParents: true });
   if (!fs.existsSync(configPath)) {
     throw new Error("No .repoatlas/config.yaml found. Run repoatlas init before repoatlas sync.");
   }
@@ -171,7 +181,8 @@ export function syncWorkspace(root = process.cwd(), { dryRun = false } = {}) {
   // deferred: stale paths are precisely what synchronization can repair.
   loadConfig(repositoryRoot);
   const statePath = path.join(directory, SYNC_STATE_FILE);
-  const previous = readState(statePath);
+  const stateSource = fs.existsSync(statePath) ? fs.readFileSync(statePath, "utf8") : null;
+  const previous = readState(statePath, stateSource);
   const configSource = fs.readFileSync(configPath, "utf8");
   const currentConfig = parseScaffoldFile("config.yaml", configSource);
   const detected = detectRepositoryLayout(repositoryRoot);
@@ -193,16 +204,21 @@ export function syncWorkspace(root = process.cwd(), { dryRun = false } = {}) {
   ])];
   const files = getScaffoldFiles(repositoryRoot, layout);
   const state = createScaffoldState(files);
+  assertSafeWriteTargets(repositoryRoot, [
+    ...Object.keys(state.files).map((name) => `.repoatlas/${name}`),
+    `.repoatlas/${SYNC_STATE_FILE}`,
+  ], { allowMissingParents: true });
   // Remember detected defaults for paths, not the user's custom scope choices.
   state.files["config.yaml"].paths = initialState.files["config.yaml"].paths;
   const changes = [];
   const writes = [];
   const preserved = [];
+  const removedWorkspaceBaselines = [];
 
   for (const [name, next] of Object.entries(state.files)) {
     const filePath = path.join(directory, name);
     if (!fs.existsSync(filePath)) {
-      writes.push({ name, contents: files[name] });
+      writes.push({ name, contents: files[name], expected: null });
       changes.push({ file: `.repoatlas/${name}`, field: "", action: "create", after: next });
       continue;
     }
@@ -220,6 +236,24 @@ export function syncWorkspace(root = process.cwd(), { dryRun = false } = {}) {
             current.tools?.typecheck?.project !== undefined && value === undefined
           ? undefined
           : reconcile(value, getValue(before, keys), generated);
+      if (name === "knip.json" && keys.join(".") === "workspaces") {
+        for (const [workspace, configured] of Object.entries(value ?? {})) {
+          if (!Object.hasOwn(getValue(before, keys) ?? {}, workspace) ||
+              Object.hasOwn(generated ?? {}, workspace) ||
+              !Object.hasOwn(after ?? {}, workspace) ||
+              equal(configured, getValue(before, keys)?.[workspace])) continue;
+          preserved.push({
+            file: `.repoatlas/${name}`,
+            field: `workspaces.${workspace}`,
+            workspace,
+            reason: "removed-workspace-config-preserved",
+          });
+          removedWorkspaceBaselines.push([
+            workspace,
+            getValue(before, keys)[workspace],
+          ]);
+        }
+      }
       if (!equal(value, after)) {
         setValue(merged, keys, after);
         const change = { file: `.repoatlas/${name}`, field: keys.join("."), before: value, after };
@@ -241,18 +275,26 @@ export function syncWorkspace(root = process.cwd(), { dryRun = false } = {}) {
       contents = `${JSON.stringify(merged, null, 2)}\n`;
     }
     parseScaffoldFile(name, contents);
-    writes.push({ name, contents });
+    writes.push({ name, contents, expected: source });
+  }
+  if (removedWorkspaceBaselines.length && state.files["knip.json"]) {
+    state.files["knip.json"].workspaces ??= {};
+    for (const [workspace, baseline] of removedWorkspaceBaselines) {
+      state.files["knip.json"].workspaces[workspace] = baseline;
+    }
   }
   const stateContents = `${JSON.stringify(state, null, 2)}\n`;
   if (!fs.existsSync(statePath) || fs.readFileSync(statePath, "utf8") !== stateContents) {
-    writes.push({ name: SYNC_STATE_FILE, contents: stateContents });
+    writes.push({ name: SYNC_STATE_FILE, contents: stateContents, expected: stateSource });
   }
   // All files are parsed and all edits prepared before the first write, including
   // dry-run. No scaffold, provider, extension, or package-script mutation occurs.
   if (!dryRun) {
-    for (const { name, contents } of writes) {
-      fs.writeFileSync(path.join(directory, name), contents, "utf8");
-    }
+    writeFilesAtomically(repositoryRoot, writes.map(({ name, contents, expected }) => ({
+      path: `.repoatlas/${name}`,
+      contents,
+      expected,
+    })));
   }
   return {
     root: repositoryRoot,

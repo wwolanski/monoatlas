@@ -118,6 +118,9 @@ function runSync({ repositoryRoot, forwarded, format, write }) {
     }
     if (sync.preserved.length) {
       write(`Preserved configured values in: ${sync.preserved.map(({ file, field }) => `${file}:${field}`).join(", ")}.`);
+      for (const entry of sync.preserved.filter((item) => item.reason === "removed-workspace-config-preserved")) {
+        write(`Workspace "${entry.workspace}" is no longer discovered, but its edited configuration remains in ${entry.file}. Review this scope and remove its entry if the package was intentionally removed.`);
+      }
     }
     if (sync.files.includes(".repoatlas/sync-state.json")) {
       write(`${sync.dryRun ? "Would save" : "Saved"} discovery history in .repoatlas/sync-state.json; keep it versioned for future synchronization.`);

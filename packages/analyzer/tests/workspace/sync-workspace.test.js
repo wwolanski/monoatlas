@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { parse, stringify } from "yaml";
 import ts from "typescript";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { loadConfig } from "@/config/load-config.js";
 import { ensureCustomRulesScaffold } from "@/workspace/workspace.js";
@@ -12,6 +12,7 @@ import { syncWorkspace } from "@/workspace/sync-workspace.js";
 
 const roots = [];
 afterEach(() => {
+  vi.restoreAllMocks();
   for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
 });
 
@@ -53,6 +54,7 @@ function snapshot(root) {
   return Object.fromEntries(fs.readdirSync(path.join(root, ".repoatlas")).map((name) => [name, {
     source: read(root, name),
     mtime: fs.statSync(path.join(root, ".repoatlas", name)).mtimeMs,
+    mode: fs.statSync(path.join(root, ".repoatlas", name)).mode & 0o7777,
   }]));
 }
 
@@ -159,6 +161,45 @@ describe("workspace synchronization", () => {
     expect(after.rules).toEqual(knip.rules);
     expect(after.workspaces).toHaveProperty("packages/new");
     expect(syncWorkspace(root).files).toEqual([]);
+  });
+
+  it("reports and retains manual Knip configuration for a removed package until it is cleared", () => {
+    const root = createRoot();
+    addPackage(root, "retired");
+    syncWorkspace(root);
+    const knip = JSON.parse(read(root, "knip.json"));
+    knip.workspaces["packages/retired"].project = ["src/public/**/*.ts"];
+    knip.workspaces["packages/retired"].entry.push("src/manual-entry.ts");
+    write(root, ".repoatlas/knip.json", knip);
+    fs.rmSync(path.join(root, "packages/retired"), { recursive: true });
+
+    const first = syncWorkspace(root);
+    expect(JSON.parse(read(root, "knip.json")).workspaces["packages/retired"]).toMatchObject({
+      project: ["src/public/**/*.ts"],
+    });
+    expect(JSON.parse(read(root, "knip.json")).workspaces["packages/retired"].entry)
+      .toContain("src/manual-entry.ts");
+    expect(first.preserved).toContainEqual({
+      file: ".repoatlas/knip.json",
+      field: "workspaces.packages/retired",
+      workspace: "packages/retired",
+      reason: "removed-workspace-config-preserved",
+    });
+
+    const repeated = syncWorkspace(root);
+    expect(repeated.files).toEqual([]);
+    expect(repeated.preserved).toContainEqual(expect.objectContaining({
+      reason: "removed-workspace-config-preserved",
+      workspace: "packages/retired",
+    }));
+
+    const updated = JSON.parse(read(root, "knip.json"));
+    delete updated.workspaces["packages/retired"];
+    write(root, ".repoatlas/knip.json", updated);
+    const cleared = syncWorkspace(root);
+    expect(cleared.preserved).not.toContainEqual(expect.objectContaining({
+      reason: "removed-workspace-config-preserved",
+    }));
   });
 
   it("adds entries for new package exports without turning all source files into entries", () => {
@@ -367,6 +408,46 @@ describe("workspace synchronization", () => {
     expect(snapshot(root)).toEqual(before);
     write(root, ".repoatlas/sync-state.json", { version: 999, files: {} });
     expect(() => syncWorkspace(root)).toThrow(/Invalid sync-state.json/);
+  });
+
+  it("rejects linked managed files and directory ancestors without changing their targets", () => {
+    const targetRoot = createRoot();
+    const outsideConfig = path.join(targetRoot, "external-config.yaml");
+    const configPath = path.join(targetRoot, ".repoatlas/config.yaml");
+    const configSource = fs.readFileSync(configPath, "utf8");
+    fs.writeFileSync(outsideConfig, configSource);
+    fs.unlinkSync(configPath);
+    fs.symlinkSync(outsideConfig, configPath);
+    expect(() => syncWorkspace(targetRoot)).toThrow(/symbolic link/);
+    expect(fs.readFileSync(outsideConfig, "utf8")).toBe(configSource);
+
+    fs.unlinkSync(configPath);
+    fs.writeFileSync(configPath, configSource);
+    const atlasDirectory = path.join(targetRoot, ".repoatlas");
+    const realAtlasDirectory = path.join(targetRoot, ".repoatlas-real");
+    fs.renameSync(atlasDirectory, realAtlasDirectory);
+    fs.symlinkSync(realAtlasDirectory, atlasDirectory);
+    expect(() => syncWorkspace(targetRoot)).toThrow(/symbolic link/);
+    expect(fs.readFileSync(path.join(realAtlasDirectory, "config.yaml"), "utf8")).toBe(configSource);
+  });
+
+  it("rolls back earlier file replacements when a later replacement fails", () => {
+    const root = createRoot();
+    addPackage(root, "new");
+    const before = snapshot(root);
+    const originalRename = fs.renameSync;
+    let renames = 0;
+    vi.spyOn(fs, "renameSync").mockImplementation((...args) => {
+      renames += 1;
+      if (renames === 2) throw new Error("simulated later replacement failure");
+      return originalRename(...args);
+    });
+
+    expect(() => syncWorkspace(root)).toThrow(/all changes were rolled back/);
+    expect(renames).toBeGreaterThan(2);
+    expect(snapshot(root)).toEqual(before);
+    expect(fs.readdirSync(path.join(root, ".repoatlas")).sort())
+      .toEqual(Object.keys(before).sort());
   });
 
   it("requires initialization even in dry-run without creating files", () => {
