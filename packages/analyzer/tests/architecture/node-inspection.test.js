@@ -20,6 +20,55 @@ function node(path) {
 }
 
 describe("public architecture node inspection", () => {
+  it.each([
+    ["src/app/providers", ["ARCH-007"]],
+    ["src/app/providers/dependencies.ts", ["ARCH-007"]],
+    ["src/shared/domain", ["ARCH-003", "ARCH-009", "ARCH-012", "ARCH-013", "ARCH-016", "ARCH-026"]],
+    ["src/shared/domain/domain.ts", ["ARCH-003", "ARCH-009", "ARCH-012", "ARCH-013", "ARCH-016", "ARCH-026"]],
+    ["src/shared/http/client.ts", ["ARCH-026"]],
+    ["src/shared/ui/globals.css", []],
+    ["src/features/orders/application/ports/ports.ts", ["ARCH-004", "ARCH-005", "ARCH-009", "ARCH-015", "ARCH-026"]],
+    ["src/features/orders/composition/create-feature.ts", ["ARCH-009", "ARCH-026"]],
+    ["src/features/orders/infrastructure/storage/storage.ts", ["ARCH-009", "ARCH-010", "ARCH-015", "ARCH-026"]],
+    ["src/features/orders/infrastructure/api/cache/invalidation", ["ARCH-009", "ARCH-010", "ARCH-015", "ARCH-026"]],
+  ])("limits %s to its own boundary's checks", (path, rules) => {
+    const selected = node(path);
+    const expected = ["STRUCTURE-002", ...rules].sort();
+    expect([...selected.rules].sort()).toEqual(expected);
+    const inspected = getNodeInspection(selected, reference.decisionRecord, reference.policyBindings, reference.flows);
+    expect([...inspected.rules].sort()).toEqual(expected);
+    if (selected.owner === "repository" && selected.module !== "transport") {
+      expect(inspected.policies).toEqual([]);
+      expect(inspected.reviews).toEqual([]);
+    }
+  });
+
+  it("inherits layer checks through renamed boundaries and submodule ownership", () => {
+    const custom = createReferenceArchitecture({ featureName: "orders", paths: { source: "client", features: "client/modules" }, architecture: {
+      layers: { domain: "core", application: "usecases", infrastructure: "adapters", ui: "presentation", composition: "wiring" },
+      extensions: { "client-state": true, "backend-integration": true },
+    } });
+    for (const [path, required, absent] of [
+      ["client/modules/orders/usecases/state/store.ts", "ARCH-004", "ARCH-003"],
+      ["client/modules/orders/adapters/storage/storage.ts", "ARCH-010", "ARCH-004"],
+      ["client/modules/orders/wiring/create-feature.ts", "ARCH-026", "ARCH-015"],
+    ]) {
+      const selected = custom.nodes.find((node) => node.path === path);
+      expect(selected.rules).toContain(required);
+      expect(selected.rules).not.toContain(absent);
+    }
+  });
+
+  it("never expands local checks from a broad policy relationship", () => {
+    const selected = node("src/features/orders/composition/create-feature.ts");
+    const policies = reference.policyBindings.map((policy) => ({ ...policy,
+      checks: [...policy.checks, { kind: "imports", rules: ["ARCH-001"], description: "Domain only" }],
+    }));
+    expect(getNodeInspection(selected, [], policies).rules).toEqual(selected.rules);
+    expect(node("src/features/orders").rules).toContain("ARCH-001");
+    expect(selected.rules).not.toContain("ARCH-001");
+  });
+
   it("retains local context and summarizes all active feature context at its root", () => {
     expect(getNodeInspection(node("src"))).toEqual({
       rules: ["STRUCTURE-002"], reviews: [], decisions: [], presets: [], flows: [], policies: [],

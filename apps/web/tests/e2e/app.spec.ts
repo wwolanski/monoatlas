@@ -38,6 +38,27 @@ function inspectButton(scope: Locator, path: string): Locator {
 }
 
 test.describe("repository structure explorer", () => {
+  test("shows checks from the selected boundary instead of every related policy", async ({ page }) => {
+    await page.goto(STRUCTURE_URL);
+    const tree = page.getByRole("main", { name: "Repository explorer" });
+    const inspector = page.getByRole("complementary", { name: "Inspector" });
+    for (const [path, present, absent] of [
+      ["src/app/providers", "ARCH-007", "ARCH-001"],
+      ["src/shared/domain", "ARCH-026", "ARCH-004"],
+      ["src/features/orders/application/ports/ports.ts", "ARCH-004", "ARCH-003"],
+      ["src/features/orders/composition/create-feature.ts", "ARCH-026", "ARCH-015"],
+      ["src/features/orders/infrastructure/storage/storage.ts", "ARCH-010", "ARCH-004"],
+    ]) {
+      await page.getByRole("textbox", { name: "Search structure" }).fill(path);
+      await inspectButton(tree, path).click();
+      await inspector.getByRole("tab", { name: /^Checks/ }).click();
+      const checks = inspector.getByRole("region", { name: "Automated checks" });
+      await expect(checks).toContainText(present);
+      await expect(checks).not.toContainText(absent);
+      await expect(checks).toContainText("Not run");
+    }
+  });
+
   test("explains unavailable local choices and keeps reference checks unexecuted", async ({ page }) => {
     await page.goto(STRUCTURE_URL);
     const inspector = page.getByRole("complementary", { name: "Inspector" });

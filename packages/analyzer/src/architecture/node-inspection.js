@@ -14,19 +14,14 @@ export function getNodeInspection(node, decisions = [], policies = [], flows = [
   const owner = node.module ?? node.role;
   const wholeFeature = node.role === "feature";
   const relevantPolicies = uniqueById(policies.filter((policy) =>
-    wholeFeature || node.policyIds?.includes(policy.id) || policy.modules.includes(owner)));
+    wholeFeature || node.policyIds?.includes(policy.id)));
   const relevantDecisions = uniqueById(decisions.filter((decision) =>
     decision.active && (wholeFeature || decision.module === owner || decision.affectedModules.includes(owner))));
   const relevantFlows = uniqueById(flows.filter((flow) =>
     wholeFeature || [flow.from, flow.via, flow.to].includes(owner)));
 
   return {
-    rules: [...new Set([
-      ...node.rules,
-      ...relevantPolicies.flatMap((policy) => policy.checks
-        .filter((check) => check.kind !== "review")
-        .flatMap((check) => check.rules)),
-    ])],
+    rules: [...new Set(node.rules)],
     reviews: uniqueById(relevantPolicies.flatMap((policy) => policy.checks
       .filter((check) => check.kind === "review")
       .map((check, index) => ({ id: `${policy.id}-${index}`, label: policy.label, description: check.description })))),

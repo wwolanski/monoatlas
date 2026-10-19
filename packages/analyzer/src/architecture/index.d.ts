@@ -31,6 +31,7 @@ export interface ArchitectureNodeContribution {
   readonly requirement?: ArchitectureFileRequirement;
   readonly coverage?: ArchitectureCoverage;
   readonly rules?: readonly string[];
+  readonly inheritRules?: boolean;
   readonly requires?: ArchitectureRequirement;
 }
 
@@ -243,6 +244,8 @@ export interface ArchitectureReferenceNode {
   readonly presence?: ArchitectureNodePresence;
   readonly requirement?: ArchitectureFileRequirement;
   readonly rules: string[];
+  /** False starts a separate check boundary instead of inheriting parent rules. */
+  readonly inheritRules?: boolean;
   readonly coverage: ArchitectureCoverage;
   readonly provenance?: ArchitectureOrigin[];
   readonly policyIds?: string[];

@@ -16,7 +16,7 @@ function statusLabel(status: string): string {
 export function NodeChecks({ coverage }: NodeChecksProps): ReactElement {
   const { rules, reviews } = coverage;
   return <div className="node-tab-content">
-    <p className="inspector-intro">These controls are related to this location. This view has not read repository rule settings or run providers, so it cannot report a pass or violation.</p>
+    <p className="inspector-intro">These architectural checks apply to this location, including checks inherited from its enclosing boundary. A feature root summarizes its layers. This view has not read repository rule settings or run providers, so it cannot report a pass or violation.</p>
     <section aria-label="Automated checks">
       <h3 className="inspector-subheading">Automated checks <span>{rules.length}</span></h3>
       <p className="field-hint">Rule declarations identify relevant checks. Runtime configuration, executor availability, and execution results are unknown here.</p>

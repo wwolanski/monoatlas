@@ -69,6 +69,18 @@ export function composeReferenceArchitecture({ architecture, source, features, p
     }
   }
   const resolvedNodes = [...nodes.values()];
+  // Local declarations define check scope. Policy modules describe cooperation,
+  // not the source/target boundaries to which each executable rule applies.
+  for (const node of [...resolvedNodes].sort((a, b) => a.path.split("/").length - b.path.split("/").length)) {
+    const parent = nodes.get(node.path.slice(0, node.path.lastIndexOf("/")));
+    const inherited = node.inheritRules !== false && parent?.owner === node.owner ? parent.rules : [];
+    node.rules = [...new Set([...node.rules, ...inherited])];
+  }
+  // The feature overview summarizes its resolved descendants. Do this after
+  // inheritance so a sibling layer never receives another layer's controls.
+  const featureNode = nodes.get(feature);
+  featureNode.rules = [...new Set(resolvedNodes.filter((node) => node.path === feature ||
+    node.path.startsWith(`${feature}/`)).flatMap((node) => node.rules))];
   const effects = resolveArchitectureEffects({ architecture, featureName, decisionRecord, extensionRecord, nodes: resolvedNodes });
   return { profile: architecture.profile, version: 2, architecture, nodes: resolvedNodes, decisionRecord, extensionRecord, presetRecord, ...effects };
 }

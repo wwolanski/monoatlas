@@ -16,7 +16,7 @@
     "open": false,
     "allowFiles": true,
     "rules": [
-      "ARCH-026"
+      "ARCH-007"
     ],
     "nodeId": "repository.app",
     "owner": "repository",
@@ -61,9 +61,7 @@
     "role": "state",
     "description": "Application-owned state. Pass values or contracts to features; do not import app stores from features.",
     "coverage": "guidance",
-    "rules": [
-      "ARCH-026"
-    ],
+    "rules": [],
     "nodeId": "repository.app-state-dir",
     "owner": "repository",
     "contentKind": "structural",
@@ -99,25 +97,32 @@
     "role": "domain",
     "description": "Pure shared domain concepts.",
     "rules": [
+      "ARCH-003",
+      "ARCH-009",
+      "ARCH-012",
+      "ARCH-013",
+      "ARCH-016",
       "ARCH-026"
     ],
     "nodeId": "repository.shared-domain-dir",
     "owner": "repository",
     "contentKind": "structural",
-    "presence": "optional"
+    "presence": "optional",
+    "inheritRules": false
   },
   {
     "path": "{source}/shared/ui",
     "role": "ui",
     "description": "Reusable presentation components.",
     "rules": [
-      "ARCH-024",
-      "ARCH-025"
+      "ARCH-009",
+      "ARCH-026"
     ],
     "nodeId": "repository.shared-ui",
     "owner": "repository",
     "contentKind": "structural",
-    "presence": "optional"
+    "presence": "optional",
+    "inheritRules": false
   },
   {
     "path": "{source}/shared/lib",
@@ -129,7 +134,14 @@
     "contentKind": "structural",
     "markerTemplateId": "seed.directory-marker",
     "markerTemplateVersion": 1,
-    "presence": "optional"
+    "presence": "optional",
+    "rules": [
+      "ARCH-012",
+      "ARCH-013",
+      "ARCH-016",
+      "ARCH-026"
+    ],
+    "inheritRules": false
   },
   {
     "path": "{features}",
@@ -164,7 +176,9 @@
       "ARCH-014",
       "ARCH-017",
       "ARCH-018",
-      "ARCH-020"
+      "ARCH-020",
+      "ARCH-009",
+      "ARCH-026"
     ],
     "nodeId": "feature.public-entry",
     "owner": "feature",
@@ -184,7 +198,8 @@
       "ARCH-013",
       "ARCH-015",
       "ARCH-016",
-      "ARCH-026"
+      "ARCH-026",
+      "ARCH-009"
     ],
     "nodeId": "feature.domain",
     "owner": "feature",
@@ -200,7 +215,8 @@
       "ARCH-004",
       "ARCH-005",
       "ARCH-015",
-      "ARCH-026"
+      "ARCH-026",
+      "ARCH-009"
     ],
     "nodeId": "feature.application",
     "owner": "feature",
@@ -222,10 +238,10 @@
     "description": "Private adapters implementing application ports.",
     "open": false,
     "rules": [
-      "ARCH-008",
       "ARCH-009",
       "ARCH-010",
-      "ARCH-015"
+      "ARCH-015",
+      "ARCH-026"
     ],
     "nodeId": "feature.infrastructure",
     "owner": "feature",
@@ -250,7 +266,8 @@
     "rules": [
       "ARCH-006",
       "ARCH-015",
-      "ARCH-026"
+      "ARCH-026",
+      "ARCH-009"
     ],
     "nodeId": "feature.ui",
     "owner": "feature",
@@ -274,7 +291,8 @@
     "role": "composition",
     "description": "Feature wiring joins ports, adapters and presentation.",
     "rules": [
-      "ARCH-015"
+      "ARCH-009",
+      "ARCH-026"
     ],
     "nodeId": "feature.composition",
     "owner": "feature",
@@ -428,6 +446,7 @@
     "presence": "optional",
     "contentKind": "base",
     "templateId": "seed.base.global-styles",
-    "templateVersion": 1
+    "templateVersion": 1,
+    "inheritRules": false
   }
 ]

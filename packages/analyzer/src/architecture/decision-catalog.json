@@ -308,6 +308,7 @@
                 "ARCH-026"
               ],
               "nodeId": "transport.shared-http",
+              "inheritRules": false,
               "owner": "repository",
               "contentKind": "structural",
               "module": "transport",

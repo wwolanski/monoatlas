@@ -5,6 +5,7 @@ function validateNode(node, field, fail) {
     fail(field, "node paths must be normalized structural paths without parent traversal");
   }
   if (node.kind !== undefined && !["file", "directory"].includes(node.kind)) fail(field, "unknown node kind");
+  if (node.inheritRules !== undefined && typeof node.inheritRules !== "boolean") fail(field, "inheritRules must be a boolean");
   if (node.presence !== undefined && !["required", "optional", "illustrative"].includes(node.presence)) fail(field, "unknown node presence");
   for (const key of ["open", "allowFiles"]) {
     if (node[key] !== undefined && typeof node[key] !== "boolean") fail(field, `${key} must be a boolean`);

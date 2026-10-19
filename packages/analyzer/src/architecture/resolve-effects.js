@@ -43,9 +43,11 @@ export function resolveArchitectureEffects({ architecture, featureName, decision
     id, ...catalog.policies[id], modules: catalog.policies[id].modules.filter((module) => activeModules.has(module)), origins,
   }));
   for (const node of nodes) {
-    const relevant = policyBindings.filter((policy) => node.module && policy.modules.includes(node.module));
+    const module = node.module ?? node.role;
+    const scope = node.owner === "repository" ? "repository" : "feature";
+    const relevant = policyBindings.filter((policy) =>
+      catalog.modules[module]?.scope === scope && policy.modules.includes(module));
     node.policyIds = relevant.map((policy) => policy.id);
-    node.rules = [...new Set([...node.rules, ...relevant.flatMap((policy) => policy.checks.flatMap((check) => check.rules))])];
   }
   return { moduleRecord, policyBindings, flows: [...flows.values()].map(({ definition, origins }) => ({ ...definition, origins })) };
 }
