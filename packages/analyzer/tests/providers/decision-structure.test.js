@@ -87,6 +87,8 @@ describe("STRUCTURE-002 decision-composed reference provider", () => {
     const diagnostics = check(root);
     expect(diagnostics).toHaveLength(1);
     expect(diagnostics[0].location.file).toBe("src/features/orders/infrastructure/api");
+    expect(diagnostics[0].message).toContain("architecture.features.orders.extensions.backend-integration: true");
+    expect(diagnostics[0].message).not.toContain("Declared children are storage");
   });
 
   it("requires API read/write and DTO directories while keeping application read/write separate", () => {

@@ -5,7 +5,6 @@ import type { ReferenceTreeNode } from "@web/features/structure/domain/reference
 import { catalog, ROLES } from "@web/features/structure/ui/structure-model.js";
 import { FolderIcon, SemanticMark } from "@web/features/structure/ui/structure-visuals.js";
 
-
 interface ReferenceRowsProps { nodes: readonly ReferenceTreeNode[]; depth?: number; collapsed: ReadonlySet<string>; toggle: (path: string) => void; selected: string; select: (path: string) => void; searching: boolean; }
 
 export function ReferenceRows({ nodes, depth = 0, collapsed, toggle, selected, select, searching }: ReferenceRowsProps): ReactElement {

@@ -6,6 +6,8 @@ import { minimatch } from "minimatch";
 import { getRuleControl, isRuleEnabled } from "#src/config/rule-controls.js";
 import { createDiagnostic } from "#src/core/diagnostic.js";
 import { createReferenceArchitecture } from "#src/architecture/reference.js";
+import { architectureDecisionCatalog } from "#src/architecture/decisions.js";
+import { extensionRequirements } from "#src/architecture/validate-catalog.js";
 import { DEFAULT_PUBLIC_ENTRYPOINTS } from "#src/repository/module-specifier-resolver.js";
 import { classifyTestFile } from "#src/testing/test-policy.js";
 
@@ -121,7 +123,27 @@ function expectedChildren(node, modelByPath) {
   );
 }
 
-function structureMessage(node, child, names, featureName) {
+function extensionGuidance(relative, architecture, features, source) {
+  if (architecture.version !== 2 || !relative.startsWith(features + "/")) return "";
+  const featureName = relative.slice(features.length + 1).split("/")[0];
+  const feature = `${features}/${featureName}`;
+  const anchors = { source, features, feature, featureName,
+    ...Object.fromEntries(Object.entries(architecture.layers).map(([role, name]) => [role, `${feature}/${name}`])) };
+  for (const [id, definition] of Object.entries(architectureDecisionCatalog.extensions)) {
+    if (!definition.nodes.some((node) => node.path.replace(/\{([^}]+)\}/g, (_, anchor) => anchors[anchor] ?? `{${anchor}}`) === relative)) continue;
+    const required = new Set();
+    const add = (key) => {
+      for (const dependency of extensionRequirements(architectureDecisionCatalog.extensions[key])) add(dependency);
+      required.add(key);
+    };
+    add(id);
+    const choices = [...required].map((key) => `architecture.features.${featureName}.extensions.${key}: true`).join("; ");
+    return `This directory belongs to the optional "${definition.label}" responsibility. If that responsibility is part of this feature's intended design, declare it explicitly (${choices}) and keep its code here. Otherwise review why this code was added; do not relocate it into an unrelated responsibility merely to satisfy the folder check.`;
+  }
+  return "";
+}
+
+function structureMessage(node, child, names, featureName, guidance) {
   const name = path.posix.basename(child.relative);
   if (node.role === "source") {
     return 'Source root "' + node.path + '" has an undeclared ' + child.kind + ' "' + name +
@@ -140,8 +162,9 @@ function structureMessage(node, child, names, featureName) {
   }
   return 'Path "' + node.path + '" is a closed architectural boundary and has no declared ' +
     child.kind + ' "' + name + '". ' +
+    (guidance || (
     (names.length ? "Declared children are " + names.join(", ") + ". " : "No direct child is declared here. ") +
-    "Place the code in the declared child whose responsibility matches it.";
+    "Place the code in the declared child whose responsibility matches it."));
 }
 
 export function checkReferenceStructure(config = {}) {
@@ -345,7 +368,8 @@ export function checkReferenceStructure(config = {}) {
 
       report({
         relative: child.relative,
-        message: structureMessage(node, child, expectedNames, path.posix.basename(node.path)),
+        message: structureMessage(node, child, expectedNames, path.posix.basename(node.path),
+          extensionGuidance(child.relative, reference.architecture, features, source)),
         evidence: {
           path: child.relative,
           owner: node.path,

@@ -23,9 +23,10 @@ function relativeName(value, field) {
 export function normalizeArchitecture(value) {
   if (value === undefined || value === null) return null;
   mapping(value, "architecture");
-  if (value.version === 2) {
-    const { layers } = normalizeArchitecture({ layers: value.layers });
-    return normalizeDecisionArchitecture(value, layers);
+  const legacyChoices = ["apiStyle", "uiStyle", "httpClient"].some((key) => Object.hasOwn(value, key));
+  if (value.version === 2 || (value.version === undefined && !legacyChoices)) {
+    const { layers } = normalizeArchitecture({ version: 1, layers: value.layers });
+    return normalizeDecisionArchitecture({ ...value, version: 2 }, layers);
   }
   const keys = new Set(["profile", "version", "layers", "apiStyle", "uiStyle", "httpClient"]);
   for (const key of Object.keys(value)) {

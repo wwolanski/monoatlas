@@ -6,13 +6,13 @@ import { EmptyState, SearchField } from "@web/shared/ui/fields.js";
 
 import { useStructureReference } from "@web/features/structure/application/use-cases/use-structure-reference.js";
 import { buildReferenceTree, filterReferenceTree } from "@web/features/structure/domain/reference-tree.js";
-import type { ReferenceNode } from "@web/features/structure/domain/reference-tree.types.js";
 import { Configuration } from "@web/features/structure/ui/configuration-panel.js";
 import { NodeInspector } from "@web/features/structure/ui/node-inspector.js";
 import { ReferenceRows } from "@web/features/structure/ui/reference-rows.js";
-
-import type { WorkspaceSlots } from "@web/shared/ui/workspace-slots.types.js";
 import "@web/features/structure/ui/structure.css";
+
+import type { ArchitectureReferenceNode } from "@repoatlas/analyzer/architecture";
+import type { WorkspaceSlots } from "@web/shared/ui/workspace-slots.types.js";
 
 export function StructureFeature({ renderWorkspace }: { renderWorkspace: (slots: WorkspaceSlots) => ReactElement }): ReactElement {
   const { featureName, setFeatureName, options, valid, reference, updateDecision, updateExtension, reset } = useStructureReference();
@@ -20,7 +20,7 @@ export function StructureFeature({ renderWorkspace }: { renderWorkspace: (slots:
   const [selectedPath, setSelectedPath] = useState("src/features/orders");
   const [collapsed, setCollapsed] = useState(() => new Set(["src/app", "src/shared"]));
   const tree = useMemo(() => filterReferenceTree(buildReferenceTree(reference.nodes), search), [reference.nodes, search]);
-  const selected: ReferenceNode | undefined = reference.nodes.find((node) => node.path === selectedPath) ?? reference.nodes.find((node) => node.role === "feature");
+  const selected: ArchitectureReferenceNode | undefined = reference.nodes.find((node) => node.path === selectedPath) ?? reference.nodes.find((node) => node.role === "feature");
   const toggle = (path: string): void => setCollapsed((previous) => { const next = new Set(previous); if (next.has(path)) next.delete(path); else next.add(path); return next; });
   return renderWorkspace({
     sidebar: <Configuration featureName={featureName} setFeatureName={setFeatureName} options={options} moduleRecord={reference.moduleRecord} decisionRecord={reference.decisionRecord} valid={valid} updateDecision={updateDecision} updateExtension={updateExtension} reset={reset} />,

@@ -4,10 +4,9 @@ import {
   buildReferenceTree,
   filterReferenceTree,
 } from "@web/features/structure/domain/reference-tree.js";
-import type { ReferenceNode } from "@web/features/structure/domain/reference-tree.types.js";
-import { createReferenceArchitecture } from "@repoatlas/analyzer/architecture";
+import { createReferenceArchitecture, type ArchitectureReferenceNode, type ReferenceArchitecture } from "@repoatlas/analyzer/architecture";
 
-const nodes: ReferenceNode[] = [
+const nodes: ArchitectureReferenceNode[] = [
   {
     path: "src",
     kind: "directory",
@@ -98,7 +97,7 @@ describe("reference tree", () => {
   });
 
   it("reflects API, UI and HTTP placement choices in the generated reference", () => {
-    const reference: { profile: string; nodes: ReferenceNode[] } = createReferenceArchitecture({
+    const reference: ReferenceArchitecture = createReferenceArchitecture({
       featureName: "orders",
       architecture: {
         profile: "feature-layered",

@@ -4,13 +4,14 @@ import { type ReactElement } from "react";
 
 import { PanelHeading, StatusBadge } from "@web/shared/ui/fields.js";
 
-import type { ArchitectureChoices, ArchitectureDecision, ArchitectureModule } from "@web/features/structure/domain/structure.types.js";
+import { architectureRequirementIds, architectureRequirementsEnabled } from "@web/features/structure/domain/architecture-requirements.js";
 import { SeedDialog } from "@web/features/structure/ui/seed-dialog.js";
 import { baseline, catalog, decisions, extensions } from "@web/features/structure/ui/structure-model.js";
 import { DecisionSelect, SemanticMark } from "@web/features/structure/ui/structure-visuals.js";
 
+import type { ArchitectureDecisionRecord, ArchitectureModuleRecord, ArchitectureSelections } from "@repoatlas/analyzer/architecture";
 
-interface ConfigurationProps { featureName: string; setFeatureName: (name: string) => void; options: ArchitectureChoices; updateDecision: (id: string, value: string) => void; updateExtension: (id: string, enabled: boolean) => void; moduleRecord?: ArchitectureModule[]; decisionRecord?: ArchitectureDecision[]; valid: boolean; reset: () => void; }
+interface ConfigurationProps { featureName: string; setFeatureName: (name: string) => void; options: ArchitectureSelections; updateDecision: (id: string, value: string) => void; updateExtension: (id: string, enabled: boolean) => void; moduleRecord?: ArchitectureModuleRecord[]; decisionRecord?: ArchitectureDecisionRecord[]; valid: boolean; reset: () => void; }
 
 export function Configuration({ featureName, setFeatureName, options, updateDecision, updateExtension, moduleRecord = [], decisionRecord = [], valid, reset }: ConfigurationProps): ReactElement {
   const activeExtensionIds = new Set(moduleRecord.filter((module) => module.enabled).flatMap((module) =>
@@ -38,7 +39,7 @@ export function Configuration({ featureName, setFeatureName, options, updateDeci
         const extensionId = extension?.[0];
         const extensionDefinition = extension?.[1];
         const requested = extensionId ? options.extensions[extensionId] : true;
-        const prerequisites = extensionDefinition?.requires ?? [];
+        const prerequisites = architectureRequirementIds(extensionDefinition?.requires);
         const missingRequirements = prerequisites.filter((required) => !activeExtensionIds.has(required));
         const canEnable = missingRequirements.length === 0;
         return <div className="module-card" key={id} role="group" aria-label={module.label}>
@@ -47,7 +48,7 @@ export function Configuration({ featureName, setFeatureName, options, updateDeci
           </div>
           <p className="module-card-description">{module.description}</p>
           {extensionId && !canEnable && <p className="module-requirement">Enable {missingRequirements.map((requirement) => catalog.extensions[requirement]?.label ?? requirement).join(", ")} first.</p>}
-          {ownedDecisions.filter(([, definition]) => !definition.requires || options.extensions[definition.requires]).map(([decisionId, definition]) => {
+          {ownedDecisions.filter(([, definition]) => architectureRequirementsEnabled(definition.requires, options.extensions)).map(([decisionId, definition]) => {
             const selectedValue = options.decisions[decisionId] ?? baseline.decisions[decisionId];
             const selectedOption = definition.options[selectedValue];
             const decisionControl = <DecisionSelect label={definition.label} value={selectedValue} options={definition.options} onValueChange={(value) => updateDecision(decisionId, value)} />;

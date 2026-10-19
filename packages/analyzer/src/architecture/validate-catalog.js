@@ -1,5 +1,20 @@
 const LAYERS = ["domain", "application", "infrastructure", "ui", "composition"];
 
+function validateNode(node, field, fail) {
+  if (typeof node.path !== "string" || node.path.split("/").some((part) => !part || part === "." || part === "..") || node.path.includes("\\")) {
+    fail(field, "node paths must be normalized structural paths without parent traversal");
+  }
+  if (node.kind !== undefined && !["file", "directory"].includes(node.kind)) fail(field, "unknown node kind");
+  if (node.presence !== undefined && !["required", "optional", "illustrative"].includes(node.presence)) fail(field, "unknown node presence");
+  const anchor = node.path.match(/^\{([^}]+)\}(?:\/|$)/)?.[1];
+  const layer = LAYERS.includes(anchor) ? anchor
+    : node.path === "{source}/shared/http" || node.path.startsWith("{source}/shared/http/") ? "infrastructure" : null;
+  if (!layer) fail(field, "contributions must use a supported layer anchor or the shared HTTP boundary; add import classification before introducing another boundary");
+  if (node.role !== layer && !(node.role === "state" && layer !== "domain")) {
+    fail(field, `node role "${node.role}" does not match its ${layer} import boundary`);
+  }
+}
+
 export function extensionRequirements(definition) {
   return typeof definition.requires === "string" ? [definition.requires] : definition.requires ?? [];
 }
@@ -28,6 +43,7 @@ export function validateArchitectureCatalog(catalog, { ruleIds } = {}) {
     refs(definition.requiresLayers ?? [], LAYERS, `${field}.requiresLayers`);
     refs(affected, modules, `${field}.affects`);
     for (const node of definition.nodes ?? []) {
+      validateNode(node, `${field}.nodes`, fail);
       if (node.module && !affected.includes(node.module)) fail(`${field}.nodes`, `module "${node.module}" is outside the declared effects`);
       refs(extensionRequirements(node), extensions, `${field}.nodes.requires`);
     }

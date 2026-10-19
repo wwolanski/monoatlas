@@ -4,18 +4,19 @@ import { useState, type ReactElement } from "react";
 
 import { CopyButton } from "@web/shared/ui/fields.js";
 
-import type { ArchitectureChoices } from "@web/features/structure/domain/structure.types.js";
+import { architectureRequirementsEnabled } from "@web/features/structure/domain/architecture-requirements.js";
 import { baseline, catalog, decisions, extensions } from "@web/features/structure/ui/structure-model.js";
 
+import type { ArchitectureSelections } from "@repoatlas/analyzer/architecture";
 
-interface SeedDialogProps { featureName: string; options: ArchitectureChoices; disabled: boolean; }
+interface SeedDialogProps { featureName: string; options: ArchitectureSelections; disabled: boolean; }
 type SeedMode = "preview" | "generate";
 
 export function SeedDialog({ featureName, options, disabled }: SeedDialogProps): ReactElement {
   const [mode, setMode] = useState<SeedMode>("preview");
   const extensionArgs = extensions.filter(([id]) => options.extensions[id] !== baseline.extensions[id]).map(([id]) => `--extension ${id}=${options.extensions[id] ? "true" : "false"}`).join(" ");
   const decisionArgs = decisions.filter(([id, definition]) =>
-    (!definition.requires || options.extensions[definition.requires]) && options.decisions[id] !== baseline.decisions[id],
+    architectureRequirementsEnabled(definition.requires, options.extensions) && options.decisions[id] !== baseline.decisions[id],
   ).map(([id]) => `--decision ${id}=${options.decisions[id]}`).join(" ");
   const command = `repoatlas seed --architecture-version ${catalog.version} ${extensionArgs} ${decisionArgs} --feature ${featureName}${mode === "preview" ? " --dry-run" : ""}`;
   const handleModeChange = (value: string): void => {

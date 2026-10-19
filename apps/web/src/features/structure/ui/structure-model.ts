@@ -1,19 +1,10 @@
-import { architectureDecisionCatalog } from "@repoatlas/analyzer/architecture";
+import { architectureDecisionCatalog, type ArchitectureDecisionCatalog } from "@repoatlas/analyzer/architecture";
 import { ArrowRightLeft, Braces, Database, FileCode2, FolderTree, GitBranch, Group, Layers3, Link2, ListFilter, Network, Package, PanelsTopLeft, Plug, Radio, RefreshCw, Router, Scale, Workflow, type LucideIcon } from "lucide-react";
 
-import type { DecisionOption, SemanticIdentity } from "@web/features/structure/domain/structure.types.js";
-
-interface DecisionDefinition {
-  label: string; description: string; scope: "repository" | "feature"; requires?: string; module: string; affects: string[]; identity: SemanticIdentity; default: string; options: Record<string, DecisionOption>;
-}
-interface ExtensionDefinition { label: string; description: string; default: boolean; module: string; requires?: string[]; }
-interface ModuleDefinition { label: string; description: string; scope: "repository" | "feature"; extension?: string; identity: SemanticIdentity; }
-interface BlueprintDefinition { decisions: Record<string, string>; extensions: Record<string, boolean>; policies: string[]; }
-interface DecisionCatalog { version: number; blueprints: Record<string, BlueprintDefinition>; decisions: Record<string, DecisionDefinition>; extensions: Record<string, ExtensionDefinition>; modules: Record<string, ModuleDefinition>; }
 interface StructureRoleInfo { label: string; color: string; }
 interface StateGuideEntry { name: string; location: string; layer: "ui" | "application" | "composition" | "infrastructure"; }
 
-export const catalog = architectureDecisionCatalog as DecisionCatalog;
+export const catalog: ArchitectureDecisionCatalog = architectureDecisionCatalog;
 const blueprint = "feature-layered";
 export const baseline = catalog.blueprints[blueprint];
 export const extensions = Object.entries(catalog.extensions);

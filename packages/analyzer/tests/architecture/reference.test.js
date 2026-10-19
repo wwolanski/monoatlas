@@ -3,6 +3,13 @@ import { createReferenceArchitecture, normalizeArchitecture } from "@/architectu
 import { lintMessageRegistry } from "@/registry/message-registry.js";
 
 describe("versioned architecture reference", () => {
+  it("defaults new designs to the decision contract and keeps v1 selection explicit", () => {
+    expect(createReferenceArchitecture().version).toBe(2);
+    expect(normalizeArchitecture({}).version).toBe(2);
+    expect(normalizeArchitecture({ layers: { ui: "presentation" } }).version).toBe(2);
+    expect(normalizeArchitecture({ version: 1 }).version).toBe(1);
+    expect(normalizeArchitecture({ apiStyle: "dto" }).version).toBe(1);
+  });
   it("covers reference rule links with real registered rules", () => {
     const codes = new Set(Object.values(lintMessageRegistry).flatMap((category) => Object.values(category).map((rule) => rule.code)));
     for (const node of createReferenceArchitecture().nodes) for (const code of node.rules) expect(codes.has(code), `${node.path}: ${code}`).toBe(true);

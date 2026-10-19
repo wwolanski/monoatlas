@@ -3,13 +3,12 @@ import { type ReactElement } from "react";
 
 import { PanelHeading, StatusBadge } from "@web/shared/ui/fields.js";
 
-import type { ReferenceNode } from "@web/features/structure/domain/reference-tree.types.js";
-import type { ArchitectureDecision, ArchitectureFlow, PolicyBinding } from "@web/features/structure/domain/structure.types.js";
 import { catalog, ROLES, STATE_GUIDE } from "@web/features/structure/ui/structure-model.js";
 import { FolderIcon, ModuleLabel, SemanticMark } from "@web/features/structure/ui/structure-visuals.js";
 
+import type { ArchitectureDecisionRecord, ArchitectureFlow, ArchitecturePolicyBinding, ArchitectureReferenceNode } from "@repoatlas/analyzer/architecture";
 
-interface NodeInspectorProps { node: ReferenceNode; decisionRecord?: ArchitectureDecision[]; policyBindings?: PolicyBinding[]; flows?: ArchitectureFlow[]; }
+interface NodeInspectorProps { node: ArchitectureReferenceNode; decisionRecord?: ArchitectureDecisionRecord[]; policyBindings?: ArchitecturePolicyBinding[]; flows?: ArchitectureFlow[]; }
 
 export function NodeInspector({ node, decisionRecord = [], policyBindings = [], flows = [] }: NodeInspectorProps): ReactElement {
   const role = ROLES[node.role];

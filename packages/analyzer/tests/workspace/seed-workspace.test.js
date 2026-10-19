@@ -55,7 +55,8 @@ describe("seedWorkspace", () => {
     expect(packageJson.scripts.check).toBe("repoatlas check");
     expect(packageJson.type).toBe("module");
     expect(config).toContain("  enabled: true");
-    expect(config).toContain('  profile: "feature-layered"');
+    expect(config).toContain("  profile: feature-layered");
+    expect(config).toContain("  version: 2");
     expect(knip.entry).toEqual(["src/app/main.ts"]);
     expect(fs.readFileSync(path.join(root, "src/app/main.ts"), "utf8"))
       .toContain('import "@/features/example/index.js";');
@@ -95,7 +96,8 @@ describe("seedWorkspace", () => {
 
     const config = fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8");
     const knip = JSON.parse(fs.readFileSync(path.join(root, ".repoatlas/knip.json"), "utf8"));
-    expect(config).toContain('  profile: "feature-layered"');
+    expect(config).toContain("  profile: feature-layered");
+    expect(config).toContain("  version: 2");
     expect(knip.entry).toEqual(["src/app/main.ts"]);
   });
 

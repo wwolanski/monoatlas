@@ -1,10 +1,12 @@
-import type { ReferenceNode, ReferenceTreeNode } from "@web/features/structure/domain/reference-tree.types.js";
+import type { ReferenceTreeNode } from "@web/features/structure/domain/reference-tree.types.js";
+
+import type { ArchitectureReferenceNode } from "@repoatlas/analyzer/architecture";
 
 interface FilteredReferenceTreeNode extends ReferenceTreeNode {
   matches?: boolean;
 }
 
-export function buildReferenceTree(nodes: readonly ReferenceNode[]): ReferenceTreeNode[] {
+export function buildReferenceTree(nodes: readonly ArchitectureReferenceNode[]): ReferenceTreeNode[] {
   const roots: ReferenceTreeNode[] = [];
   const byPath = new Map<string, ReferenceTreeNode>(nodes.map((node) => [node.path, { ...node, children: [] }]));
   for (const node of nodes) {

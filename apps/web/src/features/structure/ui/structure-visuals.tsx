@@ -3,9 +3,9 @@ import { Select } from "@radix-ui/themes";
 import { Package } from "lucide-react";
 import { type ReactElement } from "react";
 
-import type { DecisionOption, SemanticIdentity } from "@web/features/structure/domain/structure.types.js";
 import { catalog, ROLES, semanticIcons } from "@web/features/structure/ui/structure-model.js";
 
+import type { ArchitectureDecisionOption, SemanticIdentity } from "@repoatlas/analyzer/architecture";
 
 export function FolderIcon({ role, file = false }: { role: string; file?: boolean }): ReactElement {
   const color = ROLES[role]?.color ?? "gray";
@@ -25,7 +25,7 @@ export function ModuleLabel({ id }: { id: string }): ReactElement {
 export function DecisionSelect({ label, value, options, onValueChange }: {
   label: string;
   value: string;
-  options: Record<string, DecisionOption>;
+  options: Record<string, ArchitectureDecisionOption>;
   onValueChange: (value: string) => void;
 }): ReactElement {
   const selectedOption = options[value];

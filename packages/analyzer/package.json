@@ -6,7 +6,12 @@
   "main": "./src/index.js",
   "exports": {
     ".": "./src/index.js",
-    "./architecture": "./src/architecture/index.js",
+    "./architecture": {
+      "types": "./src/architecture/index.d.ts",
+      "browser": "./src/architecture/index.js",
+      "import": "./src/architecture/index.js",
+      "default": "./src/architecture/index.js"
+    },
     "./config": "./src/config/index.js",
     "./core": "./src/core/index.js",
     "./eslint": "./src/eslint/index.js",

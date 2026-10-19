@@ -21,6 +21,14 @@ function nodeMap(reference) {
 }
 
 describe("module-aware architecture composition", () => {
+  it("rejects contributions whose advertised role disagrees with import classification", () => {
+    const catalog = structuredClone(architectureDecisionCatalog);
+    catalog.extensions["backend-integration"].nodes[0].role = "ui";
+    expect(() => validateArchitectureCatalog(catalog)).toThrow(/does not match its infrastructure import boundary/);
+    catalog.extensions["backend-integration"].nodes[0].role = "infrastructure";
+    catalog.extensions["backend-integration"].nodes[0].path = "{infrastructure}/../ui";
+    expect(() => validateArchitectureCatalog(catalog)).toThrow(/parent traversal/);
+  });
   it("keeps module ownership distinct from structural role and records incoming impacts", () => {
     const reference = resolve({ extensions: { "backend-integration": true }, decisions: { "http-client": "feature" } });
     const modules = architectureDecisionCatalog.modules;
