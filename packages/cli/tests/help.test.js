@@ -1,0 +1,183 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+import { afterEach, describe, expect, it } from "vitest";
+
+import { runRepoAtlas } from "@cli/run-cli.js";
+import { parseArguments } from "#cli/arguments.js";
+
+const roots = [];
+const cliPath = fileURLToPath(new URL("../bin/repoatlas.js", import.meta.url));
+const commands = [
+  "check", "lint", "repo", "typecheck", "dead-code", "rules", "inspect-rule",
+  "inspect", "options", "init", "sync", "seed", "reference", "decisions",
+];
+const helpTargets = [...commands, "help"];
+
+function temporaryRoot() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-help-"));
+  roots.push(root);
+  return root;
+}
+
+function snapshot(root) {
+  const entries = [];
+  const visit = (directory) => {
+    for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+      const absolute = path.join(directory, entry.name);
+      const relative = path.relative(root, absolute);
+      if (entry.isDirectory()) {
+        entries.push([relative, "directory"]);
+        visit(absolute);
+      } else {
+        entries.push([relative, "file", fs.readFileSync(absolute)]);
+      }
+    }
+  };
+  visit(root);
+  return entries.sort(([left], [right]) => left.localeCompare(right));
+}
+
+async function helpText(argv, root = process.cwd()) {
+  const output = [];
+  await runRepoAtlas({ root, argv, write: (line) => output.push(line) });
+  return output.join("\n");
+}
+
+afterEach(() => {
+  roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true }));
+});
+
+describe("CLI help", () => {
+  it("groups root help aliases and explains the repository configuration", async () => {
+    const help = await helpText(["--help"]);
+    expect(await helpText(["-h"])).toBe(help);
+    expect(await helpText(["help"])).toBe(help);
+
+    for (const command of commands) expect(help).toContain(`repoatlas ${command}`);
+    expect(help).toContain(".repoatlas/config.yaml");
+    expect(help).toMatch(/configuration/i);
+    for (const commandOption of ["--dry-run", "--no-install-scripts", "--feature", "--schema"]) {
+      expect(help).not.toContain(commandOption);
+    }
+  });
+
+  it.each(helpTargets)("supports equivalent scoped help forms for %s", async (command) => {
+    const scoped = await helpText([command, "--help"]);
+    expect(await helpText([command, "-h"])).toBe(scoped);
+    expect(await helpText(["help", command])).toBe(scoped);
+    expect(scoped).toContain(`repoatlas ${command}`);
+    expect(scoped).toContain("Usage:");
+    expect(scoped).toContain("Examples:");
+    expect(scoped).toContain("--help");
+  });
+
+  it("documents options only on the commands that accept them", async () => {
+    const seed = await helpText(["seed", "--help"]);
+    for (const option of ["--dry-run", "--feature", "--layer", "--blueprint", "--decision", "--extension", "--format", "--help"]) {
+      expect(seed).toContain(option);
+    }
+
+    const init = await helpText(["init", "--help"]);
+    expect(init).toContain("--no-install-scripts");
+    expect(init).not.toContain("--format");
+    expect(init).toMatch(/writes missing configuration/i);
+
+    expect(seed).toMatch(/writes source, package and configuration files/i);
+    const reference = await helpText(["reference", "--help"]);
+    expect(reference).toContain("--feature");
+    expect(reference).not.toContain("--dry-run");
+
+    const decisions = await helpText(["decisions", "--help"]);
+    expect(decisions).toContain("--schema");
+    expect(decisions).not.toContain("--feature");
+
+    for (const command of ["inspect", "options"]) {
+      const scoped = await helpText([command, "--help"]);
+      expect(scoped).toContain(`<path>`);
+      expect(scoped).toContain("Arguments:");
+      expect(scoped).toMatch(/--format[^\n]*default[^\n]*json/i);
+      expect(scoped).toMatch(/read-only/i);
+    }
+
+    const inspectRule = await helpText(["inspect-rule", "--help"]);
+    expect(inspectRule).toContain("<ID>");
+    expect(inspectRule).toContain("Arguments:");
+
+    const rules = await helpText(["rules", "--help"]);
+    expect(rules).toMatch(/JSON/);
+    expect(rules).not.toContain("--format");
+  });
+
+  it("documents lint forwarding and the check-only execution switches", async () => {
+    const lint = await helpText(["lint", "--help"]);
+    expect(lint).toContain("--fix");
+    expect(lint).toContain("--cache");
+
+    const check = await helpText(["check", "--help"]);
+    expect(check).toContain("--checks-only");
+    expect(check).toContain("--eslint-only");
+    expect(check).toContain("--fix");
+    expect(check).toContain("--cache");
+  });
+
+  it("rejects unknown help targets and extra help arguments with usage", async () => {
+    await expect(helpText(["help", "unknown-command"])).rejects.toThrow(/Usage:.*help/i);
+    await expect(helpText(["help", "seed", "extra"])).rejects.toThrow(/Usage:.*help/i);
+  });
+
+  it.each([
+    ["check", "--dry-run"],
+    ["init", "--format", "json"],
+    ["repo", "--feature", "orders"],
+  ])("rejects command-inappropriate options with a scoped help hint: %j", async (...argv) => {
+    const root = temporaryRoot();
+    await expect(runRepoAtlas({ root, argv, write() {} })).rejects.toThrow(/--help/);
+    expect(fs.readdirSync(root)).toEqual([]);
+  });
+
+  it("keeps help safe with invalid configuration and a throwing extension", () => {
+    const root = temporaryRoot();
+    fs.mkdirSync(path.join(root, ".repoatlas"));
+    fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), "architecture: [\n");
+    fs.writeFileSync(path.join(root, ".repoatlas/index.js"), 'throw new Error("Help must not load extensions");\n');
+    const before = snapshot(root);
+
+    for (const argv of [["seed", "--help"], ["help", "init"]]) {
+      const result = spawnSync(process.execPath, [cliPath, ...argv], { cwd: root, encoding: "utf8" });
+      expect(result.status).toBe(0);
+      expect(result.stderr).toBe("");
+      expect(result.stdout).toContain("Usage:");
+      expect(snapshot(root)).toEqual(before);
+    }
+  });
+
+  it("keeps bare invocation on check and consumes check's text format option", async () => {
+    const root = temporaryRoot();
+    const defaultRun = await runRepoAtlas({ root, argv: [], write() {} });
+    expect(defaultRun.command).toBe("check");
+
+    const output = [];
+    const formattedRun = await runRepoAtlas({ root, argv: ["--format=text"], write: (line) => output.push(line) });
+    expect(formattedRun.command).toBe("check");
+    expect(output.join("\n")).not.toMatch(/^\s*\{/);
+  });
+
+  it("forwards ESLint options and the command separator only for lint/check", () => {
+    expect(parseArguments(["lint", "--fix", "--cache"])).toMatchObject({
+      command: "lint",
+      forwarded: ["--fix", "--cache"],
+    });
+    expect(parseArguments(["check", "--eslint-only", "--fix", "--cache"])).toMatchObject({
+      command: "check",
+      forwarded: ["--eslint-only", "--fix", "--cache"],
+    });
+    expect(parseArguments(["lint", "--", "--help", "--fix"]).forwarded).toEqual([
+      "--", "--help", "--fix",
+    ]);
+    expect(() => parseArguments(["repo", "--", "--help"])).toThrow(/repoatlas repo --help/);
+  });
+});

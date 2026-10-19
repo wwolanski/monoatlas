@@ -1,42 +1,39 @@
-export function printHelp(write) {
-  write(`RepoAtlas repository quality orchestration
+import { commandCatalog, commandUsage } from "#cli/command-catalog.js";
 
-Usage:
-  repoatlas [check]             Run enabled lint, repository, typecheck and Knip layers
-  repoatlas lint [eslint args]  Run ESLint
-  repoatlas repo                Run native and repository-defined checks
-  repoatlas typecheck           Run TypeScript with noEmit
-  repoatlas dead-code           Run Knip project analysis
-  repoatlas rules               Print rule IDs and summaries as JSON
-  repoatlas inspect-rule <ID>   Print a rule's configuration API (example: 'repoatlas inspect-rule ARCH-020')
-  repoatlas inspect <path>      Inspect a repository path's architectural intent and existence (JSON by default)
-  repoatlas options <path>      Inspect available choices and declared control coverage for that path
-  repoatlas init                Detect the frontend and create missing .repoatlas files
-  repoatlas sync                Refresh detected scopes, TS projects and Knip workspaces
-  repoatlas seed                Create a feature-layered frontend foundation in the current directory
-  repoatlas reference           Show the configured reference structure (defaults when no profile is selected)
-  repoatlas decisions           Discover supported architectural decisions and optional extensions
+function rows(entries) {
+  const width = Math.max(...entries.map(([label]) => label.length));
+  return entries.map(([label, description]) => `  ${label.padEnd(width + 2)}${description}`).join("\n");
+}
 
-Options:
-  --format text|json            Output format for diagnostics or inspection
-  --no-install-scripts          Do not add a missing package.json "check" script during init
-  --dry-run                     Preview sync or seed changes without writing any files
-  --feature NAME                Feature name for seed/reference (default: example)
-  --layer ROLE=NAME             Rename a layer in seed/reference; repeat for several roles
-  --blueprint ID                Starting blueprint for decision composition
-  --decision ID=OPTION          Select an architectural decision; repeat for different IDs
-  --extension ID=true|false     Enable or disable an optional capability
-  --schema                      Print the architecture JSON Schema with decisions
-  --help                        Show this help
+export function printHelp(write, command) {
+  if (command) {
+    const definition = commandCatalog[command];
+    const options = Object.entries(definition.options).map(([flag, option]) =>
+      [`${flag}${option.value ? ` ${option.value}` : ""}`, option.description]);
+    options.push(["-h, --help", "Show help for this command without running it."]);
+    write([
+      `repoatlas ${command} — ${definition.summary}`,
+      `Usage:\n  ${commandUsage(command)}`,
+      ...(definition.arguments.length ? [`Arguments:\n${rows(definition.arguments.map(({ name, description }) => [name, description]))}`] : []),
+      `Options:\n${rows(options)}`,
+      `Examples:\n${definition.examples.map((example) => `  ${example}`).join("\n")}`,
+      `Notes:\n${definition.notes.map((note) => `  ${note}`).join("\n")}`,
+      `See also: repoatlas --help; repoatlas help ${command}`,
+    ].join("\n\n"));
+    return;
+  }
 
-Configuration:
-  repoatlas init                Detect scopes, TypeScript projects and workspace boundaries
-  paths.tests                   Optional dedicated test directory; use null if absent
-  testing.roots                Mirrored or external test roots; multiple roots are supported
-  paths.tsconfig                Primary production TS project used by type-locality
-  typescript.lintProject        Single generated project used by typed ESLint
-  typescript.projects           Detected frontend and shared-package projects
-  tools.typecheck.projects      Frontend and package projects checked by RepoAtlas
-  tools.knip.project            auto for per-workspace TS discovery, or an explicit project
-  tools.knip.directory          Optional monorepo package directory, e.g. client`);
+  const groups = new Map();
+  for (const [name, definition] of Object.entries(commandCatalog)) {
+    const label = [`repoatlas ${name}`, ...definition.arguments.map(({ name: argument }) => argument)].join(" ");
+    if (!groups.has(definition.group)) groups.set(definition.group, []);
+    groups.get(definition.group).push([label, definition.summary]);
+  }
+  write([
+    "RepoAtlas — repository quality and architecture",
+    "Usage:\n  repoatlas <command> [arguments] [options]\n  repoatlas                 Run check (the default command).",
+    ...[...groups].map(([group, entries]) => `${group}:\n${rows(entries)}`),
+    "Command help:\n  repoatlas <command> --help\n  repoatlas help <command>\n  Shows that command's arguments, options, defaults and examples. -h also works.",
+    "Configuration files:\n  .repoatlas/config.yaml contains YAML settings, such as paths.source and rules.\n  These are file settings. CLI options are listed in each command's help.\n  Run repoatlas init to prepare configuration for an existing repository.",
+  ].join("\n\n"));
 }

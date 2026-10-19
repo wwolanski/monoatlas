@@ -1,0 +1,169 @@
+const diagnosticFormat = {
+  value: "text|json",
+  description: "Diagnostic output (default: tools.output.format in config, otherwise text).",
+};
+const jsonFormat = { value: "text|json", description: "Output format (default: json)." };
+const textFormat = { value: "text|json", description: "Output format (default: text)." };
+const eslintOptions = {
+  "--checks-only": { description: "Run lint checks without ESLint." },
+  "--eslint-only": { description: "Run ESLint without the other lint checks." },
+};
+const architectureOptions = {
+  "--feature": { value: "NAME", description: "Feature name to generate or display (default: example)." },
+  "--layer": { value: "ROLE=NAME", description: "Rename a layer; repeat for different roles, e.g. ui=presentation." },
+  "--blueprint": { value: "ID", description: "Starting architecture blueprint; list IDs with repoatlas decisions." },
+  "--decision": { value: "ID=OPTION", description: "Select an architecture choice; repeat for different IDs." },
+  "--extension": { value: "ID=true|false", description: "Enable or disable an architecture capability; repeat for different IDs." },
+};
+const analysisNotes = [
+  "Requires .repoatlas/config.yaml. Run repoatlas init to prepare an existing repository.",
+  "Analysis does not create or update RepoAtlas configuration files.",
+];
+const eslintNotes = [
+  "Additional file patterns and ESLint options, e.g. --fix or --cache, are forwarded to ESLint only.",
+  "--fix can modify source files. RepoAtlas owns ESLint config, reporting and failure policy.",
+  "--checks-only and --eslint-only are mutually exclusive; they select only the lint portion of a check.",
+];
+const pathArgument = [{ name: "<path>", description: "Repository path, relative to the current directory or absolute inside the repository." }];
+
+// Command names and option ownership are shared by argument validation and help.
+export const commandCatalog = {
+  check: {
+    group: "Check code",
+    summary: "Run all enabled quality checks (default command).",
+    arguments: [],
+    passthrough: true,
+    options: { "--format": diagnosticFormat, ...eslintOptions },
+    examples: ["repoatlas check", "repoatlas check --format json"],
+    notes: [...analysisNotes, ...eslintNotes],
+  },
+  lint: {
+    group: "Check code",
+    summary: "Run ESLint, type-locality and repository extension lint checks.",
+    arguments: [],
+    passthrough: true,
+    options: { "--format": diagnosticFormat, ...eslintOptions },
+    examples: ["repoatlas lint", "repoatlas lint --eslint-only --fix"],
+    notes: [...analysisNotes, ...eslintNotes],
+  },
+  repo: {
+    group: "Check code",
+    summary: "Run native and repository-defined checks.",
+    arguments: [],
+    options: { "--format": diagnosticFormat },
+    examples: ["repoatlas repo", "repoatlas repo --format json"],
+    notes: analysisNotes,
+  },
+  typecheck: {
+    group: "Check code",
+    summary: "Check configured TypeScript projects with noEmit.",
+    arguments: [],
+    options: { "--format": diagnosticFormat },
+    examples: ["repoatlas typecheck"],
+    notes: analysisNotes,
+  },
+  "dead-code": {
+    group: "Check code",
+    summary: "Find unused code with Knip.",
+    arguments: [],
+    options: { "--format": diagnosticFormat },
+    examples: ["repoatlas dead-code --format json"],
+    notes: analysisNotes,
+  },
+  init: {
+    group: "Set up a repository",
+    summary: "Detect an existing repository and create missing .repoatlas files.",
+    arguments: [],
+    options: { "--no-install-scripts": { description: "Do not add a missing package.json check script." } },
+    examples: ["repoatlas init", "repoatlas init --no-install-scripts"],
+    notes: ["Writes missing configuration files and adds a missing check script by default; preserves user-edited files.",
+      "Settings such as paths.source and tools.typecheck.projects are YAML keys in .repoatlas/config.yaml."],
+  },
+  sync: {
+    group: "Set up a repository",
+    summary: "Refresh detected paths, TypeScript projects and Knip workspaces.",
+    arguments: [],
+    options: { "--dry-run": { description: "Preview changes without writing files." }, "--format": textFormat },
+    examples: ["repoatlas sync --dry-run", "repoatlas sync"],
+    notes: ["Requires .repoatlas/config.yaml. Updates detected settings while preserving manual configuration."],
+  },
+  seed: {
+    group: "Set up a repository",
+    summary: "Create a new feature-layered frontend foundation in the current directory.",
+    arguments: [],
+    options: { "--dry-run": { description: "Preview the generated foundation without writing files." },
+      ...architectureOptions, "--format": textFormat },
+    examples: ["repoatlas seed --dry-run", "repoatlas seed --feature orders",
+      "repoatlas seed --dry-run --extension backend-integration=true --decision api-operations=read-write"],
+    notes: ["Writes source, package and configuration files in the current directory; does not overwrite conflicting files.",
+      "Use repoatlas init to prepare an existing repository without generating application code.",
+      "Use repoatlas decisions --format text to discover decision IDs, choices and extension requirements."],
+  },
+  inspect: {
+    group: "Explore architecture",
+    summary: "Explain a path's architectural role, existence and related controls.",
+    arguments: pathArgument,
+    options: { "--format": jsonFormat },
+    examples: ["repoatlas inspect src/features/orders --format text"],
+    notes: ["Read-only. Does not run checks or load repository extensions. Coverage initially says not-run.",
+      "Uses .repoatlas/config.yaml when present; reports no-profile if no architecture is configured."],
+  },
+  options: {
+    group: "Explore architecture",
+    summary: "Show architecture choices available at a repository path.",
+    arguments: pathArgument,
+    options: { "--format": jsonFormat },
+    examples: ["repoatlas options src/features/orders/infrastructure/api --format text"],
+    notes: ["This command describes architecture choices, not CLI flags. Use repoatlas <command> --help for CLI flags.",
+      "Returns the same read-only inspection as inspect, including availability reasons and control coverage.",
+      "Does not run checks or change choices. Requires a configured architecture to report available choices."],
+  },
+  reference: {
+    group: "Explore architecture",
+    summary: "Show the reference tree for configured or default architecture choices.",
+    arguments: [],
+    options: { ...architectureOptions, "--format": textFormat },
+    examples: ["repoatlas reference --feature orders", "repoatlas reference --decision api-operations=read-write --extension backend-integration=true"],
+    notes: ["Read-only. Uses configured choices when available; flags preview overrides without saving them.",
+      "Use repoatlas decisions --format text to discover supported choices and extensions."],
+  },
+  decisions: {
+    group: "Explore architecture",
+    summary: "List supported architecture decisions, choices and optional extensions.",
+    arguments: [],
+    options: { "--schema": { description: "Print the architecture JSON Schema (always JSON)." }, "--format": jsonFormat },
+    examples: ["repoatlas decisions --format text", "repoatlas decisions --schema"],
+    notes: ["Read-only. Does not require repository configuration. --schema describes YAML architecture fields, not CLI flags."],
+  },
+  rules: {
+    group: "Explore rules",
+    summary: "List rule IDs and summaries as JSON.",
+    arguments: [],
+    options: {},
+    examples: ["repoatlas rules"],
+    notes: ["Output is always JSON. Does not require configuration; loads repository extensions when present.",
+      "Use repoatlas inspect-rule <ID> for full rule metadata."],
+  },
+  "inspect-rule": {
+    group: "Explore rules",
+    summary: "Show a rule's configuration API and guidance.",
+    arguments: [{ name: "<ID>", description: "Rule ID, e.g. ARCH-020. Use repoatlas rules to list IDs." }],
+    options: { "--format": jsonFormat },
+    examples: ["repoatlas inspect-rule ARCH-020", "repoatlas inspect-rule ARCH-020 --format text"],
+    notes: ["Does not require configuration; loads repository extensions when present. Does not run checks."],
+  },
+  help: {
+    group: "Get help",
+    summary: "Show general help or help for one command.",
+    arguments: [{ name: "[command]", description: "Command to explain; omit for the command list." }],
+    options: {},
+    examples: ["repoatlas help", "repoatlas help seed", "repoatlas seed --help"],
+    notes: ["Equivalent to --help or <command> --help. Works without repository configuration and does not write files."],
+  },
+};
+
+export function commandUsage(command) {
+  const definition = commandCatalog[command];
+  return [`repoatlas ${command}`, ...definition.arguments.map(({ name }) => name), "[options]",
+    ...(definition.passthrough ? ["[eslint args]"] : [])].join(" ");
+}

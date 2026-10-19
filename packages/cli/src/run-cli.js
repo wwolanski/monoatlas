@@ -16,17 +16,19 @@ export async function runRepoAtlas({
   write = (message) => console.log(message),
   writeOutput,
 } = {}) {
-  const repositoryRoot = resolveRepositoryRoot(root);
   const {
     command,
+    helpCommand,
     format: requestedFormat,
     forwarded,
   } = parseArguments(argv);
 
   if (command === "help") {
-    printHelp(write);
+    printHelp(write, helpCommand);
     return { ok: true, command, diagnostics: [], errors: [] };
   }
+
+  const repositoryRoot = resolveRepositoryRoot(root);
 
   if (["inspect", "options"].includes(command)) {
     return runInspectCommand({ command, root, repositoryRoot, forwarded, format: requestedFormat, write });

@@ -46,7 +46,8 @@ describe("repoatlas CLI", () => {
     expect(output.join("\n")).toContain("repoatlas rules");
     expect(output.join("\n")).toContain("repoatlas inspect-rule <ID>");
     expect(output.join("\n")).toContain("repoatlas sync");
-    expect(output.join("\n")).toContain("--dry-run");
+    expect(output.join("\n")).toContain(".repoatlas/config.yaml");
+    expect(output.join("\n")).not.toContain("--dry-run");
   });
 
   it("inspects a rule as versioned JSON by default and text on request", async () => {
