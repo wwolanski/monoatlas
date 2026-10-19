@@ -43,14 +43,16 @@ export function configurationFailure({ command, root, format, issues, write }) {
           (issue.hint ? `\nHint: ${issue.hint}` : ""),
       );
     }
-    write(
-      "\nEdit .repoatlas/config.yaml: `paths` describe your repository layout, " +
-        "while `tools` select the projects used by individual providers. " +
-        "Use null for an optional features, packages, or tests directory that " +
-        "this repository does not have. `repoatlas init` adopts detected frontend " +
-        "TypeScript projects for typed ESLint and typecheck; it creates " +
-        "`.repoatlas/tsconfig.json` only as a fallback when none exists.",
-    );
+    if (issues.some((issue) => issue.field !== ".repoatlas/config.yaml")) {
+      write(
+        "\nEdit .repoatlas/config.yaml: `paths` describe your repository layout, " +
+          "while `tools` select the projects used by individual providers. " +
+          "Use null for an optional features, packages, or tests directory that " +
+          "this repository does not have. `repoatlas init` adopts detected frontend " +
+          "TypeScript projects for typed ESLint and typecheck; it creates " +
+          "`.repoatlas/tsconfig.json` only as a fallback when none exists.",
+      );
+    }
   }
 
   return {

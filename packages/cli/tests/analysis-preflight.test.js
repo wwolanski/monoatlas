@@ -1,0 +1,301 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { runRepoAtlas } from "@cli/run-cli.js";
+
+const commands = ["check", "lint", "repo", "typecheck", "dead-code"];
+const roots = [];
+const cliPath = fileURLToPath(new URL("../bin/repoatlas.js", import.meta.url));
+
+function temporaryRoot() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-preflight-"));
+  roots.push(root);
+  fs.mkdirSync(path.join(root, "src"));
+  fs.writeFileSync(path.join(root, "package.json"), '{"type":"module"}\n');
+  return root;
+}
+
+function writeConfig(root, extra = "") {
+  fs.mkdirSync(path.join(root, ".repoatlas"), { recursive: true });
+  fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), `
+paths:
+  source: src
+  features: null
+  packages: null
+  tests: null
+  tsconfig: null
+tools:
+  eslint: { enabled: false }
+  typecheck: { enabled: false }
+  knip: { enabled: false }
+${extra}`);
+}
+
+function snapshot(root) {
+  const entries = [];
+  const visit = (directory) => {
+    for (const entry of fs.readdirSync(directory, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      const absolute = path.join(directory, entry.name);
+      const relative = path.relative(root, absolute);
+      if (entry.isDirectory()) {
+        entries.push([relative, "directory"]);
+        visit(absolute);
+      } else {
+        entries.push([relative, "file", fs.readFileSync(absolute)]);
+      }
+    }
+  };
+  visit(root);
+  return entries;
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true }));
+});
+
+describe("analysis CLI preparation", () => {
+  const missingCases = commands.flatMap((command) => [false, true].flatMap((directoryExists) => [
+    { command, directoryExists, format: "text", options: [] },
+    { command, directoryExists, format: "json", options: ["--format", "json"] },
+    { command, directoryExists, format: "json=", options: ["--format=json"] },
+  ]));
+
+  it.each(missingCases)("rejects $command with directory=$directoryExists as $format before analysis", async ({ command, directoryExists, format, options }) => {
+    const root = temporaryRoot();
+    if (directoryExists) {
+      fs.mkdirSync(path.join(root, ".repoatlas"));
+      fs.writeFileSync(path.join(root, ".repoatlas/notes.txt"), "Keep this file.\n");
+    }
+    const before = snapshot(root);
+    const output = [];
+    const writeOutput = vi.fn();
+
+    const result = await runRepoAtlas({ root, argv: [command, ...options], write: (value) => output.push(value), writeOutput });
+
+    expect(result).toMatchObject({
+      ok: false,
+      command,
+      diagnostics: [],
+      lintResults: [],
+      errors: [{ stage: "configuration", field: ".repoatlas/config.yaml", hint: expect.stringContaining("repoatlas init") }],
+    });
+    expect(result.errors).toHaveLength(1);
+    expect(result.errors[0].message).toContain(path.join(root, ".repoatlas/config.yaml"));
+    if (format.startsWith("json")) {
+      expect(output).toHaveLength(1);
+      expect(JSON.parse(output[0])).toMatchObject({ command, diagnostics: [], errors: result.errors, lint: [] });
+    } else {
+      expect(output.join("\n")).toContain(".repoatlas/config.yaml");
+      expect(output.join("\n")).toContain("repoatlas init");
+    }
+    expect(writeOutput).not.toHaveBeenCalled();
+    expect(snapshot(root)).toEqual(before);
+  });
+
+  it.each(commands)("does not load repository code when %s has no configuration", async (command) => {
+    const root = temporaryRoot();
+    fs.mkdirSync(path.join(root, ".repoatlas"));
+    fs.writeFileSync(path.join(root, ".repoatlas/index.js"),
+      'import fs from "node:fs";\nfs.writeFileSync(new URL("./loaded", import.meta.url), "loaded");\nexport default {};\n');
+    const before = snapshot(root);
+
+    const result = await runRepoAtlas({ root, argv: [command, "--format=json"], write() {} });
+
+    expect(result.errors).toMatchObject([{ stage: "configuration", field: ".repoatlas/config.yaml" }]);
+    expect(snapshot(root)).toEqual(before);
+  });
+
+  it.each(commands)("runs %s with only explicit configuration and leaves optional scaffold absent", async (command) => {
+    const root = temporaryRoot();
+    writeConfig(root, "rules:\n  QUALITY-001:\n    severity: error\n    options: { maxLines: 2 }\n");
+    fs.writeFileSync(path.join(root, "src/large.js"), "const first = 1;\nconst second = 2;\nconst third = 3;\n");
+    const before = snapshot(root);
+    const output = [];
+
+    const result = await runRepoAtlas({ root, argv: [command, "--format=json"], write: (value) => output.push(value) });
+
+    expect(result.errors).toEqual([]);
+    const checksFiles = ["check", "repo"].includes(command);
+    expect(result.ok).toBe(!checksFiles);
+    expect(result.diagnostics.map(({ ruleId }) => ruleId)).toEqual(checksFiles ? ["QUALITY-001"] : []);
+    expect(JSON.parse(output.join("")).diagnostics).toEqual(result.diagnostics);
+    expect(snapshot(root)).toEqual(before);
+  });
+
+  it("preserves recognized legacy scaffold bytes", async () => {
+    const root = temporaryRoot();
+    writeConfig(root);
+    const legacy = '{"$schema":"https://json.schemastore.org/tsconfig","compilerOptions":{"noEmit":true,"skipLibCheck":true},"include":["../src/**/*.ts","../src/**/*.tsx"],"exclude":["../node_modules/**","../.repoatlas/**"]}\n';
+    fs.writeFileSync(path.join(root, ".repoatlas/tsconfig.json"), legacy);
+    const before = snapshot(root);
+
+    const result = await runRepoAtlas({ root, argv: ["check", "--format=json"], write() {} });
+
+    expect(result.ok).toBe(true);
+    expect(snapshot(root)).toEqual(before);
+  });
+
+  it.each(["paths: [", "tools:\n  output: { format: yaml }\n"])("leaves invalid configuration to analyzer validation: %s", async (contents) => {
+    const root = temporaryRoot();
+    writeConfig(root);
+    fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), contents);
+    fs.writeFileSync(path.join(root, ".repoatlas/index.js"), 'throw new Error("Extension must not load");\n');
+    const before = snapshot(root);
+    const output = [];
+
+    const result = await runRepoAtlas({ root, argv: ["check", "--format=json"], write: (value) => output.push(value) });
+
+    expect(result.ok).toBe(false);
+    expect(result.errors).toMatchObject([{ stage: "configuration", field: ".repoatlas/config.yaml" }]);
+    expect(result.errors[0].message).toMatch(/invalid YAML|tools.output.format/);
+    expect(result.errors[0].hint).toBeUndefined();
+    expect(JSON.parse(output.join("")).errors).toEqual(result.errors);
+    expect(snapshot(root)).toEqual(before);
+  });
+
+  it("rejects a directory at config.yaml without suggesting init", async () => {
+    const root = temporaryRoot();
+    fs.mkdirSync(path.join(root, ".repoatlas/config.yaml"), { recursive: true });
+    const before = snapshot(root);
+    const output = [];
+
+    const result = await runRepoAtlas({ root, argv: ["check"], write: (value) => output.push(value) });
+
+    expect(result).toMatchObject({ ok: false, errors: [{ stage: "configuration", field: ".repoatlas/config.yaml", message: expect.stringContaining("regular file") }] });
+    expect(result.errors[0].hint).toBeUndefined();
+    expect(output.join("\n")).not.toContain("repoatlas init");
+    expect(snapshot(root)).toEqual(before);
+  });
+
+  it("reports access failures separately from missing configuration", async () => {
+    const root = temporaryRoot();
+    writeConfig(root);
+    const configPath = path.join(root, ".repoatlas/config.yaml");
+    const before = snapshot(root);
+    const originalStat = fs.statSync;
+    vi.spyOn(fs, "statSync").mockImplementation((candidate, ...args) => {
+      if (candidate === configPath) throw Object.assign(new Error("EACCES: permission denied"), { code: "EACCES" });
+      return originalStat(candidate, ...args);
+    });
+    const output = [];
+
+    const result = await runRepoAtlas({ root, argv: ["check"], write: (value) => output.push(value) });
+
+    expect(result).toMatchObject({ ok: false, errors: [{ stage: "configuration", message: expect.stringContaining("EACCES") }] });
+    expect(result.errors[0].hint).toBeUndefined();
+    expect(output.join("\n")).not.toContain("repoatlas init");
+    expect(snapshot(root)).toEqual(before);
+  });
+
+  it("does not generate a missing input for an active Knip provider", async () => {
+    const root = temporaryRoot();
+    writeConfig(root);
+    const configPath = path.join(root, ".repoatlas/config.yaml");
+    fs.writeFileSync(configPath, fs.readFileSync(configPath, "utf8").replace("knip: { enabled: false }", "knip: { enabled: true }"));
+    const before = snapshot(root);
+
+    const result = await runRepoAtlas({ root, argv: ["dead-code", "--format=json"], write() {} });
+
+    expect(result).toMatchObject({ ok: false, errors: [{ stage: "configuration", field: "tools.knip.config" }] });
+    expect(snapshot(root)).toEqual(before);
+  });
+
+  it("preserves an empty YAML file and uses normal analyzer defaults", async () => {
+    const root = temporaryRoot();
+    writeConfig(root);
+    fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), "");
+    const before = snapshot(root);
+
+    const result = await runRepoAtlas({ root, argv: ["typecheck", "--format=json"], write() {} });
+
+    expect(result).toMatchObject({ ok: true, errors: [] });
+    expect(snapshot(root)).toEqual(before);
+  });
+
+  it("preserves an unreadable file and lets the analyzer report the read error", async () => {
+    const root = temporaryRoot();
+    writeConfig(root);
+    const configPath = path.join(root, ".repoatlas/config.yaml");
+    const before = snapshot(root);
+    const originalRead = fs.readFileSync;
+    const read = vi.spyOn(fs, "readFileSync").mockImplementation((candidate, ...args) => {
+      if (candidate === configPath) throw Object.assign(new Error("EACCES: permission denied"), { code: "EACCES" });
+      return originalRead(candidate, ...args);
+    });
+    const output = [];
+
+    const result = await runRepoAtlas({ root, argv: ["check"], write: (value) => output.push(value) });
+
+    expect(result).toMatchObject({ ok: false, errors: [{ stage: "configuration", message: expect.stringContaining("could not be read: EACCES") }] });
+    expect(output.join("\n")).not.toContain("repoatlas init");
+    read.mockRestore();
+    expect(snapshot(root)).toEqual(before);
+  });
+
+  it.each([true, false])("reads the repository configuration from a nested package with Git=%s", async (git) => {
+    const root = temporaryRoot();
+    writeConfig(root);
+    if (git) fs.mkdirSync(path.join(root, ".git"));
+    const nested = path.join(root, "client");
+    fs.mkdirSync(nested);
+    fs.writeFileSync(path.join(nested, "package.json"), "{}\n");
+    const before = snapshot(root);
+
+    const result = await runRepoAtlas({ root: nested, argv: ["repo", "--format=json"], write() {} });
+
+    expect(result).toMatchObject({ ok: true, root, errors: [] });
+    expect(snapshot(root)).toEqual(before);
+  });
+
+  it("reports the missing configuration at the Git root from a nested package", async () => {
+    const root = temporaryRoot();
+    fs.mkdirSync(path.join(root, ".git"));
+    const nested = path.join(root, "client");
+    fs.mkdirSync(nested);
+    fs.writeFileSync(path.join(nested, "package.json"), "{}\n");
+    const before = snapshot(root);
+
+    const result = await runRepoAtlas({ root: nested, argv: ["check", "--format=json"], write() {} });
+
+    expect(result).toMatchObject({ ok: false, errors: [{ stage: "configuration", message: expect.stringContaining(path.join(root, ".repoatlas/config.yaml")) }] });
+    expect(snapshot(root)).toEqual(before);
+  });
+
+  it.each([["--help"], ["rules"], ["inspect-rule", "IMPORT-002"], ["decisions"], ["reference"]].map((argv) => [argv]))("keeps informational commands available on an empty root: %j", async (argv) => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-no-config-"));
+    roots.push(root);
+
+    const result = await runRepoAtlas({ root, argv, write() {} });
+
+    expect(result.ok).toBe(true);
+    expect(fs.readdirSync(root)).toEqual([]);
+  });
+
+  it("keeps explicit init writes intact during the following check", async () => {
+    const root = temporaryRoot();
+    const initialized = await runRepoAtlas({ root, argv: ["init"], write() {} });
+    expect(initialized.ok).toBe(true);
+    const before = snapshot(root);
+
+    const result = await runRepoAtlas({ root, argv: ["check", "--format=json"], write() {} });
+
+    expect(result.ok, JSON.stringify(result.errors)).toBe(true);
+    expect(snapshot(root)).toEqual(before);
+  }, 30000);
+
+  it.each(commands)("returns one JSON document and a failing process status for unprepared %s", (command) => {
+    const root = temporaryRoot();
+    const before = snapshot(root);
+
+    const result = spawnSync(process.execPath, [cliPath, command, "--format=json"], { cwd: root, encoding: "utf8" });
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toBe("");
+    expect(JSON.parse(result.stdout)).toMatchObject({ command, diagnostics: [], errors: [{ stage: "configuration", hint: expect.stringContaining("repoatlas init") }] });
+    expect(snapshot(root)).toEqual(before);
+  });
+});

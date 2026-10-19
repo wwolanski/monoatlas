@@ -1,5 +1,7 @@
+import fs from "node:fs";
+import path from "node:path";
 import { analyzeRepository } from "@repoatlas/analyzer";
-import { ensureCustomRulesScaffold, resolveRepositoryRoot } from "@repoatlas/analyzer/workspace";
+import { resolveRepositoryRoot } from "@repoatlas/analyzer/workspace";
 import { runArchitectureCommand } from "#cli/commands/architecture.js";
 import { runRulesCommand } from "#cli/commands/rules.js";
 import { runWorkspaceCommand } from "#cli/commands/workspace.js";
@@ -54,7 +56,35 @@ export async function runRepoAtlas({
   });
   if (rulesResult) return rulesResult;
 
-  ensureCustomRulesScaffold(repositoryRoot);
+  const configPath = path.join(repositoryRoot, ".repoatlas/config.yaml");
+  let preparationIssue;
+  try {
+    if (!fs.statSync(configPath).isFile()) {
+      preparationIssue = {
+        field: ".repoatlas/config.yaml",
+        message: `Configuration path "${configPath}" must be a regular file.`,
+      };
+    }
+  } catch (error) {
+    preparationIssue = {
+      field: ".repoatlas/config.yaml",
+      message: error.code === "ENOENT"
+        ? `Configuration file "${configPath}" is missing.`
+        : `Configuration file "${configPath}" could not be accessed: ${error.message}`,
+      ...(error.code === "ENOENT" ? {
+        hint: `Run \`repoatlas init\` from \`${repositoryRoot}\` to prepare the repository, then rerun \`repoatlas ${command}\`.`,
+      } : {}),
+    };
+  }
+  if (preparationIssue) {
+    return configurationFailure({
+      command,
+      root: repositoryRoot,
+      format: requestedFormat,
+      issues: [preparationIssue],
+      write,
+    });
+  }
 
   // Keep writes from the analyzer in their original order across both streams.
   const events = [];

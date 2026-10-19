@@ -45,6 +45,16 @@ function snapshot(root) {
 }
 
 describe("public analyzeRepository API", () => {
+  it("retains library defaults without requiring or creating configuration", async () => {
+    const root = createRoot();
+    const before = snapshot(root);
+
+    const result = await analyzeRepository({ root, command: "typecheck" });
+
+    expect(result).toMatchObject({ ok: true, root, command: "typecheck", errors: [], diagnostics: [] });
+    expect(snapshot(root)).toEqual(before);
+  });
+
   it("accepts an explicit command without depending on CLI argv", async () => {
     const root = createRoot();
     const originalArgv = process.argv;
