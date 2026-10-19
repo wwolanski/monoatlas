@@ -396,6 +396,73 @@ export interface ArchitectureSeedPlan {
 
 export function getArchitectureSeedPlan(reference: ReferenceArchitecture, options?: { readonly includeRoots?: readonly ("packages" | "tests")[] }): ArchitectureSeedPlan;
 
+export interface ArchitectureChangeRequest {
+  /** Unknown kinds are retained as non-automatic work in a plan. */
+  readonly kind: "add-feature" | "organize-api" | (string & {});
+  readonly feature: string;
+  /** A null entry removes the explicit selection and restores inheritance. */
+  readonly decisions?: Readonly<Record<string, string | null>>;
+  readonly extensions?: Readonly<Record<string, boolean | null>>;
+  readonly presets?: Readonly<Record<string, { readonly preset: string; readonly version: number } | null>>;
+  readonly policy?: {
+    readonly rules?: Readonly<Record<string, boolean | Readonly<Record<string, unknown>> | null>>;
+    readonly ignores?: readonly string[];
+    readonly tools?: Readonly<Partial<Record<"eslint" | "typecheck" | "knip", { readonly enabled: boolean }>>>;
+  };
+}
+
+export interface ArchitectureChangeObservation {
+  readonly entries: readonly { readonly path: string; readonly kind: "file" | "directory" | "missing" | "other" | "blocked"; readonly fingerprint?: string; readonly code?: string }[];
+  readonly imports: readonly { readonly path: string; readonly specifier: string; readonly position: number; readonly target: string | null; readonly status: "resolved" | "unresolved"; readonly automatic: false }[];
+  readonly limitations: readonly { readonly code: string; readonly path?: string; readonly message?: string; readonly position?: number }[];
+  readonly publicEntrypoints?: readonly string[];
+  readonly publicEntrypointCandidates?: readonly string[];
+  readonly satisfyingPublicEntrypoints?: readonly string[];
+}
+
+export interface ArchitectureValueChange<T> {
+  readonly id: string;
+  readonly before: T | null;
+  readonly after: T | null;
+}
+
+export interface ArchitectureBoundaryShape {
+  readonly path: string;
+  readonly kind: ArchitectureNodeKind;
+  readonly role: string;
+  readonly module: string | null;
+  readonly presence: ArchitectureNodePresence;
+  readonly open: boolean;
+  readonly allowFiles: boolean;
+  readonly requirement: ArchitectureFileRequirement | null;
+}
+
+export interface ArchitectureChangeComparison {
+  readonly apiVersion: "repoatlas.architecture-change/v1";
+  readonly supported: boolean;
+  readonly change: ArchitectureChangeRequest;
+  readonly scope: { readonly feature: string; readonly path: string; readonly module: string };
+  readonly targetContract: Readonly<Record<string, unknown>>;
+  readonly choices: {
+    readonly explicit: readonly { readonly field: string; readonly before: unknown; readonly after: unknown }[];
+    readonly effective: readonly ArchitectureValueChange<ArchitectureDecisionRecord>[];
+    readonly extensions: readonly ArchitectureValueChange<ArchitectureExtensionRecord>[];
+    readonly presets: readonly { readonly module: string; readonly before: ArchitecturePresetRecord | null; readonly after: ArchitecturePresetRecord | null }[];
+  };
+  readonly boundaries: readonly { readonly path: string; readonly before: ArchitectureBoundaryShape | null; readonly after: ArchitectureBoundaryShape | null }[];
+  readonly moduleBoundaries: { readonly before: readonly ArchitectureBoundaryShape[]; readonly after: readonly ArchitectureBoundaryShape[] };
+  readonly policies: { readonly bindings: readonly ArchitectureValueChange<ArchitecturePolicyBinding>[]; readonly analysis: "not-run" };
+  readonly requirements: readonly ArchitectureSeedEntry[];
+  readonly observation: ArchitectureChangeObservation;
+}
+
+export function compareArchitectureChange(options: {
+  readonly contract: Readonly<Record<string, unknown>>;
+  readonly change: ArchitectureChangeRequest;
+  readonly observation?: ArchitectureChangeObservation;
+  readonly paths?: Readonly<Record<string, string | null>>;
+}): ArchitectureChangeComparison;
+
 export interface ReferenceArchitecturePaths {
   readonly source?: string;
   readonly features?: string | null;

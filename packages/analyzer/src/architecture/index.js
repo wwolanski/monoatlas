@@ -6,3 +6,4 @@ export { getNodeInspection, resolveArchitecturePath } from "#src/architecture/no
 export { getArchitectureOptions } from "#src/architecture/decision-options.js";
 export { getControlCoverage } from "#src/architecture/control-coverage.js";
 export { getArchitectureSeedPlan } from "#src/architecture/seed-plan.js";
+export { compareArchitectureChange } from "#src/architecture/change-comparison.js";
