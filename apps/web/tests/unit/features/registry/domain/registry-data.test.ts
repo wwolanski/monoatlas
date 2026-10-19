@@ -4,6 +4,15 @@ import { getRegistryRows } from "@web/features/registry/domain/registry-data.js"
 import { testsMessages } from "@repoatlas/analyzer/registry";
 
 describe("registry web data", () => {
+  it("keeps the complete diagnostic template separate from its short summary", () => {
+    const message = "EXAMPLE-001: Keep ownership explicit.\nReason: Explain the boundary.\nFix: Move {{file}} to its owner.";
+    const [row] = getRegistryRows({ project: { example: {
+      code: "EXAMPLE-001", summary: "Keep ownership explicit.", message,
+    } } });
+    expect(row?.summary).toBe("Keep ownership explicit.");
+    expect(row?.message).toBe(message);
+  });
+
   it("labels the tests category explicitly", () => {
     expect(getRegistryRows({ tests: testsMessages })).toMatchObject([
       {

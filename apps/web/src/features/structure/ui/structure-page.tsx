@@ -9,6 +9,7 @@ import { buildReferenceTree, filterReferenceTree } from "@web/features/structure
 import { Configuration } from "@web/features/structure/ui/configuration-panel.js";
 import { NodeInspector } from "@web/features/structure/ui/node-inspector.js";
 import { ReferenceRows } from "@web/features/structure/ui/reference-rows.js";
+import { TreeGuide } from "@web/features/structure/ui/tree-guide.js";
 import "@web/features/structure/ui/structure.css";
 
 import type { ArchitectureReferenceNode } from "@repoatlas/analyzer/architecture";
@@ -28,7 +29,7 @@ export function StructureFeature({ renderWorkspace }: { renderWorkspace: (slots:
     inspector: selected ? <NodeInspector node={selected} decisionRecord={reference.decisionRecord} policyBindings={reference.policyBindings} flows={reference.flows} /> : <EmptyState title="No structure available">The reference architecture has no nodes to inspect.</EmptyState>,
     footer: <><span><span className="local-indicator" />Live reference</span><span>{reference.nodes.filter((node) => node.kind === "directory").length} folders <span className="footer-dot">·</span> {reference.nodes.filter((node) => node.kind === "file").length} files <span className="footer-dot">·</span> feature-layered v{reference.version}</span></>,
     children: <>
-      <div className="explorer-heading"><div><span className="section-label">PROJECT FILES</span><span className="entry-count">{reference.nodes.length}</span></div><div className="explorer-actions"><Tooltip content="Expand all folders"><IconButton size="1" variant="ghost" color="gray" aria-label="Expand all" onClick={() => setCollapsed(new Set())}><ChevronDownIcon /></IconButton></Tooltip><Tooltip content="Collapse all folders"><IconButton size="1" variant="ghost" color="gray" aria-label="Collapse all" onClick={() => setCollapsed(new Set(reference.nodes.map((node) => node.path)))}><ChevronRightIcon /></IconButton></Tooltip></div></div>
+      <div className="explorer-heading"><div><span className="section-label">PROJECT FILES</span><span className="entry-count">{reference.nodes.length}</span></div><div className="explorer-actions"><TreeGuide /><Tooltip content="Expand all folders"><IconButton size="1" variant="ghost" color="gray" aria-label="Expand all" onClick={() => setCollapsed(new Set())}><ChevronDownIcon /></IconButton></Tooltip><Tooltip content="Collapse all folders"><IconButton size="1" variant="ghost" color="gray" aria-label="Collapse all" onClick={() => setCollapsed(new Set(reference.nodes.map((node) => node.path)))}><ChevronRightIcon /></IconButton></Tooltip></div></div>
       {tree.length ? <ReferenceRows nodes={tree} collapsed={collapsed} toggle={toggle} selected={selected?.path ?? ""} select={setSelectedPath} searching={Boolean(search.trim())} /> : <EmptyState title="No matching files or folders">Try a role, a folder name or a rule ID.</EmptyState>}
       <div className="explorer-footnote"><InfoCircledIcon /><span>A reference layout for your next project. Select a node to explore its responsibility.</span></div>
     </>,

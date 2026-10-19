@@ -99,7 +99,6 @@
 .template-marker { color: #a4a9b5; border: 1px solid var(--border); padding: 0 4px; border-radius: 3px; font-size: 9px; }
 .explorer-footnote { display: flex; align-items: center; gap: 7px; color: #a0a6b3; margin: 24px 30px; font-size: 10px; }
 .explorer-footnote svg { flex-shrink: 0; width: 13px; }
-.inspector-section { padding: 22px 20px; border-bottom: 1px solid var(--border); }
 .workspace-inspector > .panel-heading { padding-bottom: 18px; border-bottom: 1px solid var(--border); }
 .node-heading { display: flex; align-items: center; gap: 11px; }
 .node-heading h3 { font-family: var(--font-mono); font-size: 14px; margin: 0 0 2px; font-weight: 550; overflow-wrap: anywhere; }
@@ -116,19 +115,12 @@
 .metadata-list > div { display: flex; justify-content: space-between; gap: 10px; }
 .metadata-list dt { color: var(--muted); }
 .metadata-list dd { margin: 0; color: #626a7a; text-align: right; }
-.rule-links { display: flex; flex-wrap: wrap; gap: 7px; }
-.rule-badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 7px; background: white; border: 1px solid var(--border); border-radius: 5px; font-family: var(--font-mono); font-size: 10px; color: #717784; }
-.rule-badge svg { width: 11px; height: 11px; opacity: .5; }
-.rule-badge:hover { color: var(--accent); border-color: #c9c2ed; }
-.architecture-flow, .policy-coverage { padding: 10px 0; border-top: 1px solid #f0f1f4; }
-.architecture-flow:first-of-type, .policy-coverage:first-of-type { border-top: 0; }
+.architecture-flow { padding: 10px 0; border-top: 1px solid #f0f1f4; }
+.architecture-flow:first-of-type { border-top: 0; }
 .flow-route { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; color: #626a7a; font-size: 10px; }
 .flow-route > svg { width: 11px; height: 11px; flex: 0 0 11px; color: #a5aab5; }
 .flow-route .status-badge { margin-left: auto; }
-.architecture-flow > p, .policy-coverage > p { margin: 5px 0 0; color: var(--muted); font-size: 10px; line-height: 1.55; }
-.policy-coverage > strong { font-size: 11px; font-weight: 550; }
-.policy-check { display: grid; gap: 6px; margin-top: 9px; color: #777f8e; font-size: 10px; line-height: 1.5; }
-.policy-check-kind { width: max-content; padding: 1px 5px; border-radius: 4px; color: #747b89; background: #f1f2f5; font-size: 9px; text-transform: capitalize; }
+.architecture-flow > p { margin: 5px 0 0; color: var(--muted); font-size: 10px; line-height: 1.55; }
 .legend-line { display: flex; gap: 10px; align-items: flex-start; margin: 14px 0; }
 .legend-line > .coverage-marker { margin-top: 6px; }
 .legend-line strong { font-weight: 500; color: #6c7382; font-size: 11px; }
@@ -136,8 +128,6 @@
 .state-guide-row { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 10px; color: #777f8e; }
 .state-guide-row code { margin-left: auto; color: #a0a6b0; font-size: 9px; }
 .layer-dot { width: 5px; height: 5px; border-radius: 2px; background: currentColor; }
-.inspector-note { display: flex; gap: 8px; padding: 20px; color: #a0a6b0; font-size: 10px; line-height: 1.7; }
-.inspector-note svg { flex-shrink: 0; margin-top: 2px; }
 
 .seed-dialog { padding: 28px; }
 .seed-mode { margin-top: 24px; }
@@ -146,3 +136,42 @@
 .code-block pre { padding: 16px; margin: 0; font-size: 12px; line-height: 1.9; white-space: pre-wrap; overflow-wrap: anywhere; }
 .seed-checklist p { display: flex; gap: 8px; align-items: center; color: #787f8d; font-size: 12px; }
 .seed-checklist svg { color: var(--success); flex-shrink: 0; }
+
+/* Selected location: one question at a time. */
+.node-identity { padding: 20px 20px 4px; }
+.node-inspector-tabs { min-width: 0; }
+.node-inspector-tabs > .rt-TabsList { padding: 0 12px; }
+.node-inspector-tabs .rt-TabsTrigger { padding-left: 10px; padding-right: 10px; font-size: 12px; }
+.inspector-tab-count { margin-left: 5px; color: var(--muted); font-size: 10px; }
+.node-tab-content { display: grid; gap: 20px; padding: 22px 20px; }
+.node-tab-content p { margin-top: 0; }
+.inspector-subheading { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 12px; font-weight: 600; color: var(--text); }
+.inspector-subheading > span { color: var(--muted); font-size: 11px; font-weight: 400; }
+.inspector-intro, .inspector-empty { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.65; }
+.node-location-contract { border: 1px solid var(--border); border-radius: 8px; padding: 14px; background: #fafbfc; }
+.node-location-contract p { margin: 10px 0 0; color: #626a7a; font-size: 12px; line-height: 1.65; }
+.inspector-disclosure { border-top: 1px solid var(--border); padding-top: 12px; font-size: 12px; }
+.inspector-disclosure summary { cursor: pointer; color: var(--text); font-weight: 550; line-height: 1.6; }
+.inspector-disclosure summary span { color: var(--muted); font-weight: 400; margin-left: 6px; }
+.inspector-disclosure > p { margin: 10px 0; color: var(--muted); font-size: 12px; line-height: 1.65; }
+.inspector-disclosure + .inspector-disclosure { margin-top: 12px; }
+.node-rule-list { list-style: none; display: grid; gap: 7px; margin: 14px 0 0; padding: 0; }
+.node-review-section { border-top: 1px solid var(--border); padding-top: 20px; }
+.node-choice-list { display: grid; gap: 12px; }
+.node-choice { padding: 14px; border: 1px solid var(--border); border-radius: 8px; }
+.node-choice h3 { margin: 0 0 5px; color: var(--muted); font-size: 11px; font-weight: 500; }
+.node-choice > strong { color: var(--text); font-size: 13px; font-weight: 600; }
+.node-choice > p { margin: 7px 0 10px; font-size: 12px; color: #626a7a; line-height: 1.6; }
+.choice-source { display: inline-flex; padding: 2px 6px; border-radius: 4px; background: #f1f2f5; color: #626a7a; font-size: 10px; }
+.node-origins ul { display: grid; gap: 12px; list-style: none; padding: 0; }
+.node-origins li { display: grid; gap: 3px; font-size: 12px; }
+.node-origins li strong { font-weight: 500; }
+.node-origins li span { color: var(--muted); font-size: 11px; }
+.tree-guide-dialog section { margin-top: 24px; }
+.tree-guide-dialog h3 { font-size: 14px; margin: 0 0 10px; }
+.tree-guide-dialog section > p { color: var(--muted); font-size: 13px; line-height: 1.7; }
+.tree-guide-dialog .legend-line p, .tree-guide-dialog .legend-line strong, .tree-guide-dialog .state-guide-row { font-size: 12px; }
+.tree-guide-dialog .state-guide-row code { font-size: 11px; color: #626a7a; }
+
+.node-inspector-tabs > [hidden] { display: none; }
+.tree-guide-dialog { background: white; }

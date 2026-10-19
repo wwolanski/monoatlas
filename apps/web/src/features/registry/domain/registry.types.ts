@@ -12,6 +12,7 @@ export interface RegistryRow {
   directoryLabel: string;
   directoryOrder: number;
   summary: string;
+  message: string;
   capability: string;
   certainty:
     | "deterministic"

@@ -1,5 +1,5 @@
-import { Badge, Code, Tabs, Text } from "@radix-ui/themes";
-import { type ReactElement } from "react";
+import { Badge, Code, ScrollArea, Tabs, Text } from "@radix-ui/themes";
+import { type ReactElement, type ReactNode } from "react";
 
 import { EmptyState, StatusBadge } from "@web/shared/ui/fields.js";
 
@@ -7,6 +7,13 @@ import type { RegistryRow } from "@web/features/registry/domain/registry.types.j
 import { RuleTags } from "@web/features/registry/ui/registry-badges.js";
 import { ruleColor } from "@web/features/registry/ui/registry-colors.js";
 
+function RuleTab({ value, children }: { value: string; children: ReactNode }): ReactElement {
+  return <Tabs.Content value={value} className="registry-tab-panel">
+    <ScrollArea type="auto" scrollbars="vertical" className="registry-tab-scroll">
+      <div className="registry-tab-content">{children}</div>
+    </ScrollArea>
+  </Tabs.Content>;
+}
 
 function ValueList({ label, values, code = false }: { label: string; values: readonly string[]; code?: boolean }) {
   if (!values?.length) return null;
@@ -89,27 +96,31 @@ function ConfigurationDetails({ row }: { row: RegistryRow }) {
   );
 }
 
-export function RuleInspector({ row }: { row: RegistryRow | null }): ReactElement {
+export function RuleInspector({ row, showHeading = true }: { row: RegistryRow | null; showHeading?: boolean }): ReactElement {
   if (!row) return <EmptyState title="Select a rule">Choose a rule from the catalog to inspect its guidance and configuration.</EmptyState>;
   const integrations = [...new Set(row.executors.map((executor) => executor.integration))];
   return (
     <div className="registry-inspector-content">
-      <div className="registry-inspector-heading">
+      {showHeading && <div className="registry-inspector-heading">
         <Code size="2" color={ruleColor(row)} className="registry-rule-code">{row.code}</Code>
         <h2>{row.displayName}</h2>
         <Text as="p" size="2" color="gray">{row.summary}</Text>
         <RuleTags row={row} />
-      </div>
+      </div>}
       <Tabs.Root defaultValue="overview" className="registry-inspector-tabs">
-        <Tabs.List aria-label="Rule details">
+        <Tabs.List aria-label="Rule details" color={ruleColor(row)}>
           <Tabs.Trigger value="overview">Overview</Tabs.Trigger>
           <Tabs.Trigger value="configuration">Configuration</Tabs.Trigger>
+          <Tabs.Trigger value="technical">Technical details</Tabs.Trigger>
         </Tabs.List>
-        <Tabs.Content value="overview" className="registry-tab-content">
+        <RuleTab value="overview">
           {row.reason ? <section className="registry-detail-block"><Text as="div" size="1" weight="bold" className="section-label">Why this rule exists</Text><Text as="p" size="2">{row.reason}</Text></section> : null}
           {row.details.length ? <ValueList label="Guidance" values={row.details} /> : null}
           {row.fix ? <section className="registry-detail-block"><Text as="div" size="1" weight="bold" className="section-label">Suggested fix</Text><Text as="p" size="2">{row.fix}</Text></section> : null}
 
+        </RuleTab>
+        <RuleTab value="technical">
+          {row.message ? <section className="registry-detail-block"><Text as="div" size="1" weight="bold" className="section-label">Diagnostic message template</Text><Text as="p" size="2" color="gray">The checker uses this template when reporting a violation; placeholders are filled with details from the repository.</Text><pre className="registry-json">{row.message}</pre></section> : null}
           <div className="registry-meta-grid">
             <div><Text as="div" size="1" weight="bold" className="section-label">Certainty</Text><StatusBadge tone={row.certainty}>{row.certainty}</StatusBadge></div>
             <div><Text as="div" size="1" weight="bold" className="section-label">Capability</Text><Text size="2">{row.capability || "—"}</Text></div>
@@ -119,10 +130,10 @@ export function RuleInspector({ row }: { row: RegistryRow | null }): ReactElemen
           <ValueList label="Providers" values={row.executors.map((executor) => executor.provider)} />
           <ValueList label="Lint rules" values={row.rules} code />
           <ValueList label="Source files" values={row.files} code />
-        </Tabs.Content>
-        <Tabs.Content value="configuration" className="registry-tab-content">
+        </RuleTab>
+        <RuleTab value="configuration">
           <ConfigurationDetails row={row} />
-        </Tabs.Content>
+        </RuleTab>
       </Tabs.Root>
     </div>
   );

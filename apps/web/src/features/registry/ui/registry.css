@@ -497,3 +497,35 @@
 .registry-meta-grid { grid-template-columns: minmax(0, 1fr) !important; }
 .registry-meta-grid span { overflow-wrap: anywhere; }
 .registry-configuration { display: grid; gap: 22px; }
+
+/* Rule previews share the catalog description without leaving the current view. */
+.rule-reference { display: flex; align-items: center; gap: 9px; width: 100%; padding: 11px 10px; text-align: left; border: 1px solid var(--border); border-radius: 7px; background: white; color: var(--text); font: inherit; cursor: pointer; }
+.rule-reference code { flex-shrink: 0; font-size: 10px; color: var(--accent); }
+.rule-reference > span { flex: 1; font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
+.rule-reference > svg { flex-shrink: 0; color: var(--muted); }
+.rule-reference:hover { background: var(--accent-soft); border-color: #c9c2ed; }
+.rule-reference:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.rule-reference-unavailable { color: var(--muted); font-size: 12px; }
+/* The header, message, tabs and footer stay put; only tab contents scroll. */
+.rule-reference-dialog { display: flex; flex-direction: column; overflow: hidden; background: white; }
+.rule-reference-dialog .dialog-heading { align-items: center; gap: 14px; flex-shrink: 0; margin-bottom: 20px; }
+.rule-reference-heading { flex: 1; min-width: 0; }
+.rule-reference-heading h1 { margin: 6px 0 0; font-size: 20px; line-height: 1.4; overflow-wrap: anywhere; }
+.rule-reference-dialog .dialog-heading > button { flex-shrink: 0; align-self: flex-start; }
+.rule-identity-icon { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 48px; height: 48px; border-radius: 12px; }
+.rule-reference > .rule-identity-icon { flex: 0 0 28px; width: 28px; height: 28px; border-radius: 6px; }
+.rule-reference > .rule-identity-icon svg { width: 16px; height: 16px; }
+.rule-reference-message { flex-shrink: 0; display: grid; gap: 8px; padding: 16px; border: 1px solid; border-radius: 8px; }
+.rule-reference-message p { margin: 0; line-height: 1.5; }
+.rule-reference-message .section-label { font-size: 10px; font-weight: 600; }
+.rule-reference-dialog .registry-inspector-content { display: flex; flex: 1; min-height: 0; padding: 16px 0; }
+.rule-reference-dialog .registry-inspector-tabs { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.rule-reference-dialog .registry-inspector-tabs > [role="tablist"] { flex-shrink: 0; }
+.rule-reference-dialog .registry-tab-panel { flex: 1; min-height: 0; }
+.rule-reference-dialog .registry-tab-scroll { height: 100%; }
+.rule-reference-dialog .registry-tab-content { padding: 18px 14px 8px 0; }
+.rule-reference-dialog .registry-meta-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+.rule-reference-footer { display: flex; flex-shrink: 0; align-items: center; justify-content: space-between; gap: 16px; border-top: 1px solid var(--border); padding-top: 16px; }
+.rule-reference-footer a { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
+
+.registry-inspector-tabs > [hidden] { display: none; }

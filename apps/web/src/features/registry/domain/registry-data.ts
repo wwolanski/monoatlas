@@ -176,6 +176,7 @@ export function getRegistryRows(registry: unknown = lintMessageRegistry): Regist
         directoryLabel,
         directoryOrder,
         summary,
+        message: rawMessage,
         capability,
         certainty,
         tags,

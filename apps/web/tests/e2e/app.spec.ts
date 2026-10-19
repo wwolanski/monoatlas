@@ -12,6 +12,7 @@ async function capturePage(page: Page, testInfo: TestInfo, name: string): Promis
   await page.screenshot({
     path: testInfo.outputPath(`${name}.png`),
     fullPage: true,
+    animations: "disabled",
   });
 }
 
@@ -69,10 +70,14 @@ test.describe("repository structure explorer", () => {
     await page.getByRole("textbox", { name: "Search structure" }).fill(invalidation);
     await inspectButton(tree, invalidation).click();
     const inspector = page.getByRole("complementary", { name: "Inspector" });
+    await inspector.getByText("How this connects", { exact: false }).click();
     await expect(inspector.locator(".architecture-flow").filter({ hasText: "Composition" })).toContainText("Application");
     await expect(inspector.locator(".architecture-flow").filter({ hasText: "Composition" })).toContainText("Server cache");
-    await expect(inspector.locator(".policy-check-kind").filter({ hasText: "imports" }).first()).toBeVisible();
-    await expect(inspector.locator(".policy-check-kind").filter({ hasText: /review/i }).first()).toBeVisible();
+    await inspector.getByRole("tab", { name: /^Checks/ }).click();
+    await expect(inspector.getByRole("region", { name: "Automated checks" })).toBeVisible();
+    await expect(inspector.getByRole("region", { name: "Human review" })).toBeVisible();
+    await inspector.getByText("Event-driven cache invalidation", { exact: true }).click();
+    await expect(inspector).toContainText("Check that composition subscribes to the correct events");
     await capturePage(page, testInfo, "module-composition");
 
     await chooseRadixOption(page, "Backend integration", "Off");
@@ -101,9 +106,13 @@ test.describe("repository structure explorer", () => {
     await expect(explorer).toBeVisible();
     await expect(inspector).toBeVisible();
     await expect(configuration).toContainText("v2");
-    await expect(inspector.getByText("ARCHITECTURE DECISIONS")).toBeVisible();
+    await expect(inspector.getByRole("tab", { name: "Overview", exact: true })).toHaveAttribute("aria-selected", "true");
+    await expect(inspector.getByText("What belongs here", { exact: true })).toBeVisible();
+    await expect(inspector.getByText("Use-case organization", { exact: true })).toBeHidden();
+    await inspector.getByRole("tab", { name: "Decisions", exact: true }).click();
     await expect(inspector).toContainText("Use-case organization");
-    await expect(inspector).toContainText("from the blueprint default");
+    await expect(inspector).toContainText("Blueprint default");
+    await inspector.getByRole("tab", { name: "Overview", exact: true }).click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveCount(0);
 
     const [configurationBox, explorerBox, inspectorBox] = await Promise.all([
@@ -120,6 +129,95 @@ test.describe("repository structure explorer", () => {
     await capturePage(page, testInfo, "structure-desktop");
     expect(pageErrors).toEqual([]);
   });
+
+  for (const viewport of [{ width: 1440, height: 1000 }, { width: 1280, height: 800 }]) {
+    test(`previews rules in place with keyboard access at ${viewport.width}px`, async ({ page }, testInfo) => {
+      const errors: string[] = [];
+      page.on("pageerror", (error) => errors.push(error.message));
+      await page.setViewportSize(viewport);
+      await page.goto(STRUCTURE_URL);
+      const inspector = page.getByRole("complementary", { name: "Inspector" });
+      const explorer = page.getByRole("main", { name: "Repository explorer" });
+      const initialPath = await inspector.locator(".node-path").innerText();
+      await expect(inspector.getByText("READING THE TREE", { exact: true })).toHaveCount(0);
+      await expect(inspector.getByText("STATE OWNERSHIP", { exact: true })).toHaveCount(0);
+      await capturePage(page, testInfo, "inspector-overview");
+
+      const checks = inspector.getByRole("tab", { name: /^Checks/ });
+      await inspector.getByRole("tab", { name: "Overview", exact: true }).focus();
+      await page.keyboard.press("ArrowRight");
+      await expect(checks).toHaveAttribute("aria-selected", "true");
+      expect(await inspector.locator('[role="tabpanel"][hidden]').evaluateAll((panels) => panels.every((panel) => panel.getBoundingClientRect().height === 0))).toBe(true);
+      const ruleButtons = inspector.getByRole("button", { name: /^Read / });
+      const names = await ruleButtons.evaluateAll((buttons) => buttons.map((button) => button.getAttribute("aria-label")));
+      expect(new Set(names).size).toBe(names.length);
+      const trigger = inspector.getByRole("button", { name: /^Read STRUCTURE-002:/ });
+      await trigger.hover();
+      await expect(page.getByRole("tooltip")).toContainText("Click for the full explanation");
+      await capturePage(page, testInfo, "rule-tooltip");
+      await trigger.focus();
+      await page.keyboard.press("Enter");
+      const dialog = page.getByRole("dialog", { name: /^STRUCTURE-002/ });
+      await expect(dialog).toBeVisible();
+      await expect(dialog.getByText("Why this rule exists", { exact: true })).toBeVisible();
+      await expect(dialog.getByText("Suggested fix", { exact: true })).toBeVisible();
+      const message = dialog.getByText("Feature-layered source folders must follow their declared ownership.", { exact: true });
+      await expect(message).toBeVisible();
+      await expect(dialog.locator(".dialog-heading .rule-identity-icon")).toHaveAttribute("data-color", "blue");
+      await expect(page).toHaveURL(/structure\.html$/);
+      await capturePage(page, testInfo, "rule-dialog-overview");
+      const box = await dialog.boundingBox();
+      if (!box) throw new Error("Rule dialog must have visible bounds");
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+      expect(box.y).toBeGreaterThanOrEqual(0);
+      expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+      await dialog.getByRole("tab", { name: "Configuration", exact: true }).click();
+      await expect(dialog).toContainText("rules.STRUCTURE-002");
+      expect(await dialog.boundingBox()).toEqual(box);
+      await expect(message).toBeVisible();
+      const scrollViewport = dialog.getByRole("tabpanel").locator("[data-radix-scroll-area-viewport]");
+      expect(await scrollViewport.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
+      await scrollViewport.evaluate((element) => { element.scrollTop = element.scrollHeight; });
+      await expect(message).toBeVisible();
+      await expect(dialog.getByRole("button", { name: "Done", exact: true })).toBeInViewport();
+      expect(await dialog.boundingBox()).toEqual(box);
+      await capturePage(page, testInfo, "rule-dialog-configuration");
+      await dialog.getByRole("tab", { name: "Technical details", exact: true }).click();
+      await expect(dialog.getByText("Certainty", { exact: true })).toBeVisible();
+      await expect(dialog.getByText("Diagnostic message template", { exact: true })).toBeVisible();
+      await expect(dialog.locator("pre")).toContainText("STRUCTURE-002: Feature-layered source folders must follow their declared ownership.");
+      await expect(message).toBeVisible();
+      expect(await dialog.boundingBox()).toEqual(box);
+      await capturePage(page, testInfo, "rule-dialog-technical");
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
+      await expect(trigger).toBeFocused();
+      await expect(checks).toHaveAttribute("aria-selected", "true");
+      await expect(inspector.locator(".node-path")).toHaveText(initialPath);
+
+      const anotherRule = inspector.getByRole("button", { name: /^Read ARCH-001:/ });
+      await anotherRule.click();
+      const secondDialog = page.getByRole("dialog", { name: /^ARCH-001/ });
+      await expect(secondDialog.getByRole("tab", { name: "Overview", exact: true })).toHaveAttribute("aria-selected", "true");
+      await expect(secondDialog.locator(".dialog-heading .rule-identity-icon")).toHaveAttribute("data-color", "orange");
+      await secondDialog.getByRole("button", { name: "Close rule details" }).click();
+      await expect(anotherRule).toBeFocused();
+
+      await page.getByRole("button", { name: "Tree guide", exact: true }).click();
+      const guide = page.getByRole("dialog", { name: "How to read this tree" });
+      await expect(guide.getByText("Where should state live?", { exact: true })).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("button", { name: "Tree guide", exact: true })).toBeFocused();
+
+      await inspectButton(explorer, "src").click();
+      await expect(inspector.getByRole("tab", { name: "Overview", exact: true })).toHaveAttribute("aria-selected", "true");
+      await inspector.getByRole("tab", { name: "Decisions", exact: true }).click();
+      await expect(inspector).toContainText("No configurable choices directly affect this location.");
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      expect(errors).toEqual([]);
+    });
+  }
 
   test("updates the tree, supports search and expansion, and validates seed input", async ({
     page,
@@ -163,7 +261,10 @@ test.describe("repository structure explorer", () => {
     ).toBeVisible();
     await inspectButton(tree, "src/features/billing/infrastructure/api/dto").click();
     const inspector = page.getByRole("complementary", { name: "Inspector" });
-    await expect(inspector).toContainText("decision: api-contracts");
+    await inspector.getByRole("tab", { name: "Decisions", exact: true }).click();
+    await inspector.getByText("Why this location exists", { exact: true }).click();
+    await expect(inspector).toContainText("API contracts: DTO boundary");
+    await capturePage(page, testInfo, "inspector-decisions");
     await search.clear();
 
     await page.getByRole("button", { name: "Preview seed" }).click();

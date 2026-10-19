@@ -1,0 +1,18 @@
+import { Cross2Icon, QuestionMarkCircledIcon } from "@radix-ui/react-icons";
+import { Button, Dialog, IconButton } from "@radix-ui/themes";
+import { type ReactElement } from "react";
+
+import { ROLES, STATE_GUIDE } from "@web/features/structure/ui/structure-model.js";
+
+export function TreeGuide(): ReactElement {
+  return <Dialog.Root>
+    <Dialog.Trigger><Button variant="ghost" color="gray" size="1"><QuestionMarkCircledIcon />Tree guide</Button></Dialog.Trigger>
+    <Dialog.Content maxWidth="600px" className="tree-guide-dialog">
+      <div className="dialog-heading"><Dialog.Title>How to read this tree</Dialog.Title><Dialog.Close><IconButton variant="ghost" color="gray" aria-label="Close tree guide"><Cross2Icon /></IconButton></Dialog.Close></div>
+      <Dialog.Description size="2">This is a design reference, not a scan of your repository. Select a location to understand its responsibility.</Dialog.Description>
+      <section><h3>Reading the markers</h3><div className="legend-line"><span className="coverage-marker enforced" /><div><strong>Checked boundary</strong><p>Rules can inspect its folder structure and imports.</p></div></div><div className="legend-line"><span className="coverage-marker guidance" /><div><strong>Architectural guidance</strong><p>The intended behavior also needs review. Applicable structure and import checks still apply.</p></div></div><p>A passing check does not prove that business behavior is correct. Example files illustrate a design; they are not required starter code.</p></section>
+      <section><h3>Where should state live?</h3><p>Keep state with the responsibility that owns it. These are common locations in the default layout; optional responsibilities must be enabled in Configuration.</p>{STATE_GUIDE.map(({ name, location, layer }) => <div className="state-guide-row" key={name}><span className={`layer-dot role-${ROLES[layer]?.color ?? "gray"}`} /><span>{name}</span><code>{location}</code></div>)}</section>
+      <section><h3>Using the inspector</h3><p><strong>Overview</strong> explains what belongs in a location. <strong>Checks</strong> lists automated rules and human review guidance. <strong>Decisions</strong> explains the choices behind the layout.</p></section>
+    </Dialog.Content>
+  </Dialog.Root>;
+}
