@@ -25,7 +25,7 @@ export function NodeInspector({ node, reference, featureName, decisionRecord = [
   const coverage = getControlCoverage({ rules: inspection.rules, reviews: inspection.reviews, path: node.path,
     definitions: Object.values(registry).flatMap((category) => Object.values(category)), controls: null, execution: null });
   const presence = node.presence ?? (node.required ? "required" : "optional");
-  const presenceLabel = presence === "illustrative" ? "Example only" : node.template ? "Reference only" : presence === "required" ? "Required location" : "Optional location";
+  const presenceLabel = presence === "illustrative" ? "Example only" : node.template ? "Reference only" : node.requirement === "feature-entrypoint" ? "Public entry required" : presence === "required" ? "Required location" : "Optional location";
   return <>
     <PanelHeading eyebrow="INSPECTOR" title="Selected location"><span className="panel-heading-icon"><InfoCircledIcon /></span></PanelHeading>
     <div className="node-identity">
@@ -43,7 +43,7 @@ export function NodeInspector({ node, reference, featureName, decisionRecord = [
           {catalog.modules[moduleId] && <div className="node-module-label"><SemanticMark identity={catalog.modules[moduleId].identity} /><span>Responsibility: {catalog.modules[moduleId].label}</span></div>}
         </section>
         <section className="node-location-contract"><StatusBadge tone={presence === "required" ? "info" : "neutral"}>{presenceLabel}</StatusBadge>
-          <p>{presence === "illustrative" ? "An example to help you plan. You do not need to create this file or folder." : node.template ? "A reference for how this area can be organized, not required starter code." : presence === "required" ? "Keep this location when using the selected architecture choices." : "Create this location when your feature needs this responsibility."}</p>
+          <p>{presence === "illustrative" ? "An example to help you plan. You do not need to create this file or folder." : node.template ? "A reference for how this area can be organized, not required starter code." : node.requirement === "feature-entrypoint" ? "Provide one of the configured ARCH-007 public entrypoints. This path is the default for a new seed." : presence === "required" ? "Keep this location when its parent directory exists under the selected architecture choices." : "Create this location when your feature needs this responsibility."}</p>
           {node.kind === "directory" && <p>{node.open ? "You can organize files and folders inside it, keeping the same responsibility." : node.allowFiles ? "You can add files here. Subfolders follow the choices shown in the tree." : "Use the child locations shown in the tree to organize its code."}</p>}
         </section>
         <p className="inspector-intro">The Checks tab explains what can be verified automatically and what needs review.</p>

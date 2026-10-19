@@ -136,6 +136,19 @@
 .code-block pre { padding: 16px; margin: 0; font-size: 12px; line-height: 1.9; white-space: pre-wrap; overflow-wrap: anywhere; }
 .seed-checklist p { display: flex; gap: 8px; align-items: center; color: #787f8d; font-size: 12px; }
 .seed-checklist svg { color: var(--success); flex-shrink: 0; }
+.seed-plan { margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--border); }
+.seed-plan-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.seed-plan-heading h3 { margin: 0; font-size: 13px; font-weight: 600; }
+.seed-plan-heading > span { color: var(--muted); font-size: 10px; }
+.seed-plan-note { margin: 8px 0 14px; color: var(--muted); font-size: 11px; line-height: 1.6; }
+.seed-plan-list, .seed-plan-origins { list-style: none; margin: 0; padding: 0; }
+.seed-plan-list { display: grid; gap: 8px; max-height: 280px; overflow: auto; }
+.seed-plan-list > li { padding: 10px 11px; border: 1px solid var(--border); border-radius: 7px; background: #fff; }
+.seed-plan-path { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.seed-plan-path code { min-width: 0; overflow-wrap: anywhere; color: var(--text); font-size: 11px; }
+.seed-plan-path > span { flex: 0 0 auto; color: #969cab; font-size: 9px; text-transform: capitalize; }
+.seed-plan-list > li > p { margin: 6px 0 0; color: #626a7a; font-size: 10px; line-height: 1.55; }
+.seed-plan-origins { display: grid; gap: 3px; margin-top: 6px; color: #9298a6; font-size: 9px; }
 
 /* Selected location: one question at a time. */
 .node-identity { padding: 20px 20px 4px; }

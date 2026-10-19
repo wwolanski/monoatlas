@@ -9,11 +9,11 @@ import { SeedDialog } from "@web/features/structure/ui/seed-dialog.js";
 import { baseline, catalog, decisions, extensions } from "@web/features/structure/ui/structure-model.js";
 import { DecisionSelect, SemanticMark } from "@web/features/structure/ui/structure-visuals.js";
 
-import type { ArchitectureDecisionRecord, ArchitectureModuleRecord, ArchitectureSelections } from "@repoatlas/analyzer/architecture";
+import type { ArchitectureDecisionRecord, ArchitectureModuleRecord, ArchitectureSelections, DecisionReferenceArchitecture } from "@repoatlas/analyzer/architecture";
 
-interface ConfigurationProps { featureName: string; setFeatureName: (name: string) => void; options: ArchitectureSelections; updateDecision: (id: string, value: string) => void; updateExtension: (id: string, enabled: boolean) => void; moduleRecord?: ArchitectureModuleRecord[]; decisionRecord?: ArchitectureDecisionRecord[]; valid: boolean; reset: () => void; }
+interface ConfigurationProps { featureName: string; setFeatureName: (name: string) => void; options: ArchitectureSelections; reference: DecisionReferenceArchitecture; updateDecision: (id: string, value: string) => void; updateExtension: (id: string, enabled: boolean) => void; moduleRecord?: ArchitectureModuleRecord[]; decisionRecord?: ArchitectureDecisionRecord[]; valid: boolean; reset: () => void; }
 
-export function Configuration({ featureName, setFeatureName, options, updateDecision, updateExtension, moduleRecord = [], decisionRecord = [], valid, reset }: ConfigurationProps): ReactElement {
+export function Configuration({ featureName, setFeatureName, options, reference, updateDecision, updateExtension, moduleRecord = [], decisionRecord = [], valid, reset }: ConfigurationProps): ReactElement {
   const activeExtensionIds = new Set(moduleRecord.filter((module) => module.enabled).flatMap((module) =>
     extensions.filter(([, definition]) => definition.module === module.id).map(([id]) => id),
   ));
@@ -66,6 +66,6 @@ export function Configuration({ featureName, setFeatureName, options, updateDeci
         </div>;
       })}
     </section>
-    <div className="sidebar-bottom"><div className="sidebar-tip"><InfoCircledIcon /><p>Changes update the reference instantly. Your repository stays untouched.</p></div><SeedDialog featureName={featureName.trim()} options={options} disabled={!valid} /><p className="caption centered">Ready to scaffold with <code>repoatlas seed</code></p></div>
+    <div className="sidebar-bottom"><div className="sidebar-tip"><InfoCircledIcon /><p>Changes update the reference instantly. Your repository stays untouched.</p></div><SeedDialog featureName={featureName.trim()} options={options} reference={reference} disabled={!valid} /><p className="caption centered">Ready to scaffold with <code>repoatlas seed</code></p></div>
   </div>;
 }

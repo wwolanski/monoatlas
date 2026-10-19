@@ -1,5 +1,6 @@
 import { ArrowRightIcon, CheckCircledIcon, CodeIcon, Cross2Icon } from "@radix-ui/react-icons";
 import { Button, Dialog, IconButton, SegmentedControl } from "@radix-ui/themes";
+import { getArchitectureSeedPlan, type ArchitectureSelections, type DecisionReferenceArchitecture } from "@repoatlas/analyzer/architecture";
 import { useState, type ReactElement } from "react";
 
 import { CopyButton } from "@web/shared/ui/fields.js";
@@ -7,13 +8,12 @@ import { CopyButton } from "@web/shared/ui/fields.js";
 import { architectureRequirementsEnabled } from "@web/features/structure/domain/architecture-requirements.js";
 import { baseline, decisions, extensions } from "@web/features/structure/ui/structure-model.js";
 
-import type { ArchitectureSelections } from "@repoatlas/analyzer/architecture";
-
-interface SeedDialogProps { featureName: string; options: ArchitectureSelections; disabled: boolean; }
+interface SeedDialogProps { featureName: string; options: ArchitectureSelections; reference: DecisionReferenceArchitecture; disabled: boolean; }
 type SeedMode = "preview" | "generate";
 
-export function SeedDialog({ featureName, options, disabled }: SeedDialogProps): ReactElement {
+export function SeedDialog({ featureName, options, reference, disabled }: SeedDialogProps): ReactElement {
   const [mode, setMode] = useState<SeedMode>("preview");
+  const seedPlan = getArchitectureSeedPlan(reference);
   const extensionArgs = extensions.filter(([id]) => options.extensions[id] !== baseline.extensions[id]).map(([id]) => `--extension ${id}=${options.extensions[id] ? "true" : "false"}`).join(" ");
   const decisionArgs = decisions.filter(([id, definition]) =>
     architectureRequirementsEnabled(definition.requires, options.extensions) && options.decisions[id] !== baseline.decisions[id],
@@ -30,7 +30,16 @@ export function SeedDialog({ featureName, options, disabled }: SeedDialogProps):
       <SegmentedControl.Root aria-label="Seed command mode" value={mode} onValueChange={handleModeChange} className="seed-mode"><SegmentedControl.Item value="preview">Preview changes</SegmentedControl.Item><SegmentedControl.Item value="generate">Generate files</SegmentedControl.Item></SegmentedControl.Root>
       <div className="code-block"><div className="code-block-heading"><span>TERMINAL</span><CopyButton value={command} label="Copy command" /></div><pre><code>{command}</code></pre></div>
       <div className="seed-checklist"><p><CheckCircledIcon />{mode === "preview" ? "Dry run shows the file plan without writing." : "Creates folders, entrypoints and RepoAtlas configuration."}</p><p><CheckCircledIcon />Existing files are checked before any changes.</p></div>
-      <p className="caption">A TypeScript foundation. Add your framework and build tool when you’re ready. Example nodes illustrate possible structure.</p>
+      <section className="seed-plan" aria-labelledby="seed-plan-title">
+        <div className="seed-plan-heading"><h3 id="seed-plan-title">Selected structure</h3><span>{seedPlan.entries.length} entries</span></div>
+        <p className="seed-plan-note">Only the minimal structure selected by these decisions is created. Optional and example nodes remain visible in the full reference tree but are excluded from this seed.</p>
+        <ul className="seed-plan-list">{seedPlan.entries.map((entry) => <li key={entry.path}>
+          <div className="seed-plan-path"><code>{entry.path}</code><span>{entry.kind}</span></div>
+          <p>{entry.reason.message}</p>
+          {entry.provenance.length > 0 && <ul className="seed-plan-origins">{entry.provenance.map((origin, index) => <li key={`${entry.path}-${origin.kind}-${origin.id}-${index}`}>{origin.kind}: {origin.id}{"value" in origin && origin.value !== undefined ? ` = ${origin.value}` : ""}</li>)}</ul>}
+        </li>)}</ul>
+      </section>
+      <p className="caption">Seed also writes RepoAtlas and TypeScript tool configuration, a public feature entry, and .gitkeep files for selected directories. It does not generate a runnable framework scaffold. Example nodes illustrate possible structure.</p>
     </Dialog.Content>
   </Dialog.Root>;
 }

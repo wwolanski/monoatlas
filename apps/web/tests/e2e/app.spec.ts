@@ -246,6 +246,12 @@ test.describe("repository structure explorer", () => {
 
     await page.goto(STRUCTURE_URL);
 
+    await page.getByRole("button", { name: "Preview seed" }).click();
+    const initialSeedDialog = page.getByRole("dialog", { name: "Start with this structure" });
+    await expect(initialSeedDialog).not.toContainText("src/features/orders/infrastructure");
+    await expect(initialSeedDialog).not.toContainText("src/app/main.ts");
+    await page.keyboard.press("Escape");
+
     const featureName = page.getByRole("textbox", { name: "Feature name" });
     await featureName.fill("billing");
     await chooseRadixOption(page, "Backend integration", "On");
@@ -293,6 +299,12 @@ test.describe("repository structure explorer", () => {
     await expect(seedDialog).not.toContainText("--architecture-version 2");
     await expect(seedDialog).toContainText("--extension backend-integration=true");
     await expect(seedDialog).toContainText("--decision api-contracts=dto");
+    await expect(seedDialog.getByRole("heading", { name: "Selected structure" })).toBeVisible();
+    await expect(seedDialog).toContainText("src/features/billing/infrastructure/api");
+    await expect(seedDialog).toContainText("Selected extension");
+    await expect(seedDialog).not.toContainText("src/app/main.ts");
+    await expect(seedDialog).toContainText("Optional and example nodes remain visible in the full reference tree");
+    await expect(seedDialog).toContainText(".gitkeep files for selected directories");
     await page.keyboard.press("Escape");
     await expect(seedDialog).toBeHidden();
     await expect(page.getByRole("button", { name: "Preview seed" })).toBeFocused();
