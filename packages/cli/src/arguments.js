@@ -3,6 +3,7 @@ const COMMANDS = new Set([
   "dead-code",
   "init",
   "inspect-rule",
+  "inspect",
   "lint",
   "repo",
   "rules",

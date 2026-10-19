@@ -251,6 +251,20 @@ export interface ArchitectureFlow {
   readonly origins: ArchitectureOrigin[];
 }
 
+export interface ArchitectureNodeInspection {
+  readonly rules: string[];
+  readonly reviews: { readonly id: string; readonly label: string; readonly description: string }[];
+  readonly decisions: ArchitectureDecisionRecord[];
+  readonly flows: ArchitectureFlow[];
+  /** Declared policy relationships; this field does not indicate execution. */
+  readonly policies: ArchitecturePolicyBinding[];
+}
+
+export type ArchitecturePathResolution =
+  | { readonly kind: "declared"; readonly node: ArchitectureReferenceNode }
+  | { readonly kind: "within-boundary"; readonly node: ArchitectureReferenceNode }
+  | { readonly kind: "unrecognized"; readonly node: null };
+
 export interface DecisionReferenceArchitecture {
   readonly profile: "feature-layered";
   readonly version: 2;
@@ -312,3 +326,14 @@ export interface ArchitectureJsonSchema {
 
 export const architectureDecisionCatalog: ArchitectureDecisionCatalog;
 export const architectureConfigSchema: ArchitectureJsonSchema;
+export function getNodeInspection(
+  node: ArchitectureReferenceNode,
+  decisions?: readonly ArchitectureDecisionRecord[],
+  policies?: readonly ArchitecturePolicyBinding[],
+  flows?: readonly ArchitectureFlow[],
+): ArchitectureNodeInspection;
+export function resolveArchitecturePath(
+  reference: DecisionReferenceArchitecture,
+  path: string,
+  kind?: ArchitectureNodeKind | "unknown",
+): ArchitecturePathResolution;

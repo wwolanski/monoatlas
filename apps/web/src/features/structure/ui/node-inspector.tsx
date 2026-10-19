@@ -1,16 +1,14 @@
 import { ArrowRightIcon, InfoCircledIcon } from "@radix-ui/react-icons";
 import { Tabs } from "@radix-ui/themes";
+import { getNodeInspection, type ArchitectureDecisionRecord, type ArchitectureFlow, type ArchitecturePolicyBinding, type ArchitectureReferenceNode } from "@repoatlas/analyzer/architecture";
 import { type ReactElement } from "react";
 
 import { PanelHeading, StatusBadge } from "@web/shared/ui/fields.js";
 
-import { getNodeInspection } from "@web/features/structure/domain/node-inspection.js";
 import { NodeChecks } from "@web/features/structure/ui/node-checks.js";
 import { NodeDecisions } from "@web/features/structure/ui/node-decisions.js";
 import { catalog, ROLES } from "@web/features/structure/ui/structure-model.js";
 import { FolderIcon, ModuleLabel, SemanticMark } from "@web/features/structure/ui/structure-visuals.js";
-
-import type { ArchitectureDecisionRecord, ArchitectureFlow, ArchitecturePolicyBinding, ArchitectureReferenceNode } from "@repoatlas/analyzer/architecture";
 
 interface NodeInspectorProps { node: ArchitectureReferenceNode; decisionRecord?: ArchitectureDecisionRecord[]; policyBindings?: ArchitecturePolicyBinding[]; flows?: ArchitectureFlow[]; }
 

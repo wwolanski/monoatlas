@@ -1,0 +1,207 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { inspectRepositoryPath } from "@repoatlas/analyzer";
+import { createReferenceArchitecture, getNodeInspection } from "@repoatlas/analyzer/architecture";
+
+const roots = [];
+function temporaryRoot() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-inspection-"));
+  roots.push(root);
+  return root;
+}
+function fixture() {
+  const root = temporaryRoot();
+  const config = {
+    paths: { source: "client/src", features: "client/src/modules", packages: null, tests: null, tsconfig: null },
+    architecture: { profile: "feature-layered", version: 2, layers: { infrastructure: "adapters", ui: "presentation" },
+      extensions: { "backend-integration": true },
+      features: { orders: { decisions: { "api-operations": "read-write", "api-contracts": "dto" } } } },
+  };
+  fs.mkdirSync(path.join(root, ".repoatlas"));
+  fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(config));
+  fs.writeFileSync(path.join(root, ".repoatlas/index.js"), 'throw new Error("Inspection must not execute repository code");\n');
+  for (const directory of ["orders/adapters/api/read", "orders/domain", "billing/adapters/api"]) {
+    fs.mkdirSync(path.join(root, "client/src/modules", directory), { recursive: true });
+  }
+  return { root, config };
+}
+function snapshot(root) {
+  return fs.readdirSync(root, { recursive: true, withFileTypes: true }).map((entry) => {
+    const absolute = path.join(entry.parentPath, entry.name);
+    return [path.relative(root, absolute), entry.isDirectory() ? "directory" : fs.readFileSync(absolute).toString("base64")];
+  }).sort(([a], [b]) => a.localeCompare(b));
+}
+afterEach(() => {
+  vi.restoreAllMocks();
+  roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true }));
+});
+
+describe("public repository path inspection", () => {
+  it("does not enumerate source trees or discover provider inputs", () => {
+    const { root } = fixture();
+    const readDirectory = vi.spyOn(fs, "readdirSync").mockImplementation(() => {
+      throw new Error("Inspection must not enumerate directories");
+    });
+    const result = inspectRepositoryPath({ root, target: "client/src/modules/orders/adapters/api" });
+    expect(result.status).toBe("declared");
+    expect(readDirectory).not.toHaveBeenCalled();
+  });
+
+  it("returns the same node context as the web reference, with local choices and custom layers", () => {
+    const { root, config } = fixture();
+    const before = snapshot(root);
+    const target = "client/src/modules/orders/adapters/api";
+    const reference = createReferenceArchitecture({ ...config, featureName: "orders" });
+    const node = reference.nodes.find((node) => node.path === target);
+
+    const result = inspectRepositoryPath({ root, target });
+
+    expect(result).toMatchObject({ apiVersion: "repoatlas.path-inspection/v1", root, path: target,
+      status: "declared", existence: { exists: true, kind: "directory" }, architecture: { profile: "feature-layered", version: 2 },
+      feature: { name: "orders", path: "client/src/modules/orders" },
+      module: { id: "backend-integration", scope: "feature", owner: "orders" },
+      analysis: { status: "not-run" },
+    });
+    expect(result.node).toEqual(node);
+    expect(result.context).toEqual(getNodeInspection(node, reference.decisionRecord, reference.policyBindings, reference.flows));
+    expect(result.context.decisions).toContainEqual(expect.objectContaining({ id: "api-operations", value: "read-write", module: "backend-integration", scope: "feature", owner: "orders", source: "feature" }));
+    expect(result.context.decisions).toContainEqual(expect.objectContaining({ id: "http-client", scope: "repository", owner: "repository", affectedModules: expect.arrayContaining(["backend-integration"]) }));
+    expect(result.context.policies.length).toBeGreaterThan(0);
+    expect(result.node.provenance).toContainEqual(expect.objectContaining({ kind: "extension", id: "backend-integration" }));
+    expect(snapshot(root)).toEqual(before);
+    expect(inspectRepositoryPath({ root, target })).toEqual(result);
+  });
+
+  it("keeps the sibling feature independent of orders overrides", () => {
+    const { root } = fixture();
+    const orders = inspectRepositoryPath({ root, target: "client/src/modules/orders/adapters/api" });
+    const billing = inspectRepositoryPath({ root, target: "client/src/modules/billing/adapters/api" });
+
+    expect(orders.context.decisions).toContainEqual(expect.objectContaining({ id: "api-operations", value: "read-write", source: "feature", owner: "orders" }));
+    expect(billing.context.decisions).toContainEqual(expect.objectContaining({ id: "api-operations", value: "flat", source: "blueprint", owner: "billing" }));
+    expect(inspectRepositoryPath({ root, target: "client/src/modules/billing/adapters/api/read" }).status).toBe("unrecognized");
+    expect(inspectRepositoryPath({ root, target: "client/src/modules/orders/adapters/api/write" }).status).toBe("missing-declared");
+  });
+
+  it("resolves an existing file inside an open boundary to its declared owner", () => {
+    const { root } = fixture();
+    const target = "client/src/modules/orders/domain/subdir/value.ts";
+    fs.mkdirSync(path.dirname(path.join(root, target)), { recursive: true });
+    fs.writeFileSync(path.join(root, target), "export const value = 1;\n");
+
+    expect(inspectRepositoryPath({ root, target })).toMatchObject({ status: "within-boundary", existence: { exists: true, kind: "file" }, node: { path: "client/src/modules/orders/domain", role: "domain" } });
+  });
+
+  it("reports missing declared paths without pretending that checks ran or requiring illustrative files", () => {
+    const { root } = fixture();
+    const result = inspectRepositoryPath({ root, target: "client/src/modules/orders/adapters/api/dto" });
+    expect(result).toMatchObject({ status: "missing-declared", existence: { exists: false, kind: "missing" }, node: { presence: "required", module: "backend-integration" }, analysis: { status: "not-run" } });
+    const example = inspectRepositoryPath({ root, target: "client/src/app/main.ts" });
+    expect(example).toMatchObject({ status: "missing-declared", node: { presence: "illustrative", required: false } });
+  });
+
+  it.each(["client/src/modules/orders/infrastructure/api", "client/src/modules/orders/misc/api", "client/src/api", "client/src/modules/invalid.name", "unknown/api"])("does not guess a role for %s", (target) => {
+    const { root } = fixture();
+    expect(inspectRepositoryPath({ root, target })).toMatchObject({ status: "unrecognized", node: null, module: null });
+  });
+
+  it("accepts direct files allowed by a closed boundary but not arbitrary nested directories", () => {
+    const { root } = fixture();
+    const target = "client/src/modules/orders/presentation/view.tsx";
+    fs.mkdirSync(path.dirname(path.join(root, target)), { recursive: true });
+    fs.writeFileSync(path.join(root, target), "export {};\n");
+    expect(inspectRepositoryPath({ root, target })).toMatchObject({ status: "within-boundary", node: { role: "ui", path: "client/src/modules/orders/presentation" } });
+    expect(inspectRepositoryPath({ root, target: "client/src/modules/orders/presentation/custom/view.tsx" }).status).toBe("unrecognized");
+  });
+
+  it("reports observed kind independently from the declared kind", () => {
+    const { root } = fixture();
+    fs.mkdirSync(path.join(root, "client/src/modules/orders/index.ts"));
+    expect(inspectRepositoryPath({ root, target: "client/src/modules/orders/index.ts" })).toMatchObject({ status: "declared", existence: { kind: "directory" }, node: { kind: "file" }, analysis: { status: "not-run" } });
+  });
+
+  it("does not report a synthetic example feature for a repository location", () => {
+    const { root } = fixture();
+    const result = inspectRepositoryPath({ root, target: "client/src/app" });
+    expect(result.feature).toBeNull();
+    expect(result.module).toBeNull();
+    expect(result.context.decisions.every((entry) => entry.scope === "repository")).toBe(true);
+    expect(JSON.stringify(result)).not.toContain('"owner":"example"');
+  });
+
+  it.each([false, true])("returns no-profile without configuration/profiling (config=%s)", (configured) => {
+    const root = temporaryRoot();
+    if (configured) {
+      fs.mkdirSync(path.join(root, ".repoatlas"));
+      fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), "architecture: null\n");
+    }
+    const before = snapshot(root);
+    expect(inspectRepositoryPath({ root, target: "src/api" })).toMatchObject({ status: "no-profile", architecture: null, node: null, context: { decisions: [] } });
+    expect(snapshot(root)).toEqual(before);
+  });
+
+  it.each([{ version: 1 }, { apiStyle: "flat" }, { version: 3 }, { profile: "unknown", version: 9 }])("reports an unsupported contract without migrating it: %j", (architecture) => {
+    const root = temporaryRoot();
+    fs.mkdirSync(path.join(root, ".repoatlas"));
+    fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify({ architecture }));
+    const before = snapshot(root);
+    const result = inspectRepositoryPath({ root, target: "src/api" });
+    expect(result).toMatchObject({ status: architecture.profile ? "unsupported-profile" : "unsupported-version", node: null, feature: null });
+    expect(snapshot(root)).toEqual(before);
+  });
+
+  it.each(["paths: [", "tools: { output: { format: yaml } }", "architecture: []", 'architecture: { version: "2" }'])("rejects invalid configuration: %s", (source) => {
+    const root = temporaryRoot();
+    fs.mkdirSync(path.join(root, ".repoatlas"));
+    fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), source);
+    const before = snapshot(root);
+    expect(() => inspectRepositoryPath({ root, target: "src" })).toThrow();
+    expect(snapshot(root)).toEqual(before);
+  });
+
+  it("resolves paths relative to a nested invocation directory and finds the repository config", () => {
+    const { root } = fixture();
+    fs.mkdirSync(path.join(root, ".git"));
+    const nested = path.join(root, "client");
+    fs.writeFileSync(path.join(nested, "package.json"), "{}\n");
+    const target = "src/modules/orders/adapters/api";
+    const relative = inspectRepositoryPath({ root: nested, target });
+    expect(relative).toEqual(inspectRepositoryPath({ root, target: path.join(nested, target) }));
+  });
+
+  it.each(["../outside", "/outside", "../repoatlas-inspection-prefix-neighbor/src"])("refuses a path outside the repository: %s", (target) => {
+    const { root } = fixture();
+    expect(() => inspectRepositoryPath({ root, target })).toThrow(/outside repository/);
+  });
+
+  it.each(["inside", "outside", "dangling", "ancestor"])("refuses %s symlinks without reading their target", (kind) => {
+    const { root } = fixture();
+    const link = path.join(root, "client/src/modules/orders/domain/link");
+    fs.symlinkSync(kind === "inside" ? path.join(root, "client/src/modules/billing") : kind === "dangling" ? path.join(root, "not-created") : os.tmpdir(), link);
+    const target = kind === "ancestor" ? `${link}/missing/child` : link;
+    expect(() => inspectRepositoryPath({ root, target })).toThrow(/symbolic link/);
+  });
+
+  it("refuses a symlinked configuration before reading external YAML", () => {
+    const root = temporaryRoot();
+    const external = temporaryRoot();
+    fs.writeFileSync(path.join(external, "config.yaml"), "invalid: [");
+    fs.symlinkSync(external, path.join(root, ".repoatlas"));
+    expect(() => inspectRepositoryPath({ root, target: "src" })).toThrow(/symbolic link/);
+  });
+
+  it("distinguishes access errors and invalid path ancestors from missing paths", () => {
+    const { root } = fixture();
+    const target = "client/src/modules/orders/domain/value.ts";
+    fs.writeFileSync(path.join(root, target), "");
+    expect(() => inspectRepositoryPath({ root, target: `${target}/nested` })).toThrow(/not a directory/);
+    const originalStat = fs.lstatSync;
+    vi.spyOn(fs, "lstatSync").mockImplementation((candidate, ...args) => {
+      if (candidate === path.join(root, target)) throw Object.assign(new Error("permission denied"), { code: "EACCES" });
+      return originalStat(candidate, ...args);
+    });
+    expect(() => inspectRepositoryPath({ root, target })).toThrow(/permission denied/);
+  });
+});

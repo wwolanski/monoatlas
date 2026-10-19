@@ -9,7 +9,7 @@ const sourceRoots = ["packages/analyzer/src", "packages/cli/src", "packages/cli/
 const codePattern = /\.(?:[cm]?js|tsx?)$/;
 const webLayers = { domain: ["domain"], application: ["domain", "application"], ui: ["domain", "application", "ui"] };
 const analyzerModules = {
-  analysis: ["checks", "config", "core", "providers", "registry", "workspace"],
+  analysis: ["architecture", "checks", "config", "core", "providers", "registry", "repository", "workspace"],
   architecture: [],
   checks: ["config", "registry", "repository", "workspace"],
   repository: ["config"],

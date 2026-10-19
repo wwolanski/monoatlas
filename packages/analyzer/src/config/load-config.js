@@ -517,7 +517,7 @@ function normalizeConfiguredTesting(testing) {
   };
 }
 
-function mergeConfig(parsed, root) {
+function mergeConfig(parsed, root, { discoverTools = true } = {}) {
   const mergedPaths = normalizeConfiguredPaths({
     ...DEFAULT_CONFIG.paths,
     ...parsed.paths,
@@ -563,7 +563,7 @@ function mergeConfig(parsed, root) {
       ...parsedKnip,
       directory: Object.hasOwn(parsedKnip, "directory")
         ? parsedKnip.directory
-        : detectRepositoryLayout(root).knipDirectory,
+        : discoverTools ? detectRepositoryLayout(root).knipDirectory : DEFAULT_CONFIG.tools.knip.directory,
       project: Object.hasOwn(parsedKnip, "project")
         ? parsedKnip.project
         : mergedPaths.packages ? "auto" : mergedPaths.tsconfig,
@@ -621,16 +621,16 @@ function mergeConfig(parsed, root) {
   };
 }
 
-export function loadConfig(cwd = process.cwd()) {
+/** Read the configured contract without interpreting an unsupported architecture. */
+export function readRepositoryConfig(cwd = process.cwd()) {
   const directory = resolveRepositoryRoot(cwd);
   const candidate = path.join(directory, CONFIG_FILE_NAME);
-  const configPath = fs.existsSync(candidate) ? candidate : undefined;
 
   let source;
-  if (!configPath) return cloneDefaults(directory);
   try {
-    source = fs.readFileSync(configPath, "utf8");
+    source = fs.readFileSync(candidate, "utf8");
   } catch (error) {
+    if (error.code === "ENOENT") return { directory, parsed: undefined };
     throw configError(`could not be read: ${error.message}`);
   }
 
@@ -641,6 +641,16 @@ export function loadConfig(cwd = process.cwd()) {
     throw configError(`contains invalid YAML: ${error.message}`);
   }
 
+  return { directory, parsed };
+}
+
+export function resolveRepositoryConfig(parsed, directory, options) {
+  if (parsed === undefined) return cloneDefaults(directory);
   validateConfig(parsed);
-  return { ...mergeConfig(parsed, directory), root: directory };
+  return { ...mergeConfig(parsed, directory, options), root: directory };
+}
+
+export function loadConfig(cwd = process.cwd()) {
+  const { directory, parsed } = readRepositoryConfig(cwd);
+  return resolveRepositoryConfig(parsed, directory);
 }

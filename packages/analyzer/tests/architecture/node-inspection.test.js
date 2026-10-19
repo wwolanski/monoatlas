@@ -1,0 +1,114 @@
+import { describe, expect, it } from "vitest";
+import {
+  createReferenceArchitecture,
+  getNodeInspection,
+  resolveArchitecturePath,
+} from "@repoatlas/analyzer/architecture";
+
+const reference = createReferenceArchitecture({
+  featureName: "orders",
+  architecture: {
+    extensions: { "backend-integration": true, "server-cache": true },
+    decisions: { "cache-invalidation": "events" },
+  },
+});
+
+function node(path) {
+  const result = reference.nodes.find((candidate) => candidate.path === path);
+  if (!result) throw new Error(`Missing fixture node: ${path}`);
+  return result;
+}
+
+describe("public architecture node inspection", () => {
+  it("retains local context and summarizes all active feature context at its root", () => {
+    expect(getNodeInspection(node("src"))).toEqual({
+      rules: ["STRUCTURE-002"], reviews: [], decisions: [], flows: [], policies: [],
+    });
+    const feature = getNodeInspection(node("src/features/orders"), reference.decisionRecord, reference.policyBindings, reference.flows);
+    expect(feature.decisions).toEqual(reference.decisionRecord.filter(({ active }) => active));
+    expect(feature.flows).toEqual(reference.flows);
+    expect(feature.policies).toEqual(reference.policyBindings);
+    expect(getNodeInspection(node("src/features/orders/domain"), reference.decisionRecord, reference.policyBindings, reference.flows).reviews).toEqual([]);
+  });
+
+  it("deduplicates rules, reviews, decisions and flows while preserving module ownership", () => {
+    const original = node("src/features/orders/infrastructure/api/cache/invalidation");
+    const inputDecision = reference.decisionRecord.find(({ id }) => id === "cache-invalidation");
+    const inputPolicy = reference.policyBindings.find(({ id }) => original.policyIds?.includes(id));
+    const owner = original.module ?? original.role;
+    const inputFlow = reference.flows.find((flow) => [flow.from, flow.via, flow.to].includes(owner));
+    const inspected = getNodeInspection(
+      { ...original, rules: [...original.rules, ...original.rules] },
+      [inputDecision, inputDecision],
+      [inputPolicy, inputPolicy],
+      [inputFlow, inputFlow],
+    );
+    expect(new Set(inspected.rules).size).toBe(inspected.rules.length);
+    expect(new Set(inspected.reviews.map(({ id }) => id)).size).toBe(inspected.reviews.length);
+    expect(inspected.decisions.map(({ id }) => id)).toEqual(["cache-invalidation"]);
+    expect(inspected.flows.map(({ id }) => id)).toEqual([inputFlow.id]);
+    expect(inspected.policies.map(({ id }) => id)).toEqual([inputPolicy.id]);
+  });
+
+  it("uses module and affects for ownership, while scope remains descriptive", () => {
+    const localNode = { ...node("src/features/orders/domain"), role: "custom-layer", module: "domain-owner", policyIds: ["linked-policy"] };
+    const decisions = [
+      { id: "owned", active: true, module: "other-owner", affectedModules: ["domain-owner"], scope: "repository" },
+      { id: "not-owned", active: true, module: "other-owner", affectedModules: ["custom-layer"], scope: "feature" },
+      { id: "inactive", active: false, module: "domain-owner", affectedModules: [], scope: "feature" },
+    ];
+    const policy = { id: "linked-policy", modules: ["different-module"], checks: [], label: "Linked", origins: [] };
+    expect(getNodeInspection(localNode, decisions, [policy]).decisions.map(({ id }) => id)).toEqual(["owned"]);
+    expect(getNodeInspection(localNode, decisions, [policy]).policies).toEqual([policy]);
+  });
+});
+
+describe("public architecture path resolution", () => {
+  it("declares exact nodes and attributes custom layer paths without inferring roles", () => {
+    const custom = createReferenceArchitecture({
+      featureName: "orders",
+      architecture: { layers: { domain: "core", application: "usecases", infrastructure: "adapters", ui: "presentation", composition: "wiring" } },
+    });
+    const result = resolveArchitecturePath(custom, "src/features/orders/core");
+    expect(result.kind).toBe("declared");
+    expect(result.node).toMatchObject({ role: "domain", path: "src/features/orders/core" });
+    expect(resolveArchitecturePath(custom, "src/features/orders/adapters/api").kind).toBe("unrecognized");
+  });
+
+  it("returns the nearest open boundary owner and respects closed directory file allowances", () => {
+    const domain = node("src/features/orders/domain");
+    expect(domain.open).toBe(true);
+    expect(resolveArchitecturePath(reference, `${domain.path}/missing/child.ts`, "file")).toEqual({ kind: "within-boundary", node: domain });
+    const app = node("src/app");
+    expect(app).toMatchObject({ open: false, allowFiles: true });
+    expect(resolveArchitecturePath(reference, "src/app/missing.ts", "file")).toEqual({ kind: "within-boundary", node: app });
+    expect(resolveArchitecturePath(reference, "src/app/missing.ts").kind).toBe("unrecognized");
+    expect(resolveArchitecturePath(reference, "src/app/missing/child.ts", "file")).toEqual({ kind: "unrecognized", node: null });
+  });
+
+  it("honors allowFiles=false in open directories and does not infer an unknown target kind", () => {
+    const closedForFiles = { ...node("src/features/orders/domain"), allowFiles: false };
+    const edited = { ...reference, nodes: reference.nodes.map((candidate) => candidate.path === closedForFiles.path ? closedForFiles : candidate) };
+    expect(resolveArchitecturePath(edited, `${closedForFiles.path}/new.ts`, "file")).toEqual({ kind: "unrecognized", node: null });
+    expect(resolveArchitecturePath(edited, `${closedForFiles.path}/new.ts`).kind).toBe("within-boundary");
+    expect(resolveArchitecturePath(reference, "src/features/orders/domain/new.ts").kind).toBe("within-boundary");
+    expect(resolveArchitecturePath(reference, "src/features/orders/index.ts", "unknown").kind).toBe("declared");
+  });
+
+  it("rejects descendants of declared files and avoids path-prefix ownership", () => {
+    expect(resolveArchitecturePath(reference, "src/features/orders/index.ts/child.ts", "file")).toEqual({ kind: "unrecognized", node: null });
+    expect(resolveArchitecturePath(reference, "src/features/ordership/infrastructure/api", "directory")).toEqual({ kind: "unrecognized", node: null });
+  });
+
+  it("leaves inputs unchanged and returns deterministic values", () => {
+    const before = structuredClone(reference);
+    const first = resolveArchitecturePath(reference, "src/features/orders/infrastructure/api/missing.ts", "file");
+    const second = resolveArchitecturePath(reference, "src/features/orders/infrastructure/api/missing.ts", "file");
+    expect(reference).toEqual(before);
+    expect(first).toEqual(second);
+    const firstInspection = getNodeInspection(node("src/features/orders"), reference.decisionRecord, reference.policyBindings, reference.flows);
+    const secondInspection = getNodeInspection(node("src/features/orders"), reference.decisionRecord, reference.policyBindings, reference.flows);
+    expect(firstInspection).toEqual(secondInspection);
+    expect(reference).toEqual(before);
+  });
+});

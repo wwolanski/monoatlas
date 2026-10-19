@@ -1,0 +1,156 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { inspectRepositoryPath } from "@repoatlas/analyzer";
+import { runRepoAtlas } from "@cli/run-cli.js";
+
+const roots = [];
+const cliPath = fileURLToPath(new URL("../bin/repoatlas.js", import.meta.url));
+function temporaryRoot() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-inspect-cli-"));
+  roots.push(root);
+  return root;
+}
+function fixture() {
+  const root = temporaryRoot();
+  fs.mkdirSync(path.join(root, ".repoatlas"));
+  fs.mkdirSync(path.join(root, "src/features/orders/adapters/api"), { recursive: true });
+  fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify({
+    paths: { source: "src", features: "src/features", packages: null, tests: null },
+    architecture: { version: 2, layers: { infrastructure: "adapters" },
+      extensions: { "backend-integration": true },
+      features: { orders: { decisions: { "api-operations": "read-write" } } } },
+  }));
+  fs.writeFileSync(path.join(root, ".repoatlas/index.js"), 'throw new Error("Inspection must not load extensions");\n');
+  return root;
+}
+function snapshot(root) {
+  return fs.readdirSync(root, { recursive: true, withFileTypes: true }).map((entry) => {
+    const absolute = path.join(entry.parentPath, entry.name);
+    return [path.relative(root, absolute), entry.isDirectory() ? "directory" : fs.readFileSync(absolute).toString("base64")];
+  }).sort(([a], [b]) => a.localeCompare(b));
+}
+afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
+
+describe("inspect command", () => {
+  it.each([[], ["--format", "json"], ["--format=json"]].map((options) => [options]))("prints the public versioned result as one JSON document: %j", async (options) => {
+    const root = fixture();
+    const target = "src/features/orders/adapters/api";
+    const output = [];
+    const before = snapshot(root);
+    const writeOutput = vi.fn();
+
+    const result = await runRepoAtlas({ root, argv: ["inspect", target, ...options], write: (line) => output.push(line), writeOutput });
+
+    expect(result).toMatchObject({ ok: true, command: "inspect", errors: [], diagnostics: [] });
+    expect(output).toHaveLength(1);
+    const json = JSON.parse(output[0]);
+    expect(json).toEqual(inspectRepositoryPath({ root, target }));
+    expect(json).toMatchObject({ apiVersion: "repoatlas.path-inspection/v1", status: "declared", node: { role: "infrastructure", module: "backend-integration" }, analysis: { status: "not-run" } });
+    expect(json.context.decisions).toContainEqual(expect.objectContaining({ id: "api-operations", value: "read-write", source: "feature", owner: "orders" }));
+    expect(writeOutput).not.toHaveBeenCalled();
+    expect(snapshot(root)).toEqual(before);
+  });
+
+  it("renders architectural context, provenance, presence and declared policies as text", async () => {
+    const root = fixture();
+    const output = [];
+    const result = await runRepoAtlas({ root, argv: ["inspect", "src/features/orders/adapters/api", "--format=text"], write: (line) => output.push(line) });
+    expect(result.ok).toBe(true);
+    expect(output).toHaveLength(1);
+    for (const text of ["declared", "present (directory)", "feature-layered v2", "Role: infrastructure", "Module: backend-integration", "Feature: orders", "Presence: required", "api-operations=read-write", "scope: feature", "source: feature", "Origin: extension backend-integration", "Policy:", "Checks: not run"]) {
+      expect(output[0]).toContain(text);
+    }
+  });
+
+  it.each([
+    ["src/features/orders/adapters/api/read", "missing-declared"],
+    ["src/features/orders/domain/custom.ts", "within-boundary"],
+    ["src/features/orders/infrastructure/api", "unrecognized"],
+  ])("reports %s as %s without running checks or writing files", async (target, status) => {
+    const root = fixture();
+    const before = snapshot(root);
+    const output = [];
+    const result = await runRepoAtlas({ root, argv: ["inspect", target], write: (line) => output.push(line) });
+    expect(result).toMatchObject({ ok: true, inspection: { status, analysis: { status: "not-run" } } });
+    expect(JSON.parse(output[0]).status).toBe(status);
+    expect(snapshot(root)).toEqual(before);
+  });
+
+  it("allows a no-profile query on an entirely unprepared root", async () => {
+    const root = temporaryRoot();
+    const output = [];
+    const result = await runRepoAtlas({ root, argv: ["inspect", "src/api"], write: (line) => output.push(line) });
+    expect(result).toMatchObject({ ok: true, inspection: { status: "no-profile", node: null } });
+    expect(JSON.parse(output[0]).apiVersion).toBe("repoatlas.path-inspection/v1");
+    expect(fs.readdirSync(root)).toEqual([]);
+  });
+
+  it.each([1, 3])("returns an unsupported v%s contract without migration", async (version) => {
+    const root = fixture();
+    fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify({ architecture: { version } }));
+    const before = snapshot(root);
+    const result = await runRepoAtlas({ root, argv: ["inspect", "src"], write() {} });
+    expect(result).toMatchObject({ ok: true, inspection: { status: "unsupported-version", architecture: { version }, node: null } });
+    expect(snapshot(root)).toEqual(before);
+  });
+
+  it("finds the root configuration and interprets the path from a nested cwd", async () => {
+    const root = fixture();
+    fs.mkdirSync(path.join(root, ".git"));
+    const nested = path.join(root, "src/features/orders");
+    const before = snapshot(root);
+    const result = await runRepoAtlas({ root: nested, argv: ["inspect", "adapters/api"], write() {} });
+    expect(result).toMatchObject({ ok: true, inspection: { root, path: "src/features/orders/adapters/api", status: "declared" } });
+    expect(snapshot(root)).toEqual(before);
+  });
+
+  it("inspects an explicitly seeded consumer", async () => {
+    const root = temporaryRoot();
+    await runRepoAtlas({ root, argv: ["seed", "--feature", "orders", "--extension", "backend-integration=true", "--decision", "api-operations=read-write"], write() {} });
+    const before = snapshot(root);
+    const result = await runRepoAtlas({ root, argv: ["inspect", "src/features/orders/infrastructure/api/read"], write() {} });
+    expect(result).toMatchObject({ ok: true, inspection: { status: "declared", existence: { exists: true }, node: { presence: "required" } } });
+    expect(snapshot(root)).toEqual(before);
+  });
+
+  it.each([[], ["src", "extra"], ["--unknown"]].map((options) => [options]))("rejects invalid arguments before writing: %j", async (options) => {
+    const root = temporaryRoot();
+    await expect(runRepoAtlas({ root, argv: ["inspect", ...options], write() {} })).rejects.toThrow(/Usage: repoatlas inspect <path>/);
+    expect(fs.readdirSync(root)).toEqual([]);
+  });
+
+  it.each(["outside", "symlink", "yaml"])("returns structured refusal/error and a failing executable status for %s", async (scenario) => {
+    const root = fixture();
+    let target = "../outside";
+    if (scenario === "symlink") {
+      fs.symlinkSync(os.tmpdir(), path.join(root, "linked"));
+      target = "linked/missing";
+    } else if (scenario === "yaml") {
+      fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), "paths: [");
+      target = "src";
+    }
+    const output = [];
+    const result = await runRepoAtlas({ root, argv: ["inspect", target], write: (line) => output.push(line) });
+    expect(result.ok).toBe(false);
+    expect(output).toHaveLength(1);
+    expect(JSON.parse(output[0]).errors).toMatchObject([{ stage: scenario === "yaml" ? "configuration" : "inspection" }]);
+    const processResult = spawnSync(process.execPath, [cliPath, "inspect", target, "--format", "json"], { cwd: root, encoding: "utf8" });
+    expect(processResult.status).toBe(1);
+    expect(processResult.stderr).toBe("");
+    expect(JSON.parse(processResult.stdout).errors).toEqual(result.errors);
+  });
+
+  it("returns exit status 0 and one JSON document for a successful executable query", () => {
+    const root = fixture();
+    const before = snapshot(root);
+    const result = spawnSync(process.execPath, [cliPath, "inspect", "src/features/orders/adapters/api"], { cwd: root, encoding: "utf8" });
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(JSON.parse(result.stdout)).toMatchObject({ apiVersion: "repoatlas.path-inspection/v1", status: "declared" });
+    expect(snapshot(root)).toEqual(before);
+  });
+});

@@ -3,6 +3,7 @@ import path from "node:path";
 import { analyzeRepository } from "@repoatlas/analyzer";
 import { resolveRepositoryRoot } from "@repoatlas/analyzer/workspace";
 import { runArchitectureCommand } from "#cli/commands/architecture.js";
+import { runInspectCommand } from "#cli/commands/inspect.js";
 import { runRulesCommand } from "#cli/commands/rules.js";
 import { runWorkspaceCommand } from "#cli/commands/workspace.js";
 import { parseArguments } from "#cli/arguments.js";
@@ -25,6 +26,10 @@ export async function runRepoAtlas({
   if (command === "help") {
     printHelp(write);
     return { ok: true, command, diagnostics: [], errors: [] };
+  }
+
+  if (command === "inspect") {
+    return runInspectCommand({ root, repositoryRoot, forwarded, format: requestedFormat, write });
   }
 
   if (["seed", "reference", "decisions"].includes(command)) {

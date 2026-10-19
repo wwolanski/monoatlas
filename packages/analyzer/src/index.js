@@ -1,4 +1,5 @@
 export { analyzeRepository } from "#src/analysis/analyze-repository.js";
+export { inspectRepositoryPath } from "#src/analysis/inspect-repository-path.js";
 
 export {
   checkerCertainties,

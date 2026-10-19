@@ -1,0 +1,49 @@
+import { inspectRepositoryPath } from "@repoatlas/analyzer";
+import { configurationFailure } from "#cli/presentation/diagnostics.js";
+
+function inspectionText(inspection) {
+  const { node, context } = inspection;
+  const lines = [
+    `RepoAtlas path inspection — ${inspection.status}`,
+    `Repository root: ${inspection.root}`,
+    `Path: ${inspection.path}`,
+    `Existence: ${inspection.existence.exists ? "present" : "missing"} (${inspection.existence.kind})`,
+    `Architecture: ${inspection.architecture ? `${inspection.architecture.profile} v${inspection.architecture.version ?? "unspecified"}` : "no profile"}`,
+    "Checks: not run; policies below describe declared intent.",
+  ];
+  if (inspection.feature) lines.push(`Feature: ${inspection.feature.name} (${inspection.feature.path})`);
+  if (node) {
+    lines.push(`Boundary: ${node.path}`, `Role: ${node.role}`, `Module: ${node.module ?? node.role}`, node.description,
+      `Presence: ${node.presence}; kind: ${node.kind}; open: ${node.open}; allow files: ${node.allowFiles}`);
+    for (const origin of node.provenance ?? []) {
+      lines.push(`Origin: ${origin.kind} ${origin.id} (${origin.scope ?? "repository"}; ${origin.source ?? "blueprint"})`);
+    }
+    for (const decision of context.decisions) {
+      lines.push(`Decision: ${decision.id}=${decision.value} (module: ${decision.module}; scope: ${decision.scope}; owner: ${decision.owner}; source: ${decision.source})`);
+    }
+    for (const policy of context.policies) lines.push(`Policy: ${policy.id} — ${policy.description}`);
+    if (context.rules.length) lines.push(`Related rules: ${context.rules.join(", ")}`);
+    for (const review of context.reviews) lines.push(`Review: ${review.label} — ${review.description}`);
+  }
+  return lines.join("\n");
+}
+
+export function runInspectCommand({ root, repositoryRoot, forwarded, format = "json", write }) {
+  if (forwarded.length !== 1 || forwarded[0].startsWith("-")) {
+    throw new Error("Usage: repoatlas inspect <path> [--format json|text]");
+  }
+  let inspection;
+  try {
+    inspection = inspectRepositoryPath({ root, target: forwarded[0] });
+  } catch (error) {
+    if (error.stage !== "inspection") {
+      return configurationFailure({ command: "inspect", root: repositoryRoot, format,
+        issues: [{ field: ".repoatlas/config.yaml", message: error.message }], write });
+    }
+    const errors = [{ stage: "inspection", code: error.code, message: error.message }];
+    write(format === "json" ? JSON.stringify({ apiVersion: "repoatlas.path-inspection/v1", command: "inspect", errors }) : `ERROR ${error.code}\n${error.message}`);
+    return { ok: false, command: "inspect", diagnostics: [], errors };
+  }
+  write(format === "json" ? JSON.stringify(inspection) : inspectionText(inspection));
+  return { ok: true, command: "inspect", diagnostics: [], errors: [], inspection };
+}

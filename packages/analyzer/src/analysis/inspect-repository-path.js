@@ -1,0 +1,71 @@
+import path from "node:path";
+import { createReferenceArchitecture, normalizeArchitecture } from "#src/architecture/reference.js";
+import { getNodeInspection, resolveArchitecturePath } from "#src/architecture/node-inspection.js";
+import { readRepositoryConfig, resolveRepositoryConfig } from "#src/config/load-config.js";
+import { featureForFile } from "#src/repository/module-specifier-resolver.js";
+import { observeRepositoryPath } from "#src/repository/inspect-path.js";
+import { resolveRepositoryRoot } from "#src/workspace/repository-root.js";
+
+function unsupportedArchitecture(architecture) {
+  if (architecture === undefined || architecture === null) return "no-profile";
+  if (typeof architecture !== "object" || Array.isArray(architecture)) return null;
+  if (architecture.profile !== undefined && architecture.profile !== "feature-layered") return "unsupported-profile";
+  if (architecture.version !== undefined && architecture.version !== 2 && Number.isInteger(architecture.version)) return "unsupported-version";
+  return null;
+}
+
+/** Inspect architectural intent and path existence; never run checks or repository code. */
+export function inspectRepositoryPath({ root = process.cwd(), target } = {}) {
+  if (typeof target !== "string" || target.trim() === "") {
+    throw Object.assign(new TypeError("inspectRepositoryPath requires a non-empty target path."), { stage: "inspection", code: "INVALID_PATH" });
+  }
+  const repositoryRoot = resolveRepositoryRoot(root);
+  const absolute = path.resolve(root, target);
+  const existence = observeRepositoryPath(repositoryRoot, absolute);
+  observeRepositoryPath(repositoryRoot, path.join(repositoryRoot, ".repoatlas/config.yaml"));
+  const { directory, parsed } = readRepositoryConfig(repositoryRoot);
+  const unsupported = unsupportedArchitecture(parsed?.architecture);
+  const result = {
+    apiVersion: "repoatlas.path-inspection/v1",
+    root: repositoryRoot,
+    path: path.relative(repositoryRoot, absolute).split(path.sep).join("/") || ".",
+    status: unsupported,
+    existence,
+    architecture: parsed?.architecture ? { profile: parsed.architecture.profile ?? "feature-layered", version: parsed.architecture.version ?? null } : null,
+    feature: null,
+    node: null,
+    module: null,
+    context: { rules: [], reviews: [], decisions: [], policies: [], flows: [] },
+    analysis: { status: "not-run" },
+  };
+  if (unsupported && unsupported !== "no-profile") return result;
+  const architecture = normalizeArchitecture(parsed?.architecture);
+  if (architecture && architecture.version !== 2) {
+    return { ...result, status: "unsupported-version", architecture: { profile: architecture.profile, version: architecture.version } };
+  }
+  const config = resolveRepositoryConfig(parsed, directory, { discoverTools: false });
+  if (!config.architecture) return result;
+  result.architecture = { profile: config.architecture.profile, version: config.architecture.version };
+  const feature = featureForFile(absolute, config);
+  // Unrecognized names are not feature instances and must not enter the resolver.
+  const validFeature = feature && /^[a-zA-Z][a-zA-Z0-9_-]*$/.test(feature.name) &&
+    !(absolute === feature.root && existence.exists && existence.kind !== "directory");
+  const reference = createReferenceArchitecture({ architecture: config.architecture, paths: config.paths, ...(validFeature ? { featureName: feature.name } : {}) });
+  const match = resolveArchitecturePath(reference, result.path, existence.exists ? existence.kind : "unknown");
+  result.status = match.kind === "declared" && !existence.exists ? "missing-declared" : match.kind;
+  if (!validFeature && feature) return { ...result, status: "unrecognized" };
+  result.feature = validFeature ? { name: feature.name, path: path.relative(repositoryRoot, feature.root).split(path.sep).join("/") } : null;
+  result.node = match.node;
+  if (match.node) {
+    const owner = match.node.module ?? match.node.role;
+    result.module = reference.moduleRecord.find((module) => module.id === owner && (validFeature || module.scope === "repository")) ?? null;
+    // Repository locations must not inherit an invented example feature's choices.
+    const repositoryOrigin = (origin) => origin.kind === "blueprint" || origin.scope === "repository";
+    const policies = validFeature ? reference.policyBindings : reference.policyBindings
+      .map((policy) => ({ ...policy, origins: policy.origins.filter(repositoryOrigin) })).filter((policy) => policy.origins.length);
+    const flows = validFeature ? reference.flows : reference.flows
+      .map((flow) => ({ ...flow, origins: flow.origins.filter(repositoryOrigin) })).filter((flow) => flow.origins.length);
+    result.context = getNodeInspection(match.node, validFeature ? reference.decisionRecord : reference.decisionRecord.filter((decision) => decision.scope === "repository"), policies, flows);
+  }
+  return result;
+}

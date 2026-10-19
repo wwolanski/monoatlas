@@ -2,3 +2,4 @@ export { createReferenceArchitecture, normalizeArchitecture } from "#src/archite
 export { architectureDecisionCatalog, setArchitectureExtension } from "#src/architecture/decisions.js";
 export { validateArchitectureCatalog } from "#src/architecture/validate-catalog.js";
 export { architectureConfigSchema } from "#src/architecture/schema.js";
+export { getNodeInspection, resolveArchitecturePath } from "#src/architecture/node-inspection.js";

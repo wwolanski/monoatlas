@@ -9,6 +9,7 @@ Usage:
   repoatlas dead-code           Run Knip project analysis
   repoatlas rules               Print rule IDs and summaries as JSON
   repoatlas inspect-rule <ID>   Print a rule's configuration API (example: 'repoatlas inspect-rule ARCH-020')
+  repoatlas inspect <path>      Inspect a repository path's architectural intent and existence (JSON by default)
   repoatlas init                Detect the frontend and create missing .repoatlas files
   repoatlas sync                Refresh detected scopes, TS projects and Knip workspaces
   repoatlas seed                Create a feature-layered frontend foundation in the current directory
@@ -16,7 +17,7 @@ Usage:
   repoatlas decisions           Discover supported architectural decisions and optional extensions
 
 Options:
-  --format text|json            Output format for diagnostics or inspect-rule
+  --format text|json            Output format for diagnostics or inspection
   --no-install-scripts          Do not add a missing package.json "check" script during init
   --dry-run                     Preview sync or seed changes without writing any files
   --feature NAME                Feature name for seed/reference (default: example)
