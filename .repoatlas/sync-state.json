@@ -3,64 +3,119 @@
   "files": {
     "config.yaml": {
       "paths": {
-        "source": "src",
-        "features": null,
-        "packages": null,
+        "source": "apps/web/src",
+        "features": "apps/web/src/features",
+        "packages": "packages",
         "tests": "tests",
-        "tsconfig": "tsconfig.json"
+        "tsconfig": "apps/web/tsconfig.json"
       },
       "testing": {
         "roots": [
           {
             "path": "tests",
             "ownership": "mirrored"
+          },
+          {
+            "path": "apps/web/tests",
+            "ownership": "mirrored"
           }
         ]
       },
       "typescript": {
         "projects": [
-          "tsconfig.json",
-          "tsconfig.web-tools.json"
+          "apps/web/tsconfig.json",
+          "apps/web/tsconfig.tools.json"
         ],
         "manifest": [
-          "src/web/**/*.ts",
-          "src/web/**/*.tsx",
-          "tests/web/**/*.ts",
-          "tests/web/**/*.tsx",
+          "apps/web/src/**/*.ts",
+          "apps/web/src/**/*.tsx",
+          "apps/web/src/features/**/*.ts",
+          "apps/web/src/features/**/*.tsx",
+          "packages/**/*.ts",
+          "packages/**/*.tsx",
+          "packages/**/*.mts",
+          "packages/**/*.cts",
           "tests/**/*.ts",
           "tests/**/*.tsx",
-          "vite.config.ts",
-          "playwright.config.ts",
-          "tests/web-e2e/**/*.ts"
+          "apps/web/tests/**/*.ts",
+          "apps/web/tests/**/*.tsx",
+          "apps/web/vite.config.ts",
+          "apps/web/playwright.config.ts"
         ],
         "lintProject": ".repoatlas/tsconfig.eslint.json"
       },
       "tools": {
         "typecheck": {
           "projects": [
-            "tsconfig.json",
-            "tsconfig.web-tools.json"
+            "apps/web/tsconfig.json",
+            "apps/web/tsconfig.tools.json"
           ]
         },
         "knip": {
-          "project": "tsconfig.json"
+          "project": "apps/web/tsconfig.json"
         }
       }
     },
-    "knip.json": {},
+    "knip.json": {
+      "workspaces": {
+        "apps/web": {
+          "entry": [
+            "src/app/main.tsx"
+          ],
+          "project": [
+            "src/**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts}",
+            "tests/**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts}"
+          ]
+        },
+        "packages/analyzer": {
+          "entry": [
+            "src/index.js",
+            "src/architecture/index.js",
+            "src/config/index.js",
+            "src/core/index.js",
+            "src/eslint/index.js",
+            "src/extension/index.js",
+            "src/providers/index.js",
+            "src/registry/message-registry.js",
+            "src/registry/index.js",
+            "src/workspace/index.js",
+            "src/eslint/config.js"
+          ],
+          "project": [
+            "src/**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts}",
+            "tests/**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts}"
+          ]
+        },
+        "packages/cli": {
+          "entry": [
+            "src/run-cli.js"
+          ],
+          "project": [
+            "src/**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts}",
+            "bin/**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts}",
+            "tests/**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts}"
+          ]
+        }
+      }
+    },
     "tsconfig.eslint.json": {
       "include": [
-        "../src/web/**/*.ts",
-        "../src/web/**/*.tsx",
-        "../tests/web/**/*.ts",
-        "../tests/web/**/*.tsx",
+        "../apps/web/src/**/*.ts",
+        "../apps/web/src/**/*.tsx",
+        "../apps/web/src/features/**/*.ts",
+        "../apps/web/src/features/**/*.tsx",
+        "../packages/**/*.ts",
+        "../packages/**/*.tsx",
+        "../packages/**/*.mts",
+        "../packages/**/*.cts",
         "../tests/**/*.ts",
         "../tests/**/*.tsx",
-        "../vite.config.ts",
-        "../playwright.config.ts",
-        "../tests/web-e2e/**/*.ts"
+        "../apps/web/tests/**/*.ts",
+        "../apps/web/tests/**/*.tsx",
+        "../apps/web/vite.config.ts",
+        "../apps/web/playwright.config.ts"
       ],
-      "extends": "../tsconfig.json"
+      "extends": "../apps/web/tsconfig.json"
     }
   }
 }

@@ -1,0 +1,284 @@
+import {
+  BOUNDARIES_RULE_NAME,
+  CONTROLLED_BOUNDARIES_PLUGIN_NAME,
+  CONTROLLED_BOUNDARIES_RULE_NAME,
+  CONTROLLED_BOUNDARIES_WARNING_RULE_NAME,
+  createControlledBoundariesPlugin,
+} from "#src/config/controlled-boundaries.js";
+import { getRuleControl } from "#src/config/rule-controls.js";
+
+function isRecord(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function isMessageDefinition(value) {
+  return (
+    isRecord(value) &&
+    typeof value.message === "string" &&
+    Array.isArray(value.executors)
+  );
+}
+
+function collectDefinitions(value, definitions = [], seen = new Set()) {
+  if (!isRecord(value) || seen.has(value)) return definitions;
+  seen.add(value);
+
+  if (isMessageDefinition(value)) {
+    definitions.push(value);
+    return definitions;
+  }
+
+  for (const child of Object.values(value)) {
+    collectDefinitions(child, definitions, seen);
+  }
+  return definitions;
+}
+
+function collectConfiguredRuleNames(config) {
+  const names = new Set();
+  for (const entry of config) {
+    if (!isRecord(entry?.rules)) continue;
+    for (const ruleName of Object.keys(entry.rules)) names.add(ruleName);
+  }
+  return names;
+}
+
+function collectRuleBindings(registry) {
+  const bindings = new Map();
+  for (const definition of collectDefinitions(registry)) {
+    if (typeof definition.code !== "string" || definition.code === "") continue;
+    const ruleNames = new Set();
+    for (const executor of definition.executors) {
+      if (typeof executor?.rule === "string" && executor.rule !== "") {
+        ruleNames.add(executor.rule);
+      }
+    }
+    if (ruleNames.size > 0) bindings.set(definition.code, ruleNames);
+  }
+  return bindings;
+}
+
+function actualRuleName(ruleName) {
+  return ruleName === BOUNDARIES_RULE_NAME
+    ? CONTROLLED_BOUNDARIES_RULE_NAME
+    : ruleName;
+}
+
+function addRuleBindingAliases(bindings, configuredRuleNames) {
+  const actualBindings = new Map();
+  for (const [code, ruleNames] of bindings) {
+    const names = new Set();
+    for (const ruleName of ruleNames) {
+      names.add(actualRuleName(ruleName));
+      // Keep the executor's original name as an accepted control identifier.
+      // It is useful to users who read the registry before inspecting the
+      // generated flat config.
+      if (configuredRuleNames.has(ruleName)) names.add(ruleName);
+    }
+    actualBindings.set(code, names);
+  }
+  return actualBindings;
+}
+
+function mergeRuleBindings(registryBindings, extensionBindings) {
+  const merged = new Map();
+  for (const [ruleId, ruleNames] of registryBindings) {
+    merged.set(ruleId, new Set(ruleNames));
+  }
+  for (const [ruleId, ruleNames] of extensionBindings) {
+    const names = merged.get(ruleId) ?? new Set();
+    for (const ruleName of ruleNames) names.add(ruleName);
+    merged.set(ruleId, names);
+  }
+  return merged;
+}
+
+function validateRuleControlIds(ruleControls, configuredRuleNames, bindings) {
+  const known = new Set(configuredRuleNames);
+  // The source executor name remains a supported public control alias even
+  // after the final flat config swaps it for the per-policy wrapper rule.
+  known.add(BOUNDARIES_RULE_NAME);
+  known.add(CONTROLLED_BOUNDARIES_RULE_NAME);
+  known.add(CONTROLLED_BOUNDARIES_WARNING_RULE_NAME);
+  for (const ruleNames of bindings.values()) {
+    for (const ruleName of ruleNames) known.add(ruleName);
+  }
+
+  for (const ruleId of Object.keys(ruleControls)) {
+    if (known.has(ruleId) || bindings.has(ruleId)) continue;
+    throw new Error(
+      `Unknown RepoAtlas rule identifier "${ruleId}" in config.rules. ` +
+        "Use a registered rule code or an ESLint rule name present in the generated config.",
+    );
+  }
+}
+
+function controlledBoundariesConfig(config, { ruleControls, repositoryRoot }) {
+  const plugin = createControlledBoundariesPlugin({
+    ruleControls,
+    root: repositoryRoot,
+  });
+
+  return config.map((entry) => {
+    if (!isRecord(entry)) return entry;
+
+    const originalRule = entry.rules?.[BOUNDARIES_RULE_NAME];
+    const alreadyControlledRule =
+      entry.rules?.[CONTROLLED_BOUNDARIES_RULE_NAME];
+    const dependenciesRule = alreadyControlledRule ?? originalRule;
+    if (dependenciesRule === undefined) return entry;
+
+    return {
+      ...entry,
+      plugins: {
+        ...(entry.plugins ?? {}),
+        [CONTROLLED_BOUNDARIES_PLUGIN_NAME]: plugin,
+      },
+      rules: {
+        ...entry.rules,
+        [CONTROLLED_BOUNDARIES_RULE_NAME]: dependenciesRule,
+        [CONTROLLED_BOUNDARIES_WARNING_RULE_NAME]: Array.isArray(dependenciesRule)
+          ? ["warn", ...dependenciesRule.slice(1)]
+          : "warn",
+        ...(originalRule === undefined
+          ? {}
+          : { [BOUNDARIES_RULE_NAME]: undefined }),
+      },
+    };
+  });
+}
+
+function removeUndefinedRuleEntries(config) {
+  return config.map((entry) => {
+    if (!isRecord(entry?.rules)) return entry;
+    const rules = Object.fromEntries(
+      Object.entries(entry.rules).filter(([, value]) => value !== undefined),
+    );
+    return { ...entry, rules };
+  });
+}
+
+function addRuleOverrides(config, ruleControls, ruleBindings) {
+  const configuredRuleNames = collectConfiguredRuleNames(config);
+  const overrides = [];
+
+  for (const ruleId of Object.keys(ruleControls)) {
+    const control = getRuleControl(ruleControls, ruleId);
+    if (!control.enabled || control.exceptions.length === 0) continue;
+
+    const ruleNames = ruleBindings.get(ruleId) ?? new Set([ruleId]);
+    // boundaries/dependencies is controlled inside the wrapper because one
+    // invocation contains policies belonging to many independent rule codes.
+    const effectiveRuleNames = [...ruleNames].filter(
+      (ruleName) =>
+        configuredRuleNames.has(ruleName) &&
+        ruleName !== CONTROLLED_BOUNDARIES_RULE_NAME &&
+        ruleName !== CONTROLLED_BOUNDARIES_WARNING_RULE_NAME &&
+        ruleName !== BOUNDARIES_RULE_NAME,
+    );
+
+    for (const ruleName of effectiveRuleNames) {
+      overrides.push({
+        files: [...control.exceptions],
+        rules: { [ruleName]: "off" },
+      });
+    }
+  }
+
+  return overrides.length > 0 ? [...config, ...overrides] : config;
+}
+
+function eslintSeverity(severity) {
+  if (severity === "info" || severity === "warning") return "warn";
+  return severity;
+}
+
+function applyConfiguredSeverities(config, ruleControls, ruleBindings) {
+  const configuredRuleNames = collectConfiguredRuleNames(config);
+  const severities = new Map();
+  for (const ruleId of Object.keys(ruleControls)) {
+    const control = getRuleControl(ruleControls, ruleId);
+    if (!control.enabled || control.severity === null) continue;
+    const ruleNames = ruleBindings.get(ruleId) ?? new Set([ruleId]);
+    for (const ruleName of ruleNames) {
+      if (
+        configuredRuleNames.has(ruleName) &&
+        ruleName !== BOUNDARIES_RULE_NAME &&
+        ruleName !== CONTROLLED_BOUNDARIES_RULE_NAME &&
+        ruleName !== CONTROLLED_BOUNDARIES_WARNING_RULE_NAME
+      ) {
+        severities.set(ruleName, eslintSeverity(control.severity));
+      }
+    }
+  }
+
+  if (severities.size === 0) return config;
+  return config.map((entry) => {
+    if (!isRecord(entry?.rules)) return entry;
+    const rules = { ...entry.rules };
+    for (const [ruleName, severity] of severities) {
+      if (!Object.hasOwn(rules, ruleName)) continue;
+      const current = rules[ruleName];
+      rules[ruleName] = Array.isArray(current)
+        ? [severity, ...current.slice(1)]
+        : severity;
+    }
+    return { ...entry, rules };
+  });
+}
+
+export function applyRuleControls(
+  config,
+  ruleControls,
+  registry,
+  repositoryRoot,
+  extensionBindings = new Map(),
+) {
+  const withControlledBoundaries = removeUndefinedRuleEntries(
+    controlledBoundariesConfig(config, { ruleControls, repositoryRoot }),
+  );
+  const configuredRuleNames = collectConfiguredRuleNames(
+    withControlledBoundaries,
+  );
+  const ruleBindings = mergeRuleBindings(
+    addRuleBindingAliases(collectRuleBindings(registry), configuredRuleNames),
+    extensionBindings,
+  );
+
+  validateRuleControlIds(ruleControls, configuredRuleNames, ruleBindings);
+
+  const disabledRuleNames = new Set();
+  for (const [ruleId, control] of Object.entries(ruleControls)) {
+    if (control.enabled) continue;
+    const ruleNames = ruleBindings.get(ruleId) ?? new Set([ruleId]);
+    for (const ruleName of ruleNames) {
+      if (
+        ruleName === BOUNDARIES_RULE_NAME ||
+        ruleName === CONTROLLED_BOUNDARIES_RULE_NAME ||
+        ruleName === CONTROLLED_BOUNDARIES_WARNING_RULE_NAME
+      )
+        continue;
+      disabledRuleNames.add(ruleName);
+    }
+  }
+
+  const severityConfig = applyConfiguredSeverities(
+    withControlledBoundaries,
+    ruleControls,
+    ruleBindings,
+  );
+  const disabledConfig = severityConfig.map((entry) => {
+    if (!isRecord(entry?.rules)) return entry;
+    const rules = { ...entry.rules };
+    for (const ruleName of disabledRuleNames) {
+      if (Object.hasOwn(rules, ruleName)) rules[ruleName] = "off";
+    }
+    return { ...entry, rules };
+  });
+
+  return addRuleOverrides(
+    disabledConfig,
+    ruleControls,
+    ruleBindings,
+  );
+}

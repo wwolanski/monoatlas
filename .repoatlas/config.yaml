@@ -1,12 +1,18 @@
-# Dogfood RepoAtlas against the browser client. Paths are repository-relative.
+# Dogfood the feature-layered contract against the desktop application.
+# Node package boundaries and runtime cycles are checked by check:architecture.
 paths:
-  source: src/web
-  features: null
+  source: apps/web/src
+  features: apps/web/src/features
   packages: null
-  tests: tests/web
-  tsconfig: tsconfig.json
+  tests: apps/web/tests
+  tsconfig: apps/web/tsconfig.json
 
 alias: "@web"
+
+architecture:
+  profile: feature-layered
+  version: 2
+  blueprint: feature-layered
 
 ignores:
   - "**/coverage/**"
@@ -14,21 +20,21 @@ ignores:
   - "**/node_modules/**"
   - "**/test-results/**"
   - "**/playwright-report/**"
-  # The analyzer is a separate Node.js codebase; this policy owns the client.
-  - "src/!(web)/**"
-  - "src/*.{js,mjs}"
+  - "packages/**"
   - "tests/**"
   - "scripts/**"
-  - "*.config.{js,ts}"
+  - "*.config.js"
+  - "apps/web/*.config.ts"
+  - "apps/web/tests/**"
   - ".repoatlas/**"
 
 typescript:
   manifest:
-    - "src/web/**/*.ts"
-    - "src/web/**/*.tsx"
+    - "apps/web/src/**/*.ts"
+    - "apps/web/src/**/*.tsx"
   projects:
-    - tsconfig.json
-    - tsconfig.web-tools.json
+    - apps/web/tsconfig.json
+    - apps/web/tsconfig.tools.json
   lintProject: .repoatlas/tsconfig.eslint.json
 
 typeLocality:
@@ -36,9 +42,9 @@ typeLocality:
 
 testing:
   roots:
-    - path: tests/web
-      ownership: external
-    - path: tests/web-e2e
+    - path: apps/web/tests/unit/features
+      ownership: mirrored
+    - path: apps/web/tests/e2e
       ownership: external
 
 tools:
@@ -47,12 +53,13 @@ tools:
   typecheck:
     enabled: true
     projects:
-      - tsconfig.json
-      - tsconfig.web-tools.json
+      - apps/web/tsconfig.json
+      - apps/web/tsconfig.tools.json
+  # Whole-workspace dead code and dependency checks run once in check:dead-code.
   knip:
-    enabled: true
+    enabled: false
     config: knip.json
-    project: tsconfig.web-tools.json
+    project: auto
   output:
     format: text
 

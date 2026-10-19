@@ -1,0 +1,65 @@
+{
+  "name": "@repoatlas/analyzer",
+  "version": "2.0.0",
+  "description": "Repository analysis, architecture policies and diagnostics for RepoAtlas.",
+  "type": "module",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./architecture": "./src/architecture/index.js",
+    "./config": "./src/config/index.js",
+    "./core": "./src/core/index.js",
+    "./eslint": "./src/eslint/index.js",
+    "./extension": "./src/extension/index.js",
+    "./providers": "./src/providers/index.js",
+    "./registry": {
+      "browser": "./src/registry/message-registry.js",
+      "default": "./src/registry/index.js"
+    },
+    "./workspace": "./src/workspace/index.js",
+    "./eslint/config": "./src/eslint/config.js"
+  },
+  "imports": {
+    "#src/*": "./src/*"
+  },
+  "files": [
+    "src",
+    "config.example.yaml",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20.19"
+  },
+  "dependencies": {
+    "@eslint/js": "^9.39.0",
+    "ajv": "^8.20.0",
+    "eslint": "^9.39.0",
+    "eslint-import-resolver-typescript": "^4.4.5",
+    "eslint-plugin-boundaries": "^7.2.0",
+    "eslint-plugin-import-x": "^4.17.1",
+    "eslint-plugin-react": "^7.35.0",
+    "eslint-plugin-react-hooks": "^5.1.0-rc.0",
+    "eslint-plugin-react-refresh": "^0.4.9",
+    "globals": "^15.9.0",
+    "knip": "^6.20.0",
+    "minimatch": "^10.2.6",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.64.0",
+    "yaml": "^2.8.1"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "keywords": [
+    "eslint",
+    "repository-quality",
+    "typecheck",
+    "dead-code",
+    "flat-config",
+    "architecture"
+  ],
+  "license": "MIT",
+  "devDependencies": {
+    "vitest": "^4.1.9"
+  }
+}

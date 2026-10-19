@@ -1,18 +1,47 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "project": [
-    "src/**/*.js",
-    "src/**/*.mjs",
-    "src/**/*.ts",
-    "src/**/*.tsx",
-    "tests/**/*.js",
-    "tests/**/*.ts",
-    "!tests/fixtures/**"
-  ],
-  "entry": [
-    "src/web/main.tsx"
-  ],
-  "exclude": [
-    "exports"
-  ]
+  "workspaces": {
+    ".": {
+      "project": [
+        "scripts/**/*.mjs",
+        "tests/**/*.js"
+      ],
+      "entry": [
+        "scripts/check-*.mjs",
+        "tests/structure/**/*.test.js"
+      ]
+    },
+    "packages/analyzer": {
+      "project": [
+        "src/**/*.{js,mjs}",
+        "tests/**/*.js",
+        "!tests/fixtures/**"
+      ],
+      "entry": [
+        "src/checks/check-type-locality.mjs",
+        "src/checks/run-extension-check.mjs",
+        "tests/**/*.test.js"
+      ]
+    },
+    "packages/cli": {
+      "project": [
+        "src/**/*.js",
+        "bin/**/*.js",
+        "tests/**/*.js"
+      ],
+      "entry": [
+        "tests/**/*.test.js"
+      ]
+    },
+    "apps/web": {
+      "project": [
+        "src/**/*.{ts,tsx}",
+        "tests/**/*.{ts,tsx}"
+      ],
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/e2e/**/*.spec.ts"
+      ]
+    }
+  }
 }

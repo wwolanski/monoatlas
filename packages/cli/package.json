@@ -1,0 +1,33 @@
+{
+  "name": "@repoatlas/cli",
+  "version": "2.0.0",
+  "description": "Command-line interface for RepoAtlas Analyzer.",
+  "type": "module",
+  "exports": {
+    ".": "./src/run-cli.js"
+  },
+  "imports": {
+    "#cli/*": "./src/*"
+  },
+  "bin": {
+    "repoatlas": "./bin/repoatlas.js"
+  },
+  "files": [
+    "bin",
+    "src",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20.19"
+  },
+  "dependencies": {
+    "@repoatlas/analyzer": "2.0.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "vitest": "^4.1.9"
+  }
+}

@@ -1,91 +1,49 @@
 import fs from "node:fs";
 import path from "node:path";
-
 import { describe, expect, it } from "vitest";
-
 import { getRegistryCoverage } from "../../scripts/check-registry-coverage.mjs";
+import { getArchitectureIssues } from "../../scripts/check-architecture.mjs";
 
 const root = process.cwd();
-const testsRoot = path.join(root, "tests");
+const workspaces = ["packages/analyzer", "packages/cli", "apps/web"];
 
-function filesBelow(directory, suffix) {
-  if (!fs.existsSync(directory)) return [];
-
-  const files = [];
-  const visit = (currentDirectory) => {
-    for (const entry of fs.readdirSync(currentDirectory, {
-      withFileTypes: true,
-    })) {
-      const entryPath = path.join(currentDirectory, entry.name);
-      if (entry.isDirectory()) visit(entryPath);
-      if (entry.isFile() && entry.name.endsWith(suffix)) {
-        files.push(
-          path.relative(directory, entryPath).split(path.sep).join("/"),
-        );
-      }
-    }
-  };
-
-  visit(directory);
-  return files.sort();
-}
-
-describe("test layout", () => {
-  it("mirrors every registry module with exactly one dedicated test file", () => {
+describe("repository structure", () => {
+  it("keeps registry contract tests complete under their package owner", () => {
     const coverage = getRegistryCoverage(root);
-
+    expect(coverage.total).toBeGreaterThan(0);
     expect(coverage.missing).toEqual([]);
     expect(coverage.orphan).toEqual([]);
     expect(coverage.percentage).toBe(100);
   });
 
-  it("keeps test files out of the tests root", () => {
-    const rootTestFiles = fs
-      .readdirSync(testsRoot, { withFileTypes: true })
-      .filter((entry) => entry.isFile() && entry.name.endsWith(".test.js"))
-      .map((entry) => entry.name);
-
-    expect(rootTestFiles).toEqual([]);
-  });
-
-  it("uses kebab-case test file names", () => {
-    const testFiles = filesBelow(testsRoot, ".test.js");
-
-    for (const file of testFiles) {
-      expect(path.basename(file), file).toMatch(
-        /^[a-z0-9]+(?:-[a-z0-9]+)*\.test\.js$/,
-      );
+  it("owns production and tests inside each workspace", () => {
+    const manifest = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
+    expect(manifest.private).toBe(true);
+    expect(manifest.main).toBeUndefined();
+    expect(manifest.bin).toBeUndefined();
+    for (const workspace of workspaces) {
+      for (const directory of ["src", "tests"]) {
+        expect(fs.statSync(path.join(root, workspace, directory)).isDirectory()).toBe(true);
+      }
     }
+    expect(fs.existsSync(path.join(root, "src"))).toBe(false);
+    const unownedTests = fs.readdirSync(path.join(root, "tests"), { recursive: true })
+      .filter((file) => /\.(?:test|spec)\.[jt]sx?$/.test(file) && !file.startsWith(`structure${path.sep}`));
+    expect(unownedTests).toEqual([]);
   });
 
-  it("imports production modules through the source alias", () => {
-    const testCodeFiles = filesBelow(testsRoot, ".js").filter(
-      (file) => !file.startsWith("fixtures/"),
-    );
-
-    for (const file of testCodeFiles) {
-      const source = fs.readFileSync(path.join(testsRoot, file), "utf8");
-      expect(source, file).not.toMatch(
-        /(?:from\s+|import\s*\()["'][^"']*(?:^|\/)src\//m,
-      );
-    }
+  it("enforces package imports, feature directions, browser safety and acyclic runtime dependencies", () => {
+    expect(getArchitectureIssues(root)).toEqual([]);
   });
 
-  it("keeps production module dependencies root-based", () => {
-    const productionFiles = [
-      ...filesBelow(path.join(root, "src"), ".js"),
-      ...filesBelow(path.join(root, "src"), ".jsx"),
-      ...filesBelow(path.join(root, "src"), ".mjs"),
-    ];
-
-    for (const file of productionFiles) {
-      const source = fs.readFileSync(path.join(root, "src", file), "utf8");
-      expect(source, file).not.toMatch(
-        /\bfrom\s*["']\.{1,2}\//,
-      );
-      expect(source, file).not.toMatch(
-        /^\s*import\s*["']\.{1,2}\//m,
-      );
+  it("publishes explicit existing entrypoints without exposing tests", () => {
+    for (const workspace of workspaces.slice(0, 2)) {
+      const manifest = JSON.parse(fs.readFileSync(path.join(root, workspace, "package.json"), "utf8"));
+      const entries = [...Object.values(manifest.exports), ...Object.values(manifest.bin ?? {})]
+        .flatMap((entry) => typeof entry === "string" ? [entry] : Object.values(entry));
+      expect(manifest.files).not.toContain("tests");
+      expect(entries.length).toBeGreaterThan(0);
+      for (const entry of entries) expect(fs.existsSync(path.join(root, workspace, entry)), entry).toBe(true);
     }
   });
 });

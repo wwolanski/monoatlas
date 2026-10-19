@@ -1,0 +1,558 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+import ts from "typescript";
+import { afterEach, describe, expect, it } from "vitest";
+
+import { loadConfig } from "@/config/load-config.js";
+import {
+  CUSTOM_RULES_DIR,
+  ensureCustomRulesScaffold,
+  loadWorkspaceCustomization,
+} from "@/workspace/workspace.js";
+import { detectRepositoryLayout } from "@/workspace/repository-layout.js";
+
+const temporaryRoots = [];
+
+afterEach(() => {
+  for (const root of temporaryRoots.splice(0)) {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+function createTemporaryRoot(prefix) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  temporaryRoots.push(root);
+  return root;
+}
+
+function readTsconfig(filePath) {
+  const result = ts.readConfigFile(filePath, ts.sys.readFile);
+  if (result.error) {
+    throw new Error(ts.flattenDiagnosticMessageText(result.error.messageText, "\n"));
+  }
+  return result.config;
+}
+
+describe("repository custom-rules scaffold", () => {
+  it("uses an existing configured root TypeScript project and its companion projects", () => {
+    const root = createTemporaryRoot("repoatlas-configured-root-tsconfig-");
+    fs.mkdirSync(path.join(root, "src/web"), { recursive: true });
+    fs.writeFileSync(path.join(root, "tsconfig.json"), JSON.stringify({ include: ["src/web/**/*.tsx"] }));
+    fs.writeFileSync(path.join(root, "tsconfig.e2e.json"), JSON.stringify({ include: ["e2e/**/*.ts"] }));
+
+    const layout = detectRepositoryLayout(root, {
+      paths: { source: "src/web", tsconfig: "tsconfig.json" },
+    });
+
+    expect(layout.usesFallbackTsconfig).toBe(false);
+    expect(layout.primaryTsconfig).toBe("tsconfig.json");
+    expect(layout.frontendProjects).toContain("tsconfig.json");
+    expect(layout.frontendProjects).toContain("tsconfig.e2e.json");
+  });
+
+  it("rediscovers source projects when the configured TypeScript path is stale", () => {
+    const root = createTemporaryRoot("repoatlas-stale-tsconfig-");
+    fs.mkdirSync(path.join(root, "client/src"), { recursive: true });
+    fs.writeFileSync(path.join(root, "client/tsconfig.json"), JSON.stringify({ include: ["src/**/*.tsx"] }));
+
+    const layout = detectRepositoryLayout(root, {
+      paths: { source: "client/src", tsconfig: "client/missing.json" },
+    });
+
+    expect(layout.usesFallbackTsconfig).toBe(false);
+    expect(layout.primaryTsconfig).toBe("client/tsconfig.json");
+  });
+
+  it("discovers a frontend inside an npm workspace outside the fixed source candidates", () => {
+    const root = createTemporaryRoot("repoatlas-apps-workspace-");
+    fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({
+      private: true,
+      workspaces: { packages: ["apps/*", "packages/*", "packages/adapters/*"] },
+    }));
+    fs.mkdirSync(path.join(root, "apps", "web", "src"), { recursive: true });
+    fs.writeFileSync(path.join(root, "apps", "web", "package.json"), JSON.stringify({
+      name: "@example/web",
+      dependencies: { react: "*" },
+    }));
+    fs.writeFileSync(path.join(root, "apps", "web", "tsconfig.json"), "{}");
+    fs.mkdirSync(path.join(root, "packages", "adapters", "canvas", "src"), { recursive: true });
+    fs.writeFileSync(path.join(root, "packages", "adapters", "canvas", "package.json"), JSON.stringify({ name: "@example/canvas" }));
+    ensureCustomRulesScaffold(root);
+    const config = loadConfig(root);
+    expect(config.paths.source).toBe("apps/web/src");
+    expect(config.paths.packages).toBe("packages");
+    expect(config.tools.typecheck.projects).toContain("apps/web/tsconfig.json");
+  });
+
+  it("creates documented defaults without overwriting repository files", async () => {
+    const root = createTemporaryRoot("repoatlas-scaffold-");
+    const first = ensureCustomRulesScaffold(root);
+    expect(first.created.sort()).toEqual([
+      "README.md",
+      "config.yaml",
+      "index.js",
+      "knip.json",
+      "package.json",
+      "sync-state.json",
+      "tsconfig.json",
+    ]);
+    expect(first.directory).toBe(path.join(root, ".repoatlas"));
+    expect(fs.readFileSync(path.join(first.directory, "README.md"), "utf8"))
+      .toContain("npm install --save-dev @repoatlas/cli");
+    expect(fs.readFileSync(path.join(first.directory, "index.js"), "utf8"))
+      .not.toContain('from "@repoatlas/analyzer/extension"');
+    expect(
+      JSON.parse(fs.readFileSync(path.join(first.directory, "package.json"), "utf8")),
+    ).toEqual({ private: true, type: "module" });
+    expect(fs.readFileSync(path.join(first.directory, "config.yaml"), "utf8"))
+      .toMatch(/QUALITY-001[":]+[\s\S]*severity: warning[\s\S]*maxLines: 999[\s\S]*exceptions:/);
+    expect(loadConfig(root).paths).toMatchObject({
+      source: ".",
+      features: null,
+      packages: null,
+      tests: null,
+      tsconfig: ".repoatlas/tsconfig.json",
+    });
+    expect(loadConfig(root).tools.typecheck).toEqual({
+      enabled: false,
+      project: ".repoatlas/tsconfig.json",
+      projects: [".repoatlas/tsconfig.json"],
+    });
+    expect(
+      readTsconfig(path.join(first.directory, "tsconfig.json")),
+    ).toMatchObject({
+      compilerOptions: {
+        target: "ES2022",
+        module: "ESNext",
+        moduleResolution: "Bundler",
+        strict: true,
+        jsx: "preserve",
+        noEmit: true,
+        skipLibCheck: true,
+        types: [],
+        paths: { "@/*": ["../*"] },
+      },
+      include: ["../**/*.ts", "../**/*.tsx"],
+      exclude: ["../node_modules/**", "../.repoatlas/**"],
+    });
+    const configPath = path.join(first.directory, "config.yaml");
+    expect(
+      JSON.parse(
+        fs.readFileSync(path.join(first.directory, "knip.json"), "utf8"),
+      ),
+    ).toMatchObject({
+      $schema: "https://unpkg.com/knip@6/schema.json",
+      ignoreFiles: [".repoatlas/**"],
+      rules: {
+        files: "warn",
+        exports: "warn",
+        types: "warn",
+        enumMembers: "warn",
+        duplicates: "warn",
+        dependencies: "warn",
+        devDependencies: "warn",
+        cycles: "warn",
+        unlisted: "error",
+        unresolved: "error",
+      },
+    });
+    const entry = path.join(root, CUSTOM_RULES_DIR, "index.js");
+    fs.writeFileSync(entry, "export default { name: 'kept' };\n");
+    fs.writeFileSync(configPath, "rules: {}\n");
+
+    const second = ensureCustomRulesScaffold(root);
+    expect(second.created).toEqual([]);
+    expect(fs.readFileSync(entry, "utf8")).toContain("kept");
+
+    const loaded = await loadWorkspaceCustomization(root);
+    expect(loaded.extension.name).toBe("kept");
+    expect(loaded.configPath).toBe(
+      path.join(root, CUSTOM_RULES_DIR, "config.yaml"),
+    );
+    expect(loadConfig(root).rules).toEqual({});
+  });
+
+  it("detects existing optional directories and creates its own TypeScript project", () => {
+    const root = createTemporaryRoot("repoatlas-layout-");
+    fs.mkdirSync(path.join(root, "src/features"), { recursive: true });
+    fs.mkdirSync(path.join(root, "packages"));
+    fs.mkdirSync(path.join(root, "tests"));
+
+    const scaffold = ensureCustomRulesScaffold(root);
+    const config = loadConfig(root);
+
+    expect(config.paths).toMatchObject({
+      source: "src",
+      features: "src/features",
+      packages: "packages",
+      tests: "tests",
+      tsconfig: ".repoatlas/tsconfig.json",
+    });
+    expect(config.testing.roots).toEqual([
+      { path: "tests", ownership: "mirrored" },
+    ]);
+    expect(scaffold.created).toContain("tsconfig.json");
+    expect(fs.existsSync(path.join(root, ".repoatlas/tsconfig.json"))).toBe(true);
+    expect(
+      readTsconfig(path.join(root, ".repoatlas/tsconfig.json")),
+    ).toMatchObject({
+      include: [
+        "../src/**/*.ts",
+        "../src/**/*.tsx",
+        "../src/features/**/*.ts",
+        "../src/features/**/*.tsx",
+        "../packages/**/*.ts",
+        "../packages/**/*.tsx",
+        "../packages/**/*.mts",
+        "../packages/**/*.cts",
+        "../tests/**/*.ts",
+        "../tests/**/*.tsx",
+      ],
+    });
+  });
+
+  it("detects multiple external and feature-mirrored test conventions", () => {
+    const root = createTemporaryRoot("repoatlas-test-layout-");
+    fs.mkdirSync(path.join(root, "src/features/canvas"), { recursive: true });
+    fs.mkdirSync(path.join(root, "src/features/timeline"), { recursive: true });
+    fs.mkdirSync(path.join(root, "test/canvas"), { recursive: true });
+    fs.mkdirSync(path.join(root, "tests/unit/timeline"), { recursive: true });
+    fs.mkdirSync(path.join(root, "e2e/specs"), { recursive: true });
+
+    const scaffold = ensureCustomRulesScaffold(root);
+    const config = loadConfig(root);
+
+    expect(config.paths.tests).toBe("test");
+    expect(config.testing.roots).toEqual([
+      { path: "test", ownership: "mirrored" },
+      { path: "tests", ownership: "mirrored" },
+      { path: "tests/unit", ownership: "mirrored" },
+      { path: "e2e", ownership: "external" },
+    ]);
+    expect(readTsconfig(path.join(scaffold.directory, "tsconfig.json")).include)
+      .toEqual(expect.arrayContaining([
+        "../test/**/*.ts",
+        "../tests/**/*.ts",
+        "../tests/unit/**/*.ts",
+        "../e2e/**/*.ts",
+      ]));
+  });
+
+  it("detects a nested package for Knip and its type declarations", () => {
+    const root = createTemporaryRoot("repoatlas-monorepo-");
+    fs.mkdirSync(path.join(root, "client/src"), { recursive: true });
+    fs.mkdirSync(path.join(root, "client/node_modules/@types"), { recursive: true });
+    fs.writeFileSync(
+      path.join(root, "client/package.json"),
+      JSON.stringify({ name: "client", private: true }),
+    );
+
+    const scaffold = ensureCustomRulesScaffold(root);
+    const config = loadConfig(root);
+
+    expect(config.tools.knip.directory).toBe("client");
+    expect(fs.readFileSync(path.join(scaffold.directory, "config.yaml"), "utf8"))
+      .toContain("directory: client");
+    expect(readTsconfig(path.join(scaffold.directory, "tsconfig.json")))
+      .toMatchObject({
+        compilerOptions: {
+          typeRoots: [
+            "../client/node_modules/@types",
+            "../client/node_modules",
+          ],
+          types: [],
+          paths: { "@/*": ["../client/src/*"] },
+        },
+      });
+  });
+
+  it("prefers the package owning nested sources over a workspace root", () => {
+    const root = createTemporaryRoot("repoatlas-workspace-owner-");
+    fs.mkdirSync(path.join(root, "client/src"), { recursive: true });
+    fs.writeFileSync(
+      path.join(root, "package.json"),
+      JSON.stringify({ private: true, workspaces: ["client"] }),
+    );
+    fs.writeFileSync(
+      path.join(root, "client/package.json"),
+      JSON.stringify({
+        name: "client",
+        private: true,
+        devDependencies: { "@types/node": "latest", "@types/react": "latest" },
+      }),
+    );
+    fs.writeFileSync(
+      path.join(root, "client/tsconfig.json"),
+      JSON.stringify({ compilerOptions: { types: ["node", "vite/client"] } }),
+    );
+
+    const scaffold = ensureCustomRulesScaffold(root);
+    const config = loadConfig(root);
+    expect(scaffold.created).not.toContain("tsconfig.json");
+    expect(scaffold.created).toContain("tsconfig.eslint.json");
+    expect(config.paths.tsconfig).toBe("client/tsconfig.json");
+    expect(config.typescript.projects).toEqual(["client/tsconfig.json"]);
+    expect(config.typescript.lintProject).toBe(
+      ".repoatlas/tsconfig.eslint.json",
+    );
+    expect(config.tools.typecheck).toMatchObject({
+      enabled: true,
+      projects: ["client/tsconfig.json"],
+    });
+    expect(config.tools.knip.directory).toBeNull();
+  });
+
+  it("adopts all frontend TS projects and records shared and unmanaged scopes", () => {
+    const root = createTemporaryRoot("repoatlas-frontend-projects-");
+    for (const directory of [
+      "client/src",
+      "client/e2e",
+      "client/scripts",
+      "tests",
+      "packages/shared/src",
+      "server/src",
+      "extension/src",
+    ]) {
+      fs.mkdirSync(path.join(root, directory), { recursive: true });
+    }
+    fs.writeFileSync(
+      path.join(root, "package.json"),
+      JSON.stringify({ private: true, workspaces: ["client", "server", "packages/*"] }),
+    );
+    fs.writeFileSync(
+      path.join(root, "client/package.json"),
+      JSON.stringify({ name: "frontend", private: true }),
+    );
+    fs.writeFileSync(
+      path.join(root, "client/tsconfig.json"),
+      JSON.stringify({ include: ["src/**/*.ts", "src/**/*.tsx"] }),
+    );
+    fs.writeFileSync(
+      path.join(root, "client/tsconfig.e2e.json"),
+      JSON.stringify({ extends: "./tsconfig.json", include: ["playwright.config.ts", "e2e/**/*.ts"] }),
+    );
+    fs.writeFileSync(
+      path.join(root, "client/tsconfig.scripts.json"),
+      JSON.stringify({ extends: "./tsconfig.json", include: ["scripts/**/*.ts"] }),
+    );
+    fs.writeFileSync(
+      path.join(root, "packages/shared/tsconfig.json"),
+      JSON.stringify({ include: ["src/**/*.ts"] }),
+    );
+    fs.writeFileSync(
+      path.join(root, "packages/shared/tsconfig.build.json"),
+      JSON.stringify({ extends: "./tsconfig.json" }),
+    );
+    fs.writeFileSync(
+      path.join(root, "tests/tsconfig.json"),
+      JSON.stringify({ include: ["**/*.ts"] }),
+    );
+
+    const scaffold = ensureCustomRulesScaffold(root);
+    const config = loadConfig(root);
+    const knip = JSON.parse(
+      fs.readFileSync(path.join(scaffold.directory, "knip.json"), "utf8"),
+    );
+
+    expect(scaffold.created).not.toContain("tsconfig.json");
+    expect(scaffold.created).toContain("tsconfig.eslint.json");
+    expect(config.paths).toMatchObject({
+      source: "client/src",
+      packages: "packages",
+      tsconfig: "client/tsconfig.json",
+    });
+    expect(config.typescript.projects).toEqual([
+      "client/tsconfig.json",
+      "client/tsconfig.e2e.json",
+      "client/tsconfig.scripts.json",
+      "tests/tsconfig.json",
+      "packages/shared/tsconfig.json",
+    ]);
+    expect(config.typescript.lintProject).toBe(
+      ".repoatlas/tsconfig.eslint.json",
+    );
+    expect(
+      readTsconfig(path.join(scaffold.directory, "tsconfig.eslint.json")),
+    ).toMatchObject({
+      extends: "../client/tsconfig.json",
+      compilerOptions: { noEmit: true },
+      include: expect.arrayContaining([
+        "../client/src/**/*.ts",
+        "../client/e2e/**/*.ts",
+        "../client/scripts/**/*.ts",
+        "../packages/**/*.ts",
+      ]),
+    });
+    expect(config.tools.typecheck.projects).toEqual([
+      "client/tsconfig.json",
+      "client/tsconfig.e2e.json",
+      "client/tsconfig.scripts.json",
+      "tests/tsconfig.json",
+      "packages/shared/tsconfig.json",
+    ]);
+    expect(config.packagePolicy).toMatchObject({
+      enabled: true,
+      defaultLayout: "flat",
+      packages: {},
+    });
+    expect(config.typescript.manifest).toEqual(
+      expect.arrayContaining([
+        "client/playwright.config.ts",
+        "client/e2e/**/*.ts",
+        "client/scripts/**/*.ts",
+      ]),
+    );
+    expect(config.ignores).toEqual(
+      expect.arrayContaining(["server/**", "extension/**"]),
+    );
+    expect(knip.ignoreWorkspaces).toEqual(["server", "extension"]);
+  });
+
+  it("prefers a named frontend workspace over an unrelated root src", () => {
+    const root = createTemporaryRoot("repoatlas-frontend-score-");
+    fs.mkdirSync(path.join(root, "src"));
+    fs.mkdirSync(path.join(root, "client/src"), { recursive: true });
+    fs.writeFileSync(
+      path.join(root, "package.json"),
+      JSON.stringify({ name: "tooling", workspaces: ["client"] }),
+    );
+    fs.writeFileSync(
+      path.join(root, "client/package.json"),
+      JSON.stringify({ name: "frontend", dependencies: { react: "latest" } }),
+    );
+    fs.writeFileSync(path.join(root, "client/tsconfig.json"), "{}\n");
+
+    ensureCustomRulesScaffold(root);
+
+    expect(loadConfig(root).paths.source).toBe("client/src");
+  });
+
+  it.each(["frontend/src", "web/src", "www/src"])(
+    "detects %s as a source root",
+    (source) => {
+      const root = createTemporaryRoot("repoatlas-nested-source-layout-");
+      fs.mkdirSync(path.join(root, source), { recursive: true });
+
+      const scaffold = ensureCustomRulesScaffold(root);
+      const config = loadConfig(root);
+
+      expect(config.paths.source).toBe(source);
+      expect(fs.readFileSync(path.join(scaffold.directory, "config.yaml"), "utf8"))
+        .toContain(`source: ${source}`);
+      expect(readTsconfig(path.join(scaffold.directory, "tsconfig.json")))
+        .toMatchObject({
+          include: [`../${source}/**/*.ts`, `../${source}/**/*.tsx`],
+        });
+    },
+  );
+
+  it("detects test roots next to a nested source directory", () => {
+    const root = createTemporaryRoot("repoatlas-nested-tests-");
+    fs.mkdirSync(path.join(root, "client/src/features/editor"), {
+      recursive: true,
+    });
+    fs.mkdirSync(path.join(root, "client/tests/editor"), { recursive: true });
+
+    ensureCustomRulesScaffold(root);
+    const config = loadConfig(root);
+
+    expect(config.paths.tests).toBe("client/tests");
+    expect(config.testing.roots).toEqual([
+      { path: "client/tests", ownership: "mirrored" },
+    ]);
+  });
+
+  it("upgrades only the old generated defaults", () => {
+    const root = createTemporaryRoot("repoatlas-migrate-");
+    fs.mkdirSync(path.join(root, "client/src"), { recursive: true });
+    const first = ensureCustomRulesScaffold(root);
+    const oldIndex = [
+      'import { defineRepoExtension } from "@repoatlas/analyzer/extension";',
+      "",
+      "export default defineRepoExtension({",
+      '  name: "repository-custom-rules",',
+      "});",
+      "",
+    ].join("\n");
+    fs.writeFileSync(path.join(first.directory, "index.js"), oldIndex);
+    fs.writeFileSync(
+      path.join(first.directory, "tsconfig.json"),
+      JSON.stringify({
+        $schema: "https://json.schemastore.org/tsconfig",
+        compilerOptions: { noEmit: true, skipLibCheck: true },
+        include: ["../client/src/**/*.ts", "../client/src/**/*.tsx"],
+        exclude: ["../node_modules/**", "../.repoatlas/**"],
+      }),
+    );
+
+    const second = ensureCustomRulesScaffold(root);
+
+    expect(second.updated.sort()).toEqual(["index.js", "tsconfig.json"]);
+    expect(fs.readFileSync(path.join(first.directory, "index.js"), "utf8"))
+      .not.toContain('from "@repoatlas/analyzer/extension"');
+    expect(readTsconfig(path.join(first.directory, "tsconfig.json")))
+      .toMatchObject({
+        compilerOptions: { target: "ES2022", strict: true, jsx: "preserve" },
+      });
+  });
+
+  it("upgrades the previous portable tsconfig without overwriting custom options", () => {
+    const root = createTemporaryRoot("repoatlas-portable-tsconfig-migrate-");
+    fs.mkdirSync(path.join(root, "client/src"), { recursive: true });
+    fs.writeFileSync(
+      path.join(root, "package.json"),
+      JSON.stringify({ private: true, workspaces: ["client"] }),
+    );
+    fs.writeFileSync(
+      path.join(root, "client/package.json"),
+      JSON.stringify({
+        name: "client",
+        private: true,
+        devDependencies: { "@types/node": "latest" },
+      }),
+    );
+    const first = ensureCustomRulesScaffold(root);
+    const tsconfigPath = path.join(first.directory, "tsconfig.json");
+    const previousDefault = {
+      $schema: "https://json.schemastore.org/tsconfig",
+      compilerOptions: {
+        target: "ES2022",
+        module: "ESNext",
+        moduleResolution: "Bundler",
+        strict: true,
+        jsx: "preserve",
+        noEmit: true,
+        skipLibCheck: true,
+        typeRoots: ["../client/node_modules/@types"],
+      },
+      include: ["../client/src/**/*.ts", "../client/src/**/*.tsx"],
+      exclude: ["../node_modules/**", "../.repoatlas/**"],
+    };
+    fs.writeFileSync(
+      tsconfigPath,
+      `// Previous generated JSONC default.\n${JSON.stringify(previousDefault)}`,
+    );
+
+    const upgraded = ensureCustomRulesScaffold(root);
+
+    expect(upgraded.updated).toContain("tsconfig.json");
+    expect(readTsconfig(tsconfigPath).compilerOptions).toMatchObject({
+      types: ["node"],
+      typeRoots: [
+        "../client/node_modules/@types",
+        "../client/node_modules",
+        "../node_modules/@types",
+        "../node_modules",
+      ],
+      paths: { "@/*": ["../client/src/*"] },
+    });
+
+    const customized = readTsconfig(tsconfigPath);
+    customized.compilerOptions.lib = ["ES2022"];
+    fs.writeFileSync(tsconfigPath, JSON.stringify(customized));
+    expect(ensureCustomRulesScaffold(root).updated).not.toContain("tsconfig.json");
+    expect(readTsconfig(tsconfigPath).compilerOptions.lib).toEqual(["ES2022"]);
+  });
+});

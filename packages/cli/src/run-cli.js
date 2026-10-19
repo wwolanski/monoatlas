@@ -1,0 +1,106 @@
+import { analyzeRepository } from "@repoatlas/analyzer";
+import { ensureCustomRulesScaffold, resolveRepositoryRoot } from "@repoatlas/analyzer/workspace";
+import { runArchitectureCommand } from "#cli/commands/architecture.js";
+import { runRulesCommand } from "#cli/commands/rules.js";
+import { runWorkspaceCommand } from "#cli/commands/workspace.js";
+import { parseArguments } from "#cli/arguments.js";
+import { configurationFailure, outputDiagnostics } from "#cli/presentation/diagnostics.js";
+import { printHelp } from "#cli/presentation/help.js";
+
+export async function runRepoAtlas({
+  root = process.cwd(),
+  argv = [],
+  write = (message) => console.log(message),
+  writeOutput,
+} = {}) {
+  const repositoryRoot = resolveRepositoryRoot(root);
+  const {
+    command,
+    format: requestedFormat,
+    forwarded,
+  } = parseArguments(argv);
+
+  if (command === "help") {
+    printHelp(write);
+    return { ok: true, command, diagnostics: [], errors: [] };
+  }
+
+  if (["seed", "reference", "decisions"].includes(command)) {
+    return runArchitectureCommand({
+      command,
+      root,
+      repositoryRoot,
+      forwarded,
+      format: requestedFormat,
+      write,
+    });
+  }
+
+  const workspaceResult = runWorkspaceCommand({
+    command,
+    repositoryRoot,
+    forwarded,
+    format: requestedFormat,
+    write,
+  });
+  if (workspaceResult) return workspaceResult;
+
+  const rulesResult = await runRulesCommand({
+    command,
+    repositoryRoot,
+    forwarded,
+    format: requestedFormat,
+    write,
+  });
+  if (rulesResult) return rulesResult;
+
+  ensureCustomRulesScaffold(repositoryRoot);
+
+  // Keep writes from the analyzer in their original order across both streams.
+  const events = [];
+  const result = await analyzeRepository({
+    root: repositoryRoot,
+    command,
+    eslintArgs: forwarded,
+    write: (message) => events.push({ type: "line", message }),
+    writeOutput: (message, stream) => events.push({ type: "output", message, stream }),
+  });
+  const format = requestedFormat ?? result.format;
+  if (result.errors.some((error) => error.stage === "configuration")) {
+    return configurationFailure({
+      command,
+      root: repositoryRoot,
+      format,
+      issues: result.errors,
+      write,
+    });
+  }
+  if (format === "json") {
+    write(
+      JSON.stringify({
+        command,
+        diagnostics: result.diagnostics,
+        errors: result.errors,
+        lint: result.lintResults,
+        summary: result.summary,
+        providerSummary: result.providerSummary,
+      }),
+    );
+  } else {
+    const outputWriter = writeOutput ?? ((message) => process.stdout.write(message));
+    for (const event of events) {
+      if (event.type === "line") write(event.message);
+      else outputWriter(event.message, event.stream);
+    }
+    outputDiagnostics({
+      diagnostics: result.diagnostics,
+      summary: result.providerSummary,
+      format,
+      write,
+    });
+    for (const error of result.errors) {
+      write(`\nERROR ${error.stage}\n${error.message}`);
+    }
+  }
+  return result;
+}

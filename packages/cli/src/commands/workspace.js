@@ -1,0 +1,143 @@
+import {
+  ensureCustomRulesScaffold,
+  syncWorkspace,
+} from "@repoatlas/analyzer/workspace";
+
+function describeInitialization(scaffold, repositoryRoot) {
+  if (
+    scaffold.created.length === 0 &&
+    scaffold.updated?.length === 0 &&
+    scaffold.packageScripts.length === 0
+  ) {
+    return [
+      ".repoatlas is already initialized; no files were overwritten.",
+      "Existing configuration and repository scripts were preserved.",
+      !scaffold.layout.usesFallbackTsconfig
+        ? `Configured frontend projects remain: ${scaffold.layout.frontendProjects.join(", ")}.`
+        : "The fallback .repoatlas/tsconfig.json remains active because no frontend project was detected.",
+    ].join("\n");
+  }
+
+  const created = scaffold.created
+    .map((name) => `.repoatlas/${name}`)
+    .join(", ");
+  const messages = scaffold.created.length
+    ? [`Created ${created} in ${repositoryRoot}`]
+    : scaffold.updated?.length
+      ? [`Updated generated RepoAtlas defaults in ${repositoryRoot}`]
+      : [`Updated frontend package scripts in ${repositoryRoot}`];
+  if (scaffold.created.includes("config.yaml")) {
+    messages.push(
+      "Generated config.yaml from the detected source, package, feature, and test scopes.",
+    );
+  } else {
+    messages.push("Kept the existing config.yaml; it was not overwritten.");
+  }
+  if (scaffold.created.includes("tsconfig.json")) {
+    messages.push(
+      "No frontend tsconfig was found; created fallback .repoatlas/tsconfig.json.",
+    );
+  } else if (scaffold.updated?.includes("tsconfig.json")) {
+    messages.push(
+      "Updated the old generated .repoatlas/tsconfig.json with RepoAtlas's standalone baseline.",
+    );
+  } else {
+    messages.push(
+      !scaffold.layout.usesFallbackTsconfig
+        ? `Using detected frontend TypeScript projects: ${scaffold.layout.frontendProjects.join(", ")}.`
+        : "Kept the existing .repoatlas/tsconfig.json; it was not overwritten.",
+    );
+  }
+  if (scaffold.created.includes("tsconfig.eslint.json")) {
+    messages.push(
+      "Created one .repoatlas/tsconfig.eslint.json for memory-efficient typed ESLint across detected scopes.",
+    );
+  }
+  if (scaffold.updated?.includes("index.js")) {
+    messages.push(
+      "Updated the old generated no-op .repoatlas/index.js; custom files were not overwritten.",
+    );
+  }
+  if (scaffold.layout.packages) {
+    messages.push(`Detected shared package scope: ${scaffold.layout.packages}.`);
+  }
+  if (scaffold.layout.unmanagedScopes.length > 0) {
+    messages.push(
+      `Detected but excluded from the frontend scope: ${scaffold.layout.unmanagedScopes.join(", ")}.`,
+    );
+  }
+  if (scaffold.packageScripts.length > 0) {
+    messages.push(
+      `Added "check": "repoatlas check" to ${scaffold.packageScripts.join(", ")}.`,
+    );
+  }
+  messages.push(
+    "All paths are relative to the repository root. Existing tsconfig files stay in place because build tools, editors and test runners use them; RepoAtlas orchestrates them as the main checker.",
+  );
+  return messages.join("\n");
+}
+
+function runInit({ repositoryRoot, forwarded, write }) {
+  const allowed = new Set(["--no-install-scripts"]);
+  const unknown = forwarded.filter((argument) => !allowed.has(argument));
+  if (unknown.length > 0) {
+    throw new Error(
+      `Unknown repoatlas init option: ${unknown[0]}. Use --no-install-scripts to preserve package.json scripts.`,
+    );
+  }
+  const scaffold = ensureCustomRulesScaffold(repositoryRoot, {
+    installScripts: !forwarded.includes("--no-install-scripts"),
+  });
+  write(describeInitialization(scaffold, repositoryRoot));
+  return { ok: true, command: "init", diagnostics: [], errors: [] };
+}
+
+function runSync({ repositoryRoot, forwarded, format, write }) {
+  const unknown = forwarded.filter((argument) => argument !== "--dry-run");
+  if (unknown.length > 0) {
+    throw new Error(`Unknown repoatlas sync option: ${unknown[0]}. Usage: repoatlas sync [--dry-run] [--format text|json]`);
+  }
+  const sync = syncWorkspace(repositoryRoot, {
+    dryRun: forwarded.includes("--dry-run"),
+  });
+  if (format === "json") {
+    write(JSON.stringify({ command: "sync", ...sync }));
+  } else {
+    write(
+      sync.changes.length
+        ? `${sync.dryRun ? "Planned" : "Applied"} ${sync.changes.length} RepoAtlas configuration changes in ${repositoryRoot}:`
+        : `RepoAtlas configuration is up to date in ${repositoryRoot}.`,
+    );
+    for (const change of sync.changes) {
+      write(
+        `  ${change.file}${change.field ? `: ${change.field}` : " (create)"}\n    ${JSON.stringify(change.before) ?? "missing"} -> ${JSON.stringify(change.after) ?? "removed"}`,
+      );
+    }
+    if (sync.legacy) {
+      write("No previous discovery snapshot: sync preserves existing settings, fills missing scopes and adds discovered entries.");
+    }
+    if (sync.preserved.length) {
+      write(`Preserved configured values in: ${sync.preserved.map(({ file, field }) => `${file}:${field}`).join(", ")}.`);
+    }
+    if (sync.files.includes(".repoatlas/sync-state.json")) {
+      write(`${sync.dryRun ? "Would save" : "Saved"} discovery history in .repoatlas/sync-state.json; keep it versioned for future synchronization.`);
+    }
+  }
+  return { ok: true, command: "sync", diagnostics: [], errors: [], sync };
+}
+
+export function runWorkspaceCommand({
+  command,
+  repositoryRoot,
+  forwarded,
+  format,
+  write,
+}) {
+  if (command === "init") {
+    return runInit({ repositoryRoot, forwarded, write });
+  }
+  if (command === "sync") {
+    return runSync({ repositoryRoot, forwarded, format, write });
+  }
+  return null;
+}

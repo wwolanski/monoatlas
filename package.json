@@ -1,87 +1,37 @@
 {
-  "name": "repoatlas",
-  "version": "2.0.0",
-  "description": "Repository quality policy and orchestration for lint, typecheck, dead code, and custom checks.",
+  "name": "repoatlas-workspace",
+  "private": true,
   "type": "module",
-  "main": "./src/index.js",
-  "exports": {
-    ".": "./src/index.js",
-    "./architecture": "./src/architecture/index.js",
-    "./config": "./src/config/index.js",
-    "./core": "./src/core/index.js",
-    "./eslint": "./src/eslint/index.js",
-    "./extension": "./src/extension/index.js",
-    "./providers": "./src/providers/index.js",
-    "./registry": "./src/registry/index.js"
-  },
-  "imports": {
-    "#src/*": "./src/*"
-  },
-  "bin": {
-    "repoatlas": "./src/cli/repoatlas.mjs",
-    "repoatlas-lint": "./src/cli/repoatlas-lint.mjs"
-  },
-  "files": [
-    "src",
-    "config.example.yaml",
-    "README.md"
+  "workspaces": [
+    "packages/*",
+    "apps/*"
   ],
   "scripts": {
-    "dev": "vite",
-    "web": "npm run dev",
+    "dev": "npm run dev --workspace @repoatlas/web",
     "test": "vitest run --config vitest.config.js",
+    "test:web": "npm run test:e2e --workspace @repoatlas/web",
+    "build:web": "npm run build --workspace @repoatlas/web",
+    "typecheck:web": "npm run typecheck --workspace @repoatlas/web",
     "check:registry-coverage": "node scripts/check-registry-coverage.mjs",
-    "check": "npm test && npm run check:registry-coverage && npm run check:web && knip --config knip.json --treat-config-hints-as-errors",
-    "build:web": "npm run typecheck:web && vite build",
-    "test:web": "playwright test",
-    "test:web:ui": "playwright test --ui",
-    "check:web": "node src/cli/repoatlas.mjs check",
-    "typecheck:web": "node src/cli/repoatlas.mjs typecheck"
+    "check:architecture": "node scripts/check-architecture.mjs",
+    "check:web": "node packages/cli/bin/repoatlas.js check",
+    "check:dead-code": "knip --config knip.json --treat-config-hints-as-errors",
+    "check": "npm test && npm run check:js && npm run check:registry-coverage && npm run check:architecture && npm run check:web && npm run check:dead-code && npm run build:web && npm run test:web",
+    "check:js": "eslint packages scripts tests vitest.config.js eslint.config.js .repoatlas/index.js"
   },
   "engines": {
     "node": ">=20.19"
   },
-  "dependencies": {
-    "@eslint/js": "^9.39.0",
-    "ajv": "^8.20.0",
-    "eslint": "^9.39.0",
-    "eslint-import-resolver-typescript": "^4.4.5",
-    "eslint-plugin-boundaries": "^7.2.0",
-    "eslint-plugin-import-x": "^4.17.1",
-    "eslint-plugin-react": "^7.35.0",
-    "eslint-plugin-react-hooks": "^5.1.0-rc.0",
-    "eslint-plugin-react-refresh": "^0.4.9",
-    "globals": "^15.9.0",
+  "devDependencies": {
+    "vitest": "^4.1.9",
+    "@types/node": "^22.20.5",
     "knip": "^6.20.0",
-    "minimatch": "^10.2.6",
     "typescript": "^5.9.3",
-    "typescript-eslint": "^8.64.0",
-    "yaml": "^2.8.1"
+    "eslint": "^9.39.0",
+    "@eslint/js": "^9.39.0",
+    "globals": "^15.9.0"
   },
   "overrides": {
     "handlebars": "4.7.10"
-  },
-  "devDependencies": {
-    "@fontsource-variable/inter": "^5.3.0",
-    "@playwright/test": "^1.64.1",
-    "@radix-ui/react-icons": "^1.3.2",
-    "@radix-ui/themes": "^3.3.0",
-    "@types/node": "^22.20.5",
-    "@types/react": "^19.3.0",
-    "@types/react-dom": "^19.3.0",
-    "lucide-react": "^1.59.0",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "vite": "^6.4.4",
-    "vitest": "^4.1.9"
-  },
-  "keywords": [
-    "eslint",
-    "repository-quality",
-    "typecheck",
-    "dead-code",
-    "flat-config",
-    "architecture"
-  ],
-  "license": "MIT"
+  }
 }

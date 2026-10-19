@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": ["node", "vite/client", "react", "react-dom"],
+    "paths": {
+      "@web/*": ["./src/*"],
+      "@tests/*": ["./tests/*"]
+    }
+  },
+  "include": ["vite.config.ts", "playwright.config.ts", "tests/**/*.ts"]
+}

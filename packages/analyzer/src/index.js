@@ -1,0 +1,21 @@
+export { analyzeRepository } from "#src/analysis/analyze-repository.js";
+
+export {
+  checkerCertainties,
+  createDiagnostic,
+  diagnosticSeverities,
+  diagnosticsSummary,
+  formatDiagnostic,
+} from "#src/core/index.js";
+export { defineRepoExtension } from "#src/extension/index.js";
+export {
+  checkFileLines,
+  checkReferenceStructure,
+  checkSourceDirectory,
+  checkTestOnlyPublicExports,
+  normalizeKnipReport,
+  resolveTypeScriptBin,
+  runKnip,
+  runTypecheck,
+} from "#src/providers/index.js";
+export { lintMessageRegistry } from "#src/registry/message-registry.js";

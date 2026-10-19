@@ -1,18 +1,29 @@
 {
   "compilerOptions": {
     "checkJs": false,
-    "baseUrl": ".",
-    "paths": {
-      "@/*": ["src/*"],
-      "@tests/*": ["tests/*"]
-    },
     "module": "NodeNext",
-    "moduleResolution": "NodeNext"
+    "moduleResolution": "NodeNext",
+    "paths": {
+      "@/*": [
+        "./packages/analyzer/src/*"
+      ],
+      "@cli/*": [
+        "./packages/cli/src/*"
+      ],
+      "@tests/*": [
+        "./packages/analyzer/tests/*"
+      ]
+    }
   },
   "include": [
-    "src/**/*",
-    "tests/**/*",
-    "vitest.config.js"
+    "packages/**/*.js",
+    "packages/**/*.mjs",
+    "scripts/**/*.mjs",
+    "tests/**/*.js",
+    "*.config.js"
   ],
-  "exclude": ["node_modules"]
+  "exclude": [
+    "node_modules",
+    "packages/analyzer/tests/fixtures"
+  ]
 }

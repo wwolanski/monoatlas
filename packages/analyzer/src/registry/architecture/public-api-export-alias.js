@@ -1,0 +1,18 @@
+import { defineMessage } from "#src/registry/define-message.js";
+
+export const publicApiExportAlias = defineMessage({
+  code: "ARCH-018",
+  summary:
+    'Module public API must not rename "{{localName}}" to "{{exportedName}}".',
+  reason:
+    "Public symbols should preserve the name assigned by their actual owner so one symbol has one stable identity throughout the repository.",
+  fix: 'Export "{{localName}}" under its original name. If the public name should be different, rename the symbol at its actual owner instead of aliasing it in the module public API.',
+  executors: [
+    {
+      provider: "repoatlas",
+      integration: "custom-eslint-rule",
+      rule: "local/no-public-api-export-alias",
+      file: "src/eslint-rules/architecture/no-public-api-export-alias.js",
+    },
+  ],
+});
