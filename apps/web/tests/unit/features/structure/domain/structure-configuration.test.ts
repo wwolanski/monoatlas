@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { architectureDecisionCatalog as catalog, createSeedDesign, createSeedProject } from "@repoatlas/analyzer/architecture";
+import { architectureDecisionCatalog as catalog, createSeedDesign, createSeedProject, getArchitectureOptions } from "@repoatlas/analyzer/architecture";
 import { architectureRequirementIds } from "@web/features/structure/domain/architecture-requirements.js";
-import { setStructureExtension } from "@web/features/structure/domain/structure-configuration.js";
+import { getStructureDecisionAvailability, setStructureDecision, setStructureExtension } from "@web/features/structure/domain/structure-configuration.js";
 import type { StructureConfiguration } from "@web/features/structure/domain/structure-configuration.types.js";
 
 const baseline = catalog.blueprints["feature-layered"];
@@ -12,10 +12,8 @@ function configured(): StructureConfiguration {
     options: { decisions: { ...baseline.decisions }, extensions: Object.fromEntries(Object.keys(catalog.extensions).map((id) => [id, true])) },
     featureConfigurations: Object.fromEntries(["orders", "billing"].map((name) => {
       const decisions = Object.fromEntries(Object.entries(catalog.decisions).filter(([, definition]) => definition.scope === "feature")
-        .map(([id, definition]) => [id, Object.keys(definition.options).at(-1)!]));
-      decisions["ui-state-engine"] = "react";
-      decisions["ui-state-binding"] = "hooks";
-      decisions["ui-state-access"] = "actions";
+        .map(([id]) => [id, baseline.decisions[id]]));
+      decisions["use-case-organization"] = "read-write";
       return [name, { decisions, presets: {} }];
     })),
   };
@@ -34,11 +32,9 @@ describe("structure capability transitions", () => {
     .flatMap(([decision, definition]) => Object.keys(definition.options).map((value) => ({ extension, decision, value }))));
 
   it.each(cases)("removes $extension after selecting $decision=$value in every feature", ({ extension, decision, value }) => {
-    const configuration = configured();
-    for (const feature of Object.values(configuration.featureConfigurations)) {
-      feature.decisions[decision] = value;
-      if (decision === "ui-state-engine" && value === "react") feature.decisions["ui-state-access"] = "actions";
-      if (decision === "ui-state-binding" && value === "direct" || decision === "ui-state-access" && value === "direct") feature.decisions["ui-state-engine"] = "zustand";
+    let configuration = configured();
+    for (const featureName of Object.keys(configuration.featureConfigurations)) {
+      configuration = setStructureDecision(configuration, featureName, decision, value);
     }
     const before = structuredClone(configuration);
     expect(project(configuration).references.every((reference) => reference.decisionRecord.some((entry) => entry.id === decision && entry.value === value && entry.active))).toBe(true);
@@ -63,6 +59,47 @@ describe("structure capability transitions", () => {
     }
     const restored = setStructureExtension(next, extension, true);
     expect(project(restored).references.every((reference) => reference.decisionRecord.some((entry) => entry.id === decision && entry.active && entry.value === baseline.decisions[decision]))).toBe(true);
+  });
+
+  it("reconciles atomic Zustand subscriptions and direct access when switching to native React", () => {
+    const configuration = configured();
+    Object.assign(configuration.featureConfigurations.orders.decisions, {
+      "ui-state-engine": "zustand", "ui-state-subscriptions": "atomic", "ui-state-binding": "direct",
+      "ui-state-access": "direct", "ui-state-selectors": "directory",
+    });
+    const before = structuredClone(configuration);
+    const reference = project(configuration).references.find((entry) => entry.decisionRecord.some((record) => record.owner === "orders"))!;
+    const options = getArchitectureOptions(reference, reference.nodes.find((node) => node.role === "feature")!, { featureName: "orders" });
+    const engineOptions = options.decisions.find((decision) => decision.id === "ui-state-engine")!.options;
+    expect(engineOptions.find((option) => option.value === "react")?.available).toBe(false);
+    expect(getStructureDecisionAvailability(reference, "orders", "ui-state-engine", engineOptions)
+      .find((option) => option.value === "react")?.available).toBe(true);
+    const next = setStructureDecision(configuration, "orders", "ui-state-engine", "react");
+    expect(next.featureConfigurations.orders.decisions).toMatchObject({
+      "ui-state-engine": "react", "ui-state-subscriptions": "selected", "ui-state-binding": "hooks",
+      "ui-state-access": "actions", "ui-state-selectors": "directory",
+    });
+    expect(next.featureConfigurations.billing).toEqual(before.featureConfigurations.billing);
+    expect(configuration).toEqual(before);
+    expect(() => project(next)).not.toThrow();
+    const nativeReference = project(next).references.find((entry) => entry.decisionRecord.some((record) => record.owner === "orders"))!;
+    const nativeOptions = getArchitectureOptions(nativeReference, nativeReference.nodes.find((node) => node.role === "feature")!, { featureName: "orders" });
+    const bindingOptions = nativeOptions.decisions.find((decision) => decision.id === "ui-state-binding")!.options;
+    expect(getStructureDecisionAvailability(nativeReference, "orders", "ui-state-binding", bindingOptions)
+      .find((option) => option.value === "direct")?.available).toBe(false);
+  });
+
+  it("preserves selector layout and preset choices when switching native React to Zustand", () => {
+    const configuration = configured();
+    configuration.featureConfigurations.orders.decisions["ui-state-selectors"] = "file";
+    configuration.featureConfigurations.orders.presets["ui-state"] = { preset: "encapsulated", version: 2 };
+    const next = setStructureDecision(configuration, "orders", "ui-state-engine", "zustand");
+    expect(next.featureConfigurations.orders.decisions).toMatchObject({
+      "ui-state-engine": "zustand", "ui-state-subscriptions": "selected", "ui-state-binding": "hooks",
+      "ui-state-access": "actions", "ui-state-selectors": "file",
+    });
+    expect(next.featureConfigurations.orders.presets).toEqual(configuration.featureConfigurations.orders.presets);
+    expect(() => project(next)).not.toThrow();
   });
 
   it("clears a disabled UI-state preset while preserving unrelated UI decisions", () => {

@@ -7,6 +7,7 @@ export const CATEGORY_COLORS: Record<string, RegistryColor> = {
   quality: "yellow",
   "relative-imports": "violet",
   react: "red",
+  zustand: "indigo",
   types: "green",
   typescript: "cyan",
   tests: "crimson",

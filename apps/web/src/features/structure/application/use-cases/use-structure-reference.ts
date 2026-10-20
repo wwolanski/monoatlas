@@ -10,7 +10,7 @@ import { useMemo, useState } from "react";
 
 import { architectureRequirementsEnabled } from "@web/features/structure/domain/architecture-requirements.js";
 import { reconcileSeedSelections } from "@web/features/structure/domain/seed-selection-reconciliation.js";
-import { setStructureExtension } from "@web/features/structure/domain/structure-configuration.js";
+import { setStructureDecision, setStructureExtension } from "@web/features/structure/domain/structure-configuration.js";
 import type { StructureConfiguration } from "@web/features/structure/domain/structure-configuration.types.js";
 
 type FeatureConfiguration = StructureConfiguration["featureConfigurations"][string];
@@ -122,14 +122,7 @@ export function useStructureReference(): StructureReferenceState {
     if (activeFeatureName === oldName) setActiveFeatureName(newName);
   };
   const updateDecision = (id: string, value: string): void => {
-    const definition = catalog.decisions[id];
-    const configuration = { options, featureConfigurations };
-    if (definition?.scope === "feature") {
-      const current = getFeatureConfiguration(configuration.featureConfigurations, activeFeatureName);
-      commitConfiguration({ ...configuration, featureConfigurations: { ...configuration.featureConfigurations, [activeFeatureName]: { ...current, decisions: { ...current.decisions, [id]: value } } } });
-      return;
-    }
-    commitConfiguration({ ...configuration, options: { ...configuration.options, decisions: { ...configuration.options.decisions, [id]: value } } });
+    commitConfiguration(setStructureDecision({ options, featureConfigurations }, activeFeatureName, id, value));
   };
   const updateExtension = (id: string, enabled: boolean): void => commitConfiguration(setStructureExtension({ options, featureConfigurations }, id, enabled));
   const updatePreset = (module: string, preset: string | null, version = 1): void => {

@@ -158,20 +158,23 @@ test.describe("repository structure explorer", () => {
     await expect(page.getByText("Shared UI state only when a value needs to be shared", { exact: false })).toBeVisible();
   });
 
-  test("keeps Zustand labeled as a contract without a managed runtime", async ({ page }) => {
+  test("exports Zustand runtime and independent subscription granularity", async ({ page }) => {
     await page.goto(STRUCTURE_URL);
     await selectConfigurationCategory(page, "State");
     await chooseRadixOption(page, "Shared UI state", "On");
-    await chooseRadixOption(page, "Shared UI state implementation", "Zustand contract");
+    await chooseRadixOption(page, "Shared UI state implementation", "Zustand v5");
+    await chooseRadixOption(page, "Subscription granularity", "Atomic reads");
+    await chooseRadixOption(page, "UI state selectors", "Selectors directory");
 
     const path = "src/features/orders/ui/state";
     await page.getByRole("textbox", { name: "Search structure" }).fill(path);
     const tree = page.getByRole("main", { name: "Repository explorer" });
     await inspectButton(tree, path).click();
     const contract = page.getByRole("region", { name: "State contract" });
-    await expect(contract).toContainText("Zustand contract");
-    await expect(contract).toContainText("Contract only");
-    await expect(contract).toContainText("does not install a dependency or generate a managed runtime");
+    await expect(contract).toContainText("Zustand v5");
+    await expect(contract).toContainText("Runtime available");
+    await expect(contract).toContainText("New seeds include an editable runtime");
+    await expect(contract).toContainText("Atomic reads");
 
     await page.getByRole("button", { name: "Preview seed" }).click();
     const dialog = page.getByRole("dialog", { name: "Start with this structure" });
@@ -180,6 +183,23 @@ test.describe("repository structure explorer", () => {
     const download = await downloadPromise;
     const design = JSON.parse(await readFile((await download.path())!, "utf8"));
     expect(design.architecture.features.orders.decisions["ui-state-engine"]).toBe("zustand");
+    expect(design.architecture.features.orders.decisions["ui-state-subscriptions"]).toBe("atomic");
+    expect(design.architecture.features.orders.decisions["ui-state-selectors"]).toBe("directory");
+
+    await dialog.getByRole("button", { name: "Close seed preview" }).click();
+    await chooseRadixOption(page, "UI state binding", "Direct consumption");
+    await chooseRadixOption(page, "UI state writes", "Direct API");
+    await chooseRadixOption(page, "Shared UI state implementation", "React reducer + context");
+    await expect(contract).toContainText("React reducer + context");
+    await expect(contract).not.toContainText("Atomic reads");
+    await expect(page.getByRole("combobox", { name: "UI state binding" })).toContainText("Separate hooks");
+    await expect(page.getByRole("combobox", { name: "UI state writes" })).toContainText("Through actions");
+    await expect(page.getByRole("combobox", { name: "UI state selectors" })).toContainText("Selectors directory");
+
+    await chooseRadixOption(page, "Shared UI state implementation", "Zustand v5");
+    await expect(contract).toContainText("Zustand v5");
+    await expect(contract).toContainText("Selected snapshots");
+    await expect(page.getByRole("combobox", { name: "UI state selectors" })).toContainText("Selectors directory");
   });
 
   test("keeps generic UI hooks, state bindings, and presentation models at their canonical paths", async ({ page }) => {

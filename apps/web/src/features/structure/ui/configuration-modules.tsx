@@ -1,6 +1,7 @@
 import { getArchitectureOptions } from "@repoatlas/analyzer/architecture";
 
 import { architectureRequirementIds, architectureRequirementsEnabled } from "@web/features/structure/domain/architecture-requirements.js";
+import { getStructureDecisionAvailability } from "@web/features/structure/domain/structure-configuration.js";
 import type { ConfigurationProps } from "@web/features/structure/ui/configuration-panel.types.js";
 import { baseline, catalog, decisions, extensions } from "@web/features/structure/ui/structure-model.js";
 import { DecisionSelect, SemanticMark } from "@web/features/structure/ui/structure-visuals.js";
@@ -42,7 +43,7 @@ export function ConfigurationModules({ moduleIds, options, reference, featureNam
             const selectedValue = decisionRecord.find((decision) => decision.id === decisionId)?.value ?? options.decisions[decisionId] ?? baseline.decisions[decisionId];
             const selectedOption = definition.options[selectedValue];
             const resolvedDecision = featureOptions.decisions.find((decision) => decision.id === decisionId);
-            const availability = resolvedDecision?.options ?? [];
+            const availability = getStructureDecisionAvailability(reference, normalizedFeatureName, decisionId, resolvedDecision?.options ?? []);
             const selectedAvailability = availability.find((option) => option.value === selectedValue);
             const decisionControl = <DecisionSelect label={definition.label} value={selectedValue} options={definition.options} availability={availability} onValueChange={(value) => updateDecision(decisionId, value)} />;
             const affectedIds = decisionRecord.find((decision) => decision.id === decisionId)?.affectedModules ?? [];
