@@ -197,4 +197,27 @@ describe("portable seed projection", () => {
     expect(result.ok).toBe(true);
     expect(result.scaffoldFiles).toContainEqual({ file: "src/app/main.ts", status: "awaiting-implementation" });
   }, 30000);
+
+  it("recognizes active base files with persisted exclusions for inactive variants", async () => {
+    const root = repository();
+    const selection = { excluded: [
+      { nodeId: "feature.api-dto", owner: "orders" },
+      { nodeId: "feature.domain-model", owner: "orders" },
+    ] };
+    seedWorkspace(root, { featureNames: ["orders", "billing"], architecture: {
+      extensions: { "backend-integration": true },
+    }, selection });
+    const result = await analyzeRepository({ root });
+    expect(result.errors).toEqual([]);
+    expect(result.diagnostics).toEqual([]);
+    expect(result.ok).toBe(true);
+    expect(result.scaffoldFiles).toContainEqual({
+      file: "src/features/orders/infrastructure/api/gateway.ts", status: "awaiting-implementation",
+    });
+    expect(result.scaffoldFiles).toContainEqual({
+      file: "src/features/billing/domain/model.ts", status: "awaiting-implementation",
+    });
+    expect(fs.existsSync(path.join(root, "src/features/orders/domain/model.ts"))).toBe(false);
+    expect(loadConfig(root).scaffolding.selection.excluded).toEqual(selection.excluded);
+  }, 30000);
 });

@@ -2,6 +2,7 @@ import path from "node:path";
 
 import { createReferenceArchitecture } from "#src/architecture/reference.js";
 import { getArchitectureSeedPlan } from "#src/architecture/seed-plan.js";
+import { selectActiveSeedSelection } from "#src/architecture/seed-selection.js";
 import { featureForFile } from "#src/repository/module-specifier-resolver.js";
 
 const EMPTY_SELECTION = Object.freeze({ excluded: [], examples: [] });
@@ -20,11 +21,6 @@ export function selectedBaseScaffoldNode(filename, settings = {}) {
 
   const feature = featureForFile(absoluteFile, { root: absoluteRoot, paths }, absoluteRoot);
   const selection = settings.scaffolding?.selection ?? settings.selection ?? EMPTY_SELECTION;
-  const scopedSelection = Object.fromEntries(Object.entries(selection).map(([group, values]) => [
-    group,
-    (Array.isArray(values) ? values : []).filter((entry) =>
-      entry.owner === "repository" || (feature && entry.owner === feature.name)),
-  ]));
 
   try {
     const reference = createReferenceArchitecture({
@@ -35,7 +31,9 @@ export function selectedBaseScaffoldNode(filename, settings = {}) {
     const node = reference.nodes.find((candidate) => candidate.path === relative);
     if (node?.contentKind !== "base") return null;
     const includeRoots = ["packages", "tests"].filter((role) => paths[role] !== null && paths[role] !== undefined);
-    const plan = getArchitectureSeedPlan(reference, { includeRoots, selection: scopedSelection });
+    const plan = getArchitectureSeedPlan(reference, {
+      includeRoots, selection: selectActiveSeedSelection(reference, selection),
+    });
     return plan.entries.some((entry) => entry.path === relative) ? node : null;
   } catch {
     // Malformed or uninstantiated feature paths do not name a legal scaffold node.
