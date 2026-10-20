@@ -402,8 +402,12 @@ interface QueryStatusProps {
 export function QueryStatus({ appId, showOrders, showArchive }: QueryStatusProps): ReactElement {
   const queryClient = useQueryClient();
   const [invalidations, setInvalidations] = useState({ orders: 0, archive: 0 });
-  window.__queryClients ??= {};
-  window.__queryClients[appId] = queryClient;
+  useEffect(() => {
+    // The test retains the committed client handle to inspect cache disposal
+    // after unmount. Publishing it must not mutate globals during render.
+    window.__queryClients ??= {};
+    window.__queryClients[appId] = queryClient;
+  }, [appId, queryClient]);
   useEffect(() => queryClient.getQueryCache().subscribe((event) => {
     const owner = queryInvalidationOwner(event);
     if (owner === "orders") setInvalidations((current) => ({ ...current, orders: current.orders + 1 }));

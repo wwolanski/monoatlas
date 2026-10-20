@@ -66,8 +66,20 @@ try {
   assert.deepEqual(result.diagnostics.map(({ ruleId, location }) => [ruleId, location.file]),
     [["REACT-001", component]]);
   write(component, original);
+  const unsafeRender = "src/features/orders/ui/components/unsafe-render.tsx";
+  write(unsafeRender, `import type { ReactElement } from "react";
+
+export function UnsafeRender(): ReactElement {
+  return <span>{Math.random()}</span>;
+}
+`);
+  result = analyze(["lint", "--eslint-only"], 1);
+  assert.deepEqual(result.diagnostics.map(({ ruleId, location }) => [ruleId, location.file]),
+    [["REACT-012", unsafeRender]]);
+  assert.equal(result.diagnostics[0].certainty, "static-approximation");
+  fs.rmSync(path.join(consumer, unsafeRender));
   clean();
-  console.log("PASS framework boundary and React hook violations are detected, corrected code is clean");
+  console.log("PASS framework boundary, React hook and compiler-analysis violations are detected, corrected code is clean");
 
   write("change.request.json", JSON.stringify({ kind: "add-feature", feature: "billing" }));
   const plan = command(["plan", "change.request.json", "--save", "change.plan.json"]);

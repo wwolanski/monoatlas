@@ -243,16 +243,15 @@ try {
   assert.deepEqual(repeatedPlan.tasks, statePlan.tasks);
   console.log("PASS installed CLI plans, validates, dry-runs, and applies configure-state while preserving source and manual tasks");
 
-  write(appRoot, "src/features/orders/composition/state-acceptance-probe.tsx", `import { useRef, useState, type ReactElement } from "react";
+  write(appRoot, "src/features/orders/composition/state-acceptance-probe.tsx", `import { useState, type ReactElement } from "react";
 
 import { useUiState } from "@/features/orders/ui/hooks/ui-state/use-ui-state.js";
 
 export function StateAcceptanceProbe(): ReactElement {
   const { state, actions } = useUiState();
   const [localCount, setLocalCount] = useState(0);
-  const previousActions = useRef(actions);
-  const actionsStable = previousActions.current === actions;
-  previousActions.current = actions;
+  const [initialActions] = useState(actions);
+  const actionsStable = initialActions === actions;
   return <section aria-label="State runtime probe">
     <output data-testid="actions-stable">{String(actionsStable)}</output>
     <output data-testid="probe-local-count">{localCount}</output>
