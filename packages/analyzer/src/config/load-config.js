@@ -27,6 +27,8 @@ const STANDARD_IGNORES = [
 const TS_MANIFEST = [
   "src/**/*.ts",
   "src/**/*.tsx",
+  "src/**/*.mts",
+  "src/**/*.cts",
   "packages/**/*.ts",
   "packages/**/*.tsx",
   "packages/**/*.mts",

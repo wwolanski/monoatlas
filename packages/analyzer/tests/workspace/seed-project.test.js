@@ -17,6 +17,25 @@ function repository() {
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
 
 describe("portable seed projection", () => {
+  it("checks TypeScript module extensions added to a generated feature", async () => {
+    const root = repository();
+    seedWorkspace(root, { featureName: "orders" });
+    const files = ["mts", "cts"].map((extension) => `src/features/orders/domain/value.${extension}`);
+    for (const file of files) {
+      fs.writeFileSync(path.join(root, file), "export const value: any = 1;\n");
+    }
+    const invalid = await analyzeRepository({ root, command: "lint", eslintArgs: ["--eslint-only"] });
+    expect(invalid.errors).toEqual([]);
+    expect(invalid.diagnostics.filter((entry) => entry.ruleId === "@typescript-eslint/no-explicit-any")
+      .map((entry) => entry.location.file).sort()).toEqual([...files].sort());
+    for (const file of files) {
+      fs.writeFileSync(path.join(root, file), "export const value: number = 1;\n");
+    }
+    const valid = await analyzeRepository({ root, command: "lint", eslintArgs: ["--eslint-only"] });
+    expect(valid.errors).toEqual([]);
+    expect(valid.diagnostics).toEqual([]);
+  }, 30000);
+
   it("renders equivalent key and instance order into identical file contents", () => {
     const left = createSeedDesign({ featureNames: ["orders", "billing"], architecture: {
       extensions: { "backend-integration": true }, decisions: { "api-operations": "read-write", "api-contracts": "dto" },

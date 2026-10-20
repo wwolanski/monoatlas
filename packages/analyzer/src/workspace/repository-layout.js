@@ -357,10 +357,8 @@ function manifestPatterns(layout) {
       return [
         `${relativeScope}**/*.ts`,
         `${relativeScope}**/*.tsx`,
-        ...(scope === layout.packages ? [
-          `${relativeScope}**/*.mts`,
-          `${relativeScope}**/*.cts`,
-        ] : []),
+        `${relativeScope}**/*.mts`,
+        `${relativeScope}**/*.cts`,
       ];
     });
 }
@@ -378,10 +376,8 @@ function tsconfigPatterns(layout) {
       return [
         `../${relativeScope}**/*.ts`,
         `../${relativeScope}**/*.tsx`,
-        ...(scope === layout.packages ? [
-          `../${relativeScope}**/*.mts`,
-          `../${relativeScope}**/*.cts`,
-        ] : []),
+        `../${relativeScope}**/*.mts`,
+        `../${relativeScope}**/*.cts`,
       ];
     });
 }
@@ -545,6 +541,17 @@ export function isLegacyScaffoldTsconfig(contents, layout) {
   const parsedResult = ts.parseConfigFileTextToJson(REPOATLAS_TSCONFIG, contents);
   if (parsedResult.error) return false;
   const parsed = parsedResult.config;
+  const include = tsconfigPatterns(layout);
+  const packagePrefix = layout.packages
+    ? `../${layout.packages === "." ? "" : `${layout.packages}/`}`
+    : null;
+  const previousInclude = include.filter((pattern) =>
+    !/\.[cm]ts$/.test(pattern) ||
+    (packagePrefix !== null && pattern.startsWith(packagePrefix)));
+  // Recognize the exact former generated scope, while preserving custom lists.
+  if (JSON.stringify(parsed.include) === JSON.stringify(previousInclude)) {
+    parsed.include = include;
+  }
 
   const expectedLegacy = {
     $schema: "https://json.schemastore.org/tsconfig",
@@ -552,7 +559,7 @@ export function isLegacyScaffoldTsconfig(contents, layout) {
       noEmit: true,
       skipLibCheck: true,
     },
-    include: tsconfigPatterns(layout),
+    include,
     exclude: ["../node_modules/**", "../.repoatlas/**"],
   };
   if (JSON.stringify(parsed) === JSON.stringify(expectedLegacy)) return true;
@@ -569,7 +576,7 @@ export function isLegacyScaffoldTsconfig(contents, layout) {
       noEmit: true,
       skipLibCheck: true,
     },
-    include: tsconfigPatterns(layout),
+    include,
     exclude: ["../node_modules/**", "../.repoatlas/**"],
   };
   const withoutTypeRoots = { ...parsed, compilerOptions };

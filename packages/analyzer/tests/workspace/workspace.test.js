@@ -2,9 +2,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import { ESLint } from "eslint";
 import ts from "typescript";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { createConfig } from "@/config/create-config.js";
 import { loadConfig } from "@/config/load-config.js";
 import {
   CUSTOM_RULES_DIR,
@@ -36,6 +38,29 @@ function readTsconfig(filePath) {
 }
 
 describe("repository custom-rules scaffold", () => {
+  it.each(["mts", "cts"])("checks source .%s modules after init without a consumer tsconfig", async (extension) => {
+    const root = createTemporaryRoot("repoatlas-source-module-extension-");
+    fs.mkdirSync(path.join(root, "src"));
+    fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "source-modules", type: "module" }));
+    const filePath = path.join(root, "src", `value.${extension}`);
+    fs.writeFileSync(filePath, "export const value: any = 1;\n");
+    ensureCustomRulesScaffold(root);
+    const config = loadConfig(root);
+    const projectPath = path.join(root, config.paths.tsconfig);
+    const parsedProject = ts.parseJsonConfigFileContent(
+      readTsconfig(projectPath), ts.sys, path.dirname(projectPath),
+    );
+    expect(parsedProject.fileNames).toContain(filePath);
+    const eslint = new ESLint({
+      cwd: root, overrideConfigFile: true, overrideConfig: createConfig({ config }),
+    });
+    const [invalid] = await eslint.lintFiles([filePath]);
+    expect(invalid.messages.filter((message) => message.fatal)).toEqual([]);
+    expect(invalid.messages).toContainEqual(expect.objectContaining({ ruleId: "@typescript-eslint/no-explicit-any" }));
+    const [valid] = await eslint.lintText("export const value: number = 1;\n", { filePath });
+    expect(valid.messages).toEqual([]);
+  });
+
   it("uses an existing configured root TypeScript project and its companion projects", () => {
     const root = createTemporaryRoot("repoatlas-configured-root-tsconfig-");
     fs.mkdirSync(path.join(root, "src/web"), { recursive: true });
@@ -134,7 +159,7 @@ describe("repository custom-rules scaffold", () => {
         types: [],
         paths: { "@/*": ["../*"] },
       },
-      include: ["../**/*.ts", "../**/*.tsx"],
+      include: ["../**/*.ts", "../**/*.tsx", "../**/*.mts", "../**/*.cts"],
       exclude: ["../node_modules/**", "../.repoatlas/**"],
     });
     const configPath = path.join(first.directory, "config.yaml");
@@ -201,14 +226,20 @@ describe("repository custom-rules scaffold", () => {
       include: [
         "../src/**/*.ts",
         "../src/**/*.tsx",
+        "../src/**/*.mts",
+        "../src/**/*.cts",
         "../src/features/**/*.ts",
         "../src/features/**/*.tsx",
+        "../src/features/**/*.mts",
+        "../src/features/**/*.cts",
         "../packages/**/*.ts",
         "../packages/**/*.tsx",
         "../packages/**/*.mts",
         "../packages/**/*.cts",
         "../tests/**/*.ts",
         "../tests/**/*.tsx",
+        "../tests/**/*.mts",
+        "../tests/**/*.cts",
       ],
     });
   });
@@ -483,7 +514,7 @@ describe("repository custom-rules scaffold", () => {
         .toContain(`source: ${source}`);
       expect(readTsconfig(path.join(scaffold.directory, "tsconfig.json")))
         .toMatchObject({
-          include: [`../${source}/**/*.ts`, `../${source}/**/*.tsx`],
+          include: [`../${source}/**/*.ts`, `../${source}/**/*.tsx`, `../${source}/**/*.mts`, `../${source}/**/*.cts`],
         });
     },
   );

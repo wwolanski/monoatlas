@@ -97,7 +97,7 @@ function sourceProjection(design) {
 }
 
 export function getSeedCatalogFingerprint() {
-  return seedDataFingerprint({ catalog, skeleton, templates, toolingVersion: 1 });
+  return seedDataFingerprint({ catalog, skeleton, templates, toolingVersion: 2 });
 }
 
 /** A portable, closed data contract; it cannot carry code or shell commands. */

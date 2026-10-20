@@ -6,7 +6,7 @@ export function createSeedTooling(design, sourceEntries) {
   const scopes = [...new Set([paths.source, paths.features, paths.packages, paths.tests].filter(Boolean))];
   const manifest = scopes.flatMap((scope) => [
     `${scope}/**/*.ts`, `${scope}/**/*.tsx`,
-    ...(scope === paths.packages ? [`${scope}/**/*.mts`, `${scope}/**/*.cts`] : []),
+    `${scope}/**/*.mts`, `${scope}/**/*.cts`,
   ]);
   const lintProject = {
     $schema: "https://json.schemastore.org/tsconfig", extends: "../tsconfig.json",

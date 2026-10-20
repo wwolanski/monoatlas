@@ -40,6 +40,18 @@ import { testFilePatterns } from "#src/testing/test-policy.js";
 
 const { architecture: architectureMessages, typescript: typescriptMessages } = lintMessageRegistry;
 
+const coreJavaScriptRules = {
+  ...js.configs.recommended.rules,
+  "no-unused-vars": [
+    "error",
+    {
+      argsIgnorePattern: "^_",
+      varsIgnorePattern: "^_",
+      caughtErrorsIgnorePattern: "^_",
+    },
+  ],
+};
+
 function normalizePath(value) {
   if (value === null || value === undefined) return null;
   const normalized = value.replaceAll("\\", "/").replace(/^\.\//, "");
@@ -119,13 +131,13 @@ export function createBaseEslintConfig({ effectiveConfig, resolverCacheKey }) {
       )
     : [];
   const aliasPath = (suffix) => `${alias}/${suffix}`;
-  const sourceFiles = nestedGlob(source, "**/*.{js,jsx,ts,tsx}");
   const sourceModuleFiles = nestedGlob(
     source,
     "**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}",
   );
+  const sourceFiles = sourceModuleFiles;
   const packageFiles = nestedGlob(packages, "**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}");
-  const sourceTypeScriptFiles = nestedGlob(source, "**/*.{ts,tsx}");
+  const sourceTypeScriptFiles = nestedGlob(source, "**/*.{cts,mts,ts,tsx}");
   const packageTypeScriptFiles = nestedGlob(packages, "**/*.{cts,mts,ts,tsx}");
   const testOnlyFilePatterns = testFilePatterns(paths, testing);
   const disabledFeaturePath = "__repoatlas_features_disabled__";
@@ -650,7 +662,7 @@ export function createBaseEslintConfig({ effectiveConfig, resolverCacheKey }) {
   },
   ...(testSupportConfig ? [testSupportConfig] : []),
   {
-    files: ["**/*.{js,jsx}"],
+    files: ["**/*.{js,jsx,mjs}"],
     languageOptions: {
       ecmaVersion: "latest",
       globals: { ...globals.browser },
@@ -661,19 +673,26 @@ export function createBaseEslintConfig({ effectiveConfig, resolverCacheKey }) {
       },
     },
     rules: {
-      ...js.configs.recommended.rules,
-      "no-unused-vars": [
-        "error",
-        {
-          argsIgnorePattern: "^_",
-          varsIgnorePattern: "^_",
-          caughtErrorsIgnorePattern: "^_",
-        },
-      ],
+      ...coreJavaScriptRules,
     },
   },
   {
-    files: ["**/*.{js,jsx,ts,tsx}"],
+    files: ["**/*.cjs"],
+    languageOptions: {
+      ecmaVersion: "latest",
+      sourceType: "commonjs",
+      globals: { ...globals.node },
+      parserOptions: {
+        ecmaVersion: "latest",
+        sourceType: "commonjs",
+      },
+    },
+    rules: {
+      ...coreJavaScriptRules,
+    },
+  },
+  {
+    files: ["**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}"],
     settings: { react: { version: "detect" } },
     plugins: {
       react,
@@ -692,7 +711,7 @@ export function createBaseEslintConfig({ effectiveConfig, resolverCacheKey }) {
     },
   },
   {
-    files: ["**/*.{ts,tsx}"],
+    files: ["**/*.{cts,mts,ts,tsx}"],
     rules: {
       // TypeScript declares component props in the type system, so the React
       // runtime prop-types rule must not require a duplicate declaration.
