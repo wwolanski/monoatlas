@@ -13,9 +13,21 @@ import { FolderIcon, ModuleLabel, SemanticMark } from "@web/features/structure/u
 
 interface NodeInspectorProps { node: ArchitectureReferenceNode; reference: DecisionReferenceArchitecture; featureName: string; decisionRecord?: ArchitectureDecisionRecord[]; policyBindings?: ArchitecturePolicyBinding[]; flows?: ArchitectureFlow[]; }
 
+function stateDecisionLabel(moduleId: string, decisionKey: "engineDecision" | "bindingDecision" | "accessDecision", value: string | undefined): string | undefined {
+  const decisionId = catalog.modules[moduleId]?.state?.[decisionKey];
+  if (!decisionId || value === undefined) return undefined;
+  return catalog.decisions[decisionId]?.options[value]?.label ?? value;
+}
+
+function stateResponsibilityLabel(value: string): string {
+  const labels: Record<string, string> = { store: "Store", selector: "Selectors", binding: "UI binding", workflow: "Workflow" };
+  return labels[value] ?? value;
+}
+
 export function NodeInspector({ node, reference, featureName, decisionRecord = [], policyBindings = [], flows = [] }: NodeInspectorProps): ReactElement {
   const role = ROLES[node.role];
   const moduleId = node.module ?? node.role;
+  const statePolicy = node.statePolicy;
   const normalizedFeatureName = reference.nodes.find((candidate) => candidate.role === "feature")?.path.split("/").at(-1) ?? featureName.trim();
   const inspection = getNodeInspection(node, decisionRecord, policyBindings, flows, reference.presetRecord);
   const featureRoot = reference.nodes.find((candidate) => candidate.role === "feature" && candidate.path.split("/").at(-1) === normalizedFeatureName);
@@ -43,6 +55,16 @@ export function NodeInspector({ node, reference, featureName, decisionRecord = [
         <section><h3 className="inspector-subheading">What belongs here</h3><p className="node-description">{node.description}</p>
           {catalog.modules[moduleId] && <div className="node-module-label"><SemanticMark identity={catalog.modules[moduleId].identity} /><span>Responsibility: {catalog.modules[moduleId].label}</span></div>}
         </section>
+        {statePolicy && <section className="node-location-contract" aria-label="State contract">
+          <h3 className="inspector-subheading">State contract</h3>
+          <dl className="state-contract-details">
+            <div><dt>Responsibility</dt><dd>{stateResponsibilityLabel(statePolicy.responsibility)}</dd></div>
+            <div><dt>Engine</dt><dd>{stateDecisionLabel(moduleId, "engineDecision", statePolicy.engine) ?? statePolicy.engine}</dd></div>
+            {statePolicy.binding !== undefined && <div><dt>UI access</dt><dd>{stateDecisionLabel(moduleId, "bindingDecision", statePolicy.binding) ?? statePolicy.binding}</dd></div>}
+            {statePolicy.writes !== undefined && <div><dt>State updates</dt><dd>{stateDecisionLabel(moduleId, "accessDecision", statePolicy.writes) ?? statePolicy.writes}</dd></div>}
+          </dl>
+          <p>Contract only: these choices support architecture and API checks. They do not install dependencies or generate Zustand or XState code.</p>
+        </section>}
         <section className="node-location-contract"><StatusBadge tone={presence === "required" ? "info" : "neutral"}>{presenceLabel}</StatusBadge>
           <p>{presence === "illustrative" ? "An example to help you plan. You do not need to create this file or folder." : node.template ? "A reference for how this area can be organized, not required starter code." : node.requirement === "feature-entrypoint" ? "Provide one of the configured ARCH-007 public entrypoints. This path is the default for a new seed." : presence === "required" ? "Keep this location when its parent directory exists under the selected architecture choices." : "Create this location when your feature needs this responsibility."}</p>
           {node.kind === "directory" && <p>{node.open ? "You can organize files and folders inside it, keeping the same responsibility." : node.allowFiles ? "You can add files here. Subfolders follow the choices shown in the tree." : "Use the child locations shown in the tree to organize its code."}</p>}

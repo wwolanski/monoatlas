@@ -75,6 +75,34 @@ test.describe("repository structure explorer", () => {
     });
   }
 
+  test("shows the selected UI store contract on its generated location", async ({ page }) => {
+    await page.goto(STRUCTURE_URL);
+    await selectConfigurationCategory(page, "State");
+    await chooseRadixOption(page, "UI state", "On");
+    await chooseRadixOption(page, "UI state selectors", "Selectors directory");
+    await chooseRadixOption(page, "UI state engine", "Zustand contract");
+
+    const path = "src/features/orders/ui/store";
+    await page.getByRole("textbox", { name: "Search structure" }).fill(path);
+    const tree = page.getByRole("main", { name: "Repository explorer" });
+    await inspectButton(tree, path).click();
+
+    const contract = page.getByRole("region", { name: "State contract" });
+    await expect(contract).toContainText("Store");
+    await expect(contract).toContainText("Zustand contract");
+    await expect(contract).toContainText("Contract only");
+    await expect(contract).toContainText("They do not install dependencies or generate Zustand or XState code.");
+
+    await page.getByRole("button", { name: "Preview seed" }).click();
+    const dialog = page.getByRole("dialog", { name: "Start with this structure" });
+    const downloadPromise = page.waitForEvent("download");
+    await dialog.getByRole("button", { name: "Download design JSON" }).click();
+    const download = await downloadPromise;
+    const design = JSON.parse(await readFile((await download.path())!, "utf8"));
+    expect(design.architecture.features.orders.decisions["ui-state-selectors"]).toBe("directory");
+    expect(design.architecture.features.orders.decisions["ui-state-engine"]).toBe("zustand");
+  });
+
   test("clears profiles and dependent cache settings in every feature when backend integration is disabled", async ({ page }) => {
     await page.goto(STRUCTURE_URL);
     const configuration = page.getByRole("complementary", { name: "Configuration" });

@@ -42,7 +42,11 @@ export const ROLES: Record<string, StructureRoleInfo> = {
 };
 export const STATE_GUIDE: readonly StateGuideEntry[] = [
   { name: "Component", location: "Beside its component", layer: "ui" },
-  { name: "Feature", location: "application/state", layer: "application" },
+  { name: "UI state", location: "ui/store", layer: "ui" },
+  { name: "UI selectors", location: "Beside the store or in its selected directory", layer: "ui" },
+  { name: "UI state binding", location: "ui/state-hooks when hooks are selected", layer: "ui" },
+  { name: "Application state", location: "application/state", layer: "application" },
+  { name: "Workflow state", location: "application/workflows", layer: "application" },
   { name: "Application", location: "app/state", layer: "composition" },
   { name: "Server cache", location: "infrastructure/api", layer: "infrastructure" },
 ];
