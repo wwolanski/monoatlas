@@ -158,6 +158,18 @@ describe("lint message registry", () => {
       "DEPS-004",
       "DEPS-005",
       "TEST-002",
+      "REACT-003",
+      "REACT-004",
+      "REACT-005",
+      "REACT-006",
+      "REACT-007",
+      "REACT-008",
+      "REACT-009",
+      "REACT-010",
+      "REACT-011",
+      "REACT-012",
+      "REACT-013",
+      "REACT-014",
     ]);
 
     for (const { category, name, definition } of entries) {

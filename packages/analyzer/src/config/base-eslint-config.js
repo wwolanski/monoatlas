@@ -726,7 +726,8 @@ export function createBaseEslintConfig({ effectiveConfig, resolverCacheKey }) {
     rules: {
       ...react.configs.recommended.rules,
       ...react.configs["jsx-runtime"].rules,
-      "react-hooks/rules-of-hooks": "error",
+      ...reactHooks.configs.flat.recommended.rules,
+      // RepoAtlas treats stale reactive dependencies as correctness errors.
       "react-hooks/exhaustive-deps": "error",
       "react/jsx-no-target-blank": "off",
       "react-refresh/only-export-components": [

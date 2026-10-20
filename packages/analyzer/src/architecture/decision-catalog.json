@@ -1893,9 +1893,23 @@
           "kind": "structure",
           "rules": [
             "REACT-001",
-            "REACT-002"
+            "REACT-002",
+            "REACT-003",
+            "REACT-004",
+            "REACT-005",
+            "REACT-006",
+            "REACT-007",
+            "REACT-008",
+            "REACT-009",
+            "REACT-010",
+            "REACT-011",
+            "REACT-012",
+            "REACT-013",
+            "REACT-014",
+            "REACT-015",
+            "REACT-016"
           ],
-          "description": "React hook invocation and dependency correctness, independent of directory layout."
+          "description": "Recognized React hook, rendering and memoization diagnostics, independent of directory layout; compiler options are checked when applicable. Static analysis does not prove runtime behavior."
         }
       ]
     },
