@@ -32,16 +32,12 @@ export function ConfigurationModules({ moduleIds, options, reference, featureNam
         const prerequisites = architectureRequirementIds(extensionDefinition?.requires);
         const missingRequirements = prerequisites.filter((required) => !activeExtensionIds.has(required));
         const canEnable = missingRequirements.length === 0;
-        const presetBlocksExtension = Boolean(extensionId && featureOptions.presets.some((profile) =>
-          profile.current && catalog.presets[profile.module]?.requires.includes(extensionId),
-        ));
         return <div className="module-card" key={id} role="group" aria-label={module.label}>
           <div className="module-card-heading"><SemanticMark identity={module.identity} /><h4>{module.label}</h4>
-            {extensionId && extensionDefinition && <button className="capability-switch" type="button" role="switch" aria-label={extensionDefinition.label} aria-checked={requested} disabled={!canEnable || presetBlocksExtension} data-color={module.identity.color} onClick={() => updateExtension(extensionId, !requested)}><span>{requested ? "On" : "Off"}</span><span className="switch-track" aria-hidden="true"><span className="switch-thumb" /></span></button>}
+            {extensionId && extensionDefinition && <button className="capability-switch" type="button" role="switch" aria-label={extensionDefinition.label} aria-checked={requested} disabled={!canEnable} data-color={module.identity.color} onClick={() => updateExtension(extensionId, !requested)}><span>{requested ? "On" : "Off"}</span><span className="switch-track" aria-hidden="true"><span className="switch-thumb" /></span></button>}
           </div>
           <p className="module-card-description">{module.description}</p>
           {extensionId && !canEnable && <p className="module-requirement">Enable {missingRequirements.map((requirement) => catalog.extensions[requirement]?.label ?? requirement).join(", ")} first.</p>}
-          {extensionId && presetBlocksExtension && <p className="module-requirement">Remove the selected feature profile before turning this capability off.</p>}
           {ownedDecisions.filter(([, definition]) => architectureRequirementsEnabled(definition.requires, options.extensions)).map(([decisionId, definition]) => {
             const selectedValue = decisionRecord.find((decision) => decision.id === decisionId)?.value ?? options.decisions[decisionId] ?? baseline.decisions[decisionId];
             const selectedOption = definition.options[selectedValue];

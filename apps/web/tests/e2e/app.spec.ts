@@ -44,6 +44,68 @@ async function selectConfigurationCategory(page: Page, category: "Project" | "Ap
 }
 
 test.describe("repository structure explorer", () => {
+  for (const scenario of [
+    { category: "State", extension: "Client state", decision: "State selectors", id: "state-selectors", option: "Separate file", path: "src/features/orders/application/state" },
+    { category: "Backend", extension: "Backend integration", decision: "API contracts", id: "api-contracts", option: "DTO boundary", path: "src/features/orders/infrastructure/api" },
+    { category: "UI", extension: "UI logic", decision: "UI logic placement", id: "ui-logic", option: "Hooks directory", path: "src/features/orders/ui/hooks" },
+    { category: "State", extension: "Server cache", decision: "Cache invalidation", id: "cache-invalidation", option: "Application events", path: "src/features/orders/application/events" },
+  ] as const) {
+    test(`removes ${scenario.extension} from both trees and seed after changing its options`, async ({ page }) => {
+      await page.goto(STRUCTURE_URL);
+      if (scenario.extension === "Server cache") {
+        await selectConfigurationCategory(page, "Backend");
+        await chooseRadixOption(page, "Backend integration", "On");
+      }
+      await selectConfigurationCategory(page, scenario.category);
+      await chooseRadixOption(page, scenario.extension, "On");
+      await chooseRadixOption(page, scenario.decision, scenario.option);
+      await page.getByRole("textbox", { name: "Search structure" }).fill(scenario.path);
+      const tree = page.getByRole("main", { name: "Repository explorer" });
+      await expect(inspectButton(tree, scenario.path)).toBeVisible();
+      await chooseRadixOption(page, scenario.extension, "Off");
+      await expect(page.locator(".projection-error")).toHaveCount(0);
+      await expect(inspectButton(tree, scenario.path)).toHaveCount(0);
+      await page.getByRole("button", { name: "Reference overlay", exact: true }).click();
+      await expect(inspectButton(tree, scenario.path)).toHaveCount(0);
+      await page.getByRole("button", { name: "Your project", exact: true }).click();
+      await page.getByRole("button", { name: "Preview seed" }).click();
+      const dialog = page.getByRole("dialog", { name: "Start with this structure" });
+      await expect(dialog).not.toContainText(scenario.path);
+      await expect(dialog.locator(".code-block pre code")).not.toContainText(`"${scenario.id}": "`);
+    });
+  }
+
+  test("clears profiles and dependent cache settings in every feature when backend integration is disabled", async ({ page }) => {
+    await page.goto(STRUCTURE_URL);
+    const configuration = page.getByRole("complementary", { name: "Configuration" });
+    await selectConfigurationCategory(page, "Backend");
+    await chooseRadixOption(page, "Backend integration", "On");
+    await configuration.getByRole("combobox", { name: "Backend integration profile" }).selectOption("advanced");
+    await selectConfigurationCategory(page, "State");
+    await chooseRadixOption(page, "Server cache", "On");
+    await chooseRadixOption(page, "Cache invalidation", "Application events");
+    await selectConfigurationCategory(page, "Project");
+    await configuration.getByRole("textbox", { name: "New feature name" }).fill("billing");
+    await configuration.getByRole("button", { name: "Add feature", exact: true }).click();
+    await selectConfigurationCategory(page, "Backend");
+    await configuration.getByRole("combobox", { name: "Backend integration profile" }).selectOption("standard");
+    await chooseRadixOption(page, "Backend integration", "Off");
+    await expect(page.locator(".projection-error")).toHaveCount(0);
+    await expect(configuration.getByRole("combobox", { name: "Backend integration profile" })).toHaveValue("");
+    await selectConfigurationCategory(page, "State");
+    await expect(configuration.getByRole("switch", { name: "Server cache", exact: true })).toHaveAttribute("aria-checked", "false");
+    await configuration.getByRole("combobox", { name: "Active feature", exact: true }).selectOption("orders");
+    await selectConfigurationCategory(page, "Backend");
+    await expect(configuration.getByRole("combobox", { name: "Backend integration profile" })).toHaveValue("");
+    await page.getByRole("button", { name: "Preview seed" }).click();
+    const dialog = page.getByRole("dialog", { name: "Start with this structure" });
+    for (const feature of ["orders", "billing"]) {
+      await expect(dialog).not.toContainText(`src/features/${feature}/infrastructure/api`);
+      await expect(dialog).not.toContainText(`src/features/${feature}/application/events`);
+    }
+    await expect(dialog.locator(".code-block pre code")).not.toContainText('"preset":');
+  });
+
   test("preserves starter choices across architecture variants without blocking the seed", async ({ page }) => {
     await page.goto(STRUCTURE_URL);
     const configuration = page.getByRole("complementary", { name: "Configuration" });
@@ -156,16 +218,17 @@ test.describe("repository structure explorer", () => {
     await configuration.getByRole("textbox", { name: "Feature name", exact: true }).fill("");
     await selectConfigurationCategory(page, "Backend");
     await expect(profile).toHaveValue("simple");
-    await expect(backend.getByRole("switch", { name: "Backend integration", exact: true })).toBeDisabled();
+    await expect(backend.getByRole("switch", { name: "Backend integration", exact: true })).toBeEnabled();
     await expect(page.getByRole("button", { name: /Preview seed/ })).toBeDisabled();
     await selectConfigurationCategory(page, "Project");
     await configuration.getByRole("textbox", { name: "Feature name", exact: true }).fill("orders");
     await selectConfigurationCategory(page, "Backend");
-    await profile.selectOption("");
     const backendSwitch = backend.getByRole("switch", { name: "Backend integration", exact: true });
     await expect(backendSwitch).toBeEnabled();
     await backendSwitch.click();
     await expect(backendSwitch).toHaveAttribute("aria-checked", "false");
+    await expect(profile).toHaveValue("");
+    await expect(page.locator(".projection-error")).toHaveCount(0);
   });
 
   test("groups decisions by module and resolves dependent cross-module flows", async ({ page }, testInfo) => {
