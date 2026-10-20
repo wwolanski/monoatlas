@@ -20,7 +20,8 @@
     "check:js": "eslint packages scripts tests vitest.config.js eslint.config.js .repoatlas/index.js",
     "test:acceptance:lifecycle": "node scripts/acceptance/lifecycle.mjs",
     "test:acceptance:react": "node scripts/acceptance/react.mjs",
-    "test:acceptance": "npm run test:acceptance:lifecycle && npm run test:acceptance:react"
+    "test:acceptance:query": "node scripts/acceptance/query.mjs",
+    "test:acceptance": "npm run test:acceptance:lifecycle && npm run test:acceptance:react && npm run test:acceptance:query"
   },
   "engines": {
     "node": ">=20.19"

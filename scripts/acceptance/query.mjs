@@ -1,0 +1,563 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const repository = fileURLToPath(new URL("../../", import.meta.url));
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-query-acceptance-"));
+let consumer = path.join(scratch, "consumer");
+const npm = process.platform === "win32" ? "npm.cmd" : "npm";
+fs.mkdirSync(consumer);
+let passed = false;
+
+function run(executable, args, cwd = consumer, status = 0, timeout = 240_000) {
+  const result = spawnSync(executable, args, { cwd, encoding: "utf8", maxBuffer: 16 * 1024 * 1024,
+    timeout, env: { ...process.env, CI: "1", NO_COLOR: "1" } });
+  if (result.error) throw result.error;
+  assert.equal(result.status, status,
+    `${executable} ${args.join(" ")} exited ${result.status}\n${result.stdout}\n${result.stderr}`);
+  return result.stdout;
+}
+
+const packagePaths = ["analyzer", "cli"].map((name) => path.join(repository, "packages", name));
+const installedCli = path.join(consumer, "node_modules/@repoatlas/cli/bin/repoatlas.js");
+let cli = path.join(repository, "packages/cli/bin/repoatlas.js");
+function command(args, status = 0) {
+  return JSON.parse(run(process.execPath, [cli, ...args, "--format", "json"], consumer, status));
+}
+function check(status = 0) {
+  const result = command(["check"], status);
+  assert.deepEqual(result.errors, []);
+  return result;
+}
+function clean() {
+  const result = check();
+  assert.deepEqual(result.diagnostics, []);
+  return result;
+}
+function write(relative, contents) {
+  const target = path.join(consumer, relative);
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  fs.writeFileSync(target, contents);
+}
+function walk(directory) {
+  if (!fs.existsSync(directory)) return [];
+  return fs.readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    const filename = path.join(directory, entry.name);
+    return entry.isDirectory() ? walk(filename) : [filename];
+  });
+}
+
+try {
+  run("git", ["init", "--quiet"]);
+  const tarballs = packagePaths.map((directory) => {
+    const packed = JSON.parse(run(npm, ["pack", "--json", "--pack-destination", scratch], directory));
+    return path.join(scratch, packed[0].filename);
+  });
+
+  const installedModules = path.join(consumer, "node_modules");
+  const { createSeedDesign } = await import(pathToFileURL(
+    path.join(repository, "packages/analyzer/src/architecture/index.js")).href);
+  const matrixValues = {
+    "http-client": ["shared", "feature"],
+    "use-case-organization": ["flat", "read-write"],
+    "api-operations": ["flat", "read-write"],
+    "api-contracts": ["colocated", "dto"],
+    "cache-invalidation": ["colocated", "events"],
+  };
+
+  const design = createSeedDesign({
+    runtime: "react-vite",
+    featureNames: ["orders"],
+    architecture: {
+      extensions: { "backend-integration": true, "server-cache": true },
+      decisions: { "server-cache-library": "tanstack-query" },
+    },
+    selection: { examples: [{ id: "tanstack-query-orders", owner: "orders" }] },
+  });
+  write("design.json", `${JSON.stringify(design, null, 2)}\n`);
+  command(["seed", "--design", "design.json"]);
+  assert.equal(fs.existsSync(installedModules), false);
+
+  // Install the packed analyzer and CLI, then resolve dependencies only from this consumer.
+  run(npm, ["install", "--no-audit", "--no-fund", "--no-save", "--no-package-lock",
+    ...(process.env.REPOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []), ...tarballs]);
+  cli = installedCli;
+  const { createSeedDesign: createInstalledSeedDesign, createSeedProject: createInstalledSeedProject } = await import(pathToFileURL(
+    path.join(installedModules, "@repoatlas/analyzer/src/architecture/index.js")).href);
+
+  const queryArchitecture = {
+    extensions: { "backend-integration": true, "server-cache": true },
+    decisions: { "server-cache-library": "tanstack-query" },
+  };
+  const materialize = (project, directory) => {
+    fs.mkdirSync(directory, { recursive: true });
+    for (const entry of project.entries) {
+      const filename = path.join(directory, entry.path);
+      if (entry.kind === "directory") {
+        fs.mkdirSync(filename, { recursive: true });
+        continue;
+      }
+      if (entry.kind === "file") {
+        fs.mkdirSync(path.dirname(filename), { recursive: true });
+        fs.writeFileSync(filename, entry.content);
+      }
+    }
+    fs.symlinkSync(installedModules, path.join(directory, "node_modules"), "junction");
+    run("git", ["init", "--quiet"], directory);
+  };
+  const checkProject = (directory) => {
+    const result = JSON.parse(run(process.execPath, [installedCli, "check", "--format", "json"], directory));
+    assert.deepEqual(result.errors, [], `RepoAtlas check errors in ${path.basename(directory)}`);
+    assert.deepEqual(result.diagnostics, [], `RepoAtlas diagnostics in ${path.basename(directory)}`);
+  };
+
+  const noDemo = createInstalledSeedProject(createInstalledSeedDesign({
+    runtime: "react-vite", featureNames: ["query-only"], architecture: queryArchitecture,
+  }));
+  const noDemoProvider = noDemo.entries.find((entry) => entry.path === "src/app/providers/query-client-provider.tsx");
+  assert.equal(noDemoProvider?.contentKind, "base");
+  assert.equal(noDemoProvider?.required, false);
+  assert.equal(noDemoProvider?.presence, "optional");
+  assert.equal(noDemoProvider?.templateId, "seed.runtime.tanstack-query.provider");
+  assert.equal(noDemoProvider?.reason.code, "runtime-integration");
+  const noDemoFiles = Object.fromEntries(noDemo.entries.filter((entry) => entry.kind === "file")
+    .map((entry) => [entry.path, entry.content]));
+  const noDemoDependencies = JSON.parse(noDemoFiles["package.json"]).dependencies;
+  assert.ok(noDemoDependencies["@tanstack/query-core"]);
+  assert.ok(noDemoDependencies["@tanstack/react-query"]);
+  assert.match(noDemoFiles["src/app/providers/query-client-provider.tsx"], /new QueryClient\(\)/);
+  assert.match(noDemoFiles["src/app/providers/query-client-provider.tsx"], /from "@tanstack\/query-core"/);
+  assert.match(noDemoFiles["src/app/providers/query-client-provider.tsx"], /from "@tanstack\/react-query"/);
+  assert.match(noDemoFiles["src/app/main.ts"], /ApplicationProviders/);
+  assert.doesNotMatch(noDemoFiles["src/app/main.ts"], /OrdersFeature/);
+  assert.equal(noDemoFiles["scripts/orders-demo-api.js"], undefined);
+  assert.equal(noDemoFiles["src/features/query-only/infrastructure/api/cache/orders-queries.ts"], undefined);
+  const noDemoDirectory = path.join(scratch, "query-no-demo");
+  materialize(noDemo, noDemoDirectory);
+  run(npm, ["run", "build"], noDemoDirectory);
+  checkProject(noDemoDirectory);
+  console.log("PASS active Query integration builds and checks without selecting the Orders demo");
+
+  const foundation = createInstalledSeedProject(createInstalledSeedDesign({
+    featureNames: ["query-foundation"], architecture: queryArchitecture,
+  }));
+  const foundationFiles = Object.fromEntries(foundation.entries.filter((entry) => entry.kind === "file")
+    .map((entry) => [entry.path, entry.content]));
+  const foundationDependencies = JSON.parse(foundationFiles["package.json"]).dependencies;
+  assert.ok(foundationDependencies["@tanstack/query-core"]);
+  assert.ok(foundationDependencies["@tanstack/react-query"]);
+  assert.deepEqual(JSON.parse(foundationFiles[".repoatlas/knip.json"]).ignoreDependencies,
+    ["@tanstack/query-core", "@tanstack/react-query"]);
+  assert.equal(foundationFiles["src/app/providers/query-client-provider.tsx"], undefined);
+  assert.equal(foundationFiles["index.html"], undefined);
+  const foundationDirectory = path.join(scratch, "query-foundation");
+  materialize(foundation, foundationDirectory);
+  checkProject(foundationDirectory);
+  console.log("PASS structural Query foundation declares integration packages without a runnable app or demo");
+
+  let matrixFeatureCount = 0;
+  for (const httpClient of matrixValues["http-client"]) {
+    const featureNames = [];
+    const features = {};
+    for (const useCaseOrganization of matrixValues["use-case-organization"]) {
+      for (const apiOperations of matrixValues["api-operations"]) {
+        for (const apiContracts of matrixValues["api-contracts"]) {
+          for (const cacheInvalidation of matrixValues["cache-invalidation"]) {
+            const owner = `matrix-${matrixFeatureCount.toString(16).padStart(2, "0")}`;
+            matrixFeatureCount += 1;
+            featureNames.push(owner);
+            features[owner] = { decisions: {
+              "use-case-organization": useCaseOrganization,
+              "api-operations": apiOperations,
+              "api-contracts": apiContracts,
+              "cache-invalidation": cacheInvalidation,
+            } };
+          }
+        }
+      }
+    }
+    const examples = featureNames.map((owner) => ({ id: "tanstack-query-orders", owner }));
+    const project = createInstalledSeedProject(createInstalledSeedDesign({
+      runtime: "react-vite", featureNames, architecture: {
+        ...queryArchitecture,
+        decisions: { ...queryArchitecture.decisions, "http-client": httpClient },
+        features,
+      }, selection: { examples },
+    }));
+    const generated = Object.fromEntries(project.entries.filter((entry) => entry.kind === "file")
+      .map((entry) => [entry.path, entry.content]));
+    for (const owner of featureNames) {
+      const featureRoot = `src/features/${owner}`;
+      const choice = features[owner].decisions;
+      assert.ok(generated[`${featureRoot}/infrastructure/api/cache/orders-queries.ts`]
+        .includes("listOrders(ordersApi, signal)"));
+      assert.ok(generated[`${featureRoot}/infrastructure/api/cache/orders-queries.ts`]
+        .includes(`"orders", "${owner}"`));
+      assert.ok(generated[`${featureRoot}/application/${choice["use-case-organization"] === "flat" ? "use-cases" : "read"}/list-orders.ts`]);
+      assert.ok(generated[`${featureRoot}/application/${choice["use-case-organization"] === "flat" ? "use-cases" : "write"}/change-order-status.ts`]);
+      assert.ok(generated[`${featureRoot}/infrastructure/api/${choice["api-operations"] === "flat" ? "" : "read/"}list-orders-api.ts`]);
+      assert.ok(generated[`${featureRoot}/infrastructure/api/${choice["api-operations"] === "flat" ? "" : "write/"}change-order-status-api.ts`]);
+      assert.equal(Boolean(generated[`${featureRoot}/infrastructure/api/dto/orders.types.ts`]), choice["api-contracts"] === "dto");
+      assert.equal(Boolean(generated[`${featureRoot}/application/events/order-events.types.ts`]), choice["cache-invalidation"] === "events");
+      assert.equal(Boolean(generated[`${featureRoot}/composition/order-composition-scope.ts`]), choice["cache-invalidation"] === "events");
+    }
+    assert.equal(featureNames.length, 16);
+    const matrixDirectory = path.join(scratch, `matrix-${httpClient}`);
+    materialize(project, matrixDirectory);
+    run(npm, ["run", "build"], matrixDirectory);
+    checkProject(matrixDirectory);
+    console.log(`PASS generated ${httpClient} HTTP consumer builds and checks all 16 application/API/DTO/invalidation combinations`);
+  }
+  assert.equal(matrixFeatureCount, 32);
+
+  clean();
+  run(npm, ["run", "build"]);
+  run(npm, ["test"]);
+  console.log("PASS installed consumer seeds the orders query flow; dependencies install explicitly; build, tests, and check pass");
+
+  const source = walk(path.join(consumer, "src/features/orders"));
+  const queryModule = source.find((filename) => /orders-queries\.[cm]?[jt]sx?$/.test(filename));
+  const panel = source.find((filename) => /orders-panel\.tsx$/.test(filename));
+  assert.ok(queryModule, "seed should include the feature's TanStack Query definitions");
+  assert.ok(panel, "seed should include the orders UI panel");
+  const queryText = fs.readFileSync(queryModule, "utf8");
+  assert.match(queryText, /queryKey|queryOptions/);
+  const featureText = source.map((filename) => fs.readFileSync(filename, "utf8")).join("\n");
+  assert.match(featureText, /useQuery/);
+  assert.match(featureText, /useMutation/);
+  assert.match(featureText, /invalidateQueries/);
+  const apiFile = source.find((filename) => /\/infrastructure\/api\/orders-api\.ts$/.test(filename));
+  assert.ok(apiFile, "seed should include the HTTP orders API adapter");
+  const readApi = source.find((filename) => /\/infrastructure\/api\/list-orders-api\.ts$/.test(filename));
+  const writeApi = source.find((filename) => /\/infrastructure\/api\/change-order-status-api\.ts$/.test(filename));
+  assert.ok(readApi, "seed should include a list API adapter");
+  assert.ok(writeApi, "seed should include a status mutation API adapter");
+  assert.match(featureText, /fetch(?:Json)?\s*\(/);
+  console.log("PASS generated list/status mutation uses the HTTP API and awaits query invalidation");
+
+  const forbidden = path.relative(consumer, path.join(consumer,
+    "src/features/orders/domain/forbidden-query.ts"));
+  write(forbidden, 'import { useQuery } from "@tanstack/react-query";\nvoid useQuery;\n');
+  let result = check(1);
+  assert.ok(result.diagnostics.some(({ ruleId, location }) => ruleId === "ARCH-027" && location?.file === forbidden),
+    "TanStack Query imports outside an allowed role should report ARCH-027");
+  fs.rmSync(path.join(consumer, forbidden));
+  clean();
+  console.log("PASS ARCH-027 detects a misplaced TanStack Query import");
+
+  const manifestPath = path.join(consumer, "package.json");
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+  const dependencies = manifest.dependencies;
+  const queryRange = dependencies?.["@tanstack/react-query"];
+  assert.ok(queryRange, "generated manifest should declare @tanstack/react-query");
+  const actualQueryVersion = JSON.parse(fs.readFileSync(
+    path.join(installedModules, "@tanstack/react-query/package.json"), "utf8")).version;
+  delete dependencies["@tanstack/react-query"];
+  write("package.json", `${JSON.stringify(manifest, null, 2)}\n`);
+  result = check(1);
+  assert.ok(result.diagnostics.some(({ ruleId, message }) => ruleId === "DEPS-006" && message.includes("@tanstack/react-query")),
+    "DEPS-006 should report a missing declared TanStack dependency");
+  manifest.dependencies = dependencies;
+  manifest.dependencies["@tanstack/react-query"] = "^4.0.0";
+  write("package.json", `${JSON.stringify(manifest, null, 2)}\n`);
+  result = check(1);
+  assert.ok(result.diagnostics.some(({ ruleId, message }) => ruleId === "DEPS-006" &&
+    message.includes("@tanstack/react-query") && /4\.0\.0/.test(message) && message.includes(actualQueryVersion)),
+  "DEPS-006 should report an unsupported declared TanStack version");
+  write("package.json", `${JSON.stringify({ ...manifest,
+    dependencies: { ...manifest.dependencies, "@tanstack/react-query": queryRange } }, null, 2)}\n`);
+  clean();
+  console.log("PASS DEPS-006 identifies missing and unsupported TanStack Query declarations");
+
+  const apiRoot = path.dirname(apiFile);
+  const relative = (filename) => path.relative(consumer, filename).split(path.sep).join("/");
+  const apiRelative = path.relative(consumer, apiRoot).split(path.sep).join("/");
+  write("organize-api.request.json", JSON.stringify({ kind: "organize-api", feature: "orders",
+    decisions: { "api-operations": "read-write" }, moves: [
+      { from: relative(readApi), to: `${apiRelative}/read/list-orders-api.ts` },
+      { from: relative(writeApi), to: `${apiRelative}/write/change-order-status-api.ts` },
+    ] }));
+  const plan = command(["plan", "organize-api.request.json", "--save", "organize-api.plan.json"]);
+  assert.equal(plan.status, "reviewable");
+  const gatewayUpdate = plan.operations.find((operation) =>
+    operation.kind === "update-file" && operation.path === relative(apiFile));
+  assert.ok(gatewayUpdate, "plan should update the gateway imports after both explicit moves");
+  assert.ok(gatewayUpdate.contents.indexOf("/read/list-orders-api.js") <
+    gatewayUpdate.contents.indexOf("/write/change-order-status-api.js"),
+  "reviewable plan contents should preserve the configured import order after moving the adapters");
+  assert.ok(plan.limitations.some((limitation) => limitation.code === "import-initialization-order-review"),
+    "plan should disclose that reordering static imports may change module initialization order");
+  assert.equal(command(["validate-plan", "organize-api.plan.json"]).valid, true);
+  assert.equal(command(["apply", "organize-api.plan.json"]).ok, true);
+  run(npm, ["run", "build"]);
+  run(npm, ["test"]);
+  clean();
+  write(forbidden, 'import { useQuery } from "@tanstack/react-query";\nvoid useQuery;\n');
+  const uiImportViolation = "src/features/orders/ui/components/forbidden-infrastructure.ts";
+  write(uiImportViolation, 'import * as forbidden from "@/features/orders/infrastructure/api/read/list-orders-api.js";\nvoid forbidden;\n');
+  result = check(1);
+  assert.ok(result.diagnostics.some(({ ruleId, location }) => ruleId === "ARCH-027" && location?.file === forbidden),
+    "ARCH-027 should remain active after API organization");
+  assert.ok(result.diagnostics.some(({ ruleId, location }) => ruleId === "ARCH-006" && location?.file === uiImportViolation),
+    "ARCH-006 should continue to block UI imports from the moved infrastructure API");
+  fs.rmSync(path.join(consumer, forbidden));
+  fs.rmSync(path.join(consumer, uiImportViolation));
+  clean();
+  console.log("PASS explicit flat-to-read/write plan preserves build/tests/check, ARCH-006 and ARCH-027");
+
+  const customConsumer = path.join(scratch, "custom-consumer");
+  fs.mkdirSync(customConsumer);
+  consumer = customConsumer;
+  run("git", ["init", "--quiet"]);
+  const customDesign = createInstalledSeedDesign({
+    runtime: "react-vite",
+    featureNames: ["archive", "billing", "orders"],
+    paths: { source: "client", features: "client/modules" },
+    architecture: {
+      layers: { domain: "model", application: "usecases", infrastructure: "adapters", ui: "view", composition: "wiring" },
+      extensions: { "backend-integration": true },
+      decisions: { "http-client": "feature" },
+      features: {
+        archive: {
+          extensions: { "server-cache": true },
+          decisions: {
+            "server-cache-library": "tanstack-query",
+            "cache-invalidation": "events",
+          },
+        },
+        orders: {
+          extensions: { "server-cache": true },
+          decisions: {
+            "server-cache-library": "tanstack-query",
+            "cache-invalidation": "events",
+            "api-contracts": "dto",
+            "use-case-organization": "read-write",
+          },
+        },
+        billing: {},
+      },
+    },
+    selection: { examples: [
+      { id: "tanstack-query-orders", owner: "archive" },
+      { id: "tanstack-query-orders", owner: "orders" },
+    ] },
+  });
+  write("design.json", `${JSON.stringify(customDesign, null, 2)}\n`);
+  command(["seed", "--design", "design.json"]);
+  fs.symlinkSync(installedModules, path.join(consumer, "node_modules"), "junction");
+  clean();
+  run(npm, ["run", "build"]);
+  run(npm, ["test"]);
+  const customSources = walk(path.join(consumer, "client/modules/orders"));
+  assert.ok(customSources.some((filename) => /orders-queries\.ts$/.test(filename)));
+  assert.ok(customSources.some((filename) => /orders-panel\.tsx$/.test(filename)));
+  const archiveSources = walk(path.join(consumer, "client/modules/archive"));
+  assert.ok(archiveSources.some((filename) => /orders-queries\.ts$/.test(filename)));
+
+  write("client/app/query-lifecycle-test.tsx", `import { useQueryClient } from "@tanstack/react-query";
+import { StrictMode, useEffect, useState, type ReactElement } from "react";
+import { createRoot } from "react-dom/client";
+
+import { ApplicationProviders } from "@/app/providers/query-client-provider.js";
+import { OrdersFeature as ArchiveOrdersFeature } from "@/modules/archive/index.js";
+import { OrdersFeature } from "@/modules/orders/index.js";
+
+declare global {
+  interface Window {
+    __querySignalCount?: number;
+    __queryAbortCount?: number;
+    __queryClients?: Record<string, ReturnType<typeof useQueryClient>>;
+  }
+}
+
+interface QueryInvalidationEvent {
+  readonly type: "updated";
+  readonly action: { readonly type: "invalidate" };
+  readonly query: { readonly queryKey: readonly unknown[] };
+}
+
+function isQueryInvalidationEvent(event: unknown): event is QueryInvalidationEvent {
+  if (typeof event !== "object" || event === null || !("type" in event) || !("action" in event) || !("query" in event)) return false;
+  const action = event.action;
+  const query = event.query;
+  return event.type === "updated" && typeof action === "object" && action !== null &&
+    "type" in action && action.type === "invalidate" && typeof query === "object" && query !== null &&
+    "queryKey" in query && Array.isArray(query.queryKey);
+}
+
+function queryInvalidationOwner(event: unknown): "orders" | "archive" | null {
+  if (!isQueryInvalidationEvent(event)) return null;
+  const owner: unknown = event.query.queryKey[1];
+  return owner === "orders" || owner === "archive" ? owner : null;
+}
+
+const originalFetch = window.fetch.bind(window);
+window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
+  if (typeof input === "string" && input.includes("/demo-api/archive/orders") && init?.method !== "PATCH") {
+    window.__querySignalCount = (window.__querySignalCount ?? 0) + Number(Boolean(init?.signal));
+    return new Promise<Response>((resolve, reject) => {
+      const timer = window.setTimeout(() => { void originalFetch(input, init).then(resolve, reject); }, 1200);
+      init?.signal?.addEventListener("abort", () => {
+        window.__queryAbortCount = (window.__queryAbortCount ?? 0) + 1;
+        window.clearTimeout(timer);
+        reject(new DOMException("Query was cancelled.", "AbortError"));
+      }, { once: true });
+    });
+  }
+  return originalFetch(input, init);
+};
+
+interface QueryStatusProps {
+  readonly appId: string;
+  readonly showOrders: boolean;
+  readonly showArchive: boolean;
+}
+
+export function QueryStatus({ appId, showOrders, showArchive }: QueryStatusProps): ReactElement {
+  const queryClient = useQueryClient();
+  const [invalidations, setInvalidations] = useState({ orders: 0, archive: 0 });
+  window.__queryClients ??= {};
+  window.__queryClients[appId] = queryClient;
+  useEffect(() => queryClient.getQueryCache().subscribe((event) => {
+    const owner = queryInvalidationOwner(event);
+    if (owner === "orders") setInvalidations((current) => ({ ...current, orders: current.orders + 1 }));
+    if (owner === "archive") setInvalidations((current) => ({ ...current, archive: current.archive + 1 }));
+  }), [queryClient]);
+  return <>
+    <output data-testid={appId + "-orders-invalidations"}>{invalidations.orders}</output>
+    <output data-testid={appId + "-archive-invalidations"}>{invalidations.archive}</output>
+    {showOrders && <OrdersFeature />}
+    {showArchive && <ArchiveOrdersFeature />}
+  </>;
+}
+
+export function TestApplication({ appId }: { readonly appId: string }): ReactElement {
+  const [mounted, setMounted] = useState(true);
+  const [showOrders, setShowOrders] = useState(true);
+  const [showArchive, setShowArchive] = useState(appId === "app-a");
+  return <section data-testid={appId}>
+    <button type="button" onClick={() => setShowOrders(false)}>Unmount orders</button>
+    <button type="button" onClick={() => setShowArchive(false)}>Unmount archive</button>
+    <button type="button" onClick={() => setMounted(false)}>Unmount application</button>
+    {mounted && <ApplicationProviders>
+      <QueryStatus appId={appId} showOrders={showOrders} showArchive={showArchive} />
+    </ApplicationProviders>}
+  </section>;
+}
+
+const container = document.getElementById("root");
+if (!container) throw new Error("The lifecycle test root is missing.");
+createRoot(container).render(<StrictMode><main><TestApplication appId="app-a" /><TestApplication appId="app-b" /></main></StrictMode>);
+`);
+  write("query-lifecycle.html", `<!doctype html>
+<html lang="en"><head><meta charset="UTF-8" /><title>Query lifecycle acceptance</title></head>
+<body><div id="root"></div><script type="module" src="/client/app/query-lifecycle-test.tsx"></script></body></html>
+`);
+  const testRoot = customDesign.paths.tests ?? "e2e";
+  write(`${testRoot}/query-lifecycle.spec.ts`, `import { expect, test } from "@playwright/test";
+
+test("keeps event invalidation alive after a feature unmounts and scopes it per client and feature", async ({ page }) => {
+  let releaseMutation = () => {};
+  let markMutationStarted = () => {};
+  const mutationGate = new Promise<void>((resolve) => { releaseMutation = resolve; });
+  const mutationStarted = new Promise<void>((resolve) => { markMutationStarted = resolve; });
+  await page.route("**/demo-api/orders/orders", (route) => route.fulfill({
+    status: 200, contentType: "application/json", body: JSON.stringify([
+      { id: "orders-1001", item: "Workshop materials", status: "pending" },
+      { id: "orders-1002", item: "Travel kit", status: "pending" },
+    ]),
+  }));
+  await page.route("**/demo-api/orders/orders/orders-1001", async (route) => {
+    if (route.request().method() !== "PATCH") return route.continue();
+    markMutationStarted();
+    await mutationGate;
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({
+      id: "orders-1001", item: "Workshop materials", status: "ready",
+    }) });
+  });
+  await page.goto("/query-lifecycle.html");
+  const appA = page.getByTestId("app-a");
+  const appB = page.getByTestId("app-b");
+  const ordersA = appA.getByRole("region", { name: "orders orders" });
+  const firstOrderA = ordersA.getByRole("listitem").filter({ hasText: "Workshop materials" });
+  await expect(ordersA.getByText("Workshop materials")).toBeVisible();
+  await expect(appB.getByRole("region", { name: "orders orders" }).getByText("Workshop materials")).toBeVisible();
+  await firstOrderA.getByRole("button", { name: "Mark ready" }).click();
+  await mutationStarted;
+  await appA.getByRole("button", { name: "Unmount orders" }).click();
+  releaseMutation();
+  await expect(appA.getByTestId("app-a-orders-invalidations")).toHaveText("1");
+  await expect(appA.getByTestId("app-a-archive-invalidations")).toHaveText("0");
+  await expect(appB.getByTestId("app-b-orders-invalidations")).toHaveText("0");
+});
+
+test("forwards AbortSignal through the generated query port and fetch adapter", async ({ page }) => {
+  await page.goto("/query-lifecycle.html");
+  const appA = page.getByTestId("app-a");
+  await expect(appA.getByRole("region", { name: "archive orders" }).getByText("Loading orders...")).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.__querySignalCount ?? 0)).toBeGreaterThan(0);
+  const abortsBeforeUnmount = await page.evaluate(() => window.__queryAbortCount ?? 0);
+  await appA.getByRole("button", { name: "Unmount archive" }).click();
+  await expect.poll(() => page.evaluate(() => window.__queryAbortCount ?? 0)).toBeGreaterThan(abortsBeforeUnmount);
+});
+
+test("disconnects the app composition scope when its provider unmounts during a pending write", async ({ page }) => {
+  let releaseMutation = () => {};
+  let markMutationStarted = () => {};
+  const mutationGate = new Promise<void>((resolve) => { releaseMutation = resolve; });
+  const mutationStarted = new Promise<void>((resolve) => { markMutationStarted = resolve; });
+  await page.route("**/demo-api/orders/orders", (route) => route.fulfill({
+    status: 200, contentType: "application/json", body: JSON.stringify([
+      { id: "orders-1001", item: "Workshop materials", status: "pending" },
+      { id: "orders-1002", item: "Travel kit", status: "pending" },
+    ]),
+  }));
+  await page.route("**/demo-api/orders/orders/orders-1001", async (route) => {
+    if (route.request().method() !== "PATCH") return route.continue();
+    markMutationStarted();
+    await mutationGate;
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({
+      id: "orders-1001", item: "Workshop materials", status: "ready",
+    }) });
+  });
+  await page.goto("/query-lifecycle.html");
+  const appA = page.getByTestId("app-a");
+  const ordersA = appA.getByRole("region", { name: "orders orders" });
+  const firstOrderA = ordersA.getByRole("listitem").filter({ hasText: "Workshop materials" });
+  await expect(ordersA.getByText("Workshop materials")).toBeVisible();
+  await firstOrderA.getByRole("button", { name: "Mark ready" }).click();
+  await mutationStarted;
+  await appA.getByRole("button", { name: "Unmount application" }).click();
+  releaseMutation();
+  await expect.poll(() => page.evaluate(() => window.__queryClients?.["app-a"]
+    ?.getMutationCache().getAll().at(-1)?.state.status ?? null)).toBe("success");
+  await expect.poll(() => page.evaluate(() => window.__queryClients?.["app-a"]
+    ?.getQueryState(["orders", "orders"])?.isInvalidated ?? false)).toBe(false);
+});
+`);
+  const knipConfig = JSON.parse(fs.readFileSync(path.join(consumer, ".repoatlas/knip.json"), "utf8"));
+  knipConfig.entry = [...new Set([...knipConfig.entry, "client/app/query-lifecycle-test.tsx"])];
+  write(".repoatlas/knip.json", `${JSON.stringify(knipConfig, null, 2)}\n`);
+  run(npm, ["run", "build"]);
+  run(npm, ["test"]);
+  console.log("PASS generated React modules preserve delayed event writes across feature unmounts, isolate clients/features, clean up provider scope, and forward cancellation");
+
+  const billingQuery = "client/modules/billing/model/forbidden-query.ts";
+  write(billingQuery, 'import { useQuery } from "@tanstack/react-query";\nvoid useQuery;\n');
+  result = check(1);
+  assert.ok(result.diagnostics.some(({ ruleId, location }) => ruleId === "ARCH-027" && location?.file === billingQuery),
+    "TanStack Query should remain scoped to the feature that selected it with custom paths and layers");
+  fs.rmSync(path.join(consumer, billingQuery));
+  clean();
+  console.log("PASS custom paths/layers build, and a second feature does not inherit the Query decision");
+
+  passed = true;
+  console.log("TanStack Query consumer acceptance passed.");
+} finally {
+  if (process.env.REPOATLAS_ACCEPTANCE_KEEP === "1" || !passed) {
+    console.log(`Consumer and evidence retained at ${scratch}`);
+  } else fs.rmSync(scratch, { recursive: true, force: true });
+}
