@@ -1,11 +1,12 @@
 import runtimeCatalog from "#src/architecture/seed-runtime-catalog.json" with { type: "json" };
+import { libraryIntegrationCatalog, resolveLibraryIntegrations } from "#src/architecture/library-integrations.js";
 import { createSeedRuntime, normalizeSeedRuntime } from "#src/architecture/seed-runtime.js";
 import catalog from "#src/architecture/decision-catalog.json" with { type: "json" };
 import skeleton from "#src/architecture/decision-skeleton.json" with { type: "json" };
 import templates from "#src/architecture/seed-templates.json" with { type: "json" };
 import { createReferenceArchitecture, normalizeArchitecture } from "#src/architecture/reference.js";
 import { getArchitectureSeedPlan } from "#src/architecture/seed-plan.js";
-import { getSeedExclusionReason, selectActiveSeedSelection } from "#src/architecture/seed-selection.js";
+import { getSeedExclusionReason, getSeedExampleAvailability, selectActiveSeedSelection } from "#src/architecture/seed-selection.js";
 import { seedContentFingerprint, seedDataFingerprint } from "#src/architecture/seed-fingerprint.js";
 import { createSeedTooling } from "#src/architecture/seed-tooling.js";
 import { canonicalJson } from "#src/architecture/canonical-json.js";
@@ -100,7 +101,7 @@ function sourceProjection(design) {
 }
 
 export function getSeedCatalogFingerprint() {
-  return seedDataFingerprint({ catalog, skeleton, templates, runtimeCatalog, toolingVersion: 3 });
+  return seedDataFingerprint({ catalog, skeleton, templates, runtimeCatalog, libraryIntegrationCatalog, toolingVersion: 5 });
 }
 
 /** A portable, closed data contract; it cannot carry code or shell commands. */
@@ -122,6 +123,14 @@ export function createSeedDesign(options = {}) {
   };
   if (!design.architecture) throw new TypeError("A seed design requires a feature-layered architecture mapping.");
   const projection = sourceProjection(design);
+  for (const reference of projection.references) {
+    resolveLibraryIntegrations(reference, { runtime: design.runtime });
+    const owner = reference.nodes.find((node) => node.role === "feature")?.owner;
+    for (const example of selection.examples.filter((entry) => entry.owner === owner)) {
+      const availability = getSeedExampleAvailability(example.id, reference, design.runtime);
+      if (!availability.available) throw new TypeError(availability.reasons.join(" "));
+    }
+  }
   const nodes = projection.references.flatMap((reference) => reference.nodes);
   const excludedNodes = selection.excluded.map((entry) => nodes.find((node) => node.nodeId === entry.nodeId && node.owner === entry.owner));
   design.selection = { ...selection, excluded: selection.excluded.filter((entry, index) =>

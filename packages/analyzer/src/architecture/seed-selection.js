@@ -1,4 +1,17 @@
 import catalog from "#src/architecture/decision-catalog.json" with { type: "json" };
+import { resolveLibraryIntegrations } from "#src/architecture/library-integrations.js";
+
+/** The same example requirements govern the designer and the exported seed. */
+export function getSeedExampleAvailability(id, reference, runtime = null) {
+  const definition = catalog.examples[id];
+  if (!definition) return { available: false, reasons: [`Unknown seed example "${id}".`] };
+  const reasons = [];
+  if (definition.runtime && definition.runtime !== runtime) reasons.push(`Select the ${definition.runtime} runtime for this example.`);
+  if (definition.integration && !resolveLibraryIntegrations(reference).some((entry) => entry.id === definition.integration)) {
+    reasons.push(`Select the ${definition.integration} integration for this feature.`);
+  }
+  return { available: reasons.length === 0, reasons };
+}
 
 /** Project already-validated preferences without losing choices for inactive variants. */
 export function selectActiveSeedSelection(reference, selection) {

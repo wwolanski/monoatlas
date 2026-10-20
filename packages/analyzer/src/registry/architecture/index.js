@@ -24,6 +24,7 @@ import { selfPublicEntrypointImport } from "#src/registry/architecture/self-publ
 import { sharedToApp } from "#src/registry/architecture/shared-to-app.js";
 import { sharedToFeature } from "#src/registry/architecture/shared-to-feature.js";
 import { uiToInfrastructure } from "#src/registry/architecture/ui-to-infrastructure.js";
+import { libraryImport } from "#src/registry/architecture/library-import.js";
 import { withConfigurationInputs } from "#src/registry/define-message.js";
 
 const architectureInputs = [
@@ -150,4 +151,5 @@ export const architectureMessages = {
   selfPublicEntrypointImport: configured(selfPublicEntrypointImport),
   sharedToFeature: configured(sharedToFeature),
   sharedToApp: configured(sharedToApp),
+  libraryImport: configured(libraryImport),
 };

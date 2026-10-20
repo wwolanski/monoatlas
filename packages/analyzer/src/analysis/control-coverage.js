@@ -1,4 +1,4 @@
-import { minimatch } from "minimatch";
+import { isIgnoredPath } from "#src/repository/ignored-path.js";
 import { getControlCoverage } from "#src/architecture/control-coverage.js";
 import { getRuleControl, isRuleExcepted } from "#src/config/rule-controls.js";
 import { hasBuiltinEslintExecutor } from "#src/config/base-eslint-config.js";
@@ -43,13 +43,10 @@ export function repositoryControlCoverage({ config, rules, reviews = [], path = 
     }
   }
   // An excluded parent excludes this target too. Glob matching stays in Node.
-  const parts = path?.split("/") ?? [];
-  const ignored = parts.some((_, index) => config.ignores.some((pattern) =>
-    minimatch(parts.slice(0, index + 1).join("/"), pattern, { dot: true }) ||
-    minimatch(`${parts.slice(0, index + 1).join("/")}/__repoatlas_ignore_probe__`, pattern, { dot: true })));
+  const ignored = path !== null && isIgnoredPath(path, config.ignores);
   const ignoredRules = ignored ? definitions.filter((definition) => definition.executors.some((executor) =>
     eslintIntegrations.has(executor.integration) || executor.provider === "knip" ||
-    executor.integration === "native" && ["reference-structure", "file-lines", "test-only-public-export"].includes(executor.rule)))
+    executor.integration === "native" && ["reference-structure", "file-lines", "test-only-public-export", "library-dependencies"].includes(executor.rule)))
     .map((definition) => definition.code) : [];
   return getControlCoverage({ rules: rules ?? definitions.map((definition) => definition.code), reviews,
     path, definitions, controls, exceptedRules, ignoredRules, availableExecutors, providerStates, execution, diagnostics });

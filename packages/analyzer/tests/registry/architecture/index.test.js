@@ -30,7 +30,8 @@ describe("architectureMessages", () => {
       "selfPublicEntrypointImport",
       "sharedToApp",
       "sharedToFeature",
+      "libraryImport",
       "uiToInfrastructure",
-    ]);
+    ].sort());
   });
 });

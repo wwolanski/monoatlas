@@ -1,0 +1,21 @@
+import { createQueryEslintConfigs, queryEslintPlugin } from "#src/config/query-eslint-config.js";
+
+// Executable adapters are explicit imports. The shared JSON catalog contains data only.
+const adapters = { "tanstack-query": createQueryEslintConfigs };
+export const libraryEslintPlugins = { "@tanstack/query": queryEslintPlugin };
+
+export function createLibraryEslintConfigs(integrations, { manifest = [], ignores = [] } = {}) {
+  return integrations.flatMap((state) => {
+    if (!state.integration.eslintAdapter || (!state.repositoryActive && !state.activeFeatures.length)) return [];
+    const adapter = adapters[state.integration.eslintAdapter];
+    if (!adapter) throw new TypeError(`No shipped ESLint adapter for "${state.integration.id}".`);
+    const repositoryIds = new Set(state.integration.packages.flatMap((entry) => entry.repositoryNodes));
+    const roots = [
+      ...state.activeFeatures.map((name) => state.features[name].nodes.find((node) => node.role === "feature")),
+      ...state.repositoryNodes.filter((node) => repositoryIds.has(node.nodeId)),
+    ].filter(Boolean);
+    const files = [...new Set(roots.map((node) => node.kind === "file" ? node.path : `${node.path}/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}`))];
+    return adapter({ files, typedFiles: files.flatMap((file) => manifest.map((pattern) => [file, pattern])) })
+      .map((config) => ({ ...config, ignores }));
+  });
+}

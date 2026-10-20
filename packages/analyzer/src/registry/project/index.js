@@ -1,6 +1,7 @@
 import { circularDependencies } from "#src/registry/project/circular-dependencies.js";
 import { duplicateExports } from "#src/registry/project/duplicate-exports.js";
 import { typeCheck } from "#src/registry/project/typecheck.js";
+import { libraryDependencies } from "#src/registry/project/library-dependencies.js";
 import { unresolvedImports } from "#src/registry/project/unresolved-imports.js";
 import { sourceDirectory } from "#src/registry/project/source-directory.js";
 import { referenceStructure } from "#src/registry/project/reference-structure.js";
@@ -65,6 +66,23 @@ const knipConfigured = (definition) =>
 export const projectMessages = {
   referenceStructure,
   typeCheck: withConfigurationInputs(typeCheck, typecheckInputs),
+  libraryDependencies: withConfigurationInputs(libraryDependencies, [
+    {
+      path: "architecture.features.<feature>.decisions.server-cache-library",
+      role: "integration-toggle",
+      description: "Activates the TanStack Query v5 package requirement for a feature.",
+    },
+    {
+      path: "package.json",
+      role: "runtime-dependencies",
+      description: "Declares the supported integration packages in the owning workspace manifest.",
+    },
+    {
+      path: "node_modules",
+      role: "installed-dependencies",
+      description: "Resolves the actual installed package versions from the owning workspace.",
+    },
+  ]),
   unusedFiles: knipConfigured(unusedFiles),
   unusedExports: knipConfigured(unusedExports),
   unusedTypes: knipConfigured(unusedTypes),

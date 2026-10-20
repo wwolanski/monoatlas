@@ -21,6 +21,8 @@ describe("runtime control coverage facts", () => {
     expect(status("STRUCTURE-002")).toBe("ignored");
     expect(status("QUALITY-001")).toBe("ignored");
     expect(status("ARCH-007")).toBe("ignored");
+    expect(status("DEPS-006")).toBe("ignored");
+    expect(status("QUERY-003")).toBe("ignored");
     expect(status("DEAD-001")).toBe("ignored");
     expect(status("STRUCTURE-001")).toBe("not-run");
     expect(status("TYPECHECK-001")).toBe("not-run");

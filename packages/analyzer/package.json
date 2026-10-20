@@ -37,6 +37,7 @@
   },
   "dependencies": {
     "@eslint/js": "^9.39.0",
+    "@tanstack/eslint-plugin-query": "5.104.5",
     "ajv": "^8.20.0",
     "eslint": "^9.39.0",
     "eslint-import-resolver-typescript": "^4.4.5",
@@ -48,6 +49,7 @@
     "globals": "^15.9.0",
     "knip": "^6.20.0",
     "minimatch": "^10.2.6",
+    "semver": "^7.8.5",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.64.0",
     "yaml": "^2.8.1"

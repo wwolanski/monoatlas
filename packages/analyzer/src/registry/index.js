@@ -1,5 +1,6 @@
 import { architectureMessages } from "#src/registry/architecture/index.js";
 import { projectMessages } from "#src/registry/project/index.js";
+import { queryMessages } from "#src/registry/query/index.js";
 import { qualityMessages } from "#src/registry/quality/index.js";
 import { relativeImportMessages } from "#src/registry/relative-imports/index.js";
 import { typesMessages } from "#src/registry/types/index.js";
@@ -26,6 +27,7 @@ export {
 export {
   architectureMessages,
   projectMessages,
+  queryMessages,
   qualityMessages,
   relativeImportMessages,
   typesMessages,

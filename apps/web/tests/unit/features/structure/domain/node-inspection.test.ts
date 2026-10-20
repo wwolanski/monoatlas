@@ -20,7 +20,7 @@ describe("node inspection context", () => {
     expect(result.rules.filter((id) => id === "STRUCTURE-002")).toHaveLength(1);
     expect(new Set(result.rules).size).toBe(result.rules.length);
     expect(result.reviews).toEqual(expect.arrayContaining([expect.objectContaining({ label: "Event-driven cache invalidation" })]));
-    expect(result.decisions.map((decision) => decision.id)).toEqual(["cache-invalidation"]);
+    expect(result.decisions.map((decision) => decision.id)).toEqual(["cache-invalidation", "server-cache-library"]);
     expect(result.flows.length).toBeGreaterThan(0);
     expect(result.policies.length).toBeGreaterThan(0);
     expect(result.rules.every((rule) => /^[A-Z]+-\d+$/.test(rule))).toBe(true);

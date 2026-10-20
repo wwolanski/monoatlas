@@ -14,6 +14,7 @@ export {
   checkReferenceStructure,
   checkSourceDirectory,
   checkTestOnlyPublicExports,
+  checkLibraryDependencies,
   normalizeKnipReport,
   resolveTypeScriptBin,
   runKnip,

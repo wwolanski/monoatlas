@@ -1,0 +1,52 @@
+{
+  "apiVersion": "repoatlas.library-integrations/v1",
+  "integrations": {
+    "tanstack-query": {
+      "decision": "server-cache-library",
+      "value": "tanstack-query",
+      "label": "TanStack Query v5",
+      "module": "server-cache",
+      "scope": "feature",
+      "runtimes": ["react-vite"],
+      "eslintAdapter": "tanstack-query",
+      "requires": [],
+      "conflicts": [],
+      "seed": {
+        "adapter": "tanstack-query",
+        "example": "tanstack-query-orders",
+        "requiredNodes": ["repository.app-providers"]
+      },
+      "checks": {
+        "imports": ["ARCH-027"],
+        "dependencies": ["DEPS-006"],
+        "usage": ["QUERY-001", "QUERY-002", "QUERY-003", "QUERY-004", "QUERY-005", "QUERY-006", "QUERY-007"]
+      },
+      "review": [
+        "Verify query key ownership and invalidation for every successful write.",
+        "Keep cache subscriptions alive for the operations they serve, including writes finishing after a view unmounts.",
+        "Verify cancellation, error recovery and isolation between clients and features in behavioral tests."
+      ],
+      "packages": [
+        {
+          "name": "@tanstack/query-core",
+          "version": "5.104.5",
+          "supportedMajor": 5,
+          "manifestFields": ["dependencies", "peerDependencies", "optionalDependencies"],
+          "featureRoles": ["infrastructure", "composition"],
+          "featureModuleRoles": { "infrastructure": ["server-cache"] },
+          "repositoryRoles": ["composition", "entrypoint"],
+          "repositoryNodes": ["repository.app"]
+        },
+        {
+          "name": "@tanstack/react-query",
+          "version": "5.104.5",
+          "supportedMajor": 5,
+          "manifestFields": ["dependencies", "peerDependencies", "optionalDependencies"],
+          "featureRoles": ["composition"],
+          "repositoryRoles": ["composition", "entrypoint"],
+          "repositoryNodes": ["repository.app"]
+        }
+      ]
+    }
+  }
+}

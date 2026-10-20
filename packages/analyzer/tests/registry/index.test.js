@@ -26,6 +26,7 @@ describe("lint message registry", () => {
       "architecture",
       "project",
       "quality",
+      "query",
       "relativeImports",
       "tests",
       "types",

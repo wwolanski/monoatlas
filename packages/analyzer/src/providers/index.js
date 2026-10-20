@@ -17,3 +17,7 @@ export {
   checkTestOnlyPublicExports,
   TEST_ONLY_PUBLIC_EXPORT_RULE_ID,
 } from "#src/providers/test-only-public-exports.js";
+export {
+  checkLibraryDependencies,
+  LIBRARY_DEPENDENCIES_RULE_ID,
+} from "#src/providers/library-dependencies.js";

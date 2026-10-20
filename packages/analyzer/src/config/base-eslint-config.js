@@ -20,6 +20,7 @@ import {
 import noSelfPublicEntrypointImport from "#src/eslint-rules/architecture/no-self-public-entrypoint-import.js";
 import noPublicApiExportAlias from "#src/eslint-rules/architecture/no-public-api-export-alias.js";
 import noPublicApiWildcardExport from "#src/eslint-rules/architecture/no-public-api-wildcard-export.js";
+import libraryBoundaries from "#src/eslint-rules/architecture/library-boundaries.js";
 import noTypesTypesFile from "#src/eslint-rules/types/no-types-types-file.js";
 import relativeImportExtensionRule from "#src/eslint-rules/relative-imports/relative-import-extension.js";
 import noRelativeInternalImportsRule from "#src/eslint-rules/relative-imports/no-relative-internal-imports.js";
@@ -30,6 +31,8 @@ import testModuleBoundary from "#src/eslint-rules/tests/test-module-boundary.js"
 import { lintMessageRegistry } from "#src/registry/index.js";
 import { profileBoundaryElements, profileBoundaryPolicies } from "#src/architecture/boundaries.js";
 import { normalizeArchitecture, createReferenceArchitecture } from "#src/architecture/reference.js";
+import { repositoryLibraryIntegrations } from "#src/config/library-integration-settings.js";
+import { createLibraryEslintConfigs, libraryEslintPlugins } from "#src/config/library-eslint-config.js";
 import { DEFAULT_PUBLIC_ENTRYPOINTS } from "#src/repository/module-specifier-resolver.js";
 import {
   explicitExtensionOptions,
@@ -86,6 +89,7 @@ const localArchitectureRules = {
     "no-pass-through-public-api": noPassThroughPublicApi,
     "no-public-api-export-alias": noPublicApiExportAlias,
     "no-public-api-wildcard-export": noPublicApiWildcardExport,
+    "library-boundaries": libraryBoundaries,
     "public-entrypoint-only": publicEntrypointOnly,
     "test-module-boundary": testModuleBoundary,
     "no-types-types-file": noTypesTypesFile,
@@ -98,6 +102,7 @@ const localArchitectureRules = {
 export function hasBuiltinEslintExecutor(executor) {
   if (executor.integration === "core-rule") return executor.provider === "eslint" && executor.rule === "no-restricted-syntax";
   const plugins = {
+    ...libraryEslintPlugins,
     local: localArchitectureRules,
     boundaries,
     "@typescript-eslint": tseslint.plugin,
@@ -119,6 +124,7 @@ export function createBaseEslintConfig({ effectiveConfig, resolverCacheKey }) {
   const testing = effectiveConfig.testing;
   const alias = normalizePath(effectiveConfig.alias);
   const repositoryRoot = effectiveConfig.root ?? process.cwd();
+  const libraryIntegrations = repositoryLibraryIntegrations({ architecture, paths, root: repositoryRoot });
   const configuredPublicEntrypointOptions = publicEntrypointOptions(
     effectiveConfig.rules,
     "ARCH-007",
@@ -163,6 +169,7 @@ export function createBaseEslintConfig({ effectiveConfig, resolverCacheKey }) {
             alias,
             paths: { source, features, packages, tests },
             architecture: effectiveConfig.architecture,
+            libraryIntegrations,
             scaffolding: effectiveConfig.scaffolding,
             publicEntrypoints,
             packagePolicy: effectiveConfig.packagePolicy,
@@ -285,6 +292,7 @@ export function createBaseEslintConfig({ effectiveConfig, resolverCacheKey }) {
         alias,
         paths: { source, features, packages, tests },
         architecture: effectiveConfig.architecture,
+        libraryIntegrations,
         scaffolding: effectiveConfig.scaffolding,
         publicEntrypoints,
         packagePolicy: effectiveConfig.packagePolicy,
@@ -309,6 +317,7 @@ export function createBaseEslintConfig({ effectiveConfig, resolverCacheKey }) {
       "local/no-private-package-imports": "error",
       "local/allowed-package-dependencies": "error",
       "local/package-layer-boundaries": "error",
+      "local/library-boundaries": "error",
       "local/no-self-public-entrypoint-import": [
         "error",
         configuredPublicEntrypointOptions,
@@ -739,6 +748,7 @@ export function createBaseEslintConfig({ effectiveConfig, resolverCacheKey }) {
     },
   },
   ...typeScriptConfig,
+  ...createLibraryEslintConfigs(libraryIntegrations, { manifest: tsManifest, ignores: testOnlyFilePatterns }),
   ];
   const extensionContext = {
     alias,

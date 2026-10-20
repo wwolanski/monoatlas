@@ -9,6 +9,7 @@ describe("projectMessages", () => {
       "duplicateExports",
       "referenceStructure",
       "sourceDirectory",
+      "libraryDependencies",
       "typeCheck",
       "unlistedDependencies",
       "unresolvedImports",
@@ -18,6 +19,6 @@ describe("projectMessages", () => {
       "unusedExports",
       "unusedFiles",
       "unusedTypes",
-    ]);
+    ].sort());
   });
 });

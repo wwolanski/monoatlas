@@ -8,6 +8,7 @@ describe("message registry data entrypoint", () => {
       "architecture",
       "project",
       "quality",
+      "query",
       "relativeImports",
       "tests",
       "types",

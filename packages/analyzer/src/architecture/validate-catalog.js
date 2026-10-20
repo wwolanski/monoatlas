@@ -1,4 +1,5 @@
 import skeleton from "#src/architecture/decision-skeleton.json" with { type: "json" };
+import { libraryIntegrationCatalog, validateLibraryIntegrationCatalog } from "#src/architecture/library-integrations.js";
 
 const LAYERS = ["domain", "application", "infrastructure", "ui", "composition"];
 function validateSeedSelection(node, field, fail, independent = false) {
@@ -190,7 +191,14 @@ export function validateArchitectureCatalog(catalog, { ruleIds } = {}) {
   const exampleNodeIds = new Set();
   for (const [id, example] of Object.entries(catalog.examples ?? {})) {
     const field = `examples.${id}`;
-    if (example.owner !== "feature" || !example.nodes?.length) fail(field, "must declare feature-owned example nodes");
+    if (example.owner !== "feature" || !Array.isArray(example.nodes) ||
+        (!example.nodes.length && !example.integration)) fail(field, "must declare feature-owned nodes or a runtime integration example");
+    if (example.integration) {
+      const integration = libraryIntegrationCatalog.integrations[example.integration];
+      if (!integration || integration.seed?.example !== id || !integration.runtimes.includes(example.runtime)) {
+        fail(field, "runtime example must match its integration adapter and supported runtime");
+      }
+    }
     for (const node of example.nodes) {
       validateNode(node, `${field}.nodes`, fail);
       if (node.contentKind !== "example" || node.exampleSet !== id) fail(`${field}.nodes`, "example nodes must identify their example set");
@@ -229,5 +237,6 @@ export function validateArchitectureCatalog(catalog, { ruleIds } = {}) {
     order.push(id);
   }
   extensions.forEach(visit);
+  validateLibraryIntegrationCatalog(libraryIntegrationCatalog, { architectureCatalog: catalog, ruleIds });
   return { extensionOrder: order };
 }

@@ -14,6 +14,7 @@ import { checkSourceDirectory } from "#src/providers/source-directory.js";
 import { runKnip } from "#src/providers/knip.js";
 import { runTypecheck } from "#src/providers/typecheck.js";
 import { checkTestOnlyPublicExports } from "#src/providers/test-only-public-exports.js";
+import { checkLibraryDependencies } from "#src/providers/library-dependencies.js";
 import {
   lintMessageRegistry,
   mergeRuleRegistries,
@@ -346,6 +347,17 @@ export async function analyzeRepository({
       enabledExecution(config.rules, "TEST-002", {
         executor: executor("repoatlas", "native", "test-only-public-export"),
         scope: repositoryScope("Entrypoint and consumer traversal scope is not reported by this provider."),
+      }, execution),
+    );
+    providerStage(
+      "library-dependencies",
+      () => checkLibraryDependencies(config),
+      diagnostics,
+      errors,
+      textWrite,
+      enabledExecution(config.rules, "DEPS-006", {
+        executor: executor("repoatlas", "native", "library-dependencies"),
+        scope: repositoryScope("Checks package declarations and locally resolved installed versions only for active library integrations."),
       }, execution),
     );
   }

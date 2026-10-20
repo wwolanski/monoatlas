@@ -55,7 +55,8 @@
         "api-contracts": "colocated",
         "state-selectors": "colocated",
         "ui-logic": "colocated",
-        "cache-invalidation": "colocated"
+        "cache-invalidation": "colocated",
+        "server-cache-library": "none"
       },
       "extensions": {
         "backend-integration": false,
@@ -69,7 +70,8 @@
         "api-contracts",
         "state-selectors",
         "ui-logic",
-        "cache-invalidation"
+        "cache-invalidation",
+        "server-cache-library"
       ],
       "extensionOverrides": [
         "backend-integration",
@@ -968,6 +970,64 @@
           ]
         }
       }
+    },
+    "server-cache-library": {
+      "label": "Server cache library",
+      "description": "Optional server-data integration. TanStack Query v5 declares its dependencies and architectural controls. React + Vite adds provider wiring; the orders example is a separate choice.",
+      "scope": "feature",
+      "module": "server-cache",
+      "affects": [
+        "server-cache"
+      ],
+      "requires": "server-cache",
+      "default": "none",
+      "identity": {
+        "icon": "layers",
+        "color": "teal"
+      },
+      "options": {
+        "none": {
+          "label": "No managed library",
+          "description": "Keep the cache boundary without a RepoAtlas-managed library or generated cache implementation.",
+          "identity": {
+            "icon": "layers",
+            "color": "teal"
+          },
+          "nodes": []
+        },
+        "tanstack-query": {
+          "label": "TanStack Query v5",
+          "description": "Query and mutation options in infrastructure, React bindings in composition, presentation through props. Requires @tanstack/query-core and @tanstack/react-query v5.",
+          "identity": {
+            "icon": "refresh-cw",
+            "color": "teal"
+          },
+          "affects": [
+            "server-cache",
+            "application",
+            "composition"
+          ],
+          "requiresLayers": [
+            "application",
+            "composition",
+            "ui"
+          ],
+          "policies": [
+            "tanstack-query"
+          ],
+          "nodes": [],
+          "flows": [
+            {
+              "id": "query-binding",
+              "from": "composition",
+              "via": "server-cache",
+              "to": "application",
+              "kind": "dependency",
+              "description": "Composition connects private query adapters with application operations and passes presentation data to UI. Runtime collaboration does not authorize reverse imports."
+            }
+          ]
+        }
+      }
     }
   },
   "modules": {
@@ -1279,6 +1339,52 @@
           "description": "Check that composition subscribes to the correct events and invalidates the intended entries."
         }
       ]
+    },
+    "tanstack-query": {
+      "label": "TanStack Query integration",
+      "description": "Explicit library activation, supported installed dependencies and architectural import boundaries. Cache behavior is verified by runtime tests and review.",
+      "modules": [
+        "server-cache",
+        "application",
+        "composition"
+      ],
+      "checks": [
+        {
+          "kind": "imports",
+          "rules": [
+            "ARCH-027",
+            "ARCH-004",
+            "ARCH-006",
+            "ARCH-015"
+          ],
+          "description": "Check explicit Query activation and allowed package roles; application and UI cannot import infrastructure or composition internals."
+        },
+        {
+          "kind": "structure",
+          "rules": [
+            "DEPS-006"
+          ],
+          "description": "Check the owning package manifest and resolved installed versions for the active Query integration."
+        },
+        {
+          "kind": "imports",
+          "rules": [
+            "QUERY-001",
+            "QUERY-002",
+            "QUERY-003",
+            "QUERY-004",
+            "QUERY-005",
+            "QUERY-006",
+            "QUERY-007"
+          ],
+          "description": "Run the official Query recommended ESLint rules in active integrations. Type-aware checks require files covered by the lint TypeScript project; behavioral invalidation still needs tests."
+        },
+        {
+          "kind": "review",
+          "rules": [],
+          "description": "Verify query keys, invalidation after successful mutations and view unmounts, cancellation, error recovery and isolation between QueryClients with behavioral tests. Do not mirror server cache into a client store without a separate purpose."
+        }
+      ]
     }
   },
   "presets": {
@@ -1334,6 +1440,14 @@
     }
   ],
   "examples": {
+    "tanstack-query-orders": {
+      "label": "TanStack Query orders",
+      "description": "Editable orders list, mutation and invalidation with a local demo API. Requires the selected Query integration and React + Vite.",
+      "owner": "feature",
+      "runtime": "react-vite",
+      "integration": "tanstack-query",
+      "nodes": []
+    },
     "inventory-reservation": {
       "label": "Inventory reservation",
       "owner": "feature",

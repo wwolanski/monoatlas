@@ -143,8 +143,10 @@ export interface ArchitectureDecisionCatalog {
     readonly label: string;
     readonly description: string;
     readonly owner: "feature";
+    readonly runtime?: SeedRuntime;
+    readonly integration?: string;
     readonly nodes: readonly ArchitectureNodeContribution[];
-    readonly publicExports: readonly { readonly nodeId: string; readonly name: string; readonly targetNodeId: string }[];
+    readonly publicExports?: readonly { readonly nodeId: string; readonly name: string; readonly targetNodeId: string }[];
   }>>;
 }
 
@@ -617,6 +619,46 @@ export interface ArchitectureJsonSchema {
 
 export const architectureDecisionCatalog: ArchitectureDecisionCatalog;
 export const architectureConfigSchema: ArchitectureJsonSchema;
+export interface LibraryIntegrationPackage {
+  readonly name: string;
+  /** Exact initial version used by generated projects. */
+  readonly version: string;
+  /** Supported installed major version. */
+  readonly supportedMajor: number;
+  readonly manifestFields: readonly string[];
+  readonly featureRoles: readonly (ArchitectureLayer | "state")[];
+  readonly featureModuleRoles?: Readonly<Record<string, readonly string[]>>;
+  readonly repositoryRoles: readonly (ArchitectureLayer | "state" | "entrypoint")[];
+  readonly repositoryNodes: readonly string[];
+}
+export interface LibraryIntegrationDefinition {
+  readonly decision: string;
+  readonly value: string;
+  readonly label: string;
+  readonly module: string;
+  readonly scope: ArchitectureScope;
+  readonly runtimes: readonly string[];
+  readonly eslintAdapter?: string;
+  readonly requires: readonly string[];
+  readonly conflicts: readonly string[];
+  readonly seed?: { readonly adapter: string; readonly example?: string; readonly requiredNodes: readonly string[] };
+  readonly checks: { readonly imports: readonly string[]; readonly dependencies: readonly string[]; readonly usage: readonly string[] };
+  readonly review: readonly string[];
+  readonly packages: readonly LibraryIntegrationPackage[];
+}
+export interface LibraryIntegrationCatalog {
+  readonly apiVersion: "repoatlas.library-integrations/v1";
+  readonly integrations: Readonly<Record<string, LibraryIntegrationDefinition>>;
+}
+export interface ResolvedLibraryIntegration extends LibraryIntegrationDefinition {
+  readonly id: string;
+  readonly owner: string;
+}
+export const libraryIntegrationCatalog: LibraryIntegrationCatalog;
+export function validateLibraryIntegrationCatalog(catalog?: LibraryIntegrationCatalog, options?: { readonly architectureCatalog?: ArchitectureDecisionCatalog; readonly ruleIds?: readonly string[] }): LibraryIntegrationCatalog;
+export function resolveLibraryIntegrations(reference: DecisionReferenceArchitecture, options?: { readonly catalog?: LibraryIntegrationCatalog; readonly runtime?: SeedRuntime }): ResolvedLibraryIntegration[];
+export function collectLibraryIntegrationDependencies(references: readonly DecisionReferenceArchitecture[], options?: { readonly catalog?: LibraryIntegrationCatalog; readonly runtime?: SeedRuntime }): Record<string, string>;
+export function getSeedExampleAvailability(id: string, reference: DecisionReferenceArchitecture, runtime?: SeedRuntime): { readonly available: boolean; readonly reasons: readonly string[] };
 /** Null permits omission; otherwise explains the architecture or dependency constraint. */
 export function getSeedExclusionReason(node: ArchitectureReferenceNode, reference?: DecisionReferenceArchitecture): string | null;
 export function getNodeInspection(
