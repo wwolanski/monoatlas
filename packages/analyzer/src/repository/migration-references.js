@@ -110,7 +110,7 @@ function pathSensitiveReferences(file, contents, moved) {
 function hasRequireBinding(contents, file) {
   const source = ts.createSourceFile(file, contents, ts.ScriptTarget.Latest, true);
   let bound = false;
-  const bindsRequire = (name) => ts.isIdentifier(name) && name.text === "require";
+  const bindsRequire = (name) => name !== undefined && ts.isIdentifier(name) && name.text === "require";
   function visit(node) {
     if ((ts.isVariableDeclaration(node) || ts.isParameter(node) || ts.isBindingElement(node)) && bindsRequire(node.name)) bound = true;
     else if ((ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node)) && node.name?.text === "require") bound = true;

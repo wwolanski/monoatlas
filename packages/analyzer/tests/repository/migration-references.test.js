@@ -37,6 +37,34 @@ function setup(files) {
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
 
 describe("planMigrationReferences", () => {
+  it.each([
+    "import { api }",
+    "import type { Api }",
+    "import * as api",
+    "import defaultApi, { api }",
+  ])("rewrites mixed %s and unshadowed require references", (clause) => {
+    const importer = "src/app/main.ts";
+    const specifier = "@/features/orders/api.js";
+    const contents = `${clause} from '${specifier}';\nconst common = require('${specifier}');\n`;
+    const { root, config, entries } = setup({
+      "src/features/orders/api.ts": "export const api = 1;\n",
+      [importer]: contents,
+    });
+    const result = planMigrationReferences({
+      root, config,
+      observation: {
+        entries,
+        imports: dependencyLiterals(importer, contents).dependencies.map((reference) => ({ path: importer, ...reference })),
+      },
+      moves: [{ from: "src/features/orders/api.ts", to: "src/features/orders/data/api.ts" }],
+    });
+
+    expect(result.blockers).toEqual([]);
+    expect(result.updates).toEqual([
+      expect.objectContaining({ path: importer, contents: contents.replaceAll(specifier, "@/features/orders/data/api.js") }),
+    ]);
+  });
+
   it("rewrites only module literal ranges in moved files and incoming importers", () => {
     const { root, config, entries } = setup({
       "src/features/orders/api.ts": "export const api = 1;\n",
