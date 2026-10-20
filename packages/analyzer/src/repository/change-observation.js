@@ -29,6 +29,13 @@ export function dependencyLiterals(file, contents) {
   const source = ts.createSourceFile(file, contents, ts.ScriptTarget.Latest, true);
   const dependencies = [];
   const unknown = [];
+  const isModuleRequire = (expression) => (
+    (ts.isPropertyAccessExpression(expression) && ts.isIdentifier(expression.expression) &&
+      expression.expression.text === "module" && expression.name.text === "require") ||
+    (ts.isElementAccessExpression(expression) && ts.isIdentifier(expression.expression) &&
+      expression.expression.text === "module" && expression.argumentExpression &&
+      ts.isStringLiteralLike(expression.argumentExpression) && expression.argumentExpression.text === "require")
+  );
   function visit(node) {
     let argument;
     let referenceKind = "module";
@@ -50,6 +57,7 @@ export function dependencyLiterals(file, contents) {
     } else if (ts.isCallExpression(node) && (
       node.expression.kind === ts.SyntaxKind.ImportKeyword ||
       (ts.isIdentifier(node.expression) && node.expression.text === "require") ||
+      isModuleRequire(node.expression) ||
       (ts.isPropertyAccessExpression(node.expression) &&
         ((ts.isIdentifier(node.expression.expression) && node.expression.expression.text === "require" && node.expression.name.text === "resolve") ||
           (ts.isMetaProperty(node.expression.expression) && node.expression.expression.keywordToken === ts.SyntaxKind.ImportKeyword && node.expression.expression.name.text === "meta" && node.expression.name.text === "resolve") ||
@@ -58,6 +66,10 @@ export function dependencyLiterals(file, contents) {
       argument = node.arguments[0];
       if (node.expression.kind === ts.SyntaxKind.ImportKeyword) sourceKind = "dynamic-import";
       else if (ts.isIdentifier(node.expression) && node.expression.text === "require") sourceKind = "require";
+      else if (isModuleRequire(node.expression)) {
+        sourceKind = "module-require";
+        referenceKind = "path-sensitive";
+      }
       else if (ts.isPropertyAccessExpression(node.expression)) {
         sourceKind = node.expression.name.text === "resolve" ? "resolve-call" : "mock-call";
         referenceKind = "path-sensitive";

@@ -66,12 +66,37 @@ function checkProjectedResolution(root, config, importer, specifier, intended, i
   return matches.length === 1 && matches[0] === intended;
 }
 
+function staticPropertyName(node) {
+  if (ts.isIdentifier(node) || ts.isStringLiteralLike(node)) return node.text;
+  if (ts.isComputedPropertyName(node) && ts.isStringLiteralLike(node.expression)) return node.expression.text;
+  return null;
+}
+
+function metadataUseNeedsReview(node, stableProperty) {
+  const parent = node.parent;
+  if (ts.isPropertyAccessExpression(parent) && parent.expression === node) return parent.name.text !== stableProperty;
+  if (ts.isElementAccessExpression(parent) && parent.expression === node) {
+    return !parent.argumentExpression || !ts.isStringLiteralLike(parent.argumentExpression) || parent.argumentExpression.text !== stableProperty;
+  }
+  if (ts.isVariableDeclaration(parent) && parent.initializer === node && ts.isObjectBindingPattern(parent.name)) {
+    return parent.name.elements.some((element) => element.dotDotDotToken ||
+      staticPropertyName(element.propertyName ?? element.name) !== stableProperty);
+  }
+  if (parent.name === node || ts.isTypeOfExpression(parent)) return false;
+  return true;
+}
+
 function pathSensitiveReferences(file, contents, moved) {
   const source = ts.createSourceFile(file, contents, ts.ScriptTarget.Latest, true);
   const found = [];
+  const isImportMeta = (node) => ts.isMetaProperty(node) &&
+    node.keywordToken === ts.SyntaxKind.ImportKeyword && node.name.text === "meta";
   function visit(node) {
-    if (moved && ts.isPropertyAccessExpression(node) && ts.isMetaProperty(node.expression) && node.expression.keywordToken === ts.SyntaxKind.ImportKeyword && node.expression.name.text === "meta" && node.name.text === "url") {
-      found.push(blocker("path-sensitive-reference", file, "import.meta.url may depend on this file's location; review it after moving the file."));
+    if (moved && isImportMeta(node) && metadataUseNeedsReview(node, "env")) {
+      found.push(blocker("path-sensitive-reference", file, "This import.meta use may expose location-dependent module metadata; review it after moving the file."));
+    }
+    if (moved && ts.isIdentifier(node) && node.text === "module" && metadataUseNeedsReview(node, "exports")) {
+      found.push(blocker("path-sensitive-reference", file, "This module use may depend on the file's location; review it after moving the file."));
     }
     if (moved && ts.isIdentifier(node) && ["__dirname", "__filename"].includes(node.text)) {
       found.push(blocker("path-sensitive-reference", file, `${node.text} may depend on this file's location; review it after moving the file.`));

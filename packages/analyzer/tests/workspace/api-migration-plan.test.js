@@ -157,4 +157,50 @@ describe("explicit API migration planning", () => {
       expect.objectContaining({ code: "computed-dependency", path: "src/features/orders/composition/lazy.ts" }),
     ]) });
   });
+
+  it.each([
+    'new URL("./asset.json", import.meta["url"]);',
+    'new URL("./asset.json", import.meta[`url`]);',
+    "const directory = import.meta.dirname;",
+    'const filename = import.meta["filename"];',
+    "const property = getLocationProperty(); const location = import.meta[property];",
+    "const { url } = import.meta;",
+    "const { url: moduleUrl } = import.meta;",
+    "const { ...env } = import.meta;",
+    "const metadata = import.meta; const location = metadata.url;",
+    "consume(import.meta);",
+  ])("blocks moved files when import.meta may expose location-dependent metadata: %s", (reference) => {
+    const root = fixture();
+    write(root, `${api}/fetch.ts`, `${reference}\nexport const fetch = () => 42;\n`);
+    expect(planFor(root)).toMatchObject({ status: "blocked", blockers: expect.arrayContaining([
+      expect.objectContaining({ code: "path-sensitive-reference", path: `${api}/fetch.ts` }),
+    ]) });
+  });
+
+  it("permits a known stable import.meta.env access in a moved file", () => {
+    const root = fixture();
+    write(root, `${api}/fetch.ts`, "export const mode = import.meta.env.MODE;\n");
+    expect(planFor(root)).toMatchObject({ status: "reviewable", blockers: [] });
+  });
+
+  it.each([
+    ["fetch.cjs", "module.filename"],
+    ["fetch.cts", "module[\"filename\"]"],
+    ["fetch.cjs", "const { path: directory } = module;"],
+    ["fetch.cts", "const { ...exports } = module;"],
+    ["fetch.cts", "const nodeModule = module; const directory = nodeModule.path;"],
+    ["fetch.cjs", 'module.require("./helper.cjs");'],
+  ])("blocks moved CommonJS files whose module metadata may depend on location: %s (%s)", (file, reference) => {
+    const root = fixture();
+    write(root, `${api}/${file}`, `${reference}\nmodule.exports = {};\n`);
+    expect(planFor(root, [assignment(file)])).toMatchObject({ status: "blocked", blockers: expect.arrayContaining([
+      expect.objectContaining({ code: "path-sensitive-reference", path: `${api}/${file}` }),
+    ]) });
+  });
+
+  it("permits ordinary module.exports use in a moved CommonJS file", () => {
+    const root = fixture();
+    write(root, `${api}/fetch.cjs`, "module.exports = { value: 42 };\n");
+    expect(planFor(root, [assignment("fetch.cjs")])).toMatchObject({ status: "reviewable", blockers: [] });
+  });
 });

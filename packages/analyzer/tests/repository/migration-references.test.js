@@ -145,6 +145,34 @@ describe("planMigrationReferences", () => {
     expect(result.blockers).not.toContainEqual(expect.objectContaining({ code: "path-sensitive-reference", path: stable }));
   });
 
+  it.each([
+    'module.require("../features/orders/api.js");',
+    'module["require"]("../features/orders/api.js");',
+  ])("blocks incoming CommonJS module.require references when the target moves: %s", (reference) => {
+    const { root, config } = setup({
+      "src/features/orders/api.ts": "export const api = 1;\n",
+      "src/shared/consumer.ts": `${reference}\n`,
+    });
+    const settings = { ...config, paths: { source: "src", packages: null, tests: null }, testing: { roots: [] }, rules: {} };
+    const observation = observeArchitectureChange(root, settings, {
+      scope: { path: "src/features/orders" }, requirements: [], boundaries: [],
+    });
+    expect(observation.imports).toContainEqual(expect.objectContaining({
+      path: "src/shared/consumer.ts", specifier: "../features/orders/api.js",
+      target: "src/features/orders/api.ts", referenceKind: "path-sensitive",
+    }));
+    const result = planMigrationReferences({
+      root,
+      config: settings,
+      observation,
+      moves: [{ from: "src/features/orders/api.ts", to: "src/features/orders/data/api.ts" }],
+    });
+    expect(result.blockers).toContainEqual(expect.objectContaining({
+      code: "path-sensitive-reference", path: "src/shared/consumer.ts", specifier: "../features/orders/api.js",
+    }));
+    expect(result.updates).toEqual([]);
+  });
+
   it("blocks require calls when require is locally bound", () => {
     const { root, config, entries } = setup({
       "src/features/orders/api.ts": "export {}\n",
@@ -190,6 +218,26 @@ describe("planMigrationReferences", () => {
     expect(result.blockers).toEqual([]);
     expect(result.updates[0].contents).toContain("@import {Api} from './data/api.js'");
     expect(result.updates[0].contents).toContain("import('./data/api.js').Api");
+  });
+
+  it("rewrites external import-equals and literal require references", () => {
+    const { root, config, entries } = setup({
+      "src/features/orders/api.ts": "export const api = 1;\n",
+      "src/features/orders/service.ts": 'import api = require("./api.js");\nexport const required = require("./api.js");\nexport const dynamic = () => import("./api.js");\n',
+    });
+    const service = "src/features/orders/service.ts";
+    const contents = fs.readFileSync(path.join(root, service), "utf8");
+    const result = planMigrationReferences({
+      root,
+      config,
+      observation: { entries, imports: dependencyLiterals(service, contents).dependencies.map((entry) => ({ path: service, ...entry })) },
+      moves: [{ from: "src/features/orders/api.ts", to: "src/features/orders/data/api.ts" }],
+    });
+    expect(result.blockers).toEqual([]);
+    expect(result.updates).toContainEqual(expect.objectContaining({
+      path: service,
+      contents: 'import api = require("./data/api.js");\nexport const required = require("./data/api.js");\nexport const dynamic = () => import("./data/api.js");\n',
+    }));
   });
 
   it("observes incoming absolute and file URL references to a moved feature file", () => {
