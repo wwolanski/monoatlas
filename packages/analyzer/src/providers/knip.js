@@ -13,6 +13,19 @@ import { getRuleControl, isRuleEnabled } from "#src/config/rule-controls.js";
 
 const KNIP_NO_TSCONFIG = ".repoatlas/.repoatlas-no-tsconfig.json";
 
+const ISSUE_GUIDANCE = Object.freeze({
+  files: "Verify actual runtime and framework entrypoints. Remove the file if it has no intended consumer; retain it only with a real use or an accurately configured runtime entrypoint.",
+  exports: "Remove the unused public export, keeping implementation private where needed. Preserve exports required by a verified external contract and configure its real entrypoint.",
+  types: "Remove the unused type export or keep the type private to its actual consumers. Verify external type contracts before removal.",
+  enumMembers: "Remove unused enum members after checking persisted values and external contracts.",
+  duplicates: "Choose one canonical export for this symbol and update its consumers to use that name.",
+  dependencies: "Check runtime and tooling usage, then remove the dependency if unused. Configure actual tool entrypoints when static discovery is incomplete.",
+  devDependencies: "Check build and test tooling usage, then remove the dependency if unused. Configure actual tool entrypoints when static discovery is incomplete.",
+  unlisted: "Declare the imported dependency in its owning package manifest, or correct an unintended import.",
+  unresolved: "Correct the import target or the project's resolver configuration so it identifies an existing intended module.",
+  cycles: "Break the dependency cycle by separating responsibilities or extracting a shared contract while preserving layer import directions.",
+});
+
 export const KNIP_ISSUE_RULES = Object.freeze({
   files: {
     ruleId: "DEAD-001",
@@ -230,7 +243,7 @@ export function normalizeKnipReport(
             provider: { id: "knip", rule: issueType, version },
             severity,
             certainty: "static-approximation",
-            message: `Knip reported ${issueType}: ${name}. Review framework entry points or add a scoped exception when this is intentional.`,
+            message: `Knip reported ${issueType}: ${name}. ${ISSUE_GUIDANCE[issueType]}`,
             ...(file
               ? {
                   location: {
