@@ -56,6 +56,20 @@ function stateContributionNode(catalog, moduleId, responsibility) {
 }
 
 describe("state responsibility contracts", () => {
+  it("keeps subscription granularity independent of selector placement and module ownership", () => {
+    for (const selectors of ["colocated", "file", "directory"]) for (const subscriptions of ["selected", "atomic"]) {
+      const result = reference({ extensions: { "client-state": true, "ui-state": true }, decisions: {
+        "state-engine": "zustand", "ui-state-engine": "zustand", "state-selectors": selectors,
+        "ui-state-selectors": selectors, "state-subscriptions": subscriptions, "ui-state-subscriptions": "selected",
+      } });
+      expect(policyNode(result, "client-state", "store").statePolicy).toMatchObject({ subscriptions, engine: "zustand" });
+      expect(policyNode(result, "ui-state", "store").statePolicy).toMatchObject({ subscriptions: "selected", engine: "zustand" });
+      expect(result.policyBindings.some(({ id }) => id === "zustand-atomic")).toBe(subscriptions === "atomic");
+    }
+    expect(() => reference({ extensions: { "ui-state": true }, decisions: { "ui-state-subscriptions": "atomic" } })).toThrow(/requires ui-state-engine=zustand/);
+    expect(policyNode(reference({ extensions: { "ui-state": true } }), "ui-state", "store").statePolicy).not.toHaveProperty("subscriptions");
+  });
+
   it("keeps local React hooks available without a managed state module", () => {
     const result = reference({ decisions: { "ui-hooks": "directory", "ui-model": "directory" } });
     expect(result.moduleRecord.find(({ id }) => id === "ui")).toMatchObject({ enabled: true });
@@ -97,7 +111,7 @@ describe("state responsibility contracts", () => {
           expect(parents[0].module).toBe("ui");
           expect(parents[0].provenance).toHaveLength(1 + Number(binding === "hooks") + Number(hooks === "directory"));
           expect(policyNode(result, "client-state", "binding").statePolicy.module).toBe("client-state");
-          expect(Boolean(policyNode(result, "ui-state", "runtime"))).toBe(engine === "react");
+          expect(Boolean(policyNode(result, "ui-state", "runtime"))).toBe(engine !== "custom");
         }
   });
 
@@ -152,7 +166,7 @@ describe("state responsibility contracts", () => {
     expect(selectorPaths).toEqual(choice === "colocated" ? [] : choice === "file" ? [structuralPath] : [structuralPath, baseFilePath]);
     expect(paths.has("src/features/orders/application/state")).toBe(false);
     expect(result.nodes.filter(({ statePolicy }) => statePolicy).every(({ statePolicy }) => statePolicy.module === "ui-state")).toBe(true);
-    expect(policyNode(result, "ui-state", "store")).toMatchObject({ role: "ui", statePolicy: { engine: "zustand", status: "contract-only" } });
+    expect(policyNode(result, "ui-state", "store")).toMatchObject({ role: "ui", statePolicy: { engine: "zustand", status: "runtime" } });
     expect(result.decisionRecord.find(({ id }) => id === "state-selectors")).toMatchObject({ active: false, value: "colocated" });
   });
 
@@ -289,26 +303,22 @@ describe("state responsibility contracts", () => {
     expect(policyNode(modified, "ui-state", "binding")).toMatchObject({ path: "src/features/orders/ui/hooks/ui-state", statePolicy: { binding: "hooks" } });
   });
 
-  it("keeps selected engine contracts out of package dependencies and generated runtime files", () => {
+  it("generates Zustand while keeping XState an independent contract", () => {
     const custom = createSeedProject(stateDesign("custom", "custom"));
     const adapters = createSeedProject(stateDesign("zustand", "xstate"));
     const packageJson = (project) => JSON.parse(project.entries.find(({ path }) => path === "package.json").content);
-    const generatedFiles = (project) => project.entries
-      .filter(({ kind, path }) => kind === "file" && path !== ".repoatlas/config.yaml")
-      .map(({ path, content }) => [path, content]);
 
-    expect(packageJson(adapters).dependencies).toEqual(packageJson(custom).dependencies);
-    expect(packageJson(adapters).dependencies).not.toHaveProperty("zustand");
+    expect(packageJson(adapters).dependencies).toEqual({ ...packageJson(custom).dependencies, zustand: "5.0.15" });
     expect(packageJson(adapters).dependencies).not.toHaveProperty("xstate");
-    expect(generatedFiles(adapters)).toEqual(generatedFiles(custom));
+    expect(adapters.entries.some(({ content }) => content?.includes("createUiState"))).toBe(true);
 
     expect(adapters.entries.some(({ path }) => path === "src/features/orders/ui/state")).toBe(true);
     expect(adapters.entries.some(({ path }) => path === "src/features/orders/application/workflows")).toBe(true);
   });
 
-  it("keeps state engine API metadata explicitly contract-only", () => {
+  it("distinguishes available Zustand runtime from the XState contract", () => {
     expect(architectureDecisionCatalog.stateEngines).toEqual(expect.objectContaining({
-      zustand: expect.objectContaining({ status: "contract-only", rawWrites: ["setState"] }),
+      zustand: expect.objectContaining({ status: "runtime", rawWrites: ["setState"] }),
       xstate: expect.objectContaining({ status: "contract-only" }),
     }));
     expect(architectureDecisionCatalog.stateApis.some(({ package: packageName }) => packageName === "zustand")).toBe(true);

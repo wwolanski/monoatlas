@@ -12,7 +12,10 @@ export function createReactSeedSource(design, references, sourceEntries, runtime
     bindingsByOwner.set(binding.owner, bindings);
   }
   const providers = runtime.providers ?? [];
-  const featureProviders = new Map((runtime.featureProviders ?? []).map((provider) => [provider.owner, provider]));
+  const featureProviders = new Map();
+  for (const provider of runtime.featureProviders ?? []) {
+    featureProviders.set(provider.owner, [...(featureProviders.get(provider.owner) ?? []), provider]);
+  }
   const examplesByOwner = new Map();
   for (const example of runtime.examples ?? []) {
     const examples = examplesByOwner.get(example.owner) ?? [];
@@ -57,7 +60,8 @@ export function createReactSeedSource(design, references, sourceEntries, runtime
     const operations = reference.nodes.find((node) => node.kind === "directory" &&
       node.role === "application" && node.allowFiles && /application-(?:use-cases|write)$/.test(node.nodeId));
     if (!operations) throw new TypeError("react-vite needs a resolved application operation directory.");
-    const featureProvider = featureProviders.get(feature.owner);
+    const stateProviders = featureProviders.get(feature.owner) ?? [];
+    const featureProvider = stateProviders.find((provider) => provider.bindingPath);
     const model = add(domain, "greeting.ts", `export function normalizeName(value: string): string {
   const name = value.trim();
   if (!name) throw new Error("Enter a name.");
@@ -129,20 +133,23 @@ export function GreetingFeature(): ReactElement {
   return ${featureView};
 }
 `);
-    const stateScope = featureProvider ? {
-      path: add(composition, "ui-state-scope.tsx", `import { ${featureProvider.exportName} } from ${quote(alias(featureProvider.path))};
+    const nativeOnly = stateProviders.length === 1 && Boolean(featureProvider);
+    const scopeName = nativeOnly ? "FeatureUiStateScope" : "FeatureStateScope";
+    const scopeImports = renderSeedImportBlock(stateProviders.map((provider) =>
+      [alias(provider.path), `import { ${provider.exportName} } from ${quote(alias(provider.path))};`]),
+    [["react", 'import type { ReactElement, ReactNode } from "react";']]);
+    const stateScope = stateProviders.length ? {
+      path: add(composition, nativeOnly ? "ui-state-scope.tsx" : "state-scope.tsx", `${scopeImports}
 
-import type { ReactElement, ReactNode } from "react";
-
-interface FeatureUiStateScopeProps {
+interface ${scopeName}Props {
   children?: ReactNode;
 }
 
-export function FeatureUiStateScope({ children }: FeatureUiStateScopeProps): ReactElement {
-  return <${featureProvider.exportName}>{children}</${featureProvider.exportName}>;
+export function ${scopeName}({ children }: ${scopeName}Props): ReactElement {
+  return ${stateProviders.reduceRight((child, provider) => `<${provider.exportName}>${child}</${provider.exportName}>`, "{children}")};
 }
 `),
-      exportName: "FeatureUiStateScope",
+      exportName: scopeName,
     } : null;
     const entry = getNode(reference, "feature.public-entry");
     const runtimeExports = featureBindings.flatMap(({ publicExports = [] }) => publicExports)

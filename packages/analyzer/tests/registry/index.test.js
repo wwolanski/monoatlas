@@ -32,6 +32,7 @@ describe("lint message registry", () => {
       "tests",
       "types",
       "typescript",
+      "zustand",
     ]);
   });
 
@@ -86,6 +87,12 @@ describe("lint message registry", () => {
   it("keeps the portable architecture namespace consistent", () => {
     for (const definition of Object.values(lintMessageRegistry.architecture)) {
       expect(definition.code).toMatch(/^ARCH-\d+$/);
+    }
+  });
+
+  it("keeps Zustand controls in their own public namespace", () => {
+    for (const definition of Object.values(lintMessageRegistry.zustand)) {
+      expect(definition.code).toMatch(/^ZUSTAND-\d+$/);
     }
   });
 
@@ -170,6 +177,9 @@ describe("lint message registry", () => {
       "REACT-012",
       "REACT-013",
       "REACT-014",
+      "ZUSTAND-001",
+      "ZUSTAND-002",
+      "ZUSTAND-003",
     ]);
 
     for (const { category, name, definition } of entries) {

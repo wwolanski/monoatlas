@@ -13,12 +13,26 @@
       "seed": {
         "adapter": "tanstack-query",
         "example": "tanstack-query-orders",
-        "requiredNodes": ["repository.app-providers"]
+        "requiredNodes": [
+          "repository.app-providers"
+        ]
       },
       "checks": {
-        "imports": ["ARCH-027"],
-        "dependencies": ["DEPS-006"],
-        "usage": ["QUERY-001", "QUERY-002", "QUERY-003", "QUERY-004", "QUERY-005", "QUERY-006", "QUERY-007"]
+        "imports": [
+          "ARCH-027"
+        ],
+        "dependencies": [
+          "DEPS-006"
+        ],
+        "usage": [
+          "QUERY-001",
+          "QUERY-002",
+          "QUERY-003",
+          "QUERY-004",
+          "QUERY-005",
+          "QUERY-006",
+          "QUERY-007"
+        ]
       },
       "review": [
         "Verify query key ownership and invalidation for every successful write.",
@@ -30,20 +44,175 @@
           "name": "@tanstack/query-core",
           "version": "5.104.5",
           "supportedMajor": 5,
-          "manifestFields": ["dependencies", "peerDependencies", "optionalDependencies"],
-          "featureRoles": ["infrastructure", "composition"],
-          "featureModuleRoles": { "infrastructure": ["server-cache"] },
-          "repositoryRoles": ["composition", "entrypoint"],
-          "repositoryNodes": ["repository.app"]
+          "manifestFields": [
+            "dependencies",
+            "peerDependencies",
+            "optionalDependencies"
+          ],
+          "featureRoles": [
+            "infrastructure",
+            "composition"
+          ],
+          "featureModuleRoles": {
+            "infrastructure": [
+              "server-cache"
+            ]
+          },
+          "repositoryRoles": [
+            "composition",
+            "entrypoint"
+          ],
+          "repositoryNodes": [
+            "repository.app"
+          ]
         },
         {
           "name": "@tanstack/react-query",
           "version": "5.104.5",
           "supportedMajor": 5,
-          "manifestFields": ["dependencies", "peerDependencies", "optionalDependencies"],
-          "featureRoles": ["composition"],
-          "repositoryRoles": ["composition", "entrypoint"],
-          "repositoryNodes": ["repository.app"]
+          "manifestFields": [
+            "dependencies",
+            "peerDependencies",
+            "optionalDependencies"
+          ],
+          "featureRoles": [
+            "composition"
+          ],
+          "repositoryRoles": [
+            "composition",
+            "entrypoint"
+          ],
+          "repositoryNodes": [
+            "repository.app"
+          ]
+        }
+      ]
+    },
+    "zustand": {
+      "decision": "state-engine",
+      "value": "zustand",
+      "label": "Zustand v5 application state",
+      "module": "client-state",
+      "scope": "feature",
+      "eslintAdapter": "zustand",
+      "requires": [],
+      "conflicts": [],
+      "seed": {
+        "adapter": "zustand",
+        "example": "zustand-state",
+        "requiredNodes": []
+      },
+      "checks": {
+        "imports": [
+          "ARCH-027",
+          "ARCH-028",
+          "ARCH-029",
+          "ARCH-030"
+        ],
+        "dependencies": [
+          "DEPS-006"
+        ],
+        "usage": [
+          "ZUSTAND-001",
+          "ZUSTAND-002"
+        ]
+      },
+      "review": [
+        "Create a separate store per intended feature/provider instance and preserve its lifetime across renders.",
+        "Connect consumers through the selected binding and test reset, remount and independent instances.",
+        "Keep remote cache in Query; drafts may copy data for a deliberate editing lifecycle and must define commit and cancellation."
+      ],
+      "packages": [
+        {
+          "name": "zustand",
+          "version": "5.0.15",
+          "supportedMajor": 5,
+          "manifestFields": [
+            "dependencies",
+            "peerDependencies",
+            "optionalDependencies"
+          ],
+          "featureRoles": [
+            "state",
+            "ui",
+            "composition"
+          ],
+          "featureModuleRoles": {
+            "state": [
+              "client-state"
+            ]
+          },
+          "repositoryRoles": [
+            "composition",
+            "entrypoint"
+          ],
+          "repositoryNodes": [
+            "repository.app"
+          ]
+        }
+      ]
+    },
+    "zustand-ui": {
+      "decision": "ui-state-engine",
+      "value": "zustand",
+      "label": "Zustand v5 UI state",
+      "module": "ui-state",
+      "scope": "feature",
+      "eslintAdapter": "zustand",
+      "requires": [],
+      "conflicts": [],
+      "seed": {
+        "adapter": "zustand",
+        "example": "zustand-ui-state",
+        "requiredNodes": []
+      },
+      "checks": {
+        "imports": [
+          "ARCH-027",
+          "ARCH-028",
+          "ARCH-029",
+          "ARCH-030"
+        ],
+        "dependencies": [
+          "DEPS-006"
+        ],
+        "usage": [
+          "ZUSTAND-001",
+          "ZUSTAND-002"
+        ]
+      },
+      "review": [
+        "Create a separate store per intended feature/provider instance and preserve its lifetime across renders.",
+        "Connect consumers through the selected binding and test reset, remount and independent instances.",
+        "Keep remote cache in Query; drafts may copy data for a deliberate editing lifecycle and must define commit and cancellation."
+      ],
+      "packages": [
+        {
+          "name": "zustand",
+          "version": "5.0.15",
+          "supportedMajor": 5,
+          "manifestFields": [
+            "dependencies",
+            "peerDependencies",
+            "optionalDependencies"
+          ],
+          "featureRoles": [
+            "state",
+            "ui",
+            "composition"
+          ],
+          "featureModuleRoles": {
+            "state": [
+              "client-state"
+            ]
+          },
+          "repositoryRoles": [
+            "composition",
+            "entrypoint"
+          ],
+          "repositoryNodes": [
+            "repository.app"
+          ]
         }
       ]
     }

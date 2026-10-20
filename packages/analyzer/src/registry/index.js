@@ -7,6 +7,7 @@ import { relativeImportMessages } from "#src/registry/relative-imports/index.js"
 import { typesMessages } from "#src/registry/types/index.js";
 import { typescriptMessages } from "#src/registry/typescript/index.js";
 import { testsMessages } from "#src/registry/tests/index.js";
+import { zustandMessages } from "#src/registry/zustand/index.js";
 export { lintMessageRegistry } from "#src/registry/message-registry.js";
 
 export {
@@ -35,4 +36,5 @@ export {
   typesMessages,
   typescriptMessages,
   testsMessages,
+  zustandMessages,
 };

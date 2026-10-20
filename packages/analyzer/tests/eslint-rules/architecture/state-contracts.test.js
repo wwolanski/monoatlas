@@ -206,6 +206,26 @@ describe("state contract enforcement", () => {
     expect(lint('import { StateContext } from "../../state/runtime/provider.js";', "ui/hooks/ui-state/use-model.ts", native)).toEqual([]);
   });
 
+  it("allows direct Zustand runtime access only from same-feature UI consumers", () => {
+    const direct = { decisions: { "ui-state-engine": "zustand", "ui-state-binding": "direct" } };
+    expect(lint('import { StateContext } from "../state/runtime/provider.js";', "ui/components/view.tsx", direct)).toEqual([]);
+    expect(codes('import { StateContext } from "../state/runtime/provider.js";', "ui/components/view.tsx",
+      { decisions: { "ui-state-engine": "zustand", "ui-state-binding": "hooks" } })).toContain("state/access:runtime");
+    expect(codes('import { StateContext } from "./runtime/provider.js";', "ui/state/model.ts", direct)).toContain("state/access:runtime");
+    expect(codes('import { InvoiceContext } from "@/features/invoices/ui/state/runtime/provider.js";', "ui/components/view.tsx", direct)).toContain("state/access:runtime");
+  });
+
+  it("checks action-only raw writes through recognized Zustand contexts and local aliases", () => {
+    const prefix = 'import { useContext as readContext } from "react"; import { StateContext } from "../state/runtime/provider.js";';
+    const code = `${prefix} const store = readContext(StateContext); const alias = store; alias.setState({ count: 1 });`;
+    expect(codes(code, "ui/components/view.tsx")).toContain("state/access:write");
+    expect(codes(`${prefix} const { setState } = readContext(StateContext);`, "ui/components/view.tsx")).toContain("state/access:write");
+    expect(codes('import * as React from "react"; import { StateContext } from "../state/runtime/provider.js"; React.useContext(StateContext).setState({});', "ui/components/view.tsx")).toContain("state/access:write");
+    expect(codes(code, "ui/components/view.tsx", { decisions: { "ui-state-access": "direct" } })).not.toContain("state/access:write");
+    expect(codes(`${prefix} readContext(StateContext).getState().setState();`, "ui/components/view.tsx")).not.toContain("state/access:write");
+    expect(codes(`${prefix} function view(readContext) { readContext(StateContext).setState({}); }`, "ui/components/view.tsx")).not.toContain("state/access:write");
+  });
+
   it("rejects a binding that reads another feature's native runtime", () => {
     const native = { decisions: {
       "ui-state-engine": "react",

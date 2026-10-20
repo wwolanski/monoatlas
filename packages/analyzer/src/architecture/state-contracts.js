@@ -10,6 +10,8 @@ export function applyStateContracts(catalog, nodes, decisions) {
       engine: values.get(definition.engineDecision),
       ...(definition.bindingDecision ? { binding: values.get(definition.bindingDecision) } : {}),
       ...(definition.accessDecision ? { writes: values.get(definition.accessDecision) } : {}),
+      ...(definition.subscriptionDecision && values.get(definition.engineDecision) === "zustand"
+        ? { subscriptions: values.get(definition.subscriptionDecision) } : {}),
       status: catalog.stateEngines[values.get(definition.engineDecision)].status,
     };
     const checks = node.stateRole === "selector" ? ["ARCH-029"] : ["ARCH-028"];
@@ -28,11 +30,11 @@ export function validateStateContracts(catalog, fail) {
   for (const [id, module] of Object.entries(catalog.modules)) {
     if (!module.state) continue;
     for (const [key, decisionId] of Object.entries(module.state)) {
-      if (!["engineDecision", "bindingDecision", "accessDecision"].includes(key)) fail(`modules.${id}.state`, `unknown field ${key}`);
+      if (!["engineDecision", "bindingDecision", "accessDecision", "subscriptionDecision"].includes(key)) fail(`modules.${id}.state`, `unknown field ${key}`);
       const decision = catalog.decisions[decisionId];
       if (!decision || decision.module !== id) fail(`modules.${id}.state`, `decision ${decisionId} must belong to this module`);
       const allowed = key === "engineDecision" ? Object.keys(catalog.stateEngines)
-        : key === "bindingDecision" ? ["direct", "hooks"] : ["actions", "direct"];
+        : key === "bindingDecision" ? ["direct", "hooks"] : key === "subscriptionDecision" ? ["selected", "atomic"] : ["actions", "direct"];
       if (Object.keys(decision.options).some((value) => !allowed.includes(value))) fail(`modules.${id}.state`, `unsupported options in ${decisionId}`);
     }
     if (!module.state.engineDecision) fail(`modules.${id}.state`, "must declare an engine decision");

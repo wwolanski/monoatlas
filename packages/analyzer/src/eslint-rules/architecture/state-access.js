@@ -9,13 +9,13 @@ export default {
       binding: 'This UI module imports the "{{module}}" store directly while separate hooks are selected. Read snapshots and invoke named actions through that state owner’s UI binding; composition may still construct the store.',
       reverse: "State definitions must not import their UI bindings. Keep the store independent and let the binding subscribe to it.",
       write: 'The "{{module}}" contract exposes writes through named actions. Move this raw {{api}} operation into the owning store and call a named action from consumers, including composition.',
-      runtime: 'This UI module imports the "{{module}}" native state runtime or store directly. Read state through its owning UI binding; only that binding and composition may access the runtime.',
+      runtime: 'This UI module imports the "{{module}}" state runtime outside its selected access boundary. Read state through its owning UI binding when hooks are selected; composition owns instance wiring.',
     },
   },
   create(context) {
     const state = stateContext(context);
     if (!state) return {};
-    const imports = stateImports(context, state);
+    const imports = stateImports(context, state, { contextStores: true });
     const sameStore = (target) => state.node?.owner === target?.owner && state.policy?.module === target?.statePolicy?.module && state.policy?.responsibility === "store";
     function rawWrite(node, name, origins) {
       for (const origin of origins) {
@@ -29,7 +29,8 @@ export default {
         if (trail.length && !(trail.length === 1 && trail[0] === "()")) continue;
         const target = state.nodeFor(origin.file);
         const policy = target?.statePolicy;
-        if (policy?.responsibility !== "store" || policy.writes !== "actions" || sameStore(target) || !state.engines[policy.engine]?.rawWrites.includes(name)) continue;
+        const storeAccess = policy?.responsibility === "store" || origin.contextStore && policy?.responsibility === "runtime";
+        if (!storeAccess || policy.writes !== "actions" || sameStore(target) || !state.engines[policy.engine]?.rawWrites.includes(name)) continue;
         context.report({ node, messageId: "write", data: { module: policy.module, api: name } }); return;
       }
     }
@@ -46,6 +47,8 @@ export default {
       const policy = target?.statePolicy;
       if (policy?.responsibility === "runtime") {
         if (state.node?.role === "composition") return true;
+        if (policy.engine === "zustand" && policy.binding === "direct" && state.node?.role === "ui" && state.node.owner === target.owner &&
+            !["store", "selector"].includes(state.policy?.responsibility)) return true;
         return ["binding", "runtime"].includes(state.policy?.responsibility) &&
           state.node?.owner === target.owner && state.policy?.module === policy.module;
       }
@@ -68,7 +71,7 @@ export default {
           if (canReadNativeState(target) === false) {
             context.report({ node, messageId: "runtime", data: { module: policy.module } }); return;
           }
-          if (policy?.responsibility === "store" && policy.engine === "react" &&
+          if (policy?.responsibility === "store" && ["react", "zustand"].includes(policy.engine) &&
               state.policy?.responsibility === "runtime" && state.node?.owner === target.owner &&
               state.policy?.module === policy.module) continue;
           if (policy?.responsibility !== "store" || policy.binding !== "hooks" || state.node?.role !== "ui" || sameStore(target)) continue;

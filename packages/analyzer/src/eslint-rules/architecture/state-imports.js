@@ -17,7 +17,7 @@ function bindingPath(pattern, name, path = []) {
   return null;
 }
 
-export function stateImports(context, state) {
+export function stateImports(context, state, { contextStores = false } = {}) {
   const resolve = createImportOrigins(state.settings, state.cwd);
   function origins(node, seen = new Set()) {
     node = unwrap(node);
@@ -40,7 +40,18 @@ export function stateImports(context, state) {
       return [];
     }
     if (node.type === "MemberExpression") return origins(node.object, next).map((origin) => ({ ...origin, trail: [...(origin.trail ?? []), propertyName(node)] }));
-    if (node.type === "CallExpression") return origins(node.callee, next).map((origin) => ({ ...origin, trail: [...(origin.trail ?? []), "()"] }));
+    if (node.type === "CallExpression") {
+      const callees = origins(node.callee, next);
+      const readsContext = contextStores && callees.some((origin) => origin.package === "react" &&
+        (origin.name === "useContext" && !origin.trail?.length || ["*", "default"].includes(origin.name) && origin.trail?.length === 1 && origin.trail[0] === "useContext"));
+      if (readsContext) {
+        return origins(node.arguments[0], next).filter((origin) => {
+          const policy = origin.file && state.nodeFor(origin.file)?.statePolicy;
+          return policy?.engine === "zustand" && policy.responsibility === "runtime";
+        }).map((origin) => ({ ...origin, contextStore: true, name: "context-store", trail: [] }));
+      }
+      return callees.map((origin) => ({ ...origin, trail: [...(origin.trail ?? []), "()"] }));
+    }
     return [];
   }
   function visitors(check) {

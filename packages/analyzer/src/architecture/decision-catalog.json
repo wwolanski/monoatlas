@@ -107,7 +107,9 @@
         "ui-state-selectors": "colocated",
         "workflow-engine": "custom",
         "ui-hooks": "colocated",
-        "ui-model": "colocated"
+        "ui-model": "colocated",
+        "state-subscriptions": "selected",
+        "ui-state-subscriptions": "selected"
       },
       "extensions": {
         "backend-integration": false,
@@ -132,7 +134,9 @@
         "ui-state-selectors",
         "workflow-engine",
         "ui-hooks",
-        "ui-model"
+        "ui-model",
+        "state-subscriptions",
+        "ui-state-subscriptions"
       ],
       "extensionOverrides": [
         "backend-integration",
@@ -1062,7 +1066,7 @@
     },
     "state-engine": {
       "label": "Application state engine",
-      "description": "Select an API/import contract independently of layout. Zustand is a contract prototype: no package installation, runtime generation or lifecycle guarantee.",
+      "description": "Choose a state implementation independently of selector layout, subscription granularity and write access.",
       "scope": "feature",
       "module": "client-state",
       "affects": [
@@ -1085,13 +1089,41 @@
           "nodes": []
         },
         "zustand": {
-          "label": "Zustand contract",
-          "description": "Framework-independent Zustand store definitions, React subscriptions outside the store. Contract checks only; runtime integration is not generated.",
+          "label": "Zustand v5",
+          "description": "Instance-scoped vanilla store factory with separate React subscriptions. New seeds include a runnable implementation; existing code changes require explicit lifecycle and consumer work.",
           "identity": {
             "icon": "database",
             "color": "emerald"
           },
-          "nodes": []
+          "nodes": [
+            {
+              "path": "{ui}/state-runtime",
+              "nodeId": "feature.client-state.runtime-root",
+              "owner": "feature",
+              "module": "client-state",
+              "role": "ui",
+              "stateRole": "runtime",
+              "contentKind": "structural",
+              "presence": "required",
+              "open": true,
+              "description": "Instance-scoped Zustand context and React runtime. Composition owns the provider lifetime; consumers respect the selected binding boundary."
+            },
+            {
+              "path": "{ui}/state-runtime/application-state",
+              "nodeId": "feature.client-state.runtime",
+              "owner": "feature",
+              "module": "client-state",
+              "role": "ui",
+              "stateRole": "runtime",
+              "contentKind": "structural",
+              "presence": "required",
+              "open": true,
+              "description": "Instance-scoped Zustand context and React runtime. Composition owns the provider lifetime; consumers respect the selected binding boundary."
+            }
+          ],
+          "policies": [
+            "zustand"
+          ]
         }
       },
       "policies": [
@@ -1193,7 +1225,7 @@
     },
     "ui-state-engine": {
       "label": "Shared UI state implementation",
-      "description": "Choose native React state or an external store contract. This choice does not control local component state.",
+      "description": "Choose a state implementation independently of selector layout, subscription granularity and write access.",
       "scope": "feature",
       "module": "ui-state",
       "affects": [
@@ -1246,13 +1278,29 @@
           "nodes": []
         },
         "zustand": {
-          "label": "Zustand contract",
-          "description": "Framework-independent Zustand store definitions, React subscriptions outside the store. Contract checks only; runtime integration is not generated.",
+          "label": "Zustand v5",
+          "description": "Instance-scoped vanilla store factory with separate React subscriptions. New seeds include a runnable implementation; existing code changes require explicit lifecycle and consumer work.",
           "identity": {
             "icon": "database",
             "color": "emerald"
           },
-          "nodes": []
+          "nodes": [
+            {
+              "path": "{ui}/state/runtime",
+              "nodeId": "feature.ui-state.runtime",
+              "owner": "feature",
+              "module": "ui-state",
+              "role": "ui",
+              "stateRole": "runtime",
+              "contentKind": "structural",
+              "presence": "required",
+              "open": true,
+              "description": "Instance-scoped Zustand context and React runtime. Composition owns the provider lifetime; consumers respect the selected binding boundary."
+            }
+          ],
+          "policies": [
+            "zustand"
+          ]
         }
       },
       "policies": [
@@ -1582,7 +1630,7 @@
               "contentKind": "structural",
               "presence": "required",
               "open": true,
-              "description": "Pure presentation helpers; shared-state projections belong to their owner’s selectors.",
+              "description": "Pure presentation helpers; shared-state projections belong to their owner\u2019s selectors.",
               "rules": [
                 "ARCH-031"
               ]
@@ -1602,6 +1650,94 @@
               "seedSelection": "file"
             }
           ]
+        }
+      }
+    },
+    "state-subscriptions": {
+      "label": "Subscription granularity",
+      "description": "Select how recognized Zustand subscriptions read state. Independent of selector file organization; custom wrappers and imported selector semantics require review.",
+      "scope": "feature",
+      "module": "client-state",
+      "affects": [
+        "client-state",
+        "ui"
+      ],
+      "requires": "client-state",
+      "default": "selected",
+      "identity": {
+        "icon": "list-filter",
+        "color": "emerald"
+      },
+      "options": {
+        "selected": {
+          "label": "Selected snapshots",
+          "description": "Require explicit selectors and stable results. Stabilized composite snapshots are allowed. Applies when Zustand is selected.",
+          "nodes": [],
+          "identity": {
+            "icon": "list-filter",
+            "color": "emerald"
+          }
+        },
+        "atomic": {
+          "label": "Atomic reads",
+          "description": "Additionally check recognized destructuring with granular-selectors. Select each consumed value directly; no folder or field naming convention is imposed. Applies when Zustand is selected.",
+          "nodes": [],
+          "policies": [
+            "zustand-atomic"
+          ],
+          "identity": {
+            "icon": "list-filter",
+            "color": "emerald"
+          },
+          "requiresDecisions": {
+            "state-engine": [
+              "zustand"
+            ]
+          }
+        }
+      }
+    },
+    "ui-state-subscriptions": {
+      "label": "Subscription granularity",
+      "description": "Select how recognized Zustand subscriptions read state. Independent of selector file organization; custom wrappers and imported selector semantics require review.",
+      "scope": "feature",
+      "module": "ui-state",
+      "affects": [
+        "ui-state",
+        "ui"
+      ],
+      "requires": "ui-state",
+      "default": "selected",
+      "identity": {
+        "icon": "list-filter",
+        "color": "emerald"
+      },
+      "options": {
+        "selected": {
+          "label": "Selected snapshots",
+          "description": "Require explicit selectors and stable results. Stabilized composite snapshots are allowed. Applies when Zustand is selected.",
+          "nodes": [],
+          "identity": {
+            "icon": "list-filter",
+            "color": "emerald"
+          }
+        },
+        "atomic": {
+          "label": "Atomic reads",
+          "description": "Additionally check recognized destructuring with granular-selectors. Select each consumed value directly; no folder or field naming convention is imposed. Applies when Zustand is selected.",
+          "nodes": [],
+          "policies": [
+            "zustand-atomic"
+          ],
+          "identity": {
+            "icon": "list-filter",
+            "color": "emerald"
+          },
+          "requiresDecisions": {
+            "ui-state-engine": [
+              "zustand"
+            ]
+          }
         }
       }
     }
@@ -1647,7 +1783,8 @@
       "state": {
         "engineDecision": "state-engine",
         "bindingDecision": "state-binding",
-        "accessDecision": "state-access"
+        "accessDecision": "state-access",
+        "subscriptionDecision": "state-subscriptions"
       }
     },
     "server-cache": {
@@ -1690,7 +1827,8 @@
       "state": {
         "engineDecision": "ui-state-engine",
         "bindingDecision": "ui-state-binding",
-        "accessDecision": "ui-state-access"
+        "accessDecision": "ui-state-access",
+        "subscriptionDecision": "ui-state-subscriptions"
       }
     },
     "workflow-state": {
@@ -2054,6 +2192,66 @@
           "description": "Verify source of truth, persistence, scope, lifecycle, effect injection, indirect purity, wrapper behavior and independent instances with application tests. Selecting a contract is not a runnable library integration."
         }
       ]
+    },
+    "zustand": {
+      "label": "Zustand integration",
+      "description": "Explicit integration, supported dependencies, state ownership and selected stable subscriptions.",
+      "modules": [
+        "client-state",
+        "ui-state",
+        "ui",
+        "composition"
+      ],
+      "checks": [
+        {
+          "kind": "imports",
+          "rules": [
+            "ARCH-027",
+            "ARCH-028",
+            "ARCH-029",
+            "ARCH-030"
+          ],
+          "description": "Keep vanilla definitions, React subscriptions and runtime in their resolved responsibilities."
+        },
+        {
+          "kind": "structure",
+          "rules": [
+            "DEPS-006"
+          ],
+          "description": "Verify supported declared and installed Zustand versions in the owning package."
+        },
+        {
+          "kind": "imports",
+          "rules": [
+            "ZUSTAND-001",
+            "ZUSTAND-002"
+          ],
+          "description": "Check recognized Zustand subscriptions for explicit selection and fresh literal results; arbitrary selectors and wrappers require review."
+        },
+        {
+          "kind": "review",
+          "rules": [],
+          "description": "Test independent instances, reset/remount, lifecycle, derived values and purposeful draft state beside remote cache."
+        }
+      ]
+    },
+    "zustand-atomic": {
+      "label": "Atomic Zustand subscriptions",
+      "description": "Optional call-site convention independent of physical selector organization.",
+      "modules": [
+        "client-state",
+        "ui-state",
+        "ui"
+      ],
+      "checks": [
+        {
+          "kind": "imports",
+          "rules": [
+            "ZUSTAND-003"
+          ],
+          "description": "Check destructuring of recognized Zustand selector calls using granular-selectors; no unsafe automatic splitting."
+        }
+      ]
     }
   },
   "presets": {
@@ -2193,6 +2391,104 @@
         "owner": "feature"
       },
       "message": "The native React UI-state seed needs its model and selected projections. Keep this starter selected so its provider and consumer hooks have a complete implementation."
+    },
+    {
+      "when": {
+        "extension": "client-state",
+        "enabled": true,
+        "decision": "state-engine",
+        "value": "zustand"
+      },
+      "requires": {
+        "nodeId": "feature.store",
+        "owner": "feature"
+      },
+      "message": "The Zustand seed needs its store model and selected projections to generate a complete runtime. Keep these starters selected; they remain editable after generation."
+    },
+    {
+      "when": {
+        "extension": "client-state",
+        "enabled": true,
+        "decision": "state-engine",
+        "value": "zustand",
+        "requiresDecisions": {
+          "state-selectors": [
+            "file"
+          ]
+        }
+      },
+      "requires": {
+        "nodeId": "feature.state-selectors.file.feature-selectors-file",
+        "owner": "feature"
+      },
+      "message": "The Zustand seed needs its store model and selected projections to generate a complete runtime. Keep these starters selected; they remain editable after generation."
+    },
+    {
+      "when": {
+        "extension": "client-state",
+        "enabled": true,
+        "decision": "state-engine",
+        "value": "zustand",
+        "requiresDecisions": {
+          "state-selectors": [
+            "directory"
+          ]
+        }
+      },
+      "requires": {
+        "nodeId": "feature.selectors-directory",
+        "owner": "feature"
+      },
+      "message": "The Zustand seed needs its store model and selected projections to generate a complete runtime. Keep these starters selected; they remain editable after generation."
+    },
+    {
+      "when": {
+        "extension": "ui-state",
+        "enabled": true,
+        "decision": "ui-state-engine",
+        "value": "zustand"
+      },
+      "requires": {
+        "nodeId": "feature.ui-state.definition",
+        "owner": "feature"
+      },
+      "message": "The Zustand seed needs its store model and selected projections to generate a complete runtime. Keep these starters selected; they remain editable after generation."
+    },
+    {
+      "when": {
+        "extension": "ui-state",
+        "enabled": true,
+        "decision": "ui-state-engine",
+        "value": "zustand",
+        "requiresDecisions": {
+          "ui-state-selectors": [
+            "file"
+          ]
+        }
+      },
+      "requires": {
+        "nodeId": "feature.ui-state-selectors.file.feature-selectors-file",
+        "owner": "feature"
+      },
+      "message": "The Zustand seed needs its store model and selected projections to generate a complete runtime. Keep these starters selected; they remain editable after generation."
+    },
+    {
+      "when": {
+        "extension": "ui-state",
+        "enabled": true,
+        "decision": "ui-state-engine",
+        "value": "zustand",
+        "requiresDecisions": {
+          "ui-state-selectors": [
+            "directory"
+          ]
+        }
+      },
+      "requires": {
+        "nodeId": "feature.ui-selectors-directory",
+        "owner": "feature"
+      },
+      "message": "The Zustand seed needs its store model and selected projections to generate a complete runtime. Keep these starters selected; they remain editable after generation."
     }
   ],
   "examples": {
@@ -2301,6 +2597,36 @@
           "description": "Editable native shared-state demonstration; generated only when this example is selected."
         }
       ]
+    },
+    "zustand-state": {
+      "label": "Zustand application selection",
+      "description": "Editable isolated state demonstration; generated only when explicitly selected.",
+      "owner": "feature",
+      "integration": "zustand",
+      "requires": [
+        "client-state"
+      ],
+      "requiresDecisions": {
+        "state-engine": [
+          "zustand"
+        ]
+      },
+      "nodes": []
+    },
+    "zustand-ui-state": {
+      "label": "Zustand UI draft",
+      "description": "Editable isolated state demonstration; generated only when explicitly selected.",
+      "owner": "feature",
+      "integration": "zustand-ui",
+      "requires": [
+        "ui-state"
+      ],
+      "requiresDecisions": {
+        "ui-state-engine": [
+          "zustand"
+        ]
+      },
+      "nodes": []
     }
   },
   "stateEngines": {
@@ -2316,7 +2642,7 @@
     },
     "zustand": {
       "label": "Zustand",
-      "status": "contract-only",
+      "status": "runtime",
       "rawWrites": [
         "setState"
       ]

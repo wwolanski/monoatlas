@@ -1,6 +1,9 @@
 import stateEngine from "#src/eslint-rules/architecture/state-engine.js";
 import stateSelectors from "#src/eslint-rules/architecture/state-selectors.js";
 import stateAccess from "#src/eslint-rules/architecture/state-access.js";
+import zustandSelected from "#src/eslint-rules/architecture/zustand-selected.js";
+import zustandStableSelector from "#src/eslint-rules/architecture/zustand-stable-selector.js";
+import zustandAtomicSelector from "#src/eslint-rules/architecture/zustand-atomic-selector.js";
 import uiHookPlacement from "#src/eslint-rules/architecture/ui-hook-placement.js";
 import path from "node:path";
 
@@ -97,6 +100,9 @@ const localArchitectureRules = {
     "state-engine": stateEngine,
     "state-selectors": stateSelectors,
     "state-access": stateAccess,
+    "zustand-selected": zustandSelected,
+    "zustand-stable-selector": zustandStableSelector,
+    "zustand-atomic-selector": zustandAtomicSelector,
     "ui-hook-placement": uiHookPlacement,
 
     "public-entrypoint-only": publicEntrypointOnly,
@@ -331,6 +337,9 @@ export function createBaseEslintConfig({ effectiveConfig, resolverCacheKey }) {
       "local/state-engine": "error",
       "local/state-selectors": "error",
       "local/state-access": "error",
+      "local/zustand-selected": "error",
+      "local/zustand-stable-selector": "error",
+      "local/zustand-atomic-selector": "error",
       "local/ui-hook-placement": "error",
 
       "local/no-self-public-entrypoint-import": [

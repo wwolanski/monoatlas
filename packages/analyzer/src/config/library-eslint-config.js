@@ -1,8 +1,9 @@
 import { createQueryEslintConfigs, queryEslintPlugin } from "#src/config/query-eslint-config.js";
+import { createZustandEslintConfigs, granularSelectorsPlugin } from "#src/config/zustand-eslint-config.js";
 
 // Executable adapters are explicit imports. The shared JSON catalog contains data only.
-const adapters = { "tanstack-query": createQueryEslintConfigs };
-export const libraryEslintPlugins = { "@tanstack/query": queryEslintPlugin };
+const adapters = { "tanstack-query": createQueryEslintConfigs, zustand: createZustandEslintConfigs };
+export const libraryEslintPlugins = { "@tanstack/query": queryEslintPlugin, "granular-selectors": granularSelectorsPlugin };
 
 export function createLibraryEslintConfigs(integrations, { manifest = [], ignores = [] } = {}) {
   return integrations.flatMap((state) => {

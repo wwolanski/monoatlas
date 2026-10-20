@@ -85,12 +85,13 @@ export function createSeedRuntime(design, references, sourceEntries, tooling) {
   const allSourceEntries = [...sourceEntries, ...integrationEntries, ...state.entries];
   const source = createReactSeedSource(design, references, allSourceEntries, {
     bindings: runtimeBindings, providers: runtimeProviders,
-    featureProviders: state.featureProviders, examples: state.examples,
+    featureProviders: [...state.featureProviders, ...contributions.flatMap((contribution) => contribution.featureProviders ?? [])],
+    examples: [...state.examples, ...contributions.flatMap((contribution) => contribution.examples ?? [])],
   });
   const knip = JSON.parse(tooling[".repoatlas/knip.json"]);
   // The browser test consumes the running app, not private feature modules.
   const testRoot = design.paths.tests;
-  knip.entry = [...knip.entry, source.main, `${testRoot}/**/*.spec.ts`];
+  knip.entry = [...knip.entry, source.main, `${testRoot}/**/*.spec.ts`, ...contributions.flatMap((contribution) => contribution.entrypoints ?? [])];
   const manifest = {
     name: "repoatlas-react-project", private: true, type: "module", engines: adapter.engines,
     scripts: { dev: "vite", build: "tsc --noEmit && vite build", preview: "vite preview",

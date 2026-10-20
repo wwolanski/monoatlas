@@ -1,0 +1,16 @@
+import granularSelectors from "eslint-plugin-granular-selectors";
+
+export const granularSelectorsPlugin = granularSelectors;
+
+/** Scope the local, provenance-aware Zustand rule wrapper to resolved integration roots. */
+export function createZustandEslintConfigs({ files = [] } = {}) {
+  if (files.length === 0) return [];
+  return [{
+    name: "repoatlas/zustand/subscriptions",
+    files,
+    plugins: { "granular-selectors": granularSelectors },
+    // The upstream rule is invoked only through the local provenance wrapper.
+    // Enabling it directly would match arbitrary function names and apply unsafe autofixes.
+    rules: { "granular-selectors/granular-selectors": "off" },
+  }];
+}

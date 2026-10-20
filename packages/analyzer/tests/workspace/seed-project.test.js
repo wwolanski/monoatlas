@@ -56,9 +56,9 @@ describe("portable seed projection", () => {
         const featureDecisions = { "ui-state-engine": "zustand" };
         if (decision.scope === "feature") featureDecisions[id] = value;
         else decisions[id] = value;
-        if (id === "ui-state-engine" && value === "react") {
-          featureDecisions["ui-state-binding"] = "hooks";
-          featureDecisions["ui-state-access"] = "actions";
+        for (const [requiredId, allowed] of Object.entries(decision.options[value].requiresDecisions ?? {})) {
+          const target = architectureDecisionCatalog.decisions[requiredId].scope === "feature" ? featureDecisions : decisions;
+          if (!allowed.includes(target[requiredId])) target[requiredId] = allowed[0];
         }
         const project = createSeedProject(createSeedDesign({ featureNames: ["orders"], architecture: {
           extensions, decisions, features: { orders: { decisions: featureDecisions } },
@@ -70,9 +70,42 @@ describe("portable seed projection", () => {
           if (parent !== ".") expect(byPath.get(parent)?.kind).toBe("directory");
           if (entry.kind === "file") expect(entry.contentFingerprint).toBe(createHash("sha256").update(entry.content).digest("hex"));
         }
-        expect(byPath.get("src/features/orders/application/state/store.ts").content).toContain("Keep derived reads here");
+        const store = byPath.get("src/features/orders/application/state/store.ts").content;
+        if (featureDecisions["state-engine"] === "zustand") {
+          expect(store).toContain("export function createApplicationState()");
+          expect(store).toContain('from "zustand/vanilla"');
+          expect(byPath.get("src/features/orders/composition/application-state-provider.tsx").content)
+            .toContain("useState(createApplicationState)");
+        } else {
+          expect(store).toContain("Keep derived reads here");
+        }
       }
     }
+  });
+
+  it("keeps native UI state and atomic Zustand subscriptions independent across feature owners", () => {
+    const project = createSeedProject(createSeedDesign({ featureNames: ["orders", "billing"], architecture: {
+      extensions: { "client-state": true, "ui-state": true },
+      features: {
+        orders: { decisions: { "state-engine": "zustand", "state-subscriptions": "atomic", "state-binding": "hooks" } },
+        billing: { decisions: { "ui-state-engine": "zustand", "ui-state-subscriptions": "atomic", "ui-state-binding": "direct" } },
+      },
+    }, selection: { examples: [
+      { id: "zustand-state", owner: "orders" }, { id: "react-ui-state", owner: "orders" },
+      { id: "zustand-ui-state", owner: "billing" },
+    ] } }));
+    const byPath = new Map(project.entries.map((entry) => [entry.path, entry]));
+    expect(byPath.get("src/features/orders/composition/state-scope.tsx").content)
+      .toContain("<UiStateProvider><ApplicationStateProvider>{children}</ApplicationStateProvider></UiStateProvider>");
+    expect(byPath.get("src/features/orders/ui/state/state.ts").content).toContain("uiStateReducer");
+    expect(byPath.get("src/features/orders/ui/hooks/application-state/use-application-state.ts").content)
+      .toContain("useStore(useApplicationStore(), selectSelectedItemId)");
+    expect(byPath.get("src/features/billing/ui/state/state.ts").content).toContain("createUiState");
+    expect(byPath.get("src/features/billing/ui/components/ui-state-panel.tsx").content)
+      .toContain("useStore(store, selectDraftText)");
+    expect(byPath.has("src/features/billing/composition/application-state-provider.tsx")).toBe(false);
+    expect(byPath.has("src/features/orders/composition/ui-state-provider.tsx")).toBe(false);
+    expect(byPath.has("src/features/billing/ui/hooks/ui-state/use-ui-state.ts")).toBe(false);
   });
 
   it("keeps add-feature plans structural and leaves the runnable runtime untouched", () => {
