@@ -1,5 +1,6 @@
 import { Cross2Icon, FileTextIcon, InfoCircledIcon, MixerHorizontalIcon, StackIcon } from "@radix-ui/react-icons";
 import { Button, Dialog, IconButton } from "@radix-ui/themes";
+import { motion } from "motion/react";
 import { useEffect, useState, type ReactElement, type ReactNode } from "react";
 
 import type { WorkspaceSlots } from "@web/shared/ui/workspace-slots.types.js";
@@ -52,7 +53,7 @@ export function AppShell({ page, sidebar, toolbar, inspector, children, footer }
           {!showInspector && <PanelDialog title="Details" icon={<InfoCircledIcon />}>{inspector}</PanelDialog>}
         </div>}
         <div className="workspace-toolbar">{toolbar}</div>
-        <div className="workspace-content">{children}</div>
+        <motion.div layoutScroll className="workspace-content">{children}</motion.div>
         {footer && <footer className="workspace-footer">{footer}</footer>}
       </main>
       {showInspector && <aside className="workspace-inspector" aria-label="Inspector">{inspector}</aside>}

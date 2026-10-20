@@ -102,17 +102,36 @@
 .explorer-heading .section-label { margin: 0; font-size: 9px; }
 .entry-count { color: #9a9fad; font-size: 10px; font-family: var(--font-mono); }
 .explorer-actions { gap: 10px !important; }
-.file-tree, .file-tree-children { list-style: none; margin: 0; padding: 0; }
-.file-tree { padding: 0 16px; }
+.file-tree { list-style: none; margin: 0 16px; padding: 0; position: relative; overflow: clip; }
+.file-tree-item { position: relative; overflow: hidden; }
+.page-structure .workspace-content { overflow-anchor: none; }
 .file-row { display: flex; align-items: center; height: 35px; border-radius: 5px; padding-left: calc(8px + var(--depth) * 21px); position: relative; }
 .file-row:hover { background: #f8f9fb; }
 .file-row.is-selected { background: var(--accent-soft); }
+.file-change-highlight { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; animation: file-change-fade var(--tree-highlight-duration) ease-in forwards; }
+.file-change-highlight.is-added { background: rgb(34 197 94 / 24%); }
+.file-change-highlight.is-removed { background: rgb(239 68 68 / 24%); }
+.file-new-marker { color: #2563eb; font-size: 9px; font-weight: 700; letter-spacing: .04em; }
+.file-row.is-removing button { cursor: default; }
+.file-row.is-removing .file-select,
+.file-row.is-removing .file-name,
+.file-row.is-removing .file-role,
+.file-row.is-removing .template-marker,
+.file-row.is-removing .folder-slash { color: var(--muted); transition: color var(--tree-highlight-duration) ease-out; }
+/* Relative phases keep the hold and accelerating fade proportional to the total duration. */
+@keyframes file-change-fade { 0%, 35% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .file-change-highlight { animation: none; }
+  .file-tree .tree-toggle svg { transition: none; }
+  .file-tree .file-row.is-removing span, .file-tree .file-row.is-removing button { transition: none; }
+}
 .file-row.is-selected::before { content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 2px; background: var(--accent); border-radius: 2px; }
 .tree-toggle, .tree-toggle-placeholder { width: 23px; height: 28px; display: grid; place-items: center; flex: 0 0 23px; color: #a3a9b5; }
 .tree-toggle { border: 0; background: none; padding: 0; border-radius: 4px; }
 .tree-toggle:hover { color: var(--text); background: #e9ebf0; }
 .tree-toggle:disabled { opacity: .5; }
-.tree-toggle svg { width: 13px; height: 13px; }
+.tree-toggle svg { width: 13px; height: 13px; transition: transform 180ms cubic-bezier(.22, 1, .36, 1); }
+.tree-toggle[aria-expanded="true"] svg { transform: rotate(90deg); }
 .file-select { display: flex; align-items: center; gap: 9px; width: 100%; height: 100%; min-width: 0; text-align: left; border: 0; padding: 0 12px 0 0; background: none; color: var(--text); border-radius: 4px; }
 .file-name { font-family: var(--font-mono); font-size: 13px; font-weight: 450; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .folder-slash { color: #c1c5cd; margin-left: 1px; }
