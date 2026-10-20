@@ -10,12 +10,24 @@ export type ArchitectureCoverage = "enforced" | "guidance";
 export type ArchitectureContentKind = "structural" | "base" | "example";
 export type ArchitectureSeedSelection = "area" | "file";
 
+export interface ArchitectureStatePolicy {
+  readonly version: 1;
+  readonly module: string;
+  readonly responsibility: "store" | "selector" | "binding" | "workflow";
+  readonly engine: string;
+  readonly binding?: "direct" | "hooks";
+  readonly writes?: "actions" | "direct";
+  /** API/import contract only; no generated library runtime or behavioral proof. */
+  readonly status: "contract-only";
+}
+
 export interface SemanticIdentity {
   readonly icon: string;
   readonly color: string;
 }
 
 export interface ArchitectureNodeContribution {
+  readonly stateRole?: ArchitectureStatePolicy["responsibility"];
   readonly nodeId: string;
   readonly owner: "repository" | "feature";
   readonly contentKind: ArchitectureContentKind;
@@ -87,6 +99,7 @@ export interface ArchitectureExtensionDefinition {
 }
 
 export interface ArchitectureModuleDefinition {
+  readonly state?: { readonly engineDecision: string; readonly bindingDecision?: string; readonly accessDecision?: string };
   readonly label: string;
   readonly description: string;
   readonly scope: ArchitectureScope;
@@ -126,6 +139,8 @@ export interface ArchitectureConfigurationCategory {
 }
 
 export interface ArchitectureDecisionCatalog {
+  readonly stateEngines: Readonly<Record<string, { readonly label: string; readonly status: "contract-only"; readonly rawWrites: readonly string[] }>>;
+  readonly stateApis: readonly { readonly package: string; readonly engine: string; readonly kind: "definition" | "binding" | "lifecycle" | "remote"; readonly names?: readonly string[] }[];
   readonly version: 3;
   readonly configurationCategories: Readonly<Record<string, ArchitectureConfigurationCategory>>;
   readonly blueprints: Readonly<Record<string, ArchitectureBlueprintDefinition>>;
@@ -247,6 +262,8 @@ export type ArchitectureOrigin =
   | ({ readonly kind: "decision" } & ArchitectureDecisionRecord);
 
 export interface ArchitectureReferenceNode {
+  readonly stateRole?: ArchitectureStatePolicy["responsibility"];
+  readonly statePolicy?: ArchitectureStatePolicy;
   readonly nodeId: string;
   readonly owner: string;
   readonly contentKind: ArchitectureContentKind;

@@ -99,7 +99,11 @@ describe("architecture commands", () => {
       ]) }),
     ]));
     const options = await runRepoAtlas({ root, argv: ["options", "src/features/orders/infrastructure/api"], write() {} });
-    expect(options.inspection.options.presets).toEqual(inspected.inspection.options.presets);
+    const featurePresetOptions = inspected.inspection.options.presets.find(({ module }) => module === "backend-integration");
+    const apiPresetOptions = options.inspection.options.presets.find(({ module }) => module === "backend-integration");
+    expect(featurePresetOptions.scope).toBe("feature");
+    expect(apiPresetOptions).toEqual(featurePresetOptions);
+    expect(apiPresetOptions.scope).toBe("feature");
 
     const output = [];
     await runRepoAtlas({ root, argv: ["inspect", "src/features/orders", "--format", "text"], write: (line) => output.push(line) });

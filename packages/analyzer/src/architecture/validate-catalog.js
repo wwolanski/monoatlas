@@ -1,5 +1,6 @@
 import skeleton from "#src/architecture/decision-skeleton.json" with { type: "json" };
 import { libraryIntegrationCatalog, validateLibraryIntegrationCatalog } from "#src/architecture/library-integrations.js";
+import { validateStateContracts } from "#src/architecture/state-contracts.js";
 
 const LAYERS = ["domain", "application", "infrastructure", "ui", "composition"];
 function validateSeedSelection(node, field, fail, independent = false) {
@@ -238,5 +239,6 @@ export function validateArchitectureCatalog(catalog, { ruleIds } = {}) {
   }
   extensions.forEach(visit);
   validateLibraryIntegrationCatalog(libraryIntegrationCatalog, { architectureCatalog: catalog, ruleIds });
+  validateStateContracts(catalog, fail);
   return { extensionOrder: order };
 }

@@ -2,6 +2,7 @@ import skeleton from "#src/architecture/decision-skeleton.json" with { type: "js
 import { architectureDecisionCatalog, resolveArchitectureSelections } from "#src/architecture/decisions.js";
 import { extensionRequirements } from "#src/architecture/validate-catalog.js";
 import { resolveArchitectureEffects } from "#src/architecture/resolve-effects.js";
+import { applyStateContracts } from "#src/architecture/state-contracts.js";
 
 export function composeReferenceArchitecture({ architecture, source, features, packages, tests, featureName }) {
   const feature = `${features}/${featureName}`;
@@ -69,6 +70,7 @@ export function composeReferenceArchitecture({ architecture, source, features, p
     }
   }
   const resolvedNodes = [...nodes.values()];
+  applyStateContracts(architectureDecisionCatalog, resolvedNodes, decisionRecord);
   // Local declarations define check scope. Policy modules describe cooperation,
   // not the source/target boundaries to which each executable rule applies.
   for (const node of [...resolvedNodes].sort((a, b) => a.path.split("/").length - b.path.split("/").length)) {

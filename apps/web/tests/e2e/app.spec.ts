@@ -45,7 +45,7 @@ async function selectConfigurationCategory(page: Page, category: "Project" | "Ap
 
 test.describe("repository structure explorer", () => {
   for (const scenario of [
-    { category: "State", extension: "Client state", decision: "State selectors", id: "state-selectors", option: "Separate file", path: "src/features/orders/application/state" },
+    { category: "State", extension: "Application state", decision: "State selectors", id: "state-selectors", option: "Separate file", path: "src/features/orders/application/state" },
     { category: "Backend", extension: "Backend integration", decision: "API contracts", id: "api-contracts", option: "DTO boundary", path: "src/features/orders/infrastructure/api" },
     { category: "UI", extension: "UI logic", decision: "UI logic placement", id: "ui-logic", option: "Hooks directory", path: "src/features/orders/ui/hooks" },
     { category: "State", extension: "Server cache", decision: "Cache invalidation", id: "cache-invalidation", option: "Application events", path: "src/features/orders/application/events" },

@@ -30,6 +30,9 @@ describe("architectureMessages", () => {
       "selfPublicEntrypointImport",
       "sharedToApp",
       "sharedToFeature",
+      "stateAccess",
+      "stateEngine",
+      "stateSelectors",
       "libraryImport",
       "uiToInfrastructure",
     ].sort());

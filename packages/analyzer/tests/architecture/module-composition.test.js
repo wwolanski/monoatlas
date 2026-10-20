@@ -30,7 +30,7 @@ describe("module-aware architecture composition", () => {
         starterAreas: ["repository.app-routes", "repository.app-providers", "repository.assets", "repository.shared-domain-dir", "repository.shared-lib"] }),
       application: expect.objectContaining({ label: "Application", identity: { icon: "workflow", color: "blue" }, modules: ["application", "domain", "composition"], starterAreas: [] }),
       backend: expect.objectContaining({ label: "Backend", identity: { icon: "network", color: "violet" }, modules: ["backend-integration", "transport"], starterAreas: [] }),
-      state: expect.objectContaining({ label: "State", identity: { icon: "database", color: "teal" }, modules: ["client-state", "server-cache"], starterAreas: ["repository.app-state-dir"] }),
+      state: expect.objectContaining({ label: "State", identity: { icon: "database", color: "teal" }, modules: ["client-state", "ui-state", "workflow-state", "server-cache"], starterAreas: ["repository.app-state-dir"] }),
       ui: expect.objectContaining({ label: "UI", identity: { icon: "panels", color: "amber" }, modules: ["ui-logic"], starterAreas: ["repository.shared-ui"] }),
       seed: expect.objectContaining({ label: "Seed", identity: { icon: "file-code", color: "slate" }, modules: [], starterAreas: [] }),
     });

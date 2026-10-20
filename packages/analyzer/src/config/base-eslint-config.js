@@ -1,3 +1,6 @@
+import stateEngine from "#src/eslint-rules/architecture/state-engine.js";
+import stateSelectors from "#src/eslint-rules/architecture/state-selectors.js";
+import stateAccess from "#src/eslint-rules/architecture/state-access.js";
 import path from "node:path";
 
 import js from "@eslint/js";
@@ -90,6 +93,10 @@ const localArchitectureRules = {
     "no-public-api-export-alias": noPublicApiExportAlias,
     "no-public-api-wildcard-export": noPublicApiWildcardExport,
     "library-boundaries": libraryBoundaries,
+    "state-engine": stateEngine,
+    "state-selectors": stateSelectors,
+    "state-access": stateAccess,
+
     "public-entrypoint-only": publicEntrypointOnly,
     "test-module-boundary": testModuleBoundary,
     "no-types-types-file": noTypesTypesFile,
@@ -318,6 +325,10 @@ export function createBaseEslintConfig({ effectiveConfig, resolverCacheKey }) {
       "local/allowed-package-dependencies": "error",
       "local/package-layer-boundaries": "error",
       "local/library-boundaries": "error",
+      "local/state-engine": "error",
+      "local/state-selectors": "error",
+      "local/state-access": "error",
+
       "local/no-self-public-entrypoint-import": [
         "error",
         configuredPublicEntrypointOptions,

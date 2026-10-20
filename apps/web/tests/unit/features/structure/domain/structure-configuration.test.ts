@@ -60,12 +60,15 @@ describe("structure capability transitions", () => {
 
   it.each(Object.keys(catalog.presets["backend-integration"].options))("clears the %s profile and dependent cache choices across features", (preset) => {
     const configuration = configured();
+    const independentFeatureDecisions = Object.fromEntries(Object.entries(configuration.featureConfigurations.orders.decisions)
+      .filter(([id]) => catalog.decisions[id].module !== "server-cache" &&
+        !architectureRequirementIds(catalog.decisions[id].requires).includes("backend-integration")));
     for (const feature of Object.values(configuration.featureConfigurations)) feature.presets["backend-integration"] = { preset, version: 1 };
     const next = setStructureExtension(configuration, "backend-integration", false);
     expect(next.options.extensions["server-cache"]).toBe(false);
     for (const feature of Object.values(next.featureConfigurations)) {
       expect(feature.presets).toEqual({});
-      expect(feature.decisions).toEqual({ "use-case-organization": "read-write", "state-selectors": "directory", "ui-logic": "hooks" });
+      expect(feature.decisions).toEqual(independentFeatureDecisions);
     }
     const resolved = project(next);
     expect(resolved.entries.some((entry) => /\/api(?:\/|$)|\/events(?:\/|$)|\/composition\/cache(?:\/|$)/.test(entry.path))).toBe(false);

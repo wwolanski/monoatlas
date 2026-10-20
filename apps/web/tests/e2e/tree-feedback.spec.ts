@@ -15,7 +15,7 @@ test.beforeEach(async ({ page }) => {
 
 test("highlights for two seconds, then slides removed rows left before closing the gap", async ({ page }) => {
   await expect(page.locator(".file-change-highlight")).toHaveCount(0);
-  await page.getByRole("switch", { name: "Client state", exact: true }).click();
+  await page.getByRole("switch", { name: "Application state", exact: true }).click();
   await expect(row(page, state).locator(".is-added")).toHaveCount(1);
   await expect(row(page, state).locator(".file-new-marker")).toHaveCount(0);
   await expect(row(page, state).locator(".is-added")).toHaveCSS("animation-duration", "2s");
@@ -26,7 +26,7 @@ test("highlights for two seconds, then slides removed rows left before closing t
 
   const followingRow = row(page, `${application}/use-cases`);
   const beforeRemoval = await followingRow.evaluate((element) => element.getBoundingClientRect().top);
-  await page.getByRole("switch", { name: "Client state", exact: true }).click();
+  await page.getByRole("switch", { name: "Application state", exact: true }).click();
   await expect(row(page, state).locator(".is-removed")).toHaveCount(1);
   await expect(row(page, state).locator(".file-name")).toHaveCSS("transition-duration", "2s");
   await expect(row(page, state).getByRole("button", { name: `Inspect ${state}`, exact: true })).toBeDisabled();
@@ -49,7 +49,7 @@ test("highlights for two seconds, then slides removed rows left before closing t
 test("notifies the nearest visible folder and keeps NEW until the new row is hovered", async ({ page }) => {
   await page.getByRole("button", { name: `Collapse ${application}`, exact: true }).click();
   await page.clock.runFor(200);
-  await page.getByRole("switch", { name: "Client state", exact: true }).click();
+  await page.getByRole("switch", { name: "Application state", exact: true }).click();
   await expect(row(page, application).locator(".is-added")).toHaveCount(1);
   await expect(row(page, state)).toHaveCount(0);
   await page.clock.runFor(2000);
@@ -70,7 +70,7 @@ test("notifies the nearest visible folder and keeps NEW until the new row is hov
   await page.clock.runFor(200);
   await expect(row(page, state).locator(".file-new-marker")).toHaveCount(0);
   await page.getByRole("button", { name: `Collapse ${application}`, exact: true }).click();
-  await page.getByRole("switch", { name: "Client state", exact: true }).click();
+  await page.getByRole("switch", { name: "Application state", exact: true }).click();
   await expect(row(page, application).locator(".is-removed")).toHaveCount(1);
   await page.getByRole("button", { name: `Expand ${application}`, exact: true }).click();
   await expect(row(page, state)).toHaveCount(0);
@@ -136,7 +136,7 @@ test("respects reduced motion while keeping two-second feedback", async ({ page 
   await page.reload();
   await page.getByRole("tab", { name: "State", exact: true }).click();
   await page.clock.pauseAt(new Date("2026-01-01T12:00:00Z"));
-  await page.getByRole("switch", { name: "Client state", exact: true }).click();
+  await page.getByRole("switch", { name: "Application state", exact: true }).click();
   await expect(row(page, state).locator(".is-added")).toHaveCSS("animation-name", "none");
   await page.clock.runFor(2000);
   await expect(page.locator(".file-change-highlight")).toHaveCount(0);

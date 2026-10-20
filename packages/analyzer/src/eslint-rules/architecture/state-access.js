@@ -1,0 +1,68 @@
+import { propertyName, stateContext } from "#src/eslint-rules/architecture/state-context.js";
+import { stateImports } from "#src/eslint-rules/architecture/state-imports.js";
+
+export default {
+  meta: {
+    type: "problem", schema: [],
+    docs: { description: "Enforce selected state consumption boundaries and recognized raw writes outside the owning store." },
+    messages: {
+      binding: 'This UI module imports the "{{module}}" store directly while separate hooks are selected. Read snapshots and invoke named actions through that state owner’s UI binding; composition may still construct the store.',
+      reverse: "State definitions must not import their UI bindings. Keep the store independent and let the binding subscribe to it.",
+      write: 'The "{{module}}" contract exposes writes through named actions. Move this raw {{api}} operation into the owning store and call a named action from consumers, including composition.',
+    },
+  },
+  create(context) {
+    const state = stateContext(context);
+    if (!state) return {};
+    const imports = stateImports(context, state);
+    const sameStore = (target) => state.node?.owner === target?.owner && state.policy?.module === target?.statePolicy?.module && state.policy?.responsibility === "store";
+    function rawWrite(node, name, origins) {
+      for (const origin of origins) {
+        if (!origin.file) continue;
+        const trail = [...(origin.trail ?? [])];
+        // Namespace.store and factory() identify the store, but getState()
+        // returns a snapshot: a nested action named setState is not the raw API.
+        if (origin.name === "*") {
+          if (!trail.length || !trail.shift()) continue;
+        }
+        if (trail.length && !(trail.length === 1 && trail[0] === "()")) continue;
+        const target = state.nodeFor(origin.file);
+        const policy = target?.statePolicy;
+        if (policy?.responsibility !== "store" || policy.writes !== "actions" || sameStore(target) || !state.engines[policy.engine]?.rawWrites.includes(name)) continue;
+        context.report({ node, messageId: "write", data: { module: policy.module, api: name } }); return;
+      }
+    }
+    function destructure(pattern, origins) {
+      if (pattern?.type !== "ObjectPattern") return;
+      for (const property of pattern.properties) {
+        if (property.type !== "Property") continue;
+        const name = property.computed ? property.key.value : property.key.name ?? property.key.value;
+        rawWrite(property, name, origins);
+        destructure(property.value, origins.map((origin) => ({ ...origin, trail: [...(origin.trail ?? []), name] })));
+      }
+    }
+    return {
+      ...imports.visitors((origins, node) => {
+        for (const origin of origins) {
+          if (!origin.file) continue;
+          const target = state.nodeFor(origin.file);
+          const policy = target?.statePolicy;
+          if (policy?.responsibility === "binding" && ["store", "workflow"].includes(state.policy?.responsibility)) {
+            context.report({ node, messageId: "reverse" }); return;
+          }
+          if (policy?.responsibility !== "store" || policy.binding !== "hooks" || state.node?.role !== "ui" || sameStore(target)) continue;
+          if (state.node.owner === target.owner && state.policy?.module === policy.module && state.policy?.responsibility === "binding") continue;
+          // Selectors' type-only imports were filtered earlier; value imports fail too.
+          context.report({ node, messageId: "binding", data: { module: policy.module } }); return;
+        }
+      }),
+      MemberExpression(node) {
+        const name = propertyName(node);
+        if (!name) return;
+        rawWrite(node, name, imports.origins(node.object));
+      },
+      VariableDeclarator: (node) => destructure(node.id, imports.origins(node.init)),
+      AssignmentExpression: (node) => destructure(node.left, imports.origins(node.right)),
+    };
+  },
+};

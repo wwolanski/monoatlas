@@ -4,42 +4,84 @@
     "project": {
       "label": "Project",
       "description": "Repository structure and shared project folders.",
-      "identity": { "icon": "folder-tree", "color": "slate" },
+      "identity": {
+        "icon": "folder-tree",
+        "color": "slate"
+      },
       "modules": [],
-      "starterAreas": ["repository.app-routes", "repository.app-providers", "repository.assets", "repository.shared-domain-dir", "repository.shared-lib"]
+      "starterAreas": [
+        "repository.app-routes",
+        "repository.app-providers",
+        "repository.assets",
+        "repository.shared-domain-dir",
+        "repository.shared-lib"
+      ]
     },
     "application": {
       "label": "Application",
       "description": "How application work is organized and composed.",
-      "identity": { "icon": "workflow", "color": "blue" },
-      "modules": ["application", "domain", "composition"],
+      "identity": {
+        "icon": "workflow",
+        "color": "blue"
+      },
+      "modules": [
+        "application",
+        "domain",
+        "composition"
+      ],
       "starterAreas": []
     },
     "backend": {
       "label": "Backend",
       "description": "Feature API adapters and transport choices.",
-      "identity": { "icon": "network", "color": "violet" },
-      "modules": ["backend-integration", "transport"],
+      "identity": {
+        "icon": "network",
+        "color": "violet"
+      },
+      "modules": [
+        "backend-integration",
+        "transport"
+      ],
       "starterAreas": []
     },
     "state": {
       "label": "State",
-      "description": "Application and feature state boundaries, including server cache.",
-      "identity": { "icon": "database", "color": "teal" },
-      "modules": ["client-state", "server-cache"],
-      "starterAreas": ["repository.app-state-dir"]
+      "description": "Choose application state, UI interaction state, workflows and remote cache independently. Structure, engine contracts and access are separate decisions.",
+      "identity": {
+        "icon": "database",
+        "color": "teal"
+      },
+      "modules": [
+        "client-state",
+        "ui-state",
+        "workflow-state",
+        "server-cache"
+      ],
+      "starterAreas": [
+        "repository.app-state-dir"
+      ]
     },
     "ui": {
       "label": "UI",
       "description": "Presentation logic and shared interface areas.",
-      "identity": { "icon": "panels", "color": "amber" },
-      "modules": ["ui-logic"],
-      "starterAreas": ["repository.shared-ui"]
+      "identity": {
+        "icon": "panels",
+        "color": "amber"
+      },
+      "modules": [
+        "ui-logic"
+      ],
+      "starterAreas": [
+        "repository.shared-ui"
+      ]
     },
     "seed": {
       "label": "Seed",
       "description": "Optional starter files for a new repository.",
-      "identity": { "icon": "file-code", "color": "slate" },
+      "identity": {
+        "icon": "file-code",
+        "color": "slate"
+      },
       "modules": [],
       "starterAreas": []
     }
@@ -56,13 +98,23 @@
         "state-selectors": "colocated",
         "ui-logic": "colocated",
         "cache-invalidation": "colocated",
-        "server-cache-library": "none"
+        "server-cache-library": "none",
+        "state-engine": "custom",
+        "state-binding": "direct",
+        "state-access": "actions",
+        "ui-state-engine": "custom",
+        "ui-state-binding": "direct",
+        "ui-state-access": "actions",
+        "ui-state-selectors": "colocated",
+        "workflow-engine": "custom"
       },
       "extensions": {
         "backend-integration": false,
         "client-state": false,
         "ui-logic": false,
-        "server-cache": false
+        "server-cache": false,
+        "ui-state": false,
+        "workflow-state": false
       },
       "featureOverrides": [
         "use-case-organization",
@@ -71,13 +123,23 @@
         "state-selectors",
         "ui-logic",
         "cache-invalidation",
-        "server-cache-library"
+        "server-cache-library",
+        "state-engine",
+        "state-binding",
+        "state-access",
+        "ui-state-engine",
+        "ui-state-binding",
+        "ui-state-access",
+        "ui-state-selectors",
+        "workflow-engine"
       ],
       "extensionOverrides": [
         "backend-integration",
         "client-state",
         "ui-logic",
-        "server-cache"
+        "server-cache",
+        "ui-state",
+        "workflow-state"
       ],
       "policies": [
         "layer-boundaries"
@@ -132,9 +194,9 @@
       "requires": []
     },
     "client-state": {
-      "label": "Client state",
+      "label": "Application state",
       "scope": "feature",
-      "description": "Feature-owned client state and transitions. Component state stays with UI; remote cache stays with API adapters.",
+      "description": "Feature-owned application state independent of presentation. UI drafts and interaction state belong to UI state; remote cache belongs to infrastructure.",
       "default": false,
       "nodes": [
         {
@@ -147,7 +209,8 @@
           "nodeId": "feature.client-state.application.state",
           "owner": "feature",
           "contentKind": "structural",
-          "presence": "required"
+          "presence": "required",
+          "stateRole": "store"
         },
         {
           "path": "{application}/state/store.ts",
@@ -161,7 +224,8 @@
           "contentKind": "base",
           "templateId": "seed.base.feature-store",
           "templateVersion": 1,
-          "seedSelection": "file"
+          "seedSelection": "file",
+          "stateRole": "store"
         }
       ],
       "requiresLayers": [
@@ -173,7 +237,8 @@
         "color": "emerald"
       },
       "policies": [
-        "state-ownership"
+        "state-ownership",
+        "state-contract"
       ],
       "requires": []
     },
@@ -228,6 +293,100 @@
           "owner": "feature",
           "contentKind": "structural",
           "presence": "required"
+        }
+      ]
+    },
+    "ui-state": {
+      "label": "UI state",
+      "description": "UI-owned drafts, selection and interaction state. Keep domain invariants in domain and server cache in infrastructure.",
+      "scope": "feature",
+      "module": "ui-state",
+      "default": false,
+      "requires": [],
+      "requiresLayers": [
+        "ui"
+      ],
+      "identity": {
+        "icon": "database",
+        "color": "emerald"
+      },
+      "policies": [
+        "state-contract"
+      ],
+      "nodes": [
+        {
+          "path": "{ui}/store",
+          "role": "ui",
+          "module": "ui-state",
+          "nodeId": "feature.ui-state",
+          "owner": "feature",
+          "contentKind": "structural",
+          "presence": "required",
+          "open": true,
+          "stateRole": "store",
+          "description": "UI-owned drafts, selection and interaction state. Keep domain invariants in domain and server cache in infrastructure."
+        },
+        {
+          "path": "{ui}/store/store.ts",
+          "role": "ui",
+          "module": "ui-state",
+          "nodeId": "feature.ui-state.definition",
+          "owner": "feature",
+          "kind": "file",
+          "contentKind": "base",
+          "presence": "optional",
+          "templateId": "seed.base.ui-store",
+          "templateVersion": 1,
+          "seedSelection": "file",
+          "stateRole": "store",
+          "description": "UI-owned drafts, selection and interaction state. Keep domain invariants in domain and server cache in infrastructure."
+        }
+      ]
+    },
+    "workflow-state": {
+      "label": "Workflow state",
+      "description": "Application workflow definitions and process transitions. Composition creates and stops running instances; effects use injected ports.",
+      "scope": "feature",
+      "module": "workflow-state",
+      "default": false,
+      "requires": [],
+      "requiresLayers": [
+        "application"
+      ],
+      "identity": {
+        "icon": "workflow",
+        "color": "blue"
+      },
+      "policies": [
+        "state-contract"
+      ],
+      "nodes": [
+        {
+          "path": "{application}/workflows",
+          "role": "application",
+          "module": "workflow-state",
+          "nodeId": "feature.workflow-state",
+          "owner": "feature",
+          "contentKind": "structural",
+          "presence": "required",
+          "open": true,
+          "stateRole": "workflow",
+          "description": "Application workflow definitions and process transitions. Composition creates and stops running instances; effects use injected ports."
+        },
+        {
+          "path": "{application}/workflows/workflow.ts",
+          "role": "application",
+          "module": "workflow-state",
+          "nodeId": "feature.workflow-state.definition",
+          "owner": "feature",
+          "kind": "file",
+          "contentKind": "base",
+          "presence": "optional",
+          "templateId": "seed.base.workflow",
+          "templateVersion": 1,
+          "seedSelection": "file",
+          "stateRole": "workflow",
+          "description": "Application workflow definitions and process transitions. Composition creates and stops running instances; effects use injected ports."
         }
       ]
     }
@@ -669,7 +828,8 @@
               "contentKind": "base",
               "templateId": "seed.base.selectors",
               "templateVersion": 1,
-              "seedSelection": "file"
+              "seedSelection": "file",
+              "stateRole": "selector"
             }
           ],
           "identity": {
@@ -689,7 +849,8 @@
               "nodeId": "feature.state-selectors.directory.state-selectors",
               "owner": "feature",
               "contentKind": "structural",
-              "presence": "required"
+              "presence": "required",
+              "stateRole": "selector"
             },
             {
               "path": "{application}/state/selectors/selectors.ts",
@@ -703,7 +864,8 @@
               "contentKind": "base",
               "templateId": "seed.base.selectors",
               "templateVersion": 1,
-              "seedSelection": "file"
+              "seedSelection": "file",
+              "stateRole": "selector"
             }
           ],
           "identity": {
@@ -1028,6 +1190,390 @@
           ]
         }
       }
+    },
+    "state-engine": {
+      "label": "Application state engine",
+      "description": "Select an API/import contract independently of layout. Zustand is a contract prototype: no package installation, runtime generation or lifecycle guarantee.",
+      "scope": "feature",
+      "module": "client-state",
+      "affects": [
+        "client-state"
+      ],
+      "requires": "client-state",
+      "default": "custom",
+      "identity": {
+        "icon": "database",
+        "color": "emerald"
+      },
+      "options": {
+        "custom": {
+          "label": "Unspecified engine",
+          "description": "No engine is prescribed. State definitions remain independent of React; behavior requires review.",
+          "identity": {
+            "icon": "database",
+            "color": "emerald"
+          },
+          "nodes": []
+        },
+        "zustand": {
+          "label": "Zustand contract",
+          "description": "Framework-independent Zustand store definitions, React subscriptions outside the store. Contract checks only; runtime integration is not generated.",
+          "identity": {
+            "icon": "database",
+            "color": "emerald"
+          },
+          "nodes": []
+        }
+      },
+      "policies": [
+        "state-contract"
+      ]
+    },
+    "state-binding": {
+      "label": "Application state binding",
+      "description": "Choose direct consumption or an explicit UI subscription boundary. Composition still owns instance lifecycle.",
+      "scope": "feature",
+      "module": "client-state",
+      "affects": [
+        "client-state"
+      ],
+      "requires": "client-state",
+      "default": "direct",
+      "identity": {
+        "icon": "database",
+        "color": "emerald"
+      },
+      "options": {
+        "direct": {
+          "label": "Direct consumption",
+          "description": "UI may subscribe to the store directly. Store definitions remain framework-independent.",
+          "identity": {
+            "icon": "database",
+            "color": "emerald"
+          },
+          "nodes": []
+        },
+        "hooks": {
+          "label": "Separate hooks",
+          "description": "UI consumes the store through this module's binding boundary; selectors receive snapshots and may import store types.",
+          "identity": {
+            "icon": "database",
+            "color": "emerald"
+          },
+          "nodes": [
+            {
+              "path": "{ui}/application-state-hooks",
+              "role": "ui",
+              "module": "client-state",
+              "nodeId": "feature.client-state.bindings",
+              "owner": "feature",
+              "contentKind": "structural",
+              "presence": "required",
+              "open": true,
+              "stateRole": "binding",
+              "description": "React subscriptions and action access for this state owner."
+            }
+          ]
+        }
+      },
+      "policies": [
+        "state-contract"
+      ]
+    },
+    "state-access": {
+      "label": "Application state writes",
+      "description": "Control recognized raw writes separately from directory granularity. Arbitrary mutations and wrapper semantics require review.",
+      "scope": "feature",
+      "module": "client-state",
+      "affects": [
+        "client-state"
+      ],
+      "requires": "client-state",
+      "default": "actions",
+      "identity": {
+        "icon": "database",
+        "color": "emerald"
+      },
+      "options": {
+        "actions": {
+          "label": "Through actions",
+          "description": "Consumers call named store actions. Recognized external Zustand setState access is rejected.",
+          "identity": {
+            "icon": "database",
+            "color": "emerald"
+          },
+          "nodes": []
+        },
+        "direct": {
+          "label": "Direct API",
+          "description": "Permit the store engine's raw update API in consumers; ownership and layer boundaries still apply.",
+          "identity": {
+            "icon": "database",
+            "color": "emerald"
+          },
+          "nodes": []
+        }
+      },
+      "policies": [
+        "state-contract"
+      ]
+    },
+    "ui-state-engine": {
+      "label": "UI state engine",
+      "description": "Select an API/import contract independently of layout. Zustand is a contract prototype: no package installation, runtime generation or lifecycle guarantee.",
+      "scope": "feature",
+      "module": "ui-state",
+      "affects": [
+        "ui-state"
+      ],
+      "requires": "ui-state",
+      "default": "custom",
+      "identity": {
+        "icon": "database",
+        "color": "emerald"
+      },
+      "options": {
+        "custom": {
+          "label": "Unspecified engine",
+          "description": "No engine is prescribed. State definitions remain independent of React; behavior requires review.",
+          "identity": {
+            "icon": "database",
+            "color": "emerald"
+          },
+          "nodes": []
+        },
+        "zustand": {
+          "label": "Zustand contract",
+          "description": "Framework-independent Zustand store definitions, React subscriptions outside the store. Contract checks only; runtime integration is not generated.",
+          "identity": {
+            "icon": "database",
+            "color": "emerald"
+          },
+          "nodes": []
+        }
+      },
+      "policies": [
+        "state-contract"
+      ]
+    },
+    "ui-state-binding": {
+      "label": "UI state binding",
+      "description": "Choose direct consumption or an explicit UI subscription boundary. Composition still owns instance lifecycle.",
+      "scope": "feature",
+      "module": "ui-state",
+      "affects": [
+        "ui-state"
+      ],
+      "requires": "ui-state",
+      "default": "direct",
+      "identity": {
+        "icon": "database",
+        "color": "emerald"
+      },
+      "options": {
+        "direct": {
+          "label": "Direct consumption",
+          "description": "UI may subscribe to the store directly. Store definitions remain framework-independent.",
+          "identity": {
+            "icon": "database",
+            "color": "emerald"
+          },
+          "nodes": []
+        },
+        "hooks": {
+          "label": "Separate hooks",
+          "description": "UI consumes the store through this module's binding boundary; selectors receive snapshots and may import store types.",
+          "identity": {
+            "icon": "database",
+            "color": "emerald"
+          },
+          "nodes": [
+            {
+              "path": "{ui}/state-hooks",
+              "role": "ui",
+              "module": "ui-state",
+              "nodeId": "feature.ui-state.bindings",
+              "owner": "feature",
+              "contentKind": "structural",
+              "presence": "required",
+              "open": true,
+              "stateRole": "binding",
+              "description": "React subscriptions and action access for this state owner."
+            }
+          ]
+        }
+      },
+      "policies": [
+        "state-contract"
+      ]
+    },
+    "ui-state-access": {
+      "label": "UI state writes",
+      "description": "Control recognized raw writes separately from directory granularity. Arbitrary mutations and wrapper semantics require review.",
+      "scope": "feature",
+      "module": "ui-state",
+      "affects": [
+        "ui-state"
+      ],
+      "requires": "ui-state",
+      "default": "actions",
+      "identity": {
+        "icon": "database",
+        "color": "emerald"
+      },
+      "options": {
+        "actions": {
+          "label": "Through actions",
+          "description": "Consumers call named store actions. Recognized external Zustand setState access is rejected.",
+          "identity": {
+            "icon": "database",
+            "color": "emerald"
+          },
+          "nodes": []
+        },
+        "direct": {
+          "label": "Direct API",
+          "description": "Permit the store engine's raw update API in consumers; ownership and layer boundaries still apply.",
+          "identity": {
+            "icon": "database",
+            "color": "emerald"
+          },
+          "nodes": []
+        }
+      },
+      "policies": [
+        "state-contract"
+      ]
+    },
+    "ui-state-selectors": {
+      "label": "UI state selectors",
+      "description": "Keep derived reads with the UI store, in a separate file, or in a dedicated selector directory. Actions may stay in the store.",
+      "scope": "feature",
+      "module": "ui-state",
+      "affects": [
+        "ui-state"
+      ],
+      "requires": "ui-state",
+      "default": "colocated",
+      "identity": {
+        "icon": "list-filter",
+        "color": "emerald"
+      },
+      "policies": [
+        "state-contract"
+      ],
+      "options": {
+        "colocated": {
+          "label": "Beside state",
+          "description": "Keep selectors with their owning state implementation.",
+          "nodes": [],
+          "identity": {
+            "icon": "link",
+            "color": "emerald"
+          }
+        },
+        "file": {
+          "label": "Separate file",
+          "description": "Use a descriptive selector file beside the state implementation; the filename is illustrative.",
+          "nodes": [
+            {
+              "path": "{ui}/{featureName}.selectors.ts",
+              "kind": "file",
+              "role": "ui",
+              "description": "Example selector module. Export real derived state access only when needed.",
+              "presence": "optional",
+              "coverage": "guidance",
+              "nodeId": "feature.ui-state-selectors.file.feature-selectors-file",
+              "owner": "feature",
+              "contentKind": "base",
+              "templateId": "seed.base.selectors",
+              "templateVersion": 1,
+              "seedSelection": "file",
+              "stateRole": "selector",
+              "module": "ui-state"
+            }
+          ],
+          "identity": {
+            "icon": "file-code",
+            "color": "emerald"
+          }
+        },
+        "directory": {
+          "label": "Selectors directory",
+          "description": "Group selectors within the same feature-owned state boundary.",
+          "nodes": [
+            {
+              "path": "{ui}/selectors",
+              "role": "ui",
+              "description": "Feature-state selectors and derived values.",
+              "coverage": "guidance",
+              "nodeId": "feature.ui-state-selectors.directory.state-selectors",
+              "owner": "feature",
+              "contentKind": "structural",
+              "presence": "required",
+              "stateRole": "selector",
+              "module": "ui-state"
+            },
+            {
+              "path": "{ui}/selectors/selectors.ts",
+              "nodeId": "feature.ui-selectors-directory",
+              "owner": "feature",
+              "module": "ui-state",
+              "kind": "file",
+              "role": "ui",
+              "description": "Derive values from feature client state.",
+              "presence": "optional",
+              "contentKind": "base",
+              "templateId": "seed.base.selectors",
+              "templateVersion": 1,
+              "seedSelection": "file",
+              "stateRole": "selector"
+            }
+          ],
+          "identity": {
+            "icon": "folder-tree",
+            "color": "emerald"
+          }
+        }
+      }
+    },
+    "workflow-engine": {
+      "label": "Workflow engine",
+      "description": "Choose a workflow API contract. XState is a contract prototype without generated actors, providers or installed packages.",
+      "scope": "feature",
+      "module": "workflow-state",
+      "affects": [
+        "workflow-state"
+      ],
+      "requires": "workflow-state",
+      "default": "custom",
+      "identity": {
+        "icon": "workflow",
+        "color": "blue"
+      },
+      "options": {
+        "custom": {
+          "label": "Unspecified engine",
+          "description": "Application process logic through injected ports; no engine prescribed.",
+          "identity": {
+            "icon": "workflow",
+            "color": "blue"
+          },
+          "nodes": []
+        },
+        "xstate": {
+          "label": "XState contract",
+          "description": "XState logic definitions in workflows; actor lifecycle and React binding in composition. API/import checks only, no runtime generation.",
+          "identity": {
+            "icon": "workflow",
+            "color": "blue"
+          },
+          "nodes": []
+        }
+      },
+      "policies": [
+        "state-contract"
+      ]
     }
   },
   "modules": {
@@ -1060,13 +1606,18 @@
       }
     },
     "client-state": {
-      "label": "Client state",
-      "description": "Feature-owned client state, transitions and derived access.",
+      "label": "Application state",
+      "description": "Feature-owned application state independent of presentation. UI drafts and interaction state belong to UI state; remote cache belongs to infrastructure.",
       "scope": "feature",
       "extension": "client-state",
       "identity": {
         "icon": "database",
         "color": "emerald"
+      },
+      "state": {
+        "engineDecision": "state-engine",
+        "bindingDecision": "state-binding",
+        "accessDecision": "state-access"
       }
     },
     "ui-logic": {
@@ -1105,6 +1656,34 @@
       "identity": {
         "icon": "scale",
         "color": "slate"
+      }
+    },
+    "ui-state": {
+      "label": "UI state",
+      "description": "UI-owned drafts, selection and interaction state. Keep domain invariants in domain and server cache in infrastructure.",
+      "scope": "feature",
+      "extension": "ui-state",
+      "identity": {
+        "icon": "database",
+        "color": "emerald"
+      },
+      "state": {
+        "engineDecision": "ui-state-engine",
+        "bindingDecision": "ui-state-binding",
+        "accessDecision": "ui-state-access"
+      }
+    },
+    "workflow-state": {
+      "label": "Workflow state",
+      "description": "Application workflow definitions and process transitions. Composition creates and stops running instances; effects use injected ports.",
+      "scope": "feature",
+      "extension": "workflow-state",
+      "identity": {
+        "icon": "workflow",
+        "color": "blue"
+      },
+      "state": {
+        "engineDecision": "workflow-engine"
       }
     }
   },
@@ -1238,7 +1817,7 @@
           "rules": [
             "ARCH-005"
           ],
-          "description": "Application state cannot depend on presentation."
+          "description": "Application state remains independent of presentation. UI-owned state has its own optional boundary."
         },
         {
           "kind": "review",
@@ -1385,6 +1964,38 @@
           "description": "Verify query keys, invalidation after successful mutations and view unmounts, cancellation, error recovery and isolation between QueryClients with behavioral tests. Do not mirror server cache into a client store without a separate purpose."
         }
       ]
+    },
+    "state-contract": {
+      "label": "State contracts",
+      "description": "State ownership, library API boundaries, snapshot selectors and access paths. Static checks have explicit limits; runtime ownership remains a review obligation.",
+      "modules": [
+        "client-state",
+        "ui-state",
+        "workflow-state"
+      ],
+      "checks": [
+        {
+          "kind": "structure",
+          "rules": [
+            "STRUCTURE-002"
+          ],
+          "description": "Require selected state boundaries, never example store implementations."
+        },
+        {
+          "kind": "imports",
+          "rules": [
+            "ARCH-028",
+            "ARCH-029",
+            "ARCH-030"
+          ],
+          "description": "Check recognized engine APIs, selector imports and input writes, binding boundaries and recognized raw store writes. Static re-exports and local aliases are followed; arbitrary wrappers and runtime dispatch require review."
+        },
+        {
+          "kind": "review",
+          "rules": [],
+          "description": "Verify source of truth, persistence, scope, lifecycle, effect injection, indirect purity, wrapper behavior and independent instances with application tests. Selecting a contract is not a runnable library integration."
+        }
+      ]
     }
   },
   "presets": {
@@ -1419,6 +2030,42 @@
           "decisions": {
             "api-operations": "read-write",
             "api-contracts": "dto"
+          }
+        }
+      }
+    },
+    "ui-state": {
+      "module": "ui-state",
+      "label": "UI state organization",
+      "scope": "feature",
+      "version": 1,
+      "requires": [
+        "ui-state"
+      ],
+      "options": {
+        "store-only": {
+          "label": "Store only",
+          "description": "Keep derived reads with the store and allow direct consumption.",
+          "decisions": {
+            "ui-state-selectors": "colocated",
+            "ui-state-binding": "direct"
+          }
+        },
+        "selectors": {
+          "label": "Store + selectors",
+          "description": "Separate pure derived reads while retaining direct consumption.",
+          "decisions": {
+            "ui-state-selectors": "directory",
+            "ui-state-binding": "direct"
+          }
+        },
+        "encapsulated": {
+          "label": "Store + selectors + hooks",
+          "description": "Separate snapshot projection and UI subscriptions. Raw writes go through named actions.",
+          "decisions": {
+            "ui-state-selectors": "directory",
+            "ui-state-binding": "hooks",
+            "ui-state-access": "actions"
           }
         }
       }
@@ -1490,5 +2137,98 @@
       ],
       "description": "A small pure domain operation that reserves a positive quantity from available stock."
     }
-  }
+  },
+  "stateEngines": {
+    "custom": {
+      "label": "Unspecified engine",
+      "status": "contract-only",
+      "rawWrites": []
+    },
+    "react": {
+      "label": "React",
+      "status": "contract-only",
+      "rawWrites": []
+    },
+    "zustand": {
+      "label": "Zustand",
+      "status": "contract-only",
+      "rawWrites": [
+        "setState"
+      ]
+    },
+    "xstate": {
+      "label": "XState",
+      "status": "contract-only",
+      "rawWrites": []
+    },
+    "remote-cache": {
+      "label": "Remote cache",
+      "status": "contract-only",
+      "rawWrites": []
+    }
+  },
+  "stateApis": [
+    {
+      "package": "react",
+      "engine": "react",
+      "kind": "binding"
+    },
+    {
+      "package": "react-dom",
+      "engine": "react",
+      "kind": "binding"
+    },
+    {
+      "package": "zustand",
+      "engine": "zustand",
+      "kind": "definition"
+    },
+    {
+      "package": "zustand",
+      "engine": "zustand",
+      "kind": "binding",
+      "names": [
+        "create",
+        "useStore"
+      ]
+    },
+    {
+      "package": "zustand/react",
+      "engine": "zustand",
+      "kind": "binding"
+    },
+    {
+      "package": "zustand/traditional",
+      "engine": "zustand",
+      "kind": "binding"
+    },
+    {
+      "package": "xstate",
+      "engine": "xstate",
+      "kind": "definition"
+    },
+    {
+      "package": "xstate",
+      "engine": "xstate",
+      "kind": "lifecycle",
+      "names": [
+        "createActor"
+      ]
+    },
+    {
+      "package": "@xstate/react",
+      "engine": "xstate",
+      "kind": "binding"
+    },
+    {
+      "package": "@tanstack/react-query",
+      "engine": "remote-cache",
+      "kind": "remote"
+    },
+    {
+      "package": "@tanstack/query-core",
+      "engine": "remote-cache",
+      "kind": "remote"
+    }
+  ]
 }

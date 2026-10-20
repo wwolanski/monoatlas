@@ -236,6 +236,24 @@
       "version": 1,
       "kind": "typescript-example",
       "content": "export function reserveStock(available: number, requested: number): number {\n  if (!Number.isInteger(available) || available < 0) throw new RangeError(\"available must be a non-negative integer\");\n  if (!Number.isInteger(requested) || requested <= 0) throw new RangeError(\"requested must be a positive integer\");\n  if (requested > available) throw new RangeError(\"requested stock exceeds availability\");\n  return available - requested;\n}\n"
+    },
+    "seed.base.ui-store": {
+      "version": 1,
+      "kind": "typescript-comment",
+      "sentences": [
+        "Define UI-owned drafts, selection and explicit actions here; keep domain invariants in domain.",
+        "Use a framework-independent store factory; bind React outside this directory and let composition own instance lifetime.",
+        "An engine contract checks API/import boundaries; it does not install or generate the chosen library."
+      ]
+    },
+    "seed.base.workflow": {
+      "version": 1,
+      "kind": "typescript-comment",
+      "sentences": [
+        "Define application workflow logic and transitions here; call external effects through injected ports.",
+        "Create, start and stop running actors in composition; expose values and commands to UI.",
+        "The XState contract is a prototype for architecture checks, not a generated runtime integration."
+      ]
     }
   }
 }
