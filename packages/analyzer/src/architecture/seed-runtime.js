@@ -1,8 +1,57 @@
 import catalog from "#src/architecture/seed-runtime-catalog.json" with { type: "json" };
+import { collectLibraryIntegrationDependencies, resolveLibraryIntegrations } from "#src/architecture/library-integrations.js";
 import { createReactSeedSource } from "#src/architecture/react-seed-source.js";
+import { seedRuntimeAdapters } from "#src/architecture/seed-runtime-adapters.js";
 
 const urlPath = (value) => value.split("/").map(encodeURIComponent).join("/");
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
+
+function withIntegrationDependencies(tooling, dependencies, { ignore = false } = {}) {
+  if (Object.keys(dependencies).length === 0) return tooling;
+  const manifest = JSON.parse(tooling["package.json"]);
+  manifest.dependencies = { ...manifest.dependencies, ...dependencies };
+  const result = { ...tooling, "package.json": json(manifest) };
+  if (ignore) {
+    const knip = JSON.parse(tooling[".repoatlas/knip.json"]);
+    knip.ignoreDependencies = [...new Set([...(knip.ignoreDependencies ?? []), ...Object.keys(dependencies)])].sort();
+    result[".repoatlas/knip.json"] = json(knip);
+  }
+  return result;
+}
+
+function collectRuntimeContributions(design, references, sourceEntries, integrations) {
+  const groups = new Map();
+  for (const integration of integrations) {
+    const id = integration.seed?.adapter;
+    if (!id) continue;
+    if (!Object.hasOwn(seedRuntimeAdapters, id)) throw new TypeError(`Library integration "${integration.id}" names unknown seed adapter "${id}".`);
+    const group = groups.get(id) ?? [];
+    group.push(integration);
+    groups.set(id, group);
+  }
+  return [...groups.entries()].map(([id, group]) =>
+    seedRuntimeAdapters[id](design, references, sourceEntries, group, design.selection.examples));
+}
+
+function mergeRuntimeTooling(contributions) {
+  const entries = {};
+  const imports = [];
+  const plugins = [];
+  const readme = [];
+  for (const contribution of contributions) {
+    for (const [name, content] of Object.entries(contribution.tooling?.files ?? {})) {
+      if (Object.hasOwn(entries, name) && entries[name] !== content) {
+        throw new TypeError(`Seed runtime tooling files conflict at "${name}".`);
+      }
+      entries[name] = content;
+    }
+    if (contribution.tooling?.viteImport) imports.push(contribution.tooling.viteImport);
+    if (contribution.tooling?.vitePlugin) plugins.push(contribution.tooling.vitePlugin);
+    if (contribution.tooling?.readme) readme.push(contribution.tooling.readme);
+  }
+  const uniqueLines = (values) => [...new Set(values.flatMap((value) => value.split("\n").filter(Boolean)))].join("\n");
+  return { files: entries, viteImport: uniqueLines(imports), vitePlugin: uniqueLines(plugins), readme: [...new Set(readme)].join("\n") };
+}
 
 export function normalizeSeedRuntime(value = null) {
   if (value === null) return null;
@@ -14,7 +63,11 @@ export function normalizeSeedRuntime(value = null) {
 
 /** Browser-safe adapter: rendering never installs dependencies or executes commands. */
 export function createSeedRuntime(design, references, sourceEntries, tooling) {
-  if (!design.runtime) return { entries: [], tooling };
+  const integrations = references.flatMap((reference) =>
+    resolveLibraryIntegrations(reference, { runtime: design.runtime }));
+  const dependencies = collectLibraryIntegrationDependencies(references);
+  const declaredTooling = withIntegrationDependencies(tooling, dependencies, { ignore: !design.runtime });
+  if (!design.runtime) return { entries: [], tooling: declaredTooling };
   const adapter = catalog[design.runtime];
   for (const name of [...Object.values(design.paths).filter(Boolean), ...sourceEntries.map((entry) => entry.path)]) {
     const parts = name.split("/");
@@ -30,10 +83,27 @@ export function createSeedRuntime(design, references, sourceEntries, tooling) {
       }
     }
   }
-  const source = createReactSeedSource(design, references, sourceEntries);
-  const config = JSON.parse(tooling[".repoatlas/config.yaml"]);
-  const tsconfig = JSON.parse(tooling["tsconfig.json"]);
-  const knip = JSON.parse(tooling[".repoatlas/knip.json"]);
+  for (const integration of integrations) {
+    const reference = integration.owner === "repository" ? references[0] :
+      references.find((entry) => entry.nodes.some((node) => node.role === "feature" && node.owner === integration.owner));
+    for (const id of integration.seed?.requiredNodes ?? []) {
+      const node = reference?.nodes.find((entry) => entry.nodeId === id);
+      if (!node || !sourceEntries.some((entry) => entry.path === node.path)) {
+        throw new TypeError(`Library integration "${integration.id}" needs seed node "${id}". Include it in the seed selection or choose the structural foundation without a runtime.`);
+      }
+    }
+  }
+  const contributions = collectRuntimeContributions(design, references, sourceEntries, integrations);
+  const integrationEntries = contributions.flatMap((contribution) => contribution.entries ?? []);
+  const runtimeBindings = contributions.flatMap((contribution) => contribution.bindings ?? []);
+  const runtimeProviders = contributions.flatMap((contribution) => contribution.providers ?? []);
+  const allSourceEntries = [...sourceEntries, ...integrationEntries];
+  const source = createReactSeedSource(design, references, allSourceEntries, {
+    bindings: runtimeBindings, providers: runtimeProviders,
+  });
+  const config = JSON.parse(declaredTooling[".repoatlas/config.yaml"]);
+  const tsconfig = JSON.parse(declaredTooling["tsconfig.json"]);
+  const knip = JSON.parse(declaredTooling[".repoatlas/knip.json"]);
   // The browser test consumes the running app, not private feature modules.
   const testRoot = design.paths.tests ?? "e2e";
   if ([design.paths.source, design.paths.features, design.paths.packages].filter(Boolean)
@@ -58,9 +128,10 @@ export function createSeedRuntime(design, references, sourceEntries, tooling) {
     name: "repoatlas-react-project", private: true, type: "module", engines: adapter.engines,
     scripts: { dev: "vite", build: "tsc --noEmit && vite build", preview: "vite preview",
       test: "playwright test", check: "repoatlas check" },
-    dependencies: adapter.dependencies, devDependencies: adapter.devDependencies,
+    dependencies: { ...adapter.dependencies, ...dependencies }, devDependencies: { ...adapter.devDependencies },
   };
-  return { entries: source.entries, tooling: {
+  const runtimeTooling = mergeRuntimeTooling(contributions);
+  return { entries: [...integrationEntries, ...source.entries], tooling: {
     ...tooling,
     "package.json": json(manifest),
     "tsconfig.json": json(tsconfig),
@@ -77,10 +148,12 @@ export function createSeedRuntime(design, references, sourceEntries, tooling) {
 `,
     "vite.config.js": `import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
+${runtimeTooling.viteImport}
 
 export default defineConfig({
   resolve: { alias: { "@": fileURLToPath(new URL(${JSON.stringify(`./${urlPath(design.paths.source)}/`)}, import.meta.url)) } },
   esbuild: { jsx: "automatic" },
+  ${runtimeTooling.vitePlugin}
 });
 `,
     "playwright.config.js": `import { defineConfig } from "@playwright/test";
@@ -139,8 +212,8 @@ from npm pack instead of resolving @repoatlas/cli from the registry.
 
 Each generated feature has an editable greeting example: domain validates the name,
 application performs the operation, composition injects it into the UI, and React
-owns the form's local state. App consumes feature public entrypoints. React hooks
-belong in UI; providers and effect lifetimes belong in composition. No store is required.
+owns the greeting form's local state. App consumes feature public entrypoints. React
+query bindings, providers and effect lifetimes belong in composition. No store is required.
 The example files may be replaced or removed as your feature grows.
 
 Run repoatlas --help, repoatlas seed --help, and repoatlas plan --help for workflows.
@@ -159,8 +232,9 @@ Adding a feature creates its architectural foundation; implement its behavior an
 connect its public entrypoint from app. Existing application code stays under your control.
 
 The supported runtime is a client React application using Vite, TypeScript and Chromium.
-SSR, routing, server cache and state libraries are separate integrations.
+${runtimeTooling.readme}
 Build and UI tests complement repoatlas check; static checks do not prove business behavior.
 `,
+    ...runtimeTooling.files,
   } };
 }

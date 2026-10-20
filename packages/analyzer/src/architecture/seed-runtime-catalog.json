@@ -2,7 +2,7 @@
   "react-vite": {
     "version": 1,
     "label": "React + Vite",
-    "description": "Runnable React application with local form state, validation, a Chromium UI test and architecture checks.",
+    "description": "Runnable React application with local form state, validation, architecture checks and optional TanStack Query orders examples backed by a local demo API.",
     "engines": { "node": ">=20.19" },
     "dependencies": { "react": "19.3.1", "react-dom": "19.3.1" },
     "devDependencies": {
@@ -27,6 +27,7 @@
     "review": [
       "Keep business decisions outside React components and hooks.",
       "Choose state ownership and lifetime explicitly; local form state does not require a store.",
+      "When TanStack Query is selected for a feature, keep query definitions in infrastructure cache and React bindings in composition.",
       "Release subscriptions and resources in the owning composition or binding."
     ]
   }

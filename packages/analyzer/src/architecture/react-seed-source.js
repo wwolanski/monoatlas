@@ -1,8 +1,17 @@
+import { renderSeedModuleImports } from "#src/architecture/seed-import-order.js";
+
 const quote = JSON.stringify;
 
 /** Runtime code stays in resolved architectural roles; no path names are assumed. */
-export function createReactSeedSource(design, references, sourceEntries) {
+export function createReactSeedSource(design, references, sourceEntries, runtime = {}) {
   const entries = new Map(sourceEntries.map((entry) => [entry.path, entry]));
+  const bindingsByOwner = new Map();
+  for (const binding of runtime.bindings ?? []) {
+    const bindings = bindingsByOwner.get(binding.owner) ?? [];
+    bindings.push(binding);
+    bindingsByOwner.set(binding.owner, bindings);
+  }
+  const providers = runtime.providers ?? [];
   const output = [];
   const alias = (name) => {
     if (!name.startsWith(`${design.paths.source}/`)) {
@@ -29,6 +38,10 @@ export function createReactSeedSource(design, references, sourceEntries) {
   };
   const imports = [];
   const children = [];
+  const providerNames = providers.map((provider, index) => `SeedProvider${index}`);
+  providers.forEach((provider, index) => {
+    imports.push(`import { ${provider.exportName} as ${providerNames[index]} } from ${quote(alias(provider.path))};`);
+  });
   for (const [index, reference] of references.entries()) {
     const feature = getNode(reference, "feature.boundary");
     const domain = getNode(reference, "feature.domain");
@@ -93,26 +106,39 @@ export function GreetingFeature(): ReactElement {
   return <GreetingForm greet={greet} />;
 }
 `);
+    const featureBindings = bindingsByOwner.get(feature.owner) ?? [];
     const entry = getNode(reference, "feature.public-entry");
-    add(entry, null, `${entries.get(entry.path).content}\nexport { GreetingFeature } from ${quote(alias(binding))};\n`);
-    imports.push(`import { GreetingFeature as Feature${index} } from ${quote(alias(entry.path))};`);
+    const runtimeExports = featureBindings.flatMap(({ publicExports = [] }) => publicExports)
+      .map(({ exportName, path }) => `export { ${exportName} } from ${quote(alias(path))};\n`).join("");
+    add(entry, null, `${entries.get(entry.path).content}\nexport { GreetingFeature } from ${quote(alias(binding))};\n${runtimeExports}`);
+    const featureExports = [`GreetingFeature as Feature${index}`];
     children.push(`  createElement(Feature${index}, { key: ${quote(feature.owner)} })`);
+    featureBindings.forEach(({ exportName, key }, bindingIndex) => {
+      const localName = `Runtime${index}_${bindingIndex}`;
+      featureExports.push(`${exportName} as ${localName}`);
+      children.push(`  createElement(${localName}, { key: ${quote(key ?? `${feature.owner}-${exportName}`)} })`);
+    });
+    imports.push(`import { ${featureExports.join(", ")} } from ${quote(alias(entry.path))};`);
   }
   const main = getNode(references[0], "repository.app-main");
   const styles = references[0].nodes.find((node) => node.nodeId === "repository.global-styles");
   const hasStyles = styles && entries.has(styles.path);
+  const mainImports = renderSeedModuleImports(imports);
+  const mainContent = `createElement("main", null,
+    createElement("h1", null, "Your RepoAtlas project"),
+${children.join(",\n")}
+  )`;
+  const applicationContent = providerNames.reduceRight((child, name) =>
+    `createElement(${name}, null, ${child})`, mainContent);
   add(main, null, `import { createElement, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
-${imports.join("\n")}
+${mainImports}
 ${hasStyles ? `import ${quote(alias(styles.path))};\n` : ""}
 const container = document.getElementById("root");
 if (!container) throw new Error("The root element is missing from index.html.");
 createRoot(container).render(createElement(StrictMode, null,
-  createElement("main", null,
-    createElement("h1", null, "Your RepoAtlas project"),
-${children.join(",\n")}
-  ),
+  ${applicationContent},
 ));
 `);
   if (hasStyles) add(styles, null, `:root { font-family: system-ui, sans-serif; color: #182535; background: #f4f7fb; }

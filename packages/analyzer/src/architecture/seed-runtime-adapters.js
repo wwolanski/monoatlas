@@ -1,0 +1,6 @@
+import { createQuerySeedSource } from "#src/architecture/query-seed-source.js";
+
+/** Seed integration adapters are selected by the library catalog's descriptor. */
+export const seedRuntimeAdapters = Object.freeze({
+  "tanstack-query": createQuerySeedSource,
+});

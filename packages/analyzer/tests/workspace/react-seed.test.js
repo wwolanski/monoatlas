@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { renderSeedImportBlock, renderSeedModuleImports } from "#src/architecture/seed-import-order.js";
 import { createSeedDesign, createSeedProject, seedRuntimeCatalog } from "@repoatlas/analyzer/architecture";
 import { seedWorkspace } from "@repoatlas/analyzer/workspace";
 import { loadConfig } from "@repoatlas/analyzer/config";
@@ -17,6 +18,13 @@ const files = (project) => Object.fromEntries(project.entries.filter((entry) => 
   .map((entry) => [entry.path, entry.content]));
 
 describe("React runtime seed", () => {
+  it("sorts mixed-case configured aliases using the lint convention", () => {
+    expect(renderSeedModuleImports([
+      'import { OrdersFeature } from "@/Modules/orders/index.js";',
+      'import { QueryProvider } from "@/app/providers/query-provider.js";',
+    ])).toBe('import { QueryProvider } from "@/app/providers/query-provider.js";\nimport { OrdersFeature } from "@/Modules/orders/index.js";');
+  });
+
   it("keeps runtime opt-in and installs nothing during preview or generation", () => {
     const foundation = files(createSeedProject(createSeedDesign()));
     expect(foundation["index.html"]).toBeUndefined();
@@ -107,5 +115,220 @@ describe("React runtime seed", () => {
     })));
     expect(content["src/shared/ui/globals.css"]).toBeUndefined();
     expect(content["src/app/main.ts"]).not.toContain("globals.css");
+  });
+});
+
+describe("TanStack Query runtime seed", () => {
+  const architecture = {
+    extensions: { "backend-integration": true, "server-cache": true },
+    decisions: { "server-cache-library": "tanstack-query" },
+  };
+
+  it("generates a local HTTP orders example within resolved roles and pins its v5 packages", () => {
+    const project = createSeedProject(createSeedDesign({
+      runtime: "react-vite", featureNames: ["orders"], architecture,
+      selection: { examples: [{ id: "tanstack-query-orders", owner: "orders" }] },
+    }));
+    const content = files(project);
+    const manifest = JSON.parse(content["package.json"]);
+    expect(manifest.dependencies["@tanstack/query-core"]).toMatch(/^5\./);
+    expect(manifest.dependencies["@tanstack/react-query"]).toMatch(/^5\./);
+    expect(content["src/features/orders/infrastructure/api/cache/orders-queries.ts"]).toContain("ordersQueryKey");
+    expect(content["src/features/orders/infrastructure/api/list-orders-api.ts"]).toContain("/demo-api/orders/orders");
+    expect(content["scripts/orders-demo-api.js"]).toContain("export function ordersDemoApi()");
+    expect(content["src/app/providers/query-client-provider.tsx"]).toContain("QueryClientProvider");
+    expect(content["src/app/main.ts"]).not.toContain("@tanstack/react-query");
+    expect(content["src/app/main.ts"]).toContain("features/orders/index.js");
+    expect(content["src/features/orders/domain/order.types.ts"]).not.toContain("function nextOrderStatus");
+    expect(content["src/features/orders/domain/order.ts"]).toContain("nextOrderStatus");
+  });
+
+  it("keeps structural query choices valid without a runtime and does not leak dependencies", () => {
+    const foundation = files(createSeedProject(createSeedDesign({ featureNames: ["orders"], architecture })));
+    const foundationManifest = JSON.parse(foundation["package.json"]);
+    expect(foundationManifest.dependencies).toMatchObject({
+      "@tanstack/query-core": expect.stringMatching(/^5\./),
+      "@tanstack/react-query": expect.stringMatching(/^5\./),
+    });
+    expect(JSON.parse(foundation[".repoatlas/knip.json"]).ignoreDependencies)
+      .toEqual(expect.arrayContaining(["@tanstack/query-core", "@tanstack/react-query"]));
+    expect(foundation["src/features/orders/infrastructure/api/cache/orders-queries.ts"]).toBeUndefined();
+    expect(foundation["src/app/providers/query-client-provider.tsx"]).toBeUndefined();
+
+    const plain = files(createSeedProject(createSeedDesign({ runtime: "react-vite", featureNames: ["plain"] })));
+    expect(JSON.parse(plain["package.json"]).dependencies).toEqual(seedRuntimeCatalog["react-vite"].dependencies);
+  });
+
+  it("generates only the integration provider unless its orders example is selected", () => {
+    const project = createSeedProject(createSeedDesign({
+      runtime: "react-vite", featureNames: ["orders"], architecture,
+    }));
+    const content = files(project);
+    const providerEntry = project.entries.find((entry) => entry.path === "src/app/providers/query-client-provider.tsx");
+    expect(providerEntry).toMatchObject({
+      contentKind: "base",
+      required: false,
+      presence: "optional",
+      templateId: "seed.runtime.tanstack-query.provider",
+      reason: { code: "runtime-integration" },
+    });
+    const manifest = JSON.parse(content["package.json"]);
+    expect(manifest.dependencies).toMatchObject({
+      "@tanstack/query-core": expect.stringMatching(/^5\./),
+      "@tanstack/react-query": expect.stringMatching(/^5\./),
+    });
+    expect(content["src/app/providers/query-client-provider.tsx"]).toContain('from "@tanstack/query-core"');
+    expect(content["src/app/providers/query-client-provider.tsx"]).toContain('from "@tanstack/react-query"');
+    expect(content["src/app/main.ts"]).toContain("ApplicationProviders");
+    expect(content["src/app/main.ts"]).not.toContain("OrdersFeature");
+    expect(content["scripts/orders-demo-api.js"]).toBeUndefined();
+    expect(content["src/features/orders/infrastructure/api/cache/orders-queries.ts"]).toBeUndefined();
+  });
+
+  it("keeps DTO and event contracts local to their concrete custom-layout consumers", () => {
+    const project = createSeedProject(createSeedDesign({
+      runtime: "react-vite",
+      featureNames: ["billing", "orders"],
+      selection: { examples: [{ id: "tanstack-query-orders", owner: "orders" }] },
+      paths: { source: "client", features: "client/modules", tests: "e2e" },
+      architecture: {
+        decisions: { "http-client": "feature" },
+        extensions: { "backend-integration": true },
+        features: {
+          orders: {
+            decisions: {
+              "api-contracts": "dto",
+              "cache-invalidation": "events",
+              "server-cache-library": "tanstack-query",
+              "use-case-organization": "read-write",
+            },
+            extensions: { "server-cache": true },
+          },
+        },
+        layers: { application: "usecases", composition: "wiring", domain: "model", infrastructure: "adapters", ui: "view" },
+      },
+    }));
+    const content = files(project);
+    const dtoTypes = content["client/modules/orders/adapters/api/dto/orders.types.ts"];
+    const writeApi = content["client/modules/orders/adapters/api/change-order-status-api.ts"];
+    const events = content["client/modules/orders/usecases/events/order-events.types.ts"];
+    const eventBus = content["client/modules/orders/wiring/cache/order-event-bus.ts"];
+    const eventAdapter = content["client/modules/orders/adapters/api/cache/invalidation/invalidate-orders-on-event.ts"];
+    const main = content["client/app/main.ts"];
+    const appProvider = content["client/app/providers/query-client-provider.tsx"];
+
+    expect(dtoTypes).toContain("export interface OrderDto");
+    expect(dtoTypes).not.toContain("ChangeOrderStatusDto");
+    expect(writeApi).toContain("interface ChangeOrderStatusDto");
+    expect(writeApi).not.toContain("export interface ChangeOrderStatusDto");
+    expect(events).toContain("export type OrderEventListener = (event: OrderStatusChangedEvent) => Promise<void>");
+    expect(eventBus).toContain("export function createOrderEventBus()");
+    expect(eventBus).toContain("await Promise.all([...listeners].map((listener) => listener(event)))");
+    expect(eventAdapter).toContain("const invalidateOrderCache: OrderEventListener = async (event: OrderStatusChangedEvent)");
+    expect(eventAdapter).toContain("await invalidateOrders(queryClient)");
+
+    const valueBoundary = writeApi.indexOf("\n\nimport type");
+    const typeBlock = writeApi.slice(valueBoundary + 2);
+    expect(valueBoundary).toBeGreaterThan(0);
+    expect(typeBlock).toContain("import type { OrderDto }");
+    expect(typeBlock).toContain("import type { Order, OrderStatus }");
+    expect(typeBlock.indexOf("OrderDto")).toBeLessThan(typeBlock.indexOf("Order, OrderStatus"));
+    expect(typeBlock).not.toContain("\n\nimport type");
+    expect(main).toContain('import { ApplicationProviders as SeedProvider0 } from "@/app/providers/query-client-provider.js";\nimport { GreetingFeature as Feature0 } from "@/modules/billing/index.js";');
+    expect(main).not.toContain("query-client-provider.js\";\n\nimport { GreetingFeature");
+    expect(main.indexOf("@/modules/billing/index.js")).toBeLessThan(main.indexOf("@/modules/orders/index.js"));
+
+    const defaultContent = files(createSeedProject(createSeedDesign({
+      runtime: "react-vite",
+      featureNames: ["orders"],
+      selection: { examples: [{ id: "tanstack-query-orders", owner: "orders" }] },
+      architecture: {
+        extensions: { "backend-integration": true },
+        features: {
+          orders: {
+            decisions: {
+              "api-contracts": "dto",
+              "cache-invalidation": "events",
+              "server-cache-library": "tanstack-query",
+              "use-case-organization": "read-write",
+            },
+            extensions: { "server-cache": true },
+          },
+        },
+      },
+    })));
+    const defaultFeature = defaultContent["src/features/orders/composition/orders-feature.tsx"];
+    const defaultScope = defaultContent["src/features/orders/composition/order-composition-scope.ts"];
+    const defaultEventAdapter = defaultContent["src/features/orders/infrastructure/api/cache/invalidation/invalidate-orders-on-event.ts"];
+    expect(defaultFeature).toContain('import { getOrderCompositionScope } from "@/features/orders/composition/order-composition-scope.js";');
+    expect(defaultFeature).not.toContain("initializeOrdersComposition");
+    expect(defaultFeature).not.toContain("compositionScopes");
+    expect(defaultFeature).not.toContain("useEffect");
+    expect(defaultScope).toContain("const compositionScopes = new WeakMap<QueryClient, OrderCompositionScope>();");
+    expect(defaultScope).toContain("export function initializeOrdersComposition(queryClient: QueryClient): () => void");
+    expect(defaultContent["src/features/orders/index.ts"])
+      .toContain('export { initializeOrdersComposition } from "@/features/orders/composition/order-composition-scope.js";');
+    expect(defaultEventAdapter).toContain('import type { OrderEventListener, OrderEventSubscriber, OrderStatusChangedEvent } from "@/features/orders/application/events/order-events.types.js";\nimport { invalidateOrders');
+    expect(defaultEventAdapter).toContain('import type { QueryClient } from "@tanstack/query-core";');
+    expect(appProvider).toContain("useEffect(() =>");
+    expect(appProvider).toContain("initializeOrders0(queryClient)");
+    expect(appProvider).toContain("for (let index = cleanups.length - 1; index >= 0; index -= 1) cleanups[index]()");
+  });
+
+  it.each([
+    ["platform", true],
+    ["store", false],
+    ["domain", false],
+    ["runtime", false],
+    ["features", false],
+    ["lib", false],
+  ])("orders application imports for the shipped @/%s path group", (featureRoot, beforeApplication) => {
+    const content = files(createSeedProject(createSeedDesign({
+      runtime: "react-vite",
+      featureNames: ["orders"],
+      paths: { source: "client", features: `client/${featureRoot}`, tests: "e2e" },
+      selection: { examples: [{ id: "tanstack-query-orders", owner: "orders" }] },
+      architecture,
+    })));
+    const main = content["client/app/main.ts"];
+    const applicationImport = main.indexOf("@/app/providers/query-client-provider.js");
+    const featureImport = main.indexOf(`@/${featureRoot}/orders/index.js`);
+    expect(applicationImport).toBeGreaterThan(-1);
+    expect(featureImport).toBeGreaterThan(-1);
+    expect(beforeApplication ? featureImport : applicationImport).toBeLessThan(beforeApplication ? applicationImport : featureImport);
+    expect(main).toContain(beforeApplication
+      ? `@/${featureRoot}/orders/index.js";\n\nimport { ApplicationProviders as SeedProvider0`
+      : `ApplicationProviders as SeedProvider0 } from "@/app/providers/query-client-provider.js";\n\nimport { GreetingFeature`);
+  });
+
+  it("mirrors every configured import path group for value, type and application imports", () => {
+    const valueImports = [
+      ["@/components/ui/button.js", 'import { Button } from "@/components/ui/button.js";'],
+      ["@/lib/format.js", 'import { format } from "@/lib/format.js";'],
+      ["@/features/orders/index.js", 'import { OrdersFeature } from "@/features/orders/index.js";'],
+      ["@/runtime/env.js", 'import { runtime } from "@/runtime/env.js";'],
+      ["@/domain/order.js", 'import { order } from "@/domain/order.js";'],
+      ["@/store/state.js", 'import { state } from "@/store/state.js";'],
+      ["@/app/providers.js", 'import { providers } from "@/app/providers.js";'],
+      ["@/platform/browser.js", 'import { browser } from "@/platform/browser.js";'],
+    ];
+    const typeImports = [
+      ["@/features/orders/order.types.js", 'import type { Order } from "@/features/orders/order.types.js";'],
+      ["@/modules/orders/order.types.js", 'import type { CustomOrder } from "@/modules/orders/order.types.js";'],
+      ["react", 'import type { ReactElement } from "react";'],
+    ];
+    const rendered = renderSeedImportBlock(valueImports, typeImports);
+    const rankOrder = ["platform", "app", "store", "domain", "runtime", "features", "lib", "components/ui"]
+      .map((name) => rendered.indexOf(`@/${name}/`));
+    expect(rankOrder.every((index) => index >= 0)).toBe(true);
+    expect(rankOrder).toEqual([...rankOrder].sort((left, right) => left - right));
+    expect(rendered.indexOf("@/modules/orders/order.types.js")).toBeGreaterThan(rendered.indexOf("@/components/ui/button.js"));
+    expect(rendered.indexOf('import type { CustomOrder }')).toBeLessThan(rendered.indexOf('import type { ReactElement }'));
+    expect(rendered).not.toContain('order.types.js";\n\nimport type { ReactElement');
+
+    const mainImports = renderSeedModuleImports(valueImports.map(([, statement]) => statement));
+    const mainRankOrder = ["platform", "app", "store", "domain", "runtime", "features", "lib", "components/ui"]
+      .map((name) => mainImports.indexOf(`@/${name}/`));
+    expect(mainRankOrder).toEqual([...mainRankOrder].sort((left, right) => left - right));
   });
 });
