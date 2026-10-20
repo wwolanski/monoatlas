@@ -4,6 +4,7 @@ import { getArchitectureSeedPlan } from "#src/architecture/seed-plan.js";
 import { canonicalJson } from "#src/architecture/canonical-json.js";
 import { normalizeScaffolding } from "#src/architecture/seed-project.js";
 import { selectActiveSeedSelection } from "#src/architecture/seed-selection.js";
+import { assertFeatureName } from "#src/architecture/feature-name.js";
 
 export { canonicalJson } from "#src/architecture/canonical-json.js";
 
@@ -30,8 +31,7 @@ function proposeArchitectureContract(contract, change) {
   mapping(contract, "contract");
   mapping(change, "change", ["kind", "feature", "decisions", "extensions", "presets", "policy", "moves"]);
   if (typeof change.kind !== "string" || !change.kind) throw new TypeError("change.kind is required.");
-  if (typeof change.feature !== "string" || !/^[a-zA-Z][a-zA-Z0-9_-]*$/.test(change.feature) ||
-      ["__proto__", "constructor", "prototype"].includes(change.feature)) throw new TypeError("change.feature must be a single feature directory name.");
+  assertFeatureName(change.feature, "change.feature must be a single feature directory name.");
   if (!contract.architecture) throw new TypeError("Planning requires an existing feature-layered architecture contract.");
   const supported = ["add-feature", "organize-api"].includes(change.kind);
   if (change.moves !== undefined) {

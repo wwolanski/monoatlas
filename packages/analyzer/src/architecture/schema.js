@@ -1,4 +1,5 @@
 import { architectureDecisionCatalog as catalog } from "#src/architecture/decisions.js";
+import { FEATURE_NAME_PATTERN, RESERVED_FEATURE_NAMES } from "#src/architecture/feature-name.js";
 
 function decisionSchema(feature = false) {
   return { type: "object", additionalProperties: false, properties: Object.fromEntries(
@@ -33,8 +34,13 @@ export const architectureConfigSchema = {
       ["domain", "application", "infrastructure", "ui", "composition"].map((role) => [role, { type: "string", pattern: "^[a-zA-Z][a-zA-Z0-9_-]*$" }]),
     ) },
     decisions: decisionSchema(), extensions: extensionSchema,
-    features: { type: "object", additionalProperties: false, patternProperties: {
-      "^[a-zA-Z][a-zA-Z0-9_-]*$": { type: "object", additionalProperties: false, properties: {
+    features: { type: "object", additionalProperties: false,
+      propertyNames: { allOf: [
+        { pattern: FEATURE_NAME_PATTERN },
+        { not: { enum: RESERVED_FEATURE_NAMES } },
+      ] },
+      patternProperties: {
+      [FEATURE_NAME_PATTERN]: { type: "object", additionalProperties: false, properties: {
         decisions: decisionSchema(true), extensions: extensionSchema, presets: presetSchema,
       } },
     } },

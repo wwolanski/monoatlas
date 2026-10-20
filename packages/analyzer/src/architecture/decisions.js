@@ -1,6 +1,7 @@
 import catalog from "#src/architecture/decision-catalog.json" with { type: "json" };
 import { extensionRequirements, validateArchitectureCatalog } from "#src/architecture/validate-catalog.js";
 import { normalizeArchitecturePresets, resolveArchitecturePresets } from "#src/architecture/presets.js";
+import { assertFeatureName } from "#src/architecture/feature-name.js";
 
 const { extensionOrder } = validateArchitectureCatalog(catalog);
 
@@ -153,7 +154,7 @@ export function normalizeDecisionArchitecture(value, layers) {
   if (value.features !== undefined) mapping(value.features, "architecture.features");
   const features = {};
   for (const [name, feature] of Object.entries(value.features ?? {})) {
-    if (!/^[a-zA-Z][a-zA-Z0-9_-]*$/.test(name)) throw new TypeError(`architecture.features has invalid feature name "${name}"`);
+    assertFeatureName(name, `architecture.features has invalid feature name "${name}"`);
     knownKeys(feature, ["decisions", "extensions", "presets"], `architecture.features.${name}`);
     features[name] = {
       decisions: selections(feature.decisions, `architecture.features.${name}.decisions`, true),

@@ -1,5 +1,6 @@
 import { normalizeDecisionArchitecture } from "#src/architecture/decisions.js";
 import { composeReferenceArchitecture } from "#src/architecture/compose-reference.js";
+import { assertFeatureName } from "#src/architecture/feature-name.js";
 
 // Browser-safe contract shared by the reference explorer, seed and checks.
 const LAYERS = Object.freeze({
@@ -49,7 +50,7 @@ function safePath(value, field) {
 
 export function createReferenceArchitecture({ architecture = {}, paths = {}, featureName = "example" } = {}) {
   const options = normalizeArchitecture(architecture ?? {});
-  relativeName(featureName, "featureName");
+  assertFeatureName(featureName, "featureName must be a single directory name (letters, digits, hyphens or underscores); reserved names are not allowed");
   if (paths.features === null) throw new TypeError("feature-layered requires paths.features");
   const source = safePath(paths.source ?? "src", "paths.source");
   const features = safePath(paths.features ?? `${source}/features`, "paths.features");

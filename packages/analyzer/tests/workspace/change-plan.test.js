@@ -105,6 +105,13 @@ describe("repository change planning public API", () => {
     expect(validateRepositoryChangePlan({ root, plan }).valid).toBe(true);
   });
 
+  it("rejects reserved feature owners before producing a plan", () => {
+    const root = rootWithOrders();
+    for (const feature of ["__proto__", "constructor", "prototype", "repository", "feature-template"]) {
+      expect(() => planRepositoryChange({ root, change: { kind: "add-feature", feature } }), feature).toThrow();
+    }
+  });
+
   it("keeps configuration key ordering semantic and detects catalog changes", () => {
     const root = rootWithOrders();
     const change = { kind: "add-feature", feature: "returns" };

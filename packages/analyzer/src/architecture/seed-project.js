@@ -7,8 +7,8 @@ import { getSeedExclusionReason, selectActiveSeedSelection } from "#src/architec
 import { seedContentFingerprint, seedDataFingerprint } from "#src/architecture/seed-fingerprint.js";
 import { createSeedTooling } from "#src/architecture/seed-tooling.js";
 import { canonicalJson } from "#src/architecture/canonical-json.js";
+import { assertFeatureName } from "#src/architecture/feature-name.js";
 
-const featurePattern = /^[a-zA-Z][a-zA-Z0-9_-]*$/;
 const lexical = (left, right) => left < right ? -1 : left > right ? 1 : 0;
 
 function mapping(value, field, keys) {
@@ -17,10 +17,7 @@ function mapping(value, field, keys) {
 }
 
 function featureName(value, field) {
-  if (typeof value !== "string" || !featurePattern.test(value) || ["__proto__", "constructor", "prototype", "repository"].includes(value)) {
-    throw new TypeError(`${field} must be a single feature name; repository and prototype names are reserved.`);
-  }
-  return value;
+  return assertFeatureName(value, `${field} must be a single feature name; reserved names are not allowed.`);
 }
 
 function authoredNodes() {
