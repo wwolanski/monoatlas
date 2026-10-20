@@ -1,0 +1,33 @@
+{
+  "react-vite": {
+    "version": 1,
+    "label": "React + Vite",
+    "description": "Runnable React application with local form state, validation, a Chromium UI test and architecture checks.",
+    "engines": { "node": ">=20.19" },
+    "dependencies": { "react": "19.3.1", "react-dom": "19.3.1" },
+    "devDependencies": {
+      "@repoatlas/cli": "2.0.0",
+      "@playwright/test": "1.64.1",
+      "@types/react": "19.3.0",
+      "@types/react-dom": "19.3.0",
+      "typescript": "5.9.3",
+      "vite": "6.4.4"
+    },
+    "requiredNodes": ["repository.app-main", "feature.ui-components"],
+    "reservedPathSegments": ["dist", "node_modules", "coverage", ".repoatlas", ".git", "test-results", "playwright-report"],
+    "reservedRoots": ["tmp"],
+    "roles": {
+      "components": "ui",
+      "reactBindings": "ui",
+      "providers": "composition",
+      "localPresentationState": "ui",
+      "businessRules": "domain",
+      "operations": "application"
+    },
+    "review": [
+      "Keep business decisions outside React components and hooks.",
+      "Choose state ownership and lifetime explicitly; local form state does not require a store.",
+      "Release subscriptions and resources in the owning composition or binding."
+    ]
+  }
+}

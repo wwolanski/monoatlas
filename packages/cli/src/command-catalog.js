@@ -1,3 +1,6 @@
+import { seedRuntimeCatalog } from "@repoatlas/analyzer/architecture";
+
+const reactRuntime = seedRuntimeCatalog["react-vite"];
 const diagnosticFormat = {
   value: "text|json",
   description: "Diagnostic output (default: tools.output.format in config, otherwise text).",
@@ -91,15 +94,18 @@ export const commandCatalog = {
   },
   seed: {
     group: "Set up a repository",
-    summary: "Create a new feature-layered frontend foundation in the current directory.",
+    summary: "Create a feature-layered foundation or runnable React project in the current directory.",
     arguments: [],
-    options: { "--dry-run": { description: "Preview the generated foundation without writing files." },
+    options: { "--dry-run": { description: "Preview the generated project without writing files." },
+      "--runtime": { value: Object.keys(seedRuntimeCatalog).join("|"), description: "Generate a runnable React + Vite + TypeScript app with a Chromium UI test; omitted means structural foundation only." },
       "--design": { value: "FILE|-", description: "Generate the complete versioned design exported by web; use - for JSON on standard input." },
       ...architectureOptions, "--format": textFormat },
-    examples: ["repoatlas seed --dry-run", "repoatlas seed --feature orders", "repoatlas seed --design design.json --dry-run",
+    examples: ["repoatlas seed --runtime react-vite --feature orders --dry-run", "repoatlas seed --runtime react-vite --feature orders", "repoatlas seed --dry-run", "repoatlas seed --feature orders", "repoatlas seed --design design.json --dry-run",
       "repoatlas seed --dry-run --extension backend-integration=true --decision api-operations=read-write",
       "repoatlas seed --dry-run --feature orders --extension backend-integration=true --decision api-contracts=dto --preset backend-integration=simple@1 --feature-decision api-operations=read-write"],
-    notes: ["Writes source, package and configuration files in the current directory; does not overwrite conflicting files.",
+    notes: ["After React generation: npm install; npx playwright install chromium; npm run dev. Verify with npm test, npm run build and npm run check. Seed never installs dependencies.",
+      `react-vite v${reactRuntime.version}: React ${reactRuntime.dependencies.react}, Vite ${reactRuntime.devDependencies.vite}, TypeScript ${reactRuntime.devDependencies.typescript}, Playwright ${reactRuntime.devDependencies["@playwright/test"]}; Node ${reactRuntime.engines.node}. Feature paths must be inside the source root, with a separate external tests root.`,
+      "Writes source, package and configuration files in the current directory; does not overwrite conflicting files.",
       "Use repoatlas init to prepare an existing repository without generating application code.",
       "Use --decision for repository/template choices and --feature-decision for one named feature.",
       "--design preserves all feature instances, local choices, paths and selected optional fragments; combine it only with --dry-run and --format.",

@@ -1,3 +1,5 @@
+import runtimeCatalog from "#src/architecture/seed-runtime-catalog.json" with { type: "json" };
+import { createSeedRuntime, normalizeSeedRuntime } from "#src/architecture/seed-runtime.js";
 import catalog from "#src/architecture/decision-catalog.json" with { type: "json" };
 import skeleton from "#src/architecture/decision-skeleton.json" with { type: "json" };
 import templates from "#src/architecture/seed-templates.json" with { type: "json" };
@@ -58,9 +60,10 @@ export function normalizeSeedSelection(value = {}) {
 }
 
 export function normalizeScaffolding(value = { version: 1 }) {
-  mapping(value, "scaffolding", ["version", "selection"]);
+  mapping(value, "scaffolding", ["version", "selection", "runtime"]);
   if (value.version !== 1) throw new TypeError("scaffolding.version must be 1.");
-  return { version: 1, selection: normalizeSeedSelection(value.selection) };
+  return { version: 1, selection: normalizeSeedSelection(value.selection),
+    ...(value.runtime === undefined ? {} : { runtime: normalizeSeedRuntime(value.runtime) }) };
 }
 
 function normalizePaths(value = {}) {
@@ -97,12 +100,12 @@ function sourceProjection(design) {
 }
 
 export function getSeedCatalogFingerprint() {
-  return seedDataFingerprint({ catalog, skeleton, templates, toolingVersion: 2 });
+  return seedDataFingerprint({ catalog, skeleton, templates, runtimeCatalog, toolingVersion: 3 });
 }
 
 /** A portable, closed data contract; it cannot carry code or shell commands. */
 export function createSeedDesign(options = {}) {
-  mapping(options, "seed design options", ["architecture", "paths", "featureNames", "selection"]);
+  mapping(options, "seed design options", ["architecture", "paths", "featureNames", "selection", "runtime"]);
   for (const name of Object.keys(options.architecture?.features ?? {})) featureName(name, "architecture.features key");
   const featureNames = options.featureNames === undefined ? ["example"] : options.featureNames;
   if (!Array.isArray(featureNames) || featureNames.length === 0) throw new TypeError("featureNames must contain at least one feature.");
@@ -115,7 +118,7 @@ export function createSeedDesign(options = {}) {
   const design = {
     apiVersion: "repoatlas.seed-design/v1", catalogFingerprint: getSeedCatalogFingerprint(),
     architecture: JSON.parse(canonicalJson(normalizeArchitecture(options.architecture === undefined ? {} : options.architecture))), paths: normalizePaths(options.paths),
-    featureNames: names, selection,
+    featureNames: names, selection, runtime: normalizeSeedRuntime(options.runtime),
   };
   if (!design.architecture) throw new TypeError("A seed design requires a feature-layered architecture mapping.");
   const projection = sourceProjection(design);
@@ -129,22 +132,23 @@ export function createSeedDesign(options = {}) {
 
 /** Render the exact filesystem projection before either previewing or writing it. */
 export function createSeedProject(input) {
-  mapping(input, "seed design", ["apiVersion", "catalogFingerprint", "architecture", "paths", "featureNames", "selection"]);
-  for (const key of ["apiVersion", "catalogFingerprint", "architecture", "paths", "featureNames", "selection"]) {
+  mapping(input, "seed design", ["apiVersion", "catalogFingerprint", "architecture", "paths", "featureNames", "selection", "runtime"]);
+  for (const key of ["apiVersion", "catalogFingerprint", "architecture", "paths", "featureNames", "selection", "runtime"]) {
     if (!Object.hasOwn(input, key)) throw new TypeError(`Seed design requires "${key}". Export the complete design again.`);
   }
   if (input.apiVersion !== "repoatlas.seed-design/v1") throw new TypeError("Expected repoatlas.seed-design/v1. Export a new seed design.");
   if (input.catalogFingerprint !== getSeedCatalogFingerprint()) throw new TypeError("Seed catalog/templates changed. Export a design using the installed RepoAtlas version.");
-  const design = createSeedDesign({ architecture: input.architecture, paths: input.paths, featureNames: input.featureNames, selection: input.selection });
+  const design = createSeedDesign({ architecture: input.architecture, paths: input.paths, featureNames: input.featureNames, selection: input.selection, runtime: input.runtime });
   const source = sourceProjection(design);
-  const byPath = new Map(source.entries.map((entry) => [entry.path, entry]));
+  const runtime = createSeedRuntime(design, source.references, source.entries, createSeedTooling(design, source.entries));
+  const byPath = new Map([...source.entries, ...runtime.entries].map((entry) => [entry.path, entry]));
   const technicalNode = (name, kind) => ({
     path: name, nodeId: `tooling.${name}`, owner: "repository", kind, contentKind: "base",
     technical: true, role: "tooling", description: "RepoAtlas configuration or tooling for this project.",
     presence: "optional", required: false, open: false, allowFiles: false, coverage: "guidance",
     rules: [], provenance: [], reason: { code: "tooling", message: "RepoAtlas configuration or analysis tooling for the new repository." },
   });
-  for (const [name, content] of Object.entries(createSeedTooling(design, source.entries))) {
+  for (const [name, content] of Object.entries(runtime.tooling)) {
     if (byPath.has(name)) throw new TypeError(`Seed tooling conflicts with a source path: ${name}.`);
     byPath.set(name, { ...technicalNode(name, "file"), templateId: "seed.tooling", templateVersion: 1, content });
   }

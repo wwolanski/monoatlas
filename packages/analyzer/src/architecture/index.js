@@ -9,3 +9,5 @@ export { getArchitectureSeedPlan } from "#src/architecture/seed-plan.js";
 export { getSeedExclusionReason } from "#src/architecture/seed-selection.js";
 export { compareArchitectureChange } from "#src/architecture/change-comparison.js";
 export { createSeedDesign, createSeedProject, getSeedCatalogFingerprint, normalizeSeedSelection, normalizeScaffolding } from "#src/architecture/seed-project.js";
+
+export { default as seedRuntimeCatalog } from "#src/architecture/seed-runtime-catalog.json" with { type: "json" };

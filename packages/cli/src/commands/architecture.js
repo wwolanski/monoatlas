@@ -23,7 +23,7 @@ function parseOptions(command, args) {
       options.dryRun = true;
       continue;
     }
-    if (!["--feature", "--layer", "--blueprint", "--decision", "--feature-decision", "--extension", "--preset", ...(command === "seed" ? ["--design"] : [])].includes(flag)) {
+    if (!["--feature", "--layer", "--blueprint", "--decision", "--feature-decision", "--extension", "--preset", ...(command === "seed" ? ["--design", "--runtime"] : [])].includes(flag)) {
       throw new Error(`Unknown repoatlas ${command} option: ${args[index]}`);
     }
     const value = inline ?? args[++index];
@@ -31,6 +31,9 @@ function parseOptions(command, args) {
     if (flag === "--design") {
       if (options.designFile !== undefined) throw new Error("Duplicate --design option");
       options.designFile = value;
+    } else if (flag === "--runtime") {
+      if (options.runtime !== undefined) throw new Error("Duplicate --runtime option");
+      options.runtime = value;
     } else if (flag === "--preset") {
       if (command !== "seed" && command !== "reference") throw new Error(`Unknown repoatlas ${command} option: ${args[index]}`);
       const [module, selection, extra] = value.split("=");
@@ -69,8 +72,8 @@ function parseOptions(command, args) {
     if (Object.keys(featureDecisions).length) feature.decisions = { ...(feature.decisions ?? {}), ...featureDecisions };
   }
   delete options.presets;
-  if (options.designFile !== undefined && (Object.keys(options.architecture).length || options.featureName)) {
-    throw new Error("--design cannot be combined with feature, blueprint, layer, decision, extension or preset overrides. Edit and re-export the complete design instead.");
+  if (options.designFile !== undefined && (Object.keys(options.architecture).length || options.featureName || options.runtime !== undefined)) {
+    throw new Error("--design cannot be combined with runtime, feature, blueprint, layer, decision, extension or preset overrides. Edit and re-export the complete design instead.");
   }
   return options;
 }
@@ -143,7 +146,8 @@ export function runArchitectureCommand({ command, root, repositoryRoot, forwarde
     write(format === "json" ? JSON.stringify({ command, ...seed }) :
       `${seed.dryRun ? "Planned" : "Created"} feature-layered v${seed.architecture.version} seed in ${path.resolve(root)}\n` +
       seed.entries.map((entry) => `  ${entry.path}${entry.kind === "directory" ? "/" : ""} — ${entry.reason.message}`).join("\n") +
-      "\nRun repoatlas check from the new repository. Add application code and configure your framework and build tool when needed.");
+      (seed.design.runtime ? "\nNext: npm install; npx playwright install chromium; npm run dev. Verify: npm test; npm run build; npm run check. Dependencies are not installed by seed."
+        : "\nRun repoatlas check from the new repository. Add application code and configure your framework and build tool when needed."));
     return { ok: true, command, diagnostics: [], errors: [], seed };
   }
   const config = loadConfig(repositoryRoot);

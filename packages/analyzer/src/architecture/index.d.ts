@@ -444,7 +444,22 @@ export interface SeedPaths {
   readonly tests: string | null;
 }
 
+export type SeedRuntime = "react-vite" | null;
+
+export interface SeedRuntimeAdapter {
+  readonly version: number; readonly label: string; readonly description: string;
+  readonly engines: Readonly<Record<string, string>>;
+  readonly dependencies: Readonly<Record<string, string>>;
+  readonly devDependencies: Readonly<Record<string, string>>;
+  readonly requiredNodes: readonly string[];
+  readonly reservedPathSegments: readonly string[];
+  readonly reservedRoots: readonly string[];
+  readonly roles: Readonly<Record<string, string>>; readonly review: readonly string[];
+}
+export const seedRuntimeCatalog: Readonly<Record<Exclude<SeedRuntime, null>, SeedRuntimeAdapter>>;
+
 export interface SeedDesign {
+  readonly runtime: SeedRuntime;
   readonly apiVersion: "repoatlas.seed-design/v1";
   readonly catalogFingerprint: string;
   readonly architecture: NormalizedDecisionArchitecture;
@@ -472,6 +487,7 @@ export function getArchitectureSeedPlan(reference: ReferenceArchitecture, option
   readonly selection?: Partial<SeedSelection>;
 }): ArchitectureSeedPlan;
 export function createSeedDesign(options?: {
+  readonly runtime?: SeedRuntime;
   readonly architecture?: ArchitectureInput;
   readonly paths?: Partial<SeedPaths>;
   readonly featureNames?: readonly string[];
@@ -480,7 +496,7 @@ export function createSeedDesign(options?: {
 export function createSeedProject(design: SeedDesign): SeedProject;
 export function getSeedCatalogFingerprint(): string;
 export function normalizeSeedSelection(selection?: Partial<SeedSelection>): SeedSelection;
-export function normalizeScaffolding(value?: { readonly version: 1; readonly selection?: Partial<SeedSelection> }): { readonly version: 1; readonly selection: SeedSelection };
+export function normalizeScaffolding(value?: { readonly version: 1; readonly selection?: Partial<SeedSelection>; readonly runtime?: SeedRuntime }): { readonly version: 1; readonly selection: SeedSelection; readonly runtime?: SeedRuntime };
 
 export interface ArchitectureChangeRequest {
   /** Unknown kinds are retained as non-automatic work in a plan. */
