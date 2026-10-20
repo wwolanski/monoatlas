@@ -17,6 +17,10 @@ export function printHelp(write, command) {
       ...(definition.arguments.length ? [`Arguments:\n${rows(definition.arguments.map(({ name, description }) => [name, description]))}`] : []),
       `Options:\n${rows(options)}`,
       `Examples:\n${definition.examples.map((example) => `  ${example}`).join("\n")}`,
+      ...(definition.requestExamples ? [
+        `Request JSON (save one object in <request.json>):\n${definition.requestExamples.map(({ description, request }) =>
+          `  ${description}:\n${JSON.stringify(request, null, 2).split("\n").map((line) => `    ${line}`).join("\n")}`).join("\n\n")}`,
+      ] : []),
       `Notes:\n${definition.notes.map((note) => `  ${note}`).join("\n")}`,
       `See also: repoatlas --help; repoatlas help ${command}`,
     ].join("\n\n"));
@@ -35,5 +39,6 @@ export function printHelp(write, command) {
     ...[...groups].map(([group, entries]) => `${group}:\n${rows(entries)}`),
     "Command help:\n  repoatlas <command> --help\n  repoatlas help <command>\n  Shows that command's arguments, options, defaults and examples. -h also works.",
     "Configuration files:\n  .repoatlas/config.yaml contains YAML settings, such as paths.source and rules.\n  These are file settings. CLI options are listed in each command's help.\n  Run repoatlas init to prepare configuration for an existing repository.",
+    "Agent workflow:\n  1. Discover commands with help, architecture choices with decisions, and rule controls with inspect-rule <ID>.\n  2. Use seed for a new project or init for an existing repository, then run check --format json.\n  3. Use inspect/options <path> to understand ownership and available changes; these commands do not run checks.\n  4. Use plan --help for request JSON examples, then plan --save, validate-plan, apply --dry-run and apply.\n  5. Review diagnostics, errors, tasks and blockers, then run the project's behavior tests. recover-plan restores an interrupted change.\n  Rule controls and architecture changes outside the supported planner require manual .repoatlas/config.yaml edits and matching code changes.\n  sync refreshes detected workspace metadata; it does not migrate application code.",
   ].join("\n\n"));
 }

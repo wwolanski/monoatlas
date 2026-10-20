@@ -60,8 +60,10 @@ describe("CLI help", () => {
     for (const command of commands) expect(help).toContain(`repoatlas ${command}`);
     expect(help).toContain(".repoatlas/config.yaml");
     expect(help).toMatch(/configuration/i);
+    expect(help).toContain("plan --help");
+    expect(help).toContain("apply --dry-run");
     for (const commandOption of ["--dry-run", "--no-install-scripts", "--feature", "--schema"]) {
-      expect(help).not.toContain(commandOption);
+      expect(help).not.toMatch(new RegExp(`^\\s*${commandOption}(?:\\s|$)`, "m"));
     }
   });
 

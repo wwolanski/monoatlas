@@ -23,7 +23,7 @@ const analysisNotes = [
 ];
 const eslintNotes = [
   "Additional file patterns and ESLint options, e.g. --fix or --cache, are forwarded to ESLint only.",
-  "--fix can modify source files. RepoAtlas owns ESLint config, reporting and failure policy.",
+  "--fix modifies only findings with an ESLint autofix; other findings still require the repair described in their diagnostics. RepoAtlas owns ESLint config, reporting and failure policy.",
   "--checks-only and --eslint-only are mutually exclusive; they select only the lint portion of a check.",
 ];
 const pathArgument = [{ name: "<path>", description: "Repository path, relative to the current directory or absolute inside the repository." }];
@@ -122,7 +122,8 @@ export const commandCatalog = {
     examples: ["repoatlas options src/features/orders/infrastructure/api --format text"],
     notes: ["This command describes architecture choices, not CLI flags. Use repoatlas <command> --help for CLI flags.",
       "Returns the same read-only inspection as inspect, including availability reasons and control coverage.",
-      "Does not run checks or change choices. Requires a configured architecture to report available choices."],
+      "Does not run checks or change choices. Requires a configured architecture to report available choices.",
+      "For an existing feature, use repoatlas plan --help to discover supported changes. Other choices require editing .repoatlas/config.yaml and adapting the code, then running repoatlas check."],
   },
   plan: {
     group: "Plan architecture changes",
@@ -130,8 +131,30 @@ export const commandCatalog = {
     arguments: [{ name: "<request.json>", description: "JSON object with kind, feature and optional local choices, explicit moves or policy changes." }],
     options: { "--format": jsonFormat, "--save": { value: "PLAN.json", description: "Explicitly save the computed plan to a new file; parent directory must exist." } },
     examples: ["repoatlas plan change-request.json --format text", "repoatlas plan change-request.json --save change-plan.json"],
+    requestExamples: [
+      {
+        description: "Add a feature using inherited choices",
+        request: { kind: "add-feature", feature: "billing" },
+      },
+      {
+        description: "Add a feature with a local backend-integration preset",
+        request: { kind: "add-feature", feature: "billing", extensions: { "backend-integration": true },
+          presets: { "backend-integration": { preset: "advanced", version: 1 } } },
+      },
+      {
+        description: "Move an existing flat API file into the read boundary (use your actual paths)",
+        request: { kind: "organize-api", feature: "orders", decisions: { "api-operations": "read-write" },
+          moves: [{ from: "src/features/orders/infrastructure/api/load.ts", to: "src/features/orders/infrastructure/api/read/load.ts" }] },
+      },
+    ],
     notes: ["Calculation is read-only. Requires an existing architecture in .repoatlas/config.yaml; does not load extensions or run checks.",
       "Supported kinds: add-feature and organize-api. Flat to read-write API migrations require explicit {from, to} moves; mixed responsibilities require a prepared code split.",
+      "Request fields: kind, feature, decisions, extensions, presets, moves, policy. decisions/extensions/presets are local patches; a null value restores inheritance. organize-api accepts only backend-integration choices.",
+      "Use repoatlas options <feature-path> for choices and reasons; repoatlas decisions lists valid IDs, values, scope, dependencies and presets.",
+      "policy may contain rules replacements, ignores, and tools enabled flags. Policy changes need separate review and are not automatically applied.",
+      "Paths inside moves are relative to the repository root. Request and --save filenames are relative to the current directory. --save requires a new .json path inside the repository, outside the selected feature.",
+      "Inspect status, tasks, blockers and limitations even when the command succeeds: a manual plan returns exit 0 but cannot be applied automatically.",
+      "Next: repoatlas validate-plan change-plan.json; repoatlas apply change-plan.json --dry-run; repoatlas apply change-plan.json.",
       "Plans remain review documents. Eligible plans without manual tasks, blockers or policy changes can be applied with repoatlas apply."],
   },
   "validate-plan": {
@@ -149,7 +172,9 @@ export const commandCatalog = {
     arguments: [{ name: "<plan.json>", description: "Saved repoatlas.change-plan/v1 JSON document." }],
     options: { "--dry-run": { description: "Check applicability and preview changes without writing files." }, "--format": jsonFormat },
     examples: ["repoatlas apply change-plan.json --dry-run", "repoatlas apply change-plan.json"],
-    notes: ["Applies eligible add-feature plans and explicit flat to read-write API migrations, with no manual tasks, blockers or policy changes.", "An explicit apply command authorizes the planned repository writes. Verifies the result with enabled checks."],
+    notes: ["Applies eligible add-feature plans and explicit flat to read-write API migrations, with no manual tasks, blockers or policy changes.", "An explicit apply command authorizes the planned repository writes. Verifies the result with enabled checks.",
+      "If verification fails or execution is interrupted, inspect the result and use repoatlas recover-plan with the same saved plan. Recompute stale plans from their original request.",
+      "Run the application's behavior tests after a successful change; repository checks do not prove runtime behavior."],
   },
   "recover-plan": {
     group: "Plan architecture changes",
@@ -167,6 +192,7 @@ export const commandCatalog = {
     examples: ["repoatlas reference --feature orders", "repoatlas reference --feature orders --extension backend-integration=true --decision api-contracts=dto --preset backend-integration=simple@1 --feature-decision api-operations=read-write", "repoatlas reference --decision api-operations=read-write --extension backend-integration=true"],
     notes: ["Read-only. Uses configured choices when available; flags preview overrides without saving them.",
       "Use --decision for repository/template choices and --feature-decision for one named feature.",
+      "To persist existing-repository changes, use a supported plan/apply operation or edit .repoatlas/config.yaml, adapt affected code and run repoatlas check.",
       "Use repoatlas decisions --format text to discover supported choices and extensions."],
   },
   decisions: {
@@ -179,16 +205,17 @@ export const commandCatalog = {
   },
   rules: {
     group: "Explore rules",
-    summary: "List rule IDs and summaries as JSON.",
+    summary: "List registered RepoAtlas rule IDs and summaries as JSON.",
     arguments: [],
     options: {},
     examples: ["repoatlas rules"],
     notes: ["Output is always JSON. Does not require configuration; loads repository extensions when present.",
+      "The catalog contains registered RepoAtlas rules. Checks also execute ESLint provider rules; their diagnostics keep the provider rule name when no RepoAtlas ID is registered.",
       "Use repoatlas inspect-rule <ID> for full rule metadata."],
   },
   "inspect-rule": {
     group: "Explore rules",
-    summary: "Show a rule's configuration API and guidance.",
+    summary: "Show a registered RepoAtlas rule's configuration API and guidance.",
     arguments: [{ name: "<ID>", description: "Rule ID, e.g. ARCH-020. Use repoatlas rules to list IDs." }],
     options: { "--format": jsonFormat },
     examples: ["repoatlas inspect-rule ARCH-020", "repoatlas inspect-rule ARCH-020 --format text"],
