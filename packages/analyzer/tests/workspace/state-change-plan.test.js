@@ -19,6 +19,41 @@ const enableState = { kind: "configure-state", feature: "orders", extensions: { 
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
 
 describe("controlled state configuration lifecycle", () => {
+  it.each(["configure-state", "configure-library"])("%s adds Zustand dependencies and retains explicit lifecycle work", async (kind) => {
+    const root = fixture();
+    const change = { kind, feature: "orders", extensions: { "client-state": true }, decisions: { "state-engine": "zustand" } };
+    const plan = planRepositoryChange({ root, change });
+    expect(plan).toMatchObject({ status: "requires-work", blockers: [] });
+    expect(plan.stateChange.after).toContainEqual(expect.objectContaining({ engine: "zustand", subscriptions: "selected" }));
+    const manifest = plan.operations.find((entry) => entry.path === "package.json");
+    expect(JSON.parse(manifest.contents).dependencies.zustand).toBe("5.0.15");
+    expect(plan.tasks.map(({ code }) => code)).toEqual(expect.arrayContaining(["state-lifecycle", "verify-library-runtime"]));
+    expect(await applyRepositoryChangePlan({ root, plan })).toMatchObject({ ok: true, status: "requires-work", verification: { status: "not-run" } });
+    expect(JSON.parse(read(root, "package.json")).dependencies.zustand).toBe("5.0.15");
+    expect(fs.existsSync(path.join(root, "src/features/orders/application/state/store.ts"))).toBe(false);
+    const repeated = planRepositoryChange({ root, change });
+    expect(repeated.tasks.map(({ code }) => code)).toContain("state-lifecycle");
+    expect(repeated.operations).toEqual([]);
+  });
+
+  it("retains shared Zustand dependencies and code when one state owner changes engine", async () => {
+    const root = fixture({ architecture: { extensions: { "client-state": true, "ui-state": true },
+      decisions: { "state-engine": "zustand", "ui-state-engine": "zustand" } },
+    selection: { examples: [{ id: "zustand-state", owner: "orders" }, { id: "zustand-ui-state", owner: "orders" }] } });
+    const source = "src/features/orders/application/state/store.ts";
+    const before = read(root, source);
+    const plan = planRepositoryChange({ root, change: { kind: "configure-library", feature: "orders", decisions: { "state-engine": "custom" } } });
+    expect(plan.targetContract.scaffolding.selection.examples).toEqual([{ id: "zustand-ui-state", owner: "orders" }]);
+    expect(plan.operations.some((entry) => entry.path === "package.json")).toBe(false);
+    expect(plan.libraryIntegration.existingRequirements).toContainEqual(expect.objectContaining({ name: "zustand", requiredBy: ["orders"] }));
+    expect(plan.tasks).toContainEqual(expect.objectContaining({ code: "retain-shared-library-dependencies", features: ["orders"] }));
+    expect(plan.tasks.filter((entry) => entry.code === "migrate-library-import").some((entry) => entry.path.startsWith("src/features/orders/ui/state/"))).toBe(false);
+    expect(plan.tasks).toContainEqual(expect.objectContaining({ code: "migrate-library-import", path: source }));
+    expect(await applyRepositoryChangePlan({ root, plan })).toMatchObject({ ok: true, status: "requires-work" });
+    expect(read(root, source)).toBe(before);
+    expect(JSON.parse(read(root, "package.json")).dependencies.zustand).toBe("5.0.15");
+  });
+
   it("plans local boundaries without writes and preserves inherited, sibling and rule choices", () => {
     const root = fixture({ architecture: { features: { billing: { decisions: { "ui-hooks": "directory" } } } } });
     const original = read(root, ".repoatlas/config.yaml");

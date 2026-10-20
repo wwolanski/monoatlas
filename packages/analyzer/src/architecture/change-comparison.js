@@ -96,8 +96,7 @@ function proposeArchitectureContract(contract, change) {
     }
     const [decisionId, value] = Object.entries(change.decisions)[0];
     const decision = catalog.decisions[decisionId];
-    const supportedValues = [...(decision.options.none ? ["none"] : []), ...Object.values(libraryIntegrationCatalog.integrations)
-      .filter((entry) => entry.decision === decisionId).map((entry) => entry.value)];
+    const supportedValues = Object.keys(decision.options);
     if (typeof value !== "string" || !supportedValues.includes(value)) {
       throw new TypeError(`change.decisions.${decisionId} must be one of: ${supportedValues.join(", ")}.`);
     }
@@ -155,9 +154,9 @@ function proposeArchitectureContract(contract, change) {
     feature[key] = patchMapping(feature[key], change[key], `change.${key}`);
   }
   if (change.kind === "configure-state") retireDisabledStateChoices(feature, change);
-  const selectedIntegration = Object.values(libraryIntegrationCatalog.integrations).find((entry) =>
+  const selectedIntegrations = Object.values(libraryIntegrationCatalog.integrations).filter((entry) =>
     ["add-feature", "configure-library"].includes(change.kind) && change.decisions?.[entry.decision] === entry.value);
-  if (selectedIntegration) {
+  for (const selectedIntegration of selectedIntegrations) {
     const prerequisites = integrationPrerequisiteExtensions(selectedIntegration);
     if (prerequisites.length) feature.extensions ??= {};
     for (const id of prerequisites) {
@@ -213,14 +212,14 @@ export function compareArchitectureChange({ contract, change, observation = { en
   const before = createReferenceArchitecture({ architecture: contract.architecture, paths, featureName: change.feature });
   const after = createReferenceArchitecture({ architecture: proposal.contract.architecture, paths, featureName: change.feature });
   const featurePath = after.nodes.find((node) => node.role === "feature" && !node.template).path;
-  if (change.kind === "configure-state" && proposal.contract.scaffolding?.selection?.excluded) {
+  if (["configure-state", "configure-library"].includes(change.kind) && proposal.contract.scaffolding?.selection?.excluded) {
     proposal.contract.scaffolding.selection.excluded = proposal.contract.scaffolding.selection.excluded.filter((entry) => {
       if (entry.owner !== change.feature) return true;
       const node = after.nodes.find((candidate) => candidate.nodeId === entry.nodeId && candidate.owner === entry.owner);
       return !node || !getSeedExclusionReason(node, after);
     });
   }
-  if (change.kind === "configure-library") {
+  if (["configure-library", "configure-state"].includes(change.kind)) {
     const examples = proposal.contract.scaffolding?.selection?.examples;
     if (Array.isArray(examples)) {
       const retiredExamples = new Set(Object.values(libraryIntegrationCatalog.integrations).filter((integration) =>
@@ -276,7 +275,7 @@ export function compareArchitectureChange({ contract, change, observation = { en
   const libraryDecision = change.kind === "configure-library" ? Object.keys(change.decisions ?? {})[0] : null;
   const stateInventory = (reference) => reference.nodes.filter((node) => node.statePolicy && node.contentKind !== "example")
     .map(({ nodeId, path, kind, role, statePolicy }) => ({ nodeId, path, kind, role, ...statePolicy }));
-  const stateChange = change.kind === "configure-state" || change.kind === "add-feature" && stateInventory(after).length > 0
+  const stateChange = change.kind === "configure-state" || change.kind === "configure-library" && catalog.modules[catalog.decisions[libraryDecision].module]?.state || change.kind === "add-feature" && stateInventory(after).length > 0
     ? { apiVersion: "repoatlas.state-change/v1", before: change.kind === "add-feature" ? [] : stateInventory(before), after: stateInventory(after) } : null;
   if (stateChange && proposal.contract.scaffolding?.selection?.examples) {
     proposal.contract.scaffolding.selection.examples = proposal.contract.scaffolding.selection.examples.filter((entry) =>

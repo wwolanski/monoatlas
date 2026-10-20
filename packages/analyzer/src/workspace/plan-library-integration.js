@@ -4,7 +4,7 @@ import semver from "semver";
 
 import { createReferenceArchitecture } from "#src/architecture/reference.js";
 import { libraryIntegrationCatalog, resolveLibraryIntegrations } from "#src/architecture/library-integrations.js";
-import { repositoryLibraryIntegrations } from "#src/config/library-integration-settings.js";
+import { repositoryLibraryIntegrations, resolveLibraryIntegrationNode } from "#src/config/library-integration-settings.js";
 import { dependencyLiterals, observeChangePath, contentFingerprint } from "#src/repository/change-observation.js";
 
 const inside = (parent, target) => target === parent || target.startsWith(`${parent}/`);
@@ -236,7 +236,7 @@ export function planLibraryIntegration({ root, config, proposed, comparison, wor
   // Library lifecycle work belongs to an explicit library selection or a new
   // feature that selects an integration. Ordinary API/layout changes must not
   // re-open setup tasks for an integration that was already part of the seed.
-  if (!new Set(["configure-library", "add-feature"]).has(change.kind)) return null;
+  if (!new Set(["configure-library", "configure-state", "add-feature"]).has(change.kind)) return null;
   const beforeReference = referenceFor(config.architecture, config.paths, change.feature);
   const afterReference = referenceFor(proposed.architecture, proposed.paths, change.feature);
   // A feature being added has no pre-existing integration wiring, even when
@@ -246,8 +246,10 @@ export function planLibraryIntegration({ root, config, proposed, comparison, wor
     : resolveLibraryIntegrations(beforeReference);
   const afterIntegrations = resolveLibraryIntegrations(afterReference);
   const integrationIds = new Set([...beforeIntegrations, ...afterIntegrations].map((entry) => entry.id));
-  const relevant = [...integrationIds].map((id) => libraryIntegrationCatalog.integrations[id] ? { ...libraryIntegrationCatalog.integrations[id], id } : null).filter(Boolean);
+  const relevant = [...integrationIds].map((id) => libraryIntegrationCatalog.integrations[id] ? { ...libraryIntegrationCatalog.integrations[id], id } : null)
+    .filter((entry) => entry && (change.kind !== "configure-state" || ["client-state", "ui-state", "workflow-state"].includes(entry.module)));
   if (!relevant.length) return null;
+  const relevantPackages = new Set(relevant.flatMap((entry) => entry.packages.map((item) => item.name)));
 
   const beforeNames = beforeIntegrations.map((entry) => entry.id).sort();
   const afterNames = afterIntegrations.map((entry) => entry.id).sort();
@@ -269,7 +271,7 @@ export function planLibraryIntegration({ root, config, proposed, comparison, wor
   for (const name of featureNamesAfter) {
     const reference = referenceFor(proposed.architecture, proposed.paths, name);
     for (const integration of resolveLibraryIntegrations(reference)) {
-      if (!integrationIds.has(integration.id)) continue;
+      if (!integration.packages.some((entry) => relevantPackages.has(entry.name))) continue;
       const entries = activeById.get(integration.id) ?? [];
       entries.push({ feature: name, reference, integration });
       activeById.set(integration.id, entries);
@@ -406,9 +408,20 @@ export function planLibraryIntegration({ root, config, proposed, comparison, wor
         message: `Add behavioral coverage for ${integration.label} that addresses the lifecycle and guarantees listed in its catalog review.` });
     }
     if (beforeActive && !afterActive) {
-      const remaining = new Set((activeById.get(integrationId) ?? []).map((entry) => entry.feature));
-      const affectedImports = integrationImports.filter((reference) => !reference.ownerFeature ||
-        reference.ownerFeature === change.feature || !remaining.has(reference.ownerFeature));
+      const remaining = new Set([...activeById.values()].flat().filter((entry) =>
+        entry.integration.packages.some((item) => integration.packages.some((own) => own.name === item.name))).map((entry) => entry.feature));
+      const affectedImports = integrationImports.filter((reference) => {
+        if (reference.ownerFeature && reference.ownerFeature !== change.feature && remaining.has(reference.ownerFeature)) return false;
+        // One package can implement multiple independent state owners. Imports
+        // within a retained owner's resolved boundary are not removal work.
+        const retained = [...activeById.values()].flat().some((entry) => {
+          if (entry.feature !== reference.ownerFeature || entry.integration.id === integrationId ||
+              !entry.integration.packages.some((item) => item.name === reference.package)) return false;
+          const node = resolveLibraryIntegrationNode(entry.reference.nodes, reference.path);
+          return node?.module === entry.integration.module;
+        });
+        return !retained;
+      });
       for (const reference of affectedImports) {
         addTask({ code: "migrate-library-import", path: reference.path, specifier: reference.specifier, package: reference.package,
           feature: reference.ownerFeature, integration: integrationId, automatic: false,
@@ -436,7 +449,6 @@ export function planLibraryIntegration({ root, config, proposed, comparison, wor
   const existingRequirements = [];
   const requirementKeys = new Set();
   for (const integration of relevant.filter((entry) => beforeNames.includes(entry.id) && !afterNames.includes(entry.id))) {
-    const integrationId = integration.id;
     for (const packageDefinition of integration.packages) {
       const directories = packageManifestDirectories(packageDefinition, beforeReference.nodes, config.paths.features, change.feature);
       for (const fromDirectory of directories) {
@@ -454,11 +466,13 @@ export function planLibraryIntegration({ root, config, proposed, comparison, wor
           const key = `${lookup.path}:${packageDefinition.name}`;
           if (!declarations.length || requirementKeys.has(key)) continue;
           requirementKeys.add(key);
-          const requiredBy = (activeById.get(integrationId) ?? []).filter(({ feature, reference }) => feature !== change.feature &&
-            packageManifestDirectories(packageDefinition, reference.nodes, proposed.paths.features, feature).some((directory) => {
+          const requiredBy = [...new Set([...activeById.values()].flat().filter(({ feature, reference, integration: active }) => {
+            const activePackage = active.packages.find((entry) => entry.name === packageDefinition.name);
+            return activePackage && packageManifestDirectories(activePackage, reference.nodes, proposed.paths.features, feature).some((directory) => {
               try { return nearestPackageManifest(root, directory).path === lookup.path; }
               catch { return false; }
-            })).map(({ feature }) => feature).sort();
+            });
+          }).map(({ feature }) => feature))].sort();
           existingRequirements.push({ path: lookup.path, name: packageDefinition.name, declarations, requiredBy });
         } catch (error) {
           libraryBlocker("package-manifest-invalid", lookup.path, error.message);

@@ -102,7 +102,7 @@ function planOperations(comparison) {
   // consumers and lifecycle behavior have been migrated.
   if (comparison.stateChange) {
     task("state-consumers", "Update state definitions, selectors and consumer hooks to the resolved boundaries. Preserve existing state and public contracts; no source files are moved or deleted by this plan.", { path: scope.path });
-    task("state-lifecycle", "Wire each state instance and its provider in composition. Verify shared consumers, isolated feature instances, reset and unmount behavior; external store and workflow contracts do not generate their library runtime.", { path: scope.path });
+    task("state-lifecycle", "Wire each state instance and its provider in composition. Verify shared consumers, isolated feature instances, reset and unmount behavior; this plan preserves existing code and does not generate or connect its runtime.", { path: scope.path });
     for (const boundary of comparison.boundaries.filter((entry) => entry.before && !entry.after)) {
       if (observed.get(boundary.path)?.kind !== "missing") task("retired-state-boundary", "Reconcile existing contents and imports before removing this retired boundary. The plan preserves them.", { path: boundary.path });
     }
