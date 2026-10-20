@@ -41,6 +41,17 @@ async function interruptedProcess(root, plan, operation, interception) {
   expect(stderr).toBe("");
   expect(exit).toBe(71);
 }
+async function recoverInProcess(root, plan) {
+  const entry = fileURLToPath(new URL("../../src/workspace/index.js", import.meta.url));
+  const script = `const api = await import(${JSON.stringify(entry)}); process.stdout.write(JSON.stringify(api.recoverRepositoryChangePlan({ root: ${JSON.stringify(root)}, plan: ${JSON.stringify(plan)} })));`;
+  const child = spawn(globalThis.process.execPath, ["--input-type=module", "-e", script], { stdio: ["ignore", "pipe", "pipe"] });
+  let stdout = "";
+  let stderr = "";
+  child.stdout.on("data", (data) => { stdout += data; });
+  child.stderr.on("data", (data) => { stderr += data; });
+  const exit = await new Promise((resolve, reject) => { child.on("error", reject); child.on("exit", resolve); });
+  return { exit, stdout, stderr };
+}
 afterEach(() => {
   vi.restoreAllMocks();
   roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true }));
@@ -199,6 +210,58 @@ describe("applying a reviewed add-feature plan", () => {
     expect(await applyRepositoryChangePlan({ root, plan })).toMatchObject({ ok: true, status: "completed", alreadyApplied: true });
   }, 30000);
 
+  it("serializes apply and recovery across processes through asynchronous verification", async () => {
+    const root = fixture();
+    const plan = planFor(root);
+    const marker = path.join(os.tmpdir(), `repoatlas-lock-${process.pid}-${Date.now()}-${Math.random()}.ready`);
+    const entry = fileURLToPath(new URL("../../src/workspace/execute-change-plan.js", import.meta.url));
+    const script = `import fs from 'node:fs'; const { executeRepositoryChangePlan } = await import(${JSON.stringify(entry)}); const result = await executeRepositoryChangePlan({ root: ${JSON.stringify(root)}, plan: ${JSON.stringify(plan)}, verify: async () => { fs.writeFileSync(${JSON.stringify(marker)}, 'ready'); await new Promise(resolve => process.stdin.once('data', resolve)); return { ok: true, diagnostics: [], errors: [], summary: {}, providerSummary: {}, execution: {}, coverage: {} }; } }); process.stdout.write(JSON.stringify(result));`;
+    const child = spawn(globalThis.process.execPath, ["--input-type=module", "-e", script], { stdio: ["pipe", "pipe", "pipe"] });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (data) => { stdout += data; });
+    child.stderr.on("data", (data) => { stderr += data; });
+    const childExit = new Promise((resolve, reject) => {
+      child.on("error", reject);
+      child.on("exit", resolve);
+    });
+    let exit;
+    try {
+      const deadline = Date.now() + 10000;
+      while (!fs.existsSync(marker) && Date.now() < deadline && child.exitCode === null) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      expect(fs.existsSync(marker)).toBe(true);
+      const duringVerification = snapshot(root);
+      expect(recoverRepositoryChangePlan({ root, plan })).toMatchObject({
+        ok: false, status: "rejected", issues: [expect.objectContaining({ code: "change-in-progress" })],
+      });
+      expect(await applyRepositoryChangePlan({ root, plan })).toMatchObject({
+        ok: false, status: "rejected", issues: [expect.objectContaining({ code: "change-in-progress" })],
+      });
+      expect(snapshot(root)).toEqual(duringVerification);
+    } finally {
+      if (child.exitCode === null) child.stdin.end("continue\n");
+      exit = await childExit;
+      fs.rmSync(marker, { force: true });
+    }
+    expect(stderr).toBe("");
+    expect(exit).toBe(0);
+    expect(stdout).toContain('"status":"completed"');
+    expect(fs.existsSync(path.join(root, ".repoatlas/.change-execution.lock"))).toBe(false);
+    expect(fs.existsSync(path.join(root, plan.scope.path, "index.ts"))).toBe(true);
+  }, 30000);
+
+  it("keeps apply and recovery previews free of lock artifacts", async () => {
+    const root = fixture();
+    const plan = planFor(root);
+    const before = snapshot(root);
+    expect(await applyRepositoryChangePlan({ root, plan, dryRun: true })).toMatchObject({ ok: true, status: "dry-run" });
+    expect(recoverRepositoryChangePlan({ root, plan, dryRun: true })).toMatchObject({ ok: true, status: "no-pending-change" });
+    expect(snapshot(root)).toEqual(before);
+    expect(fs.existsSync(path.join(root, ".repoatlas/.change-execution.lock"))).toBe(false);
+  });
+
   it("preserves later source and configuration edits during recovery", async () => {
     const root = fixture();
     fs.writeFileSync(path.join(root, ".repoatlas/index.js"), 'throw new Error("verification failed");\n');
@@ -239,6 +302,23 @@ describe("applying a reviewed add-feature plan", () => {
     expect(recoverRepositoryChangePlan({ root, plan })).toMatchObject({ ok: true, status: "rolled-back" });
     expect(fs.existsSync(path.join(root, plan.scope.path))).toBe(false);
     expect((await applyRepositoryChangePlan({ root, plan })).ok).toBe(true);
+  }, 30000);
+
+  it("serializes competing recovery attempts after the lock owner is killed", async () => {
+    const root = fixture();
+    const plan = planFor(root);
+    await interruptedProcess(root, plan, "apply", `const original = fs.linkSync; fs.linkSync = (from, to) => { original(from, to); if (to.endsWith('/billing/index.ts')) process.exit(71); }`);
+    const attempts = await Promise.all([recoverInProcess(root, plan), recoverInProcess(root, plan)]);
+    for (const attempt of attempts) {
+      expect(attempt.exit).toBe(0);
+      expect(attempt.stderr).toBe("");
+    }
+    const statuses = attempts.map((attempt) => JSON.parse(attempt.stdout).status);
+    expect(statuses).toContain("rolled-back");
+    expect(statuses.every((status) => ["rolled-back", "no-pending-change", "rejected"].includes(status))).toBe(true);
+    expect(fs.existsSync(path.join(root, plan.scope.path))).toBe(false);
+    expect(fs.existsSync(path.join(root, ".repoatlas/changes/active.json"))).toBe(false);
+    expect(fs.existsSync(path.join(root, ".repoatlas/.change-execution.lock"))).toBe(false);
   }, 30000);
 
   it("protects later configuration choices even when apply inherited everything without writing YAML", async () => {

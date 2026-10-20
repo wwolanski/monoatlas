@@ -6,6 +6,7 @@ import { contentFingerprint, observeChangePath } from "#src/repository/change-ob
 import { resolveRepositoryRoot } from "#src/workspace/repository-root.js";
 import { validateRepositoryChangePlan } from "#src/workspace/plan-repository-change.js";
 import { assertSafeWriteTargets } from "#src/workspace/safe-write.js";
+import { acquireChangeExecutionLock } from "#src/workspace/change-execution-lock.js";
 import {
   readChangeJournals, startChangeJournal, saveChangeJournal, finishChangeJournal,
   commitChangeStep, cleanupChangeStages, rollbackChangeJournal,
@@ -235,6 +236,14 @@ export async function executeRepositoryChangePlan({ root = process.cwd(), plan, 
   result.issues = eligible(plan);
   if (result.issues.length) return result;
   let state;
+  let lock;
+  try {
+    lock = acquireChangeExecutionLock(repositoryRoot, { dryRun });
+    lock.assertOwned();
+  } catch (error) {
+    result.issues = [issue(error.code ?? "change-in-progress", error.message)];
+    return result;
+  }
   try {
     // safe-write also checks repository ancestors; inspection alone permits an opened root alias.
     assertSafeWriteTargets(repositoryRoot, [configPath]);
@@ -274,6 +283,7 @@ export async function executeRepositoryChangePlan({ root = process.cwd(), plan, 
       // Completed receipts are immutable; verification can be repeated without writes.
       if (journals.completed) {
         await verifyResult(result, verify, repositoryRoot);
+        lock.assertOwned();
         const drift = outputStateIssues(repositoryRoot, state);
         if (drift.length) { result.ok = false; result.status = "verification-failed"; result.issues.push(...drift); }
         return result;
@@ -287,7 +297,10 @@ export async function executeRepositoryChangePlan({ root = process.cwd(), plan, 
       if (dryRun) return { ...result, ok: true, status: "dry-run" };
       state = startChangeJournal(repositoryRoot, plan, steps);
       try {
-        for (let index = 0; index < steps.length; index += 1) commitChangeStep(repositoryRoot, state, index);
+        for (let index = 0; index < steps.length; index += 1) {
+          lock.assertOwned();
+          commitChangeStep(repositoryRoot, state, index);
+        }
       } catch (error) {
         const conflicts = unchangedInheritedConfiguration(repositoryRoot, state);
         result.issues = [issue("write-failed", error.message), ...(conflicts.length ? conflicts : rollbackChangeJournal(repositoryRoot, state))];
@@ -295,9 +308,11 @@ export async function executeRepositoryChangePlan({ root = process.cwd(), plan, 
         return result;
       }
     }
+    lock.assertOwned();
     state.journal.status = "verifying";
     saveChangeJournal(repositoryRoot, state);
     await verifyResult(result, verify, repositoryRoot);
+    lock.assertOwned();
     // Verify the generated outputs again after providers/extensions have run.
     const drift = outputStateIssues(repositoryRoot, state);
     if (drift.length) {
@@ -313,6 +328,8 @@ export async function executeRepositoryChangePlan({ root = process.cwd(), plan, 
     result.ok = false;
     result.status = state ? "recovery-required" : "rejected";
     result.issues.push(issue("application-failed", error.message));
+  } finally {
+    lock.release();
   }
   return result;
 }
@@ -340,6 +357,14 @@ export function recoverRepositoryChangePlan({ root = process.cwd(), plan, dryRun
   const result = { apiVersion: "repoatlas.plan-recovery/v1", ok: false, status: "rejected", root: repositoryRoot,
     planId: plan?.id, dryRun, issues: eligible(plan), verification: { status: "not-run" } };
   if (result.issues.length) return result;
+  let lock;
+  try {
+    lock = acquireChangeExecutionLock(repositoryRoot, { dryRun });
+    lock.assertOwned();
+  } catch (error) {
+    result.issues.push(issue(error.code ?? "change-in-progress", error.message));
+    return result;
+  }
   try {
     assertSafeWriteTargets(repositoryRoot, [configPath]);
     const journals = readChangeJournals(repositoryRoot, plan);
@@ -364,9 +389,11 @@ export function recoverRepositoryChangePlan({ root = process.cwd(), plan, dryRun
       return { ...result, ok: true, status: dryRun ? "dry-run" : "already-completed" };
     }
     result.issues = unchangedInheritedConfiguration(repositoryRoot, state);
+    lock.assertOwned();
     if (!result.issues.length) result.issues = rollbackChangeJournal(repositoryRoot, state, { dryRun });
     result.ok = result.issues.length === 0;
     result.status = result.ok ? dryRun ? "dry-run" : "rolled-back" : "recovery-required";
-  } catch (error) { result.issues.push(issue("recovery-failed", error.message)); }
+  } catch (error) { result.issues.push(issue(error.code ?? "recovery-failed", error.message)); }
+  finally { lock.release(); }
   return result;
 }
