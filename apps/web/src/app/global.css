@@ -74,7 +74,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
 .search-field.rt-TextFieldRoot { background: #f7f8fa; box-shadow: none; border: 1px solid transparent; }
 .search-field.rt-TextFieldRoot:focus-within { border-color: var(--iris-7); }
 .search-field input { font-size: 12px; }
-.workspace-content { overflow: auto; flex: 1; min-height: 0; min-width: 0; }
+.workspace-content { overflow: auto; scrollbar-gutter: stable; flex: 1; min-height: 0; min-width: 0; }
 .workspace-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 39px; padding: 8px 24px; border-top: 1px solid var(--border); color: var(--muted); font-size: 10px; flex-shrink: 0; }
 .workspace-footer > span { display: flex; align-items: center; gap: 7px; }
 .footer-dot { color: #c8ccd4; padding: 0 1px; }
