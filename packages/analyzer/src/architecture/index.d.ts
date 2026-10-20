@@ -524,7 +524,7 @@ export function normalizeScaffolding(value?: { readonly version: 1; readonly sel
 
 export interface ArchitectureChangeRequest {
   /** Unknown kinds are retained as non-automatic work in a plan. */
-  readonly kind: "add-feature" | "organize-api" | "configure-library" | (string & {});
+  readonly kind: "add-feature" | "organize-api" | "configure-library" | "configure-state" | (string & {});
   readonly feature: string;
   /** A null entry removes the explicit selection and restores inheritance. */
   readonly decisions?: Readonly<Record<string, string | null>>;
@@ -581,6 +581,11 @@ export interface ArchitectureBoundaryShape {
 export interface ArchitectureChangeComparison {
   readonly apiVersion: "repoatlas.architecture-change/v1";
   readonly supported: boolean;
+  readonly stateChange?: {
+    readonly apiVersion: "repoatlas.state-change/v1";
+    readonly before: readonly (ArchitectureStatePolicy & { readonly nodeId: string; readonly path: string; readonly kind: ArchitectureNodeKind; readonly role: string })[];
+    readonly after: readonly (ArchitectureStatePolicy & { readonly nodeId: string; readonly path: string; readonly kind: ArchitectureNodeKind; readonly role: string })[];
+  };
   readonly change: ArchitectureChangeRequest;
   readonly scope: { readonly feature: string; readonly path: string; readonly module: string };
   readonly targetContract: Readonly<Record<string, unknown>>;

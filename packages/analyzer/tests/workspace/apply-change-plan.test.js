@@ -92,7 +92,8 @@ describe("applying a reviewed add-feature plan", () => {
       ...entries.map((entry) => entry.path), `${plan.scope.path}/index.ts`,
     ].sort());
     expect(plan.operations.find((op) => op.path === `${plan.scope.path}/index.ts`)?.contents).toContain("Export named symbols needed by consumers");
-    expect(await applyRepositoryChangePlan({ root, plan })).toMatchObject({ ok: true, status: "completed" });
+    expect(plan.tasks.map(({ code }) => code)).toContain("state-lifecycle");
+    expect(await applyRepositoryChangePlan({ root, plan })).toMatchObject({ ok: true, status: "requires-work", verification: { status: "not-run" } });
     for (const entry of entries) {
       const absolute = path.join(root, entry.path);
       if (entry.kind === "file") expect(fs.readFileSync(absolute, "utf8")).toBe(entry.content);

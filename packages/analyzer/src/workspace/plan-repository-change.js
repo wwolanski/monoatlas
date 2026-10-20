@@ -34,6 +34,7 @@ function planOperations(comparison) {
   if (change.kind === "add-feature" && feature.kind !== "missing") blockers.push({ code: "feature-already-exists", path: scope.path, message: "Adding a feature requires an absent target; preserve the existing feature and plan its evolution separately." });
   if (change.kind === "organize-api" && feature.kind !== "directory") blockers.push({ code: "feature-not-found", path: scope.path, message: "API organization requires an existing feature directory." });
   if (change.kind === "configure-library" && feature.kind !== "directory") blockers.push({ code: "feature-not-found", path: scope.path, message: "Library configuration requires an existing feature directory; add the feature before configuring its library choice." });
+  if (change.kind === "configure-state" && feature.kind !== "directory") blockers.push({ code: "feature-not-found", path: scope.path, message: "State configuration requires an existing feature directory; add the feature before configuring its state boundaries." });
   const scheduled = new Set();
   for (const entry of comparison.requirements) {
     const state = observed.get(entry.path);
@@ -97,6 +98,15 @@ function planOperations(comparison) {
     }
   }
   operations.sort((left, right) => left.path.split("/").length - right.path.split("/").length || left.path.localeCompare(right.path));
+  // Repeating a request after its mechanical application does not prove that
+  // consumers and lifecycle behavior have been migrated.
+  if (comparison.stateChange) {
+    task("state-consumers", "Update state definitions, selectors and consumer hooks to the resolved boundaries. Preserve existing state and public contracts; no source files are moved or deleted by this plan.", { path: scope.path });
+    task("state-lifecycle", "Wire each state instance and its provider in composition. Verify shared consumers, isolated feature instances, reset and unmount behavior; external store and workflow contracts do not generate their library runtime.", { path: scope.path });
+    for (const boundary of comparison.boundaries.filter((entry) => entry.before && !entry.after)) {
+      if (observed.get(boundary.path)?.kind !== "missing") task("retired-state-boundary", "Reconcile existing contents and imports before removing this retired boundary. The plan preserves them.", { path: boundary.path });
+    }
+  }
   return { operations, tasks, blockers };
 }
 
@@ -120,6 +130,7 @@ export function planRepositoryChange({ root = process.cwd(), change } = {}) {
   const configChanged = canonicalJson(parsed) !== canonicalJson(comparison.targetContract);
   if (configChanged) work.operations.unshift({ kind: "update-config", path: ".repoatlas/config.yaml", automatic: !controls.length,
     reason: { code: "explicit-contract-change", message: "Persist only the requested local choices and explicitly proposed policy changes; preserve unrelated configuration." } });
+  if (comparison.stateChange && work.tasks.length && work.operations.length) work.requiresWork = true;
   const { observation } = comparison;
   const model = { ...comparison };
   for (const key of ["observation", "requirements", "supported"]) delete model[key];

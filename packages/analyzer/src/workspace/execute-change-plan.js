@@ -26,22 +26,23 @@ function eligible(plan) {
   const { id, ...body } = plan ?? {};
   if (plan?.apiVersion !== "repoatlas.change-plan/v1") return [issue("unsupported-plan-version", "Expected repoatlas.change-plan/v1; recompute and review the plan.")];
   if (id !== contentFingerprint(canonicalJson(body))) return [issue("plan-modified", "Plan contents differ from its identifier; recompute and review the plan.")];
-  if (!["add-feature", "organize-api", "configure-library"].includes(plan.change?.kind)) return [issue("unsupported-application", "This executor supports reviewed feature, API organization, and library configuration plans.")];
+  if (!["add-feature", "organize-api", "configure-library", "configure-state"].includes(plan.change?.kind)) return [issue("unsupported-application", "This executor supports reviewed feature, API organization, state, and library configuration plans.")];
   if (plan.change.kind === "organize-api" && !plan.operations?.some((op) => op.kind === "move-file")) {
     return [issue("unsupported-application", "This API organization plan has no explicit file moves. Review and resolve its manual tasks before applying it.")];
   }
   if (plan.policies?.controls?.length || plan.policies?.requiresSeparateReview || Object.keys(plan.change.policy ?? {}).length) {
     return [issue("policy-review-required", "Apply does not change rule or provider controls. Review policy changes separately with the repository owner.")];
   }
-  const requiresWork = plan.status === "requires-work" && plan.libraryIntegration?.apiVersion === "repoatlas.library-change/v1" &&
-    ["configure-library", "add-feature"].includes(plan.change.kind);
+  const requiresWork = plan.status === "requires-work" && (
+    plan.libraryIntegration?.apiVersion === "repoatlas.library-change/v1" && ["configure-library", "add-feature"].includes(plan.change.kind) ||
+    plan.stateChange?.apiVersion === "repoatlas.state-change/v1" && ["configure-state", "add-feature"].includes(plan.change.kind));
   if ((!requiresWork && (plan.status !== "reviewable" || plan.tasks?.length)) || plan.blockers?.length) {
     return [issue("plan-not-automatic", "Resolve the plan's blockers and manual tasks, then recompute and review it.")];
   }
   if (!Array.isArray(plan.operations) || !plan.operations.length) return [issue("unsupported-operation", "The plan must contain explicit automatic operations.")];
 
   const migration = plan.change.kind === "organize-api";
-  const libraryChange = requiresWork;
+  const libraryChange = requiresWork && Boolean(plan.libraryIntegration);
   const preconditions = new Map((Array.isArray(plan.preconditions) ? plan.preconditions : [])
     .filter((entry) => entry && typeof entry.path === "string").map((entry) => [entry.path, entry]));
   const outputs = new Set();
