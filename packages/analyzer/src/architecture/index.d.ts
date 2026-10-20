@@ -13,12 +13,12 @@ export type ArchitectureSeedSelection = "area" | "file";
 export interface ArchitectureStatePolicy {
   readonly version: 1;
   readonly module: string;
-  readonly responsibility: "store" | "selector" | "binding" | "workflow";
+  readonly responsibility: "store" | "selector" | "binding" | "runtime" | "workflow";
   readonly engine: string;
   readonly binding?: "direct" | "hooks";
   readonly writes?: "actions" | "direct";
-  /** API/import contract only; no generated library runtime or behavioral proof. */
-  readonly status: "contract-only";
+  /** Integration availability; neither status proves arbitrary consumer behavior. */
+  readonly status: "contract-only" | "runtime";
 }
 
 export interface SemanticIdentity {
@@ -67,6 +67,8 @@ export interface ArchitectureDecisionOption {
   readonly nodes: readonly ArchitectureNodeContribution[];
   readonly affects?: readonly string[];
   readonly requires?: ArchitectureRequirement;
+  readonly requiresNodes?: readonly string[];
+  readonly requiresDecisions?: Readonly<Record<string, readonly string[]>>;
   readonly requiresLayers?: readonly ArchitectureLayer[];
   readonly policies?: readonly string[];
   readonly flows?: readonly ArchitectureFlowDefinition[];
@@ -139,7 +141,7 @@ export interface ArchitectureConfigurationCategory {
 }
 
 export interface ArchitectureDecisionCatalog {
-  readonly stateEngines: Readonly<Record<string, { readonly label: string; readonly status: "contract-only"; readonly rawWrites: readonly string[] }>>;
+  readonly stateEngines: Readonly<Record<string, { readonly label: string; readonly status: ArchitectureStatePolicy["status"]; readonly rawWrites: readonly string[] }>>;
   readonly stateApis: readonly { readonly package: string; readonly engine: string; readonly kind: "definition" | "binding" | "lifecycle" | "remote"; readonly names?: readonly string[] }[];
   readonly version: 3;
   readonly configurationCategories: Readonly<Record<string, ArchitectureConfigurationCategory>>;
@@ -147,10 +149,11 @@ export interface ArchitectureDecisionCatalog {
   readonly decisions: Readonly<Record<string, ArchitectureDecisionDefinition>>;
   readonly extensions: Readonly<Record<string, ArchitectureExtensionDefinition>>;
   readonly modules: Readonly<Record<string, ArchitectureModuleDefinition>>;
+  readonly sharedNodes: Readonly<Record<string, ArchitectureNodeContribution>>;
   readonly policies: Readonly<Record<string, ArchitecturePolicyDefinition>>;
   readonly presets: Readonly<Record<string, ArchitecturePresetDefinition>>;
   readonly generationDependencies?: readonly {
-    readonly when: { readonly extension: string; readonly enabled: boolean; readonly decision: string; readonly value: string };
+    readonly when: { readonly extension: string; readonly enabled: boolean; readonly decision: string; readonly value: string; readonly requiresDecisions?: Readonly<Record<string, readonly string[]>> };
     readonly requires: { readonly nodeId: string; readonly owner: ArchitectureScope };
     readonly message: string;
   }[];
@@ -159,6 +162,8 @@ export interface ArchitectureDecisionCatalog {
     readonly description: string;
     readonly owner: "feature";
     readonly integration?: string;
+    readonly requires?: ArchitectureRequirement;
+    readonly requiresDecisions?: Readonly<Record<string, readonly string[]>>;
     readonly nodes: readonly ArchitectureNodeContribution[];
     readonly publicExports?: readonly { readonly nodeId: string; readonly name: string; readonly targetNodeId: string }[];
   }>>;

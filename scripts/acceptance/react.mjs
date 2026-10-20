@@ -64,7 +64,7 @@ try {
     'if (inputId) { useState(""); }\n  const [name, setName] = useState("");'));
   result = analyze(["lint", "--eslint-only"], 1);
   assert.deepEqual(result.diagnostics.map(({ ruleId, location }) => [ruleId, location.file]),
-    [["react-hooks/rules-of-hooks", component]]);
+    [["REACT-001", component]]);
   write(component, original);
   clean();
   console.log("PASS framework boundary and React hook violations are detected, corrected code is clean");
@@ -91,7 +91,7 @@ try {
   const design = createSeedDesign({ runtime: "react-vite", featureNames: ["orders", "billing"],
     paths: { source: "client", features: "client/modules", tests: "browser-tests" },
     architecture: { layers: { domain: "business", application: "logic", ui: "presentation" },
-      extensions: { "backend-integration": true, "client-state": true, "ui-logic": true },
+      extensions: { "backend-integration": true, "client-state": true },
       decisions: { "use-case-organization": "read-write" } },
     selection: { examples: [{ id: "inventory-reservation", owner: "orders" }] },
   });

@@ -31,7 +31,7 @@ describe("module-aware architecture composition", () => {
       application: expect.objectContaining({ label: "Application", identity: { icon: "workflow", color: "blue" }, modules: ["application", "domain", "composition"], starterAreas: [] }),
       backend: expect.objectContaining({ label: "Backend", identity: { icon: "network", color: "violet" }, modules: ["backend-integration", "transport"], starterAreas: [] }),
       state: expect.objectContaining({ label: "State", identity: { icon: "database", color: "teal" }, modules: ["client-state", "ui-state", "workflow-state", "server-cache"], starterAreas: ["repository.app-state-dir"] }),
-      ui: expect.objectContaining({ label: "UI", identity: { icon: "panels", color: "amber" }, modules: ["ui-logic"], starterAreas: ["repository.shared-ui"] }),
+      ui: expect.objectContaining({ label: "UI", identity: { icon: "panels", color: "amber" }, modules: ["ui"], starterAreas: ["repository.shared-ui"] }),
       seed: expect.objectContaining({ label: "Seed", identity: { icon: "file-code", color: "slate" }, modules: [], starterAreas: [] }),
     });
   });
@@ -87,7 +87,7 @@ describe("module-aware architecture composition", () => {
     const modules = architectureDecisionCatalog.modules;
     expect(modules).toEqual(expect.objectContaining({
       application: expect.any(Object), transport: expect.any(Object), "backend-integration": expect.any(Object),
-      "client-state": expect.any(Object), "ui-logic": expect.any(Object), "server-cache": expect.any(Object), composition: expect.any(Object),
+      "client-state": expect.any(Object), ui: expect.any(Object), "server-cache": expect.any(Object), composition: expect.any(Object),
     }));
 
     const apiContracts = architectureDecisionCatalog.decisions["api-contracts"];

@@ -52,7 +52,17 @@ describe("portable seed projection", () => {
     const extensions = Object.fromEntries(Object.keys(architectureDecisionCatalog.extensions).map((id) => [id, true]));
     for (const [id, decision] of Object.entries(architectureDecisionCatalog.decisions)) {
       for (const value of Object.keys(decision.options)) {
-        const project = createSeedProject(createSeedDesign({ featureNames: ["orders"], architecture: { extensions, decisions: { [id]: value } } }));
+        const decisions = decision.scope === "feature" ? {} : { [id]: value };
+        const featureDecisions = { "ui-state-engine": "zustand" };
+        if (decision.scope === "feature") featureDecisions[id] = value;
+        else decisions[id] = value;
+        if (id === "ui-state-engine" && value === "react") {
+          featureDecisions["ui-state-binding"] = "hooks";
+          featureDecisions["ui-state-access"] = "actions";
+        }
+        const project = createSeedProject(createSeedDesign({ featureNames: ["orders"], architecture: {
+          extensions, decisions, features: { orders: { decisions: featureDecisions } },
+        } }));
         expect(new Set(project.entries.map((entry) => entry.path)).size).toBe(project.entries.length);
         const byPath = new Map(project.entries.map((entry) => [entry.path, entry]));
         for (const entry of project.entries) {

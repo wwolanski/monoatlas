@@ -52,7 +52,7 @@ describe("browser-safe change comparison", () => {
     { kind: "add-feature", feature: "orders", decisions: { typo: null } },
     { kind: "add-feature", feature: "orders", extensions: { typo: null } },
     { kind: "add-feature", feature: "orders", presets: { typo: null } },
-    { kind: "organize-api", feature: "orders", decisions: { "ui-logic": "hooks" } },
+    { kind: "organize-api", feature: "orders", decisions: { "ui-hooks": "directory" } },
     { kind: "add-feature", feature: "../outside" },
     { kind: "add-feature", feature: "orders", command: "touch marker" },
     { kind: "organize-api", feature: "orders", presets: { "backend-integration": { preset: "advanced", version: 99 } } },

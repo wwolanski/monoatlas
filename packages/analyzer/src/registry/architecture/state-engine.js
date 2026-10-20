@@ -2,9 +2,9 @@ import { defineMessage } from "#src/registry/define-message.js";
 
 export const stateEngine = defineMessage({
   code: "ARCH-028",
-  summary: "State definitions must follow their selected engine contract.",
-  reason: "Store definitions and workflow logic have different responsibilities from React subscriptions, actor lifecycle and remote cache.",
-  fix: "Use the selected framework-independent engine in the state boundary. Keep React bindings in UI, actor lifecycle in composition and remote cache in infrastructure.",
+  summary: "State definitions and native runtimes must follow their selected engine contract.",
+  reason: "Pure reducers, native state creation, React subscriptions, actor lifecycle and remote cache have separate responsibilities.",
+  fix: "Keep pure reducers in the store boundary, create native React state in its runtime, consume state through the selected UI binding, and keep remote cache in infrastructure.",
   capability: "architecture.state.engine",
   certainty: "deterministic",
   tags: ["architecture", "state"],

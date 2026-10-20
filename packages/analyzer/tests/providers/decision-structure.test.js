@@ -160,7 +160,7 @@ describe("STRUCTURE-002 decision-composed reference provider", () => {
     });
     expect(diagnostics).toEqual([]);
     expect(fs.existsSync(path.join(root, "src/features/orders/infrastructure/api/gateway.ts"))).toBe(false);
-    expect(fs.existsSync(path.join(root, "src/features/orders/application/state/orders.selectors.ts"))).toBe(false);
+    expect(fs.existsSync(path.join(root, "src/features/orders/application/state/selectors.ts"))).toBe(false);
   });
 
   it("requires an explicit selector directory only when that choice is selected", () => {

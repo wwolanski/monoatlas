@@ -100,6 +100,15 @@ export function resolveArchitectureSelections(architecture, featureName) {
     return { ...entry, active, module: definition.module,
       affectedModules: active ? affectedModules.filter((id) => !catalog.modules[id].extension || enabled[catalog.modules[id].extension]) : [] };
   });
+  const resolved = new Map(decisionRecord.filter((entry) => entry.active).map((entry) => [entry.id, entry.value]));
+  for (const entry of decisionRecord.filter((item) => item.active)) {
+    const requirements = catalog.decisions[entry.id].options[entry.value].requiresDecisions ?? {};
+    for (const [id, values] of Object.entries(requirements)) {
+      if (!values.includes(resolved.get(id))) {
+        throw new TypeError(`Decision ${entry.id}=${entry.value} requires ${id}=${values.join(" or ")} in ${featureName ?? "the feature template"}. Select a compatible state boundary before changing this implementation.`);
+      }
+    }
+  }
   return { decisionRecord, extensionRecord, presetRecord };
 }
 

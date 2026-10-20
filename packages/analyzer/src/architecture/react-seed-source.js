@@ -1,4 +1,4 @@
-import { renderSeedModuleImports } from "#src/architecture/seed-import-order.js";
+import { renderSeedImportBlock, renderSeedModuleImports } from "#src/architecture/seed-import-order.js";
 
 const quote = JSON.stringify;
 
@@ -12,6 +12,13 @@ export function createReactSeedSource(design, references, sourceEntries, runtime
     bindingsByOwner.set(binding.owner, bindings);
   }
   const providers = runtime.providers ?? [];
+  const featureProviders = new Map((runtime.featureProviders ?? []).map((provider) => [provider.owner, provider]));
+  const examplesByOwner = new Map();
+  for (const example of runtime.examples ?? []) {
+    const examples = examplesByOwner.get(example.owner) ?? [];
+    examples.push(example);
+    examplesByOwner.set(example.owner, examples);
+  }
   const output = [];
   const alias = (name) => {
     if (!name.startsWith(`${design.paths.source}/`)) {
@@ -50,6 +57,7 @@ export function createReactSeedSource(design, references, sourceEntries, runtime
     const operations = reference.nodes.find((node) => node.kind === "directory" &&
       node.role === "application" && node.allowFiles && /application-(?:use-cases|write)$/.test(node.nodeId));
     if (!operations) throw new TypeError("react-vite needs a resolved application operation directory.");
+    const featureProvider = featureProviders.get(feature.owner);
     const model = add(domain, "greeting.ts", `export function normalizeName(value: string): string {
   const name = value.trim();
   if (!name) throw new Error("Enter a name.");
@@ -63,9 +71,15 @@ export function greet(name: string): string {
   return \`Hello, \${normalizeName(name)}!\`;
 }
 `);
-    const component = add(ui, "greeting-form.tsx", `import { useId, useState } from "react";
-
-import type { ReactElement } from "react";
+    const componentImports = renderSeedImportBlock(
+      [["react", 'import { useId, useState } from "react";'],
+        ...(featureProvider?.bindingPath ? [[alias(featureProvider.bindingPath), `import { useUiState } from ${quote(alias(featureProvider.bindingPath))};`]] : [])],
+      [["react", 'import type { ReactElement } from "react";']],
+    );
+    const nameDraft = featureProvider?.bindingPath
+      ? `const { draftText: name, actions } = useUiState();\n  const setName = actions.editDraft;`
+      : 'const [name, setName] = useState("");';
+    const component = add(ui, "greeting-form.tsx", `${componentImports}
 
 interface GreetingFormProps {
   greet: (name: string) => string;
@@ -73,7 +87,7 @@ interface GreetingFormProps {
 
 export function GreetingForm({ greet }: GreetingFormProps): ReactElement {
   const inputId = useId();
-  const [name, setName] = useState("");
+  ${nameDraft}
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   return <section aria-label=${quote(`${feature.owner} greeting`)}>
@@ -97,27 +111,59 @@ export function GreetingForm({ greet }: GreetingFormProps): ReactElement {
   </section>;
 }
 `);
-    const binding = add(composition, "greeting-feature.tsx", `import { greet } from ${quote(alias(operation))};
-import { GreetingForm } from ${quote(alias(component))};
-
-import type { ReactElement } from "react";
+    const featureBindings = bindingsByOwner.get(feature.owner) ?? [];
+    const featureExamples = examplesByOwner.get(feature.owner) ?? [];
+    const featureViewImports = renderSeedImportBlock([
+      [alias(operation), `import { greet } from ${quote(alias(operation))};`],
+      [alias(component), `import { GreetingForm } from ${quote(alias(component))};`],
+      ...featureExamples.map(({ exportName, path }) =>
+        [alias(path), `import { ${exportName} } from ${quote(alias(path))};`]),
+    ], [["react", 'import type { ReactElement } from "react";']]);
+    const exampleViews = featureExamples.map(({ exportName }) => `    <${exportName} />`);
+    const featureView = exampleViews.length
+      ? `<>\n    <GreetingForm greet={greet} />\n${exampleViews.join("\n")}\n  </>`
+      : "<GreetingForm greet={greet} />";
+    const binding = add(composition, "greeting-feature.tsx", `${featureViewImports}
 
 export function GreetingFeature(): ReactElement {
-  return <GreetingForm greet={greet} />;
+  return ${featureView};
 }
 `);
-    const featureBindings = bindingsByOwner.get(feature.owner) ?? [];
+    const stateScope = featureProvider ? {
+      path: add(composition, "ui-state-scope.tsx", `import { ${featureProvider.exportName} } from ${quote(alias(featureProvider.path))};
+
+import type { ReactElement, ReactNode } from "react";
+
+interface FeatureUiStateScopeProps {
+  children?: ReactNode;
+}
+
+export function FeatureUiStateScope({ children }: FeatureUiStateScopeProps): ReactElement {
+  return <${featureProvider.exportName}>{children}</${featureProvider.exportName}>;
+}
+`),
+      exportName: "FeatureUiStateScope",
+    } : null;
     const entry = getNode(reference, "feature.public-entry");
     const runtimeExports = featureBindings.flatMap(({ publicExports = [] }) => publicExports)
       .map(({ exportName, path }) => `export { ${exportName} } from ${quote(alias(path))};\n`).join("");
-    add(entry, null, `${entries.get(entry.path).content}\nexport { GreetingFeature } from ${quote(alias(binding))};\n${runtimeExports}`);
+    const stateScopeExport = stateScope
+      ? `export { ${stateScope.exportName} } from ${quote(alias(stateScope.path))};\n` : "";
+    add(entry, null, `${entries.get(entry.path).content}\nexport { GreetingFeature } from ${quote(alias(binding))};\n${stateScopeExport}${runtimeExports}`);
     const featureExports = [`GreetingFeature as Feature${index}`];
-    children.push(`  createElement(Feature${index}, { key: ${quote(feature.owner)} })`);
+    const featureChildren = [`    createElement(Feature${index}, { key: ${quote(feature.owner)} })`];
     featureBindings.forEach(({ exportName, key }, bindingIndex) => {
       const localName = `Runtime${index}_${bindingIndex}`;
       featureExports.push(`${exportName} as ${localName}`);
-      children.push(`  createElement(${localName}, { key: ${quote(key ?? `${feature.owner}-${exportName}`)} })`);
+      featureChildren.push(`    createElement(${localName}, { key: ${quote(key ?? `${feature.owner}-${exportName}`)} })`);
     });
+    if (stateScope) {
+      const localName = `FeatureStateScope${index}`;
+      featureExports.push(`${stateScope.exportName} as ${localName}`);
+      children.push(`  createElement(${localName}, { key: ${quote(`${feature.owner}-ui-state`)} },\n${featureChildren.join(",\n")}\n  )`);
+    } else {
+      children.push(...featureChildren.map((child) => child.trimStart()));
+    }
     imports.push(`import { ${featureExports.join(", ")} } from ${quote(alias(entry.path))};`);
   }
   const main = getNode(references[0], "repository.app-main");

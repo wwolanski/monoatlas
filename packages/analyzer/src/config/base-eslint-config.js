@@ -1,6 +1,7 @@
 import stateEngine from "#src/eslint-rules/architecture/state-engine.js";
 import stateSelectors from "#src/eslint-rules/architecture/state-selectors.js";
 import stateAccess from "#src/eslint-rules/architecture/state-access.js";
+import uiHookPlacement from "#src/eslint-rules/architecture/ui-hook-placement.js";
 import path from "node:path";
 
 import js from "@eslint/js";
@@ -96,6 +97,7 @@ const localArchitectureRules = {
     "state-engine": stateEngine,
     "state-selectors": stateSelectors,
     "state-access": stateAccess,
+    "ui-hook-placement": uiHookPlacement,
 
     "public-entrypoint-only": publicEntrypointOnly,
     "test-module-boundary": testModuleBoundary,
@@ -111,6 +113,7 @@ export function hasBuiltinEslintExecutor(executor) {
   const plugins = {
     ...libraryEslintPlugins,
     local: localArchitectureRules,
+    "react-hooks": reactHooks,
     boundaries,
     "@typescript-eslint": tseslint.plugin,
     "relative-import-extension": { rules: { "require-extension": relativeImportExtensionRule } },
@@ -328,6 +331,7 @@ export function createBaseEslintConfig({ effectiveConfig, resolverCacheKey }) {
       "local/state-engine": "error",
       "local/state-selectors": "error",
       "local/state-access": "error",
+      "local/ui-hook-placement": "error",
 
       "local/no-self-public-entrypoint-import": [
         "error",
@@ -722,7 +726,8 @@ export function createBaseEslintConfig({ effectiveConfig, resolverCacheKey }) {
     rules: {
       ...react.configs.recommended.rules,
       ...react.configs["jsx-runtime"].rules,
-      ...reactHooks.configs.recommended.rules,
+      "react-hooks/rules-of-hooks": "error",
+      "react-hooks/exhaustive-deps": "error",
       "react/jsx-no-target-blank": "off",
       "react-refresh/only-export-components": [
         "error",

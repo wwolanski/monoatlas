@@ -243,15 +243,15 @@ describe("STRUCTURE-002 reference structure provider", () => {
     fs.mkdirSync(path.join(feature, "infrastructure/storage"), { recursive: true });
     fs.mkdirSync(path.join(feature, "infrastructure/http"), { recursive: true });
     fs.mkdirSync(path.join(feature, "ui/components"), { recursive: true });
-    fs.mkdirSync(path.join(feature, "ui/logic"), { recursive: true });
+    fs.mkdirSync(path.join(feature, "ui/hooks"), { recursive: true });
     fs.mkdirSync(path.join(feature, "composition"));
     fs.writeFileSync(path.join(feature, "core/rules.ts"), "export {};\n");
 
     const diagnostics = check(root, {
       architecture: {
         ...architecture,
-        extensions: { "backend-integration": true, "ui-logic": true },
-        decisions: { "api-operations": "read-write", "api-contracts": "dto", "http-client": "feature", "ui-logic": "directory" },
+        extensions: { "backend-integration": true },
+        decisions: { "api-operations": "read-write", "api-contracts": "dto", "http-client": "feature", "ui-hooks": "directory" },
         layers: { domain: "core" },
       },
     });
@@ -262,7 +262,7 @@ describe("STRUCTURE-002 reference structure provider", () => {
 
     const defaultUiRoot = createRoot();
     fs.mkdirSync(path.join(defaultUiRoot, "src/features/orders/ui/components"), { recursive: true });
-    expect(check(defaultUiRoot, { architecture: { ...architecture, extensions: { "ui-logic": true } } })).toEqual([]);
+    expect(check(defaultUiRoot, { architecture })).toEqual([]);
   });
 
   it("does not require every optional layer directory", () => {

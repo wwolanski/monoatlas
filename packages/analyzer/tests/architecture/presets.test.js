@@ -105,7 +105,7 @@ describe("feature-local API presets", () => {
     for (const value of [architecture({}, { presets: selection("simple").presets }), architecture({ orders: { presets: { ui: { preset: "simple", version: 1 } } } }), architecture({ orders: { presets: { "backend-integration": { preset: "simple", version: 0 } } } }), architecture({ orders: { presets: { "backend-integration": { preset: "unknown", version: 1 } } } })]) expect(validate(value)).toBe(false);
   });
 
-  it.each(["http-client", "ui-logic", "unknown"])("rejects catalog presets claiming decision %s outside their owner", (id) => {
+  it.each(["http-client", "ui-hooks", "unknown"])("rejects catalog presets claiming decision %s outside their owner", (id) => {
     const catalog = structuredClone(architectureDecisionCatalog);
     catalog.presets["backend-integration"].options.simple.decisions[id] = id === "http-client" ? "shared" : "colocated";
     expect(() => validateArchitectureCatalog(catalog)).toThrow(/owner and feature scope|unknown reference/);
@@ -113,7 +113,7 @@ describe("feature-local API presets", () => {
 
   it("is deterministic across repeated resolution, key ordering and all supported extension compositions", () => {
     for (const preset of ["simple", "standard", "advanced"]) for (const cache of [false, true]) for (const state of [false, true]) for (const ui of [false, true]) {
-      const value = architecture({ orders: selection(preset), billing: selection("simple") }, { extensions: { "backend-integration": true, "server-cache": cache, "client-state": state, "ui-logic": ui }, decisions: cache ? { "cache-invalidation": "events" } : {} });
+      const value = architecture({ orders: selection(preset), billing: selection("simple") }, { extensions: { "backend-integration": true, "server-cache": cache, "client-state": state }, decisions: { "ui-hooks": ui ? "directory" : "colocated", ...(cache ? { "cache-invalidation": "events" } : {}) } });
       const before = structuredClone(value);
       const result = reference(value);
       expect(reference({ ...value, features: { billing: value.features.billing, orders: value.features.orders } })).toEqual(result);

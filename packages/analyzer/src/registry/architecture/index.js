@@ -1,6 +1,7 @@
 import { stateEngine } from "#src/registry/architecture/state-engine.js";
 import { stateSelectors } from "#src/registry/architecture/state-selectors.js";
 import { stateAccess } from "#src/registry/architecture/state-access.js";
+import { uiHookPlacement } from "#src/registry/architecture/ui-hook-placement.js";
 import { applicationToInfrastructure } from "#src/registry/architecture/application-to-infrastructure.js";
 import { applicationToUi } from "#src/registry/architecture/application-to-ui.js";
 import { crossModuleDeepImport } from "#src/registry/architecture/cross-module-deep-import.js";
@@ -158,5 +159,6 @@ export const architectureMessages = {
   stateEngine: configured(stateEngine),
   stateSelectors: configured(stateSelectors),
   stateAccess: configured(stateAccess),
+  uiHookPlacement: configured(uiHookPlacement),
 
 };

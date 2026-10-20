@@ -86,7 +86,7 @@ describe("getArchitectureOptions", () => {
   });
 
   it("marks every available decision and extension state as resolvable and composable", () => {
-    const ref = reference({ extensions: { "backend-integration": true, "client-state": true, "ui-logic": true, "server-cache": true } });
+    const ref = reference({ extensions: { "backend-integration": true, "client-state": true, "server-cache": true } });
     const result = get(ref, "/features/orders", "orders");
     for (const decision of result.decisions) for (const option of decision.options) if (option.available) {
       const selections = { ...ref.architecture, features: structuredClone(ref.architecture.features) };

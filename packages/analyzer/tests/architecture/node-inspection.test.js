@@ -21,14 +21,14 @@ function node(path) {
 
 describe("public architecture node inspection", () => {
   it.each([
-    ["src/app/providers", ["ARCH-007"]],
-    ["src/app/providers/dependencies.ts", ["ARCH-007"]],
+    ["src/app/providers", ["ARCH-007", "REACT-001", "REACT-002"]],
+    ["src/app/providers/dependencies.ts", ["ARCH-007", "REACT-001", "REACT-002"]],
     ["src/shared/domain", ["ARCH-003", "ARCH-009", "ARCH-012", "ARCH-013", "ARCH-016", "ARCH-024", "ARCH-025", "ARCH-026"]],
     ["src/shared/domain/domain.ts", ["ARCH-003", "ARCH-009", "ARCH-012", "ARCH-013", "ARCH-016", "ARCH-024", "ARCH-025", "ARCH-026"]],
     ["src/shared/http/client.ts", ["ARCH-024", "ARCH-025"]],
     ["src/shared/ui/globals.css", []],
     ["src/features/orders/application/ports/ports.ts", ["ARCH-004", "ARCH-005", "ARCH-009", "ARCH-015", "ARCH-026"]],
-    ["src/features/orders/composition/create-feature.ts", ["ARCH-009", "ARCH-026"]],
+    ["src/features/orders/composition/create-feature.ts", ["ARCH-009", "ARCH-026", "REACT-001", "REACT-002"]],
     ["src/features/orders/infrastructure/storage/storage.ts", ["ARCH-009", "ARCH-010", "ARCH-015", "ARCH-026"]],
     ["src/features/orders/infrastructure/api/cache/invalidation", ["ARCH-009", "ARCH-010", "ARCH-015", "ARCH-026"]],
   ])("limits %s to its own boundary's checks", (path, rules) => {

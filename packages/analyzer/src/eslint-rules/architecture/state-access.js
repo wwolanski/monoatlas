@@ -9,6 +9,7 @@ export default {
       binding: 'This UI module imports the "{{module}}" store directly while separate hooks are selected. Read snapshots and invoke named actions through that state owner’s UI binding; composition may still construct the store.',
       reverse: "State definitions must not import their UI bindings. Keep the store independent and let the binding subscribe to it.",
       write: 'The "{{module}}" contract exposes writes through named actions. Move this raw {{api}} operation into the owning store and call a named action from consumers, including composition.',
+      runtime: 'This UI module imports the "{{module}}" native state runtime or store directly. Read state through its owning UI binding; only that binding and composition may access the runtime.',
     },
   },
   create(context) {
@@ -41,6 +42,20 @@ export default {
         destructure(property.value, origins.map((origin) => ({ ...origin, trail: [...(origin.trail ?? []), name] })));
       }
     }
+    function canReadNativeState(target) {
+      const policy = target?.statePolicy;
+      if (policy?.responsibility === "runtime") {
+        if (state.node?.role === "composition") return true;
+        return ["binding", "runtime"].includes(state.policy?.responsibility) &&
+          state.node?.owner === target.owner && state.policy?.module === policy.module;
+      }
+      if (policy?.responsibility === "store" && policy.engine === "react") {
+        if (state.node?.role === "composition") return true;
+        return ["store", "binding", "runtime"].includes(state.policy?.responsibility) &&
+          state.node?.owner === target.owner && state.policy?.module === policy.module;
+      }
+      return null;
+    }
     return {
       ...imports.visitors((origins, node) => {
         for (const origin of origins) {
@@ -50,6 +65,12 @@ export default {
           if (policy?.responsibility === "binding" && ["store", "workflow"].includes(state.policy?.responsibility)) {
             context.report({ node, messageId: "reverse" }); return;
           }
+          if (canReadNativeState(target) === false) {
+            context.report({ node, messageId: "runtime", data: { module: policy.module } }); return;
+          }
+          if (policy?.responsibility === "store" && policy.engine === "react" &&
+              state.policy?.responsibility === "runtime" && state.node?.owner === target.owner &&
+              state.policy?.module === policy.module) continue;
           if (policy?.responsibility !== "store" || policy.binding !== "hooks" || state.node?.role !== "ui" || sameStore(target)) continue;
           if (state.node.owner === target.owner && state.policy?.module === policy.module && state.policy?.responsibility === "binding") continue;
           // Selectors' type-only imports were filtered earlier; value imports fail too.

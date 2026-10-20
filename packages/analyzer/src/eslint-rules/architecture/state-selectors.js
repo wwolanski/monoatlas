@@ -33,7 +33,7 @@ export default {
     }
     const visitors = imports.visitors((origins, node) => {
       if (origins.some((origin) => origin.package ? state.apis.some((api) => origin.package === api.package || origin.package.startsWith(`${api.package}/`))
-        : ["store", "workflow", "binding"].includes(state.nodeFor(origin.file)?.statePolicy?.responsibility))) context.report({ node, messageId: "runtime" });
+        : ["store", "workflow", "binding", "runtime"].includes(state.nodeFor(origin.file)?.statePolicy?.responsibility))) context.report({ node, messageId: "runtime" });
     });
     return {
       ...visitors,

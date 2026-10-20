@@ -53,7 +53,7 @@ describe("architecture commands", () => {
   });
   it.each([
     [],
-    ["--extension", "backend-integration=true", "--extension", "ui-logic=true", "--decision", "api-contracts=dto", "--decision", "http-client=feature", "--decision", "ui-logic=directory", "--layer", "ui=presentation", "--feature", "orders"],
+    ["--extension", "backend-integration=true", "--decision", "api-contracts=dto", "--decision", "http-client=feature", "--decision", "ui-model=directory", "--layer", "ui=presentation", "--feature", "orders"],
   ].map((options) => [options]))("generates a foundation that passes every enabled provider: %j", async (options) => {
     const root = temporaryRoot();
     await runRepoAtlas({ root, argv: ["seed", ...options], write() {} });

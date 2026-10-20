@@ -1,6 +1,6 @@
 import templates from "#src/architecture/seed-templates.json" with { type: "json" };
 import { architectureDecisionCatalog } from "#src/architecture/decisions.js";
-import { getSeedExclusionReason, getSeedGenerationRequirements } from "#src/architecture/seed-selection.js";
+import { getSeedExampleAvailability, getSeedExclusionReason, getSeedGenerationRequirements } from "#src/architecture/seed-selection.js";
 
 function renderTemplate(id, node) {
   const template = templates.templates[id];
@@ -79,6 +79,8 @@ export function getArchitectureSeedPlan(reference, { includeRoots = [], selectio
     exampleKeys.add(key);
     const definition = architectureDecisionCatalog.examples?.[item.id];
     if (!definition) throw new TypeError(`Unknown seed example "${item.id}"`);
+    const availability = getSeedExampleAvailability(item.id, reference);
+    if (!availability.available) throw new TypeError(availability.reasons.join(" "));
     if (definition.owner !== "feature" || !allNodes.some((node) => node.role === "feature" && node.owner === item.owner)) {
       throw new TypeError(`Example "${item.id}" is unavailable for owner "${item.owner}"`);
     }

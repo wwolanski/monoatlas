@@ -11,6 +11,14 @@ export function composeReferenceArchitecture({ architecture, source, features, p
   const { decisionRecord, extensionRecord, presetRecord } = resolveArchitectureSelections(architecture, featureName);
   const enabled = Object.fromEntries(extensionRecord.map((entry) => [entry.id, entry.enabled]));
   const nodes = new Map();
+  const sharedOrigins = new Map();
+  function requireSharedNodes(definition, provenance) {
+    for (const id of definition.requiresNodes ?? []) {
+      const origins = sharedOrigins.get(id) ?? [];
+      origins.push(provenance);
+      sharedOrigins.set(id, origins);
+    }
+  }
   function contribute(definition, provenance) {
     if (extensionRequirements(definition).some((id) => !enabled[id])) return;
     let omitted = false;
@@ -50,6 +58,7 @@ export function composeReferenceArchitecture({ architecture, source, features, p
     if (!entry.enabled) continue;
     const definition = architectureDecisionCatalog.extensions[entry.id];
     const provenance = { kind: "extension", ...entry };
+    requireSharedNodes(definition, provenance);
     requireLayers(definition, provenance);
     for (const node of definition.nodes) contribute(node, provenance);
   }
@@ -57,10 +66,22 @@ export function composeReferenceArchitecture({ architecture, source, features, p
     if (!entry.active) continue;
     const definition = architectureDecisionCatalog.decisions[entry.id];
     const provenance = { kind: "decision", ...entry };
+    requireSharedNodes(definition.options[entry.value], provenance);
     requireLayers(definition.options[entry.value], provenance);
     for (const node of definition.options[entry.value].nodes) contribute(node, provenance);
   }
+  // Shared structural parents have one authored owner even when several modules
+  // require them. Keep every origin without merging independent definitions.
+  for (const [id, origins] of sharedOrigins) {
+    const definition = architectureDecisionCatalog.sharedNodes[id];
+    contribute(definition, origins[0]);
+    const path = definition.path.replace(/\{([^}]+)\}/g, (_, anchor) => anchors[anchor]);
+    nodes.get(path).provenance = origins;
+  }
   for (const [setId, definition] of Object.entries(architectureDecisionCatalog.examples ?? {})) {
+    if (extensionRequirements(definition).some((id) => !enabled[id])) continue;
+    if (Object.entries(definition.requiresDecisions ?? {}).some(([id, values]) =>
+      !decisionRecord.some((entry) => entry.id === id && entry.active && values.includes(entry.value)))) continue;
     for (const node of definition.nodes) contribute(node, { kind: "example", id: setId, scope: "feature", owner: featureName, source: "catalog" });
   }
   for (const node of nodes.values()) {

@@ -254,6 +254,13 @@
         "Create, start and stop running actors in composition; expose values and commands to UI.",
         "The XState contract is a prototype for architecture checks, not a generated runtime integration."
       ]
+    },
+    "seed.example.react-ui-state": {
+      "version": 1,
+      "kind": "typescript-comment",
+      "sentences": [
+        "The React state adapter generates this selected example. Its behavior remains editable."
+      ]
     }
   }
 }

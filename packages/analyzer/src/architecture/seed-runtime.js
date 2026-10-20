@@ -1,6 +1,7 @@
 import catalog from "#src/architecture/seed-runtime-catalog.json" with { type: "json" };
 import { collectLibraryIntegrationDependencies, resolveLibraryIntegrations } from "#src/architecture/library-integrations.js";
 import { createReactSeedSource } from "#src/architecture/react-seed-source.js";
+import { createReactStateSeedSource } from "#src/architecture/react-state-seed-source.js";
 import { seedRuntimeAdapters } from "#src/architecture/seed-runtime-adapters.js";
 
 const urlPath = (value) => value.split("/").map(encodeURIComponent).join("/");
@@ -80,9 +81,11 @@ export function createSeedRuntime(design, references, sourceEntries, tooling) {
   const integrationEntries = contributions.flatMap((contribution) => contribution.entries ?? []);
   const runtimeBindings = contributions.flatMap((contribution) => contribution.bindings ?? []);
   const runtimeProviders = contributions.flatMap((contribution) => contribution.providers ?? []);
-  const allSourceEntries = [...sourceEntries, ...integrationEntries];
+  const state = createReactStateSeedSource(design, references, [...sourceEntries, ...integrationEntries]);
+  const allSourceEntries = [...sourceEntries, ...integrationEntries, ...state.entries];
   const source = createReactSeedSource(design, references, allSourceEntries, {
     bindings: runtimeBindings, providers: runtimeProviders,
+    featureProviders: state.featureProviders, examples: state.examples,
   });
   const knip = JSON.parse(tooling[".repoatlas/knip.json"]);
   // The browser test consumes the running app, not private feature modules.
@@ -95,7 +98,7 @@ export function createSeedRuntime(design, references, sourceEntries, tooling) {
     dependencies: { ...adapter.dependencies, ...dependencies }, devDependencies: { ...adapter.devDependencies },
   };
   const runtimeTooling = mergeRuntimeTooling(contributions);
-  return { entries: [...integrationEntries, ...source.entries], tooling: {
+  return { entries: [...integrationEntries, ...state.entries, ...source.entries], tooling: {
     ...tooling,
     "package.json": json(manifest),
     ".repoatlas/knip.json": json(knip),

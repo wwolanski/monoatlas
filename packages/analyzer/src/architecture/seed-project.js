@@ -24,7 +24,7 @@ function featureName(value, field) {
 }
 
 function authoredNodes() {
-  return [...skeleton, ...Object.values(catalog.extensions).flatMap((entry) => entry.nodes),
+  return [...skeleton, ...Object.values(catalog.sharedNodes ?? {}), ...Object.values(catalog.extensions).flatMap((entry) => entry.nodes),
     ...Object.entries(catalog.decisions).flatMap(([id, entry]) => Object.values(entry.options)
       .flatMap((option) => option.nodes.map((node) => ({ ...node, provenance: [{ kind: "decision", id }] })))),
     ...Object.values(catalog.examples ?? {}).flatMap((entry) => entry.nodes)];

@@ -69,7 +69,7 @@
         "color": "amber"
       },
       "modules": [
-        "ui-logic"
+        "ui"
       ],
       "starterAreas": [
         "repository.shared-ui"
@@ -96,22 +96,22 @@
         "api-operations": "flat",
         "api-contracts": "colocated",
         "state-selectors": "colocated",
-        "ui-logic": "colocated",
         "cache-invalidation": "colocated",
         "server-cache-library": "none",
         "state-engine": "custom",
         "state-binding": "direct",
         "state-access": "actions",
-        "ui-state-engine": "custom",
-        "ui-state-binding": "direct",
+        "ui-state-engine": "react",
+        "ui-state-binding": "hooks",
         "ui-state-access": "actions",
         "ui-state-selectors": "colocated",
-        "workflow-engine": "custom"
+        "workflow-engine": "custom",
+        "ui-hooks": "colocated",
+        "ui-model": "colocated"
       },
       "extensions": {
         "backend-integration": false,
         "client-state": false,
-        "ui-logic": false,
         "server-cache": false,
         "ui-state": false,
         "workflow-state": false
@@ -121,7 +121,6 @@
         "api-operations",
         "api-contracts",
         "state-selectors",
-        "ui-logic",
         "cache-invalidation",
         "server-cache-library",
         "state-engine",
@@ -131,12 +130,13 @@
         "ui-state-binding",
         "ui-state-access",
         "ui-state-selectors",
-        "workflow-engine"
+        "workflow-engine",
+        "ui-hooks",
+        "ui-model"
       ],
       "extensionOverrides": [
         "backend-integration",
         "client-state",
-        "ui-logic",
         "server-cache",
         "ui-state",
         "workflow-state"
@@ -242,25 +242,6 @@
       ],
       "requires": []
     },
-    "ui-logic": {
-      "label": "UI logic",
-      "scope": "feature",
-      "description": "Presentation controllers, view models or hooks. Select placement according to the UI adapter used by this feature.",
-      "default": false,
-      "nodes": [],
-      "requiresLayers": [
-        "ui"
-      ],
-      "module": "ui-logic",
-      "identity": {
-        "icon": "panels",
-        "color": "amber"
-      },
-      "policies": [
-        "ui-ownership"
-      ],
-      "requires": []
-    },
     "server-cache": {
       "label": "Server cache",
       "scope": "feature",
@@ -297,8 +278,8 @@
       ]
     },
     "ui-state": {
-      "label": "UI state",
-      "description": "UI-owned drafts, selection and interaction state. Keep domain invariants in domain and server cache in infrastructure.",
+      "label": "Shared UI state",
+      "description": "State shared by UI consumers in a feature instance, such as selection and drafts. Local React state remains available without enabling this module.",
       "scope": "feature",
       "module": "ui-state",
       "default": false,
@@ -315,7 +296,7 @@
       ],
       "nodes": [
         {
-          "path": "{ui}/store",
+          "path": "{ui}/state",
           "role": "ui",
           "module": "ui-state",
           "nodeId": "feature.ui-state",
@@ -324,10 +305,10 @@
           "presence": "required",
           "open": true,
           "stateRole": "store",
-          "description": "UI-owned drafts, selection and interaction state. Keep domain invariants in domain and server cache in infrastructure."
+          "description": "Pure UI state definitions and transitions. React providers and subscription hooks have separate boundaries."
         },
         {
-          "path": "{ui}/store/store.ts",
+          "path": "{ui}/state/state.ts",
           "role": "ui",
           "module": "ui-state",
           "nodeId": "feature.ui-state.definition",
@@ -339,7 +320,7 @@
           "templateVersion": 1,
           "seedSelection": "file",
           "stateRole": "store",
-          "description": "UI-owned drafts, selection and interaction state. Keep domain invariants in domain and server cache in infrastructure."
+          "description": "Pure UI state definitions and transitions. React providers and subscription hooks have separate boundaries."
         }
       ]
     },
@@ -814,10 +795,10 @@
         },
         "file": {
           "label": "Separate file",
-          "description": "Use a descriptive selector file beside the state implementation; the filename is illustrative.",
+          "description": "Keep pure projections in the canonical optional selectors.ts module in this state boundary.",
           "nodes": [
             {
-              "path": "{application}/state/{featureName}.selectors.ts",
+              "path": "{application}/state/selectors.ts",
               "kind": "file",
               "role": "state",
               "description": "Example selector module. Export real derived state access only when needed.",
@@ -884,118 +865,6 @@
       },
       "policies": [
         "state-ownership"
-      ]
-    },
-    "ui-logic": {
-      "label": "UI logic placement",
-      "description": "Place presentation logic beside components or in a dedicated directory. Hooks are an explicit UI-adapter convention.",
-      "scope": "feature",
-      "requires": "ui-logic",
-      "default": "colocated",
-      "options": {
-        "colocated": {
-          "label": "Beside components",
-          "description": "Keep component-owned logic next to the component.",
-          "nodes": [
-            {
-              "path": "{ui}/view-model.ts",
-              "nodeId": "feature.view-model-colocated",
-              "owner": "feature",
-              "module": "ui-logic",
-              "kind": "file",
-              "role": "ui",
-              "description": "Adapt application values and interactions for presentation.",
-              "presence": "optional",
-              "contentKind": "base",
-              "templateId": "seed.base.view-model",
-              "templateVersion": 1,
-              "seedSelection": "file"
-            }
-          ],
-          "identity": {
-            "icon": "link",
-            "color": "amber"
-          }
-        },
-        "directory": {
-          "label": "Logic directory",
-          "description": "Separate controllers, view models and presentation logic.",
-          "nodes": [
-            {
-              "path": "{ui}/logic",
-              "role": "ui",
-              "description": "Presentation logic. Business rules remain in domain/application; transport stays in infrastructure.",
-              "coverage": "guidance",
-              "nodeId": "feature.ui-logic.directory.ui-logic",
-              "owner": "feature",
-              "contentKind": "structural",
-              "presence": "required"
-            },
-            {
-              "path": "{ui}/logic/view-model.ts",
-              "nodeId": "feature.view-model-directory",
-              "owner": "feature",
-              "module": "ui-logic",
-              "kind": "file",
-              "role": "ui",
-              "description": "Adapt application values and interactions for presentation.",
-              "presence": "optional",
-              "contentKind": "base",
-              "templateId": "seed.base.view-model",
-              "templateVersion": 1,
-              "seedSelection": "file"
-            }
-          ],
-          "identity": {
-            "icon": "folder-tree",
-            "color": "amber"
-          }
-        },
-        "hooks": {
-          "label": "Hooks directory",
-          "description": "Use when the selected UI adapter expresses presentation logic through hooks.",
-          "nodes": [
-            {
-              "path": "{ui}/hooks",
-              "role": "ui",
-              "description": "UI-owned hooks. Data-access adapters do not become UI code merely because they use a hook API.",
-              "coverage": "guidance",
-              "nodeId": "feature.ui-logic.hooks.ui-hooks",
-              "owner": "feature",
-              "contentKind": "structural",
-              "presence": "required"
-            },
-            {
-              "path": "{ui}/hooks/view-model.ts",
-              "nodeId": "feature.view-model-hooks",
-              "owner": "feature",
-              "module": "ui-logic",
-              "kind": "file",
-              "role": "ui",
-              "description": "Adapt application values and interactions for presentation.",
-              "presence": "optional",
-              "contentKind": "base",
-              "templateId": "seed.base.view-model",
-              "templateVersion": 1,
-              "seedSelection": "file"
-            }
-          ],
-          "identity": {
-            "icon": "git-branch",
-            "color": "amber"
-          }
-        }
-      },
-      "module": "ui-logic",
-      "affects": [
-        "ui-logic"
-      ],
-      "identity": {
-        "icon": "panels",
-        "color": "amber"
-      },
-      "policies": [
-        "ui-ownership"
       ]
     },
     "cache-invalidation": {
@@ -1207,8 +1076,8 @@
       },
       "options": {
         "custom": {
-          "label": "Unspecified engine",
-          "description": "No engine is prescribed. State definitions remain independent of React; behavior requires review.",
+          "label": "Custom external store",
+          "description": "A deliberately custom store: structural and known-API checks apply; its subscription, update API and lifecycle require implementation and behavioral tests.",
           "identity": {
             "icon": "database",
             "color": "emerald"
@@ -1235,7 +1104,8 @@
       "scope": "feature",
       "module": "client-state",
       "affects": [
-        "client-state"
+        "client-state",
+        "ui"
       ],
       "requires": "client-state",
       "default": "direct",
@@ -1262,7 +1132,7 @@
           },
           "nodes": [
             {
-              "path": "{ui}/application-state-hooks",
+              "path": "{ui}/hooks/application-state",
               "role": "ui",
               "module": "client-state",
               "nodeId": "feature.client-state.bindings",
@@ -1273,6 +1143,9 @@
               "stateRole": "binding",
               "description": "React subscriptions and action access for this state owner."
             }
+          ],
+          "requiresNodes": [
+            "feature.ui-hooks"
           ]
         }
       },
@@ -1319,23 +1192,53 @@
       ]
     },
     "ui-state-engine": {
-      "label": "UI state engine",
-      "description": "Select an API/import contract independently of layout. Zustand is a contract prototype: no package installation, runtime generation or lifecycle guarantee.",
+      "label": "Shared UI state implementation",
+      "description": "Choose native React state or an external store contract. This choice does not control local component state.",
       "scope": "feature",
       "module": "ui-state",
       "affects": [
         "ui-state"
       ],
       "requires": "ui-state",
-      "default": "custom",
+      "default": "react",
       "identity": {
         "icon": "database",
         "color": "emerald"
       },
       "options": {
+        "react": {
+          "label": "React reducer + context",
+          "description": "Runnable native shared UI state: pure reducer, instance-scoped provider and named consumer hooks. Local component state remains independent.",
+          "identity": {
+            "icon": "database",
+            "color": "emerald"
+          },
+          "requiresDecisions": {
+            "ui-state-binding": [
+              "hooks"
+            ],
+            "ui-state-access": [
+              "actions"
+            ]
+          },
+          "nodes": [
+            {
+              "path": "{ui}/state/runtime",
+              "nodeId": "feature.ui-state.runtime",
+              "owner": "feature",
+              "module": "ui-state",
+              "role": "ui",
+              "stateRole": "runtime",
+              "contentKind": "structural",
+              "presence": "required",
+              "open": true,
+              "description": "React context and provider for this feature instance. Consumers use its named hooks; composition mounts the provider."
+            }
+          ]
+        },
         "custom": {
-          "label": "Unspecified engine",
-          "description": "No engine is prescribed. State definitions remain independent of React; behavior requires review.",
+          "label": "Custom external store",
+          "description": "A deliberately custom store: structural and known-API checks apply; its subscription, update API and lifecycle require implementation and behavioral tests.",
           "identity": {
             "icon": "database",
             "color": "emerald"
@@ -1362,10 +1265,11 @@
       "scope": "feature",
       "module": "ui-state",
       "affects": [
-        "ui-state"
+        "ui-state",
+        "ui"
       ],
       "requires": "ui-state",
-      "default": "direct",
+      "default": "hooks",
       "identity": {
         "icon": "database",
         "color": "emerald"
@@ -1389,7 +1293,7 @@
           },
           "nodes": [
             {
-              "path": "{ui}/state-hooks",
+              "path": "{ui}/hooks/ui-state",
               "role": "ui",
               "module": "ui-state",
               "nodeId": "feature.ui-state.bindings",
@@ -1400,6 +1304,9 @@
               "stateRole": "binding",
               "description": "React subscriptions and action access for this state owner."
             }
+          ],
+          "requiresNodes": [
+            "feature.ui-hooks"
           ]
         }
       },
@@ -1474,13 +1381,13 @@
         },
         "file": {
           "label": "Separate file",
-          "description": "Use a descriptive selector file beside the state implementation; the filename is illustrative.",
+          "description": "Keep pure projections in the canonical optional selectors.ts module in this state boundary.",
           "nodes": [
             {
-              "path": "{ui}/{featureName}.selectors.ts",
+              "path": "{ui}/state/selectors.ts",
               "kind": "file",
               "role": "ui",
-              "description": "Example selector module. Export real derived state access only when needed.",
+              "description": "Canonical optional selector module. Export projections only when needed.",
               "presence": "optional",
               "coverage": "guidance",
               "nodeId": "feature.ui-state-selectors.file.feature-selectors-file",
@@ -1503,7 +1410,7 @@
           "description": "Group selectors within the same feature-owned state boundary.",
           "nodes": [
             {
-              "path": "{ui}/selectors",
+              "path": "{ui}/state/selectors",
               "role": "ui",
               "description": "Feature-state selectors and derived values.",
               "coverage": "guidance",
@@ -1515,7 +1422,7 @@
               "module": "ui-state"
             },
             {
-              "path": "{ui}/selectors/selectors.ts",
+              "path": "{ui}/state/selectors/selectors.ts",
               "nodeId": "feature.ui-selectors-directory",
               "owner": "feature",
               "module": "ui-state",
@@ -1553,8 +1460,8 @@
       },
       "options": {
         "custom": {
-          "label": "Unspecified engine",
-          "description": "Application process logic through injected ports; no engine prescribed.",
+          "label": "Custom workflow",
+          "description": "Custom process logic with structural boundaries; transition, cancellation and lifecycle behavior requires tests.",
           "identity": {
             "icon": "workflow",
             "color": "blue"
@@ -1574,6 +1481,129 @@
       "policies": [
         "state-contract"
       ]
+    },
+    "ui-hooks": {
+      "scope": "feature",
+      "module": "ui",
+      "affects": [
+        "ui"
+      ],
+      "requires": [],
+      "default": "colocated",
+      "identity": {
+        "icon": "panels",
+        "color": "amber"
+      },
+      "policies": [
+        "ui-ownership"
+      ],
+      "label": "Presentation hooks",
+      "description": "Place ordinary custom React hooks beside components or under hooks/. Managed state bindings keep their own child boundaries in either layout.",
+      "options": {
+        "colocated": {
+          "label": "Beside components",
+          "description": "Keep component-owned hooks beside components; useState/useReducer may also remain inside components.",
+          "identity": {
+            "icon": "link",
+            "color": "amber"
+          },
+          "nodes": []
+        },
+        "directory": {
+          "label": "Hooks directory",
+          "description": "Put general presentation hooks under ui/hooks; managed bindings use ui/hooks/ui-state and ui/hooks/application-state.",
+          "identity": {
+            "icon": "folder-tree",
+            "color": "amber"
+          },
+          "requiresNodes": [
+            "feature.ui-hooks"
+          ],
+          "nodes": []
+        }
+      }
+    },
+    "ui-model": {
+      "scope": "feature",
+      "module": "ui",
+      "affects": [
+        "ui"
+      ],
+      "requires": [],
+      "default": "colocated",
+      "identity": {
+        "icon": "panels",
+        "color": "amber"
+      },
+      "policies": [
+        "ui-ownership"
+      ],
+      "label": "Presentation model",
+      "description": "Organize pure presentation helpers independently of hooks and shared-state selectors.",
+      "options": {
+        "colocated": {
+          "label": "Beside components",
+          "description": "Keep view-model functions beside the components they serve.",
+          "identity": {
+            "icon": "link",
+            "color": "amber"
+          },
+          "nodes": [
+            {
+              "nodeId": "feature.view-model-colocated",
+              "path": "{ui}/components/view-model.ts",
+              "description": "Pure presentation values and transformations.",
+              "role": "ui",
+              "module": "ui",
+              "owner": "feature",
+              "kind": "file",
+              "contentKind": "base",
+              "presence": "optional",
+              "templateId": "seed.base.view-model",
+              "templateVersion": 1,
+              "seedSelection": "file"
+            }
+          ]
+        },
+        "directory": {
+          "label": "Model directory",
+          "description": "Group pure presentation helpers in ui/model. React hooks belong to their selected UI boundary.",
+          "identity": {
+            "icon": "folder-tree",
+            "color": "amber"
+          },
+          "nodes": [
+            {
+              "nodeId": "feature.ui-model",
+              "path": "{ui}/model",
+              "role": "ui",
+              "module": "ui",
+              "owner": "feature",
+              "contentKind": "structural",
+              "presence": "required",
+              "open": true,
+              "description": "Pure presentation helpers; shared-state projections belong to their owner’s selectors.",
+              "rules": [
+                "ARCH-031"
+              ]
+            },
+            {
+              "nodeId": "feature.view-model-directory",
+              "path": "{ui}/model/view-model.ts",
+              "description": "Pure presentation values and transformations.",
+              "role": "ui",
+              "module": "ui",
+              "owner": "feature",
+              "kind": "file",
+              "contentKind": "base",
+              "presence": "optional",
+              "templateId": "seed.base.view-model",
+              "templateVersion": 1,
+              "seedSelection": "file"
+            }
+          ]
+        }
+      }
     }
   },
   "modules": {
@@ -1620,16 +1650,6 @@
         "accessDecision": "state-access"
       }
     },
-    "ui-logic": {
-      "label": "UI logic",
-      "description": "Presentation controllers, view models and UI hooks.",
-      "scope": "feature",
-      "extension": "ui-logic",
-      "identity": {
-        "icon": "panels",
-        "color": "amber"
-      }
-    },
     "server-cache": {
       "label": "Server cache",
       "description": "Remote data cache owned by backend adapters, separate from client state.",
@@ -1659,8 +1679,8 @@
       }
     },
     "ui-state": {
-      "label": "UI state",
-      "description": "UI-owned drafts, selection and interaction state. Keep domain invariants in domain and server cache in infrastructure.",
+      "label": "Shared UI state",
+      "description": "State shared by UI consumers in a feature instance, such as selection and drafts. Local React state remains available without enabling this module.",
       "scope": "feature",
       "extension": "ui-state",
       "identity": {
@@ -1685,6 +1705,15 @@
       "state": {
         "engineDecision": "workflow-engine"
       }
+    },
+    "ui": {
+      "label": "React UI",
+      "description": "React components, local state and presentation logic. Local useState/useReducer are always available; shared state is configured separately.",
+      "scope": "feature",
+      "identity": {
+        "icon": "panels",
+        "color": "amber"
+      }
     }
   },
   "policies": {
@@ -1696,7 +1725,7 @@
         "domain",
         "composition",
         "backend-integration",
-        "ui-logic",
+        "ui",
         "server-cache"
       ],
       "checks": [
@@ -1722,7 +1751,7 @@
       "modules": [
         "backend-integration",
         "application",
-        "ui-logic"
+        "ui"
       ],
       "checks": [
         {
@@ -1755,7 +1784,7 @@
         "transport",
         "backend-integration",
         "application",
-        "ui-logic"
+        "ui"
       ],
       "checks": [
         {
@@ -1830,7 +1859,7 @@
       "label": "Presentation logic ownership",
       "description": "Presentation logic ownership. Checks describe structural and import guarantees; behavioral intent is reviewed separately.",
       "modules": [
-        "ui-logic"
+        "ui"
       ],
       "checks": [
         {
@@ -1852,6 +1881,21 @@
           "kind": "review",
           "rules": [],
           "description": "Verify each hook belongs to presentation rather than data transport."
+        },
+        {
+          "kind": "imports",
+          "rules": [
+            "ARCH-031"
+          ],
+          "description": "Recognized custom hook declarations follow the selected UI hook boundary."
+        },
+        {
+          "kind": "structure",
+          "rules": [
+            "REACT-001",
+            "REACT-002"
+          ],
+          "description": "React hook invocation and dependency correctness, independent of directory layout."
         }
       ]
     },
@@ -1862,7 +1906,7 @@
         "server-cache",
         "backend-integration",
         "application",
-        "ui-logic"
+        "ui"
       ],
       "checks": [
         {
@@ -2038,30 +2082,32 @@
       "module": "ui-state",
       "label": "UI state organization",
       "scope": "feature",
-      "version": 1,
+      "version": 2,
       "requires": [
         "ui-state"
       ],
       "options": {
-        "store-only": {
-          "label": "Store only",
-          "description": "Keep derived reads with the store and allow direct consumption.",
+        "compact": {
+          "label": "State + hooks",
+          "description": "Keep projections with the state definition and use named consumer hooks.",
           "decisions": {
             "ui-state-selectors": "colocated",
-            "ui-state-binding": "direct"
+            "ui-state-binding": "hooks",
+            "ui-state-access": "actions"
           }
         },
-        "selectors": {
-          "label": "Store + selectors",
-          "description": "Separate pure derived reads while retaining direct consumption.",
+        "derived": {
+          "label": "State + selector file + hooks",
+          "description": "Keep projections in one selector module and expose state through named hooks.",
           "decisions": {
-            "ui-state-selectors": "directory",
-            "ui-state-binding": "direct"
+            "ui-state-selectors": "file",
+            "ui-state-binding": "hooks",
+            "ui-state-access": "actions"
           }
         },
         "encapsulated": {
-          "label": "Store + selectors + hooks",
-          "description": "Separate snapshot projection and UI subscriptions. Raw writes go through named actions.",
+          "label": "State + selector directory + hooks",
+          "description": "Group projections separately and expose state through named hooks.",
           "decisions": {
             "ui-state-selectors": "directory",
             "ui-state-binding": "hooks",
@@ -2084,6 +2130,55 @@
         "owner": "repository"
       },
       "message": "The active backend uses the selected shared HTTP transport; keep the shared HTTP boundary in the project."
+    },
+    {
+      "when": {
+        "extension": "ui-state",
+        "enabled": true,
+        "decision": "ui-state-engine",
+        "value": "react"
+      },
+      "requires": {
+        "nodeId": "feature.ui-state.definition",
+        "owner": "feature"
+      },
+      "message": "The native React UI-state seed needs its model and selected projections. Keep this starter selected so its provider and consumer hooks have a complete implementation."
+    },
+    {
+      "when": {
+        "extension": "ui-state",
+        "enabled": true,
+        "decision": "ui-state-engine",
+        "value": "react",
+        "requiresDecisions": {
+          "ui-state-selectors": [
+            "file"
+          ]
+        }
+      },
+      "requires": {
+        "nodeId": "feature.ui-state-selectors.file.feature-selectors-file",
+        "owner": "feature"
+      },
+      "message": "The native React UI-state seed needs its model and selected projections. Keep this starter selected so its provider and consumer hooks have a complete implementation."
+    },
+    {
+      "when": {
+        "extension": "ui-state",
+        "enabled": true,
+        "decision": "ui-state-engine",
+        "value": "react",
+        "requiresDecisions": {
+          "ui-state-selectors": [
+            "directory"
+          ]
+        }
+      },
+      "requires": {
+        "nodeId": "feature.ui-selectors-directory",
+        "owner": "feature"
+      },
+      "message": "The native React UI-state seed needs its model and selected projections. Keep this starter selected so its provider and consumer hooks have a complete implementation."
     }
   ],
   "examples": {
@@ -2135,17 +2230,74 @@
         }
       ],
       "description": "A small pure domain operation that reserves a positive quantity from available stock."
+    },
+    "react-ui-state": {
+      "label": "Shared React UI state",
+      "description": "Two UI consumers share selection and draft state within one provider. Separate feature instances remain isolated.",
+      "owner": "feature",
+      "requires": [
+        "ui-state"
+      ],
+      "requiresDecisions": {
+        "ui-state-engine": [
+          "react"
+        ]
+      },
+      "nodes": [
+        {
+          "nodeId": "feature.ui-state-demo.selection-panel",
+          "path": "{ui}/components/state-selection-panel.tsx",
+          "owner": "feature",
+          "module": "ui-state",
+          "kind": "file",
+          "role": "ui",
+          "contentKind": "example",
+          "presence": "optional",
+          "exampleSet": "react-ui-state",
+          "templateId": "seed.example.react-ui-state",
+          "templateVersion": 1,
+          "description": "Editable native shared-state demonstration; generated only when this example is selected."
+        },
+        {
+          "nodeId": "feature.ui-state-demo.draft-panel",
+          "path": "{ui}/components/state-draft-panel.tsx",
+          "owner": "feature",
+          "module": "ui-state",
+          "kind": "file",
+          "role": "ui",
+          "contentKind": "example",
+          "presence": "optional",
+          "exampleSet": "react-ui-state",
+          "templateId": "seed.example.react-ui-state",
+          "templateVersion": 1,
+          "description": "Editable native shared-state demonstration; generated only when this example is selected."
+        },
+        {
+          "nodeId": "feature.ui-state-demo.composition",
+          "path": "{composition}/ui-state-demo.tsx",
+          "owner": "feature",
+          "module": "ui-state",
+          "kind": "file",
+          "role": "composition",
+          "contentKind": "example",
+          "presence": "optional",
+          "exampleSet": "react-ui-state",
+          "templateId": "seed.example.react-ui-state",
+          "templateVersion": 1,
+          "description": "Editable native shared-state demonstration; generated only when this example is selected."
+        }
+      ]
     }
   },
   "stateEngines": {
     "custom": {
-      "label": "Unspecified engine",
+      "label": "Custom implementation",
       "status": "contract-only",
       "rawWrites": []
     },
     "react": {
       "label": "React",
-      "status": "contract-only",
+      "status": "runtime",
       "rawWrites": []
     },
     "zustand": {
@@ -2187,7 +2339,6 @@
       "engine": "zustand",
       "kind": "binding",
       "names": [
-        "create",
         "useStore"
       ]
     },
@@ -2228,6 +2379,40 @@
       "package": "@tanstack/query-core",
       "engine": "remote-cache",
       "kind": "remote"
+    },
+    {
+      "package": "react",
+      "engine": "react",
+      "kind": "lifecycle",
+      "names": [
+        "useState",
+        "useReducer",
+        "createContext"
+      ]
+    },
+    {
+      "package": "zustand",
+      "engine": "zustand",
+      "kind": "lifecycle",
+      "names": [
+        "create"
+      ]
     }
-  ]
+  ],
+  "sharedNodes": {
+    "feature.ui-hooks": {
+      "nodeId": "feature.ui-hooks",
+      "path": "{ui}/hooks",
+      "role": "ui",
+      "module": "ui",
+      "owner": "feature",
+      "contentKind": "structural",
+      "presence": "required",
+      "open": true,
+      "description": "React presentation hooks and separately owned state bindings. General hook placement follows the UI hooks choice; child bindings retain their state owner.",
+      "rules": [
+        "ARCH-031"
+      ]
+    }
+  }
 }

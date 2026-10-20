@@ -156,7 +156,7 @@ describe("decision-composed reference architecture v2", () => {
   it.each([
     [{ version: 2, decisions: { "api-operations": "read-write" } }, /requires enabled extension "backend-integration"/],
     [{ version: 2, decisions: { "state-selectors": "directory" } }, /requires enabled extension "client-state"/],
-    [{ version: 2, decisions: { "ui-logic": "hooks" } }, /requires enabled extension "ui-logic"/],
+    [{ version: 2, decisions: { "ui-state-engine": "react" } }, /requires enabled extension "ui-state"/],
   ])("rejects choices whose enabling extension is disabled %j", (value, message) => {
     expect(() => normalizeArchitecture(value)).toThrow(message);
   });
@@ -195,7 +195,7 @@ describe("decision-composed reference architecture v2", () => {
     }
     expect(validate({ version: 2, decisions: { "api-operations": "unknown" } })).toBe(false);
     const codes = new Set(Object.values(lintMessageRegistry).flatMap((category) => Object.values(category).map(({ code }) => code)));
-    const reference = compose({ extensions: { "backend-integration": true, "client-state": true, "ui-logic": true }, decisions: { "api-operations": "read-write", "api-contracts": "dto", "state-selectors": "directory", "ui-logic": "hooks" } });
+    const reference = compose({ extensions: { "backend-integration": true, "client-state": true }, decisions: { "api-operations": "read-write", "api-contracts": "dto", "state-selectors": "directory", "ui-hooks": "directory" } });
     for (const node of reference.nodes) for (const rule of node.rules) expect(codes.has(rule), `${node.path}: ${rule}`).toBe(true);
   });
 
@@ -205,11 +205,11 @@ describe("decision-composed reference architecture v2", () => {
     const useCases = Object.keys(architectureDecisionCatalog.decisions["use-case-organization"].options);
     const httpClients = Object.keys(architectureDecisionCatalog.decisions["http-client"].options);
     const selectors = Object.keys(architectureDecisionCatalog.decisions["state-selectors"].options);
-    const uiLogic = Object.keys(architectureDecisionCatalog.decisions["ui-logic"].options);
+    const uiLogic = Object.keys(architectureDecisionCatalog.decisions["ui-hooks"].options);
     for (const operations of apiOperations) for (const contracts of apiContracts) for (const useCase of useCases) for (const httpClient of httpClients) for (const selector of selectors) for (const ui of uiLogic) {
       const reference = compose({
-        extensions: { "backend-integration": true, "client-state": true, "ui-logic": true },
-        decisions: { "api-operations": operations, "api-contracts": contracts, "use-case-organization": useCase, "http-client": httpClient, "state-selectors": selector, "ui-logic": ui },
+        extensions: { "backend-integration": true, "client-state": true },
+        decisions: { "api-operations": operations, "api-contracts": contracts, "use-case-organization": useCase, "http-client": httpClient, "state-selectors": selector, "ui-hooks": ui },
       });
       const paths = new Set(reference.nodes.map(({ path }) => path));
       expect(paths.size).toBe(reference.nodes.length);

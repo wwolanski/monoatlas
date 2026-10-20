@@ -10,7 +10,7 @@ export function applyStateContracts(catalog, nodes, decisions) {
       engine: values.get(definition.engineDecision),
       ...(definition.bindingDecision ? { binding: values.get(definition.bindingDecision) } : {}),
       ...(definition.accessDecision ? { writes: values.get(definition.accessDecision) } : {}),
-      status: "contract-only",
+      status: catalog.stateEngines[values.get(definition.engineDecision)].status,
     };
     const checks = node.stateRole === "selector" ? ["ARCH-029"] : ["ARCH-028"];
     node.rules = [...new Set([...node.rules, ...checks])];
@@ -24,7 +24,7 @@ export function applyStateContracts(catalog, nodes, decisions) {
 }
 
 export function validateStateContracts(catalog, fail) {
-  const responsibilities = ["store", "selector", "binding", "workflow"];
+  const responsibilities = ["store", "selector", "binding", "runtime", "workflow"];
   for (const [id, module] of Object.entries(catalog.modules)) {
     if (!module.state) continue;
     for (const [key, decisionId] of Object.entries(module.state)) {
@@ -43,10 +43,10 @@ export function validateStateContracts(catalog, fail) {
     if (node.stateRole === undefined) continue;
     const module = node.module ?? contribution.module;
     if (!responsibilities.includes(node.stateRole) || !catalog.modules[module]?.state) fail(`nodes.${node.nodeId}`, "stateRole requires a supported responsibility and a state owner");
-    if (node.stateRole === "binding" && node.role !== "ui") fail(`nodes.${node.nodeId}`, "state bindings belong to UI");
+    if (["binding", "runtime"].includes(node.stateRole) && node.role !== "ui") fail(`nodes.${node.nodeId}`, "state bindings and React runtime belong to UI");
   }
   for (const [id, engine] of Object.entries(catalog.stateEngines)) {
-    if (engine.status !== "contract-only" || !Array.isArray(engine.rawWrites) || engine.rawWrites.some((name) => typeof name !== "string")) fail(`stateEngines.${id}`, "requires contract-only status and rawWrites");
+    if (!["contract-only", "runtime"].includes(engine.status) || !Array.isArray(engine.rawWrites) || engine.rawWrites.some((name) => typeof name !== "string")) fail(`stateEngines.${id}`, "requires integration status and rawWrites");
   }
   for (const api of catalog.stateApis) {
     if (!catalog.stateEngines[api.engine] || typeof api.package !== "string" || !["definition", "binding", "lifecycle", "remote"].includes(api.kind) ||

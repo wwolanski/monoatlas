@@ -35,7 +35,7 @@ describe("seedWorkspace", () => {
     expect(first.files).toContain("src/features/example/index.ts");
     expect(first.files).toContain("src/assets/.gitkeep");
     expect(first.files).toContain("src/shared/lib/.gitkeep");
-    expect(first.files).toContain("src/features/example/ui/components/.gitkeep");
+    expect(first.files).toContain("src/features/example/ui/components/view-model.ts");
     expect([...first.directories].sort()).toEqual(first.projection.filter((entry) => entry.kind === "directory").map((entry) => entry.path).sort());
     expect([...first.files].sort()).toEqual(first.projection.filter((entry) => entry.kind === "file").map((entry) => entry.path).sort());
     expect(first.directories).not.toContain("packages/example-package");

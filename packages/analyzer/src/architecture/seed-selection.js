@@ -7,6 +7,12 @@ export function getSeedExampleAvailability(id, reference) {
   const definition = catalog.examples[id];
   if (!definition) return { available: false, reasons: [`Unknown seed example "${id}".`] };
   const reasons = [];
+  for (const required of definition.requires ?? []) {
+    if (!reference.extensionRecord.some((entry) => entry.id === required && entry.enabled)) reasons.push(`Enable ${required} for this feature.`);
+  }
+  for (const [decision, values] of Object.entries(definition.requiresDecisions ?? {})) {
+    if (!reference.decisionRecord.some((entry) => entry.id === decision && entry.active && values.includes(entry.value))) reasons.push(`Select ${decision}=${values.join(" or ")} for this feature.`);
+  }
   if (definition.integration && !resolveLibraryIntegrations(reference).some((entry) => entry.id === definition.integration)) {
     reasons.push(`Select the ${definition.integration} integration for this feature.`);
   }
@@ -33,7 +39,8 @@ export function getSeedGenerationRequirements(reference) {
   });
   return [...platform, ...(catalog.generationDependencies ?? []).filter((dependency) =>
     reference.extensionRecord.some((entry) => entry.id === dependency.when.extension && entry.enabled === dependency.when.enabled) &&
-    reference.decisionRecord.some((entry) => entry.id === dependency.when.decision && entry.value === dependency.when.value && entry.active))
+    reference.decisionRecord.some((entry) => entry.id === dependency.when.decision && entry.value === dependency.when.value && entry.active) &&
+    Object.entries(dependency.when.requiresDecisions ?? {}).every(([id, values]) => reference.decisionRecord.some((entry) => entry.id === id && entry.active && values.includes(entry.value))))
     .map((dependency) => {
       const owner = dependency.requires.owner === "feature" ? feature : "repository";
       const node = reference.nodes.find((entry) => entry.nodeId === dependency.requires.nodeId && entry.owner === owner);

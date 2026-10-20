@@ -14,7 +14,7 @@ describe("architecture seed projection", () => {
       "src/features/orders/index.ts", "src/features/orders/domain/model.ts",
       "src/features/orders/application/ports/ports.ts", "src/features/orders/application/use-cases/use-cases.ts",
       "src/features/orders/infrastructure/storage/storage.ts", "src/features/orders/composition/create-feature.ts",
-      "src/features/orders/ui/components/.gitkeep", "src/assets/.gitkeep", "src/shared/lib/.gitkeep",
+      "src/features/orders/ui/components/view-model.ts", "src/assets/.gitkeep", "src/shared/lib/.gitkeep",
     ]));
     expect(getArchitectureSeedPlan({ ...reference, nodes: [...reference.nodes].reverse() })).toEqual(plan);
     expect(reference).toEqual(before);
@@ -38,13 +38,13 @@ describe("architecture seed projection", () => {
     const paths = plan.entries.map((entry) => entry.path);
     expect(paths).toContain("src/features/orders/application/read/queries.ts");
     expect(paths).toContain("src/features/orders/application/write/commands.ts");
-    expect(paths).toContain("src/features/orders/application/state/orders.selectors.ts");
+    expect(paths).toContain("src/features/orders/application/state/selectors.ts");
     expect(paths).toContain("src/features/orders/infrastructure/api/gateway.ts");
     expect(paths).toContain("src/features/orders/infrastructure/http/client.ts");
     expect(paths).not.toContain("src/shared/http");
     expect(paths).not.toContain("src/shared/http/client.ts");
     expect(plan.entries.find((entry) => entry.path.endsWith("gateway.ts"))).toMatchObject({ contentKind: "base", required: false });
-    expect(plan.entries.find((entry) => entry.path.endsWith("orders.selectors.ts"))).toMatchObject({ contentKind: "base", required: false });
+    expect(plan.entries.find((entry) => entry.path.endsWith("selectors.ts"))).toMatchObject({ contentKind: "base", required: false });
   });
 
   it("omits an excluded optional subtree and rejects duplicate, unknown, and required exclusions", () => {

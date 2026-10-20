@@ -81,6 +81,18 @@ export function validateArchitectureCatalog(catalog, { ruleIds } = {}) {
     if (new Set(values).size !== values.length) fail(field, "contains duplicate references");
     for (const id of values) if (!allowed.includes(id)) fail(field, `unknown reference "${id}"`);
   };
+  const choiceRequirements = (definition, field) => {
+    for (const [id, values] of Object.entries(definition.requiresDecisions ?? {})) {
+      if (!catalog.decisions[id]) fail(field, `unknown required decision "${id}"`);
+      refs(values, Object.keys(catalog.decisions[id].options), `${field}.requiresDecisions.${id}`);
+      if (!values.length) fail(field, "decision requirements must allow at least one value");
+    }
+  };
+  for (const [id, node] of Object.entries(catalog.sharedNodes ?? {})) {
+    validateNode(node, `sharedNodes.${id}`, fail);
+    if (node.nodeId !== id || node.kind === "file") fail(`sharedNodes.${id}`, "shared parents must identify one directory");
+    refs([node.module], modules, `sharedNodes.${id}.module`);
+  }
   if (!catalog.configurationCategories || typeof catalog.configurationCategories !== "object" || Array.isArray(catalog.configurationCategories)) {
     fail("configurationCategories", "must be an ordered category record");
   }
@@ -111,6 +123,11 @@ export function validateArchitectureCatalog(catalog, { ruleIds } = {}) {
     refs(definition.policies ?? [], policies, `${field}.policies`);
     refs(definition.requiresLayers ?? [], LAYERS, `${field}.requiresLayers`);
     refs(affected, modules, `${field}.affects`);
+    choiceRequirements(definition, field);
+    refs(definition.requiresNodes ?? [], Object.keys(catalog.sharedNodes ?? {}), `${field}.requiresNodes`);
+    for (const id of definition.requiresNodes ?? []) {
+      if (!affected.includes(catalog.sharedNodes[id].module)) fail(field, `shared parent "${id}" is outside declared effects`);
+    }
     for (const node of definition.nodes ?? []) {
       validateNode(node, `${field}.nodes`, fail);
       if (node.module && !affected.includes(node.module)) fail(`${field}.nodes`, `module "${node.module}" is outside the declared effects`);
@@ -192,6 +209,8 @@ export function validateArchitectureCatalog(catalog, { ruleIds } = {}) {
   const exampleNodeIds = new Set();
   for (const [id, example] of Object.entries(catalog.examples ?? {})) {
     const field = `examples.${id}`;
+    refs(extensionRequirements(example), extensions, `${field}.requires`);
+    choiceRequirements(example, field);
     if (example.owner !== "feature" || !Array.isArray(example.nodes) ||
         (!example.nodes.length && !example.integration)) fail(field, "must declare feature-owned nodes or a runtime integration example");
     if (example.integration) {
@@ -217,6 +236,7 @@ export function validateArchitectureCatalog(catalog, { ruleIds } = {}) {
     refs([dependency.when.extension], extensions, `${field}.when.extension`);
     refs([dependency.when.decision], decisions, `${field}.when.decision`);
     refs([dependency.when.value], Object.keys(catalog.decisions[dependency.when.decision].options), `${field}.when.value`);
+    choiceRequirements(dependency.when, `${field}.when`);
     if (!dependency.requires || typeof dependency.requires.nodeId !== "string" || !["repository", "feature"].includes(dependency.requires.owner)) fail(field, "must identify a required seed node");
     const nodes = [...skeleton, ...Object.values(catalog.extensions).flatMap((extension) => extension.nodes),
       ...Object.values(catalog.decisions).flatMap((decision) => Object.values(decision.options).flatMap((option) => option.nodes))];
