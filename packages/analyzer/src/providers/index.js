@@ -21,3 +21,4 @@ export {
   checkLibraryDependencies,
   LIBRARY_DEPENDENCIES_RULE_ID,
 } from "#src/providers/library-dependencies.js";
+export { checkReactPlatform, reactPlatformScope, REACT_PLATFORM_RULE_ID } from "#src/providers/react-platform.js";

@@ -13,7 +13,7 @@ interface SeedDialogProps { design: SeedDesign; project: SeedProject; disabled: 
 export function SeedDialog({ design, project, disabled }: SeedDialogProps): ReactElement {
   const [mode, setMode] = useState<SeedCommandMode>("preview");
   const command = seedDesignCommand(design, mode);
-  const runtime = design.runtime ? seedRuntimeCatalog[design.runtime] : null;
+  const runtime = seedRuntimeCatalog["react-vite"];
   const technicalEntries = project.entries.filter((entry) => entry.technical);
   const handleModeChange = (value: string): void => { if (value === "preview" || value === "generate") setMode(value); };
   const downloadDesign = (): void => {
@@ -31,7 +31,7 @@ export function SeedDialog({ design, project, disabled }: SeedDialogProps): Reac
       <div className="seed-export-actions"><CopyButton value={command} label="Copy complete command" /><Button size="1" variant="soft" color="gray" onClick={downloadDesign}><DownloadIcon />Download design JSON</Button></div>
       <div className="code-block"><div className="code-block-heading"><span>TERMINAL</span><CopyButton value={command} label="Copy command" /></div><pre><code>{command}</code></pre></div>
       <div className="seed-checklist"><p><CheckCircledIcon />{mode === "preview" ? "Dry run shows the complete plan without writing." : "Creates exactly the files in the resolved project."}</p><p><CheckCircledIcon />The design JSON preserves names, local presets, optional folders and examples.</p></div>
-      {runtime && <section className="seed-runtime-plan" aria-labelledby="seed-runtime-title">
+      <section className="seed-runtime-plan" aria-labelledby="seed-runtime-title">
         <h3 id="seed-runtime-title">Runnable runtime: {runtime.label}</h3>
         <p>{runtime.description} RepoAtlas exports the files and dependency versions; you run the installation and project commands yourself.</p>
         <div className="seed-runtime-dependencies"><strong>Dependencies in this runtime</strong><code>{Object.entries(runtime.dependencies).map(([name, version]) => `${name}@${version}`).join(", ") || "None"}</code><strong>Development dependencies</strong><code>{Object.entries(runtime.devDependencies).map(([name, version]) => `${name}@${version}`).join(", ") || "None"}</code></div>
@@ -43,7 +43,7 @@ export function SeedDialog({ design, project, disabled }: SeedDialogProps): Reac
           <li><code>npm run build</code></li>
           <li><code>npm run check</code></li>
         </ol>
-      </section>}
+      </section>
       <section className="seed-plan" aria-labelledby="seed-plan-title">
         <div className="seed-plan-heading"><h3 id="seed-plan-title">Your project</h3><span>{project.entries.length} entries</span></div>
         <ul className="seed-plan-list">{project.entries.filter((entry) => !entry.technical).map((entry) => <li key={`${entry.owner}:${entry.path}`}>

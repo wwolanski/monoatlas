@@ -25,7 +25,7 @@ async function run(root, argv) {
 }
 function tree(root) {
   return fs.readdirSync(root, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name)).map((entry) =>
-    [entry.name, entry.isDirectory() ? tree(path.join(root, entry.name)) : fs.readFileSync(path.join(root, entry.name), "utf8")]);
+    [entry.name, entry.isSymbolicLink() ? `symlink:${fs.readlinkSync(path.join(root, entry.name))}` : entry.isDirectory() ? tree(path.join(root, entry.name)) : fs.readFileSync(path.join(root, entry.name), "utf8")]);
 }
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { force: true, recursive: true })));
 
@@ -39,9 +39,9 @@ describe("CLI change plans", () => {
     expect(plan.apiVersion).toBe("repoatlas.change-plan/v1");
     expect(plan.executable).toBe(false);
     const expected = createSeedProject(createSeedDesign({ featureNames: ["billing"] })).entries
-      .filter((entry) => entry.path === "src/features/billing" || entry.path.startsWith("src/features/billing/"));
+      .filter((entry) => (entry.path === "src/features/billing" || entry.path.startsWith("src/features/billing/")) && (entry.reason.code !== "runtime-example" || entry.path.endsWith("/index.ts")));
     expect(plan.operations.map((operation) => operation.path)).toEqual(expected.map((entry) => entry.path));
-    for (const file of expected.filter((entry) => entry.kind === "file")) {
+    for (const file of expected.filter((entry) => entry.kind === "file" && entry.reason.code !== "runtime-example")) {
       expect(plan.operations.find((operation) => operation.path === file.path)).toMatchObject({ contents: file.content, templateId: file.templateId, templateVersion: file.templateVersion });
     }
     expect(tree(root)).toEqual(before);

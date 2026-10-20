@@ -21,7 +21,7 @@ export function ConfigurationStarters({ reference, nodeIds, selection, toggleExc
   </section>;
 }
 
-export function ConfigurationSeed({ reference, featureName, selection, runtime, toggleExcluded, toggleExample }: ConfigurationProps): ReactElement {
+export function ConfigurationSeed({ reference, featureName, selection, toggleExcluded, toggleExample }: ConfigurationProps): ReactElement {
   const excludedNodes = reference.nodes.filter((node) => selection.excluded.some((item) => item.nodeId === node.nodeId && item.owner === node.owner));
   const files = reference.nodes.filter((node) => node.seedSelection === "file");
   return <>
@@ -29,7 +29,7 @@ export function ConfigurationSeed({ reference, featureName, selection, runtime, 
       <p className="field-hint">Add a worked example to {featureName}. Examples are separate from your architecture choices.</p>
       {Object.entries(catalog.examples).map(([id, example]) => {
         const included = selection.examples.some((item) => item.id === id && item.owner === featureName);
-        const availability = getSeedExampleAvailability(id, reference, runtime);
+        const availability = getSeedExampleAvailability(id, reference);
         return <label className="starter-choice" key={id}><span>{example.label}<small>{availability.available ? example.description : availability.reasons.join(" ")}</small></span><input type="checkbox" aria-label={`Include ${example.label} example for ${featureName}`} disabled={!availability.available && !included} checked={included} onChange={(event) => toggleExample(id, featureName, event.target.checked)} /></label>;
       })}
     </section>

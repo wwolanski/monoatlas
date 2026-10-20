@@ -115,7 +115,7 @@ try {
   };
 
   const noDemo = createInstalledSeedProject(createInstalledSeedDesign({
-    runtime: "react-vite", featureNames: ["query-only"], architecture: queryArchitecture,
+    featureNames: ["query-only"], architecture: queryArchitecture,
   }));
   const noDemoProvider = noDemo.entries.find((entry) => entry.path === "src/app/providers/query-client-provider.tsx");
   assert.equal(noDemoProvider?.contentKind, "base");
@@ -140,23 +140,6 @@ try {
   run(npm, ["run", "build"], noDemoDirectory);
   checkProject(noDemoDirectory);
   console.log("PASS active Query integration builds and checks without selecting the Orders demo");
-
-  const foundation = createInstalledSeedProject(createInstalledSeedDesign({
-    featureNames: ["query-foundation"], architecture: queryArchitecture,
-  }));
-  const foundationFiles = Object.fromEntries(foundation.entries.filter((entry) => entry.kind === "file")
-    .map((entry) => [entry.path, entry.content]));
-  const foundationDependencies = JSON.parse(foundationFiles["package.json"]).dependencies;
-  assert.ok(foundationDependencies["@tanstack/query-core"]);
-  assert.ok(foundationDependencies["@tanstack/react-query"]);
-  assert.deepEqual(JSON.parse(foundationFiles[".repoatlas/knip.json"]).ignoreDependencies,
-    ["@tanstack/query-core", "@tanstack/react-query"]);
-  assert.equal(foundationFiles["src/app/providers/query-client-provider.tsx"], undefined);
-  assert.equal(foundationFiles["index.html"], undefined);
-  const foundationDirectory = path.join(scratch, "query-foundation");
-  materialize(foundation, foundationDirectory);
-  checkProject(foundationDirectory);
-  console.log("PASS structural Query foundation declares integration packages without a runnable app or demo");
 
   let matrixFeatureCount = 0;
   for (const httpClient of matrixValues["http-client"]) {

@@ -9,6 +9,7 @@ import { parse, stringify } from "yaml";
 import { applyRepositoryChangePlan, inspectRepositoryPath } from "@repoatlas/analyzer";
 import { createSeedDesign, createSeedProject } from "@repoatlas/analyzer/architecture";
 import { canonicalJson } from "@/architecture/canonical-json.js";
+import { linkWorkspaceNodeModules } from "@tests/helpers/link-workspace-node-modules.js";
 import { planRepositoryChange, recoverRepositoryChangePlan, seedWorkspace } from "@repoatlas/analyzer/workspace";
 
 const roots = [];
@@ -16,6 +17,7 @@ function fixture(options = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-apply-"));
   roots.push(root);
   seedWorkspace(root, { featureName: "orders", ...options });
+  linkWorkspaceNodeModules(root);
   return root;
 }
 function editConfig(root, edit) {
@@ -28,7 +30,7 @@ function planFor(root, change = {}) {
   return planRepositoryChange({ root, change: { kind: "add-feature", feature: "billing", ...change } });
 }
 function snapshot(root) {
-  return fs.readdirSync(root, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))
+  return fs.readdirSync(root, { withFileTypes: true }).filter((entry) => entry.name !== "node_modules").sort((a, b) => a.name.localeCompare(b.name))
     .map((entry) => [entry.name, entry.isDirectory() ? snapshot(path.join(root, entry.name)) : fs.readFileSync(path.join(root, entry.name), "utf8")]);
 }
 async function interruptedProcess(root, plan, operation, interception) {
@@ -85,8 +87,11 @@ describe("applying a reviewed add-feature plan", () => {
     const change = { extensions: { "backend-integration": true, "client-state": true }, presets: { "backend-integration": { preset: "advanced", version: 1 } } };
     const plan = planFor(root, change);
     const projection = createSeedProject(createSeedDesign({ paths: options.paths, architecture: plan.targetContract.architecture, featureNames: ["billing"] }));
-    const entries = projection.entries.filter((entry) => entry.path === plan.scope.path || entry.path.startsWith(`${plan.scope.path}/`));
-    expect(plan.operations.filter((op) => op.kind.startsWith("create-")).map((op) => op.path).sort()).toEqual(entries.map((entry) => entry.path).sort());
+    const entries = projection.entries.filter((entry) => (entry.path === plan.scope.path || entry.path.startsWith(`${plan.scope.path}/`)) && entry.templateId !== "seed.runtime.react-vite");
+    expect(plan.operations.filter((op) => op.kind.startsWith("create-")).map((op) => op.path).sort()).toEqual([
+      ...entries.map((entry) => entry.path), `${plan.scope.path}/index.ts`,
+    ].sort());
+    expect(plan.operations.find((op) => op.path === `${plan.scope.path}/index.ts`)?.contents).toContain("Export named symbols needed by consumers");
     expect(await applyRepositoryChangePlan({ root, plan })).toMatchObject({ ok: true, status: "completed" });
     for (const entry of entries) {
       const absolute = path.join(root, entry.path);
@@ -106,6 +111,8 @@ describe("applying a reviewed add-feature plan", () => {
     editConfig(root, (config) => { config.rules["ARCH-007"] = { options: { entrypoints: ["public/feature.ts"] } }; });
     fs.mkdirSync(path.join(root, "src/features/orders/public"));
     fs.renameSync(path.join(root, "src/features/orders/index.ts"), path.join(root, "src/features/orders/public/feature.ts"));
+    const main = path.join(root, "src/app/main.ts");
+    fs.writeFileSync(main, fs.readFileSync(main, "utf8").replace("@/features/orders/index.js", "@/features/orders/public/feature.js"));
     const result = await applyRepositoryChangePlan({ root, plan: planFor(root) });
     expect(result).toMatchObject({ ok: true, status: "completed" });
     expect(fs.existsSync(path.join(root, "src/features/billing/public/feature.ts"))).toBe(true);

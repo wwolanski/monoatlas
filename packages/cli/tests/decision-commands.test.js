@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { runRepoAtlas } from "@cli/run-cli.js";
 import { loadConfig } from "@repoatlas/analyzer/config";
 import { seedWorkspace } from "@repoatlas/analyzer/workspace";
+import { prepareReactPlatformFixture } from "./helpers/react-platform-fixture.js";
 
 const roots = [];
 function rootDirectory() {
@@ -24,7 +25,7 @@ describe("decision architecture public commands", () => {
     await runRepoAtlas({ root, argv: ["seed", "--feature", "orders", "--dry-run", "--format=json"], write: (value) => json.push(value) });
     const plan = JSON.parse(json.join(""));
     expect(plan.apiVersion).toBe("repoatlas.seed/v2");
-    expect(plan.entries).toContainEqual(expect.objectContaining({ path: "src/features/orders/index.ts", reason: expect.objectContaining({ code: "feature-entrypoint" }) }));
+    expect(plan.entries).toContainEqual(expect.objectContaining({ path: "src/features/orders/index.ts", reason: expect.objectContaining({ code: "runtime-example" }) }));
     expect(plan.directories).toContain("src/features/orders/application");
     expect(plan.directories).toContain("src/features/orders/infrastructure/storage");
     expect(plan.files).toContain("src/app/main.ts");
@@ -34,6 +35,7 @@ describe("decision architecture public commands", () => {
     expect(text.join("\n")).toContain("explicitly selected feature");
     expect(fs.readdirSync(root)).toEqual([]);
     await runRepoAtlas({ root, argv: ["seed", "--feature", "orders"], write() {} });
+    prepareReactPlatformFixture(root);
     const checked = await runRepoAtlas({ root, argv: ["check", "--format=json"], write() {} });
     expect(checked.ok, JSON.stringify(checked)).toBe(true);
     expect(checked.diagnostics).toEqual([]);
@@ -63,6 +65,7 @@ describe("decision architecture public commands", () => {
   it("seeds a composed workspace, round-trips YAML, and passes every enabled provider", async () => {
     const root = rootDirectory();
     await runRepoAtlas({ root, argv: ["seed", "--feature", "orders", ...choices], write() {} });
+    prepareReactPlatformFixture(root);
     const config = loadConfig(root);
     const serializedConfig = JSON.parse(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8"));
     expect(config.architecture).toMatchObject({ version: 2, extensions: { "backend-integration": true }, decisions: { "api-operations": "read-write", "api-contracts": "dto" } });
@@ -81,6 +84,7 @@ describe("decision architecture public commands", () => {
     seedWorkspace(root, { featureName: "billing", architecture: { version: 2, features: {
       billing: { extensions: { "client-state": true }, decisions: { "state-selectors": "directory" } },
     } } });
+    prepareReactPlatformFixture(root);
     expect(loadConfig(root).architecture.features.billing.decisions["state-selectors"]).toBe("directory");
     expect(fs.existsSync(path.join(root, "src/features/billing/application/state/selectors"))).toBe(true);
   });
@@ -89,6 +93,7 @@ describe("decision architecture public commands", () => {
     const root = rootDirectory();
     await runRepoAtlas({ root, argv: ["seed", "--feature", "orders", "--extension", "backend-integration=true",
       "--extension", "server-cache=true", "--decision", "cache-invalidation=events"], write() {} });
+    prepareReactPlatformFixture(root);
     const result = await runRepoAtlas({ root, argv: ["check", "--format=json"], write() {} });
     expect(result.ok, JSON.stringify(result)).toBe(true);
     const reference = await runRepoAtlas({ root, argv: ["reference", "--feature", "orders"], write() {} });

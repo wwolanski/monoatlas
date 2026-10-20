@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { runRepoAtlas } from "@cli/run-cli.js";
 import { loadConfig } from "@repoatlas/analyzer/config";
+import { prepareReactPlatformFixture } from "./helpers/react-platform-fixture.js";
 
 const roots = [];
 function temporaryRoot() {
@@ -56,6 +57,7 @@ describe("architecture commands", () => {
   ].map((options) => [options]))("generates a foundation that passes every enabled provider: %j", async (options) => {
     const root = temporaryRoot();
     await runRepoAtlas({ root, argv: ["seed", ...options], write() {} });
+    prepareReactPlatformFixture(root);
     const config = loadConfig(root);
     expect(config.architecture.profile).toBe("feature-layered");
     expect(config.tools.eslint.enabled).toBe(true);

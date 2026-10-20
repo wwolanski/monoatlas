@@ -7,6 +7,7 @@ import { createSeedDesign, createSeedProject, normalizeSeedSelection, architectu
 import { seedWorkspace, planRepositoryChange } from "@repoatlas/analyzer/workspace";
 import { analyzeRepository } from "@repoatlas/analyzer";
 import { loadConfig } from "@repoatlas/analyzer/config";
+import { linkWorkspaceNodeModules } from "@tests/helpers/link-workspace-node-modules.js";
 
 const roots = [];
 function repository() {
@@ -20,6 +21,7 @@ describe("portable seed projection", () => {
   it("checks TypeScript module extensions added to a generated feature", async () => {
     const root = repository();
     seedWorkspace(root, { featureName: "orders" });
+    linkWorkspaceNodeModules(root);
     const files = ["mts", "cts"].map((extension) => `src/features/orders/domain/value.${extension}`);
     for (const file of files) {
       fs.writeFileSync(path.join(root, file), "export const value: any = 1;\n");
@@ -63,17 +65,22 @@ describe("portable seed projection", () => {
     }
   });
 
-  it("keeps a local plan equal to the feature projection and leaves unrelated foundations untouched", () => {
+  it("keeps add-feature plans structural and leaves the runnable runtime untouched", () => {
     const root = repository();
     seedWorkspace(root, { featureName: "orders" });
+    const runtimeFiles = ["domain/greeting.ts", "application/use-cases/greet.ts", "ui/components/greeting-form.tsx"]
+      .map((relative) => `src/features/orders/${relative}`);
+    const runtimeContents = runtimeFiles.map((file) => fs.readFileSync(path.join(root, file), "utf8"));
     const plan = planRepositoryChange({ root, change: { kind: "add-feature", feature: "billing" } });
     const projection = createSeedProject(createSeedDesign({ featureNames: ["billing"] })).entries
-      .filter((entry) => entry.path.startsWith("src/features/billing"));
+      .filter((entry) => entry.path.startsWith("src/features/billing") && entry.templateId !== "seed.runtime.react-vite");
     expect(plan.status).toBe("reviewable");
-    expect(plan.operations.map((entry) => entry.path)).toEqual(projection.map((entry) => entry.path));
+    expect(plan.operations.map((entry) => entry.path).sort()).toEqual([...projection.map((entry) => entry.path), "src/features/billing/index.ts"].sort());
+    expect(plan.operations.some((entry) => entry.path.includes("greeting"))).toBe(false);
     for (const file of projection.filter((entry) => entry.kind === "file")) {
       expect(plan.operations.find((entry) => entry.path === file.path)).toMatchObject({ contents: file.content, templateVersion: file.templateVersion });
     }
+    expect(runtimeFiles.map((file) => fs.readFileSync(path.join(root, file), "utf8"))).toEqual(runtimeContents);
   });
 
   it("preserves removed and edited source files on a repeated seed", () => {
@@ -209,12 +216,14 @@ describe("portable seed projection", () => {
   it("generates an explicitly selected domain example that passes all providers", async () => {
     const root = repository();
     const seed = seedWorkspace(root, { featureName: "orders", selection: { examples: [{ id: "inventory-reservation", owner: "orders" }] } });
+    linkWorkspaceNodeModules(root);
     expect(seed.projection.some((entry) => entry.contentKind === "example")).toBe(true);
     const result = await analyzeRepository({ root });
     expect(result.errors).toEqual([]);
     expect(result.diagnostics).toEqual([]);
     expect(result.ok).toBe(true);
-    expect(result.scaffoldFiles).toContainEqual({ file: "src/app/main.ts", status: "awaiting-implementation" });
+    expect(fs.readFileSync(path.join(root, "src/app/main.ts"), "utf8")).toContain("createRoot");
+    expect(result.scaffoldFiles).not.toContainEqual(expect.objectContaining({ file: "src/app/main.ts" }));
   }, 30000);
 
   it("recognizes active base files with persisted exclusions for inactive variants", async () => {
@@ -226,6 +235,7 @@ describe("portable seed projection", () => {
     seedWorkspace(root, { featureNames: ["orders", "billing"], architecture: {
       extensions: { "backend-integration": true },
     }, selection });
+    linkWorkspaceNodeModules(root);
     const result = await analyzeRepository({ root });
     expect(result.errors).toEqual([]);
     expect(result.diagnostics).toEqual([]);

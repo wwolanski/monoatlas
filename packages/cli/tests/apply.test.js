@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { planRepositoryChange } from "@repoatlas/analyzer/workspace";
 import { seedWorkspace } from "@repoatlas/analyzer/workspace";
+import { prepareReactPlatformFixture } from "./helpers/react-platform-fixture.js";
 
 const roots = [];
 const cli = fileURLToPath(new URL("../bin/repoatlas.js", import.meta.url));
@@ -13,6 +14,7 @@ function fixture(change = { kind: "add-feature", feature: "billing" }) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-apply-cli-"));
   roots.push(root);
   seedWorkspace(root, { featureName: "orders" });
+  prepareReactPlatformFixture(root);
   const plan = planRepositoryChange({ root, change });
   fs.writeFileSync(path.join(root, "plan.json"), JSON.stringify(plan));
   return { root, plan };
@@ -22,7 +24,7 @@ function run(root, ...args) {
 }
 function tree(root) {
   return fs.readdirSync(root, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name)).map((entry) =>
-    [entry.name, entry.isDirectory() ? tree(path.join(root, entry.name)) : fs.readFileSync(path.join(root, entry.name), "utf8")]);
+    [entry.name, entry.isSymbolicLink() ? `symlink:${fs.readlinkSync(path.join(root, entry.name))}` : entry.isDirectory() ? tree(path.join(root, entry.name)) : fs.readFileSync(path.join(root, entry.name), "utf8")]);
 }
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { force: true, recursive: true })));
 

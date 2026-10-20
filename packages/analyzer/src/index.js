@@ -15,6 +15,7 @@ export {
   checkSourceDirectory,
   checkTestOnlyPublicExports,
   checkLibraryDependencies,
+  checkReactPlatform,
   normalizeKnipReport,
   resolveTypeScriptBin,
   runKnip,

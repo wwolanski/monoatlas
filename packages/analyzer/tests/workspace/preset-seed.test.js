@@ -7,6 +7,7 @@ import { createReferenceArchitecture, getArchitectureOptions } from "@repoatlas/
 import { loadConfig } from "@repoatlas/analyzer/config";
 import { seedWorkspace } from "@repoatlas/analyzer/workspace";
 import { checkReferenceStructure } from "@/providers/reference-structure.js";
+import { linkWorkspaceNodeModules } from "@tests/helpers/link-workspace-node-modules.js";
 
 const roots = [];
 function temporaryRoot() {
@@ -27,6 +28,7 @@ it.each([
   const preview = seedWorkspace(root, { ...options, dryRun: true });
   expect(fs.readdirSync(root)).toEqual([]);
   seedWorkspace(root, options);
+  linkWorkspaceNodeModules(root);
   const config = loadConfig(root);
   expect(config.architecture.features.orders.presets).toEqual(profile(preset).presets);
   expect(config.architecture.features.orders.decisions).toEqual({});

@@ -1,6 +1,5 @@
 import catalog from "#src/architecture/library-integration-catalog.json" with { type: "json" };
 import skeleton from "#src/architecture/decision-skeleton.json" with { type: "json" };
-import runtimes from "#src/architecture/seed-runtime-catalog.json" with { type: "json" };
 import decisions from "#src/architecture/decision-catalog.json" with { type: "json" };
 
 export const libraryIntegrationCatalog = catalog;
@@ -28,7 +27,6 @@ export function validateLibraryIntegrationCatalog(value = catalog, { architectur
     const selection = `${definition.decision}:${definition.value}`;
     if (selections.has(selection)) fail(id, "duplicate decision selection");
     selections.add(selection);
-    array(definition.runtimes, `${id}.runtimes`, Object.keys(runtimes));
     array(definition.requires, `${id}.requires`, Object.keys(value.integrations));
     array(definition.conflicts, `${id}.conflicts`, Object.keys(value.integrations));
     if (definition.requires.includes(id) || definition.conflicts.includes(id)) fail(id, "cannot require or conflict with itself");
@@ -80,7 +78,7 @@ export function validateLibraryIntegrationCatalog(value = catalog, { architectur
 }
 
 /** Resolve integrations from architectural decisions; installed packages never activate one. */
-export function resolveLibraryIntegrations(reference, { catalog: definitions = catalog, runtime } = {}) {
+export function resolveLibraryIntegrations(reference, { catalog: definitions = catalog } = {}) {
   const active = Object.entries(definitions.integrations).filter(([, definition]) =>
     reference.decisionRecord.some((record) => record.id === definition.decision &&
       record.active && record.value === definition.value));
@@ -93,14 +91,11 @@ export function resolveLibraryIntegrations(reference, { catalog: definitions = c
     for (const conflict of definition.conflicts) {
       if (ids.has(conflict)) throw new TypeError(`Library integrations "${id}" and "${conflict}" cannot own the same architectural scope.`);
     }
-    if (runtime && !definition.runtimes.includes(runtime)) {
-      throw new TypeError(`Library integration "${id}" does not support runtime "${runtime}". Supported runtimes: ${definition.runtimes.join(", ")}.`);
-    }
     return { ...definition, id, owner: definition.scope === "repository" ? "repository" : owner };
   });
 }
 
-/** Deterministic dependency contributions shared by structural and runnable seeds. */
+/** Deterministic dependency contributions for the React application seed. */
 export function collectLibraryIntegrationDependencies(references, options = {}) {
   const dependencies = {};
   for (const reference of references) for (const integration of resolveLibraryIntegrations(reference, options)) {

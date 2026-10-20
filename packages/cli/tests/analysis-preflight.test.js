@@ -5,6 +5,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { runRepoAtlas } from "@cli/run-cli.js";
+import { prepareReactPlatformFixture } from "./helpers/react-platform-fixture.js";
 
 const commands = ["check", "lint", "repo", "typecheck", "dead-code"];
 const roots = [];
@@ -15,6 +16,7 @@ function temporaryRoot() {
   roots.push(root);
   fs.mkdirSync(path.join(root, "src"));
   fs.writeFileSync(path.join(root, "package.json"), '{"type":"module"}\n');
+  prepareReactPlatformFixture(root);
   return root;
 }
 
@@ -40,7 +42,9 @@ function snapshot(root) {
     for (const entry of fs.readdirSync(directory, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
       const absolute = path.join(directory, entry.name);
       const relative = path.relative(root, absolute);
-      if (entry.isDirectory()) {
+      if (entry.isSymbolicLink()) {
+        entries.push([relative, "symlink", fs.readlinkSync(absolute)]);
+      } else if (entry.isDirectory()) {
         entries.push([relative, "directory"]);
         visit(absolute);
       } else {
@@ -279,6 +283,7 @@ describe("analysis CLI preparation", () => {
     const root = temporaryRoot();
     const initialized = await runRepoAtlas({ root, argv: ["init"], write() {} });
     expect(initialized.ok).toBe(true);
+    prepareReactPlatformFixture(root);
     const before = snapshot(root);
 
     const result = await runRepoAtlas({ root, argv: ["check", "--format=json"], write() {} });

@@ -122,8 +122,15 @@ tools:
     fs.mkdirSync(path.join(root, "src"), { recursive: true });
     fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({
       name: "analysis-fixture",
+      dependencies: { react: "^19.0.0", "react-dom": "^19.0.0" },
       scripts: { check: "repoatlas check", test: "vitest run" },
     }, null, 2) + "\n");
+    for (const [name, version] of [["react", "19.3.1"], ["react-dom", "19.3.1"]]) {
+      const packageDirectory = path.join(root, "node_modules", name);
+      fs.mkdirSync(packageDirectory, { recursive: true });
+      fs.writeFileSync(path.join(packageDirectory, "package.json"), JSON.stringify({ name, version, main: "index.js" }));
+      fs.writeFileSync(path.join(packageDirectory, "index.js"), "module.exports = {};\n");
+    }
     fs.writeFileSync(
       path.join(root, "src", "large.js"),
       "const first = 1;\nconst second = 2;\nconst third = 3;\n",

@@ -2091,7 +2091,6 @@
       "label": "TanStack Query orders",
       "description": "Editable orders list, mutation and invalidation with a local demo API. Requires the selected Query integration and React + Vite.",
       "owner": "feature",
-      "runtime": "react-vite",
       "integration": "tanstack-query",
       "nodes": []
     },

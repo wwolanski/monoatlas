@@ -7,7 +7,6 @@
       "label": "TanStack Query v5",
       "module": "server-cache",
       "scope": "feature",
-      "runtimes": ["react-vite"],
       "eslintAdapter": "tanstack-query",
       "requires": [],
       "conflicts": [],

@@ -2,6 +2,7 @@ import { circularDependencies } from "#src/registry/project/circular-dependencie
 import { duplicateExports } from "#src/registry/project/duplicate-exports.js";
 import { typeCheck } from "#src/registry/project/typecheck.js";
 import { libraryDependencies } from "#src/registry/project/library-dependencies.js";
+import { reactPlatform } from "#src/registry/project/react-platform.js";
 import { unresolvedImports } from "#src/registry/project/unresolved-imports.js";
 import { sourceDirectory } from "#src/registry/project/source-directory.js";
 import { referenceStructure } from "#src/registry/project/reference-structure.js";
@@ -81,6 +82,28 @@ export const projectMessages = {
       path: "node_modules",
       role: "installed-dependencies",
       description: "Resolves the actual installed package versions from the owning workspace.",
+    },
+  ]),
+  reactPlatform: withConfigurationInputs(reactPlatform, [
+    {
+      path: "paths.source",
+      role: "application-source",
+      description: "The package owning this source root must declare the supported React runtime.",
+    },
+    {
+      path: "package.json#dependencies.react",
+      role: "runtime-dependency",
+      description: "Declares the supported React version in the application package.",
+    },
+    {
+      path: "package.json#dependencies.react-dom",
+      role: "runtime-dependency",
+      description: "Declares the supported React DOM version in the application package.",
+    },
+    {
+      path: "node_modules",
+      role: "installed-dependencies",
+      description: "Resolves the actual installed versions from the application package.",
     },
   ]),
   unusedFiles: knipConfigured(unusedFiles),

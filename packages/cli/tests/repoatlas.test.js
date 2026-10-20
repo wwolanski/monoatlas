@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { runRepoAtlas } from "@cli/run-cli.js";
 import { loadConfig } from "@repoatlas/analyzer/config";
+import { prepareReactPlatformFixture } from "./helpers/react-platform-fixture.js";
 
 const roots = [];
 
@@ -17,7 +18,9 @@ function snapshot(root) {
     for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
       const absolute = path.join(directory, entry.name);
       const relative = path.relative(root, absolute);
-      if (entry.isDirectory()) {
+      if (entry.isSymbolicLink()) {
+        entries.push([relative, "symlink", fs.readlinkSync(absolute)]);
+      } else if (entry.isDirectory()) {
         entries.push([relative, "directory"]);
         visit(absolute);
       } else {
@@ -327,7 +330,7 @@ describe("repoatlas CLI", () => {
     expect(output.join("\n")).toContain(root);
   });
 
-  it("can run the generated dependency-free extension from a monorepo root", async () => {
+  it("can run the generated extension from a monorepo root with a React client", async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-cli-monorepo-"));
     roots.push(root);
     fs.mkdirSync(path.join(root, "client/src"), { recursive: true });
@@ -336,6 +339,7 @@ describe("repoatlas CLI", () => {
       JSON.stringify({ name: "client", private: true }),
     );
     await runRepoAtlas({ root, argv: ["init"], write() {} });
+    prepareReactPlatformFixture(root, "client/src");
 
     const result = await runRepoAtlas({
       root,
@@ -354,6 +358,7 @@ describe("repoatlas CLI", () => {
     roots.push(root);
     fs.mkdirSync(path.join(root, "src"));
     await runRepoAtlas({ root, argv: ["init"], write() {} });
+    prepareReactPlatformFixture(root);
     fs.writeFileSync(
       path.join(root, ".repoatlas/index.js"),
       "export default { name: 'js-repository' };\n",
@@ -379,6 +384,7 @@ describe("repoatlas CLI", () => {
     roots.push(root);
     fs.mkdirSync(path.join(root, "src"));
     await runRepoAtlas({ root, argv: ["init"], write() {} });
+    prepareReactPlatformFixture(root);
     fs.appendFileSync(
       path.join(root, ".repoatlas/config.yaml"),
       "  STRUCTURE-001:\n    options:\n      directory: application/src\n",

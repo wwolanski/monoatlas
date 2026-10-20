@@ -33,14 +33,13 @@ function compositeCatalog() {
 }
 
 describe("library integration contract", () => {
-  it("resolves feature choices independently and contributes dependencies without a runtime", () => {
+  it("resolves optional feature integrations independently of the required React platform", () => {
     expect(validateLibraryIntegrationCatalog()).toBe(libraryIntegrationCatalog);
     expect(resolveLibraryIntegrations(reference())).toMatchObject([{ id: "tanstack-query", owner: "orders" }]);
     expect(resolveLibraryIntegrations(reference("billing"))).toEqual([]);
     expect(collectLibraryIntegrationDependencies([reference(), reference("billing")])).toEqual({
       "@tanstack/query-core": "5.104.5", "@tanstack/react-query": "5.104.5",
     });
-    expect(() => resolveLibraryIntegrations(reference(), { runtime: "unknown-runtime" })).toThrow(/does not support runtime/);
   });
 
   it("supports independent declarative integrations without executable adapters or examples", () => {
@@ -68,7 +67,6 @@ describe("library integration contract", () => {
   it.each([
     ["decision", (entry) => { entry.decision = "missing"; }, /unknown architecture decision/],
     ["scope", (entry) => { entry.scope = "repository"; }, /scope must match/],
-    ["runtime", (entry) => { entry.runtimes = ["missing"]; }, /unknown reference/],
     ["role", (entry) => { entry.packages[0].featureRoles = ["missing"]; }, /unknown reference/],
     ["node", (entry) => { entry.seed.requiredNodes = ["missing"]; }, /unknown reference/],
     ["version", (entry) => { entry.packages[0].version = "6.0.0"; }, /supported release/],
@@ -80,11 +78,12 @@ describe("library integration contract", () => {
     expect(() => validateLibraryIntegrationCatalog(catalog)).toThrow(message);
   });
 
-  it("validates optional examples against runtime and the selected feature integration", () => {
-    expect(getSeedExampleAvailability("tanstack-query-orders", reference(), "react-vite").available).toBe(true);
-    expect(getSeedExampleAvailability("tanstack-query-orders", reference(), null).available).toBe(false);
-    expect(getSeedExampleAvailability("tanstack-query-orders", reference("billing"), "react-vite").available).toBe(false);
+  it("validates optional examples against the selected feature integration", () => {
+    expect(getSeedExampleAvailability("tanstack-query-orders", reference()).available).toBe(true);
+    expect(getSeedExampleAvailability("tanstack-query-orders", reference("billing")).available).toBe(false);
     expect(() => createSeedDesign({ architecture, featureNames: ["orders"],
-      selection: { examples: [{ id: "tanstack-query-orders", owner: "orders" }] } })).toThrow(/react-vite runtime/);
+      selection: { examples: [{ id: "tanstack-query-orders", owner: "orders" }] } })).not.toThrow();
+    expect(() => createSeedDesign({ architecture, featureNames: ["orders", "billing"],
+      selection: { examples: [{ id: "tanstack-query-orders", owner: "billing" }] } })).toThrow(/Select the tanstack-query integration/);
   });
 });

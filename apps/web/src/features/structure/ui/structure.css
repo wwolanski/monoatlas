@@ -258,7 +258,6 @@
 .project-selection-section > .field-hint { margin: 0; }
 .project-runtime-section { display: grid; gap: 9px; }
 .project-runtime-section > .field-hint { margin: 0; line-height: 1.55; }
-.project-runtime-section select { width: 100%; min-height: 34px; padding: 0 9px; border: 1px solid var(--border); border-radius: 6px; background: white; color: var(--text); font: inherit; font-size: 11px; }
 .root-toggle { display: flex; justify-content: space-between; align-items: center; gap: 10px; color: #626a7a; font-size: 11px; }
 .root-toggle small { margin-left: 4px; color: #9a9fad; font-size: 9px; }
 .root-toggle input { accent-color: #6b5cc4; }

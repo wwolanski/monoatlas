@@ -4,6 +4,7 @@ import path from "node:path";
 import { loadConfig } from "@repoatlas/analyzer/config";
 import { afterEach, describe, expect, it } from "vitest";
 import { runRepoAtlas } from "@cli/run-cli.js";
+import { prepareReactPlatformFixture } from "./helpers/react-platform-fixture.js";
 
 const roots = [];
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
@@ -13,10 +14,11 @@ describe("consistent public analysis outcomes", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-outcome-"));
     roots.push(root);
     await runRepoAtlas({ root, argv: ["seed", "--feature", "orders"], write() {} });
+    prepareReactPlatformFixture(root);
     fs.mkdirSync(path.join(root, "src/misc"));
     fs.mkdirSync(path.join(root, "src/features/orders/domain"), { recursive: true });
     fs.writeFileSync(path.join(root, "src/features/orders/domain/private.ts"), "export {};\n");
-    fs.writeFileSync(path.join(root, "src/app/main.ts"), 'import "@/features/orders/index.js";\nimport "@/features/orders/domain/private.js";\n');
+    fs.appendFileSync(path.join(root, "src/app/main.ts"), 'import "@/features/orders/index.js";\nimport "@/features/orders/domain/private.js";\n');
     const knipPath = path.join(root, ".repoatlas/knip.json");
     const knip = JSON.parse(fs.readFileSync(knipPath, "utf8"));
     knip.entry = ["src/app/main.ts"];

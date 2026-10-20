@@ -239,14 +239,12 @@ export function planLibraryIntegration({ root, config, proposed, comparison, wor
   if (!new Set(["configure-library", "add-feature"]).has(change.kind)) return null;
   const beforeReference = referenceFor(config.architecture, config.paths, change.feature);
   const afterReference = referenceFor(proposed.architecture, proposed.paths, change.feature);
-  const runtimeBefore = config.scaffolding?.runtime ?? null;
-  const runtimeAfter = proposed.scaffolding?.runtime ?? null;
   // A feature being added has no pre-existing integration wiring, even when
   // its choices inherit an active template selection.
   const beforeIntegrations = change.kind === "add-feature"
     ? []
-    : resolveLibraryIntegrations(beforeReference, { runtime: runtimeBefore });
-  const afterIntegrations = resolveLibraryIntegrations(afterReference, { runtime: runtimeAfter });
+    : resolveLibraryIntegrations(beforeReference);
+  const afterIntegrations = resolveLibraryIntegrations(afterReference);
   const integrationIds = new Set([...beforeIntegrations, ...afterIntegrations].map((entry) => entry.id));
   const relevant = [...integrationIds].map((id) => libraryIntegrationCatalog.integrations[id] ? { ...libraryIntegrationCatalog.integrations[id], id } : null).filter(Boolean);
   if (!relevant.length) return null;
@@ -270,7 +268,7 @@ export function planLibraryIntegration({ root, config, proposed, comparison, wor
   const activeById = new Map();
   for (const name of featureNamesAfter) {
     const reference = referenceFor(proposed.architecture, proposed.paths, name);
-    for (const integration of resolveLibraryIntegrations(reference, { runtime: runtimeAfter })) {
+    for (const integration of resolveLibraryIntegrations(reference)) {
       if (!integrationIds.has(integration.id)) continue;
       const entries = activeById.get(integration.id) ?? [];
       entries.push({ feature: name, reference, integration });

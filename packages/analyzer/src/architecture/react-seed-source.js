@@ -33,7 +33,7 @@ export function createReactSeedSource(design, references, sourceEntries, runtime
   };
   const getNode = (reference, id) => {
     const node = reference.nodes.find((entry) => entry.nodeId === id);
-    if (!node || !entries.has(node.path)) throw new TypeError(`react-vite needs seed node "${id}". Include it in the seed selection or choose the foundation without a runtime.`);
+    if (!node || !entries.has(node.path)) throw new TypeError(`The React application needs seed node "${id}". Include it in the seed selection to generate the application.`);
     return node;
   };
   const imports = [];

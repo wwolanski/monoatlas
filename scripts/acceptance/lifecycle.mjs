@@ -159,14 +159,20 @@ try {
   assert.equal(seed.apiVersion, "repoatlas.seed/v2");
   assert.equal(seed.dryRun, false);
   assert.ok(fs.existsSync(path.join(temporaryRoot, ".repoatlas/config.yaml")));
+  // Lifecycle acceptance uses the installed workspace stack; packaged consumers
+  // are verified independently by the React and Query acceptance suites.
+  fs.symlinkSync(path.join(repositoryRoot, "node_modules"), path.join(temporaryRoot, "node_modules"), "junction");
   console.log("PASS seed created the configured orders repository");
 
   const modelPath = "src/features/orders/domain/model.ts";
   const modelFile = path.join(temporaryRoot, modelPath);
   const indexPath = "src/features/orders/index.ts";
+  const indexFile = path.join(temporaryRoot, indexPath);
+  const generatedIndex = fs.readFileSync(indexFile, "utf8");
+  const fixtureIndex = fs.readFileSync(path.join(fixtureDirectory, "orders-index.ts"), "utf8");
   writeFixture(modelPath, "domain-model.ts");
   const cleanModel = fs.readFileSync(modelFile);
-  writeFixture(indexPath, "orders-index.ts");
+  fs.writeFileSync(indexFile, `${generatedIndex}\n${fixtureIndex}`);
   const cleanCheck = readJsonOutput(["check", "--format", "json"]);
   assertNoAnalysisErrors(cleanCheck);
   assert.deepEqual(cleanCheck.diagnostics, []);
@@ -210,7 +216,7 @@ try {
 
   fs.writeFileSync(modelFile, cleanModel);
   fs.rmSync(path.join(temporaryRoot, componentPath));
-  writeFixture(indexPath, "orders-index.ts");
+  fs.writeFileSync(indexFile, `${generatedIndex}\n${fixtureIndex}`);
   const restoredCheck = readJsonOutput(["check", "--format", "json"]);
   assertNoAnalysisErrors(restoredCheck);
   assert.deepEqual(restoredCheck.diagnostics, []);

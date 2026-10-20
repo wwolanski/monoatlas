@@ -29,10 +29,9 @@ function policyNode(result, module, responsibility, suffix = "") {
     node.statePolicy.responsibility === responsibility && (!suffix || node.path.endsWith(suffix)));
 }
 
-function stateDesign(uiEngine, workflowEngine, runtime = null) {
+function stateDesign(uiEngine, workflowEngine) {
   return createSeedDesign({
     featureNames: ["orders"],
-    runtime,
     architecture: {
       version: 2,
       extensions: { "ui-state": true, "workflow-state": true },
@@ -229,8 +228,8 @@ describe("state responsibility contracts", () => {
   });
 
   it("keeps selected engine contracts out of package dependencies and generated runtime files", () => {
-    const custom = createSeedProject(stateDesign("custom", "custom", "react-vite"));
-    const adapters = createSeedProject(stateDesign("zustand", "xstate", "react-vite"));
+    const custom = createSeedProject(stateDesign("custom", "custom"));
+    const adapters = createSeedProject(stateDesign("zustand", "xstate"));
     const packageJson = (project) => JSON.parse(project.entries.find(({ path }) => path === "package.json").content);
     const generatedFiles = (project) => project.entries
       .filter(({ kind, path }) => kind === "file" && path !== ".repoatlas/config.yaml")
@@ -241,15 +240,8 @@ describe("state responsibility contracts", () => {
     expect(packageJson(adapters).dependencies).not.toHaveProperty("xstate");
     expect(generatedFiles(adapters)).toEqual(generatedFiles(custom));
 
-    const structural = createSeedProject(stateDesign("zustand", "xstate"));
-    const structuralManifest = structural.entries.find(({ path }) => path === "package.json");
-    if (structuralManifest) {
-      const dependencies = JSON.parse(structuralManifest.content).dependencies ?? {};
-      expect(dependencies).not.toHaveProperty("zustand");
-      expect(dependencies).not.toHaveProperty("xstate");
-    }
-    expect(structural.entries.some(({ path }) => path === "src/features/orders/ui/store")).toBe(true);
-    expect(structural.entries.some(({ path }) => path === "src/features/orders/application/workflows")).toBe(true);
+    expect(adapters.entries.some(({ path }) => path === "src/features/orders/ui/store")).toBe(true);
+    expect(adapters.entries.some(({ path }) => path === "src/features/orders/application/workflows")).toBe(true);
   });
 
   it("keeps state engine API metadata explicitly contract-only", () => {

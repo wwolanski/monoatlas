@@ -557,7 +557,6 @@ test.describe("repository structure explorer", () => {
     await configuration.getByRole("combobox", { name: "Active feature", exact: true }).selectOption("orders");
     await selectConfigurationCategory(page, "Project");
     await expect(configuration.getByRole("checkbox", { name: "Include starter src/assets", exact: true })).toBeChecked();
-    await configuration.getByRole("checkbox", { name: "Include tests root" }).check();
     await configuration.getByRole("checkbox", { name: "Include packages root" }).check();
     await configuration.getByRole("combobox", { name: "Active feature", exact: true }).selectOption("billing");
     await selectConfigurationCategory(page, "Seed");
@@ -590,7 +589,7 @@ test.describe("repository structure explorer", () => {
     expect(design.selection.excluded).toContainEqual({ nodeId: "feature.storage-file", owner: "orders" });
     expect(design.selection.examples).toContainEqual({ id: "inventory-reservation", owner: "billing" });
     expect(design.paths.packages).toBe("packages");
-    expect(design.paths.tests).toBe("tests");
+    expect(design.paths.tests).toBe("e2e");
     expect(design.architecture.features.orders.presets["backend-integration"]?.preset).toBe("simple");
     expect(design.architecture.features.billing.presets["backend-integration"]?.preset).toBe("advanced");
   });
@@ -638,14 +637,11 @@ test.describe("repository structure explorer", () => {
     await expect(page.getByRole("dialog", { name: "Start with this structure" })).toContainText("src/features/orders/infrastructure/http");
   });
 
-  test("selects a runnable React runtime, exports it with the full design, and resets to foundation only", async ({ page }) => {
+  test("shows the fixed React platform and exports it with the full design", async ({ page }) => {
     await page.goto(STRUCTURE_URL);
     const configuration = page.getByRole("complementary", { name: "Configuration" });
     await selectConfigurationCategory(page, "Project");
-    const runtime = configuration.getByRole("combobox", { name: "Runtime foundation" });
-    await expect(runtime).toHaveValue("");
-    await runtime.selectOption("react-vite");
-    await expect(configuration).toContainText("Vite");
+    await expect(configuration).toContainText("React + Vite + TypeScript");
 
     await configuration.getByRole("textbox", { name: "Feature name", exact: true }).fill("constructor");
     await expect(page.getByRole("button", { name: "Preview seed" })).toBeDisabled();
@@ -674,14 +670,12 @@ test.describe("repository structure explorer", () => {
 
     await page.keyboard.press("Escape");
     await configuration.getByRole("button", { name: "Reset configuration", exact: true }).click();
-    await expect(runtime).toHaveValue("");
-    await expect(configuration).toContainText("without claiming to be a runnable application");
+    await expect(configuration).toContainText("React + Vite + TypeScript");
   });
 
   test("exports optional TanStack Query integration from the shared catalog", async ({ page }) => {
     await page.goto(STRUCTURE_URL);
     const configuration = page.getByRole("complementary", { name: "Configuration" });
-    await configuration.getByRole("combobox", { name: "Runtime foundation" }).selectOption("react-vite");
     await selectConfigurationCategory(page, "Backend");
     await chooseRadixOption(page, "Backend integration", "On");
     await selectConfigurationCategory(page, "State");
@@ -705,14 +699,13 @@ test.describe("repository structure explorer", () => {
     await expect(page.locator(".projection-error")).toHaveCount(0);
   });
 
-  test("keeps the Query example optional and validates its integration and runtime requirements", async ({ page }) => {
+  test("keeps the Query example optional and validates its integration requirements", async ({ page }) => {
     await page.goto(STRUCTURE_URL);
     const configuration = page.getByRole("complementary", { name: "Configuration" });
     await selectConfigurationCategory(page, "Seed");
     const example = configuration.getByRole("checkbox", { name: "Include TanStack Query orders example for orders" });
     await expect(example).toBeDisabled();
     await selectConfigurationCategory(page, "Project");
-    await configuration.getByRole("combobox", { name: "Runtime foundation" }).selectOption("react-vite");
     await selectConfigurationCategory(page, "Backend");
     await chooseRadixOption(page, "Backend integration", "On");
     await selectConfigurationCategory(page, "State");
@@ -729,13 +722,11 @@ test.describe("repository structure explorer", () => {
     const design = JSON.parse(await readFile((await download.path())!, "utf8"));
     expect(design.selection.examples).toEqual([{ id: "tanstack-query-orders", owner: "orders" }]);
     await page.keyboard.press("Escape");
-    await selectConfigurationCategory(page, "Project");
-    await configuration.getByRole("combobox", { name: "Runtime foundation" }).selectOption("");
-    await expect(page.locator(".projection-error")).toContainText("react-vite");
     await selectConfigurationCategory(page, "Seed");
     await example.uncheck();
     await expect(page.locator(".projection-error")).toHaveCount(0);
-    await expect(example).toBeDisabled();
+    await expect(example).toBeEnabled();
+    await expect(example).not.toBeChecked();
   });
 
   test("category tabs support keyboard navigation, retain choices, and expose only module settings", async ({ page }) => {

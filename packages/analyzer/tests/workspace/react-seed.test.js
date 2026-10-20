@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { renderSeedImportBlock, renderSeedModuleImports } from "#src/architecture/seed-import-order.js";
 import { createSeedDesign, createSeedProject, seedRuntimeCatalog } from "@repoatlas/analyzer/architecture";
-import { seedWorkspace } from "@repoatlas/analyzer/workspace";
+import { seedWorkspace, syncWorkspace } from "@repoatlas/analyzer/workspace";
 import { loadConfig } from "@repoatlas/analyzer/config";
 
 const roots = [];
@@ -25,12 +25,12 @@ describe("React runtime seed", () => {
     ])).toBe('import { QueryProvider } from "@/app/providers/query-provider.js";\nimport { OrdersFeature } from "@/Modules/orders/index.js";');
   });
 
-  it("keeps runtime opt-in and installs nothing during preview or generation", () => {
-    const foundation = files(createSeedProject(createSeedDesign()));
-    expect(foundation["index.html"]).toBeUndefined();
-    expect(JSON.parse(foundation["package.json"]).dependencies).toBeUndefined();
+  it("always generates React and installs nothing during preview or generation", () => {
+    const content = files(createSeedProject(createSeedDesign()));
+    expect(content["index.html"]).toContain("src/app/main.ts");
+    expect(JSON.parse(content["package.json"]).dependencies).toEqual(seedRuntimeCatalog["react-vite"].dependencies);
     const root = repository();
-    const options = { runtime: "react-vite", featureName: "orders" };
+    const options = { featureName: "orders" };
     const preview = seedWorkspace(root, { ...options, dryRun: true });
     expect(fs.readdirSync(root)).toEqual([]);
     const generated = seedWorkspace(root, options);
@@ -47,6 +47,17 @@ describe("React runtime seed", () => {
     fs.writeFileSync(path.join(root, "src/app/main.ts"), "// My application\n");
     expect(() => seedWorkspace(root, options)).toThrow("different content");
     expect(fs.readFileSync(path.join(root, "src/app/main.ts"), "utf8")).toBe("// My application\n");
+  });
+
+  it("persists the generated test root and keeps a first sync from changing its paths", () => {
+    const root = repository();
+    const { design } = seedWorkspace(root);
+    expect(design.paths.tests).toBe("e2e");
+    const configPath = path.join(root, ".repoatlas/config.yaml");
+    const before = JSON.parse(fs.readFileSync(configPath, "utf8"));
+    syncWorkspace(root);
+    expect(loadConfig(root).paths).toMatchObject(before.paths);
+    expect(loadConfig(root).testing.roots).toEqual([{ path: "e2e", ownership: "external" }]);
   });
 
   it.each(["flat", "read-write"])("uses resolved roles with %s operations, renamed layers and multiple features", (organization) => {
@@ -72,6 +83,7 @@ describe("React runtime seed", () => {
   });
 
   it.each([
+    { runtime: null },
     { runtime: "unknown" },
     { runtime: {} },
     { runtime: "react-vite", paths: { features: "modules" } },
@@ -143,17 +155,16 @@ describe("TanStack Query runtime seed", () => {
     expect(content["src/features/orders/domain/order.ts"]).toContain("nextOrderStatus");
   });
 
-  it("keeps structural query choices valid without a runtime and does not leak dependencies", () => {
+  it("adds selected Query integration to the default React application without enabling its example", () => {
     const foundation = files(createSeedProject(createSeedDesign({ featureNames: ["orders"], architecture })));
     const foundationManifest = JSON.parse(foundation["package.json"]);
     expect(foundationManifest.dependencies).toMatchObject({
       "@tanstack/query-core": expect.stringMatching(/^5\./),
       "@tanstack/react-query": expect.stringMatching(/^5\./),
     });
-    expect(JSON.parse(foundation[".repoatlas/knip.json"]).ignoreDependencies)
-      .toEqual(expect.arrayContaining(["@tanstack/query-core", "@tanstack/react-query"]));
+    expect(JSON.parse(foundation[".repoatlas/knip.json"]).ignoreDependencies).toBeUndefined();
     expect(foundation["src/features/orders/infrastructure/api/cache/orders-queries.ts"]).toBeUndefined();
-    expect(foundation["src/app/providers/query-client-provider.tsx"]).toBeUndefined();
+    expect(foundation["src/app/providers/query-client-provider.tsx"]).toContain("QueryClientProvider");
 
     const plain = files(createSeedProject(createSeedDesign({ runtime: "react-vite", featureNames: ["plain"] })));
     expect(JSON.parse(plain["package.json"]).dependencies).toEqual(seedRuntimeCatalog["react-vite"].dependencies);

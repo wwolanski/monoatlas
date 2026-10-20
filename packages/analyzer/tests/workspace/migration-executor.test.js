@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { applyRepositoryChangePlan } from "@repoatlas/analyzer";
 import { planRepositoryChange, recoverRepositoryChangePlan, seedWorkspace } from "@repoatlas/analyzer/workspace";
 import { canonicalJson } from "@/architecture/canonical-json.js";
+import { linkWorkspaceNodeModules } from "@tests/helpers/link-workspace-node-modules.js";
 
 const roots = [];
 const api = "src/features/orders/infrastructure/api";
@@ -16,6 +17,7 @@ function fixture() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-migration-executor-"));
   roots.push(root);
   seedWorkspace(root, { featureName: "orders", architecture: { extensions: { "backend-integration": true } } });
+  linkWorkspaceNodeModules(root);
   return root;
 }
 

@@ -12,26 +12,25 @@ function root() {
   return directory;
 }
 
-it("discovers, previews and generates a React project through CLI options", async () => {
+it("discovers, previews and generates the default React project", async () => {
   const directory = root(), output = [];
   const invoke = (argv) => runRepoAtlas({ root: directory, argv, write: (line) => output.push(line) });
   await invoke(["seed", "--help"]);
-  expect(output.join("\n")).toContain("--runtime");
+  expect(output.join("\n")).not.toContain("--runtime");
   expect(output.join("\n")).toContain("npm install");
-  const preview = await invoke(["seed", "--runtime=react-vite", "--feature", "orders", "--dry-run"]);
+  const preview = await invoke(["seed", "--feature", "orders", "--dry-run"]);
   expect(fs.readdirSync(directory)).toEqual([]);
-  const result = await invoke(["seed", "--runtime", "react-vite", "--feature", "orders"]);
+  const result = await invoke(["seed", "--feature", "orders"]);
   expect(result.seed.projection).toEqual(preview.seed.projection);
   expect(output.at(-1)).toContain("npm run dev");
   expect(result.seed.design.runtime).toBe("react-vite");
 });
 
 it.each([
-  ["seed", "--runtime", "unknown"],
-  ["seed", "--runtime", "react-vite", "--runtime", "react-vite"],
-  ["seed", "--runtime", "react-vite", "--design", "missing.json"],
+  ["seed", "--runtime", "react-vite"],
+  ["seed", "--design", "missing.json", "--feature", "orders"],
   ["reference", "--runtime", "react-vite"],
-])("rejects malformed runtime commands without filesystem changes: %j", async (...argv) => {
+])("rejects removed runtime or conflicting design options without filesystem changes: %j", async (...argv) => {
   const directory = root();
   await expect(runRepoAtlas({ root: directory, argv, write() {} })).rejects.toThrow();
   expect(fs.readdirSync(directory)).toEqual([]);

@@ -384,13 +384,13 @@ describe("Knip provider", () => {
       ...scaffoldSettings,
       selection: {
         excluded: [
-          { nodeId: "repository.app-main", owner: "repository" },
-          { nodeId: "feature.public-entry", owner: "orders" },
+          { nodeId: "repository.app-state", owner: "repository" },
+          { nodeId: "feature.domain-model", owner: "orders" },
         ],
         examples: [],
       },
     };
-    const files = ["src/app/main.ts", "src/features/orders/index.ts", "src/features/billing/index.ts"];
+    const files = ["src/app/state/store.ts", "src/features/orders/domain/model.ts", "src/features/billing/domain/model.ts"];
     for (const file of files) {
       fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
       fs.writeFileSync(path.join(root, file), "// empty scaffold content\n");
@@ -403,7 +403,7 @@ describe("Knip provider", () => {
 
     expect(diagnostics.map(({ location }) => location.file)).toEqual(files.slice(0, 2));
     expect(diagnostics.scaffoldFiles).toEqual([
-      { file: "src/features/billing/index.ts", status: "awaiting-implementation" },
+      { file: "src/features/billing/domain/model.ts", status: "awaiting-implementation" },
     ]);
   });
 });

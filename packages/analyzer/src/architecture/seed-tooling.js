@@ -1,6 +1,6 @@
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
 
-/** Tooling is rendered from data so the browser previews the exact Node output. */
+/** React application tooling is rendered from data for identical browser and CLI output. */
 export function createSeedTooling(design, sourceEntries) {
   const { paths, architecture, selection } = design;
   const scopes = [...new Set([paths.source, paths.features, paths.packages, paths.tests].filter(Boolean))];
@@ -15,8 +15,8 @@ export function createSeedTooling(design, sourceEntries) {
   };
   const config = {
     paths: { ...paths, tsconfig: "tsconfig.json" }, alias: "@",
-    testing: { roots: paths.tests ? [{ path: paths.tests, ownership: "mirrored" }] : [] },
-    ignores: ["**/coverage/**", "**/dist/**", "**/node_modules/**", "tmp/**"],
+    testing: { roots: [{ path: paths.tests, ownership: "external" }] },
+    ignores: ["**/coverage/**", "**/dist/**", "**/node_modules/**", "tmp/**", "**/test-results/**", "**/playwright-report/**"],
     typescript: { lintProject: ".repoatlas/tsconfig.eslint.json", projects: ["tsconfig.json"], manifest },
     typeLocality: { ignoredPrefixes: [] },
     packagePolicy: { enabled: true, defaultLayout: "flat", typeLocality: false, packages: {} },
@@ -28,7 +28,7 @@ export function createSeedTooling(design, sourceEntries) {
     },
     rules: { "QUALITY-001": { severity: "warning", options: { maxLines: 999 }, exceptions: [] } },
     architecture,
-    scaffolding: { version: 1, selection },
+    scaffolding: { version: 1, selection, runtime: design.runtime },
   };
   const knip = {
     $schema: "https://unpkg.com/knip@6/schema.json", ignoreFiles: [".repoatlas/**"],
@@ -48,10 +48,10 @@ export function createSeedTooling(design, sourceEntries) {
     "tsconfig.eslint.json": { include: lintProject.include, extends: lintProject.extends },
   } };
   return {
-    "package.json": json({ name: "repoatlas-seeded-workspace", private: true, type: "module", scripts: { check: "repoatlas check" } }),
     "tsconfig.json": json({
       $schema: "https://json.schemastore.org/tsconfig",
       compilerOptions: { target: "ES2022", module: "ESNext", moduleResolution: "Bundler", strict: true,
+        jsx: "react-jsx", lib: ["ES2022", "DOM", "DOM.Iterable"], types: ["vite/client"],
         noEmit: true, skipLibCheck: true, baseUrl: ".", paths: { "@/*": [`${paths.source}/*`] } },
       include: [...new Set(manifest)], exclude: ["node_modules/**", "dist/**"],
     }),

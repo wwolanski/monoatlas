@@ -63,8 +63,7 @@ export function normalizeSeedSelection(value = {}) {
 export function normalizeScaffolding(value = { version: 1 }) {
   mapping(value, "scaffolding", ["version", "selection", "runtime"]);
   if (value.version !== 1) throw new TypeError("scaffolding.version must be 1.");
-  return { version: 1, selection: normalizeSeedSelection(value.selection),
-    ...(value.runtime === undefined ? {} : { runtime: normalizeSeedRuntime(value.runtime) }) };
+  return { version: 1, selection: normalizeSeedSelection(value.selection), runtime: normalizeSeedRuntime(value.runtime) };
 }
 
 function normalizePaths(value = {}) {
@@ -72,7 +71,7 @@ function normalizePaths(value = {}) {
   const source = value.source === undefined ? "src" : value.source;
   const paths = { source, features: value.features === undefined ? `${source}/features` : value.features,
     packages: value.packages === undefined ? null : value.packages,
-    tests: value.tests === undefined ? null : value.tests };
+    tests: value.tests ?? "e2e" };
   for (const [key, name] of Object.entries(paths)) {
     if (["packages", "tests"].includes(key) && name === null) continue;
     if (typeof name !== "string" || !name || name.startsWith("/") || /[\\:*?{}\u005B\u005D]/.test(name) ||
@@ -101,7 +100,7 @@ function sourceProjection(design) {
 }
 
 export function getSeedCatalogFingerprint() {
-  return seedDataFingerprint({ catalog, skeleton, templates, runtimeCatalog, libraryIntegrationCatalog, toolingVersion: 5 });
+  return seedDataFingerprint({ catalog, skeleton, templates, runtimeCatalog, libraryIntegrationCatalog, toolingVersion: 6 });
 }
 
 /** A portable, closed data contract; it cannot carry code or shell commands. */
@@ -124,10 +123,10 @@ export function createSeedDesign(options = {}) {
   if (!design.architecture) throw new TypeError("A seed design requires a feature-layered architecture mapping.");
   const projection = sourceProjection(design);
   for (const reference of projection.references) {
-    resolveLibraryIntegrations(reference, { runtime: design.runtime });
+    resolveLibraryIntegrations(reference);
     const owner = reference.nodes.find((node) => node.role === "feature")?.owner;
     for (const example of selection.examples.filter((entry) => entry.owner === owner)) {
-      const availability = getSeedExampleAvailability(example.id, reference, design.runtime);
+      const availability = getSeedExampleAvailability(example.id, reference);
       if (!availability.available) throw new TypeError(availability.reasons.join(" "));
     }
   }

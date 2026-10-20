@@ -41,18 +41,6 @@ const EXTERNAL_TEST_ROOT_CANDIDATES = new Set([
 ]);
 const UNMANAGED_SCOPE_CANDIDATES = ["server", "backend", "api", "extension"];
 const TSCONFIG_NAME = /^tsconfig(?:\.[^/]+)?\.json$/;
-const FRONTEND_PACKAGE_MARKERS = new Set([
-  "@angular/core",
-  "astro",
-  "next",
-  "nuxt",
-  "preact",
-  "react",
-  "solid-js",
-  "svelte",
-  "vite",
-  "vue",
-]);
 
 function isDirectory(root, relativePath) {
   try {
@@ -91,13 +79,11 @@ function detectSourceDirectory(root, workspaceDirectories) {
         ...(manifest?.dependencies ?? {}),
         ...(manifest?.devDependencies ?? {}),
       };
-      const hasFrontendMarker = Object.keys(dependencies).some((name) =>
-        FRONTEND_PACKAGE_MARKERS.has(name),
-      );
+      const hasReact = Object.hasOwn(dependencies, "react");
       const namedFrontend = ["client", "frontend", "web", "www"].includes(path.posix.basename(owner));
       return {
         candidate,
-        score: (hasFrontendMarker ? 100 : 0) + (namedFrontend ? 25 : 0) - index,
+        score: (hasReact ? 100 : 0) + (namedFrontend ? 25 : 0) - index,
       };
     })
     .sort((left, right) => right.score - left.score)[0].candidate;
@@ -487,7 +473,8 @@ export function createScaffoldTsconfig(layout) {
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "strict": true,
-    "jsx": "preserve",
+    "jsx": "react-jsx",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "noEmit": true,
     "skipLibCheck": true,
     // RepoAtlas detects ambient type packages declared by the source package
@@ -496,13 +483,11 @@ ${typesOption}${typeRootsOption}    "paths": { "@/*": [${JSON.stringify(`../${la
     // Optional repository-specific settings can be enabled
     // below when the project needs them. Keep them here rather than extending
     // the consumer repository's tsconfig.json.
-    // "lib": ["ES2022", "DOM", "DOM.Iterable"],
     // "types": ["node", "vite/client"],
     // "esModuleInterop": true,
     // "allowSyntheticDefaultImports": true,
     // "resolveJsonModule": true,
-    // "isolatedModules": true,
-    // "jsxImportSource": "preact"
+    // "isolatedModules": true
   },
   "include": ${formatArray(include)},
   "exclude": [

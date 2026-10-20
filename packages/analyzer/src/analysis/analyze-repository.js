@@ -15,6 +15,7 @@ import { runKnip } from "#src/providers/knip.js";
 import { runTypecheck } from "#src/providers/typecheck.js";
 import { checkTestOnlyPublicExports } from "#src/providers/test-only-public-exports.js";
 import { checkLibraryDependencies } from "#src/providers/library-dependencies.js";
+import { checkReactPlatform, reactPlatformScope } from "#src/providers/react-platform.js";
 import {
   lintMessageRegistry,
   mergeRuleRegistries,
@@ -266,6 +267,17 @@ export async function analyzeRepository({
   }
 
   if (["check", "repo"].includes(command)) {
+    providerStage(
+      "react-platform",
+      () => checkReactPlatform({ root: repositoryRoot, paths: config.paths, ruleControls: config.rules }),
+      diagnostics,
+      errors,
+      textWrite,
+      enabledExecution(config.rules, "DEPS-007", {
+        executor: executor("repoatlas", "native", "react-platform"),
+        scope: reactPlatformScope({ root: repositoryRoot, paths: config.paths }),
+      }, execution),
+    );
     let referenceEvidence;
     providerStage(
       "reference-structure",

@@ -10,6 +10,7 @@ describe("projectMessages", () => {
       "referenceStructure",
       "sourceDirectory",
       "libraryDependencies",
+      "reactPlatform",
       "typeCheck",
       "unlistedDependencies",
       "unresolvedImports",

@@ -71,12 +71,12 @@ describe("seedWorkspace", () => {
     expect(packageJson.type).toBe("module");
     expect(config.architecture).toMatchObject({ profile: "feature-layered", version: 2 });
     expect(config.scaffolding).toMatchObject({ version: 1, selection: { excluded: [], examples: [] } });
-    expect(knip.entry).toEqual(["src/features/example/index.ts"]);
+    expect(knip.entry).toEqual(["src/features/example/index.ts", "src/app/main.ts", "e2e/**/*.spec.ts"]);
     expect(repeated.entries).toEqual([]);
     expect(fs.existsSync(path.join(root, "src/app/main.ts"))).toBe(true);
     expect(fs.readFileSync(path.join(root, "src/app/main.ts"), "utf8")).toBe(created.entries.find((entry) => entry.path === "src/app/main.ts").content);
     expect(fs.readFileSync(path.join(root, "src/features/example/index.ts"), "utf8"))
-      .not.toContain("export ");
+      .toContain("export { GreetingFeature }");
   });
 
   it("supports custom paths, feature names, and architecture variants", () => {
@@ -111,7 +111,7 @@ describe("seedWorkspace", () => {
     const config = JSON.parse(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8"));
     const knip = JSON.parse(fs.readFileSync(path.join(root, ".repoatlas/knip.json"), "utf8"));
     expect(config.architecture).toMatchObject({ profile: "feature-layered", version: 2 });
-    expect(knip.entry).toEqual(["src/features/example/index.ts"]);
+    expect(knip.entry).toEqual(["src/features/example/index.ts", "src/app/main.ts", "e2e/**/*.spec.ts"]);
   });
 
   it("preflights all conflicts before creating any files or directories", () => {

@@ -22,7 +22,7 @@ export function createQuerySeedSource(design, references, sourceEntries, integra
   const getNode = (reference, id) => {
     const node = reference.nodes.find((entry) => entry.nodeId === id);
     if (!node || !entries.has(node.path)) {
-      throw new TypeError(`TanStack Query needs seed node "${id}". Include it in the seed selection or choose the structural foundation without a runtime.`);
+      throw new TypeError(`TanStack Query needs seed node "${id}". Include it in the seed selection to initialize the selected integration.`);
     }
     return node;
   };

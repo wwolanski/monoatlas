@@ -6,19 +6,6 @@ import { seedRuntimeAdapters } from "#src/architecture/seed-runtime-adapters.js"
 const urlPath = (value) => value.split("/").map(encodeURIComponent).join("/");
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
 
-function withIntegrationDependencies(tooling, dependencies, { ignore = false } = {}) {
-  if (Object.keys(dependencies).length === 0) return tooling;
-  const manifest = JSON.parse(tooling["package.json"]);
-  manifest.dependencies = { ...manifest.dependencies, ...dependencies };
-  const result = { ...tooling, "package.json": json(manifest) };
-  if (ignore) {
-    const knip = JSON.parse(tooling[".repoatlas/knip.json"]);
-    knip.ignoreDependencies = [...new Set([...(knip.ignoreDependencies ?? []), ...Object.keys(dependencies)])].sort();
-    result[".repoatlas/knip.json"] = json(knip);
-  }
-  return result;
-}
-
 function collectRuntimeContributions(design, references, sourceEntries, integrations) {
   const groups = new Map();
   for (const integration of integrations) {
@@ -53,22 +40,18 @@ function mergeRuntimeTooling(contributions) {
   return { files: entries, viteImport: uniqueLines(imports), vitePlugin: uniqueLines(plugins), readme: [...new Set(readme)].join("\n") };
 }
 
-export function normalizeSeedRuntime(value = null) {
-  if (value === null) return null;
-  if (typeof value !== "string" || !Object.hasOwn(catalog, value)) {
-    throw new TypeError(`Unknown seed runtime. Choose ${Object.keys(catalog).join(", ")} or null for the structural foundation.`);
+export function normalizeSeedRuntime(value = "react-vite") {
+  if (value !== "react-vite") {
+    throw new TypeError("RepoAtlas requires a React web application. The supported runtime is react-vite; export a React project design.");
   }
   return value;
 }
 
 /** Browser-safe adapter: rendering never installs dependencies or executes commands. */
 export function createSeedRuntime(design, references, sourceEntries, tooling) {
-  const integrations = references.flatMap((reference) =>
-    resolveLibraryIntegrations(reference, { runtime: design.runtime }));
+  const integrations = references.flatMap((reference) => resolveLibraryIntegrations(reference));
   const dependencies = collectLibraryIntegrationDependencies(references);
-  const declaredTooling = withIntegrationDependencies(tooling, dependencies, { ignore: !design.runtime });
-  if (!design.runtime) return { entries: [], tooling: declaredTooling };
-  const adapter = catalog[design.runtime];
+  const adapter = catalog["react-vite"];
   for (const name of [...Object.values(design.paths).filter(Boolean), ...sourceEntries.map((entry) => entry.path)]) {
     const parts = name.split("/");
     const reserved = parts.find((part) => adapter.reservedPathSegments.includes(part)) ??
@@ -79,7 +62,7 @@ export function createSeedRuntime(design, references, sourceEntries, tooling) {
     for (const id of adapter.requiredNodes) {
       const node = reference.nodes.find((entry) => entry.nodeId === id);
       if (!node || !sourceEntries.some((entry) => entry.path === node.path)) {
-        throw new TypeError(`react-vite needs seed node "${id}". Include it in the seed selection or choose the foundation without a runtime.`);
+        throw new TypeError(`The React application needs seed node "${id}". Include it in the seed selection to generate the application.`);
       }
     }
   }
@@ -89,7 +72,7 @@ export function createSeedRuntime(design, references, sourceEntries, tooling) {
     for (const id of integration.seed?.requiredNodes ?? []) {
       const node = reference?.nodes.find((entry) => entry.nodeId === id);
       if (!node || !sourceEntries.some((entry) => entry.path === node.path)) {
-        throw new TypeError(`Library integration "${integration.id}" needs seed node "${id}". Include it in the seed selection or choose the structural foundation without a runtime.`);
+        throw new TypeError(`Library integration "${integration.id}" needs seed node "${id}". Include it in the seed selection to initialize the selected integration.`);
       }
     }
   }
@@ -101,29 +84,10 @@ export function createSeedRuntime(design, references, sourceEntries, tooling) {
   const source = createReactSeedSource(design, references, allSourceEntries, {
     bindings: runtimeBindings, providers: runtimeProviders,
   });
-  const config = JSON.parse(declaredTooling[".repoatlas/config.yaml"]);
-  const tsconfig = JSON.parse(declaredTooling["tsconfig.json"]);
-  const knip = JSON.parse(declaredTooling[".repoatlas/knip.json"]);
+  const knip = JSON.parse(tooling[".repoatlas/knip.json"]);
   // The browser test consumes the running app, not private feature modules.
-  const testRoot = design.paths.tests ?? "e2e";
-  if ([design.paths.source, design.paths.features, design.paths.packages].filter(Boolean)
-    .some((root) => testRoot === root || root.startsWith(`${testRoot}/`) || testRoot.startsWith(`${root}/`))) {
-    throw new TypeError("react-vite requires a separate external tests root outside source, features and packages.");
-  }
-  config.testing.roots = [{ path: testRoot, ownership: "external" }];
-  config.ignores.push("**/test-results/**", "**/playwright-report/**");
-  config.scaffolding.runtime = design.runtime;
-  config.typescript.manifest = [...new Set([...config.typescript.manifest, `${testRoot}/**/*.ts`])];
-  tsconfig.include = [...new Set([...tsconfig.include, `${testRoot}/**/*.ts`])];
-  Object.assign(tsconfig.compilerOptions, { jsx: "react-jsx", lib: ["ES2022", "DOM", "DOM.Iterable"], types: ["vite/client"] });
+  const testRoot = design.paths.tests;
   knip.entry = [...knip.entry, source.main, `${testRoot}/**/*.spec.ts`];
-  knip.project = [...new Set([...knip.project, `${testRoot}/**/*.ts`])];
-  const lintProject = JSON.parse(tooling[".repoatlas/tsconfig.eslint.json"]);
-  lintProject.include = [...new Set([...lintProject.include, `../${testRoot}/**/*.ts`])];
-  const state = JSON.parse(tooling[".repoatlas/sync-state.json"]);
-  state.files["config.yaml"].testing = config.testing;
-  state.files["config.yaml"].typescript = config.typescript;
-  state.files["tsconfig.eslint.json"].include = lintProject.include;
   const manifest = {
     name: "repoatlas-react-project", private: true, type: "module", engines: adapter.engines,
     scripts: { dev: "vite", build: "tsc --noEmit && vite build", preview: "vite preview",
@@ -134,11 +98,7 @@ export function createSeedRuntime(design, references, sourceEntries, tooling) {
   return { entries: [...integrationEntries, ...source.entries], tooling: {
     ...tooling,
     "package.json": json(manifest),
-    "tsconfig.json": json(tsconfig),
-    ".repoatlas/config.yaml": json(config),
     ".repoatlas/knip.json": json(knip),
-    ".repoatlas/tsconfig.eslint.json": json(lintProject),
-    ".repoatlas/sync-state.json": json(state),
     ".gitignore": "node_modules/\ndist/\ntest-results/\nplaywright-report/\n.repoatlas/plans/\n.repoatlas/transactions/\n",
     "index.html": `<!doctype html>
 <html lang="en">

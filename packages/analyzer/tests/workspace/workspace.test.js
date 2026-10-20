@@ -38,6 +38,17 @@ function readTsconfig(filePath) {
 }
 
 describe("repository custom-rules scaffold", () => {
+  it("selects the React application over earlier workspace packages with other UI dependencies", () => {
+    const root = createTemporaryRoot("repoatlas-react-layout-");
+    fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ private: true, workspaces: ["apps/*"] }));
+    for (const [name, dependencies] of [["a-other", { vue: "3.0.0", vite: "6.0.0" }], ["z-react", { react: "19.3.1", "react-dom": "19.3.1" }]]) {
+      fs.mkdirSync(path.join(root, "apps", name, "src"), { recursive: true });
+      fs.writeFileSync(path.join(root, "apps", name, "package.json"), JSON.stringify({ name, dependencies }));
+    }
+    expect(detectRepositoryLayout(root).source).toBe("apps/z-react/src");
+    expect(detectRepositoryLayout(root, { paths: { source: "apps/a-other/src" } }).source).toBe("apps/a-other/src");
+  });
+
   it.each(["mts", "cts"])("checks source .%s modules after init without a consumer tsconfig", async (extension) => {
     const root = createTemporaryRoot("repoatlas-source-module-extension-");
     fs.mkdirSync(path.join(root, "src"));
@@ -153,7 +164,7 @@ describe("repository custom-rules scaffold", () => {
         module: "ESNext",
         moduleResolution: "Bundler",
         strict: true,
-        jsx: "preserve",
+        jsx: "react-jsx",
         noEmit: true,
         skipLibCheck: true,
         types: [],
@@ -565,7 +576,7 @@ describe("repository custom-rules scaffold", () => {
       .not.toContain('from "@repoatlas/analyzer/extension"');
     expect(readTsconfig(path.join(first.directory, "tsconfig.json")))
       .toMatchObject({
-        compilerOptions: { target: "ES2022", strict: true, jsx: "preserve" },
+        compilerOptions: { target: "ES2022", strict: true, jsx: "react-jsx" },
       });
   });
 

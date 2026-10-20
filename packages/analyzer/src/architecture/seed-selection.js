@@ -1,12 +1,12 @@
 import catalog from "#src/architecture/decision-catalog.json" with { type: "json" };
+import runtimes from "#src/architecture/seed-runtime-catalog.json" with { type: "json" };
 import { resolveLibraryIntegrations } from "#src/architecture/library-integrations.js";
 
 /** The same example requirements govern the designer and the exported seed. */
-export function getSeedExampleAvailability(id, reference, runtime = null) {
+export function getSeedExampleAvailability(id, reference) {
   const definition = catalog.examples[id];
   if (!definition) return { available: false, reasons: [`Unknown seed example "${id}".`] };
   const reasons = [];
-  if (definition.runtime && definition.runtime !== runtime) reasons.push(`Select the ${definition.runtime} runtime for this example.`);
   if (definition.integration && !resolveLibraryIntegrations(reference).some((entry) => entry.id === definition.integration)) {
     reasons.push(`Select the ${definition.integration} integration for this feature.`);
   }
@@ -26,7 +26,12 @@ export function selectActiveSeedSelection(reference, selection) {
 /** Resolve generation dependencies against the active feature, not authored templates. */
 export function getSeedGenerationRequirements(reference) {
   const feature = reference.nodes.find((node) => node.role === "feature")?.owner;
-  return (catalog.generationDependencies ?? []).filter((dependency) =>
+  const platform = runtimes["react-vite"].requiredNodes.map((id) => {
+    const node = reference.nodes.find((entry) => entry.nodeId === id);
+    if (!node) throw new TypeError(`The React application needs seed node "${id}".`);
+    return { node, message: `The React application needs seed node "${id}". Keep its starter selected to generate the application.` };
+  });
+  return [...platform, ...(catalog.generationDependencies ?? []).filter((dependency) =>
     reference.extensionRecord.some((entry) => entry.id === dependency.when.extension && entry.enabled === dependency.when.enabled) &&
     reference.decisionRecord.some((entry) => entry.id === dependency.when.decision && entry.value === dependency.when.value && entry.active))
     .map((dependency) => {
@@ -34,7 +39,7 @@ export function getSeedGenerationRequirements(reference) {
       const node = reference.nodes.find((entry) => entry.nodeId === dependency.requires.nodeId && entry.owner === owner);
       if (!node) throw new TypeError(`Missing generation dependency "${dependency.requires.nodeId}" for "${owner}". ${dependency.message}`);
       return { node, message: dependency.message };
-    });
+    })];
 }
 
 /** Null means this starter can be omitted. Architecture presence is a separate contract. */
@@ -43,6 +48,7 @@ export function getSeedExclusionReason(node, reference) {
     return "Use paths and featureNames to choose roots and instances; required roots cannot be excluded.";
   }
   if (node.required || node.presence === "required") return `Required seed node "${node.nodeId}" cannot be excluded.`;
+  if (runtimes["react-vite"].requiredNodes.includes(node.nodeId)) return `The React application needs seed node "${node.nodeId}". Keep its starter selected to generate the application.`;
   if (node.contentKind === "example" || node.presence === "illustrative") return "Choose example sets with selection.examples; example nodes cannot be excluded individually.";
   if (reference) {
     const dependency = getSeedGenerationRequirements(reference).find(({ node: required }) => required.owner === node.owner &&

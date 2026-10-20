@@ -6,7 +6,7 @@ import { seedDesignCommand } from "@web/features/structure/domain/seed-command.j
 
 describe("web seed projection", () => {
   it("uses the resolved entries as the tree and keeps view filtering out of the design", () => {
-    const design = createSeedDesign({ featureNames: ["orders", "billing"], paths: { packages: "packages", tests: null } });
+    const design = createSeedDesign({ featureNames: ["orders", "billing"], paths: { packages: "packages" } });
     const project = createSeedProject(design);
     const sourceEntries = structuredClone(project.entries);
     const tree = buildReferenceTree(project.entries.map((entry) => ({ ...entry, provenance: [...entry.provenance] })));
@@ -16,7 +16,7 @@ describe("web seed projection", () => {
     expect(flattenPaths(filtered)).toEqual([]);
     expect(project.entries).toEqual(sourceEntries);
     expect(new Set(project.entries.map((entry) => entry.owner))).toEqual(new Set(["repository", "orders", "billing"]));
-    expect(project.entries.some((entry) => entry.path.startsWith("tests/"))).toBe(false);
+    expect(project.entries.some((entry) => entry.path.startsWith("e2e/"))).toBe(true);
     expect(project.entries.some((entry) => entry.path.startsWith("packages/"))).toBe(true);
   });
 
@@ -33,8 +33,10 @@ describe("web seed projection", () => {
     expect(design.selection.excluded).toEqual([{ nodeId: "feature.storage-file", owner: "orders" }]);
     expect(design.selection.examples).toEqual([{ id: "inventory-reservation", owner: "billing" }]);
     expect(project.entries.some((entry) => entry.owner === "orders" && entry.nodeId === "feature.storage-file")).toBe(false);
-    expect(project.entries.some((entry) => entry.owner === "billing" && entry.contentKind === "example")).toBe(true);
-    expect(project.entries.some((entry) => entry.owner === "orders" && entry.contentKind === "example")).toBe(false);
+    const selectedExamples = project.entries.filter((entry) => entry.contentKind === "example" && entry.templateId !== "seed.runtime.react-vite");
+    expect(selectedExamples.some((entry) => entry.owner === "billing")).toBe(true);
+    expect(selectedExamples.some((entry) => entry.owner === "orders")).toBe(false);
+    expect(project.entries.some((entry) => entry.owner === "orders" && entry.templateId === "seed.runtime.react-vite")).toBe(true);
   });
 
   it("copies a complete, round-trippable JSON design through a dry-run command", () => {

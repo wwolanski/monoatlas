@@ -8,6 +8,7 @@ export const EXECUTABLE_CHECKS = Object.freeze([
   Object.freeze({ provider: "repoatlas", integration: "native", rule: "file-lines" }),
   Object.freeze({ provider: "repoatlas", integration: "native", rule: "test-only-public-export" }),
   Object.freeze({ provider: "repoatlas", integration: "native", rule: "library-dependencies" }),
+  Object.freeze({ provider: "repoatlas", integration: "native", rule: "react-platform" }),
   Object.freeze({ provider: "typescript", integration: "library", rule: "tsc" }),
   Object.freeze({ provider: "knip", integration: "cli", rule: "files" }),
   Object.freeze({ provider: "knip", integration: "cli", rule: "exports" }),

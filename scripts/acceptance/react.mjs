@@ -31,9 +31,9 @@ const write = (name, contents) => fs.writeFileSync(path.join(consumer, name), co
 
 try {
   run("git", ["init", "--quiet"]);
-  const preview = command(["seed", "--runtime", "react-vite", "--feature", "orders", "--dry-run"]);
+  const preview = command(["seed", "--feature", "orders", "--dry-run"]);
   assert.deepEqual(fs.readdirSync(consumer), [".git"]);
-  const seed = command(["seed", "--runtime", "react-vite", "--feature", "orders"]);
+  const seed = command(["seed", "--feature", "orders"]);
   assert.deepEqual(seed.projection, preview.projection);
   assert.equal(fs.existsSync(path.join(consumer, "node_modules")), false);
   console.log("PASS React seed and dry-run agree; dependencies are not installed implicitly");

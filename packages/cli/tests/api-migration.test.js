@@ -5,6 +5,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { seedWorkspace } from "@repoatlas/analyzer/workspace";
+import { prepareReactPlatformFixture } from "./helpers/react-platform-fixture.js";
 
 const roots = [];
 const cli = fileURLToPath(new URL("../bin/repoatlas.js", import.meta.url));
@@ -20,6 +21,25 @@ function fixture() {
       features: { orders: { decisions: { "api-operations": "flat" } } },
     },
   });
+  prepareReactPlatformFixture(root);
+  fs.writeFileSync(path.join(root, "src/app/main.ts"), [
+    'import { createElement } from "react";',
+    'import { createRoot } from "react-dom/client";',
+    "",
+    'import { GreetingFeature } from "@migration/source/features/billing/index.js";',
+    'createRoot(document.getElementById("root")!).render(createElement(GreetingFeature));',
+    "",
+  ].join("\n"));
+  const rewriteSeededAliases = (directory) => {
+    for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+      const absolute = path.join(directory, entry.name);
+      if (entry.isDirectory()) rewriteSeededAliases(absolute);
+      else if (/\.(?:[cm]?[jt]sx?)$/.test(entry.name)) {
+        fs.writeFileSync(absolute, fs.readFileSync(absolute, "utf8").replaceAll("@/", "@migration/source/"));
+      }
+    }
+  };
+  rewriteSeededAliases(path.join(root, "src"));
 
   const configPath = path.join(root, ".repoatlas/config.yaml");
   const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
@@ -82,7 +102,7 @@ function run(root, ...args) {
 
 function snapshot(root) {
   return fs.readdirSync(root, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name)).map((entry) =>
-    [entry.name, entry.isDirectory() ? snapshot(path.join(root, entry.name)) : fs.readFileSync(path.join(root, entry.name))]);
+    [entry.name, entry.isSymbolicLink() ? `symlink:${fs.readlinkSync(path.join(root, entry.name))}` : entry.isDirectory() ? snapshot(path.join(root, entry.name)) : fs.readFileSync(path.join(root, entry.name))]);
 }
 
 function publicBehavior(root) {
@@ -122,7 +142,7 @@ describe("CLI API migration", () => {
     fs.writeFileSync(path.join(root, "request.json"), JSON.stringify(request));
 
     const planned = run(root, "plan", "request.json", "--save", "migration.json");
-    expect(planned.status).toBe(0);
+    expect(planned.status, planned.stdout).toBe(0);
     expect(planned.stderr).toBe("");
     const plan = JSON.parse(planned.stdout);
     expect(plan.status).toBe("reviewable");
@@ -188,7 +208,8 @@ describe("CLI API migration", () => {
   it("rejects edited and stale plans with failing statuses before writing", () => {
     const root = fixture();
     fs.writeFileSync(path.join(root, "request.json"), JSON.stringify(request));
-    expect(run(root, "plan", "request.json", "--save", "migration.json").status).toBe(0);
+    const planned = run(root, "plan", "request.json", "--save", "migration.json");
+    expect(planned.status, planned.stdout).toBe(0);
     const planPath = path.join(root, "migration.json");
     const originalPlan = fs.readFileSync(planPath);
     const modified = JSON.parse(originalPlan.toString("utf8"));

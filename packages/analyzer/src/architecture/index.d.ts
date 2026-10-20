@@ -158,7 +158,6 @@ export interface ArchitectureDecisionCatalog {
     readonly label: string;
     readonly description: string;
     readonly owner: "feature";
-    readonly runtime?: SeedRuntime;
     readonly integration?: string;
     readonly nodes: readonly ArchitectureNodeContribution[];
     readonly publicExports?: readonly { readonly nodeId: string; readonly name: string; readonly targetNodeId: string }[];
@@ -460,10 +459,11 @@ export interface SeedPaths {
   readonly source: string;
   readonly features: string;
   readonly packages: string | null;
-  readonly tests: string | null;
+  readonly tests: string;
 }
 
-export type SeedRuntime = "react-vite" | null;
+/** Fixed environment identity; React is required in every supported repository. */
+export type SeedRuntime = "react-vite";
 
 export interface SeedRuntimeAdapter {
   readonly version: number; readonly label: string; readonly description: string;
@@ -475,7 +475,7 @@ export interface SeedRuntimeAdapter {
   readonly reservedRoots: readonly string[];
   readonly roles: Readonly<Record<string, string>>; readonly review: readonly string[];
 }
-export const seedRuntimeCatalog: Readonly<Record<Exclude<SeedRuntime, null>, SeedRuntimeAdapter>>;
+export const seedRuntimeCatalog: Readonly<Record<SeedRuntime, SeedRuntimeAdapter>>;
 
 export interface SeedDesign {
   readonly runtime: SeedRuntime;
@@ -515,7 +515,7 @@ export function createSeedDesign(options?: {
 export function createSeedProject(design: SeedDesign): SeedProject;
 export function getSeedCatalogFingerprint(): string;
 export function normalizeSeedSelection(selection?: Partial<SeedSelection>): SeedSelection;
-export function normalizeScaffolding(value?: { readonly version: 1; readonly selection?: Partial<SeedSelection>; readonly runtime?: SeedRuntime }): { readonly version: 1; readonly selection: SeedSelection; readonly runtime?: SeedRuntime };
+export function normalizeScaffolding(value?: { readonly version: 1; readonly selection?: Partial<SeedSelection>; readonly runtime?: SeedRuntime }): { readonly version: 1; readonly selection: SeedSelection; readonly runtime: SeedRuntime };
 
 export interface ArchitectureChangeRequest {
   /** Unknown kinds are retained as non-automatic work in a plan. */
@@ -654,7 +654,6 @@ export interface LibraryIntegrationDefinition {
   readonly label: string;
   readonly module: string;
   readonly scope: ArchitectureScope;
-  readonly runtimes: readonly string[];
   readonly eslintAdapter?: string;
   readonly requires: readonly string[];
   readonly conflicts: readonly string[];
@@ -673,9 +672,9 @@ export interface ResolvedLibraryIntegration extends LibraryIntegrationDefinition
 }
 export const libraryIntegrationCatalog: LibraryIntegrationCatalog;
 export function validateLibraryIntegrationCatalog(catalog?: LibraryIntegrationCatalog, options?: { readonly architectureCatalog?: ArchitectureDecisionCatalog; readonly ruleIds?: readonly string[] }): LibraryIntegrationCatalog;
-export function resolveLibraryIntegrations(reference: DecisionReferenceArchitecture, options?: { readonly catalog?: LibraryIntegrationCatalog; readonly runtime?: SeedRuntime }): ResolvedLibraryIntegration[];
-export function collectLibraryIntegrationDependencies(references: readonly DecisionReferenceArchitecture[], options?: { readonly catalog?: LibraryIntegrationCatalog; readonly runtime?: SeedRuntime }): Record<string, string>;
-export function getSeedExampleAvailability(id: string, reference: DecisionReferenceArchitecture, runtime?: SeedRuntime): { readonly available: boolean; readonly reasons: readonly string[] };
+export function resolveLibraryIntegrations(reference: DecisionReferenceArchitecture, options?: { readonly catalog?: LibraryIntegrationCatalog }): ResolvedLibraryIntegration[];
+export function collectLibraryIntegrationDependencies(references: readonly DecisionReferenceArchitecture[], options?: { readonly catalog?: LibraryIntegrationCatalog }): Record<string, string>;
+export function getSeedExampleAvailability(id: string, reference: DecisionReferenceArchitecture): { readonly available: boolean; readonly reasons: readonly string[] };
 /** Null permits omission; otherwise explains the architecture or dependency constraint. */
 export function getSeedExclusionReason(node: ArchitectureReferenceNode, reference?: DecisionReferenceArchitecture): string | null;
 export function getNodeInspection(
