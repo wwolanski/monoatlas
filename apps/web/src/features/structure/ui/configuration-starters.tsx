@@ -1,4 +1,4 @@
-import { getSeedExclusionReason } from "@repoatlas/analyzer/architecture";
+import { getSeedExclusionReason, getSeedExampleAvailability } from "@repoatlas/analyzer/architecture";
 
 import type { ConfigurationProps } from "@web/features/structure/ui/configuration-panel.types.js";
 import { catalog } from "@web/features/structure/ui/structure-model.js";
@@ -21,13 +21,17 @@ export function ConfigurationStarters({ reference, nodeIds, selection, toggleExc
   </section>;
 }
 
-export function ConfigurationSeed({ reference, featureName, selection, toggleExcluded, toggleExample }: ConfigurationProps): ReactElement {
+export function ConfigurationSeed({ reference, featureName, selection, runtime, toggleExcluded, toggleExample }: ConfigurationProps): ReactElement {
   const excludedNodes = reference.nodes.filter((node) => selection.excluded.some((item) => item.nodeId === node.nodeId && item.owner === node.owner));
   const files = reference.nodes.filter((node) => node.seedSelection === "file");
   return <>
     <section className="config-section project-selection-section"><h3 className="section-label">Example content</h3>
       <p className="field-hint">Add a worked example to {featureName}. Examples are separate from your architecture choices.</p>
-      {Object.entries(catalog.examples).map(([id, example]) => <label className="starter-choice" key={id}><span>{example.label}<small>{example.description}</small></span><input type="checkbox" aria-label={`Include ${example.label} example for ${featureName}`} checked={selection.examples.some((item) => item.id === id && item.owner === featureName)} onChange={(event) => toggleExample(id, featureName, event.target.checked)} /></label>)}
+      {Object.entries(catalog.examples).map(([id, example]) => {
+        const included = selection.examples.some((item) => item.id === id && item.owner === featureName);
+        const availability = getSeedExampleAvailability(id, reference, runtime);
+        return <label className="starter-choice" key={id}><span>{example.label}<small>{availability.available ? example.description : availability.reasons.join(" ")}</small></span><input type="checkbox" aria-label={`Include ${example.label} example for ${featureName}`} disabled={!availability.available && !included} checked={included} onChange={(event) => toggleExample(id, featureName, event.target.checked)} /></label>;
+      })}
     </section>
     <details className="config-section starter-files"><summary>Starter files</summary>
       <p className="field-hint">Advanced: choose which empty files to generate at the start. Omitting a file keeps its module and architecture active.</p>

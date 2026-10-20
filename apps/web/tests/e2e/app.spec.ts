@@ -650,6 +650,66 @@ test.describe("repository structure explorer", () => {
     await expect(configuration).toContainText("without claiming to be a runnable application");
   });
 
+  test("exports optional TanStack Query integration from the shared catalog", async ({ page }) => {
+    await page.goto(STRUCTURE_URL);
+    const configuration = page.getByRole("complementary", { name: "Configuration" });
+    await configuration.getByRole("combobox", { name: "Runtime foundation" }).selectOption("react-vite");
+    await selectConfigurationCategory(page, "Backend");
+    await chooseRadixOption(page, "Backend integration", "On");
+    await selectConfigurationCategory(page, "State");
+    await chooseRadixOption(page, "Server cache", "On");
+    await chooseRadixOption(page, "Server cache library", "TanStack Query v5");
+    await expect(page.locator(".projection-error")).toHaveCount(0);
+    await page.getByRole("button", { name: "Preview seed" }).click();
+    const dialog = page.getByRole("dialog", { name: "Start with this structure" });
+    const downloadPromise = page.waitForEvent("download");
+    await dialog.getByRole("button", { name: "Download design JSON" }).click();
+    const download = await downloadPromise;
+    const design = JSON.parse(await readFile((await download.path())!, "utf8"));
+    expect(design.runtime).toBe("react-vite");
+    expect(design.architecture.features.orders.decisions["server-cache-library"]).toBe("tanstack-query");
+    expect(design.architecture.extensions["client-state"]).not.toBe(true);
+    expect(design.selection.examples).toEqual([]);
+    await page.keyboard.press("Escape");
+    await selectConfigurationCategory(page, "State");
+    await chooseRadixOption(page, "Server cache", "Off");
+    await expect(configuration.getByRole("combobox", { name: "Server cache library" })).toHaveCount(0);
+    await expect(page.locator(".projection-error")).toHaveCount(0);
+  });
+
+  test("keeps the Query example optional and validates its integration and runtime requirements", async ({ page }) => {
+    await page.goto(STRUCTURE_URL);
+    const configuration = page.getByRole("complementary", { name: "Configuration" });
+    await selectConfigurationCategory(page, "Seed");
+    const example = configuration.getByRole("checkbox", { name: "Include TanStack Query orders example for orders" });
+    await expect(example).toBeDisabled();
+    await selectConfigurationCategory(page, "Project");
+    await configuration.getByRole("combobox", { name: "Runtime foundation" }).selectOption("react-vite");
+    await selectConfigurationCategory(page, "Backend");
+    await chooseRadixOption(page, "Backend integration", "On");
+    await selectConfigurationCategory(page, "State");
+    await chooseRadixOption(page, "Server cache", "On");
+    await chooseRadixOption(page, "Server cache library", "TanStack Query v5");
+    await selectConfigurationCategory(page, "Seed");
+    await expect(example).toBeEnabled();
+    await expect(example).not.toBeChecked();
+    await example.check();
+    await page.getByRole("button", { name: "Preview seed" }).click();
+    const downloadPromise = page.waitForEvent("download");
+    await page.getByRole("dialog").getByRole("button", { name: "Download design JSON" }).click();
+    const download = await downloadPromise;
+    const design = JSON.parse(await readFile((await download.path())!, "utf8"));
+    expect(design.selection.examples).toEqual([{ id: "tanstack-query-orders", owner: "orders" }]);
+    await page.keyboard.press("Escape");
+    await selectConfigurationCategory(page, "Project");
+    await configuration.getByRole("combobox", { name: "Runtime foundation" }).selectOption("");
+    await expect(page.locator(".projection-error")).toContainText("react-vite");
+    await selectConfigurationCategory(page, "Seed");
+    await example.uncheck();
+    await expect(page.locator(".projection-error")).toHaveCount(0);
+    await expect(example).toBeDisabled();
+  });
+
   test("category tabs support keyboard navigation, retain choices, and expose only module settings", async ({ page }) => {
     await page.goto(STRUCTURE_URL);
     const configuration = page.getByRole("complementary", { name: "Configuration" });
