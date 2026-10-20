@@ -78,10 +78,70 @@ function removeStage(root, step, { dryRun = false } = {}) {
   assertSafeWriteTargets(root, [step.stage]);
   if (observeChangePath(root, step.stage).kind === "missing") return;
   const target = path.join(root, step.stage);
-  if (!sameIdentity(fs.lstatSync(target), step.identity) || fs.readFileSync(target, "utf8") !== step.after) {
+  const stat = fs.lstatSync(target);
+  if (!sameIdentity(stat, step.identity) || fs.readFileSync(target, "utf8") !== step.after ||
+      (step.mode !== undefined && (stat.mode & 0o7777) !== step.mode)) {
     throw new Error(`Staged file changed: ${step.stage}. Preserve it for review.`);
   }
   if (!dryRun) fs.unlinkSync(target);
+}
+
+function inspectOriginalFile(root, relative, step) {
+  assertSafeWriteTargets(root, [relative]);
+  const absolute = path.join(root, relative);
+  const stat = fs.lstatSync(absolute);
+  const bytes = fs.readFileSync(absolute);
+  if (!stat.isFile() || !sameIdentity(stat, step.beforeIdentity) ||
+      contentFingerprint(bytes) !== step.sourceFingerprint || (stat.mode & 0o7777) !== step.mode) {
+    throw new Error(`Original file changed: ${relative}. Preserve it and reconcile recovery.`);
+  }
+}
+
+function removeOriginalBackup(root, step, { dryRun = false } = {}) {
+  if (!step.stage) return;
+  if (observeChangePath(root, step.path).kind !== "missing") {
+    throw new Error(`Original path reappeared before finalization: ${step.path}. Preserve both versions for review.`);
+  }
+  assertSafeWriteTargets(root, [step.stage]);
+  if (observeChangePath(root, step.stage).kind === "missing") return;
+  inspectOriginalFile(root, step.stage, step);
+  if (!dryRun) fs.unlinkSync(path.join(root, step.stage));
+}
+
+function restoreRemovedFile(root, state, step, { dryRun = false } = {}) {
+  step.stage ??= stagePath(state.journal.plan, state.journal.steps.indexOf(step));
+  if (!step.beforeIdentity || !step.sourceFingerprint) throw new Error("Removed file recovery is missing its recorded source identity.");
+  const sourceKind = observeChangePath(root, step.path).kind;
+  const stageKind = observeChangePath(root, step.stage).kind;
+  if (sourceKind !== "missing" && sourceKind !== "file") throw new Error(`Original path is blocked during recovery: ${step.path}. Preserve it for review.`);
+  if (stageKind !== "missing" && stageKind !== "file") throw new Error(`Recovery stage is blocked: ${step.stage}. Preserve it for review.`);
+
+  if (sourceKind === "file") {
+    inspectOriginalFile(root, step.path, step);
+    if (stageKind === "file") {
+      inspectOriginalFile(root, step.stage, step);
+      const source = fs.lstatSync(path.join(root, step.path));
+      const stage = fs.lstatSync(path.join(root, step.stage));
+      if (!sameIdentity(source, { dev: stage.dev, ino: stage.ino })) {
+        throw new Error(`Original path and recovery stage both exist with different identities: ${step.path}. Preserve both for review.`);
+      }
+      if (!dryRun) fs.unlinkSync(path.join(root, step.stage));
+    }
+  } else {
+    if (stageKind !== "file") throw new Error(`Original file and recovery stage are both missing: ${step.path}. Restore the recorded source explicitly.`);
+    inspectOriginalFile(root, step.stage, step);
+    if (!dryRun) {
+      assertSafeWriteTargets(root, [step.path]);
+      if (observeChangePath(root, step.path).kind !== "missing") throw new Error(`Original path reappeared during recovery: ${step.path}. Preserve it for review.`);
+      fs.linkSync(path.join(root, step.stage), path.join(root, step.path));
+      inspectOriginalFile(root, step.path, step);
+      fs.unlinkSync(path.join(root, step.stage));
+    }
+  }
+  if (!dryRun) {
+    step.state = "reverted";
+    saveChangeJournal(root, state);
+  }
 }
 
 function inspectRestoreStage(root, step) {
@@ -89,12 +149,14 @@ function inspectRestoreStage(root, step) {
   assertSafeWriteTargets(root, [step.restoreStage]);
   if (observeChangePath(root, step.restoreStage).kind === "missing") return;
   const target = path.join(root, step.restoreStage);
-  if (!sameIdentity(fs.lstatSync(target), step.restoreIdentity) || fs.readFileSync(target, "utf8") !== step.before) {
+  const stat = fs.lstatSync(target);
+  if (!sameIdentity(stat, step.restoreIdentity) || fs.readFileSync(target, "utf8") !== step.before ||
+      (step.mode !== undefined && (stat.mode & 0o7777) !== step.mode)) {
     throw new Error(`Configuration recovery stage changed: ${step.restoreStage}. Preserve it for review.`);
   }
 }
 
-function restoreConfiguration(root, state, step) {
+function restoreOriginalFile(root, state, step) {
   step.restoreStage ??= `${step.stage}.restore`;
   saveChangeJournal(root, state);
   assertSafeWriteTargets(root, [step.restoreStage]);
@@ -111,16 +173,43 @@ function restoreConfiguration(root, state, step) {
   inspectRestoreStage(root, step);
   assertSafeWriteTargets(root, [step.path]);
   const target = path.join(root, step.path);
-  if (!sameIdentity(fs.lstatSync(target), step.identity) || fs.readFileSync(target, "utf8") !== step.after) throw new Error("Configuration changed during recovery; preserve the later edit.");
+  const stat = fs.lstatSync(target);
+  if (!sameIdentity(stat, step.identity) || fs.readFileSync(target, "utf8") !== step.after ||
+      (step.mode !== undefined && (stat.mode & 0o7777) !== step.mode)) throw new Error("File changed during recovery; preserve the later edit.");
   fs.renameSync(path.join(root, step.restoreStage), target);
 }
 
 export function commitChangeStep(root, state, index) {
   const step = state.journal.steps[index];
+  if (step.kind === "remove-file") {
+    assertSafeWriteTargets(root, [step.path, stagePath(state.journal.plan, index)]);
+    const target = path.join(root, step.path);
+    const stage = stagePath(state.journal.plan, index);
+    if (observeChangePath(root, step.path).kind !== "file") throw new Error(`Source changed before removal: ${step.path}. Preserve it and recompute the plan.`);
+    inspectOriginalFile(root, step.path, step);
+    if (observeChangePath(root, stage).kind !== "missing") throw new Error(`Recovery stage already exists: ${stage}. Preserve it for review.`);
+    step.stage = stage;
+    step.identity = step.beforeIdentity;
+    step.state = "intent";
+    saveChangeJournal(root, state);
+    assertSafeWriteTargets(root, [step.path, step.stage]);
+    inspectOriginalFile(root, step.path, step);
+    // hard-link creation is exclusive: a pre-existing stage is never replaced.
+    // The journal records ownership first, so either side of the following
+    // unlink can be reconciled after process interruption.
+    fs.linkSync(target, path.join(root, step.stage));
+    inspectOriginalFile(root, step.stage, step);
+    fs.unlinkSync(target);
+    step.state = "done";
+    saveChangeJournal(root, state);
+    return;
+  }
   const target = path.join(root, step.path);
   assertSafeWriteTargets(root, [step.kind === "create-directory" ? `${step.path}/.repoatlas-probe` : step.path], { allowMissingParents: true });
   const current = observeChangePath(root, step.path);
-  if (step.before === null ? current.kind !== "missing" : current.kind !== "file" || fs.readFileSync(target, "utf8") !== step.before) {
+  if (step.moveSource) inspectOriginalFile(root, step.moveSource, { beforeIdentity: step.beforeIdentity, sourceFingerprint: step.sourceFingerprint, mode: step.mode });
+  if (step.before === null ? current.kind !== "missing" : current.kind !== "file" ||
+      !sameIdentity(fs.lstatSync(target), step.beforeIdentity) || fs.readFileSync(target, "utf8") !== step.before) {
     throw new Error(`Target changed before writing: ${step.path}. Preserve it and recompute the plan.`);
   }
   if (step.kind === "create-directory") {
@@ -154,8 +243,13 @@ export function commitChangeStep(root, state, index) {
   saveChangeJournal(root, state);
 }
 
-export function cleanupChangeStages(root, state) {
-  for (const step of state.journal.steps) removeStage(root, step);
+export function cleanupChangeStages(root, state, { completed = false, dryRun = false } = {}) {
+  for (const step of state.journal.steps) {
+    if (step.kind === "remove-file") {
+      if (completed) removeOriginalBackup(root, step, { dryRun });
+    }
+    else removeStage(root, step, { dryRun });
+  }
 }
 
 /** Undo only recorded inodes with the expected bytes; never recursively delete a feature. */
@@ -172,21 +266,28 @@ export function rollbackChangeJournal(root, state, { dryRun = false } = {}) {
   if (!dryRun) { state.journal.status = "rolling-back"; saveChangeJournal(root, state); }
   for (const step of [...state.journal.steps].reverse()) {
     try {
+      if (step.kind === "remove-file") {
+        restoreRemovedFile(root, state, step, { dryRun });
+        continue;
+      }
       inspectRestoreStage(root, step);
-      if (step.kind === "update-config" && step.state === "pending") {
+      if (["update-config", "update-file"].includes(step.kind) && step.state === "pending") {
         const original = path.join(root, step.path);
-        if (observeChangePath(root, step.path).kind !== "file" || !sameIdentity(fs.lstatSync(original), step.beforeIdentity) || fs.readFileSync(original, "utf8") !== step.before) {
-          throw new Error("Configuration changed before its planned update; preserve the later choices before reconciling recovery.");
+        const stat = observeChangePath(root, step.path).kind === "file" ? fs.lstatSync(original) : null;
+        if (!stat || !sameIdentity(stat, step.beforeIdentity) || fs.readFileSync(original, "utf8") !== step.before ||
+            (step.mode !== undefined && (stat.mode & 0o7777) !== step.mode)) {
+          throw new Error(`${step.kind === "update-config" ? "Configuration" : "Importer file"} changed before its planned update; preserve the later edit before reconciling recovery.`);
         }
       }
       if (step.state !== "pending" && step.state !== "reverted") {
         const actual = observeChangePath(root, step.path);
         if (actual.kind !== "missing") {
           const target = path.join(root, step.path);
-          const unchangedConfig = step.before !== null && actual.kind === "file" &&
+          const unchangedOriginal = step.before !== null && actual.kind === "file" &&
             (sameIdentity(fs.lstatSync(target), step.beforeIdentity) || sameIdentity(fs.lstatSync(target), step.restoreIdentity)) &&
-            fs.readFileSync(target, "utf8") === step.before;
-          if (unchangedConfig) {
+            fs.readFileSync(target, "utf8") === step.before &&
+            (step.mode === undefined || (fs.lstatSync(target).mode & 0o7777) === step.mode);
+          if (unchangedOriginal) {
             // A failed publication may leave the original config in place.
             removeStage(root, step, { dryRun });
             if (!dryRun) { step.state = "reverted"; saveChangeJournal(root, state); }
@@ -199,13 +300,15 @@ export function rollbackChangeJournal(root, state, { dryRun = false } = {}) {
               if (fs.readdirSync(target).some((name) => !owned.has(`${step.path}/${name}`))) throw new Error("Directory contains later files; preserve them before reconciling recovery.");
             } else fs.rmdirSync(target);
           } else {
-            if (actual.kind !== "file" || fs.readFileSync(target, "utf8") !== step.after) throw new Error("File has later edits; preserve it and reconcile the change explicitly.");
+            const stat = fs.lstatSync(target);
+            if (actual.kind !== "file" || fs.readFileSync(target, "utf8") !== step.after ||
+                (step.mode !== undefined && (stat.mode & 0o7777) !== step.mode)) throw new Error("File has later edits; preserve it and reconcile the change explicitly.");
             if (!dryRun) {
               if (step.before === null) fs.unlinkSync(target);
-              else restoreConfiguration(root, state, step);
+              else restoreOriginalFile(root, state, step);
             }
           }
-        } else if (step.before !== null) throw new Error("The updated configuration is missing; restore it explicitly before recovery.");
+        } else if (step.before !== null) throw new Error("The updated file is missing; restore it explicitly before recovery.");
       }
       removeStage(root, step, { dryRun });
       if (!dryRun) {

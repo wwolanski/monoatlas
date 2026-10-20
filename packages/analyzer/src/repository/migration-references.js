@@ -1,0 +1,246 @@
+import fs from "node:fs";
+import path from "node:path";
+import ts from "typescript";
+
+import { contentFingerprint, dependencyLiterals, observeChangePath } from "#src/repository/change-observation.js";
+import { moduleSpecifierCandidates, resolveModuleSpecifier } from "#src/repository/module-specifier-resolver.js";
+
+const runtimeExtensions = new Set([".js", ".jsx", ".mjs", ".cjs"]);
+
+const slash = (value) => value.split(path.sep).join("/");
+const inside = (parent, candidate) => candidate === parent || candidate.startsWith(`${parent}/`);
+const cleanSpecifier = (value) => value.replace(/[?#].*$/, "");
+
+function blocker(code, file, message, extra = {}) {
+  return { code, path: file, message, ...extra };
+}
+
+function quoteLiteral(value, raw) {
+  const quote = raw[0];
+  const escaped = value
+    .replaceAll("\\", "\\\\")
+    .replaceAll("\n", "\\n")
+    .replaceAll("\r", "\\r")
+    .replaceAll("\u2028", "\\u2028")
+    .replaceAll("\u2029", "\\u2029");
+  if (quote === "`") return `\`${escaped.replaceAll("`", "\\`").replaceAll("${", "\\${")}\``;
+  return `${quote}${escaped.replaceAll(quote, `\\${quote}`)}${quote}`;
+}
+
+function projectedCandidates(importer, specifier, root, config) {
+  const resolution = moduleSpecifierCandidates({
+    importerPath: path.resolve(root, importer),
+    specifier,
+    settings: config,
+    cwd: root,
+  });
+  return resolution?.candidates.map((entry) => slash(path.relative(root, entry))) ?? [];
+}
+
+function generatedSpecifier(root, config, importer, target, original, kind) {
+  const sourceRoot = path.resolve(root, config.paths?.source ?? ".");
+  const targetAbsolute = path.resolve(root, target);
+  const alias = typeof config.alias === "string" ? config.alias.replace(/\/+$/, "") : "";
+  const suffix = original.slice(cleanSpecifier(original).length);
+  let base;
+  if (kind === "alias" && alias && inside(sourceRoot, targetAbsolute)) {
+    base = `${alias}/${slash(path.relative(sourceRoot, targetAbsolute))}`;
+  } else {
+    base = slash(path.relative(path.dirname(path.resolve(root, importer)), targetAbsolute));
+    if (!base.startsWith(".")) base = `./${base}`;
+  }
+  const originalExtension = path.posix.extname(cleanSpecifier(original)).toLowerCase();
+  const targetExtension = path.posix.extname(base).toLowerCase();
+  if (runtimeExtensions.has(originalExtension) && targetExtension) {
+    base = `${base.slice(0, -targetExtension.length)}${originalExtension}`;
+  } else if (!originalExtension) {
+    base = base.slice(0, -targetExtension.length);
+    if (path.posix.basename(targetAbsolute).startsWith("index.")) base = path.posix.dirname(base);
+  }
+  return `${base}${suffix}`;
+}
+
+function checkProjectedResolution(root, config, importer, specifier, intended, inventory) {
+  const candidates = projectedCandidates(importer, specifier, root, config);
+  const matches = [...new Set(candidates.filter((candidate) => inventory.has(candidate)))];
+  return matches.length === 1 && matches[0] === intended;
+}
+
+function pathSensitiveReferences(file, contents, moved) {
+  const source = ts.createSourceFile(file, contents, ts.ScriptTarget.Latest, true);
+  const found = [];
+  function visit(node) {
+    if (moved && ts.isPropertyAccessExpression(node) && ts.isMetaProperty(node.expression) && node.expression.keywordToken === ts.SyntaxKind.ImportKeyword && node.expression.name.text === "meta" && node.name.text === "url") {
+      found.push(blocker("path-sensitive-reference", file, "import.meta.url may depend on this file's location; review it after moving the file."));
+    }
+    if (moved && ts.isIdentifier(node) && ["__dirname", "__filename"].includes(node.text)) {
+      found.push(blocker("path-sensitive-reference", file, `${node.text} may depend on this file's location; review it after moving the file.`));
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(source);
+  return found;
+}
+
+function hasRequireBinding(contents, file) {
+  const source = ts.createSourceFile(file, contents, ts.ScriptTarget.Latest, true);
+  let bound = false;
+  const bindsRequire = (name) => ts.isIdentifier(name) && name.text === "require";
+  function visit(node) {
+    if ((ts.isVariableDeclaration(node) || ts.isParameter(node) || ts.isBindingElement(node)) && bindsRequire(node.name)) bound = true;
+    else if ((ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node)) && node.name?.text === "require") bound = true;
+    else if ((ts.isImportClause(node) || ts.isImportSpecifier(node) || ts.isNamespaceImport(node) || ts.isImportEqualsDeclaration(node)) && bindsRequire(node.name)) bound = true;
+    else if (ts.isCatchClause(node) && node.variableDeclaration && bindsRequire(node.variableDeclaration.name)) bound = true;
+    if (!bound) ts.forEachChild(node, visit);
+  }
+  visit(source);
+  return bound;
+}
+
+/** Plan literal module-reference edits for a set of repository file moves. */
+export function planMigrationReferences({ root, config, moves = [], observation } = {}) {
+  const absoluteRoot = path.resolve(root ?? process.cwd());
+  const moveMap = new Map();
+  const moveSources = new Set();
+  for (const move of moves) {
+    const from = slash(move?.from ?? "");
+    const to = slash(move?.to ?? "");
+    if (!from || !to || path.posix.isAbsolute(from) || path.posix.isAbsolute(to) || from.split("/").includes("..") || to.split("/").includes("..")) {
+      throw new TypeError("moves must use repository-relative paths without parent traversal");
+    }
+    moveMap.set(from, to);
+    moveSources.add(from);
+  }
+
+  const blockers = [];
+  for (const limitation of observation?.limitations ?? []) {
+    if (["dynamic-dependency", "path-sensitive-computed", "syntax-errors"].includes(limitation.code)) {
+      blockers.push(blocker(limitation.code === "syntax-errors" ? "syntax-errors" : "computed-dependency", limitation.path,
+        "Resolve this unrecognized dependency in the selected feature before moving its API files.", { position: limitation.position }));
+    }
+  }
+  const entries = new Map();
+  const updatesByPath = new Map();
+  const files = new Map();
+  const unreadable = new Set();
+  for (const entry of observation?.entries ?? []) entries.set(entry.path, entry);
+  const observeFile = (relative) => {
+    if (!entries.has(relative)) entries.set(relative, observeChangePath(absoluteRoot, relative));
+    const state = entries.get(relative);
+    if (state.kind !== "file") return null;
+    if (!files.has(relative) && !unreadable.has(relative)) {
+      const bytes = fs.readFileSync(path.join(absoluteRoot, relative));
+      const contents = bytes.toString("utf8");
+      if (!Buffer.from(contents, "utf8").equals(bytes)) {
+        unreadable.add(relative);
+        blockers.push(blocker("source-not-utf8", relative, "This source file is not valid UTF-8 and cannot be rewritten safely."));
+        return null;
+      }
+      files.set(relative, contents);
+    }
+    return files.get(relative) ?? null;
+  };
+  for (const from of moveSources) {
+    if (observeFile(from) === null && !unreadable.has(from)) blockers.push(blocker("move-source-unreadable", from, "The moved source is not a readable regular file."));
+  }
+
+  const imports = new Map();
+  const observedReferences = new Set();
+  for (const entry of observation?.imports ?? []) {
+    const key = `${entry.path}\0${entry.position}\0${entry.specifier}`;
+    imports.set(key, entry);
+    observedReferences.add(key);
+  }
+  for (const from of moveSources) {
+    const text = files.get(from);
+    if (text === undefined) continue;
+    const parsed = dependencyLiterals(from, text);
+    for (const unknown of parsed.unknown) blockers.push(blocker(unknown.code === "syntax-errors" ? "syntax-errors" : "computed-dependency", from, "This moved file contains a dependency that cannot be rewritten from a static string literal.", { position: unknown.position }));
+    for (const dependency of parsed.dependencies) imports.set(`${from}\0${dependency.position}\0${dependency.specifier}`, { path: from, ...dependency, sourceFile: true });
+  }
+  for (const edge of observation?.imports ?? []) observeFile(edge.path);
+
+  const inventory = new Set((observation?.entries ?? []).filter((entry) => entry.kind === "file").map((entry) => entry.path));
+  for (const file of moveSources) inventory.delete(file);
+  for (const to of moveMap.values()) inventory.add(to);
+  for (const [file, text] of files) {
+    blockers.push(...pathSensitiveReferences(file, text, moveSources.has(file)));
+  }
+
+  for (const edge of imports.values()) {
+    const edgeKey = `${edge.path}\0${edge.position}\0${edge.specifier}`;
+    const importer = edge.path;
+    const movedImporter = moveMap.get(importer) ?? importer;
+    const text = observeFile(importer);
+    if (text === null) continue;
+    const importerMoves = moveSources.has(importer);
+    const resolved = resolveModuleSpecifier({ importerPath: path.resolve(absoluteRoot, importer), specifier: edge.specifier, settings: config, cwd: absoluteRoot });
+    const target = resolved?.target
+      ? slash(path.relative(absoluteRoot, resolved.target))
+      : edge.referenceKind === "unsupported-path" ? edge.target : null;
+    const targetMove = target ? moveMap.get(target) : null;
+    const observed = observedReferences.has(edgeKey);
+    if (!importerMoves && !targetMove && !observed && edge.referenceKind !== "path-sensitive") continue;
+    const parsedImporter = dependencyLiterals(importer, text);
+    if (importerMoves || targetMove || observed || edge.referenceKind === "path-sensitive") {
+      for (const unknown of parsedImporter.unknown) blockers.push(blocker(unknown.code === "syntax-errors" ? "syntax-errors" : "computed-dependency", importer, "This relevant file also contains a dependency or path reference that cannot be resolved statically.", { position: unknown.position }));
+    }
+    if (resolved?.kind !== "relative" && resolved?.kind !== "alias") {
+      const unsupportedLocalPath = edge.specifier.startsWith("/") || edge.specifier.startsWith("file:");
+      const unsupportedAlias = /^(?:#|~|@\/)/.test(edge.specifier);
+      if (!unsupportedLocalPath && !unsupportedAlias) continue; // Bare dependencies are intentionally outside the local rewrite scope.
+      if (!importerMoves && !targetMove && !(observed && unsupportedAlias)) continue;
+      blockers.push(blocker("unsupported-reference", importer, "This relevant reference uses a resolver form that cannot be rewritten safely.", { specifier: edge.specifier }));
+      continue;
+    }
+    if (!target || !resolved?.target) {
+      if (importerMoves || observed) blockers.push(blocker("unresolved-reference", importer, "The local module reference has no unique existing target; review it before moving files.", { specifier: edge.specifier, position: edge.position }));
+      continue;
+    }
+    const nextTarget = targetMove ?? target;
+    if (!targetMove && !importerMoves) continue;
+    if (edge.referenceKind === "path-sensitive") {
+      blockers.push(blocker("path-sensitive-reference", importer, "This mock, URL, or resolver reference may depend on a file's location and needs manual review.", { specifier: edge.specifier, position: edge.position, target: nextTarget }));
+      continue;
+    }
+    if (edge.sourceKind === "require" && hasRequireBinding(text, importer)) {
+      blockers.push(blocker("shadowed-require", importer, "A local binding named require makes this call ambiguous; review it before rewriting.", { specifier: edge.specifier, position: edge.position }));
+      continue;
+    }
+    let nextSpecifier = generatedSpecifier(absoluteRoot, config, movedImporter, nextTarget, edge.specifier, resolved.kind);
+    if (!checkProjectedResolution(absoluteRoot, config, movedImporter, nextSpecifier, nextTarget, inventory)) {
+      const clean = cleanSpecifier(nextSpecifier);
+      if (!path.posix.extname(cleanSpecifier(edge.specifier)) && path.posix.basename(nextTarget).startsWith("index.")) {
+        const suffix = nextSpecifier.slice(clean.length);
+        nextSpecifier = `${clean.replace(/\/$/, "")}/index${suffix}`;
+      }
+    }
+    if (!checkProjectedResolution(absoluteRoot, config, movedImporter, nextSpecifier, nextTarget, inventory)) {
+      blockers.push(blocker("projected-resolution-ambiguous", importer, "The rewritten specifier would not resolve uniquely to the intended file in the projected layout.", { specifier: edge.specifier, proposedSpecifier: nextSpecifier, target: nextTarget }));
+      continue;
+    }
+    const key = importer;
+    const current = updatesByPath.get(key) ?? { path: importer, original: text, edits: [] };
+    const literal = dependencyLiterals(importer, text).dependencies.find((entry) => entry.position === edge.position && entry.specifier === edge.specifier);
+    if (!literal) {
+      blockers.push(blocker("reference-range-missing", importer, "The dependency literal could not be matched to its source range."));
+      continue;
+    }
+    const raw = text.slice(literal.position, literal.end);
+    current.edits.push({ start: literal.position, end: literal.end, value: quoteLiteral(nextSpecifier, raw) });
+    updatesByPath.set(key, current);
+  }
+
+  const updates = [...updatesByPath.values()].map(({ path: file, original, edits }) => {
+    let contents = original;
+    for (const edit of edits.sort((a, b) => b.start - a.start)) contents = `${contents.slice(0, edit.start)}${edit.value}${contents.slice(edit.end)}`;
+    const sourceFingerprint = contentFingerprint(original);
+    return { path: file, contents, contentFingerprint: contentFingerprint(contents), sourceFingerprint };
+  }).filter((entry) => entry.contents !== files.get(entry.path));
+
+  return {
+    updates,
+    blockers: [...new Map(blockers.map((entry) => [`${entry.code}\0${entry.path}\0${entry.position ?? ""}\0${entry.specifier ?? ""}`, entry])).values()],
+    entries: [...entries.values()].sort((a, b) => a.path.localeCompare(b.path)),
+  };
+}

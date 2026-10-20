@@ -419,6 +419,39 @@ function sourceCandidates(unresolved, extension, extensionMap) {
   ];
 }
 
+/** Return the exact filesystem candidates used by the static module resolver. */
+export function moduleSpecifierCandidates({
+  importerPath,
+  specifier,
+  settings,
+  extensionMap,
+  cwd = process.cwd(),
+} = {}) {
+  if (typeof specifier !== "string") return null;
+  const cleanSpecifier = stripSpecifierQueryAndHash(specifier);
+  const alias = normalizeAlias(settings?.alias);
+  const kind = specifierKind(cleanSpecifier, alias);
+  if (!kind) return null;
+
+  let unresolved;
+  if (kind === "relative") {
+    const importer = absolutePath(importerPath, cwd);
+    if (!importer) return { kind, cleanSpecifier, unresolved: null, candidates: [] };
+    unresolved = path.resolve(path.dirname(importer), cleanSpecifier);
+  } else {
+    const sourceRoot = sourceRootForSettings(settings, cwd);
+    const aliasTarget = cleanSpecifier.slice(alias.length).replace(/^\/+/, "");
+    unresolved = path.resolve(sourceRoot, aliasTarget);
+  }
+  const extension = path.posix.extname(cleanSpecifier);
+  return {
+    kind,
+    cleanSpecifier,
+    unresolved,
+    candidates: sourceCandidates(unresolved, extension, extensionMap),
+  };
+}
+
 /**
  * Resolve a relative or configured-alias module specifier to one source file.
  *
@@ -453,37 +486,20 @@ export function resolveModuleSpecifier({
     return null;
   }
 
-  const cleanSpecifier = stripSpecifierQueryAndHash(specifier);
-  const alias = normalizeAlias(settings?.alias);
-  const kind = specifierKind(cleanSpecifier, alias);
-  if (!kind) {
+  const resolution = moduleSpecifierCandidates({ importerPath, specifier, settings, extensionMap, cwd });
+  if (!resolution) {
     resolveCache.set(cacheKey, null);
     return null;
   }
-
-  let unresolved;
-  if (kind === "relative") {
-    const importer = absolutePath(importerPath, cwd);
-    if (!importer) {
-      const result = { kind, cleanSpecifier, target: null };
-      resolveCache.set(cacheKey, result);
-      return { ...result };
-    }
-    unresolved = path.resolve(path.dirname(importer), cleanSpecifier);
-  } else {
-    const sourceRoot = sourceRootForSettings(settings, cwd);
-    const aliasTarget = cleanSpecifier.slice(alias.length).replace(/^\/+/, "");
-    unresolved = path.resolve(sourceRoot, aliasTarget);
+  if (!resolution.unresolved) {
+    const result = { kind: resolution.kind, cleanSpecifier: resolution.cleanSpecifier, target: null };
+    resolveCache.set(cacheKey, result);
+    return { ...result };
   }
-
-  const extension = path.posix.extname(cleanSpecifier);
-  const target = uniqueExistingFile(
-    sourceCandidates(unresolved, extension, extensionMap),
-    namespace,
-  );
+  const target = uniqueExistingFile(resolution.candidates, namespace);
   // Preserve the lexical destination even when no unique source file exists.
   // Impact inventories need it to retain unresolved incoming dependencies.
-  const result = { kind, cleanSpecifier, target, unresolved };
+  const result = { kind: resolution.kind, cleanSpecifier: resolution.cleanSpecifier, target, unresolved: resolution.unresolved };
   resolveCache.set(cacheKey, result);
   return { ...result };
 }

@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
+import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { observeRepositoryPath } from "#src/repository/inspect-path.js";
 import { publicEntrypointsForSettings, resetModuleSpecifierResolverCaches, resolveModuleSpecifier } from "#src/repository/module-specifier-resolver.js";
@@ -24,21 +25,72 @@ export function observeChangePath(root, relative) {
   return { path: relative, kind: state.kind, ...(state.kind === "file" ? { fingerprint: contentFingerprint(fs.readFileSync(absolute)) } : {}) };
 }
 
-function dependencyLiterals(file, contents) {
+export function dependencyLiterals(file, contents) {
   const source = ts.createSourceFile(file, contents, ts.ScriptTarget.Latest, true);
   const dependencies = [];
   const unknown = [];
   function visit(node) {
     let argument;
-    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) argument = node.moduleSpecifier;
-    else if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference)) argument = node.moduleReference.expression;
-    else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) argument = node.argument.literal;
-    else if (ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
-      (ts.isIdentifier(node.expression) && node.expression.text === "require"))) {
+    let referenceKind = "module";
+    let sourceKind;
+    if (node.kind === ts.SyntaxKind.JSDocImportTag && node.moduleSpecifier) {
+      argument = node.moduleSpecifier;
+      sourceKind = "jsdoc-import";
+    } else if (node.kind === ts.SyntaxKind.JSDocImportType) {
+      const jsDocArgument = node.argument;
+      argument = ts.isLiteralTypeNode(jsDocArgument) ? jsDocArgument.literal : jsDocArgument;
+      sourceKind = "jsdoc-import-type";
+    } else if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) argument = node.moduleSpecifier;
+    else if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference)) {
+      argument = node.moduleReference.expression;
+      sourceKind = "import-equals";
+    } else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) {
+      argument = node.argument.literal;
+      sourceKind = "import-type";
+    } else if (ts.isCallExpression(node) && (
+      node.expression.kind === ts.SyntaxKind.ImportKeyword ||
+      (ts.isIdentifier(node.expression) && node.expression.text === "require") ||
+      (ts.isPropertyAccessExpression(node.expression) &&
+        ((ts.isIdentifier(node.expression.expression) && node.expression.expression.text === "require" && node.expression.name.text === "resolve") ||
+          (ts.isMetaProperty(node.expression.expression) && node.expression.expression.keywordToken === ts.SyntaxKind.ImportKeyword && node.expression.expression.name.text === "meta" && node.expression.name.text === "resolve") ||
+          ["mock", "doMock", "unmock", "doUnmock"].includes(node.expression.name.text)))
+    )) {
       argument = node.arguments[0];
+      if (node.expression.kind === ts.SyntaxKind.ImportKeyword) sourceKind = "dynamic-import";
+      else if (ts.isIdentifier(node.expression) && node.expression.text === "require") sourceKind = "require";
+      else if (ts.isPropertyAccessExpression(node.expression)) {
+        sourceKind = node.expression.name.text === "resolve" ? "resolve-call" : "mock-call";
+        referenceKind = "path-sensitive";
+      }
+      if (!argument || !ts.isStringLiteralLike(argument)) unknown.push({ code: "dynamic-dependency", path: file, position: node.getStart(source) });
+    } else if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "URL" &&
+      node.arguments?.[1] && ts.isPropertyAccessExpression(node.arguments[1]) &&
+      ts.isMetaProperty(node.arguments[1].expression) && node.arguments[1].expression.keywordToken === ts.SyntaxKind.ImportKeyword &&
+      node.arguments[1].expression.name.text === "meta" && node.arguments[1].name.text === "url") {
+      argument = node.arguments[0];
+      referenceKind = "path-sensitive";
+      sourceKind = "new-url";
       if (!argument || !ts.isStringLiteralLike(argument)) unknown.push({ code: "dynamic-dependency", path: file, position: node.getStart(source) });
     }
-    if (argument && ts.isStringLiteralLike(argument)) dependencies.push({ specifier: argument.text, position: argument.getStart(source) });
+    if (argument && ts.isStringLiteralLike(argument)) {
+      const position = argument.getStart(source);
+      if (!dependencies.some((entry) => entry.position === position)) dependencies.push({
+        specifier: argument.text,
+        position,
+        end: argument.getEnd(),
+        syntax: ts.SyntaxKind[node.kind],
+        literalSyntax: ts.SyntaxKind[argument.kind],
+        sourceKind: sourceKind ?? (ts.isImportDeclaration(node) ? "import" : ts.isExportDeclaration(node) ? "export" : "unknown"),
+        referenceKind,
+      });
+    }
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) &&
+      ["join", "resolve"].includes(node.expression.name.text) && node.arguments.some((entry) =>
+        ts.isIdentifier(entry) && ["__dirname", "__filename"].includes(entry.text) ||
+        ts.isPropertyAccessExpression(entry) && ts.isMetaProperty(entry.expression) && entry.expression.name.text === "meta" && entry.name.text === "url")) {
+      unknown.push({ code: "path-sensitive-computed", path: file, position: node.getStart(source) });
+    }
+    for (const doc of node.jsDoc ?? []) visit(doc);
     ts.forEachChild(node, visit);
   }
   visit(source);
@@ -98,7 +150,21 @@ export function observeArchitectureChange(root, config, comparison, proposed = c
     if (inside(featurePath, file)) limitations.push(...parsed.unknown);
     for (const dependency of parsed.dependencies) {
       const resolved = resolveModuleSpecifier({ importerPath: path.join(root, file), specifier: dependency.specifier, settings: config, cwd: root });
-      const target = resolved?.target ? path.relative(root, resolved.target).split(path.sep).join("/") : null;
+      let unsupportedLocalPath = null;
+      if (!resolved && (dependency.specifier.startsWith("/") || dependency.specifier.startsWith("file:"))) {
+        try {
+          const absolute = dependency.specifier.startsWith("file:")
+            ? fileURLToPath(new URL(dependency.specifier))
+            : path.resolve(dependency.specifier);
+          const relative = path.relative(root, absolute);
+          if (relative && relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative)) {
+            unsupportedLocalPath = relative.split(path.sep).join("/");
+          }
+        } catch {
+          // Invalid file URLs stay outside the statically resolvable inventory.
+        }
+      }
+      const target = resolved?.target ? path.relative(root, resolved.target).split(path.sep).join("/") : unsupportedLocalPath;
       const candidate = resolved?.unresolved ? path.relative(root, resolved.unresolved).split(path.sep).join("/") : null;
       if (!inside(featurePath, file) && !(target && inside(featurePath, target)) && !(candidate && inside(featurePath, candidate))) continue;
       if (target) {
@@ -107,7 +173,9 @@ export function observeArchitectureChange(root, config, comparison, proposed = c
         relevant.add(target);
       }
       relevant.add(file);
-      imports.push({ path: file, ...dependency, target, status: target ? "resolved" : "unresolved", automatic: false });
+      imports.push({ path: file, ...dependency,
+        ...(unsupportedLocalPath ? { referenceKind: "unsupported-path" } : {}),
+        target, status: target ? "resolved" : "unresolved", automatic: false });
       if (!target) limitations.push({ code: "unresolved-dependency", path: file, specifier: dependency.specifier,
         message: "No unique static target was resolved. Review this dependency before changing the feature's files or public contract." });
     }

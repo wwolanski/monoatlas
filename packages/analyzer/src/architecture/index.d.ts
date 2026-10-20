@@ -490,6 +490,8 @@ export interface ArchitectureChangeRequest {
   readonly decisions?: Readonly<Record<string, string | null>>;
   readonly extensions?: Readonly<Record<string, boolean | null>>;
   readonly presets?: Readonly<Record<string, { readonly preset: string; readonly version: number } | null>>;
+  /** Explicit repository-relative destinations for an organize-api migration. */
+  readonly moves?: readonly { readonly from: string; readonly to: string }[];
   readonly policy?: {
     readonly rules?: Readonly<Record<string, boolean | Readonly<Record<string, unknown>> | null>>;
     readonly ignores?: readonly string[];
@@ -499,7 +501,19 @@ export interface ArchitectureChangeRequest {
 
 export interface ArchitectureChangeObservation {
   readonly entries: readonly { readonly path: string; readonly kind: "file" | "directory" | "missing" | "other" | "blocked"; readonly fingerprint?: string; readonly code?: string }[];
-  readonly imports: readonly { readonly path: string; readonly specifier: string; readonly position: number; readonly target: string | null; readonly status: "resolved" | "unresolved"; readonly automatic: false }[];
+  readonly imports: readonly {
+    readonly path: string;
+    readonly specifier: string;
+    readonly position: number;
+    readonly end?: number;
+    readonly syntax?: string;
+    readonly literalSyntax?: string;
+    readonly sourceKind?: string;
+    readonly referenceKind?: "module" | "path-sensitive" | "unsupported-path";
+    readonly target: string | null;
+    readonly status: "resolved" | "unresolved";
+    readonly automatic: false;
+  }[];
   readonly limitations: readonly { readonly code: string; readonly path?: string; readonly message?: string; readonly position?: number }[];
   readonly publicEntrypoints?: readonly string[];
   readonly publicEntrypointCandidates?: readonly string[];
@@ -514,6 +528,7 @@ export interface ArchitectureValueChange<T> {
 
 export interface ArchitectureBoundaryShape {
   readonly path: string;
+  readonly nodeId?: string;
   readonly kind: ArchitectureNodeKind;
   readonly role: string;
   readonly module: string | null;

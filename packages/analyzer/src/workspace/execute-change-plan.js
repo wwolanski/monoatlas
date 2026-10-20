@@ -19,24 +19,124 @@ function eligible(plan) {
   const { id, ...body } = plan ?? {};
   if (plan?.apiVersion !== "repoatlas.change-plan/v1") return [issue("unsupported-plan-version", "Expected repoatlas.change-plan/v1; recompute and review the plan.")];
   if (id !== contentFingerprint(canonicalJson(body))) return [issue("plan-modified", "Plan contents differ from its identifier; recompute and review the plan.")];
-  if (plan.change?.kind !== "add-feature") return [issue("unsupported-application", "This executor supports add-feature. API migrations require a separate implementation and review.")];
+  if (!["add-feature", "organize-api"].includes(plan.change?.kind)) return [issue("unsupported-application", "This executor supports reviewed add-feature and API organization plans.")];
+  if (plan.change.kind === "organize-api" && !plan.operations?.some((op) => op.kind === "move-file")) {
+    return [issue("unsupported-application", "This API organization plan has no explicit file moves. Review and resolve its manual tasks before applying it.")];
+  }
   if (plan.policies?.controls?.length || plan.policies?.requiresSeparateReview || Object.keys(plan.change.policy ?? {}).length) {
     return [issue("policy-review-required", "Apply does not change rule or provider controls. Review policy changes separately with the repository owner.")];
   }
   if (plan.status !== "reviewable" || plan.tasks?.length || plan.blockers?.length) return [issue("plan-not-automatic", "Resolve the plan's blockers and manual tasks, then recompute and review it.")];
-  if (!Array.isArray(plan.operations) || !plan.operations.length || plan.operations.some((op) =>
-    !op.automatic || !["create-file", "create-directory", "update-config"].includes(op.kind) ||
-    (op.kind === "update-config" ? op.path !== configPath : !inside(plan.scope.path, op.path)) ||
-    (op.kind === "create-file" && (typeof op.contents !== "string" || op.contentFingerprint !== contentFingerprint(op.contents))))) {
-    return [issue("unsupported-operation", "Every operation must create a planned feature boundary/file or update its local configuration.")];
+  if (!Array.isArray(plan.operations) || !plan.operations.length) return [issue("unsupported-operation", "The plan must contain explicit automatic operations.")];
+
+  const migration = plan.change.kind === "organize-api";
+  const preconditions = new Map((Array.isArray(plan.preconditions) ? plan.preconditions : [])
+    .filter((entry) => entry && typeof entry.path === "string").map((entry) => [entry.path, entry]));
+  const outputs = new Set();
+  const sources = new Set();
+  const directories = new Set();
+  for (const op of plan.operations) {
+    if (op.automatic !== true) return [issue("unsupported-operation", "Every operation must be explicitly marked automatic before it can be applied.")];
+    if (op.kind === "update-config") {
+      if (op.path !== configPath) return [issue("unsupported-operation", "Configuration operations may only update .repoatlas/config.yaml.")];
+      continue;
+    }
+    if (op.kind === "create-directory") {
+      if (!inside(plan.scope.path, op.path)) return [issue("unsupported-operation", "Created directories must stay inside the planned feature boundary.")];
+      if (directories.has(op.path)) return [issue("unsupported-operation", "The plan contains duplicate directory operations.")];
+      directories.add(op.path);
+      continue;
+    }
+    if (!migration && op.kind === "create-file") {
+      if (!inside(plan.scope.path, op.path) || typeof op.contents !== "string" || op.contentFingerprint !== contentFingerprint(op.contents)) {
+        return [issue("unsupported-operation", "Created files must match their reviewed contents and stay inside the planned feature boundary.")];
+      }
+      if (outputs.has(op.path)) return [issue("unsupported-operation", "The plan contains conflicting writes to one path.")];
+      outputs.add(op.path);
+      continue;
+    }
+    if (migration && op.kind === "move-file") {
+      const source = op.path;
+      const destination = op.to;
+      const precondition = preconditions.get(source);
+      if (!inside(plan.scope.path, source) || !inside(plan.scope.path, destination) || source === destination ||
+          typeof op.contents !== "string" || op.contentFingerprint !== contentFingerprint(op.contents) ||
+          !/^sha256:[a-f0-9]{64}$/.test(op.sourceFingerprint ?? "") ||
+          precondition?.kind !== "file" || precondition.fingerprint !== op.sourceFingerprint) {
+        return [issue("unsupported-operation", "API moves must stay inside the planned boundary and include matching source and destination contents fingerprints.")];
+      }
+      if (outputs.has(destination) || sources.has(source)) return [issue("unsupported-operation", "The plan contains conflicting file moves or writes.")];
+      outputs.add(destination);
+      sources.add(source);
+      continue;
+    }
+    if (migration && op.kind === "update-file") {
+      const precondition = preconditions.get(op.path);
+      if (op.path === configPath || typeof op.contents !== "string" || op.contentFingerprint !== contentFingerprint(op.contents) ||
+          !/^sha256:[a-f0-9]{64}$/.test(op.sourceFingerprint ?? "") ||
+          precondition?.kind !== "file" || precondition.fingerprint !== op.sourceFingerprint) {
+        return [issue("unsupported-operation", "Importer updates must include contents and a matching fingerprint for the existing file.")];
+      }
+      if (outputs.has(op.path) || sources.has(op.path)) return [issue("unsupported-operation", "The plan contains conflicting file updates or moves.")];
+      outputs.add(op.path);
+      continue;
+    }
+    return [issue("unsupported-operation", "This plan contains an operation the reviewed executor does not support.")];
+  }
+  if (migration && [...outputs].some((target) => sources.has(target))) {
+    return [issue("unsupported-operation", "A moved file cannot also be a destination or importer update in the same plan.")];
   }
   return [];
 }
 
+function expandOperations(plan) {
+  const directories = [];
+  const writes = [];
+  const removals = [];
+  const configurations = [];
+  for (const op of plan.operations) {
+    if (op.kind === "create-directory") directories.push({ kind: op.kind, path: op.path, before: null, after: null });
+    else if (op.kind === "create-file") writes.push({ kind: op.kind, path: op.path, before: null, after: op.contents });
+    else if (op.kind === "update-file") writes.push({ kind: op.kind, path: op.path, beforePath: op.path, after: op.contents, sourceFingerprint: op.sourceFingerprint });
+    else if (op.kind === "move-file") {
+      writes.push({ kind: "create-file", path: op.to, before: null, after: op.contents, beforePath: op.path,
+        sourceFingerprint: op.sourceFingerprint, moveSource: op.path });
+      removals.push({ kind: "remove-file", path: op.path, beforePath: op.path, after: null, sourceFingerprint: op.sourceFingerprint });
+    } else if (op.kind === "update-config") configurations.push({ kind: op.kind, path: op.path });
+  }
+  directories.sort((a, b) => a.path.split("/").length - b.path.split("/").length || a.path.localeCompare(b.path));
+  return [...directories, ...writes, ...removals, ...configurations];
+}
+
+function baselineFile(root, relative) {
+  assertSafeWriteTargets(root, [relative]);
+  const target = path.join(root, relative);
+  const noFollow = fs.constants.O_NOFOLLOW ?? 0;
+  const descriptor = fs.openSync(target, fs.constants.O_RDONLY | noFollow);
+  try {
+    const stat = fs.fstatSync(descriptor);
+    if (!stat.isFile()) throw new Error(`Planned source is not a regular file: ${relative}`);
+    const bytes = fs.readFileSync(descriptor);
+    const contents = bytes.toString("utf8");
+    if (!Buffer.from(contents, "utf8").equals(bytes)) throw new Error(`Planned source is not valid UTF-8: ${relative}`);
+    return { contents, fingerprint: contentFingerprint(bytes), mode: stat.mode & 0o7777,
+      identity: { dev: stat.dev, ino: stat.ino } };
+  } finally { fs.closeSync(descriptor); }
+}
+
 function makeSteps(root, plan) {
-  return [...plan.operations].sort((a, b) => Number(a.kind === "update-config") - Number(b.kind === "update-config"))
-    .map((op) => {
-      if (op.kind !== "update-config") return { kind: op.kind, path: op.path, before: null, after: op.contents ?? null, state: "pending" };
+  const baselines = new Map();
+  const baseline = (relative, expectedFingerprint) => {
+    if (!baselines.has(relative)) baselines.set(relative, baselineFile(root, relative));
+    const value = baselines.get(relative);
+    if (expectedFingerprint && value.fingerprint !== expectedFingerprint) {
+      throw new Error(`Source changed before writing: ${relative}. Preserve it and recompute the plan.`);
+    }
+    return value;
+  };
+  return expandOperations(plan).map((operation) => {
+    if (operation.kind === "create-directory") return { ...operation, state: "pending" };
+    if (operation.kind === "update-config") {
       const target = path.join(root, configPath);
       const before = fs.readFileSync(target, "utf8");
       const document = parseDocument(before);
@@ -47,27 +147,58 @@ function makeSteps(root, plan) {
         throw new Error("Configuration update would change fields outside the selected feature. Recompute the plan.");
       }
       const stat = fs.statSync(target);
-      return { kind: op.kind, path: op.path, before, after, mode: stat.mode & 0o7777,
+      return { kind: operation.kind, path: operation.path, before, after, mode: stat.mode & 0o7777,
         beforeIdentity: { dev: stat.dev, ino: stat.ino }, state: "pending" };
-    });
+    }
+    if (operation.beforePath) {
+      const original = baseline(operation.beforePath, operation.sourceFingerprint);
+      return { kind: operation.kind, path: operation.path, before: operation.kind === "remove-file" || operation.kind === "update-file" ? original.contents : null,
+        after: operation.after, sourceFingerprint: operation.sourceFingerprint, mode: original.mode,
+        beforeIdentity: original.identity, ...(operation.moveSource ? { moveSource: operation.moveSource } : {}), state: "pending" };
+    }
+    return { kind: operation.kind, path: operation.path, before: null, after: operation.after, state: "pending" };
+  });
 }
 
 function assertJournal(root, plan, state) {
   if (canonicalJson(state.journal.plan) !== canonicalJson(plan) || plan.root !== root) throw new Error("Journal belongs to a different plan or repository.");
-  // Reconstruct all writes from the reviewed plan and the recorded original YAML.
-  const operations = [...plan.operations].sort((a, b) => Number(a.kind === "update-config") - Number(b.kind === "update-config"));
+  const operations = expandOperations(plan);
   if (operations.length !== state.journal.steps.length) throw new Error("Journal operations differ from the reviewed plan.");
   for (const [index, step] of state.journal.steps.entries()) {
     const op = operations[index];
-    if (op.path !== step.path || op.kind !== step.kind || !["pending", "intent", "done", "reverted"].includes(step.state)) throw new Error("Journal step differs from the reviewed plan.");
+    if (op.path !== step.path || op.kind !== step.kind || !["pending", "intent", "done", "reverted"].includes(step.state) ||
+        (op.kind !== "update-config" && step.after !== op.after) || (op.moveSource && step.moveSource !== op.moveSource) ||
+        (op.sourceFingerprint && step.sourceFingerprint !== op.sourceFingerprint)) throw new Error("Journal step differs from the reviewed plan.");
     if (step.stage && step.stage !== `.repoatlas/changes/${plan.id.slice(7)}-${index}.stage`) throw new Error("Invalid journal stage path.");
-    if (step.restoreStage && (step.kind !== "update-config" || step.restoreStage !== `${step.stage}.restore`)) throw new Error("Invalid journal restoration stage path.");
+    if (step.restoreStage && (!["update-config", "update-file"].includes(step.kind) || step.restoreStage !== `${step.stage}.restore`)) throw new Error("Invalid journal restoration stage path.");
     if (op.kind === "update-config") {
       const document = parseDocument(step.before);
       if (contentFingerprint(canonicalJson(document.toJS())) !== plan.fingerprints.configuration) throw new Error("Journal configuration baseline differs from the plan.");
       document.setIn(["architecture", "features", plan.scope.feature], plan.targetContract.architecture.features[plan.scope.feature]);
       if (step.after !== document.toString() || canonicalJson(parseDocument(step.after).toJS()) !== canonicalJson(plan.targetContract)) throw new Error("Journal configuration output differs from the plan.");
-    } else if (step.before !== null || step.after !== (op.contents ?? null)) throw new Error("Journal contents differ from the plan.");
+    } else if (["update-file", "remove-file"].includes(op.kind)) {
+      if (typeof step.before !== "string" || contentFingerprint(step.before) !== op.sourceFingerprint || step.beforeIdentity?.dev === undefined ||
+          step.beforeIdentity?.ino === undefined || !Number.isInteger(step.mode) || step.mode < 0 || step.mode > 0o7777) {
+        throw new Error("Journal source baseline differs from the reviewed plan.");
+      }
+    } else if (step.before !== null) throw new Error("Journal contents differ from the plan.");
+    if (op.moveSource && (step.before !== null || step.beforeIdentity?.dev === undefined || step.beforeIdentity?.ino === undefined || !Number.isInteger(step.mode))) {
+      throw new Error("Journal move destination lost its source identity or mode.");
+    }
+    if (op.kind === "remove-file" && !["pending", "reverted"].includes(step.state) &&
+        (!step.stage || step.identity?.dev !== step.beforeIdentity?.dev || step.identity?.ino !== step.beforeIdentity?.ino)) {
+      throw new Error("Journal source removal lost its recorded inode ownership.");
+    }
+  }
+  for (const [index, operation] of operations.entries()) {
+    if (!operation.moveSource) continue;
+    const removalIndex = operations.findIndex((candidate) => candidate.kind === "remove-file" && candidate.path === operation.moveSource);
+    const destination = state.journal.steps[index];
+    const source = state.journal.steps[removalIndex];
+    if (removalIndex < 0 || destination.sourceFingerprint !== source.sourceFingerprint || destination.mode !== source.mode ||
+        canonicalJson(destination.beforeIdentity) !== canonicalJson(source.beforeIdentity)) {
+      throw new Error("Journal move destination and source do not preserve the same original file identity and mode.");
+    }
   }
 }
 
@@ -75,8 +206,10 @@ function outputStateIssues(root, state) {
   const issues = [];
   for (const step of state.journal.steps) {
     const observed = observeChangePath(root, step.path);
-    const expected = step.kind === "create-directory" ? "directory" : "file";
-    if (observed.kind !== expected || (expected === "file" && observed.fingerprint !== contentFingerprint(step.after))) {
+    const expected = step.kind === "create-directory" ? "directory" : step.kind === "remove-file" ? "missing" : "file";
+    const modeChanged = expected === "file" && step.mode !== undefined && observed.kind === "file" &&
+      (fs.lstatSync(path.join(root, step.path)).mode & 0o7777) !== step.mode;
+    if (observed.kind !== expected || (expected === "file" && observed.fingerprint !== contentFingerprint(step.after)) || modeChanged) {
       issues.push({ code: "applied-state-changed", path: step.path, message: "Previously applied output has changed. Preserve subsequent work; do not recreate it by applying the old plan." });
     }
   }
@@ -133,6 +266,11 @@ export async function executeRepositoryChangePlan({ root = process.cwd(), plan, 
       if (result.issues.length) return result;
       result.alreadyApplied = true;
       if (dryRun) return { ...result, ok: true, status: "dry-run" };
+      if (state.journal.status === "completed" && !journals.completed) {
+        cleanupChangeStages(repositoryRoot, state, { completed: true });
+        finishChangeJournal(repositoryRoot, state);
+        return { ...result, ok: true, status: "already-completed" };
+      }
       // Completed receipts are immutable; verification can be repeated without writes.
       if (journals.completed) {
         await verifyResult(result, verify, repositoryRoot);
@@ -169,7 +307,7 @@ export async function executeRepositoryChangePlan({ root = process.cwd(), plan, 
     }
     state.journal.status = result.status;
     saveChangeJournal(repositoryRoot, state);
-    cleanupChangeStages(repositoryRoot, state);
+    cleanupChangeStages(repositoryRoot, state, { completed: result.ok });
     if (result.ok) finishChangeJournal(repositoryRoot, state);
   } catch (error) {
     result.ok = false;
@@ -217,6 +355,13 @@ export function recoverRepositoryChangePlan({ root = process.cwd(), plan, dryRun
       if (state.journal.status !== "completed" || journals.completed.source !== state.source) throw new Error("Active and completed journals conflict; preserve both for review.");
       if (!dryRun) finishChangeJournal(repositoryRoot, state);
       return { ...result, ok: true, status: "already-completed" };
+    }
+    if (state.journal.status === "completed") {
+      result.issues = outputStateIssues(repositoryRoot, state);
+      if (result.issues.length) return { ...result, status: "recovery-required" };
+      cleanupChangeStages(repositoryRoot, state, { completed: true, dryRun });
+      if (!dryRun) finishChangeJournal(repositoryRoot, state);
+      return { ...result, ok: true, status: dryRun ? "dry-run" : "already-completed" };
     }
     result.issues = unchangedInheritedConfiguration(repositoryRoot, state);
     if (!result.issues.length) result.issues = rollbackChangeJournal(repositoryRoot, state, { dryRun });

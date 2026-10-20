@@ -1,0 +1,219 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+
+import { afterEach, describe, expect, it } from "vitest";
+
+import { dependencyLiterals, observeArchitectureChange } from "@/repository/change-observation.js";
+import { planMigrationReferences } from "@/repository/migration-references.js";
+
+const roots = [];
+function setup(files) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-migration-refs-"));
+  roots.push(root);
+  for (const [file, contents] of Object.entries(files)) {
+    const absolute = path.join(root, file);
+    fs.mkdirSync(path.dirname(absolute), { recursive: true });
+    fs.writeFileSync(absolute, contents);
+  }
+  const config = { root, alias: "@", paths: { source: "src" } };
+  const entries = [];
+  function walk(dir = "src") {
+    const absolute = path.join(root, dir);
+    if (!fs.existsSync(absolute)) return;
+    for (const item of fs.readdirSync(absolute, { withFileTypes: true })) {
+      const relative = `${dir}/${item.name}`;
+      if (item.isDirectory()) {
+        entries.push({ path: relative, kind: "directory" });
+        walk(relative);
+      } else entries.push({ path: relative, kind: "file" });
+    }
+  }
+  walk();
+  return { root, config, entries };
+}
+
+afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
+
+describe("planMigrationReferences", () => {
+  it("rewrites only module literal ranges in moved files and incoming importers", () => {
+    const { root, config, entries } = setup({
+      "src/features/orders/api.ts": "export const api = 1;\n",
+      "src/features/orders/service.ts": "import { api } from './api.js'; // keep this comment\nexport type T = import('./api.js').Api;\n",
+      "src/shared/consumer.ts": "export { api } from '@/features/orders/api.js';\n",
+    });
+    const service = "src/features/orders/service.ts";
+    const consumer = "src/shared/consumer.ts";
+    const observation = {
+      entries,
+      imports: [
+        { path: service, specifier: "./api.js", position: fs.readFileSync(path.join(root, service), "utf8").indexOf("'./api.js'") , target: "src/features/orders/api.ts" },
+        { path: service, specifier: "./api.js", position: fs.readFileSync(path.join(root, service), "utf8").lastIndexOf("'./api.js'") , target: "src/features/orders/api.ts" },
+        { path: consumer, specifier: "@/features/orders/api.js", position: fs.readFileSync(path.join(root, consumer), "utf8").indexOf("'@/features/orders/api.js'") , target: "src/features/orders/api.ts" },
+      ],
+    };
+    const result = planMigrationReferences({
+      root, config, observation,
+      moves: [{ from: "src/features/orders/api.ts", to: "src/features/orders/data/api.ts" }],
+    });
+    expect(result.blockers).toEqual([]);
+    expect(result.updates.map(({ path: file, contents }) => [file, contents])).toEqual(expect.arrayContaining([
+      [service, "import { api } from './data/api.js'; // keep this comment\nexport type T = import('./data/api.js').Api;\n"],
+      [consumer, "export { api } from '@/features/orders/data/api.js';\n"],
+    ]));
+    expect(result.updates.every((entry) => entry.sourceFingerprint && entry.contentFingerprint)).toBe(true);
+  });
+
+  it("uses an explicit index path when extensionless resolution would become ambiguous", () => {
+    const { root, config, entries } = setup({
+      "src/features/orders/api/index.ts": "export const api = 1;\n",
+      "src/features/orders/service.ts": "import './api';\n",
+      "src/features/orders/data/read.ts": "export const read = 1;\n",
+    });
+    entries.push({ path: "src/features/orders/data/read/index.ts", kind: "file" });
+    const result = planMigrationReferences({
+      root, config, observation: { entries, imports: [{
+        path: "src/features/orders/service.ts", specifier: "./api", position: 7, target: "src/features/orders/api/index.ts",
+      }] },
+      moves: [{ from: "src/features/orders/api/index.ts", to: "src/features/orders/data/read/index.ts" }],
+    });
+    expect(result.blockers).toEqual([]);
+    expect(result.updates[0].contents).toContain("./data/read/index");
+  });
+
+  it("blocks computed dependencies in moved sources and unresolved local references", () => {
+    const { root, config, entries } = setup({
+      "src/features/orders/service.ts": "const path = './missing.js'; import(path);\n",
+      "src/features/orders/api.ts": "export {};\n",
+    });
+    const result = planMigrationReferences({
+      root, config, observation: { entries, imports: [] },
+      moves: [{ from: "src/features/orders/service.ts", to: "src/features/orders/data/service.ts" }],
+    });
+    expect(result.blockers).toEqual(expect.arrayContaining([
+      expect.objectContaining({ code: "computed-dependency", path: "src/features/orders/service.ts" }),
+    ]));
+    expect(result.updates).toEqual([]);
+  });
+
+  it("blocks ambiguous incoming runtime-extension references", () => {
+    const { root, config, entries } = setup({
+      "src/features/orders/fetch.ts": "export {}\n",
+      "src/features/orders/fetch.js": "export {}\n",
+      "src/features/orders/consumer.ts": "import './fetch.js';\n",
+    });
+    const importer = "src/features/orders/consumer.ts";
+    const result = planMigrationReferences({
+      root, config, observation: { entries, imports: [{ path: importer, specifier: "./fetch.js", position: 7, target: null, status: "unresolved" }] },
+      moves: [{ from: "src/features/orders/fetch.ts", to: "src/features/orders/data/fetch.ts" }],
+    });
+    expect(result.blockers).toContainEqual(expect.objectContaining({ code: "unresolved-reference", path: importer, specifier: "./fetch.js" }));
+  });
+
+  it("accepts an empty source and blocks invalid UTF-8 bytes", () => {
+    const { root, config, entries } = setup({ "src/features/orders/empty.ts": "" });
+    const empty = planMigrationReferences({ root, config, observation: { entries, imports: [] }, moves: [{ from: "src/features/orders/empty.ts", to: "src/features/orders/data/empty.ts" }] });
+    expect(empty.blockers).not.toContainEqual(expect.objectContaining({ code: "move-source-unreadable" }));
+    const invalid = "src/features/orders/invalid.ts";
+    fs.writeFileSync(path.join(root, invalid), Buffer.from([0x66, 0x80]));
+    const result = planMigrationReferences({
+      root, config, observation: { entries: [...entries, { path: invalid, kind: "file" }], imports: [] },
+      moves: [{ from: invalid, to: "src/features/orders/data/invalid.ts" }],
+    });
+    expect(result.blockers).toContainEqual(expect.objectContaining({ code: "source-not-utf8", path: invalid }));
+  });
+
+  it("blocks moved path references and observed incoming mock references", () => {
+    const { root, config, entries } = setup({
+      "src/features/orders/api.ts": "export {}\n",
+      "src/features/orders/helper.ts": "export {}\n",
+      "src/features/orders/resource.json": "{}\n",
+      "src/features/orders/runtime.ts": "const file = __filename; const url = import.meta.url; new URL('./resource.json', import.meta.url); require.resolve('./helper.js');\n",
+      "src/shared/consumer.ts": "vi.mock('@/features/orders/api.js'); const resolved = import.meta.resolve('@/features/orders/api.js'); const required = require.resolve('@/features/orders/api.js');\n",
+      "src/shared/stable.ts": "const base = __dirname; import '@/features/orders/api.js';\n",
+    });
+    const consumer = "src/shared/consumer.ts";
+    const stable = "src/shared/stable.ts";
+    const observation = { entries, imports: [consumer, stable].flatMap((file) => dependencyLiterals(file, fs.readFileSync(path.join(root, file), "utf8")).dependencies.map((entry) => ({ path: file, ...entry }))) };
+    const result = planMigrationReferences({
+      root, config, observation,
+      moves: [{ from: "src/features/orders/api.ts", to: "src/features/orders/data/api.ts" }, { from: "src/features/orders/runtime.ts", to: "src/features/orders/runtime/server.ts" }],
+    });
+    expect(result.blockers).toContainEqual(expect.objectContaining({ code: "path-sensitive-reference", path: "src/features/orders/runtime.ts" }));
+    expect(result.blockers).toContainEqual(expect.objectContaining({ code: "path-sensitive-reference", path: consumer }));
+    expect(result.blockers).not.toContainEqual(expect.objectContaining({ code: "path-sensitive-reference", path: stable }));
+  });
+
+  it("blocks require calls when require is locally bound", () => {
+    const { root, config, entries } = setup({
+      "src/features/orders/api.ts": "export {}\n",
+      "src/features/orders/service.ts": "function run(require) { return require('./api.js'); }\n",
+    });
+    const service = "src/features/orders/service.ts";
+    const dependencies = dependencyLiterals(service, fs.readFileSync(path.join(root, service), "utf8")).dependencies;
+    const result = planMigrationReferences({ root, config, observation: { entries, imports: dependencies.map((entry) => ({ path: service, ...entry })) }, moves: [{ from: "src/features/orders/api.ts", to: "src/features/orders/data/api.ts" }] });
+    expect(result.blockers).toContainEqual(expect.objectContaining({ code: "shadowed-require", path: "src/features/orders/service.ts" }));
+    expect(result.updates).toEqual([]);
+  });
+
+  it("blocks absolute local references instead of treating them as external packages", () => {
+    const { root, config, entries } = setup({
+      "src/features/orders/api.ts": "export {}\n",
+      "src/features/orders/service.ts": "",
+    });
+    const absolute = path.join(root, "src/features/orders/api.ts");
+    const service = "src/features/orders/service.ts";
+    fs.writeFileSync(path.join(root, service), `import ${JSON.stringify(absolute)};\n`);
+    const position = fs.readFileSync(path.join(root, service), "utf8").indexOf(JSON.stringify(absolute));
+    const result = planMigrationReferences({
+      root, config, observation: { entries, imports: [{ path: service, specifier: absolute, position, target: "src/features/orders/api.ts", referenceKind: "unsupported-path" }] },
+      moves: [{ from: "src/features/orders/api.ts", to: "src/features/orders/data/api.ts" }],
+    });
+    expect(result.blockers).toContainEqual(expect.objectContaining({ code: "unsupported-reference", path: service, specifier: absolute }));
+  });
+
+  it("rewrites JSDoc import tags and import types through their literal ranges", () => {
+    const { root, config, entries } = setup({
+      "src/features/orders/api.ts": "export interface Api {}\n",
+      "src/features/orders/service.js": "/** @import {Api} from './api.js'\n * @type {import('./api.js').Api}\n */\nexport const value = {};\n",
+    });
+    const source = "src/features/orders/service.js";
+    const contents = fs.readFileSync(path.join(root, source), "utf8");
+    const dependencies = dependencyLiterals(source, contents).dependencies;
+    expect(dependencies).toHaveLength(2);
+    const result = planMigrationReferences({
+      root, config,
+      observation: { entries, imports: dependencies.map((entry) => ({ path: source, ...entry })) },
+      moves: [{ from: "src/features/orders/api.ts", to: "src/features/orders/data/api.ts" }],
+    });
+    expect(result.blockers).toEqual([]);
+    expect(result.updates[0].contents).toContain("@import {Api} from './data/api.js'");
+    expect(result.updates[0].contents).toContain("import('./data/api.js').Api");
+  });
+
+  it("observes incoming absolute and file URL references to a moved feature file", () => {
+    const { root, config } = setup({
+      "src/features/orders/index.ts": "export {}\n",
+      "src/features/orders/api.ts": "export {}\n",
+    });
+    const target = path.join(root, "src/features/orders/api.ts");
+    const absoluteImporter = "src/shared/absolute.ts";
+    const urlImporter = "src/shared/file-url.ts";
+    fs.mkdirSync(path.join(root, "src/shared"), { recursive: true });
+    fs.writeFileSync(path.join(root, absoluteImporter), `import ${JSON.stringify(target)};\n`);
+    fs.writeFileSync(path.join(root, urlImporter), `export * from ${JSON.stringify(pathToFileURL(target).href)};\n`);
+    const observation = observeArchitectureChange(root, {
+      ...config, paths: { source: "src", packages: null, tests: null }, testing: { roots: [] }, rules: {},
+    }, { scope: { path: "src/features/orders" }, requirements: [], boundaries: [] });
+    expect(observation.imports).toEqual(expect.arrayContaining([
+      expect.objectContaining({ path: absoluteImporter, target: "src/features/orders/api.ts", referenceKind: "unsupported-path" }),
+      expect.objectContaining({ path: urlImporter, target: "src/features/orders/api.ts", referenceKind: "unsupported-path" }),
+    ]));
+    const result = planMigrationReferences({
+      root, config, observation,
+      moves: [{ from: "src/features/orders/api.ts", to: "src/features/orders/data/api.ts" }],
+    });
+    expect(result.blockers.filter(({ code }) => code === "unsupported-reference")).toHaveLength(2);
+  });
+});

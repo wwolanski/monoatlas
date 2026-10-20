@@ -6,6 +6,7 @@ import { comparePolicyControls } from "#src/config/change-policy.js";
 import { observeChangePath, observeArchitectureChange, contentFingerprint } from "#src/repository/change-observation.js";
 import { resolveRepositoryRoot } from "#src/workspace/repository-root.js";
 import { assertSafeWriteTargets } from "#src/workspace/safe-write.js";
+import { planApiMigration } from "#src/workspace/plan-api-migration.js";
 
 const apiVersion = "repoatlas.change-plan/v1";
 const digest = (value) => contentFingerprint(canonicalJson(value));
@@ -66,7 +67,7 @@ function planOperations(comparison) {
   }
   const changed = comparison.choices.effective.some((entry) => entry.after?.module === "backend-integration" &&
     (entry.before?.value !== entry.after.value || entry.before?.active !== entry.after.active));
-  if (change.kind === "organize-api" && changed) {
+  if (change.kind === "organize-api" && changed && change.moves === undefined) {
     const apiBoundaries = [...comparison.moduleBoundaries.before, ...comparison.moduleBoundaries.after];
     const apiPath = apiBoundaries.map((entry) => entry.path).sort((a, b) => a.length - b.length || a.localeCompare(b))[0];
     const destinations = comparison.moduleBoundaries.after.filter((entry) => entry.kind === "directory").map((entry) => entry.path).sort();
@@ -108,6 +109,7 @@ export function planRepositoryChange({ root = process.cwd(), change } = {}) {
   const proposed = resolveRepositoryConfig(comparison.targetContract, repositoryRoot, { discoverTools: false });
   comparison.observation = observeArchitectureChange(repositoryRoot, config, comparison, proposed);
   const work = planOperations(comparison);
+  if (change.kind === "organize-api" && change.moves !== undefined) planApiMigration(repositoryRoot, config, comparison, work);
   const controls = comparePolicyControls(config, proposed);
   for (const control of controls) work.tasks.push({ code: "policy-change", field: control.field, automatic: false,
     message: "Review this policy change separately from code repair. The plan does not authorize weakening enforcement." });

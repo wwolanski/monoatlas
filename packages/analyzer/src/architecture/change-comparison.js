@@ -28,12 +28,33 @@ function patchMapping(current, patch, field) {
 /** Change requests are data; they never contain commands or executable transforms. */
 function proposeArchitectureContract(contract, change) {
   mapping(contract, "contract");
-  mapping(change, "change", ["kind", "feature", "decisions", "extensions", "presets", "policy"]);
+  mapping(change, "change", ["kind", "feature", "decisions", "extensions", "presets", "policy", "moves"]);
   if (typeof change.kind !== "string" || !change.kind) throw new TypeError("change.kind is required.");
   if (typeof change.feature !== "string" || !/^[a-zA-Z][a-zA-Z0-9_-]*$/.test(change.feature) ||
       ["__proto__", "constructor", "prototype"].includes(change.feature)) throw new TypeError("change.feature must be a single feature directory name.");
   if (!contract.architecture) throw new TypeError("Planning requires an existing feature-layered architecture contract.");
   const supported = ["add-feature", "organize-api"].includes(change.kind);
+  if (change.moves !== undefined) {
+    if (change.kind !== "organize-api" || !Array.isArray(change.moves) || !change.moves.length) {
+      throw new TypeError("change.moves requires organize-api and a non-empty list of explicit { from, to } assignments.");
+    }
+    const sources = new Set();
+    const targets = new Set();
+    for (const move of change.moves) {
+      mapping(move, "change.moves entry", ["from", "to"]);
+      for (const field of ["from", "to"]) {
+        if (typeof move[field] !== "string" || /[\\\\:]/.test(move[field]) || [...move[field]].some((char) => char.charCodeAt(0) < 32) ||
+            move[field].split("/").some((part) => !part || part === "." || part === "..")) {
+          throw new TypeError(`change.moves.${field} must be a normalized repository-relative file path.`);
+        }
+      }
+      if (move.from === move.to || sources.has(move.from) || targets.has(move.to)) {
+        throw new TypeError("Each move must have a distinct source and destination, with no repeated assignments.");
+      }
+      sources.add(move.from);
+      targets.add(move.to);
+    }
+  }
   const next = structuredClone(contract);
   if (!supported) return { supported, contract: next };
   const feature = { ...next.architecture.features?.[change.feature] };
@@ -87,8 +108,8 @@ function recordChanges(before, after, key = "id") {
 
 function structure(nodes, featurePath) {
   return nodes.filter((node) => (node.path === featurePath || node.path.startsWith(`${featurePath}/`)) && node.presence !== "illustrative" && node.contentKind !== "example")
-    .map(({ path, kind, role, module, presence, open, allowFiles, requirement }) =>
-      ({ path, kind, role, module: module ?? null, presence, open, allowFiles, requirement: requirement ?? null }));
+    .map(({ path, nodeId, kind, role, module, presence, open, allowFiles, requirement }) =>
+      ({ path, nodeId, kind, role, module: module ?? null, presence, open, allowFiles, requirement: requirement ?? null }));
 }
 
 /** Browser-safe comparison of intent and observations; no checks or filesystem writes. */
