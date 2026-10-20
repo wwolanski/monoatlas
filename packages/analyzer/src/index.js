@@ -20,3 +20,4 @@ export {
   runTypecheck,
 } from "#src/providers/index.js";
 export { lintMessageRegistry } from "#src/registry/message-registry.js";
+export { applyRepositoryChangePlan } from "#src/analysis/apply-repository-change.js";
