@@ -1,0 +1,95 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { afterEach, describe, expect, it } from "vitest";
+import { planRepositoryChange } from "@repoatlas/analyzer/workspace";
+import { seedWorkspace } from "@repoatlas/analyzer/workspace";
+
+const roots = [];
+const cli = fileURLToPath(new URL("../bin/repoatlas.js", import.meta.url));
+function fixture() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-apply-cli-"));
+  roots.push(root);
+  seedWorkspace(root, { featureName: "orders" });
+  const plan = planRepositoryChange({ root, change: { kind: "add-feature", feature: "billing" } });
+  fs.writeFileSync(path.join(root, "plan.json"), JSON.stringify(plan));
+  return { root, plan };
+}
+function run(root, ...args) {
+  return spawnSync(globalThis.process.execPath, [cli, ...args], { cwd: root, encoding: "utf8" });
+}
+function tree(root) {
+  return fs.readdirSync(root, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name)).map((entry) =>
+    [entry.name, entry.isDirectory() ? tree(path.join(root, entry.name)) : fs.readFileSync(path.join(root, entry.name), "utf8")]);
+}
+afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { force: true, recursive: true })));
+
+describe("CLI plan application", () => {
+  it("previews through the public CLI without mutating the repository", () => {
+    const { root } = fixture();
+    const before = tree(root);
+    const process = run(root, "apply", "plan.json", "--dry-run");
+    expect(process.status).toBe(0);
+    expect(process.stderr).toBe("");
+    expect(JSON.parse(process.stdout)).toMatchObject({ apiVersion: "repoatlas.plan-application/v1", ok: true, dryRun: true });
+    expect(tree(root)).toEqual(before);
+  });
+
+  it("applies via the public CLI and supports inspect and check afterwards", () => {
+    const { root } = fixture();
+    const applied = run(root, "apply", "plan.json");
+    expect(applied.status).toBe(0);
+    expect(JSON.parse(applied.stdout)).toMatchObject({ apiVersion: "repoatlas.plan-application/v1", ok: true, dryRun: false });
+    expect(fs.existsSync(path.join(root, "src/features/billing/index.ts"))).toBe(true);
+    const inspected = run(root, "inspect", "src/features/billing", "--format", "json");
+    expect(inspected.status).toBe(0);
+    expect(JSON.parse(inspected.stdout).path).toBe("src/features/billing");
+    const checked = run(root, "check", "--format", "json");
+    expect(checked.status).toBe(0);
+    expect(JSON.parse(checked.stdout)).toMatchObject({ apiVersion: "repoatlas.analysis/v1", command: "check" });
+  }, 15000);
+
+  it("rejects a changed plan and a stale plan with coded JSON errors", () => {
+    const { root, plan } = fixture();
+    plan.description = "changed";
+    fs.writeFileSync(path.join(root, "plan.json"), JSON.stringify(plan));
+    const changed = run(root, "apply", "plan.json");
+    expect(changed.status).toBe(1);
+    expect(JSON.parse(changed.stdout).issues).toContainEqual(expect.objectContaining({ code: "plan-modified" }));
+
+    const next = fixture();
+    fs.mkdirSync(path.join(next.root, "src/features/billing"));
+    const stale = run(next.root, "apply", "plan.json");
+    expect(stale.status).toBe(1);
+    expect(JSON.parse(stale.stdout).issues.length).toBeGreaterThan(0);
+  });
+
+  it("recovers through the subprocess and reports no pending transaction", () => {
+    const { root } = fixture();
+    const recovery = run(root, "recover-plan", "plan.json", "--dry-run");
+    expect(recovery.status).toBe(0);
+    expect(JSON.parse(recovery.stdout)).toMatchObject({ apiVersion: "repoatlas.plan-recovery/v1", ok: true, status: "no-pending-change", dryRun: true });
+  });
+
+  it("returns a failing process status when verification fails", () => {
+    const { root } = fixture();
+    fs.writeFileSync(path.join(root, ".repoatlas/index.js"), 'throw new Error("verification fixture failure");\n');
+    const applied = run(root, "apply", "plan.json", "--format", "text");
+    expect(applied.status).toBe(1);
+    expect(applied.stdout).toContain("Verification: failed");
+    expect(applied.stdout).toContain("verification fixture failure");
+  });
+
+  it("rejects invalid flags and exposes both commands in help", () => {
+    const { root } = fixture();
+    const invalid = run(root, "apply", "plan.json", "--unknown");
+    expect(invalid.status).toBe(1);
+    expect(invalid.stderr).toContain("Unknown repoatlas apply option");
+    const help = run(root, "help");
+    expect(help.status).toBe(0);
+    expect(help.stdout).toContain("repoatlas apply <plan.json>");
+    expect(help.stdout).toContain("repoatlas recover-plan <plan.json>");
+  });
+});

@@ -132,7 +132,7 @@ export const commandCatalog = {
     examples: ["repoatlas plan change-request.json --format text", "repoatlas plan change-request.json --save change-plan.json"],
     notes: ["Calculation is read-only. Requires an existing architecture in .repoatlas/config.yaml; does not load extensions or run checks.",
       "Supported kinds: add-feature and organize-api. Existing API code may require manual assignments and splits.",
-      "Plans have fingerprints and are never executable in this release. --save is an explicit write of the plan document only."],
+      "Plans remain review documents. Eligible add-feature plans without manual tasks, blockers or policy changes can be applied with repoatlas apply."],
   },
   "validate-plan": {
     group: "Plan architecture changes",
@@ -142,6 +142,22 @@ export const commandCatalog = {
     examples: ["repoatlas validate-plan change-plan.json"],
     notes: ["Read-only. A current plan is a review document; validation does not apply or authorize changes.",
       "Recomputes fingerprints and dependency impact; stale plans must be recomputed and reviewed."],
+  },
+  apply: {
+    group: "Plan architecture changes",
+    summary: "Apply an eligible current architecture change plan.",
+    arguments: [{ name: "<plan.json>", description: "Saved repoatlas.change-plan/v1 JSON document." }],
+    options: { "--dry-run": { description: "Check applicability and preview changes without writing files." }, "--format": jsonFormat },
+    examples: ["repoatlas apply change-plan.json --dry-run", "repoatlas apply change-plan.json"],
+    notes: ["Applies only eligible add-feature plans with no manual tasks, blockers or policy changes.", "An explicit apply command authorizes the planned repository writes. Verifies the result with enabled checks."],
+  },
+  "recover-plan": {
+    group: "Plan architecture changes",
+    summary: "Recover repository files from an interrupted plan application.",
+    arguments: [{ name: "<plan.json>", description: "Saved plan used by repoatlas apply." }],
+    options: { "--dry-run": { description: "Preview recovery without writing files." }, "--format": jsonFormat },
+    examples: ["repoatlas recover-plan change-plan.json --dry-run", "repoatlas recover-plan change-plan.json"],
+    notes: ["Recovery inspects the plan journal and restores files left by an interrupted application.", "Use the same plan JSON supplied to repoatlas apply."],
   },
   reference: {
     group: "Explore architecture",

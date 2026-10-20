@@ -3,6 +3,7 @@ import path from "node:path";
 import { analyzeRepository } from "@repoatlas/analyzer";
 import { resolveRepositoryRoot } from "@repoatlas/analyzer/workspace";
 import { runArchitectureCommand } from "#cli/commands/architecture.js";
+import { runApplyCommand } from "#cli/commands/apply.js";
 import { runInspectCommand } from "#cli/commands/inspect.js";
 import { runPlanCommand } from "#cli/commands/plan.js";
 import { runRulesCommand } from "#cli/commands/rules.js";
@@ -33,6 +34,10 @@ export async function runRepoAtlas({
 
   if (["plan", "validate-plan"].includes(command)) {
     return runPlanCommand({ command, root, forwarded, format: requestedFormat, write });
+  }
+
+  if (["apply", "recover-plan"].includes(command)) {
+    return runApplyCommand({ command, root, repositoryRoot, forwarded, format: requestedFormat ?? "json", write });
   }
 
   if (["inspect", "options"].includes(command)) {
