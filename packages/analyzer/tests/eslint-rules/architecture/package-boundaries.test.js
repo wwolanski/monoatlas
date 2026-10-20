@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { RuleTester } from "eslint";
+import { createTypeScriptImportResolver } from "eslint-import-resolver-typescript";
 import tseslint from "typescript-eslint";
 import { afterAll, describe, expect, it } from "vitest";
 
@@ -29,8 +30,21 @@ for (const [name, dependencies] of [["alpha", {}], ["beta", {}]]) {
   }));
 }
 fs.writeFileSync(path.join(directory("beta"), "src", "internal.ts"), "export const secret = 1;\n");
+fs.writeFileSync(path.join(directory("beta"), "src", "index.ts"), "export const publicValue = 1;\n");
+fs.writeFileSync(path.join(directory("beta"), "src", "public.ts"), "export const publicSubpath = 1;\n");
 fs.writeFileSync(path.join(directory("alpha"), "src", "infrastructure", "db.ts"), "export const db = 1;\n");
+fs.writeFileSync(path.join(directory("alpha"), "src", "domain", "model.ts"), "export const model = 1;\n");
 fs.mkdirSync(path.join(root, "client", "src"), { recursive: true });
+const tsconfigPath = path.join(root, "tsconfig.json");
+fs.writeFileSync(tsconfigPath, JSON.stringify({
+  compilerOptions: {
+    baseUrl: ".",
+    paths: {
+      "@alpha/*": ["packages/alpha/src/*"],
+      "@beta/*": ["packages/beta/src/*"],
+    },
+  },
+}));
 
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 
@@ -46,6 +60,26 @@ const settings = {
       packages: {
         "packages/alpha": { allowedDependencies: [] },
       },
+    },
+  },
+};
+const typescriptResolver = createTypeScriptImportResolver({ project: tsconfigPath });
+const typescriptAliasSettings = {
+  ...settings,
+  "import-x/resolver-next": [typescriptResolver],
+  repoatlas: {
+    ...settings.repoatlas,
+    resolverCacheKey: "package-boundaries-typescript-alias",
+  },
+};
+const allowedBetaAliasSettings = {
+  ...typescriptAliasSettings,
+  repoatlas: {
+    ...typescriptAliasSettings.repoatlas,
+    resolverCacheKey: "package-boundaries-typescript-alias-allowed-beta",
+    packagePolicy: {
+      ...settings.repoatlas.packagePolicy,
+      packages: { "packages/alpha": { allowedDependencies: ["@example/beta"] } },
     },
   },
 };
@@ -119,7 +153,11 @@ tester.run("no-private-package-imports", noPrivatePackageImports, {
   valid: [
     { code: 'import { value } from "@example/beta/public";', filename: clientFile, settings },
     { code: 'import { value } from "@example/beta";', filename: clientFile, settings },
+    { code: 'import { value } from "@example/beta";', filename: alphaFile, settings },
+    { code: 'import { model } from "@alpha/domain/model";', filename: alphaFile, settings: typescriptAliasSettings },
     { code: 'import { db } from "../infrastructure/db.js";', filename: alphaFile, settings },
+    { code: 'const callback = (require) => require("@example/beta/internal");', filename: alphaCjsFile, settings },
+    { code: 'require("typescript");', filename: alphaCjsFile, settings },
     { code: privateCrossPackageImport, filename: alphaFile, settings: disabledBetaSettings },
   ],
   invalid: [
@@ -136,6 +174,20 @@ tester.run("no-private-package-imports", noPrivatePackageImports, {
       errors: [{ messageId: "privatePackageImport" }],
     },
     {
+      // A TypeScript path alias that points at an exported source entrypoint
+      // still bypasses package.json#exports and is not a public package import.
+      code: 'import { publicSubpath } from "@beta/public";',
+      filename: alphaFile,
+      settings: typescriptAliasSettings,
+      errors: [{ messageId: "privatePackageImport" }],
+    },
+    {
+      code: 'import { secret } from "@beta/internal";',
+      filename: alphaFile,
+      settings: typescriptAliasSettings,
+      errors: [{ messageId: "privatePackageImport" }],
+    },
+    {
       code: 'const secret = require("@example/beta/internal");',
       filename: alphaCjsFile,
       settings,
@@ -148,10 +200,23 @@ tester.run("allowed-package-dependencies", allowedPackageDependencies, {
   valid: [
     { code: 'import { db } from "../infrastructure/db.js";', filename: alphaFile, settings },
     { code: 'import { value } from "@example/beta";', filename: clientFile, settings },
+    { code: 'import { value } from "@example/beta";', filename: alphaFile, settings: allowedBetaAliasSettings },
+    { code: 'import { publicSubpath } from "@beta/public";', filename: alphaFile, settings: allowedBetaAliasSettings },
+    { code: 'import "typescript";', filename: alphaFile, settings: typescriptAliasSettings },
   ],
   invalid: [{
     code: 'import { value } from "@example/beta";',
     filename: alphaFile,
+    settings,
+    errors: [{ messageId: "forbiddenPackageDependency" }],
+  }, {
+    code: 'import { publicSubpath } from "@beta/public";',
+    filename: alphaFile,
+    settings: typescriptAliasSettings,
+    errors: [{ messageId: "forbiddenPackageDependency" }],
+  }, {
+    code: 'require("@example/beta");',
+    filename: alphaCjsFile,
     settings,
     errors: [{ messageId: "forbiddenPackageDependency" }],
   }],
@@ -160,6 +225,7 @@ tester.run("allowed-package-dependencies", allowedPackageDependencies, {
 tester.run("package-layer-boundaries", packageLayerBoundaries, {
   valid: [
     { code: 'import { value } from "@example/beta";', filename: alphaFile, settings },
+    { code: 'import { model } from "@alpha/domain/model";', filename: alphaFile, settings: typescriptAliasSettings },
     { code: 'import { db } from "../domain/model.js";', filename: path.join(directory("alpha"), "src", "infrastructure", "service.ts"), settings },
     { code: 'import { db } from "../infrastructure/db.js";', filename: alphaFile, settings: flatSettings },
   ],
@@ -168,6 +234,12 @@ tester.run("package-layer-boundaries", packageLayerBoundaries, {
       code: 'import { db } from "../infrastructure/db.js";',
       filename: alphaFile,
       settings,
+      errors: [{ messageId: "packageLayerDependency" }],
+    },
+    {
+      code: 'import { db } from "@alpha/infrastructure/db";',
+      filename: alphaFile,
+      settings: typescriptAliasSettings,
       errors: [{ messageId: "packageLayerDependency" }],
     },
     {

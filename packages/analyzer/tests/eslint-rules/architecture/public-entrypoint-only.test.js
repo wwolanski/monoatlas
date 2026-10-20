@@ -58,6 +58,18 @@ const ruleTester = new RuleTester({
 ruleTester.run("public-entrypoint-only", publicEntrypointOnly, {
   valid: [
     {
+      name: "allows a local require function receiving a path-shaped string",
+      code: 'function require(value: string): string { return value; } const label = require("@/features/canvas/domain/canvasFrame.js");',
+      filename: layersComponent,
+      settings,
+    },
+    {
+      name: "allows a CommonJS public entrypoint",
+      code: 'const canvas = require("@/features/canvas/index.js");',
+      filename: layersComponent,
+      settings,
+    },
+    {
       name: "allows a same-feature internal import",
       code: 'import { canvasFrame } from "@/features/canvas/domain/canvasFrame.js"',
       filename: canvasComponent,
@@ -102,6 +114,10 @@ ruleTester.run("public-entrypoint-only", publicEntrypointOnly, {
     },
   ],
   invalid: [
+    ...[
+      'const canvas = require("@/features/canvas/domain/canvasFrame.js");',
+      'import canvas = require("@/features/canvas/domain/canvasFrame.js");',
+    ].map((code) => ({ code, filename: layersComponent, settings, errors: [error] })),
     {
       name: "rejects a cross-feature deep import",
       code: 'import { canvasFrame } from "@/features/canvas/domain/canvasFrame.js"',

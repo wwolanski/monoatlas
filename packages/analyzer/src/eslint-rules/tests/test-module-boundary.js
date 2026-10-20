@@ -4,11 +4,12 @@ import {
   featuresRootForSettings,
   hasExistingFeatureEntrypoint,
   isFeatureEntrypoint,
-  resolveModuleSpecifier,
   staticModuleSpecifier,
 } from "#src/repository/module-specifier-resolver.js";
 import { testsMessages } from "#src/registry/index.js";
 import { classifyTestFile } from "#src/testing/test-policy.js";
+import { moduleDependencyVisitors } from "#src/repository/module-dependency-visitors.js";
+import { resolveEslintModule } from "#src/repository/eslint-module-resolver.js";
 
 const crossModuleMessage = testsMessages.crossModulePrivateImport.message;
 
@@ -54,12 +55,7 @@ export default {
     const check = (source) => {
       const specifier = staticModuleSpecifier(source);
       if (specifier === null) return;
-      const target = resolveModuleSpecifier({
-        importerPath: filename,
-        specifier,
-        settings,
-        cwd,
-      })?.target;
+      const target = resolveEslintModule(context, specifier);
       if (!target) return;
 
       const targetFeature = featureForFile(target, settings, cwd);
@@ -74,16 +70,6 @@ export default {
       context.report({ node: source, messageId: "crossModulePrivateImport" });
     };
 
-    return {
-      ImportDeclaration: (node) => check(node.source),
-      ExportAllDeclaration: (node) => check(node.source),
-      ExportNamedDeclaration: (node) => {
-        if (node.source) check(node.source);
-      },
-      ImportExpression: (node) => {
-        if (node.source.type === "Literal") check(node.source);
-      },
-      TSImportType: (node) => check(node.source ?? node.argument),
-    };
+    return moduleDependencyVisitors(check, context);
   },
 };

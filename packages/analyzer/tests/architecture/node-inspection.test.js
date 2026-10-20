@@ -23,9 +23,9 @@ describe("public architecture node inspection", () => {
   it.each([
     ["src/app/providers", ["ARCH-007"]],
     ["src/app/providers/dependencies.ts", ["ARCH-007"]],
-    ["src/shared/domain", ["ARCH-003", "ARCH-009", "ARCH-012", "ARCH-013", "ARCH-016", "ARCH-026"]],
-    ["src/shared/domain/domain.ts", ["ARCH-003", "ARCH-009", "ARCH-012", "ARCH-013", "ARCH-016", "ARCH-026"]],
-    ["src/shared/http/client.ts", ["ARCH-026"]],
+    ["src/shared/domain", ["ARCH-003", "ARCH-009", "ARCH-012", "ARCH-013", "ARCH-016", "ARCH-024", "ARCH-025", "ARCH-026"]],
+    ["src/shared/domain/domain.ts", ["ARCH-003", "ARCH-009", "ARCH-012", "ARCH-013", "ARCH-016", "ARCH-024", "ARCH-025", "ARCH-026"]],
+    ["src/shared/http/client.ts", ["ARCH-024", "ARCH-025"]],
     ["src/shared/ui/globals.css", []],
     ["src/features/orders/application/ports/ports.ts", ["ARCH-004", "ARCH-005", "ARCH-009", "ARCH-015", "ARCH-026"]],
     ["src/features/orders/composition/create-feature.ts", ["ARCH-009", "ARCH-026"]],

@@ -107,6 +107,8 @@
       "ARCH-012",
       "ARCH-013",
       "ARCH-016",
+      "ARCH-024",
+      "ARCH-025",
       "ARCH-026"
     ],
     "nodeId": "repository.shared-domain-dir",
@@ -122,6 +124,8 @@
     "description": "Reusable presentation components.",
     "rules": [
       "ARCH-009",
+      "ARCH-024",
+      "ARCH-025",
       "ARCH-026"
     ],
     "nodeId": "repository.shared-ui",
@@ -146,6 +150,8 @@
       "ARCH-012",
       "ARCH-013",
       "ARCH-016",
+      "ARCH-024",
+      "ARCH-025",
       "ARCH-026"
     ],
     "inheritRules": false,

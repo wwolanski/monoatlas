@@ -7,10 +7,11 @@ import {
   featuresRootForSettings,
   isFeatureEntrypoint,
   publicEntrypointsForSettings,
-  resolveModuleSpecifier,
   staticModuleSpecifier,
 } from "#src/repository/module-specifier-resolver.js";
 import { classifyTestFile } from "#src/testing/test-policy.js";
+import { moduleDependencyVisitors } from "#src/repository/module-dependency-visitors.js";
+import { resolveEslintModule } from "#src/repository/eslint-module-resolver.js";
 
 const noSelfMessage = architectureMessages.selfPublicEntrypointImport.message;
 
@@ -70,13 +71,7 @@ export default {
       const specifier = staticModuleSpecifier(source);
       if (specifier === null) return;
 
-      const resolution = resolveModuleSpecifier({
-        importerPath: filename,
-        specifier,
-        settings,
-        cwd,
-      });
-      const target = resolution?.target;
+      const target = resolveEslintModule(context, specifier);
       if (!target || target === sourcePath) return;
 
       const targetFeature = featureForFile(target, settings, cwd);
@@ -91,16 +86,6 @@ export default {
       context.report({ node: source, messageId: "selfPublicEntrypointImport" });
     };
 
-    return {
-      ImportDeclaration: (node) => check(node.source),
-      ExportAllDeclaration: (node) => check(node.source),
-      ExportNamedDeclaration: (node) => {
-        if (node.source) check(node.source);
-      },
-      ImportExpression: (node) => {
-        if (node.source.type === "Literal") check(node.source);
-      },
-      TSImportType: (node) => check(node.source ?? node.argument),
-    };
+    return moduleDependencyVisitors(check, context);
   },
 };

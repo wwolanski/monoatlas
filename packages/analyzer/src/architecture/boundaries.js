@@ -15,6 +15,5 @@ export function profileBoundaryPolicies(message) {
     disallow(["feature-domain", "feature-application", "feature-infrastructure", "feature-ui", "feature-composition", "feature-module"], "app-composition"),
     disallow(["feature-domain", "feature-application", "shared-domain", "shared-pure"], ["shared-ui", "shared-transport"]),
     disallow(["feature-ui", "shared-ui"], "shared-transport"),
-    disallow(["shared-domain", "shared-pure", "shared-ui", "shared-transport"], ["app-composition", "feature-module", "feature-domain", "feature-application", "feature-infrastructure", "feature-ui", "feature-composition"]),
   ];
 }

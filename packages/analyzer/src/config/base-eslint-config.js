@@ -279,6 +279,10 @@ export function createBaseEslintConfig({ effectiveConfig, resolverCacheKey }) {
         testing,
       },
       ...typeScriptResolver,
+      "boundaries/additional-dependency-nodes": [
+        { selector: "TSImportType > Literal", name: "typescript-import-type", kind: "type" },
+        { selector: "TSExternalModuleReference > Literal", name: "typescript-import-equals", kind: "value" },
+      ],
     },
     plugins: {
       "import-x": importX,
@@ -606,12 +610,12 @@ export function createBaseEslintConfig({ effectiveConfig, resolverCacheKey }) {
               message: architectureMessages.productionToTests.message,
             },
             {
-              from: { element: { type: "shared" } },
+              from: { element: { type: ["shared", "shared-domain", "shared-pure", "shared-ui", "shared-transport"] } },
               disallow: { to: { element: { type: featureElementTypes } } },
               message: architectureMessages.sharedToFeature.message,
             },
             {
-              from: { element: { type: "shared" } },
+              from: { element: { type: ["shared", "shared-domain", "shared-pure", "shared-ui", "shared-transport"] } },
               disallow: { to: { element: { type: "app-composition" } } },
               message: architectureMessages.sharedToApp.message,
             },

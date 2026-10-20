@@ -1,6 +1,7 @@
 import boundaries from "eslint-plugin-boundaries";
 
 import { getRuleControl, isRuleExcepted } from "#src/config/rule-controls.js";
+import { isUnshadowedRequire } from "#src/repository/module-dependency-visitors.js";
 
 /**
  * The portable registry describes boundary diagnostics by their stable code
@@ -111,7 +112,16 @@ export function createControlledBoundariesRule({
         ...restOptions,
       ];
 
-      return originalRule.create(contextWithOptions(context, optionsForFile));
+      const visitors = originalRule.create(contextWithOptions(context, optionsForFile));
+      return Object.fromEntries(Object.entries(visitors).map(([selector, visit]) => [
+        selector,
+        (node, ...args) => {
+          const parent = node.parent;
+          if (parent?.type === "CallExpression" && parent.callee.type === "Identifier" &&
+            parent.callee.name === "require" && !isUnshadowedRequire(parent, context)) return;
+          return visit(node, ...args);
+        },
+      ]));
     },
   };
 }

@@ -5,10 +5,11 @@ import {
   packageLayerForFile,
 } from "#src/repository/package-context.js";
 import {
-  resolveModuleSpecifier,
   staticModuleSpecifier,
 } from "#src/repository/module-specifier-resolver.js";
 import { architectureMessages } from "#src/registry/index.js";
+import { moduleDependencyVisitors } from "#src/repository/module-dependency-visitors.js";
+import { resolveEslintModule } from "#src/repository/eslint-module-resolver.js";
 
 function inspect(context, check) {
   const settings = context.settings?.repoatlas ?? {};
@@ -22,33 +23,15 @@ function inspect(context, check) {
     const specifier = staticModuleSpecifier(node);
     if (specifier === null) return;
     const targetPackage = packageForSpecifier(specifier, settings, cwd);
-    const resolution = targetPackage
-      ? null
-      : resolveModuleSpecifier({ importerPath: filename, specifier, settings, cwd });
+    const target = targetPackage ? null : resolveEslintModule(context, specifier);
     const resolvedPackage = targetPackage ?? (
-      resolution?.target ? packageForFile(resolution.target, settings, cwd) : null
+      target ? packageForFile(target, settings, cwd) : null
     );
     if (!resolvedPackage || !resolvedPackage.policy.enabled) return;
-    check({ node, specifier, sourcePackage, targetPackage: resolvedPackage, target: resolution?.target, settings, cwd, filename });
+    check({ node, specifier, sourcePackage, targetPackage: resolvedPackage, target, settings, cwd, filename });
   };
 
-  return {
-    ImportDeclaration: (node) => visit(node.source),
-    ExportAllDeclaration: (node) => visit(node.source),
-    ExportNamedDeclaration: (node) => {
-      if (node.source) visit(node.source);
-    },
-    ImportExpression: (node) => {
-      if (node.source.type === "Literal") visit(node.source);
-    },
-    CallExpression: (node) => {
-      if (node.callee.type === "Identifier" && node.callee.name === "require" && node.arguments.length === 1) {
-        visit(node.arguments[0]);
-      }
-    },
-    TSExternalModuleReference: (node) => visit(node.expression),
-    TSImportType: (node) => visit(node.source ?? node.argument),
-  };
+  return moduleDependencyVisitors(visit, context);
 }
 
 const FORBIDDEN_LAYERS = Object.freeze({

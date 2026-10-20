@@ -354,7 +354,8 @@
               "role": "infrastructure",
               "description": "Generic transport configuration only. Feature endpoints and DTO mapping remain private to features.",
               "rules": [
-                "ARCH-026"
+                "ARCH-024",
+                "ARCH-025"
               ],
               "nodeId": "transport.shared-http",
               "inheritRules": false,
