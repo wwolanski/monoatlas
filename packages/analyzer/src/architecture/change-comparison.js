@@ -5,6 +5,8 @@ import { canonicalJson } from "#src/architecture/canonical-json.js";
 import { normalizeScaffolding } from "#src/architecture/seed-project.js";
 import { selectActiveSeedSelection } from "#src/architecture/seed-selection.js";
 import { assertFeatureName } from "#src/architecture/feature-name.js";
+import { libraryIntegrationCatalog } from "#src/architecture/library-integrations.js";
+import { extensionRequirements } from "#src/architecture/validate-catalog.js";
 
 export { canonicalJson } from "#src/architecture/canonical-json.js";
 
@@ -26,6 +28,31 @@ function patchMapping(current, patch, field) {
   return next;
 }
 
+function integrationPrerequisiteExtensions(integration, visited = new Set()) {
+  if (visited.has(integration)) return [];
+  visited.add(integration);
+  const decision = catalog.decisions[integration.decision];
+  const option = decision?.options[integration.value];
+  const module = catalog.modules[integration.module];
+  const required = [
+    ...extensionRequirements(decision ?? {}),
+    ...extensionRequirements(option ?? {}),
+    ...(module?.extension ? [module.extension] : []),
+    ...extensionRequirements(module ?? {}),
+    ...integration.requires.flatMap((id) => integrationPrerequisiteExtensions(libraryIntegrationCatalog.integrations[id], visited)),
+  ];
+  const closure = new Set();
+  const visit = (id) => {
+    if (closure.has(id)) return;
+    closure.add(id);
+    const extension = catalog.extensions[id];
+    if (!extension) throw new TypeError(`Library integration "${integration.label}" requires unknown extension "${id}".`);
+    for (const dependency of extensionRequirements(extension)) visit(dependency);
+  };
+  required.forEach(visit);
+  return [...closure];
+}
+
 /** Change requests are data; they never contain commands or executable transforms. */
 function proposeArchitectureContract(contract, change) {
   mapping(contract, "contract");
@@ -33,7 +60,35 @@ function proposeArchitectureContract(contract, change) {
   if (typeof change.kind !== "string" || !change.kind) throw new TypeError("change.kind is required.");
   assertFeatureName(change.feature, "change.feature must be a single feature directory name.");
   if (!contract.architecture) throw new TypeError("Planning requires an existing feature-layered architecture contract.");
-  const supported = ["add-feature", "organize-api"].includes(change.kind);
+  const supported = ["add-feature", "organize-api", "configure-library"].includes(change.kind);
+  if (change.kind === "configure-library") {
+    if (change.presets !== undefined || change.policy !== undefined || change.moves !== undefined) {
+      throw new TypeError("configure-library accepts only a library decision and its prerequisite extension choices; policy, preset, and move changes are separate operations.");
+    }
+    mapping(change.decisions, "change.decisions");
+    const integrationDecisions = new Set(Object.values(libraryIntegrationCatalog.integrations).map((entry) => entry.decision));
+    if (Object.keys(change.decisions).length !== 1 || Object.keys(change.decisions).some((id) => !integrationDecisions.has(id))) {
+      throw new TypeError(`configure-library requires exactly one decision from the library integration catalog: ${[...integrationDecisions].join(", ")}.`);
+    }
+    const [decisionId, value] = Object.entries(change.decisions)[0];
+    const decision = catalog.decisions[decisionId];
+    const supportedValues = [...(decision.options.none ? ["none"] : []), ...Object.values(libraryIntegrationCatalog.integrations)
+      .filter((entry) => entry.decision === decisionId).map((entry) => entry.value)];
+    if (typeof value !== "string" || !supportedValues.includes(value)) {
+      throw new TypeError(`change.decisions.${decisionId} must be one of: ${supportedValues.join(", ")}.`);
+    }
+    const allowedPrerequisites = new Set(Object.values(libraryIntegrationCatalog.integrations)
+      .filter((entry) => entry.decision === decisionId)
+      .flatMap((entry) => integrationPrerequisiteExtensions(entry)));
+    if (change.extensions !== undefined) {
+      mapping(change.extensions, "change.extensions");
+      for (const [id, value] of Object.entries(change.extensions)) {
+        if (!allowedPrerequisites.has(id) || typeof value !== "boolean") {
+          throw new TypeError(`configure-library extension choices may only set catalog prerequisites (${[...allowedPrerequisites].join(", ")}) to booleans.`);
+        }
+      }
+    }
+  }
   if (change.moves !== undefined) {
     if (change.kind !== "organize-api" || !Array.isArray(change.moves) || !change.moves.length) {
       throw new TypeError("change.moves requires organize-api and a non-empty list of explicit { from, to } assignments.");
@@ -71,6 +126,18 @@ function proposeArchitectureContract(contract, change) {
       }
     }
     feature[key] = patchMapping(feature[key], change[key], `change.${key}`);
+  }
+  const selectedIntegration = Object.values(libraryIntegrationCatalog.integrations).find((entry) =>
+    ["add-feature", "configure-library"].includes(change.kind) && change.decisions?.[entry.decision] === entry.value);
+  if (selectedIntegration) {
+    const prerequisites = integrationPrerequisiteExtensions(selectedIntegration);
+    if (prerequisites.length) feature.extensions ??= {};
+    for (const id of prerequisites) {
+      if (change.extensions?.[id] === false) {
+        throw new TypeError(`Selecting "${selectedIntegration.value}" requires the ${id} extension to remain enabled for this feature.`);
+      }
+      feature.extensions[id] = true;
+    }
   }
   // Adding an instance with inherited choices does not materialize default selections.
   if (Object.keys(feature).length) next.architecture.features = { ...next.architecture.features, [change.feature]: feature };
@@ -118,24 +185,64 @@ export function compareArchitectureChange({ contract, change, observation = { en
   const before = createReferenceArchitecture({ architecture: contract.architecture, paths, featureName: change.feature });
   const after = createReferenceArchitecture({ architecture: proposal.contract.architecture, paths, featureName: change.feature });
   const featurePath = after.nodes.find((node) => node.role === "feature" && !node.template).path;
+  if (change.kind === "configure-library") {
+    const examples = proposal.contract.scaffolding?.selection?.examples;
+    if (Array.isArray(examples)) {
+      const retiredExamples = new Set(Object.values(libraryIntegrationCatalog.integrations).filter((integration) =>
+        integration.seed?.example && before.decisionRecord.some((record) => record.id === integration.decision &&
+          record.active && record.value === integration.value) && !after.decisionRecord.some((record) => record.id === integration.decision &&
+          record.active && record.value === integration.value)).map((integration) => integration.seed.example));
+      if (retiredExamples.size) {
+        proposal.contract.scaffolding.selection.examples = examples.filter((entry) =>
+          entry.owner !== change.feature || !retiredExamples.has(entry.id));
+      }
+    }
+  }
   if (change.kind === "organize-api" && !after.extensionRecord.some((entry) => entry.id === "backend-integration" && entry.enabled)) {
     throw new TypeError("organize-api requires backend-integration to be enabled for the selected feature.");
   }
+  const activeIntegrations = Object.values(libraryIntegrationCatalog.integrations).filter((integration) =>
+    after.decisionRecord.some((entry) => entry.id === integration.decision && entry.active && entry.value === integration.value));
+  if (change.kind === "configure-library" && activeIntegrations.length) {
+    for (const id of activeIntegrations.flatMap((integration) => integrationPrerequisiteExtensions(integration))) {
+      if (!after.extensionRecord.some((entry) => entry.id === id && entry.enabled)) {
+        throw new TypeError(`configure-library with ${activeIntegrations.map((entry) => entry.label).join(", ")} requires ${id} to be enabled for the selected feature.`);
+      }
+    }
+  }
   const baseline = change.kind === "add-feature" ? [] : before.nodes;
   const boundaries = recordChanges(structure(baseline, featurePath), structure(after.nodes, featurePath), "path");
-  const selection = normalizeScaffolding(contract.scaffolding).selection;
+  const selection = normalizeScaffolding(proposal.contract.scaffolding ?? contract.scaffolding).selection;
   // Scaffolding preferences for inactive variants remain persisted; they do not
   // introduce paths into a migration or require a configuration write in advance.
   const localSelection = selectActiveSeedSelection(after, selection);
   if (change.kind === "organize-api") localSelection.examples = [];
+  const integrationModules = new Set(activeIntegrations.flatMap((integration) => [
+    integration.module,
+    ...integrationPrerequisiteExtensions(integration).map((id) => catalog.extensions[id]?.module).filter(Boolean),
+  ]));
+  const integrationRoles = new Set();
+  for (const integration of activeIntegrations) {
+    const decision = after.decisionRecord.find((entry) => entry.id === integration.decision && entry.active && entry.value === integration.value);
+    const option = catalog.decisions[integration.decision]?.options[decision?.value];
+    for (const module of option?.affects ?? []) integrationModules.add(module);
+    for (const role of option?.requiresLayers ?? []) integrationRoles.add(role);
+  }
+  for (const [id, enabled] of Object.entries(change.extensions ?? {})) {
+    if (enabled && catalog.extensions[id]?.module) integrationModules.add(catalog.extensions[id].module);
+  }
   const requirements = getArchitectureSeedPlan(after, {
     includeRoots: ["packages", "tests"].filter((role) => paths?.[role]), selection: localSelection,
-  }).entries.filter((entry) => change.kind === "add-feature" || (entry.required && entry.module === "backend-integration"));
+  }).entries.filter((entry) => change.kind === "add-feature" || (entry.required && (
+    (change.kind === "organize-api" && entry.module === "backend-integration") ||
+    (change.kind === "configure-library" && (integrationModules.has(entry.module) || integrationRoles.has(entry.role)))
+  )));
+  const libraryDecision = change.kind === "configure-library" ? Object.keys(change.decisions ?? {})[0] : null;
   return {
     apiVersion: "repoatlas.architecture-change/v1",
     supported: proposal.supported,
     change: structuredClone(change),
-    scope: { feature: change.feature, path: featurePath, module: change.kind === "organize-api" ? "backend-integration" : "feature" },
+    scope: { feature: change.feature, path: featurePath, module: change.kind === "organize-api" ? "backend-integration" : change.kind === "configure-library" ? catalog.decisions[libraryDecision].module : "feature" },
     targetContract: proposal.contract,
     choices: {
       explicit: differences(contract.architecture.features?.[change.feature] ?? {}, proposal.contract.architecture.features?.[change.feature] ?? {}, `architecture.features.${change.feature}`),

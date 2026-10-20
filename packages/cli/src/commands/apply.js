@@ -18,6 +18,10 @@ function textResult(label, result) {
   const verification = result.verification;
   if (verification) {
     lines.push(`Verification: ${verification.status}`);
+    if (verification.reason) lines.push(`Verification reason: ${verification.reason}`);
+    for (const task of verification.tasks ?? []) {
+      lines.push(`Manual task: ${task.code} ${task.path ?? task.field ?? ""} — ${task.message}`);
+    }
     if (verification.summary) {
       const { problems, errors, warnings, info } = verification.summary;
       lines.push(typeof problems === "number"

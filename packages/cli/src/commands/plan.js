@@ -3,8 +3,13 @@ import path from "node:path";
 import { planRepositoryChange, validateRepositoryChangePlan, saveRepositoryChangePlan } from "@repoatlas/analyzer/workspace";
 
 function planText(plan) {
+  const execution = plan.status === "reviewable"
+    ? "Execution: requires an explicit apply command"
+    : plan.status === "requires-work"
+      ? "Execution: mechanical operations can be applied; semantic tasks remain and verification will not run"
+      : "Execution: unavailable";
   const lines = [`RepoAtlas change plan — ${plan.status}`, `Plan: ${plan.id}`, `Feature: ${plan.scope.feature} (${plan.scope.path})`,
-    `${plan.status === "reviewable" ? "Execution: requires an explicit apply command" : "Execution: unavailable"}; this is a review document. Checks: not run.`];
+    `${execution}; this is a review document. Checks: not run.`];
   for (const choice of plan.choices.explicit) lines.push(`Explicit: ${choice.field}: ${JSON.stringify(choice.before)} -> ${JSON.stringify(choice.after)}`);
   for (const choice of plan.choices.effective) lines.push(`Effective: ${choice.id}: ${choice.before?.value ?? "none"} -> ${choice.after?.value ?? "none"} (module: ${choice.after?.module}; scope: ${choice.after?.scope}; source: ${choice.after?.source})`);
   for (const operation of plan.operations) lines.push(`Operation: ${operation.kind} ${operation.path}${operation.to ? ` -> ${operation.to}` : ""} (${operation.automatic ? "mechanical" : "manual"}) — ${operation.reason.message}`);

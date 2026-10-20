@@ -58,6 +58,16 @@ describe("CLI change plans", () => {
     for (const label of ["Execution: unavailable", "Operation:", "Policy change: rules.ARCH-004", "rule-disabled", "Manual task: policy-change", "Fingerprint configuration:", "Precondition:", "Limitation:"]) expect(output).toContain(label);
   });
 
+  it("explains that requires-work library plans can apply mechanical operations", async () => {
+    const root = fixture({ kind: "configure-library", feature: "orders", decisions: { "server-cache-library": "tanstack-query" } });
+    const { result, output } = await run(root, ["plan", "request.json", "--format", "text"]);
+    expect(result.ok).toBe(true);
+    expect(output).toContain("RepoAtlas change plan — requires-work");
+    expect(output).toContain("Execution: mechanical operations can be applied");
+    expect(output).toContain("semantic tasks remain and verification will not run");
+    expect(output).toContain("Manual task:");
+  });
+
   it("resolves input/output paths from the invocation directory and uses the repository root", async () => {
     const root = fixture();
     const nested = path.join(root, ".repoatlas");

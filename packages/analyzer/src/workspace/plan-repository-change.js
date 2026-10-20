@@ -7,13 +7,14 @@ import { observeChangePath, observeArchitectureChange, contentFingerprint } from
 import { resolveRepositoryRoot } from "#src/workspace/repository-root.js";
 import { assertSafeWriteTargets } from "#src/workspace/safe-write.js";
 import { planApiMigration } from "#src/workspace/plan-api-migration.js";
+import { planLibraryIntegration } from "#src/workspace/plan-library-integration.js";
 
 const apiVersion = "repoatlas.change-plan/v1";
 const digest = (value) => contentFingerprint(canonicalJson(value));
 const inside = (parent, target) => target === parent || target.startsWith(`${parent}/`);
 
 function catalogFingerprint() {
-  return digest(["decision-catalog.json", "decision-skeleton.json", "seed-templates.json"].map((file) =>
+  return digest(["decision-catalog.json", "decision-skeleton.json", "seed-templates.json", "library-integration-catalog.json"].map((file) =>
     JSON.parse(fs.readFileSync(new URL(`../architecture/${file}`, import.meta.url), "utf8"))));
 }
 
@@ -32,6 +33,7 @@ function planOperations(comparison) {
   const feature = observed.get(scope.path);
   if (change.kind === "add-feature" && feature.kind !== "missing") blockers.push({ code: "feature-already-exists", path: scope.path, message: "Adding a feature requires an absent target; preserve the existing feature and plan its evolution separately." });
   if (change.kind === "organize-api" && feature.kind !== "directory") blockers.push({ code: "feature-not-found", path: scope.path, message: "API organization requires an existing feature directory." });
+  if (change.kind === "configure-library" && feature.kind !== "directory") blockers.push({ code: "feature-not-found", path: scope.path, message: "Library configuration requires an existing feature directory; add the feature before configuring its library choice." });
   const scheduled = new Set();
   for (const entry of comparison.requirements) {
     const state = observed.get(entry.path);
@@ -110,6 +112,8 @@ export function planRepositoryChange({ root = process.cwd(), change } = {}) {
   comparison.observation = observeArchitectureChange(repositoryRoot, config, comparison, proposed);
   const work = planOperations(comparison);
   if (change.kind === "organize-api" && change.moves !== undefined) planApiMigration(repositoryRoot, config, comparison, work);
+  const libraryIntegration = planLibraryIntegration({ root: repositoryRoot, config, proposed, comparison, work });
+  if (libraryIntegration) comparison.libraryIntegration = libraryIntegration;
   const controls = comparePolicyControls(config, proposed);
   for (const control of controls) work.tasks.push({ code: "policy-change", field: control.field, automatic: false,
     message: "Review this policy change separately from code repair. The plan does not authorize weakening enforcement." });
@@ -121,7 +125,7 @@ export function planRepositoryChange({ root = process.cwd(), change } = {}) {
   for (const key of ["observation", "requirements", "supported"]) delete model[key];
   const body = {
     ...model, apiVersion, root: repositoryRoot, executable: false,
-    status: work.blockers.length ? "blocked" : work.tasks.length ? "manual" : "reviewable",
+    status: work.blockers.length ? "blocked" : work.requiresWork ? "requires-work" : work.tasks.length ? "manual" : "reviewable",
     ...work,
     policies: { ...model.policies, controls, requiresSeparateReview: controls.length > 0 },
     impact: { publicEntrypoints: observation.publicEntrypoints, imports: observation.imports, analysis: "not-run" },

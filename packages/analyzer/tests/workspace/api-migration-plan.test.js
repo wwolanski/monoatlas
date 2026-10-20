@@ -22,6 +22,23 @@ const planFor = (root, moves) => planRepositoryChange({ root, change: changeFor(
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
 
 describe("explicit API migration planning", () => {
+  it("keeps API organization reviewable when a Query integration was selected by the existing seed", () => {
+    const root = fixture({ runtime: "react-vite", architecture: {
+      extensions: { "backend-integration": true, "server-cache": true },
+      decisions: { "server-cache-library": "tanstack-query" },
+    }, selection: { examples: [{ id: "tanstack-query-orders", owner: "orders" }] } });
+    const apiRoot = `${api}/`;
+    const plan = planRepositoryChange({ root, change: {
+      kind: "organize-api", feature: "orders", decisions: { "api-operations": "read-write" }, moves: [
+        { from: `${apiRoot}list-orders-api.ts`, to: `${apiRoot}read/list-orders-api.ts` },
+        { from: `${apiRoot}change-order-status-api.ts`, to: `${apiRoot}write/change-order-status-api.ts` },
+      ],
+    } });
+
+    expect(plan).toMatchObject({ status: "reviewable", tasks: [], blockers: [] });
+    expect(plan.libraryIntegration).toBeUndefined();
+  });
+
   it("includes reordered imports and their initialization review in the validated plan", () => {
     const root = fixture();
     write(root, `${api}/change.ts`, "export const change = () => 42;\n");

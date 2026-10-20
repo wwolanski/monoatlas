@@ -15,22 +15,33 @@ import {
 const configPath = ".repoatlas/config.yaml";
 const inside = (parent, target) => target === parent || target.startsWith(`${parent}/`);
 const issue = (code, message) => ({ code, message });
+const requiresWorkResult = (result, plan) => {
+  result.ok = true;
+  result.status = "requires-work";
+  result.verification = { status: "not-run", reason: "The plan still has semantic integration tasks.", tasks: plan.tasks };
+  return result;
+};
 
 function eligible(plan) {
   const { id, ...body } = plan ?? {};
   if (plan?.apiVersion !== "repoatlas.change-plan/v1") return [issue("unsupported-plan-version", "Expected repoatlas.change-plan/v1; recompute and review the plan.")];
   if (id !== contentFingerprint(canonicalJson(body))) return [issue("plan-modified", "Plan contents differ from its identifier; recompute and review the plan.")];
-  if (!["add-feature", "organize-api"].includes(plan.change?.kind)) return [issue("unsupported-application", "This executor supports reviewed add-feature and API organization plans.")];
+  if (!["add-feature", "organize-api", "configure-library"].includes(plan.change?.kind)) return [issue("unsupported-application", "This executor supports reviewed feature, API organization, and library configuration plans.")];
   if (plan.change.kind === "organize-api" && !plan.operations?.some((op) => op.kind === "move-file")) {
     return [issue("unsupported-application", "This API organization plan has no explicit file moves. Review and resolve its manual tasks before applying it.")];
   }
   if (plan.policies?.controls?.length || plan.policies?.requiresSeparateReview || Object.keys(plan.change.policy ?? {}).length) {
     return [issue("policy-review-required", "Apply does not change rule or provider controls. Review policy changes separately with the repository owner.")];
   }
-  if (plan.status !== "reviewable" || plan.tasks?.length || plan.blockers?.length) return [issue("plan-not-automatic", "Resolve the plan's blockers and manual tasks, then recompute and review it.")];
+  const requiresWork = plan.status === "requires-work" && plan.libraryIntegration?.apiVersion === "repoatlas.library-change/v1" &&
+    ["configure-library", "add-feature"].includes(plan.change.kind);
+  if ((!requiresWork && (plan.status !== "reviewable" || plan.tasks?.length)) || plan.blockers?.length) {
+    return [issue("plan-not-automatic", "Resolve the plan's blockers and manual tasks, then recompute and review it.")];
+  }
   if (!Array.isArray(plan.operations) || !plan.operations.length) return [issue("unsupported-operation", "The plan must contain explicit automatic operations.")];
 
   const migration = plan.change.kind === "organize-api";
+  const libraryChange = requiresWork;
   const preconditions = new Map((Array.isArray(plan.preconditions) ? plan.preconditions : [])
     .filter((entry) => entry && typeof entry.path === "string").map((entry) => [entry.path, entry]));
   const outputs = new Set();
@@ -43,7 +54,9 @@ function eligible(plan) {
       continue;
     }
     if (op.kind === "create-directory") {
-      if (!inside(plan.scope.path, op.path)) return [issue("unsupported-operation", "Created directories must stay inside the planned feature boundary.")];
+      const integrationStructure = libraryChange && op.reason?.code === "library-integration-structure" &&
+        plan.libraryIntegration.requiredStructures.after.some((entry) => entry.nodeId === op.libraryIntegrationNodeId && inside(op.path, entry.path));
+      if (!inside(plan.scope.path, op.path) && !integrationStructure) return [issue("unsupported-operation", "Created directories must stay inside the planned feature or a catalog-required library structure.")];
       if (directories.has(op.path)) return [issue("unsupported-operation", "The plan contains duplicate directory operations.")];
       directories.add(op.path);
       continue;
@@ -77,6 +90,19 @@ function eligible(plan) {
           !/^sha256:[a-f0-9]{64}$/.test(op.sourceFingerprint ?? "") ||
           precondition?.kind !== "file" || precondition.fingerprint !== op.sourceFingerprint) {
         return [issue("unsupported-operation", "Importer updates must include contents and a matching fingerprint for the existing file.")];
+      }
+      if (outputs.has(op.path) || sources.has(op.path)) return [issue("unsupported-operation", "The plan contains conflicting file updates or moves.")];
+      outputs.add(op.path);
+      continue;
+    }
+    if (libraryChange && op.kind === "update-file") {
+      const precondition = preconditions.get(op.path);
+      const manifest = plan.libraryIntegration.manifests?.find((entry) => entry.path === op.path && entry.update);
+      if (!manifest || !op.path.endsWith("package.json") || op.reason?.code !== "library-package-declarations" ||
+          typeof op.contents !== "string" || op.contentFingerprint !== contentFingerprint(op.contents) ||
+          !/^sha256:[a-f0-9]{64}$/.test(op.sourceFingerprint ?? "") ||
+          precondition?.kind !== "file" || precondition.fingerprint !== op.sourceFingerprint) {
+        return [issue("unsupported-operation", "Library manifest updates must be catalog-planned package.json declarations with matching contents and source fingerprints.")];
       }
       if (outputs.has(op.path) || sources.has(op.path)) return [issue("unsupported-operation", "The plan contains conflicting file updates or moves.")];
       outputs.add(op.path);
@@ -143,6 +169,8 @@ function makeSteps(root, plan) {
       const document = parseDocument(before);
       const keys = ["architecture", "features", plan.scope.feature];
       document.setIn(keys, plan.targetContract.architecture.features[plan.scope.feature]);
+      const targetExamples = plan.targetContract.scaffolding?.selection?.examples;
+      if (targetExamples) document.setIn(["scaffolding", "selection", "examples"], targetExamples);
       const after = document.toString();
       if (canonicalJson(parseDocument(after).toJS()) !== canonicalJson(plan.targetContract)) {
         throw new Error("Configuration update would change fields outside the selected feature. Recompute the plan.");
@@ -176,6 +204,8 @@ function assertJournal(root, plan, state) {
       const document = parseDocument(step.before);
       if (contentFingerprint(canonicalJson(document.toJS())) !== plan.fingerprints.configuration) throw new Error("Journal configuration baseline differs from the plan.");
       document.setIn(["architecture", "features", plan.scope.feature], plan.targetContract.architecture.features[plan.scope.feature]);
+      const targetExamples = plan.targetContract.scaffolding?.selection?.examples;
+      if (targetExamples) document.setIn(["scaffolding", "selection", "examples"], targetExamples);
       if (step.after !== document.toString() || canonicalJson(parseDocument(step.after).toJS()) !== canonicalJson(plan.targetContract)) throw new Error("Journal configuration output differs from the plan.");
     } else if (["update-file", "remove-file"].includes(op.kind)) {
       if (typeof step.before !== "string" || contentFingerprint(step.before) !== op.sourceFingerprint || step.beforeIdentity?.dev === undefined ||
@@ -276,12 +306,25 @@ export async function executeRepositoryChangePlan({ root = process.cwd(), plan, 
       result.alreadyApplied = true;
       if (dryRun) return { ...result, ok: true, status: "dry-run" };
       if (state.journal.status === "completed" && !journals.completed) {
+        if (plan.status === "requires-work") {
+          lock.assertOwned();
+          cleanupChangeStages(repositoryRoot, state, { completed: true });
+          lock.assertOwned();
+          finishChangeJournal(repositoryRoot, state);
+          return requiresWorkResult(result, plan);
+        }
         cleanupChangeStages(repositoryRoot, state, { completed: true });
         finishChangeJournal(repositoryRoot, state);
         return { ...result, ok: true, status: "already-completed" };
       }
       // Completed receipts are immutable; verification can be repeated without writes.
       if (journals.completed) {
+        if (plan.status === "requires-work") {
+          result.ok = true;
+          result.status = "requires-work";
+          result.verification = { status: "not-run", reason: "The plan still has semantic integration tasks.", tasks: plan.tasks };
+          return result;
+        }
         await verifyResult(result, verify, repositoryRoot);
         lock.assertOwned();
         const drift = outputStateIssues(repositoryRoot, state);
@@ -307,6 +350,17 @@ export async function executeRepositoryChangePlan({ root = process.cwd(), plan, 
         result.status = result.issues.length > 1 ? "recovery-required" : "rolled-back";
         return result;
       }
+    }
+    if (plan.status === "requires-work") {
+      requiresWorkResult(result, plan);
+      lock.assertOwned();
+      state.journal.status = "completed";
+      saveChangeJournal(repositoryRoot, state);
+      lock.assertOwned();
+      cleanupChangeStages(repositoryRoot, state, { completed: true });
+      lock.assertOwned();
+      finishChangeJournal(repositoryRoot, state);
+      return result;
     }
     lock.assertOwned();
     state.journal.status = "verifying";
@@ -371,6 +425,7 @@ export function recoverRepositoryChangePlan({ root = process.cwd(), plan, dryRun
     result.journal = journals.active;
     if (!journals.pending) {
       // A completed plan is not an open transaction and cannot undo later development.
+      if (journals.completed && plan.status === "requires-work") return requiresWorkResult(result, plan);
       return { ...result, ok: true, status: journals.completed ? "already-completed" : "no-pending-change" };
     }
     const state = journals.pending;
@@ -379,6 +434,7 @@ export function recoverRepositoryChangePlan({ root = process.cwd(), plan, dryRun
       assertJournal(repositoryRoot, plan, journals.completed);
       if (state.journal.status !== "completed" || journals.completed.source !== state.source) throw new Error("Active and completed journals conflict; preserve both for review.");
       if (!dryRun) finishChangeJournal(repositoryRoot, state);
+      if (plan.status === "requires-work") return requiresWorkResult(result, plan);
       return { ...result, ok: true, status: "already-completed" };
     }
     if (state.journal.status === "completed") {
@@ -386,6 +442,7 @@ export function recoverRepositoryChangePlan({ root = process.cwd(), plan, dryRun
       if (result.issues.length) return { ...result, status: "recovery-required" };
       cleanupChangeStages(repositoryRoot, state, { completed: true, dryRun });
       if (!dryRun) finishChangeJournal(repositoryRoot, state);
+      if (plan.status === "requires-work") return requiresWorkResult(result, plan);
       return { ...result, ok: true, status: dryRun ? "dry-run" : "already-completed" };
     }
     result.issues = unchangedInheritedConfiguration(repositoryRoot, state);

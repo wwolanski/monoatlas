@@ -112,6 +112,10 @@ describe("CLI help", () => {
     expect(inspectRule).toContain("<ID>");
     expect(inspectRule).toContain("Arguments:");
 
+    const plan = await helpText(["plan", "--help"]);
+    expect(plan).toContain("configure-library");
+    expect(plan).toContain("semantic tasks remain and checks are not run");
+
     const rules = await helpText(["rules", "--help"]);
     expect(rules).toMatch(/JSON/);
     expect(rules).not.toContain("--format");

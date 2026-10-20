@@ -502,7 +502,7 @@ export function normalizeScaffolding(value?: { readonly version: 1; readonly sel
 
 export interface ArchitectureChangeRequest {
   /** Unknown kinds are retained as non-automatic work in a plan. */
-  readonly kind: "add-feature" | "organize-api" | (string & {});
+  readonly kind: "add-feature" | "organize-api" | "configure-library" | (string & {});
   readonly feature: string;
   /** A null entry removes the explicit selection and restores inheritance. */
   readonly decisions?: Readonly<Record<string, string | null>>;

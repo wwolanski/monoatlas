@@ -9,11 +9,11 @@ import { seedWorkspace } from "@repoatlas/analyzer/workspace";
 
 const roots = [];
 const cli = fileURLToPath(new URL("../bin/repoatlas.js", import.meta.url));
-function fixture() {
+function fixture(change = { kind: "add-feature", feature: "billing" }) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-apply-cli-"));
   roots.push(root);
   seedWorkspace(root, { featureName: "orders" });
-  const plan = planRepositoryChange({ root, change: { kind: "add-feature", feature: "billing" } });
+  const plan = planRepositoryChange({ root, change });
   fs.writeFileSync(path.join(root, "plan.json"), JSON.stringify(plan));
   return { root, plan };
 }
@@ -51,6 +51,23 @@ describe("CLI plan application", () => {
     expect(checked.status).toBe(0);
     expect(JSON.parse(checked.stdout)).toMatchObject({ apiVersion: "repoatlas.analysis/v1", command: "check" });
   }, 30000);
+
+  it("reports requires-work tasks in text and JSON after applying library operations", () => {
+    const { root } = fixture({ kind: "configure-library", feature: "orders", decisions: { "server-cache-library": "tanstack-query" } });
+    const applied = run(root, "apply", "plan.json", "--format", "text");
+    expect(applied.status).toBe(0);
+    expect(applied.stderr).toBe("");
+    expect(applied.stdout).toContain("RepoAtlas application: requires-work");
+    expect(applied.stdout).toContain("Verification: not-run");
+    expect(applied.stdout).toContain("Verification reason: The plan still has semantic integration tasks.");
+    expect(applied.stdout).toContain("Manual task:");
+
+    const repeated = run(root, "apply", "plan.json", "--format", "json");
+    expect(repeated.status).toBe(0);
+    const result = JSON.parse(repeated.stdout);
+    expect(result).toMatchObject({ ok: true, status: "requires-work", verification: { status: "not-run", reason: expect.any(String) } });
+    expect(result.verification.tasks.length).toBeGreaterThan(0);
+  });
 
   it("rejects a changed plan and a stale plan with coded JSON errors", () => {
     const { root, plan } = fixture();
