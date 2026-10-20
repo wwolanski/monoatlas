@@ -1,0 +1,366 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+
+const repository = fileURLToPath(new URL("../../", import.meta.url));
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-zustand-acceptance-"));
+const installer = path.join(scratch, "installer");
+const appRoot = path.join(scratch, "generated-app");
+const npm = process.platform === "win32" ? "npm.cmd" : "npm";
+const localCli = path.join(repository, "packages/cli/bin/repoatlas.js");
+const packagePaths = ["analyzer", "cli"].map((name) => path.join(repository, "packages", name));
+let passed = false;
+
+function run(executable, args, cwd, status = 0, timeout = 240_000) {
+  const result = spawnSync(executable, args, {
+    cwd,
+    encoding: "utf8",
+    maxBuffer: 16 * 1024 * 1024,
+    timeout,
+    env: { ...process.env, CI: "1", NO_COLOR: "1" },
+  });
+  if (result.error) throw result.error;
+  assert.equal(result.status, status,
+    `${executable} ${args.join(" ")} exited ${result.status}\n${result.stdout}\n${result.stderr}`);
+  return result.stdout;
+}
+
+function write(root, relative, contents) {
+  const filename = path.join(root, relative);
+  fs.mkdirSync(path.dirname(filename), { recursive: true });
+  fs.writeFileSync(filename, contents);
+}
+
+function materialize(project, directory, installedModules) {
+  fs.mkdirSync(directory, { recursive: true });
+  for (const entry of project.entries) {
+    const filename = path.join(directory, entry.path);
+    if (entry.kind === "directory") fs.mkdirSync(filename, { recursive: true });
+    else if (entry.kind === "file") write(directory, entry.path, entry.content);
+  }
+  fs.symlinkSync(installedModules, path.join(directory, "node_modules"), "junction");
+  run("git", ["init", "--quiet"], directory);
+}
+
+function check(directory, cli) {
+  const execution = spawnSync(process.execPath, [cli, "check", "--format", "json"], {
+    cwd: directory,
+    encoding: "utf8",
+    maxBuffer: 16 * 1024 * 1024,
+    timeout: 240_000,
+    env: { ...process.env, CI: "1", NO_COLOR: "1" },
+  });
+  if (execution.error) throw execution.error;
+  assert.ok(execution.status === 0 || execution.status === 1,
+    `RepoAtlas check exited ${execution.status}\n${execution.stderr}`);
+  const result = JSON.parse(execution.stdout);
+  assert.deepEqual(result.errors, [], `RepoAtlas check errors in ${path.basename(directory)}`);
+  const diagnostics = result.diagnostics.map(({ ruleId, location, message }) =>
+    ({ ruleId, file: location?.file, message }));
+  assert.deepEqual(diagnostics, [], `RepoAtlas diagnostics in ${path.basename(directory)}\n${JSON.stringify(diagnostics, null, 2)}`);
+}
+
+const stateArchitecture = {
+  extensions: { "client-state": true, "ui-state": true },
+  decisions: { "state-engine": "zustand", "ui-state-engine": "zustand", "state-binding": "hooks", "state-access": "actions" },
+};
+const architecture = {
+  extensions: { ...stateArchitecture.extensions, "backend-integration": true, "server-cache": true },
+  decisions: { ...stateArchitecture.decisions, "server-cache-library": "tanstack-query" },
+};
+const selection = { examples: [
+  { id: "zustand-state", owner: "orders" },
+  { id: "zustand-ui-state", owner: "orders" },
+  { id: "tanstack-query-orders", owner: "orders" },
+] };
+const sources = (project) => Object.fromEntries(project.entries.filter((entry) => entry.kind === "file")
+  .map((entry) => [entry.path, entry.content]));
+
+try {
+  fs.mkdirSync(installer, { recursive: true });
+  run("git", ["init", "--quiet"], installer);
+  const designOptions = { runtime: "react-vite", featureNames: ["orders"], architecture, selection };
+  const { createSeedDesign } = await import(pathToFileURL(
+    path.join(repository, "packages/analyzer/src/architecture/index.js")).href);
+  write(installer, "design.json", JSON.stringify(createSeedDesign(designOptions), null, 2));
+  run(process.execPath, [localCli, "seed", "--design", "design.json", "--format", "json"], installer);
+
+  const tarballs = packagePaths.map((directory) => {
+    const packed = JSON.parse(run(npm, ["pack", "--json", "--pack-destination", scratch], directory));
+    return path.join(scratch, packed[0].filename);
+  });
+  run(npm, ["install", "--no-audit", "--no-fund", "--no-save", "--no-package-lock",
+    ...(process.env.REPOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []), ...tarballs], installer);
+  const installedModules = path.join(installer, "node_modules");
+  const installedCli = path.join(installedModules, "@repoatlas/cli/bin/repoatlas.js");
+  const { createSeedDesign: createInstalledSeedDesign, createSeedProject } = await import(pathToFileURL(
+    path.join(installedModules, "@repoatlas/analyzer/src/architecture/index.js")).href);
+  const project = createSeedProject(createInstalledSeedDesign(designOptions));
+  const files = sources(project);
+  const dependencies = JSON.parse(files["package.json"]).dependencies;
+  assert.ok(dependencies.zustand);
+  assert.ok(dependencies["@tanstack/react-query"]);
+  materialize(project, appRoot, installedModules);
+  run(npm, ["run", "build"], appRoot);
+  check(appRoot, installedCli);
+  run(npm, ["test"], appRoot);
+  console.log("PASS installed Zustand application/UI state and Query examples build, check, and retain the greeting behavior");
+
+  const featureNames = [];
+  const features = {};
+  for (const selectors of ["colocated", "file", "directory"]) {
+    for (const binding of ["hooks", "direct"]) {
+      for (const access of ["actions", "direct"]) {
+        const owner = `matrix-${featureNames.length.toString().padStart(2, "0")}`;
+        featureNames.push(owner);
+        features[owner] = { decisions: {
+          "state-selectors": selectors, "ui-state-selectors": selectors,
+          "state-binding": binding, "ui-state-binding": binding,
+          "state-access": access, "ui-state-access": access,
+          "state-subscriptions": featureNames.length % 2 ? "atomic" : "selected",
+          "ui-state-subscriptions": featureNames.length % 2 ? "selected" : "atomic",
+        } };
+      }
+    }
+  }
+  assert.equal(featureNames.length, 12);
+  featureNames.push("mixed-native", "mixed-custom");
+  features["mixed-native"] = { decisions: {
+    "ui-state-engine": "react", "state-subscriptions": "atomic", "state-binding": "hooks",
+  } };
+  features["mixed-custom"] = { decisions: {
+    "state-engine": "custom", "ui-state-subscriptions": "atomic", "ui-state-binding": "direct",
+  } };
+  const customPaths = { source: "client", features: "client/modules", tests: "browser-tests" };
+  const layers = { domain: "model", application: "use-cases", infrastructure: "adapters", ui: "presentation", composition: "assembly" };
+  const matrixProject = createSeedProject(createInstalledSeedDesign({
+    runtime: "react-vite", featureNames, paths: customPaths,
+    architecture: { ...stateArchitecture, layers, features },
+    selection: { examples: featureNames.flatMap((owner) => [
+      ...(owner === "mixed-custom" ? [] : [{ id: "zustand-state", owner }]),
+      { id: owner === "mixed-native" ? "react-ui-state" : "zustand-ui-state", owner },
+    ]) },
+  }));
+  assert.equal(featureNames.length, 14);
+  const matrixRoot = path.join(scratch, "layout-matrix");
+  materialize(matrixProject, matrixRoot, installedModules);
+  run(npm, ["run", "build"], matrixRoot);
+  check(matrixRoot, installedCli);
+  console.log("PASS 12 selector/binding/access combinations and two native/custom mixed-engine features build/check with custom paths and layers");
+
+  const noDemoProject = createSeedProject(createInstalledSeedDesign({
+    runtime: "react-vite", featureNames: ["orders"], paths: customPaths,
+    architecture: { ...stateArchitecture, layers },
+  }));
+  const noDemoFiles = sources(noDemoProject);
+  assert.ok(JSON.parse(noDemoFiles["package.json"]).dependencies.zustand);
+  assert.match(noDemoFiles["client/modules/orders/use-cases/state/store.ts"], /createStore/);
+  assert.match(noDemoFiles["client/modules/orders/presentation/state/state.ts"], /createStore/);
+  assert.doesNotMatch(noDemoFiles["client/app/main.ts"], /ZustandStateDemo|ZustandUiStateDemo/);
+  const noDemoRoot = path.join(scratch, "no-demo");
+  materialize(noDemoProject, noDemoRoot, installedModules);
+  run(npm, ["run", "build"], noDemoRoot);
+  check(noDemoRoot, installedCli);
+  console.log("PASS both Zustand modules work without optional business examples");
+
+  const preservedSources = new Map(Object.entries(noDemoFiles)
+    .filter(([relative]) => relative.startsWith("client/")));
+  const manifestPath = path.join(noDemoRoot, "package.json");
+  for (const engine of ["custom", "zustand"]) {
+    // Simulate a custom-engine repository without the declaration before adding Zustand again.
+    if (engine === "zustand") {
+      const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+      delete manifest.dependencies.zustand;
+      write(noDemoRoot, "package.json", JSON.stringify(manifest, null, 2));
+    }
+    write(noDemoRoot, "configure-state.request.json", JSON.stringify({
+      kind: "configure-state", feature: "orders",
+      decisions: { "state-engine": engine, "ui-state-engine": engine },
+    }, null, 2));
+    const command = (args) => JSON.parse(run(process.execPath, [installedCli, ...args, "--format", "json"], noDemoRoot));
+    const configPath = path.join(noDemoRoot, ".repoatlas/config.yaml");
+    const configBefore = fs.readFileSync(configPath, "utf8");
+    const manifestBefore = fs.readFileSync(manifestPath, "utf8");
+    const plan = command(["plan", "configure-state.request.json", "--save", `configure-${engine}.plan.json`]);
+    assert.equal(plan.status, "requires-work");
+    assert.equal(plan.executable, false);
+    assert.ok(plan.tasks.length > 0);
+    assert.equal(fs.readFileSync(configPath, "utf8"), configBefore);
+    assert.equal(fs.readFileSync(manifestPath, "utf8"), manifestBefore);
+    assert.equal(command(["validate-plan", `configure-${engine}.plan.json`]).valid, true);
+    const preview = command(["apply", `configure-${engine}.plan.json`, "--dry-run"]);
+    assert.equal(preview.status, "dry-run");
+    assert.equal(fs.readFileSync(configPath, "utf8"), configBefore);
+    assert.equal(fs.readFileSync(manifestPath, "utf8"), manifestBefore);
+    const application = command(["apply", `configure-${engine}.plan.json`]);
+    assert.equal(application.ok, true);
+    assert.equal(application.status, "requires-work");
+    assert.equal(application.verification.status, "not-run");
+    assert.ok(JSON.parse(fs.readFileSync(manifestPath, "utf8")).dependencies.zustand,
+      "engine removal preserves an existing dependency; engine activation declares a missing dependency");
+    for (const [relative, content] of preservedSources) {
+      assert.equal(fs.readFileSync(path.join(noDemoRoot, relative), "utf8"), content,
+        `configure-state must preserve existing implementation ${relative}`);
+    }
+    const repeated = command(["apply", `configure-${engine}.plan.json`]);
+    assert.equal(repeated.alreadyApplied, true);
+    assert.equal(repeated.status, "requires-work");
+    assert.equal(fs.existsSync(path.join(noDemoRoot, "package-lock.json")), false,
+      "applying an architecture plan must not install dependencies");
+  }
+  console.log("PASS installed configure-state round trip preserves source/manual tasks and retains or declares Zustand without installing");
+
+  write(appRoot, "src/features/orders/composition/state-acceptance-probe.tsx", `import { useState } from "react";
+
+import { useApplicationActions, useApplicationSelectedItemId } from "@/features/orders/ui/hooks/application-state/use-application-state.js";
+import { useUiActions, useUiDraftText } from "@/features/orders/ui/hooks/ui-state/use-ui-state.js";
+
+import type { ReactElement } from "react";
+
+export function StateAcceptanceProbe(): ReactElement {
+  const applicationActions = useApplicationActions();
+  const uiActions = useUiActions();
+  const selectedItemId = useApplicationSelectedItemId();
+  const draftText = useUiDraftText();
+  const [initialActions] = useState({ applicationActions, uiActions });
+  const [count, setCount] = useState(0);
+  return <section aria-label="State runtime probe">
+    <output data-testid="actions-stable">{String(initialActions.applicationActions === applicationActions && initialActions.uiActions === uiActions)}</output>
+    <output data-testid="selection">{selectedItemId ?? "none"}</output>
+    <output data-testid="draft">{draftText}</output>
+    <output data-testid="local-count">{count}</output>
+    <button type="button" onClick={() => setCount((value) => value + 1)}>Rerender probe</button>
+  </section>;
+}
+
+export function ApplicationMissingProviderProbe(): ReactElement {
+  useApplicationSelectedItemId();
+  return <p>Application provider is required.</p>;
+}
+
+export function UiMissingProviderProbe(): ReactElement {
+  useUiDraftText();
+  return <p>UI provider is required.</p>;
+}
+`);
+  write(appRoot, "src/features/orders/index.ts", `${files["src/features/orders/index.ts"]}
+export { ApplicationMissingProviderProbe, StateAcceptanceProbe, UiMissingProviderProbe } from "@/features/orders/composition/state-acceptance-probe.js";
+`);
+  write(appRoot, "src/app/main.ts", `import { Component, createElement, Fragment, StrictMode, useState } from "react";
+import { createRoot } from "react-dom/client";
+
+import { ApplicationProviders } from "@/app/providers/query-client-provider.js";
+
+import { ApplicationMissingProviderProbe, FeatureStateScope, GreetingFeature, OrdersFeature, StateAcceptanceProbe, UiMissingProviderProbe } from "@/features/orders/index.js";
+import "@/shared/ui/globals.css";
+
+import type { ReactElement, ReactNode } from "react";
+
+interface BoundaryProps { readonly children?: ReactNode; readonly id: string; }
+interface BoundaryState { readonly error: string | null; }
+class MissingProviderBoundary extends Component<BoundaryProps, BoundaryState> {
+  state: BoundaryState = { error: null };
+  static getDerivedStateFromError(error: unknown): BoundaryState {
+    return { error: error instanceof Error ? error.message : String(error) };
+  }
+  render(): ReactNode {
+    return this.state.error
+      ? createElement("output", { "data-testid": this.props.id }, this.state.error)
+      : this.props.children;
+  }
+}
+function FeatureInstance({ id, scopeKey }: { readonly id: string; readonly scopeKey: string }): ReactElement {
+  return createElement("div", { "data-testid": id },
+    createElement(FeatureStateScope, { key: scopeKey },
+      createElement(Fragment, null, createElement(GreetingFeature), createElement(OrdersFeature), createElement(StateAcceptanceProbe))));
+}
+function App(): ReactElement {
+  const [firstMount, setFirstMount] = useState(0);
+  return createElement(StrictMode, null,
+    createElement(ApplicationProviders, null,
+      createElement("main", null,
+        createElement("h1", null, "Your RepoAtlas project"),
+        createElement("button", { type: "button", "data-testid": "remount-first", onClick: () => setFirstMount((value) => value + 1) }, "Remount first feature"),
+        createElement(FeatureInstance, { id: "instance-a", scopeKey: String(firstMount) }),
+        createElement(FeatureInstance, { id: "instance-b", scopeKey: "second" }),
+        createElement(MissingProviderBoundary, { id: "application-provider-error" }, createElement(ApplicationMissingProviderProbe)),
+        createElement(MissingProviderBoundary, { id: "ui-provider-error" }, createElement(UiMissingProviderProbe)))));
+}
+const container = document.getElementById("root");
+if (!container) throw new Error("The root element is missing from index.html.");
+createRoot(container).render(createElement(App));
+`);
+  write(appRoot, "e2e/zustand-runtime.spec.ts", `import { expect, test } from "@playwright/test";
+
+test("Zustand stores isolate mounted instances, reset/remount independently, and preserve drafts across Query updates", async ({ page }) => {
+  const runtimeErrors: string[] = [];
+  page.on("pageerror", (error) => runtimeErrors.push(error.message));
+  await page.goto("/");
+  const first = page.getByTestId("instance-a");
+  const second = page.getByTestId("instance-b");
+  const firstSelection = first.getByRole("region", { name: "orders application selection" });
+  const secondSelection = second.getByRole("region", { name: "orders application selection" });
+  const firstDraft = first.getByRole("region", { name: "orders shared draft" });
+  const secondDraft = second.getByRole("region", { name: "orders shared draft" });
+  const firstOrders = first.getByRole("region", { name: "orders orders" });
+  const secondOrders = second.getByRole("region", { name: "orders orders" });
+
+  await expect(firstOrders.getByText("Workshop materials")).toBeVisible();
+  await expect(secondOrders.getByText("Workshop materials")).toBeVisible();
+  await firstSelection.getByRole("button", { name: "Select Ada" }).click();
+  await firstDraft.getByLabel("Draft text").fill("draft-one");
+  await expect(first.getByTestId("selection")).toHaveText("record-ada");
+  await expect(first.getByTestId("draft")).toHaveText("draft-one");
+  await expect(second.getByTestId("selection")).toHaveText("none");
+  await expect(secondDraft.getByLabel("Draft text")).toHaveValue("");
+  await secondSelection.getByRole("button", { name: "Select Ada" }).click();
+  await secondDraft.getByLabel("Draft text").fill("draft-two");
+
+  await firstOrders.getByRole("button", { name: "Mark ready" }).first().click();
+  await expect(firstOrders.getByText("Order status saved.")).toBeVisible();
+  await expect(firstOrders.getByText("Ready").first()).toBeVisible();
+  await expect(secondOrders.getByText("Ready").first()).toBeVisible();
+  await expect(firstDraft.getByLabel("Draft text")).toHaveValue("draft-one");
+  await expect(secondDraft.getByLabel("Draft text")).toHaveValue("draft-two");
+
+  await expect(first.getByTestId("actions-stable")).toHaveText("true");
+  await first.getByRole("button", { name: "Rerender probe" }).click();
+  await expect(first.getByTestId("local-count")).toHaveText("1");
+  await expect(first.getByTestId("actions-stable")).toHaveText("true");
+  await firstSelection.getByRole("button", { name: "Reset selection" }).click();
+  await expect(first.getByTestId("selection")).toHaveText("none");
+  await expect(firstDraft.getByLabel("Draft text")).toHaveValue("draft-one");
+  await expect(second.getByTestId("selection")).toHaveText("record-ada");
+  await firstSelection.getByRole("button", { name: "Select Ada" }).click();
+  await firstDraft.getByRole("button", { name: "Reset draft" }).click();
+  await expect(firstDraft.getByLabel("Draft text")).toHaveValue("");
+  await expect(first.getByTestId("selection")).toHaveText("record-ada");
+  await expect(secondDraft.getByLabel("Draft text")).toHaveValue("draft-two");
+  await expect(first.getByTestId("actions-stable")).toHaveText("true");
+
+  await firstDraft.getByLabel("Draft text").fill("before-remount");
+  await page.getByTestId("remount-first").click();
+  await expect(first.getByTestId("selection")).toHaveText("none");
+  await expect(firstDraft.getByLabel("Draft text")).toHaveValue("");
+  await expect(first.getByTestId("local-count")).toHaveText("0");
+  await expect(second.getByTestId("selection")).toHaveText("record-ada");
+  await expect(secondDraft.getByLabel("Draft text")).toHaveValue("draft-two");
+  await expect(firstOrders.getByText("Ready").first()).toBeVisible();
+  await expect(page.getByTestId("application-provider-error")).toContainText("ApplicationStateProvider");
+  await expect(page.getByTestId("ui-provider-error")).toContainText("UiStateProvider");
+  expect(runtimeErrors.filter((message) => !message.includes("Provider"))).toEqual([]);
+});
+`);
+  run(npm, ["run", "build"], appRoot);
+  check(appRoot, installedCli);
+  run(npm, ["test", "--", "e2e/zustand-runtime.spec.ts"], appRoot);
+  console.log("PASS browser instance isolation, independent reset/remount, stable actions, provider errors, and Query cache/draft separation");
+  passed = true;
+} finally {
+  if (passed && process.env.REPOATLAS_KEEP_ACCEPTANCE !== "1") fs.rmSync(scratch, { recursive: true, force: true });
+  else console.log(`Acceptance workspace retained at ${scratch}`);
+}

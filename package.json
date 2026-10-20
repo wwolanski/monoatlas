@@ -22,7 +22,8 @@
     "test:acceptance:react": "node scripts/acceptance/react.mjs",
     "test:acceptance:query": "node scripts/acceptance/query.mjs",
     "test:acceptance:state": "node scripts/acceptance/state.mjs",
-    "test:acceptance": "npm run test:acceptance:lifecycle && npm run test:acceptance:react && npm run test:acceptance:query && npm run test:acceptance:state"
+    "test:acceptance": "npm run test:acceptance:lifecycle && npm run test:acceptance:react && npm run test:acceptance:query && npm run test:acceptance:state && npm run test:acceptance:zustand",
+    "test:acceptance:zustand": "node scripts/acceptance/zustand.mjs"
   },
   "engines": {
     "node": ">=20.19"
