@@ -22,6 +22,23 @@ const planFor = (root, moves) => planRepositoryChange({ root, change: changeFor(
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
 
 describe("explicit API migration planning", () => {
+  it("includes reordered imports and their initialization review in the validated plan", () => {
+    const root = fixture();
+    write(root, `${api}/change.ts`, "export const change = () => 42;\n");
+    write(root, `${api}/list.ts`, "export const list = () => 42;\n");
+    write(root, `${api}/gateway.ts`, "import { change } from './change.js';\nimport { list } from './list.js';\nexport const gateway = { change, list };\n");
+    const plan = planFor(root, [assignment("change.ts", "write"), assignment("list.ts")]);
+    const update = plan.operations.find((op) => op.path === `${api}/gateway.ts`);
+    expect(update.contents).toBe("import { list } from './read/list.js';\nimport { change } from './write/change.js';\nexport const gateway = { change, list };\n");
+    expect(update.reason.message).toContain("review the changed evaluation order");
+    expect(plan.limitations).toContainEqual(expect.objectContaining({
+      code: "import-initialization-order-review", path: `${api}/gateway.ts`,
+    }));
+    expect(plan.status).toBe("reviewable");
+    expect(validateRepositoryChangePlan({ root, plan }).valid).toBe(true);
+    expect(fs.readFileSync(path.join(root, `${api}/gateway.ts`), "utf8")).toContain("from './change.js'");
+  });
+
   it("plans exact moves and literal-only reference updates without guessing file responsibilities", () => {
     const root = fixture();
     write(root, `${api}/helpers.ts`, "export const value = 42;\n");

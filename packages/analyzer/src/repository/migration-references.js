@@ -4,6 +4,7 @@ import ts from "typescript";
 
 import { contentFingerprint, dependencyLiterals, observeChangePath } from "#src/repository/change-observation.js";
 import { moduleSpecifierCandidates, resolveModuleSpecifier } from "#src/repository/module-specifier-resolver.js";
+import { preserveMigrationImportOrder } from "#src/repository/migration-import-order.js";
 
 const runtimeExtensions = new Set([".js", ".jsx", ".mjs", ".cjs"]);
 
@@ -259,8 +260,11 @@ export function planMigrationReferences({ root, config, moves = [], observation 
   const updates = [...updatesByPath.values()].map(({ path: file, original, edits }) => {
     let contents = original;
     for (const edit of edits.sort((a, b) => b.start - a.start)) contents = `${contents.slice(0, edit.start)}${edit.value}${contents.slice(edit.end)}`;
+    const orderedContents = preserveMigrationImportOrder(file, original, contents, config.alias);
+    const importOrderChanged = orderedContents !== contents;
+    contents = orderedContents;
     const sourceFingerprint = contentFingerprint(original);
-    return { path: file, contents, contentFingerprint: contentFingerprint(contents), sourceFingerprint };
+    return { path: file, contents, contentFingerprint: contentFingerprint(contents), sourceFingerprint, importOrderChanged };
   }).filter((entry) => entry.contents !== files.get(entry.path));
 
   return {

@@ -60,6 +60,12 @@ export function planApiMigration(root, config, comparison, work) {
   observation.entries = [...entries.values()].sort((a, b) => a.path.localeCompare(b.path));
   if (work.blockers.length) return;
   const updates = new Map(references.updates.map((entry) => [entry.path, entry]));
+  for (const update of updates.values()) {
+    if (update.importOrderChanged) observation.limitations.push({
+      code: "import-initialization-order-review", path: update.path,
+      message: "This plan restores alphabetical order within an existing import group after changing paths. Review module initialization effects: reordering value imports can change evaluation order.",
+    });
+  }
   for (const { from, to } of moves) {
     const contents = updates.get(from)?.contents ?? fs.readFileSync(path.join(root, from), "utf8");
     work.operations.push({ kind: "move-file", path: from, to, contents, contentFingerprint: contentFingerprint(contents),
@@ -75,7 +81,9 @@ export function planApiMigration(root, config, comparison, work) {
       parent = path.posix.dirname(parent);
     }
   }
-  for (const update of updates.values()) work.operations.push({ ...update, kind: "update-file", automatic: true,
-    reason: { code: "resolved-reference-update", message: "Update only parsed module specifiers whose resolved destination changes in this migration." } });
+  for (const { importOrderChanged, ...update } of updates.values()) work.operations.push({ ...update, kind: "update-file", automatic: true,
+    reason: { code: "resolved-reference-update", message: importOrderChanged
+      ? "Update resolved module specifiers and preserve the existing alphabetical import convention; review the changed evaluation order before applying."
+      : "Update only parsed module specifiers whose resolved destination changes in this migration." } });
   work.operations.sort((a, b) => a.path.split("/").length - b.path.split("/").length || a.path.localeCompare(b.path));
 }
