@@ -583,8 +583,17 @@ test.describe("repository structure explorer", () => {
     await expect(page.getByRole("main", { name: "Repository explorer" })).toContainText("orders/");
     await featureName.fill("orders");
     await expect(page.locator(".projection-error")).toHaveCount(0);
+    await featureName.fill("__proto__");
+    await expect(page.locator(".projection-error")).toContainText("reserved");
+    await expect(page.getByRole("button", { name: "Preview seed" })).toBeDisabled();
+    await featureName.fill("orders");
+    await expect(page.locator(".projection-error")).toHaveCount(0);
     await selectConfigurationCategory(page, "Backend");
     await expect(configuration.getByRole("combobox", { name: "Backend integration profile" })).toHaveValue("simple");
+    await page.getByRole("button", { name: "Preview seed" }).click();
+    const recoveredDesign = page.getByRole("dialog", { name: "Start with this structure" }).locator(".code-block pre code");
+    await expect(recoveredDesign).toContainText('"preset": "simple"');
+    await page.keyboard.press("Escape");
     await configuration.getByRole("combobox", { name: "Backend integration profile" }).selectOption("");
     const backend = configuration.getByRole("group", { name: "Backend integration", exact: true }).getByRole("switch", { name: "Backend integration", exact: true });
     await backend.click();
@@ -599,6 +608,46 @@ test.describe("repository structure explorer", () => {
     await expect(inspectButton(tree, "src/features/orders/infrastructure/http")).toBeVisible();
     await page.getByRole("button", { name: "Preview seed" }).click();
     await expect(page.getByRole("dialog", { name: "Start with this structure" })).toContainText("src/features/orders/infrastructure/http");
+  });
+
+  test("selects a runnable React runtime, exports it with the full design, and resets to foundation only", async ({ page }) => {
+    await page.goto(STRUCTURE_URL);
+    const configuration = page.getByRole("complementary", { name: "Configuration" });
+    await selectConfigurationCategory(page, "Project");
+    const runtime = configuration.getByRole("combobox", { name: "Runtime foundation" });
+    await expect(runtime).toHaveValue("");
+    await runtime.selectOption("react-vite");
+    await expect(configuration).toContainText("Vite");
+
+    await configuration.getByRole("textbox", { name: "Feature name", exact: true }).fill("constructor");
+    await expect(page.getByRole("button", { name: "Preview seed" })).toBeDisabled();
+    await configuration.getByRole("textbox", { name: "Feature name", exact: true }).fill("orders");
+    await expect(page.locator(".projection-error")).toHaveCount(0);
+    await page.getByRole("button", { name: "Preview seed" }).click();
+    const dialog = page.getByRole("dialog", { name: "Start with this structure" });
+    await expect(dialog).toContainText("npm install");
+    await expect(dialog).toContainText("npx playwright install chromium");
+    await expect(dialog).toContainText("npm run dev");
+    await expect(dialog).toContainText("npm test");
+    await expect(dialog).toContainText("npm run build");
+    await expect(dialog).toContainText("npm run check");
+    await expect(dialog).toContainText("RepoAtlas exports the files and dependency versions; you run the installation and project commands yourself.");
+
+    const downloadPromise = page.waitForEvent("download");
+    await dialog.getByRole("button", { name: "Download design JSON" }).click();
+    const download = await downloadPromise;
+    const design = JSON.parse(await readFile((await download.path())!, "utf8")) as { runtime: string | null; featureNames: string[]; architecture: { blueprint: string } };
+    const command = await dialog.locator(".code-block pre code").innerText();
+    const commandDesign = command.split("\n").slice(1, -1).join("\n");
+    expect(JSON.parse(commandDesign)).toEqual(design);
+    expect(design.runtime).toBe("react-vite");
+    expect(design.featureNames).toEqual(["orders"]);
+    expect(design.architecture.blueprint).toBe("feature-layered");
+
+    await page.keyboard.press("Escape");
+    await configuration.getByRole("button", { name: "Reset configuration", exact: true }).click();
+    await expect(runtime).toHaveValue("");
+    await expect(configuration).toContainText("without claiming to be a runnable application");
   });
 
   test("category tabs support keyboard navigation, retain choices, and expose only module settings", async ({ page }) => {

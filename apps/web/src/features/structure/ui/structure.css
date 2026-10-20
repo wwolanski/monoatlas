@@ -170,6 +170,13 @@
 .code-block pre { padding: 16px; margin: 0; font-size: 12px; line-height: 1.9; white-space: pre-wrap; overflow-wrap: anywhere; }
 .seed-checklist p { display: flex; gap: 8px; align-items: center; color: #787f8d; font-size: 12px; }
 .seed-checklist svg { color: var(--success); flex-shrink: 0; }
+.seed-runtime-plan { margin-top: 20px; padding: 16px; border: 1px solid #d9e5f1; border-radius: 8px; background: #f8fbff; }
+.seed-runtime-plan h3 { margin: 0; font-size: 13px; font-weight: 600; }
+.seed-runtime-plan > p { margin: 7px 0 12px; color: #626a7a; font-size: 11px; line-height: 1.6; }
+.seed-runtime-dependencies { display: grid; grid-template-columns: 1fr; gap: 4px; margin-bottom: 12px; font-size: 10px; }
+.seed-runtime-dependencies strong { margin-top: 4px; color: #737b89; font-weight: 550; }
+.seed-runtime-dependencies code { color: #51596a; overflow-wrap: anywhere; }
+.seed-runtime-plan ol { display: grid; grid-template-columns: 1fr 1fr; gap: 7px 20px; margin: 0; padding-left: 20px; color: #626a7a; font-size: 10px; }
 .seed-plan { margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--border); }
 .seed-plan-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .seed-plan-heading h3 { margin: 0; font-size: 13px; font-weight: 600; }
@@ -230,6 +237,9 @@
 .add-feature-form button:disabled { opacity: .5; }
 .project-selection-section { display: grid; gap: 9px; }
 .project-selection-section > .field-hint { margin: 0; }
+.project-runtime-section { display: grid; gap: 9px; }
+.project-runtime-section > .field-hint { margin: 0; line-height: 1.55; }
+.project-runtime-section select { width: 100%; min-height: 34px; padding: 0 9px; border: 1px solid var(--border); border-radius: 6px; background: white; color: var(--text); font: inherit; font-size: 11px; }
 .root-toggle { display: flex; justify-content: space-between; align-items: center; gap: 10px; color: #626a7a; font-size: 11px; }
 .root-toggle small { margin-left: 4px; color: #9a9fad; font-size: 9px; }
 .root-toggle input { accent-color: #6b5cc4; }

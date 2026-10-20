@@ -24,7 +24,7 @@ function ProjectEntryInspector({ entry }: { entry: SeedProjectEntry }): ReactEle
 
 export function StructureFeature({ renderWorkspace }: { renderWorkspace: (slots: WorkspaceSlots) => ReactElement }): ReactElement {
   const state = useStructureReference();
-  const { featureNames, activeFeatureName, setActiveFeatureName, addFeature, removeFeature, renameFeature, options, valid, project, design, projectionError, selection, rootPaths, updateDecision, updateExtension, updatePreset, toggleExcluded, toggleExample, setRootEnabled, reset } = state;
+  const { featureNames, activeFeatureName, setActiveFeatureName, addFeature, removeFeature, renameFeature, options, valid, project, design, projectionError, selection, rootPaths, runtime, setRuntime, updateDecision, updateExtension, updatePreset, toggleExcluded, toggleExample, setRootEnabled, reset } = state;
   const [search, setSearch] = useState("");
   const [treeView, setTreeView] = useState<TreeView>("project");
   const [selectedPath, setSelectedPath] = useState("src/features/orders");
@@ -46,7 +46,7 @@ export function StructureFeature({ renderWorkspace }: { renderWorkspace: (slots:
     return <EmptyState title="No structure available">The selected design has no entries.</EmptyState>;
   };
   return renderWorkspace({
-    sidebar: activeReference ? <Configuration featureNames={featureNames} featureName={activeFeatureName} setFeatureName={(value) => renameFeature(activeFeatureName, value)} selectFeatureName={setActiveFeatureName} addFeature={addFeature} removeFeature={removeFeature} options={options} reference={activeReference} rootPaths={rootPaths} selection={selection} toggleExcluded={toggleExcluded} toggleExample={toggleExample} setRootEnabled={setRootEnabled} decisionRecord={activeReference.decisionRecord} valid={valid} updateDecision={updateDecision} updateExtension={updateExtension} updatePreset={updatePreset} reset={reset} /> : <EmptyState title="No architecture">Configure a feature to begin.</EmptyState>,
+    sidebar: activeReference ? <Configuration featureNames={featureNames} featureName={activeFeatureName} setFeatureName={(value) => renameFeature(activeFeatureName, value)} selectFeatureName={setActiveFeatureName} addFeature={addFeature} removeFeature={removeFeature} options={options} reference={activeReference} rootPaths={rootPaths} runtime={runtime} setRuntime={setRuntime} selection={selection} toggleExcluded={toggleExcluded} toggleExample={toggleExample} setRootEnabled={setRootEnabled} decisionRecord={activeReference.decisionRecord} valid={valid} updateDecision={updateDecision} updateExtension={updateExtension} updatePreset={updatePreset} reset={reset} /> : <EmptyState title="No architecture">Configure a feature to begin.</EmptyState>,
     toolbar: <><div className="toolbar-title"><StackIcon /><span>Explorer</span><span className="toolbar-separator">/</span><span className="muted">{treeView === "project" ? "Your project" : "Reference overlay"}</span></div><SearchField label="Search structure" placeholder="Find a file, folder or rule…" value={search} onChange={setSearch} /></>,
     inspector: renderInspector(),
     footer: <><span><span className="local-indicator" />Seed projection</span><span>{project.entries.filter((node) => node.kind === "directory").length} folders <span className="footer-dot">·</span> {project.entries.filter((node) => node.kind === "file").length} files <span className="footer-dot">·</span> {design.featureNames.length} features</span></>,

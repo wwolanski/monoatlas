@@ -3,6 +3,7 @@ import {
   createSeedDesign,
   createSeedProject,
   type ArchitectureSelections,
+  type SeedRuntime,
   type SeedDesign,
   type SeedProject,
 } from "@repoatlas/analyzer/architecture";
@@ -29,6 +30,8 @@ interface StructureReferenceState {
   featureConfiguration: FeatureConfiguration;
   selection: SeedSelection;
   rootPaths: { packages: string | null; tests: string | null };
+  runtime: SeedRuntime;
+  setRuntime: (runtime: SeedRuntime) => void;
   updateDecision: (id: string, value: string) => void;
   updateExtension: (id: string, enabled: boolean) => void;
   updatePreset: (module: string, preset: string | null, version?: number) => void;
@@ -43,17 +46,22 @@ const blueprint = "feature-layered";
 const baseline = catalog.blueprints[blueprint];
 const reservedFeatureNames = new Set(["__proto__", "constructor", "prototype", "repository"]);
 const validFeatureName = (name: string): boolean => /^[a-zA-Z][a-zA-Z0-9_-]*$/.test(name.trim()) && !reservedFeatureNames.has(name.trim());
+const emptyFeatureConfiguration = (): FeatureConfiguration => ({ presets: {}, decisions: {} });
+const getFeatureConfiguration = (configurations: StructureConfiguration["featureConfigurations"], name: string): FeatureConfiguration => Object.hasOwn(configurations, name)
+  ? configurations[name]
+  : emptyFeatureConfiguration();
 
 export function useStructureReference(): StructureReferenceState {
   const [featureNames, setFeatureNames] = useState(["orders"]);
   const [activeFeatureName, setActiveFeatureName] = useState("orders");
   const [selection, setSelection] = useState<SeedSelection>({ excluded: [], examples: [] });
+  const [runtime, setRuntime] = useState<SeedRuntime>(null);
   const [{ options, featureConfigurations }, setConfiguration] = useState<StructureConfiguration>(() => ({
     options: { decisions: { ...baseline.decisions }, extensions: { ...baseline.extensions } },
     featureConfigurations: {},
   }));
   const valid = featureNames.length > 0 && featureNames.every(validFeatureName) && new Set(featureNames.map((name) => name.trim())).size === featureNames.length;
-  const activeConfiguration = featureConfigurations[activeFeatureName] ?? { presets: {}, decisions: {} };
+  const activeConfiguration = getFeatureConfiguration(featureConfigurations, activeFeatureName);
   const architecture = useMemo(() => ({
     blueprint,
     decisions: Object.fromEntries(Object.entries(catalog.decisions)
@@ -83,11 +91,23 @@ export function useStructureReference(): StructureReferenceState {
     const newName = rawName.trim();
     if (newName === oldName) return;
     setFeatureNames((previous) => previous.map((item) => item === oldName ? newName : item));
-    setConfiguration((previous) => { const next = { ...previous.featureConfigurations }; if (next[oldName]) { next[newName] = next[oldName]; delete next[oldName]; } return { ...previous, featureConfigurations: next }; });
+    setConfiguration((previous) => {
+      const featureConfigurations = Object.fromEntries(Object.entries(previous.featureConfigurations).filter(([owner]) => owner !== oldName));
+      if (Object.hasOwn(previous.featureConfigurations, oldName)) {
+        return { ...previous, featureConfigurations: { ...featureConfigurations, [newName]: previous.featureConfigurations[oldName] } };
+      }
+      return { ...previous, featureConfigurations };
+    });
     setSelection((previous) => ({ excluded: previous.excluded.map((item) => item.owner === oldName ? { ...item, owner: newName } : item), examples: previous.examples.map((item) => item.owner === oldName ? { ...item, owner: newName } : item) }));
     if (activeFeatureName === oldName) setActiveFeatureName(newName);
   };
-  const updateFeatureConfiguration = (update: (current: FeatureConfiguration) => FeatureConfiguration): void => setConfiguration((previous) => ({ ...previous, featureConfigurations: { ...previous.featureConfigurations, [activeFeatureName]: update(previous.featureConfigurations[activeFeatureName] ?? { presets: {}, decisions: {} }) } }));
+  const updateFeatureConfiguration = (update: (current: FeatureConfiguration) => FeatureConfiguration): void => setConfiguration((previous) => ({
+    ...previous,
+    featureConfigurations: {
+      ...previous.featureConfigurations,
+      [activeFeatureName]: update(getFeatureConfiguration(previous.featureConfigurations, activeFeatureName)),
+    },
+  }));
   const updateDecision = (id: string, value: string): void => {
     const definition = catalog.decisions[id];
     if (definition?.scope === "feature") {
@@ -124,20 +144,20 @@ export function useStructureReference(): StructureReferenceState {
   const paths = useMemo(() => ({ packages: rootPaths.packages, tests: rootPaths.tests }), [rootPaths.packages, rootPaths.tests]);
   const projectionResult = useMemo(() => {
     try {
-      const design = createSeedDesign({ architecture, paths, featureNames: featureNames.map((name) => name.trim()), selection });
+      const design = createSeedDesign({ architecture, paths, featureNames: featureNames.map((name) => name.trim()), selection, runtime });
       return { design, project: createSeedProject(design), error: null };
     } catch (error) {
       return { design: null, project: null, error: error instanceof Error ? error.message : "The seed design has an invalid selection." };
     }
-  }, [architecture, paths, featureNames, selection]);
+  }, [architecture, paths, featureNames, selection, runtime]);
   const lastValidProjection = useRef<{ design: SeedDesign; project: SeedProject } | null>(null);
   if (projectionResult.design && projectionResult.project) lastValidProjection.current = projectionResult;
   const design = projectionResult.design ?? lastValidProjection.current?.design;
   const project = projectionResult.project ?? lastValidProjection.current?.project;
   const reset = (): void => {
     setConfiguration({ options: { decisions: { ...baseline.decisions }, extensions: { ...baseline.extensions } }, featureConfigurations: {} });
-    setFeatureNames(["orders"]); setActiveFeatureName("orders"); setSelection({ excluded: [], examples: [] }); setRootPaths({ packages: null, tests: null });
+    setFeatureNames(["orders"]); setActiveFeatureName("orders"); setSelection({ excluded: [], examples: [] }); setRootPaths({ packages: null, tests: null }); setRuntime(null);
   };
   if (!design || !project) throw new Error("Unable to create the initial seed projection.");
-  return { featureNames, activeFeatureName, setActiveFeatureName: setActiveFeature, addFeature, removeFeature, renameFeature, options, valid, design, project, projectionError: projectionResult.error, featureConfiguration: activeConfiguration, selection, rootPaths, updateDecision, updateExtension, updatePreset, toggleExcluded, toggleExample, setRootEnabled, reset };
+  return { featureNames, activeFeatureName, setActiveFeatureName: setActiveFeature, addFeature, removeFeature, renameFeature, options, valid, design, project, projectionError: projectionResult.error, featureConfiguration: activeConfiguration, selection, rootPaths, runtime, setRuntime, updateDecision, updateExtension, updatePreset, toggleExcluded, toggleExample, setRootEnabled, reset };
 }
