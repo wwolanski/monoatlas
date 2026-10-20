@@ -6,7 +6,7 @@ import {
   type SeedDesign,
   type SeedProject,
 } from "@repoatlas/analyzer/architecture";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 
 import { architectureRequirementsEnabled } from "@web/features/structure/domain/architecture-requirements.js";
 import { reconcileSeedSelections } from "@web/features/structure/domain/seed-selection-reconciliation.js";
@@ -165,10 +165,14 @@ export function useStructureReference(): StructureReferenceState {
       return { design: null, project: null, error: error instanceof Error ? error.message : "The seed design has an invalid selection." };
     }
   }, [architecture, paths, featureNames, selection]);
-  const lastValidProjection = useRef<{ design: SeedDesign; project: SeedProject } | null>(null);
-  if (projectionResult.design && projectionResult.project) lastValidProjection.current = projectionResult;
-  const design = projectionResult.design ?? lastValidProjection.current?.design;
-  const project = projectionResult.project ?? lastValidProjection.current?.project;
+  const [lastValidProjection, setLastValidProjection] = useState(projectionResult);
+  // This history affects rendered output. Keep it in React state so discarded
+  // renders cannot overwrite the last valid view through a shared ref.
+  if (projectionResult.design && projectionResult.project && projectionResult !== lastValidProjection) {
+    setLastValidProjection(projectionResult);
+  }
+  const design = projectionResult.design ?? lastValidProjection.design;
+  const project = projectionResult.project ?? lastValidProjection.project;
   const reset = (): void => {
     setConfiguration({ options: { decisions: { ...baseline.decisions }, extensions: { ...baseline.extensions } }, featureConfigurations: {} });
     setFeatureNames(["orders"]); setActiveFeatureName("orders"); setSelection({ excluded: [], examples: [] }); setRootPaths({ packages: null });
