@@ -204,4 +204,30 @@ tools:
       ],
     });
   });
+
+  it.each([
+    { eslintArgs: [], enabled: true, stages: ["eslint", "type-locality"], reported: true },
+    { eslintArgs: ["--checks-only"], enabled: true, stages: ["type-locality"], reported: true },
+    { eslintArgs: ["--eslint-only"], enabled: true, stages: ["eslint"], reported: false },
+    { eslintArgs: [], enabled: false, stages: ["type-locality"], reported: true },
+  ])("runs the requested lint stages: $stages, ESLint enabled=$enabled", async ({ eslintArgs, enabled, stages, reported }) => {
+    const root = createRoot();
+    fs.mkdirSync(path.join(root, "src"), { recursive: true });
+    fs.writeFileSync(path.join(root, "src", "unused.types.ts"), "export interface Unused { id: string }\n");
+    fs.writeFileSync(path.join(root, "tsconfig.json"), JSON.stringify({
+      compilerOptions: { strict: true, noEmit: true },
+      include: ["src/**/*.ts"],
+    }));
+    writeConfig(root, JSON.stringify({
+      paths: { source: "src", features: null, packages: null, tests: null, tsconfig: "tsconfig.json" },
+      typescript: { manifest: ["src/**/*.ts"] },
+      tools: { eslint: { enabled }, typecheck: { enabled: false }, knip: { enabled: false } },
+    }));
+
+    const result = await analyzeRepository({ root, command: "lint", eslintArgs });
+
+    expect(result.errors).toEqual([]);
+    expect(result.lintResults.map(({ name }) => name)).toEqual(stages);
+    expect(result.diagnostics.some(({ ruleId }) => ruleId === "TYPE-003")).toBe(reported);
+  });
 });

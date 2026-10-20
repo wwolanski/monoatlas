@@ -191,16 +191,13 @@ export async function analyzeRepository({
 
   if (["check", "lint", "repo"].includes(command)) {
     const shouldRunEslint = config.tools.eslint.enabled && command !== "repo";
-    const shouldRunRepositoryChecks = command !== "lint";
+    const shouldRunRepositoryChecks = !eslintArgs.includes("--eslint-only");
     if (!shouldRunEslint && !shouldRunRepositoryChecks) {
       textWrite("\n=== eslint (disabled) ===");
     } else {
-      const lintArguments =
-        command === "lint"
-          ? ["--eslint-only", ...eslintArgs]
-          : !shouldRunEslint
-            ? ["--checks-only"]
-            : eslintArgs;
+      const lintArguments = !shouldRunEslint
+        ? ["--checks-only", ...eslintArgs]
+        : eslintArgs;
       try {
         const lintResult = runLint({
           root: repositoryRoot,
