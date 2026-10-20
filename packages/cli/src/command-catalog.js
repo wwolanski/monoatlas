@@ -127,12 +127,12 @@ export const commandCatalog = {
   plan: {
     group: "Plan architecture changes",
     summary: "Review adding a feature or organizing its API from a JSON change request.",
-    arguments: [{ name: "<request.json>", description: "JSON object with kind, feature and optional local decisions, extensions, presets or policy changes." }],
+    arguments: [{ name: "<request.json>", description: "JSON object with kind, feature and optional local choices, explicit moves or policy changes." }],
     options: { "--format": jsonFormat, "--save": { value: "PLAN.json", description: "Explicitly save the computed plan to a new file; parent directory must exist." } },
     examples: ["repoatlas plan change-request.json --format text", "repoatlas plan change-request.json --save change-plan.json"],
     notes: ["Calculation is read-only. Requires an existing architecture in .repoatlas/config.yaml; does not load extensions or run checks.",
-      "Supported kinds: add-feature and organize-api. Existing API code may require manual assignments and splits.",
-      "Plans remain review documents. Eligible add-feature plans without manual tasks, blockers or policy changes can be applied with repoatlas apply."],
+      "Supported kinds: add-feature and organize-api. Flat to read-write API migrations require explicit {from, to} moves; mixed responsibilities require a prepared code split.",
+      "Plans remain review documents. Eligible plans without manual tasks, blockers or policy changes can be applied with repoatlas apply."],
   },
   "validate-plan": {
     group: "Plan architecture changes",
@@ -149,7 +149,7 @@ export const commandCatalog = {
     arguments: [{ name: "<plan.json>", description: "Saved repoatlas.change-plan/v1 JSON document." }],
     options: { "--dry-run": { description: "Check applicability and preview changes without writing files." }, "--format": jsonFormat },
     examples: ["repoatlas apply change-plan.json --dry-run", "repoatlas apply change-plan.json"],
-    notes: ["Applies only eligible add-feature plans with no manual tasks, blockers or policy changes.", "An explicit apply command authorizes the planned repository writes. Verifies the result with enabled checks."],
+    notes: ["Applies eligible add-feature plans and explicit flat to read-write API migrations, with no manual tasks, blockers or policy changes.", "An explicit apply command authorizes the planned repository writes. Verifies the result with enabled checks."],
   },
   "recover-plan": {
     group: "Plan architecture changes",
