@@ -20,7 +20,7 @@ function stateDecisionLabel(moduleId: string, decisionKey: "engineDecision" | "b
 }
 
 function stateResponsibilityLabel(value: string): string {
-  const labels: Record<string, string> = { store: "Store", selector: "Selectors", binding: "UI binding", workflow: "Workflow" };
+  const labels: Record<string, string> = { store: "Shared state", runtime: "Runtime", selector: "Selectors", binding: "UI binding", workflow: "Workflow" };
   return labels[value] ?? value;
 }
 
@@ -60,10 +60,11 @@ export function NodeInspector({ node, reference, featureName, decisionRecord = [
           <dl className="state-contract-details">
             <div><dt>Responsibility</dt><dd>{stateResponsibilityLabel(statePolicy.responsibility)}</dd></div>
             <div><dt>Engine</dt><dd>{stateDecisionLabel(moduleId, "engineDecision", statePolicy.engine) ?? statePolicy.engine}</dd></div>
+            <div><dt>Engine status</dt><dd>{statePolicy.status === "runtime" ? "Runtime available" : "Contract only"}</dd></div>
             {statePolicy.binding !== undefined && <div><dt>UI access</dt><dd>{stateDecisionLabel(moduleId, "bindingDecision", statePolicy.binding) ?? statePolicy.binding}</dd></div>}
             {statePolicy.writes !== undefined && <div><dt>State updates</dt><dd>{stateDecisionLabel(moduleId, "accessDecision", statePolicy.writes) ?? statePolicy.writes}</dd></div>}
           </dl>
-          <p>Contract only: these choices support architecture and API checks. They do not install dependencies or generate Zustand or XState code.</p>
+          <p>{statePolicy.status === "runtime" ? "The selected engine has a native runtime boundary. Its behavior and lifecycle still need application tests." : "This engine is an API and architecture contract. It does not install a dependency or generate a managed runtime."}</p>
         </section>}
         <section className="node-location-contract"><StatusBadge tone={presence === "required" ? "info" : "neutral"}>{presenceLabel}</StatusBadge>
           <p>{presence === "illustrative" ? "An example to help you plan. You do not need to create this file or folder." : node.template ? "A reference for how this area can be organized, not required starter code." : node.requirement === "feature-entrypoint" ? "Provide one of the configured ARCH-007 public entrypoints. This path is the default for a new seed." : presence === "required" ? "Keep this location when its parent directory exists under the selected architecture choices." : "Create this location when your feature needs this responsibility."}</p>

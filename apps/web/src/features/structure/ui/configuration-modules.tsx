@@ -41,13 +41,20 @@ export function ConfigurationModules({ moduleIds, options, reference, featureNam
           {ownedDecisions.filter(([, definition]) => architectureRequirementsEnabled(definition.requires, options.extensions)).map(([decisionId, definition]) => {
             const selectedValue = decisionRecord.find((decision) => decision.id === decisionId)?.value ?? options.decisions[decisionId] ?? baseline.decisions[decisionId];
             const selectedOption = definition.options[selectedValue];
-            const decisionControl = <DecisionSelect label={definition.label} value={selectedValue} options={definition.options} onValueChange={(value) => updateDecision(decisionId, value)} />;
+            const resolvedDecision = featureOptions.decisions.find((decision) => decision.id === decisionId);
+            const availability = resolvedDecision?.options ?? [];
+            const selectedAvailability = availability.find((option) => option.value === selectedValue);
+            const decisionControl = <DecisionSelect label={definition.label} value={selectedValue} options={definition.options} availability={availability} onValueChange={(value) => updateDecision(decisionId, value)} />;
             const affectedIds = decisionRecord.find((decision) => decision.id === decisionId)?.affectedModules ?? [];
             const crossModuleEffects = affectedIds.filter((affectedId) => affectedId !== id);
             return <div className="module-decision" key={decisionId}>
               <div className="module-decision-heading"><SemanticMark identity={definition.identity} /><span>{definition.label}</span><span className="decision-scope">{definition.scope}</span></div>
               {decisionControl}
               <p className="field-hint">{selectedOption?.description ?? definition.description}</p>
+              {selectedAvailability && !selectedAvailability.available && <p className="module-requirement" role="status">Current choice is unavailable: {selectedAvailability.reasons.map((reason) => reason.message).join(" ")}</p>}
+              {availability.filter((option) => !option.available).map((option) => <p className="module-requirement" key={`${decisionId}-${option.value}`}>
+                {definition.options[option.value]?.label ?? option.label ?? option.value}: {option.reasons.map((reason) => reason.message).join(" ")}
+              </p>)}
               {crossModuleEffects.length > 0 && <div className="influence-chips" role="list" aria-label={`Modules affected by ${definition.label}`}>
                 {crossModuleEffects.map((affectedId) => <span className="influence-chip" key={affectedId} role="listitem">{catalog.modules[affectedId] && <SemanticMark identity={catalog.modules[affectedId].identity} className="chip-identity" />}<span>{catalog.modules[affectedId]?.label ?? affectedId}</span></span>)}
               </div>}

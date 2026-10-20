@@ -17,6 +17,7 @@ export function Configuration(props: ConfigurationProps): ReactElement {
   return <div className="configuration-shell">
     <PanelHeading eyebrow="WORKSPACE" title="Configuration"><Tooltip content="Reset configuration"><IconButton size="1" variant="ghost" color="gray" aria-label="Reset configuration" onClick={() => { props.reset(); setCategory("project"); }}><ResetIcon /></IconButton></Tooltip></PanelHeading>
     <label className="configuration-owner"><span>Active feature</span><select aria-label="Active feature" value={props.featureName} onChange={(event) => props.selectFeatureName(event.target.value)}>{props.featureNames.map((name) => <option key={name} value={name}>{name || "Unnamed feature"}</option>)}</select></label>
+    {props.selectionNotice && <p className="configuration-notice" role="status">{props.selectionNotice} <button type="button" onClick={props.clearSelectionNotice}>Dismiss</button></p>}
     {!props.valid && category !== "project" && <button className="configuration-error" onClick={() => setCategory("project")}>Fix the feature name in Project to export this design.</button>}
     <Tabs.Root className="configuration-categories" orientation="vertical" value={category} onValueChange={setCategory}>
       <Tabs.List className="configuration-rail" aria-label="Configuration categories">

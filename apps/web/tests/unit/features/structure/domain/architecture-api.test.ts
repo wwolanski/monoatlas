@@ -55,6 +55,65 @@ describe("shared architecture API types", () => {
     expect(reference.architecture.decisions["http-client"]).toBeUndefined();
   });
 
+  it("keeps local React state available while shared UI state remains optional", () => {
+    const reference = createReferenceArchitecture({ featureName: "orders" });
+    const featureNode = reference.nodes.find(({ role }) => role === "feature");
+    const uiNode = reference.nodes.find(({ module }) => module === "ui");
+    const options = getArchitectureOptions(reference, featureNode ?? uiNode ?? null, { featureName: "orders" });
+
+    expect(architectureDecisionCatalog.blueprints["feature-layered"].extensions["ui-state"]).toBe(false);
+    expect(architectureDecisionCatalog.blueprints["feature-layered"].decisions["ui-state-engine"]).toBe("react");
+    expect(reference.nodes.some(({ module, stateRole }) => module === "ui-state" && stateRole === "runtime")).toBe(false);
+    expect(options.decisions.find(({ id }) => id === "ui-hooks")?.current.value).toBe("colocated");
+    expect(options.decisions.find(({ id }) => id === "ui-model")?.current.value).toBe("colocated");
+    expect(reference.decisionRecord.find(({ id }) => id === "ui-hooks"))
+      .toMatchObject({ value: "colocated", source: "blueprint", active: true });
+  });
+
+  it("reports incompatible native UI state choices before they can be selected", () => {
+    const reference = createReferenceArchitecture({ featureName: "orders", architecture: {
+      extensions: { "ui-state": true },
+    } });
+    const featureNode = reference.nodes.find(({ role }) => role === "feature");
+    const options = getArchitectureOptions(reference, featureNode ?? null, { featureName: "orders" });
+    const binding = options.decisions.find(({ id }) => id === "ui-state-binding")?.options.find(({ value }) => value === "direct");
+    const access = options.decisions.find(({ id }) => id === "ui-state-access")?.options.find(({ value }) => value === "direct");
+    const engine = options.decisions.find(({ id }) => id === "ui-state-engine")?.options.find(({ value }) => value === "react");
+
+    expect(engine).toMatchObject({ available: true, requires: ["ui-state"] });
+    expect(binding).toMatchObject({ available: false, reasons: [expect.objectContaining({ code: "invalid-composition" })] });
+    expect(access).toMatchObject({ available: false, reasons: [expect.objectContaining({ code: "invalid-composition" })] });
+  });
+
+  it("resolves inherited state presets and canonical UI locations", () => {
+    const reference = createReferenceArchitecture({ featureName: "orders", architecture: {
+      extensions: { "ui-state": true },
+      decisions: { "ui-hooks": "directory", "ui-model": "directory" },
+      features: { orders: { presets: { "ui-state": { preset: "derived", version: 2 } } } },
+    } });
+    const featureNode = reference.nodes.find(({ role }) => role === "feature");
+    const options = getArchitectureOptions(reference, featureNode ?? null, { featureName: "orders" });
+
+    expect(reference.presetRecord).toMatchObject([{ module: "ui-state", preset: "derived", version: 2 }]);
+    expect(reference.decisionRecord.find(({ id }) => id === "ui-state-selectors"))
+      .toMatchObject({ value: "file", source: "preset", active: true });
+    expect(reference.decisionRecord.find(({ id }) => id === "ui-state-engine"))
+      .toMatchObject({ value: "react", source: "blueprint", active: true });
+    expect(reference.decisionRecord.find(({ id }) => id === "ui-hooks"))
+      .toMatchObject({ value: "directory", source: "configuration", active: true });
+    expect(reference.nodes.map(({ path }) => path)).toEqual(expect.arrayContaining([
+      "src/features/orders/ui/hooks",
+      "src/features/orders/ui/hooks/ui-state",
+      "src/features/orders/ui/model",
+      "src/features/orders/ui/state",
+      "src/features/orders/ui/state/runtime",
+      "src/features/orders/ui/state/selectors.ts",
+    ]));
+    expect(reference.nodes.find(({ path }) => path === "src/features/orders/ui/state/runtime")?.statePolicy)
+      .toMatchObject({ responsibility: "runtime", engine: "react", status: "runtime" });
+    expect(options.presets.find(({ module }) => module === "ui-state")?.current?.preset).toBe("derived");
+  });
+
   it("rejects legacy architecture fields through the shared API", () => {
     expect(() => createReferenceArchitecture({
       architecture: {

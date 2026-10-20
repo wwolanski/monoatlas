@@ -10,11 +10,14 @@ const baseline = catalog.blueprints["feature-layered"];
 function configured(): StructureConfiguration {
   return {
     options: { decisions: { ...baseline.decisions }, extensions: Object.fromEntries(Object.keys(catalog.extensions).map((id) => [id, true])) },
-    featureConfigurations: Object.fromEntries(["orders", "billing"].map((name) => [name, {
-      decisions: Object.fromEntries(Object.entries(catalog.decisions).filter(([, definition]) => definition.scope === "feature")
-        .map(([id, definition]) => [id, Object.keys(definition.options).at(-1)!])),
-      presets: {},
-    }])),
+    featureConfigurations: Object.fromEntries(["orders", "billing"].map((name) => {
+      const decisions = Object.fromEntries(Object.entries(catalog.decisions).filter(([, definition]) => definition.scope === "feature")
+        .map(([id, definition]) => [id, Object.keys(definition.options).at(-1)!]));
+      decisions["ui-state-engine"] = "react";
+      decisions["ui-state-binding"] = "hooks";
+      decisions["ui-state-access"] = "actions";
+      return [name, { decisions, presets: {} }];
+    })),
   };
 }
 
@@ -32,7 +35,11 @@ describe("structure capability transitions", () => {
 
   it.each(cases)("removes $extension after selecting $decision=$value in every feature", ({ extension, decision, value }) => {
     const configuration = configured();
-    for (const feature of Object.values(configuration.featureConfigurations)) feature.decisions[decision] = value;
+    for (const feature of Object.values(configuration.featureConfigurations)) {
+      feature.decisions[decision] = value;
+      if (decision === "ui-state-engine" && value === "react") feature.decisions["ui-state-access"] = "actions";
+      if (decision === "ui-state-binding" && value === "direct" || decision === "ui-state-access" && value === "direct") feature.decisions["ui-state-engine"] = "zustand";
+    }
     const before = structuredClone(configuration);
     expect(project(configuration).references.every((reference) => reference.decisionRecord.some((entry) => entry.id === decision && entry.value === value && entry.active))).toBe(true);
 
@@ -56,6 +63,26 @@ describe("structure capability transitions", () => {
     }
     const restored = setStructureExtension(next, extension, true);
     expect(project(restored).references.every((reference) => reference.decisionRecord.some((entry) => entry.id === decision && entry.active && entry.value === baseline.decisions[decision]))).toBe(true);
+  });
+
+  it("clears a disabled UI-state preset while preserving unrelated UI decisions", () => {
+    const configuration = configured();
+    for (const feature of Object.values(configuration.featureConfigurations)) {
+      feature.presets["ui-state"] = { preset: "encapsulated", version: 2 };
+      feature.decisions["ui-hooks"] = "directory";
+      feature.decisions["ui-model"] = "directory";
+    }
+    expect(project(configuration).references.every((reference) => reference.presetRecord.some(({ module, preset }) => module === "ui-state" && preset === "encapsulated"))).toBe(true);
+
+    const next = setStructureExtension(configuration, "ui-state", false);
+    expect(next.options.extensions["ui-state"]).toBe(false);
+    for (const feature of Object.values(next.featureConfigurations)) {
+      expect(feature.presets).not.toHaveProperty("ui-state");
+      expect(feature.decisions).not.toHaveProperty("ui-state-engine");
+      expect(feature.decisions).not.toHaveProperty("ui-state-selectors");
+      expect(feature.decisions).toMatchObject({ "ui-hooks": "directory", "ui-model": "directory" });
+    }
+    expect(project(next).references.every((reference) => reference.presetRecord.every(({ module }) => module !== "ui-state"))).toBe(true);
   });
 
   it.each(Object.keys(catalog.presets["backend-integration"].options))("clears the %s profile and dependent cache choices across features", (preset) => {

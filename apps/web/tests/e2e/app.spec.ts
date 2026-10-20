@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 
 import type { Locator, Page, TestInfo } from "@playwright/test";
+import { createReferenceArchitecture } from "@repoatlas/analyzer/architecture";
 import { lintMessageRegistry } from "@repoatlas/analyzer/registry";
 
 const STRUCTURE_URL = "/structure.html";
@@ -47,7 +48,6 @@ test.describe("repository structure explorer", () => {
   for (const scenario of [
     { category: "State", extension: "Application state", decision: "State selectors", id: "state-selectors", option: "Separate file", path: "src/features/orders/application/state" },
     { category: "Backend", extension: "Backend integration", decision: "API contracts", id: "api-contracts", option: "DTO boundary", path: "src/features/orders/infrastructure/api" },
-    { category: "UI", extension: "UI logic", decision: "UI logic placement", id: "ui-logic", option: "Hooks directory", path: "src/features/orders/ui/hooks" },
     { category: "State", extension: "Server cache", decision: "Cache invalidation", id: "cache-invalidation", option: "Application events", path: "src/features/orders/application/events" },
   ] as const) {
     test(`removes ${scenario.extension} from both trees and seed after changing its options`, async ({ page }) => {
@@ -75,23 +75,33 @@ test.describe("repository structure explorer", () => {
     });
   }
 
-  test("shows the selected UI store contract on its generated location", async ({ page }) => {
+  test("shows the native shared UI runtime and exports its configuration", async ({ page }) => {
     await page.goto(STRUCTURE_URL);
     await selectConfigurationCategory(page, "State");
-    await chooseRadixOption(page, "UI state", "On");
+    const stateSwitch = page.getByRole("switch", { name: "Shared UI state", exact: true });
+    await expect(stateSwitch).toHaveAttribute("aria-checked", "false");
+    await stateSwitch.click();
     await chooseRadixOption(page, "UI state selectors", "Selectors directory");
-    await chooseRadixOption(page, "UI state engine", "Zustand contract");
+    await chooseRadixOption(page, "Shared UI state implementation", "React reducer + context");
+    await chooseRadixOption(page, "UI state binding", "Separate hooks");
 
-    const path = "src/features/orders/ui/store";
+    const path = "src/features/orders/ui/state/runtime";
     await page.getByRole("textbox", { name: "Search structure" }).fill(path);
     const tree = page.getByRole("main", { name: "Repository explorer" });
     await inspectButton(tree, path).click();
 
     const contract = page.getByRole("region", { name: "State contract" });
-    await expect(contract).toContainText("Store");
-    await expect(contract).toContainText("Zustand contract");
-    await expect(contract).toContainText("Contract only");
-    await expect(contract).toContainText("They do not install dependencies or generate Zustand or XState code.");
+    await expect(contract).toContainText("Runtime");
+    await expect(contract).toContainText("React reducer + context");
+    await expect(contract).toContainText("Runtime available");
+
+    await selectConfigurationCategory(page, "State");
+    await chooseRadixOption(page, "UI state binding", "Separate hooks");
+    const binding = page.getByRole("combobox", { name: "UI state binding" });
+    await binding.click();
+    await expect(page.getByRole("option", { name: "Direct consumption" })).toHaveAttribute("aria-disabled", "true");
+    await expect(page.getByText("Current choice is unavailable", { exact: false })).toHaveCount(0);
+    await page.keyboard.press("Escape");
 
     await page.getByRole("button", { name: "Preview seed" }).click();
     const dialog = page.getByRole("dialog", { name: "Start with this structure" });
@@ -99,8 +109,107 @@ test.describe("repository structure explorer", () => {
     await dialog.getByRole("button", { name: "Download design JSON" }).click();
     const download = await downloadPromise;
     const design = JSON.parse(await readFile((await download.path())!, "utf8"));
+    const reference = createReferenceArchitecture({ architecture: design.architecture, featureName: "orders" });
     expect(design.architecture.features.orders.decisions["ui-state-selectors"]).toBe("directory");
+    expect(reference.decisionRecord.find(({ id }) => id === "ui-state-engine"))
+      .toMatchObject({ value: "react", active: true, source: "blueprint" });
+    expect(reference.decisionRecord.find(({ id }) => id === "ui-state-binding"))
+      .toMatchObject({ value: "hooks", active: true, source: "blueprint" });
+  });
+
+  test("removes an unavailable native example when shared state choices change", async ({ page }) => {
+    await page.goto(STRUCTURE_URL);
+    await selectConfigurationCategory(page, "UI");
+    await chooseRadixOption(page, "Presentation hooks", "Hooks directory");
+    await chooseRadixOption(page, "Presentation model", "Model directory");
+    await selectConfigurationCategory(page, "State");
+    await chooseRadixOption(page, "Shared UI state", "On");
+    await selectConfigurationCategory(page, "Seed");
+    const example = page.getByRole("checkbox", { name: "Include Shared React UI state example for orders" });
+    await expect(example).toBeEnabled();
+    await example.check();
+
+    await selectConfigurationCategory(page, "State");
+    await chooseRadixOption(page, "Shared UI state implementation", "Custom external store");
+    await expect(page.getByRole("status")).toContainText("Removed unavailable example: Shared React UI state");
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Preview seed" })).toBeEnabled();
+    await selectConfigurationCategory(page, "Seed");
+    await expect(example).not.toBeChecked();
+
+    await selectConfigurationCategory(page, "State");
+    await chooseRadixOption(page, "Shared UI state implementation", "React reducer + context");
+    await selectConfigurationCategory(page, "Seed");
+    await example.check();
+    await selectConfigurationCategory(page, "State");
+    await chooseRadixOption(page, "Shared UI state", "Off");
+    await expect(page.getByRole("status")).toContainText("Removed unavailable example: Shared React UI state");
+    const tree = page.getByRole("main", { name: "Repository explorer" });
+    for (const path of ["src/features/orders/ui/hooks", "src/features/orders/ui/model"]) {
+      await page.getByRole("textbox", { name: "Search structure" }).fill(path);
+      await expect(inspectButton(tree, path)).toBeVisible();
+    }
+  });
+
+  test("explains that local React state does not need the shared state extension", async ({ page }) => {
+    await page.goto(STRUCTURE_URL);
+    await page.getByRole("button", { name: "Tree guide" }).click();
+    await expect(page.getByText("React local state is always available", { exact: false })).toBeVisible();
+    await expect(page.getByText("Shared UI state only when a value needs to be shared", { exact: false })).toBeVisible();
+  });
+
+  test("keeps Zustand labeled as a contract without a managed runtime", async ({ page }) => {
+    await page.goto(STRUCTURE_URL);
+    await selectConfigurationCategory(page, "State");
+    await chooseRadixOption(page, "Shared UI state", "On");
+    await chooseRadixOption(page, "Shared UI state implementation", "Zustand contract");
+
+    const path = "src/features/orders/ui/state";
+    await page.getByRole("textbox", { name: "Search structure" }).fill(path);
+    const tree = page.getByRole("main", { name: "Repository explorer" });
+    await inspectButton(tree, path).click();
+    const contract = page.getByRole("region", { name: "State contract" });
+    await expect(contract).toContainText("Zustand contract");
+    await expect(contract).toContainText("Contract only");
+    await expect(contract).toContainText("does not install a dependency or generate a managed runtime");
+
+    await page.getByRole("button", { name: "Preview seed" }).click();
+    const dialog = page.getByRole("dialog", { name: "Start with this structure" });
+    const downloadPromise = page.waitForEvent("download");
+    await dialog.getByRole("button", { name: "Download design JSON" }).click();
+    const download = await downloadPromise;
+    const design = JSON.parse(await readFile((await download.path())!, "utf8"));
     expect(design.architecture.features.orders.decisions["ui-state-engine"]).toBe("zustand");
+  });
+
+  test("keeps generic UI hooks, state bindings, and presentation models at their canonical paths", async ({ page }) => {
+    await page.goto(STRUCTURE_URL);
+    await selectConfigurationCategory(page, "UI");
+    await chooseRadixOption(page, "Presentation hooks", "Hooks directory");
+    await chooseRadixOption(page, "Presentation model", "Model directory");
+    await selectConfigurationCategory(page, "State");
+    await chooseRadixOption(page, "Shared UI state", "On");
+
+    const tree = page.getByRole("main", { name: "Repository explorer" });
+    for (const path of [
+      "src/features/orders/ui/hooks",
+      "src/features/orders/ui/hooks/ui-state",
+      "src/features/orders/ui/model",
+      "src/features/orders/ui/state",
+      "src/features/orders/ui/state/runtime",
+    ]) {
+      await page.getByRole("textbox", { name: "Search structure" }).fill(path);
+      await expect(inspectButton(tree, path)).toBeVisible();
+    }
+    await page.getByRole("button", { name: "Preview seed" }).click();
+    const dialog = page.getByRole("dialog", { name: "Start with this structure" });
+    const downloadPromise = page.waitForEvent("download");
+    await dialog.getByRole("button", { name: "Download design JSON" }).click();
+    const download = await downloadPromise;
+    const design = JSON.parse(await readFile((await download.path())!, "utf8"));
+    expect(design.architecture.features.orders.decisions["ui-hooks"]).toBe("directory");
+    expect(design.architecture.features.orders.decisions["ui-model"]).toBe("directory");
+    expect(design.architecture.extensions["ui-state"]).toBe(true);
   });
 
   test("clears profiles and dependent cache settings in every feature when backend integration is disabled", async ({ page }) => {
@@ -594,7 +703,7 @@ test.describe("repository structure explorer", () => {
     expect(design.architecture.features.billing.presets["backend-integration"]?.preset).toBe("advanced");
   });
 
-  test("keeps the last valid projection visible and explains invalid names and generation dependencies", async ({ page }) => {
+  test("keeps the last valid projection visible and explains invalid names and repository-wide choices", async ({ page }) => {
     await page.goto(STRUCTURE_URL);
     const configuration = page.getByRole("complementary", { name: "Configuration" });
     await selectConfigurationCategory(page, "Project");
@@ -624,17 +733,23 @@ test.describe("repository structure explorer", () => {
     await configuration.getByRole("combobox", { name: "Backend integration profile" }).selectOption("");
     const backend = configuration.getByRole("group", { name: "Backend integration", exact: true }).getByRole("switch", { name: "Backend integration", exact: true });
     await backend.click();
+    await selectConfigurationCategory(page, "Project");
 
     await expect(configuration.getByRole("checkbox", { name: /shared\/http/i })).toHaveCount(0);
+    await selectConfigurationCategory(page, "Backend");
     await backend.click();
-    await chooseRadixOption(page, "HTTP client", "Feature-owned transport");
+    await expect(page.getByRole("combobox", { name: "HTTP client" })).toBeVisible();
+    await page.getByRole("combobox", { name: "HTTP client" }).click();
+    await expect(page.getByRole("option", { name: "Shared transport" })).toHaveAttribute("aria-disabled", "true");
+    await expect(page.getByRole("option", { name: "Feature-owned transport" })).toHaveAttribute("aria-disabled", "true");
+    await page.keyboard.press("Escape");
+    await expect(configuration.getByText("Current choice is unavailable", { exact: false }))
+      .toContainText("This choice applies to the repository and cannot be changed for one feature.");
+    await selectConfigurationCategory(page, "Project");
     await expect(page.locator(".projection-error")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Preview seed" })).toBeEnabled();
-    const tree = page.getByRole("main", { name: "Repository explorer" });
-    await page.getByRole("textbox", { name: "Search structure" }).fill("src/features/orders/infrastructure/http");
-    await expect(inspectButton(tree, "src/features/orders/infrastructure/http")).toBeVisible();
     await page.getByRole("button", { name: "Preview seed" }).click();
-    await expect(page.getByRole("dialog", { name: "Start with this structure" })).toContainText("src/features/orders/infrastructure/http");
+    await expect(page.getByRole("dialog", { name: "Start with this structure" })).toBeVisible();
   });
 
   test("shows the fixed React platform and exports it with the full design", async ({ page }) => {
@@ -760,7 +875,7 @@ test.describe("repository structure explorer", () => {
     await expect(configuration.getByRole("combobox", { name: "API operations", exact: true })).toBeVisible();
     await expect(configuration.getByRole("group", { name: "Server cache", exact: true })).toHaveCount(0);
     await selectConfigurationCategory(page, "UI");
-    await expect(configuration.getByRole("group", { name: "UI logic", exact: true })).toBeVisible();
+    await expect(configuration.getByRole("group", { name: "React UI", exact: true })).toBeVisible();
     await expect(configuration.getByRole("group", { name: "Backend integration", exact: true })).toHaveCount(0);
   });
 });

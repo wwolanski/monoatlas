@@ -5,7 +5,7 @@ import { type ReactElement } from "react";
 
 import { catalog, ROLES, semanticIcons } from "@web/features/structure/ui/structure-model.js";
 
-import type { ArchitectureDecisionOption, SemanticIdentity } from "@repoatlas/analyzer/architecture";
+import type { ArchitectureChoiceOption, ArchitectureDecisionOption, SemanticIdentity } from "@repoatlas/analyzer/architecture";
 
 export function FolderIcon({ role, file = false }: { role: string; file?: boolean }): ReactElement {
   const color = ROLES[role]?.color ?? "gray";
@@ -22,18 +22,20 @@ export function ModuleLabel({ id }: { id: string }): ReactElement {
   return <span className="module-identity-label">{module && <SemanticMark identity={module.identity} className="flow-identity" />}<span>{module?.label ?? id}</span></span>;
 }
 
-export function DecisionSelect({ label, value, options, onValueChange }: {
+export function DecisionSelect({ label, value, options, onValueChange, availability = [] }: {
   label: string;
   value: string;
   options: Record<string, ArchitectureDecisionOption>;
   onValueChange: (value: string) => void;
+  availability?: readonly ArchitectureChoiceOption<string>[];
 }): ReactElement {
   const selectedOption = options[value];
+  const availabilityByValue = new Map(availability.map((option) => [option.value, option]));
   return <div className="field"><span className="field-label sr-only">{label}</span><Select.Root value={value} onValueChange={onValueChange}>
     <Select.Trigger aria-label={label} className="field-select" variant="surface">
       {selectedOption && <><SemanticMark identity={selectedOption.identity} className="select-identity" /><span>{selectedOption.label}</span></>}
     </Select.Trigger>
-    <Select.Content position="popper">{Object.entries(options).map(([optionId, option]) => <Select.Item key={optionId} value={optionId} textValue={option.label}>
+    <Select.Content position="popper">{Object.entries(options).map(([optionId, option]) => <Select.Item key={optionId} value={optionId} textValue={option.label} disabled={availabilityByValue.get(optionId)?.available === false}>
       <span className="select-option"><SemanticMark identity={option.identity} className="select-identity" /><span>{option.label}</span></span>
     </Select.Item>)}</Select.Content>
   </Select.Root></div>;
