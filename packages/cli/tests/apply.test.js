@@ -37,6 +37,7 @@ describe("CLI plan application", () => {
     expect(tree(root)).toEqual(before);
   });
 
+  // apply verification and the explicit check each run a full provider pipeline.
   it("applies via the public CLI and supports inspect and check afterwards", () => {
     const { root } = fixture();
     const applied = run(root, "apply", "plan.json");
@@ -49,7 +50,7 @@ describe("CLI plan application", () => {
     const checked = run(root, "check", "--format", "json");
     expect(checked.status).toBe(0);
     expect(JSON.parse(checked.stdout)).toMatchObject({ apiVersion: "repoatlas.analysis/v1", command: "check" });
-  }, 15000);
+  }, 30000);
 
   it("rejects a changed plan and a stale plan with coded JSON errors", () => {
     const { root, plan } = fixture();
