@@ -17,7 +17,7 @@
     "check:web": "node packages/cli/bin/repoatlas.js check",
     "check:dead-code": "knip --config knip.json --treat-config-hints-as-errors",
     "check": "npm test && npm run check:js && npm run check:registry-coverage && npm run check:architecture && npm run check:web && npm run check:dead-code && npm run build:web && npm run test:web && npm run test:acceptance:lifecycle",
-    "check:js": "eslint packages scripts tests vitest.config.js eslint.config.js .repoatlas/index.js",
+    "check:js": "eslint packages scripts tests vitest.config.js eslint.config.js .repoatlas",
     "test:acceptance:lifecycle": "node scripts/acceptance/lifecycle.mjs",
     "test:acceptance:react": "node scripts/acceptance/react.mjs",
     "test:acceptance:query": "node scripts/acceptance/query.mjs",

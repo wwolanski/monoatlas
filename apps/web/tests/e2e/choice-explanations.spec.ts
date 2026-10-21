@@ -6,6 +6,24 @@ async function category(page: Page, name: string): Promise<void> {
   await page.getByRole("tablist", { name: "Configuration categories" }).getByRole("tab", { name, exact: true }).click();
 }
 
+test("keeps the next choice popup open when the previous popup finishes closing", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-01-01T10:00:00Z") });
+  await page.goto("/structure.html");
+  await category(page, "UI");
+  await page.addStyleTag({ content: '.architecture-choice-popup { animation: none !important; }' });
+  await page.clock.pauseAt(new Date("2026-01-01T11:00:00Z"));
+  await page.getByRole("combobox", { name: "Presentation hooks", exact: true }).press("Enter");
+  await page.getByRole("radio", { name: "Hooks directory", exact: true }).press("Space");
+  // Open the next control before Radix runs the previous focus scope's cleanup timer.
+  await page.getByRole("combobox", { name: "Presentation model", exact: true }).press("Enter");
+  const popup = page.getByRole("dialog", { name: "Presentation model choices", exact: true });
+  await expect(popup).toBeVisible();
+  await page.clock.runFor(50);
+  await expect(popup).toBeVisible();
+  await popup.getByRole("radio", { name: "Model directory", exact: true }).press("Space");
+  await expect(page.getByRole("combobox", { name: "Presentation model", exact: true })).toContainText("Model directory");
+});
+
 test("shows visual dependencies for Atomic reads, hides diagnostics and restores focus", async ({ page }, testInfo) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));

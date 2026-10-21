@@ -1,0 +1,74 @@
+import { ChevronDownIcon, ChevronRightIcon, InfoCircledIcon, StackIcon } from "@radix-ui/react-icons";
+import { IconButton, Tooltip } from "@radix-ui/themes";
+import { getArchitectureImportProjection, resolveArchitectureImportModel } from "@repoatlas/analyzer/architecture";
+import { motion, useReducedMotion } from "motion/react";
+import { useMemo } from "react";
+import { type ReactElement } from "react";
+
+import { EmptyState, SearchField } from "@web/shared/ui/fields.js";
+
+import type { ArchitectureExplorerProps } from "@web/features/architecture-explorer/ui/components/architecture-explorer-view.types.js";
+import { NodeInspector } from "@web/features/architecture-explorer/ui/components/inspector/node-inspector.js";
+import { ImportProjectionBanner } from "@web/features/architecture-explorer/ui/components/tree/import-projection-banner.js";
+import { ReferenceRows } from "@web/features/architecture-explorer/ui/components/tree/reference-rows.js";
+import { TreeGuide } from "@web/features/architecture-explorer/ui/components/tree/tree-guide.js";
+import { useExplorerState } from "@web/features/architecture-explorer/ui/hooks/ui-state/use-explorer-state.js";
+import { useTreeFeedback } from "@web/features/architecture-explorer/ui/hooks/use-tree-feedback.js";
+import { buildReferenceTree, filterReferenceTree } from "@web/features/architecture-explorer/ui/model/reference-tree.js";
+import { TREE_LAYOUT_TRANSITION } from "@web/features/architecture-explorer/ui/model/tree-animation.js";
+import {
+  selectActiveReference,
+  selectArchitectureExplorerSelection,
+  selectArchitectureImportSource,
+  selectProjectTreeEntries,
+  selectTreeSource,
+} from "@web/features/architecture-explorer/ui/state/selectors/selectors.js";
+
+import type { SeedProjectEntry } from "@repoatlas/analyzer/architecture";
+
+function ProjectEntryInspector({ entry }: { entry: SeedProjectEntry }): ReactElement {
+  return <div className="project-entry-inspector"><div className="node-identity"><div className="node-heading"><h3>{entry.path.split("/").at(-1)}</h3><span className="muted">{entry.contentKind} · {entry.kind}</span></div><code className="node-path">{entry.path}</code><p className="node-description">{entry.description}</p>{entry.templateId && <p className="field-hint">Template {entry.templateId}@{entry.templateVersion}</p>}</div>{entry.content !== undefined && <section className="inspector-content-preview"><h3>Full file content</h3><pre><code>{entry.content}</code></pre></section>}</div>;
+}
+
+
+export function ArchitectureExplorerView({ project, activeFeatureName, projectionError, sidebar, exportAction, featureCount, renderRuleReference, renderWorkspace }: ArchitectureExplorerProps): ReactElement {
+  const reducedMotion = useReducedMotion();
+  const { state, actions } = useExplorerState();
+  const projectTreeEntries = useMemo(() => selectProjectTreeEntries(project), [project]);
+  const activeReference = selectActiveReference(project, activeFeatureName);
+  const treeSource = useMemo(() => selectTreeSource(state.treeView, projectTreeEntries, activeReference), [state.treeView, projectTreeEntries, activeReference]);
+  const importModel = useMemo(() => resolveArchitectureImportModel({ references: project.references, nodes: treeSource }), [project, treeSource]);
+  const importScope = `${state.treeView}:${activeFeatureName}`;
+  const activeImportSource = selectArchitectureImportSource(state, importScope, importModel);
+  const importProjection = useMemo(() => activeImportSource ? getArchitectureImportProjection(importModel, activeImportSource) : null, [activeImportSource, importModel]);
+  const feedbackScope = state.treeView === "project" ? "project" : `reference:${activeFeatureName}`;
+  const feedback = useTreeFeedback(treeSource, feedbackScope, state.collapsed, state.search);
+  const tree = useMemo(() => filterReferenceTree(buildReferenceTree(feedback.entries), state.search), [feedback.entries, state.search]);
+  const selection = selectArchitectureExplorerSelection(state, project, activeFeatureName, activeReference);
+  const { selectedEntry, selectedReference, referenceNode, selected } = selection;
+  const select = (path: string, owner: string): void => actions.selectNode(path, owner);
+  const renderInspector = (): ReactElement => {
+    if (selectedEntry && (selectedEntry.technical || !referenceNode)) return <ProjectEntryInspector entry={selectedEntry} />;
+    if (referenceNode && selectedReference) return <NodeInspector node={referenceNode} reference={selectedReference} featureName={activeFeatureName} activeTab={state.inspectorTab} onTabChange={actions.setInspectorTab} renderRuleReference={renderRuleReference} decisionRecord={selectedReference.decisionRecord} policyBindings={selectedReference.policyBindings} flows={selectedReference.flows} />;
+    return <EmptyState title="No structure available">The selected design has no entries.</EmptyState>;
+  };
+  const toolbar = <><div className="toolbar-title"><StackIcon /><span>Explorer</span><span className="toolbar-separator">/</span><span className="muted">{state.treeView === "project" ? "Your project" : "Reference overlay"}</span></div><SearchField label="Search structure" placeholder="Find a file, folder or rule…" value={state.search} onChange={actions.setSearch} /></>;
+  const footer = <><span><span className="local-indicator" />Seed projection</span><span>{project.entries.filter((node) => node.kind === "directory").length} folders <span className="footer-dot">·</span> {project.entries.filter((node) => node.kind === "file").length} files <span className="footer-dot">·</span> {featureCount} features</span></>;
+  return renderWorkspace({
+    sidebar: activeReference ? sidebar : <EmptyState title="No architecture">Configure a feature to begin.</EmptyState>,
+    toolbar,
+    inspector: renderInspector(),
+    footer,
+    children: <>
+      <div className="explorer-heading"><div><span className="section-label">{state.treeView === "project" ? "PROJECT FILES" : "AVAILABLE REFERENCE"}</span><span className="entry-count">{treeSource.length}</span></div><div className="explorer-actions">
+        <div className="tree-view-switch" role="group" aria-label="Structure view"><button type="button" aria-pressed={state.treeView === "project"} onClick={() => actions.setTreeView("project")}>Your project</button><button type="button" aria-pressed={state.treeView === "reference"} onClick={() => actions.setTreeView("reference")}>Reference overlay</button></div>
+        {state.treeView === "project" ? exportAction : null}
+        <TreeGuide /><Tooltip content="Expand all folders"><IconButton size="1" variant="ghost" color="gray" aria-label="Expand all" onClick={actions.expandAll}><ChevronDownIcon /></IconButton></Tooltip><Tooltip content="Collapse all folders"><IconButton size="1" variant="ghost" color="gray" aria-label="Collapse all" onClick={() => actions.collapseAll(treeSource.map((node) => node.path))}><ChevronRightIcon /></IconButton></Tooltip></div></div>
+      {projectionError && <p className="projection-error" role="alert">Seed design needs attention: {projectionError} The tree shows the last valid projection; export stays disabled until you correct this selection.</p>}
+      {importProjection && <ImportProjectionBanner projection={importProjection} onClear={actions.clearImportSource} />}
+      <ReferenceRows nodes={tree} collapsed={state.collapsed} toggle={actions.toggleCollapsed} selected={selected?.path ?? ""} select={select} searching={Boolean(state.search.trim())} defaultOwner={state.treeView === "reference" ? activeFeatureName : "repository"} feedback={feedback} importProjection={importProjection} importSourcePath={activeImportSource} importSources={new Set(importModel.sources)} toggleImportSource={actions.toggleImportSource} />
+      {!tree.length && <EmptyState title="No matching files or folders">Try a role, a folder name or a rule ID.</EmptyState>}
+      <motion.div layout={reducedMotion ? false : "position"} transition={TREE_LAYOUT_TRANSITION} className="explorer-footnote"><InfoCircledIcon /><span>{state.treeView === "project" ? "Every row shown here is included in the current seed design." : "Reference overlay shows available structure for the selected feature."}</span></motion.div>
+    </>,
+  });
+}

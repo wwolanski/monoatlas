@@ -1,7 +1,7 @@
 import { Braces, FileCode2, FolderTree, Layers, Package, Route, ScanSearch, ShieldCheck, TestTube2, Workflow } from "lucide-react";
 
 import type { RegistryRow } from "@web/features/registry/domain/registry.types.js";
-import { ruleColor } from "@web/features/registry/ui/registry-colors.js";
+import { ruleColor } from "@web/features/registry/ui/model/registry-colors.js";
 
 import type { ReactElement } from "react";
 

@@ -2,8 +2,8 @@ import { Badge } from "@radix-ui/themes";
 import { type ReactElement } from "react";
 
 import type { RegistryRow, RuleSeverity } from "@web/features/registry/domain/registry.types.js";
-import { CATEGORY_COLORS } from "@web/features/registry/ui/registry-colors.js";
-import type { RegistryColor } from "@web/features/registry/ui/registry-colors.types.js";
+import { CATEGORY_COLORS } from "@web/features/registry/ui/model/registry-colors.js";
+import type { RegistryColor } from "@web/features/registry/ui/model/registry-colors.types.js";
 
 export function CategoryBadge({ row }: { row: RegistryRow }): ReactElement {
   return <Badge size="1" variant="soft" color={CATEGORY_COLORS[row.directory] ?? "gray"} className="registry-card-category">{row.category}</Badge>;

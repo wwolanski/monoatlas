@@ -5,7 +5,7 @@ export default [
   { ignores: ["**/node_modules/**", "**/dist/**", "**/coverage/**", "packages/analyzer/tests/fixtures/**"] },
   {
     ...js.configs.recommended,
-    files: ["packages/**/*.{js,mjs}", "scripts/**/*.mjs", "tests/**/*.js", "*.config.js", ".repoatlas/index.js"],
+    files: ["packages/**/*.{js,mjs}", "scripts/**/*.mjs", "tests/**/*.js", "*.config.js", ".repoatlas/**/*.js"],
     languageOptions: { ecmaVersion: "latest", sourceType: "module", globals: globals.node },
   },
 ];

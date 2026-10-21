@@ -4,8 +4,8 @@ import { type ReactElement, type ReactNode } from "react";
 import { EmptyState, StatusBadge } from "@web/shared/ui/fields.js";
 
 import type { RegistryRow } from "@web/features/registry/domain/registry.types.js";
+import { ruleColor } from "@web/features/registry/ui/model/registry-colors.js";
 import { RuleTags } from "@web/features/registry/ui/registry-badges.js";
-import { ruleColor } from "@web/features/registry/ui/registry-colors.js";
 
 function RuleTab({ value, children }: { value: string; children: ReactNode }): ReactElement {
   return <Tabs.Content value={value} className="registry-tab-panel">

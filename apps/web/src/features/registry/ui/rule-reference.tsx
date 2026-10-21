@@ -3,7 +3,7 @@ import { Badge, Button, Dialog, IconButton, Link, Tooltip } from "@radix-ui/them
 import { type ReactElement } from "react";
 
 import { getRegistryRows } from "@web/features/registry/domain/registry-data.js";
-import { ruleColor } from "@web/features/registry/ui/registry-colors.js";
+import { ruleColor } from "@web/features/registry/ui/model/registry-colors.js";
 import { RuleIcon } from "@web/features/registry/ui/rule-icon.js";
 import { RuleInspector } from "@web/features/registry/ui/rule-inspector.js";
 import "@web/features/registry/ui/registry.css";

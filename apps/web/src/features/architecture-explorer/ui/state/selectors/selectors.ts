@@ -1,0 +1,53 @@
+import type { ArchitectureExplorerTreeView, ArchitectureExplorerUIState } from "@web/features/architecture-explorer/ui/state/store/store.types.js";
+
+import type { ArchitectureImportModel, ArchitectureReferenceNode, DecisionReferenceArchitecture, SeedProject, SeedProjectEntry } from "@repoatlas/analyzer/architecture";
+
+
+export function selectActiveReference(project: SeedProject, activeFeatureName: string): DecisionReferenceArchitecture | undefined {
+  return project.references.find((reference) => reference.nodes.some((node) =>
+    node.role === "feature" && node.path.endsWith(`/${activeFeatureName}`))) ?? project.references[0];
+}
+
+export function selectProjectTreeEntries(project: SeedProject): ArchitectureReferenceNode[] {
+  return project.entries.map((entry) => ({ ...entry, provenance: entry.provenance.map((origin) => ({ ...origin })) }));
+}
+
+export function selectTreeSource(
+  view: ArchitectureExplorerTreeView,
+  projectEntries: readonly ArchitectureReferenceNode[],
+  activeReference: SeedProject["references"][number] | undefined,
+): readonly ArchitectureReferenceNode[] {
+  return view === "project" ? projectEntries : activeReference?.nodes ?? [];
+}
+
+export function selectArchitectureImportSource(
+  state: ArchitectureExplorerUIState,
+  scope: string,
+  importModel: ArchitectureImportModel,
+): string | null {
+  return state.importSource?.scope === scope && importModel.sources.includes(state.importSource.path)
+    ? state.importSource.path
+    : null;
+}
+
+interface ArchitectureExplorerSelection {
+  selectedEntry: SeedProjectEntry | undefined;
+  selectedReference: SeedProject["references"][number] | undefined;
+  referenceNode: ArchitectureReferenceNode | undefined;
+  selected: ArchitectureReferenceNode | SeedProjectEntry | undefined;
+}
+
+export function selectArchitectureExplorerSelection(
+  state: ArchitectureExplorerUIState,
+  project: SeedProject,
+  activeFeatureName: string,
+  activeReference: SeedProject["references"][number] | undefined,
+): ArchitectureExplorerSelection {
+  const selectedEntry = project.entries.find((entry) => entry.path === state.selectedPath && entry.owner === state.selectedOwner);
+  const selectedReference = project.references.find((reference) => reference.nodes.some((node) =>
+    node.role === "feature" && node.path.endsWith(`/${state.selectedOwner}`))) ?? activeReference;
+  const referenceNode = selectedReference?.nodes.find((node) => node.path === state.selectedPath);
+  const selected = selectedEntry ?? referenceNode ?? project.entries.find((entry) =>
+    entry.owner === activeFeatureName && entry.kind === "directory") ?? project.entries[0];
+  return { selectedEntry, selectedReference, referenceNode, selected };
+}

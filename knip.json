@@ -11,6 +11,10 @@
         "tests/structure/**/*.test.js"
       ]
     },
+    ".repoatlas": {
+      "entry": ["index.js"],
+      "project": ["rules/**/*.js"]
+    },
     "packages/analyzer": {
       "project": [
         "src/**/*.{js,mjs}",

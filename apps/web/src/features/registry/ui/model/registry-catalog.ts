@@ -1,0 +1,48 @@
+import type { RegistryRow, RuleSeverity } from "@web/features/registry/domain/registry.types.js";
+import type { RegistrySort } from "@web/features/registry/ui/model/registry-catalog.types.js";
+
+interface RegistryCategory {
+  id: string;
+  label: string;
+  order: number;
+}
+
+const SEVERITY_RANK: Record<RuleSeverity, number> = { error: 0, warning: 1, info: 2 };
+export function categoriesFromRows(rows: readonly RegistryRow[]): RegistryCategory[] {
+  return [...new Map(rows.map((row): [string, RegistryCategory] => [row.directory, {
+    id: row.directory,
+    label: row.directoryLabel,
+    order: row.directoryOrder,
+  }])).values()].sort((a, b) => a.order - b.order);
+}
+
+export function categoryCountsFromRows(rows: readonly RegistryRow[]): Map<string, number> {
+  return rows.reduce<Map<string, number>>((counts, row) => {
+    counts.set(row.directory, (counts.get(row.directory) ?? 0) + 1);
+    return counts;
+  }, new Map());
+}
+
+export function sortRows(source: readonly RegistryRow[], sortBy: RegistrySort): RegistryRow[] {
+  return [...source].sort((a, b) => {
+    if (sortBy === "name") return a.displayName.localeCompare(b.displayName) || a.code.localeCompare(b.code);
+    if (sortBy === "severity") {
+      const rankA = SEVERITY_RANK[a.configuration.defaults.severity] ?? 3;
+      const rankB = SEVERITY_RANK[b.configuration.defaults.severity] ?? 3;
+      return rankA - rankB || a.code.localeCompare(b.code);
+    }
+    return a.code.localeCompare(b.code);
+  });
+}
+
+export function filterRows(rows: readonly RegistryRow[], query: string, category: string, packagesOnly: boolean, sortBy: RegistrySort): RegistryRow[] {
+  const needle = query.trim().toLocaleLowerCase();
+  return sortRows(rows.filter((row) => {
+    if (category && row.directory !== category) return false;
+    if (packagesOnly && !row.packageRule) return false;
+    if (!needle) return true;
+    return [row.code, row.name, row.displayName, row.summary, row.category, row.capability,
+      row.certainty, ...row.tags, ...row.rules, ...row.files, ...row.executors.map((executor) => executor.provider)]
+      .some((value) => String(value).toLocaleLowerCase().includes(needle));
+  }), sortBy);
+}

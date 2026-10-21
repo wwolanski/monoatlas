@@ -1,0 +1,36 @@
+import type { SeedConfiguration } from "@web/features/seed-design/domain/seed-configuration.types.js";
+
+import type { SeedDesign, SeedProject } from "@repoatlas/analyzer/architecture";
+
+
+export interface SeedDocument {
+  featureNames: string[];
+  activeFeatureName: string;
+  configuration: SeedConfiguration;
+  selection: {
+    excluded: Array<SeedDesign["selection"]["excluded"][number]>;
+    examples: Array<SeedDesign["selection"]["examples"][number]>;
+  };
+  selectionNotice: string | null;
+  rootPaths: { packages: string | null };
+}
+
+export interface SeedProjection {
+  design: SeedDesign;
+  project: SeedProject;
+  error: string | null;
+}
+
+export type SeedEdit =
+  | { type: "select-feature"; name: string }
+  | { type: "add-feature"; name: string }
+  | { type: "remove-feature"; name: string }
+  | { type: "rename-feature"; oldName: string; name: string }
+  | { type: "decision"; id: string; value: string }
+  | { type: "extension"; id: string; enabled: boolean }
+  | { type: "preset"; module: string; preset: string | null; version: number }
+  | { type: "exclude"; nodeId: string; owner: string; excluded: boolean }
+  | { type: "example"; id: string; owner: string; included: boolean }
+  | { type: "root"; root: "packages"; enabled: boolean }
+  | { type: "dismiss-notice" }
+  | { type: "reset" };

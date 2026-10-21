@@ -11,10 +11,10 @@ import { type ReactElement } from "react";
 
 import { EmptyState, FieldSelect, PanelHeading } from "@web/shared/ui/fields.js";
 
-import { useRegistryCatalog } from "@web/features/registry/application/use-cases/use-registry-catalog.js";
-import { categoriesFromRows, categoryCountsFromRows } from "@web/features/registry/domain/registry-catalog.js";
+import { useRegistryCatalog } from "@web/features/registry/ui/hooks/use-registry-catalog.js";
+import { categoriesFromRows, categoryCountsFromRows } from "@web/features/registry/ui/model/registry-catalog.js";
+import { CATEGORY_COLORS, ruleColor } from "@web/features/registry/ui/model/registry-colors.js";
 import { CategoryBadge, SeverityBadge } from "@web/features/registry/ui/registry-badges.js";
-import { CATEGORY_COLORS, ruleColor } from "@web/features/registry/ui/registry-colors.js";
 import { RuleInspector } from "@web/features/registry/ui/rule-inspector.js";
 
 import type { WorkspaceSlots } from "@web/shared/ui/workspace-slots.types.js";

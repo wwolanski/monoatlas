@@ -1,4 +1,3 @@
-export type RegistrySort = "code" | "name" | "severity";
 export type RuleSeverity = "error" | "warning" | "info";
 export interface RegistryRow {
   id: string;

@@ -1,0 +1,22 @@
+import type { SeedDocument, SeedProjection } from "@web/features/seed-design/domain/seed-document.types.js";
+
+export interface SeedDesignActions {
+  setActiveFeatureName: (name: string) => void;
+  addFeature: (name: string) => void;
+  removeFeature: (name: string) => void;
+  renameFeature: (oldName: string, name: string) => void;
+  updateDecision: (id: string, value: string) => void;
+  updateExtension: (id: string, enabled: boolean) => void;
+  updatePreset: (module: string, preset: string | null, version?: number) => void;
+  toggleExcluded: (nodeId: string, owner: string, excluded: boolean) => void;
+  toggleExample: (id: string, owner: string, included: boolean) => void;
+  setRootEnabled: (root: "packages", enabled: boolean) => void;
+  clearSelectionNotice: () => void;
+  reset: () => void;
+}
+
+export interface SeedDesignState {
+  document: SeedDocument;
+  projection: SeedProjection;
+  actions: SeedDesignActions;
+}

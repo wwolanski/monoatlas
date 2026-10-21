@@ -1,0 +1,156 @@
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { ESLint } from "eslint";
+import { describe, expect, it } from "vitest";
+
+import { createConfig, loadConfig, loadWorkspaceCustomization } from "@repoatlas/analyzer/config";
+import { createReferenceArchitecture } from "@repoatlas/analyzer/architecture";
+import { lintMessageRegistry } from "@repoatlas/analyzer/registry";
+
+const repositoryRoot = fileURLToPath(new URL("../..", import.meta.url));
+const repositoryConfig = loadConfig(repositoryRoot);
+const { extension } = await loadWorkspaceCustomization(repositoryRoot);
+const eslint = new ESLint({
+  cwd: repositoryRoot,
+  overrideConfigFile: true,
+  overrideConfig: createConfig({ config: repositoryConfig, extension }),
+});
+
+async function lintWeb(file, source) {
+  const [result] = await eslint.lintText(source, {
+    filePath: path.join(repositoryRoot, file),
+  });
+  return result.messages;
+}
+
+function registeredRuleId(executorRule) {
+  const definition = Object.values(lintMessageRegistry).flatMap(Object.values)
+    .find(({ executors = [] }) => executors.some(({ rule }) => rule === executorRule));
+  return definition?.code;
+}
+
+function expectControl(messages, executorRule, code, message) {
+  expect(registeredRuleId(executorRule)).toBe(code);
+  expect(messages).toContainEqual(expect.objectContaining({
+    ruleId: executorRule,
+    message: expect.stringContaining(message),
+  }));
+}
+
+function featureReference(name) {
+  return createReferenceArchitecture({
+    architecture: repositoryConfig.architecture,
+    paths: repositoryConfig.paths,
+    featureName: name,
+  });
+}
+
+describe("RepoAtlas web policy dogfooding", () => {
+  it("allows route composition and imports within the same feature", async () => {
+    const appMessages = await lintWeb(
+      "apps/web/src/app/routes/structure-page.tsx",
+      'import "@web/features/seed-design/index.js";\nimport "@web/features/architecture-explorer/index.js";\n',
+    );
+    const featureMessages = await lintWeb(
+      "apps/web/src/features/seed-design/ui/components/seed-design-panel.tsx",
+      'import { selectConfiguration } from "@web/features/seed-design/application/state/selectors/seed-design-selectors.js";\nexport { selectConfiguration };\n',
+    );
+
+    expect(appMessages.filter(({ ruleId }) => ruleId === "repoatlas-custom/web-feature-isolation")).toHaveLength(0);
+    expect(featureMessages.filter(({ ruleId }) => ruleId === "repoatlas-custom/web-feature-isolation")).toHaveLength(0);
+  });
+
+  it("rejects cross-feature alias, relative, dynamic, require, type-only, and re-export dependencies", async () => {
+    const cases = [
+      ["apps/web/src/features/architecture-explorer/ui/model/tree-animation.ts", 'import "@web/features/seed-design/index.js";'],
+      ["apps/web/src/features/architecture-explorer/ui/model/tree-animation.ts", 'import "../../../seed-design/index.js";'],
+      ["apps/web/src/features/architecture-explorer/ui/model/tree-animation.ts", 'const feature = import("@web/features/seed-design/index.js");'],
+      ["apps/web/src/features/architecture-explorer/ui/model/tree-animation.ts", 'const feature = require("@web/features/seed-design/index.js");'],
+      ["apps/web/src/features/architecture-explorer/ui/model/tree-animation.ts", 'import type { SeedDesignState } from "@web/features/seed-design/application/state/store/seed-design-store.types.js";'],
+      ["apps/web/src/features/architecture-explorer/ui/model/tree-animation.ts", 'export { createSeedDesignStore } from "../../../seed-design/application/state/store/seed-design-store.js";'],
+    ];
+
+    for (const [file, source] of cases) {
+      const messages = await lintWeb(file, source);
+      expect(messages.filter(({ ruleId }) => ruleId === "repoatlas-custom/web-feature-isolation")).toEqual([
+        expect.objectContaining({
+          message: expect.stringContaining("WEB-001: feature \"architecture-explorer\" depends on feature \"seed-design\" directly"),
+        }),
+      ]);
+    }
+  });
+
+  it("ignores non-literal dynamic import references", async () => {
+    const messages = await lintWeb(
+      "apps/web/src/features/architecture-explorer/ui/model/tree-animation.ts",
+      "const featurePath = getFeaturePath();\nconst feature = import(featurePath);\n",
+    );
+
+    expect(messages.filter(({ ruleId }) => ruleId === "repoatlas-custom/web-feature-isolation")).toHaveLength(0);
+  });
+
+  it("resolves the configured state owners and policies", () => {
+    const seedDesign = featureReference("seed-design");
+    const applicationStore = seedDesign.nodes.find((node) =>
+      node.stateRole === "store" && node.module === "client-state");
+    expect(applicationStore?.statePolicy).toMatchObject({
+      module: "client-state",
+      responsibility: "store",
+      engine: "zustand",
+      writes: "actions",
+      subscriptions: "atomic",
+      status: "runtime",
+    });
+    expect(seedDesign.nodes.some((node) =>
+      node.module === "client-state" && node.stateRole === "selector" && node.statePolicy))
+      .toBe(true);
+
+    const architectureExplorer = featureReference("architecture-explorer");
+    expect(architectureExplorer.nodes.some((node) =>
+      node.module === "ui-state" && node.stateRole === "store" &&
+      node.statePolicy?.engine === "react" && node.statePolicy.status === "runtime"))
+      .toBe(true);
+    expect(architectureExplorer.nodes.some((node) =>
+      node.module === "ui-state" && node.stateRole === "selector" && node.statePolicy))
+      .toBe(true);
+    expect(featureReference("registry").nodes.some((node) => node.statePolicy)).toBe(false);
+  });
+
+  it("rejects React state lifecycle imports in the Zustand application store with ARCH-028", async () => {
+    const messages = await lintWeb(
+      "apps/web/src/features/seed-design/application/state/store/seed-design-store.ts",
+      'import { useState } from "react";\nexport const initialState = useState(0);\n',
+    );
+
+    expectControl(messages, "local/state-engine", "ARCH-028", "uses the \"zustand\" state contract");
+  });
+
+  it("rejects mutation in a separated application selector with ARCH-029", async () => {
+    const messages = await lintWeb(
+      "apps/web/src/features/seed-design/application/state/selectors/seed-design-selectors.ts",
+      "export const selectSortedItems = (state: { items: string[] }) => state.items.sort();\n",
+    );
+
+    expectControl(messages, "local/state-selectors", "ARCH-029", "directly mutates its input");
+  });
+
+  it("rejects a UI component that imports the Zustand store directly with ARCH-030", async () => {
+    const messages = await lintWeb(
+      "apps/web/src/features/seed-design/ui/components/configuration/configuration-panel.tsx",
+      'import { createSeedDesignStore } from "@web/features/seed-design/application/state/store/seed-design-store.js";\nconst store = createSeedDesignStore();\nstore.setState({});\n',
+    );
+
+    expectControl(messages, "local/state-access", "ARCH-030", "imports the \"client-state\" store directly");
+    expectControl(messages, "local/state-access", "ARCH-030", "exposes writes through named actions");
+  });
+
+  it("rejects a custom UI hook outside the selected hooks directory with ARCH-031", async () => {
+    const messages = await lintWeb(
+      "apps/web/src/features/architecture-explorer/ui/model/tree-animation.ts",
+      "export function useSelection() { return null; }\n",
+    );
+
+    expectControl(messages, "local/ui-hook-placement", "ARCH-031", "outside the feature's generic UI hooks directory");
+  });
+});

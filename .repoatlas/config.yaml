@@ -13,10 +13,26 @@ architecture:
   profile: feature-layered
   version: 2
   blueprint: feature-layered
+  decisions:
+    ui-hooks: directory
+    ui-model: directory
   features:
-    structure:
+    seed-design:
+      extensions:
+        client-state: true
       decisions:
-        ui-hooks: directory
+        state-engine: zustand
+        state-selectors: directory
+        state-binding: hooks
+        state-access: actions
+        state-subscriptions: atomic
+    architecture-explorer:
+      extensions:
+        ui-state: true
+      presets:
+        ui-state:
+          preset: encapsulated
+          version: 2
 
 ignores:
   - "**/coverage/**"
@@ -48,6 +64,8 @@ testing:
   roots:
     - path: apps/web/tests/unit/features
       ownership: mirrored
+    - path: apps/web/tests/unit/shared
+      ownership: mirrored
     - path: apps/web/tests/e2e
       ownership: external
 
@@ -66,10 +84,3 @@ tools:
     project: auto
   output:
     format: text
-
-rules:
-  QUALITY-001:
-    severity: warning
-    options:
-      maxLines: 999
-    exceptions: []
