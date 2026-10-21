@@ -257,8 +257,8 @@ describe("state contract enforcement", () => {
         decisions: { "ui-state-engine": "react", "ui-state-binding": "hooks", "ui-state-access": "actions" },
       },
     } };
-    expect(codes('import { InvoiceContext } from "@/features/invoices/ui/providers/ui-state/provider.js";', "ui/hooks/ui-state/use-foreign.ts", native)).toContain("state/access:runtime");
-    expect(codes('import { invoiceStore } from "@/features/invoices/ui/state/store/model.js";', "ui/hooks/ui-state/use-foreign.ts", native)).toContain("state/access:runtime");
+    expect(codes('import { InvoiceContext } from "@/features/invoices/ui/providers/ui-state/provider.js";', "ui/hooks/ui-state/use-foreign.ts", native)).toContain("state/access:owner");
+    expect(codes('import { invoiceStore } from "@/features/invoices/ui/state/store/model.js";', "ui/hooks/ui-state/use-foreign.ts", native)).toContain("state/access:owner");
     expect(codes('import { invoiceReducer } from "@/features/invoices/ui/state/store/model.js";', "ui/providers/ui-state/provider.ts", native)).toContain("state/engine:api");
   });
 });

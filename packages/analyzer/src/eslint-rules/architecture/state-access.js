@@ -1,4 +1,4 @@
-import { propertyName, stateContext } from "#src/eslint-rules/architecture/state-context.js";
+import { propertyName, stateContext, unwrap } from "#src/eslint-rules/architecture/state-context.js";
 import { stateImports } from "#src/eslint-rules/architecture/state-imports.js";
 
 export default {
@@ -10,12 +10,31 @@ export default {
       reverse: "State definitions must not import their UI bindings. Keep the store independent and let the binding subscribe to it.",
       write: 'The "{{module}}" contract exposes writes through named actions. Move this raw {{api}} operation into the owning store and call a named action from consumers, including composition.',
       runtime: 'This UI module imports the "{{module}}" state runtime outside its selected access boundary. Read state through its owning UI binding when hooks are selected; composition owns instance wiring.',
+      owner: 'This "{{module}}" binding imports state owned by "{{target}}" in feature "{{feature}}". Keep each state binding connected to its own feature and state owner. Combine independently owned state in composition or a general UI hook using their public bindings.',
+      selector: 'This "{{module}}" binding has separate selectors configured. Pass a named snapshot selector from {{path}} to useStore instead of defining the projection here or importing it from the store. Context, store types and named actions keep their own roles; action-only hooks do not need a dummy selector import.',
     },
   },
   create(context) {
     const state = stateContext(context);
     if (!state) return {};
     const imports = stateImports(context, state, { contextStores: true });
+    const selectorBoundary = state.policy?.responsibility === "binding" && state.policy.engine === "zustand"
+      ? state.reference.nodes.find((node) => node.module === state.policy.module && node.stateRole === "selector") : null;
+    function packageCall(node, packageName, exportName) {
+      return imports.origins(node).some((origin) => origin.package === packageName &&
+        (origin.name === exportName && !origin.trail?.length ||
+          ["*", "default"].includes(origin.name) && origin.trail?.length === 1 && origin.trail[0] === exportName));
+    }
+    function selectedSnapshot(input) {
+      const node = unwrap(input);
+      if (node?.type === "CallExpression" && ["zustand/react/shallow", "zustand/shallow"].some((source) => packageCall(node.callee, source, "useShallow"))) {
+        return selectedSnapshot(node.arguments[0]);
+      }
+      const targets = imports.origins(node).filter((origin) => origin.file).map((origin) => state.nodeFor(origin.file));
+      const ownsSelector = (target) => target?.owner === state.node.owner &&
+        target?.statePolicy?.module === state.policy.module && target.statePolicy.responsibility === "selector";
+      return targets.some(ownsSelector) && !targets.some((target) => target?.statePolicy && !ownsSelector(target));
+    }
     const sameStore = (target) => state.node?.owner === target?.owner && state.policy?.module === target?.statePolicy?.module && state.policy?.responsibility === "store";
     function rawWrite(node, name, origins) {
       for (const origin of origins) {
@@ -59,12 +78,15 @@ export default {
       }
       return null;
     }
-    return {
-      ...imports.visitors((origins, node) => {
+    const dependencies = imports.visitors((origins, node) => {
         for (const origin of origins) {
           if (!origin.file) continue;
           const target = state.nodeFor(origin.file);
           const policy = target?.statePolicy;
+          if (state.policy?.responsibility === "binding" && policy &&
+              (state.node.owner !== target.owner || state.policy.module !== policy.module)) {
+            context.report({ node, messageId: "owner", data: { module: state.policy.module, target: policy.module, feature: target.owner } }); return;
+          }
           if (policy?.responsibility === "binding" && ["store", "workflow"].includes(state.policy?.responsibility)) {
             context.report({ node, messageId: "reverse" }); return;
           }
@@ -79,7 +101,15 @@ export default {
           // Selectors' type-only imports were filtered earlier; value imports fail too.
           context.report({ node, messageId: "binding", data: { module: policy.module } }); return;
         }
-      }),
+      });
+    return {
+      ...dependencies,
+      CallExpression(node) {
+        dependencies.CallExpression(node);
+        if (!selectorBoundary || !["zustand", "zustand/react"].some((source) => packageCall(node.callee, source, "useStore"))) return;
+        if (selectedSnapshot(node.arguments[1])) return;
+        context.report({ node, messageId: "selector", data: { module: state.policy.module, path: selectorBoundary.path } });
+      },
       MemberExpression(node) {
         const name = propertyName(node);
         if (!name) return;
