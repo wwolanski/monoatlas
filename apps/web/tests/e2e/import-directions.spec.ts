@@ -1,0 +1,52 @@
+import { expect, test } from "@playwright/test";
+
+import type { Page } from "@playwright/test";
+
+const source = "src/features/orders/ui";
+const allowed = "src/features/orders/application";
+const forbidden = "src/features/orders/infrastructure";
+const row = (page: Page, path: string) => page.getByRole("button", { name: `Inspect ${path}`, exact: true }).locator("..");
+
+test("highlights allowed and forbidden destinations and clears by toggle or view change", async ({ page }) => {
+  await page.goto("/structure.html");
+  await page.getByRole("textbox", { name: "Search structure" }).fill(source);
+
+  const sourceButton = page.getByRole("button", { name: `Show allowed imports from ${source}`, exact: true });
+  await sourceButton.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("region", { name: "Import direction highlights" })).toContainText(source);
+  await page.getByRole("textbox", { name: "Search structure" }).fill("");
+  await expect(row(page, allowed)).toHaveAttribute("data-import-status", "allowed");
+  await expect(row(page, forbidden)).toHaveAttribute("data-import-status", "forbidden");
+
+  await sourceButton.click();
+  await expect(page.getByRole("region", { name: "Import direction highlights" })).toHaveCount(0);
+  await sourceButton.focus();
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Reference overlay", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Import direction highlights" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Your project", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Import direction highlights" })).toHaveCount(0);
+});
+
+test("clears an active source when configuration removes its directory", async ({ page }) => {
+  await page.goto("/structure.html");
+  await page.getByRole("tab", { name: "State", exact: true }).click();
+  const stateSwitch = page.getByRole("switch", { name: "Feature application state", exact: true });
+  await stateSwitch.click();
+
+  const uiSourceButton = page.getByRole("button", { name: `Show allowed imports from ${source}`, exact: true });
+  await uiSourceButton.click();
+  const statePath = "src/features/orders/application/state";
+  await expect(row(page, statePath)).toHaveAttribute("data-import-status", "conditional");
+
+  const sourcePath = "src/features/orders/application/state/store";
+  const sourceButton = page.getByRole("button", { name: `Show allowed imports from ${sourcePath}`, exact: true });
+  await expect(sourceButton).toBeEnabled();
+  await sourceButton.click();
+  await expect(page.getByRole("region", { name: "Import direction highlights" })).toContainText(sourcePath);
+
+  await stateSwitch.click();
+  await expect(page.getByRole("region", { name: "Import direction highlights" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: `Inspect ${sourcePath}`, exact: true })).toHaveCount(0);
+});

@@ -8,7 +8,9 @@ import { catalog, ROLES } from "@web/features/structure/ui/structure-model.js";
 import { FolderIcon, SemanticMark } from "@web/features/structure/ui/structure-visuals.js";
 import { TREE_HIGHLIGHT_DURATION_MS, TREE_LAYOUT_TRANSITION } from "@web/features/structure/ui/tree-animation.js";
 
-interface ReferenceRowsProps { nodes: readonly ReferenceTreeNode[]; collapsed: ReadonlySet<string>; toggle: (path: string) => void; selected: string; select: (path: string, owner: string) => void; searching: boolean; defaultOwner?: string; feedback: TreeFeedback & { acknowledge: (path: string) => void }; }
+import type { ArchitectureImportProjection } from "@repoatlas/analyzer/architecture";
+
+interface ReferenceRowsProps { nodes: readonly ReferenceTreeNode[]; collapsed: ReadonlySet<string>; toggle: (path: string) => void; selected: string; select: (path: string, owner: string) => void; searching: boolean; defaultOwner?: string; feedback: TreeFeedback & { acknowledge: (path: string) => void }; importProjection: ArchitectureImportProjection | null; importSourcePath: string | null; importSources: ReadonlySet<string>; toggleImportSource: (path: string) => void; }
 
 function visibleRows(nodes: readonly ReferenceTreeNode[], collapsed: ReadonlySet<string>, searching: boolean, depth = 0): Array<{ node: ReferenceTreeNode; depth: number }> {
   return nodes.flatMap((node) => [
@@ -17,16 +19,19 @@ function visibleRows(nodes: readonly ReferenceTreeNode[], collapsed: ReadonlySet
   ]);
 }
 
-function ReferenceRow({ node, depth, collapsed, toggle, selected, select, searching, defaultOwner = "repository", feedback }: Omit<ReferenceRowsProps, "nodes"> & { node: ReferenceTreeNode; depth: number }): ReactElement {
+function ReferenceRow({ node, depth, collapsed, toggle, selected, select, searching, defaultOwner = "repository", feedback, importSourcePath, importSources, toggleImportSource, importTargets }: Omit<ReferenceRowsProps, "nodes" | "importProjection"> & { node: ReferenceTreeNode; depth: number; importTargets: ReadonlyMap<string, ArchitectureImportProjection["targets"][number]> }): ReactElement {
   const present = useIsPresent();
   const depthStyle: CSSProperties & { "--depth": number } = { "--depth": depth };
   const open = searching || !collapsed.has(node.path);
   const flash = feedback.flashes.get(node.path);
   const removed = feedback.removed.has(node.path);
-  return <div className={`file-row${selected === node.path ? " is-selected" : ""}${removed ? " is-removing" : ""}`} inert={!present} aria-hidden={!present || undefined} style={depthStyle} onMouseEnter={() => feedback.acknowledge(node.path)} onFocus={() => feedback.acknowledge(node.path)}>
+  const importTarget = importTargets.get(node.path);
+  const importingFrom = importSourcePath === node.path;
+  const importDetails = importTarget ? [importTarget.reasons.join(" "), importTarget.ruleIds.length ? `Rules: ${importTarget.ruleIds.join(", ")}` : ""].filter(Boolean).join(" ") : undefined;
+  return <div className={`file-row${selected === node.path ? " is-selected" : ""}${removed ? " is-removing" : ""}${importTarget ? ` is-import-${importTarget.status}` : ""}${importingFrom ? " is-import-source" : ""}`} data-import-status={importTarget?.status} inert={!present} aria-hidden={!present || undefined} style={depthStyle} onMouseEnter={() => feedback.acknowledge(node.path)} onFocus={() => feedback.acknowledge(node.path)}>
     {flash && <span key={flash.revision} className={`file-change-highlight is-${flash.kind}`} aria-hidden="true" />}
     {node.children.length > 0 ? <button className="tree-toggle" aria-expanded={open} aria-label={`${open ? "Collapse" : "Expand"} ${node.path}`} onClick={() => toggle(node.path)} disabled={searching || removed}><ChevronRightIcon /></button> : <span className="tree-toggle-placeholder" />}
-    <button className="file-select" aria-label={`Inspect ${node.path}`} aria-pressed={selected === node.path} disabled={removed} onClick={() => select(node.path, node.owner ?? defaultOwner)}>
+    <button className="file-select" aria-label={`Inspect ${node.path}`} aria-pressed={selected === node.path} disabled={removed} onClick={() => select(node.path, node.owner ?? defaultOwner)} title={importDetails}>
       {node.module && catalog.modules[node.module]
         ? <SemanticMark identity={catalog.modules[node.module].identity} className="tree-identity" />
         : <FolderIcon role={node.role} file={node.kind === "file"} />}
@@ -39,11 +44,15 @@ function ReferenceRow({ node, depth, collapsed, toggle, selected, select, search
       <span className={`file-role role-${ROLES[node.role]?.color ?? "gray"}`}>{ROLES[node.role]?.label ?? node.role}</span>
       <span className={`coverage-marker ${node.coverage}`} title={node.coverage === "enforced" ? "Checked boundary" : "Architectural guidance"} aria-label={node.coverage === "enforced" ? "Checked boundary" : "Architectural guidance"} />
     </button>
+    {node.kind === "directory" ? <button type="button" className={`import-source-toggle${importingFrom ? " is-active" : ""}`} aria-label={`Show allowed imports from ${node.path}`} aria-pressed={importingFrom} disabled={removed || !importSources.has(node.path)} onClick={() => toggleImportSource(node.path)} title={importSources.has(node.path) ? `Show allowed imports from ${node.path}` : "Import direction is unavailable for this folder"}><span aria-hidden="true">↗</span></button> : <span className="import-source-placeholder" aria-hidden="true" />}
+    {importTarget && <span className={`import-status-label status-${importTarget.status}`} title={importDetails} aria-label={`${importTarget.status} imports${importDetails ? `: ${importDetails}` : ""}`}>{importTarget.status}</span>}
   </div>;
 }
 
 export function ReferenceRows({ nodes, ...props }: ReferenceRowsProps): ReactElement {
   const reducedMotion = useReducedMotion();
+  const { importProjection, ...rowProps } = props;
+  const importTargets = new Map(importProjection?.targets.map((target) => [target.path, target]) ?? []);
   const rows = visibleRows(nodes, props.collapsed, props.searching);
   const style: CSSProperties & { "--tree-highlight-duration": string } = { "--tree-highlight-duration": `${TREE_HIGHLIGHT_DURATION_MS}ms` };
   return <ul className="file-tree" style={style}>
@@ -65,7 +74,7 @@ export function ReferenceRows({ nodes, ...props }: ReferenceRowsProps): ReactEle
         }}
         transition={{ duration: reducedMotion ? 0 : 0.1, height: reducedMotion ? { duration: 0 } : TREE_LAYOUT_TRANSITION, layout: reducedMotion ? { duration: 0 } : TREE_LAYOUT_TRANSITION }}
       >
-        <ReferenceRow {...props} node={node} depth={depth} />
+        <ReferenceRow {...rowProps} importTargets={importTargets} node={node} depth={depth} />
       </motion.li>)}
     </AnimatePresence>
   </ul>;
