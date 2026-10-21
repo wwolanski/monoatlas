@@ -442,6 +442,79 @@ export interface DecisionReferenceArchitecture {
 
 export type ReferenceArchitecture = DecisionReferenceArchitecture;
 
+export interface ImportBoundaryEndpoint {
+  readonly type: string;
+  readonly owner: string;
+  readonly publicApi?: boolean;
+}
+
+export interface ImportBoundaryPolicy {
+  readonly id: string;
+  readonly ruleId: string;
+  readonly description: string;
+  readonly from: readonly string[];
+  readonly to: readonly string[];
+  readonly owner?: "same-feature" | "other-feature";
+  readonly dependencyKind?: "export";
+  readonly profileOnly?: boolean;
+  readonly fromPublicApi?: boolean;
+}
+
+export interface ImportBoundaryCatalog {
+  readonly version: 1;
+  readonly policies: readonly ImportBoundaryPolicy[];
+}
+
+export const importBoundaryPolicyCatalog: ImportBoundaryCatalog;
+export function validateImportBoundaryCatalog(catalog?: ImportBoundaryCatalog): ImportBoundaryCatalog;
+export function evaluateImportBoundaryPolicies(input: {
+  readonly from: ImportBoundaryEndpoint;
+  readonly to: ImportBoundaryEndpoint;
+  readonly dependencyKind?: "import" | "export";
+  readonly profile?: boolean;
+}, options?: { readonly catalog?: ImportBoundaryCatalog }): readonly ImportBoundaryPolicy[];
+
+export interface ArchitectureImportContext extends ImportBoundaryEndpoint {
+  readonly statePolicy?: ArchitectureStatePolicy;
+}
+
+/** Serializable resolved architecture, independent of rule execution settings. */
+export interface ArchitectureImportModel {
+  readonly apiVersion: "repoatlas.import-model/v1";
+  readonly enforcement: "not-evaluated";
+  readonly policies: readonly ImportBoundaryPolicy[];
+  readonly sources: readonly string[];
+  readonly nodes: readonly {
+    readonly path: string;
+    readonly kind: ArchitectureNodeKind;
+    readonly sourceContexts: readonly ArchitectureImportContext[];
+    readonly targetContexts: readonly ArchitectureImportContext[];
+  }[];
+}
+
+export type ArchitectureImportStatus = "allowed" | "forbidden" | "conditional" | "partial" | "unavailable";
+
+export interface ArchitectureImportTarget {
+  readonly path: string;
+  readonly status: ArchitectureImportStatus;
+  readonly ruleIds: readonly string[];
+  readonly reasons: readonly string[];
+}
+
+export interface ArchitectureImportProjection {
+  readonly apiVersion: "repoatlas.import-projection/v1";
+  readonly sourcePath: string;
+  readonly available: boolean;
+  readonly targets: readonly ArchitectureImportTarget[];
+  readonly limitations: readonly string[];
+}
+
+export function resolveArchitectureImportModel(options?: {
+  readonly references?: readonly DecisionReferenceArchitecture[];
+  readonly nodes?: readonly ArchitectureReferenceNode[];
+}): ArchitectureImportModel;
+export function getArchitectureImportProjection(model: ArchitectureImportModel, sourcePath: string): ArchitectureImportProjection;
+
 export interface ArchitectureSeedEntry extends ArchitectureReferenceNode {
   readonly content?: string;
   readonly reason: {

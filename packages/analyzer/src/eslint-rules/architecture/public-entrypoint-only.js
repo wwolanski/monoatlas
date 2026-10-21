@@ -11,6 +11,7 @@ import {
 import { classifyTestFile } from "#src/testing/test-policy.js";
 import { moduleDependencyVisitors } from "#src/repository/module-dependency-visitors.js";
 import { resolveEslintModule } from "#src/repository/eslint-module-resolver.js";
+import { evaluateResolvedFeatureImportPolicy } from "#src/config/feature-import-policy.js";
 
 const crossModuleMessage = architectureMessages.crossModuleDeepImport.message;
 
@@ -77,8 +78,17 @@ export default {
         entrypoints,
       );
       if (!entrypoint) return;
-      if (sourceFeature?.root === targetFeature.root) return;
-      if (isFeatureEntrypoint(target, targetFeature, entrypoints)) return;
+      const sourcePublicApi = sourceFeature
+        ? isFeatureEntrypoint(filename, sourceFeature, entrypoints)
+        : false;
+      const targetPublicApi = isFeatureEntrypoint(target, targetFeature, entrypoints);
+      const applies = evaluateResolvedFeatureImportPolicy({
+        sourceFeature,
+        targetFeature,
+        sourcePublicApi,
+        targetPublicApi,
+      }).some(({ ruleId }) => ruleId === "ARCH-007");
+      if (!applies) return;
 
       context.report({
         node: source,

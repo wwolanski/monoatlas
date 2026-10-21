@@ -12,6 +12,7 @@ import {
 import { classifyTestFile } from "#src/testing/test-policy.js";
 import { moduleDependencyVisitors } from "#src/repository/module-dependency-visitors.js";
 import { resolveEslintModule } from "#src/repository/eslint-module-resolver.js";
+import { evaluateResolvedFeatureImportPolicy } from "#src/config/feature-import-policy.js";
 
 const noSelfMessage = architectureMessages.selfPublicEntrypointImport.message;
 
@@ -65,8 +66,6 @@ export default {
         ? path.normalize(path.isAbsolute(filename) ? filename : path.resolve(cwd, filename))
         : null;
     const entrypoints = entrypointOptions(context);
-    if (isFeatureEntrypoint(sourcePath, sourceFeature, entrypoints)) return {};
-
     const check = (source) => {
       const specifier = staticModuleSpecifier(source);
       if (specifier === null) return;
@@ -75,13 +74,16 @@ export default {
       if (!target || target === sourcePath) return;
 
       const targetFeature = featureForFile(target, settings, cwd);
-      if (
-        !targetFeature ||
-        targetFeature.root !== sourceFeature.root ||
-        !isFeatureEntrypoint(target, sourceFeature, entrypoints)
-      ) {
-        return;
-      }
+      if (!targetFeature) return;
+      const sourcePublicApi = isFeatureEntrypoint(sourcePath, sourceFeature, entrypoints);
+      const targetPublicApi = isFeatureEntrypoint(target, targetFeature, entrypoints);
+      const applies = evaluateResolvedFeatureImportPolicy({
+        sourceFeature,
+        targetFeature,
+        sourcePublicApi,
+        targetPublicApi,
+      }).some(({ ruleId }) => ruleId === "ARCH-020");
+      if (!applies) return;
 
       context.report({ node: source, messageId: "selfPublicEntrypointImport" });
     };

@@ -36,8 +36,9 @@ import typeFileRequiresExport from "#src/eslint-rules/types/type-file-requires-e
 import typeFilesOnly from "#src/eslint-rules/types/type-files-only.js";
 import testModuleBoundary from "#src/eslint-rules/tests/test-module-boundary.js";
 import { lintMessageRegistry } from "#src/registry/index.js";
-import { profileBoundaryElements, profileBoundaryPolicies } from "#src/architecture/boundaries.js";
+import { profileBoundaryElements } from "#src/architecture/boundaries.js";
 import { normalizeArchitecture, createReferenceArchitecture } from "#src/architecture/reference.js";
+import { createImportBoundaryPolicies } from "#src/config/import-boundary-policies.js";
 import { repositoryLibraryIntegrations } from "#src/config/library-integration-settings.js";
 import { createLibraryEslintConfigs, libraryEslintPlugins } from "#src/config/library-eslint-config.js";
 import { DEFAULT_PUBLIC_ENTRYPOINTS } from "#src/repository/module-specifier-resolver.js";
@@ -147,6 +148,11 @@ export function createBaseEslintConfig({ effectiveConfig, resolverCacheKey }) {
   );
   const publicEntrypoints =
     configuredPublicEntrypointOptions.entrypoints ?? DEFAULT_PUBLIC_ENTRYPOINTS;
+  const importBoundaryPolicies = createImportBoundaryPolicies({
+    profile: Boolean(architecture),
+    messages: architectureMessages,
+    publicEntrypoints,
+  });
   const featurePublicEntrypointPatterns = features
     ? publicEntrypoints.map((entrypoint) =>
         nestedGlob(features, `*/${entrypoint}`),
@@ -510,79 +516,12 @@ export function createBaseEslintConfig({ effectiveConfig, resolverCacheKey }) {
           checkInternals: true,
           checkUnknownLocals: true,
           policies: [
-            ...(architecture ? profileBoundaryPolicies(architectureMessages.profileDependency.message) : []),
+            ...importBoundaryPolicies,
             ...(architecture ? [{
               from: { element: { type: ["feature-domain", "shared-domain", "shared-pure"] } },
               disallow: { dependency: { source: ["axios", "axios/**", "ky", "ky/**", "@tanstack/*query*", "@tanstack/*query*/**", "firebase", "firebase/**", "@supabase/**", "localforage", "idb", "idb/**"] } },
               message: architectureMessages.domainToInfrastructureFramework.message,
             }] : []),
-            {
-              from: { element: { type: "feature-domain" } },
-              disallow: { to: { element: { type: "feature-application" } } },
-              message: architectureMessages.domainToApplication.message,
-            },
-            {
-              from: { element: { type: "feature-domain" } },
-              disallow: { to: { element: { type: "feature-infrastructure" } } },
-              message: architectureMessages.domainToInfrastructure.message,
-            },
-            {
-              from: { element: { type: "feature-domain" } },
-              disallow: { to: { element: { type: "feature-ui" } } },
-              message: architectureMessages.domainToUi.message,
-            },
-            {
-              from: { element: { type: "feature-application" } },
-              disallow: { to: { element: { type: "feature-infrastructure" } } },
-              message: architectureMessages.applicationToInfrastructure.message,
-            },
-            {
-              from: { element: { type: "feature-application" } },
-              disallow: { to: { element: { type: "feature-ui" } } },
-              message: architectureMessages.applicationToUi.message,
-            },
-            {
-              from: { element: { type: "feature-ui" } },
-              disallow: { to: { element: { type: "feature-infrastructure" } } },
-              message: architectureMessages.uiToInfrastructure.message,
-            },
-            {
-              from: { element: { type: "feature-infrastructure" } },
-              disallow: { to: { element: { type: "feature-ui" } } },
-              message: architectureMessages.infrastructureToUi.message,
-            },
-            ...publicEntrypoints.map((entrypoint) => ({
-              from: {
-                element: {
-                  type: "feature-module",
-                  fileInternalPath: entrypoint,
-                },
-              },
-              dependency: { nodeKind: "export" },
-              disallow: { to: { element: { type: "feature-infrastructure" } } },
-              message: architectureMessages.publicInfrastructureExport.message,
-            })),
-            {
-              from: { element: { type: featureElementTypes } },
-              disallow: {
-                to: {
-                  element: {
-                    type: "feature-infrastructure",
-                    captured: { feature: "!{{from.element.captured.feature}}" },
-                  },
-                },
-              },
-              message: architectureMessages.privateInfrastructure.message,
-            },
-            {
-              from: {
-                element: {
-                  type: ["src-support", "shared", "shared-domain", "shared-ui"],
-                },
-              },
-              disallow: { to: { element: { type: "feature-infrastructure" } } },
-              message: architectureMessages.privateInfrastructure.message,
-            },
             {
               from: { element: { type: ["feature-domain", "shared-domain", ...(architecture ? ["shared-pure"] : [])] } },
               disallow: {
@@ -628,41 +567,6 @@ export function createBaseEslintConfig({ effectiveConfig, resolverCacheKey }) {
                 },
               },
               message: architectureMessages.domainToUi.message,
-            },
-            {
-              from: {
-                element: {
-                  type: [
-                    "feature-domain",
-                    "feature-application",
-                    "feature-infrastructure",
-                    "feature-ui",
-                  ],
-                },
-              },
-              disallow: {
-                to: {
-                  element: {
-                    type: "feature-composition",
-                    captured: { feature: "{{from.element.captured.feature}}" },
-                  },
-                },
-              },
-              message: architectureMessages.innerLayerToComposition.message,
-            },
-            {
-              disallow: { to: { file: { categories: "test-only" } } },
-              message: architectureMessages.productionToTests.message,
-            },
-            {
-              from: { element: { type: ["shared", "shared-domain", "shared-pure", "shared-ui", "shared-transport"] } },
-              disallow: { to: { element: { type: featureElementTypes } } },
-              message: architectureMessages.sharedToFeature.message,
-            },
-            {
-              from: { element: { type: ["shared", "shared-domain", "shared-pure", "shared-ui", "shared-transport"] } },
-              disallow: { to: { element: { type: "app-composition" } } },
-              message: architectureMessages.sharedToApp.message,
             },
           ],
         },

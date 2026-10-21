@@ -3,6 +3,9 @@ export { architectureDecisionCatalog, setArchitectureExtension } from "#src/arch
 export { validateArchitectureCatalog } from "#src/architecture/validate-catalog.js";
 export { architectureConfigSchema } from "#src/architecture/schema.js";
 export { getNodeInspection, resolveArchitecturePath } from "#src/architecture/node-inspection.js";
+export { importBoundaryPolicyCatalog, validateImportBoundaryCatalog, evaluateImportBoundaryPolicies } from "#src/architecture/import-boundary-policies.js";
+export { resolveArchitectureImportModel } from "#src/architecture/import-model.js";
+export { getArchitectureImportProjection } from "#src/architecture/import-projection.js";
 export { getArchitectureOptions } from "#src/architecture/decision-options.js";
 export { getControlCoverage } from "#src/architecture/control-coverage.js";
 export { getArchitectureSeedPlan } from "#src/architecture/seed-plan.js";
