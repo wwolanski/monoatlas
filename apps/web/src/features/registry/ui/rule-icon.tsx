@@ -1,4 +1,4 @@
-import { Braces, FileCode2, FolderTree, Layers, Package, Route, ScanSearch, ShieldCheck, TestTube2 } from "lucide-react";
+import { Braces, FileCode2, FolderTree, Layers, Package, Route, ScanSearch, ShieldCheck, TestTube2, Workflow } from "lucide-react";
 
 import type { RegistryRow } from "@web/features/registry/domain/registry.types.js";
 import { ruleColor } from "@web/features/registry/ui/registry-colors.js";
@@ -13,6 +13,7 @@ const CATEGORY_ICONS = {
   types: Braces,
   typescript: FileCode2,
   tests: TestTube2,
+  xstate: Workflow,
 };
 const RULE_ICONS = { DEAD: ScanSearch, DEPS: Package, TYPECHECK: FileCode2 };
 

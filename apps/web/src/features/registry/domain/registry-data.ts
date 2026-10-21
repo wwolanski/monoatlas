@@ -10,6 +10,7 @@ const DIRECTORY_LABELS: Record<string, string> = {
   types: "Types",
   typescript: "TypeScript",
   tests: "Tests",
+  xstate: "XState",
 };
 
 type RuleSeverity = RegistryRow["configuration"]["defaults"]["severity"];

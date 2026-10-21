@@ -158,6 +158,32 @@ test.describe("repository structure explorer", () => {
     await expect(page.getByText("Shared UI state only when a value needs to be shared", { exact: false })).toBeVisible();
   });
 
+  test("exports the XState runtime and keeps workflow selection independent", async ({ page }) => {
+    await page.goto(STRUCTURE_URL);
+    await selectConfigurationCategory(page, "State");
+    await chooseRadixOption(page, "Workflow state", "On");
+    await chooseRadixOption(page, "Workflow engine", "XState v5");
+    const path = "src/features/orders/application/workflows";
+    await page.getByRole("textbox", { name: "Search structure" }).fill(path);
+    const tree = page.getByRole("main", { name: "Repository explorer" });
+    await inspectButton(tree, path).click();
+    const contract = page.getByRole("region", { name: "State contract" });
+    await expect(contract).toContainText("Runtime available");
+    await page.getByRole("button", { name: "Preview seed" }).click();
+    const dialog = page.getByRole("dialog", { name: "Start with this structure" });
+    const downloadPromise = page.waitForEvent("download");
+    await dialog.getByRole("button", { name: "Download design JSON" }).click();
+    const download = await downloadPromise;
+    const design = JSON.parse(await readFile((await download.path())!, "utf8"));
+    expect(design.architecture.features.orders.decisions["workflow-engine"]).toBe("xstate");
+    expect(design.architecture.features.orders.decisions["state-engine"]).not.toBe("zustand");
+    await dialog.getByRole("button", { name: "Close seed preview" }).click();
+    await chooseRadixOption(page, "Workflow engine", "Custom workflow");
+    await expect(contract).toContainText("Contract only");
+    await chooseRadixOption(page, "Workflow engine", "XState v5");
+    await expect(contract).toContainText("Runtime available");
+  });
+
   test("exports Zustand runtime and independent subscription granularity", async ({ page }) => {
     await page.goto(STRUCTURE_URL);
     await selectConfigurationCategory(page, "State");

@@ -61,6 +61,22 @@ describe("structure capability transitions", () => {
     expect(project(restored).references.every((reference) => reference.decisionRecord.some((entry) => entry.id === decision && entry.active && entry.value === baseline.decisions[decision]))).toBe(true);
   });
 
+  it("projects XState providers, binding and effects only for the selected owner", () => {
+    const next = setStructureDecision(configured(), "orders", "workflow-engine", "xstate");
+    const resolved = project(next);
+    const workflowNodes = resolved.references.flatMap((reference) => reference.nodes)
+      .filter((node) => node.module === "workflow-state" && node.statePolicy?.status === "runtime");
+    expect(workflowNodes.length).toBeGreaterThan(0);
+    expect(workflowNodes.every((node) => node.owner === "orders")).toBe(true);
+    expect(workflowNodes.find((node) => node.stateRole === "binding")?.role).toBe("ui");
+    const dependencies = JSON.parse(resolved.entries.find((entry) => entry.path === "package.json")!.content!).dependencies;
+    expect(dependencies).toMatchObject({ xstate: "5.33.3", "@xstate/react": "6.1.0" });
+    expect(dependencies).not.toHaveProperty("zustand");
+    expect(dependencies).not.toHaveProperty("@tanstack/react-query");
+    const restored = project(setStructureDecision(next, "orders", "workflow-engine", "custom"));
+    expect(JSON.parse(restored.entries.find((entry) => entry.path === "package.json")!.content!).dependencies).not.toHaveProperty("xstate");
+  });
+
   it("reconciles atomic Zustand subscriptions and direct access when switching to native React", () => {
     const configuration = configured();
     Object.assign(configuration.featureConfigurations.orders.decisions, {
