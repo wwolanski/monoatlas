@@ -61,6 +61,44 @@ describe("structure capability transitions", () => {
     expect(project(restored).references.every((reference) => reference.decisionRecord.some((entry) => entry.id === decision && entry.active && entry.value === baseline.decisions[decision]))).toBe(true);
   });
 
+  it("keeps repository global-state choices stable across active-feature switches", () => {
+    const configuration = configured();
+    const beforeFeatures = structuredClone(configuration.featureConfigurations);
+    const selectedFromOrders = setStructureDecision(configuration, "orders", "global-state-engine", "zustand");
+    expect(selectedFromOrders.options.decisions["global-state-engine"]).toBe("zustand");
+    expect(selectedFromOrders.featureConfigurations).toEqual(beforeFeatures);
+    const selectedFromBilling = setStructureDecision(selectedFromOrders, "billing", "global-state-selectors", "directory");
+    expect(selectedFromBilling.options.decisions["global-state-selectors"]).toBe("directory");
+    expect(selectedFromBilling.featureConfigurations).toEqual(beforeFeatures);
+
+    const disabled = setStructureExtension(selectedFromBilling, "global-state", false);
+    expect(disabled.options.extensions["global-state"]).toBe(false);
+    expect(disabled.featureConfigurations).toEqual(beforeFeatures);
+  });
+
+  it("reconciles repository engine dependencies into repository choices and validates the result", () => {
+    const configuration = configured();
+    Object.assign(configuration.options.decisions, {
+      "global-state-engine": "zustand", "global-state-subscriptions": "atomic",
+      "global-state-binding": "direct", "global-state-access": "direct", "global-state-selectors": "directory",
+    });
+    const beforeFeatures = structuredClone(configuration.featureConfigurations);
+    const reference = project(configuration).references[0];
+    const app = reference.nodes.find((node) => node.nodeId === "repository.app");
+    expect(app).toBeDefined();
+    const engineOptions = getArchitectureOptions(reference, app ?? null).decisions.find((decision) => decision.id === "global-state-engine")!.options;
+    expect(getStructureDecisionAvailability(reference, "orders", "global-state-engine", engineOptions)
+      .find((option) => option.value === "react")?.available).toBe(true);
+
+    const next = setStructureDecision(configuration, "orders", "global-state-engine", "react");
+    expect(next.options.decisions).toMatchObject({
+      "global-state-engine": "react", "global-state-subscriptions": "selected",
+      "global-state-binding": "hooks", "global-state-access": "actions", "global-state-selectors": "directory",
+    });
+    expect(next.featureConfigurations).toEqual(beforeFeatures);
+    expect(() => project(next)).not.toThrow();
+  });
+
   it("projects XState providers, binding and effects only for the selected owner", () => {
     const next = setStructureDecision(configured(), "orders", "workflow-engine", "xstate");
     const resolved = project(next);

@@ -54,9 +54,14 @@ export function setStructureDecision(configuration: StructureConfiguration, feat
       changed = true;
     }
     if (!changed) {
-      return featureScoped
-        ? { ...configuration, featureConfigurations: { ...configuration.featureConfigurations, [featureName]: { ...feature, decisions: { ...feature.decisions, ...changes } } } }
-        : { ...configuration, options: { ...configuration.options, decisions: { ...configuration.options.decisions, ...changes } } };
+      const repositoryChanges = Object.fromEntries(Object.entries(changes).filter(([decision]) => catalog.decisions[decision].scope === "repository"));
+      const featureChanges = Object.fromEntries(Object.entries(changes).filter(([decision]) => catalog.decisions[decision].scope === "feature"));
+      return { ...configuration,
+        options: { ...configuration.options, decisions: { ...configuration.options.decisions, ...repositoryChanges } },
+        featureConfigurations: Object.keys(featureChanges).length
+          ? { ...configuration.featureConfigurations, [featureName]: { ...feature, decisions: { ...feature.decisions, ...featureChanges } } }
+          : configuration.featureConfigurations,
+      };
     }
   }
   throw new Error(`Architecture requirements did not converge for ${id}=${value}`);
@@ -76,7 +81,7 @@ export function getStructureDecisionAvailability(reference: DecisionReferenceArc
     if (option.available || option.reasons.some((reason) => reason.code !== "invalid-composition")) return option;
     try {
       const next = setStructureDecision(configuration, featureName, id, option.value);
-      createReferenceArchitecture({ architecture: { ...architecture, features: { ...architecture.features,
+      createReferenceArchitecture({ architecture: { ...architecture, ...next.options, features: { ...architecture.features,
         [featureName]: { ...architecture.features[featureName], ...next.featureConfigurations[featureName] },
       } }, featureName });
       return { ...option, available: true, reasons: [] };
@@ -89,6 +94,7 @@ export function getStructureDecisionAvailability(reference: DecisionReferenceArc
 /** Apply capability changes to the template and every feature in one transition. */
 export function setStructureExtension(configuration: StructureConfiguration, id: string, enabled: boolean): StructureConfiguration {
   const options = setArchitectureExtension(configuration.options, id, enabled);
+  if (catalog.extensions[id].scope === "repository") return { options, featureConfigurations: configuration.featureConfigurations };
   const extensions = { ...catalog.blueprints[options.blueprint ?? "feature-layered"].extensions, ...options.extensions };
   const featureConfigurations = Object.fromEntries(Object.entries(configuration.featureConfigurations).map(([name, feature]) => [name, {
     decisions: Object.fromEntries(Object.entries(feature.decisions).filter(([id, value]) => {

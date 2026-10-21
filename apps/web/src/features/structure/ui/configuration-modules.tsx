@@ -14,7 +14,7 @@ export function ConfigurationModules({ moduleIds, options, reference, featureNam
     id,
     module: catalog.modules[id],
     extension: extensions.find(([, definition]) => definition.module === id),
-    decisions: decisions.filter(([, definition]) => definition.module === id),
+    decisions: decisions.filter(([, definition]) => definition.module === id && definition.scope === catalog.modules[id].scope),
   })).filter(({ extension, decisions: ownedDecisions }) => extension || ownedDecisions.length > 0);
   const orderedModuleCards = [
     ...moduleCards.filter(({ extension }) => extension),
@@ -25,8 +25,14 @@ export function ConfigurationModules({ moduleIds, options, reference, featureNam
   const featureOptions = getArchitectureOptions(reference, featureNode ?? null, { featureName: normalizedFeatureName });
   return <>
     <section className="config-section module-config-section">
-      {moduleCards.some(({ extension }) => extension) && <p className="field-hint">Capability switches apply to all features. Feature layout choices apply to {normalizedFeatureName}.</p>}
+      {moduleCards.some(({ extension }) => extension) && <p className="field-hint">Capability switches apply at their declared scope. Feature choices apply to the selected feature.</p>}
       {orderedModuleCards.map(({ id, module, extension, decisions: ownedDecisions }) => {
+        const moduleNode = module.scope === "repository"
+          ? reference.nodes.find((node) => node.owner === "repository" && node.module === id) ??
+            reference.nodes.find((node) => node.nodeId === "repository.app") ?? null
+          : featureNode ?? null;
+        const moduleOptions = getArchitectureOptions(reference, moduleNode,
+          module.scope === "repository" && id === "global-state" ? {} : { featureName: normalizedFeatureName });
         const extensionId = extension?.[0];
         const extensionDefinition = extension?.[1];
         const requested = extensionId ? options.extensions[extensionId] : true;
@@ -38,11 +44,12 @@ export function ConfigurationModules({ moduleIds, options, reference, featureNam
             {extensionId && extensionDefinition && <button className="capability-switch" type="button" role="switch" aria-label={extensionDefinition.label} aria-checked={requested} disabled={!canEnable} data-color={module.identity.color} onClick={() => updateExtension(extensionId, !requested)}><span>{requested ? "On" : "Off"}</span><span className="switch-track" aria-hidden="true"><span className="switch-thumb" /></span></button>}
           </div>
           <p className="module-card-description">{module.description}</p>
+          <p className="field-hint">{module.scope === "repository" ? "Repository-wide choices stay the same when you switch the active feature." : `Choices below apply to ${normalizedFeatureName}.`}</p>
           {extensionId && !canEnable && <p className="module-requirement">Enable {missingRequirements.map((requirement) => catalog.extensions[requirement]?.label ?? requirement).join(", ")} first.</p>}
           {ownedDecisions.filter(([, definition]) => architectureRequirementsEnabled(definition.requires, options.extensions)).map(([decisionId, definition]) => {
             const selectedValue = decisionRecord.find((decision) => decision.id === decisionId)?.value ?? options.decisions[decisionId] ?? baseline.decisions[decisionId];
             const selectedOption = definition.options[selectedValue];
-            const resolvedDecision = featureOptions.decisions.find((decision) => decision.id === decisionId);
+            const resolvedDecision = moduleOptions.decisions.find((decision) => decision.id === decisionId);
             const availability = getStructureDecisionAvailability(reference, normalizedFeatureName, decisionId, resolvedDecision?.options ?? []);
             const selectedAvailability = availability.find((option) => option.value === selectedValue);
             const decisionControl = <DecisionSelect label={definition.label} value={selectedValue} options={definition.options} availability={availability} onValueChange={(value) => updateDecision(decisionId, value)} />;
@@ -64,7 +71,7 @@ export function ConfigurationModules({ moduleIds, options, reference, featureNam
         </div>;
       })}
     </section>
-    {featureOptions.presets.some((profile) => moduleIds.includes(profile.module)) && <section className="config-section profile-config-section"><h3 className="section-label">FEATURE PROFILES</h3>
+    {moduleIds.some((module) => catalog.modules[module]?.scope === "feature") && featureOptions.presets.some((profile) => moduleIds.includes(profile.module)) && <section className="config-section profile-config-section"><h3 className="section-label">FEATURE PROFILES</h3>
       {featureOptions.presets.filter((profile) => moduleIds.includes(profile.module)).map((profile) => <label className="field" key={profile.module}>
         <span className="field-label">{catalog.modules[profile.module]?.label ?? profile.module} profile</span>
         <select aria-label={`${catalog.modules[profile.module]?.label ?? profile.module} profile`} className="profile-select" value={profile.current?.preset ?? ""} onChange={(event) => {

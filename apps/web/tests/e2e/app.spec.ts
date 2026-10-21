@@ -46,7 +46,7 @@ async function selectConfigurationCategory(page: Page, category: "Project" | "Ap
 
 test.describe("repository structure explorer", () => {
   for (const scenario of [
-    { category: "State", extension: "Application state", decision: "State selectors", id: "state-selectors", option: "Selectors directory", path: "src/features/orders/application/state" },
+    { category: "State", extension: "Feature application state", decision: "State selectors", id: "state-selectors", option: "Selectors directory", path: "src/features/orders/application/state" },
     { category: "Backend", extension: "Backend integration", decision: "API contracts", id: "api-contracts", option: "DTO boundary", path: "src/features/orders/infrastructure/api" },
     { category: "State", extension: "Server cache", decision: "Cache invalidation", id: "cache-invalidation", option: "Application events", path: "src/features/orders/application/events" },
   ] as const) {
@@ -78,7 +78,7 @@ test.describe("repository structure explorer", () => {
   test("shows the native shared UI runtime and exports its configuration", async ({ page }) => {
     await page.goto(STRUCTURE_URL);
     await selectConfigurationCategory(page, "State");
-    const stateSwitch = page.getByRole("switch", { name: "Shared UI state", exact: true });
+    const stateSwitch = page.getByRole("switch", { name: "Feature UI state", exact: true });
     await expect(stateSwitch).toHaveAttribute("aria-checked", "false");
     await stateSwitch.click();
     await chooseRadixOption(page, "UI state selectors", "Selectors directory");
@@ -123,7 +123,7 @@ test.describe("repository structure explorer", () => {
     await chooseRadixOption(page, "Presentation hooks", "Hooks directory");
     await chooseRadixOption(page, "Presentation model", "Model directory");
     await selectConfigurationCategory(page, "State");
-    await chooseRadixOption(page, "Shared UI state", "On");
+    await chooseRadixOption(page, "Feature UI state", "On");
     await selectConfigurationCategory(page, "Seed");
     const example = page.getByRole("checkbox", { name: "Include Shared React UI state example for orders" });
     await expect(example).toBeEnabled();
@@ -142,7 +142,7 @@ test.describe("repository structure explorer", () => {
     await selectConfigurationCategory(page, "Seed");
     await example.check();
     await selectConfigurationCategory(page, "State");
-    await chooseRadixOption(page, "Shared UI state", "Off");
+    await chooseRadixOption(page, "Feature UI state", "Off");
     await expect(page.getByRole("status")).toContainText("Removed unavailable example: Shared React UI state");
     const tree = page.getByRole("main", { name: "Repository explorer" });
     for (const path of ["src/features/orders/ui/hooks", "src/features/orders/ui/model"]) {
@@ -187,7 +187,7 @@ test.describe("repository structure explorer", () => {
   test("exports Zustand runtime and independent subscription granularity", async ({ page }) => {
     await page.goto(STRUCTURE_URL);
     await selectConfigurationCategory(page, "State");
-    await chooseRadixOption(page, "Shared UI state", "On");
+    await chooseRadixOption(page, "Feature UI state", "On");
     await chooseRadixOption(page, "Shared UI state implementation", "Zustand v5");
     await chooseRadixOption(page, "Subscription granularity", "Atomic reads");
     await chooseRadixOption(page, "UI state selectors", "Selectors directory");
@@ -234,7 +234,7 @@ test.describe("repository structure explorer", () => {
     await chooseRadixOption(page, "Presentation hooks", "Hooks directory");
     await chooseRadixOption(page, "Presentation model", "Model directory");
     await selectConfigurationCategory(page, "State");
-    await chooseRadixOption(page, "Shared UI state", "On");
+    await chooseRadixOption(page, "Feature UI state", "On");
 
     const tree = page.getByRole("main", { name: "Repository explorer" });
     for (const path of [
@@ -287,6 +287,31 @@ test.describe("repository structure explorer", () => {
       await expect(dialog).not.toContainText(`src/features/${feature}/application/events`);
     }
     await expect(dialog.locator(".code-block pre code")).not.toContainText('"preset":');
+  });
+
+  test("keeps repository global state controls separate from feature state controls", async ({ page }) => {
+    await page.goto(STRUCTURE_URL);
+    const configuration = page.getByRole("complementary", { name: "Configuration" });
+    await selectConfigurationCategory(page, "Project");
+    await configuration.getByRole("textbox", { name: "New feature name" }).fill("billing");
+    await configuration.getByRole("button", { name: "Add feature", exact: true }).click();
+    await selectConfigurationCategory(page, "State");
+    const globalState = configuration.getByRole("group", { name: "Global state", exact: true });
+    const applicationState = configuration.getByRole("group", { name: "Feature application state", exact: true });
+    const uiState = configuration.getByRole("group", { name: "Feature UI state", exact: true });
+    await expect(globalState).toBeVisible();
+    await expect(applicationState).toBeVisible();
+    await expect(uiState).toBeVisible();
+    await expect(globalState).toContainText("Repository-wide choices stay the same when you switch the active feature.");
+    await expect(applicationState).toContainText("Choices below apply to billing.");
+
+    await globalState.getByRole("switch", { name: "Global state", exact: true }).click();
+    await chooseRadixOption(page, "Global state implementation", "Zustand v5");
+    await configuration.getByRole("combobox", { name: "Active feature", exact: true }).selectOption("orders");
+    await expect(globalState).toContainText("Zustand v5");
+    await configuration.getByRole("combobox", { name: "Active feature", exact: true }).selectOption("billing");
+    await expect(globalState).toContainText("Zustand v5");
+    await expect(applicationState).toContainText("Choices below apply to billing.");
   });
 
   test("preserves starter choices across architecture variants without blocking the seed", async ({ page }) => {
