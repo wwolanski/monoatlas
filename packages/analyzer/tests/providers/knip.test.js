@@ -24,6 +24,15 @@ const scaffoldSettings = {
   architecture: {},
   paths: { source: "src", features: "src/features", packages: null, tests: null },
 };
+const queryArchitecture = {
+  version: 2,
+  features: {
+    orders: {
+      extensions: { "backend-integration": true, "server-cache": true },
+      decisions: { "server-cache-library": "tanstack-query" },
+    },
+  },
+};
 
 function fileIssue(file) {
   return { file, files: [{ name: file }] };
@@ -228,6 +237,90 @@ describe("Knip provider", () => {
         },
       });
     }
+  });
+
+  it("retains only runtime dependencies required by an active integration in their owning manifest", () => {
+    const root = createRoot("repoatlas-knip-integration-dependencies-");
+    const scaffold = {
+      architecture: queryArchitecture,
+      paths: { source: "src", features: "src/features", packages: null, tests: null },
+    };
+    const report = {
+      issues: [
+        {
+          file: "package.json",
+          dependencies: [
+            { name: "@tanstack/query-core" },
+            { name: "unrelated-unused-package" },
+          ],
+          devDependencies: [{ name: "@tanstack/query-core" }],
+        },
+        {
+          file: "packages/unrelated/package.json",
+          dependencies: [{ name: "@tanstack/query-core" }],
+        },
+      ],
+    };
+
+    const diagnostics = normalizeKnipReport(report, {
+      root, scaffoldSettings: scaffold, ruleControls: { "DEPS-006": false },
+    });
+    expect(diagnostics.map(({ ruleId, evidence }) => [ruleId, evidence.item.name])).toEqual([
+      ["DEPS-001", "unrelated-unused-package"],
+      ["DEPS-002", "@tanstack/query-core"],
+      ["DEPS-001", "@tanstack/query-core"],
+    ]);
+
+    const inactive = normalizeKnipReport({ issues: [{
+      file: "package.json",
+      dependencies: [{ name: "@tanstack/query-core" }],
+    }] }, {
+      root,
+      scaffoldSettings: { ...scaffold, architecture: { version: 2 } },
+    });
+    expect(inactive).toHaveLength(1);
+    expect(inactive[0]).toMatchObject({ ruleId: "DEPS-001", evidence: { item: { name: "@tanstack/query-core" } } });
+  });
+
+  it("uses real Knip output to retain an unused package required by an active integration", () => {
+    const root = createRoot("repoatlas-knip-real-integration-dependencies-");
+    fs.mkdirSync(path.join(root, ".repoatlas"), { recursive: true });
+    fs.mkdirSync(path.join(root, "src/features/orders"), { recursive: true });
+    fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({
+      name: "repoatlas-knip-integration-fixture",
+      type: "module",
+      dependencies: {
+        "@tanstack/query-core": "^5.0.0",
+        "unused-package": "1.0.0",
+      },
+    }));
+    fs.writeFileSync(path.join(root, ".repoatlas/knip.json"), JSON.stringify({
+      entry: ["src/main.js"],
+      project: ["src/**/*.{js,ts}"],
+      rules: { dependencies: "warn" },
+    }));
+    fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), [
+      "paths:",
+      "  source: src",
+      "  features: src/features",
+      "  packages: null",
+      "  tests: null",
+      "architecture:",
+      "  version: 2",
+      "  features:",
+      "    orders:",
+      "      extensions:",
+      "        backend-integration: true",
+      "        server-cache: true",
+      "      decisions:",
+      "        server-cache-library: tanstack-query",
+      "",
+    ].join("\n"));
+    fs.writeFileSync(path.join(root, "src/main.js"), "export {};\n");
+
+    const diagnostics = runKnip({ root, config: ".repoatlas/knip.json", project: null });
+    expect(diagnostics.filter(({ ruleId }) => ruleId === "DEPS-001").map(({ evidence }) => evidence.item.name))
+      .toEqual(["unused-package"]);
   });
 
   it("respects disabled rules and path exceptions", () => {

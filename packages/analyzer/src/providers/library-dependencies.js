@@ -3,45 +3,15 @@ import path from "node:path";
 
 import semver from "semver";
 
-import { repositoryLibraryIntegrations } from "#src/config/library-integration-settings.js";
 import { isIgnoredPath } from "#src/repository/ignored-path.js";
 import { getRuleControl, isRuleEnabled } from "#src/config/rule-controls.js";
 import { createDiagnostic } from "#src/core/diagnostic.js";
+import { libraryIntegrationManifestScopes } from "#src/providers/library-integration-manifests.js";
 
 export const LIBRARY_DEPENDENCIES_RULE_ID = "DEPS-006";
 
-function inside(parent, candidate) {
-  const relative = path.relative(parent, candidate);
-  return relative === "" ||
-    (relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
-}
-
 function relativePath(root, absolute) {
   return path.relative(root, absolute).split(path.sep).join("/") || ".";
-}
-
-function packageManifestPath(root, directory) {
-  let current = path.resolve(directory);
-  while (inside(root, current)) {
-    const candidate = path.join(current, "package.json");
-    try {
-      const stats = fs.lstatSync(candidate);
-      if (stats.isSymbolicLink()) {
-        throw new TypeError(`Package manifest is a symbolic link: ${candidate}`);
-      }
-      if (!stats.isFile()) {
-        throw new TypeError(`Package manifest is not a file: ${candidate}`);
-      }
-      return candidate;
-    } catch (error) {
-      if (error?.code !== "ENOENT") throw error;
-    }
-    if (current === root) break;
-    const parent = path.dirname(current);
-    if (parent === current) break;
-    current = parent;
-  }
-  return path.join(root, "package.json");
 }
 
 function readManifest(manifestPath) {
@@ -150,58 +120,38 @@ export function checkLibraryDependencies(config = {}) {
     throw new TypeError(`rules.${LIBRARY_DEPENDENCIES_RULE_ID}.options does not accept options`);
   }
 
-  const integrations = repositoryLibraryIntegrations({ root: absoluteRoot, architecture, paths });
   const diagnostics = [];
-  for (const { integration, activeFeatures: features, repositoryActive, repositoryNodes } of integrations) {
-    if (features.length === 0 && !repositoryActive) continue;
-    const packageScopes = new Map();
-    const addScope = (directory, featureName) => {
-      const manifestPath = packageManifestPath(absoluteRoot, directory);
-      const scope = packageScopes.get(manifestPath) ?? new Set();
-      if (featureName) scope.add(featureName);
-      packageScopes.set(manifestPath, scope);
-    };
-    for (const featureName of features) {
-      addScope(path.resolve(absoluteRoot, paths.features, featureName), featureName);
-    }
-    // Repository-level wiring has its own manifest when it lives in a separate package.
-    const repositoryNodeIds = new Set(integration.packages.flatMap((entry) => entry.repositoryNodes));
-    for (const node of repositoryNodes.filter((entry) => repositoryNodeIds.has(entry.nodeId))) {
-      addScope(path.resolve(absoluteRoot, node.kind === "file" ? path.posix.dirname(node.path) : node.path), null);
-    }
-
-    for (const [manifestPath, scopeFeatures] of packageScopes) {
-      const manifestRelative = relativePath(absoluteRoot, manifestPath);
-      if (isIgnoredPath(manifestRelative, ignores) ||
-          !isRuleEnabled(rules, LIBRARY_DEPENDENCIES_RULE_ID, manifestRelative, { root: absoluteRoot })) continue;
-      const manifest = readManifest(manifestPath);
-      for (const packageDefinition of integration.packages) {
-        const installed = resolveInstalledPackage(absoluteRoot, path.dirname(manifestPath), packageDefinition.name);
-        const problems = packageProblems(packageDefinition, manifest, installed);
-        if (problems.length === 0) continue;
-        const scopeLabel = scopeFeatures.size > 0
-          ? `Active feature${scopeFeatures.size === 1 ? "" : "s"} ${[...scopeFeatures].sort().map((name) => `"${name}"`).join(", ")}`
-          : "The application package";
-        diagnostics.push(createDiagnostic({
-          ruleId: LIBRARY_DEPENDENCIES_RULE_ID,
-          capability: "project.dependencies.runtime-integration",
-          provider: { id: "repoatlas", rule: "library-dependencies", version: "1" },
-          severity: control.severity ?? "error",
-          certainty: "deterministic",
-          location: { file: manifestRelative },
-          message: `${scopeLabel} select ${integration.label}, but ${packageDefinition.name} is not valid for the active integration: ${problems.join("; ")}. Declare ${packageDefinition.name} in ${manifestRelative} with a range restricted to supported v${packageDefinition.supportedMajor}, then install dependencies from that workspace.`,
-          evidence: {
-            integration: integration.id,
-            package: packageDefinition.name,
-            manifest: manifestRelative,
-            declarations: declaredVersions(manifest, packageDefinition),
-            installed,
-            supportedMajor: packageDefinition.supportedMajor,
-            problems,
-          },
-          fix: { available: false, automatic: false },
-        }));
-      }
+  for (const { manifestPath, features, integration } of libraryIntegrationManifestScopes({ root: absoluteRoot, architecture, paths })) {
+    const manifestRelative = relativePath(absoluteRoot, manifestPath);
+    if (isIgnoredPath(manifestRelative, ignores) ||
+        !isRuleEnabled(rules, LIBRARY_DEPENDENCIES_RULE_ID, manifestRelative, { root: absoluteRoot })) continue;
+    const manifest = readManifest(manifestPath);
+    for (const packageDefinition of integration.packages) {
+      const installed = resolveInstalledPackage(absoluteRoot, path.dirname(manifestPath), packageDefinition.name);
+      const problems = packageProblems(packageDefinition, manifest, installed);
+      if (problems.length === 0) continue;
+      const scopeLabel = features.length > 0
+        ? `Active feature${features.length === 1 ? "" : "s"} ${features.map((name) => `"${name}"`).join(", ")}`
+        : "The application package";
+      diagnostics.push(createDiagnostic({
+        ruleId: LIBRARY_DEPENDENCIES_RULE_ID,
+        capability: "project.dependencies.runtime-integration",
+        provider: { id: "repoatlas", rule: "library-dependencies", version: "1" },
+        severity: control.severity ?? "error",
+        certainty: "deterministic",
+        location: { file: manifestRelative },
+        message: `${scopeLabel} select ${integration.label}, but ${packageDefinition.name} is not valid for the active integration: ${problems.join("; ")}. Declare ${packageDefinition.name} in ${manifestRelative} with a range restricted to supported v${packageDefinition.supportedMajor}, then install dependencies from that workspace.`,
+        evidence: {
+          integration: integration.id,
+          package: packageDefinition.name,
+          manifest: manifestRelative,
+          declarations: declaredVersions(manifest, packageDefinition),
+          installed,
+          supportedMajor: packageDefinition.supportedMajor,
+          problems,
+        },
+        fix: { available: false, automatic: false },
+      }));
     }
   }
   return diagnostics;

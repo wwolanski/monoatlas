@@ -10,6 +10,7 @@ import { selectedBaseScaffoldNode } from "#src/config/base-scaffold.js";
 import { createDiagnostic } from "#src/core/diagnostic.js";
 import { DEFAULT_REPOATLAS_TSCONFIG, loadConfig } from "#src/config/load-config.js";
 import { getRuleControl, isRuleEnabled } from "#src/config/rule-controls.js";
+import { requiredIntegrationDependencies } from "#src/providers/library-integration-manifests.js";
 
 const KNIP_NO_TSCONFIG = ".repoatlas/.repoatlas-no-tsconfig.json";
 
@@ -207,6 +208,9 @@ export function normalizeKnipReport(
 ) {
   const diagnostics = [];
   const scaffoldFiles = [];
+  const integrationDependencies = scaffoldSettings?.architecture
+    ? requiredIntegrationDependencies({ root, architecture: scaffoldSettings.architecture, paths: scaffoldSettings.paths })
+    : new Map();
   for (const entry of report.issues ?? []) {
     for (const [issueType, metadata] of Object.entries(KNIP_ISSUE_RULES)) {
       const values = entry[issueType];
@@ -218,6 +222,8 @@ export function normalizeKnipReport(
       for (const item of flattenItems(values)) {
         const locationItem = Array.isArray(item) ? item[0] : item;
         const file = entry.file ? normalizeKnipFile(root, entry.file) : null;
+        if (issueType === "dependencies" && file && item?.name &&
+            integrationDependencies.get(path.resolve(root, file))?.has(item.name)) continue;
         if (isIgnoredKnipFile(file, ignores)) continue;
         if (
           file &&
