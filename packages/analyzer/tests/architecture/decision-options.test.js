@@ -37,6 +37,27 @@ describe("getArchitectureOptions", () => {
     expect(() => reference({ extensions: { "ui-state": true }, decisions: { "ui-state-selectors": "file" } })).toThrow();
   });
 
+  it.each(["react", "zustand", "custom"].flatMap((engine) =>
+    ["colocated", "directory"].map((layout) => [engine, layout])))("keeps %s state binding independent of %s presentation hooks", (engine, layout) => {
+    const ref = reference({ extensions: { "ui-state": true }, decisions: { "ui-state-engine": engine, "ui-hooks": layout } });
+    const options = get(ref, "/features/orders").decisions;
+    expect(ref.nodes.find(({ nodeId }) => nodeId === "feature.ui-state.bindings")?.path)
+      .toBe("src/features/orders/ui/hooks/ui-state");
+    expect(options.find(({ id }) => id === "ui-hooks").options.every(({ available }) => available)).toBe(true);
+    const direct = options.find(({ id }) => id === "ui-state-binding").options.find(({ value }) => value === "direct");
+    expect(direct.available).toBe(engine !== "react");
+    if (engine === "react") {
+      expect(direct.reasons[0].message).toContain("React reducer + context");
+      expect(direct.reasons[0].message).toContain('"UI state binding" to use "Separate hooks"');
+    } else {
+      const withoutBinding = reference({ extensions: { "ui-state": true }, decisions: {
+        "ui-state-engine": engine, "ui-state-binding": "direct", "ui-hooks": layout,
+      } });
+      expect(withoutBinding.nodes.some(({ nodeId }) => nodeId === "feature.ui-state.bindings")).toBe(false);
+      expect(withoutBinding.nodes.some(({ nodeId }) => nodeId === "feature.ui-hooks")).toBe(layout === "directory");
+    }
+  });
+
   it("offers repository choices after checking the template against every named feature", () => {
     const ref = reference({ features: {
       orders: { extensions: { "backend-integration": true }, decisions: { "api-operations": "read-write" } },

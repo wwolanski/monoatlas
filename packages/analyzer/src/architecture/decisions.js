@@ -106,7 +106,10 @@ export function resolveArchitectureSelections(architecture, featureName) {
     const requirements = catalog.decisions[entry.id].options[entry.value].requiresDecisions ?? {};
     for (const [id, values] of Object.entries(requirements)) {
       if (!values.includes(resolved.get(id))) {
-        throw new TypeError(`Decision ${entry.id}=${entry.value} requires ${id}=${values.join(" or ")} in ${featureName ?? "the feature template"}. Select a compatible state boundary before changing this implementation.`);
+        const selected = catalog.decisions[entry.id];
+        const required = catalog.decisions[id];
+        const labels = values.map((value) => `"${required.options[value].label}"`).join(" or ");
+        throw new TypeError(`Decision ${entry.id}=${entry.value} requires ${id}=${values.join(" or ")} in ${featureName ?? "the feature template"}. The selected RepoAtlas contract "${selected.label}: ${selected.options[entry.value].label}" requires "${required.label}" to use ${labels}.`);
       }
     }
   }

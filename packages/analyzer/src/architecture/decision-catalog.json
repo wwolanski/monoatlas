@@ -1275,7 +1275,7 @@
       "options": {
         "react": {
           "label": "React reducer + context",
-          "description": "Runnable native shared UI state: pure reducer, instance-scoped provider and named consumer hooks. Local component state remains independent.",
+          "description": "Runnable React reducer/context using named hooks in ui/hooks/ui-state/ and named actions. Separate hooks is a RepoAtlas integration convention, not a React requirement. Local component state remains independent.",
           "identity": {
             "icon": "database",
             "color": "emerald"
@@ -1371,7 +1371,7 @@
       "options": {
         "direct": {
           "label": "Direct consumption",
-          "description": "UI may subscribe to the store directly. Store definitions remain framework-independent.",
+          "description": "Subscribe in UI components without a separate ui/hooks/ui-state/ binding. Available with Zustand or a custom store; the RepoAtlas React reducer/context integration uses Separate hooks.",
           "identity": {
             "icon": "database",
             "color": "emerald"
@@ -1380,7 +1380,7 @@
         },
         "hooks": {
           "label": "Separate hooks",
-          "description": "UI consumes the store through this module's binding boundary; selectors receive snapshots and may import store types.",
+          "description": "Consume shared UI state through ui/hooks/ui-state/. This location is independent of Presentation hooks, which controls ordinary component hooks.",
           "identity": {
             "icon": "database",
             "color": "emerald"
@@ -1644,7 +1644,7 @@
       "options": {
         "colocated": {
           "label": "Beside components",
-          "description": "Keep component-owned hooks beside components; useState/useReducer may also remain inside components.",
+          "description": "Place ordinary hooks (for example useDebounce) beside their components. State hooks stay in named ui/hooks/<state-owner>/ folders, so ui/hooks may still appear in the tree.",
           "identity": {
             "icon": "link",
             "color": "amber"
@@ -1653,7 +1653,7 @@
         },
         "directory": {
           "label": "Hooks directory",
-          "description": "Put general presentation hooks under ui/hooks; managed bindings use ui/hooks/ui-state and ui/hooks/application-state.",
+          "description": "Place ordinary hooks (for example useDebounce) under ui/hooks/ or its general-purpose subfolders. State hooks keep their named subfolders; changing this choice changes ordinary hook placement even when the tree already contains ui/hooks.",
           "identity": {
             "icon": "folder-tree",
             "color": "amber"

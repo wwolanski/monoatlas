@@ -117,6 +117,40 @@ test.describe("repository structure explorer", () => {
       .toMatchObject({ value: "hooks", active: true, source: "blueprint" });
   });
 
+  test("explains ordinary hook placement separately from the shared state binding", async ({ page }) => {
+    await page.goto(STRUCTURE_URL);
+    const configuration = page.getByRole("complementary", { name: "Configuration" });
+    const tree = page.getByRole("main", { name: "Repository explorer" });
+    const hooks = "src/features/orders/ui/hooks";
+    const stateHooks = `${hooks}/ui-state`;
+    await selectConfigurationCategory(page, "State");
+    await chooseRadixOption(page, "Feature UI state", "On");
+    await expect(configuration).toContainText("Separate hooks is a RepoAtlas integration convention, not a React requirement.");
+    await expect(configuration).toContainText('"UI state binding" to use "Separate hooks"');
+    await page.getByRole("combobox", { name: "UI state binding" }).click();
+    await expect(page.getByRole("option", { name: "Direct consumption", exact: true })).toHaveAttribute("aria-disabled", "true");
+    await page.keyboard.press("Escape");
+
+    await selectConfigurationCategory(page, "UI");
+    await expect(page.getByRole("combobox", { name: "Presentation hooks" })).toContainText("Beside components");
+    await expect(configuration).toContainText("so ui/hooks may still appear in the tree");
+    await page.getByRole("textbox", { name: "Search structure" }).fill(hooks);
+    await expect(inspectButton(tree, stateHooks)).toBeVisible();
+    await chooseRadixOption(page, "Presentation hooks", "Hooks directory");
+    await expect(configuration).toContainText("changes ordinary hook placement even when the tree already contains ui/hooks");
+    await expect(inspectButton(tree, stateHooks)).toBeVisible();
+
+    await selectConfigurationCategory(page, "State");
+    await expect(page.getByRole("combobox", { name: "UI state binding" })).toContainText("Separate hooks");
+    await chooseRadixOption(page, "Shared UI state implementation", "Zustand v5");
+    await chooseRadixOption(page, "UI state binding", "Direct consumption");
+    await expect(inspectButton(tree, stateHooks)).toHaveCount(0);
+    await expect(inspectButton(tree, hooks)).toBeVisible();
+    await selectConfigurationCategory(page, "UI");
+    await chooseRadixOption(page, "Presentation hooks", "Beside components");
+    await expect(inspectButton(tree, hooks)).toHaveCount(0);
+  });
+
   test("removes an unavailable native example when shared state choices change", async ({ page }) => {
     await page.goto(STRUCTURE_URL);
     await selectConfigurationCategory(page, "UI");

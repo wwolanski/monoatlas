@@ -75,4 +75,14 @@ describe("UI hook placement", () => {
     expect(lint("export function useProviderHelper() { return 1; }", "ui/providers/ui-state/provider.ts", managed)).toEqual([]);
     expect(lint("export function useFilter() { return 1; }", "ui/hooks/use-filter.test.ts")).toEqual([]);
   });
+
+  it.each(["colocated", "directory"])("enforces %s ordinary hooks while the state binding keeps the hooks parent present", (layout) => {
+    const managed = { extensions: { "ui-state": true }, decisions: { "ui-hooks": layout } };
+    const code = "export function useFilter() { return 1; }";
+    expect(lint(code, "ui/hooks/ui-state/use-state.ts", managed)).toEqual([]);
+    expect(messages(code, "ui/hooks/use-filter.ts", managed)).toEqual(
+      layout === "directory" ? [] : ["architecture/ui-hook-placement:colocated"]);
+    expect(messages(code, "ui/components/use-filter.ts", managed)).toEqual(
+      layout === "colocated" ? [] : ["architecture/ui-hook-placement:directory"]);
+  });
 });
