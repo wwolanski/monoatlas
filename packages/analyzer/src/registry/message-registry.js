@@ -8,6 +8,7 @@ import { typesMessages } from "#src/registry/types/index.js";
 import { typescriptMessages } from "#src/registry/typescript/index.js";
 import { testsMessages } from "#src/registry/tests/index.js";
 import { zustandMessages } from "#src/registry/zustand/index.js";
+import { xstateMessages } from "#src/registry/xstate/index.js";
 
 export const lintMessageRegistry = {
   types: typesMessages,
@@ -20,4 +21,5 @@ export const lintMessageRegistry = {
   typescript: typescriptMessages,
   tests: testsMessages,
   zustand: zustandMessages,
+  xstate: xstateMessages,
 };

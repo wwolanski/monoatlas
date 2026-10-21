@@ -50,17 +50,30 @@ export default {
   },
   create(context) {
     const state = stateContext(context);
-    if (!state || !["store", "workflow", "binding", "runtime"].includes(state.policy?.responsibility)) return {};
-    const binding = state.policy.responsibility === "binding";
-    const runtime = state.policy.responsibility === "runtime";
+    if (!state) return {};
+    const managed = ["store", "workflow", "binding", "runtime"].includes(state.policy?.responsibility);
+    if (!managed && !state.reference?.decisionRecord.some((entry) => entry.id === "workflow-engine" && entry.active && entry.value === "xstate")) return {};
+    const binding = state.policy?.responsibility === "binding";
+    const runtime = state.policy?.responsibility === "runtime";
     return stateImports(context, state).visitors((origins, node) => {
+      const lifecycle = origins.flatMap((origin) => apiDefinitions(origin, state.apis).map((api) => ({ origin, api })))
+        .find(({ api }) => api.engine === "xstate" && api.kind === "lifecycle");
+      if (lifecycle && state.reference && state.node?.role !== "composition" && !managed) {
+        context.report({ node, messageId: "api", data: {
+          responsibility: state.node?.role ?? "unresolved", engine: "xstate",
+          api: `${lifecycle.origin.package}:${lifecycle.origin.name}`,
+          fix: "Create and own actors in composition with useActorRef or an explicit start/stop lifecycle. UI consumes the actor through its workflow binding; effects implement injected ports.",
+        } });
+        return;
+      }
+      if (!managed) return;
       if (runtime) {
         if (!runtimeConflicts(origins, state)) return;
         const conflict = origins.find((origin) => origin.package) ?? origins.find((origin) => origin.file);
         const api = conflict?.package ? `${conflict.package}:${conflict.name}` : conflict?.file ?? "unresolved module";
         context.report({ node, messageId: "api", data: {
           responsibility: "runtime", engine: state.policy.engine,
-          api, fix: "Keep native state creation in this runtime boundary. Import only its own pure reducer and React state APIs; expose consumption through the selected binding.",
+          api, fix: "Keep this context/runtime limited to its own state owner and React APIs. Create workflow actors in composition and expose consumption through the selected binding.",
         } });
         return;
       }

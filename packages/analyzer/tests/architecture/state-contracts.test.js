@@ -303,23 +303,23 @@ describe("state responsibility contracts", () => {
     expect(policyNode(modified, "ui-state", "binding")).toMatchObject({ path: "src/features/orders/ui/hooks/ui-state", statePolicy: { binding: "hooks" } });
   });
 
-  it("generates Zustand while keeping XState an independent contract", () => {
+  it("generates independently selected Zustand and XState runtimes", () => {
     const custom = createSeedProject(stateDesign("custom", "custom"));
     const adapters = createSeedProject(stateDesign("zustand", "xstate"));
     const packageJson = (project) => JSON.parse(project.entries.find(({ path }) => path === "package.json").content);
 
-    expect(packageJson(adapters).dependencies).toEqual({ ...packageJson(custom).dependencies, zustand: "5.0.15" });
-    expect(packageJson(adapters).dependencies).not.toHaveProperty("xstate");
+    expect(packageJson(adapters).dependencies).toEqual({ ...packageJson(custom).dependencies, zustand: "5.0.15", xstate: "5.33.3", "@xstate/react": "6.1.0" });
+    expect(packageJson(custom).dependencies).not.toHaveProperty("xstate");
     expect(adapters.entries.some(({ content }) => content?.includes("createUiState"))).toBe(true);
 
     expect(adapters.entries.some(({ path }) => path === "src/features/orders/ui/state")).toBe(true);
     expect(adapters.entries.some(({ path }) => path === "src/features/orders/application/workflows")).toBe(true);
   });
 
-  it("distinguishes available Zustand runtime from the XState contract", () => {
+  it("declares available Zustand and XState runtimes", () => {
     expect(architectureDecisionCatalog.stateEngines).toEqual(expect.objectContaining({
       zustand: expect.objectContaining({ status: "runtime", rawWrites: ["setState"] }),
-      xstate: expect.objectContaining({ status: "contract-only" }),
+      xstate: expect.objectContaining({ status: "runtime" }),
     }));
     expect(architectureDecisionCatalog.stateApis.some(({ package: packageName }) => packageName === "zustand")).toBe(true);
     expect(architectureDecisionCatalog.stateApis.some(({ package: packageName }) => packageName === "xstate")).toBe(true);

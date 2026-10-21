@@ -32,6 +32,7 @@ describe("lint message registry", () => {
       "tests",
       "types",
       "typescript",
+      "xstate",
       "zustand",
     ]);
   });
@@ -180,6 +181,14 @@ describe("lint message registry", () => {
       "ZUSTAND-001",
       "ZUSTAND-002",
       "ZUSTAND-003",
+      "XSTATE-001",
+      "XSTATE-002",
+      "XSTATE-003",
+      "XSTATE-004",
+      "XSTATE-005",
+      "XSTATE-006",
+      "XSTATE-007",
+      "XSTATE-008",
     ]);
 
     for (const { category, name, definition } of entries) {

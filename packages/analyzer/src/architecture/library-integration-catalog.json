@@ -215,6 +215,111 @@
           ]
         }
       ]
+    },
+    "xstate": {
+      "decision": "workflow-engine",
+      "value": "xstate",
+      "label": "XState v5 workflows",
+      "module": "workflow-state",
+      "scope": "feature",
+      "eslintAdapter": "xstate",
+      "requires": [],
+      "conflicts": [],
+      "seed": {
+        "adapter": "xstate",
+        "example": "xstate-workflow",
+        "requiredNodes": [
+          "feature.workflow-state",
+          "feature.workflow-state.definition",
+          "feature.workflow-state.runtime",
+          "feature.workflow-state.bindings",
+          "feature.workflow-state.effects",
+          "feature.composition"
+        ]
+      },
+      "checks": {
+        "imports": [
+          "ARCH-027",
+          "ARCH-028",
+          "ARCH-030"
+        ],
+        "dependencies": [
+          "DEPS-006"
+        ],
+        "usage": [
+          "XSTATE-001",
+          "XSTATE-002",
+          "XSTATE-003",
+          "XSTATE-004",
+          "XSTATE-005",
+          "XSTATE-006",
+          "XSTATE-007",
+          "XSTATE-008"
+        ]
+      },
+      "review": [
+        "Inject effect ports into workflow logic; keep adapters outside application.",
+        "Composition owns actor start/stop. Test isolated instances, unmount cleanup, cancellation, late results and retry.",
+        "Keep remote cache in Query and presentation drafts in their state owner; avoid mirroring workflow state."
+      ],
+      "packages": [
+        {
+          "name": "xstate",
+          "version": "5.33.3",
+          "supportedMajor": 5,
+          "manifestFields": [
+            "dependencies",
+            "peerDependencies",
+            "optionalDependencies"
+          ],
+          "featureRoles": [
+            "application",
+            "ui",
+            "composition"
+          ],
+          "featureModuleRoles": {
+            "application": [
+              "workflow-state"
+            ],
+            "ui": [
+              "workflow-state"
+            ]
+          },
+          "repositoryRoles": [
+            "composition",
+            "entrypoint"
+          ],
+          "repositoryNodes": [
+            "repository.app"
+          ]
+        },
+        {
+          "name": "@xstate/react",
+          "version": "6.1.0",
+          "supportedMajor": 6,
+          "manifestFields": [
+            "dependencies",
+            "peerDependencies",
+            "optionalDependencies"
+          ],
+          "featureRoles": [
+            "ui",
+            "composition"
+          ],
+          "featureModuleRoles": {
+            "ui": [
+              "workflow-state"
+            ]
+          },
+          "repositoryRoles": [
+            "composition",
+            "entrypoint"
+          ],
+          "repositoryNodes": [
+            "repository.app"
+          ]
+        }
+      ]
     }
   }
 }

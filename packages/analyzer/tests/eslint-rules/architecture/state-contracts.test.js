@@ -102,6 +102,18 @@ describe("state contract enforcement", () => {
     expect(lint('import { createActor } from "xstate";', "composition/start.ts")).toEqual([]);
   });
 
+  it.each(["ui/components/view.tsx", "ui/hooks/workflow-state/use-workflow.ts", "infrastructure/workflow-effects/execute.ts", "application/workflows/workflow.ts"])("keeps React actor creation out of %s", (location) => {
+    expect(codes('import { useActorRef as ownActor } from "@xstate/react";', location)).toEqual(["state/engine:api"]);
+    expect(lint('import type { ActorRefFrom } from "xstate";', location)).toEqual([]);
+  });
+
+  it("allows workflow context, bindings and composition with distinct lifecycle roles", () => {
+    expect(lint('import { createContext } from "react";', "ui/workflow-runtime/context.ts")).toEqual([]);
+    expect(lint('import { useSelector } from "@xstate/react";', "ui/hooks/workflow-state/use-workflow.ts")).toEqual([]);
+    expect(lint('import { useActorRef } from "@xstate/react";', "composition/workflow-provider.tsx")).toEqual([]);
+    expect(codes('import { useSelector } from "@xstate/react";', "application/workflows/workflow.ts")).toEqual(["state/engine:api"]);
+  });
+
   it("does not invent state engine restrictions for an inactive extension", () => {
     expect(lint('import { useState } from "react";', "ui/state/test.ts", {
       features: { orders: { extensions: { "ui-state": false } } },

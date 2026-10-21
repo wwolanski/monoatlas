@@ -1494,11 +1494,14 @@
     },
     "workflow-engine": {
       "label": "Workflow engine",
-      "description": "Choose a workflow API contract. XState is a contract prototype without generated actors, providers or installed packages.",
+      "description": "Choose workflow logic and lifecycle independently of client state and remote cache.",
       "scope": "feature",
       "module": "workflow-state",
       "affects": [
-        "workflow-state"
+        "workflow-state",
+        "ui",
+        "composition",
+        "application"
       ],
       "requires": "workflow-state",
       "default": "custom",
@@ -1517,13 +1520,79 @@
           "nodes": []
         },
         "xstate": {
-          "label": "XState contract",
-          "description": "XState logic definitions in workflows; actor lifecycle and React binding in composition. API/import checks only, no runtime generation.",
+          "label": "XState v5",
+          "description": "Typed workflow definitions with injected effects, instance-scoped actors in composition and React subscriptions. Seeds include a runnable process; existing code needs explicit migration.",
           "identity": {
             "icon": "workflow",
             "color": "blue"
           },
-          "nodes": []
+          "nodes": [
+            {
+              "path": "{ui}/workflow-runtime",
+              "nodeId": "feature.workflow-state.runtime",
+              "owner": "feature",
+              "module": "workflow-state",
+              "role": "ui",
+              "contentKind": "structural",
+              "presence": "required",
+              "open": true,
+              "description": "Workflow actor context. Composition owns actor lifetime; bindings expose snapshots and events.",
+              "stateRole": "runtime"
+            },
+            {
+              "path": "{ui}/hooks/workflow-state",
+              "nodeId": "feature.workflow-state.bindings",
+              "owner": "feature",
+              "module": "workflow-state",
+              "role": "ui",
+              "contentKind": "structural",
+              "presence": "required",
+              "open": true,
+              "description": "React subscriptions and typed events for this workflow owner.",
+              "stateRole": "binding"
+            },
+            {
+              "path": "{infrastructure}/workflow-effects",
+              "nodeId": "feature.workflow-state.effects",
+              "owner": "feature",
+              "module": "workflow-state",
+              "role": "infrastructure",
+              "contentKind": "structural",
+              "presence": "required",
+              "open": true,
+              "description": "Effect adapters implementing injected workflow ports; no process state or React subscriptions."
+            }
+          ],
+          "requiresNodes": [
+            "feature.ui-hooks"
+          ],
+          "policies": [
+            "xstate"
+          ],
+          "requiresLayers": [
+            "application",
+            "infrastructure",
+            "ui",
+            "composition"
+          ],
+          "flows": [
+            {
+              "id": "workflow-effect-injection",
+              "from": "composition",
+              "via": "workflow-state",
+              "to": "application",
+              "kind": "dependency",
+              "description": "Composition injects infrastructure effect ports into application workflow logic and owns actor lifetime. Runtime effects do not authorize application imports from infrastructure or UI."
+            },
+            {
+              "id": "workflow-events-and-snapshots",
+              "from": "ui",
+              "via": "composition",
+              "to": "workflow-state",
+              "kind": "event",
+              "description": "UI sends typed events and subscribes to workflow snapshots through its managed binding. Each mounted feature owns an independent actor."
+            }
+          ]
         }
       },
       "policies": [
@@ -1630,7 +1699,7 @@
               "contentKind": "structural",
               "presence": "required",
               "open": true,
-              "description": "Pure presentation helpers; shared-state projections belong to their owner\u2019s selectors.",
+              "description": "Pure presentation helpers; shared-state projections belong to their owner’s selectors.",
               "rules": [
                 "ARCH-031"
               ]
@@ -2189,7 +2258,7 @@
         {
           "kind": "review",
           "rules": [],
-          "description": "Verify source of truth, persistence, scope, lifecycle, effect injection, indirect purity, wrapper behavior and independent instances with application tests. Selecting a contract is not a runnable library integration."
+          "description": "Verify source of truth, persistence, scope, lifecycle, effect injection, indirect purity, wrapper behavior and independent instances with application tests. Custom contracts require their own runtime implementation."
         }
       ]
     },
@@ -2250,6 +2319,52 @@
             "ZUSTAND-003"
           ],
           "description": "Check destructuring of recognized Zustand selector calls using granular-selectors; no unsafe automatic splitting."
+        }
+      ]
+    },
+    "xstate": {
+      "label": "XState integration",
+      "description": "Workflow definitions, injected effects, owned actor lifetime and local machine validation.",
+      "modules": [
+        "workflow-state",
+        "ui",
+        "composition"
+      ],
+      "checks": [
+        {
+          "kind": "imports",
+          "rules": [
+            "ARCH-027",
+            "ARCH-028",
+            "ARCH-030"
+          ],
+          "description": "Keep workflow logic independent of React and adapters; composition owns lifecycle and bindings expose subscriptions."
+        },
+        {
+          "kind": "structure",
+          "rules": [
+            "DEPS-006"
+          ],
+          "description": "Verify declared and installed supported XState and React adapter versions."
+        },
+        {
+          "kind": "imports",
+          "rules": [
+            "XSTATE-001",
+            "XSTATE-002",
+            "XSTATE-003",
+            "XSTATE-004",
+            "XSTATE-005",
+            "XSTATE-006",
+            "XSTATE-007",
+            "XSTATE-008"
+          ],
+          "description": "Validate locally resolved machine configuration, initial states, targets, ids, guards and action usage. Dynamic configuration and effect behavior require review."
+        },
+        {
+          "kind": "review",
+          "rules": [],
+          "description": "Test cancellation, cleanup, independent instances, retries and effect semantics. Static checks cannot prove business transitions or arbitrary wrappers."
         }
       ]
     }
@@ -2627,6 +2742,21 @@
         ]
       },
       "nodes": []
+    },
+    "xstate-workflow": {
+      "label": "XState workflow",
+      "description": "Optional start, success, error, retry and cancellation demonstration. The workflow runtime remains available without this panel.",
+      "owner": "feature",
+      "integration": "xstate",
+      "requires": [
+        "workflow-state"
+      ],
+      "requiresDecisions": {
+        "workflow-engine": [
+          "xstate"
+        ]
+      },
+      "nodes": []
     }
   },
   "stateEngines": {
@@ -2649,7 +2779,7 @@
     },
     "xstate": {
       "label": "XState",
-      "status": "contract-only",
+      "status": "runtime",
       "rawWrites": []
     },
     "remote-cache": {
@@ -2736,6 +2866,17 @@
       "kind": "lifecycle",
       "names": [
         "create"
+      ]
+    },
+    {
+      "package": "@xstate/react",
+      "engine": "xstate",
+      "kind": "lifecycle",
+      "names": [
+        "useActorRef",
+        "useActor",
+        "useMachine",
+        "createActorContext"
       ]
     }
   ],
