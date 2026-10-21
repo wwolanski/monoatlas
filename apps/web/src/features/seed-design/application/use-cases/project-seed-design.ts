@@ -12,7 +12,7 @@ export function createSeedDocument(): SeedDocument {
   return {
     featureNames: ["orders"], activeFeatureName: "orders",
     configuration: { options: { decisions: { ...baseline.decisions }, extensions: { ...baseline.extensions } }, featureConfigurations: {} },
-    selection: { excluded: [], examples: [] }, selectionNotice: null, rootPaths: { packages: null },
+    selection: { excluded: [], examples: [] }, selectionNotice: null, rootPaths: { source: createSeedDesign().paths.source, packages: null },
   };
 }
 

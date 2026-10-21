@@ -13,7 +13,7 @@ const cli = fileURLToPath(new URL("../bin/repoatlas.js", import.meta.url));
 function fixture(change = { kind: "add-feature", feature: "billing" }) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-plan-cli-"));
   roots.push(root);
-  seedWorkspace(root, { featureName: "orders" });
+  seedWorkspace(root, { featureName: "orders", paths: { source: "src" } });
   fs.writeFileSync(path.join(root, "request.json"), JSON.stringify(change));
   fs.writeFileSync(path.join(root, ".repoatlas/index.js"), 'throw new Error("Planning must not execute extensions");\n');
   return root;
@@ -38,7 +38,7 @@ describe("CLI change plans", () => {
     const plan = JSON.parse(output);
     expect(plan.apiVersion).toBe("repoatlas.change-plan/v1");
     expect(plan.executable).toBe(false);
-    const expected = createSeedProject(createSeedDesign({ featureNames: ["billing"] })).entries
+    const expected = createSeedProject(createSeedDesign({ paths: { source: "src" }, featureNames: ["billing"] })).entries
       .filter((entry) => (entry.path === "src/features/billing" || entry.path.startsWith("src/features/billing/")) && (entry.reason.code !== "runtime-example" || entry.path.endsWith("/index.ts")));
     expect(plan.operations.map((operation) => operation.path)).toEqual(expected.map((entry) => entry.path));
     for (const file of expected.filter((entry) => entry.kind === "file" && entry.reason.code !== "runtime-example")) {

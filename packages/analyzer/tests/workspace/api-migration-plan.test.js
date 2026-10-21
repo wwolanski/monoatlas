@@ -8,7 +8,7 @@ const roots = [];
 function fixture(options = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-api-plan-"));
   roots.push(root);
-  seedWorkspace(root, { featureName: "orders", architecture: { extensions: { "backend-integration": true } }, ...options });
+  seedWorkspace(root, { featureName: "orders", paths: { source: "src" }, architecture: { extensions: { "backend-integration": true } }, ...options });
   return root;
 }
 function write(root, name, contents) {

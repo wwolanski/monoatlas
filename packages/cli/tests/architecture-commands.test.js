@@ -88,7 +88,7 @@ describe("architecture commands", () => {
     expect(orders.reference.decisionRecord.find(({ id }) => id === "api-operations")).toMatchObject({ value: "read-write", source: "feature", deviation: true });
     expect(billing.reference.decisionRecord.find(({ id }) => id === "api-contracts")).toMatchObject({ value: "dto", source: "configuration" });
 
-    const inspected = await runRepoAtlas({ root, argv: ["inspect", "src/features/orders"], write() {} });
+    const inspected = await runRepoAtlas({ root, argv: ["inspect", "client/src/features/orders"], write() {} });
     expect(inspected.inspection.context.presets).toContainEqual(expect.objectContaining({
       module: "backend-integration", preset: "simple", version: 1, status: "modified",
       deviations: [expect.objectContaining({ id: "api-operations", value: "read-write" })],
@@ -100,7 +100,7 @@ describe("architecture commands", () => {
         expect.objectContaining({ value: "advanced", version: 1 }),
       ]) }),
     ]));
-    const options = await runRepoAtlas({ root, argv: ["options", "src/features/orders/infrastructure/api"], write() {} });
+    const options = await runRepoAtlas({ root, argv: ["options", "client/src/features/orders/infrastructure/api"], write() {} });
     const featurePresetOptions = inspected.inspection.options.presets.find(({ module }) => module === "backend-integration");
     const apiPresetOptions = options.inspection.options.presets.find(({ module }) => module === "backend-integration");
     expect(featurePresetOptions.scope).toBe("feature");
@@ -108,7 +108,7 @@ describe("architecture commands", () => {
     expect(apiPresetOptions.scope).toBe("feature");
 
     const output = [];
-    await runRepoAtlas({ root, argv: ["inspect", "src/features/orders", "--format", "text"], write: (line) => output.push(line) });
+    await runRepoAtlas({ root, argv: ["inspect", "client/src/features/orders", "--format", "text"], write: (line) => output.push(line) });
     expect(output[0]).toContain("Module preset: backend-integration=simple@1");
     expect(output[0]).toContain("Preset deviation: api-operations=read-write");
     expect(output[0]).toContain("advanced@1:");
@@ -170,10 +170,10 @@ describe("architecture commands", () => {
   it("rejects a new unclassified source directory through the public repo command", async () => {
     const root = temporaryRoot();
     await runRepoAtlas({ root, argv: ["seed"], write() {} });
-    fs.mkdirSync(path.join(root, "src/misc"));
-    fs.writeFileSync(path.join(root, "src/misc/value.ts"), "export const value = 1;\n");
+    fs.mkdirSync(path.join(root, "client/src/misc"));
+    fs.writeFileSync(path.join(root, "client/src/misc/value.ts"), "export const value = 1;\n");
     const result = await runRepoAtlas({ root, argv: ["repo", "--format=json"], write() {} });
     expect(result.ok).toBe(false);
-    expect(result.diagnostics).toContainEqual(expect.objectContaining({ ruleId: "STRUCTURE-002", location: { file: "src/misc" } }));
+    expect(result.diagnostics).toContainEqual(expect.objectContaining({ ruleId: "STRUCTURE-002", location: { file: "client/src/misc" } }));
   });
 });

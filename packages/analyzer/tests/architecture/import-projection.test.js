@@ -5,7 +5,7 @@ import {
 } from "@/architecture/index.js";
 
 function projectModel(options = {}) {
-  const project = createSeedProject(createSeedDesign({ featureNames: ["orders", "cart"], ...options }));
+  const project = createSeedProject(createSeedDesign({ featureNames: ["orders", "cart"], paths: { source: "src" }, ...options }));
   return { project, model: resolveArchitectureImportModel({ references: project.references, nodes: project.entries }) };
 }
 

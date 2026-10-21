@@ -1,5 +1,7 @@
 import type { ArchitectureExplorerTreeView, ArchitectureExplorerUIState } from "@web/features/architecture-explorer/ui/state/store/store.types.js";
 
+import type { ArchitectureReferenceNode } from "@repoatlas/analyzer/architecture";
+
 type ArchitectureExplorerUIAction =
   | { type: "search/changed"; value: string }
   | { type: "view/changed"; value: ArchitectureExplorerTreeView; scope: string }
@@ -12,15 +14,16 @@ type ArchitectureExplorerUIAction =
   | { type: "collapse/collapsed-all"; paths: readonly string[] }
   | { type: "context/synchronized"; scope: string; importSources: readonly string[] };
 
-export function createArchitectureExplorerUIState(scope: string): ArchitectureExplorerUIState {
+export function createArchitectureExplorerUIState(scope: string, nodes: readonly ArchitectureReferenceNode[] = []): ArchitectureExplorerUIState {
+  const feature = nodes.find((node) => node.role === "feature");
   return {
     search: "",
     treeView: "project",
     inspectorTab: "overview",
-    selectedPath: "src/features/orders",
-    selectedOwner: "orders",
+    selectedPath: feature?.path ?? "",
+    selectedOwner: feature?.owner ?? "",
     importSource: null,
-    collapsed: new Set(["src/app", "src/shared"]),
+    collapsed: new Set(nodes.filter((node) => ["repository.app", "repository.shared"].includes(node.nodeId)).map((node) => node.path)),
     scope,
   };
 }

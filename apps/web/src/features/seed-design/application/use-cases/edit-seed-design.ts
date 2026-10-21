@@ -78,5 +78,6 @@ export function editSeedDesign(document: SeedDocument, edit: SeedEdit): SeedDocu
       return { ...document, selectionNotice: null, selection: { ...document.selection, examples } };
     }
     case "root": return { ...document, rootPaths: { ...document.rootPaths, [edit.root]: edit.enabled ? edit.root : null } };
+    case "source-path": return { ...document, rootPaths: { ...document.rootPaths, source: edit.path } };
   }
 }

@@ -2,9 +2,9 @@ import { expect, test } from "@playwright/test";
 
 import type { Page } from "@playwright/test";
 
-const source = "src/features/orders/ui";
-const allowed = "src/features/orders/application";
-const forbidden = "src/features/orders/infrastructure";
+const source = "client/src/features/orders/ui";
+const allowed = "client/src/features/orders/application";
+const forbidden = "client/src/features/orders/infrastructure";
 const row = (page: Page, path: string) => page.getByRole("button", { name: `Inspect ${path}`, exact: true }).locator("..");
 
 test("highlights allowed and forbidden destinations and clears by toggle or view change", async ({ page }) => {
@@ -37,10 +37,10 @@ test("clears an active source when configuration removes its directory", async (
 
   const uiSourceButton = page.getByRole("button", { name: `Show allowed imports from ${source}`, exact: true });
   await uiSourceButton.click();
-  const statePath = "src/features/orders/application/state";
+  const statePath = "client/src/features/orders/application/state";
   await expect(row(page, statePath)).toHaveAttribute("data-import-status", "conditional");
 
-  const sourcePath = "src/features/orders/application/state/store";
+  const sourcePath = "client/src/features/orders/application/state/store";
   const sourceButton = page.getByRole("button", { name: `Show allowed imports from ${sourcePath}`, exact: true });
   await expect(sourceButton).toBeEnabled();
   await sourceButton.click();

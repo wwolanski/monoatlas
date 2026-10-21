@@ -53,12 +53,12 @@ try {
   run(npm, ["test"]);
   console.log("PASS installed tarballs: complete check, production build and Chromium UI interaction");
 
-  const domain = "src/features/orders/domain/forbidden-react.ts";
+  const domain = "client/src/features/orders/domain/forbidden-react.ts";
   write(domain, 'import { useState } from "react";\nvoid useState;\n');
   let result = analyze(["lint", "--eslint-only"], 1);
   assert.deepEqual(result.diagnostics.map(({ ruleId, location }) => [ruleId, location.file]), [["ARCH-012", domain]]);
   fs.rmSync(path.join(consumer, domain));
-  const component = "src/features/orders/ui/components/greeting-form.tsx";
+  const component = "client/src/features/orders/ui/components/greeting-form.tsx";
   const original = fs.readFileSync(path.join(consumer, component), "utf8");
   write(component, original.replace('const [name, setName] = useState("");',
     'if (inputId) { useState(""); }\n  const [name, setName] = useState("");'));
@@ -66,7 +66,7 @@ try {
   assert.deepEqual(result.diagnostics.map(({ ruleId, location }) => [ruleId, location.file]),
     [["REACT-001", component]]);
   write(component, original);
-  const unsafeRender = "src/features/orders/ui/components/unsafe-render.tsx";
+  const unsafeRender = "client/src/features/orders/ui/components/unsafe-render.tsx";
   write(unsafeRender, `import type { ReactElement } from "react";
 
 export function UnsafeRender(): ReactElement {
@@ -86,7 +86,7 @@ export function UnsafeRender(): ReactElement {
   assert.equal(plan.status, "reviewable");
   assert.equal(command(["validate-plan", "change.plan.json"]).valid, true);
   assert.equal(command(["apply", "change.plan.json", "--dry-run"]).ok, true);
-  assert.equal(fs.existsSync(path.join(consumer, "src/features/billing")), false);
+  assert.equal(fs.existsSync(path.join(consumer, "client/src/features/billing")), false);
   assert.equal(command(["apply", "change.plan.json"]).ok, true);
   assert.equal(fs.readFileSync(path.join(consumer, component), "utf8"), original);
   clean();

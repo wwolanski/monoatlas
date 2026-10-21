@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { renderSeedImportBlock, renderSeedModuleImports } from "#src/architecture/seed-import-order.js";
-import { createSeedDesign, createSeedProject, seedRuntimeCatalog } from "@repoatlas/analyzer/architecture";
+import { createSeedDesign as createSeedDesignForPaths, createSeedProject, seedRuntimeCatalog } from "@repoatlas/analyzer/architecture";
 import { seedWorkspace, syncWorkspace } from "@repoatlas/analyzer/workspace";
 import { loadConfig } from "@repoatlas/analyzer/config";
 
@@ -16,6 +16,8 @@ function repository() {
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
 const files = (project) => Object.fromEntries(project.entries.filter((entry) => entry.kind === "file")
   .map((entry) => [entry.path, entry.content]));
+// These tests exercise React runtime behavior; path layout is covered by seed-workspace.test.js.
+const createSeedDesign = (options = {}) => createSeedDesignForPaths({ paths: { source: "src" }, ...options });
 
 describe("React runtime seed", () => {
   it("sorts mixed-case configured aliases using the lint convention", () => {
@@ -30,7 +32,7 @@ describe("React runtime seed", () => {
     expect(content["index.html"]).toContain("src/app/main.ts");
     expect(JSON.parse(content["package.json"]).dependencies).toEqual(seedRuntimeCatalog["react-vite"].dependencies);
     const root = repository();
-    const options = { featureName: "orders" };
+    const options = { featureName: "orders", paths: { source: "src" } };
     const preview = seedWorkspace(root, { ...options, dryRun: true });
     expect(fs.readdirSync(root)).toEqual([]);
     const generated = seedWorkspace(root, options);
@@ -51,7 +53,7 @@ describe("React runtime seed", () => {
 
   it("persists the generated test root and keeps a first sync from changing its paths", () => {
     const root = repository();
-    const { design } = seedWorkspace(root);
+    const { design } = seedWorkspace(root, { paths: { source: "src" } });
     expect(design.paths.tests).toBe("e2e");
     const configPath = path.join(root, ".repoatlas/config.yaml");
     const before = JSON.parse(fs.readFileSync(configPath, "utf8"));
@@ -98,7 +100,7 @@ describe("React runtime seed", () => {
     { runtime: "react-vite", selection: { excluded: [{ nodeId: "feature.ui-components", owner: "orders" }] } },
   ])("rejects unsupported or contradictory runtime selections before writing: %j", (options) => {
     const root = repository();
-    expect(() => seedWorkspace(root, { featureName: "orders", ...options })).toThrow();
+    expect(() => seedWorkspace(root, { featureName: "orders", ...options, paths: { source: "src", ...options.paths } })).toThrow();
     expect(fs.readdirSync(root)).toEqual([]);
   });
 

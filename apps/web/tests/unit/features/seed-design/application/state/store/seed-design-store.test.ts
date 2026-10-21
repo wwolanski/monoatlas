@@ -3,6 +3,46 @@ import { describe, expect, it } from "vitest";
 import { createSeedDesignStore } from "@web/features/seed-design/application/state/store/seed-design-store.js";
 
 describe("seed document session", () => {
+  it("relocates source, features and exported runtime paths while preserving selections", () => {
+    const store = createSeedDesignStore();
+    const actions = store.getState().actions;
+    expect(store.getState().document.rootPaths.source).toBe("client/src");
+    expect(store.getState().projection.design.paths.source).toBe("client/src");
+    actions.toggleExcluded("feature.storage-file", "orders", true);
+    actions.toggleExample("inventory-reservation", "orders", true);
+
+    for (const source of ["frontend/src", "web/src", "apps/customer/source", "src"]) {
+      actions.setSourcePath(source);
+      const { document, projection } = store.getState();
+      expect(projection.error).toBeNull();
+      expect(projection.design.paths).toMatchObject({ source, features: `${source}/features` });
+      expect(projection.project.entries.some((entry) => entry.path === `${source}/app/main.ts`)).toBe(true);
+      expect(projection.project.entries.some((entry) => entry.nodeId === "feature.storage-file")).toBe(false);
+      expect(projection.design.selection).toEqual(document.selection);
+      expect(projection.design.selection.examples).toEqual([{ id: "inventory-reservation", owner: "orders" }]);
+    }
+    actions.reset();
+    expect(store.getState().document.rootPaths.source).toBe("client/src");
+  });
+
+  it("keeps invalid source paths editable, retains the preview and recovers on correction", () => {
+    const store = createSeedDesignStore();
+    const actions = store.getState().actions;
+    const original = store.getState().projection;
+    for (const source of ["", "../src", "/src", "client//src", "packages/src"]) {
+      actions.setRootEnabled("packages", true);
+      const previous = store.getState().projection;
+      actions.setSourcePath(source);
+      expect(store.getState().document.rootPaths.source).toBe(source);
+      expect(store.getState().projection.error).toEqual(expect.any(String));
+      expect(store.getState().projection.project).toBe(previous.project);
+    }
+    actions.setSourcePath("web/src");
+    expect(store.getState().projection.error).toBeNull();
+    expect(store.getState().projection.project).not.toBe(original.project);
+    expect(store.getState().projection.design.paths.source).toBe("web/src");
+  });
+
   it("commits a renamed feature, its configuration, selections and projection in one notification", () => {
     const store = createSeedDesignStore();
     const actions = store.getState().actions;

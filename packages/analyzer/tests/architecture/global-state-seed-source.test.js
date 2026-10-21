@@ -6,7 +6,7 @@ import { createSeedDesign, createSeedProject } from "@/architecture/index.js";
 function generated({ engine = "react", selectors = "colocated", binding = "hooks", access = "actions", paths, featureNames = ["orders"] } = {}) {
   return createSeedProject(createSeedDesign({
     featureNames,
-    ...(paths ? { paths } : {}),
+    paths: paths ?? { source: "src" },
     architecture: {
       extensions: { "global-state": true },
       decisions: {

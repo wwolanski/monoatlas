@@ -10,7 +10,7 @@ const roots = [];
 function fixture(options = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-state-plan-"));
   roots.push(root);
-  seedWorkspace(root, { featureName: "orders", ...options });
+  seedWorkspace(root, { featureName: "orders", paths: { source: "src" }, ...options });
   return root;
 }
 const read = (root, relative) => fs.readFileSync(path.join(root, relative), "utf8");

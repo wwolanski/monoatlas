@@ -124,9 +124,9 @@ test("explains integration prerequisites for examples and conditional starter re
   await page.getByRole("switch", { name: "Feature UI state", exact: true }).click();
   await category(page, "Seed");
   await page.getByText("Starter files", { exact: true }).click();
-  const model = page.getByRole("checkbox", { name: "Include starter file src/features/orders/ui/state/store/state.ts", exact: true });
+  const model = page.getByRole("checkbox", { name: "Include starter file client/src/features/orders/ui/state/store/state.ts", exact: true });
   await expect(model).toBeDisabled();
-  await page.getByRole("button", { name: "Info: src/features/orders/ui/state/store/state.ts starter file", exact: true }).click();
+  await page.getByRole("button", { name: "Info: client/src/features/orders/ui/state/store/state.ts starter file", exact: true }).click();
   await expect(dialog).toContainText("React reducer + context");
   await expect(dialog).toContainText("Included in seed");
   await expect(dialog).toContainText("native React UI-state seed needs its model");

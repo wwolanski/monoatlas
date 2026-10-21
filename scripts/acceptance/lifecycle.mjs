@@ -87,22 +87,22 @@ function checkLintSelection() {
 
 function writeModuleExtensionCases(corrected) {
   const files = {
-    "src/features/orders/domain/extension-esm.mjs": corrected
+    "client/src/features/orders/domain/extension-esm.mjs": corrected
       ? 'import { value } from "@/features/orders/domain/extension-target.mjs";\nvoid value;\n'
       : 'import { value } from "@/features/orders/domain/extension-target";\nvoid value;\n',
-    "src/features/orders/domain/extension-commonjs.cjs": corrected
+    "client/src/features/orders/domain/extension-commonjs.cjs": corrected
       ? 'import { value } from "@/features/orders/domain/extension-target.cjs";\nvoid value;\n'
       : 'import { value } from "@/features/orders/domain/extension-target";\nvoid value;\n',
-    "src/features/orders/domain/extension-esm.mts": corrected
+    "client/src/features/orders/domain/extension-esm.mts": corrected
       ? 'import { value } from "@/features/orders/domain/extension-target.mjs";\nvoid value;\n'
       : 'import { value } from "@/features/orders/domain/extension-target";\nvoid value;\n',
-    "src/features/orders/domain/extension-commonjs.cts": corrected
+    "client/src/features/orders/domain/extension-commonjs.cts": corrected
       ? 'import { value } from "@/features/orders/domain/extension-target.cjs";\nvoid value;\n'
       : 'import { value } from "@/features/orders/domain/extension-target";\nvoid value;\n',
-    "src/features/orders/domain/extension-target.mjs": 'export const value = "esm";\n',
-    "src/features/orders/domain/extension-target.cjs": 'exports.value = "commonjs";\n',
-    "src/features/orders/domain/extension-target.mts": 'export const value = "esm-typescript";\n',
-    "src/features/orders/domain/extension-target.cts": 'export const value = "commonjs-typescript";\n',
+    "client/src/features/orders/domain/extension-target.mjs": 'export const value = "esm";\n',
+    "client/src/features/orders/domain/extension-target.cjs": 'exports.value = "commonjs";\n',
+    "client/src/features/orders/domain/extension-target.mts": 'export const value = "esm-typescript";\n',
+    "client/src/features/orders/domain/extension-target.cts": 'export const value = "commonjs-typescript";\n',
   };
   for (const [relativePath, content] of Object.entries(files)) {
     const target = path.join(temporaryRoot, relativePath);
@@ -116,14 +116,14 @@ function checkModuleExtensions() {
   const negative = readJsonOutput(["lint", "--eslint-only", "--format", "json"], { expectedStatus: 1 });
   assertNoAnalysisErrors(negative);
   const expected = [
-    "src/features/orders/domain/extension-commonjs.cjs:IMPORT-001",
-    "src/features/orders/domain/extension-commonjs.cjs:import-x/no-unresolved",
-    "src/features/orders/domain/extension-commonjs.cts:IMPORT-001",
-    "src/features/orders/domain/extension-commonjs.cts:import-x/no-unresolved",
-    "src/features/orders/domain/extension-esm.mjs:IMPORT-001",
-    "src/features/orders/domain/extension-esm.mjs:import-x/no-unresolved",
-    "src/features/orders/domain/extension-esm.mts:IMPORT-001",
-    "src/features/orders/domain/extension-esm.mts:import-x/no-unresolved",
+    "client/src/features/orders/domain/extension-commonjs.cjs:IMPORT-001",
+    "client/src/features/orders/domain/extension-commonjs.cjs:import-x/no-unresolved",
+    "client/src/features/orders/domain/extension-commonjs.cts:IMPORT-001",
+    "client/src/features/orders/domain/extension-commonjs.cts:import-x/no-unresolved",
+    "client/src/features/orders/domain/extension-esm.mjs:IMPORT-001",
+    "client/src/features/orders/domain/extension-esm.mjs:import-x/no-unresolved",
+    "client/src/features/orders/domain/extension-esm.mts:IMPORT-001",
+    "client/src/features/orders/domain/extension-esm.mts:import-x/no-unresolved",
   ].sort();
   assert.deepEqual(diagnosticKeys(negative), expected);
 
@@ -132,17 +132,17 @@ function checkModuleExtensions() {
   assertNoAnalysisErrors(corrected);
   assert.deepEqual(corrected.diagnostics, []);
   for (const extension of ["mjs", "cjs", "mts", "cts"]) {
-    assert.ok(fs.existsSync(path.join(temporaryRoot, `src/features/orders/domain/extension-esm.${extension}`))
-      || fs.existsSync(path.join(temporaryRoot, `src/features/orders/domain/extension-commonjs.${extension}`)));
+    assert.ok(fs.existsSync(path.join(temporaryRoot, `client/src/features/orders/domain/extension-esm.${extension}`))
+      || fs.existsSync(path.join(temporaryRoot, `client/src/features/orders/domain/extension-commonjs.${extension}`)));
   }
-  fs.rmSync(path.join(temporaryRoot, "src/features/orders/domain/extension-esm.mjs"));
-  fs.rmSync(path.join(temporaryRoot, "src/features/orders/domain/extension-commonjs.cjs"));
-  fs.rmSync(path.join(temporaryRoot, "src/features/orders/domain/extension-esm.mts"));
-  fs.rmSync(path.join(temporaryRoot, "src/features/orders/domain/extension-commonjs.cts"));
-  fs.rmSync(path.join(temporaryRoot, "src/features/orders/domain/extension-target.mjs"));
-  fs.rmSync(path.join(temporaryRoot, "src/features/orders/domain/extension-target.cjs"));
-  fs.rmSync(path.join(temporaryRoot, "src/features/orders/domain/extension-target.mts"));
-  fs.rmSync(path.join(temporaryRoot, "src/features/orders/domain/extension-target.cts"));
+  fs.rmSync(path.join(temporaryRoot, "client/src/features/orders/domain/extension-esm.mjs"));
+  fs.rmSync(path.join(temporaryRoot, "client/src/features/orders/domain/extension-commonjs.cjs"));
+  fs.rmSync(path.join(temporaryRoot, "client/src/features/orders/domain/extension-esm.mts"));
+  fs.rmSync(path.join(temporaryRoot, "client/src/features/orders/domain/extension-commonjs.cts"));
+  fs.rmSync(path.join(temporaryRoot, "client/src/features/orders/domain/extension-target.mjs"));
+  fs.rmSync(path.join(temporaryRoot, "client/src/features/orders/domain/extension-target.cjs"));
+  fs.rmSync(path.join(temporaryRoot, "client/src/features/orders/domain/extension-target.mts"));
+  fs.rmSync(path.join(temporaryRoot, "client/src/features/orders/domain/extension-target.cts"));
   console.log("PASS .mjs, .cjs, .mts, and .cts import extension checks reject missing and accept emitted extensions");
 }
 
@@ -164,9 +164,9 @@ try {
   fs.symlinkSync(path.join(repositoryRoot, "node_modules"), path.join(temporaryRoot, "node_modules"), "junction");
   console.log("PASS seed created the configured orders repository");
 
-  const modelPath = "src/features/orders/domain/model.ts";
+  const modelPath = "client/src/features/orders/domain/model.ts";
   const modelFile = path.join(temporaryRoot, modelPath);
-  const indexPath = "src/features/orders/index.ts";
+  const indexPath = "client/src/features/orders/index.ts";
   const indexFile = path.join(temporaryRoot, indexPath);
   const generatedIndex = fs.readFileSync(indexFile, "utf8");
   const fixtureIndex = fs.readFileSync(path.join(fixtureDirectory, "orders-index.ts"), "utf8");
@@ -181,7 +181,7 @@ try {
   checkLintSelection();
   checkModuleExtensions();
 
-  const componentPath = "src/features/orders/ui/components/order-component.ts";
+  const componentPath = "client/src/features/orders/ui/components/order-component.ts";
   const violationPath = modelPath;
   writeFixture(componentPath, "ui-component.ts");
   fs.writeFileSync(
@@ -227,19 +227,19 @@ try {
   fs.writeFileSync(path.join(temporaryRoot, requestPath), `${JSON.stringify({ kind: "add-feature", feature: "billing" }, null, 2)}\n`);
   const plan = readJsonOutput(["plan", requestPath, "--save", planPath]);
   assert.equal(plan.status, "reviewable");
-  assert.ok(plan.operations.some((operation) => operation.path.includes("src/features/billing/")));
+  assert.ok(plan.operations.some((operation) => operation.path.includes("client/src/features/billing/")));
   const validation = readJsonOutput(["validate-plan", planPath]);
   assert.equal(validation.valid, true);
   const preview = readJsonOutput(["apply", planPath, "--dry-run"]);
   assert.equal(preview.ok, true);
   assert.equal(preview.dryRun, true);
   assert.deepEqual(preview.verification?.errors ?? [], []);
-  assert.equal(fs.existsSync(path.join(temporaryRoot, "src/features/billing/index.ts")), false);
+  assert.equal(fs.existsSync(path.join(temporaryRoot, "client/src/features/billing/index.ts")), false);
   const application = readJsonOutput(["apply", planPath]);
   assert.equal(application.ok, true);
   assert.equal(application.dryRun, false);
   assert.deepEqual(application.verification?.errors ?? [], []);
-  assert.equal(fs.existsSync(path.join(temporaryRoot, "src/features/billing/index.ts")), true);
+  assert.equal(fs.existsSync(path.join(temporaryRoot, "client/src/features/billing/index.ts")), true);
   const finalCheck = readJsonOutput(["check", "--format", "json"]);
   assertNoAnalysisErrors(finalCheck);
   assert.deepEqual(finalCheck.diagnostics, []);

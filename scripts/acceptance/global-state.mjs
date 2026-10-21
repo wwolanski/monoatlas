@@ -53,7 +53,7 @@ function check(directory, cli) {
 }
 
 function withIsolationHarness(project) {
-  const panel = project.entries.find((entry) => entry.path === "src/app/global-state-panel.tsx");
+  const panel = project.entries.find((entry) => entry.path === "client/src/app/global-state-panel.tsx");
   assert.ok(panel, "generated global-state panel is available to the isolation fixture");
   const harness = `import { useState } from "react";
 
@@ -73,17 +73,17 @@ export function GlobalStateTestHarness(): ReactElement {
 `;
   const entries = project.entries.map((entry) => entry.path === "playwright.config.js"
     ? { ...entry, content: entry.content.replaceAll("4173", "4176") }
-    : entry.path === "src/app/main.ts"
+    : entry.path === "client/src/app/main.ts"
     ? { ...entry, content: entry.content
       .replace("import { GlobalStateProvider as SeedProvider0", 'import { GlobalStateTestHarness } from "@/app/global-state-test-harness.js";\nimport { GlobalStateProvider as SeedProvider0')
       .replace("createElement(GlobalStateWorkspaceStatus, null),", "createElement(GlobalStateWorkspaceStatus, null),\n    createElement(GlobalStateTestHarness, null),") }
     : entry);
-  entries.push({ ...panel, path: "src/app/global-state-isolated-panel.tsx", content: panel.content
+  entries.push({ ...panel, path: "client/src/app/global-state-isolated-panel.tsx", content: panel.content
     .replaceAll("workspace-main", "workspace-isolated")
     .replaceAll("Shared workspace state", "Isolated workspace state")
     .replaceAll("Shared workspace", "Isolated workspace")
     .replace(/\nexport function GlobalStateWorkspaceStatus\(\): ReactElement \{[\s\S]*$/, "") });
-  entries.push({ path: "src/app/global-state-test-harness.tsx", kind: "file", content: harness });
+  entries.push({ path: "client/src/app/global-state-test-harness.tsx", kind: "file", content: harness });
   return { ...project, entries };
 }
 
@@ -120,7 +120,7 @@ try {
   run(process.execPath, [installedCli, "seed", "--design", "design.json", "--format", "json"], lifecycleRoot);
   const configPath = path.join(lifecycleRoot, ".repoatlas/config.yaml");
   const featureConfigBefore = parseYaml(fs.readFileSync(configPath, "utf8")).architecture?.features;
-  const optionsOutput = run(process.execPath, [installedCli, "options", "src/app/state", "--format", "json"], lifecycleRoot);
+  const optionsOutput = run(process.execPath, [installedCli, "options", "client/src/app/state", "--format", "json"], lifecycleRoot);
   assert.match(optionsOutput, /global-state-engine/);
 
   write(lifecycleRoot, "enable-global-state.json", JSON.stringify({
@@ -130,7 +130,7 @@ try {
   run(process.execPath, [installedCli, "plan", "enable-global-state.json", "--format", "json", "--save", "enable-global-state.plan.json"], lifecycleRoot);
   run(process.execPath, [installedCli, "validate-plan", "enable-global-state.plan.json"], lifecycleRoot);
   run(process.execPath, [installedCli, "apply", "enable-global-state.plan.json"], lifecycleRoot);
-  const stateFile = path.join(lifecycleRoot, "src/app/state/store/state.ts");
+  const stateFile = path.join(lifecycleRoot, "client/src/app/state/store/state.ts");
   fs.mkdirSync(path.dirname(stateFile), { recursive: true });
   fs.writeFileSync(stateFile, "// Existing repository state implementation stays under application control.\n");
 
@@ -144,12 +144,12 @@ try {
   const lifecycleTask = selectorPlan.tasks?.find((task) => task.code === "state-lifecycle");
   assert.ok(consumerTask, "selector plan reports state-consumers guidance");
   assert.ok(lifecycleTask, "selector plan reports state-lifecycle guidance");
-  assert.ok(consumerTask.files.includes("src/app/state/store/state.ts"), "consumer guidance includes the preserved existing state implementation");
+  assert.ok(consumerTask.files.includes("client/src/app/state/store/state.ts"), "consumer guidance includes the preserved existing state implementation");
   assert.match(selectorPlanOutput, /state-consumers/);
   assert.match(selectorPlanOutput, /state-lifecycle/);
   run(process.execPath, [installedCli, "validate-plan", "directory-selectors.plan.json"], lifecycleRoot);
   run(process.execPath, [installedCli, "apply", "directory-selectors.plan.json"], lifecycleRoot);
-  assert.equal(fs.statSync(path.join(lifecycleRoot, "src/app/state/selectors")).isDirectory(), true,
+  assert.equal(fs.statSync(path.join(lifecycleRoot, "client/src/app/state/selectors")).isDirectory(), true,
     "directory selector decision creates the selected selector boundary");
   assert.equal(fs.readFileSync(stateFile, "utf8"), "// Existing repository state implementation stays under application control.\n");
   assert.deepEqual(parseYaml(fs.readFileSync(configPath, "utf8")).architecture?.features, featureConfigBefore,
@@ -157,10 +157,10 @@ try {
   const project = withIsolationHarness(createSeedProject(createInstalledSeedDesign(options)));
   const files = Object.fromEntries(project.entries.filter((entry) => entry.kind === "file")
     .map((entry) => [entry.path, entry.content]));
-  assert.match(files["src/app/main.ts"], /GlobalStateProvider as SeedProvider/);
-  assert.match(files["src/app/main.ts"], /createElement\(Feature0/);
-  assert.match(files["src/app/main.ts"], /createElement\(Feature1/);
-  assert.equal((files["src/app/main.ts"].match(/GlobalStateProvider as SeedProvider/g) ?? []).length, 1);
+  assert.match(files["client/src/app/main.ts"], /GlobalStateProvider as SeedProvider/);
+  assert.match(files["client/src/app/main.ts"], /createElement\(Feature0/);
+  assert.match(files["client/src/app/main.ts"], /createElement\(Feature1/);
+  assert.equal((files["client/src/app/main.ts"].match(/GlobalStateProvider as SeedProvider/g) ?? []).length, 1);
 
   const testRoot = "tests";
   write(appRoot, `${testRoot}/global-state.spec.ts`, `import { expect, test } from "@playwright/test";

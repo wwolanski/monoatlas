@@ -32,11 +32,11 @@ it("generates exact required files only within selected parents and the checker 
   const { checkReferenceStructure } = await import("@/providers/reference-structure.js");
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-required-seed-"));
   roots.push(root);
-  const preview = seedWorkspace(root, { dryRun: true });
+  const preview = seedWorkspace(root, { paths: { source: "src" }, dryRun: true });
   expect(preview.entries).toContainEqual(expect.objectContaining({ path: "src/app/contract.ts", reason: expect.objectContaining({ code: "required-file" }) }));
   expect(preview.files).toContain("src/features/example/domain/contract.ts");
   expect(fs.readdirSync(root)).toEqual([]);
-  seedWorkspace(root);
+  seedWorkspace(root, { paths: { source: "src" } });
   expect(fs.readFileSync(path.join(root, "src/app/contract.ts"), "utf8")).toContain("Start the application");
   expect(fs.readFileSync(path.join(root, "src/features/example/domain/contract.ts"), "utf8")).toContain("Define this feature's values");
   const config = { root, architecture: {}, paths: { source: "src", features: "src/features", packages: null, tests: null } };

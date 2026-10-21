@@ -7,6 +7,7 @@ import { ArchitectureExplorerUIStateProvider } from "@web/features/architecture-
 import { selectActiveReference, selectProjectTreeEntries } from "@web/features/architecture-explorer/ui/state/selectors/selectors.js";
 
 export function ArchitectureExplorer(props: ArchitectureExplorerProps): ReactElement {
+  const activeReference = selectActiveReference(props.project, props.activeFeatureName);
   const availableImportSourcesByScope = useMemo(() => {
     const projectModel = resolveArchitectureImportModel({ references: props.project.references, nodes: selectProjectTreeEntries(props.project) });
     const activeReference = selectActiveReference(props.project, props.activeFeatureName);
@@ -16,7 +17,7 @@ export function ArchitectureExplorer(props: ArchitectureExplorerProps): ReactEle
       [`reference:${props.activeFeatureName}`]: referenceModel.sources,
     };
   }, [props.project, props.activeFeatureName]);
-  return <ArchitectureExplorerUIStateProvider activeFeatureName={props.activeFeatureName} availableImportSourcesByScope={availableImportSourcesByScope}>
+  return <ArchitectureExplorerUIStateProvider activeFeatureName={props.activeFeatureName} referenceNodes={activeReference?.nodes ?? []} availableImportSourcesByScope={availableImportSourcesByScope}>
     <ArchitectureExplorerView {...props} />
   </ArchitectureExplorerUIStateProvider>;
 }

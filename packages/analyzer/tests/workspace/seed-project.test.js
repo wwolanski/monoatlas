@@ -3,8 +3,8 @@ import os from "node:os";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
-import { createSeedDesign, createSeedProject, normalizeSeedSelection, architectureDecisionCatalog } from "@repoatlas/analyzer/architecture";
-import { seedWorkspace, planRepositoryChange } from "@repoatlas/analyzer/workspace";
+import { createSeedDesign as createSeedDesignWithPaths, createSeedProject, normalizeSeedSelection, architectureDecisionCatalog } from "@repoatlas/analyzer/architecture";
+import { seedWorkspace as seedWorkspaceWithPaths, planRepositoryChange } from "@repoatlas/analyzer/workspace";
 import { analyzeRepository } from "@repoatlas/analyzer";
 import { loadConfig } from "@repoatlas/analyzer/config";
 import { linkWorkspaceNodeModules } from "@tests/helpers/link-workspace-node-modules.js";
@@ -16,6 +16,8 @@ function repository() {
   return root;
 }
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
+const createSeedDesign = (options = {}) => createSeedDesignWithPaths({ paths: { source: "src" }, ...options });
+const seedWorkspace = (root, options = {}) => seedWorkspaceWithPaths(root, { paths: { source: "src" }, ...options });
 
 describe("portable seed projection", () => {
   it("checks TypeScript module extensions added to a generated feature", async () => {

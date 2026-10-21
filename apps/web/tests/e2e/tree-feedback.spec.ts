@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 import type { Page } from "@playwright/test";
 
-const application = "src/features/orders/application";
+const application = "client/src/features/orders/application";
 const state = `${application}/state`;
 const row = (page: Page, path: string) => page.getByRole("button", { name: `Inspect ${path}`, exact: true }).locator("..");
 
@@ -90,7 +90,7 @@ test("searching, expanding and switching views do not create change notification
 });
 
 test("animates row positions on collapse and expand, and handles an interrupted transition", async ({ page }) => {
-  const source = row(page, "src");
+  const source = row(page, "client");
   const position = async (): Promise<number> => source.evaluate((element) => element.getBoundingClientRect().top);
   const start = await position();
   await page.getByRole("button", { name: "Collapse .repoatlas", exact: true }).click();
@@ -144,5 +144,5 @@ test("respects reduced motion while keeping two-second feedback", async ({ page 
   await expect(page.locator(".file-change-highlight")).toHaveCount(0);
   await page.getByRole("button", { name: "Collapse .repoatlas", exact: true }).click();
   await page.clock.runFor(32);
-  await expect(row(page, "src").locator("..")).toHaveCSS("transform", "none");
+  await expect(row(page, "client").locator("..")).toHaveCSS("transform", "none");
 });

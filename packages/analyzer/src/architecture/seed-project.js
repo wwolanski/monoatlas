@@ -68,7 +68,7 @@ export function normalizeScaffolding(value = { version: 1 }) {
 
 function normalizePaths(value = {}) {
   mapping(value, "paths", ["source", "features", "packages", "tests"]);
-  const source = value.source === undefined ? "src" : value.source;
+  const source = value.source === undefined ? "client/src" : value.source;
   const paths = { source, features: value.features === undefined ? `${source}/features` : value.features,
     packages: value.packages === undefined ? null : value.packages,
     tests: value.tests ?? "e2e" };

@@ -117,7 +117,7 @@ try {
   const noDemo = createInstalledSeedProject(createInstalledSeedDesign({
     featureNames: ["query-only"], architecture: queryArchitecture,
   }));
-  const noDemoProvider = noDemo.entries.find((entry) => entry.path === "src/app/providers/query-client-provider.tsx");
+  const noDemoProvider = noDemo.entries.find((entry) => entry.path === "client/src/app/providers/query-client-provider.tsx");
   assert.equal(noDemoProvider?.contentKind, "base");
   assert.equal(noDemoProvider?.required, false);
   assert.equal(noDemoProvider?.presence, "optional");
@@ -128,13 +128,13 @@ try {
   const noDemoDependencies = JSON.parse(noDemoFiles["package.json"]).dependencies;
   assert.ok(noDemoDependencies["@tanstack/query-core"]);
   assert.ok(noDemoDependencies["@tanstack/react-query"]);
-  assert.match(noDemoFiles["src/app/providers/query-client-provider.tsx"], /new QueryClient\(\)/);
-  assert.match(noDemoFiles["src/app/providers/query-client-provider.tsx"], /from "@tanstack\/query-core"/);
-  assert.match(noDemoFiles["src/app/providers/query-client-provider.tsx"], /from "@tanstack\/react-query"/);
-  assert.match(noDemoFiles["src/app/main.ts"], /ApplicationProviders/);
-  assert.doesNotMatch(noDemoFiles["src/app/main.ts"], /OrdersFeature/);
+  assert.match(noDemoFiles["client/src/app/providers/query-client-provider.tsx"], /new QueryClient\(\)/);
+  assert.match(noDemoFiles["client/src/app/providers/query-client-provider.tsx"], /from "@tanstack\/query-core"/);
+  assert.match(noDemoFiles["client/src/app/providers/query-client-provider.tsx"], /from "@tanstack\/react-query"/);
+  assert.match(noDemoFiles["client/src/app/main.ts"], /ApplicationProviders/);
+  assert.doesNotMatch(noDemoFiles["client/src/app/main.ts"], /OrdersFeature/);
   assert.equal(noDemoFiles["scripts/orders-demo-api.js"], undefined);
-  assert.equal(noDemoFiles["src/features/query-only/infrastructure/api/cache/orders-queries.ts"], undefined);
+  assert.equal(noDemoFiles["client/src/features/query-only/infrastructure/api/cache/orders-queries.ts"], undefined);
   const noDemoDirectory = path.join(scratch, "query-no-demo");
   materialize(noDemo, noDemoDirectory);
   run(npm, ["run", "build"], noDemoDirectory);
@@ -173,7 +173,7 @@ try {
     const generated = Object.fromEntries(project.entries.filter((entry) => entry.kind === "file")
       .map((entry) => [entry.path, entry.content]));
     for (const owner of featureNames) {
-      const featureRoot = `src/features/${owner}`;
+      const featureRoot = `client/src/features/${owner}`;
       const choice = features[owner].decisions;
       assert.ok(generated[`${featureRoot}/infrastructure/api/cache/orders-queries.ts`]
         .includes("listOrders(ordersApi, signal)"));
@@ -201,7 +201,7 @@ try {
   run(npm, ["test"]);
   console.log("PASS installed consumer seeds the orders query flow; dependencies install explicitly; build, tests, and check pass");
 
-  const source = walk(path.join(consumer, "src/features/orders"));
+  const source = walk(path.join(consumer, "client/src/features/orders"));
   const queryModule = source.find((filename) => /orders-queries\.[cm]?[jt]sx?$/.test(filename));
   const panel = source.find((filename) => /orders-panel\.tsx$/.test(filename));
   assert.ok(queryModule, "seed should include the feature's TanStack Query definitions");
@@ -222,7 +222,7 @@ try {
   console.log("PASS generated list/status mutation uses the HTTP API and awaits query invalidation");
 
   const forbidden = path.relative(consumer, path.join(consumer,
-    "src/features/orders/domain/forbidden-query.ts"));
+    "client/src/features/orders/domain/forbidden-query.ts"));
   write(forbidden, 'import { useQuery } from "@tanstack/react-query";\nvoid useQuery;\n');
   let result = check(1);
   assert.ok(result.diagnostics.some(({ ruleId, location }) => ruleId === "ARCH-027" && location?.file === forbidden),
@@ -279,7 +279,7 @@ try {
   run(npm, ["test"]);
   clean();
   write(forbidden, 'import { useQuery } from "@tanstack/react-query";\nvoid useQuery;\n');
-  const uiImportViolation = "src/features/orders/ui/components/forbidden-infrastructure.ts";
+  const uiImportViolation = "client/src/features/orders/ui/components/forbidden-infrastructure.ts";
   write(uiImportViolation, 'import * as forbidden from "@/features/orders/infrastructure/api/read/list-orders-api.js";\nvoid forbidden;\n');
   result = check(1);
   assert.ok(result.diagnostics.some(({ ruleId, location }) => ruleId === "ARCH-027" && location?.file === forbidden),

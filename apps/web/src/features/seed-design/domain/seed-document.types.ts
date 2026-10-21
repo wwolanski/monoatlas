@@ -12,7 +12,7 @@ export interface SeedDocument {
     examples: Array<SeedDesign["selection"]["examples"][number]>;
   };
   selectionNotice: string | null;
-  rootPaths: { packages: string | null };
+  rootPaths: { source: string; packages: string | null };
 }
 
 export interface SeedProjection {
@@ -32,5 +32,6 @@ export type SeedEdit =
   | { type: "exclude"; nodeId: string; owner: string; excluded: boolean }
   | { type: "example"; id: string; owner: string; included: boolean }
   | { type: "root"; root: "packages"; enabled: boolean }
+  | { type: "source-path"; path: string }
   | { type: "dismiss-notice" }
   | { type: "reset" };

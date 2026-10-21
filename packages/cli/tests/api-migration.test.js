@@ -15,6 +15,7 @@ function fixture() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-api-migration-cli-"));
   roots.push(root);
   seedWorkspace(root, {
+    paths: { source: "src" },
     featureNames: ["orders", "billing"],
     architecture: {
       extensions: { "backend-integration": true },

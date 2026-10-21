@@ -27,6 +27,7 @@ export function createSeedDesignStore(): StoreApi<SeedDesignState> {
       toggleExcluded: (nodeId, owner, excluded) => edit({ type: "exclude", nodeId, owner, excluded }),
       toggleExample: (id, owner, included) => edit({ type: "example", id, owner, included }),
       setRootEnabled: (root, enabled) => edit({ type: "root", root, enabled }),
+      setSourcePath: (path) => edit({ type: "source-path", path }),
       clearSelectionNotice: () => edit({ type: "dismiss-notice" }),
       reset: () => edit({ type: "reset" }),
     };

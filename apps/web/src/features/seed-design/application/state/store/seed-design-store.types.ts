@@ -11,6 +11,7 @@ export interface SeedDesignActions {
   toggleExcluded: (nodeId: string, owner: string, excluded: boolean) => void;
   toggleExample: (id: string, owner: string, included: boolean) => void;
   setRootEnabled: (root: "packages", enabled: boolean) => void;
+  setSourcePath: (path: string) => void;
   clearSelectionNotice: () => void;
   reset: () => void;
 }

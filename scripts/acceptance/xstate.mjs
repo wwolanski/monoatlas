@@ -181,7 +181,7 @@ try {
   }
   console.log("PASS installed configure-state removal/activation preserves implementation and manual tasks and declares dependencies without installing");
 
-  write(appRoot, "src/features/orders/infrastructure/workflow-effects/deferred-workflow.ts", `import type { WorkflowInput } from "@/features/orders/application/state/workflows/workflow.types.js";
+  write(appRoot, "client/src/features/orders/infrastructure/workflow-effects/deferred-workflow.ts", `import type { WorkflowInput } from "@/features/orders/application/state/workflows/workflow.types.js";
 
 interface PendingOperation {
   readonly signal: AbortSignal;
@@ -207,7 +207,7 @@ export function createDeferredWorkflowEffect(onChange: () => void): {
   } };
 }
 `);
-  write(appRoot, "src/features/orders/composition/workflow-acceptance.tsx", `import { useState } from "react";
+  write(appRoot, "client/src/features/orders/composition/workflow-acceptance.tsx", `import { useState } from "react";
 
 import { WorkflowProvider } from "@/features/orders/composition/workflow-scope.js";
 import { createDeferredWorkflowEffect } from "@/features/orders/infrastructure/workflow-effects/deferred-workflow.js";
@@ -232,10 +232,10 @@ export function WorkflowLifecycleProbe(): ReactElement {
   </section>;
 }
 `);
-  write(appRoot, "src/features/orders/index.ts", `${files["src/features/orders/index.ts"]}
+  write(appRoot, "client/src/features/orders/index.ts", `${files["client/src/features/orders/index.ts"]}
 export { WorkflowLifecycleProbe } from "@/features/orders/composition/workflow-acceptance.js";
 `);
-  write(appRoot, "src/app/main.ts", `import { createElement, Fragment, StrictMode, useState } from "react";
+  write(appRoot, "client/src/app/main.ts", `import { createElement, Fragment, StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import { ApplicationProviders } from "@/app/providers/query-client-provider.js";

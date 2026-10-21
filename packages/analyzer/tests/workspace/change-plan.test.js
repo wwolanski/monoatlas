@@ -18,6 +18,7 @@ function rootWithOrders() {
   roots.push(root);
   seedWorkspace(root, {
     featureName: "orders",
+    paths: { source: "src" },
     architecture: {
       version: 2,
       extensions: { "backend-integration": true },

@@ -103,6 +103,7 @@ export const commandCatalog = {
       "repoatlas seed --dry-run --extension backend-integration=true --decision api-operations=read-write",
       "repoatlas seed --dry-run --feature orders --extension backend-integration=true --decision api-contracts=dto --preset backend-integration=simple@1 --feature-decision api-operations=read-write"],
     notes: ["After React generation: npm install; npx playwright install chromium; npm run dev. Verify with npm test, npm run build and npm run check. Seed never installs dependencies.",
+      "Sources default to client/src, with features under client/src/features. Set paths.source in a --design JSON document to use another repository-relative source path.",
       `react-vite v${reactRuntime.version}: React ${reactRuntime.dependencies.react}, Vite ${reactRuntime.devDependencies.vite}, TypeScript ${reactRuntime.devDependencies.typescript}, Playwright ${reactRuntime.devDependencies["@playwright/test"]}; Node ${reactRuntime.engines.node}. Feature paths must be inside the source root, with a separate external tests root.`,
       "Writes source, package and configuration files in the current directory; does not overwrite conflicting files.",
       "Use repoatlas init to prepare an existing repository without generating application code.",

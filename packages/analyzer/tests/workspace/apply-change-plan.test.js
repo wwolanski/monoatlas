@@ -16,7 +16,7 @@ const roots = [];
 function fixture(options = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-apply-"));
   roots.push(root);
-  seedWorkspace(root, { featureName: "orders", ...options });
+  seedWorkspace(root, { featureName: "orders", paths: { source: "src" }, ...options });
   linkWorkspaceNodeModules(root);
   return root;
 }

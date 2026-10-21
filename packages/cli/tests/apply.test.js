@@ -13,7 +13,7 @@ const cli = fileURLToPath(new URL("../bin/repoatlas.js", import.meta.url));
 function fixture(change = { kind: "add-feature", feature: "billing" }) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-apply-cli-"));
   roots.push(root);
-  seedWorkspace(root, { featureName: "orders" });
+  seedWorkspace(root, { featureName: "orders", paths: { source: "src" } });
   prepareReactPlatformFixture(root);
   const plan = planRepositoryChange({ root, change });
   fs.writeFileSync(path.join(root, "plan.json"), JSON.stringify(plan));

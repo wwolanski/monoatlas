@@ -6,7 +6,7 @@ import { createSeedDesign, createSeedProject } from "@/architecture/index.js";
 function generated({ examples = true, paths, features = ["orders"], hooks = "directory", state = false, query = false } = {}) {
   return createSeedProject(createSeedDesign({
     featureNames: features,
-    ...(paths ? { paths } : {}),
+    paths: paths ?? { source: "src" },
     architecture: {
       extensions: { "workflow-state": true, ...(state ? { "client-state": true } : {}),
         ...(query ? { "backend-integration": true, "server-cache": true } : {}) },

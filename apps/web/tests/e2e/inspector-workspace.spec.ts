@@ -37,7 +37,7 @@ test("remembers the inspector tab across folders, files, a technical file and vi
   const tree = page.getByRole("main", { name: "Repository explorer" });
   const search = page.getByRole("textbox", { name: "Search structure" });
   await inspector.getByRole("tab", { name: /^Checks/ }).click();
-  for (const path of ["src/features/orders/domain", "src/features/orders/application/ports/ports.ts"]) {
+  for (const path of ["client/src/features/orders/domain", "client/src/features/orders/application/ports/ports.ts"]) {
     await search.fill(path);
     await tree.getByRole("button", { name: `Inspect ${path}`, exact: true }).click();
     await expect(inspector.getByRole("tab", { name: /^Checks/ })).toHaveAttribute("aria-selected", "true");
@@ -47,15 +47,15 @@ test("remembers the inspector tab across folders, files, a technical file and vi
   await search.fill("package.json");
   await tree.getByRole("button", { name: "Inspect package.json", exact: true }).click();
   await expect(inspector.getByRole("tablist")).toHaveCount(0);
-  await search.fill("src/features/orders/ui");
-  await tree.getByRole("button", { name: "Inspect src/features/orders/ui", exact: true }).click();
+  await search.fill("client/src/features/orders/ui");
+  await tree.getByRole("button", { name: "Inspect client/src/features/orders/ui", exact: true }).click();
   await expect(inspector.getByRole("tab", { name: "Decisions", exact: true })).toHaveAttribute("aria-selected", "true");
   await page.getByRole("button", { name: "Reference overlay", exact: true }).click();
-  await tree.getByRole("button", { name: "Inspect src/features/orders/ui", exact: true }).click();
+  await tree.getByRole("button", { name: "Inspect client/src/features/orders/ui", exact: true }).click();
   await expect(inspector.getByRole("tab", { name: "Decisions", exact: true })).toHaveAttribute("aria-selected", "true");
   await inspector.getByRole("tab", { name: "Overview", exact: true }).click();
-  await search.fill("src/features/orders/domain");
-  await tree.getByRole("button", { name: "Inspect src/features/orders/domain", exact: true }).click();
+  await search.fill("client/src/features/orders/domain");
+  await tree.getByRole("button", { name: "Inspect client/src/features/orders/domain", exact: true }).click();
   await expect(inspector.getByRole("tab", { name: "Overview", exact: true })).toHaveAttribute("aria-selected", "true");
 });
 

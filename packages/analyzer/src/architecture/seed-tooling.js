@@ -40,7 +40,9 @@ export function createSeedTooling(design, sourceEntries) {
   };
   const state = { version: 1, files: {
     "config.yaml": {
-      paths: config.paths, testing: config.testing,
+      // Seed paths are authored choices, not defaults discovered from a filesystem.
+      // Let the first sync record discovery without replacing these selections.
+      paths: {}, testing: config.testing,
       typescript: config.typescript,
       tools: { typecheck: { projects: ["tsconfig.json"] }, knip: { project: "tsconfig.json" } },
     },

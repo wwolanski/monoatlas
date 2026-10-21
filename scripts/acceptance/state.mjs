@@ -99,7 +99,7 @@ try {
   const project = createSeedProject(createInstalledSeedDesign(designOptions));
   const files = Object.fromEntries(project.entries.filter((entry) => entry.kind === "file")
     .map((entry) => [entry.path, entry.content]));
-  const main = files["src/app/main.ts"];
+  const main = files["client/src/app/main.ts"];
   assert.match(main, /FeatureStateScope0/);
   assert.match(main, /OrdersFeature/);
   assert.match(main, /GreetingFeature/);
@@ -266,7 +266,7 @@ try {
   }
   console.log("PASS installed CLI plans, validates, dry-runs, and applies configure-state while preserving source and manual tasks");
 
-  write(appRoot, "src/features/orders/composition/state-acceptance-probe.tsx", `import { useState, type ReactElement } from "react";
+  write(appRoot, "client/src/features/orders/composition/state-acceptance-probe.tsx", `import { useState, type ReactElement } from "react";
 
 import { useUiState } from "@/features/orders/ui/hooks/ui-state/use-ui-state.js";
 
@@ -283,7 +283,7 @@ export function StateAcceptanceProbe(): ReactElement {
   </section>;
 }
 `);
-  write(appRoot, "src/features/orders/composition/state-missing-provider-probe.tsx", `import { useUiState } from "@/features/orders/ui/hooks/ui-state/use-ui-state.js";
+  write(appRoot, "client/src/features/orders/composition/state-missing-provider-probe.tsx", `import { useUiState } from "@/features/orders/ui/hooks/ui-state/use-ui-state.js";
 
 import type { ReactElement } from "react";
 
@@ -293,7 +293,7 @@ export function StateMissingProviderProbe(): ReactElement {
 }
 `);
 
-  write(appRoot, "src/features/orders/composition/ui-state-demo.tsx", `import { StateAcceptanceProbe } from "@/features/orders/composition/state-acceptance-probe.js";
+  write(appRoot, "client/src/features/orders/composition/ui-state-demo.tsx", `import { StateAcceptanceProbe } from "@/features/orders/composition/state-acceptance-probe.js";
 import { StateDraftPanel } from "@/features/orders/ui/components/state-draft-panel.js";
 import { StateSelectionPanel } from "@/features/orders/ui/components/state-selection-panel.js";
 
@@ -307,10 +307,10 @@ export function UiStateDemo(): ReactElement {
   </>;
 }
 `);
-  write(appRoot, "src/features/orders/index.ts", `${files["src/features/orders/index.ts"]}
+  write(appRoot, "client/src/features/orders/index.ts", `${files["client/src/features/orders/index.ts"]}
 export { StateMissingProviderProbe } from "@/features/orders/composition/state-missing-provider-probe.js";
 `);
-  write(appRoot, "src/app/main.ts", `import { Component, createElement, Fragment, StrictMode, useState } from "react";
+  write(appRoot, "client/src/app/main.ts", `import { Component, createElement, Fragment, StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import { ApplicationProviders } from "@/app/providers/query-client-provider.js";

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { createReferenceArchitecture } from "@repoatlas/analyzer/architecture";
+
 import {
   architectureExplorerUIReducer,
   createArchitectureExplorerUIState,
@@ -7,12 +9,21 @@ import {
 
 describe("architecture explorer UI state", () => {
   it("toggles collapsed paths immutably", () => {
-    const initial = createArchitectureExplorerUIState("project:orders");
+    const reference = createReferenceArchitecture({ featureName: "orders" });
+    const initial = createArchitectureExplorerUIState("project:orders", reference.nodes);
     const next = architectureExplorerUIReducer(initial, { type: "collapse/toggled", path: "src/app" });
 
     expect(initial.collapsed.has("src/app")).toBe(true);
     expect(next.collapsed).not.toBe(initial.collapsed);
     expect(next.collapsed.has("src/app")).toBe(false);
+  });
+
+  it("initializes selection and collapsed roots from resolved roles at any source path", () => {
+    const reference = createReferenceArchitecture({ featureName: "billing", paths: { source: "apps/storefront/source" } });
+    const state = createArchitectureExplorerUIState("project:billing", reference.nodes);
+    expect(state.selectedPath).toBe("apps/storefront/source/features/billing");
+    expect(state.selectedOwner).toBe("billing");
+    expect([...state.collapsed].sort()).toEqual(["apps/storefront/source/app", "apps/storefront/source/shared"]);
   });
 
   it("clears an import source when the view or source scope changes", () => {

@@ -5,6 +5,7 @@ import { createSeedDesign, createSeedProject } from "@/architecture/index.js";
 function generated({ selector = "colocated", examples = false, engine = "react", excluded = [] } = {}) {
   const featureNames = ["orders"];
   return createSeedProject(createSeedDesign({
+    paths: { source: "src" },
     featureNames,
     architecture: {
       extensions: { "ui-state": true },
@@ -80,7 +81,7 @@ describe("native React UI-state seed runtime", () => {
 
   it("does not generate a native runtime for contract-only state engines or a disabled extension", () => {
     const contractOnly = files(generated({ engine: "zustand" }));
-    const disabled = files(createSeedProject(createSeedDesign({ featureNames: ["orders"] })));
+    const disabled = files(createSeedProject(createSeedDesign({ paths: { source: "src" }, featureNames: ["orders"] })));
 
     expect(disabled["src/features/orders/ui/components/greeting-form.tsx"])
       .toContain('const [name, setName] = useState("");');

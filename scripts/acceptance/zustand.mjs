@@ -107,7 +107,7 @@ try {
   materialize(project, appRoot, installedModules);
   // Consumer-authored vanilla namespace imports have the same store-only API.
   // They must not inherit the React hooks exported by Zustand's root entrypoint.
-  for (const relative of ["src/features/orders/application/state/store/store.ts", "src/features/orders/ui/state/store/state.ts"]) {
+  for (const relative of ["client/src/features/orders/application/state/store/store.ts", "client/src/features/orders/ui/state/store/state.ts"]) {
     assert.match(files[relative], /import \{ createStore \} from "zustand\/vanilla";/);
     write(appRoot, relative, files[relative]
       .replace('import { createStore } from "zustand/vanilla";', 'import * as Vanilla from "zustand/vanilla";')
@@ -222,7 +222,7 @@ try {
   }
   console.log("PASS installed configure-state round trip preserves source/manual tasks and retains or declares Zustand without installing");
 
-  write(appRoot, "src/features/orders/composition/state-acceptance-probe.tsx", `import { useState } from "react";
+  write(appRoot, "client/src/features/orders/composition/state-acceptance-probe.tsx", `import { useState } from "react";
 
 import { useApplicationActions, useApplicationSelectedItemId } from "@/features/orders/ui/hooks/application-state/use-application-state.js";
 import { useUiActions, useUiDraftText } from "@/features/orders/ui/hooks/ui-state/use-ui-state.js";
@@ -255,10 +255,10 @@ export function UiMissingProviderProbe(): ReactElement {
   return <p>UI provider is required.</p>;
 }
 `);
-  write(appRoot, "src/features/orders/index.ts", `${files["src/features/orders/index.ts"]}
+  write(appRoot, "client/src/features/orders/index.ts", `${files["client/src/features/orders/index.ts"]}
 export { ApplicationMissingProviderProbe, StateAcceptanceProbe, UiMissingProviderProbe } from "@/features/orders/composition/state-acceptance-probe.js";
 `);
-  write(appRoot, "src/app/main.ts", `import { Component, createElement, Fragment, StrictMode, useState } from "react";
+  write(appRoot, "client/src/app/main.ts", `import { Component, createElement, Fragment, StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import { ApplicationProviders } from "@/app/providers/query-client-provider.js";

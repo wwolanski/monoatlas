@@ -4,16 +4,18 @@ import { ArchitectureExplorerUIStateContext } from "@web/features/architecture-e
 import type { ArchitectureExplorerUIRuntime } from "@web/features/architecture-explorer/ui/providers/ui-state/provider.types.js";
 import { architectureExplorerUIReducer, createArchitectureExplorerUIState } from "@web/features/architecture-explorer/ui/state/store/store.js";
 
+import type { ArchitectureReferenceNode } from "@repoatlas/analyzer/architecture";
 
-export function ArchitectureExplorerUIStateProvider({ activeFeatureName, availableImportSourcesByScope, children }: {
+export function ArchitectureExplorerUIStateProvider({ activeFeatureName, referenceNodes, availableImportSourcesByScope, children }: {
   activeFeatureName: string;
+  referenceNodes: readonly ArchitectureReferenceNode[];
   availableImportSourcesByScope: Readonly<Record<string, readonly string[]>>;
   children: ReactNode;
 }): ReactElement {
   const [state, dispatch] = useReducer(
     architectureExplorerUIReducer,
-    `project:${activeFeatureName}`,
-    createArchitectureExplorerUIState,
+    { scope: `project:${activeFeatureName}`, nodes: referenceNodes },
+    ({ scope, nodes }) => createArchitectureExplorerUIState(scope, nodes),
   );
   const scope = `${state.treeView}:${activeFeatureName}`;
   const importSources = availableImportSourcesByScope[scope] ?? [];

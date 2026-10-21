@@ -22,6 +22,8 @@ it("discovers, previews and generates the default React project", async () => {
   expect(fs.readdirSync(directory)).toEqual([]);
   const result = await invoke(["seed", "--feature", "orders"]);
   expect(result.seed.projection).toEqual(preview.seed.projection);
+  expect(result.seed.design.paths).toMatchObject({ source: "client/src", features: "client/src/features" });
+  expect(result.seed.projection.map(({ path }) => path)).toContain("client/src/app/main.ts");
   expect(output.at(-1)).toContain("npm run dev");
   expect(result.seed.design.runtime).toBe("react-vite");
 });

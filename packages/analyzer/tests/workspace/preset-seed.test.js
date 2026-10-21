@@ -22,7 +22,7 @@ it.each([
   ["simple", "api"], ["standard", "api/dto"], ["advanced", "api/read"],
 ])("seeds %s, passes every provider and reports a removed required boundary", async (preset, boundary) => {
   const root = temporaryRoot();
-  const options = { featureName: "orders", architecture: { version: 2,
+  const options = { featureName: "orders", paths: { source: "src" }, architecture: { version: 2,
     layers: { infrastructure: "adapters" }, extensions: { "backend-integration": true },
     features: { orders: profile(preset) } } };
   const preview = seedWorkspace(root, { ...options, dryRun: true });
@@ -55,7 +55,7 @@ it("checks mixed local profiles with independent requirements and unchanged role
   const root = temporaryRoot();
   const architecture = { version: 2, layers: { infrastructure: "adapters" },
     extensions: { "backend-integration": true }, features: { orders: profile("advanced"), billing: profile("simple") } };
-  seedWorkspace(root, { architecture, featureName: "orders" });
+  seedWorkspace(root, { architecture, featureName: "orders", paths: { source: "src" } });
   const billing = path.join(root, "src/features/billing");
   fs.mkdirSync(path.join(billing, "adapters/api"), { recursive: true });
   fs.writeFileSync(path.join(billing, "index.ts"), "// Public entrypoint.\n");

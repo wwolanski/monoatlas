@@ -25,11 +25,11 @@ describe("decision architecture public commands", () => {
     await runRepoAtlas({ root, argv: ["seed", "--feature", "orders", "--dry-run", "--format=json"], write: (value) => json.push(value) });
     const plan = JSON.parse(json.join(""));
     expect(plan.apiVersion).toBe("repoatlas.seed/v2");
-    expect(plan.entries).toContainEqual(expect.objectContaining({ path: "src/features/orders/index.ts", reason: expect.objectContaining({ code: "runtime-example" }) }));
-    expect(plan.directories).toContain("src/features/orders/application");
-    expect(plan.directories).toContain("src/features/orders/infrastructure/storage");
-    expect(plan.files).toContain("src/app/main.ts");
-    expect(plan.files).toContain("src/features/orders/domain/model.ts");
+    expect(plan.entries).toContainEqual(expect.objectContaining({ path: "client/src/features/orders/index.ts", reason: expect.objectContaining({ code: "runtime-example" }) }));
+    expect(plan.directories).toContain("client/src/features/orders/application");
+    expect(plan.directories).toContain("client/src/features/orders/infrastructure/storage");
+    expect(plan.files).toContain("client/src/app/main.ts");
+    expect(plan.files).toContain("client/src/features/orders/domain/model.ts");
     const text = [];
     await runRepoAtlas({ root, argv: ["seed", "--feature", "orders", "--dry-run"], write: (value) => text.push(value) });
     expect(text.join("\n")).toContain("explicitly selected feature");
@@ -71,7 +71,7 @@ describe("decision architecture public commands", () => {
     expect(config.architecture).toMatchObject({ version: 2, extensions: { "backend-integration": true }, decisions: { "api-operations": "read-write", "api-contracts": "dto" } });
     expect(serializedConfig.architecture).toEqual(config.architecture);
     expect(serializedConfig.scaffolding).toMatchObject({ version: 1, selection: { excluded: [], examples: [] } });
-    expect(fs.existsSync(path.join(root, "src/features/orders/infrastructure/api/gateway.ts"))).toBe(true);
+    expect(fs.existsSync(path.join(root, "client/src/features/orders/infrastructure/api/gateway.ts"))).toBe(true);
     const result = await runRepoAtlas({ root, argv: ["check", "--format=json"], write() {} });
     expect(result.ok, JSON.stringify(result)).toBe(true);
     expect(result.diagnostics).toEqual([]);
@@ -81,7 +81,7 @@ describe("decision architecture public commands", () => {
 
   it("persists feature-specific selections through the library seed API", () => {
     const root = rootDirectory();
-    seedWorkspace(root, { featureName: "billing", architecture: { version: 2, features: {
+    seedWorkspace(root, { featureName: "billing", paths: { source: "src" }, architecture: { version: 2, features: {
       billing: { extensions: { "client-state": true }, decisions: { "state-selectors": "directory" } },
     } } });
     prepareReactPlatformFixture(root);
@@ -98,11 +98,11 @@ describe("decision architecture public commands", () => {
     expect(result.ok, JSON.stringify(result)).toBe(true);
     const reference = await runRepoAtlas({ root, argv: ["reference", "--feature", "orders"], write() {} });
     expect(reference.reference.flows).toContainEqual(expect.objectContaining({ from: "application", via: "composition", to: "server-cache" }));
-    fs.rmSync(path.join(root, "src/features/orders/composition/cache"), { recursive: true });
+    fs.rmSync(path.join(root, "client/src/features/orders/composition/cache"), { recursive: true });
     const invalid = await runRepoAtlas({ root, argv: ["repo", "--format=json"], write() {} });
     expect(invalid.ok).toBe(false);
     expect(invalid.diagnostics).toContainEqual(expect.objectContaining({
-      ruleId: "STRUCTURE-002", location: { file: "src/features/orders/composition/cache" },
+      ruleId: "STRUCTURE-002", location: { file: "client/src/features/orders/composition/cache" },
       evidence: expect.objectContaining({ module: "composition", policyIds: expect.arrayContaining(["event-invalidation"]) }),
     }));
   }, 30000);

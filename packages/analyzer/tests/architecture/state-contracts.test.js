@@ -32,6 +32,7 @@ function policyNode(result, module, responsibility, suffix = "") {
 
 function stateDesign(uiEngine, workflowEngine) {
   return createSeedDesign({
+    paths: { source: "src" },
     featureNames: ["orders"],
     architecture: {
       version: 2,

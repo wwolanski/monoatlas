@@ -43,10 +43,14 @@ export function selectArchitectureExplorerSelection(
   activeFeatureName: string,
   activeReference: SeedProject["references"][number] | undefined,
 ): ArchitectureExplorerSelection {
-  const selectedEntry = project.entries.find((entry) => entry.path === state.selectedPath && entry.owner === state.selectedOwner);
-  const selectedReference = project.references.find((reference) => reference.nodes.some((node) =>
-    node.role === "feature" && node.path.endsWith(`/${state.selectedOwner}`))) ?? activeReference;
-  const referenceNode = selectedReference?.nodes.find((node) => node.path === state.selectedPath);
+  const requestedReference = project.references.find((reference) => reference.nodes.some((node) =>
+      node.role === "feature" && node.owner === state.selectedOwner)) ?? activeReference;
+  const requestedReferenceNode = requestedReference?.nodes.find((node) => node.path === state.selectedPath);
+  const requestedEntry = project.entries.find((entry) => entry.path === state.selectedPath && entry.owner === state.selectedOwner);
+  const selectedEntry = requestedEntry ??
+    (requestedReferenceNode ? undefined : project.entries.find((entry) => entry.owner === activeFeatureName && entry.role === "feature") ?? project.entries[0]);
+  const selectedReference = requestedEntry || requestedReferenceNode ? requestedReference : activeReference;
+  const referenceNode = selectedReference?.nodes.find((node) => node.path === (selectedEntry?.path ?? state.selectedPath));
   const selected = selectedEntry ?? referenceNode ?? project.entries.find((entry) =>
     entry.owner === activeFeatureName && entry.kind === "directory") ?? project.entries[0];
   return { selectedEntry, selectedReference, referenceNode, selected };
