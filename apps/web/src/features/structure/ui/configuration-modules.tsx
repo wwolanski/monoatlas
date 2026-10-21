@@ -1,10 +1,13 @@
 import { getArchitectureOptions } from "@repoatlas/analyzer/architecture";
 
 import { architectureRequirementIds, architectureRequirementsEnabled } from "@web/features/structure/domain/architecture-requirements.js";
+import { explainArchitectureChoice } from "@web/features/structure/domain/choice-explanation.js";
 import { getStructureDecisionAvailability } from "@web/features/structure/domain/structure-configuration.js";
+import { ArchitectureChoiceSelect } from "@web/features/structure/ui/architecture-choice-select.js";
+import { ChoiceInfo } from "@web/features/structure/ui/choice-explanation-dialog.js";
 import type { ConfigurationProps } from "@web/features/structure/ui/configuration-panel.types.js";
 import { baseline, catalog, decisions, extensions } from "@web/features/structure/ui/structure-model.js";
-import { DecisionSelect, SemanticMark } from "@web/features/structure/ui/structure-visuals.js";
+import { SemanticMark } from "@web/features/structure/ui/structure-visuals.js";
 
 import type { ReactElement } from "react";
 
@@ -41,28 +44,29 @@ export function ConfigurationModules({ moduleIds, options, reference, featureNam
         const canEnable = missingRequirements.length === 0;
         return <div className="module-card" key={id} role="group" aria-label={module.label}>
           <div className="module-card-heading"><SemanticMark identity={module.identity} /><h4>{module.label}</h4>
+            {extensionId && !canEnable && <ChoiceInfo label={`${extensionDefinition?.label} capability`} explain={() => explainArchitectureChoice(reference, module.scope === "repository" ? undefined : normalizedFeatureName,
+              { kind: "extension", id: extensionId, value: true }, { value: true, available: false, requires: prerequisites,
+                reasons: [{ code: "extension-required", message: `Enable required extensions: ${missingRequirements.join(", ")}.` }] })} />}
             {extensionId && extensionDefinition && <button className="capability-switch" type="button" role="switch" aria-label={extensionDefinition.label} aria-checked={requested} disabled={!canEnable} data-color={module.identity.color} onClick={() => updateExtension(extensionId, !requested)}><span>{requested ? "On" : "Off"}</span><span className="switch-track" aria-hidden="true"><span className="switch-thumb" /></span></button>}
           </div>
           <p className="module-card-description">{module.description}</p>
           <p className="field-hint">{module.scope === "repository" ? "Repository-wide choices stay the same when you switch the active feature." : `Choices below apply to ${normalizedFeatureName}.`}</p>
-          {extensionId && !canEnable && <p className="module-requirement">Enable {missingRequirements.map((requirement) => catalog.extensions[requirement]?.label ?? requirement).join(", ")} first.</p>}
           {ownedDecisions.filter(([, definition]) => architectureRequirementsEnabled(definition.requires, options.extensions)).map(([decisionId, definition]) => {
             const selectedValue = decisionRecord.find((decision) => decision.id === decisionId)?.value ?? options.decisions[decisionId] ?? baseline.decisions[decisionId];
             const selectedOption = definition.options[selectedValue];
             const resolvedDecision = moduleOptions.decisions.find((decision) => decision.id === decisionId);
             const availability = getStructureDecisionAvailability(reference, normalizedFeatureName, decisionId, resolvedDecision?.options ?? []);
-            const selectedAvailability = availability.find((option) => option.value === selectedValue);
-            const decisionControl = <DecisionSelect label={definition.label} value={selectedValue} options={definition.options} availability={availability} onValueChange={(value) => updateDecision(decisionId, value)} />;
+            const decisionControl = <ArchitectureChoiceSelect label={definition.label} value={selectedValue} choices={Object.entries(definition.options).map(([value, option]) => {
+              const status = availability.find((entry) => entry.value === value);
+              return { value, label: option.label, identity: option.identity,
+                explain: status?.available === false ? () => explainArchitectureChoice(reference, definition.scope === "repository" ? undefined : normalizedFeatureName, { kind: "decision", id: decisionId, value }, status) : undefined };
+            })} onValueChange={(value) => updateDecision(decisionId, value)} />;
             const affectedIds = decisionRecord.find((decision) => decision.id === decisionId)?.affectedModules ?? [];
             const crossModuleEffects = affectedIds.filter((affectedId) => affectedId !== id);
             return <div className="module-decision" key={decisionId}>
               <div className="module-decision-heading"><SemanticMark identity={definition.identity} /><span>{definition.label}</span><span className="decision-scope">{definition.scope}</span></div>
               {decisionControl}
               <p className="field-hint">{selectedOption?.description ?? definition.description}</p>
-              {selectedAvailability && !selectedAvailability.available && <p className="module-requirement" role="status">Current choice is unavailable: {selectedAvailability.reasons.map((reason) => reason.message).join(" ")}</p>}
-              {availability.filter((option) => !option.available).map((option) => <p className="module-requirement" key={`${decisionId}-${option.value}`}>
-                {definition.options[option.value]?.label ?? option.label ?? option.value}: {option.reasons.map((reason) => reason.message).join(" ")}
-              </p>)}
               {crossModuleEffects.length > 0 && <div className="influence-chips" role="list" aria-label={`Modules affected by ${definition.label}`}>
                 {crossModuleEffects.map((affectedId) => <span className="influence-chip" key={affectedId} role="listitem">{catalog.modules[affectedId] && <SemanticMark identity={catalog.modules[affectedId].identity} className="chip-identity" />}<span>{catalog.modules[affectedId]?.label ?? affectedId}</span></span>)}
               </div>}
@@ -72,18 +76,14 @@ export function ConfigurationModules({ moduleIds, options, reference, featureNam
       })}
     </section>
     {moduleIds.some((module) => catalog.modules[module]?.scope === "feature") && featureOptions.presets.some((profile) => moduleIds.includes(profile.module)) && <section className="config-section profile-config-section"><h3 className="section-label">FEATURE PROFILES</h3>
-      {featureOptions.presets.filter((profile) => moduleIds.includes(profile.module)).map((profile) => <label className="field" key={profile.module}>
+      {featureOptions.presets.filter((profile) => moduleIds.includes(profile.module)).map((profile) => <div className="field" key={profile.module}>
         <span className="field-label">{catalog.modules[profile.module]?.label ?? profile.module} profile</span>
-        <select aria-label={`${catalog.modules[profile.module]?.label ?? profile.module} profile`} className="profile-select" value={profile.current?.preset ?? ""} onChange={(event) => {
-          const selected = profile.options.find((option) => option.value === event.target.value);
-          updatePreset(profile.module, selected?.value ?? null, selected?.version ?? 1);
-        }}>
-          <option value="">No profile</option>
-          {profile.options.map((option) => <option key={`${option.value}@${option.version}`} value={option.value} disabled={!option.available}>{option.label} · v{option.version}</option>)}
-        </select>
+        <ArchitectureChoiceSelect label={`${catalog.modules[profile.module]?.label ?? profile.module} profile`} value={profile.current?.preset ?? ""} choices={[
+          { value: "", label: "No profile" }, ...profile.options.map((option) => ({ value: option.value, label: `${option.label} · v${option.version}`,
+            explain: option.available ? undefined : () => explainArchitectureChoice(reference, normalizedFeatureName, { kind: "preset", id: profile.module, value: option.value }, option) })),
+        ]} onValueChange={(value) => { const selected = profile.options.find((option) => option.value === value); updatePreset(profile.module, selected?.value ?? null, selected?.version ?? 1); }} />
         <p className="field-hint">Selects local defaults for this feature. It does not enable required capabilities automatically. Removing the profile also clears its local overrides.</p>
-        {profile.options.filter((option) => !option.available).map((option) => <p className="module-requirement" key={`unavailable-${option.value}`}>{option.label}: {option.reasons.map((reason) => reason.message).join(" ")}</p>)}
-      </label>)}
+      </div>)}
     </section>}
   </>;
 }

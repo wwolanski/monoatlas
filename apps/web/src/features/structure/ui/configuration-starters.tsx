@@ -1,5 +1,7 @@
 import { getSeedExclusionReason, getSeedExampleAvailability } from "@repoatlas/analyzer/architecture";
 
+import { explainSeedExample, explainSeedNode } from "@web/features/structure/domain/seed-choice-explanation.js";
+import { ChoiceInfo } from "@web/features/structure/ui/choice-explanation-dialog.js";
 import type { ConfigurationProps } from "@web/features/structure/ui/configuration-panel.types.js";
 import { catalog } from "@web/features/structure/ui/structure-model.js";
 
@@ -13,10 +15,11 @@ export function ConfigurationStarters({ reference, nodeIds, selection, toggleExc
     <p className="field-hint">Choose starting areas for the repository. These choices apply to all features.</p>
     {nodes.map((node) => {
       const blocked = getSeedExclusionReason(node, reference);
-      return <label className="starter-choice" key={node.nodeId}>
-        <span><code>{node.path}</code><small>{blocked ?? node.description}</small></span>
-        <input type="checkbox" aria-label={`Include starter ${node.path}`} disabled={Boolean(blocked)} checked={!selection.excluded.some((item) => item.nodeId === node.nodeId && item.owner === node.owner)} onChange={(event) => toggleExcluded(node.nodeId, node.owner, !event.target.checked)} />
-      </label>;
+      return <div className="starter-choice" key={node.nodeId}>
+        <label htmlFor={`starter-area-${node.nodeId}`}><code>{node.path}</code><small>{node.description}</small></label>
+        {blocked && <ChoiceInfo label={`${node.path} starter`} explain={() => explainSeedNode(reference, node, blocked)} />}
+        <input id={`starter-area-${node.nodeId}`} type="checkbox" aria-label={`Include starter ${node.path}`} disabled={Boolean(blocked)} checked={!selection.excluded.some((item) => item.nodeId === node.nodeId && item.owner === node.owner)} onChange={(event) => toggleExcluded(node.nodeId, node.owner, !event.target.checked)} />
+      </div>;
     })}
   </section>;
 }
@@ -30,16 +33,16 @@ export function ConfigurationSeed({ reference, featureName, selection, toggleExc
       {Object.entries(catalog.examples).map(([id, example]) => {
         const included = selection.examples.some((item) => item.id === id && item.owner === featureName);
         const availability = getSeedExampleAvailability(id, reference);
-        return <label className="starter-choice" key={id}><span>{example.label}<small>{availability.available ? example.description : availability.reasons.join(" ")}</small></span><input type="checkbox" aria-label={`Include ${example.label} example for ${featureName}`} disabled={!availability.available && !included} checked={included} onChange={(event) => toggleExample(id, featureName, event.target.checked)} /></label>;
+        return <div className="starter-choice" key={id}><label htmlFor={`example-${id}`}>{example.label}<small>{example.description}</small></label>{!availability.available && <ChoiceInfo label={`${example.label} example`} explain={() => explainSeedExample(reference, featureName, id, availability.reasons)} />}<input id={`example-${id}`} type="checkbox" aria-label={`Include ${example.label} example for ${featureName}`} disabled={!availability.available && !included} checked={included} onChange={(event) => toggleExample(id, featureName, event.target.checked)} /></div>;
       })}
     </section>
     <details className="config-section starter-files"><summary>Starter files</summary>
       <p className="field-hint">Advanced: choose which empty files to generate at the start. Omitting a file keeps its module and architecture active.</p>
       {files.map((node) => {
-        const parentExcluded = excludedNodes.some((ancestor) => ancestor.kind === "directory" && node.path.startsWith(`${ancestor.path}/`));
+        const parentExcluded = excludedNodes.find((ancestor) => ancestor.kind === "directory" && node.path.startsWith(`${ancestor.path}/`));
         const blocked = getSeedExclusionReason(node, reference);
         const included = !parentExcluded && !selection.excluded.some((item) => item.nodeId === node.nodeId && item.owner === node.owner);
-        return <label className="starter-choice" key={`${node.owner}:${node.nodeId}`}><span><code>{node.path}</code><small>{blocked ?? (parentExcluded ? "Enable its repository starter area to include this file." : node.owner === "repository" ? "Repository" : `Feature: ${node.owner}`)}</small></span><input type="checkbox" aria-label={`Include starter file ${node.path}`} checked={included} disabled={parentExcluded || Boolean(blocked)} onChange={(event) => toggleExcluded(node.nodeId, node.owner, !event.target.checked)} /></label>;
+        return <div className="starter-choice" key={`${node.owner}:${node.nodeId}`}><label htmlFor={`starter-${node.owner}-${node.nodeId}`}><code>{node.path}</code><small>{node.owner === "repository" ? "Repository" : `Feature: ${node.owner}`}</small></label>{(blocked || parentExcluded) && <ChoiceInfo label={`${node.path} starter file`} explain={() => explainSeedNode(reference, node, blocked, parentExcluded)} />}<input id={`starter-${node.owner}-${node.nodeId}`} type="checkbox" aria-label={`Include starter file ${node.path}`} checked={included} disabled={Boolean(parentExcluded) || Boolean(blocked)} onChange={(event) => toggleExcluded(node.nodeId, node.owner, !event.target.checked)} /></div>;
       })}
     </details>
   </>;

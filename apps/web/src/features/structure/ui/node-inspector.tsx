@@ -11,7 +11,7 @@ import { NodeDecisions } from "@web/features/structure/ui/node-decisions.js";
 import { catalog, ROLES } from "@web/features/structure/ui/structure-model.js";
 import { FolderIcon, ModuleLabel, SemanticMark } from "@web/features/structure/ui/structure-visuals.js";
 
-interface NodeInspectorProps { node: ArchitectureReferenceNode; reference: DecisionReferenceArchitecture; featureName: string; decisionRecord?: ArchitectureDecisionRecord[]; policyBindings?: ArchitecturePolicyBinding[]; flows?: ArchitectureFlow[]; }
+interface NodeInspectorProps { node: ArchitectureReferenceNode; reference: DecisionReferenceArchitecture; featureName: string; activeTab: string; onTabChange: (tab: string) => void; decisionRecord?: ArchitectureDecisionRecord[]; policyBindings?: ArchitecturePolicyBinding[]; flows?: ArchitectureFlow[]; }
 
 function stateDecisionLabel(moduleId: string, decisionKey: "engineDecision" | "bindingDecision" | "accessDecision" | "subscriptionDecision", value: string | undefined): string | undefined {
   const decisionId = catalog.modules[moduleId]?.state?.[decisionKey];
@@ -24,7 +24,7 @@ function stateResponsibilityLabel(value: string): string {
   return labels[value] ?? value;
 }
 
-export function NodeInspector({ node, reference, featureName, decisionRecord = [], policyBindings = [], flows = [] }: NodeInspectorProps): ReactElement {
+export function NodeInspector({ node, reference, featureName, activeTab, onTabChange, decisionRecord = [], policyBindings = [], flows = [] }: NodeInspectorProps): ReactElement {
   const role = ROLES[node.role];
   const moduleId = node.module ?? node.role;
   const statePolicy = node.statePolicy;
@@ -45,7 +45,7 @@ export function NodeInspector({ node, reference, featureName, decisionRecord = [
       <div className="node-heading"><span className={`node-avatar role-${role?.color ?? "gray"}`}><FolderIcon role={node.role} file={node.kind === "file"} /></span><div><h3>{node.path.split("/").at(-1)}</h3><span className="muted">{role?.label ?? node.role} · {node.kind === "directory" ? "Folder" : "File"}</span></div></div>
       <code className="node-path">{node.path}</code>
     </div>
-    <Tabs.Root defaultValue="overview" className="node-inspector-tabs" key={node.path}>
+    <Tabs.Root value={activeTab} onValueChange={onTabChange} className="node-inspector-tabs">
       <Tabs.List aria-label="Location details">
         <Tabs.Trigger value="overview">Overview</Tabs.Trigger>
         <Tabs.Trigger value="checks">Checks <span className="inspector-tab-count">{inspection.rules.length}</span></Tabs.Trigger>
@@ -77,7 +77,7 @@ export function NodeInspector({ node, reference, featureName, decisionRecord = [
         </div>)}</details>}
       </Tabs.Content>
       <Tabs.Content value="checks"><NodeChecks coverage={coverage} /></Tabs.Content>
-      <Tabs.Content value="decisions"><NodeDecisions decisions={inspection.decisions} origins={node.provenance ?? []} options={architectureOptions} presets={inspection.presets} /></Tabs.Content>
+      <Tabs.Content value="decisions"><NodeDecisions decisions={inspection.decisions} origins={node.provenance ?? []} options={architectureOptions} reference={reference} presets={inspection.presets} /></Tabs.Content>
     </Tabs.Root>
   </>;
 }

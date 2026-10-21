@@ -86,6 +86,29 @@ describe("reference tree", () => {
       .toBe("file");
   });
 
+  it("places directories before files at every depth while preserving each group order", () => {
+    const mixedNodes = [
+      nodes[0],
+      { ...nodes[1], path: "src/z-feature", nodeId: "repository.z-feature" },
+      { ...nodes[1], path: "src/a-file.ts", nodeId: "repository.a-file", kind: "file" },
+      { ...nodes[1], path: "src/a-feature", nodeId: "repository.a-feature" },
+      { ...nodes[2], path: "src/z-feature/z-file.ts", nodeId: "z.file", kind: "file" },
+      { ...nodes[2], path: "src/z-feature/a-child", nodeId: "z.child" },
+      { ...nodes[2], path: "src/z-feature/a-file.ts", nodeId: "z.a-file", kind: "file" },
+    ] satisfies ArchitectureReferenceNode[];
+    const original = structuredClone(mixedNodes);
+
+    const tree = buildReferenceTree(mixedNodes);
+
+    expect(tree[0].children.map(({ path }) => path)).toEqual(["src/z-feature", "src/a-feature", "src/a-file.ts"]);
+    expect(tree[0].children[0].children.map(({ path }) => path)).toEqual([
+      "src/z-feature/a-child",
+      "src/z-feature/z-file.ts",
+      "src/z-feature/a-file.ts",
+    ]);
+    expect(mixedNodes).toEqual(original);
+  });
+
   it("keeps matching descendants and their ancestors during search", () => {
     const tree = filterReferenceTree(buildReferenceTree(nodes), "remote contract");
 

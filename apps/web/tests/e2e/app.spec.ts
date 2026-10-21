@@ -26,7 +26,7 @@ async function chooseRadixOption(page: Page, label: string, option: string): Pro
   }
   const trigger = page.getByRole("combobox", { name: label });
   await trigger.click();
-  await page.getByRole("option", { name: option, exact: true }).click();
+  await page.getByRole("radio", { name: option, exact: true }).click();
 }
 
 async function expandPathIfNeeded(scope: Locator, path: string): Promise<void> {
@@ -99,7 +99,7 @@ test.describe("repository structure explorer", () => {
     await chooseRadixOption(page, "UI state binding", "Separate hooks");
     const binding = page.getByRole("combobox", { name: "UI state binding" });
     await binding.click();
-    await expect(page.getByRole("option", { name: "Direct consumption" })).toHaveAttribute("aria-disabled", "true");
+    await expect(page.getByRole("radio", { name: "Direct consumption" })).toBeDisabled();
     await expect(page.getByText("Current choice is unavailable", { exact: false })).toHaveCount(0);
     await page.keyboard.press("Escape");
 
@@ -126,9 +126,9 @@ test.describe("repository structure explorer", () => {
     await selectConfigurationCategory(page, "State");
     await chooseRadixOption(page, "Feature UI state", "On");
     await expect(configuration).toContainText("Separate hooks is a RepoAtlas integration convention, not a React requirement.");
-    await expect(configuration).toContainText('"UI state binding" to use "Separate hooks"');
+    await expect(configuration).not.toContainText('Decision ui-state-engine=react');
     await page.getByRole("combobox", { name: "UI state binding" }).click();
-    await expect(page.getByRole("option", { name: "Direct consumption", exact: true })).toHaveAttribute("aria-disabled", "true");
+    await expect(page.getByRole("radio", { name: "Direct consumption", exact: true })).toBeDisabled();
     await page.keyboard.press("Escape");
 
     await selectConfigurationCategory(page, "UI");
@@ -297,7 +297,7 @@ test.describe("repository structure explorer", () => {
     const configuration = page.getByRole("complementary", { name: "Configuration" });
     await selectConfigurationCategory(page, "Backend");
     await chooseRadixOption(page, "Backend integration", "On");
-    await configuration.getByRole("combobox", { name: "Backend integration profile" }).selectOption("advanced");
+    await chooseRadixOption(page, "Backend integration profile", "Advanced · v1");
     await selectConfigurationCategory(page, "State");
     await chooseRadixOption(page, "Server cache", "On");
     await chooseRadixOption(page, "Cache invalidation", "Application events");
@@ -305,15 +305,15 @@ test.describe("repository structure explorer", () => {
     await configuration.getByRole("textbox", { name: "New feature name" }).fill("billing");
     await configuration.getByRole("button", { name: "Add feature", exact: true }).click();
     await selectConfigurationCategory(page, "Backend");
-    await configuration.getByRole("combobox", { name: "Backend integration profile" }).selectOption("standard");
+    await chooseRadixOption(page, "Backend integration profile", "Standard · v1");
     await chooseRadixOption(page, "Backend integration", "Off");
     await expect(page.locator(".projection-error")).toHaveCount(0);
-    await expect(configuration.getByRole("combobox", { name: "Backend integration profile" })).toHaveValue("");
+    await expect(configuration.getByRole("combobox", { name: "Backend integration profile" })).toContainText("No profile");
     await selectConfigurationCategory(page, "State");
     await expect(configuration.getByRole("switch", { name: "Server cache", exact: true })).toHaveAttribute("aria-checked", "false");
     await configuration.getByRole("combobox", { name: "Active feature", exact: true }).selectOption("orders");
     await selectConfigurationCategory(page, "Backend");
-    await expect(configuration.getByRole("combobox", { name: "Backend integration profile" })).toHaveValue("");
+    await expect(configuration.getByRole("combobox", { name: "Backend integration profile" })).toContainText("No profile");
     await page.getByRole("button", { name: "Preview seed" }).click();
     const dialog = page.getByRole("dialog", { name: "Start with this structure" });
     for (const feature of ["orders", "billing"]) {
@@ -392,7 +392,7 @@ test.describe("repository structure explorer", () => {
       const checks = inspector.getByRole("region", { name: "Automated checks" });
       await expect(checks).toContainText(present);
       await expect(checks).not.toContainText(absent);
-      await expect(checks).toContainText("Not run");
+      await expect(checks.getByRole("button", { name: /Control status for .*: Not run/ }).first()).toBeVisible();
     }
   });
 
@@ -403,16 +403,23 @@ test.describe("repository structure explorer", () => {
     await inspector.getByText("Available choices", { exact: false }).click();
     const api = inspector.locator(".node-choice").filter({ has: page.getByRole("heading", { name: "API operations", exact: true }) });
     await expect(api).toContainText("Unavailable");
-    await expect(api).toContainText("Enable required extension: backend-integration.");
+    await api.getByRole("button", { name: "Info: Operations together · API operations", exact: true }).click();
+    const explanation = page.getByRole("dialog", { name: "Why is this choice unavailable?" });
+    await expect(explanation).toContainText("Backend integration");
+    await expect(explanation).toContainText("Currently: Off");
+    await page.keyboard.press("Escape");
     const http = inspector.locator(".node-choice").filter({ has: page.getByRole("heading", { name: "HTTP client", exact: true }) }).last();
-    await expect(http).toContainText("cannot be changed for one feature");
+    await http.getByRole("button", { name: /Info:/ }).first().click();
+    await expect(explanation).toContainText("entire repository");
+    await page.keyboard.press("Escape");
     await inspector.getByRole("tab", { name: /^Checks/ }).click();
     const controls = inspector.getByRole("region", { name: "Automated checks" });
-    await expect(controls).toContainText("Not run");
-    await controls.getByText("Control status", { exact: true }).first().click();
-    await expect(controls).toContainText("Runtime configuration: unknown");
-    await expect(controls).toContainText("availability unknown");
-    await expect(controls).not.toContainText("passed");
+    const status = controls.getByRole("button", { name: /Control status for .*: Not run/ }).first();
+    await status.hover();
+    const tooltip = page.getByRole("tooltip");
+    await expect(tooltip).toContainText("Runtime configuration: unknown");
+    await expect(tooltip).toContainText("availability unknown");
+    await expect(tooltip).not.toContainText("Passed");
   });
 
   test("previews a local feature profile, explicit deviation, and seed arguments", async ({ page }) => {
@@ -422,12 +429,15 @@ test.describe("repository structure explorer", () => {
     const backend = configuration.getByRole("group", { name: "Backend integration", exact: true });
     const profile = configuration.getByRole("combobox", { name: "Backend integration profile", exact: true });
     await expect(backend.getByRole("switch", { name: "Backend integration", exact: true })).toHaveAttribute("aria-checked", "false");
-    await expect(profile.locator("option[value=advanced]")).toHaveAttribute("disabled", "");
-    await expect(configuration).toContainText("Advanced: Enable required extension: backend-integration.");
+    await profile.click();
+    await expect(page.getByRole("radio", { name: "Advanced · v1", exact: true })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Info: Advanced · v1 · Backend integration profile", exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(configuration).not.toContainText("Enable required extension:");
 
     await configuration.getByRole("group", { name: "Backend integration", exact: true }).getByRole("switch", { name: "Backend integration", exact: true }).click();
     await chooseRadixOption(page, "API contracts", "DTO boundary");
-    await profile.selectOption("simple");
+    await chooseRadixOption(page, "Backend integration profile", "Simple · v1");
     await expect(backend.getByRole("combobox", { name: "API operations" })).toHaveText("Operations together");
     await expect(backend.getByRole("combobox", { name: "API contracts" })).toHaveText("Colocated contracts");
     const inspector = page.getByRole("complementary", { name: "Inspector" });
@@ -442,7 +452,7 @@ test.describe("repository structure explorer", () => {
     await selectConfigurationCategory(page, "Project");
     await configuration.getByRole("textbox", { name: "Feature name", exact: true }).fill(" orders ");
     await selectConfigurationCategory(page, "Backend");
-    await expect(profile).toHaveValue("simple");
+    await expect(profile).toContainText("Simple · v1");
 
     await page.getByRole("button", { name: /Preview seed/ }).click();
     const dialog = page.getByRole("dialog", { name: "Start with this structure" });
@@ -459,7 +469,7 @@ test.describe("repository structure explorer", () => {
     await selectConfigurationCategory(page, "Project");
     await configuration.getByRole("textbox", { name: "Feature name", exact: true }).fill("");
     await selectConfigurationCategory(page, "Backend");
-    await expect(profile).toHaveValue("simple");
+    await expect(profile).toContainText("Simple · v1");
     await expect(backend.getByRole("switch", { name: "Backend integration", exact: true })).toBeEnabled();
     await expect(page.getByRole("button", { name: /Preview seed/ })).toBeDisabled();
     await selectConfigurationCategory(page, "Project");
@@ -469,7 +479,7 @@ test.describe("repository structure explorer", () => {
     await expect(backendSwitch).toBeEnabled();
     await backendSwitch.click();
     await expect(backendSwitch).toHaveAttribute("aria-checked", "false");
-    await expect(profile).toHaveValue("");
+    await expect(profile).toContainText("No profile");
     await expect(page.locator(".projection-error")).toHaveCount(0);
   });
 
@@ -485,7 +495,9 @@ test.describe("repository structure explorer", () => {
     await expect(backend.locator('svg[data-icon="network"]').first()).toHaveAttribute("data-color", "violet");
     await selectConfigurationCategory(page, "State");
     await expect(cache.getByRole("switch", { name: "Server cache", exact: true })).toBeDisabled();
-    await expect(cache).toContainText("Enable Backend integration first.");
+    await cache.getByRole("button", { name: "Info: Server cache capability", exact: true }).click();
+    await expect(page.getByRole("dialog", { name: "Why is this choice unavailable?" })).toContainText("Enable Backend integration");
+    await page.keyboard.press("Escape");
 
     await selectConfigurationCategory(page, "Backend");
     await chooseRadixOption(page, "Backend integration", "On");
@@ -658,7 +670,7 @@ test.describe("repository structure explorer", () => {
       await expect(page.getByRole("button", { name: "Tree guide", exact: true })).toBeFocused();
 
       await inspectButton(explorer, "src").click();
-      await expect(inspector.getByRole("tab", { name: "Overview", exact: true })).toHaveAttribute("aria-selected", "true");
+      await expect(checks).toHaveAttribute("aria-selected", "true");
       await inspector.getByRole("tab", { name: "Decisions", exact: true }).click();
       await expect(inspector).toContainText("No configurable choices directly affect this location.");
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -756,17 +768,17 @@ test.describe("repository structure explorer", () => {
     const configuration = page.getByRole("complementary", { name: "Configuration" });
     await selectConfigurationCategory(page, "Backend");
     await configuration.getByRole("group", { name: "Backend integration", exact: true }).getByRole("switch", { name: "Backend integration", exact: true }).click();
-    await configuration.getByRole("combobox", { name: "Backend integration profile" }).selectOption("simple");
+    await chooseRadixOption(page, "Backend integration profile", "Simple · v1");
 
     await selectConfigurationCategory(page, "Project");
     await configuration.getByRole("textbox", { name: "New feature name" }).fill("billing");
     await configuration.getByRole("button", { name: "Add feature" }).click();
     await selectConfigurationCategory(page, "Backend");
-    await configuration.getByRole("combobox", { name: "Backend integration profile" }).selectOption("advanced");
+    await chooseRadixOption(page, "Backend integration profile", "Advanced · v1");
     await configuration.getByRole("combobox", { name: "Active feature", exact: true }).selectOption("orders");
-    await expect(configuration.getByRole("combobox", { name: "Backend integration profile" })).toHaveValue("simple");
+    await expect(configuration.getByRole("combobox", { name: "Backend integration profile" })).toContainText("Simple · v1");
     await configuration.getByRole("combobox", { name: "Active feature", exact: true }).selectOption("billing");
-    await expect(configuration.getByRole("combobox", { name: "Backend integration profile" })).toHaveValue("advanced");
+    await expect(configuration.getByRole("combobox", { name: "Backend integration profile" })).toContainText("Advanced · v1");
 
     await configuration.getByRole("combobox", { name: "Active feature", exact: true }).selectOption("orders");
     await selectConfigurationCategory(page, "Project");
@@ -815,7 +827,7 @@ test.describe("repository structure explorer", () => {
     const featureName = configuration.getByRole("textbox", { name: "Feature name", exact: true });
     await selectConfigurationCategory(page, "Backend");
     await configuration.getByRole("group", { name: "Backend integration", exact: true }).getByRole("switch", { name: "Backend integration", exact: true }).click();
-    await configuration.getByRole("combobox", { name: "Backend integration profile" }).selectOption("simple");
+    await chooseRadixOption(page, "Backend integration profile", "Simple · v1");
 
     await selectConfigurationCategory(page, "Project");
     await featureName.fill("constructor");
@@ -830,12 +842,12 @@ test.describe("repository structure explorer", () => {
     await featureName.fill("orders");
     await expect(page.locator(".projection-error")).toHaveCount(0);
     await selectConfigurationCategory(page, "Backend");
-    await expect(configuration.getByRole("combobox", { name: "Backend integration profile" })).toHaveValue("simple");
+    await expect(configuration.getByRole("combobox", { name: "Backend integration profile" })).toContainText("Simple · v1");
     await page.getByRole("button", { name: "Preview seed" }).click();
     const recoveredDesign = page.getByRole("dialog", { name: "Start with this structure" }).locator(".code-block pre code");
     await expect(recoveredDesign).toContainText('"preset": "simple"');
     await page.keyboard.press("Escape");
-    await configuration.getByRole("combobox", { name: "Backend integration profile" }).selectOption("");
+    await chooseRadixOption(page, "Backend integration profile", "No profile");
     const backend = configuration.getByRole("group", { name: "Backend integration", exact: true }).getByRole("switch", { name: "Backend integration", exact: true });
     await backend.click();
     await selectConfigurationCategory(page, "Project");
@@ -845,11 +857,12 @@ test.describe("repository structure explorer", () => {
     await backend.click();
     await expect(page.getByRole("combobox", { name: "HTTP client" })).toBeVisible();
     await page.getByRole("combobox", { name: "HTTP client" }).click();
-    await expect(page.getByRole("option", { name: "Shared transport" })).toHaveAttribute("aria-disabled", "true");
-    await expect(page.getByRole("option", { name: "Feature-owned transport" })).toHaveAttribute("aria-disabled", "true");
+    await expect(page.getByRole("radio", { name: "Shared transport" })).toBeDisabled();
+    await expect(page.getByRole("radio", { name: "Feature-owned transport" })).toBeDisabled();
+    await page.getByRole("button", { name: "Info: Shared transport · HTTP client", exact: true }).click();
+    await expect(page.getByRole("dialog", { name: "Why is this choice unavailable?" })).toContainText("entire repository");
     await page.keyboard.press("Escape");
-    await expect(configuration.getByText("Current choice is unavailable", { exact: false }))
-      .toContainText("This choice applies to the repository and cannot be changed for one feature.");
+    await expect(configuration.getByText("Current choice is unavailable", { exact: false })).toHaveCount(0);
     await selectConfigurationCategory(page, "Project");
     await expect(page.locator(".projection-error")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Preview seed" })).toBeEnabled();

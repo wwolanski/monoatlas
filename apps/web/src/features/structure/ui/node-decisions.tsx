@@ -1,8 +1,10 @@
 import { type ReactElement } from "react";
 
+import { explainArchitectureChoice } from "@web/features/structure/domain/choice-explanation.js";
+import { ChoiceInfo } from "@web/features/structure/ui/choice-explanation-dialog.js";
 import { catalog } from "@web/features/structure/ui/structure-model.js";
 
-import type { ArchitectureDecisionRecord, ArchitectureOptions, ArchitectureOrigin, ArchitecturePresetRecord } from "@repoatlas/analyzer/architecture";
+import type { ArchitectureDecisionRecord, ArchitectureOptions, ArchitectureOrigin, ArchitecturePresetRecord, DecisionReferenceArchitecture } from "@repoatlas/analyzer/architecture";
 
 function sourceLabel(source?: string): string {
   return source === "preset" ? "Feature profile" : source === "feature" ? "Feature override" : source === "configuration" ? "Repository choice" : "Blueprint default";
@@ -15,7 +17,8 @@ function originLabel(origin: ArchitectureOrigin): string {
   return `${decision?.label ?? origin.id}: ${decision?.options[origin.value]?.label ?? origin.value}`;
 }
 
-export function NodeDecisions({ decisions, origins, options, presets = [] }: { decisions: readonly ArchitectureDecisionRecord[]; origins: readonly ArchitectureOrigin[]; options: ArchitectureOptions; presets?: readonly ArchitecturePresetRecord[] }): ReactElement {
+export function NodeDecisions({ decisions, origins, options, reference, presets = [] }: { decisions: readonly ArchitectureDecisionRecord[]; origins: readonly ArchitectureOrigin[]; options: ArchitectureOptions; reference: DecisionReferenceArchitecture; presets?: readonly ArchitecturePresetRecord[] }): ReactElement {
+  const featureName = options.scope === "feature" ? options.owner : undefined;
   return <div className="node-tab-content">
     <p className="inspector-intro">The choices that shape this part of the tree. Change them in Configuration on the left.</p>
     {decisions.length ? <div className="node-choice-list">{decisions.map((decision) => {
@@ -45,9 +48,8 @@ export function NodeDecisions({ decisions, origins, options, presets = [] }: { d
         <ul>{decision.options.map((option) => <li key={option.value}>
           <strong>{option.label ?? option.value}</strong> · {option.available ? "Available" : "Unavailable"}
           {option.description && <p>{option.description}</p>}
-          {option.requires.length > 0 && <p>Requires: {option.requires.join(", ")}</p>}
-          {option.affects && <p>Affects: {option.affects.join(", ")}</p>}
-          {option.reasons.map((reason, index) => <p key={`${reason.code}-${index}`}>{reason.message}</p>)}
+          {option.affects && <p>Affects: {option.affects.map((id) => catalog.modules[id]?.label ?? id).join(", ")}</p>}
+          {!option.available && <ChoiceInfo label={`${option.label ?? option.value} · ${decision.label}`} explain={() => explainArchitectureChoice(reference, featureName, { kind: "decision", id: decision.id, value: option.value }, option)} />}
         </li>)}</ul>
       </section>)}
       {options.extensions.map((extension) => <section className="node-choice" key={`extension-${extension.id}`}>
@@ -56,8 +58,7 @@ export function NodeDecisions({ decisions, origins, options, presets = [] }: { d
         <p>{extension.description}</p>
         <ul>{extension.options.map((option) => <li key={String(option.value)}>
           <strong>{option.value ? "Enabled" : "Disabled"}</strong> · {option.available ? "Available" : "Unavailable"}
-          {option.requires.length > 0 && <p>Requires: {option.requires.join(", ")}</p>}
-          {option.reasons.map((reason, index) => <p key={`${reason.code}-${index}`}>{reason.message}</p>)}
+          {!option.available && <ChoiceInfo label={`${option.value ? "On" : "Off"} · ${extension.label}`} explain={() => explainArchitectureChoice(reference, featureName, { kind: "extension", id: extension.id, value: option.value }, option)} />}
         </li>)}</ul>
       </section>)}
       {options.presets.map((profile) => <section className="node-choice" key={`available-profile-${profile.module}`}>
@@ -67,9 +68,9 @@ export function NodeDecisions({ decisions, origins, options, presets = [] }: { d
           <strong>{option.label ?? option.value} · v{option.version}</strong>
           <span className="choice-source">{option.available ? "Available" : "Unavailable"}</span>
           {option.description && <p>{option.description}</p>}
-          <p>Affects: {option.affects?.join(", ") ?? profile.module}{option.requires.length ? ` · Requires: ${option.requires.join(", ")}` : ""}</p>
+          <p>Affects: {(option.affects ?? [profile.module]).map((id) => catalog.modules[id]?.label ?? id).join(", ")}</p>
           <ul>{Object.entries(option.decisions).map(([id, value]) => <li key={id}><strong>{catalog.decisions[id]?.label ?? id}</strong>: {catalog.decisions[id]?.options[value]?.label ?? value}</li>)}</ul>
-          {option.reasons.map((reason, index) => <p key={`${reason.code}-${index}`}>{reason.message}</p>)}
+          {!option.available && <ChoiceInfo label={`${option.label ?? option.value} · ${profile.label}`} explain={() => explainArchitectureChoice(reference, featureName, { kind: "preset", id: profile.module, value: option.value }, option)} />}
         </div>)}
       </section>)}
       {options.decisions.length + options.extensions.length + options.presets.length === 0 && <p className="inspector-empty">No architecture choices are declared for this location.</p>}

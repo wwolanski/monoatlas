@@ -31,6 +31,7 @@ export function StructureFeature({ renderWorkspace }: { renderWorkspace: (slots:
   const { featureNames, activeFeatureName, setActiveFeatureName, addFeature, removeFeature, renameFeature, options, valid, project, design, projectionError, selection, selectionNotice, clearSelectionNotice, rootPaths, updateDecision, updateExtension, updatePreset, toggleExcluded, toggleExample, setRootEnabled, reset } = state;
   const [search, setSearch] = useState("");
   const [treeView, setTreeView] = useState<TreeView>("project");
+  const [inspectorTab, setInspectorTab] = useState("overview");
   const [selectedPath, setSelectedPath] = useState("src/features/orders");
   const [selectedOwner, setSelectedOwner] = useState("orders");
   const [collapsed, setCollapsed] = useState(() => new Set<string>(["src/app", "src/shared"]));
@@ -47,7 +48,7 @@ export function StructureFeature({ renderWorkspace }: { renderWorkspace: (slots:
   const select = (path: string, owner: string): void => { setSelectedPath(path); setSelectedOwner(owner); };
   const renderInspector = (): ReactElement => {
     if (selectedEntry && (selectedEntry.technical || !referenceNode)) return <ProjectEntryInspector entry={selectedEntry} />;
-    if (referenceNode && selectedReference) return <NodeInspector node={referenceNode} reference={selectedReference} featureName={activeFeatureName} decisionRecord={selectedReference.decisionRecord} policyBindings={selectedReference.policyBindings} flows={selectedReference.flows} />;
+    if (referenceNode && selectedReference) return <NodeInspector node={referenceNode} reference={selectedReference} featureName={activeFeatureName} activeTab={inspectorTab} onTabChange={setInspectorTab} decisionRecord={selectedReference.decisionRecord} policyBindings={selectedReference.policyBindings} flows={selectedReference.flows} />;
     return <EmptyState title="No structure available">The selected design has no entries.</EmptyState>;
   };
   return renderWorkspace({

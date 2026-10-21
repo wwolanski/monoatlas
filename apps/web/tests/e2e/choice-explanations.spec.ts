@@ -1,0 +1,115 @@
+import { expect, test } from "@playwright/test";
+
+import type { Page } from "@playwright/test";
+
+async function category(page: Page, name: string): Promise<void> {
+  await page.getByRole("tablist", { name: "Configuration categories" }).getByRole("tab", { name, exact: true }).click();
+}
+
+test("shows visual dependencies for Atomic reads, hides diagnostics and restores focus", async ({ page }, testInfo) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto("/structure.html");
+  await category(page, "State");
+  await page.getByRole("switch", { name: "Feature UI state", exact: true }).click();
+  const state = page.getByRole("group", { name: "Feature UI state", exact: true });
+  const trigger = state.getByRole("combobox", { name: "Subscription granularity", exact: true });
+  await expect(state).not.toContainText("Decision ui-state-engine=");
+  await trigger.click();
+  await expect(page.getByRole("radio", { name: "Atomic reads", exact: true })).toBeDisabled();
+  const info = page.getByRole("button", { name: "Info: Atomic reads · Subscription granularity", exact: true });
+  await expect(info).toBeEnabled();
+  await page.screenshot({ path: testInfo.outputPath("disabled-option-info.png"), animations: "disabled" });
+  await info.click();
+  const dialog = page.getByRole("dialog", { name: "Why is this choice unavailable?" });
+  await expect(dialog).toBeVisible();
+  const blocking = dialog.locator('.dependency-relationship[data-satisfied="false"]');
+  await expect(blocking).toHaveCount(1);
+  await expect(blocking).toContainText("Atomic reads");
+  await expect(blocking).toContainText("Shared UI state implementation");
+  await expect(blocking).toContainText("Zustand v5");
+  await expect(blocking).toContainText("Currently: React reducer + context");
+  await expect(dialog).toContainText("Feature: orders");
+  await expect(dialog.getByText("Decision ui-state-subscriptions=atomic", { exact: false })).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("atomic-reads-dependencies.png"), animations: "disabled" });
+  await dialog.getByRole("tab", { name: "Technical details", exact: true }).click();
+  await expect(dialog).toContainText("Decision ui-state-subscriptions=atomic");
+  await dialog.getByRole("tab", { name: "Dependencies", exact: true }).click();
+  for (let index = 0; index < 7; index += 1) {
+    await page.keyboard.press("Tab");
+    expect(await dialog.evaluate((element) => element.contains(document.activeElement))).toBe(true);
+  }
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  await expect(trigger).toContainText("Selected snapshots");
+  expect(errors).toEqual([]);
+});
+
+test("opens an incoming dependency explanation entirely with the keyboard", async ({ page }) => {
+  await page.goto("/structure.html");
+  await category(page, "State");
+  await page.getByRole("switch", { name: "Feature UI state", exact: true }).click();
+  const trigger = page.getByRole("combobox", { name: "UI state binding", exact: true });
+  await trigger.focus();
+  await page.keyboard.press("ArrowDown");
+  const info = page.getByRole("button", { name: "Info: Direct consumption · UI state binding", exact: true });
+  for (let index = 0; index < 4 && !await info.evaluate((element) => element === document.activeElement); index += 1) await page.keyboard.press("Tab");
+  await expect(info).toBeFocused();
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Why is this choice unavailable?" });
+  const blocking = dialog.locator('.dependency-relationship[data-satisfied="false"]');
+  await expect(blocking).toContainText("Shared UI state implementation");
+  await expect(blocking).toContainText("React reducer + context");
+  await expect(blocking).toContainText("Separate hooks");
+  await expect(blocking).toContainText("With this choice: Direct consumption");
+  await dialog.getByRole("button", { name: "Close explanation", exact: true }).click();
+  await expect(trigger).toBeFocused();
+  await expect(trigger).toContainText("Separate hooks");
+});
+
+test("explains blocked capabilities and profiles with human labels", async ({ page }) => {
+  await page.goto("/structure.html");
+  await category(page, "State");
+  const cache = page.getByRole("group", { name: "Server cache", exact: true });
+  await expect(cache.getByRole("switch")).toBeDisabled();
+  const switchInfo = cache.getByRole("button", { name: "Info: Server cache capability", exact: true });
+  await switchInfo.click();
+  const dialog = page.getByRole("dialog", { name: "Why is this choice unavailable?" });
+  await expect(dialog).toContainText("Backend integration");
+  await expect(dialog).toContainText("Currently: Off");
+  await page.keyboard.press("Escape");
+  await expect(switchInfo).toBeFocused();
+  await category(page, "Backend");
+  const profile = page.getByRole("combobox", { name: "Backend integration profile", exact: true });
+  await profile.click();
+  await expect(page.getByRole("radio", { name: "Advanced · v1", exact: true })).toBeDisabled();
+  await page.getByRole("button", { name: "Info: Advanced · v1 · Backend integration profile", exact: true }).click();
+  await expect(dialog).toContainText("Backend integration");
+  await expect(dialog).toContainText("Enable Backend integration in Backend.");
+  await expect(dialog.getByText("Enable required extension:", { exact: false })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(profile).toBeFocused();
+  await expect(profile).toContainText("No profile");
+});
+
+test("explains integration prerequisites for examples and conditional starter requirements", async ({ page }) => {
+  await page.goto("/structure.html");
+  await category(page, "Seed");
+  await page.getByRole("button", { name: "Info: TanStack Query orders example", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Why is this choice unavailable?" });
+  await expect(dialog).toContainText("TanStack Query v5");
+  await expect(dialog).toContainText("Server cache");
+  await expect(dialog).toContainText("Backend integration");
+  await page.keyboard.press("Escape");
+  await category(page, "State");
+  await page.getByRole("switch", { name: "Feature UI state", exact: true }).click();
+  await category(page, "Seed");
+  await page.getByText("Starter files", { exact: true }).click();
+  const model = page.getByRole("checkbox", { name: "Include starter file src/features/orders/ui/state/store/state.ts", exact: true });
+  await expect(model).toBeDisabled();
+  await page.getByRole("button", { name: "Info: src/features/orders/ui/state/store/state.ts starter file", exact: true }).click();
+  await expect(dialog).toContainText("React reducer + context");
+  await expect(dialog).toContainText("Included in seed");
+  await expect(dialog).toContainText("native React UI-state seed needs its model");
+});

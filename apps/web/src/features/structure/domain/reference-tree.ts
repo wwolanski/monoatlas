@@ -16,6 +16,13 @@ export function buildReferenceTree(nodes: readonly ArchitectureReferenceNode[]):
     if (parent) parent.children.push(entry);
     else roots.push(entry);
   }
+  const directoriesFirst = (left: ReferenceTreeNode, right: ReferenceTreeNode): number =>
+    Number(right.kind === "directory") - Number(left.kind === "directory");
+  const sortSiblings = (siblings: ReferenceTreeNode[]): void => {
+    siblings.sort(directoriesFirst);
+    for (const sibling of siblings) sortSiblings(sibling.children);
+  };
+  sortSiblings(roots);
   return roots;
 }
 
