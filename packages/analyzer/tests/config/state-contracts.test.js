@@ -10,9 +10,9 @@ import { lintMessageRegistry } from "@/registry/index.js";
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-state-config-"));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 const sources = {
-  "src/features/orders/ui/state/model.js": 'import { useState } from "react"; export const store = { setState: useState };',
+  "src/features/orders/ui/state/store/model.js": 'import { useState } from "react"; export const store = { setState: useState };',
   "src/features/orders/ui/state/selectors/read.js": "export const select = (state) => { state.count++; return state.count; };",
-  "src/features/orders/ui/components/view.js": 'import { store } from "@/features/orders/ui/state/model.js"; store.setState({ count: 1 });',
+  "src/features/orders/ui/components/view.js": 'import { store } from "@/features/orders/ui/state/store/model.js"; store.setState({ count: 1 });',
   "src/features/orders/ui/components/use-filter.js": "export function useFilter() { return 1; }",
 };
 for (const [file, source] of Object.entries(sources)) {

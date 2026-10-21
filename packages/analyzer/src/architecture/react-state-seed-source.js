@@ -8,7 +8,6 @@ const SELECTOR_DECISION = "ui-state-selectors";
 const STATE_DEMO_EXAMPLE = "react-ui-state";
 
 const SELECTOR_NODE_IDS = Object.freeze({
-  file: "feature.ui-state-selectors.file.feature-selectors-file",
   directory: "feature.ui-state-selectors.directory.state-selectors",
 });
 
@@ -37,8 +36,9 @@ function stateNode(reference, id, responsibility) {
   return node;
 }
 
-function sourceTypes() {
-  return `export interface UiState {
+function sourceTypes(owner) {
+  return `// ui-state-engine=react; ${owner} owns this UI-state contract, independent of browser effects.
+export interface UiState {
   readonly selectedItemId: string | null;
   readonly draftText: string;
 }
@@ -50,13 +50,17 @@ export type UiStateAction =
 `;
 }
 
-function sourceModel(selectorsInModel, typesPath, sourceRoot) {
+function sourceModel(owner, selectorChoice, selectorsInModel, typesPath, sourceRoot) {
   const imports = renderSeedImportBlock([], [[
     alias(sourceRoot, typesPath),
     `import type { UiState, UiStateAction } from ${quote(alias(sourceRoot, typesPath))};`,
   ]]);
+  const selectorComment = selectorChoice === "colocated"
+    ? "// ui-state-selectors=colocated keeps pure state projections beside the reducer."
+    : "// ui-state-selectors=directory keeps pure projections in the selected selector responsibility.";
   return `${imports}
 
+// ${owner} UI-state store: initial data, actions and transitions. Keep component rendering in UI consumers.
 export function createInitialUiState(): UiState {
   return { selectedItemId: null, draftText: "" };
 }
@@ -83,6 +87,7 @@ export function uiStateReducer(state: UiState, action: UiStateAction): UiState {
       return createInitialUiState();
   }
 }
+${selectorComment}
 ${selectorsInModel ? `
 export const selectSelectedItemId = (state: UiState): string | null => state.selectedItemId;
 export const selectDraftText = (state: UiState): string => state.draftText;
@@ -90,16 +95,17 @@ export const selectHasSelection = (state: UiState): boolean => state.selectedIte
 ` : ""}`;
 }
 
-function sourceSelectors(typesPath, sourceRoot) {
+function sourceSelectors(owner, selectorChoice, typesPath, sourceRoot) {
   return `import type { UiState } from ${quote(alias(sourceRoot, typesPath))};
 
+// ${owner} selectors: ui-state-selectors=${selectorChoice}; pure projections used by the consumer hook.
 export const selectSelectedItemId = (state: UiState): string | null => state.selectedItemId;
 export const selectDraftText = (state: UiState): string => state.draftText;
 export const selectHasSelection = (state: UiState): boolean => state.selectedItemId !== null;
 `;
 }
 
-function sourceContext(typesPath, sourceRoot) {
+function sourceContext(owner, typesPath, sourceRoot) {
   const imports = renderSeedImportBlock(
     [["react", 'import { createContext } from "react";']],
     [
@@ -109,6 +115,7 @@ function sourceContext(typesPath, sourceRoot) {
   );
   return `${imports}
 
+// ${owner} runtime context carries one provider instance's state and dispatch to its UI bindings.
 interface UiStateContextValue {
   readonly state: UiState;
   readonly dispatch: Dispatch<UiStateAction>;
@@ -118,7 +125,7 @@ export const UiStateContext = createContext<UiStateContextValue | null>(null);
 `;
 }
 
-function sourceProvider(contextPath, modelPath, sourceRoot) {
+function sourceProvider(owner, contextPath, modelPath, sourceRoot) {
   const imports = renderSeedImportBlock(
     [
       ["react", 'import { useReducer } from "react";'],
@@ -129,6 +136,7 @@ function sourceProvider(contextPath, modelPath, sourceRoot) {
   );
   return `${imports}
 
+// Mount this ${owner} provider at the feature's composition boundary. Each mount owns fresh state for that feature instance.
 interface UiStateProviderProps {
   children: ReactNode;
 }
@@ -140,7 +148,7 @@ export function UiStateProvider({ children }: UiStateProviderProps): ReactElemen
 `;
 }
 
-function sourceBinding(contextPath, modelPath, typesPath, selectorPath, sourceRoot) {
+function sourceBinding(owner, contextPath, modelPath, typesPath, selectorPath, sourceRoot) {
   const imports = renderSeedImportBlock(
     [
       ["react", 'import { useContext, useMemo } from "react";'],
@@ -152,6 +160,7 @@ function sourceBinding(contextPath, modelPath, typesPath, selectorPath, sourceRo
   );
   return `${imports}
 
+// ${owner} binding hook; ui-state-binding=hooks and ui-state-access=actions expose projections and named actions.
 interface UiStateActions {
   readonly selectItem: (selectedItemId: string | null) => void;
   readonly editDraft: (draftText: string) => void;
@@ -196,6 +205,7 @@ function sourceSelectionPanel(owner, bindingPath, sourceRoot) {
   );
   return `${imports}
 
+// Optional ${owner} UI consumer example; state remains owned by the feature provider and is read through its hook.
 export function StateSelectionPanel(): ReactElement {
   const { selectedItemId, draftText, hasSelection, actions } = useUiState();
   return <section aria-label=${quote(`${owner} shared selection`)}>
@@ -216,6 +226,7 @@ function sourceDraftPanel(owner, bindingPath, sourceRoot) {
   );
   return `${imports}
 
+// Optional ${owner} UI consumer example; draft edits go through the feature's named state action.
 export function StateDraftPanel(): ReactElement {
   const { draftText, selectedItemId, actions } = useUiState();
   return <section aria-label=${quote(`${owner} shared draft`)}>
@@ -240,6 +251,7 @@ function sourceDemoComposition(selectionPath, draftPath, sourceRoot) {
   );
   return `${imports}
 
+// Optional example composition. The application composition owns provider placement separately.
 export function UiStateDemo(): ReactElement {
   return <>
     <StateSelectionPanel />
@@ -299,42 +311,35 @@ export function createReactStateSeedSource(design, references, sourceEntries) {
     let selectorPath = modelPath;
     let selectorsInModel = selectorChoice === "colocated";
 
-    if (selectorChoice !== "colocated") {
-      const selectorNodeId = SELECTOR_NODE_IDS[selectorChoice];
-      const selectorNode = selectorNodeId && reference.nodes.find((node) => node.nodeId === selectorNodeId);
+    if (selectorChoice === "directory") {
+      const selectorNode = reference.nodes.find((node) => node.nodeId === SELECTOR_NODE_IDS.directory);
       if (!selectorNode || selectorNode.module !== "ui-state" || selectorNode.stateRole !== "selector") {
         throw new TypeError(`The React UI-state selector choice "${selectorChoice}" needs its resolved selector node.`);
       }
-      const selectorFileNode = selectorChoice === "directory"
-        ? reference.nodes.find((node) => node.module === "ui-state" && node.stateRole === "selector" &&
-            node.kind === "file" && node.path.startsWith(`${selectorNode.path}/`))
-        : selectorNode;
-      if (selectorChoice === "file" && selectorNode.kind !== "file") {
-        throw new TypeError("The file UI-state selector choice must resolve to a file node.");
-      }
-      selectorPath = selectorChoice === "file" ? selectorNode.path
-        : selectorFileNode?.path ?? `${selectorNode.path}/selectors.ts`;
+      const selectorFileNode = reference.nodes.find((node) => node.module === "ui-state" && node.stateRole === "selector" &&
+        node.kind === "file" && node.path.startsWith(`${selectorNode.path}/`));
+      if (!selectorFileNode) throw new TypeError("Directory UI-state selectors need their resolved selector file.");
+      selectorPath = selectorFileNode.path;
       selectorsInModel = false;
       if (!entries.has(selectorNode.path)) {
         throw new TypeError(`The React UI-state selector choice needs selected seed node "${selectorNode.nodeId}".`);
       }
+    } else if (selectorChoice !== "colocated") {
+      throw new TypeError(`Unsupported React UI-state selector choice "${selectorChoice}".`);
     }
 
-    const typesPath = addFile(store, "state.types.ts", sourceTypes());
-    addFile(modelNode, definition ? "" : "state.ts", sourceModel(selectorsInModel, typesPath, sourceRoot), { replace: Boolean(definition) });
-    if (selectorChoice !== "colocated") {
-      const selectorNodeId = SELECTOR_NODE_IDS[selectorChoice];
-      const selectorNode = reference.nodes.find((node) => node.nodeId === selectorNodeId);
-      const selectorFileNode = selectorChoice === "directory"
-        ? reference.nodes.find((node) => node.module === "ui-state" && node.stateRole === "selector" &&
-            node.kind === "file" && node.path.startsWith(`${selectorNode.path}/`))
-        : selectorNode;
-      addFile(selectorFileNode ?? selectorNode, selectorFileNode || selectorChoice === "file" ? "" : "selectors.ts",
-        sourceSelectors(typesPath, sourceRoot), { replace: true, nodeId: selectorFileNode?.nodeId });
+    const typesPath = addFile(store, "state.types.ts", sourceTypes(feature.owner));
+    addFile(modelNode, definition ? "" : "state.ts", sourceModel(feature.owner, selectorChoice, selectorsInModel, typesPath, sourceRoot), { replace: Boolean(definition) });
+    if (selectorChoice === "directory") {
+      const selectorNode = reference.nodes.find((node) => node.nodeId === SELECTOR_NODE_IDS.directory);
+      const selectorFileNode = reference.nodes.find((node) => node.module === "ui-state" && node.stateRole === "selector" &&
+        node.kind === "file" && node.path.startsWith(`${selectorNode.path}/`));
+      addFile(selectorFileNode, "", sourceSelectors(feature.owner, selectorChoice, typesPath, sourceRoot),
+        { replace: true, nodeId: selectorFileNode.nodeId });
     }
-    const contextPath = addFile(runtime, "ui-state-context.ts", sourceContext(typesPath, sourceRoot));
-    const providerPath = addFile(runtime, "ui-state-provider.tsx", sourceProvider(contextPath, modelPath, sourceRoot));
-    const bindingPath = addFile(binding, "use-ui-state.ts", sourceBinding(contextPath, modelPath, typesPath, selectorPath, sourceRoot));
+    const contextPath = addFile(runtime, "ui-state-context.ts", sourceContext(feature.owner, typesPath, sourceRoot));
+    const providerPath = addFile(runtime, "ui-state-provider.tsx", sourceProvider(feature.owner, contextPath, modelPath, sourceRoot));
+    const bindingPath = addFile(binding, "use-ui-state.ts", sourceBinding(feature.owner, contextPath, modelPath, typesPath, selectorPath, sourceRoot));
     featureProviders.push({ owner: feature.owner, path: providerPath, exportName: "UiStateProvider", bindingPath });
 
     if (!design.selection.examples.some((entry) => entry.id === STATE_DEMO_EXAMPLE && entry.owner === feature.owner)) continue;

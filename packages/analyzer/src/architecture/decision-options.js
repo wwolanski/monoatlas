@@ -101,7 +101,16 @@ export function getArchitectureOptions(reference, node, { featureName } = {}) {
         }
         if (!overrideAllowed) reasons.push({ code: "override-not-allowed", message: "The selected blueprint does not allow this feature to override the choice." });
         const issue = !reasons.length ? compositionIssue(reference, candidate, featureName) : null;
-        if (issue) reasons.push({ code: "invalid-composition", message: issue });
+        if (issue) {
+          reasons.push({ code: "invalid-composition", message: issue });
+          if (!value && featureName !== undefined && catalog.modules[definition.module]?.state) {
+            const request = { kind: "configure-state", feature: featureName, extensions: { [id]: false } };
+            reasons.push({
+              code: "supported-transition",
+              message: `To plan disabling this state extension and retire its scoped choices, save ${JSON.stringify(request)} as disable-state.json and run repoatlas plan disable-state.json. The plan preserves existing source for manual migration.`,
+            });
+          }
+        }
         return { value, available: reasons.length === 0, requires, reasons };
       });
       return { id, label: definition.label, description: definition.description, module: definition.module, current, options };

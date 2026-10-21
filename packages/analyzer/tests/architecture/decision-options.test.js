@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { architectureDecisionCatalog, createReferenceArchitecture, normalizeArchitecture } from "@/architecture/index.js";
 import { getArchitectureOptions } from "@/architecture/decision-options.js";
+import { compareArchitectureChange } from "@/architecture/change-comparison.js";
 import { resolveArchitectureSelections } from "@/architecture/decisions.js";
 
 const paths = { source: "src", features: "src/features", packages: null, tests: null };
@@ -27,6 +28,13 @@ describe("getArchitectureOptions", () => {
     expect(getArchitectureOptions(ref, ref.nodes.find(({ role }) => role === "feature"), { featureName: "orders" })
       .decisions.find(({ id }) => id === "http-client").options.find(({ value }) => value === record.value))
       .toMatchObject({ available: false, reasons: [{ code: "repository-scope" }] });
+  });
+
+  it("offers only the supported colocated and directory selector layouts", () => {
+    const ref = reference({ extensions: { "ui-state": true } });
+    const selectorOptions = get(ref, "/features/orders").decisions.find(({ id }) => id === "ui-state-selectors").options;
+    expect(selectorOptions.map(({ value }) => value)).toEqual(["colocated", "directory"]);
+    expect(() => reference({ extensions: { "ui-state": true }, decisions: { "ui-state-selectors": "file" } })).toThrow();
   });
 
   it("offers repository choices after checking the template against every named feature", () => {
@@ -76,6 +84,33 @@ describe("getArchitectureOptions", () => {
     const ref = reference({ features: { orders: { extensions: { "backend-integration": true, "server-cache": true } } } });
     const option = get(ref, "/features/orders").extensions.find(({ id }) => id === "backend-integration").options.find(({ value }) => !value);
     expect(option).toMatchObject({ available: false, reasons: [{ code: "invalid-composition" }] });
+  });
+
+  it("keeps raw state-extension disabling unavailable and points to its supported plan", () => {
+    const ref = reference({ features: { orders: {
+      extensions: { "client-state": true },
+      decisions: { "state-access": "direct" },
+    } } });
+    const option = get(ref, "/features/orders").extensions.find(({ id }) => id === "client-state")
+      .options.find(({ value }) => !value);
+    const transition = option.reasons.find(({ code }) => code === "supported-transition");
+
+    expect(option.available).toBe(false);
+    expect(option.reasons).toEqual(expect.arrayContaining([
+      expect.objectContaining({ code: "invalid-composition" }),
+      expect.objectContaining({ code: "supported-transition" }),
+    ]));
+    expect(transition.message).toContain('"kind":"configure-state"');
+    expect(transition.message).toContain('"feature":"orders"');
+    expect(transition.message).toContain('"client-state":false');
+    expect(transition.message).toContain("repoatlas plan disable-state.json");
+    expect(ref.architecture.features.orders.extensions["client-state"]).toBe(true);
+    expect(ref.architecture.features.orders.decisions["state-access"]).toBe("direct");
+
+    const request = JSON.parse(transition.message.match(/save (\{.*\}) as disable-state\.json/)[1]);
+    const comparison = compareArchitectureChange({ contract: { architecture: ref.architecture, paths }, change: request });
+    expect(comparison.targetContract.architecture.features.orders.extensions["client-state"]).toBe(false);
+    expect(comparison.targetContract.architecture.features.orders.decisions).not.toHaveProperty("state-access");
   });
 
   it("returns deterministic results and no options for an unknown node", () => {

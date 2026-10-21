@@ -201,6 +201,37 @@ describe("planMigrationReferences", () => {
     expect(result.updates).toEqual([]);
   });
 
+  it("distinguishes unresolved local references from bare modules without assuming bare names are packages", () => {
+    const { root, config } = setup({
+      "src/features/orders/consumer.ts": [
+        'import "./missing.js";',
+        'import "@/features/orders/missing.js";',
+        'import "react";',
+        'import "zustand/vanilla";',
+        'import "@custom/feature";',
+      ].join("\n"),
+    });
+    const settings = { ...config, paths: { source: "src", packages: null, tests: null }, testing: { roots: [] }, rules: {} };
+    const observation = observeArchitectureChange(root, settings, {
+      scope: { path: "src/features/orders" }, requirements: [], boundaries: [],
+    });
+    const limitations = observation.limitations.filter((entry) => entry.code === "unresolved-dependency");
+
+    expect(observation.imports).toEqual(expect.arrayContaining([
+      expect.objectContaining({ specifier: "./missing.js", status: "unresolved" }),
+      expect.objectContaining({ specifier: "@/features/orders/missing.js", status: "unresolved" }),
+      expect.objectContaining({ specifier: "react", status: "unresolved" }),
+      expect.objectContaining({ specifier: "zustand/vanilla", status: "unresolved" }),
+      expect.objectContaining({ specifier: "@custom/feature", status: "unresolved" }),
+    ]));
+    expect(limitations.find((entry) => entry.specifier === "./missing.js").message).toContain("repository target");
+    expect(limitations.find((entry) => entry.specifier === "@/features/orders/missing.js").message).toContain("repository target");
+    for (const specifier of ["react", "zustand/vanilla", "@custom/feature"]) {
+      expect(limitations.find((entry) => entry.specifier === specifier).message).toContain("may name an installed package or a project-specific alias");
+    }
+    expect(observation.limitations.find((entry) => entry.code === "dependency-scope").message).toContain("does not inspect installed packages");
+  });
+
   it("blocks require calls when require is locally bound", () => {
     const { root, config, entries } = setup({
       "src/features/orders/api.ts": "export {}\n",

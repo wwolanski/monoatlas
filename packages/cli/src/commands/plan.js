@@ -18,10 +18,17 @@ function planText(plan) {
   for (const entrypoint of plan.impact.publicEntrypoints) lines.push(`Public entrypoint: ${entrypoint}`);
   for (const dependency of plan.impact.imports) lines.push(`Import: ${dependency.path} -> ${dependency.specifier} (${dependency.status}; target: ${dependency.target ?? "unknown"})`);
   for (const blocker of plan.blockers) lines.push(`Blocker: ${blocker.code} ${blocker.path ?? ""} — ${blocker.message}`);
-  for (const task of plan.tasks) lines.push(`Manual task: ${task.code} ${task.path ?? task.field ?? ""} — ${task.message}`);
+  for (const task of plan.tasks) {
+    lines.push(`Manual task: ${task.code} ${task.path ?? task.field ?? ""} — ${task.message}`);
+    for (const location of task.locations ?? []) {
+      const owner = [location.module, location.responsibility].filter(Boolean).join(" ");
+      lines.push(`  ${location.phase} ${owner}: ${location.path} (${location.kind}; role: ${location.role})`);
+    }
+    for (const file of task.files ?? []) lines.push(`  Review file: ${file}`);
+  }
   for (const [field, fingerprint] of Object.entries(plan.fingerprints)) lines.push(`Fingerprint ${field}: ${fingerprint}`);
   for (const condition of plan.preconditions) lines.push(`Precondition: ${condition.path} (${condition.kind})${condition.fingerprint ? ` ${condition.fingerprint}` : ""}`);
-  for (const limitation of plan.limitations) lines.push(`Limitation: ${limitation.code} ${limitation.path ?? ""} ${limitation.message ?? ""}`);
+  for (const limitation of plan.limitations) lines.push(`Limitation: ${limitation.code} ${limitation.path ?? ""}${limitation.specifier ? ` [specifier: ${JSON.stringify(limitation.specifier)}]` : ""} ${limitation.message ?? ""}`);
   return lines.join("\n");
 }
 

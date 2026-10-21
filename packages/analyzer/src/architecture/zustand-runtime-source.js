@@ -9,7 +9,8 @@ function consumerStoreType(spec) {
 }
 
 export function zustandTypesSource(spec) {
-  return `interface ${spec.name}Actions {
+  return `// ${spec.owner} ${spec.module} contract: state values plus the declared actions consumers use in actions mode.
+interface ${spec.name}Actions {
   readonly ${spec.action}: (${spec.field}: ${spec.type}) => void;
   readonly reset: () => void;
 }
@@ -32,7 +33,9 @@ export function zustandModelSource(spec, typesPath, colocated) {
     imported("zustand/vanilla", "StoreApi", true), imported(typesPath, `${spec.name}State`, true),
   ])}
 
-// Each owner creates its own store. Reset restores data while preserving action identities.
+// ${spec.prefix}-engine=${spec.engine}; ${spec.owner} ${spec.module} store factory. Composition creates one instance per mounted feature scope.
+// ${spec.prefix}-access=${spec.writes}: actions mode changes data through named actions; direct mode grants StoreApi.setState access.
+// ${spec.prefix}-selectors=${spec.selectorLayout}: colocated keeps projections here; directory uses a separate selector responsibility.
 export function create${spec.name}State(): StoreApi<${spec.name}State> {
   return createStore<${spec.name}State>()((set) => ({
     ${spec.field}: ${spec.initial},
@@ -48,6 +51,7 @@ ${colocated ? `\n${selectorDeclarations(spec)}` : ""}`;
 export function zustandSelectorsSource(spec, typesPath) {
   return `import type { ${spec.name}State } from ${quote(typesPath)};
 
+// ${spec.owner} selectors (${spec.prefix}-selectors=${spec.selectorLayout}): pure scalar projections for subscribed UI reads.
 ${selectorDeclarations(spec)}`;
 }
 
@@ -56,6 +60,8 @@ export function zustandContextSource(spec, typesPath) {
     imported("zustand/vanilla", "StoreApi", true), imported(typesPath, `${spec.name}State`, true),
   ])}
 
+// ${spec.owner} ${spec.module} context passes this provider instance's store to consumers.
+// ${spec.prefix}-binding=${spec.bindingMode}; ${spec.prefix}-access=${spec.writes} (${spec.writes === "actions" ? "read-only store API plus declared actions" : "full vanilla StoreApi"}).
 export const ${spec.name}StateContext = createContext<${consumerStoreType(spec)} | null>(null);
 `;
 }
@@ -66,6 +72,7 @@ export function zustandProviderSource(spec, contextPath, modelPath) {
     imported(modelPath, `create${spec.name}State`),
   ], [imported("react", "ReactElement, ReactNode", true)])}
 
+// ${spec.owner} UI runtime provider: composition mounts one instance per feature scope; remount resets its store.
 interface ${spec.name}StateProviderProps {
   children?: ReactNode;
 }
@@ -84,6 +91,7 @@ export function zustandBindingSource(spec, contextPath, selectorPath, typesPath)
     imported(selectorPath, `${spec.selector}, select${spec.name}Actions`),
   ], [imported("zustand/vanilla", "StoreApi", true), imported(typesPath, `${spec.name}State`, true)])}
 
+// ${spec.prefix}-binding=hooks: named hooks subscribe to one selector or the stable action object for this provider instance.
 function use${spec.name}Store(): ${consumerStoreType(spec)} {
   const store = useContext(${spec.name}StateContext);
   if (!store) throw new Error("Render this consumer inside ${spec.name}StateProvider for its feature instance.");
@@ -120,6 +128,7 @@ export function zustandPanelSource(spec, owner, { bindingPath, contextPath, sele
     <button type="button" onClick={() => actions.reset()}>Reset selection</button>`;
   return `${renderSeedImportBlock(values, [imported("react", "ReactElement", true)])}
 
+// Optional ${owner} ${spec.module} consumer example using ${spec.prefix}-binding=${spec.bindingMode} and ${spec.prefix}-selectors=${spec.selectorLayout}.
 export function ${spec.name}StatePanel(): ReactElement {
   ${state}
   return <section aria-label=${quote(`${owner} ${spec.name === "Ui" ? "shared draft" : "application selection"}`)}>

@@ -72,7 +72,7 @@ describe("UI hook placement", () => {
       extensions: { "ui-state": true },
     };
     expect(lint("export function useManagedState() { return 1; }", "ui/hooks/ui-state/use-state.ts", managed)).toEqual([]);
-    expect(lint("export function useProviderHelper() { return 1; }", "ui/state/runtime/provider.ts", managed)).toEqual([]);
+    expect(lint("export function useProviderHelper() { return 1; }", "ui/providers/ui-state/provider.ts", managed)).toEqual([]);
     expect(lint("export function useFilter() { return 1; }", "ui/hooks/use-filter.test.ts")).toEqual([]);
   });
 });

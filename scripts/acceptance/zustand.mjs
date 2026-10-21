@@ -105,6 +105,14 @@ try {
   assert.ok(dependencies.zustand);
   assert.ok(dependencies["@tanstack/react-query"]);
   materialize(project, appRoot, installedModules);
+  // Consumer-authored vanilla namespace imports have the same store-only API.
+  // They must not inherit the React hooks exported by Zustand's root entrypoint.
+  for (const relative of ["src/features/orders/application/state/store/store.ts", "src/features/orders/ui/state/store/state.ts"]) {
+    assert.match(files[relative], /import \{ createStore \} from "zustand\/vanilla";/);
+    write(appRoot, relative, files[relative]
+      .replace('import { createStore } from "zustand/vanilla";', 'import * as Vanilla from "zustand/vanilla";')
+      .replace("return createStore<", "return Vanilla.createStore<"));
+  }
   run(npm, ["run", "build"], appRoot);
   check(appRoot, installedCli);
   run(npm, ["test"], appRoot);
@@ -112,7 +120,7 @@ try {
 
   const featureNames = [];
   const features = {};
-  for (const selectors of ["colocated", "file", "directory"]) {
+  for (const selectors of ["colocated", "directory"]) {
     for (const binding of ["hooks", "direct"]) {
       for (const access of ["actions", "direct"]) {
         const owner = `matrix-${featureNames.length.toString().padStart(2, "0")}`;
@@ -127,7 +135,7 @@ try {
       }
     }
   }
-  assert.equal(featureNames.length, 12);
+  assert.equal(featureNames.length, 8);
   featureNames.push("mixed-native", "mixed-custom");
   features["mixed-native"] = { decisions: {
     "ui-state-engine": "react", "state-subscriptions": "atomic", "state-binding": "hooks",
@@ -145,12 +153,12 @@ try {
       { id: owner === "mixed-native" ? "react-ui-state" : "zustand-ui-state", owner },
     ]) },
   }));
-  assert.equal(featureNames.length, 14);
+  assert.equal(featureNames.length, 10);
   const matrixRoot = path.join(scratch, "layout-matrix");
   materialize(matrixProject, matrixRoot, installedModules);
   run(npm, ["run", "build"], matrixRoot);
   check(matrixRoot, installedCli);
-  console.log("PASS 12 selector/binding/access combinations and two native/custom mixed-engine features build/check with custom paths and layers");
+  console.log("PASS 8 selector/binding/access combinations and two native/custom mixed-engine features build/check with custom paths and layers");
 
   const noDemoProject = createSeedProject(createInstalledSeedDesign({
     runtime: "react-vite", featureNames: ["orders"], paths: customPaths,
@@ -158,8 +166,8 @@ try {
   }));
   const noDemoFiles = sources(noDemoProject);
   assert.ok(JSON.parse(noDemoFiles["package.json"]).dependencies.zustand);
-  assert.match(noDemoFiles["client/modules/orders/use-cases/state/store.ts"], /createStore/);
-  assert.match(noDemoFiles["client/modules/orders/presentation/state/state.ts"], /createStore/);
+  assert.match(noDemoFiles["client/modules/orders/use-cases/state/store/store.ts"], /createStore/);
+  assert.match(noDemoFiles["client/modules/orders/presentation/state/store/state.ts"], /createStore/);
   assert.doesNotMatch(noDemoFiles["client/app/main.ts"], /ZustandStateDemo|ZustandUiStateDemo/);
   const noDemoRoot = path.join(scratch, "no-demo");
   materialize(noDemoProject, noDemoRoot, installedModules);

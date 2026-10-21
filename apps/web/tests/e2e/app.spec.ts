@@ -46,7 +46,7 @@ async function selectConfigurationCategory(page: Page, category: "Project" | "Ap
 
 test.describe("repository structure explorer", () => {
   for (const scenario of [
-    { category: "State", extension: "Application state", decision: "State selectors", id: "state-selectors", option: "Separate file", path: "src/features/orders/application/state" },
+    { category: "State", extension: "Application state", decision: "State selectors", id: "state-selectors", option: "Selectors directory", path: "src/features/orders/application/state" },
     { category: "Backend", extension: "Backend integration", decision: "API contracts", id: "api-contracts", option: "DTO boundary", path: "src/features/orders/infrastructure/api" },
     { category: "State", extension: "Server cache", decision: "Cache invalidation", id: "cache-invalidation", option: "Application events", path: "src/features/orders/application/events" },
   ] as const) {
@@ -85,7 +85,7 @@ test.describe("repository structure explorer", () => {
     await chooseRadixOption(page, "Shared UI state implementation", "React reducer + context");
     await chooseRadixOption(page, "UI state binding", "Separate hooks");
 
-    const path = "src/features/orders/ui/state/runtime";
+    const path = "src/features/orders/ui/providers/ui-state";
     await page.getByRole("textbox", { name: "Search structure" }).fill(path);
     const tree = page.getByRole("main", { name: "Repository explorer" });
     await inspectButton(tree, path).click();
@@ -163,7 +163,7 @@ test.describe("repository structure explorer", () => {
     await selectConfigurationCategory(page, "State");
     await chooseRadixOption(page, "Workflow state", "On");
     await chooseRadixOption(page, "Workflow engine", "XState v5");
-    const path = "src/features/orders/application/workflows";
+    const path = "src/features/orders/application/state/workflows";
     await page.getByRole("textbox", { name: "Search structure" }).fill(path);
     const tree = page.getByRole("main", { name: "Repository explorer" });
     await inspectButton(tree, path).click();
@@ -192,7 +192,7 @@ test.describe("repository structure explorer", () => {
     await chooseRadixOption(page, "Subscription granularity", "Atomic reads");
     await chooseRadixOption(page, "UI state selectors", "Selectors directory");
 
-    const path = "src/features/orders/ui/state";
+    const path = "src/features/orders/ui/state/store";
     await page.getByRole("textbox", { name: "Search structure" }).fill(path);
     const tree = page.getByRole("main", { name: "Repository explorer" });
     await inspectButton(tree, path).click();
@@ -242,7 +242,7 @@ test.describe("repository structure explorer", () => {
       "src/features/orders/ui/hooks/ui-state",
       "src/features/orders/ui/model",
       "src/features/orders/ui/state",
-      "src/features/orders/ui/state/runtime",
+      "src/features/orders/ui/providers/ui-state",
     ]) {
       await page.getByRole("textbox", { name: "Search structure" }).fill(path);
       await expect(inspectButton(tree, path)).toBeVisible();

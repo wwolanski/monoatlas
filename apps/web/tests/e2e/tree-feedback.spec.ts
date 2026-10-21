@@ -26,6 +26,7 @@ test("highlights for two seconds, then slides removed rows left before closing t
 
   const followingRow = row(page, `${application}/use-cases`);
   const beforeRemoval = await followingRow.evaluate((element) => element.getBoundingClientRect().top);
+  const removedTop = await row(page, state).evaluate((element) => element.getBoundingClientRect().top);
   await page.getByRole("switch", { name: "Application state", exact: true }).click();
   await expect(row(page, state).locator(".is-removed")).toHaveCount(1);
   await expect(row(page, state).locator(".file-name")).toHaveCSS("transition-duration", "2s");
@@ -43,7 +44,8 @@ test("highlights for two seconds, then slides removed rows left before closing t
   const afterRemoval = await followingRow.evaluate((element) => element.getBoundingClientRect().top);
   expect(duringRemoval).toBeLessThan(beforeRemoval);
   expect(duringRemoval).toBeGreaterThan(afterRemoval);
-  expect(beforeRemoval - afterRemoval).toBeCloseTo(70, 0);
+  // The following row takes the space occupied by the complete state subtree.
+  expect(afterRemoval).toBeCloseTo(removedTop, 0);
 });
 
 test("notifies the nearest visible folder and keeps NEW until the new row is hovered", async ({ page }) => {

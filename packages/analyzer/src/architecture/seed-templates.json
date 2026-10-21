@@ -150,17 +150,22 @@
       "version": 1,
       "kind": "typescript-comment",
       "sentences": [
-        "Own this feature's client state, initialization and explicit transitions.",
-        "Keep derived reads here unless the selected layout separates selectors.",
-        "Let composition own each instance's lifetime; keep React bindings in UI."
+        "Application state: own feature data, initialization and named transitions here; keep UI drafts in UI state and remote responses in the query cache.",
+        "Create independent instances through a factory. Composition chooses their lifetime; React providers and subscription hooks belong to UI.",
+        "With colocated selectors, keep pure derived reads beside this store. The directory selector choice gives those reads a separate boundary.",
+        "For a custom engine, implement and test the subscription and update contract. This starter comment is guidance, not a required public API.",
+        "Run repoatlas inspect on this file to see its owner and active choices; use repoatlas options on the feature to review changes."
       ]
     },
     "seed.base.selectors": {
       "version": 1,
       "kind": "typescript-comment",
       "sentences": [
-        "Derive values from this feature's client state here.",
-        "Keep selectors pure and follow the selected store contract."
+        "Selectors derive values from an existing state snapshot; they do not own or start a store.",
+        "Keep reads pure: do not mutate the snapshot, fetch data, create actors or call React hooks here.",
+        "Return stable values where consumers subscribe by reference. Copy arrays before sorting; imported helper purity still needs review.",
+        "The selected layout places selectors in state/selectors/; colocated selectors stay beside their store.",
+        "Run repoatlas inspect on this file to identify the state owner and its selected policy."
       ]
     },
     "seed.base.view-model": {
@@ -241,18 +246,22 @@
       "version": 1,
       "kind": "typescript-comment",
       "sentences": [
-        "Define UI-owned drafts, selection and explicit actions here; keep domain invariants in domain.",
-        "Use a framework-independent store factory; bind React outside this directory and let composition own instance lifetime.",
-        "An engine contract checks API/import boundaries; it does not install or generate the chosen library."
+        "UI state: define shared drafts, selection and explicit transitions for one feature instance.",
+        "Keep the state model pure. React context/providers share a running instance; hooks expose reads and actions to components.",
+        "Local component state does not need this shared store. Do not copy server cache or application process state here.",
+        "React and Zustand seeds provide working implementations for their selected contracts. A custom engine needs your own implementation and behavior tests.",
+        "Run repoatlas inspect on this file to see the active engine, selector layout and access policy."
       ]
     },
     "seed.base.workflow": {
       "version": 1,
       "kind": "typescript-comment",
       "sentences": [
-        "Define application workflow logic and transitions here; call external effects through injected ports.",
-        "Create, start and stop running actors in composition; expose values and commands to UI.",
-        "The XState contract is a prototype for architecture checks, not a generated runtime integration."
+        "Workflow definitions describe process states, events and transitions, including success, failure, retry and cancellation.",
+        "Use injected ports for external effects. Keep React subscriptions and actor startup/cleanup outside the definition.",
+        "Composition connects effects and owns each running actor's lifetime; providers/hooks expose the process to UI when needed.",
+        "The XState seed provides a working actor integration. A custom workflow needs an implementation and tests for its own process contract.",
+        "Test late results and cleanup explicitly: canceling a client request does not undo a server write. Run repoatlas inspect on this file for its architectural contract."
       ]
     },
     "seed.example.react-ui-state": {

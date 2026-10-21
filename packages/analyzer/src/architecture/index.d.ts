@@ -338,7 +338,7 @@ export interface ArchitectureNodeInspection {
 }
 
 export interface ArchitectureOptionReason {
-  readonly code: "repository-scope" | "override-not-allowed" | "extension-required" | "invalid-composition" | "feature-required";
+  readonly code: "repository-scope" | "override-not-allowed" | "extension-required" | "invalid-composition" | "feature-required" | "supported-transition";
   readonly message: string;
 }
 

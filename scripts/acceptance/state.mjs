@@ -112,7 +112,7 @@ try {
   run(npm, ["test"], appRoot);
   console.log("PASS the selected UI-state and Query examples build, check, and preserve the generated greeting behavior");
 
-  for (const selector of ["colocated", "file", "directory"]) {
+  for (const selector of ["colocated", "directory"]) {
     const layoutProject = createSeedProject(createInstalledSeedDesign({
       runtime: "react-vite",
       featureNames: ["orders"],
@@ -169,7 +169,7 @@ try {
   const configBefore = fs.readFileSync(noDemoConfigPath, "utf8");
   const selectorDirectory = "client/modules/orders/presentation/state/selectors";
   const preservedPaths = [
-    "client/modules/orders/presentation/state/state.ts",
+    "client/modules/orders/presentation/state/store/state.ts",
     "client/modules/orders/presentation/components/greeting-form.tsx",
   ];
   const preservedSources = new Map(preservedPaths.map((relative) =>
@@ -240,7 +240,30 @@ try {
     "--format", "json"], noDemoRoot));
   assert.equal(repeatedPlan.status, "manual");
   assert.deepEqual(repeatedPlan.operations, []);
-  assert.deepEqual(repeatedPlan.tasks, statePlan.tasks);
+  const taskLocations = (task) => [...new Map((task.locations ?? []).map(({ path: locationPath, kind, role, module, responsibility }) => {
+    const location = { path: locationPath, kind, role, module, responsibility };
+    return [JSON.stringify(location), location];
+  })).values()].sort((left, right) => left.path.localeCompare(right.path) || left.kind.localeCompare(right.kind));
+  assert.deepEqual(repeatedPlan.tasks.map(({ code, path: taskPath, automatic, message, locations }) => ({
+    code, path: taskPath, automatic, message,
+    locations: taskLocations({ locations }),
+    afterLocations: locations.filter((location) => location.phase === "after"),
+  })), statePlan.tasks.map(({ code, path: taskPath, automatic, message, locations }) => ({
+    code, path: taskPath, automatic, message,
+    locations: taskLocations({ locations }),
+    afterLocations: locations.filter((location) => location.phase === "after"),
+  })), "replanning must retain task meaning, resolved paths, roles, and after-state locations");
+  const observedFiles = new Set(repeatedPlan.preconditions.filter((entry) => entry.kind === "file").map((entry) => entry.path));
+  for (const plannedTask of statePlan.tasks) {
+    const repeatedTask = repeatedPlan.tasks.find((task) => task.code === plannedTask.code);
+    assert.ok(repeatedTask, `replanning must retain ${plannedTask.code}`);
+    for (const file of plannedTask.files ?? []) assert.ok(repeatedTask.files.includes(file),
+      `replanning must retain the observed review candidate ${file}`);
+    for (const file of repeatedTask.files ?? []) {
+      if (!(plannedTask.files ?? []).includes(file)) assert.ok(observedFiles.has(file),
+        `new review candidate ${file} must be an observed file, not an inferred filename`);
+    }
+  }
   console.log("PASS installed CLI plans, validates, dry-runs, and applies configure-state while preserving source and manual tasks");
 
   write(appRoot, "src/features/orders/composition/state-acceptance-probe.tsx", `import { useState, type ReactElement } from "react";

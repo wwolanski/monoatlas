@@ -51,7 +51,7 @@ describe("STRUCTURE-002 decision-composed reference provider", () => {
     expect(diagnostics.map(({ location }) => location.file)).toContain("src/features/orders/application/state");
 
     mkdir(root, "src/features/orders/infrastructure/api");
-    mkdir(root, "src/features/orders/application/state");
+    mkdir(root, "src/features/orders/application/state/store");
     const selected = check(root, {
       version: 2,
       extensions: { "backend-integration": true, "client-state": true },
@@ -149,28 +149,50 @@ describe("STRUCTURE-002 decision-composed reference provider", () => {
     expect(missing.map(({ location }) => location.file)).not.toContain("src/features/billing/infrastructure/api/read");
   });
 
-  it("does not require illustrative gateway or selector files", () => {
+  it("does not require illustrative gateway or selector files inside the selected directory", () => {
     const root = createRoot();
     mkdir(root, "src/features/orders/infrastructure/api");
-    mkdir(root, "src/features/orders/application/state");
+    mkdir(root, "src/features/orders/application/state/store");
+    mkdir(root, "src/features/orders/application/state/selectors");
     const diagnostics = check(root, {
       version: 2,
       extensions: { "backend-integration": true, "client-state": true },
-      decisions: { "state-selectors": "file" },
+      decisions: { "state-selectors": "directory" },
     });
     expect(diagnostics).toEqual([]);
     expect(fs.existsSync(path.join(root, "src/features/orders/infrastructure/api/gateway.ts"))).toBe(false);
-    expect(fs.existsSync(path.join(root, "src/features/orders/application/state/selectors.ts"))).toBe(false);
+    expect(fs.existsSync(path.join(root, "src/features/orders/application/state/selectors/selectors.ts"))).toBe(false);
   });
 
   it("requires an explicit selector directory only when that choice is selected", () => {
     const root = createRoot();
-    mkdir(root, "src/features/orders/application/state");
+    mkdir(root, "src/features/orders/application/state/store");
     const diagnostics = check(root, {
       version: 2,
       extensions: { "client-state": true },
       decisions: { "state-selectors": "directory" },
     });
     expect(diagnostics.map(({ location }) => location.file)).toContain("src/features/orders/application/state/selectors");
+  });
+
+  it("does not require optional provider or hook directories for selected state modules", () => {
+    const root = createRoot();
+    mkdir(root, "src/features/orders/application/state/store");
+    mkdir(root, "src/features/orders/ui/state/store");
+    mkdir(root, "src/features/orders/application/state/workflows");
+    mkdir(root, "src/features/orders/ui/providers");
+    mkdir(root, "src/features/orders/ui/hooks");
+
+    const diagnostics = check(root, {
+      version: 2,
+      extensions: { "client-state": true, "ui-state": true, "workflow-state": true },
+    });
+
+    for (const owner of ["application-state", "ui-state", "workflow-state"]) {
+      expect(diagnostics.map(({ location }) => location.file)).not.toContain(`src/features/orders/ui/providers/${owner}`);
+    }
+    for (const owner of ["application-state", "ui-state", "workflow-state"]) {
+      expect(diagnostics.map(({ location }) => location.file)).not.toContain(`src/features/orders/ui/hooks/${owner}`);
+    }
   });
 });

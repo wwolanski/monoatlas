@@ -32,12 +32,17 @@ describe("native React UI-state seed runtime", () => {
     const project = generated();
     const output = files(project);
 
-    expect(output["src/features/orders/ui/state/state.ts"]).toContain("export function uiStateReducer");
-    expect(output["src/features/orders/ui/state/state.ts"]).toContain("selectedItemId: string | null");
-    expect(output["src/features/orders/ui/state/state.ts"]).not.toMatch(/from ["']react["']/);
-    expect(output["src/features/orders/ui/state/runtime/ui-state-context.ts"]).toContain("createContext<UiStateContextValue | null>");
-    expect(output["src/features/orders/ui/state/runtime/ui-state-provider.tsx"]).toContain("useReducer(uiStateReducer");
+    expect(output["src/features/orders/ui/state/store/state.ts"]).toContain("export function uiStateReducer");
+    expect(output["src/features/orders/ui/state/store/state.ts"]).toContain("ui-state-selectors=colocated");
+    expect(output["src/features/orders/ui/state/store/state.types.ts"]).toContain("ui-state-engine=react");
+    expect(output["src/features/orders/ui/state/store/state.ts"]).toContain("selectedItemId: string | null");
+    expect(output["src/features/orders/ui/state/store/state.ts"]).not.toMatch(/from ["']react["']/);
+    expect(output["src/features/orders/ui/providers/ui-state/ui-state-context.ts"]).toContain("createContext<UiStateContextValue | null>");
+    expect(output["src/features/orders/ui/providers/ui-state/ui-state-context.ts"]).toContain("provider instance's state and dispatch");
+    expect(output["src/features/orders/ui/providers/ui-state/ui-state-provider.tsx"]).toContain("useReducer(uiStateReducer");
+    expect(output["src/features/orders/ui/providers/ui-state/ui-state-provider.tsx"]).toContain("Each mount owns fresh state for that feature instance");
     expect(output["src/features/orders/ui/hooks/ui-state/use-ui-state.ts"]).toContain("useUiState must be rendered inside UiStateProvider");
+    expect(output["src/features/orders/ui/hooks/ui-state/use-ui-state.ts"]).toContain("ui-state-binding=hooks and ui-state-access=actions");
     expect(output["src/features/orders/composition/ui-state-scope.tsx"]).toContain("UiStateProvider>{children}");
     expect(output["src/features/orders/index.ts"]).toContain("FeatureUiStateScope");
     expect(output["src/app/main.ts"]).toContain("FeatureStateScope0");
@@ -53,13 +58,13 @@ describe("native React UI-state seed runtime", () => {
   });
 
   it.each([
-    ["colocated", "src/features/orders/ui/state/state.ts"],
-    ["file", "src/features/orders/ui/state/selectors.ts"],
+    ["colocated", "src/features/orders/ui/state/store/state.ts"],
     ["directory", "src/features/orders/ui/state/selectors/selectors.ts"],
   ])("generates the native selectors in the selected %s layout", (selector, selectorPath) => {
     const output = files(generated({ selector, examples: true }));
 
     expect(output[selectorPath]).toContain("selectSelectedItemId");
+    expect(output[selectorPath]).toContain(`ui-state-selectors=${selector}`);
     expect(output[selectorPath]).toContain("selectDraftText");
     expect(output["src/features/orders/ui/hooks/ui-state/use-ui-state.ts"])
       .toContain("selectHasSelection");
@@ -82,14 +87,14 @@ describe("native React UI-state seed runtime", () => {
     expect(disabled["src/features/orders/ui/components/greeting-form.tsx"]).not.toContain("useUiState");
     expect(contractOnly["src/features/orders/ui/components/greeting-form.tsx"])
       .toContain('const [name, setName] = useState("");');
-    expect(contractOnly["src/features/orders/ui/state/runtime/ui-state-provider.tsx"]).toBeUndefined();
-    expect(disabled["src/features/orders/ui/state/runtime/ui-state-provider.tsx"]).toBeUndefined();
+    expect(contractOnly["src/features/orders/ui/providers/ui-state/ui-state-provider.tsx"])
+      .not.toContain("useReducer(uiStateReducer");
+    expect(disabled["src/features/orders/ui/providers/ui-state/ui-state-provider.tsx"]).toBeUndefined();
     expect(disabled["src/features/orders/composition/ui-state-scope.tsx"]).toBeUndefined();
   });
 
   it.each([
     ["model", "colocated", "feature.ui-state.definition"],
-    ["file selectors", "file", "feature.ui-state-selectors.file.feature-selectors-file"],
     ["directory selectors", "directory", "feature.ui-selectors-directory"],
   ])("rejects excluding the active native %s source file", (_label, selector, nodeId) => {
     expect(() => generated({
@@ -100,18 +105,13 @@ describe("native React UI-state seed runtime", () => {
 
   it("allows contract-only state exclusions and preserves exclusions for inactive selector choices", () => {
     const model = { nodeId: "feature.ui-state.definition", owner: "orders" };
-    const selectorFile = {
-      nodeId: "feature.ui-state-selectors.file.feature-selectors-file",
-      owner: "orders",
-    };
     const custom = generated({ engine: "custom", excluded: [model] });
     expect(custom.design.selection.excluded).toContainEqual(model);
-    expect(files(custom)["src/features/orders/ui/state/state.ts"]).toBeUndefined();
-    expect(files(custom)["src/features/orders/ui/state/runtime/ui-state-provider.tsx"]).toBeUndefined();
+    expect(files(custom)["src/features/orders/ui/state/store/state.ts"]).toBeUndefined();
+    expect(files(custom)["src/features/orders/ui/providers/ui-state/ui-state-provider.tsx"]).toBeUndefined();
 
-    const colocated = generated({ selector: "colocated", excluded: [selectorFile] });
-    expect(colocated.design.selection.excluded).toContainEqual(selectorFile);
+    const colocated = generated({ selector: "colocated" });
     expect(files(colocated)["src/features/orders/ui/state/selectors.ts"]).toBeUndefined();
-    expect(() => generated({ selector: "file", excluded: [selectorFile] })).toThrow(/Keep .*selected/);
+    expect(files(colocated)["src/features/orders/ui/state/selectors/selectors.ts"]).toBeUndefined();
   });
 });

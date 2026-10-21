@@ -54,7 +54,7 @@ describe("reconcileSeedSelections", () => {
         "ui-state-engine": "custom",
         "ui-state-binding": "direct",
         "ui-state-access": "direct",
-        "ui-state-selectors": "file",
+        "ui-state-selectors": "directory",
       } } },
     } as const;
     const nextArchitecture = {
@@ -63,11 +63,11 @@ describe("reconcileSeedSelections", () => {
         "ui-state-engine": "react",
         "ui-state-binding": "hooks",
         "ui-state-access": "actions",
-        "ui-state-selectors": "file",
+        "ui-state-selectors": "directory",
       } } },
     } as const;
     const model = "feature.ui-state.definition";
-    const selectors = "feature.ui-state-selectors.file.feature-selectors-file";
+    const selectors = "feature.ui-selectors-directory";
     const selected = {
       excluded: [
         { nodeId: "feature.file", owner: "orders" },
@@ -84,8 +84,8 @@ describe("reconcileSeedSelections", () => {
       examples: selected.examples,
     });
     expect(result.required).toHaveLength(2);
-    expect(result.required.map(({ label }) => label)).toContain("src/features/orders/ui/state/state.ts (orders)");
-    expect(result.required.map(({ label }) => label)).toContain("src/features/orders/ui/state/selectors.ts (orders)");
+    expect(result.required.map(({ label }) => label)).toContain("src/features/orders/ui/state/store/state.ts (orders)");
+    expect(result.required.map(({ label }) => label)).toContain("src/features/orders/ui/state/selectors/selectors.ts (orders)");
     expect(result.required.every(({ reason }) => reason.includes("native React UI-state seed"))).toBe(true);
   });
 });

@@ -181,7 +181,7 @@ try {
   }
   console.log("PASS installed configure-state removal/activation preserves implementation and manual tasks and declares dependencies without installing");
 
-  write(appRoot, "src/features/orders/infrastructure/workflow-effects/deferred-workflow.ts", `import type { WorkflowInput } from "@/features/orders/application/workflows/workflow.types.js";
+  write(appRoot, "src/features/orders/infrastructure/workflow-effects/deferred-workflow.ts", `import type { WorkflowInput } from "@/features/orders/application/state/workflows/workflow.types.js";
 
 interface PendingOperation {
   readonly signal: AbortSignal;
@@ -209,7 +209,7 @@ export function createDeferredWorkflowEffect(onChange: () => void): {
 `);
   write(appRoot, "src/features/orders/composition/workflow-acceptance.tsx", `import { useState } from "react";
 
-import { WorkflowProvider } from "@/features/orders/composition/workflow-provider.js";
+import { WorkflowProvider } from "@/features/orders/composition/workflow-scope.js";
 import { createDeferredWorkflowEffect } from "@/features/orders/infrastructure/workflow-effects/deferred-workflow.js";
 import { WorkflowPanel } from "@/features/orders/ui/components/workflow-panel.js";
 

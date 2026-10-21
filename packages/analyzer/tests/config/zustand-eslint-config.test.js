@@ -16,8 +16,8 @@ async function publicDiagnostics(subscriptionPolicy, rules = {}, { integrationEn
     fs.writeFileSync(filename, contents);
   };
   write("package.json", JSON.stringify({ name: "zustand-config-fixture", dependencies: { zustand: "^5.0.15" } }));
-  write("src/features/orders/application/state/store.js", "export const store = {};\n");
-  const source = (body) => `import { useStore } from "zustand";\nimport { store } from "@/features/orders/application/state/store.js";\n${body}\n`;
+  write("src/features/orders/application/state/store/store.js", "export const store = {};\n");
+  const source = (body) => `import { useStore } from "zustand";\nimport { store } from "@/features/orders/application/state/store/store.js";\n${body}\n`;
   write("src/features/orders/ui/components/missing.js", source("export function useValue() { return useStore(store); }"));
   write("src/features/orders/ui/components/unstable.js", source("export function useValue() { return useStore(store, (state) => ({ count: state.count })); }"));
   write("src/features/orders/ui/components/atomic.js", source("export function useAtomic() { const { count } = useStore(store, (state) => state); return count; }"));
@@ -69,7 +69,7 @@ describe("Zustand ESLint integration", () => {
     expect(atomic.map(({ ruleId }) => ruleId)).toContain("ZUSTAND-003");
     expect(atomic.map(({ ruleId }) => ruleId)).toContain("ZUSTAND-001");
     expect(atomic.map(({ ruleId }) => ruleId)).toContain("ZUSTAND-002");
-  });
+  }, 15000); // Two full analyzer/ESLint runs share CPU with the workspace suite.
 
   it("does not attach Zustand diagnostics when its architecture integration is inactive", async () => {
     expect(await publicDiagnostics("selected", {}, { integrationEnabled: false })).toEqual([]);

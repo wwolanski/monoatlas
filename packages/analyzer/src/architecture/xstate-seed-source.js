@@ -1,6 +1,6 @@
 import {
-  xstateActorTypesSource, xstateBindingSource, xstateContextSource, xstateEffectSource, xstateMachineSource,
-  xstatePanelSource, xstateProviderSource, xstateTypesSource,
+  xstateActorProviderSource, xstateActorTypesSource, xstateBindingSource, xstateCompositionProviderSource,
+  xstateContextSource, xstateEffectSource, xstateMachineSource, xstatePanelSource, xstateTypesSource,
 } from "#src/architecture/xstate-runtime-source.js";
 
 /** Render pure workflow logic, injected effects and feature-scoped React actors. */
@@ -39,13 +39,17 @@ export function createXstateSeedSource(design, references, sourceEntries, integr
       if (!result || !entries.has(result.path)) throw new TypeError(`XState runtime needs selected seed node "${id}" for "${integration.owner}".`);
       return result;
     };
-    const types = add(node("feature.workflow-state"), "workflow.types.ts", xstateTypesSource());
-    const machine = add(node("feature.workflow-state.definition"), "", xstateMachineSource(alias(types)));
-    const actorTypes = add(node("feature.workflow-state"), "workflow-actor.types.ts", xstateActorTypesSource(alias(machine)));
-    const context = add(node("feature.workflow-state.runtime"), "workflow-context.ts", xstateContextSource(alias(actorTypes)));
-    const effect = add(node("feature.workflow-state.effects"), "execute-workflow.ts", xstateEffectSource(alias(types)));
-    const provider = add(node("feature.composition"), "workflow-provider.tsx", xstateProviderSource(alias(context), alias(machine), alias(effect), alias(types)));
-    const binding = add(node("feature.workflow-state.bindings"), "use-workflow.ts", xstateBindingSource(alias(context), alias(machine), alias(actorTypes)));
+    const hookPlacement = reference.decisionRecord.find((entry) => entry.id === "ui-hooks" && entry.active)?.value ?? "directory";
+    const types = add(node("feature.workflow-state"), "workflow.types.ts", xstateTypesSource(integration.owner));
+    const machine = add(node("feature.workflow-state.definition"), "", xstateMachineSource(integration.owner, alias(types)));
+    const actorTypes = add(node("feature.workflow-state"), "workflow-actor.types.ts", xstateActorTypesSource(integration.owner, alias(machine)));
+    const context = add(node("feature.workflow-state.runtime"), "workflow-context.ts", xstateContextSource(integration.owner, alias(actorTypes)));
+    const effect = add(node("feature.workflow-state.effects"), "execute-workflow.ts", xstateEffectSource(integration.owner, alias(types)));
+    const uiProvider = add(node("feature.workflow-state.runtime"), "workflow-provider.tsx", xstateActorProviderSource(integration.owner, alias(context), alias(actorTypes)));
+    const provider = add(node("feature.composition"), "workflow-scope.tsx", xstateCompositionProviderSource(
+      integration.owner, alias(uiProvider), alias(machine), alias(effect), alias(types),
+    ));
+    const binding = add(node("feature.workflow-state.bindings"), "use-workflow.ts", xstateBindingSource(integration.owner, hookPlacement, alias(context), alias(machine), alias(actorTypes)));
     entrypoints.push(binding);
     featureProviders.push({ owner: integration.owner, path: provider, exportName: "WorkflowProvider" });
     if (selectedExamples.some((entry) => entry.id === "xstate-workflow" && entry.owner === integration.owner)) {

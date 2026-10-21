@@ -58,6 +58,37 @@ describe("CLI change plans", () => {
     for (const label of ["Execution: unavailable", "Operation:", "Policy change: rules.ARCH-004", "rule-disabled", "Manual task: policy-change", "Fingerprint configuration:", "Precondition:", "Limitation:"]) expect(output).toContain(label);
   });
 
+  it("shows unresolved specifiers and their limited resolution scope in text plans", async () => {
+    const root = fixture({ kind: "configure-library", feature: "orders", decisions: { "server-cache-library": "tanstack-query" } });
+    fs.writeFileSync(path.join(root, "src/features/orders/unresolved-imports.ts"), [
+      'import "zustand/vanilla";',
+      'import "@custom/feature";',
+      'import "./missing.js";',
+    ].join("\n"));
+
+    const { result, output } = await run(root, ["plan", "request.json", "--format", "text"]);
+
+    expect(result.ok).toBe(true);
+    expect(output).toContain('Limitation: unresolved-dependency src/features/orders/unresolved-imports.ts [specifier: "zustand/vanilla"]');
+    expect(output).toContain('Limitation: unresolved-dependency src/features/orders/unresolved-imports.ts [specifier: "@custom/feature"]');
+    expect(output).toContain("may name an installed package or a project-specific alias");
+    expect(output).toContain('Limitation: unresolved-dependency src/features/orders/unresolved-imports.ts [specifier: "./missing.js"]');
+    expect(output).toContain("No unique static repository target was resolved");
+  });
+
+  it("renders state task locations and observed files below their manual task", async () => {
+    const root = fixture({ kind: "configure-state", feature: "orders", extensions: { "ui-state": true } });
+    fs.writeFileSync(path.join(root, "src/features/orders/ui/components/consumer.tsx"),
+      'import { useUiState } from "@/features/orders/ui/hooks/ui-state/use-ui-state.js";\nexport const Consumer = useUiState;\n');
+
+    const { result, output } = await run(root, ["plan", "request.json", "--format", "text"]);
+
+    expect(result.ok).toBe(true);
+    expect(output).toContain("after ui-state runtime: src/features/orders/ui/providers/ui-state");
+    expect(output).toContain("after composition: src/features/orders/composition");
+    expect(output).toContain("Review file: src/features/orders/composition/create-feature.ts");
+  });
+
   it("explains that requires-work library plans can apply mechanical operations", async () => {
     const root = fixture({ kind: "configure-library", feature: "orders", decisions: { "server-cache-library": "tanstack-query" } });
     const { result, output } = await run(root, ["plan", "request.json", "--format", "text"]);

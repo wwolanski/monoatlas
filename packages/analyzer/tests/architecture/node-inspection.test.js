@@ -53,7 +53,7 @@ describe("public architecture node inspection", () => {
       extensions: { "client-state": true, "backend-integration": true },
     } });
     for (const [path, required, absent] of [
-      ["client/modules/orders/usecases/state/store.ts", "ARCH-004", "ARCH-003"],
+      ["client/modules/orders/usecases/state/store/store.ts", "ARCH-004", "ARCH-003"],
       ["client/modules/orders/adapters/storage/storage.ts", "ARCH-010", "ARCH-004"],
       ["client/modules/orders/wiring/create-feature.ts", "ARCH-026", "ARCH-015"],
     ]) {

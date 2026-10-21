@@ -11,6 +11,8 @@ export const contentFingerprint = (value) => `sha256:${createHash("sha256").upda
 const inside = (parent, target) => target === parent || target.startsWith(`${parent}/`);
 const sourceFile = /\.[cm]?[jt]sx?$/i;
 const omittedDirectories = new Set(["node_modules", ".git", "dist", "coverage", ".repoatlas"]);
+const isBareModuleSpecifier = (specifier, sourceAlias) => !specifier.startsWith(".") && !specifier.startsWith("/") && !specifier.startsWith("file:") &&
+  !(typeof sourceAlias === "string" && (specifier === sourceAlias || specifier.startsWith(`${sourceAlias}/`)));
 
 /** Observe bytes and kinds, never following a repository symlink. */
 export function observeChangePath(root, relative) {
@@ -115,7 +117,7 @@ export function observeArchitectureChange(root, config, comparison, proposed = c
   const featurePath = comparison.scope.path;
   const entries = new Map();
   const contents = new Map();
-  const limitations = [{ code: "dependency-scope", message: "Dependency inventory covers configured source, packages and test roots, relative imports and the configured source alias. Custom resolver aliases and runtime-computed dependencies require review." }];
+  const limitations = [{ code: "dependency-scope", message: "Dependency inventory covers configured source, packages and test roots, relative imports and the configured source alias. It does not inspect installed packages or resolve custom aliases; runtime-computed dependencies also require review." }];
   function walk(relative) {
     const state = observeChangePath(root, relative);
     entries.set(relative, state);
@@ -189,7 +191,9 @@ export function observeArchitectureChange(root, config, comparison, proposed = c
         ...(unsupportedLocalPath ? { referenceKind: "unsupported-path" } : {}),
         target, status: target ? "resolved" : "unresolved", automatic: false });
       if (!target) limitations.push({ code: "unresolved-dependency", path: file, specifier: dependency.specifier,
-        message: "No unique static target was resolved. Review this dependency before changing the feature's files or public contract." });
+        message: isBareModuleSpecifier(dependency.specifier, config.alias)
+          ? "This bare module specifier was not resolved by the local repository inventory. It may name an installed package or a project-specific alias; the planner does not inspect package installations or custom aliases. Review whether it is affected by this change."
+          : "No unique static repository target was resolved. Review this dependency before changing the feature's files or public contract." });
     }
   }
   for (const target of [...relevant]) {

@@ -89,14 +89,14 @@ describe("shared architecture API types", () => {
     const reference = createReferenceArchitecture({ featureName: "orders", architecture: {
       extensions: { "ui-state": true },
       decisions: { "ui-hooks": "directory", "ui-model": "directory" },
-      features: { orders: { presets: { "ui-state": { preset: "derived", version: 2 } } } },
+      features: { orders: { presets: { "ui-state": { preset: "encapsulated", version: 2 } } } },
     } });
     const featureNode = reference.nodes.find(({ role }) => role === "feature");
     const options = getArchitectureOptions(reference, featureNode ?? null, { featureName: "orders" });
 
-    expect(reference.presetRecord).toMatchObject([{ module: "ui-state", preset: "derived", version: 2 }]);
+    expect(reference.presetRecord).toMatchObject([{ module: "ui-state", preset: "encapsulated", version: 2 }]);
     expect(reference.decisionRecord.find(({ id }) => id === "ui-state-selectors"))
-      .toMatchObject({ value: "file", source: "preset", active: true });
+      .toMatchObject({ value: "directory", source: "preset", active: true });
     expect(reference.decisionRecord.find(({ id }) => id === "ui-state-engine"))
       .toMatchObject({ value: "react", source: "blueprint", active: true });
     expect(reference.decisionRecord.find(({ id }) => id === "ui-hooks"))
@@ -106,12 +106,12 @@ describe("shared architecture API types", () => {
       "src/features/orders/ui/hooks/ui-state",
       "src/features/orders/ui/model",
       "src/features/orders/ui/state",
-      "src/features/orders/ui/state/runtime",
-      "src/features/orders/ui/state/selectors.ts",
+      "src/features/orders/ui/providers/ui-state",
+      "src/features/orders/ui/state/selectors/selectors.ts",
     ]));
-    expect(reference.nodes.find(({ path }) => path === "src/features/orders/ui/state/runtime")?.statePolicy)
+    expect(reference.nodes.find(({ path }) => path === "src/features/orders/ui/providers/ui-state")?.statePolicy)
       .toMatchObject({ responsibility: "runtime", engine: "react", status: "runtime" });
-    expect(options.presets.find(({ module }) => module === "ui-state")?.current?.preset).toBe("derived");
+    expect(options.presets.find(({ module }) => module === "ui-state")?.current?.preset).toBe("encapsulated");
   });
 
   it("rejects legacy architecture fields through the shared API", () => {

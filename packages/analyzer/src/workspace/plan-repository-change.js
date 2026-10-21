@@ -8,6 +8,7 @@ import { resolveRepositoryRoot } from "#src/workspace/repository-root.js";
 import { assertSafeWriteTargets } from "#src/workspace/safe-write.js";
 import { planApiMigration } from "#src/workspace/plan-api-migration.js";
 import { planLibraryIntegration } from "#src/workspace/plan-library-integration.js";
+import { stateChangeTasks } from "#src/workspace/state-change-tasks.js";
 
 const apiVersion = "repoatlas.change-plan/v1";
 const digest = (value) => contentFingerprint(canonicalJson(value));
@@ -65,8 +66,11 @@ function planOperations(comparison) {
     const parent = node.path.slice(0, node.path.lastIndexOf("/"));
     if (observed.get(parent)?.kind !== "directory" && !scheduled.has(parent)) continue;
     const actual = observed.get(node.path);
-    if (actual?.kind === "missing") operations.push({ kind: node.kind === "directory" ? "create-directory" : "create-file", path: node.path, automatic: true,
-      reason: { code: "active-parent-requirement", message: "Required child of an active boundary." } });
+    if (actual?.kind === "missing") {
+      scheduled.add(node.path);
+      operations.push({ kind: node.kind === "directory" ? "create-directory" : "create-file", path: node.path, automatic: true,
+        reason: { code: "active-parent-requirement", message: "Required child of an active boundary." } });
+    }
   }
   const changed = comparison.choices.effective.some((entry) => entry.after?.module === "backend-integration" &&
     (entry.before?.value !== entry.after.value || entry.before?.active !== entry.after.active));
@@ -101,8 +105,7 @@ function planOperations(comparison) {
   // Repeating a request after its mechanical application does not prove that
   // consumers and lifecycle behavior have been migrated.
   if (comparison.stateChange) {
-    task("state-consumers", "Update state definitions, selectors and consumer hooks to the resolved boundaries. Preserve existing state and public contracts; no source files are moved or deleted by this plan.", { path: scope.path });
-    task("state-lifecycle", "Wire each state instance and its provider in composition. Verify shared consumers, isolated feature instances, reset and unmount behavior; this plan preserves existing code and does not generate or connect its runtime.", { path: scope.path });
+    tasks.push(...stateChangeTasks(comparison));
     for (const boundary of comparison.boundaries.filter((entry) => entry.before && !entry.after)) {
       if (observed.get(boundary.path)?.kind !== "missing") task("retired-state-boundary", "Reconcile existing contents and imports before removing this retired boundary. The plan preserves them.", { path: boundary.path });
     }

@@ -70,14 +70,14 @@ describe("portable seed projection", () => {
           if (parent !== ".") expect(byPath.get(parent)?.kind).toBe("directory");
           if (entry.kind === "file") expect(entry.contentFingerprint).toBe(createHash("sha256").update(entry.content).digest("hex"));
         }
-        const store = byPath.get("src/features/orders/application/state/store.ts").content;
+        const store = byPath.get("src/features/orders/application/state/store/store.ts").content;
         if (featureDecisions["state-engine"] === "zustand") {
           expect(store).toContain("export function createApplicationState()");
           expect(store).toContain('from "zustand/vanilla"');
-          expect(byPath.get("src/features/orders/composition/application-state-provider.tsx").content)
+          expect(byPath.get("src/features/orders/ui/providers/application-state/application-state-provider.tsx").content)
             .toContain("useState(createApplicationState)");
         } else {
-          expect(store).toContain("Keep derived reads here");
+          expect(store).toContain("With colocated selectors, keep pure derived reads beside this store");
         }
       }
     }
@@ -97,14 +97,14 @@ describe("portable seed projection", () => {
     const byPath = new Map(project.entries.map((entry) => [entry.path, entry]));
     expect(byPath.get("src/features/orders/composition/state-scope.tsx").content)
       .toContain("<UiStateProvider><ApplicationStateProvider>{children}</ApplicationStateProvider></UiStateProvider>");
-    expect(byPath.get("src/features/orders/ui/state/state.ts").content).toContain("uiStateReducer");
+    expect(byPath.get("src/features/orders/ui/state/store/state.ts").content).toContain("uiStateReducer");
     expect(byPath.get("src/features/orders/ui/hooks/application-state/use-application-state.ts").content)
       .toContain("useStore(useApplicationStore(), selectSelectedItemId)");
-    expect(byPath.get("src/features/billing/ui/state/state.ts").content).toContain("createUiState");
+    expect(byPath.get("src/features/billing/ui/state/store/state.ts").content).toContain("createUiState");
     expect(byPath.get("src/features/billing/ui/components/ui-state-panel.tsx").content)
       .toContain("useStore(store, selectDraftText)");
-    expect(byPath.has("src/features/billing/composition/application-state-provider.tsx")).toBe(false);
-    expect(byPath.has("src/features/orders/composition/ui-state-provider.tsx")).toBe(false);
+    expect(byPath.has("src/features/billing/ui/providers/application-state/application-state-provider.tsx")).toBe(false);
+    expect(byPath.has("src/features/orders/ui/providers/ui-state/ui-state-provider.tsx")).toBe(true);
     expect(byPath.has("src/features/billing/ui/hooks/ui-state/use-ui-state.ts")).toBe(false);
   });
 

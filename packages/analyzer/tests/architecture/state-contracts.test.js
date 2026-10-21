@@ -57,7 +57,7 @@ function stateContributionNode(catalog, moduleId, responsibility) {
 
 describe("state responsibility contracts", () => {
   it("keeps subscription granularity independent of selector placement and module ownership", () => {
-    for (const selectors of ["colocated", "file", "directory"]) for (const subscriptions of ["selected", "atomic"]) {
+    for (const selectors of ["colocated", "directory"]) for (const subscriptions of ["selected", "atomic"]) {
       const result = reference({ extensions: { "client-state": true, "ui-state": true }, decisions: {
         "state-engine": "zustand", "ui-state-engine": "zustand", "state-selectors": selectors,
         "ui-state-selectors": selectors, "state-subscriptions": subscriptions, "ui-state-subscriptions": "selected",
@@ -82,8 +82,10 @@ describe("state responsibility contracts", () => {
   it("defaults shared UI state to a runnable React contract with a separate consumer boundary", () => {
     const result = reference({ extensions: { "ui-state": true } });
     expect(policyNode(result, "ui-state", "store").statePolicy).toMatchObject({ engine: "react", binding: "hooks", writes: "actions", status: "runtime" });
-    expect(policyNode(result, "ui-state", "runtime").path).toBe("src/features/orders/ui/state/runtime");
+    expect(policyNode(result, "ui-state", "runtime").path).toBe("src/features/orders/ui/providers/ui-state");
     expect(policyNode(result, "ui-state", "binding").path).toBe("src/features/orders/ui/hooks/ui-state");
+    expect(policyNode(result, "ui-state", "runtime")).toMatchObject({ presence: "optional", required: false });
+    expect(policyNode(result, "ui-state", "binding")).toMatchObject({ presence: "optional", required: false });
     expect(result.nodes.find(({ nodeId }) => nodeId === "feature.ui-hooks").statePolicy).toBeUndefined();
     const options = getArchitectureOptions(result, result.nodes.find(({ role }) => role === "feature"), { featureName: "orders" });
     for (const id of ["ui-state-binding", "ui-state-access"]) {
@@ -93,7 +95,7 @@ describe("state responsibility contracts", () => {
   });
 
   it("checks the complete supported shared-state choice product and shares one hooks parent", () => {
-    for (const engine of ["react", "custom", "zustand"]) for (const selectors of ["colocated", "file", "directory"])
+    for (const engine of ["react", "custom", "zustand"]) for (const selectors of ["colocated", "directory"])
       for (const binding of ["direct", "hooks"]) for (const writes of ["direct", "actions"])
         for (const hooks of ["colocated", "directory"]) {
           const config = { extensions: { "ui-state": true, "client-state": true }, decisions: {
@@ -132,8 +134,7 @@ describe("state responsibility contracts", () => {
   });
 
   it.each([
-    ["colocated", "src/features/orders/application/state", null],
-    ["file", "src/features/orders/application/state/selectors.ts", null],
+    ["colocated", "src/features/orders/application/state/store", null],
     ["directory", "src/features/orders/application/state/selectors", "src/features/orders/application/state/selectors/selectors.ts"],
   ])("composes application-state selector placement %s independently", (choice, structuralPath, baseFilePath) => {
     const result = reference({
@@ -144,15 +145,14 @@ describe("state responsibility contracts", () => {
 
     expect(paths.has(structuralPath)).toBe(true);
     const selectorPaths = [...paths].filter((path) => path.startsWith("src/features/orders/application/state/") && path.includes("selectors"));
-    expect(selectorPaths).toEqual(choice === "colocated" ? [] : choice === "file" ? [structuralPath] : [structuralPath, baseFilePath]);
+    expect(selectorPaths).toEqual(choice === "colocated" ? [] : [structuralPath, baseFilePath]);
     expect([...paths].some((path) => path.startsWith("src/features/orders/ui/state"))).toBe(false);
     expect(policyNode(result, "client-state", "store")).toMatchObject({ role: "state", statePolicy: { engine: "custom", status: "contract-only" } });
     expect(result.decisionRecord.find(({ id }) => id === "ui-state-selectors")).toMatchObject({ active: false, value: "colocated" });
   });
 
   it.each([
-    ["colocated", "src/features/orders/ui/state", null],
-    ["file", "src/features/orders/ui/state/selectors.ts", null],
+    ["colocated", "src/features/orders/ui/state/store", null],
     ["directory", "src/features/orders/ui/state/selectors", "src/features/orders/ui/state/selectors/selectors.ts"],
   ])("composes UI-state selector placement %s without enabling application state", (choice, structuralPath, baseFilePath) => {
     const result = reference({
@@ -163,7 +163,7 @@ describe("state responsibility contracts", () => {
 
     expect(paths.has(structuralPath)).toBe(true);
     const selectorPaths = [...paths].filter((path) => path.startsWith("src/features/orders/ui/") && path.includes("selectors"));
-    expect(selectorPaths).toEqual(choice === "colocated" ? [] : choice === "file" ? [structuralPath] : [structuralPath, baseFilePath]);
+    expect(selectorPaths).toEqual(choice === "colocated" ? [] : [structuralPath, baseFilePath]);
     expect(paths.has("src/features/orders/application/state")).toBe(false);
     expect(result.nodes.filter(({ statePolicy }) => statePolicy).every(({ statePolicy }) => statePolicy.module === "ui-state")).toBe(true);
     expect(policyNode(result, "ui-state", "store")).toMatchObject({ role: "ui", statePolicy: { engine: "zustand", status: "runtime" } });
@@ -178,7 +178,7 @@ describe("state responsibility contracts", () => {
         extensions: { "client-state": true, "ui-state": true, "workflow-state": true },
         decisions: {
           "state-selectors": "directory",
-          "ui-state-selectors": "file",
+          "ui-state-selectors": "directory",
           "ui-state-engine": "zustand",
           "workflow-engine": "xstate",
         },
@@ -187,11 +187,12 @@ describe("state responsibility contracts", () => {
 
     expect(validate(config)).toBe(true);
     const invalid = structuredClone(config);
-    invalid.features.orders.decisions["ui-state-selectors"] = "split-file";
+    invalid.features.orders.decisions["ui-state-selectors"] = "file";
     expect(validate(invalid)).toBe(false);
+    expect(() => reference({ extensions: { "ui-state": true }, decisions: { "ui-state-selectors": "file" } })).toThrow();
     const result = reference(config);
     expect(pathsOf(result).has("src/features/orders/application/state/selectors")).toBe(true);
-    expect(pathsOf(result).has("src/features/orders/ui/state/selectors.ts")).toBe(true);
+    expect(pathsOf(result).has("src/features/orders/ui/state/selectors")).toBe(true);
   });
 
   it("preserves custom layer paths and role ownership when UI store and workflow run together", () => {
@@ -204,9 +205,9 @@ describe("state responsibility contracts", () => {
     const store = policyNode(result, "ui-state", "store");
     const binding = policyNode(result, "ui-state", "binding");
     const workflow = policyNode(result, "workflow-state", "workflow");
-    expect(store).toMatchObject({ path: "src/features/orders/presentation/state", role: "ui", statePolicy: { engine: "zustand", binding: "hooks" } });
+    expect(store).toMatchObject({ path: "src/features/orders/presentation/state/store", role: "ui", statePolicy: { engine: "zustand", binding: "hooks" } });
     expect(binding).toMatchObject({ path: "src/features/orders/presentation/hooks/ui-state", role: "ui", statePolicy: { responsibility: "binding", engine: "zustand" } });
-    expect(workflow).toMatchObject({ path: "src/features/orders/usecases/workflows", role: "application", statePolicy: { engine: "xstate" } });
+    expect(workflow).toMatchObject({ path: "src/features/orders/usecases/state/workflows", role: "application", statePolicy: { engine: "xstate" } });
     expect(workflow.statePolicy).not.toHaveProperty("binding");
     expect(workflow.statePolicy).not.toHaveProperty("writes");
   });
@@ -260,20 +261,11 @@ describe("state responsibility contracts", () => {
     expect(() => reference({ decisions: { "ui-state-engine": "zustand" } })).toThrow(/requires enabled extension "ui-state"/);
   });
 
-  it("lets custom-engine selector starters be omitted while preserving their structural boundary", () => {
-    const separateFile = reference({
-      extensions: { "ui-state": true },
-      decisions: { "ui-state-selectors": "file", "ui-state-engine": "custom" },
-    });
-    const optionalFile = separateFile.nodes.find(({ nodeId }) => nodeId === "feature.ui-state-selectors.file.feature-selectors-file");
-    expect(optionalFile).toBeDefined();
-    expect(getSeedExclusionReason(optionalFile, separateFile)).toBeNull();
-    const withoutFile = getArchitectureSeedPlan(separateFile, { selection: {
-      excluded: [{ nodeId: optionalFile.nodeId, owner: "orders" }],
-    } });
-    expect(withoutFile.entries.some(({ path }) => path.endsWith("/selectors.ts"))).toBe(false);
-    expect(withoutFile.entries.some(({ path }) => path === "src/features/orders/ui/state")).toBe(true);
-
+  it("keeps custom-engine colocated selectors optional while requiring a selected directory boundary", () => {
+    const colocated = reference({ extensions: { "ui-state": true }, decisions: { "ui-state-engine": "custom" } });
+    const withoutDirectory = getArchitectureSeedPlan(colocated);
+    expect(withoutDirectory.entries.some(({ path }) => path === "src/features/orders/ui/state/store")).toBe(true);
+    expect(withoutDirectory.entries.some(({ path }) => path === "src/features/orders/ui/state/selectors")).toBe(false);
     const directoryLayout = reference({ extensions: { "ui-state": true }, decisions: { "ui-state-selectors": "directory" } });
     const selectorDirectory = directoryLayout.nodes.find(({ nodeId }) => nodeId === "feature.ui-state-selectors.directory.state-selectors");
     expect(getSeedExclusionReason(selectorDirectory, directoryLayout)).toMatch(/Required/);
@@ -295,10 +287,10 @@ describe("state responsibility contracts", () => {
     const modified = reference({ features: { orders: {
       extensions: { "ui-state": true },
       presets: { "ui-state": { preset: "encapsulated", version: 2 } },
-      decisions: { "ui-state-selectors": "file" },
+      decisions: { "ui-state-selectors": "colocated" },
     } } });
     expect(modified.presetRecord).toMatchObject([{ status: "modified", deviations: [
-      { id: "ui-state-selectors", presetValue: "directory", value: "file", source: "feature" },
+      { id: "ui-state-selectors", presetValue: "directory", value: "colocated", source: "feature" },
     ] }]);
     expect(policyNode(modified, "ui-state", "binding")).toMatchObject({ path: "src/features/orders/ui/hooks/ui-state", statePolicy: { binding: "hooks" } });
   });
@@ -313,7 +305,7 @@ describe("state responsibility contracts", () => {
     expect(adapters.entries.some(({ content }) => content?.includes("createUiState"))).toBe(true);
 
     expect(adapters.entries.some(({ path }) => path === "src/features/orders/ui/state")).toBe(true);
-    expect(adapters.entries.some(({ path }) => path === "src/features/orders/application/workflows")).toBe(true);
+    expect(adapters.entries.some(({ path }) => path === "src/features/orders/application/state/workflows")).toBe(true);
   });
 
   it("declares available Zustand and XState runtimes", () => {

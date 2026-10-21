@@ -22,25 +22,25 @@ function file(name, code) {
   fs.writeFileSync(target, code);
   return target;
 }
-file("src/features/orders/ui/state/model.ts", "export const store = {}; export function makeStore() { return store; }");
-file("src/features/orders/ui/state/types.ts", "export type Snapshot = { count: number };");
+file("src/features/orders/ui/state/store/model.ts", "export const store = {}; export function makeStore() { return store; }");
+file("src/features/orders/ui/state/store/types.ts", "export type Snapshot = { count: number };");
 file("src/features/orders/ui/state/selectors/count.ts", "export const selectCount = (state) => state.count;");
 file("src/features/orders/ui/hooks/ui-state/use-model.ts", "export const useModel = () => null;");
-file("src/features/orders/ui/state/runtime/provider.ts", "export const StateContext = {}; export const Provider = () => null;");
-file("src/features/invoices/ui/state/runtime/provider.ts", "export const InvoiceContext = {}; export const InvoiceProvider = () => null;");
-file("src/features/invoices/ui/state/model.ts", "export const invoiceStore = {}; export const invoiceReducer = () => null;");
+file("src/features/orders/ui/providers/ui-state/provider.ts", "export const StateContext = {}; export const Provider = () => null;");
+file("src/features/invoices/ui/providers/ui-state/provider.ts", "export const InvoiceContext = {}; export const InvoiceProvider = () => null;");
+file("src/features/invoices/ui/state/store/model.ts", "export const invoiceStore = {}; export const invoiceReducer = () => null;");
 file("src/shared/react-api.ts", 'export { useState as local } from "react";');
 file("src/shared/react-chain.ts", 'export { local as value } from "./react-api.js";');
 file("src/shared/react-namespace.ts", 'export * from "react";');
 file("src/shared/react-import-export.ts", 'import { useReducer as reducer } from "react"; export { reducer };');
-file("src/shared/store-api.ts", 'export { store as model } from "../features/orders/ui/state/model.js";');
-file("src/shared/ui-state-runtime.ts", 'export { StateContext } from "../features/orders/ui/state/runtime/provider.js";');
+file("src/shared/store-api.ts", 'export { store as model } from "../features/orders/ui/state/store/model.js";');
+file("src/shared/ui-state-runtime.ts", 'export { StateContext } from "../features/orders/ui/providers/ui-state/provider.js";');
 file("src/shared/cycle-a.ts", 'export * from "./cycle-b.js"; export { useState } from "react";');
 file("src/shared/cycle-b.ts", 'export * from "./cycle-a.js";');
 file("src/shared/mixed-exports.ts", 'export * from "react"; export const helper = (value) => value;');
 file("src/shared/react-default.ts", 'import { useState as local } from "react"; export default local;');
 
-function lint(code, location = "ui/state/test.ts", changes = {}) {
+function lint(code, location = "ui/state/store/test.ts", changes = {}) {
   const config = { ...architecture, ...changes, decisions: { ...architecture.decisions, ...changes.decisions } };
   const filename = file(`src/features/orders/${location}`, code);
   return new Linter({ cwd: root }).verify(code, [{
@@ -55,6 +55,7 @@ function codes(...args) { return lint(...args).map((message) => `${message.ruleI
 describe("state contract enforcement", () => {
   it.each([
     'import { createStore } from "zustand/vanilla"; export const store = createStore(() => ({ count: 0 }));',
+    'import * as Vanilla from "zustand/vanilla"; export const store = Vanilla.createStore(() => ({ count: 0 }));',
     'import { createStore } from "zustand"; export const store = createStore(() => ({ count: 0 }));',
     'import type { StoreApi } from "zustand"; export type State = StoreApi<{ count: number }>;',
     'export type State = { count: number };',
@@ -62,7 +63,14 @@ describe("state contract enforcement", () => {
   ])("accepts store definitions, helpers and types: %s", (code) => expect(lint(code)).toEqual([]));
 
   it("rejects ambiguous namespace engine imports", () => {
-    expect(codes('import * as Z from "zustand/vanilla"; export const store = Z.createStore(() => ({}));')).toEqual(["state/engine:api"]);
+    expect(codes('import * as Z from "zustand"; export const store = Z.createStore(() => ({}));')).toEqual(["state/engine:api"]);
+    expect(codes('import * as Z from "zustand/react";', "application/state/store/test.ts")).toEqual(["state/engine:api"]);
+  });
+
+  it("keeps vanilla store creation out of bindings and selectors", () => {
+    const code = 'import * as Vanilla from "zustand/vanilla"; export const store = Vanilla.createStore(() => ({}));';
+    expect(codes(code, "ui/hooks/ui-state/use-model.ts", { decisions: { "ui-state-binding": "hooks" } })).toEqual(["state/engine:api"]);
+    expect(codes(code, "ui/state/selectors/test.ts")).toEqual(["state/selectors:runtime"]);
   });
 
   it.each([
@@ -84,7 +92,7 @@ describe("state contract enforcement", () => {
 
   it("allows local React state in components and subscriptions in bindings", () => {
     expect(lint('import { useState } from "react"; useState(0);', "ui/components/view.tsx")).toEqual([]);
-    expect(lint('import { useStore } from "zustand"; import { store } from "../../state/model.js"; useStore(store);', "ui/hooks/ui-state/use-model.ts", { decisions: { "ui-state-binding": "hooks" } })).toEqual([]);
+    expect(lint('import { useStore } from "zustand"; import { store } from "../../state/store/model.js"; import { selectCount } from "../../state/selectors/count.js"; useStore(store, selectCount);', "ui/hooks/ui-state/use-model.ts", { decisions: { "ui-state-binding": "hooks" } })).toEqual([]);
   });
 
   it("uses explicit exports before unrelated wildcard exports", () => {
@@ -96,32 +104,32 @@ describe("state contract enforcement", () => {
   });
 
   it("keeps application state framework independent and workflow actor lifecycle in composition", () => {
-    expect(codes('import { useState } from "react";', "application/state/test.ts")).toEqual(["state/engine:api"]);
-    expect(lint('import { setup, createMachine, assign } from "xstate";', "application/workflows/test.ts")).toEqual([]);
-    expect(codes('import { createActor } from "xstate";', "application/workflows/test.ts")).toEqual(["state/engine:api"]);
+    expect(codes('import { useState } from "react";', "application/state/store/test.ts")).toEqual(["state/engine:api"]);
+    expect(lint('import { setup, createMachine, assign } from "xstate";', "application/state/workflows/test.ts")).toEqual([]);
+    expect(codes('import { createActor } from "xstate";', "application/state/workflows/test.ts")).toEqual(["state/engine:api"]);
     expect(lint('import { createActor } from "xstate";', "composition/start.ts")).toEqual([]);
   });
 
-  it.each(["ui/components/view.tsx", "ui/hooks/workflow-state/use-workflow.ts", "infrastructure/workflow-effects/execute.ts", "application/workflows/workflow.ts"])("keeps React actor creation out of %s", (location) => {
+  it.each(["ui/components/view.tsx", "ui/hooks/workflow-state/use-workflow.ts", "infrastructure/workflow-effects/execute.ts", "application/state/workflows/workflow.ts"])("keeps React actor creation out of %s", (location) => {
     expect(codes('import { useActorRef as ownActor } from "@xstate/react";', location)).toEqual(["state/engine:api"]);
     expect(lint('import type { ActorRefFrom } from "xstate";', location)).toEqual([]);
   });
 
   it("allows workflow context, bindings and composition with distinct lifecycle roles", () => {
-    expect(lint('import { createContext } from "react";', "ui/workflow-runtime/context.ts")).toEqual([]);
+    expect(lint('import { createContext } from "react";', "ui/providers/workflow-state/context.ts")).toEqual([]);
     expect(lint('import { useSelector } from "@xstate/react";', "ui/hooks/workflow-state/use-workflow.ts")).toEqual([]);
     expect(lint('import { useActorRef } from "@xstate/react";', "composition/workflow-provider.tsx")).toEqual([]);
-    expect(codes('import { useSelector } from "@xstate/react";', "application/workflows/workflow.ts")).toEqual(["state/engine:api"]);
+    expect(codes('import { useSelector } from "@xstate/react";', "application/state/workflows/workflow.ts")).toEqual(["state/engine:api"]);
   });
 
   it("does not invent state engine restrictions for an inactive extension", () => {
-    expect(lint('import { useState } from "react";', "ui/state/test.ts", {
+    expect(lint('import { useState } from "react";', "ui/state/store/test.ts", {
       features: { orders: { extensions: { "ui-state": false } } },
     })).toEqual([]);
   });
 
   it("accepts pure selectors and type-only store dependencies", () => {
-    expect(lint('import type { Snapshot } from "../types.js"; export const select = (s: Snapshot) => s.count + 1;', "ui/state/selectors/count.ts")).toEqual([]);
+    expect(lint('import type { Snapshot } from "../store/types.js"; export const select = (s: Snapshot) => s.count + 1;', "ui/state/selectors/count.ts")).toEqual([]);
     expect(lint('export const select = (s: { items: number[] }) => [...s.items].sort();', "ui/state/selectors/count.ts")).toEqual([]);
     expect(lint('export const select = (s: { count: number }) => { const result = { count: s.count }; result.count++; return result; };', "ui/state/selectors/count.ts")).toEqual([]);
   });
@@ -135,7 +143,7 @@ describe("state contract enforcement", () => {
     'export const select = (s) => Object.assign(s, { count: 1 });',
   ])("rejects direct snapshot mutations: %s", (code) => expect(codes(code, "ui/state/selectors/test.ts")).toEqual(["state/selectors:mutation"]));
 
-  it.each(['import { store } from "../model.js";', 'import { useState } from "react";', 'import { model } from "@/shared/store-api.js";'])(
+  it.each(['import { store } from "../store/model.js";', 'import { useState } from "react";', 'import { model } from "@/shared/store-api.js";'])(
     "rejects selector runtime dependencies: %s", (code) => expect(codes(code, "ui/state/selectors/test.ts")).toEqual(["state/selectors:runtime"]));
   it("rejects known selector effects without mistaking shadowed names", () => {
     expect(codes('export const select = () => fetch("/api");', "ui/state/selectors/test.ts")).toEqual(["state/selectors:effect"]);
@@ -144,38 +152,38 @@ describe("state contract enforcement", () => {
 
   it("enforces selected hook boundaries but lets composition instantiate stores", () => {
     const choices = { decisions: { "ui-state-binding": "hooks" } };
-    expect(codes('import { store } from "../state/model.js";', "ui/components/view.tsx", choices)).toEqual(["state/access:binding"]);
+    expect(codes('import { store } from "../state/store/model.js";', "ui/components/view.tsx", choices)).toEqual(["state/access:binding"]);
     expect(codes('import { model } from "@/shared/store-api.js";', "ui/components/view.tsx", choices)).toEqual(["state/access:binding"]);
-    expect(lint('import type { Snapshot } from "../state/types.js";', "ui/components/view.tsx", choices)).toEqual([]);
-    expect(lint('import { makeStore } from "../ui/state/model.js";', "composition/start.ts", choices)).toEqual([]);
-    expect(codes('import { useModel } from "../hooks/ui-state/use-model.js";', "ui/state/test.ts", choices)).toEqual(["state/access:reverse"]);
+    expect(lint('import type { Snapshot } from "../state/store/types.js";', "ui/components/view.tsx", choices)).toEqual([]);
+    expect(lint('import { makeStore } from "../ui/state/store/model.js";', "composition/start.ts", choices)).toEqual([]);
+    expect(codes('import { useModel } from "../../hooks/ui-state/use-model.js";', "ui/state/store/test.ts", choices)).toEqual(["state/access:reverse"]);
   });
 
   it.each([
-    'import { store } from "../state/model.js"; store.setState({ count: 1 });',
-    'import { store as model } from "../state/model.js"; const alias = model; alias["setState"]({ count: 1 });',
-    'import * as stores from "../state/model.js"; stores.store.setState({ count: 1 });',
-    'import { makeStore } from "../state/model.js"; const store = makeStore(); store.setState({ count: 1 });',
+    'import { store } from "../state/store/model.js"; store.setState({ count: 1 });',
+    'import { store as model } from "../state/store/model.js"; const alias = model; alias["setState"]({ count: 1 });',
+    'import * as stores from "../state/store/model.js"; stores.store.setState({ count: 1 });',
+    'import { makeStore } from "../state/store/model.js"; const store = makeStore(); store.setState({ count: 1 });',
     'import { model } from "@/shared/store-api.js"; model.setState({ count: 1 });',
-    'import { store } from "../state/model.js"; const update = store.setState; update({ count: 1 });',
-    'import { store } from "../state/model.js"; const { setState: update } = store; update({ count: 1 });',
-    'import * as stores from "../state/model.js"; const { store: { setState } } = stores; setState({ count: 1 });',
-    'import * as stores from "../state/model.js"; const { store: model } = stores; model.setState({ count: 1 });',
+    'import { store } from "../state/store/model.js"; const update = store.setState; update({ count: 1 });',
+    'import { store } from "../state/store/model.js"; const { setState: update } = store; update({ count: 1 });',
+    'import * as stores from "../state/store/model.js"; const { store: { setState } } = stores; setState({ count: 1 });',
+    'import * as stores from "../state/store/model.js"; const { store: model } = stores; model.setState({ count: 1 });',
   ])("rejects recognized raw writes: %s", (code) => expect(codes(code, "ui/components/view.tsx")).toEqual(["state/access:write"]));
 
   it("permits named actions, raw writes inside the owner, explicit direct policy and unrelated objects", () => {
-    expect(lint('import { store } from "../state/model.js"; store.getState().increment();', "ui/components/view.tsx")).toEqual([]);
-    expect(lint('import { store } from "../state/model.js"; store.getState().actions.setState({});', "ui/components/view.tsx")).toEqual([]);
+    expect(lint('import { store } from "../state/store/model.js"; store.getState().increment();', "ui/components/view.tsx")).toEqual([]);
+    expect(lint('import { store } from "../state/store/model.js"; store.getState().actions.setState({});', "ui/components/view.tsx")).toEqual([]);
     expect(lint('import { store } from "./model.js"; store.setState({ count: 1 });')).toEqual([]);
-    expect(lint('import { store } from "../state/model.js"; store.setState({ count: 1 });', "ui/components/view.tsx", { decisions: { "ui-state-access": "direct" } })).toEqual([]);
+    expect(lint('import { store } from "../state/store/model.js"; store.setState({ count: 1 });', "ui/components/view.tsx", { decisions: { "ui-state-access": "direct" } })).toEqual([]);
     expect(lint('const view = { setState() {} }; view.setState();', "ui/components/view.tsx")).toEqual([]);
-    expect(lint('import { store } from "../state/model.js"; function f(store) { store.setState({}); }', "ui/components/view.tsx")).toEqual([]);
-    expect(lint('import { store } from "../state/model.js"; let alias = store; alias = { setState() {} }; alias.setState();', "ui/components/view.tsx")).toEqual([]);
+    expect(lint('import { store } from "../state/store/model.js"; function f(store) { store.setState({}); }', "ui/components/view.tsx")).toEqual([]);
+    expect(lint('import { store } from "../state/store/model.js"; let alias = store; alias = { setState() {} }; alias.setState();', "ui/components/view.tsx")).toEqual([]);
   });
 
   it("resolves policies under renamed layers and per-feature overrides", () => {
-    expect(codes('import { useState } from "react";', "presentation/state/test.ts", { layers: { ui: "presentation" } })).toEqual(["state/engine:api"]);
-    expect(lint('import { createMachine } from "xstate";', "ui/state/test.ts", { features: { orders: { decisions: { "ui-state-engine": "custom" } } } })).toEqual([]);
+    expect(codes('import { useState } from "react";', "presentation/state/store/test.ts", { layers: { ui: "presentation" } })).toEqual(["state/engine:api"]);
+    expect(lint('import { createMachine } from "xstate";', "ui/state/store/test.ts", { features: { orders: { decisions: { "ui-state-engine": "custom" } } } })).toEqual([]);
   });
 
   it("keeps native React state creation inside its runtime and named binding", () => {
@@ -184,22 +192,22 @@ describe("state contract enforcement", () => {
       "ui-state-binding": "hooks",
       "ui-state-access": "actions",
     } };
-    expect(lint('import { createContext, useReducer } from "react";', "ui/state/runtime/provider.ts", native)).toEqual([]);
-    expect(lint('import * as React from "react"; React.createContext(null);', "ui/state/runtime/provider.ts", native)).toEqual([]);
-    expect(lint('import { reducer } from "../model.js";', "ui/state/runtime/provider.ts", native)).toEqual([]);
-    expect(codes('import { createContext } from "react";', "ui/state/model.ts", native)).toContain("state/engine:api");
+    expect(lint('import { createContext, useReducer } from "react";', "ui/providers/ui-state/provider.ts", native)).toEqual([]);
+    expect(lint('import * as React from "react"; React.createContext(null);', "ui/providers/ui-state/provider.ts", native)).toEqual([]);
+    expect(lint('import { reducer } from "../../state/store/model.js";', "ui/providers/ui-state/provider.ts", native)).toEqual([]);
+    expect(codes('import { createContext } from "react";', "ui/state/store/model.ts", native)).toContain("state/engine:api");
     expect(codes('import { useState } from "react";', "ui/hooks/ui-state/use-model.ts", native)).toContain("state/engine:api");
     expect(lint('import { useContext, useMemo } from "react";', "ui/hooks/ui-state/use-model.ts", native)).toEqual([]);
-    expect(lint('import { store } from "../../state/model.js"; export const useCount = () => store;', "ui/hooks/ui-state/use-model.ts", native)).toEqual([]);
+    expect(lint('import { store } from "../../state/store/model.js"; export const useCount = () => store;', "ui/hooks/ui-state/use-model.ts", native)).toEqual([]);
     expect(lint('import { selectCount } from "../../state/selectors/count.js"; export const useCount = () => selectCount;', "ui/hooks/ui-state/use-model.ts", native)).toEqual([]);
-    expect(lint('import { store } from "./model.js"; export const useCount = () => store;', "ui/state/helpers.ts", native)).toEqual([]);
+    expect(lint('import { store } from "./model.js"; export const useCount = () => store;', "ui/state/store/helpers.ts", native)).toEqual([]);
     expect(codes('import { createStore } from "zustand/vanilla";', "ui/hooks/ui-state/use-model.ts", native)).toContain("state/engine:api");
     expect(codes('import React from "react";', "ui/hooks/ui-state/use-model.ts", native)).toContain("state/engine:api");
     expect(codes('import { useContext } from "react";', "ui/state/selectors/test.ts", native)).toContain("state/selectors:runtime");
-    expect(codes('import { useModel } from "../../hooks/ui-state/use-model.js";', "ui/state/runtime/provider.ts", native)).toContain("state/engine:api");
-    expect(lint('import { useState } from "react";', "ui/state/model.ts", native)[0].message)
+    expect(codes('import { useModel } from "../../hooks/ui-state/use-model.js";', "ui/providers/ui-state/provider.ts", native)).toContain("state/engine:api");
+    expect(lint('import { useState } from "react";', "ui/state/store/model.ts", native)[0].message)
       .toContain("Keep shared React state creation in the native runtime");
-    expect(lint('import { create } from "zustand";', "ui/state/model.ts")[0].message)
+    expect(lint('import { create } from "zustand";', "ui/state/store/model.ts")[0].message)
       .toContain("Use Zustand's createStore in the state model and consume it with the selected useStore binding");
   });
 
@@ -209,30 +217,30 @@ describe("state contract enforcement", () => {
       "ui-state-binding": "hooks",
       "ui-state-access": "actions",
     } };
-    expect(codes('import { StateContext } from "../state/runtime/provider.js";', "ui/components/view.tsx", native)).toContain("state/access:runtime");
+    expect(codes('import { StateContext } from "../providers/ui-state/provider.js";', "ui/components/view.tsx", native)).toContain("state/access:runtime");
     expect(codes('import { StateContext } from "@/shared/ui-state-runtime.js";', "ui/components/view.tsx", native)).toContain("state/access:runtime");
-    expect(codes('import { store } from "../state/model.js";', "ui/components/view.tsx", native)).toContain("state/access:runtime");
-    expect(lint('import type { StateContext } from "../state/runtime/provider.js";', "ui/components/view.tsx", native)).toEqual([]);
-    expect(lint('import { Provider } from "../ui/state/runtime/provider.js";', "composition/start.ts", native)).toEqual([]);
-    expect(lint('import { makeStore } from "../ui/state/model.js";', "composition/start.ts", native)).toEqual([]);
-    expect(lint('import { StateContext } from "../../state/runtime/provider.js";', "ui/hooks/ui-state/use-model.ts", native)).toEqual([]);
+    expect(codes('import { store } from "../state/store/model.js";', "ui/components/view.tsx", native)).toContain("state/access:runtime");
+    expect(lint('import type { StateContext } from "../providers/ui-state/provider.js";', "ui/components/view.tsx", native)).toEqual([]);
+    expect(lint('import { Provider } from "../ui/providers/ui-state/provider.js";', "composition/start.ts", native)).toEqual([]);
+    expect(lint('import { makeStore } from "../ui/state/store/model.js";', "composition/start.ts", native)).toEqual([]);
+    expect(lint('import { StateContext } from "../../providers/ui-state/provider.js";', "ui/hooks/ui-state/use-model.ts", native)).toEqual([]);
   });
 
   it("allows direct Zustand runtime access only from same-feature UI consumers", () => {
     const direct = { decisions: { "ui-state-engine": "zustand", "ui-state-binding": "direct" } };
-    expect(lint('import { StateContext } from "../state/runtime/provider.js";', "ui/components/view.tsx", direct)).toEqual([]);
-    expect(codes('import { StateContext } from "../state/runtime/provider.js";', "ui/components/view.tsx",
+    expect(lint('import { StateContext } from "../providers/ui-state/provider.js";', "ui/components/view.tsx", direct)).toEqual([]);
+    expect(codes('import { StateContext } from "../providers/ui-state/provider.js";', "ui/components/view.tsx",
       { decisions: { "ui-state-engine": "zustand", "ui-state-binding": "hooks" } })).toContain("state/access:runtime");
-    expect(codes('import { StateContext } from "./runtime/provider.js";', "ui/state/model.ts", direct)).toContain("state/access:runtime");
-    expect(codes('import { InvoiceContext } from "@/features/invoices/ui/state/runtime/provider.js";', "ui/components/view.tsx", direct)).toContain("state/access:runtime");
+    expect(codes('import { StateContext } from "../../providers/ui-state/provider.js";', "ui/state/store/model.ts", direct)).toContain("state/access:runtime");
+    expect(codes('import { InvoiceContext } from "@/features/invoices/ui/providers/ui-state/provider.js";', "ui/components/view.tsx", direct)).toContain("state/access:runtime");
   });
 
   it("checks action-only raw writes through recognized Zustand contexts and local aliases", () => {
-    const prefix = 'import { useContext as readContext } from "react"; import { StateContext } from "../state/runtime/provider.js";';
+    const prefix = 'import { useContext as readContext } from "react"; import { StateContext } from "../providers/ui-state/provider.js";';
     const code = `${prefix} const store = readContext(StateContext); const alias = store; alias.setState({ count: 1 });`;
     expect(codes(code, "ui/components/view.tsx")).toContain("state/access:write");
     expect(codes(`${prefix} const { setState } = readContext(StateContext);`, "ui/components/view.tsx")).toContain("state/access:write");
-    expect(codes('import * as React from "react"; import { StateContext } from "../state/runtime/provider.js"; React.useContext(StateContext).setState({});', "ui/components/view.tsx")).toContain("state/access:write");
+    expect(codes('import * as React from "react"; import { StateContext } from "../providers/ui-state/provider.js"; React.useContext(StateContext).setState({});', "ui/components/view.tsx")).toContain("state/access:write");
     expect(codes(code, "ui/components/view.tsx", { decisions: { "ui-state-access": "direct" } })).not.toContain("state/access:write");
     expect(codes(`${prefix} readContext(StateContext).getState().setState();`, "ui/components/view.tsx")).not.toContain("state/access:write");
     expect(codes(`${prefix} function view(readContext) { readContext(StateContext).setState({}); }`, "ui/components/view.tsx")).not.toContain("state/access:write");
@@ -249,8 +257,8 @@ describe("state contract enforcement", () => {
         decisions: { "ui-state-engine": "react", "ui-state-binding": "hooks", "ui-state-access": "actions" },
       },
     } };
-    expect(codes('import { InvoiceContext } from "@/features/invoices/ui/state/runtime/provider.js";', "ui/hooks/ui-state/use-foreign.ts", native)).toContain("state/access:runtime");
-    expect(codes('import { invoiceStore } from "@/features/invoices/ui/state/model.js";', "ui/hooks/ui-state/use-foreign.ts", native)).toContain("state/access:runtime");
-    expect(codes('import { invoiceReducer } from "@/features/invoices/ui/state/model.js";', "ui/state/runtime/provider.ts", native)).toContain("state/engine:api");
+    expect(codes('import { InvoiceContext } from "@/features/invoices/ui/providers/ui-state/provider.js";', "ui/hooks/ui-state/use-foreign.ts", native)).toContain("state/access:runtime");
+    expect(codes('import { invoiceStore } from "@/features/invoices/ui/state/store/model.js";', "ui/hooks/ui-state/use-foreign.ts", native)).toContain("state/access:runtime");
+    expect(codes('import { invoiceReducer } from "@/features/invoices/ui/state/store/model.js";', "ui/providers/ui-state/provider.ts", native)).toContain("state/engine:api");
   });
 });

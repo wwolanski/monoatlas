@@ -107,12 +107,12 @@ describe("structure capability transitions", () => {
 
   it("preserves selector layout and preset choices when switching native React to Zustand", () => {
     const configuration = configured();
-    configuration.featureConfigurations.orders.decisions["ui-state-selectors"] = "file";
+    configuration.featureConfigurations.orders.decisions["ui-state-selectors"] = "directory";
     configuration.featureConfigurations.orders.presets["ui-state"] = { preset: "encapsulated", version: 2 };
     const next = setStructureDecision(configuration, "orders", "ui-state-engine", "zustand");
     expect(next.featureConfigurations.orders.decisions).toMatchObject({
       "ui-state-engine": "zustand", "ui-state-subscriptions": "selected", "ui-state-binding": "hooks",
-      "ui-state-access": "actions", "ui-state-selectors": "file",
+      "ui-state-access": "actions", "ui-state-selectors": "directory",
     });
     expect(next.featureConfigurations.orders.presets).toEqual(configuration.featureConfigurations.orders.presets);
     expect(() => project(next)).not.toThrow();

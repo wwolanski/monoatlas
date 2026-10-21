@@ -32,13 +32,13 @@ describe("architecture seed projection", () => {
   it("includes the repository and feature options only when active and keeps base alternatives optional", () => {
     const reference = createReferenceArchitecture({ featureName: "orders", architecture: {
       extensions: { "backend-integration": true, "client-state": true },
-      decisions: { "state-selectors": "file", "http-client": "feature", "use-case-organization": "read-write" },
+      decisions: { "state-selectors": "directory", "http-client": "feature", "use-case-organization": "read-write" },
     } });
     const plan = getArchitectureSeedPlan(reference);
     const paths = plan.entries.map((entry) => entry.path);
     expect(paths).toContain("src/features/orders/application/read/queries.ts");
     expect(paths).toContain("src/features/orders/application/write/commands.ts");
-    expect(paths).toContain("src/features/orders/application/state/selectors.ts");
+    expect(paths).toContain("src/features/orders/application/state/selectors");
     expect(paths).toContain("src/features/orders/infrastructure/api/gateway.ts");
     expect(paths).toContain("src/features/orders/infrastructure/http/client.ts");
     expect(paths).not.toContain("src/shared/http");

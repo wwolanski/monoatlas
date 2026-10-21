@@ -87,9 +87,9 @@ describe("Zustand subscription architecture rules", () => {
   });
 
   it("checks ordinary provider consumers while avoiding an atomic policy borrowed from a different module", () => {
-    const providerConsumer = 'import { useStore } from "zustand"; import { useContext } from "react"; import { StoreContext } from "@/features/orders/ui/state/runtime/provider.js"; const value = useStore(useContext(StoreContext), (state) => state.count);';
+    const providerConsumer = 'import { useStore } from "zustand"; import { useContext } from "react"; import { StoreContext } from "@/features/orders/ui/providers/ui-state/provider.js"; const value = useStore(useContext(StoreContext), (state) => state.count);';
     expect(ids(providerConsumer, { location: "ui/components/view.tsx" })).toEqual([]);
-    expect(ids('import { useStore } from "zustand"; import { useContext } from "react"; import { StoreContext } from "@/features/orders/ui/state/runtime/provider.js"; const { count } = useStore(useContext(StoreContext), (state) => state);', {
+    expect(ids('import { useStore } from "zustand"; import { useContext } from "react"; import { StoreContext } from "@/features/orders/ui/providers/ui-state/provider.js"; const { count } = useStore(useContext(StoreContext), (state) => state);', {
       location: "ui/components/view.tsx",
       architectureOverride: {
         extensions: { "ui-state": true },

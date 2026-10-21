@@ -3,27 +3,30 @@ import { renderSeedImportBlock } from "#src/architecture/seed-import-order.js";
 const quote = JSON.stringify;
 const imported = (path, names, type = false) => [path, `import ${type ? "type " : ""}{ ${names} } from ${quote(path)};`];
 
-export function xstateTypesSource() {
-  return `// Effects belong to infrastructure and are injected by composition.
+export function xstateTypesSource(owner) {
+  return `// workflow-engine=xstate; ${owner} workflow contract: one process run and the infrastructure effect composition supplies.
 export interface WorkflowInput {
   readonly executeWorkflow: (request: string, attempt: number, signal: AbortSignal) => Promise<string>;
 }
 `;
 }
 
-export function xstateActorTypesSource(machinePath) {
+export function xstateActorTypesSource(owner, machinePath) {
   return `${renderSeedImportBlock([], [imported("xstate", "ActorRefFrom", true), imported(machinePath, "workflowMachine", true)])}
 
+// Actor type for one ${owner} workflow instance; providers create and own the actor lifetime.
 export type WorkflowActor = ActorRefFrom<typeof workflowMachine>;
 `;
 }
 
-export function xstateMachineSource(typesPath) {
+export function xstateMachineSource(owner, typesPath) {
   return `${renderSeedImportBlock([imported("xstate", "assign, fromPromise, setup")], [
     imported("xstate", "SnapshotFrom", true),
     imported(typesPath, "WorkflowInput", true),
   ])}
 
+// ${owner} workflow machine: process status and transitions live here; domain data and server cache have separate owners.
+// START begins an invocation, RETRY begins a failed operation again, and CANCEL exits the invoked state.
 interface WorkflowContext extends WorkflowInput {
   readonly request: string;
   readonly attempt: number;
@@ -92,10 +95,11 @@ export const selectWorkflowError = (snapshot: WorkflowSnapshot): string | null =
 `;
 }
 
-export function xstateEffectSource(typesPath) {
+export function xstateEffectSource(owner, typesPath) {
   return `import type { WorkflowInput } from ${quote(typesPath)};
 
-// Editable local adapter: replace this effect with a real port implementation.
+// ${owner} infrastructure adapter: replace this local demo with the real port implementation.
+// Honor AbortSignal so leaving the workflow's running state stops pending work.
 export const executeWorkflow: WorkflowInput["executeWorkflow"] = (request, attempt, signal) => new Promise((resolve, reject) => {
   if (signal.aborted) { reject(new Error("Workflow cancelled.")); return; }
   const timer = setTimeout(() => {
@@ -113,18 +117,38 @@ export const executeWorkflow: WorkflowInput["executeWorkflow"] = (request, attem
 `;
 }
 
-export function xstateContextSource(actorTypesPath) {
+export function xstateContextSource(owner, actorTypesPath) {
   return `${renderSeedImportBlock([imported("react", "createContext")], [imported(actorTypesPath, "WorkflowActor", true)])}
 
+// ${owner} workflow context carries the actor created by its composition provider to UI bindings.
 export const WorkflowContext = createContext<WorkflowActor | null>(null);
 `;
 }
 
-export function xstateProviderSource(contextPath, machinePath, effectPath, typesPath) {
+export function xstateActorProviderSource(owner, contextPath, actorTypesPath) {
+  return `${renderSeedImportBlock([imported(contextPath, "WorkflowContext")], [
+    imported("react", "ReactElement, ReactNode", true), imported(actorTypesPath, "WorkflowActor", true),
+  ])}
+
+interface WorkflowProviderProps {
+  children?: ReactNode;
+  actor: WorkflowActor;
+}
+
+export function WorkflowActorProvider({ children, actor }: WorkflowProviderProps): ReactElement {
+  // ${owner} UI runtime only carries the actor supplied by composition; it does not create workflow lifecycle or effects.
+  return <WorkflowContext.Provider value={actor}>{children}</WorkflowContext.Provider>;
+}
+`;
+}
+
+export function xstateCompositionProviderSource(owner, contextProviderPath, machinePath, effectPath, typesPath) {
   return `${renderSeedImportBlock([
-    imported("@xstate/react", "useActorRef"), imported(contextPath, "WorkflowContext"),
+    imported("@xstate/react", "useActorRef"), imported(contextProviderPath, "WorkflowActorProvider"),
     imported(machinePath, "workflowMachine"), imported(effectPath, "executeWorkflow as defaultExecuteWorkflow"),
-  ], [imported("react", "ReactElement, ReactNode", true), imported(typesPath, "WorkflowInput", true)])}
+  ], [
+    imported("react", "ReactElement, ReactNode", true), imported(typesPath, "WorkflowInput", true),
+  ])}
 
 interface WorkflowProviderProps {
   children?: ReactNode;
@@ -132,21 +156,22 @@ interface WorkflowProviderProps {
 }
 
 export function WorkflowProvider({ children, executeWorkflow = defaultExecuteWorkflow }: WorkflowProviderProps): ReactElement {
-  // Each mounted feature owns an actor. The hook starts it and stops it on unmount.
-  // Input belongs to this lifetime; remount the provider to replace the effect.
+  // ${owner} composition owns one actor and its injected infrastructure effect per feature instance.
+  // Unmount stops the actor and aborts its current invocation; remount to start a fresh workflow lifetime.
   const actor = useActorRef(workflowMachine, { input: { executeWorkflow } });
-  return <WorkflowContext.Provider value={actor}>{children}</WorkflowContext.Provider>;
+  return <WorkflowActorProvider actor={actor}>{children}</WorkflowActorProvider>;
 }
 `;
 }
 
-export function xstateBindingSource(contextPath, machinePath, actorTypesPath) {
+export function xstateBindingSource(owner, hookPlacement, contextPath, machinePath, actorTypesPath) {
   return `${renderSeedImportBlock([
     imported("@xstate/react", "useSelector"), imported("react", "useContext"),
     imported(contextPath, "WorkflowContext"),
     imported(machinePath, "selectWorkflowError, selectWorkflowResult, selectWorkflowStatus"),
   ], [imported(actorTypesPath, "WorkflowActor", true)])}
 
+// ${owner} workflow UI hooks (${hookPlacement} hook placement) subscribe to status, result and error; actor creation stays in composition.
 export function useWorkflowActor(): Pick<WorkflowActor, "send" | "getSnapshot" | "subscribe"> {
   const actor = useContext(WorkflowContext);
   if (!actor) throw new Error("Render this consumer inside WorkflowProvider for its feature instance.");
@@ -172,6 +197,7 @@ export function xstatePanelSource(owner, bindingPath) {
     imported(bindingPath, "useWorkflowActor, useWorkflowError, useWorkflowResult, useWorkflowStatus"),
   ], [imported("react", "ReactElement", true)])}
 
+// Optional ${owner} workflow UI example. The panel sends events; the actor and process state live in the provider.
 export function WorkflowPanel(): ReactElement {
   const actor = useWorkflowActor();
   const status = useWorkflowStatus();

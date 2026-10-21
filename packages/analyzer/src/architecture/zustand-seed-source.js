@@ -54,7 +54,13 @@ export function createZustandSeedSource(design, references, sourceEntries, integ
     if (!definitionSpec) throw new TypeError(`Unknown Zustand integration "${integration.id}".`);
     const reference = references.find((entry) => entry.nodes.some((node) => node.role === "feature" && node.owner === integration.owner));
     if (!reference) throw new TypeError(`Zustand integration needs its feature owner "${integration.owner}".`);
-    const spec = { ...definitionSpec, writes: decision(reference, `${definitionSpec.prefix}-access`) ?? "actions" };
+    const spec = {
+      ...definitionSpec,
+      owner: integration.owner,
+      engine: "zustand",
+      writes: decision(reference, `${definitionSpec.prefix}-access`) ?? "actions",
+      bindingMode: decision(reference, `${definitionSpec.prefix}-binding`) ?? "direct",
+    };
     const node = (id) => {
       const result = reference.nodes.find((entry) => entry.nodeId === id);
       if (!result || !entries.has(result.path)) throw new TypeError(`Zustand runtime needs selected seed node "${id}" for "${integration.owner}".`);
@@ -63,22 +69,21 @@ export function createZustandSeedSource(design, references, sourceEntries, integ
     const store = node(spec.store);
     const definition = node(spec.definition);
     const runtime = node(spec.runtime);
-    const composition = node("feature.composition");
     const selectorChoice = decision(reference, `${spec.prefix}-selectors`) ?? "colocated";
+    spec.selectorLayout = selectorChoice;
     let selectorNode = definition;
-    if (selectorChoice === "file") selectorNode = node(`${spec.selectorPrefix}.file.feature-selectors-file`);
     if (selectorChoice === "directory") {
       const directory = node(`${spec.selectorPrefix}.directory.state-selectors`);
       const selectedFile = reference.nodes.find((entry) => entry.kind === "file" && entry.stateRole === "selector" && entry.path.startsWith(`${directory.path}/`));
       if (!selectedFile) throw new TypeError("Zustand directory selectors need their resolved selector file.");
       selectorNode = node(selectedFile.nodeId);
-    }
+    } else if (selectorChoice !== "colocated") throw new TypeError(`Unsupported Zustand selector choice "${selectorChoice}".`);
     const typesPath = add(store, "state.types.ts", zustandTypesSource(spec));
     const modelPath = add(definition, "", zustandModelSource(spec, alias(typesPath), selectorChoice === "colocated"));
     const selectorPath = selectorChoice === "colocated" ? modelPath
       : add(selectorNode, "", zustandSelectorsSource(spec, alias(typesPath)));
     const contextPath = add(runtime, `${spec.basename}-context.ts`, zustandContextSource(spec, alias(typesPath)));
-    const providerPath = add(composition, `${spec.basename}-provider.tsx`, zustandProviderSource(spec, alias(contextPath), alias(modelPath)));
+    const providerPath = add(runtime, `${spec.basename}-provider.tsx`, zustandProviderSource(spec, alias(contextPath), alias(modelPath)));
     const bindingPath = decision(reference, `${spec.prefix}-binding`) === "hooks"
       ? add(node(spec.binding), `use-${spec.basename}.ts`, zustandBindingSource(spec, alias(contextPath), alias(selectorPath), alias(typesPath))) : null;
     // These editable subscription APIs are usable even when the optional consumer is omitted.

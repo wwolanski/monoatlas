@@ -16,8 +16,8 @@ async function diagnostics(enabled, rules = {}) {
   };
   write("package.json", JSON.stringify({ name: "workflow-fixture", dependencies: { xstate: "^5.33.3" } }));
   const source = 'import { createMachine } from "xstate"; export const workflow = createMachine({ states: { idle: {} } });';
-  write("src/features/orders/application/workflows/broken.js", source);
-  write("src/features/orders/application/workflows/excepted.js", source);
+  write("src/features/orders/application/state/workflows/broken.js", source);
+  write("src/features/orders/application/state/workflows/excepted.js", source);
   write("src/features/plain/application/broken.js", source);
   write(".repoatlas/config.yaml", JSON.stringify({
     paths: { source: "src", features: "src/features", packages: null, tests: null, tsconfig: null },
@@ -33,10 +33,10 @@ async function diagnostics(enabled, rules = {}) {
 
 describe("XState public configuration", () => {
   it("maps diagnostics to public IDs and honors severity and file exceptions", async () => {
-    const result = await diagnostics(true, { "XSTATE-001": { severity: "warning", exceptions: ["src/features/orders/application/workflows/excepted.js"] } });
+    const result = await diagnostics(true, { "XSTATE-001": { severity: "warning", exceptions: ["src/features/orders/application/state/workflows/excepted.js"] } });
     expect(result).toEqual([expect.objectContaining({
       ruleId: "XSTATE-001", severity: "warning",
-      location: expect.objectContaining({ file: "src/features/orders/application/workflows/broken.js" }),
+      location: expect.objectContaining({ file: "src/features/orders/application/state/workflows/broken.js" }),
     })]);
   });
 

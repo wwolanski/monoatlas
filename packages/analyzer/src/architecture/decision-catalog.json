@@ -204,10 +204,10 @@
       "default": false,
       "nodes": [
         {
-          "path": "{application}/state",
+          "path": "{application}/state/store",
           "role": "state",
           "description": "Feature-owned state and transitions. Selectors derive values from this state; do not copy remote cache here.",
-          "open": false,
+          "open": true,
           "allowFiles": true,
           "coverage": "guidance",
           "nodeId": "feature.client-state.application.state",
@@ -217,7 +217,7 @@
           "stateRole": "store"
         },
         {
-          "path": "{application}/state/store.ts",
+          "path": "{application}/state/store/store.ts",
           "nodeId": "feature.store",
           "owner": "feature",
           "module": "client-state",
@@ -300,7 +300,7 @@
       ],
       "nodes": [
         {
-          "path": "{ui}/state",
+          "path": "{ui}/state/store",
           "role": "ui",
           "module": "ui-state",
           "nodeId": "feature.ui-state",
@@ -309,10 +309,11 @@
           "presence": "required",
           "open": true,
           "stateRole": "store",
-          "description": "Pure UI state definitions and transitions. React providers and subscription hooks have separate boundaries."
+          "description": "Pure UI state definitions and transitions. React providers and subscription hooks have separate boundaries.",
+          "allowFiles": true
         },
         {
-          "path": "{ui}/state/state.ts",
+          "path": "{ui}/state/store/state.ts",
           "role": "ui",
           "module": "ui-state",
           "nodeId": "feature.ui-state.definition",
@@ -347,7 +348,7 @@
       ],
       "nodes": [
         {
-          "path": "{application}/workflows",
+          "path": "{application}/state/workflows",
           "role": "application",
           "module": "workflow-state",
           "nodeId": "feature.workflow-state",
@@ -359,7 +360,7 @@
           "description": "Application workflow definitions and process transitions. Composition creates and stops running instances; effects use injected ports."
         },
         {
-          "path": "{application}/workflows/workflow.ts",
+          "path": "{application}/state/workflows/workflow.ts",
           "role": "application",
           "module": "workflow-state",
           "nodeId": "feature.workflow-state.definition",
@@ -783,42 +784,17 @@
     },
     "state-selectors": {
       "label": "State selectors",
-      "description": "Organization of derived client-state access. No store library or selector implementation is prescribed.",
+      "description": "Keep derived reads beside their owning state implementation or in a dedicated selectors directory.",
       "scope": "feature",
       "requires": "client-state",
       "default": "colocated",
       "options": {
         "colocated": {
           "label": "Beside state",
-          "description": "Keep selectors with their owning state implementation.",
+          "description": "Keep pure selectors beside their owning definitions in state/store/.",
           "nodes": [],
           "identity": {
             "icon": "link",
-            "color": "emerald"
-          }
-        },
-        "file": {
-          "label": "Separate file",
-          "description": "Keep pure projections in the canonical optional selectors.ts module in this state boundary.",
-          "nodes": [
-            {
-              "path": "{application}/state/selectors.ts",
-              "kind": "file",
-              "role": "state",
-              "description": "Example selector module. Export real derived state access only when needed.",
-              "presence": "optional",
-              "coverage": "guidance",
-              "nodeId": "feature.state-selectors.file.feature-selectors-file",
-              "owner": "feature",
-              "contentKind": "base",
-              "templateId": "seed.base.selectors",
-              "templateVersion": 1,
-              "seedSelection": "file",
-              "stateRole": "selector"
-            }
-          ],
-          "identity": {
-            "icon": "file-code",
             "color": "emerald"
           }
         },
@@ -1070,7 +1046,9 @@
       "scope": "feature",
       "module": "client-state",
       "affects": [
-        "client-state"
+        "client-state",
+        "application",
+        "ui"
       ],
       "requires": "client-state",
       "default": "custom",
@@ -1086,7 +1064,10 @@
             "icon": "database",
             "color": "emerald"
           },
-          "nodes": []
+          "nodes": [],
+          "requiresNodes": [
+            "feature.application-state-root"
+          ]
         },
         "zustand": {
           "label": "Zustand v5",
@@ -1097,32 +1078,24 @@
           },
           "nodes": [
             {
-              "path": "{ui}/state-runtime",
-              "nodeId": "feature.client-state.runtime-root",
-              "owner": "feature",
-              "module": "client-state",
-              "role": "ui",
-              "stateRole": "runtime",
-              "contentKind": "structural",
-              "presence": "required",
-              "open": true,
-              "description": "Instance-scoped Zustand context and React runtime. Composition owns the provider lifetime; consumers respect the selected binding boundary."
-            },
-            {
-              "path": "{ui}/state-runtime/application-state",
+              "path": "{ui}/providers/application-state",
               "nodeId": "feature.client-state.runtime",
               "owner": "feature",
               "module": "client-state",
               "role": "ui",
               "stateRole": "runtime",
               "contentKind": "structural",
-              "presence": "required",
+              "presence": "optional",
               "open": true,
               "description": "Instance-scoped Zustand context and React runtime. Composition owns the provider lifetime; consumers respect the selected binding boundary."
             }
           ],
           "policies": [
             "zustand"
+          ],
+          "requiresNodes": [
+            "feature.application-state-root",
+            "feature.ui-providers"
           ]
         }
       },
@@ -1170,7 +1143,7 @@
               "nodeId": "feature.client-state.bindings",
               "owner": "feature",
               "contentKind": "structural",
-              "presence": "required",
+              "presence": "optional",
               "open": true,
               "stateRole": "binding",
               "description": "React subscriptions and action access for this state owner."
@@ -1229,7 +1202,8 @@
       "scope": "feature",
       "module": "ui-state",
       "affects": [
-        "ui-state"
+        "ui-state",
+        "ui"
       ],
       "requires": "ui-state",
       "default": "react",
@@ -1255,17 +1229,21 @@
           },
           "nodes": [
             {
-              "path": "{ui}/state/runtime",
+              "path": "{ui}/providers/ui-state",
               "nodeId": "feature.ui-state.runtime",
               "owner": "feature",
               "module": "ui-state",
               "role": "ui",
               "stateRole": "runtime",
               "contentKind": "structural",
-              "presence": "required",
+              "presence": "optional",
               "open": true,
               "description": "React context and provider for this feature instance. Consumers use its named hooks; composition mounts the provider."
             }
+          ],
+          "requiresNodes": [
+            "feature.ui-state-root",
+            "feature.ui-providers"
           ]
         },
         "custom": {
@@ -1275,7 +1253,10 @@
             "icon": "database",
             "color": "emerald"
           },
-          "nodes": []
+          "nodes": [],
+          "requiresNodes": [
+            "feature.ui-state-root"
+          ]
         },
         "zustand": {
           "label": "Zustand v5",
@@ -1286,20 +1267,24 @@
           },
           "nodes": [
             {
-              "path": "{ui}/state/runtime",
+              "path": "{ui}/providers/ui-state",
               "nodeId": "feature.ui-state.runtime",
               "owner": "feature",
               "module": "ui-state",
               "role": "ui",
               "stateRole": "runtime",
               "contentKind": "structural",
-              "presence": "required",
+              "presence": "optional",
               "open": true,
               "description": "Instance-scoped Zustand context and React runtime. Composition owns the provider lifetime; consumers respect the selected binding boundary."
             }
           ],
           "policies": [
             "zustand"
+          ],
+          "requiresNodes": [
+            "feature.ui-state-root",
+            "feature.ui-providers"
           ]
         }
       },
@@ -1347,7 +1332,7 @@
               "nodeId": "feature.ui-state.bindings",
               "owner": "feature",
               "contentKind": "structural",
-              "presence": "required",
+              "presence": "optional",
               "open": true,
               "stateRole": "binding",
               "description": "React subscriptions and action access for this state owner."
@@ -1402,7 +1387,7 @@
     },
     "ui-state-selectors": {
       "label": "UI state selectors",
-      "description": "Keep derived reads with the UI store, in a separate file, or in a dedicated selector directory. Actions may stay in the store.",
+      "description": "Keep derived reads beside their owning state implementation or in a dedicated selectors directory.",
       "scope": "feature",
       "module": "ui-state",
       "affects": [
@@ -1420,36 +1405,10 @@
       "options": {
         "colocated": {
           "label": "Beside state",
-          "description": "Keep selectors with their owning state implementation.",
+          "description": "Keep pure selectors beside their owning definitions in state/store/.",
           "nodes": [],
           "identity": {
             "icon": "link",
-            "color": "emerald"
-          }
-        },
-        "file": {
-          "label": "Separate file",
-          "description": "Keep pure projections in the canonical optional selectors.ts module in this state boundary.",
-          "nodes": [
-            {
-              "path": "{ui}/state/selectors.ts",
-              "kind": "file",
-              "role": "ui",
-              "description": "Canonical optional selector module. Export projections only when needed.",
-              "presence": "optional",
-              "coverage": "guidance",
-              "nodeId": "feature.ui-state-selectors.file.feature-selectors-file",
-              "owner": "feature",
-              "contentKind": "base",
-              "templateId": "seed.base.selectors",
-              "templateVersion": 1,
-              "seedSelection": "file",
-              "stateRole": "selector",
-              "module": "ui-state"
-            }
-          ],
-          "identity": {
-            "icon": "file-code",
             "color": "emerald"
           }
         },
@@ -1517,7 +1476,10 @@
             "icon": "workflow",
             "color": "blue"
           },
-          "nodes": []
+          "nodes": [],
+          "requiresNodes": [
+            "feature.application-state-root"
+          ]
         },
         "xstate": {
           "label": "XState v5",
@@ -1528,13 +1490,13 @@
           },
           "nodes": [
             {
-              "path": "{ui}/workflow-runtime",
+              "path": "{ui}/providers/workflow-state",
               "nodeId": "feature.workflow-state.runtime",
               "owner": "feature",
               "module": "workflow-state",
               "role": "ui",
               "contentKind": "structural",
-              "presence": "required",
+              "presence": "optional",
               "open": true,
               "description": "Workflow actor context. Composition owns actor lifetime; bindings expose snapshots and events.",
               "stateRole": "runtime"
@@ -1546,7 +1508,7 @@
               "module": "workflow-state",
               "role": "ui",
               "contentKind": "structural",
-              "presence": "required",
+              "presence": "optional",
               "open": true,
               "description": "React subscriptions and typed events for this workflow owner.",
               "stateRole": "binding"
@@ -1558,13 +1520,15 @@
               "module": "workflow-state",
               "role": "infrastructure",
               "contentKind": "structural",
-              "presence": "required",
+              "presence": "optional",
               "open": true,
               "description": "Effect adapters implementing injected workflow ports; no process state or React subscriptions."
             }
           ],
           "requiresNodes": [
-            "feature.ui-hooks"
+            "feature.ui-hooks",
+            "feature.application-state-root",
+            "feature.ui-providers"
           ],
           "policies": [
             "xstate"
@@ -2423,15 +2387,6 @@
             "ui-state-access": "actions"
           }
         },
-        "derived": {
-          "label": "State + selector file + hooks",
-          "description": "Keep projections in one selector module and expose state through named hooks.",
-          "decisions": {
-            "ui-state-selectors": "file",
-            "ui-state-binding": "hooks",
-            "ui-state-access": "actions"
-          }
-        },
         "encapsulated": {
           "label": "State + selector directory + hooks",
           "description": "Group projections separately and expose state through named hooks.",
@@ -2479,24 +2434,6 @@
         "value": "react",
         "requiresDecisions": {
           "ui-state-selectors": [
-            "file"
-          ]
-        }
-      },
-      "requires": {
-        "nodeId": "feature.ui-state-selectors.file.feature-selectors-file",
-        "owner": "feature"
-      },
-      "message": "The native React UI-state seed needs its model and selected projections. Keep this starter selected so its provider and consumer hooks have a complete implementation."
-    },
-    {
-      "when": {
-        "extension": "ui-state",
-        "enabled": true,
-        "decision": "ui-state-engine",
-        "value": "react",
-        "requiresDecisions": {
-          "ui-state-selectors": [
             "directory"
           ]
         }
@@ -2528,24 +2465,6 @@
         "value": "zustand",
         "requiresDecisions": {
           "state-selectors": [
-            "file"
-          ]
-        }
-      },
-      "requires": {
-        "nodeId": "feature.state-selectors.file.feature-selectors-file",
-        "owner": "feature"
-      },
-      "message": "The Zustand seed needs its store model and selected projections to generate a complete runtime. Keep these starters selected; they remain editable after generation."
-    },
-    {
-      "when": {
-        "extension": "client-state",
-        "enabled": true,
-        "decision": "state-engine",
-        "value": "zustand",
-        "requiresDecisions": {
-          "state-selectors": [
             "directory"
           ]
         }
@@ -2565,24 +2484,6 @@
       },
       "requires": {
         "nodeId": "feature.ui-state.definition",
-        "owner": "feature"
-      },
-      "message": "The Zustand seed needs its store model and selected projections to generate a complete runtime. Keep these starters selected; they remain editable after generation."
-    },
-    {
-      "when": {
-        "extension": "ui-state",
-        "enabled": true,
-        "decision": "ui-state-engine",
-        "value": "zustand",
-        "requiresDecisions": {
-          "ui-state-selectors": [
-            "file"
-          ]
-        }
-      },
-      "requires": {
-        "nodeId": "feature.ui-state-selectors.file.feature-selectors-file",
         "owner": "feature"
       },
       "message": "The Zustand seed needs its store model and selected projections to generate a complete runtime. Keep these starters selected; they remain editable after generation."
@@ -2813,6 +2714,11 @@
       ]
     },
     {
+      "package": "zustand/vanilla",
+      "engine": "zustand",
+      "kind": "definition"
+    },
+    {
       "package": "zustand/react",
       "engine": "zustand",
       "kind": "binding"
@@ -2888,12 +2794,48 @@
       "module": "ui",
       "owner": "feature",
       "contentKind": "structural",
-      "presence": "required",
+      "presence": "optional",
       "open": true,
       "description": "React presentation hooks and separately owned state bindings. General hook placement follows the UI hooks choice; child bindings retain their state owner.",
       "rules": [
         "ARCH-031"
       ]
+    },
+    "feature.application-state-root": {
+      "nodeId": "feature.application-state-root",
+      "path": "{application}/state",
+      "role": "application",
+      "module": "application",
+      "owner": "feature",
+      "contentKind": "structural",
+      "presence": "required",
+      "open": false,
+      "allowFiles": false,
+      "description": "Application state containers: store owns data and transitions, selectors derive snapshots, workflows define processes."
+    },
+    "feature.ui-state-root": {
+      "nodeId": "feature.ui-state-root",
+      "path": "{ui}/state",
+      "role": "ui",
+      "module": "ui",
+      "owner": "feature",
+      "contentKind": "structural",
+      "presence": "required",
+      "open": false,
+      "allowFiles": false,
+      "description": "UI state containers: store owns shared view state; optional selectors derive values. React providers and hooks have their own UI containers."
+    },
+    "feature.ui-providers": {
+      "nodeId": "feature.ui-providers",
+      "path": "{ui}/providers",
+      "role": "ui",
+      "module": "ui",
+      "owner": "feature",
+      "contentKind": "structural",
+      "presence": "optional",
+      "open": false,
+      "allowFiles": false,
+      "description": "Optional React contexts and providers, grouped by the state owner they expose. Composition chooses which providers to mount."
     }
   }
 }
