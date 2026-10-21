@@ -1,0 +1,255 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const repository = fileURLToPath(new URL("../../", import.meta.url));
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-global-state-acceptance-"));
+const installer = path.join(scratch, "installer");
+const appRoot = path.join(scratch, "generated-app");
+const npm = process.platform === "win32" ? "npm.cmd" : "npm";
+const localCli = path.join(repository, "packages/cli/bin/repoatlas.js");
+const packagePaths = ["analyzer", "cli"].map((name) => path.join(repository, "packages", name));
+let passed = false;
+
+function run(executable, args, cwd, status = 0, timeout = 240_000) {
+  const result = spawnSync(executable, args, {
+    cwd, encoding: "utf8", maxBuffer: 16 * 1024 * 1024, timeout,
+    env: { ...process.env, CI: "1", NO_COLOR: "1" },
+  });
+  if (result.error) throw result.error;
+  assert.equal(result.status, status, `${executable} ${args.join(" ")} exited ${result.status}\n${result.stdout}\n${result.stderr}`);
+  return result.stdout;
+}
+
+function write(root, relative, contents) {
+  const filename = path.join(root, relative);
+  fs.mkdirSync(path.dirname(filename), { recursive: true });
+  fs.writeFileSync(filename, contents);
+}
+
+function materialize(project, directory, installedModules) {
+  fs.mkdirSync(directory, { recursive: true });
+  for (const entry of project.entries) {
+    if (entry.kind === "directory") fs.mkdirSync(path.join(directory, entry.path), { recursive: true });
+    else if (entry.kind === "file") write(directory, entry.path, entry.content);
+  }
+  fs.symlinkSync(installedModules, path.join(directory, "node_modules"), "junction");
+  run("git", ["init", "--quiet"], directory);
+}
+
+function check(directory, cli) {
+  const result = spawnSync(process.execPath, [cli, "check", "--format", "json"], {
+    cwd: directory, encoding: "utf8", maxBuffer: 16 * 1024 * 1024, timeout: 240_000,
+    env: { ...process.env, CI: "1", NO_COLOR: "1" },
+  });
+  if (result.error) throw result.error;
+  assert.ok(result.status === 0 || result.status === 1, `RepoAtlas check exited ${result.status}\n${result.stderr}`);
+  const report = JSON.parse(result.stdout);
+  assert.deepEqual(report.errors, [], "installed RepoAtlas check should accept the generated global-state app");
+  assert.deepEqual(report.diagnostics, [], "generated global-state app should have no architecture diagnostics");
+}
+
+function withIsolationHarness(project) {
+  const panel = project.entries.find((entry) => entry.path === "src/app/global-state-panel.tsx");
+  assert.ok(panel, "generated global-state panel is available to the isolation fixture");
+  const harness = `import { useState } from "react";
+
+import { GlobalStatePanel } from "@/app/global-state-isolated-panel.js";
+import { GlobalStateProvider } from "@/app/providers/global-state/global-state-provider.js";
+
+import type { ReactElement } from "react";
+
+export function GlobalStateTestHarness(): ReactElement {
+  const [mounted, setMounted] = useState(true);
+  return <section aria-label="Provider isolation demo">
+    <h2>Provider isolation</h2>
+    <button type="button" onClick={() => setMounted((value) => !value)}>{mounted ? "Unmount isolated provider" : "Remount isolated provider"}</button>
+    {mounted && <GlobalStateProvider><GlobalStatePanel /></GlobalStateProvider>}
+  </section>;
+}
+`;
+  const entries = project.entries.map((entry) => entry.path === "playwright.config.js"
+    ? { ...entry, content: entry.content.replaceAll("4173", "4176") }
+    : entry.path === "src/app/main.ts"
+    ? { ...entry, content: entry.content
+      .replace("import { GlobalStateProvider as SeedProvider0", 'import { GlobalStateTestHarness } from "@/app/global-state-test-harness.js";\nimport { GlobalStateProvider as SeedProvider0')
+      .replace("createElement(GlobalStateWorkspaceStatus, null),", "createElement(GlobalStateWorkspaceStatus, null),\n    createElement(GlobalStateTestHarness, null),") }
+    : entry);
+  entries.push({ ...panel, path: "src/app/global-state-isolated-panel.tsx", content: panel.content
+    .replaceAll("workspace-main", "workspace-isolated")
+    .replaceAll("Shared workspace state", "Isolated workspace state")
+    .replaceAll("Shared workspace", "Isolated workspace")
+    .replace(/\nexport function GlobalStateWorkspaceStatus\(\): ReactElement \{[\s\S]*$/, "") });
+  entries.push({ path: "src/app/global-state-test-harness.tsx", kind: "file", content: harness });
+  return { ...project, entries };
+}
+
+try {
+  fs.mkdirSync(installer, { recursive: true });
+  run("git", ["init", "--quiet"], installer);
+  const { createSeedDesign } = await import(pathToFileURL(path.join(repository,
+    "packages/analyzer/src/architecture/index.js")).href);
+  const options = {
+    runtime: "react-vite", featureNames: ["orders", "billing"],
+    architecture: { extensions: { "global-state": true } },
+  };
+  fs.writeFileSync(path.join(installer, "design.json"), `${JSON.stringify(createSeedDesign(options), null, 2)}\n`);
+  run(process.execPath, [localCli, "seed", "--design", "design.json", "--format", "json"], installer);
+
+  const tarballs = packagePaths.map((directory) => {
+    const packed = JSON.parse(run(npm, ["pack", "--json", "--pack-destination", scratch], directory));
+    return path.join(scratch, packed[0].filename);
+  });
+  run(npm, ["install", "--no-audit", "--no-fund", "--no-save", "--no-package-lock",
+    ...(process.env.REPOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []), ...tarballs], installer);
+
+  const installedModules = path.join(installer, "node_modules");
+  const { parse: parseYaml } = await import(pathToFileURL(path.join(installedModules, "yaml/dist/index.js")).href);
+  const installedCli = path.join(installedModules, "@repoatlas/cli/bin/repoatlas.js");
+  const { createSeedDesign: createInstalledSeedDesign, createSeedProject } = await import(pathToFileURL(
+    path.join(installedModules, "@repoatlas/analyzer/src/architecture/index.js")).href);
+
+  const lifecycleRoot = path.join(scratch, "installed-cli-lifecycle");
+  fs.mkdirSync(lifecycleRoot, { recursive: true });
+  run("git", ["init", "--quiet"], lifecycleRoot);
+  const lifecycleDesign = createInstalledSeedDesign({ runtime: "react-vite", featureNames: ["orders"] });
+  write(lifecycleRoot, "design.json", `${JSON.stringify(lifecycleDesign, null, 2)}\n`);
+  run(process.execPath, [installedCli, "seed", "--design", "design.json", "--format", "json"], lifecycleRoot);
+  const configPath = path.join(lifecycleRoot, ".repoatlas/config.yaml");
+  const featureConfigBefore = parseYaml(fs.readFileSync(configPath, "utf8")).architecture?.features;
+  const optionsOutput = run(process.execPath, [installedCli, "options", "src/app/state", "--format", "json"], lifecycleRoot);
+  assert.match(optionsOutput, /global-state-engine/);
+
+  write(lifecycleRoot, "enable-global-state.json", JSON.stringify({
+    kind: "configure-state", scope: { kind: "repository" }, extensions: { "global-state": true },
+    decisions: { "global-state-engine": "react", "global-state-selectors": "colocated" },
+  }));
+  run(process.execPath, [installedCli, "plan", "enable-global-state.json", "--format", "json", "--save", "enable-global-state.plan.json"], lifecycleRoot);
+  run(process.execPath, [installedCli, "validate-plan", "enable-global-state.plan.json"], lifecycleRoot);
+  run(process.execPath, [installedCli, "apply", "enable-global-state.plan.json"], lifecycleRoot);
+  const stateFile = path.join(lifecycleRoot, "src/app/state/store/state.ts");
+  fs.mkdirSync(path.dirname(stateFile), { recursive: true });
+  fs.writeFileSync(stateFile, "// Existing repository state implementation stays under application control.\n");
+
+  write(lifecycleRoot, "directory-selectors.json", JSON.stringify({
+    kind: "configure-state", scope: { kind: "repository" }, extensions: { "global-state": true },
+    decisions: { "global-state-selectors": "directory" },
+  }));
+  const selectorPlanOutput = run(process.execPath, [installedCli, "plan", "directory-selectors.json", "--format", "json", "--save", "directory-selectors.plan.json"], lifecycleRoot);
+  const selectorPlan = JSON.parse(fs.readFileSync(path.join(lifecycleRoot, "directory-selectors.plan.json"), "utf8"));
+  const consumerTask = selectorPlan.tasks?.find((task) => task.code === "state-consumers");
+  const lifecycleTask = selectorPlan.tasks?.find((task) => task.code === "state-lifecycle");
+  assert.ok(consumerTask, "selector plan reports state-consumers guidance");
+  assert.ok(lifecycleTask, "selector plan reports state-lifecycle guidance");
+  assert.ok(consumerTask.files.includes("src/app/state/store/state.ts"), "consumer guidance includes the preserved existing state implementation");
+  assert.match(selectorPlanOutput, /state-consumers/);
+  assert.match(selectorPlanOutput, /state-lifecycle/);
+  run(process.execPath, [installedCli, "validate-plan", "directory-selectors.plan.json"], lifecycleRoot);
+  run(process.execPath, [installedCli, "apply", "directory-selectors.plan.json"], lifecycleRoot);
+  assert.equal(fs.statSync(path.join(lifecycleRoot, "src/app/state/selectors")).isDirectory(), true,
+    "directory selector decision creates the selected selector boundary");
+  assert.equal(fs.readFileSync(stateFile, "utf8"), "// Existing repository state implementation stays under application control.\n");
+  assert.deepEqual(parseYaml(fs.readFileSync(configPath, "utf8")).architecture?.features, featureConfigBefore,
+    "repository global-state changes preserve feature-level settings");
+  const project = withIsolationHarness(createSeedProject(createInstalledSeedDesign(options)));
+  const files = Object.fromEntries(project.entries.filter((entry) => entry.kind === "file")
+    .map((entry) => [entry.path, entry.content]));
+  assert.match(files["src/app/main.ts"], /GlobalStateProvider as SeedProvider/);
+  assert.match(files["src/app/main.ts"], /createElement\(Feature0/);
+  assert.match(files["src/app/main.ts"], /createElement\(Feature1/);
+  assert.equal((files["src/app/main.ts"].match(/GlobalStateProvider as SeedProvider/g) ?? []).length, 1);
+
+  const testRoot = "tests";
+  write(appRoot, `${testRoot}/global-state.spec.ts`, `import { expect, test } from "@playwright/test";
+
+test("repository state is shared above feature views and resets on remount", async ({ page }) => {
+  await page.goto("/");
+  const state = page.getByRole("region", { name: "Shared workspace state" });
+  await expect(state.getByRole("status")).toHaveText("No workspace selected");
+  await expect(page.getByLabel("Workspace status")).toHaveText("No workspace selected");
+  await state.getByRole("button", { name: "Select workspace" }).click();
+  await expect(state.getByRole("status")).toHaveText("Selected: workspace-main");
+  await expect(page.getByLabel("Workspace status")).toHaveText("Selected: workspace-main");
+  await state.getByRole("button", { name: "Toggle compact sidebar" }).click();
+  await expect(state.getByText("Compact sidebar is on")).toBeVisible();
+
+  const isolation = page.getByRole("region", { name: "Provider isolation demo" });
+  const isolated = isolation.getByRole("region", { name: "Isolated workspace state" });
+  await isolated.getByRole("button", { name: "Select workspace" }).click();
+  await expect(isolated.getByRole("status")).toHaveText("Selected: workspace-isolated");
+  await expect(state.getByRole("status")).toHaveText("Selected: workspace-main");
+  await isolation.getByRole("button", { name: "Unmount isolated provider" }).click();
+  await expect(isolation.getByRole("region", { name: "Isolated workspace state" })).toHaveCount(0);
+  await expect(state.getByRole("status")).toHaveText("Selected: workspace-main");
+  await isolation.getByRole("button", { name: "Remount isolated provider" }).click();
+  await expect(isolation.getByRole("region", { name: "Isolated workspace state" }).getByRole("status"))
+    .toHaveText("No workspace selected");
+
+  const orders = page.getByRole("region", { name: "orders greeting" });
+  const billing = page.getByRole("region", { name: "billing greeting" });
+  await orders.getByRole("textbox", { name: "Name" }).fill("Ada");
+  await orders.getByRole("button", { name: "Greet" }).click();
+  await expect(orders.getByRole("status")).toHaveText("Hello, Ada!");
+  await expect(billing.getByRole("status")).toHaveText("");
+  await state.getByRole("button", { name: "Reset shared state" }).click();
+  await expect(state.getByRole("status")).toHaveText("No workspace selected");
+  await expect(state.getByText("Compact sidebar is off")).toBeVisible();
+  await expect(orders.getByRole("status")).toHaveText("Hello, Ada!");
+
+  await page.reload();
+  await expect(page.getByRole("region", { name: "Shared workspace state" }).getByRole("status"))
+    .toHaveText("No workspace selected");
+});
+`);
+  materialize(project, appRoot, installedModules);
+  run(npm, ["run", "build"], appRoot);
+  check(appRoot, installedCli);
+  run(npm, ["test"], appRoot);
+  run(npm, ["install", "--no-audit", "--no-fund", "--no-save", "--no-package-lock",
+    ...(process.env.REPOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []), ...tarballs, "zustand@5.0.15"], installer);
+
+  const variants = [
+    ["react-directory", { "global-state-selectors": "directory" }],
+    ["zustand-colocated-hooks", { "global-state-engine": "zustand", "global-state-selectors": "colocated", "global-state-binding": "hooks", "global-state-access": "actions" }],
+    ["zustand-directory-hooks", { "global-state-engine": "zustand", "global-state-selectors": "directory", "global-state-binding": "hooks", "global-state-access": "direct", "global-state-subscriptions": "atomic" }],
+    ["zustand-colocated-direct", { "global-state-engine": "zustand", "global-state-selectors": "colocated", "global-state-binding": "direct", "global-state-access": "actions" }],
+    ["zustand-directory-direct", { "global-state-engine": "zustand", "global-state-selectors": "directory", "global-state-binding": "direct", "global-state-access": "direct", "global-state-subscriptions": "atomic" }],
+  ];
+  for (const [name, decisions] of variants) {
+    const variantProject = withIsolationHarness(createSeedProject(createInstalledSeedDesign({
+      ...options,
+      architecture: { extensions: { "global-state": true }, decisions },
+    })));
+    const variantRoot = path.join(scratch, name);
+    materialize(variantProject, variantRoot, installedModules);
+    run(npm, ["run", "build"], variantRoot);
+    check(variantRoot, installedCli);
+    if (name === "zustand-colocated-hooks" || name === "zustand-directory-direct") {
+      write(variantRoot, "tests/global-state.spec.ts", fs.readFileSync(path.join(appRoot, "tests/global-state.spec.ts"), "utf8"));
+      run(npm, ["test"], variantRoot);
+    }
+  }
+  const mixedComposition = createSeedProject(createInstalledSeedDesign({
+    runtime: "react-vite", featureNames: ["orders", "billing"],
+    architecture: {
+      extensions: { "global-state": true },
+      decisions: { "global-state-engine": "zustand" },
+      features: {
+        orders: { extensions: { "client-state": true }, decisions: { "state-engine": "zustand" } },
+        billing: { extensions: { "ui-state": true }, decisions: { "ui-state-engine": "react" } },
+      },
+    },
+  }));
+  const mixedRoot = path.join(scratch, "zustand-global-with-feature-state");
+  materialize(mixedComposition, mixedRoot, installedModules);
+  run(npm, ["run", "build"], mixedRoot);
+  check(mixedRoot, installedCli);
+  passed = true;
+  console.log("PASS installed React and Zustand variants build/check; React and Zustand browser consumers share a provider, nested providers isolate and reset independently, mixed feature state composes, and installed CLI plans preserve existing code and feature settings");
+} finally {
+  if (passed) fs.rmSync(scratch, { recursive: true, force: true });
+  else console.error(`Global-state acceptance artifacts retained at ${scratch}`);
+}
