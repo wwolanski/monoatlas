@@ -22,6 +22,23 @@ const requiresWorkResult = (result, plan) => {
   return result;
 };
 
+function setTargetConfiguration(document, plan) {
+  if (plan.scope.kind === "repository") {
+    const current = document.toJS().architecture;
+    for (const field of ["decisions", "extensions"]) {
+      const next = plan.targetContract.architecture[field];
+      if (next === undefined) document.deleteIn(["architecture", field]);
+      else if (current[field] === undefined) document.setIn(["architecture", field], next);
+      else for (const key of new Set([...Object.keys(current[field]), ...Object.keys(next)])) {
+        if (!Object.hasOwn(next, key)) document.deleteIn(["architecture", field, key]);
+        else if (current[field][key] !== next[key]) document.setIn(["architecture", field, key], next[key]);
+      }
+    }
+  } else document.setIn(["architecture", "features", plan.scope.feature], plan.targetContract.architecture.features[plan.scope.feature]);
+  const targetExamples = plan.targetContract.scaffolding?.selection?.examples;
+  if (targetExamples) document.setIn(["scaffolding", "selection", "examples"], targetExamples);
+}
+
 function eligible(plan) {
   const { id, ...body } = plan ?? {};
   if (plan?.apiVersion !== "repoatlas.change-plan/v1") return [issue("unsupported-plan-version", "Expected repoatlas.change-plan/v1; recompute and review the plan.")];
@@ -168,13 +185,10 @@ function makeSteps(root, plan) {
       const target = path.join(root, configPath);
       const before = fs.readFileSync(target, "utf8");
       const document = parseDocument(before);
-      const keys = ["architecture", "features", plan.scope.feature];
-      document.setIn(keys, plan.targetContract.architecture.features[plan.scope.feature]);
-      const targetExamples = plan.targetContract.scaffolding?.selection?.examples;
-      if (targetExamples) document.setIn(["scaffolding", "selection", "examples"], targetExamples);
+      setTargetConfiguration(document, plan);
       const after = document.toString();
       if (canonicalJson(parseDocument(after).toJS()) !== canonicalJson(plan.targetContract)) {
-        throw new Error("Configuration update would change fields outside the selected feature. Recompute the plan.");
+        throw new Error("Configuration update would change fields outside the selected plan scope. Recompute the plan.");
       }
       const stat = fs.statSync(target);
       return { kind: operation.kind, path: operation.path, before, after, mode: stat.mode & 0o7777,
@@ -204,9 +218,7 @@ function assertJournal(root, plan, state) {
     if (op.kind === "update-config") {
       const document = parseDocument(step.before);
       if (contentFingerprint(canonicalJson(document.toJS())) !== plan.fingerprints.configuration) throw new Error("Journal configuration baseline differs from the plan.");
-      document.setIn(["architecture", "features", plan.scope.feature], plan.targetContract.architecture.features[plan.scope.feature]);
-      const targetExamples = plan.targetContract.scaffolding?.selection?.examples;
-      if (targetExamples) document.setIn(["scaffolding", "selection", "examples"], targetExamples);
+      setTargetConfiguration(document, plan);
       if (step.after !== document.toString() || canonicalJson(parseDocument(step.after).toJS()) !== canonicalJson(plan.targetContract)) throw new Error("Journal configuration output differs from the plan.");
     } else if (["update-file", "remove-file"].includes(op.kind)) {
       if (typeof step.before !== "string" || contentFingerprint(step.before) !== op.sourceFingerprint || step.beforeIdentity?.dev === undefined ||

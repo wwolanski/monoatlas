@@ -2,6 +2,7 @@ import catalog from "#src/architecture/seed-runtime-catalog.json" with { type: "
 import { collectLibraryIntegrationDependencies, resolveLibraryIntegrations } from "#src/architecture/library-integrations.js";
 import { createReactSeedSource } from "#src/architecture/react-seed-source.js";
 import { createReactStateSeedSource } from "#src/architecture/react-state-seed-source.js";
+import { createGlobalStateSeedSource } from "#src/architecture/global-state-seed-source.js";
 import { seedRuntimeAdapters } from "#src/architecture/seed-runtime-adapters.js";
 
 const urlPath = (value) => value.split("/").map(encodeURIComponent).join("/");
@@ -81,10 +82,16 @@ export function createSeedRuntime(design, references, sourceEntries, tooling) {
   const integrationEntries = contributions.flatMap((contribution) => contribution.entries ?? []);
   const runtimeBindings = contributions.flatMap((contribution) => contribution.bindings ?? []);
   const runtimeProviders = contributions.flatMap((contribution) => contribution.providers ?? []);
+  const repositoryStateEnabled = references[0]?.extensionRecord.some((entry) => entry.id === "global-state" && entry.enabled);
+  const repositoryStateEngine = references[0]?.decisionRecord.find((entry) => entry.id === "global-state-engine" && entry.active)?.value ?? "react";
+  const repositoryState = repositoryStateEnabled && repositoryStateEngine === "react"
+    ? createGlobalStateSeedSource(design, references, [...sourceEntries, ...integrationEntries])
+    : { entries: [], providers: [], entrypoints: [] };
   const state = createReactStateSeedSource(design, references, [...sourceEntries, ...integrationEntries]);
-  const allSourceEntries = [...sourceEntries, ...integrationEntries, ...state.entries];
+  const allSourceEntries = [...sourceEntries, ...integrationEntries, ...repositoryState.entries, ...state.entries];
   const source = createReactSeedSource(design, references, allSourceEntries, {
-    bindings: runtimeBindings, providers: runtimeProviders,
+    bindings: runtimeBindings, providers: [...runtimeProviders, ...repositoryState.providers],
+    repositoryExamples: [...(repositoryState.repositoryExamples ?? []), ...contributions.flatMap((contribution) => contribution.repositoryExamples ?? [])],
     featureProviders: [...state.featureProviders, ...contributions.flatMap((contribution) => contribution.featureProviders ?? [])],
     examples: [...state.examples, ...contributions.flatMap((contribution) => contribution.examples ?? [])],
   });
@@ -98,8 +105,8 @@ export function createSeedRuntime(design, references, sourceEntries, tooling) {
       test: "playwright test", check: "repoatlas check" },
     dependencies: { ...adapter.dependencies, ...dependencies }, devDependencies: { ...adapter.devDependencies },
   };
-  const runtimeTooling = mergeRuntimeTooling(contributions);
-  return { entries: [...integrationEntries, ...state.entries, ...source.entries], tooling: {
+  const runtimeTooling = mergeRuntimeTooling([...contributions, repositoryState]);
+  return { entries: [...integrationEntries, ...repositoryState.entries, ...state.entries, ...source.entries], tooling: {
     ...tooling,
     "package.json": json(manifest),
     ".repoatlas/knip.json": json(knip),

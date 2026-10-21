@@ -46,20 +46,19 @@
     },
     "state": {
       "label": "State",
-      "description": "Choose application state, UI interaction state, workflows and remote cache independently. Structure, engine contracts and access are separate decisions.",
+      "description": "Configure global state once for the application; configure application state, UI state, workflows and remote cache independently for each feature.",
       "identity": {
         "icon": "database",
         "color": "teal"
       },
       "modules": [
+        "global-state",
         "client-state",
         "ui-state",
         "workflow-state",
         "server-cache"
       ],
-      "starterAreas": [
-        "repository.app-state-dir"
-      ]
+      "starterAreas": []
     },
     "ui": {
       "label": "UI",
@@ -109,14 +108,20 @@
         "ui-hooks": "colocated",
         "ui-model": "colocated",
         "state-subscriptions": "selected",
-        "ui-state-subscriptions": "selected"
+        "ui-state-subscriptions": "selected",
+        "global-state-engine": "react",
+        "global-state-selectors": "colocated",
+        "global-state-binding": "hooks",
+        "global-state-access": "actions",
+        "global-state-subscriptions": "selected"
       },
       "extensions": {
         "backend-integration": false,
         "client-state": false,
         "server-cache": false,
         "ui-state": false,
-        "workflow-state": false
+        "workflow-state": false,
+        "global-state": false
       },
       "featureOverrides": [
         "use-case-organization",
@@ -198,7 +203,7 @@
       "requires": []
     },
     "client-state": {
-      "label": "Application state",
+      "label": "Feature application state",
       "scope": "feature",
       "description": "Feature-owned application state independent of presentation. UI drafts and interaction state belong to UI state; remote cache belongs to infrastructure.",
       "default": false,
@@ -282,7 +287,7 @@
       ]
     },
     "ui-state": {
-      "label": "Shared UI state",
+      "label": "Feature UI state",
       "description": "State shared by UI consumers in a feature instance, such as selection and drafts. Local React state remains available without enabling this module.",
       "scope": "feature",
       "module": "ui-state",
@@ -373,6 +378,62 @@
           "seedSelection": "file",
           "stateRole": "workflow",
           "description": "Application workflow definitions and process transitions. Composition creates and stops running instances; effects use injected ports."
+        }
+      ]
+    },
+    "global-state": {
+      "label": "Global state",
+      "description": "Client state owned by the whole application, such as workspace selection or shell preferences. Pass values and operations into features through composition; keep remote data in its cache.",
+      "scope": "repository",
+      "module": "global-state",
+      "default": false,
+      "requires": [],
+      "identity": {
+        "icon": "database",
+        "color": "emerald"
+      },
+      "policies": [
+        "state-contract"
+      ],
+      "nodes": [
+        {
+          "nodeId": "repository.app-state-dir",
+          "path": "{source}/app/state",
+          "owner": "repository",
+          "module": "global-state",
+          "role": "state",
+          "contentKind": "structural",
+          "presence": "required",
+          "open": false,
+          "allowFiles": false,
+          "description": "Global client state. Definitions belong in store/; separate projections belong in selectors/. Features receive values and operations through composition."
+        },
+        {
+          "nodeId": "repository.global-state",
+          "path": "{source}/app/state/store",
+          "owner": "repository",
+          "module": "global-state",
+          "role": "state",
+          "contentKind": "structural",
+          "presence": "required",
+          "stateRole": "store",
+          "open": true,
+          "description": "Global state definitions, transitions and actions, independent of React subscriptions."
+        },
+        {
+          "nodeId": "repository.global-state.definition",
+          "path": "{source}/app/state/store/state.ts",
+          "owner": "repository",
+          "module": "global-state",
+          "role": "state",
+          "contentKind": "base",
+          "presence": "optional",
+          "stateRole": "store",
+          "kind": "file",
+          "templateId": "seed.base.app-state",
+          "templateVersion": 1,
+          "seedSelection": "file",
+          "description": "Editable global client state definition; business names and files are not required implementations."
         }
       ]
     }
@@ -1663,7 +1724,7 @@
               "contentKind": "structural",
               "presence": "required",
               "open": true,
-              "description": "Pure presentation helpers; shared-state projections belong to their owner’s selectors.",
+              "description": "Pure presentation helpers; shared-state projections belong to their owner\u2019s selectors.",
               "rules": [
                 "ARCH-031"
               ]
@@ -1773,6 +1834,297 @@
           }
         }
       }
+    },
+    "global-state-engine": {
+      "label": "Global state implementation",
+      "description": "Choose a state implementation independently of selector layout, subscription granularity and write access.",
+      "scope": "repository",
+      "module": "global-state",
+      "affects": [
+        "global-state",
+        "composition"
+      ],
+      "requires": "global-state",
+      "default": "react",
+      "identity": {
+        "icon": "database",
+        "color": "emerald"
+      },
+      "options": {
+        "react": {
+          "label": "React reducer + context",
+          "description": "Pure reducer with an application provider and named hooks. Each provider instance owns its state; no additional state library is required.",
+          "identity": {
+            "icon": "database",
+            "color": "emerald"
+          },
+          "requiresDecisions": {
+            "global-state-binding": [
+              "hooks"
+            ],
+            "global-state-access": [
+              "actions"
+            ]
+          },
+          "nodes": [
+            {
+              "path": "{source}/app/providers/global-state",
+              "nodeId": "repository.global-state.runtime",
+              "owner": "repository",
+              "module": "global-state",
+              "role": "ui",
+              "stateRole": "runtime",
+              "contentKind": "structural",
+              "presence": "optional",
+              "open": true,
+              "description": "Context and provider for global client state. Mount at the application root; consumers follow the selected binding boundary."
+            }
+          ]
+        },
+        "custom": {
+          "label": "Custom external store",
+          "description": "A deliberately custom store: structural and known-API checks apply; its subscription, update API and lifecycle require implementation and behavioral tests.",
+          "identity": {
+            "icon": "database",
+            "color": "emerald"
+          },
+          "nodes": []
+        },
+        "zustand": {
+          "label": "Zustand v5",
+          "description": "Vanilla store factory with an application provider and explicit React subscriptions. Each provider instance owns its store; no module singleton is required.",
+          "identity": {
+            "icon": "database",
+            "color": "emerald"
+          },
+          "nodes": [
+            {
+              "path": "{source}/app/providers/global-state",
+              "nodeId": "repository.global-state.runtime",
+              "owner": "repository",
+              "module": "global-state",
+              "role": "ui",
+              "stateRole": "runtime",
+              "contentKind": "structural",
+              "presence": "optional",
+              "open": true,
+              "description": "Context and provider for global client state. Mount at the application root; consumers follow the selected binding boundary."
+            }
+          ],
+          "policies": [
+            "zustand"
+          ]
+        }
+      },
+      "policies": [
+        "state-contract"
+      ]
+    },
+    "global-state-selectors": {
+      "label": "Global state selectors",
+      "description": "Keep derived reads beside their owning state implementation or in a dedicated selectors directory.",
+      "scope": "repository",
+      "module": "global-state",
+      "affects": [
+        "global-state",
+        "composition"
+      ],
+      "requires": "global-state",
+      "default": "colocated",
+      "identity": {
+        "icon": "list-filter",
+        "color": "emerald"
+      },
+      "policies": [
+        "state-contract"
+      ],
+      "options": {
+        "colocated": {
+          "label": "Beside state",
+          "description": "Keep pure selectors beside their owning definitions in state/store/.",
+          "nodes": [],
+          "identity": {
+            "icon": "link",
+            "color": "emerald"
+          }
+        },
+        "directory": {
+          "label": "Selectors directory",
+          "description": "Keep global snapshot projections in app/state/selectors/.",
+          "nodes": [
+            {
+              "path": "{source}/app/state/selectors",
+              "role": "state",
+              "description": "Pure projections of global client state snapshots.",
+              "coverage": "enforced",
+              "nodeId": "repository.global-state.selectors",
+              "owner": "repository",
+              "contentKind": "structural",
+              "presence": "required",
+              "stateRole": "selector",
+              "module": "global-state"
+            },
+            {
+              "path": "{source}/app/state/selectors/selectors.ts",
+              "nodeId": "repository.global-state.selectors-definition",
+              "owner": "repository",
+              "module": "global-state",
+              "kind": "file",
+              "role": "state",
+              "description": "Pure projections of global client state snapshots.",
+              "presence": "optional",
+              "contentKind": "base",
+              "templateId": "seed.base.selectors",
+              "templateVersion": 1,
+              "seedSelection": "file",
+              "stateRole": "selector",
+              "coverage": "enforced"
+            }
+          ],
+          "identity": {
+            "icon": "folder-tree",
+            "color": "emerald"
+          }
+        }
+      }
+    },
+    "global-state-binding": {
+      "label": "Global state binding",
+      "description": "Choose direct consumption or an explicit UI subscription boundary. Composition still owns instance lifecycle.",
+      "scope": "repository",
+      "module": "global-state",
+      "affects": [
+        "global-state",
+        "composition"
+      ],
+      "requires": "global-state",
+      "default": "hooks",
+      "identity": {
+        "icon": "database",
+        "color": "emerald"
+      },
+      "options": {
+        "direct": {
+          "label": "Direct consumption",
+          "description": "Application consumers subscribe directly. Feature imports from app remain forbidden; pass values and operations through composition.",
+          "identity": {
+            "icon": "database",
+            "color": "emerald"
+          },
+          "nodes": []
+        },
+        "hooks": {
+          "label": "Separate hooks",
+          "description": "UI consumes the store through this module's binding boundary; selectors receive snapshots and may import store types.",
+          "identity": {
+            "icon": "database",
+            "color": "emerald"
+          },
+          "nodes": [
+            {
+              "path": "{source}/app/hooks/global-state",
+              "role": "ui",
+              "module": "global-state",
+              "nodeId": "repository.global-state.bindings",
+              "owner": "repository",
+              "contentKind": "structural",
+              "presence": "optional",
+              "open": true,
+              "stateRole": "binding",
+              "description": "React subscriptions and action access for this state owner."
+            }
+          ],
+          "requiresNodes": [
+            "repository.app-hooks"
+          ]
+        }
+      },
+      "policies": [
+        "state-contract"
+      ]
+    },
+    "global-state-access": {
+      "label": "Global state writes",
+      "description": "Control recognized raw writes separately from directory granularity. Arbitrary mutations and wrapper semantics require review.",
+      "scope": "repository",
+      "module": "global-state",
+      "affects": [
+        "global-state",
+        "composition"
+      ],
+      "requires": "global-state",
+      "default": "actions",
+      "identity": {
+        "icon": "database",
+        "color": "emerald"
+      },
+      "options": {
+        "actions": {
+          "label": "Through actions",
+          "description": "Consumers call named store actions. Recognized external Zustand setState access is rejected.",
+          "identity": {
+            "icon": "database",
+            "color": "emerald"
+          },
+          "nodes": []
+        },
+        "direct": {
+          "label": "Direct API",
+          "description": "Permit the store engine's raw update API in consumers; ownership and layer boundaries still apply.",
+          "identity": {
+            "icon": "database",
+            "color": "emerald"
+          },
+          "nodes": []
+        }
+      },
+      "policies": [
+        "state-contract"
+      ]
+    },
+    "global-state-subscriptions": {
+      "label": "Global state subscriptions",
+      "description": "Select how recognized Zustand subscriptions read state. Independent of selector file organization; custom wrappers and imported selector semantics require review.",
+      "scope": "repository",
+      "module": "global-state",
+      "affects": [
+        "global-state",
+        "composition"
+      ],
+      "requires": "global-state",
+      "default": "selected",
+      "identity": {
+        "icon": "list-filter",
+        "color": "emerald"
+      },
+      "options": {
+        "selected": {
+          "label": "Selected snapshots",
+          "description": "Require explicit selectors and stable results. Stabilized composite snapshots are allowed. Applies when Zustand is selected.",
+          "nodes": [],
+          "identity": {
+            "icon": "list-filter",
+            "color": "emerald"
+          }
+        },
+        "atomic": {
+          "label": "Atomic reads",
+          "description": "Additionally check recognized destructuring with granular-selectors. Select each consumed value directly; no folder or field naming convention is imposed. Applies when Zustand is selected.",
+          "nodes": [],
+          "policies": [
+            "zustand-atomic"
+          ],
+          "identity": {
+            "icon": "list-filter",
+            "color": "emerald"
+          },
+          "requiresDecisions": {
+            "global-state-engine": [
+              "zustand"
+            ]
+          }
+        }
+      }
     }
   },
   "modules": {
@@ -1805,7 +2157,7 @@
       }
     },
     "client-state": {
-      "label": "Application state",
+      "label": "Feature application state",
       "description": "Feature-owned application state independent of presentation. UI drafts and interaction state belong to UI state; remote cache belongs to infrastructure.",
       "scope": "feature",
       "extension": "client-state",
@@ -1849,7 +2201,7 @@
       }
     },
     "ui-state": {
-      "label": "Shared UI state",
+      "label": "Feature UI state",
       "description": "State shared by UI consumers in a feature instance, such as selection and drafts. Local React state remains available without enabling this module.",
       "scope": "feature",
       "extension": "ui-state",
@@ -1884,6 +2236,22 @@
       "identity": {
         "icon": "panels",
         "color": "amber"
+      }
+    },
+    "global-state": {
+      "label": "Global state",
+      "description": "Client state owned by the whole application, such as workspace selection or shell preferences. Pass values and operations into features through composition; keep remote data in its cache.",
+      "scope": "repository",
+      "extension": "global-state",
+      "identity": {
+        "icon": "database",
+        "color": "emerald"
+      },
+      "state": {
+        "engineDecision": "global-state-engine",
+        "bindingDecision": "global-state-binding",
+        "accessDecision": "global-state-access",
+        "subscriptionDecision": "global-state-subscriptions"
       }
     }
   },
@@ -2200,7 +2568,8 @@
       "modules": [
         "client-state",
         "ui-state",
-        "workflow-state"
+        "workflow-state",
+        "global-state"
       ],
       "checks": [
         {
@@ -2233,7 +2602,8 @@
         "client-state",
         "ui-state",
         "ui",
-        "composition"
+        "composition",
+        "global-state"
       ],
       "checks": [
         {
@@ -2274,7 +2644,8 @@
       "modules": [
         "client-state",
         "ui-state",
-        "ui"
+        "ui",
+        "global-state"
       ],
       "checks": [
         {
@@ -2505,6 +2876,130 @@
         "owner": "feature"
       },
       "message": "The Zustand seed needs its store model and selected projections to generate a complete runtime. Keep these starters selected; they remain editable after generation."
+    },
+    {
+      "when": {
+        "extension": "global-state",
+        "enabled": true,
+        "decision": "global-state-engine",
+        "value": "react"
+      },
+      "requires": {
+        "nodeId": "repository.global-state.definition",
+        "owner": "repository"
+      },
+      "message": "The global-state seed needs its model, selected projections and provider to generate a working application. Keep these starters selected; their code and filenames remain editable after generation."
+    },
+    {
+      "when": {
+        "extension": "global-state",
+        "enabled": true,
+        "decision": "global-state-engine",
+        "value": "react",
+        "requiresDecisions": {
+          "global-state-selectors": [
+            "directory"
+          ]
+        }
+      },
+      "requires": {
+        "nodeId": "repository.global-state.selectors-definition",
+        "owner": "repository"
+      },
+      "message": "The global-state seed needs its model, selected projections and provider to generate a working application. Keep these starters selected; their code and filenames remain editable after generation."
+    },
+    {
+      "when": {
+        "extension": "global-state",
+        "enabled": true,
+        "decision": "global-state-engine",
+        "value": "react"
+      },
+      "requires": {
+        "nodeId": "repository.global-state.runtime",
+        "owner": "repository"
+      },
+      "message": "The global-state seed needs its model, selected projections and provider to generate a working application. Keep these starters selected; their code and filenames remain editable after generation."
+    },
+    {
+      "when": {
+        "extension": "global-state",
+        "enabled": true,
+        "decision": "global-state-engine",
+        "value": "react",
+        "requiresDecisions": {
+          "global-state-binding": [
+            "hooks"
+          ]
+        }
+      },
+      "requires": {
+        "nodeId": "repository.global-state.bindings",
+        "owner": "repository"
+      },
+      "message": "The global-state seed needs its model, selected projections and provider to generate a working application. Keep these starters selected; their code and filenames remain editable after generation."
+    },
+    {
+      "when": {
+        "extension": "global-state",
+        "enabled": true,
+        "decision": "global-state-engine",
+        "value": "zustand"
+      },
+      "requires": {
+        "nodeId": "repository.global-state.definition",
+        "owner": "repository"
+      },
+      "message": "The global-state seed needs its model, selected projections and provider to generate a working application. Keep these starters selected; their code and filenames remain editable after generation."
+    },
+    {
+      "when": {
+        "extension": "global-state",
+        "enabled": true,
+        "decision": "global-state-engine",
+        "value": "zustand",
+        "requiresDecisions": {
+          "global-state-selectors": [
+            "directory"
+          ]
+        }
+      },
+      "requires": {
+        "nodeId": "repository.global-state.selectors-definition",
+        "owner": "repository"
+      },
+      "message": "The global-state seed needs its model, selected projections and provider to generate a working application. Keep these starters selected; their code and filenames remain editable after generation."
+    },
+    {
+      "when": {
+        "extension": "global-state",
+        "enabled": true,
+        "decision": "global-state-engine",
+        "value": "zustand"
+      },
+      "requires": {
+        "nodeId": "repository.global-state.runtime",
+        "owner": "repository"
+      },
+      "message": "The global-state seed needs its model, selected projections and provider to generate a working application. Keep these starters selected; their code and filenames remain editable after generation."
+    },
+    {
+      "when": {
+        "extension": "global-state",
+        "enabled": true,
+        "decision": "global-state-engine",
+        "value": "zustand",
+        "requiresDecisions": {
+          "global-state-binding": [
+            "hooks"
+          ]
+        }
+      },
+      "requires": {
+        "nodeId": "repository.global-state.bindings",
+        "owner": "repository"
+      },
+      "message": "The global-state seed needs its model, selected projections and provider to generate a working application. Keep these starters selected; their code and filenames remain editable after generation."
     }
   ],
   "examples": {
@@ -2836,6 +3331,17 @@
       "open": false,
       "allowFiles": false,
       "description": "Optional React contexts and providers, grouped by the state owner they expose. Composition chooses which providers to mount."
+    },
+    "repository.app-hooks": {
+      "nodeId": "repository.app-hooks",
+      "path": "{source}/app/hooks",
+      "owner": "repository",
+      "module": "global-state",
+      "role": "ui",
+      "contentKind": "structural",
+      "presence": "optional",
+      "open": true,
+      "description": "Application React hooks. Managed global-state bindings have their own child boundary."
     }
   }
 }

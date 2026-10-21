@@ -11,7 +11,7 @@ export function stateChangeTasks(comparison) {
     module: node.module, responsibility: node.responsibility,
   })));
   const reference = createReferenceArchitecture({ architecture: targetContract.architecture,
-    paths: targetContract.paths, featureName: scope.feature });
+    paths: targetContract.paths, featureName: scope.feature ?? Object.keys(targetContract.architecture.features ?? {})[0] ?? "repoatlas" });
   // Navigate to composition boundaries; optional seed example filenames are not obligations.
   // Actual user-authored composition files are collected from observations below.
   const composition = reference.nodes.filter((node) => node.role === "composition" &&

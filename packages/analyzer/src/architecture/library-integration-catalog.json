@@ -320,6 +320,63 @@
           ]
         }
       ]
+    },
+    "zustand-global-state": {
+      "decision": "global-state-engine",
+      "value": "zustand",
+      "label": "Zustand v5 global state",
+      "module": "global-state",
+      "scope": "repository",
+      "eslintAdapter": "zustand",
+      "requires": [],
+      "conflicts": [],
+      "seed": {
+        "adapter": "global-state",
+        "requiredNodes": []
+      },
+      "checks": {
+        "imports": [
+          "ARCH-027",
+          "ARCH-028",
+          "ARCH-029",
+          "ARCH-030"
+        ],
+        "dependencies": [
+          "DEPS-006"
+        ],
+        "usage": [
+          "ZUSTAND-001",
+          "ZUSTAND-002"
+        ]
+      },
+      "review": [
+        "Create a store per application provider instance and preserve it across renders; global ownership does not require a module singleton.",
+        "Connect consumers through the selected binding and test reset, remount and independent instances.",
+        "Keep remote cache in Query; drafts may copy data for a deliberate editing lifecycle and must define commit and cancellation."
+      ],
+      "packages": [
+        {
+          "name": "zustand",
+          "version": "5.0.15",
+          "supportedMajor": 5,
+          "manifestFields": [
+            "dependencies",
+            "peerDependencies",
+            "optionalDependencies"
+          ],
+          "featureRoles": [],
+          "featureModuleRoles": {},
+          "repositoryRoles": [
+            "state",
+            "ui",
+            "composition",
+            "entrypoint"
+          ],
+          "repositoryNodes": [
+            "repository.app"
+          ]
+        }
+      ]
     }
   }
 }

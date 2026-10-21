@@ -89,6 +89,28 @@ describe("CLI change plans", () => {
     expect(output).toContain("Review file: src/features/orders/composition/create-feature.ts");
   });
 
+  it("plans repository global state through an explicit repository scope", async () => {
+    const root = fixture({ kind: "configure-state", scope: { kind: "repository" },
+      extensions: { "global-state": true }, decisions: { "global-state-engine": "react" } });
+    const { result, output } = await run(root, ["plan", "request.json", "--format", "text", "--save", "global.plan.json"]);
+    const plan = JSON.parse(fs.readFileSync(path.join(root, "global.plan.json"), "utf8"));
+    expect(result.ok).toBe(true);
+    expect(plan.scope).toMatchObject({ kind: "repository", module: "global-state", path: "src/app" });
+    expect(output).toContain("Repository (src/app)");
+    expect(plan.operations.some((operation) => operation.path === "src/app/state/store")).toBe(true);
+    expect((await run(root, ["validate-plan", "global.plan.json"])).result.ok).toBe(true);
+    expect((await run(root, ["apply", "global.plan.json"])).result.ok).toBe(true);
+    expect(fs.existsSync(path.join(root, "src/app/state/store"))).toBe(true);
+  });
+
+  it("rejects repository scope for feature decisions or a mixed feature request", async () => {
+    const root = fixture({ kind: "configure-state", scope: { kind: "repository" }, feature: "orders",
+      decisions: { "ui-state-engine": "react" } });
+    const { result, output } = await run(root, ["plan", "request.json"]);
+    expect(result.ok).toBe(false);
+    expect(output).toContain("Repository scope is supported only by configure-state and must not include change.feature");
+  });
+
   it("explains that requires-work library plans can apply mechanical operations", async () => {
     const root = fixture({ kind: "configure-library", feature: "orders", decisions: { "server-cache-library": "tanstack-query" } });
     const { result, output } = await run(root, ["plan", "request.json", "--format", "text"]);

@@ -8,7 +8,8 @@ function planText(plan) {
     : plan.status === "requires-work"
       ? "Execution: mechanical operations can be applied; semantic tasks remain and verification will not run"
       : "Execution: unavailable";
-  const lines = [`RepoAtlas change plan — ${plan.status}`, `Plan: ${plan.id}`, `Feature: ${plan.scope.feature} (${plan.scope.path})`,
+  const scopeLabel = plan.scope.kind === "repository" ? `Repository (${plan.scope.path})` : `Feature: ${plan.scope.feature} (${plan.scope.path})`;
+  const lines = [`RepoAtlas change plan — ${plan.status}`, `Plan: ${plan.id}`, scopeLabel,
     `${execution}; this is a review document. Checks: not run.`];
   for (const choice of plan.choices.explicit) lines.push(`Explicit: ${choice.field}: ${JSON.stringify(choice.before)} -> ${JSON.stringify(choice.after)}`);
   for (const choice of plan.choices.effective) lines.push(`Effective: ${choice.id}: ${choice.before?.value ?? "none"} -> ${choice.after?.value ?? "none"} (module: ${choice.after?.module}; scope: ${choice.after?.scope}; source: ${choice.after?.source})`);

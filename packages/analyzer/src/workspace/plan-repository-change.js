@@ -35,8 +35,25 @@ function planOperations(comparison) {
   if (change.kind === "add-feature" && feature.kind !== "missing") blockers.push({ code: "feature-already-exists", path: scope.path, message: "Adding a feature requires an absent target; preserve the existing feature and plan its evolution separately." });
   if (change.kind === "organize-api" && feature.kind !== "directory") blockers.push({ code: "feature-not-found", path: scope.path, message: "API organization requires an existing feature directory." });
   if (change.kind === "configure-library" && feature.kind !== "directory") blockers.push({ code: "feature-not-found", path: scope.path, message: "Library configuration requires an existing feature directory; add the feature before configuring its library choice." });
-  if (change.kind === "configure-state" && feature.kind !== "directory") blockers.push({ code: "feature-not-found", path: scope.path, message: "State configuration requires an existing feature directory; add the feature before configuring its state boundaries." });
+  if (change.kind === "configure-state" && scope.kind === "feature" && feature.kind !== "directory") blockers.push({ code: "feature-not-found", path: scope.path, message: "State configuration requires an existing feature directory; add the feature before configuring its state boundaries." });
   const scheduled = new Set();
+  if (change.kind === "configure-state" && scope.kind === "repository" && comparison.requirements.length) {
+    const appRoot = observed.get(scope.path);
+    if (appRoot?.kind === "missing") {
+      const parent = path.posix.dirname(scope.path);
+      if (parent !== "." && observed.get(parent)?.kind !== "directory") {
+        blockers.push({ code: "repository-foundation-missing", path: parent,
+          message: "The source directory required by the application boundary is missing or is not a directory. Restore that configured source boundary, then recompute the global-state plan." });
+        return { operations, tasks, blockers };
+      }
+      scheduled.add(scope.path);
+      operations.push({ kind: "create-directory", path: scope.path, automatic: true,
+        reason: { code: "required-parent", message: "Parent application directory for the selected repository global-state boundary." } });
+    } else if (appRoot?.kind !== "directory") {
+      blockers.push({ code: "path-collision", path: scope.path, expected: "directory", actual: appRoot?.kind ?? "missing",
+        message: "Preserve the existing application path and resolve this kind conflict before configuring repository global state." });
+    }
+  }
   for (const entry of comparison.requirements) {
     const state = observed.get(entry.path);
     if (entry.reason.code === "feature-entrypoint" && observation.satisfyingPublicEntrypoints.length) continue;
@@ -177,7 +194,7 @@ export function saveRepositoryChangePlan({ root = process.cwd(), plan, target } 
   const repositoryRoot = resolveRepositoryRoot(root);
   const absolute = path.resolve(root, target);
   const relative = path.relative(repositoryRoot, absolute).split(path.sep).join("/");
-  if (inside(plan.scope.path, relative)) throw new Error("Save the plan outside the selected feature so saving does not change its preconditions.");
+  if (inside(plan.scope.path, relative)) throw new Error("Save the plan outside the selected scope so saving does not change its preconditions.");
   assertSafeWriteTargets(repositoryRoot, [relative]);
   if (observeChangePath(repositoryRoot, relative).kind !== "missing") throw new Error(`Plan output already exists: ${relative}. Choose a new output path.`);
   fs.writeFileSync(absolute, `${JSON.stringify(plan, null, 2)}\n`, { encoding: "utf8", flag: "wx" });

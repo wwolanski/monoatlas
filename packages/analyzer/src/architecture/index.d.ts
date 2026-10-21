@@ -526,7 +526,10 @@ export function normalizeScaffolding(value?: { readonly version: 1; readonly sel
 export interface ArchitectureChangeRequest {
   /** Unknown kinds are retained as non-automatic work in a plan. */
   readonly kind: "add-feature" | "organize-api" | "configure-library" | "configure-state" | (string & {});
-  readonly feature: string;
+  /** Required for feature changes; omit it for repository configure-state requests. */
+  readonly feature?: string;
+  /** Repository scope is currently supported only by configure-state. */
+  readonly scope?: { readonly kind: "repository" };
   /** A null entry removes the explicit selection and restores inheritance. */
   readonly decisions?: Readonly<Record<string, string | null>>;
   readonly extensions?: Readonly<Record<string, boolean | null>>;
@@ -588,7 +591,7 @@ export interface ArchitectureChangeComparison {
     readonly after: readonly (ArchitectureStatePolicy & { readonly nodeId: string; readonly path: string; readonly kind: ArchitectureNodeKind; readonly role: string })[];
   };
   readonly change: ArchitectureChangeRequest;
-  readonly scope: { readonly feature: string; readonly path: string; readonly module: string };
+  readonly scope: { readonly kind: "repository" | "feature"; readonly feature?: string; readonly path: string; readonly module: string };
   readonly targetContract: Readonly<Record<string, unknown>>;
   readonly choices: {
     readonly explicit: readonly { readonly field: string; readonly before: unknown; readonly after: unknown }[];

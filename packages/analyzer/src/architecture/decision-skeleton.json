@@ -76,18 +76,6 @@
     "seedSelection": "area"
   },
   {
-    "path": "{source}/app/state",
-    "role": "state",
-    "description": "Application-owned state. Pass values or contracts to features; do not import app stores from features.",
-    "coverage": "guidance",
-    "rules": [],
-    "nodeId": "repository.app-state-dir",
-    "owner": "repository",
-    "contentKind": "structural",
-    "presence": "optional",
-    "seedSelection": "area"
-  },
-  {
     "path": "{source}/assets",
     "role": "assets",
     "description": "Static media and presentation resources.",
@@ -425,20 +413,6 @@
     "presence": "optional",
     "contentKind": "base",
     "templateId": "seed.base.app-dependencies",
-    "templateVersion": 1,
-    "seedSelection": "file"
-  },
-  {
-    "path": "{source}/app/state/store.ts",
-    "nodeId": "repository.app-state",
-    "owner": "repository",
-    "module": "state",
-    "kind": "file",
-    "role": "state",
-    "description": "Own application-wide client state.",
-    "presence": "optional",
-    "contentKind": "base",
-    "templateId": "seed.base.app-state",
     "templateVersion": 1,
     "seedSelection": "file"
   },

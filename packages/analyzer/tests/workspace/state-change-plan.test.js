@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { parse } from "yaml";
+import { parse, stringify } from "yaml";
 import { applyRepositoryChangePlan } from "@repoatlas/analyzer";
 import { planRepositoryChange, recoverRepositoryChangePlan, seedWorkspace, validateRepositoryChangePlan } from "@repoatlas/analyzer/workspace";
 
@@ -19,6 +19,80 @@ const enableState = { kind: "configure-state", feature: "orders", extensions: { 
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
 
 describe("controlled state configuration lifecycle", () => {
+  it("plans, validates and applies repository global state without editing feature choices", async () => {
+    const root = fixture({ architecture: { features: { billing: { decisions: { "ui-hooks": "directory" } } } } });
+    const originalFeatures = structuredClone(config(root).architecture.features);
+    const change = { kind: "configure-state", scope: { kind: "repository" }, extensions: { "global-state": true },
+      decisions: { "global-state-engine": "zustand", "global-state-subscriptions": "atomic" } };
+    const plan = planRepositoryChange({ root, change });
+    expect(plan).toMatchObject({ scope: { kind: "repository", path: "src/app", module: "global-state" }, status: "requires-work", blockers: [] });
+    expect(plan.stateChange.after).toContainEqual(expect.objectContaining({ module: "global-state", engine: "zustand", subscriptions: "atomic" }));
+    expect(plan.operations.filter((entry) => entry.kind === "create-directory").every((entry) => entry.path.startsWith("src/app/"))).toBe(true);
+    expect(plan.targetContract.architecture.features).toEqual(originalFeatures);
+    expect(validateRepositoryChangePlan({ root, plan }).valid).toBe(true);
+    expect(await applyRepositoryChangePlan({ root, plan, dryRun: true })).toMatchObject({ ok: true, status: "dry-run" });
+    expect(await applyRepositoryChangePlan({ root, plan })).toMatchObject({ ok: true, status: "requires-work" });
+    expect(config(root).architecture.features).toEqual(originalFeatures);
+    expect(config(root).architecture.extensions["global-state"]).toBe(true);
+    expect(fs.existsSync(path.join(root, "src/app/state/store"))).toBe(true);
+
+    const source = "src/app/state/store/custom-state.ts";
+    fs.writeFileSync(path.join(root, source), "export const state = 'preserve';\n");
+    const disable = planRepositoryChange({ root, change: { kind: "configure-state", scope: { kind: "repository" },
+      extensions: { "global-state": false } } });
+    expect(disable.targetContract.architecture.decisions).not.toHaveProperty("global-state-engine");
+    expect(disable.targetContract.architecture.features).toEqual(originalFeatures);
+    expect(disable.tasks.map(({ code }) => code)).toContain("retired-state-boundary");
+    expect(await applyRepositoryChangePlan({ root, plan: disable })).toMatchObject({ ok: true, status: "requires-work" });
+    expect(config(root).architecture.extensions["global-state"]).toBe(false);
+    expect(config(root).architecture.features).toEqual(originalFeatures);
+    expect(fs.readFileSync(path.join(root, source), "utf8")).toBe("export const state = 'preserve';\n");
+    const reset = planRepositoryChange({ root, change: { kind: "configure-state", scope: { kind: "repository" },
+      extensions: { "global-state": null } } });
+    expect(reset.targetContract.architecture.extensions).not.toHaveProperty("global-state");
+    expect(reset.targetContract.architecture.features).toEqual(originalFeatures);
+  });
+
+  it("preserves comments on unrelated template decisions while applying global state", async () => {
+    const root = fixture({ architecture: { decisions: { "ui-hooks": "directory" } } });
+    const filename = path.join(root, ".repoatlas/config.yaml");
+    fs.writeFileSync(filename, stringify(config(root)).replace("ui-hooks: directory", "ui-hooks: directory # preserve template layout"));
+    expect(read(root, ".repoatlas/config.yaml")).toContain("# preserve template layout");
+    const plan = planRepositoryChange({ root, change: { kind: "configure-state", scope: { kind: "repository" }, extensions: { "global-state": true } } });
+    expect(await applyRepositoryChangePlan({ root, plan })).toMatchObject({ ok: true, status: "requires-work" });
+    expect(read(root, ".repoatlas/config.yaml")).toContain("ui-hooks: directory # preserve template layout");
+  });
+
+  it("prepares the required app parent when planning global state in an incomplete repository", () => {
+    const root = fixture();
+    fs.rmSync(path.join(root, "src/app"), { recursive: true, force: true });
+    const plan = planRepositoryChange({ root, change: { kind: "configure-state", scope: { kind: "repository" },
+      extensions: { "global-state": true } } });
+    expect(plan.operations).toContainEqual(expect.objectContaining({ kind: "create-directory", path: "src/app" }));
+    expect(plan.operations.filter((entry) => entry.kind === "create-directory").every((entry) => entry.path.startsWith("src/app"))).toBe(true);
+  });
+
+  it("reports the missing source foundation before applying global state", async () => {
+    const root = fixture();
+    fs.rmSync(path.join(root, "src"), { recursive: true, force: true });
+    const plan = planRepositoryChange({ root, change: { kind: "configure-state", scope: { kind: "repository" },
+      extensions: { "global-state": true } } });
+    expect(plan.status).toBe("blocked");
+    expect(plan.blockers).toContainEqual(expect.objectContaining({ code: "repository-foundation-missing", path: "src" }));
+    expect((await applyRepositoryChangePlan({ root, plan })).ok).toBe(false);
+    expect(fs.existsSync(path.join(root, "src"))).toBe(false);
+  });
+
+  it.each([
+    { scope: { kind: "repository" }, feature: "orders", extensions: { "global-state": true } },
+    { scope: { kind: "repository" }, decisions: { "ui-state-engine": "react" } },
+    { scope: { kind: "repository" }, decisions: { "global-state-engine": "bogus" } },
+    { scope: { kind: "other" }, extensions: { "global-state": true } },
+  ])("rejects invalid repository configure-state scope or choice: %j", (scope) => {
+    const root = fixture();
+    expect(() => planRepositoryChange({ root, change: { kind: "configure-state", ...scope } })).toThrow();
+  });
+
   it.each(["configure-state", "configure-library"])("%s adds Zustand dependencies and retains explicit lifecycle work", async (kind) => {
     const root = fixture();
     const change = { kind, feature: "orders", extensions: { "client-state": true }, decisions: { "state-engine": "zustand" } };

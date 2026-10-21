@@ -40,7 +40,8 @@ export function resolveArchitectureEffects({ architecture, featureName, decision
   }));
   const activeModules = new Set(moduleRecord.filter((entry) => entry.enabled).map((entry) => entry.id));
   const policyBindings = [...policyOrigins].map(([id, origins]) => ({
-    id, ...catalog.policies[id], modules: catalog.policies[id].modules.filter((module) => activeModules.has(module)), origins,
+    id, ...catalog.policies[id], modules: catalog.policies[id].modules.filter((module) => activeModules.has(module) &&
+      (!catalog.modules[module].state || origins.some((origin) => origin.module === module))), origins,
   }));
   for (const node of nodes) {
     const module = node.module ?? node.role;

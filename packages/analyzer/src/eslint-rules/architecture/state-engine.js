@@ -46,6 +46,7 @@ export default {
     docs: { description: "Keep state definitions, native runtimes and bindings within their selected engine contracts." },
     messages: {
       api: 'The {{responsibility}} boundary uses the "{{engine}}" state contract, but imports {{api}}. {{fix}} Keep state helpers and types here without requiring every file to create a store.',
+      dependency: 'Global state definitions must remain independent of features, UI providers and application wiring. Keep pure definitions and actions in app/state/store; inject external operations from application composition. Shared pure types and utilities may be reused.',
     },
   },
   create(context) {
@@ -56,6 +57,13 @@ export default {
     const binding = state.policy?.responsibility === "binding";
     const runtime = state.policy?.responsibility === "runtime";
     return stateImports(context, state).visitors((origins, node) => {
+      if (state.policy?.module === "global-state" && state.policy.responsibility === "store" && origins.some((origin) => {
+        const target = origin.file && state.nodeFor(origin.file);
+        return target && (target.owner !== "repository" || ["ui", "composition", "entrypoint", "infrastructure"].includes(target.role));
+      })) {
+        context.report({ node, messageId: "dependency" });
+        return;
+      }
       const lifecycle = origins.flatMap((origin) => apiDefinitions(origin, state.apis).map((api) => ({ origin, api })))
         .find(({ api }) => api.engine === "xstate" && api.kind === "lifecycle");
       if (lifecycle && state.reference && state.node?.role !== "composition" && !managed) {

@@ -9,9 +9,12 @@ function decisionSchema(feature = false) {
   ) };
 }
 
-const extensionSchema = { type: "object", additionalProperties: false, properties: Object.fromEntries(
-  Object.entries(catalog.extensions).map(([id, definition]) => [id, { type: "boolean", default: definition.default, description: definition.description }]),
-) };
+function extensionSchema(feature = false) {
+  return { type: "object", additionalProperties: false, properties: Object.fromEntries(
+    Object.entries(catalog.extensions).filter(([, definition]) => !feature || definition.scope === "feature")
+      .map(([id, definition]) => [id, { type: "boolean", default: definition.default, description: definition.description }]),
+  ) };
+}
 
 const presetSchema = { type: "object", additionalProperties: false, properties: Object.fromEntries(
   Object.entries(catalog.presets).map(([module, definition]) => [module, {
@@ -33,7 +36,7 @@ export const architectureConfigSchema = {
     layers: { type: "object", additionalProperties: false, properties: Object.fromEntries(
       ["domain", "application", "infrastructure", "ui", "composition"].map((role) => [role, { type: "string", pattern: "^[a-zA-Z][a-zA-Z0-9_-]*$" }]),
     ) },
-    decisions: decisionSchema(), extensions: extensionSchema,
+    decisions: decisionSchema(), extensions: extensionSchema(),
     features: { type: "object", additionalProperties: false,
       propertyNames: { allOf: [
         { pattern: FEATURE_NAME_PATTERN },
@@ -41,7 +44,7 @@ export const architectureConfigSchema = {
       ] },
       patternProperties: {
       [FEATURE_NAME_PATTERN]: { type: "object", additionalProperties: false, properties: {
-        decisions: decisionSchema(true), extensions: extensionSchema, presets: presetSchema,
+        decisions: decisionSchema(true), extensions: extensionSchema(true), presets: presetSchema,
       } },
     } },
   },

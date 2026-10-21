@@ -10,7 +10,7 @@ export default {
       reverse: "State definitions must not import their UI bindings. Keep the store independent and let the binding subscribe to it.",
       write: 'The "{{module}}" contract exposes writes through named actions. Move this raw {{api}} operation into the owning store and call a named action from consumers, including composition.',
       runtime: 'This UI module imports the "{{module}}" state runtime outside its selected access boundary. Read state through its owning UI binding when hooks are selected; composition owns instance wiring.',
-      owner: 'This "{{module}}" binding imports state owned by "{{target}}" in feature "{{feature}}". Keep each state binding connected to its own feature and state owner. Combine independently owned state in composition or a general UI hook using their public bindings.',
+      owner: 'This "{{module}}" binding imports state owned by "{{target}}" in scope "{{feature}}". Keep each state binding connected to its own scope and state owner. Combine independently owned state in composition or a general UI hook using their public bindings.',
       selector: 'This "{{module}}" binding has separate selectors configured. Pass a named snapshot selector from {{path}} to useStore instead of defining the projection here or importing it from the store. Context, store types and named actions keep their own roles; action-only hooks do not need a dummy selector import.',
     },
   },
@@ -64,15 +64,16 @@ export default {
     }
     function canReadNativeState(target) {
       const policy = target?.statePolicy;
+      const composition = state.node?.role === "composition" || state.node?.owner === "repository" && state.node?.role === "entrypoint";
       if (policy?.responsibility === "runtime") {
-        if (state.node?.role === "composition") return true;
+        if (composition) return true;
         if (policy.engine === "zustand" && policy.binding === "direct" && state.node?.role === "ui" && state.node.owner === target.owner &&
             !["store", "selector"].includes(state.policy?.responsibility)) return true;
         return ["binding", "runtime"].includes(state.policy?.responsibility) &&
           state.node?.owner === target.owner && state.policy?.module === policy.module;
       }
       if (policy?.responsibility === "store" && policy.engine === "react") {
-        if (state.node?.role === "composition") return true;
+        if (composition) return true;
         return ["store", "binding", "runtime"].includes(state.policy?.responsibility) &&
           state.node?.owner === target.owner && state.policy?.module === policy.module;
       }

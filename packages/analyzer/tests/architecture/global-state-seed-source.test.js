@@ -1,0 +1,74 @@
+import ts from "typescript";
+import { describe, expect, it } from "vitest";
+
+import { createSeedDesign, createSeedProject } from "@/architecture/index.js";
+
+function generated({ engine = "react", selectors = "colocated", binding = "hooks", access = "actions", paths, featureNames = ["orders"] } = {}) {
+  return createSeedProject(createSeedDesign({
+    featureNames,
+    ...(paths ? { paths } : {}),
+    architecture: {
+      extensions: { "global-state": true },
+      decisions: {
+        "global-state-engine": engine,
+        "global-state-selectors": selectors,
+        "global-state-binding": binding,
+        "global-state-access": access,
+      },
+    },
+  }));
+}
+
+const files = (project) => Object.fromEntries(project.entries.filter((entry) => entry.kind === "file")
+  .map((entry) => [entry.path, entry.content]));
+
+function parseSources(output) {
+  for (const [path, content] of Object.entries(output).filter(([path]) => /\.tsx?$/.test(path))) {
+    const source = ts.createSourceFile(path, content, ts.ScriptTarget.Latest, true);
+    expect(source.parseDiagnostics.map((diagnostic) => diagnostic.messageText), path).toEqual([]);
+  }
+}
+
+describe("repository global-state seed runtime", () => {
+  it("mounts one native React provider above multiple feature views", () => {
+    const output = files(generated({ featureNames: ["orders", "billing"] }));
+    const main = output["src/app/main.ts"];
+    expect(main).toContain("GlobalStateProvider");
+    const providerAlias = main.match(/GlobalStateProvider as (SeedProvider\d+)/)?.[1];
+    expect(providerAlias).toBeTruthy();
+    expect(main.match(new RegExp(`createElement\\(${providerAlias}`, "g"))).toHaveLength(1);
+    expect(main).toContain("Feature0");
+    expect(main).toContain("Feature1");
+    expect(output["src/app/state/store/state.ts"]).toContain("reduceGlobalState");
+    expect(output["src/app/hooks/global-state/use-global-state.ts"]).toContain("global-state-binding=hooks");
+    expect(output["src/app/providers/global-state/global-state-provider.tsx"]).toContain("useReducer");
+    parseSources(output);
+  });
+
+  it("uses resolved source roots and emits directory selectors", () => {
+    const output = files(generated({ selectors: "directory", paths: { source: "client", features: "client/modules", tests: "browser-tests" } }));
+    expect(output["client/app/state/selectors/selectors.ts"]).toContain("selectWorkspaceId");
+    expect(output["client/app/state/store/state.ts"]).not.toContain("selectWorkspaceId");
+    expect(output["client/app/hooks/global-state/use-global-state.ts"])
+      .toContain('from "@/app/state/selectors/selectors.js"');
+    parseSources(output);
+  });
+
+  it("supports Zustand selector, binding and access choices and avoids module singletons", () => {
+    const output = files(generated({ engine: "zustand", selectors: "directory", binding: "direct", access: "direct" }));
+    expect(output["src/app/state/store/state.ts"]).toContain("export function createGlobalState()");
+    expect(output["src/app/state/store/state.ts"]).toContain("global-state-access=direct");
+    expect(output["src/app/providers/global-state/global-state-provider.tsx"]).toContain("useState(createGlobalState)");
+    expect(output["src/app/providers/global-state/global-state-provider.tsx"]).not.toContain("export const store");
+    expect(output["src/app/global-state-panel.tsx"]).toContain("global-state-binding=direct");
+    expect(output["src/app/state/selectors/selectors.ts"]).toContain("selectSidebarCollapsed");
+    expect(JSON.parse(output["package.json"]).dependencies.zustand).toBeTruthy();
+    parseSources(output);
+  });
+
+  it("does not generate runtime files for the contract-only custom engine", () => {
+    const output = files(generated({ engine: "custom" }));
+    expect(Object.keys(output).some((path) => path.includes("global-state-provider"))).toBe(false);
+    expect(output["src/app/main.ts"]).not.toContain("GlobalStateProvider");
+  });
+});

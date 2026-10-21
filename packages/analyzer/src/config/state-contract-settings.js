@@ -11,19 +11,22 @@ export function resolveStateFile({ settings, cwd, filename }) {
   const references = new Map();
   function referenceFor(file) {
     const feature = featureForFile(file, settings, cwd);
-    if (!feature) return null;
-    try { assertFeatureName(feature.name); }
+    const name = feature?.name;
+    try { if (name) assertFeatureName(name); }
     catch { return null; } // The structural checker diagnoses invalid inventoried names.
-    if (!references.has(feature.name)) references.set(feature.name, createReferenceArchitecture({
-      architecture: settings.architecture, paths: settings.paths, featureName: feature.name,
+    if (!references.has(name)) references.set(name, createReferenceArchitecture({
+      architecture: settings.architecture, paths: settings.paths, ...(name ? { featureName: name } : {}),
     }));
-    return references.get(feature.name);
+    return references.get(name);
   }
   function nodeFor(file) {
     const reference = referenceFor(file);
     if (!reference) return null;
     const relative = path.relative(root, file).split(path.sep).join("/");
-    return resolveArchitecturePath(reference, relative, "file").node;
+    const node = resolveArchitecturePath(reference, relative, "file").node;
+    // A repository reference contains a template feature for the designer.
+    // Never classify a real file as that synthetic owner.
+    return node?.owner === "repository" || featureForFile(file, settings, cwd) ? node : null;
   }
   const node = nodeFor(filename);
   return { settings, cwd, filename, node, policy: node?.statePolicy, nodeFor, reference: referenceFor(filename),

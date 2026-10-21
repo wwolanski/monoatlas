@@ -38,9 +38,10 @@ function selections(value = {}, field, feature = false) {
   return { ...value };
 }
 
-function extensions(value = {}, field) {
+function extensions(value = {}, field, feature = false) {
   knownKeys(value, Object.keys(catalog.extensions), field);
   for (const [id, enabled] of Object.entries(value)) {
+    if (feature && catalog.extensions[id].scope !== "feature") throw new TypeError(`${field}.${id} is repository-scoped and cannot be overridden by a feature`);
     if (typeof enabled !== "boolean") throw new TypeError(`${field}.${id} must be a boolean`);
   }
   return { ...value };
@@ -167,7 +168,7 @@ export function normalizeDecisionArchitecture(value, layers) {
     knownKeys(feature, ["decisions", "extensions", "presets"], `architecture.features.${name}`);
     features[name] = {
       decisions: selections(feature.decisions, `architecture.features.${name}.decisions`, true),
-      extensions: extensions(feature.extensions, `architecture.features.${name}.extensions`),
+      extensions: extensions(feature.extensions, `architecture.features.${name}.extensions`, true),
       ...(feature.presets === undefined ? {} : { presets: normalizeArchitecturePresets(feature.presets, `architecture.features.${name}.presets`) }),
     };
   }

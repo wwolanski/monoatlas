@@ -113,6 +113,24 @@ describe("getArchitectureOptions", () => {
     expect(comparison.targetContract.architecture.features.orders.decisions).not.toHaveProperty("state-access");
   });
 
+  it("shows disabled repository global state choices at app/state and points to a repository disable plan", () => {
+    const inactive = reference();
+    const app = inactive.nodes.find(({ nodeId }) => nodeId === "repository.app");
+    const availableChoices = getArchitectureOptions(inactive, app);
+    expect(availableChoices.extensions.map(({ id }) => id)).toContain("global-state");
+    expect(availableChoices.decisions.map(({ id }) => id)).toContain("global-state-engine");
+    expect(availableChoices.decisions.find(({ id }) => id === "global-state-engine").options.every(({ available }) => !available)).toBe(true);
+
+    const active = reference({ extensions: { "global-state": true }, decisions: { "global-state-engine": "zustand" } });
+    const statePath = active.nodes.find(({ nodeId }) => nodeId === "repository.app-state-dir");
+    const result = getArchitectureOptions(active, statePath);
+    const disable = result.extensions.find(({ id }) => id === "global-state").options.find(({ value }) => value === false);
+    expect(disable.reasons.find(({ code }) => code === "supported-transition")?.message).toContain('"scope":{"kind":"repository"}');
+    const request = JSON.parse(disable.reasons.find(({ code }) => code === "supported-transition").message.match(/save (\{.*\}) as disable-state\.json/)[1]);
+    expect(request).toEqual({ kind: "configure-state", scope: { kind: "repository" }, extensions: { "global-state": false } });
+    expect(compareArchitectureChange({ contract: { architecture: active.architecture, paths }, change: request }).scope.kind).toBe("repository");
+  });
+
   it("returns deterministic results and no options for an unknown node", () => {
     const ref = reference();
     const node = ref.nodes.find(({ role }) => role === "feature");
@@ -126,8 +144,9 @@ describe("getArchitectureOptions", () => {
     for (const decision of result.decisions) for (const option of decision.options) if (option.available) {
       const selections = { ...ref.architecture, features: structuredClone(ref.architecture.features) };
       selections.features.orders ??= {};
-      selections.features.orders.decisions ??= {};
-      selections.features.orders.decisions[decision.id] = option.value;
+      const target = architectureDecisionCatalog.decisions[decision.id].scope === "repository" ? selections : selections.features.orders;
+      target.decisions ??= {};
+      target.decisions[decision.id] = option.value;
       const resolved = resolveArchitectureSelections(selections, "orders");
       expect(resolved.decisionRecord.some(({ id, value }) => id === decision.id && value === option.value)).toBe(true);
       expect(() => createReferenceArchitecture({ architecture: selections, paths, featureName: "orders" })).not.toThrow();
@@ -135,8 +154,9 @@ describe("getArchitectureOptions", () => {
     for (const extension of result.extensions) for (const option of extension.options) if (option.available) {
       const selections = { ...ref.architecture, features: structuredClone(ref.architecture.features) };
       selections.features.orders ??= {};
-      selections.features.orders.extensions ??= {};
-      selections.features.orders.extensions[extension.id] = option.value;
+      const target = architectureDecisionCatalog.extensions[extension.id].scope === "repository" ? selections : selections.features.orders;
+      target.extensions ??= {};
+      target.extensions[extension.id] = option.value;
       expect(() => resolveArchitectureSelections(selections, "orders")).not.toThrow();
       expect(() => createReferenceArchitecture({ architecture: selections, paths, featureName: "orders" })).not.toThrow();
     }

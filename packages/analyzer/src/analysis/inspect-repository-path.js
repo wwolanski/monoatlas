@@ -73,5 +73,12 @@ export function inspectRepositoryPath({ root = process.cwd(), target } = {}) {
     result.options = getArchitectureOptions(reference, match.node, validFeature ? { featureName: feature.name } : {});
     result.coverage = repositoryControlCoverage({ config, rules: result.context.rules, reviews: result.context.reviews, path: result.path });
   }
+  const globalStateRoot = `${config.paths.source}/app/state`;
+  if (!match.node && !validFeature && (result.path === globalStateRoot || result.path.startsWith(`${globalStateRoot}/`))) {
+    // The optional global-state extension removes its path nodes while disabled.
+    // Keep its catalog choices discoverable from the enclosing app boundary.
+    const app = reference.nodes.find((node) => node.nodeId === "repository.app");
+    if (app) result.options = getArchitectureOptions(reference, app);
+  }
   return result;
 }

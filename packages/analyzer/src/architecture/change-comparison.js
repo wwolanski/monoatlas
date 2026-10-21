@@ -31,7 +31,9 @@ function patchMapping(current, patch, field) {
 // An explicit capability removal retires its existing local choices. New,
 // contradictory choices in the same request remain visible to validation.
 function retireDisabledStateChoices(feature, change) {
-  const disabled = new Set(Object.entries(change.extensions ?? {}).filter(([, enabled]) => enabled === false).map(([id]) => id));
+  const blueprint = catalog.blueprints[feature.blueprint ?? "feature-layered"];
+  const disabled = new Set(Object.entries(change.extensions ?? {}).filter(([id, enabled]) => enabled === false ||
+    enabled === null && !blueprint.extensions[id]).map(([id]) => id));
   let previousSize;
   do {
     previousSize = disabled.size;
@@ -77,13 +79,40 @@ function integrationPrerequisiteExtensions(integration, visited = new Set()) {
 /** Change requests are data; they never contain commands or executable transforms. */
 function proposeArchitectureContract(contract, change) {
   mapping(contract, "contract");
-  mapping(change, "change", ["kind", "feature", "decisions", "extensions", "presets", "policy", "moves"]);
+  mapping(change, "change", ["kind", "feature", "scope", "decisions", "extensions", "presets", "policy", "moves"]);
   if (typeof change.kind !== "string" || !change.kind) throw new TypeError("change.kind is required.");
-  assertFeatureName(change.feature, "change.feature must be a single feature directory name.");
+  const repositoryScope = change.scope?.kind === "repository";
+  if (change.scope !== undefined && (!repositoryScope || Object.keys(change.scope).some((key) => key !== "kind"))) {
+    throw new TypeError('change.scope must be { kind: "repository" }.');
+  }
+  if (repositoryScope) {
+    if (change.kind !== "configure-state" || change.feature !== undefined) {
+      throw new TypeError('Repository scope is supported only by configure-state and must not include change.feature.');
+    }
+  } else assertFeatureName(change.feature, "change.feature must be a single feature directory name.");
   if (!contract.architecture) throw new TypeError("Planning requires an existing feature-layered architecture contract.");
   const supported = ["add-feature", "organize-api", "configure-library", "configure-state"].includes(change.kind);
   if (change.kind === "configure-state" && (change.policy !== undefined || change.moves !== undefined)) {
     throw new TypeError("configure-state changes state and UI organization choices; policy changes and semantic file moves are separate work.");
+  }
+  if (repositoryScope) {
+    if (change.presets !== undefined || change.policy !== undefined || change.moves !== undefined) {
+      throw new TypeError("Repository configure-state accepts only repository global-state choices; feature choices, policy, and moves are separate operations.");
+    }
+    for (const key of ["decisions", "extensions"]) {
+      if (change[key] === undefined) continue;
+      mapping(change[key], `change.${key}`);
+      for (const [id, value] of Object.entries(change[key])) {
+        const definition = catalog[key][id];
+        if (!definition || definition.scope !== "repository" || definition.module !== "global-state") {
+          throw new TypeError(`Repository configure-state ${key} may only change repository choices owned by global-state; "${id}" is outside that module.`);
+        }
+        if (value !== null && (key === "extensions" ? typeof value !== "boolean" : typeof value !== "string" || !Object.hasOwn(definition.options, value))) {
+          throw new TypeError(`change.${key}.${id} has an invalid catalog choice.`);
+        }
+      }
+    }
+    if (!change.decisions && !change.extensions) throw new TypeError("Repository configure-state requires at least one global-state choice.");
   }
   if (change.kind === "configure-library") {
     if (change.presets !== undefined || change.policy !== undefined || change.moves !== undefined) {
@@ -136,14 +165,17 @@ function proposeArchitectureContract(contract, change) {
   const next = structuredClone(contract);
   if (!supported) return { supported, contract: next };
   const feature = { ...next.architecture.features?.[change.feature] };
+  const choices = repositoryScope ? { ...next.architecture } : feature;
   for (const key of ["decisions", "extensions", "presets"]) {
+    if (repositoryScope && key === "presets") continue;
     if (change[key] === undefined) continue;
     mapping(change[key], `change.${key}`);
     // Validate patch addresses before null removes them from the target contract.
     for (const id of Object.keys(change[key])) {
       if (!Object.hasOwn(catalog[key], id)) throw new TypeError(`change.${key} has unknown key "${id}".`);
       const definition = catalog[key][id];
-      if (definition.scope !== "feature") throw new TypeError(`change.${key}.${id} is repository-scoped and cannot be overridden by a feature.`);
+      if (definition.scope !== (repositoryScope ? "repository" : "feature")) throw new TypeError(`change.${key}.${id} is ${definition.scope}-scoped and cannot be changed in this request scope.`);
+      if (repositoryScope && definition.module !== "global-state") throw new TypeError(`Repository configure-state only changes global-state choices; "${id}" is outside that module.`);
       if (change.kind === "organize-api" && definition.module !== "backend-integration") {
         throw new TypeError(`organize-api only changes feature-local backend-integration choices; "${id}" is outside that module.`);
       }
@@ -151,9 +183,9 @@ function proposeArchitectureContract(contract, change) {
         throw new TypeError(`configure-state only changes state and UI organization choices; "${id}" is outside those modules.`);
       }
     }
-    feature[key] = patchMapping(feature[key], change[key], `change.${key}`);
+    choices[key] = patchMapping(choices[key], change[key], `change.${key}`);
   }
-  if (change.kind === "configure-state") retireDisabledStateChoices(feature, change);
+  if (change.kind === "configure-state") retireDisabledStateChoices(choices, change);
   const selectedIntegrations = Object.values(libraryIntegrationCatalog.integrations).filter((entry) =>
     ["add-feature", "configure-library"].includes(change.kind) && change.decisions?.[entry.decision] === entry.value);
   for (const selectedIntegration of selectedIntegrations) {
@@ -167,7 +199,9 @@ function proposeArchitectureContract(contract, change) {
     }
   }
   // Adding an instance with inherited choices does not materialize default selections.
-  if (Object.keys(feature).length) next.architecture.features = { ...next.architecture.features, [change.feature]: feature };
+  if (repositoryScope) {
+    next.architecture = choices;
+  } else if (Object.keys(feature).length) next.architecture.features = { ...next.architecture.features, [change.feature]: feature };
   if (change.policy !== undefined) {
     mapping(change.policy, "change.policy", ["rules", "ignores", "tools"]);
     if (change.policy.rules !== undefined) next.rules = patchMapping(next.rules, change.policy.rules, "change.policy.rules");
@@ -209,12 +243,15 @@ function structure(nodes, featurePath) {
 /** Browser-safe comparison of intent and observations; no checks or filesystem writes. */
 export function compareArchitectureChange({ contract, change, observation = { entries: [], imports: [], limitations: [] }, paths = contract?.paths } = {}) {
   const proposal = proposeArchitectureContract(contract, change);
-  const before = createReferenceArchitecture({ architecture: contract.architecture, paths, featureName: change.feature });
-  const after = createReferenceArchitecture({ architecture: proposal.contract.architecture, paths, featureName: change.feature });
-  const featurePath = after.nodes.find((node) => node.role === "feature" && !node.template).path;
+  const repositoryScope = change.scope?.kind === "repository";
+  const referenceFeature = repositoryScope ? Object.keys(contract.architecture.features ?? {})[0] ?? "repoatlas" : change.feature;
+  const before = createReferenceArchitecture({ architecture: contract.architecture, paths, featureName: referenceFeature });
+  const after = createReferenceArchitecture({ architecture: proposal.contract.architecture, paths, featureName: referenceFeature });
+  const featurePath = repositoryScope ? `${paths?.source ?? "src"}/app` : after.nodes.find((node) => node.role === "feature" && !node.template).path;
+  const stateOwner = repositoryScope ? "repository" : change.feature;
   if (["configure-state", "configure-library"].includes(change.kind) && proposal.contract.scaffolding?.selection?.excluded) {
     proposal.contract.scaffolding.selection.excluded = proposal.contract.scaffolding.selection.excluded.filter((entry) => {
-      if (entry.owner !== change.feature) return true;
+      if (entry.owner !== stateOwner) return true;
       const node = after.nodes.find((candidate) => candidate.nodeId === entry.nodeId && candidate.owner === entry.owner);
       return !node || !getSeedExclusionReason(node, after);
     });
@@ -228,7 +265,7 @@ export function compareArchitectureChange({ contract, change, observation = { en
           record.active && record.value === integration.value)).map((integration) => integration.seed.example));
       if (retiredExamples.size) {
         proposal.contract.scaffolding.selection.examples = examples.filter((entry) =>
-          entry.owner !== change.feature || !retiredExamples.has(entry.id));
+          entry.owner !== stateOwner || !retiredExamples.has(entry.id));
       }
     }
   }
@@ -267,19 +304,22 @@ export function compareArchitectureChange({ contract, change, observation = { en
   }
   const requirements = getArchitectureSeedPlan(after, {
     includeRoots: ["packages", "tests"].filter((role) => paths?.[role]), selection: localSelection,
-  }).entries.filter((entry) => change.kind === "add-feature" || (entry.required && (
+  }).entries.filter((entry) => (change.kind !== "configure-state" ||
+    (repositoryScope ? entry.owner === "repository" : entry.owner === change.feature)) &&
+    (change.kind === "add-feature" || (entry.required && (
     (change.kind === "organize-api" && entry.module === "backend-integration") ||
-    (change.kind === "configure-state" && (catalog.modules[entry.module]?.state || entry.module === "ui")) ||
+    (change.kind === "configure-state" && (catalog.modules[entry.module]?.state || entry.module === "ui" || repositoryScope && entry.module === "global-state")) ||
     (change.kind === "configure-library" && (integrationModules.has(entry.module) || integrationRoles.has(entry.role)))
-  )));
+  ))));
   const libraryDecision = change.kind === "configure-library" ? Object.keys(change.decisions ?? {})[0] : null;
-  const stateInventory = (reference) => reference.nodes.filter((node) => node.statePolicy && node.contentKind !== "example")
+  const stateInventory = (reference) => reference.nodes.filter((node) => node.statePolicy && node.contentKind !== "example" &&
+      (repositoryScope ? node.owner === "repository" && node.module === "global-state" : node.owner === change.feature))
     .map(({ nodeId, path, kind, role, statePolicy }) => ({ nodeId, path, kind, role, ...statePolicy }));
   const stateChange = change.kind === "configure-state" || change.kind === "configure-library" && catalog.modules[catalog.decisions[libraryDecision].module]?.state || change.kind === "add-feature" && stateInventory(after).length > 0
     ? { apiVersion: "repoatlas.state-change/v1", before: change.kind === "add-feature" ? [] : stateInventory(before), after: stateInventory(after) } : null;
   if (stateChange && proposal.contract.scaffolding?.selection?.examples) {
     proposal.contract.scaffolding.selection.examples = proposal.contract.scaffolding.selection.examples.filter((entry) =>
-      entry.owner !== change.feature || !catalog.examples[entry.id]?.requiresDecisions ||
+      entry.owner !== stateOwner || !catalog.examples[entry.id]?.requiresDecisions ||
       Object.entries(catalog.examples[entry.id].requiresDecisions).every(([id, values]) => after.decisionRecord.some((choice) => choice.id === id && choice.active && values.includes(choice.value))));
   }
   return {
@@ -287,10 +327,12 @@ export function compareArchitectureChange({ contract, change, observation = { en
     supported: proposal.supported,
     ...(stateChange ? { stateChange } : {}),
     change: structuredClone(change),
-    scope: { feature: change.feature, path: featurePath, module: change.kind === "organize-api" ? "backend-integration" : change.kind === "configure-library" ? catalog.decisions[libraryDecision].module : "feature" },
+    scope: { kind: repositoryScope ? "repository" : "feature", ...(repositoryScope ? {} : { feature: change.feature }), path: featurePath, module: repositoryScope ? "global-state" : change.kind === "organize-api" ? "backend-integration" : change.kind === "configure-library" ? catalog.decisions[libraryDecision].module : "feature" },
     targetContract: proposal.contract,
     choices: {
-      explicit: differences(contract.architecture.features?.[change.feature] ?? {}, proposal.contract.architecture.features?.[change.feature] ?? {}, `architecture.features.${change.feature}`),
+      explicit: differences(repositoryScope ? { decisions: contract.architecture.decisions, extensions: contract.architecture.extensions } : contract.architecture.features?.[change.feature] ?? {},
+        repositoryScope ? { decisions: proposal.contract.architecture.decisions, extensions: proposal.contract.architecture.extensions } : proposal.contract.architecture.features?.[change.feature] ?? {},
+        repositoryScope ? "architecture" : `architecture.features.${change.feature}`),
       effective: recordChanges(before.decisionRecord, after.decisionRecord),
       extensions: recordChanges(before.extensionRecord, after.extensionRecord),
       presets: recordChanges(before.presetRecord, after.presetRecord, "module"),

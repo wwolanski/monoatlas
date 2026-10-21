@@ -52,7 +52,7 @@ describe("portable seed projection", () => {
     const extensions = Object.fromEntries(Object.keys(architectureDecisionCatalog.extensions).map((id) => [id, true]));
     for (const [id, decision] of Object.entries(architectureDecisionCatalog.decisions)) {
       for (const value of Object.keys(decision.options)) {
-        const decisions = decision.scope === "feature" ? {} : { [id]: value };
+        const decisions = { "global-state-engine": "zustand", ...(decision.scope === "feature" ? {} : { [id]: value }) };
         const featureDecisions = { "ui-state-engine": "zustand" };
         if (decision.scope === "feature") featureDecisions[id] = value;
         else decisions[id] = value;

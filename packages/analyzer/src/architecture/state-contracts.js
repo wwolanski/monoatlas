@@ -19,7 +19,7 @@ export function applyStateContracts(catalog, nodes, decisions) {
   }
   // Access restrictions also inspect consumers outside the state directory.
   if (nodes.some((node) => node.statePolicy)) {
-    for (const node of nodes) if (node.owner !== "repository") {
+    for (const node of nodes) {
       node.rules = [...new Set([...node.rules, "ARCH-030"])];
     }
   }

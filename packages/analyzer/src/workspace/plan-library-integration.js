@@ -230,7 +230,7 @@ function addStructureOperations(root, structures, operations, blockers, observat
   }
 }
 
-/** Plan package declarations and import evidence for a feature-level library change. */
+/** Plan package declarations and import evidence for the selected architectural scope. */
 export function planLibraryIntegration({ root, config, proposed, comparison, work }) {
   const { change, observation } = comparison;
   // Library lifecycle work belongs to an explicit library selection or a new
@@ -239,15 +239,16 @@ export function planLibraryIntegration({ root, config, proposed, comparison, wor
   if (!new Set(["configure-library", "configure-state", "add-feature"]).has(change.kind)) return null;
   const beforeReference = referenceFor(config.architecture, config.paths, change.feature);
   const afterReference = referenceFor(proposed.architecture, proposed.paths, change.feature);
+  const selectedScope = change.scope?.kind === "repository" ? "repository" : "feature";
   // A feature being added has no pre-existing integration wiring, even when
   // its choices inherit an active template selection.
   const beforeIntegrations = change.kind === "add-feature"
     ? []
-    : resolveLibraryIntegrations(beforeReference);
-  const afterIntegrations = resolveLibraryIntegrations(afterReference);
+    : resolveLibraryIntegrations(beforeReference).filter((entry) => entry.scope === selectedScope);
+  const afterIntegrations = resolveLibraryIntegrations(afterReference).filter((entry) => entry.scope === selectedScope);
   const integrationIds = new Set([...beforeIntegrations, ...afterIntegrations].map((entry) => entry.id));
   const relevant = [...integrationIds].map((id) => libraryIntegrationCatalog.integrations[id] ? { ...libraryIntegrationCatalog.integrations[id], id } : null)
-    .filter((entry) => entry && (change.kind !== "configure-state" || ["client-state", "ui-state", "workflow-state"].includes(entry.module)));
+    .filter((entry) => entry && (change.kind !== "configure-state" || ["client-state", "ui-state", "workflow-state", "global-state"].includes(entry.module)));
   if (!relevant.length) return null;
   const relevantPackages = new Set(relevant.flatMap((entry) => entry.packages.map((item) => item.name)));
 
@@ -271,11 +272,17 @@ export function planLibraryIntegration({ root, config, proposed, comparison, wor
   for (const name of featureNamesAfter) {
     const reference = referenceFor(proposed.architecture, proposed.paths, name);
     for (const integration of resolveLibraryIntegrations(reference)) {
+      if (integration.scope !== "feature") continue;
       if (!integration.packages.some((entry) => relevantPackages.has(entry.name))) continue;
       const entries = activeById.get(integration.id) ?? [];
       entries.push({ feature: name, reference, integration });
       activeById.set(integration.id, entries);
     }
+  }
+  for (const state of integrationInventory.filter((entry) => entry.repositoryActive)) {
+    const integration = state.integration;
+    if (!integration.packages.some((entry) => relevantPackages.has(entry.name))) continue;
+    activeById.set(integration.id, [{ feature: null, reference: afterReference, integration }]);
   }
 
   const manifests = new Map();
@@ -311,7 +318,7 @@ export function planLibraryIntegration({ root, config, proposed, comparison, wor
       action,
       declarations: [],
     };
-    requirement.requiredBy.add(feature);
+    requirement.requiredBy.add(feature ?? "repository");
     item.packages.set(packageDefinition.name, requirement);
     manifests.set(located.path, item);
     return { item, requirement };
@@ -409,7 +416,7 @@ export function planLibraryIntegration({ root, config, proposed, comparison, wor
     }
     if (beforeActive && !afterActive) {
       const remaining = new Set([...activeById.values()].flat().filter((entry) =>
-        entry.integration.packages.some((item) => integration.packages.some((own) => own.name === item.name))).map((entry) => entry.feature));
+        entry.integration.packages.some((item) => integration.packages.some((own) => own.name === item.name))).map((entry) => entry.feature ?? "repository"));
       const affectedImports = integrationImports.filter((reference) => {
         if (reference.ownerFeature && reference.ownerFeature !== change.feature && remaining.has(reference.ownerFeature)) return false;
         // One package can implement multiple independent state owners. Imports
@@ -431,7 +438,7 @@ export function planLibraryIntegration({ root, config, proposed, comparison, wor
         message: `Review application wiring and behavior described by the ${integration.label} catalog before completing its removal; source files and package declarations are retained.` });
       if (remaining.size) {
         addTask({ code: "retain-shared-library-dependencies", integration: integrationId, automatic: false,
-          features: [...remaining].sort(), message: `Keep ${integration.label} package declarations required by the remaining active features: ${[...remaining].sort().join(", ")}.` });
+          features: [...remaining].sort(), message: `Keep ${integration.label} package declarations required by the remaining active owners: ${[...remaining].sort().join(", ")}.` });
       } else {
         addTask({ code: "review-library-dependencies", integration: integrationId, automatic: false,
           message: `Review the ${integration.label} package declarations after all imports and application wiring are migrated. They remain in place until an owner confirms no source still uses them.` });
@@ -472,7 +479,7 @@ export function planLibraryIntegration({ root, config, proposed, comparison, wor
               try { return nearestPackageManifest(root, directory).path === lookup.path; }
               catch { return false; }
             });
-          }).map(({ feature }) => feature))].sort();
+          }).map(({ feature }) => feature ?? "repository"))].sort();
           existingRequirements.push({ path: lookup.path, name: packageDefinition.name, declarations, requiredBy });
         } catch (error) {
           libraryBlocker("package-manifest-invalid", lookup.path, error.message);

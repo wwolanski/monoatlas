@@ -115,8 +115,9 @@ describe("CLI help", () => {
     const plan = await helpText(["plan", "--help"]);
     expect(plan).toContain("configure-library");
     expect(plan).toContain("configure-state");
-    expect(plan).toMatch(/ui-hooks\/ui-model organization choices/);
-    expect(plan).toMatch(/does not accept policy changes or file moves/);
+    expect(plan).toContain('"scope": {');
+    expect(plan).toContain('"kind": "repository"');
+    expect(plan).toMatch(/Repository configure-state uses scope/);
     expect(plan).toMatch(/consumer\/lifecycle work/);
     expect(plan).toContain("semantic tasks remain and checks are not run");
 

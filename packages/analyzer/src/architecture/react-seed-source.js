@@ -48,6 +48,11 @@ export function createReactSeedSource(design, references, sourceEntries, runtime
   };
   const imports = [];
   const children = [];
+  const repositoryExamples = runtime.repositoryExamples ?? [];
+  for (const example of repositoryExamples) {
+    imports.push(`import { ${example.exportName} } from ${quote(alias(example.path))};`);
+  }
+  const repositoryChildren = repositoryExamples.map((example) => `    createElement(${example.exportName}, null)`);
   const providerNames = providers.map((provider, index) => `SeedProvider${index}`);
   providers.forEach((provider, index) => {
     imports.push(`import { ${provider.exportName} as ${providerNames[index]} } from ${quote(alias(provider.path))};`);
@@ -179,7 +184,7 @@ export function ${scopeName}({ children }: ${scopeName}Props): ReactElement {
   const mainImports = renderSeedModuleImports(imports);
   const mainContent = `createElement("main", null,
     createElement("h1", null, "Your RepoAtlas project"),
-${children.join(",\n")}
+${[...repositoryChildren, ...children].join(",\n")}
   )`;
   const applicationContent = providerNames.reduceRight((child, name) =>
     `createElement(${name}, null, ${child})`, mainContent);

@@ -46,6 +46,15 @@ describe("inspect command", () => {
     expect(result.inspection.options.decisions.some((decision) => decision.id === "api-operations")).toBe(true);
     expect(snapshot(root)).toEqual(before);
   });
+  it("keeps global-state choices discoverable from app/state while the extension is disabled", () => {
+    const root = fixture();
+    const result = inspectRepositoryPath({ root, target: "src/app/state" });
+    expect(result.status).toBe("unrecognized");
+    expect(result.node).toBeNull();
+    expect(result.options.extensions.map(({ id }) => id)).toContain("global-state");
+    expect(result.options.decisions.map(({ id }) => id)).toContain("global-state-engine");
+    expect(result.options.decisions.find(({ id }) => id === "global-state-engine").options.every(({ available }) => !available)).toBe(true);
+  });
   it.each([[], ["--format", "json"], ["--format=json"]].map((options) => [options]))("prints the public versioned result as one JSON document: %j", async (options) => {
     const root = fixture();
     const target = "src/features/orders/adapters/api";

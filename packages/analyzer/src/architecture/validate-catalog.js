@@ -48,9 +48,13 @@ function validateNode(node, field, fail) {
     fail(field, "directory marker metadata requires a directory and a positive template version");
   }
   const anchor = node.path.match(/^\{([^}]+)\}(?:\/|$)/)?.[1];
+  const appBoundary = node.owner === "repository" && node.path.startsWith("{source}/app/")
+    ? node.path.startsWith("{source}/app/state/") || node.path === "{source}/app/state" ? "state"
+      : (node.path === "{source}/app/hooks" || node.path.startsWith("{source}/app/hooks/")) || node.path.startsWith("{source}/app/providers/") ? "ui" : null
+    : null;
   const layer = LAYERS.includes(anchor) ? anchor
-    : node.path === "{source}/shared/http" || node.path.startsWith("{source}/shared/http/") ? "infrastructure" : null;
-  if (!layer) fail(field, "contributions must use a supported layer anchor or the shared HTTP boundary; add import classification before introducing another boundary");
+    : node.path === "{source}/shared/http" || node.path.startsWith("{source}/shared/http/") ? "infrastructure" : appBoundary;
+  if (!layer) fail(field, "contributions must use a supported layer anchor, shared HTTP or a classified repository app boundary; add import classification before introducing another boundary");
   if (node.role !== layer && !(node.role === "state" && layer !== "domain")) {
     fail(field, `node role "${node.role}" does not match its ${layer} import boundary`);
   }

@@ -63,8 +63,10 @@ export function getArchitectureOptions(reference, node, { featureName } = {}) {
   const activeExtensions = Object.fromEntries(extensionRecord.map(({ id, enabled }) => [id, enabled]));
   const featureNode = node.role === "feature";
   const nodeModule = node.module ?? node.role;
+  const repositoryAppRoot = node.owner === "repository" && node.nodeId === "repository.app";
   const decisions = Object.entries(catalog.decisions).filter(([id, definition]) =>
-    featureNode || definition.module === nodeModule || definition.affects?.includes(nodeModule) || decisionsById.get(id)?.affectedModules.includes(nodeModule) ||
+    featureNode || repositoryAppRoot && definition.scope === "repository" && definition.module === "global-state" ||
+      definition.module === nodeModule || definition.affects?.includes(nodeModule) || decisionsById.get(id)?.affectedModules.includes(nodeModule) ||
       Object.values(definition.options).some((option) => option.affects?.includes(nodeModule)))
     .map(([id, definition]) => {
       const current = decisionsById.get(id);
@@ -87,7 +89,7 @@ export function getArchitectureOptions(reference, node, { featureName } = {}) {
     });
 
   const extensions = Object.entries(catalog.extensions).filter(([, definition]) =>
-    featureNode || definition.module === nodeModule)
+    featureNode || repositoryAppRoot && definition.scope === "repository" && definition.module === "global-state" || definition.module === nodeModule)
     .map(([id, definition]) => {
       const current = extensionsById.get(id);
       const overrideAllowed = featureName === undefined || definition.scope !== "feature" || catalog.blueprints[architecture.blueprint].extensionOverrides.includes(id);
@@ -95,6 +97,9 @@ export function getArchitectureOptions(reference, node, { featureName } = {}) {
         const requires = value ? extensionRequirements(definition) : [];
         const candidate = replaceChoice(architecture, featureName, "extensions", id, value, definition.scope);
         const reasons = [];
+        if (definition.scope === "repository" && featureName !== undefined) {
+          reasons.push({ code: "repository-scope", message: "This capability applies to the repository. Configure it from the application scope; it cannot be changed for one feature." });
+        }
         if (value && requires.some((requiredId) => !activeExtensions[requiredId])) {
           const missing = requires.filter((requiredId) => !activeExtensions[requiredId]);
           reasons.push({ code: "extension-required", message: `Enable required extension${missing.length === 1 ? "" : "s"}: ${missing.join(", ")}.` });
@@ -103,8 +108,11 @@ export function getArchitectureOptions(reference, node, { featureName } = {}) {
         const issue = !reasons.length ? compositionIssue(reference, candidate, featureName) : null;
         if (issue) {
           reasons.push({ code: "invalid-composition", message: issue });
-          if (!value && featureName !== undefined && catalog.modules[definition.module]?.state) {
-            const request = { kind: "configure-state", feature: featureName, extensions: { [id]: false } };
+          if (!value && current?.enabled && catalog.modules[definition.module]?.state &&
+              (definition.scope === "repository" || featureName !== undefined)) {
+            const request = definition.scope === "repository"
+              ? { kind: "configure-state", scope: { kind: "repository" }, extensions: { [id]: false } }
+              : { kind: "configure-state", feature: featureName, extensions: { [id]: false } };
             reasons.push({
               code: "supported-transition",
               message: `To plan disabling this state extension and retire its scoped choices, save ${JSON.stringify(request)} as disable-state.json and run repoatlas plan disable-state.json. The plan preserves existing source for manual migration.`,

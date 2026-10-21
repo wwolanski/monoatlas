@@ -34,7 +34,7 @@ export function repositoryLibraryIntegrations({ root, architecture, paths, catal
     [name, new Set(resolveLibraryIntegrations(reference, { catalog }).map((entry) => entry.id))]));
   return Object.entries(catalog.integrations).map(([id, definition]) => {
     const features = Object.fromEntries([...references].map(([name, reference]) => [name, {
-      active: selections.get(name).has(id),
+      active: definition.scope === "feature" && selections.get(name).has(id),
       value: reference.decisionRecord.find((record) => record.id === definition.decision)?.value ?? "none",
       nodes: nodeSettings(reference.nodes),
     }]));
