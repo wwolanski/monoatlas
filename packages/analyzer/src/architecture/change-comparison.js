@@ -9,6 +9,7 @@ import { getSeedExclusionReason, selectActiveSeedSelection } from "#src/architec
 import { assertFeatureName } from "#src/architecture/feature-name.js";
 import { libraryIntegrationCatalog } from "#src/architecture/library-integrations.js";
 import { extensionRequirements } from "#src/architecture/validate-catalog.js";
+import { materializeArchitecture } from "#src/architecture/explicit-architecture.js";
 
 export { canonicalJson } from "#src/architecture/canonical-json.js";
 
@@ -30,6 +31,19 @@ function patchMapping(current, patch, field) {
   return next;
 }
 
+function applyPresetDecisionDefaults(feature, module, preset) {
+  const definition = catalog.presets[module];
+  const currentPreset = feature.presets?.[module]?.preset;
+  const previous = definition?.options[currentPreset]?.decisions;
+  const next = definition?.options[preset]?.decisions;
+  if (!previous || !next) return;
+  feature.decisions ??= {};
+  for (const [id, previousValue] of Object.entries(previous)) {
+    if (feature.decisions[id] !== previousValue || !Object.hasOwn(next, id)) continue;
+    feature.decisions[id] = next[id];
+  }
+}
+
 // An explicit capability removal retires its existing local choices. New,
 // contradictory choices in the same request remain visible to validation.
 function retireDisabledStateChoices(feature, change) {
@@ -47,7 +61,7 @@ function retireDisabledStateChoices(feature, change) {
     for (const [id, value] of Object.entries(feature[key] ?? {})) {
       if (change[key]?.[id] != null) continue;
       const definition = catalog[key][id];
-      const required = [...extensionRequirements(definition), ...(key === "decisions" ? extensionRequirements(definition.options[value]) : [])];
+      const required = [...extensionRequirements(definition), ...(key === "decisions" && value !== null ? extensionRequirements(definition.options[value]) : [])];
       if (key === "extensions" ? disabled.has(id) : required.some((dependency) => disabled.has(dependency))) delete feature[key][id];
     }
   }
@@ -212,6 +226,11 @@ function proposeArchitectureContract(contract, change) {
         throw new TypeError(`configure-state only changes state and UI organization choices; "${id}" is outside those modules.`);
       }
     }
+    if (key === "presets" && !repositoryScope) {
+      for (const [module, value] of Object.entries(change.presets)) {
+        if (value !== null && typeof value?.preset === "string") applyPresetDecisionDefaults(feature, module, value.preset);
+      }
+    }
     choices[key] = patchMapping(choices[key], change[key], `change.${key}`);
   }
   if (change.kind === "configure-state") retireDisabledStateChoices(choices, change);
@@ -244,6 +263,9 @@ function proposeArchitectureContract(contract, change) {
       }
     }
   }
+  const featureNames = new Set(Object.keys(next.architecture.features ?? {}));
+  if (!repositoryScope && change.kind === "add-feature") featureNames.add(change.feature);
+  next.architecture = materializeArchitecture(next.architecture, { featureNames: [...featureNames] });
   return { supported, contract: next };
 }
 

@@ -72,7 +72,9 @@ describe("applying a reviewed add-feature plan", () => {
     fs.writeFileSync(path.join(root, "unrelated-dirty.txt"), "unfinished user work\n");
     const result = await applyRepositoryChangePlan({ root, plan });
     expect(result).toMatchObject({ ok: true, status: "completed", verification: { status: "passed", diagnostics: [], errors: [] } });
-    expect(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8")).toBe(config);
+    const appliedConfig = parse(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8"));
+    expect(appliedConfig).toMatchObject(parse(config));
+    expect(appliedConfig.architecture.features).toHaveProperty("billing");
     expect(fs.readFileSync(path.join(root, "unrelated-dirty.txt"), "utf8")).toBe("unfinished user work\n");
     expect(inspectRepositoryPath({ root, target: "client/src/features/billing/index.ts" })).toMatchObject({ status: "declared", path: "client/src/features/billing/index.ts" });
     expect(fs.existsSync(path.join(root, ".repoatlas/changes/active.json"))).toBe(false);
@@ -109,7 +111,7 @@ describe("applying a reviewed add-feature plan", () => {
 
   it("respects nested configured public entrypoints", async () => {
     const root = fixture();
-    editConfig(root, (config) => { config.rules["ARCH-007"] = { options: { entrypoints: ["public/feature.ts"] } }; });
+    editConfig(root, (config) => { config.rules["ARCH-007"] = { enabled: true, severity: null, options: { entrypoints: ["public/feature.ts"] }, exceptions: [] }; });
     fs.mkdirSync(path.join(root, "client/src/features/orders/public"));
     fs.renameSync(path.join(root, "client/src/features/orders/index.ts"), path.join(root, "client/src/features/orders/public/feature.ts"));
     const main = path.join(root, "client/src/app/main.ts");
@@ -330,18 +332,18 @@ describe("applying a reviewed add-feature plan", () => {
     expect(fs.existsSync(path.join(root, ".repoatlas/.change-execution.lock"))).toBe(false);
   }, 30000);
 
-  it("protects later configuration choices even when apply inherited everything without writing YAML", async () => {
+  it("protects later configuration choices after applying explicit feature declarations", async () => {
     const root = fixture();
     fs.writeFileSync(path.join(root, ".repoatlas/index.js"), 'throw new Error("verification failed");\n');
     const plan = planFor(root);
-    expect(plan.operations.some((step) => step.kind === "update-config")).toBe(false);
+    expect(plan.operations.some((step) => step.kind === "update-config")).toBe(true);
     expect((await applyRepositoryChangePlan({ root, plan })).status).toBe("verification-failed");
-    editConfig(root, (config) => { config.architecture.features = { billing: { extensions: { "backend-integration": true } } }; });
-    const before = snapshot(root);
-    expect(recoverRepositoryChangePlan({ root, plan })).toMatchObject({ ok: false, status: "recovery-required", issues: [expect.objectContaining({ code: "configuration-changed" })] });
-    expect(snapshot(root)).toEqual(before);
-    expect(await applyRepositoryChangePlan({ root, plan })).toMatchObject({ ok: false, issues: [expect.objectContaining({ code: "configuration-changed" })] });
-    expect(snapshot(root)).toEqual(before);
+    editConfig(root, (config) => { config.architecture.features.billing.extensions["backend-integration"] = true; });
+    const authoredConfig = fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8");
+    expect(recoverRepositoryChangePlan({ root, plan })).toMatchObject({ ok: false, status: "recovery-required", issues: [expect.objectContaining({ code: "recovery-conflict", path: ".repoatlas/config.yaml" })] });
+    expect(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8")).toBe(authoredConfig);
+    expect(await applyRepositoryChangePlan({ root, plan })).toMatchObject({ ok: false, issues: [expect.objectContaining({ code: "interrupted-change" })] });
+    expect(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8")).toBe(authoredConfig);
   }, 30000);
 
   it.each(["apply", "apply-failure", "recover"])("recognizes a completed receipt after interruption during finalization via %s", async (operation) => {

@@ -6,10 +6,11 @@ import { runArchitectureCommand } from "#cli/commands/architecture.js";
 import { runApplyCommand } from "#cli/commands/apply.js";
 import { runInspectCommand } from "#cli/commands/inspect.js";
 import { runPlanCommand } from "#cli/commands/plan.js";
+import { runConfigCommand } from "#cli/commands/config.js";
 import { runRulesCommand } from "#cli/commands/rules.js";
 import { runWorkspaceCommand } from "#cli/commands/workspace.js";
 import { parseArguments } from "#cli/arguments.js";
-import { configurationFailure, outputDiagnostics } from "#cli/presentation/diagnostics.js";
+import { configurationFailure, outputConfigurationScope, outputDiagnostics } from "#cli/presentation/diagnostics.js";
 import { printHelp } from "#cli/presentation/help.js";
 
 export async function runRepoAtlas({
@@ -31,6 +32,10 @@ export async function runRepoAtlas({
   }
 
   const repositoryRoot = resolveRepositoryRoot(root);
+
+  if (command === "config") {
+    return runConfigCommand({ command, root, repositoryRoot, forwarded, format: requestedFormat ?? "json", write });
+  }
 
   if (["plan", "validate-plan"].includes(command)) {
     return runPlanCommand({ command, root, forwarded, format: requestedFormat, write });
@@ -135,6 +140,7 @@ export async function runRepoAtlas({
         providerSummary: result.providerSummary,
         execution: result.execution,
         coverage: result.coverage,
+        configuration: result.configuration,
         scaffoldFiles: result.scaffoldFiles ?? [],
       }),
     );
@@ -144,6 +150,7 @@ export async function runRepoAtlas({
       if (event.type === "line") write(event.message);
       else outputWriter(event.message, event.stream);
     }
+    outputConfigurationScope(result.configuration, write);
     outputDiagnostics({
       diagnostics: result.diagnostics,
       summary: result.summary,

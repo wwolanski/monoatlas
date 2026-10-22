@@ -3,6 +3,8 @@ import os from "node:os";
 import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
+import { stringify } from "yaml";
+import { materializeRepositoryConfig } from "@repoatlas/analyzer/config";
 
 import { normalizeKnipReport, runKnip } from "@/providers/knip.js";
 
@@ -299,23 +301,11 @@ describe("Knip provider", () => {
       project: ["src/**/*.{js,ts}"],
       rules: { dependencies: "warn" },
     }));
-    fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), [
-      "paths:",
-      "  source: src",
-      "  features: src/features",
-      "  packages: null",
-      "  tests: null",
-      "architecture:",
-      "  version: 2",
-      "  features:",
-      "    orders:",
-      "      extensions:",
-      "        backend-integration: true",
-      "        server-cache: true",
-      "      decisions:",
-      "        server-cache-library: tanstack-query",
-      "",
-    ].join("\n"));
+    const config = materializeRepositoryConfig({
+      paths: { source: "src", features: "src/features", packages: null, tests: null },
+      architecture: queryArchitecture,
+    }, { featureNames: ["orders"] });
+    fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), stringify(config));
     fs.writeFileSync(path.join(root, "src/main.js"), "export {};\n");
 
     const diagnostics = runKnip({ root, config: ".repoatlas/knip.json", project: null });

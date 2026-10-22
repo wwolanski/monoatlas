@@ -3,8 +3,10 @@ import os from "node:os";
 import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
+import { parse } from "yaml";
 
 import { analyzeRepository } from "@repoatlas/analyzer";
+import { explicitFixtureConfig } from "../support/explicit-fixture-config.js";
 
 const roots = [];
 
@@ -23,7 +25,7 @@ function createRoot() {
 function writeConfig(root, contents) {
   const directory = path.join(root, ".repoatlas");
   fs.mkdirSync(directory, { recursive: true });
-  fs.writeFileSync(path.join(directory, "config.yaml"), contents);
+  fs.writeFileSync(path.join(directory, "config.yaml"), JSON.stringify(explicitFixtureConfig(parse(contents))));
 }
 
 function snapshot(root) {
@@ -45,13 +47,16 @@ function snapshot(root) {
 }
 
 describe("public analyzeRepository API", () => {
-  it("retains library defaults without requiring or creating configuration", async () => {
+  it("returns a structured failure when repository configuration is missing", async () => {
     const root = createRoot();
     const before = snapshot(root);
 
     const result = await analyzeRepository({ root, command: "typecheck" });
 
-    expect(result).toMatchObject({ ok: true, root, command: "typecheck", errors: [], diagnostics: [] });
+    expect(result).toMatchObject({
+      ok: false, root, command: "typecheck", diagnostics: [],
+      errors: [expect.objectContaining({ stage: "configuration", field: ".repoatlas/config.yaml", message: expect.stringContaining("configuration is missing") })],
+    });
     expect(snapshot(root)).toEqual(before);
   });
 

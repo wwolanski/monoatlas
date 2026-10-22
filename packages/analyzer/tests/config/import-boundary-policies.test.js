@@ -12,7 +12,7 @@ import {
   validateImportBoundaryCatalog,
 } from "@/architecture/import-boundary-policies.js";
 import { createImportBoundaryPolicies } from "@/config/import-boundary-policies.js";
-import { createConfig } from "@/config/create-config.js";
+import { createConfig } from "../support/create-config.js";
 import { lintMessageRegistry } from "@/registry/index.js";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-import-boundaries-"));

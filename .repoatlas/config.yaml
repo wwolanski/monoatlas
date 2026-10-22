@@ -4,6 +4,11 @@ applications:
   web:
     kind: react-client
     root: apps/web
+    testing:
+      runner: vitest
+      layout: mirrored
+      environment: jsdom
+      coverage: v8
 
 paths:
   packages: null
@@ -15,26 +20,129 @@ architecture:
   profile: feature-layered
   version: 2
   blueprint: feature-layered
+  layers:
+    domain: domain
+    application: application
+    infrastructure: infrastructure
+    ui: ui
+    composition: composition
   decisions:
+    use-case-organization: flat
+    http-client: shared
+    api-operations: null
+    api-contracts: null
+    state-selectors: null
+    cache-invalidation: null
+    server-cache-library: null
+    state-engine: null
+    state-binding: null
+    state-access: null
+    ui-state-engine: null
+    ui-state-binding: null
+    ui-state-access: null
+    ui-state-selectors: null
+    workflow-engine: null
     ui-hooks: directory
     ui-model: directory
+    state-subscriptions: null
+    ui-state-subscriptions: null
+    global-state-engine: null
+    global-state-selectors: null
+    global-state-binding: null
+    global-state-access: null
+    global-state-subscriptions: null
+  extensions:
+    backend-integration: false
+    client-state: false
+    server-cache: false
+    ui-state: false
+    workflow-state: false
+    global-state: false
   features:
-    seed-design:
-      extensions:
-        client-state: true
-      decisions:
-        state-engine: zustand
-        state-selectors: directory
-        state-binding: hooks
-        state-access: actions
-        state-subscriptions: atomic
     architecture-explorer:
+      decisions:
+        use-case-organization: flat
+        api-operations: null
+        api-contracts: null
+        state-selectors: null
+        cache-invalidation: null
+        server-cache-library: null
+        state-engine: null
+        state-binding: null
+        state-access: null
+        ui-state-engine: react
+        ui-state-binding: hooks
+        ui-state-access: actions
+        ui-state-selectors: directory
+        workflow-engine: null
+        ui-hooks: directory
+        ui-model: directory
+        state-subscriptions: null
+        ui-state-subscriptions: selected
       extensions:
+        backend-integration: false
+        client-state: false
+        server-cache: false
         ui-state: true
+        workflow-state: false
       presets:
         ui-state:
           preset: encapsulated
           version: 2
+    registry:
+      decisions:
+        use-case-organization: flat
+        api-operations: null
+        api-contracts: null
+        state-selectors: null
+        cache-invalidation: null
+        server-cache-library: null
+        state-engine: null
+        state-binding: null
+        state-access: null
+        ui-state-engine: null
+        ui-state-binding: null
+        ui-state-access: null
+        ui-state-selectors: null
+        workflow-engine: null
+        ui-hooks: directory
+        ui-model: directory
+        state-subscriptions: null
+        ui-state-subscriptions: null
+      extensions:
+        backend-integration: false
+        client-state: false
+        server-cache: false
+        ui-state: false
+        workflow-state: false
+      presets: {}
+    seed-design:
+      decisions:
+        use-case-organization: flat
+        api-operations: null
+        api-contracts: null
+        state-selectors: directory
+        cache-invalidation: null
+        server-cache-library: null
+        state-engine: zustand
+        state-binding: hooks
+        state-access: actions
+        ui-state-engine: null
+        ui-state-binding: null
+        ui-state-access: null
+        ui-state-selectors: null
+        workflow-engine: null
+        ui-hooks: directory
+        ui-model: directory
+        state-subscriptions: atomic
+        ui-state-subscriptions: null
+      extensions:
+        backend-integration: false
+        client-state: true
+        server-cache: false
+        ui-state: false
+        workflow-state: false
+      presets: {}
 
 ignores:
   - "**/coverage/**"
@@ -42,18 +150,20 @@ ignores:
   - "**/node_modules/**"
   - "**/test-results/**"
   - "**/playwright-report/**"
-  - "packages/**"
-  - "tests/**"
-  - "scripts/**"
+  - packages/**
+  - tests/**
+  - scripts/**
   - "*.config.js"
-  - "apps/web/*.config.ts"
-  - "apps/web/tests/**"
-  - ".repoatlas/**"
+  - apps/web/*.config.ts
+  - .repoatlas/**
 
 typescript:
   manifest:
-    - "apps/web/src/**/*.ts"
-    - "apps/web/src/**/*.tsx"
+    - apps/web/src/**/*.ts
+    - apps/web/src/**/*.tsx
+    - apps/web/tests/**/*.ts
+    - apps/web/tests/**/*.tsx
+  defaultProjectFiles: []
   projects:
     - apps/web/tsconfig.json
     - apps/web/tsconfig.tools.json
@@ -63,26 +173,43 @@ typeLocality:
   ignoredPrefixes: []
 
 testing:
-  roots:
-    - path: apps/web/tests/unit/features
-      ownership: mirrored
-    - path: apps/web/tests/unit/shared
-      ownership: mirrored
-    - path: apps/web/tests/e2e
-      ownership: external
+  packages: null
+  roots: []
+  filePatterns:
+    - "**/__tests__/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}"
+    - "**/{test,tests}/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}"
+    - "**/*.{test,spec}.{cjs,cts,js,jsx,mjs,mts,ts,tsx}"
+  externalPatterns:
+    - "**/{integration,e2e,contract,contracts,acceptance}/**/*.{cjs,cts,js,jsx,\
+      mjs,mts,ts,tsx}"
+    - "**/*.{integration,e2e,contract,acceptance}.{test,spec}.{cjs,cts,js,jsx,m\
+      js,mts,ts,tsx}"
+  supportPatterns:
+    - "**/{fixtures,mocks,__mocks__,testing}/**/*.{cjs,cts,js,jsx,mjs,mts,ts,ts\
+      x}"
 
 tools:
   eslint:
     enabled: true
+    maxOldSpaceSizeMb: 1536
   typecheck:
     enabled: true
     projects:
       - apps/web/tsconfig.json
       - apps/web/tsconfig.tools.json
-  # Whole-workspace dead code and dependency checks run once in check:dead-code.
   knip:
     enabled: false
     config: knip.json
+    directory: null
     project: auto
   output:
     format: text
+packagePolicy:
+  enabled: true
+  defaultLayout: flat
+  typeLocality: false
+  packages: {}
+rulePolicy: registry
+rules: {}
+scaffolding: null
+configVersion: 1

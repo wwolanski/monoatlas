@@ -150,6 +150,26 @@ describe("seed document session", () => {
     expect(store.getState().projection.error).toBeNull();
   });
 
+  it("disables Vitest without removing browser journeys and restores the full catalog defaults", () => {
+    const store = createSeedDesignStore();
+    const actions = store.getState().actions;
+    actions.setClientTestingEnabled(false);
+
+    const disabled = store.getState();
+    expect(disabled.document.applications.client.testing).toBeNull();
+    expect(disabled.projection.design.applications.client.testing).toBeNull();
+    expect(disabled.projection.project.entries.some((entry) => entry.path === "vitest.config.js")).toBe(false);
+    expect(disabled.projection.project.entries.some((entry) => entry.path.startsWith("client/tests/e2e/"))).toBe(true);
+
+    actions.setClientTestingEnabled(true);
+    const enabled = store.getState();
+    expect(enabled.document.applications.client.testing).toEqual({
+      runner: "vitest", layout: "mirrored", environment: "jsdom", coverage: "v8",
+    });
+    expect(enabled.projection.project.entries.some((entry) => entry.path === "vitest.config.js")).toBe(true);
+    expect(enabled.projection.project.entries.some((entry) => entry.path.startsWith("client/tests/e2e/"))).toBe(true);
+  });
+
   it("rejects invalid additions without publishing a new snapshot and preserves projection on feature selection", () => {
     const store = createSeedDesignStore();
     const initial = store.getState();

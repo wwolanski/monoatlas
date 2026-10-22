@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { analyzeRepository } from "@repoatlas/analyzer";
+import { explicitFixtureConfig } from "../support/explicit-fixture-config.js";
 
 const projectRoot = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-xstate-public-config-"));
 afterAll(() => fs.rmSync(projectRoot, { recursive: true, force: true }));
@@ -19,13 +20,13 @@ async function diagnostics(enabled, rules = {}) {
   write("src/features/orders/application/state/workflows/broken.js", source);
   write("src/features/orders/application/state/workflows/excepted.js", source);
   write("src/features/plain/application/broken.js", source);
-  write(".repoatlas/config.yaml", JSON.stringify({
+  write(".repoatlas/config.yaml", JSON.stringify(explicitFixtureConfig({
     paths: { source: "src", features: "src/features", packages: null, tests: null, tsconfig: null },
     typescript: { manifest: [], projects: [], lintProject: null },
     tools: { eslint: { enabled: true }, typecheck: { enabled: false }, knip: { enabled: false } },
     architecture: { version: 2, features: { orders: { extensions: { "workflow-state": enabled }, decisions: enabled ? { "workflow-engine": "xstate" } : {} } } },
     rules,
-  }));
+  }, { featureNames: ["orders", "plain"] })));
   const result = await analyzeRepository({ root, command: "lint", eslintArgs: ["--eslint-only"] });
   expect(result.errors).toEqual([]);
   return result.diagnostics.filter(({ ruleId }) => ruleId.startsWith("XSTATE-"));

@@ -47,9 +47,9 @@ function fixture() {
   const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
   // This migration fixture deliberately exercises a legacy colocated test.
   // It uses generic test ownership, rather than opting into the mirrored contract.
-  delete config.applications.client.testing;
+  config.applications.client.testing = null;
   config.testing.roots = [{ path: "client/tests/features", ownership: "mirrored" }];
-  config.rules["ARCH-007"] = { options: { entrypoints: ["index.mjs", "index.ts"] } };
+  config.rules["ARCH-007"] = { enabled: true, severity: null, options: { entrypoints: ["index.mjs", "index.ts"] }, exceptions: [] };
   config.alias = "@migration/source";
   fs.writeFileSync(configPath, `${JSON.stringify(config, null, 2)}\n`);
 

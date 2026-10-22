@@ -2,7 +2,7 @@ import path from "node:path";
 import fs from "node:fs";
 
 import { createReferenceArchitecture } from "@repoatlas/analyzer/architecture";
-import { loadConfig } from "@repoatlas/analyzer/config";
+import { readRepositoryConfig, resolveRepositoryConfig } from "@repoatlas/analyzer/config";
 import { seedWorkspace } from "@repoatlas/analyzer/workspace";
 import { architectureDecisionCatalog } from "@repoatlas/analyzer/architecture";
 import { architectureConfigSchema } from "@repoatlas/analyzer/architecture";
@@ -146,9 +146,10 @@ export function runArchitectureCommand({ command, root, repositoryRoot, forwarde
       "\nNext: npm install; npx playwright install chromium; npm run dev. Verify: npm test; npm run build; npm run check. Dependencies are not installed by seed.");
     return { ok: true, command, diagnostics: [], errors: [], seed };
   }
-  const config = loadConfig(repositoryRoot);
-  const architecture = mergeArchitecture(config.architecture, options.architecture);
-  const reference = createReferenceArchitecture({ ...options, architecture, ...(config.architecture ? { paths: config.paths } : {}) });
+  const state = readRepositoryConfig(repositoryRoot);
+  const config = state.parsed === undefined ? null : resolveRepositoryConfig(state.parsed, state.directory);
+  const architecture = mergeArchitecture(config?.architecture, options.architecture);
+  const reference = createReferenceArchitecture({ ...options, architecture, ...(config?.architecture ? { paths: config.paths } : {}) });
   write(format === "json" ? JSON.stringify({ apiVersion: `repoatlas.reference/v${reference.version}`, ...reference }) :
     `RepoAtlas feature-layered v${reference.version} — frontend reference\n` +
     reference.decisionRecord.filter((entry) => entry.active).map((entry) => `  [${architectureDecisionCatalog.modules[entry.module].label}] ${entry.id}=${entry.value} (${entry.scope}; ${entry.source})\n`).join("") +

@@ -10,6 +10,7 @@ import {
   getArchitectureSeedPlan,
   getArchitectureOptions,
   getSeedExclusionReason,
+  materializeArchitecture,
   normalizeArchitecture,
   validateArchitectureCatalog,
 } from "@/architecture/index.js";
@@ -173,7 +174,7 @@ describe("state responsibility contracts", () => {
 
   it("keeps selector schema options feature-scoped and resolvable", () => {
     const validate = new Ajv({ allErrors: true }).compile(architectureConfigSchema);
-    const config = {
+    const draft = {
       version: 2,
       features: { orders: {
         extensions: { "client-state": true, "ui-state": true, "workflow-state": true },
@@ -186,12 +187,13 @@ describe("state responsibility contracts", () => {
       } },
     };
 
+    const config = materializeArchitecture(draft, { featureNames: ["orders"] });
     expect(validate(config)).toBe(true);
     const invalid = structuredClone(config);
     invalid.features.orders.decisions["ui-state-selectors"] = "file";
     expect(validate(invalid)).toBe(false);
     expect(() => reference({ extensions: { "ui-state": true }, decisions: { "ui-state-selectors": "file" } })).toThrow();
-    const result = reference(config);
+    const result = reference(draft);
     expect(pathsOf(result).has("src/features/orders/application/state/selectors")).toBe(true);
     expect(pathsOf(result).has("src/features/orders/ui/state/selectors")).toBe(true);
   });

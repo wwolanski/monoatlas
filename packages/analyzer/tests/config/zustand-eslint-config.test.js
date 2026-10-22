@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { analyzeRepository } from "@repoatlas/analyzer";
 import { createZustandEslintConfigs, granularSelectorsPlugin } from "@/config/zustand-eslint-config.js";
+import { explicitFixtureConfig } from "../support/explicit-fixture-config.js";
 
 const projectRoot = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-zustand-public-config-"));
 afterAll(() => fs.rmSync(projectRoot, { recursive: true, force: true }));
@@ -21,7 +22,7 @@ async function publicDiagnostics(subscriptionPolicy, rules = {}, { integrationEn
   write("src/features/orders/ui/components/missing.js", source("export function useValue() { return useStore(store); }"));
   write("src/features/orders/ui/components/unstable.js", source("export function useValue() { return useStore(store, (state) => ({ count: state.count })); }"));
   write("src/features/orders/ui/components/atomic.js", source("export function useAtomic() { const { count } = useStore(store, (state) => state); return count; }"));
-  write(".repoatlas/config.yaml", JSON.stringify({
+  write(".repoatlas/config.yaml", JSON.stringify(explicitFixtureConfig({
     paths: { source: "src", features: "src/features", packages: null, tests: null, tsconfig: null },
     typescript: { manifest: [], projects: [], lintProject: null },
     tools: { eslint: { enabled: true }, typecheck: { enabled: false }, knip: { enabled: false } },
@@ -34,7 +35,7 @@ async function publicDiagnostics(subscriptionPolicy, rules = {}, { integrationEn
       } : {},
     },
     rules,
-  }));
+  }, { featureNames: ["orders"] })));
 
   const result = await analyzeRepository({ root, command: "lint", eslintArgs: ["--eslint-only"] });
   expect(result.errors).toEqual([]);

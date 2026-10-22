@@ -8,6 +8,7 @@ import {
 } from "#src/analysis/execution-evidence.js";
 import { runLint } from "#src/analysis/lint-runner.js";
 import { repositoryControlCoverage } from "#src/analysis/control-coverage.js";
+import { repositoryConfigurationScope, unavailableConfigurationScope } from "#src/analysis/configuration-scope.js";
 import { loadConfig } from "#src/config/load-config.js";
 import { checkFileLines } from "#src/providers/file-lines.js";
 import { checkSourceDirectory } from "#src/providers/source-directory.js";
@@ -83,6 +84,7 @@ function configurationFailure({ command, root, format, issues }) {
     errors: issues.map((issue) => ({ stage: "configuration", ...issue })),
     execution: createExecutionEvidence(),
     coverage: null,
+    configuration: unavailableConfigurationScope(command),
     summary, providerSummary: summary,
   };
 }
@@ -128,12 +130,9 @@ export async function analyzeRepository({
       command,
       root: repositoryRoot,
       format,
-      issues: [
-        {
-          field: ".repoatlas/config.yaml",
-          message: error instanceof Error ? error.message : String(error),
-        },
-      ],
+      issues: Array.isArray(error?.issues) && error.issues.length > 0
+        ? error.issues
+        : [{ field: ".repoatlas/config.yaml", message: error instanceof Error ? error.message : String(error) }],
       write,
     });
   }
@@ -479,6 +478,7 @@ export async function analyzeRepository({
     ok: summary.errors === 0 && errors.length === 0 && lintResults.every((result) => result.status === 0),
     command, root: repositoryRoot, format, diagnostics, errors, lintResults, summary, providerSummary,
     execution,
+    configuration: repositoryConfigurationScope(config, { command, eslintArgs }),
     scaffoldFiles,
     coverage: repositoryControlCoverage({ config, registry, execution, diagnostics, command, extension: workspace.extension }),
   };

@@ -30,6 +30,7 @@ export function createSeedDesignStore(initialDocument?: SeedDocument): StoreApi<
       setApplicationIdentity: (id) => edit({ type: "application-identity", id }),
       setApplicationRoot: (root) => edit({ type: "application-root", root }),
       setClientTesting: (key, value) => edit({ type: "client-testing", key, value }),
+      setClientTestingEnabled: (enabled) => edit({ type: "client-testing-enabled", enabled }),
       clearSelectionNotice: () => edit({ type: "dismiss-notice" }),
       reset: () => edit({ type: "reset" }),
     };

@@ -84,6 +84,16 @@ export const commandCatalog = {
     notes: ["Writes missing configuration files and adds a missing check script by default; preserves user-edited files.",
       "In application configs, source, feature and test paths derive from applications.<id>.root; paths.packages and paths.tsconfig remain configurable in .repoatlas/config.yaml."],
   },
+  config: {
+    group: "Set up a repository",
+    summary: "Review a complete proposal for an existing repository configuration.",
+    arguments: [],
+    options: { "--proposal": { description: "Materialize and display a complete configuration proposal; never writes files." }, "--format": jsonFormat },
+    examples: ["repoatlas config --proposal", "repoatlas config --proposal --format text"],
+    notes: ["Requires --proposal. The command never writes configuration files.",
+      "Detected defaults and completed declarations are proposals only; review every choice before saving or using the document.",
+      "Run repoatlas init when .repoatlas/config.yaml is missing."],
+  },
   sync: {
     group: "Set up a repository",
     summary: "Refresh detected paths, TypeScript projects and Knip workspaces.",

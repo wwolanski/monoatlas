@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
+import { materializeRepositoryConfig } from "@repoatlas/analyzer/config";
 
 import { loadConfig } from "@/config/load-config.js";
 import { ensureCustomRulesScaffold } from "@/workspace/workspace.js";
@@ -40,6 +41,7 @@ describe("repository root resolution", () => {
     const root = createRoot();
     const nested = path.join(root, "client");
     fs.mkdirSync(path.join(root, ".repoatlas"));
+    fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(materializeRepositoryConfig()));
     fs.mkdirSync(nested);
 
     expect(resolveRepositoryRoot(nested)).toBe(root);

@@ -1,4 +1,4 @@
-import { architectureDecisionCatalog as catalog } from "@repoatlas/analyzer/architecture";
+import { architectureDecisionCatalog as catalog, clientTestingCatalog } from "@repoatlas/analyzer/architecture";
 
 import { architectureFromConfiguration, createSeedDocument } from "@web/features/seed-design/application/use-cases/project-seed-design.js";
 import { setSeedDecision, setSeedExtension } from "@web/features/seed-design/domain/seed-configuration.js";
@@ -94,6 +94,12 @@ export function editSeedDesign(document: SeedDocument, edit: SeedEdit): SeedDocu
       const [[id, application]] = Object.entries(document.applications);
       if (id === undefined) return document;
       const testing = { ...application.testing, [edit.key]: edit.value };
+      return { ...document, applications: { ...document.applications, [id]: { ...application, testing } } };
+    }
+    case "client-testing-enabled": {
+      const [[id, application]] = Object.entries(document.applications);
+      if (id === undefined || (edit.enabled ? application.testing != null : application.testing === null)) return document;
+      const testing = edit.enabled ? { ...clientTestingCatalog.defaults } : null;
       return { ...document, applications: { ...document.applications, [id]: { ...application, testing } } };
     }
   }

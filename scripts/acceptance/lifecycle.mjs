@@ -60,7 +60,7 @@ function appendRuleControl(ruleId, control) {
   const original = fs.readFileSync(configPath, "utf8");
   const parsed = JSON.parse(original);
   parsed.rules ??= {};
-  parsed.rules[ruleId] = control;
+  parsed.rules[ruleId] = typeof control === "boolean" ? control : { enabled: true, severity: null, options: {}, exceptions: [], ...control };
   fs.writeFileSync(configPath, `${JSON.stringify(parsed, null, 2)}\n`);
   return () => fs.writeFileSync(configPath, original);
 }

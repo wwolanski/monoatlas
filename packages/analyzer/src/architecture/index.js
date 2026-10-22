@@ -1,7 +1,10 @@
 export { createReferenceArchitecture, normalizeArchitecture } from "#src/architecture/reference.js";
 export { architectureDecisionCatalog, setArchitectureExtension } from "#src/architecture/decisions.js";
+export { materializeArchitecture, validateExplicitArchitecture } from "#src/architecture/explicit-architecture.js";
+export { materializeRepositoryConfig, repositoryConfigurationCatalog } from "#src/architecture/repository-configuration.js";
 export { validateArchitectureCatalog } from "#src/architecture/validate-catalog.js";
 export { architectureConfigSchema } from "#src/architecture/schema.js";
+export { repositoryConfigSchema } from "#src/architecture/repository-config-schema.js";
 export { getNodeInspection, resolveArchitecturePath } from "#src/architecture/node-inspection.js";
 export { importBoundaryPolicyCatalog, validateImportBoundaryCatalog, evaluateImportBoundaryPolicies } from "#src/architecture/import-boundary-policies.js";
 export { resolveArchitectureImportModel } from "#src/architecture/import-model.js";

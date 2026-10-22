@@ -2,17 +2,17 @@ import { architectureDecisionCatalog as catalog } from "#src/architecture/decisi
 import { FEATURE_NAME_PATTERN, RESERVED_FEATURE_NAMES } from "#src/architecture/feature-name.js";
 
 function decisionSchema(feature = false) {
-  return { type: "object", additionalProperties: false, properties: Object.fromEntries(
-    Object.entries(catalog.decisions)
-      .filter(([, definition]) => !feature || definition.scope === "feature")
-      .map(([id, definition]) => [id, { type: "string", enum: Object.keys(definition.options), default: definition.default, description: definition.description }]),
+  const definitions = Object.entries(catalog.decisions)
+    .filter(([id]) => !feature || catalog.blueprints["feature-layered"].featureOverrides.includes(id));
+  return { type: "object", additionalProperties: false, required: definitions.map(([id]) => id), properties: Object.fromEntries(
+    definitions.map(([id, definition]) => [id, { type: ["string", "null"], enum: [...Object.keys(definition.options), null], description: definition.description }]),
   ) };
 }
 
 function extensionSchema(feature = false) {
-  return { type: "object", additionalProperties: false, properties: Object.fromEntries(
-    Object.entries(catalog.extensions).filter(([, definition]) => !feature || definition.scope === "feature")
-      .map(([id, definition]) => [id, { type: "boolean", default: definition.default, description: definition.description }]),
+  const definitions = Object.entries(catalog.extensions).filter(([id]) => !feature || catalog.blueprints["feature-layered"].extensionOverrides.includes(id));
+  return { type: "object", additionalProperties: false, required: definitions.map(([id]) => id), properties: Object.fromEntries(
+    definitions.map(([id, definition]) => [id, { type: "boolean", description: definition.description }]),
   ) };
 }
 
@@ -24,17 +24,18 @@ const presetSchema = { type: "object", additionalProperties: false, properties: 
   }]),
 ) };
 
-// Shape validation is portable; extension prerequisites and inherited selections
-// are checked by the resolver after repository and feature choices are combined.
+const layerIds = ["domain", "application", "infrastructure", "ui", "composition"];
+// Completeness is structural; extension prerequisites are checked by the explicit validator.
 export const architectureConfigSchema = {
   $schema: "http://json-schema.org/draft-07/schema#",
   title: "RepoAtlas feature-layered decision configuration v2",
-  type: "object", additionalProperties: false, required: ["version"],
+  type: "object", additionalProperties: false,
+  required: ["profile", "version", "blueprint", "layers", "decisions", "extensions", "features"],
   properties: {
     profile: { const: "feature-layered" }, version: { const: 2 },
     blueprint: { type: "string", enum: Object.keys(catalog.blueprints) },
-    layers: { type: "object", additionalProperties: false, properties: Object.fromEntries(
-      ["domain", "application", "infrastructure", "ui", "composition"].map((role) => [role, { type: "string", pattern: "^[a-zA-Z][a-zA-Z0-9_-]*$" }]),
+    layers: { type: "object", additionalProperties: false, required: layerIds, properties: Object.fromEntries(
+      layerIds.map((role) => [role, { type: "string", pattern: "^[a-zA-Z][a-zA-Z0-9_-]*$" }]),
     ) },
     decisions: decisionSchema(), extensions: extensionSchema(),
     features: { type: "object", additionalProperties: false,
@@ -43,7 +44,7 @@ export const architectureConfigSchema = {
         { not: { enum: RESERVED_FEATURE_NAMES } },
       ] },
       patternProperties: {
-      [FEATURE_NAME_PATTERN]: { type: "object", additionalProperties: false, properties: {
+      [FEATURE_NAME_PATTERN]: { type: "object", additionalProperties: false, required: ["decisions", "extensions", "presets"], properties: {
         decisions: decisionSchema(true), extensions: extensionSchema(true), presets: presetSchema,
       } },
     } },

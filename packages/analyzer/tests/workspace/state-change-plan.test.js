@@ -40,7 +40,7 @@ describe("controlled state configuration lifecycle", () => {
     fs.writeFileSync(path.join(root, source), "export const state = 'preserve';\n");
     const disable = planRepositoryChange({ root, change: { kind: "configure-state", scope: { kind: "repository" },
       extensions: { "global-state": false } } });
-    expect(disable.targetContract.architecture.decisions).not.toHaveProperty("global-state-engine");
+    expect(disable.targetContract.architecture.decisions["global-state-engine"]).toBeNull();
     expect(disable.targetContract.architecture.features).toEqual(originalFeatures);
     expect(disable.tasks.map(({ code }) => code)).toContain("retired-state-boundary");
     expect(await applyRepositoryChangePlan({ root, plan: disable })).toMatchObject({ ok: true, status: "requires-work" });
@@ -49,7 +49,7 @@ describe("controlled state configuration lifecycle", () => {
     expect(fs.readFileSync(path.join(root, source), "utf8")).toBe("export const state = 'preserve';\n");
     const reset = planRepositoryChange({ root, change: { kind: "configure-state", scope: { kind: "repository" },
       extensions: { "global-state": null } } });
-    expect(reset.targetContract.architecture.extensions).not.toHaveProperty("global-state");
+    expect(reset.targetContract.architecture.extensions["global-state"]).toBe(false);
     expect(reset.targetContract.architecture.features).toEqual(originalFeatures);
   });
 
@@ -179,7 +179,7 @@ describe("controlled state configuration lifecycle", () => {
     expect(plan.targetContract.architecture.features.orders).toMatchObject({
       extensions: { "ui-state": false }, decisions: { "ui-hooks": "directory" }, presets: {},
     });
-    expect(plan.targetContract.architecture.features.orders.decisions).not.toHaveProperty("ui-state-engine");
+    expect(plan.targetContract.architecture.features.orders.decisions["ui-state-engine"]).toBeNull();
     expect(plan.targetContract.scaffolding.selection.examples).toEqual([]);
     expect(plan.tasks).toContainEqual(expect.objectContaining({ code: "retired-state-boundary", path: "client/src/features/orders/ui/state" }));
     expect(await applyRepositoryChangePlan({ root, plan })).toMatchObject({ ok: true, status: "requires-work" });

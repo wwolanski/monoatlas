@@ -5,6 +5,8 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { runRepoAtlas } from "@cli/run-cli.js";
+import { configurationFailure } from "@cli/presentation/diagnostics.js";
+import { materializeRepositoryConfig } from "@repoatlas/analyzer/config";
 import { prepareReactPlatformFixture } from "./helpers/react-platform-fixture.js";
 
 const commands = ["check", "lint", "repo", "typecheck", "dead-code"];
@@ -20,20 +22,16 @@ function temporaryRoot() {
   return root;
 }
 
-function writeConfig(root, extra = "") {
+function writeConfig(root, overrides = {}) {
   fs.mkdirSync(path.join(root, ".repoatlas"), { recursive: true });
-  fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), `
-paths:
-  source: src
-  features: null
-  packages: null
-  tests: null
-  tsconfig: null
-tools:
-  eslint: { enabled: false }
-  typecheck: { enabled: false }
-  knip: { enabled: false }
-${extra}`);
+  const config = materializeRepositoryConfig({
+    applications: null,
+    architecture: null,
+    paths: { source: "src", features: null, packages: null, tests: null, tsconfig: null },
+    tools: { eslint: { enabled: false }, typecheck: { enabled: false }, knip: { enabled: false } },
+    ...overrides,
+  });
+  fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(config));
 }
 
 function snapshot(root) {
@@ -62,6 +60,24 @@ afterEach(() => {
 });
 
 describe("analysis CLI preparation", () => {
+  it("preserves multiple structured resolver issues in JSON preflight output", () => {
+    const output = [];
+    const issues = [
+      { field: "applications", code: "required-declaration", message: "Declare applications or null.", hint: "Use applications: null when none exist." },
+      { field: "tools.typecheck.enabled", code: "required-declaration", message: "Declare whether typecheck is enabled." },
+    ];
+
+    const result = configurationFailure({ command: "check", root: "/repository", format: "json", issues, write: (value) => output.push(value) });
+
+    expect(result.errors).toEqual(issues.map((issue) => ({ stage: "configuration", ...issue })));
+    expect(JSON.parse(output[0])).toMatchObject({
+      errors: result.errors,
+      execution: { records: [] },
+      coverage: null,
+      configuration: { status: "invalid", exclusions: [] },
+    });
+  });
+
   const missingCases = commands.flatMap((command) => [false, true].flatMap((directoryExists) => [
     { command, directoryExists, format: "text", options: [] },
     { command, directoryExists, format: "json", options: ["--format", "json"] },
@@ -115,7 +131,7 @@ describe("analysis CLI preparation", () => {
 
   it.each(commands)("runs %s with only explicit configuration and leaves optional scaffold absent", async (command) => {
     const root = temporaryRoot();
-    writeConfig(root, "rules:\n  QUALITY-001:\n    severity: error\n    options: { maxLines: 2 }\n");
+    writeConfig(root, { rules: { "QUALITY-001": { severity: "error", options: { maxLines: 2 } } } });
     fs.writeFileSync(path.join(root, "src/large.js"), "const first = 1;\nconst second = 2;\nconst third = 3;\n");
     const before = snapshot(root);
     const output = [];
@@ -143,10 +159,16 @@ describe("analysis CLI preparation", () => {
     expect(snapshot(root)).toEqual(before);
   });
 
-  it.each(["paths: [", "tools:\n  output: { format: yaml }\n"])("leaves invalid configuration to analyzer validation: %s", async (contents) => {
+  it.each([
+    { contents: "paths: [", message: /invalid YAML/ },
+    { overrides: { tools: { output: { format: "yaml" } } }, message: /tools.output.format/ },
+  ])("leaves invalid configuration to analyzer validation: %j", async ({ contents, overrides, message }) => {
     const root = temporaryRoot();
-    writeConfig(root);
-    fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), contents);
+    if (overrides) writeConfig(root, overrides);
+    else {
+      writeConfig(root);
+      fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), contents);
+    }
     fs.writeFileSync(path.join(root, ".repoatlas/index.js"), 'throw new Error("Extension must not load");\n');
     const before = snapshot(root);
     const output = [];
@@ -155,7 +177,7 @@ describe("analysis CLI preparation", () => {
 
     expect(result.ok).toBe(false);
     expect(result.errors).toMatchObject([{ stage: "configuration", field: ".repoatlas/config.yaml" }]);
-    expect(result.errors[0].message).toMatch(/invalid YAML|tools.output.format/);
+    expect(result.errors[0].message).toMatch(message);
     expect(result.errors[0].hint).toBeUndefined();
     expect(JSON.parse(output.join("")).errors).toEqual(result.errors);
     expect(snapshot(root)).toEqual(before);
@@ -199,7 +221,9 @@ describe("analysis CLI preparation", () => {
     const root = temporaryRoot();
     writeConfig(root);
     const configPath = path.join(root, ".repoatlas/config.yaml");
-    fs.writeFileSync(configPath, fs.readFileSync(configPath, "utf8").replace("knip: { enabled: false }", "knip: { enabled: true }"));
+    const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
+    config.tools.knip.enabled = true;
+    fs.writeFileSync(configPath, JSON.stringify(config));
     const before = snapshot(root);
 
     const result = await runRepoAtlas({ root, argv: ["dead-code", "--format=json"], write() {} });
@@ -208,7 +232,7 @@ describe("analysis CLI preparation", () => {
     expect(snapshot(root)).toEqual(before);
   });
 
-  it("preserves an empty YAML file and uses normal analyzer defaults", async () => {
+  it("preserves an empty YAML file and reports all missing declarations before checks", async () => {
     const root = temporaryRoot();
     writeConfig(root);
     fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), "");
@@ -216,7 +240,11 @@ describe("analysis CLI preparation", () => {
 
     const result = await runRepoAtlas({ root, argv: ["typecheck", "--format=json"], write() {} });
 
-    expect(result).toMatchObject({ ok: true, errors: [] });
+    expect(result.ok).toBe(false);
+    expect(result.errors.length).toBeGreaterThan(1);
+    expect(result.errors.every(({ stage }) => stage === "configuration")).toBe(true);
+    expect(result.diagnostics).toEqual([]);
+    expect(result.execution.records).toEqual([]);
     expect(snapshot(root)).toEqual(before);
   });
 

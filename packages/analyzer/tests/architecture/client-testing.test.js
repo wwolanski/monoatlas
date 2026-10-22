@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import { createSeedDesign, createSeedProject, resolveClientTesting, resolvePackageTesting } from "@repoatlas/analyzer/architecture";
 import { createClientTestingSeed } from "@/architecture/client-testing-seed.js";
 import { resolveRepositoryConfig } from "@/config/load-config.js";
+import { explicitFixtureConfig } from "../support/explicit-fixture-config.js";
 
 const paths = { source: "client/src", features: "client/src/features", tests: "client/tests", packages: "packages" };
+const resolve = (input) => resolveRepositoryConfig(explicitFixtureConfig(input), process.cwd(), { discoverTools: false });
 
 describe("application and package testing contracts", () => {
   it("keeps tests with the application and preserves renamed source responsibilities", () => {
@@ -17,12 +19,12 @@ describe("application and package testing contracts", () => {
   });
 
   it("normalizes mirrored ownership from the same client contract used by the generator", () => {
-    const config = resolveRepositoryConfig({ applications: { client: { kind: "react-client", root: "client", testing: {} } },
-      paths: { packages: "packages" } }, process.cwd(), { discoverTools: false });
+    const config = resolve({ applications: { client: { kind: "react-client", root: "client", testing: {} } },
+      paths: { packages: "packages" } });
     expect(config.testing.roots).toContainEqual({ path: "client/tests/features", ownership: "mirrored" });
     expect(config.testing.client).toEqual({ runner: "vitest", environment: "jsdom", layout: "mirrored", coverage: "v8" });
-    expect(resolveRepositoryConfig({ applications: { client: { kind: "react-client", root: "client" } },
-      paths: { packages: "packages" } }, process.cwd(), { discoverTools: false }).testing.client).toBeUndefined();
+    expect(resolve({ applications: { client: { kind: "react-client", root: "client" } },
+      paths: { packages: "packages" } }).testing.client).toBeUndefined();
   });
 
   it("generates runnable examples for custom paths, layers and composed state", () => {
@@ -46,7 +48,7 @@ describe("application and package testing contracts", () => {
     expect(dom.dependencies).not.toHaveProperty("@vitest/coverage-v8");
     expect(dom.commands).not.toHaveProperty("coverage");
     expect(dom.setupFile).toBe("packages/ui/tests/setup.ts");
-    const config = resolveRepositoryConfig({ paths, testing: { packages: [{ path: "packages/money" }] } }, process.cwd(), { discoverTools: false });
+    const config = resolve({ paths, testing: { packages: [{ path: "packages/money" }] } });
     expect(config.testing.packages[0].environment).toBe("node");
   });
 
@@ -66,6 +68,6 @@ describe("application and package testing contracts", () => {
     { paths, testing: { packages: [{ path: "packages/money", tests: "src/tests" }] } },
     { paths, testing: { packages: [{ path: "packages/money" }, { path: "packages/money" }] } },
   ])("rejects conflicting or unsupported testing contracts: %j", (config) => {
-    expect(() => resolveRepositoryConfig(config, process.cwd(), { discoverTools: false })).toThrow();
+    expect(() => resolve(config)).toThrow();
   });
 });

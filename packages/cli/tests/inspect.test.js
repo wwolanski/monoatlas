@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { inspectRepositoryPath } from "@repoatlas/analyzer";
 import { runRepoAtlas } from "@cli/run-cli.js";
+import { explicitFixtureConfig } from "../../analyzer/tests/support/explicit-fixture-config.js";
 
 const roots = [];
 const cliPath = fileURLToPath(new URL("../bin/repoatlas.js", import.meta.url));
@@ -18,12 +19,12 @@ function fixture() {
   const root = temporaryRoot();
   fs.mkdirSync(path.join(root, ".repoatlas"));
   fs.mkdirSync(path.join(root, "src/features/orders/adapters/api"), { recursive: true });
-  fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify({
+  fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(explicitFixtureConfig({
     paths: { source: "src", features: "src/features", packages: null, tests: null },
     architecture: { version: 2, layers: { infrastructure: "adapters" },
       extensions: { "backend-integration": true },
       features: { orders: { decisions: { "api-operations": "read-write" } } } },
-  }));
+  }, { featureNames: ["orders"] })));
   fs.writeFileSync(path.join(root, ".repoatlas/index.js"), 'throw new Error("Inspection must not load extensions");\n');
   return root;
 }
@@ -99,18 +100,20 @@ describe("inspect command", () => {
     expect(snapshot(root)).toEqual(before);
   });
 
-  it("allows a no-profile query on an entirely unprepared root", async () => {
+  it("returns a configuration error for an entirely unprepared root", async () => {
     const root = temporaryRoot();
     const output = [];
     const result = await runRepoAtlas({ root, argv: ["inspect", "src/api"], write: (line) => output.push(line) });
-    expect(result).toMatchObject({ ok: true, inspection: { status: "no-profile", node: null } });
-    expect(JSON.parse(output[0]).apiVersion).toBe("repoatlas.path-inspection/v1");
+    expect(result).toMatchObject({ ok: false, errors: [expect.objectContaining({ stage: "configuration" })] });
+    expect(JSON.parse(output[0]).errors[0].message).toContain("Repository configuration is missing");
     expect(fs.readdirSync(root)).toEqual([]);
   });
 
   it.each([1, 3])("returns an unsupported v%s contract without migration", async (version) => {
     const root = fixture();
-    fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify({ architecture: { version } }));
+    const config = explicitFixtureConfig({ architecture: null });
+    config.architecture = { profile: "feature-layered", version };
+    fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(config));
     const before = snapshot(root);
     const result = await runRepoAtlas({ root, argv: ["inspect", "src"], write() {} });
     expect(result).toMatchObject({ ok: true, inspection: { status: "unsupported-version", architecture: { version }, node: null } });

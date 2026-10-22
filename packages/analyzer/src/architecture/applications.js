@@ -25,7 +25,7 @@ export function normalizeApplications(value) {
         root.split("/").some((part) => !part || part === "." || part === ".." || part.startsWith(".") || ["node_modules", "dist", "coverage"].includes(part))) {
       throw new TypeError(`applications.${id}.root must be a normalized repository-relative application directory, such as client or apps/storefront. The repository root is not an application boundary.`);
     }
-    return [id, { kind: entry.kind, root, ...(entry.testing === undefined ? {} : { testing: normalizeClientTesting(entry.testing, `applications.${id}.testing`) }) }];
+    return [id, { kind: entry.kind, root, ...(entry.testing === undefined ? {} : { testing: entry.testing === null ? null : normalizeClientTesting(entry.testing, `applications.${id}.testing`) }) }];
   }));
 }
 
@@ -55,11 +55,11 @@ export const applicationsConfigSchema = {
   type: "object", minProperties: 1, maxProperties: 1,
   propertyNames: { pattern: "^[a-z][a-z0-9-]*$", not: { enum: [...reservedIds] } },
   additionalProperties: {
-    type: "object", additionalProperties: false, required: ["kind", "root"],
+    type: "object", additionalProperties: false, required: ["kind", "root", "testing"],
     properties: {
       kind: { enum: Object.keys(catalog.kinds) },
       root: { type: "string", minLength: 1, description: "Application directory; src, src/features and tests are derived from it." },
-      testing: { type: "object", additionalProperties: false,
+      testing: { type: ["object", "null"], additionalProperties: false, required: Object.keys(clientTestingCatalog.options),
         properties: Object.fromEntries(Object.entries(clientTestingCatalog.options).map(([key, choices]) =>
           [key, { enum: choices, default: clientTestingCatalog.defaults[key] }])) },
     },

@@ -1,3 +1,4 @@
+import type { SeedDesign } from "@repoatlas/analyzer/architecture";
 import { expect, test } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 
@@ -69,7 +70,7 @@ test.describe("repository structure explorer", () => {
     const downloadPromise = page.waitForEvent("download");
     await dialog.getByRole("button", { name: "Download design JSON" }).click();
     const download = await downloadPromise;
-    const design = JSON.parse(await readFile((await download.path())!, "utf8"));
+    const design = JSON.parse(await readFile(await download.path(), "utf8")) as SeedDesign;
     expect(design.applications).toMatchObject({ storefront: { kind: "react-client", root: "apps/storefront", testing: {
       runner: "vitest", layout: "mirrored", environment: "jsdom", coverage: "v8",
     } } });
@@ -144,7 +145,7 @@ test.describe("repository structure explorer", () => {
     const downloadPromise = page.waitForEvent("download");
     await dialog.getByRole("button", { name: "Download design JSON" }).click();
     const download = await downloadPromise;
-    const design = JSON.parse(await readFile((await download.path())!, "utf8"));
+    const design = JSON.parse(await readFile(await download.path(), "utf8")) as SeedDesign;
     const reference = createReferenceArchitecture({ architecture: design.architecture, paths: design.paths, featureName: "orders" });
     expect(design.architecture.features.orders.decisions["ui-state-selectors"]).toBe("directory");
     expect(reference.decisionRecord.find(({ id }) => id === "ui-state-engine"))
@@ -244,7 +245,7 @@ test.describe("repository structure explorer", () => {
     const downloadPromise = page.waitForEvent("download");
     await dialog.getByRole("button", { name: "Download design JSON" }).click();
     const download = await downloadPromise;
-    const design = JSON.parse(await readFile((await download.path())!, "utf8"));
+    const design = JSON.parse(await readFile(await download.path(), "utf8")) as SeedDesign;
     expect(design.architecture.features.orders.decisions["workflow-engine"]).toBe("xstate");
     expect(design.architecture.features.orders.decisions["state-engine"]).not.toBe("zustand");
     await dialog.getByRole("button", { name: "Close seed preview" }).click();
@@ -277,7 +278,7 @@ test.describe("repository structure explorer", () => {
     const downloadPromise = page.waitForEvent("download");
     await dialog.getByRole("button", { name: "Download design JSON" }).click();
     const download = await downloadPromise;
-    const design = JSON.parse(await readFile((await download.path())!, "utf8"));
+    const design = JSON.parse(await readFile(await download.path(), "utf8")) as SeedDesign;
     expect(design.architecture.features.orders.decisions["ui-state-engine"]).toBe("zustand");
     expect(design.architecture.features.orders.decisions["ui-state-subscriptions"]).toBe("atomic");
     expect(design.architecture.features.orders.decisions["ui-state-selectors"]).toBe("directory");
@@ -322,7 +323,7 @@ test.describe("repository structure explorer", () => {
     const downloadPromise = page.waitForEvent("download");
     await dialog.getByRole("button", { name: "Download design JSON" }).click();
     const download = await downloadPromise;
-    const design = JSON.parse(await readFile((await download.path())!, "utf8"));
+    const design = JSON.parse(await readFile(await download.path(), "utf8")) as SeedDesign;
     expect(design.architecture.features.orders.decisions["ui-hooks"]).toBe("directory");
     expect(design.architecture.features.orders.decisions["ui-model"]).toBe("directory");
     expect(design.architecture.extensions["ui-state"]).toBe(true);
@@ -846,15 +847,15 @@ test.describe("repository structure explorer", () => {
     const downloadPromise = page.waitForEvent("download");
     await dialog.getByRole("button", { name: "Download design JSON" }).click();
     const download = await downloadPromise;
-    const design = JSON.parse(await readFile((await download.path())!, "utf8")) as { applications: Record<string, { kind: string; root: string; testing: { runner: string; layout: string; environment: string; coverage: string } }>; featureNames: string[]; selection: { excluded: Array<{ nodeId: string; owner: string }>; examples: Array<{ id: string; owner: string }> }; paths: { packages: string | null; tests: string | null }; architecture: { features: Record<string, { presets: Record<string, { preset: string }> }> } };
+    const design = JSON.parse(await readFile(await download.path(), "utf8")) as SeedDesign;
     expect(design.featureNames).toEqual(["billing", "orders"]);
     expect(design.applications.client).toMatchObject({ kind: "react-client", root: "client", testing: { runner: "vitest", layout: "mirrored", environment: "jsdom", coverage: "v8" } });
     expect(design.selection.excluded).toContainEqual({ nodeId: "feature.storage-file", owner: "orders" });
     expect(design.selection.examples).toContainEqual({ id: "inventory-reservation", owner: "billing" });
     expect(design.paths.packages).toBe("packages");
     expect(design.paths.tests).toBe("client/tests");
-    expect(design.architecture.features.orders.presets["backend-integration"]?.preset).toBe("simple");
-    expect(design.architecture.features.billing.presets["backend-integration"]?.preset).toBe("advanced");
+    expect(design.architecture.features.orders.presets?.["backend-integration"]?.preset).toBe("simple");
+    expect(design.architecture.features.billing.presets?.["backend-integration"]?.preset).toBe("advanced");
   });
 
   test("keeps the last valid projection visible and explains invalid names and repository-wide choices", async ({ page }) => {
@@ -930,7 +931,7 @@ test.describe("repository structure explorer", () => {
     const downloadPromise = page.waitForEvent("download");
     await dialog.getByRole("button", { name: "Download design JSON" }).click();
     const download = await downloadPromise;
-    const design = JSON.parse(await readFile((await download.path())!, "utf8")) as { runtime: string | null; featureNames: string[]; architecture: { blueprint: string } };
+    const design = JSON.parse(await readFile(await download.path(), "utf8")) as SeedDesign;
     const command = await dialog.locator(".code-block pre code").innerText();
     const commandDesign = command.split("\n").slice(1, -1).join("\n");
     expect(JSON.parse(commandDesign)).toEqual(design);
@@ -957,7 +958,7 @@ test.describe("repository structure explorer", () => {
     const downloadPromise = page.waitForEvent("download");
     await dialog.getByRole("button", { name: "Download design JSON" }).click();
     const download = await downloadPromise;
-    const design = JSON.parse(await readFile((await download.path())!, "utf8"));
+    const design = JSON.parse(await readFile(await download.path(), "utf8")) as SeedDesign;
     expect(design.runtime).toBe("react-vite");
     expect(design.architecture.features.orders.decisions["server-cache-library"]).toBe("tanstack-query");
     expect(design.architecture.extensions["client-state"]).not.toBe(true);
@@ -989,7 +990,7 @@ test.describe("repository structure explorer", () => {
     const downloadPromise = page.waitForEvent("download");
     await page.getByRole("dialog").getByRole("button", { name: "Download design JSON" }).click();
     const download = await downloadPromise;
-    const design = JSON.parse(await readFile((await download.path())!, "utf8"));
+    const design = JSON.parse(await readFile(await download.path(), "utf8")) as SeedDesign;
     expect(design.selection.examples).toEqual([{ id: "tanstack-query-orders", owner: "orders" }]);
     await page.keyboard.press("Escape");
     await selectConfigurationCategory(page, "Seed");

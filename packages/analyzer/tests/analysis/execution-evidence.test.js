@@ -3,8 +3,10 @@ import os from "node:os";
 import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
+import { parse, stringify } from "yaml";
 
 import { analyzeRepository } from "@repoatlas/analyzer";
+import { materializeRepositoryConfig } from "@repoatlas/analyzer/config";
 import { checkReferenceStructure } from "@/providers/reference-structure.js";
 
 const roots = [];
@@ -36,7 +38,9 @@ function check(root, options = {}) {
 
 function writeConfig(root, contents) {
   fs.mkdirSync(path.join(root, ".repoatlas"), { recursive: true });
-  fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), contents);
+  fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), stringify(
+    materializeRepositoryConfig(parse(contents), { featureNames: ["orders"] }),
+  ));
 }
 
 afterEach(() => {
@@ -114,7 +118,6 @@ describe("execution evidence", () => {
     fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "evidence-fixture" }));
     writeConfig(root, `
 architecture:
-  profile: feature-layered
   version: 2
 paths:
   source: src

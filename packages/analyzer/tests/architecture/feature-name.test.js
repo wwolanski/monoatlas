@@ -5,6 +5,7 @@ import {
   compareArchitectureChange,
   createReferenceArchitecture,
   createSeedDesign,
+  materializeArchitecture,
   normalizeArchitecture,
 } from "@repoatlas/analyzer/architecture";
 
@@ -37,6 +38,6 @@ describe("feature-name contract", () => {
       contract: { architecture: { version: 2 } },
       change: { kind: "add-feature", feature: name },
     }).boundaries.some((entry) => entry.path.includes(`/features/${name}`))).toBe(true);
-    expect(validate({ version: 2, features: featureMap })).toBe(true);
+    expect(validate(materializeArchitecture({ version: 2, features: featureMap }, { featureNames: [name] }))).toBe(true);
   });
 });

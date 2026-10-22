@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { compareArchitectureChange, createReferenceArchitecture } from "@repoatlas/analyzer/architecture";
+import { compareArchitectureChange, createReferenceArchitecture, materializeArchitecture } from "@repoatlas/analyzer/architecture";
 
 const preset = (name) => ({ presets: { "backend-integration": { preset: name, version: 1 } } });
 const contract = {
-  architecture: { version: 2, layers: { infrastructure: "adapters" }, extensions: { "backend-integration": true },
-    features: { orders: preset("simple"), billing: preset("standard") } },
+  architecture: materializeArchitecture({ version: 2, layers: { infrastructure: "adapters" }, extensions: { "backend-integration": true },
+    features: { orders: preset("simple"), billing: preset("standard") } }, { featureNames: ["orders", "billing"] }),
 };
 
 describe("browser-safe change comparison", () => {
@@ -15,7 +15,7 @@ describe("browser-safe change comparison", () => {
     expect(result.apiVersion).toBe("repoatlas.architecture-change/v1");
     expect(result.choices.explicit).toContainEqual({ field: "architecture.features.orders.presets.backend-integration.preset", before: "simple", after: "advanced" });
     expect(result.choices.effective).toContainEqual(expect.objectContaining({ id: "api-operations",
-      after: expect.objectContaining({ value: "read-write", module: "backend-integration", scope: "feature", owner: "orders", source: "preset" }) }));
+      after: expect.objectContaining({ value: "read-write", module: "backend-integration", scope: "feature", owner: "orders", source: "feature" }) }));
     expect(result.boundaries).toContainEqual(expect.objectContaining({ path: "src/features/orders/adapters/api/read", before: null,
       after: expect.objectContaining({ role: "infrastructure", presence: "required" }) }));
     expect(result.boundaries.every((entry) => entry.path.startsWith("src/features/orders/"))).toBe(true);
@@ -27,19 +27,27 @@ describe("browser-safe change comparison", () => {
 
   it("preserves explicit deviations and supports removing one to restore the selected preset", () => {
     const current = structuredClone(contract);
-    current.architecture.features.orders.decisions = { "api-operations": "flat" };
+    current.architecture.features.orders.presets["backend-integration"].preset = "standard";
+    current.architecture.features.orders.decisions["api-contracts"] = "colocated";
     const modified = compareArchitectureChange({ contract: current, change: { kind: "organize-api", feature: "orders", ...preset("advanced") } });
     expect(modified.choices.presets[0].after).toMatchObject({ status: "modified" });
-    expect(modified.choices.effective.find((entry) => entry.id === "api-operations").after.value).toBe("flat");
-    const inherited = compareArchitectureChange({ contract: current, change: { kind: "organize-api", feature: "orders", ...preset("advanced"), decisions: { "api-operations": null } } });
+    expect(modified.choices.effective.find((entry) => entry.id === "api-contracts").after.value).toBe("colocated");
+    expect(modified.choices.effective.find((entry) => entry.id === "api-operations").after.value).toBe("read-write");
+    const inherited = compareArchitectureChange({ contract: current, change: { kind: "organize-api", feature: "orders", ...preset("advanced"), decisions: { "api-contracts": null } } });
     expect(inherited.choices.presets[0].after).toMatchObject({ status: "exact" });
+    expect(inherited.choices.effective.find((entry) => entry.id === "api-contracts").after.value).toBe("dto");
     expect(inherited.choices.effective.find((entry) => entry.id === "api-operations").after.value).toBe("read-write");
   });
 
-  it("does not materialize inherited defaults when adding a feature", () => {
+  it("materializes complete explicit choices when adding a feature", () => {
     const result = compareArchitectureChange({ contract, change: { kind: "add-feature", feature: "reports" } });
-    expect(result.targetContract).toEqual(contract);
-    expect(result.choices.explicit).toEqual([]);
+    expect(result.targetContract.architecture.features.orders).toEqual(contract.architecture.features.orders);
+    expect(result.targetContract.architecture.features.billing).toEqual(contract.architecture.features.billing);
+    expect(Object.keys(result.targetContract.architecture.features.reports.extensions).sort()).toEqual(
+      Object.keys(contract.architecture.features.orders.extensions).sort());
+    expect(Object.keys(result.targetContract.architecture.features.reports.decisions).sort()).toEqual(
+      Object.keys(contract.architecture.features.orders.decisions).sort());
+    expect(result.targetContract.architecture.features.reports.presets).toEqual({});
     expect(result.boundaries).toContainEqual(expect.objectContaining({ path: "src/features/reports", before: null }));
     expect(result.boundaries.find((entry) => entry.path.endsWith("gateway.ts"))).toMatchObject({
       after: expect.objectContaining({ kind: "file", presence: "optional", role: "infrastructure" }),

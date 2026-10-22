@@ -17,7 +17,7 @@ function fixture() {
   fs.rmSync(path.join(root, "vitest.config.js"), { force: true });
   const configPath = path.join(root, ".repoatlas/config.yaml");
   const config = parse(fs.readFileSync(configPath, "utf8"));
-  delete config.applications?.client?.testing;
+  config.applications.client.testing = null;
   fs.writeFileSync(configPath, stringify(config));
   linkWorkspaceNodeModules(root);
   return root;

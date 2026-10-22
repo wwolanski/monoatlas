@@ -2,11 +2,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import { parse, stringify } from "yaml";
 import { ESLint } from "eslint";
 import ts from "typescript";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { createConfig } from "@/config/create-config.js";
+import { createConfig } from "../support/create-config.js";
 import { loadConfig } from "@/config/load-config.js";
 import {
   CUSTOM_RULES_DIR,
@@ -196,7 +197,9 @@ describe("repository custom-rules scaffold", () => {
     });
     const entry = path.join(root, CUSTOM_RULES_DIR, "index.js");
     fs.writeFileSync(entry, "export default { name: 'kept' };\n");
-    fs.writeFileSync(configPath, "rules: {}\n");
+    const authoredConfig = parse(fs.readFileSync(configPath, "utf8"));
+    authoredConfig.rules = {};
+    fs.writeFileSync(configPath, stringify(authoredConfig));
 
     const second = ensureCustomRulesScaffold(root);
     expect(second.created).toEqual([]);

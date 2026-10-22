@@ -225,6 +225,43 @@ export interface DecisionArchitectureInput {
 
 export type ArchitectureInput = DecisionArchitectureInput;
 
+export interface ExplicitArchitectureFeature {
+  readonly decisions: Readonly<Record<string, string | null>>;
+  readonly extensions: Readonly<Record<string, boolean>>;
+  readonly presets: Readonly<Record<string, ArchitecturePresetSelection>>;
+}
+
+/** Complete persisted architecture; nullable decisions explicitly mark inactive choices. */
+export interface ExplicitArchitecture {
+  readonly profile: "feature-layered";
+  readonly version: 2;
+  readonly blueprint: string;
+  readonly layers: Readonly<Record<ArchitectureLayer, string>>;
+  readonly decisions: Readonly<Record<string, string | null>>;
+  readonly extensions: Readonly<Record<string, boolean>>;
+  readonly features: Readonly<Record<string, ExplicitArchitectureFeature>>;
+}
+
+export interface ExplicitArchitectureIssue {
+  readonly field: string;
+  readonly code: string;
+  readonly message: string;
+  readonly hint: string;
+}
+
+export interface ExplicitArchitectureOptions {
+  readonly featureNames?: readonly string[];
+}
+
+export function materializeArchitecture(
+  input: ArchitectureInput | ExplicitArchitecture | null,
+  options?: ExplicitArchitectureOptions,
+): ExplicitArchitecture | null;
+export function validateExplicitArchitecture(
+  value: unknown,
+  options?: ExplicitArchitectureOptions,
+): ExplicitArchitectureIssue[];
+
 export interface NormalizedDecisionArchitecture {
   readonly profile: "feature-layered";
   readonly version: 2;
@@ -727,6 +764,7 @@ export interface ArchitectureJsonSchema {
 
 export const architectureDecisionCatalog: ArchitectureDecisionCatalog;
 export const architectureConfigSchema: ArchitectureJsonSchema;
+export const repositoryConfigSchema: ArchitectureJsonSchema;
 export interface ClientTestingOptions {
   readonly runner?: "vitest";
   readonly layout?: "mirrored";
@@ -736,7 +774,7 @@ export interface ClientTestingOptions {
 export interface ApplicationDeclaration {
   readonly kind: "react-client";
   readonly root: string;
-  readonly testing?: ClientTestingOptions;
+  readonly testing?: ClientTestingOptions | null;
 }
 export type Applications = Readonly<Record<string, ApplicationDeclaration>>;
 export interface ResolvedClientApplication extends ApplicationDeclaration {
@@ -785,6 +823,13 @@ export const clientTestingCatalog: {
   readonly review: readonly string[];
   readonly devDependencies: Readonly<Record<string, string>>;
 };
+
+export const repositoryConfigurationCatalog: Readonly<Record<string, unknown>>;
+export function materializeRepositoryConfig(
+  input?: Readonly<Record<string, unknown>>,
+  options?: { readonly featureNames?: readonly string[] },
+): Record<string, unknown>;
+
 export function normalizeClientTesting(value?: ClientTestingOptions): Required<ClientTestingOptions>;
 export function resolveClientTesting(paths: ReferenceArchitecturePaths, client?: ClientTestingOptions): ClientTestingPlan;
 export interface PackageTestingOptions {

@@ -13,6 +13,8 @@ import { DEFAULT_TESTING_CONFIG } from "#src/testing/test-policy.js";
 import { resolveRepositoryRoot } from "#src/workspace/repository-root.js";
 import { detectRepositoryLayout } from "#src/workspace/repository-layout.js";
 
+import { assertExplicitRepositoryConfig, ConfigurationContractError } from "#src/config/explicit-config.js";
+
 const CONFIG_FILE_NAME = ".repoatlas/config.yaml";
 export const DEFAULT_REPOATLAS_TSCONFIG = ".repoatlas/tsconfig.json";
 
@@ -97,7 +99,7 @@ const TOOL_CONFIG_KEYS = {
   output: new Set(["format"]),
 };
 
-export const DEFAULT_CONFIG = {
+const DEFAULT_CONFIG = {
   architecture: null,
   paths: {
     source: "src",
@@ -296,6 +298,14 @@ function validateToolMapping(name, value) {
     }
   }
 
+  if (name === "typecheck" && value.enabled === true && Array.isArray(value.projects) && value.projects.length === 0) {
+    throw configError("tools.typecheck.projects must list at least one project when typecheck is enabled. Declare the projects to check; disable the tool only when typechecking is deliberately managed elsewhere.");
+  }
+
+  if (name === "knip" && value.enabled === true && value.config === null) {
+    throw configError("tools.knip.config must name a configuration file when Knip is enabled. Disable Knip only when dead-code analysis is deliberately managed elsewhere.");
+  }
+
   if (value.format !== undefined && !["text", "json"].includes(value.format)) {
     throw configError("tools.output.format must be \"text\" or \"json\"");
   }
@@ -385,7 +395,7 @@ function validateTesting(testing) {
     }
   }
   if (testing.client !== undefined) normalizeClientTesting(testing.client);
-  if (testing.packages !== undefined) {
+  if (testing.packages !== undefined && testing.packages !== null) {
     if (!Array.isArray(testing.packages)) throw configError("testing.packages must be an array.");
     const packages = testing.packages.map(normalizePackageTesting);
     if (new Set(packages.map((entry) => entry.path)).size !== packages.length) throw configError("testing.packages paths must be unique.");
@@ -434,18 +444,18 @@ function validateTesting(testing) {
   }
 }
 
-function validateConfig(config) {
+export function validateRepositoryConfigValues(config) {
   if (!config || typeof config !== "object" || Array.isArray(config)) {
     throw configError("top-level value must be a mapping");
   }
 
   if (config.paths !== undefined) validatePaths(config.paths);
-  if (config.applications !== undefined) {
+  if (config.applications !== undefined && config.applications !== null) {
     resolveApplicationPaths(config.applications, config.paths);
   }
   if (config.testing?.client !== undefined) throw configError("Client testing belongs to applications.<id>.testing. Declare the owning application and remove testing.client.");
   if (config.architecture !== undefined) normalizeArchitecture(config.architecture);
-  if (config.scaffolding !== undefined) normalizeScaffolding(config.scaffolding);
+  if (config.scaffolding != null) normalizeScaffolding(config.scaffolding);
   if (config.alias !== undefined) {
     if (typeof config.alias !== "string" || config.alias.trim() === "") {
       throw configError("alias must be a non-empty string");
@@ -523,12 +533,12 @@ function normalizeConfiguredTools(tools) {
   return normalized;
 }
 
-export function normalizeConfiguredTesting(testing, paths) {
+function normalizeConfiguredTesting(testing, paths) {
   const clientPlan = testing.client === undefined ? null : resolveClientTesting(paths, testing.client);
   const packagePlans = (testing.packages ?? []).map((entry) => resolvePackageTesting(paths, entry));
   return {
     ...(testing.client === undefined ? {} : { client: normalizeClientTesting(testing.client) }),
-    ...(testing.packages === undefined ? {} : { packages: testing.packages.map(normalizePackageTesting) }),
+    ...(testing.packages === undefined ? {} : { packages: testing.packages === null ? null : testing.packages.map(normalizePackageTesting) }),
     roots: [...testing.roots.filter((root) => normalizePathValue(root.path) !== clientPlan?.featureRoot),
       ...(clientPlan?.featureRoot ? [{ path: clientPlan.featureRoot, ownership: "mirrored" }] : []),
       ...packagePlans.filter((plan) => !testing.roots.some((root) => normalizePathValue(root.path) === plan.root))
@@ -543,17 +553,17 @@ export function normalizeConfiguredTesting(testing, paths) {
 }
 
 function mergeConfig(parsed, root, { discoverTools = true } = {}) {
-  const applications = parsed.applications === undefined ? undefined : normalizeApplications(parsed.applications);
+  const applications = parsed.applications == null ? parsed.applications : normalizeApplications(parsed.applications);
   const authoredPaths = applications ? resolveApplicationPaths(applications, parsed.paths) : parsed.paths;
   const mergedPaths = normalizeConfiguredPaths({
     ...DEFAULT_CONFIG.paths,
     ...authoredPaths,
   });
-  const clientTesting = applications ? resolveClientApplication(applications).testing : parsed.testing?.client;
+  const clientTesting = applications ? resolveClientApplication(applications).testing ?? undefined : parsed.testing?.client;
   const architecture = normalizeArchitecture(parsed.architecture);
   if (parsed.testing?.client !== undefined) resolveClientTesting(mergedPaths, parsed.testing.client);
   for (const entry of parsed.testing?.packages ?? []) resolvePackageTesting(mergedPaths, entry);
-  const scaffolding = parsed.scaffolding === undefined ? undefined : normalizeScaffolding(parsed.scaffolding);
+  const scaffolding = parsed.scaffolding == null ? parsed.scaffolding : normalizeScaffolding(parsed.scaffolding);
   if (architecture) {
     if (!mergedPaths.features) throw configError("feature-layered requires paths.features");
     createReferenceArchitecture({ architecture, paths: mergedPaths });
@@ -679,8 +689,9 @@ export function readRepositoryConfig(cwd = process.cwd()) {
 }
 
 export function resolveRepositoryConfig(parsed, directory, options) {
-  if (parsed === undefined) return cloneDefaults(directory);
-  validateConfig(parsed);
+  if (parsed === undefined) throw new ConfigurationContractError([{ field: ".repoatlas/config.yaml", code: "missing-configuration", message: "Repository configuration is missing; no checks have run.", hint: "Run repoatlas init to generate an explicit configuration, review the detected scopes, then run check." }]);
+  assertExplicitRepositoryConfig(parsed);
+  validateRepositoryConfigValues(parsed);
   return { ...mergeConfig(parsed, directory, options), root: directory };
 }
 

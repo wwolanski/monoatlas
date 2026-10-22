@@ -1,7 +1,9 @@
 {
-  "extends": "../apps/web/tsconfig.json",
+  "extends": "../apps/web/tsconfig.tools.json",
   "include": [
     "../apps/web/src/**/*.ts",
-    "../apps/web/src/**/*.tsx"
+    "../apps/web/src/**/*.tsx",
+    "../apps/web/tests/**/*.ts",
+    "../apps/web/tests/**/*.tsx"
   ]
 }

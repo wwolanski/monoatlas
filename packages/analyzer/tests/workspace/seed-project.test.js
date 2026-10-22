@@ -121,7 +121,10 @@ describe("portable seed projection", () => {
     const projection = createSeedProject(createSeedDesign({ featureNames: ["billing"] })).entries
       .filter((entry) => entry.path.startsWith("client/src/features/billing") && entry.templateId !== "seed.runtime.react-vite");
     expect(plan.status).toBe("reviewable");
-    expect(plan.operations.map((entry) => entry.path).sort()).toEqual([...projection.map((entry) => entry.path), "client/src/features/billing/index.ts"].sort());
+    expect(plan.operations.map((entry) => entry.path).sort()).toEqual([
+      ".repoatlas/config.yaml",
+      ...projection.map((entry) => entry.path), "client/src/features/billing/index.ts",
+    ].sort());
     expect(plan.operations.some((entry) => entry.path.includes("greeting"))).toBe(false);
     for (const file of projection.filter((entry) => entry.kind === "file")) {
       expect(plan.operations.find((entry) => entry.path === file.path)).toMatchObject({ contents: file.content, templateVersion: file.templateVersion });

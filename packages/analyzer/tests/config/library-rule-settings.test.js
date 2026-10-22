@@ -7,7 +7,7 @@ import { ESLint } from "eslint";
 import { afterEach, describe, expect, it } from "vitest";
 
 import libraryIntegrationCatalog from "@/architecture/library-integration-catalog.json" with { type: "json" };
-import { createConfig } from "@/config/create-config.js";
+import { createConfig } from "../support/create-config.js";
 
 const roots = [];
 

@@ -131,7 +131,7 @@ describe("getArchitectureOptions", () => {
     const request = JSON.parse(transition.message.match(/save (\{.*\}) as disable-state\.json/)[1]);
     const comparison = compareArchitectureChange({ contract: { architecture: ref.architecture, paths }, change: request });
     expect(comparison.targetContract.architecture.features.orders.extensions["client-state"]).toBe(false);
-    expect(comparison.targetContract.architecture.features.orders.decisions).not.toHaveProperty("state-access");
+    expect(comparison.targetContract.architecture.features.orders.decisions["state-access"]).toBeNull();
   });
 
   it("shows disabled repository global state choices at app/state and points to a repository disable plan", () => {

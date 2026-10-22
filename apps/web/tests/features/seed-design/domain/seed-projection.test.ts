@@ -42,7 +42,7 @@ describe("web seed projection", () => {
     expect(JSON.parse(json)).toEqual(design);
     expect(command).toContain('"workspace/packages"');
     expect(command).toContain('"inventory-reservation"');
-    expect(JSON.parse(json).applications).toEqual({ storefront: { kind: "react-client", root: "apps/storefront", testing: {
+    expect((JSON.parse(json) as { applications: unknown }).applications).toEqual({ storefront: { kind: "react-client", root: "apps/storefront", testing: {
       runner: "vitest", layout: "mirrored", environment: "jsdom", coverage: "none",
     } } });
     expect(design.paths).toMatchObject({ source: "apps/storefront/src", features: "apps/storefront/src/features", tests: "apps/storefront/tests" });

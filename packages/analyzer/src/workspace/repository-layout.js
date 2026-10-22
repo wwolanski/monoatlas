@@ -1,3 +1,5 @@
+import { materializeRepositoryConfig } from "#src/architecture/repository-configuration.js";
+import { parseDocument } from "yaml";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -616,7 +618,7 @@ export function createScaffoldConfig(layout) {
         .join("\n")
     : "    []";
 
-  return `# RepoAtlas configuration. All paths below are relative to the repository root.
+  const source = `# RepoAtlas configuration. All paths below are relative to the repository root.
 # RepoAtlas detects these scopes during init, but you can adjust them when the
 # repository uses a different layout. Use null for an optional scope that does
 # not exist. A test scope means a dedicated test directory; colocated tests do
@@ -693,4 +695,15 @@ rules:
       maxLines: 999
     exceptions: []
 `;
+  const document = parseDocument(source);
+  const complete = materializeRepositoryConfig(document.toJS());
+  const fill = (value, keys = []) => {
+    for (const [key, item] of Object.entries(value)) {
+      const target = [...keys, key];
+      if (!document.hasIn(target)) document.setIn(target, item);
+      else if (item && typeof item === "object" && !Array.isArray(item)) fill(item, target);
+    }
+  };
+  fill(complete);
+  return document.toString();
 }

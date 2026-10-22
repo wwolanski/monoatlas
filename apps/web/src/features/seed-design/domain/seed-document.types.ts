@@ -36,5 +36,6 @@ export type SeedEdit =
   | { type: "application-identity"; id: string }
   | { type: "application-root"; root: string }
   | { type: "client-testing"; key: keyof ClientTestingOptions; value: string }
+  | { type: "client-testing-enabled"; enabled: boolean }
   | { type: "dismiss-notice" }
   | { type: "reset" };

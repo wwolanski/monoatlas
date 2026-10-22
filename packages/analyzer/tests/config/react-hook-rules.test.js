@@ -5,7 +5,7 @@ import { ESLint } from "eslint";
 import reactHooks from "eslint-plugin-react-hooks";
 import { afterAll, describe, expect, it } from "vitest";
 import { lintDiagnostics } from "@/analysis/lint-diagnostics.js";
-import { createConfig } from "@/config/create-config.js";
+import { createConfig } from "../support/create-config.js";
 import { lintMessageRegistry } from "@/registry/index.js";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-react-hooks-"));

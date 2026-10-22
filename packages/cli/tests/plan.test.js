@@ -40,7 +40,9 @@ describe("CLI change plans", () => {
     expect(plan.executable).toBe(false);
     const expected = createSeedProject(createSeedDesign({ applications: { client: { kind: "react-client", root: "client" } }, featureNames: ["billing"] })).entries
       .filter((entry) => (entry.path === "client/src/features/billing" || entry.path.startsWith("client/src/features/billing/")) && (entry.reason.code !== "runtime-example" || entry.path.endsWith("/index.ts")));
-    expect(plan.operations.map((operation) => operation.path)).toEqual(expected.map((entry) => entry.path));
+    expect(plan.operations.map((operation) => operation.path)).toEqual([".repoatlas/config.yaml", ...expected.map((entry) => entry.path)]);
+    const configuration = plan.operations.find((operation) => operation.path === ".repoatlas/config.yaml");
+    expect(configuration).toMatchObject({ path: ".repoatlas/config.yaml", automatic: true });
     for (const file of expected.filter((entry) => entry.kind === "file" && entry.reason.code !== "runtime-example")) {
       expect(plan.operations.find((operation) => operation.path === file.path)).toMatchObject({ contents: file.content, templateId: file.templateId, templateVersion: file.templateVersion });
     }

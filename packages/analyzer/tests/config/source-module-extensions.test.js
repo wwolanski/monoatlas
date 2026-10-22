@@ -5,7 +5,7 @@ import path from "node:path";
 import { ESLint } from "eslint";
 import { afterAll, describe, expect, it } from "vitest";
 
-import { createConfig } from "@/config/create-config.js";
+import { createConfig } from "../support/create-config.js";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-module-extensions-"));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));

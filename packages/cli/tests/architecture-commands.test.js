@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { runRepoAtlas } from "@cli/run-cli.js";
-import { loadConfig } from "@repoatlas/analyzer/config";
+import { loadConfig, materializeRepositoryConfig } from "@repoatlas/analyzer/config";
 import { prepareReactPlatformFixture } from "./helpers/react-platform-fixture.js";
 
 const roots = [];
@@ -13,7 +13,6 @@ function temporaryRoot() {
   return root;
 }
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
-
 describe("architecture commands", () => {
   it("prints a complete preview without creating files and exposes versioned reference JSON", async () => {
     const root = temporaryRoot();
@@ -32,13 +31,13 @@ describe("architecture commands", () => {
   it("previews one feature preset without dropping sibling presets or configured feature extensions", async () => {
     const root = temporaryRoot();
     fs.mkdirSync(path.join(root, ".repoatlas"));
-    fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify({
+    fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(materializeRepositoryConfig({
       paths: { source: "src", features: "src/features", packages: null, tests: null },
       architecture: { version: 2, extensions: { "backend-integration": true }, features: {
         orders: { presets: { "backend-integration": { preset: "standard", version: 1 } } },
         billing: { presets: { "backend-integration": { preset: "simple", version: 1 } }, extensions: { "backend-integration": true } },
       } },
-    }));
+    }, { featureNames: ["orders", "billing"] })));
     const configPath = path.join(root, ".repoatlas/config.yaml");
     const before = fs.readFileSync(configPath, "utf8");
     const output = [];
@@ -48,7 +47,7 @@ describe("architecture commands", () => {
     expect(reference.architecture.features.orders.presets["backend-integration"]).toEqual({ preset: "advanced", version: 1 });
     expect(reference.architecture.features.billing.presets["backend-integration"]).toEqual({ preset: "simple", version: 1 });
     expect(reference.architecture.features.billing.extensions["backend-integration"]).toBe(true);
-    expect(reference.presetRecord).toContainEqual(expect.objectContaining({ module: "backend-integration", preset: "advanced", status: "exact" }));
+    expect(reference.presetRecord).toContainEqual(expect.objectContaining({ module: "backend-integration", preset: "advanced", status: "modified" }));
     expect(fs.readFileSync(configPath, "utf8")).toBe(before);
   });
   it.each([
@@ -76,7 +75,7 @@ describe("architecture commands", () => {
     const config = loadConfig(root);
     expect(config.architecture.features.orders.presets["backend-integration"]).toEqual({ preset: "simple", version: 1 });
     expect(config.architecture.decisions["api-contracts"]).toBe("dto");
-    expect(config.architecture.decisions["api-operations"]).toBeUndefined();
+    expect(config.architecture.decisions["api-operations"]).toBe("flat");
     expect(config.architecture.features.orders.decisions["api-operations"]).toBe("read-write");
     expect(config.architecture.features.orders.decisions["http-client"]).toBeUndefined();
     expect(config.architecture.decisions?.["http-client"]).toBe("feature");
@@ -84,7 +83,7 @@ describe("architecture commands", () => {
 
     const orders = await runRepoAtlas({ root, argv: ["reference", "--feature", "orders"], write() {} });
     const billing = await runRepoAtlas({ root, argv: ["reference", "--feature", "billing"], write() {} });
-    expect(orders.reference.decisionRecord.find(({ id }) => id === "api-contracts")).toMatchObject({ value: "colocated", source: "preset" });
+    expect(orders.reference.decisionRecord.find(({ id }) => id === "api-contracts")).toMatchObject({ value: "colocated", source: "feature" });
     expect(orders.reference.decisionRecord.find(({ id }) => id === "api-operations")).toMatchObject({ value: "read-write", source: "feature", deviation: true });
     expect(billing.reference.decisionRecord.find(({ id }) => id === "api-contracts")).toMatchObject({ value: "dto", source: "configuration" });
 
@@ -118,7 +117,7 @@ describe("architecture commands", () => {
     const root = temporaryRoot();
     await runRepoAtlas({ root, argv: ["seed", "--feature", "orders", "--extension", "backend-integration=true", "--feature-decision", "api-operations=read-write"], write() {} });
     const config = loadConfig(root);
-    expect(config.architecture.decisions?.["api-operations"]).toBeUndefined();
+    expect(config.architecture.decisions?.["api-operations"]).toBe("flat");
     expect(config.architecture.features.orders.decisions["api-operations"]).toBe("read-write");
     await expect(runRepoAtlas({ root: temporaryRoot(), argv: ["seed", "--feature-decision", "api-operations=read-write"], write() {} })).rejects.toThrow(/--feature-decision requires an explicit --feature NAME/);
     await expect(runRepoAtlas({ root: temporaryRoot(), argv: ["seed", "--feature", "orders", "--feature-decision", "http-client=feature"], write() {} })).rejects.toThrow(/repository-scoped/);
@@ -144,6 +143,7 @@ describe("architecture commands", () => {
       preset: "simple", status: "modified",
       deviations: [expect.objectContaining({ id: "api-operations", value: "read-write" })],
     });
+    expect(fs.readdirSync(root)).toEqual([]);
   });
   it.each([
     ["--preset", "backend-integration=simple@1"],

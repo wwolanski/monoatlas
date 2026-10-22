@@ -14,7 +14,6 @@ function rootDirectory() {
   return root;
 }
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
-
 const choices = ["--extension", "backend-integration=true",
   "--decision", "api-operations=read-write", "--decision", "api-contracts=dto"];
 

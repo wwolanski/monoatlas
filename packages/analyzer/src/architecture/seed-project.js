@@ -99,7 +99,7 @@ function sourceProjection(design) {
 }
 
 export function getSeedCatalogFingerprint() {
-  return seedDataFingerprint({ catalog, skeleton, templates, runtimeCatalog, libraryIntegrationCatalog, testingCatalog, applicationCatalog, toolingVersion: 8 });
+  return seedDataFingerprint({ catalog, skeleton, templates, runtimeCatalog, libraryIntegrationCatalog, testingCatalog, applicationCatalog, toolingVersion: 10 });
 }
 
 /** A portable, closed data contract; it cannot carry code or shell commands. */
@@ -118,7 +118,7 @@ export function createSeedDesign(options = {}) {
     [applicationCatalog.defaultId]: { kind: "react-client", root: applicationCatalog.defaultRoot },
   });
   const applications = Object.fromEntries(Object.entries(declared).map(([id, entry]) =>
-    [id, { ...entry, testing: normalizeClientTesting(entry.testing) }]));
+    [id, { ...entry, testing: entry.testing === null ? null : normalizeClientTesting(entry.testing) }]));
   const design = {
     apiVersion: "repoatlas.seed-design/v1", catalogFingerprint: getSeedCatalogFingerprint(),
     architecture: JSON.parse(canonicalJson(normalizeArchitecture(options.architecture === undefined ? {} : options.architecture))), applications, paths: normalizePaths(options.paths, applications),

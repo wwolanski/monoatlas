@@ -31,7 +31,7 @@ function selections(value = {}, field, feature = false) {
   for (const [id, option] of Object.entries(value)) {
     const definition = catalog.decisions[id];
     if (feature && definition.scope !== "feature") throw new TypeError(`${field}.${id} is repository-scoped and cannot be overridden by a feature`);
-    if (typeof option !== "string" || !Object.hasOwn(definition.options, option)) {
+    if (option !== null && (typeof option !== "string" || !Object.hasOwn(definition.options, option))) {
       throw new TypeError(`${field}.${id} must be one of: ${Object.keys(definition.options).join(", ")}`);
     }
   }
@@ -89,15 +89,20 @@ export function resolveArchitectureSelections(architecture, featureName) {
       if (!Object.hasOwn(feature.decisions ?? {}, id)) Object.assign(entry, { value: preset.value, source: "preset" });
       Object.assign(entry, { preset, deviation: entry.value !== preset.value });
     }
-    const required = [...new Set([...extensionRequirements(definition), ...extensionRequirements(definition.options[entry.value])])];
-    const active = required.every((id) => enabled[id]);
+    const decisionRequirements = extensionRequirements(definition);
+    const required = entry.value === null ? decisionRequirements
+      : [...new Set([...decisionRequirements, ...extensionRequirements(definition.options[entry.value])])];
+    const active = entry.value !== null && required.every((id) => enabled[id]);
     const explicitlySelectedHere = featureName === undefined
       ? Object.hasOwn(architecture.decisions, id)
       : Object.hasOwn(feature.decisions ?? {}, id);
-    if (!active && explicitlySelectedHere) {
+    if (entry.value === null && decisionRequirements.every((id) => enabled[id])) {
+      throw new TypeError(`architecture${featureName === undefined ? "" : `.features.${featureName}`}.decisions.${id} cannot be null while the decision is active`);
+    }
+    if (!active && explicitlySelectedHere && entry.value !== null) {
       throw new TypeError(`architecture${featureName === undefined ? "" : `.features.${featureName}`}.decisions.${id} requires enabled extension ${required.filter((id) => !enabled[id]).map((id) => `"${id}"`).join(", ")} in that scope`);
     }
-    const affectedModules = definition.options[entry.value].affects ?? definition.affects ?? [definition.module];
+    const affectedModules = entry.value === null ? [] : definition.options[entry.value].affects ?? definition.affects ?? [definition.module];
     return { ...entry, active, module: definition.module,
       affectedModules: active ? affectedModules.filter((id) => !catalog.modules[id].extension || enabled[catalog.modules[id].extension]) : [] };
   });
@@ -143,6 +148,7 @@ export function setArchitectureExtension(choices, id, enabled) {
   }
   const nextDecisions = { ...choices.decisions };
   for (const [key, value] of Object.entries(nextDecisions)) {
+    if (value === null) continue;
     const definition = catalog.decisions[key];
     const requirements = [...extensionRequirements(definition), ...extensionRequirements(definition.options[value])];
     if (requirements.some((dependency) => !effective(dependency))) delete nextDecisions[key];

@@ -15,11 +15,30 @@ export function outputDiagnostics({ diagnostics, summary, format, write }) {
   );
 }
 
+function outputConfigurationScope(scope, write) {
+  write("\n=== analysis scope ===");
+  if (!scope || scope.status === "invalid") {
+    write("Configuration scope is unavailable because preflight failed.");
+    return;
+  }
+  const exclusions = [...(scope.exclusions ?? []), ...(scope.command?.exclusions ?? [])];
+  if (exclusions.length === 0) {
+    write("No explicit scope exclusions were declared.");
+    return;
+  }
+  write(`${exclusions.length} declared or command-selected scope exclusion${exclusions.length === 1 ? "" : "s"}:`);
+  for (const entry of exclusions) {
+    const values = entry.values?.length ? ` (${entry.values.join(", ")})` : "";
+    write(`- ${entry.field}: ${entry.reason}${values}`);
+  }
+}
+
 export function configurationFailure({ command, root, format, issues, write }) {
   const errors = issues.map((issue) => ({
     stage: "configuration",
     field: issue.field,
     message: issue.message,
+    ...(issue.code ? { code: issue.code } : {}),
     ...(issue.hint ? { hint: issue.hint } : {}),
   }));
 
@@ -34,6 +53,7 @@ export function configurationFailure({ command, root, format, issues, write }) {
         lint: [],
         execution: { apiVersion: "repoatlas.execution/v1", records: [] },
         coverage: null,
+        configuration: { apiVersion: "repoatlas.configuration-scope/v1", status: "invalid", exclusions: [], command: { name: command, exclusions: [] } },
         summary: diagnosticsSummary([]),
         providerSummary: diagnosticsSummary([]),
       }),
@@ -44,10 +64,11 @@ export function configurationFailure({ command, root, format, issues, write }) {
     write(`Repository root: ${root}`);
     for (const issue of issues) {
       write(
-        `\nERROR ${issue.field}\n${issue.message}` +
+        `\nERROR${issue.code ? ` ${issue.code}` : ""} ${issue.field}\n${issue.message}` +
           (issue.hint ? `\nHint: ${issue.hint}` : ""),
       );
     }
+    outputConfigurationScope(null, write);
     if (issues.some((issue) => issue.field !== ".repoatlas/config.yaml")) {
       write(
         "\nEdit .repoatlas/config.yaml: `paths` describe your repository layout, " +
@@ -61,10 +82,16 @@ export function configurationFailure({ command, root, format, issues, write }) {
   }
 
   return {
+    apiVersion: ["inspect", "options"].includes(command) ? "repoatlas.path-inspection/v1" : "repoatlas.analysis/v1",
     ok: false,
     command,
     diagnostics: [],
     errors,
     lintResults: [],
+    execution: { apiVersion: "repoatlas.execution/v1", records: [] },
+    coverage: null,
+    configuration: { apiVersion: "repoatlas.configuration-scope/v1", status: "invalid", exclusions: [], command: { name: command, exclusions: [] } },
   };
 }
+
+export { outputConfigurationScope };

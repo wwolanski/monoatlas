@@ -107,12 +107,12 @@ describe("structure capability transitions", () => {
     expect(workflowNodes.length).toBeGreaterThan(0);
     expect(workflowNodes.every((node) => node.owner === "orders")).toBe(true);
     expect(workflowNodes.find((node) => node.stateRole === "binding")?.role).toBe("ui");
-    const dependencies = JSON.parse(resolved.entries.find((entry) => entry.path === "package.json")!.content!).dependencies;
+    const dependencies = (JSON.parse(resolved.entries.find((entry) => entry.path === "package.json")!.content!) as { dependencies: Record<string, string> }).dependencies;
     expect(dependencies).toMatchObject({ xstate: "5.33.3", "@xstate/react": "6.1.0" });
     expect(dependencies).not.toHaveProperty("zustand");
     expect(dependencies).not.toHaveProperty("@tanstack/react-query");
     const restored = project(setSeedDecision(next, "orders", "workflow-engine", "custom"));
-    expect(JSON.parse(restored.entries.find((entry) => entry.path === "package.json")!.content!).dependencies).not.toHaveProperty("xstate");
+    expect((JSON.parse(restored.entries.find((entry) => entry.path === "package.json")!.content!) as { dependencies: Record<string, string> }).dependencies).not.toHaveProperty("xstate");
   });
 
   it("reconciles atomic Zustand subscriptions and direct access when switching to native React", () => {

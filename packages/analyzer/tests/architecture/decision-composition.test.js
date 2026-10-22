@@ -5,6 +5,7 @@ import {
   architectureConfigSchema,
   architectureDecisionCatalog,
   createReferenceArchitecture,
+  materializeArchitecture,
   normalizeArchitecture,
 } from "@/architecture/index.js";
 import { lintMessageRegistry } from "@/registry/message-registry.js";
@@ -187,11 +188,11 @@ describe("decision-composed reference architecture v2", () => {
   it("keeps every catalog option schema-synchronized and every referenced rule registered", () => {
     const ajv = new Ajv({ allErrors: true });
     const validate = ajv.compile(architectureConfigSchema);
-    expect(validate({ version: 2 })).toBe(true);
+    expect(validate(materializeArchitecture({ version: 2 }, { featureNames: ["orders"] }))).toBe(true);
     for (const [id, definition] of Object.entries(architectureDecisionCatalog.decisions)) {
-      expect(architectureConfigSchema.properties.decisions.properties[id].enum).toEqual(Object.keys(definition.options));
+      expect(architectureConfigSchema.properties.decisions.properties[id].enum).toEqual([...Object.keys(definition.options), null]);
       const featureSchema = architectureConfigSchema.properties.features.patternProperties["^[a-zA-Z][a-zA-Z0-9_-]*$"].properties.decisions;
-      expect(Object.hasOwn(featureSchema.properties, id)).toBe(definition.scope === "feature");
+      expect(Object.hasOwn(featureSchema.properties, id)).toBe(architectureDecisionCatalog.blueprints["feature-layered"].featureOverrides.includes(id));
     }
     expect(validate({ version: 2, decisions: { "api-operations": "unknown" } })).toBe(false);
     const codes = new Set(Object.values(lintMessageRegistry).flatMap((category) => Object.values(category).map(({ code }) => code)));

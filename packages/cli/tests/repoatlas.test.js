@@ -7,7 +7,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { runRepoAtlas } from "@cli/run-cli.js";
-import { loadConfig } from "@repoatlas/analyzer/config";
+import { loadConfig, materializeRepositoryConfig, readRepositoryConfig } from "@repoatlas/analyzer/config";
 import { prepareReactPlatformFixture } from "./helpers/react-platform-fixture.js";
 
 const roots = [];
@@ -177,7 +177,7 @@ describe("repoatlas CLI", () => {
     const failed = await runRepoAtlas({ root, argv: ["check"], write() {} });
     expect(failed).toMatchObject({
       ok: false,
-      errors: [expect.objectContaining({ stage: "configuration", field: ".repoatlas/config.yaml" })],
+      errors: expect.arrayContaining([expect.objectContaining({ stage: "configuration", field: "configVersion", code: "missing-declaration" })]),
     });
     expect(snapshot(root)).toEqual(beforeCheck);
 
@@ -385,10 +385,10 @@ describe("repoatlas CLI", () => {
     fs.mkdirSync(path.join(root, "src"));
     await runRepoAtlas({ root, argv: ["init"], write() {} });
     prepareReactPlatformFixture(root);
-    fs.appendFileSync(
-      path.join(root, ".repoatlas/config.yaml"),
-      "  STRUCTURE-001:\n    options:\n      directory: application/src\n",
-    );
+    const configPath = path.join(root, ".repoatlas/config.yaml");
+    const config = readRepositoryConfig(root).parsed;
+    config.rules["STRUCTURE-001"] = { enabled: true, severity: null, options: { directory: "application/src" }, exceptions: [] };
+    fs.writeFileSync(configPath, JSON.stringify(config));
 
     const result = await runRepoAtlas({
       root,
@@ -416,24 +416,10 @@ describe("repoatlas CLI", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-cli-layout-"));
     roots.push(root);
     fs.mkdirSync(path.join(root, ".repoatlas"), { recursive: true });
-    fs.writeFileSync(
-      path.join(root, ".repoatlas/config.yaml"),
-      `paths:
-  source: client/src
-  features: client/src/features
-  packages: packages
-  tests: tests
-  tsconfig: client/tsconfig.json
-tools:
-  eslint:
-    enabled: true
-  typecheck:
-    enabled: true
-    project: client/tsconfig.json
-  knip:
-    enabled: false
-`,
-    );
+    fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(materializeRepositoryConfig({
+      paths: { source: "client/src", features: "client/src/features", packages: "packages", tests: "tests", tsconfig: "client/tsconfig.json" },
+      tools: { eslint: { enabled: true }, typecheck: { enabled: true, projects: ["client/tsconfig.json"] }, knip: { enabled: false } },
+    })));
     const output = [];
 
     const result = await runRepoAtlas({

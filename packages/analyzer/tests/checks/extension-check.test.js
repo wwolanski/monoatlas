@@ -5,6 +5,8 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { describe, expect, it } from "vitest";
+import { stringify } from "yaml";
+import { materializeRepositoryConfig } from "@repoatlas/analyzer/config";
 
 import {
   runExtensionCheck,
@@ -44,6 +46,7 @@ export default {
 };
 `,
       );
+      fs.writeFileSync(path.join(extensionDirectory, "config.yaml"), stringify(materializeRepositoryConfig()));
 
       const result = spawnSync(
         process.execPath,

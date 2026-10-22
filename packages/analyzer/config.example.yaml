@@ -1,31 +1,6 @@
-# This is an example `.repoatlas/config.yaml`. `repoatlas init` generates the
-# same sections and fills the paths from the directories it finds in the repo.
-# Optional explicit architecture contract (seed enables it automatically).
-# When enabled, features must be an immediate child of source; packages and
-# tests must be outside source. Review docs/reference-architecture.md first.
-# architecture:
-#   profile: feature-layered
-#   version: 2
-#   blueprint: feature-layered
-#   extensions:
-#     backend-integration: true
-#   decisions:
-#     http-client: shared
-#     use-case-organization: flat
-#     api-operations: read-write
-#     api-contracts: dto
-#   features:
-#     billing:
-#       extensions:
-#         client-state: true
-#       decisions:
-#         state-selectors: directory
-#   layers:
-#     domain: domain
-#     application: application
-#     infrastructure: infrastructure
-#     ui: ui
-#     composition: composition
+# Complete explicit configuration for generic adoption.
+# init detects paths; config --proposal prepares reviewed updates without writing.
+# applications: null and architecture: null explicitly leave those contracts unmanaged.
 paths:
   # All paths are relative to the repository root, not to .repoatlas/.
   # Production code scanned by ESLint and architecture checks.
@@ -61,6 +36,7 @@ typescript:
   manifest:
     - "src/**/*.ts"
     - "src/**/*.tsx"
+  defaultProjectFiles: []
 
 typeLocality:
   ignoredPrefixes: []
@@ -75,7 +51,16 @@ testing:
     - path: e2e
       ownership: external
   externalPatterns:
-    - "**/{integration,e2e,contract,contracts,acceptance}/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}"
+    - "**/{integration,e2e,contract,contracts,acceptance}/**/*.{cjs,cts,js,jsx,\
+      mjs,mts,ts,tsx}"
+  packages: null
+  filePatterns:
+    - "**/__tests__/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}"
+    - "**/{test,tests}/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}"
+    - "**/*.{test,spec}.{cjs,cts,js,jsx,mjs,mts,ts,tsx}"
+  supportPatterns:
+    - "**/{fixtures,mocks,__mocks__,testing}/**/*.{cjs,cts,js,jsx,mjs,mts,ts,ts\
+      x}"
 
 tools:
   eslint:
@@ -94,10 +79,11 @@ tools:
     # Used only for a nested package without a root workspace manifest.
     # directory: client
     project: tsconfig.json
+    directory: null
   output:
     format: text
 
-# Every rule is enabled by default. Exception globs are relative to this
+# rulePolicy: registry explicitly selects bundled rule defaults. Exception globs are relative to this
 # repository root and apply only to their own rule.
 rules:
   # Local relative and canonical-alias imports must name the emitted suffix.
@@ -113,6 +99,9 @@ rules:
         .mjs: .mjs
         .cjs: .cjs
       assetExtensions: preserve
+    enabled: true
+    severity: null
+    exceptions: []
   # Relative module specifiers are forbidden inside paths.source by default.
   # Set relativePolicy: allow-within-module to permit relative imports only
   # within one configured feature. canonicalAlias inherits alias when omitted.
@@ -124,38 +113,69 @@ rules:
         - "src/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}"
     exceptions:
       - "src/generated/**"
+    enabled: true
+    severity: null
   # A feature consumer may use only these module-relative public entrypoints.
   ARCH-007:
     options:
-      entrypoints: [index.ts, index.tsx, index.js, index.jsx]
+      entrypoints: [ index.ts, index.tsx, index.js, index.jsx ]
+    enabled: true
+    severity: null
+    exceptions: []
   # Internal code cannot import its own public entrypoint. Keep contract-test
   # exceptions narrow and scoped to this rule.
   ARCH-020:
     options:
-      entrypoints: [index.ts, index.tsx, index.js, index.jsx]
+      entrypoints: [ index.ts, index.tsx, index.js, index.jsx ]
     exceptions:
       - "src/features/*/__contract__/public-api.test.ts"
+    enabled: true
+    severity: null
   # Shared code must remain independent of features, including their public
   # APIs and types. Pass feature-specific data or callbacks into shared.
   ARCH-024:
     enabled: true
+    severity: null
+    options: {}
+    exceptions: []
   # Keep application wiring in <paths.source>/app; inject implementations
   # into shared through contracts owned by shared.
   ARCH-025:
     enabled: true
+    severity: null
+    options: {}
+    exceptions: []
   # Warn when a feature export exists only for module-owned tests. Keep this a
   # warning because published consumers may live outside the repository.
   TEST-002:
     severity: warning
+    enabled: true
+    options: {}
+    exceptions: []
   # Requires paths.source by default. Set directory: src to require root src/.
   STRUCTURE-001:
     options:
       directory: src
+    enabled: true
+    severity: null
+    exceptions: []
   QUALITY-001:
     severity: warning
     options:
       maxLines: 999
     exceptions: []
+    enabled: true
+applications: null
+architecture: null
+packagePolicy:
+  enabled: true
+  defaultLayout: flat
+  typeLocality: false
+  packages: {}
+rulePolicy: registry
+scaffolding: null
+configVersion: 1
+
 # Example:
 # rules:
 #   "RULE-ID":

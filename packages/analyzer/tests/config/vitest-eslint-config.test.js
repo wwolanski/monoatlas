@@ -1,7 +1,7 @@
 import { ESLint } from "eslint";
 import { describe, expect, it } from "vitest";
 
-import { createConfig } from "@/config/create-config.js";
+import { createConfig } from "../support/create-config.js";
 import { createVitestEslintConfigs, vitestEslintPlugin } from "@/config/vitest-eslint-config.js";
 
 const paths = {
@@ -13,13 +13,16 @@ const paths = {
 };
 
 function vitestConfig(overrides = {}) {
+  const { testing: authoredTesting = { client: { runner: "vitest" } }, paths: authoredPaths = {}, ...rest } = overrides;
+  const clientTesting = authoredTesting.client ?? null;
   return createConfig({
     config: {
       root: process.cwd(),
-      paths,
-      testing: { client: { runner: "vitest" }, ...overrides.testing },
+      applications: { client: { kind: "react-client", root: "client", testing: clientTesting } },
+      paths: { packages: authoredPaths.packages ?? null, tsconfig: authoredPaths.tsconfig ?? paths.tsconfig },
+      testing: { packages: authoredTesting.packages ?? null },
       typescript: { manifest: [], defaultProjectFiles: [] },
-      ...overrides,
+      ...rest,
     },
   });
 }

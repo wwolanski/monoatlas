@@ -1,3 +1,4 @@
+import { minimatch } from "minimatch";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -109,6 +110,7 @@ function inspectPath(issues, root, field, value, expected, { required = false } 
 
 function addDirectoryRequirements(requirements, config, names) {
   for (const name of names) {
+    if (name === "tests" && config.applications && Object.values(config.applications).every((app) => app.testing === null)) continue;
     requirements.set(`paths.${name}`, {
       value: config.paths[name],
       expected: "directory",
@@ -119,6 +121,7 @@ function addDirectoryRequirements(requirements, config, names) {
 function getRequirements(config, command) {
   const requirements = new Map();
   for (const [packagePath, packageConfig] of Object.entries(config.packagePolicy?.packages ?? {})) {
+    if (config.packagePolicy.enabled === false || packageConfig.enabled === false) continue;
     requirements.set(`packagePolicy.packages[${packagePath}]`, {
       value: packagePath,
       expected: "directory",
@@ -131,7 +134,7 @@ function getRequirements(config, command) {
         required: true,
       });
     }
-    for (const [layer, layerPath] of Object.entries(packageConfig.layers)) {
+    for (const [layer, layerPath] of Object.entries(packageConfig.layout === "layered" ? packageConfig.layers : {})) {
       requirements.set(`packagePolicy.packages[${packagePath}].layers.${layer}`, {
         value: path.posix.join(packagePath, layerPath),
         expected: "directory",
@@ -246,6 +249,24 @@ export function validateRepositoryLayout(config, { command = "check" } = {}) {
       requirement.expected,
       { required: requirement.required },
     );
+  }
+
+  if (config.architecture && config.paths?.features) {
+    const scope = config.paths.features;
+    const directory = path.resolve(root, scope);
+    let entries = [];
+    try { entries = fs.readdirSync(directory, { withFileTypes: true }); }
+    catch (error) { if (!["ENOENT", "ENOTDIR"].includes(error.code)) throw error; }
+    for (const entry of entries) {
+      const relative = `${scope}/${entry.name}`;
+      if (!entry.isDirectory() || entry.name.startsWith(".") || entry.name === "__tests__" ||
+          (config.ignores ?? []).some((pattern) => minimatch(relative, pattern, { dot: true }) || minimatch(`${relative}/`, pattern, { dot: true }))) continue;
+      if (!Object.hasOwn(config.architecture.features, entry.name)) issues.push({
+        field: `architecture.features.${entry.name}`, value: relative, code: "undeclared-feature",
+        message: "Feature directory has no explicit architecture declaration; its decisions cannot be inferred from the template during check.",
+        hint: "Declare this feature's decisions, extensions and presets. Review repoatlas config --proposal before adopting the proposed choices.",
+      });
+    }
   }
 
   return issues.map((issue) => ({

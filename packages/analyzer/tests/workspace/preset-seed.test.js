@@ -31,7 +31,11 @@ it.each([
   linkWorkspaceNodeModules(root);
   const config = loadConfig(root);
   expect(config.architecture.features.orders.presets).toEqual(profile(preset).presets);
-  expect(config.architecture.features.orders.decisions).toEqual({});
+  expect(config.architecture.features.orders.decisions).toMatchObject({
+    "api-contracts": preset === "simple" ? "colocated" : "dto",
+    "api-operations": preset === "advanced" ? "read-write" : "flat",
+    "use-case-organization": "flat",
+  });
   expect(seedWorkspace(root, options).entries).toEqual([]);
   const result = await analyzeRepository({ root, command: "check" });
   expect(result.errors).toEqual([]);
@@ -44,7 +48,7 @@ it.each([
   const node = reference.nodes.find((entry) => entry.path === target);
   expect(inspected.context.presets).toEqual(reference.presetRecord);
   expect(inspected.options).toEqual(getArchitectureOptions(reference, node, { featureName: "orders" }));
-  expect(inspected.context.decisions.filter((entry) => entry.module === "backend-integration").every((entry) => entry.source === "preset")).toBe(true);
+  expect(inspected.context.decisions.filter((entry) => entry.module === "backend-integration").every((entry) => entry.source === "feature")).toBe(true);
   fs.rmSync(path.join(root, target), { recursive: true });
   const violations = checkReferenceStructure(config);
   expect(violations).toContainEqual(expect.objectContaining({ ruleId: "STRUCTURE-002", location: { file: target } }));

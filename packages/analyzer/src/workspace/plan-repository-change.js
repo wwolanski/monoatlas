@@ -16,8 +16,11 @@ const digest = (value) => contentFingerprint(canonicalJson(value));
 const inside = (parent, target) => target === parent || target.startsWith(`${parent}/`);
 
 function catalogFingerprint() {
-  return digest(["decision-catalog.json", "decision-skeleton.json", "seed-templates.json", "library-integration-catalog.json", "client-testing-catalog.json", "application-catalog.json"].map((file) =>
-    JSON.parse(fs.readFileSync(new URL(`../architecture/${file}`, import.meta.url), "utf8"))));
+  const catalogs = ["decision-catalog.json", "decision-skeleton.json", "seed-templates.json", "library-integration-catalog.json", "client-testing-catalog.json", "application-catalog.json", "repository-config-catalog.json"].map((file) =>
+    JSON.parse(fs.readFileSync(new URL(`../architecture/${file}`, import.meta.url), "utf8")));
+  const sources = ["explicit-architecture.js", "repository-configuration.js", "decisions.js", "change-comparison.js"].map((file) =>
+    fs.readFileSync(new URL(`../architecture/${file}`, import.meta.url), "utf8"));
+  return digest({ catalogs, sources });
 }
 
 

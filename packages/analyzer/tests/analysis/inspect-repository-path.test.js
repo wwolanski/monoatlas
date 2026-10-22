@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { inspectRepositoryPath } from "@repoatlas/analyzer";
 import { createReferenceArchitecture, getNodeInspection } from "@repoatlas/analyzer/architecture";
+import { explicitFixtureConfig } from "../support/explicit-fixture-config.js";
 
 const roots = [];
 function temporaryRoot() {
@@ -13,12 +14,12 @@ function temporaryRoot() {
 }
 function fixture() {
   const root = temporaryRoot();
-  const config = {
+  const config = explicitFixtureConfig({
     paths: { source: "client/src", features: "client/src/modules", packages: null, tests: null, tsconfig: null },
     architecture: { profile: "feature-layered", version: 2, layers: { infrastructure: "adapters", ui: "presentation" },
       extensions: { "backend-integration": true },
       features: { orders: { decisions: { "api-operations": "read-write", "api-contracts": "dto" } } } },
-  };
+  }, { featureNames: ["orders", "billing"] });
   fs.mkdirSync(path.join(root, ".repoatlas"));
   fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(config));
   fs.writeFileSync(path.join(root, ".repoatlas/index.js"), 'throw new Error("Inspection must not execute repository code");\n');
@@ -50,7 +51,7 @@ describe("public repository path inspection", () => {
     const target = "client/src/modules/orders/adapters/api";
     config.rules = { "STRUCTURE-002": false, "ARCH-010": { exceptions: [target] } };
     config.tools = { eslint: { enabled: false } };
-    fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(config));
+    fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(explicitFixtureConfig(config, { featureNames: ["orders", "billing"] })));
     const result = inspectRepositoryPath({ root, target });
     expect(result.options).toMatchObject({ apiVersion: "repoatlas.architecture-options/v1", scope: "feature", owner: "orders" });
     expect(result.options.decisions.find((decision) => decision.id === "http-client").options.every((option) => !option.available && option.reasons.some((reason) => reason.code === "repository-scope"))).toBe(true);
@@ -104,7 +105,7 @@ describe("public repository path inspection", () => {
     const billing = inspectRepositoryPath({ root, target: "client/src/modules/billing/adapters/api" });
 
     expect(orders.context.decisions).toContainEqual(expect.objectContaining({ id: "api-operations", value: "read-write", source: "feature", owner: "orders" }));
-    expect(billing.context.decisions).toContainEqual(expect.objectContaining({ id: "api-operations", value: "flat", source: "blueprint", owner: "billing" }));
+    expect(billing.context.decisions).toContainEqual(expect.objectContaining({ id: "api-operations", value: "flat", source: "feature", owner: "billing" }));
     expect(inspectRepositoryPath({ root, target: "client/src/modules/billing/adapters/api/read" }).status).toBe("unrecognized");
     expect(inspectRepositoryPath({ root, target: "client/src/modules/orders/adapters/api/write" }).status).toBe("missing-declared");
   });
@@ -211,21 +212,27 @@ describe("public repository path inspection", () => {
     expect(JSON.stringify(result)).not.toContain('"owner":"example"');
   });
 
-  it.each([false, true])("returns no-profile without configuration/profiling (config=%s)", (configured) => {
+  it.each([false, true])("requires a complete configuration before returning an architecture profile (config=%s)", (configured) => {
     const root = temporaryRoot();
     if (configured) {
       fs.mkdirSync(path.join(root, ".repoatlas"));
-      fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), "architecture: null\n");
+      fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(explicitFixtureConfig({ architecture: null })));
     }
     const before = snapshot(root);
-    expect(inspectRepositoryPath({ root, target: "src/api" })).toMatchObject({ status: "no-profile", architecture: null, node: null, context: { decisions: [] } });
+    if (configured) {
+      expect(inspectRepositoryPath({ root, target: "src/api" })).toMatchObject({ status: "no-profile", architecture: null, node: null, context: { decisions: [] } });
+    } else {
+      expect(() => inspectRepositoryPath({ root, target: "src/api" })).toThrow("Repository configuration is missing");
+    }
     expect(snapshot(root)).toEqual(before);
   });
 
   it.each([{ version: 1 }, { version: 3 }, { profile: "unknown", version: 9 }])("reports an unsupported contract without migrating it: %j", (architecture) => {
     const root = temporaryRoot();
     fs.mkdirSync(path.join(root, ".repoatlas"));
-    fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify({ architecture }));
+    const config = explicitFixtureConfig({ architecture: null });
+    config.architecture = architecture;
+    fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(config));
     const before = snapshot(root);
     const result = inspectRepositoryPath({ root, target: "src/api" });
     expect(result).toMatchObject({ status: architecture.profile ? "unsupported-profile" : "unsupported-version", node: null, feature: null });
@@ -235,7 +242,9 @@ describe("public repository path inspection", () => {
   it.each([{ apiStyle: "flat" }, { uiStyle: "split" }, { httpClient: "shared" }])("rejects unversioned legacy architecture fields as invalid configuration: %j", (architecture) => {
     const root = temporaryRoot();
     fs.mkdirSync(path.join(root, ".repoatlas"));
-    fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify({ architecture }));
+    const config = explicitFixtureConfig({ architecture: null });
+    config.architecture = architecture;
+    fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(config));
     const before = snapshot(root);
     expect(() => inspectRepositoryPath({ root, target: "src/api" })).toThrow();
     expect(snapshot(root)).toEqual(before);
@@ -244,7 +253,13 @@ describe("public repository path inspection", () => {
   it.each(["paths: [", "tools: { output: { format: yaml } }", "architecture: []", 'architecture: { version: "2" }'])("rejects invalid configuration: %s", (source) => {
     const root = temporaryRoot();
     fs.mkdirSync(path.join(root, ".repoatlas"));
-    fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), source);
+    if (source === "paths: [") fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), source);
+    else {
+      const config = explicitFixtureConfig({ architecture: null });
+      if (source.startsWith("tools:")) config.tools.output.format = "yaml";
+      else config.architecture = source === "architecture: []" ? [] : { version: "2" };
+      fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(config));
+    }
     const before = snapshot(root);
     expect(() => inspectRepositoryPath({ root, target: "src" })).toThrow();
     expect(snapshot(root)).toEqual(before);

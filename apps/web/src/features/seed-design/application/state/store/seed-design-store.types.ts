@@ -16,6 +16,7 @@ export interface SeedDesignActions {
   setApplicationIdentity: (id: string) => void;
   setApplicationRoot: (root: string) => void;
   setClientTesting: (key: keyof ClientTestingOptions, value: string) => void;
+  setClientTestingEnabled: (enabled: boolean) => void;
   clearSelectionNotice: () => void;
   reset: () => void;
 }

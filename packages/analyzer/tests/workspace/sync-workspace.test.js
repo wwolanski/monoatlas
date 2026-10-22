@@ -405,8 +405,7 @@ describe("workspace synchronization", () => {
   it("does not replace a single explicitly selected typecheck project with discovered projects", () => {
     const root = createRoot();
     editConfig(root, (config) => {
-      delete config.tools.typecheck.projects;
-      config.tools.typecheck.project = "custom/tsconfig.json";
+      config.tools.typecheck.projects = ["custom/tsconfig.json"];
     });
     addPackage(root, "new");
     syncWorkspace(root);

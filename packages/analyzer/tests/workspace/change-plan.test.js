@@ -94,13 +94,13 @@ describe("repository change planning public API", () => {
     for (const [file, contents] of before) expect(after.get(file).equals(contents)).toBe(true);
   });
 
-  it("keeps inherited add-feature choices out of config and isolates sibling scope", () => {
+  it("materializes inherited add-feature choices and isolates sibling scope", () => {
     const root = rootWithOrders();
     const plan = planRepositoryChange({ root, change: { kind: "add-feature", feature: "returns" } });
     expect(plan.scope).toMatchObject({ feature: "returns", path: "client/src/features/returns" });
-    expect(plan.operations.some((entry) => entry.kind === "update-config")).toBe(false);
+    expect(plan.operations.some((entry) => entry.kind === "update-config")).toBe(true);
     expect(plan.operations.some((entry) => entry.path.includes("billing"))).toBe(false);
-    expect(plan.choices.explicit).toEqual([]);
+    expect(plan.choices.explicit).toContainEqual(expect.objectContaining({ field: "architecture.features.returns.decisions" }));
     expect(validateRepositoryChangePlan({ root, plan }).valid).toBe(true);
     write(root, "client/src/features/billing/infrastructure/api/new-file.ts", "export const extra = 1;\n");
     expect(validateRepositoryChangePlan({ root, plan }).valid).toBe(true);
@@ -148,7 +148,7 @@ describe("repository change planning public API", () => {
   it("plans the requested nested public entrypoint and all its missing parents", () => {
     const root = rootWithOrders();
     const plan = planRepositoryChange({ root, change: { kind: "add-feature", feature: "returns", policy: {
-      rules: { "ARCH-007": { options: { entrypoints: ["public/api.ts"] } } },
+      rules: { "ARCH-007": { enabled: true, severity: null, options: { entrypoints: ["public/api.ts"] }, exceptions: [] } },
     } } });
     expect(plan.operations).toContainEqual(expect.objectContaining({ kind: "create-directory", path: "client/src/features/returns/public" }));
     expect(plan.operations).toContainEqual(expect.objectContaining({ kind: "create-file", path: "client/src/features/returns/public/api.ts" }));
@@ -163,19 +163,19 @@ describe("repository change planning public API", () => {
 
   it("treats a null local decision as an explicit reset to the inherited preset", () => {
     const root = rootWithOrders();
-    editConfig(root, (config) => { config.architecture.features.orders.decisions = { "api-operations": "read-write" }; });
+    editConfig(root, (config) => { config.architecture.features.orders.decisions["api-operations"] = "read-write"; });
     const plan = planRepositoryChange({ root, change: {
       kind: "organize-api", feature: "orders", decisions: { "api-operations": null },
     } });
     expect(plan.choices.explicit).toContainEqual(expect.objectContaining({
       field: "architecture.features.orders.decisions.api-operations",
       before: "read-write",
-      after: null,
+      after: "flat",
     }));
     expect(plan.choices.effective).toContainEqual(expect.objectContaining({
       id: "api-operations",
       before: expect.objectContaining({ value: "read-write" }),
-      after: expect.objectContaining({ value: "flat", source: "preset" }),
+      after: expect.objectContaining({ value: "flat" }),
     }));
   });
 
@@ -209,7 +209,7 @@ describe("repository change planning public API", () => {
 
   it("uses configured ARCH-007 entrypoints when reporting public API impact", () => {
     const root = rootWithOrders();
-    editConfig(root, (config) => { config.rules["ARCH-007"] = { options: { entrypoints: ["feature.ts"] } }; });
+    editConfig(root, (config) => { config.rules["ARCH-007"] = { enabled: true, severity: null, options: { entrypoints: ["feature.ts"] }, exceptions: [] }; });
     fs.rmSync(path.join(root, "client/src/features/orders/index.ts"));
     write(root, "client/src/features/orders/feature.ts", "export {};\n");
     write(root, "client/src/features/orders/infrastructure/api/orders.ts", "export const loadOrders = () => [];\n");
@@ -253,9 +253,14 @@ describe("repository change planning public API", () => {
 
   it("keeps retiring API boundaries out of proposed file destinations", () => {
     const root = rootWithOrders();
-    editConfig(root, (config) => { config.architecture.features.orders.presets["backend-integration"].preset = "advanced"; });
+    editConfig(root, (config) => {
+      config.architecture.features.orders.presets["backend-integration"].preset = "advanced";
+      config.architecture.features.orders.decisions["api-operations"] = "read-write";
+    });
     write(root, "client/src/features/orders/infrastructure/api/read/orders.ts", "export const loadOrders = () => [];\n");
-    const plan = planRepositoryChange({ root, change: { kind: "organize-api", feature: "orders", presets: simple.presets } });
+    const plan = planRepositoryChange({ root, change: {
+      kind: "organize-api", feature: "orders", presets: simple.presets, decisions: { "api-operations": null },
+    } });
     expect(plan.tasks).toContainEqual(expect.objectContaining({ code: "retired-boundary", path: "client/src/features/orders/infrastructure/api/read" }));
     expect(plan.operations.find((entry) => entry.kind === "reorganize-file").destinations).toEqual(["client/src/features/orders/infrastructure/api"]);
     expect(plan.operations.some((entry) => entry.kind === "delete-file" || entry.kind === "delete-directory")).toBe(false);
@@ -267,9 +272,9 @@ describe("repository change planning public API", () => {
       kind: "add-feature", feature: "returns",
       policy: {
         rules: {
-          "ARCH-004": { severity: "warning" },
+          "ARCH-004": { enabled: true, severity: "warning", options: {}, exceptions: [] },
           "ARCH-007": false,
-          "ARCH-008": { enabled: true, exceptions: ["client/src/features/orders/**"] },
+          "ARCH-008": { enabled: true, severity: null, options: {}, exceptions: ["client/src/features/orders/**"] },
         },
         ignores: ["client/src/features/orders/generated/**"],
         tools: { eslint: { enabled: false } },

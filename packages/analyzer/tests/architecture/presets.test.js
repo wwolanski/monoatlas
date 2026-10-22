@@ -2,7 +2,7 @@ import Ajv from "ajv";
 import { describe, expect, it } from "vitest";
 import {
   architectureConfigSchema, architectureDecisionCatalog, createReferenceArchitecture,
-  getArchitectureOptions, getNodeInspection, normalizeArchitecture, validateArchitectureCatalog,
+  getArchitectureOptions, getNodeInspection, materializeArchitecture, normalizeArchitecture, validateArchitectureCatalog,
 } from "@repoatlas/analyzer/architecture";
 
 const selection = (preset) => ({ presets: { "backend-integration": { preset, version: 1 } } });
@@ -101,7 +101,9 @@ describe("feature-local API presets", () => {
 
   it("keeps shape schema synchronized and rejects old, repository and wrong-owner references", () => {
     const validate = new Ajv({ allErrors: true }).compile(architectureConfigSchema);
-    for (const preset of Object.keys(architectureDecisionCatalog.presets["backend-integration"].options)) expect(validate(architecture({ orders: selection(preset) }))).toBe(true);
+    for (const preset of Object.keys(architectureDecisionCatalog.presets["backend-integration"].options)) {
+      expect(validate(materializeArchitecture(architecture({ orders: selection(preset) }), { featureNames: ["orders"] }))).toBe(true);
+    }
     for (const value of [architecture({}, { presets: selection("simple").presets }), architecture({ orders: { presets: { ui: { preset: "simple", version: 1 } } } }), architecture({ orders: { presets: { "backend-integration": { preset: "simple", version: 0 } } } }), architecture({ orders: { presets: { "backend-integration": { preset: "unknown", version: 1 } } } })]) expect(validate(value)).toBe(false);
   });
 

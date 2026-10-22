@@ -185,7 +185,7 @@ export function syncWorkspace(root = process.cwd(), { dryRun = false } = {}) {
   const previous = readState(statePath, stateSource);
   const configSource = fs.readFileSync(configPath, "utf8");
   const currentConfig = parseScaffoldFile("config.yaml", configSource);
-  const hasApplications = Object.hasOwn(currentConfig, "applications");
+  const hasApplications = currentConfig.applications !== null && Object.hasOwn(currentConfig, "applications");
   const detected = detectRepositoryLayout(repositoryRoot, hasApplications ? { paths: resolvedConfig.paths } : {});
   const initialFiles = getScaffoldFiles(repositoryRoot, detected);
   const initialState = createScaffoldState(initialFiles);
@@ -241,8 +241,11 @@ export function syncWorkspace(root = process.cwd(), { dryRun = false } = {}) {
       const after = name === "knip.json"
         ? reconcileWorkspaces(value, getValue(before, keys), generated)
         : name === "config.yaml" && keys.join(".") === "tools.typecheck.projects" &&
-            current.tools?.typecheck?.project !== undefined && value === undefined
-          ? undefined
+            Array.isArray(value) && Array.isArray(getValue(before, keys)) &&
+            !equal(value, getValue(before, keys)) &&
+            value.every((project) => !(getValue(before, keys) ?? []).includes(project))
+          // A wholly replaced project list is an authored scope, not a discovery list.
+          ? value
           : reconcile(value, getValue(before, keys), generated);
       if (name === "knip.json" && keys.join(".") === "workspaces") {
         for (const [workspace, configured] of Object.entries(value ?? {})) {

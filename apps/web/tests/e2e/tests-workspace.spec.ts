@@ -45,7 +45,7 @@ test("application identity derives test paths and exports application-scoped cho
   const downloadPromise = page.waitForEvent("download");
   await dialog.getByRole("button", { name: "Download design JSON" }).click();
   const download = await downloadPromise;
-  const design = JSON.parse(await readFile((await download.path())!, "utf8")) as {
+  const design = JSON.parse(await readFile(await download.path(), "utf8")) as {
     applications: Record<string, { kind: string; root: string; testing: { coverage: string } }>;
     paths: Record<string, string | null>;
   };
@@ -92,4 +92,30 @@ test("invalid application drafts stay visible while Tests uses the last valid pr
   await configuration.getByRole("tab", { name: "Tests" }).click();
   await expect(configuration.getByRole("alert")).toHaveCount(0);
   await expect(configuration).toContainText("client/tests");
+});
+
+test("disables Vitest management while keeping browser journeys independently seeded", async ({ page }) => {
+  await page.goto("/structure.html");
+  const configuration = page.getByRole("complementary", { name: "Configuration" });
+  await configuration.getByRole("tab", { name: "Tests" }).click();
+  const manageTests = configuration.getByRole("switch", { name: "Manage Vitest tests" });
+  await expect(manageTests).toHaveAttribute("aria-checked", "true");
+  await manageTests.click();
+
+  await expect(manageTests).toHaveAttribute("aria-checked", "false");
+  await expect(configuration).toContainText("Vitest test management is disabled");
+  await expect(configuration.getByRole("combobox", { name: "Test runner" })).toHaveCount(0);
+  await expect(configuration).not.toContainText("vitest.config.js");
+  await expect(configuration).toContainText("client/tests/e2e/");
+  await expect(configuration.locator(".configuration-test-files code").filter({ hasText: /client\/tests\/e2e\/.*\.spec\.ts$/ }).first()).toBeVisible();
+
+  await page.getByRole("button", { name: "Preview seed" }).click();
+  const dialog = page.getByRole("dialog", { name: "Start with this structure" });
+  const downloadPromise = page.waitForEvent("download");
+  await dialog.getByRole("button", { name: "Download design JSON" }).click();
+  const download = await downloadPromise;
+  const design = JSON.parse(await readFile(await download.path(), "utf8")) as {
+    applications: Record<string, { testing: unknown }>;
+  };
+  expect(design.applications.client.testing).toBeNull();
 });

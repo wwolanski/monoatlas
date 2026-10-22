@@ -5,7 +5,7 @@ import path from "node:path";
 import { ESLint } from "eslint";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { createConfig } from "@/config/create-config.js";
+import { createConfig } from "../support/create-config.js";
 
 const roots = [];
 

@@ -2,7 +2,7 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { createConfig } from "@/config/create-config.js";
+import { createConfig } from "../support/create-config.js";
 
 describe("config paths", () => {
   it("supports a root source and omits patterns for disabled optional scopes", () => {

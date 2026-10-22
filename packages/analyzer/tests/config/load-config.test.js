@@ -3,8 +3,10 @@ import os from "node:os";
 import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
+import { parse } from "yaml";
 
 import { loadConfig } from "@/config/load-config.js";
+import { explicitFixtureConfig } from "../support/explicit-fixture-config.js";
 
 const temporaryRoots = [];
 
@@ -19,7 +21,7 @@ function writeConfig(contents) {
   temporaryRoots.push(root);
   const directory = path.join(root, ".repoatlas");
   fs.mkdirSync(directory, { recursive: true });
-  fs.writeFileSync(path.join(directory, "config.yaml"), contents);
+  fs.writeFileSync(path.join(directory, "config.yaml"), JSON.stringify(explicitFixtureConfig(parse(contents))));
   return root;
 }
 
@@ -108,7 +110,7 @@ tools:
   eslint:
     enabled: false
   typecheck:
-    project: tsconfig.build.json
+    projects: [tsconfig.build.json]
   output:
     format: json
 `);
@@ -117,7 +119,7 @@ tools:
       eslint: { enabled: false, maxOldSpaceSizeMb: 1536 },
       typecheck: {
         enabled: false,
-        project: "tsconfig.build.json",
+        project: ".repoatlas/tsconfig.json",
         projects: ["tsconfig.build.json"],
       },
       knip: {
@@ -133,6 +135,8 @@ tools:
   it("uses fresh default tool and rule controls", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-config-"));
     temporaryRoots.push(root);
+    fs.mkdirSync(path.join(root, ".repoatlas"), { recursive: true });
+    fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(explicitFixtureConfig()));
     const first = loadConfig(root);
     const second = loadConfig(root);
 
@@ -172,10 +176,10 @@ tools:
     });
   });
 
-  it("uses an empty rule-control map when no config exists", () => {
+  it("rejects a missing configuration instead of assuming empty rule controls", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-config-"));
     temporaryRoots.push(root);
-    expect(loadConfig(root).rules).toEqual({});
+    expect(() => loadConfig(root)).toThrow("Repository configuration is missing");
   });
 
   it("reports malformed rule controls through the config loader", () => {
@@ -221,7 +225,8 @@ paths:
   tsconfig: ./client/tsconfig.json
 tools:
   typecheck:
-    project: ./client/tsconfig.json
+    projects:
+      - ./client/tsconfig.json
 `);
 
     expect(loadConfig(root).paths).toEqual({
@@ -251,6 +256,7 @@ testing:
 `);
 
     expect(loadConfig(root).testing).toEqual({
+      packages: null,
       roots: [
         { path: "tests/unit", ownership: "mirrored" },
         { path: "e2e", ownership: "external" },
@@ -303,7 +309,7 @@ tools:
     expect(loadConfig(root).tools.knip.project).toBe("auto");
   });
 
-  it("infers a nested Knip package only when directory is not configured", () => {
+  it("keeps nested Knip package discovery disabled when directory is explicitly null", () => {
     const root = writeConfig("paths:\n  source: client/src\n");
     fs.mkdirSync(path.join(root, "client/src"), { recursive: true });
     fs.writeFileSync(
@@ -311,7 +317,7 @@ tools:
       JSON.stringify({ name: "client" }),
     );
 
-    expect(loadConfig(root).tools.knip.directory).toBe("client");
+    expect(loadConfig(root).tools.knip.directory).toBeNull();
   });
 
   it("makes legacy output ignore patterns recursive", () => {

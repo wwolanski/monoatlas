@@ -1,3 +1,5 @@
+import { materializeRepositoryConfig } from "#src/architecture/repository-configuration.js";
+
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
 
 /** React application tooling is rendered from data for identical browser and CLI output. */
@@ -13,7 +15,7 @@ export function createSeedTooling(design, sourceEntries) {
     compilerOptions: { noEmit: true }, include: manifest.map((pattern) => `../${pattern}`),
     exclude: ["../**/node_modules/**", "../**/dist/**", "../.repoatlas/**"],
   };
-  const config = {
+  const config = materializeRepositoryConfig({
     applications: design.applications,
     paths: { packages: paths.packages, tsconfig: "tsconfig.json" }, alias: "@",
     testing: { roots: [] },
@@ -30,7 +32,7 @@ export function createSeedTooling(design, sourceEntries) {
     rules: { "QUALITY-001": { severity: "warning", options: { maxLines: 999 }, exceptions: [] } },
     architecture,
     scaffolding: { version: 1, selection, runtime: design.runtime },
-  };
+  }, { featureNames: design.featureNames });
   const knip = {
     $schema: "https://unpkg.com/knip@6/schema.json", ignoreFiles: [".repoatlas/**"],
     project: [...new Set([paths.source, paths.packages, paths.tests].filter(Boolean))]

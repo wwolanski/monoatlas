@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "defaults": {
+    "applications": null,
+    "architecture": null,
+    "paths": { "source": "src", "features": null, "packages": null, "tests": null, "tsconfig": ".repoatlas/tsconfig.json" },
+    "alias": "@",
+    "ignores": ["**/coverage/**", "**/dist/**", "**/external_repos/**", "**/_context/**", "**/node_modules/**", "**/playwright-report/**", "**/test-results/**"],
+    "typescript": { "manifest": [], "defaultProjectFiles": [], "projects": [], "lintProject": null },
+    "typeLocality": { "ignoredPrefixes": [] },
+    "packagePolicy": { "enabled": true, "defaultLayout": "flat", "typeLocality": false, "packages": {} },
+    "testing": {
+      "packages": null,
+      "roots": [],
+      "filePatterns": ["**/__tests__/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}", "**/{test,tests}/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}", "**/*.{test,spec}.{cjs,cts,js,jsx,mjs,mts,ts,tsx}"],
+      "externalPatterns": ["**/{integration,e2e,contract,contracts,acceptance}/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}", "**/*.{integration,e2e,contract,acceptance}.{test,spec}.{cjs,cts,js,jsx,mjs,mts,ts,tsx}"],
+      "supportPatterns": ["**/{fixtures,mocks,__mocks__,testing}/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}"]
+    },
+    "tools": {
+      "eslint": { "enabled": true, "maxOldSpaceSizeMb": 1536 },
+      "typecheck": { "enabled": false, "projects": [] },
+      "knip": { "enabled": true, "config": ".repoatlas/knip.json", "directory": null, "project": ".repoatlas/tsconfig.json" },
+      "output": { "format": "text" }
+    },
+    "rulePolicy": "registry",
+    "rules": {},
+    "scaffolding": null
+  },
+  "packageLayers": { "domain": "src/domain", "application": "src/application", "infrastructure": "src/infrastructure", "ui": "src/ui", "composition": "src/composition" }
+}
