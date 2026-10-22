@@ -3,10 +3,10 @@ import { describe, expect, it } from "vitest";
 
 import { createSeedDesign, createSeedProject } from "@/architecture/index.js";
 
-function generated({ selector = "colocated", binding = "hooks", access = "actions", examples = true, nativeUi = false, paths } = {}) {
+function generated({ selector = "colocated", binding = "hooks", access = "actions", examples = true, nativeUi = false, root = "client" } = {}) {
   return createSeedProject(createSeedDesign({
+    applications: { client: { kind: "react-client", root } },
     featureNames: ["orders"],
-    paths: paths ?? { source: "src" },
     architecture: {
       extensions: { "client-state": true, "ui-state": true },
       decisions: {
@@ -29,25 +29,25 @@ describe("Zustand seed runtime", () => {
   it("generates runnable instance factories, providers and consumer APIs without optional examples", () => {
     const project = generated({ examples: false });
     const output = files(project);
-    const app = output["src/features/orders/application/state/store/store.ts"];
-    const ui = output["src/features/orders/ui/state/store/state.ts"];
+    const app = output["client/src/features/orders/application/state/store/store.ts"];
+    const ui = output["client/src/features/orders/ui/state/store/state.ts"];
     expect(app).toContain("export function createApplicationState()");
     expect(ui).toContain("export function createUiState()");
     expect(app).toContain("createStore<ApplicationState>()((set)");
     expect(app).toContain("reset: () => set({ selectedItemId: null })");
     expect(ui).toContain('reset: () => set({ draftText: "" })');
     expect(app + ui).not.toMatch(/from "react"|useStore|export const \w+ = createStore/);
-    expect(output["src/features/orders/ui/providers/application-state/application-state-provider.tsx"]).toContain("useState(createApplicationState)");
-    expect(output["src/features/orders/ui/providers/ui-state/ui-state-provider.tsx"]).toContain("useState(createUiState)");
-    expect(output["src/features/orders/composition/state-scope.tsx"])
+    expect(output["client/src/features/orders/ui/providers/application-state/application-state-provider.tsx"]).toContain("useState(createApplicationState)");
+    expect(output["client/src/features/orders/ui/providers/ui-state/ui-state-provider.tsx"]).toContain("useState(createUiState)");
+    expect(output["client/src/features/orders/composition/state-scope.tsx"])
       .toContain("<ApplicationStateProvider><UiStateProvider>{children}</UiStateProvider></ApplicationStateProvider>");
-    expect(output["src/features/orders/index.ts"]).toContain("FeatureStateScope");
-    expect(output["src/features/orders/ui/hooks/application-state/use-application-state.ts"])
+    expect(output["client/src/features/orders/index.ts"]).toContain("FeatureStateScope");
+    expect(output["client/src/features/orders/ui/hooks/application-state/use-application-state.ts"])
       .toContain("useStore(useApplicationStore(), selectSelectedItemId)");
-    expect(output["src/features/orders/ui/components/application-state-panel.tsx"]).toBeUndefined();
-    expect(output["src/features/orders/ui/components/ui-state-panel.tsx"]).toBeUndefined();
+    expect(output["client/src/features/orders/ui/components/application-state-panel.tsx"]).toBeUndefined();
+    expect(output["client/src/features/orders/ui/components/ui-state-panel.tsx"]).toBeUndefined();
     const knip = JSON.parse(output[".repoatlas/knip.json"]);
-    expect(knip.entry).toContain("src/features/orders/ui/hooks/application-state/use-application-state.ts");
+    expect(knip.entry).toContain("client/src/features/orders/ui/hooks/application-state/use-application-state.ts");
     expect(JSON.parse(output["package.json"]).dependencies.zustand).toBe("5.0.15");
   });
 
@@ -56,15 +56,15 @@ describe("Zustand seed runtime", () => {
     "respects $selector selectors, $binding bindings and $access writes", ({ selector, binding, access }) => {
       const output = files(generated({ selector, binding, access }));
       const filename = selector === "directory" ? "selectors/selectors.ts" : "store/store.ts";
-      const model = output["src/features/orders/application/state/store/store.ts"];
+      const model = output["client/src/features/orders/application/state/store/store.ts"];
       const appPath = selector === "colocated" ? "application/state/store/store.ts" : `application/state/${filename}`;
-      expect(output[`src/features/orders/${appPath}`]).toContain("selectSelectedItemId");
+      expect(output[`client/src/features/orders/${appPath}`]).toContain("selectSelectedItemId");
       expect(model).toContain("state-engine=zustand");
       expect(model).toContain(`state-access=${access}`);
       expect(model).toContain(`state-selectors=${selector}`);
       const uiStateFile = selector === "colocated" ? "ui/state/store/state.ts" : `ui/state/${filename}`;
-      expect(output[`src/features/orders/${uiStateFile}`]).toContain("selectDraftText");
-      const panel = output["src/features/orders/ui/components/application-state-panel.tsx"];
+      expect(output[`client/src/features/orders/${uiStateFile}`]).toContain("selectDraftText");
+      const panel = output["client/src/features/orders/ui/components/application-state-panel.tsx"];
       expect(panel).toContain('actions.selectItem("record-ada")');
       for (const [name, contextPath] of [
         ["Application", "ui/providers/application-state/application-state-context.ts"],
@@ -72,15 +72,15 @@ describe("Zustand seed runtime", () => {
       ]) {
         const api = access === "direct" ? `StoreApi<${name}State>`
           : `Pick<StoreApi<${name}State>, "getState" | "getInitialState" | "subscribe">`;
-        expect(output[`src/features/orders/${contextPath}`]).toContain(`createContext<${api} | null>`);
+        expect(output[`client/src/features/orders/${contextPath}`]).toContain(`createContext<${api} | null>`);
         const contractPrefix = name === "Application" ? "state" : "ui-state";
-        expect(output[`src/features/orders/${contextPath}`]).toContain(`${contractPrefix}-binding=${binding}; ${contractPrefix}-access=${access}`);
-        expect(output[`src/features/orders/${contextPath}`]).toContain("provider instance's store");
+        expect(output[`client/src/features/orders/${contextPath}`]).toContain(`${contractPrefix}-binding=${binding}; ${contractPrefix}-access=${access}`);
+        expect(output[`client/src/features/orders/${contextPath}`]).toContain("provider instance's store");
         if (binding === "hooks") {
           const segment = name === "Application" ? "application-state" : "ui-state";
-          expect(output[`src/features/orders/ui/hooks/${segment}/use-${segment}.ts`])
+          expect(output[`client/src/features/orders/ui/hooks/${segment}/use-${segment}.ts`])
             .toContain(`function use${name}Store(): ${api}`);
-          expect(output[`src/features/orders/ui/hooks/${segment}/use-${segment}.ts`]).toContain("state-binding=hooks");
+          expect(output[`client/src/features/orders/ui/hooks/${segment}/use-${segment}.ts`]).toContain("state-binding=hooks");
         }
       }
       if (binding === "hooks") {
@@ -88,7 +88,7 @@ describe("Zustand seed runtime", () => {
         expect(panel).not.toContain('from "zustand"');
       } else {
         expect(panel).toContain("useStore(store, selectSelectedItemId)");
-        expect(output["src/features/orders/ui/hooks/application-state/use-application-state.ts"]).toBeUndefined();
+        expect(output["client/src/features/orders/ui/hooks/application-state/use-application-state.ts"]).toBeUndefined();
       }
       for (const [path, content] of Object.entries(output).filter(([path]) => /\.tsx?$/.test(path))) {
         const source = ts.createSourceFile(path, content, ts.ScriptTarget.Latest, true);
@@ -99,18 +99,18 @@ describe("Zustand seed runtime", () => {
 
   it("keeps native React UI state and application Zustand within the same feature lifetime", () => {
     const output = files(generated({ nativeUi: true }));
-    expect(output["src/features/orders/composition/state-scope.tsx"])
+    expect(output["client/src/features/orders/composition/state-scope.tsx"])
       .toContain("<UiStateProvider><ApplicationStateProvider>{children}</ApplicationStateProvider></UiStateProvider>");
-    expect(output["src/features/orders/ui/components/greeting-form.tsx"]).toContain("useUiState()");
-    expect(output["src/features/orders/composition/greeting-feature.tsx"]).toContain("<ApplicationStatePanel />");
-    expect(output["src/features/orders/composition/greeting-feature.tsx"]).toContain("<UiStateDemo />");
+    expect(output["client/src/features/orders/ui/components/greeting-form.tsx"]).toContain("useUiState()");
+    expect(output["client/src/features/orders/composition/greeting-feature.tsx"]).toContain("<ApplicationStatePanel />");
+    expect(output["client/src/features/orders/composition/greeting-feature.tsx"]).toContain("<UiStateDemo />");
   });
 
   it("uses resolved source paths for imports and entrypoints", () => {
-    const output = files(generated({ examples: false, paths: { source: "client" } }));
-    expect(output["client/features/orders/ui/providers/application-state/application-state-provider.tsx"])
+    const output = files(generated({ examples: false, root: "web/client" }));
+    expect(output["web/client/src/features/orders/ui/providers/application-state/application-state-provider.tsx"])
       .toContain('from "@/features/orders/application/state/store/store.js"');
     expect(JSON.parse(output[".repoatlas/knip.json"]).entry)
-      .toContain("client/features/orders/ui/hooks/application-state/use-application-state.ts");
+      .toContain("web/client/src/features/orders/ui/hooks/application-state/use-application-state.ts");
   });
 });

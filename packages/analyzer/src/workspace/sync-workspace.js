@@ -179,17 +179,21 @@ export function syncWorkspace(root = process.cwd(), { dryRun = false } = {}) {
   }
   // Validate the input before planning writes. Layout validation is deliberately
   // deferred: stale paths are precisely what synchronization can repair.
-  loadConfig(repositoryRoot);
+  const resolvedConfig = loadConfig(repositoryRoot);
   const statePath = path.join(directory, SYNC_STATE_FILE);
   const stateSource = fs.existsSync(statePath) ? fs.readFileSync(statePath, "utf8") : null;
   const previous = readState(statePath, stateSource);
   const configSource = fs.readFileSync(configPath, "utf8");
   const currentConfig = parseScaffoldFile("config.yaml", configSource);
-  const detected = detectRepositoryLayout(repositoryRoot);
+  const hasApplications = Object.hasOwn(currentConfig, "applications");
+  const detected = detectRepositoryLayout(repositoryRoot, hasApplications ? { paths: resolvedConfig.paths } : {});
   const initialFiles = getScaffoldFiles(repositoryRoot, detected);
   const initialState = createScaffoldState(initialFiles);
   const baseline = previous.files["config.yaml"] ?? legacyConfigBaseline(currentConfig);
   const effectivePaths = reconcile(currentConfig.paths, baseline.paths, initialState.files["config.yaml"].paths);
+  if (hasApplications) {
+    for (const key of ["source", "features", "tests"]) effectivePaths[key] = resolvedConfig.paths[key];
+  }
   const layout = detectRepositoryLayout(repositoryRoot, { paths: effectivePaths });
   const knipPath = path.join(directory, "knip.json");
   const currentKnip = fs.existsSync(knipPath)
@@ -227,7 +231,11 @@ export function syncWorkspace(root = process.cwd(), { dryRun = false } = {}) {
     const before = previous.files[name] ?? (name === "config.yaml" ? baseline : {});
     const fileChanges = [];
     const merged = structuredClone(current);
-    for (const keys of managedFields(name)) {
+    const fields = name === "config.yaml" && hasApplications
+      ? managedFields(name).flatMap((keys) => keys.length === 1 && keys[0] === "paths"
+        ? [["paths", "packages"], ["paths", "tsconfig"]] : [keys])
+      : managedFields(name);
+    for (const keys of fields) {
       const value = getValue(current, keys);
       const generated = getValue(next, keys);
       const after = name === "knip.json"

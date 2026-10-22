@@ -42,7 +42,7 @@ function planSeed(root, options) {
     throw new TypeError("A seed design cannot be combined with architecture, path, feature or selection overrides.");
   }
   const design = hasDesign ? options.design : createSeedDesign({
-    architecture: options.architecture, paths: options.paths, runtime: options.runtime,
+    architecture: options.architecture, applications: options.applications, paths: options.paths, runtime: options.runtime,
     featureNames: options.featureNames === undefined ? [options.featureName ?? "example"] : options.featureNames, selection: options.selection,
   });
   const project = createSeedProject(design);
@@ -71,7 +71,7 @@ function planSeed(root, options) {
 
 /** Write exactly the browser-safe project after checking every target. */
 export function seedWorkspace(root = process.cwd(), options = {}) {
-  const allowed = ["dryRun", "design", "architecture", "paths", "featureName", "featureNames", "selection", "runtime"];
+  const allowed = ["dryRun", "design", "architecture", "applications", "paths", "featureName", "featureNames", "selection", "runtime"];
   for (const key of Object.keys(options)) if (!allowed.includes(key)) throw new TypeError(`Unknown seed option "${key}".`);
   const plan = planSeed(root, options);
   const dryRun = options.dryRun ?? false;

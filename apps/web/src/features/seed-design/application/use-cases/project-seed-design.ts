@@ -9,10 +9,12 @@ const blueprint = "feature-layered";
 const baseline = catalog.blueprints[blueprint];
 
 export function createSeedDocument(): SeedDocument {
+  const design = createSeedDesign();
   return {
     featureNames: ["orders"], activeFeatureName: "orders",
     configuration: { options: { decisions: { ...baseline.decisions }, extensions: { ...baseline.extensions } }, featureConfigurations: {} },
-    selection: { excluded: [], examples: [] }, selectionNotice: null, rootPaths: { source: createSeedDesign().paths.source, packages: null },
+    selection: { excluded: [], examples: [] }, selectionNotice: null,
+    applications: structuredClone(design.applications), paths: { packages: design.paths.packages },
   };
 }
 
@@ -34,7 +36,8 @@ export function architectureFromConfiguration({ options, featureConfigurations }
 export function projectSeedDesign(document: SeedDocument, previous?: SeedProjection): SeedProjection {
   try {
     const design = createSeedDesign({
-      architecture: architectureFromConfiguration(document.configuration), paths: document.rootPaths,
+      architecture: architectureFromConfiguration(document.configuration),
+      applications: document.applications, paths: document.paths,
       featureNames: document.featureNames.map((name) => name.trim()), selection: document.selection,
     });
     return { design, project: createSeedProject(design), error: null };

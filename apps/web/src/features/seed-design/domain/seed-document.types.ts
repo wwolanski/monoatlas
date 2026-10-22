@@ -1,6 +1,6 @@
 import type { SeedConfiguration } from "@web/features/seed-design/domain/seed-configuration.types.js";
 
-import type { SeedDesign, SeedProject } from "@repoatlas/analyzer/architecture";
+import type { Applications, ClientTestingOptions, SeedDesign, SeedProject } from "@repoatlas/analyzer/architecture";
 
 
 export interface SeedDocument {
@@ -12,7 +12,8 @@ export interface SeedDocument {
     examples: Array<SeedDesign["selection"]["examples"][number]>;
   };
   selectionNotice: string | null;
-  rootPaths: { source: string; packages: string | null };
+  applications: Applications;
+  paths: { packages: string | null };
 }
 
 export interface SeedProjection {
@@ -32,6 +33,8 @@ export type SeedEdit =
   | { type: "exclude"; nodeId: string; owner: string; excluded: boolean }
   | { type: "example"; id: string; owner: string; included: boolean }
   | { type: "root"; root: "packages"; enabled: boolean }
-  | { type: "source-path"; path: string }
+  | { type: "application-identity"; id: string }
+  | { type: "application-root"; root: string }
+  | { type: "client-testing"; key: keyof ClientTestingOptions; value: string }
   | { type: "dismiss-notice" }
   | { type: "reset" };

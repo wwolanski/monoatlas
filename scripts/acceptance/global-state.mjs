@@ -162,7 +162,7 @@ try {
   assert.match(files["client/src/app/main.ts"], /createElement\(Feature1/);
   assert.equal((files["client/src/app/main.ts"].match(/GlobalStateProvider as SeedProvider/g) ?? []).length, 1);
 
-  const testRoot = "tests";
+  const testRoot = `${project.design.paths.tests}/e2e`;
   write(appRoot, `${testRoot}/global-state.spec.ts`, `import { expect, test } from "@playwright/test";
 
 test("repository state is shared above feature views and resets on remount", async ({ page }) => {
@@ -208,6 +208,7 @@ test("repository state is shared above feature views and resets on remount", asy
   run(npm, ["run", "build"], appRoot);
   check(appRoot, installedCli);
   run(npm, ["test"], appRoot);
+  run(npm, ["run", "test:e2e"], appRoot);
   run(npm, ["install", "--no-audit", "--no-fund", "--no-save", "--no-package-lock",
     ...(process.env.REPOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []), ...tarballs, "zustand@5.0.15"], installer);
 
@@ -228,8 +229,10 @@ test("repository state is shared above feature views and resets on remount", asy
     run(npm, ["run", "build"], variantRoot);
     check(variantRoot, installedCli);
     if (name === "zustand-colocated-hooks" || name === "zustand-directory-direct") {
-      write(variantRoot, "tests/global-state.spec.ts", fs.readFileSync(path.join(appRoot, "tests/global-state.spec.ts"), "utf8"));
+      write(variantRoot, `${variantProject.design.paths.tests}/e2e/global-state.spec.ts`,
+        fs.readFileSync(path.join(appRoot, `${testRoot}/global-state.spec.ts`), "utf8"));
       run(npm, ["test"], variantRoot);
+      run(npm, ["run", "test:e2e"], variantRoot);
     }
   }
   const mixedComposition = createSeedProject(createInstalledSeedDesign({

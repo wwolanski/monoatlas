@@ -4,6 +4,8 @@ import path from "node:path";
 import { parse } from "yaml";
 import { normalizeArchitecture, createReferenceArchitecture } from "#src/architecture/reference.js";
 import { normalizeScaffolding } from "#src/architecture/seed-project.js";
+import { normalizeClientTesting, resolveClientTesting, normalizePackageTesting, resolvePackageTesting } from "#src/architecture/client-testing.js";
+import { normalizeApplications, resolveClientApplication, resolveApplicationPaths } from "#src/architecture/applications.js";
 
 import { normalizeRuleControls } from "#src/config/rule-controls.js";
 import { DEFAULT_PACKAGE_POLICY, normalizePackagePolicy } from "#src/config/package-policy.js";
@@ -59,6 +61,8 @@ const DEFAULT_TOOLS = {
 
 const TOOL_KEYS = new Set(["eslint", "typecheck", "knip", "output"]);
 const TESTING_KEYS = new Set([
+  "client",
+  "packages",
   "roots",
   "filePatterns",
   "externalPatterns",
@@ -380,6 +384,12 @@ function validateTesting(testing) {
       throw configError(`testing has unknown key "${key}"`);
     }
   }
+  if (testing.client !== undefined) normalizeClientTesting(testing.client);
+  if (testing.packages !== undefined) {
+    if (!Array.isArray(testing.packages)) throw configError("testing.packages must be an array.");
+    const packages = testing.packages.map(normalizePackageTesting);
+    if (new Set(packages.map((entry) => entry.path)).size !== packages.length) throw configError("testing.packages paths must be unique.");
+  }
   if (testing.roots !== undefined) {
     if (!Array.isArray(testing.roots)) {
       throw configError("testing.roots must be an array");
@@ -430,6 +440,10 @@ function validateConfig(config) {
   }
 
   if (config.paths !== undefined) validatePaths(config.paths);
+  if (config.applications !== undefined) {
+    resolveApplicationPaths(config.applications, config.paths);
+  }
+  if (config.testing?.client !== undefined) throw configError("Client testing belongs to applications.<id>.testing. Declare the owning application and remove testing.client.");
   if (config.architecture !== undefined) normalizeArchitecture(config.architecture);
   if (config.scaffolding !== undefined) normalizeScaffolding(config.scaffolding);
   if (config.alias !== undefined) {
@@ -509,9 +523,16 @@ function normalizeConfiguredTools(tools) {
   return normalized;
 }
 
-function normalizeConfiguredTesting(testing) {
+export function normalizeConfiguredTesting(testing, paths) {
+  const clientPlan = testing.client === undefined ? null : resolveClientTesting(paths, testing.client);
+  const packagePlans = (testing.packages ?? []).map((entry) => resolvePackageTesting(paths, entry));
   return {
-    roots: testing.roots.map((root) => ({
+    ...(testing.client === undefined ? {} : { client: normalizeClientTesting(testing.client) }),
+    ...(testing.packages === undefined ? {} : { packages: testing.packages.map(normalizePackageTesting) }),
+    roots: [...testing.roots.filter((root) => normalizePathValue(root.path) !== clientPlan?.featureRoot),
+      ...(clientPlan?.featureRoot ? [{ path: clientPlan.featureRoot, ownership: "mirrored" }] : []),
+      ...packagePlans.filter((plan) => !testing.roots.some((root) => normalizePathValue(root.path) === plan.root))
+        .map((plan) => ({ path: plan.root, ownership: "external" }))].map((root) => ({
       path: normalizePathValue(root.path),
       ownership: root.ownership,
     })),
@@ -522,11 +543,16 @@ function normalizeConfiguredTesting(testing) {
 }
 
 function mergeConfig(parsed, root, { discoverTools = true } = {}) {
+  const applications = parsed.applications === undefined ? undefined : normalizeApplications(parsed.applications);
+  const authoredPaths = applications ? resolveApplicationPaths(applications, parsed.paths) : parsed.paths;
   const mergedPaths = normalizeConfiguredPaths({
     ...DEFAULT_CONFIG.paths,
-    ...parsed.paths,
+    ...authoredPaths,
   });
+  const clientTesting = applications ? resolveClientApplication(applications).testing : parsed.testing?.client;
   const architecture = normalizeArchitecture(parsed.architecture);
+  if (parsed.testing?.client !== undefined) resolveClientTesting(mergedPaths, parsed.testing.client);
+  for (const entry of parsed.testing?.packages ?? []) resolvePackageTesting(mergedPaths, entry);
   const scaffolding = parsed.scaffolding === undefined ? undefined : normalizeScaffolding(parsed.scaffolding);
   if (architecture) {
     if (!mergedPaths.features) throw configError("feature-layered requires paths.features");
@@ -581,6 +607,7 @@ function mergeConfig(parsed, root, { discoverTools = true } = {}) {
   return {
     ...cloneDefaults(root),
     ...parsed,
+    ...(applications ? { applications } : {}),
     architecture,
     ...(scaffolding === undefined ? {} : { scaffolding }),
     paths: mergedPaths,
@@ -613,6 +640,7 @@ function mergeConfig(parsed, root, { discoverTools = true } = {}) {
     testing: normalizeConfiguredTesting({
       ...DEFAULT_CONFIG.testing,
       ...parsed.testing,
+      ...(clientTesting === undefined ? {} : { client: clientTesting }),
       roots: parsed.testing?.roots ?? DEFAULT_CONFIG.testing.roots,
       filePatterns:
         parsed.testing?.filePatterns ?? DEFAULT_CONFIG.testing.filePatterns,
@@ -621,7 +649,7 @@ function mergeConfig(parsed, root, { discoverTools = true } = {}) {
         DEFAULT_CONFIG.testing.externalPatterns,
       supportPatterns:
         parsed.testing?.supportPatterns ?? DEFAULT_CONFIG.testing.supportPatterns,
-    }),
+    }, mergedPaths),
     tools: normalizeConfiguredTools(mergedTools),
     rules: normalizeRuleControls(parsed.rules ?? {}),
   };

@@ -77,7 +77,24 @@ export function editSeedDesign(document: SeedDocument, edit: SeedEdit): SeedDocu
       if (edit.included) examples.push({ id: edit.id, owner: edit.owner });
       return { ...document, selectionNotice: null, selection: { ...document.selection, examples } };
     }
-    case "root": return { ...document, rootPaths: { ...document.rootPaths, [edit.root]: edit.enabled ? edit.root : null } };
-    case "source-path": return { ...document, rootPaths: { ...document.rootPaths, source: edit.path } };
+    case "root": return { ...document, paths: { ...document.paths, [edit.root]: edit.enabled ? edit.root : null } };
+    case "application-identity": {
+      const [[currentId, application]] = Object.entries(document.applications);
+      if (currentId === undefined || currentId === edit.id) return document;
+      const applications = { ...document.applications };
+      delete applications[currentId];
+      return { ...document, applications: { ...applications, [edit.id]: application } };
+    }
+    case "application-root": {
+      const [[id, application]] = Object.entries(document.applications);
+      if (id === undefined) return document;
+      return { ...document, applications: { ...document.applications, [id]: { ...application, root: edit.root } } };
+    }
+    case "client-testing": {
+      const [[id, application]] = Object.entries(document.applications);
+      if (id === undefined) return document;
+      const testing = { ...application.testing, [edit.key]: edit.value };
+      return { ...document, applications: { ...document.applications, [id]: { ...application, testing } } };
+    }
   }
 }

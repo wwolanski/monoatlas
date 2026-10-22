@@ -435,5 +435,5 @@ export function OrdersFeature(): ReactElement {
   }
 
   return { entries: output, features, bindings, providers,
-    tooling: createQuerySeedTooling(design.paths.tests ?? "e2e", features) };
+    tooling: createQuerySeedTooling(`${design.paths.tests}/e2e`, features) };
 }

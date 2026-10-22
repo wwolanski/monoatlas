@@ -1,7 +1,6 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { loadConfig } from "@repoatlas/analyzer/config";
 import { afterEach, describe, expect, it } from "vitest";
 import { runRepoAtlas } from "@cli/run-cli.js";
 import { prepareReactPlatformFixture } from "./helpers/react-platform-fixture.js";
@@ -24,8 +23,7 @@ describe("consistent public analysis outcomes", () => {
     knip.entry = ["client/src/app/main.ts"];
     fs.writeFileSync(knipPath, JSON.stringify(knip));
     const file = path.join(root, ".repoatlas/config.yaml");
-    const config = loadConfig(root);
-    delete config.root;
+    const config = JSON.parse(fs.readFileSync(file, "utf8"));
     config.rules = { "ARCH-007": { severity }, "STRUCTURE-002": { severity } };
     fs.writeFileSync(file, JSON.stringify(config));
     const output = [];

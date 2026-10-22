@@ -15,3 +15,5 @@ export { createSeedDesign, createSeedProject, getSeedCatalogFingerprint, normali
 
 export { default as seedRuntimeCatalog } from "#src/architecture/seed-runtime-catalog.json" with { type: "json" };
 export { libraryIntegrationCatalog, validateLibraryIntegrationCatalog, resolveLibraryIntegrations, collectLibraryIntegrationDependencies } from "#src/architecture/library-integrations.js";
+export { clientTestingCatalog, normalizeClientTesting, resolveClientTesting, normalizePackageTesting, resolvePackageTesting } from "#src/architecture/client-testing.js";
+export { applicationCatalog, applicationsConfigSchema, normalizeApplications, resolveClientApplication, resolveApplicationPaths } from "#src/architecture/applications.js";

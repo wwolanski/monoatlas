@@ -23,6 +23,7 @@ export function createReactSeedSource(design, references, sourceEntries, runtime
     examplesByOwner.set(example.owner, examples);
   }
   const output = [];
+  const testSubjects = [];
   const alias = (name) => {
     if (!name.startsWith(`${design.paths.source}/`)) {
       throw new TypeError("react-vite requires feature paths inside paths.source so the @/* alias covers application imports.");
@@ -157,6 +158,7 @@ export function ${scopeName}({ children }: ${scopeName}Props): ReactElement {
       exportName: scopeName,
     } : null;
     const entry = getNode(reference, "feature.public-entry");
+    testSubjects.push({ owner: feature.owner, model, operation, component, stateScope });
     const runtimeExports = featureBindings.flatMap(({ publicExports = [] }) => publicExports)
       .map(({ exportName, path }) => `export { ${exportName} } from ${quote(alias(path))};\n`).join("");
     const stateScopeExport = stateScope
@@ -208,5 +210,5 @@ input, button { font: inherit; padding: .65rem; border: 1px solid #8c9eb4; borde
 button { background: #224f90; color: white; cursor: pointer; }
 [role="alert"] { color: #a51d2d; }
 `);
-  return { entries: output, main: main.path };
+  return { entries: output, main: main.path, testSubjects };
 }

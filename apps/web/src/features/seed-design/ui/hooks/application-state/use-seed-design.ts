@@ -1,7 +1,7 @@
 import { useContext } from "react";
 import { useStore } from "zustand";
 
-import { selectActions, selectActiveFeatureName, selectDesign, selectFeatureNames, selectOptions, selectProject, selectProjectionError, selectRootPaths, selectSelection, selectSelectionNotice, selectValid } from "@web/features/seed-design/application/state/selectors/seed-design-selectors.js";
+import { selectActions, selectActiveFeatureName, selectApplications, selectDesign, selectFeatureNames, selectOptions, selectPaths, selectProject, selectProjectionError, selectSelection, selectSelectionNotice, selectValid } from "@web/features/seed-design/application/state/selectors/seed-design-selectors.js";
 import type { SeedDesignActions } from "@web/features/seed-design/application/state/store/seed-design-store.types.js";
 import type { SeedDocument } from "@web/features/seed-design/domain/seed-document.types.js";
 import { SeedDesignContext } from "@web/features/seed-design/ui/providers/application-state/seed-design-context.js";
@@ -14,7 +14,8 @@ interface SeedDesignView extends SeedDesignActions {
   options: ArchitectureSelections;
   selection: SeedDocument["selection"];
   selectionNotice: string | null;
-  rootPaths: SeedDocument["rootPaths"];
+  applications: SeedDocument["applications"];
+  paths: SeedDocument["paths"];
   design: SeedDesign;
   project: SeedProject;
   projectionError: string | null;
@@ -29,11 +30,12 @@ export function useSeedDesign(): SeedDesignView {
   const options = useStore(store, selectOptions);
   const selection = useStore(store, selectSelection);
   const selectionNotice = useStore(store, selectSelectionNotice);
-  const rootPaths = useStore(store, selectRootPaths);
+  const applications = useStore(store, selectApplications);
+  const paths = useStore(store, selectPaths);
   const design = useStore(store, selectDesign);
   const project = useStore(store, selectProject);
   const projectionError = useStore(store, selectProjectionError);
   const valid = useStore(store, selectValid);
   const actions = useStore(store, selectActions);
-  return { featureNames, activeFeatureName, options, selection, selectionNotice, rootPaths, design, project, projectionError, valid, ...actions };
+  return { featureNames, activeFeatureName, options, selection, selectionNotice, applications, paths, design, project, projectionError, valid, ...actions };
 }

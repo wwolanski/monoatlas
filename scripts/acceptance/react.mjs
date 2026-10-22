@@ -51,6 +51,7 @@ try {
   clean();
   run(npm, ["run", "build"]);
   run(npm, ["test"]);
+  run(npm, ["run", "test:e2e"]);
   console.log("PASS installed tarballs: complete check, production build and Chromium UI interaction");
 
   const domain = "client/src/features/orders/domain/forbidden-react.ts";
@@ -92,6 +93,7 @@ export function UnsafeRender(): ReactElement {
   clean();
   run(npm, ["run", "build"]);
   run(npm, ["test"]);
+  run(npm, ["run", "test:e2e"]);
   console.log("PASS structural change through installed CLI preserves the working React app");
 
   const installedModules = path.join(consumer, "node_modules");
@@ -101,7 +103,7 @@ export function UnsafeRender(): ReactElement {
   fs.mkdirSync(consumer);
   run("git", ["init", "--quiet"]);
   const design = createSeedDesign({ runtime: "react-vite", featureNames: ["orders", "billing"],
-    paths: { source: "client", features: "client/modules", tests: "browser-tests" },
+    applications: { client: { kind: "react-client", root: "web/client" } },
     architecture: { layers: { domain: "business", application: "logic", ui: "presentation" },
       extensions: { "backend-integration": true, "client-state": true },
       decisions: { "use-case-organization": "read-write" } },
@@ -113,10 +115,11 @@ export function UnsafeRender(): ReactElement {
   assert.deepEqual(command(["seed", "--design", "design.json"]).projection, customPreview.projection);
   // This variation reuses the independently installed stack, with another source tree.
   fs.symlinkSync(installedModules, path.join(consumer, "node_modules"), "junction");
-  assert.match(fs.readFileSync(path.join(consumer, "client/modules/orders/index.ts"), "utf8"), /reserveStock/);
+  assert.match(fs.readFileSync(path.join(consumer, "web/client/src/features/orders/index.ts"), "utf8"), /reserveStock/);
   clean();
   run(npm, ["run", "build"]);
   run(npm, ["test"]);
+  run(npm, ["run", "test:e2e"]);
   console.log("PASS packaged seed with multiple features, custom paths/layers, extensions and a selected domain example");
   passed = true;
   console.log("React consumer acceptance passed.");

@@ -1,4 +1,7 @@
 import runtimeCatalog from "#src/architecture/seed-runtime-catalog.json" with { type: "json" };
+import testingCatalog from "#src/architecture/client-testing-catalog.json" with { type: "json" };
+import { normalizeClientTesting } from "#src/architecture/client-testing.js";
+import { applicationCatalog, normalizeApplications, resolveApplicationPaths } from "#src/architecture/applications.js";
 import { libraryIntegrationCatalog, resolveLibraryIntegrations } from "#src/architecture/library-integrations.js";
 import { createSeedRuntime, normalizeSeedRuntime } from "#src/architecture/seed-runtime.js";
 import catalog from "#src/architecture/decision-catalog.json" with { type: "json" };
@@ -66,18 +69,14 @@ export function normalizeScaffolding(value = { version: 1 }) {
   return { version: 1, selection: normalizeSeedSelection(value.selection), runtime: normalizeSeedRuntime(value.runtime) };
 }
 
-function normalizePaths(value = {}) {
-  mapping(value, "paths", ["source", "features", "packages", "tests"]);
-  const source = value.source === undefined ? "client/src" : value.source;
-  const paths = { source, features: value.features === undefined ? `${source}/features` : value.features,
-    packages: value.packages === undefined ? null : value.packages,
-    tests: value.tests ?? "e2e" };
-  for (const [key, name] of Object.entries(paths)) {
-    if (["packages", "tests"].includes(key) && name === null) continue;
-    if (typeof name !== "string" || !name || name.startsWith("/") || /[\\:*?{}\u005B\u005D]/.test(name) ||
-      name.split("/").some((part) => !part || part === "." || part === "..")) throw new TypeError(`paths.${key} must be a normalized repository-relative path.`);
+function normalizePaths(value = {}, applications) {
+  mapping(value, "paths", ["packages"]);
+  const packages = value.packages === undefined ? null : value.packages;
+  if (packages !== null && (typeof packages !== "string" || !packages || /[\\:*?{}\u005B\u005D]/.test(packages) ||
+      packages.split("/").some((part) => !part || part === "." || part === ".."))) {
+    throw new TypeError("paths.packages must be a normalized repository-relative path.");
   }
-  return paths;
+  return resolveApplicationPaths(applications, { packages });
 }
 
 function sourceProjection(design) {
@@ -100,12 +99,12 @@ function sourceProjection(design) {
 }
 
 export function getSeedCatalogFingerprint() {
-  return seedDataFingerprint({ catalog, skeleton, templates, runtimeCatalog, libraryIntegrationCatalog, toolingVersion: 6 });
+  return seedDataFingerprint({ catalog, skeleton, templates, runtimeCatalog, libraryIntegrationCatalog, testingCatalog, applicationCatalog, toolingVersion: 8 });
 }
 
 /** A portable, closed data contract; it cannot carry code or shell commands. */
 export function createSeedDesign(options = {}) {
-  mapping(options, "seed design options", ["architecture", "paths", "featureNames", "selection", "runtime"]);
+  mapping(options, "seed design options", ["architecture", "applications", "paths", "featureNames", "selection", "runtime"]);
   for (const name of Object.keys(options.architecture?.features ?? {})) featureName(name, "architecture.features key");
   const featureNames = options.featureNames === undefined ? ["example"] : options.featureNames;
   if (!Array.isArray(featureNames) || featureNames.length === 0) throw new TypeError("featureNames must contain at least one feature.");
@@ -115,9 +114,14 @@ export function createSeedDesign(options = {}) {
   for (const selected of [...selection.excluded, ...selection.examples]) {
     if (selected.owner !== "repository" && !names.includes(selected.owner)) throw new TypeError(`Selection owner "${selected.owner}" is not a selected feature.`);
   }
+  const declared = normalizeApplications(options.applications ?? {
+    [applicationCatalog.defaultId]: { kind: "react-client", root: applicationCatalog.defaultRoot },
+  });
+  const applications = Object.fromEntries(Object.entries(declared).map(([id, entry]) =>
+    [id, { ...entry, testing: normalizeClientTesting(entry.testing) }]));
   const design = {
     apiVersion: "repoatlas.seed-design/v1", catalogFingerprint: getSeedCatalogFingerprint(),
-    architecture: JSON.parse(canonicalJson(normalizeArchitecture(options.architecture === undefined ? {} : options.architecture))), paths: normalizePaths(options.paths),
+    architecture: JSON.parse(canonicalJson(normalizeArchitecture(options.architecture === undefined ? {} : options.architecture))), applications, paths: normalizePaths(options.paths, applications),
     featureNames: names, selection, runtime: normalizeSeedRuntime(options.runtime),
   };
   if (!design.architecture) throw new TypeError("A seed design requires a feature-layered architecture mapping.");
@@ -140,13 +144,14 @@ export function createSeedDesign(options = {}) {
 
 /** Render the exact filesystem projection before either previewing or writing it. */
 export function createSeedProject(input) {
-  mapping(input, "seed design", ["apiVersion", "catalogFingerprint", "architecture", "paths", "featureNames", "selection", "runtime"]);
-  for (const key of ["apiVersion", "catalogFingerprint", "architecture", "paths", "featureNames", "selection", "runtime"]) {
+  mapping(input, "seed design", ["apiVersion", "catalogFingerprint", "architecture", "applications", "paths", "featureNames", "selection", "runtime"]);
+  for (const key of ["apiVersion", "catalogFingerprint", "architecture", "applications", "paths", "featureNames", "selection", "runtime"]) {
     if (!Object.hasOwn(input, key)) throw new TypeError(`Seed design requires "${key}". Export the complete design again.`);
   }
   if (input.apiVersion !== "repoatlas.seed-design/v1") throw new TypeError("Expected repoatlas.seed-design/v1. Export a new seed design.");
   if (input.catalogFingerprint !== getSeedCatalogFingerprint()) throw new TypeError("Seed catalog/templates changed. Export a design using the installed RepoAtlas version.");
-  const design = createSeedDesign({ architecture: input.architecture, paths: input.paths, featureNames: input.featureNames, selection: input.selection, runtime: input.runtime });
+  const design = createSeedDesign({ architecture: input.architecture, applications: input.applications, paths: { packages: input.paths?.packages }, featureNames: input.featureNames, selection: input.selection, runtime: input.runtime });
+  if (canonicalJson(input.paths) !== canonicalJson(design.paths)) throw new TypeError("Seed paths are a derived application projection. Export the design again instead of editing source, features or tests independently.");
   const source = sourceProjection(design);
   const runtime = createSeedRuntime(design, source.references, source.entries, createSeedTooling(design, source.entries));
   const byPath = new Map([...source.entries, ...runtime.entries].map((entry) => [entry.path, entry]));

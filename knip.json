@@ -9,11 +9,21 @@
       "entry": [
         "scripts/check-*.mjs",
         "tests/structure/**/*.test.js"
+      ],
+      "ignoreDependencies": [
+        "@testing-library/dom",
+        "@testing-library/jest-dom",
+        "@testing-library/react",
+        "@testing-library/user-event"
       ]
     },
     ".repoatlas": {
-      "entry": ["index.js"],
-      "project": ["rules/**/*.js"]
+      "entry": [
+        "index.js"
+      ],
+      "project": [
+        "rules/**/*.js"
+      ]
     },
     "packages/analyzer": {
       "project": [

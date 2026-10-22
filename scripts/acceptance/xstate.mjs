@@ -107,12 +107,13 @@ try {
   run(npm, ["run", "build"], appRoot);
   check(appRoot, installedCli);
   run(npm, ["test"], appRoot);
+  run(npm, ["run", "test:e2e"], appRoot);
   console.log("PASS installed XState, Zustand and Query examples build, check, and preserve the greeting behavior");
 
-  const customPaths = { source: "client", features: "client/modules", tests: "browser-tests" };
+  const applications = { client: { kind: "react-client", root: "web/client" } };
   const layers = { domain: "model", application: "use-cases", infrastructure: "adapters", ui: "presentation", composition: "assembly" };
   const noDemoProject = createSeedProject(createInstalledSeedDesign({
-    runtime: "react-vite", featureNames: ["orders"], paths: customPaths,
+    runtime: "react-vite", featureNames: ["orders"], applications,
     architecture: { ...workflowArchitecture, layers },
   }));
   const noDemoFiles = sources(noDemoProject);
@@ -126,7 +127,7 @@ try {
     assert.doesNotMatch(content, /["'](?:zustand|@tanstack\/)/,
       `Standalone source ${relative} must not depend on an inactive integration`);
   }
-  assert.doesNotMatch(noDemoFiles["client/app/main.ts"], /WorkflowDemo|OrdersFeature|Zustand/);
+  assert.doesNotMatch(noDemoFiles["web/client/src/app/main.ts"], /WorkflowDemo|OrdersFeature|Zustand/);
   assert.ok(Object.values(noDemoFiles).some((content) => content.includes("fromPromise")));
   const noDemoRoot = path.join(scratch, "no-demo");
   materialize(noDemoProject, noDemoRoot, installedModules);
@@ -265,7 +266,7 @@ const container = document.getElementById("root");
 if (!container) throw new Error("The root element is missing from index.html.");
 createRoot(container).render(createElement(App));
 `);
-  write(appRoot, "e2e/xstate-runtime.spec.ts", `import { expect, test } from "@playwright/test";
+  write(appRoot, "client/tests/e2e/xstate-runtime.spec.ts", `import { expect, test } from "@playwright/test";
 
 test("workflow transitions and mounted actors remain independent of Query cache and Zustand drafts", async ({ page }) => {
   const errors: string[] = [];
@@ -361,7 +362,7 @@ test("cancel, remount and unmount abort in-flight effects and ignore late resolu
 `);
   run(npm, ["run", "build"], appRoot);
   check(appRoot, installedCli);
-  run(npm, ["test", "--", "e2e/xstate-runtime.spec.ts"], appRoot);
+  run(npm, ["run", "test:e2e", "--", "client/tests/e2e/xstate-runtime.spec.ts"], appRoot);
   console.log("PASS browser transitions, instance isolation, Query/Zustand independence, AbortSignal cleanup and ignored late completions");
   passed = true;
 } finally {

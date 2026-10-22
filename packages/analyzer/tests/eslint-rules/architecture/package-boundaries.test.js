@@ -146,6 +146,7 @@ it("reports malformed manifests and duplicate package names instead of skipping 
 
 const alphaFile = path.join(directory("alpha"), "src", "domain", "service.ts");
 const alphaCjsFile = path.join(directory("alpha"), "src", "domain", "service.cjs");
+const alphaPackageTestFile = path.join(directory("alpha"), "tests", "ownership.test.ts");
 const clientFile = path.join(root, "client", "src", "consumer.ts");
 const privateCrossPackageImport = 'import { secret } from "../../../beta/' + 'src/internal.js";';
 
@@ -155,6 +156,8 @@ tester.run("no-private-package-imports", noPrivatePackageImports, {
     { code: 'import { value } from "@example/beta";', filename: clientFile, settings },
     { code: 'import { value } from "@example/beta";', filename: alphaFile, settings },
     { code: 'import { model } from "@alpha/domain/model";', filename: alphaFile, settings: typescriptAliasSettings },
+    { code: 'import { model } from "@alpha/domain/model";', filename: alphaPackageTestFile, settings: typescriptAliasSettings },
+    { code: 'import { value } from "@example/beta/public";', filename: alphaPackageTestFile, settings },
     { code: 'import { db } from "../infrastructure/db.js";', filename: alphaFile, settings },
     { code: 'const callback = (require) => require("@example/beta/internal");', filename: alphaCjsFile, settings },
     { code: 'require("typescript");', filename: alphaCjsFile, settings },
@@ -170,6 +173,12 @@ tester.run("no-private-package-imports", noPrivatePackageImports, {
     {
       code: 'import { value } from "@example/beta/internal";',
       filename: clientFile,
+      settings,
+      errors: [{ messageId: "privatePackageImport" }],
+    },
+    {
+      code: 'import { secret } from "@example/beta/internal";',
+      filename: alphaPackageTestFile,
       settings,
       errors: [{ messageId: "privatePackageImport" }],
     },

@@ -3,10 +3,10 @@ import { describe, expect, it } from "vitest";
 
 import { createSeedDesign, createSeedProject } from "@/architecture/index.js";
 
-function generated({ examples = true, paths, features = ["orders"], hooks = "directory", state = false, query = false } = {}) {
+function generated({ examples = true, root = "client", features = ["orders"], hooks = "directory", state = false, query = false } = {}) {
   return createSeedProject(createSeedDesign({
+    applications: { client: { kind: "react-client", root } },
     featureNames: features,
-    paths: paths ?? { source: "src" },
     architecture: {
       extensions: { "workflow-state": true, ...(state ? { "client-state": true } : {}),
         ...(query ? { "backend-integration": true, "server-cache": true } : {}) },
@@ -24,7 +24,7 @@ const files = (project) => Object.fromEntries(project.entries.filter((entry) => 
 describe("XState seed runtime", () => {
   it("generates actor logic, injected effects and instance providers without the optional panel", () => {
     const output = files(generated({ examples: false }));
-    const base = "src/features/orders";
+    const base = "client/src/features/orders";
     const machine = output[`${base}/application/state/workflows/workflow.ts`];
     expect(output[`${base}/application/state/workflows/workflow.types.ts`]).toContain("workflow-engine=xstate");
     expect(machine).toContain("orders workflow machine: process status and transitions");
@@ -55,9 +55,9 @@ describe("XState seed runtime", () => {
 
   it.each(["directory", "colocated"])("keeps managed workflow bindings with %s UI hooks", (hooks) => {
     const output = files(generated({ hooks }));
-    expect(output["src/features/orders/ui/hooks/workflow-state/use-workflow.ts"]).toContain("useWorkflowActor");
-    expect(output["src/features/orders/ui/hooks/workflow-state/use-workflow.ts"]).toContain(`workflow UI hooks (${hooks} hook placement)`);
-    const panel = output["src/features/orders/ui/components/workflow-panel.tsx"];
+    expect(output["client/src/features/orders/ui/hooks/workflow-state/use-workflow.ts"]).toContain("useWorkflowActor");
+    expect(output["client/src/features/orders/ui/hooks/workflow-state/use-workflow.ts"]).toContain(`workflow UI hooks (${hooks} hook placement)`);
+    const panel = output["client/src/features/orders/ui/components/workflow-panel.tsx"];
     expect(panel).toContain('actor.send({ type: "START", request: "example" })');
     expect(panel).toContain('actor.send({ type: "RETRY" })');
     expect(panel).toContain('actor.send({ type: "CANCEL" })');
@@ -67,23 +67,23 @@ describe("XState seed runtime", () => {
   });
 
   it("uses resolved source paths and creates independent feature composition", () => {
-    const output = files(generated({ paths: { source: "client" }, features: ["orders", "billing"] }));
+    const output = files(generated({ root: "web/client", features: ["orders", "billing"] }));
     for (const owner of ["orders", "billing"]) {
-      const provider = output[`client/features/${owner}/composition/workflow-scope.tsx`];
+      const provider = output[`web/client/src/features/${owner}/composition/workflow-scope.tsx`];
       expect(provider).toContain(`from "@/features/${owner}/application/state/workflows/workflow.js"`);
       expect(provider).toContain(`from "@/features/${owner}/infrastructure/workflow-effects/execute-workflow.js"`);
-      expect(output[`client/features/${owner}/composition/greeting-feature.tsx`]).toContain("<WorkflowPanel />");
+      expect(output[`web/client/src/features/${owner}/composition/greeting-feature.tsx`]).toContain("<WorkflowPanel />");
     }
   });
 
   it("composes workflow actors alongside Query and Zustand without sharing their state", () => {
     const output = files(generated({ state: true, query: true }));
-    const scope = output["src/features/orders/composition/state-scope.tsx"];
+    const scope = output["client/src/features/orders/composition/state-scope.tsx"];
     expect(scope).toContain("WorkflowProvider");
     expect(scope).toContain("ApplicationStateProvider");
     expect(JSON.parse(output["package.json"]).dependencies).toMatchObject({
       xstate: "5.33.3", zustand: "5.0.15", "@tanstack/react-query": expect.any(String),
     });
-    expect(output["src/features/orders/application/state/workflows/workflow.ts"]).not.toMatch(/zustand|tanstack/);
+    expect(output["client/src/features/orders/application/state/workflows/workflow.ts"]).not.toMatch(/zustand|tanstack/);
   });
 });

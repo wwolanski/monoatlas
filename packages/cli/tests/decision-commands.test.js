@@ -81,12 +81,12 @@ describe("decision architecture public commands", () => {
 
   it("persists feature-specific selections through the library seed API", () => {
     const root = rootDirectory();
-    seedWorkspace(root, { featureName: "billing", paths: { source: "src" }, architecture: { version: 2, features: {
+    seedWorkspace(root, { featureName: "billing", applications: { client: { kind: "react-client", root: "client" } }, architecture: { version: 2, features: {
       billing: { extensions: { "client-state": true }, decisions: { "state-selectors": "directory" } },
     } } });
     prepareReactPlatformFixture(root);
     expect(loadConfig(root).architecture.features.billing.decisions["state-selectors"]).toBe("directory");
-    expect(fs.existsSync(path.join(root, "src/features/billing/application/state/selectors"))).toBe(true);
+    expect(fs.existsSync(path.join(root, "client/src/features/billing/application/state/selectors"))).toBe(true);
   });
 
   it("seeds the cross-module event-invalidation example and checks its required boundaries", async () => {

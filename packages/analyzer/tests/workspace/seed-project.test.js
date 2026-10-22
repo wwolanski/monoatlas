@@ -16,15 +16,16 @@ function repository() {
   return root;
 }
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
-const createSeedDesign = (options = {}) => createSeedDesignWithPaths({ paths: { source: "src" }, ...options });
-const seedWorkspace = (root, options = {}) => seedWorkspaceWithPaths(root, { paths: { source: "src" }, ...options });
+const clientApplication = { client: { kind: "react-client", root: "client" } };
+const createSeedDesign = (options = {}) => createSeedDesignWithPaths({ applications: clientApplication, ...options });
+const seedWorkspace = (root, options = {}) => seedWorkspaceWithPaths(root, { applications: clientApplication, ...options });
 
 describe("portable seed projection", () => {
   it("checks TypeScript module extensions added to a generated feature", async () => {
     const root = repository();
     seedWorkspace(root, { featureName: "orders" });
     linkWorkspaceNodeModules(root);
-    const files = ["mts", "cts"].map((extension) => `src/features/orders/domain/value.${extension}`);
+    const files = ["mts", "cts"].map((extension) => `client/src/features/orders/domain/value.${extension}`);
     for (const file of files) {
       fs.writeFileSync(path.join(root, file), "export const value: any = 1;\n");
     }
@@ -72,11 +73,11 @@ describe("portable seed projection", () => {
           if (parent !== ".") expect(byPath.get(parent)?.kind).toBe("directory");
           if (entry.kind === "file") expect(entry.contentFingerprint).toBe(createHash("sha256").update(entry.content).digest("hex"));
         }
-        const store = byPath.get("src/features/orders/application/state/store/store.ts").content;
+        const store = byPath.get("client/src/features/orders/application/state/store/store.ts").content;
         if (featureDecisions["state-engine"] === "zustand") {
           expect(store).toContain("export function createApplicationState()");
           expect(store).toContain('from "zustand/vanilla"');
-          expect(byPath.get("src/features/orders/ui/providers/application-state/application-state-provider.tsx").content)
+          expect(byPath.get("client/src/features/orders/ui/providers/application-state/application-state-provider.tsx").content)
             .toContain("useState(createApplicationState)");
         } else {
           expect(store).toContain("With colocated selectors, keep pure derived reads beside this store");
@@ -97,30 +98,30 @@ describe("portable seed projection", () => {
       { id: "zustand-ui-state", owner: "billing" },
     ] } }));
     const byPath = new Map(project.entries.map((entry) => [entry.path, entry]));
-    expect(byPath.get("src/features/orders/composition/state-scope.tsx").content)
+    expect(byPath.get("client/src/features/orders/composition/state-scope.tsx").content)
       .toContain("<UiStateProvider><ApplicationStateProvider>{children}</ApplicationStateProvider></UiStateProvider>");
-    expect(byPath.get("src/features/orders/ui/state/store/state.ts").content).toContain("uiStateReducer");
-    expect(byPath.get("src/features/orders/ui/hooks/application-state/use-application-state.ts").content)
+    expect(byPath.get("client/src/features/orders/ui/state/store/state.ts").content).toContain("uiStateReducer");
+    expect(byPath.get("client/src/features/orders/ui/hooks/application-state/use-application-state.ts").content)
       .toContain("useStore(useApplicationStore(), selectSelectedItemId)");
-    expect(byPath.get("src/features/billing/ui/state/store/state.ts").content).toContain("createUiState");
-    expect(byPath.get("src/features/billing/ui/components/ui-state-panel.tsx").content)
+    expect(byPath.get("client/src/features/billing/ui/state/store/state.ts").content).toContain("createUiState");
+    expect(byPath.get("client/src/features/billing/ui/components/ui-state-panel.tsx").content)
       .toContain("useStore(store, selectDraftText)");
-    expect(byPath.has("src/features/billing/ui/providers/application-state/application-state-provider.tsx")).toBe(false);
-    expect(byPath.has("src/features/orders/ui/providers/ui-state/ui-state-provider.tsx")).toBe(true);
-    expect(byPath.has("src/features/billing/ui/hooks/ui-state/use-ui-state.ts")).toBe(false);
+    expect(byPath.has("client/src/features/billing/ui/providers/application-state/application-state-provider.tsx")).toBe(false);
+    expect(byPath.has("client/src/features/orders/ui/providers/ui-state/ui-state-provider.tsx")).toBe(true);
+    expect(byPath.has("client/src/features/billing/ui/hooks/ui-state/use-ui-state.ts")).toBe(false);
   });
 
   it("keeps add-feature plans structural and leaves the runnable runtime untouched", () => {
     const root = repository();
     seedWorkspace(root, { featureName: "orders" });
     const runtimeFiles = ["domain/greeting.ts", "application/use-cases/greet.ts", "ui/components/greeting-form.tsx"]
-      .map((relative) => `src/features/orders/${relative}`);
+      .map((relative) => `client/src/features/orders/${relative}`);
     const runtimeContents = runtimeFiles.map((file) => fs.readFileSync(path.join(root, file), "utf8"));
     const plan = planRepositoryChange({ root, change: { kind: "add-feature", feature: "billing" } });
     const projection = createSeedProject(createSeedDesign({ featureNames: ["billing"] })).entries
-      .filter((entry) => entry.path.startsWith("src/features/billing") && entry.templateId !== "seed.runtime.react-vite");
+      .filter((entry) => entry.path.startsWith("client/src/features/billing") && entry.templateId !== "seed.runtime.react-vite");
     expect(plan.status).toBe("reviewable");
-    expect(plan.operations.map((entry) => entry.path).sort()).toEqual([...projection.map((entry) => entry.path), "src/features/billing/index.ts"].sort());
+    expect(plan.operations.map((entry) => entry.path).sort()).toEqual([...projection.map((entry) => entry.path), "client/src/features/billing/index.ts"].sort());
     expect(plan.operations.some((entry) => entry.path.includes("greeting"))).toBe(false);
     for (const file of projection.filter((entry) => entry.kind === "file")) {
       expect(plan.operations.find((entry) => entry.path === file.path)).toMatchObject({ contents: file.content, templateVersion: file.templateVersion });
@@ -131,7 +132,7 @@ describe("portable seed projection", () => {
   it("preserves removed and edited source files on a repeated seed", () => {
     const root = repository();
     seedWorkspace(root, { featureName: "orders" });
-    const file = path.join(root, "src/app/routes/routes.ts");
+    const file = path.join(root, "client/src/app/routes/routes.ts");
     fs.unlinkSync(file);
     expect(() => seedWorkspace(root, { featureName: "orders" })).toThrow("explicit change plan");
     expect(fs.existsSync(file)).toBe(false);
@@ -143,13 +144,13 @@ describe("portable seed projection", () => {
   it("keeps API organization within its module when another responsibility needs repair", () => {
     const root = repository();
     seedWorkspace(root, { featureName: "orders", architecture: { extensions: { "backend-integration": true, "client-state": true } } });
-    fs.rmSync(path.join(root, "src/features/orders/application/state"), { recursive: true });
+    fs.rmSync(path.join(root, "client/src/features/orders/application/state"), { recursive: true });
     const plan = planRepositoryChange({ root, change: { kind: "organize-api", feature: "orders", decisions: { "api-operations": "read-write" } } });
     const creates = plan.operations.filter((entry) => ["create-file", "create-directory"].includes(entry.kind));
     expect(creates.map((entry) => entry.path)).toEqual([
-      "src/features/orders/infrastructure/api/read", "src/features/orders/infrastructure/api/write",
+      "client/src/features/orders/infrastructure/api/read", "client/src/features/orders/infrastructure/api/write",
     ]);
-    expect(plan.operations.some((entry) => entry.path.startsWith("src/features/orders/application/state"))).toBe(false);
+    expect(plan.operations.some((entry) => entry.path.startsWith("client/src/features/orders/application/state"))).toBe(false);
   });
 
   it("preserves scaffolding preferences for a retired API variant without blocking its plan", () => {
@@ -198,9 +199,9 @@ describe("portable seed projection", () => {
       { nodeId: "feature.domain-model", owner: "orders" },
     ] } });
     const project = createSeedProject(design);
-    expect(project.entries.some((entry) => entry.path === "src/shared/domain")).toBe(false);
-    expect(project.entries.some((entry) => entry.path === "src/features/orders/domain/model.ts")).toBe(false);
-    expect(project.entries.some((entry) => entry.path === "src/features/billing/domain/model.ts")).toBe(true);
+    expect(project.entries.some((entry) => entry.path === "client/src/shared/domain")).toBe(false);
+    expect(project.entries.some((entry) => entry.path === "client/src/features/orders/domain/model.ts")).toBe(false);
+    expect(project.entries.some((entry) => entry.path === "client/src/features/billing/domain/model.ts")).toBe(true);
   });
 
   it("rejects architecture contributions, examples and required roots as persisted exclusions", () => {
@@ -254,8 +255,8 @@ describe("portable seed projection", () => {
       selection: noBackend.selection });
     const backendAgainPaths = createSeedProject(backendAgain).entries.map((entry) => entry.path);
     expect(backendAgain.selection.excluded).toEqual(backend.selection.excluded);
-    expect(backendAgainPaths).toContain("src/features/orders/infrastructure/api");
-    expect(backendAgainPaths).not.toContain("src/features/orders/infrastructure/api/gateway.ts");
+    expect(backendAgainPaths).toContain("client/src/features/orders/infrastructure/api");
+    expect(backendAgainPaths).not.toContain("client/src/features/orders/infrastructure/api/gateway.ts");
   });
 
   it("generates an explicitly selected domain example that passes all providers", async () => {
@@ -267,8 +268,8 @@ describe("portable seed projection", () => {
     expect(result.errors).toEqual([]);
     expect(result.diagnostics).toEqual([]);
     expect(result.ok).toBe(true);
-    expect(fs.readFileSync(path.join(root, "src/app/main.ts"), "utf8")).toContain("createRoot");
-    expect(result.scaffoldFiles).not.toContainEqual(expect.objectContaining({ file: "src/app/main.ts" }));
+    expect(fs.readFileSync(path.join(root, "client/src/app/main.ts"), "utf8")).toContain("createRoot");
+    expect(result.scaffoldFiles).not.toContainEqual(expect.objectContaining({ file: "client/src/app/main.ts" }));
   }, 30000);
 
   it("recognizes active base files with persisted exclusions for inactive variants", async () => {
@@ -286,12 +287,12 @@ describe("portable seed projection", () => {
     expect(result.diagnostics).toEqual([]);
     expect(result.ok).toBe(true);
     expect(result.scaffoldFiles).toContainEqual({
-      file: "src/features/orders/infrastructure/api/gateway.ts", status: "awaiting-implementation",
+      file: "client/src/features/orders/infrastructure/api/gateway.ts", status: "awaiting-implementation",
     });
     expect(result.scaffoldFiles).toContainEqual({
-      file: "src/features/billing/domain/model.ts", status: "awaiting-implementation",
+      file: "client/src/features/billing/domain/model.ts", status: "awaiting-implementation",
     });
-    expect(fs.existsSync(path.join(root, "src/features/orders/domain/model.ts"))).toBe(false);
+    expect(fs.existsSync(path.join(root, "client/src/features/orders/domain/model.ts"))).toBe(false);
     expect(loadConfig(root).scaffolding.selection.excluded).toEqual(selection.excluded);
   }, 30000);
 });

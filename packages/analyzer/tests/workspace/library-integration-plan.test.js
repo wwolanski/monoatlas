@@ -10,7 +10,7 @@ const roots = [];
 function fixture(options = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-library-plan-"));
   roots.push(root);
-  seedWorkspace(root, { featureName: "orders", paths: { source: "src" }, ...options });
+  seedWorkspace(root, { featureName: "orders", applications: { client: { kind: "react-client", root: "client" } }, ...options });
   return root;
 }
 function writeJson(root, relative, value) {
@@ -27,10 +27,9 @@ afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: t
 
 describe("controlled library integration lifecycle", () => {
   it("plans declarations in both feature and application manifests without changing policies", async () => {
-    const paths = { source: "src", features: "src/features" };
-    const root = fixture({ paths });
-    writeJson(root, "src/features/orders/package.json", { name: "orders-feature", dependencies: { existing: "^1.0.0" } });
-    writeJson(root, "src/app/package.json", { name: "application", devDependencies: { tooling: "^2.0.0" } });
+    const root = fixture();
+    writeJson(root, "client/src/features/orders/package.json", { name: "orders-feature", dependencies: { existing: "^1.0.0" } });
+    writeJson(root, "client/src/app/package.json", { name: "application", devDependencies: { tooling: "^2.0.0" } });
     const contract = JSON.parse(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8"));
     const plan = planRepositoryChange({ root, change: {
       kind: "configure-library", feature: "orders", decisions: { "server-cache-library": "tanstack-query" },
@@ -40,7 +39,7 @@ describe("controlled library integration lifecycle", () => {
     expect(plan.targetContract.rules).toEqual(contract.rules);
     const updates = plan.operations.filter((operation) => operation.kind === "update-file");
     expect(updates.map((operation) => operation.path).sort()).toEqual([
-      "src/app/package.json", "src/features/orders/package.json",
+      "client/src/app/package.json", "client/src/features/orders/package.json",
     ]);
     for (const operation of updates) {
       const manifest = JSON.parse(operation.contents);
@@ -48,11 +47,11 @@ describe("controlled library integration lifecycle", () => {
       expect(manifest.dependencies["@tanstack/react-query"]).toBe("5.104.5");
     }
     expect(plan.libraryIntegration.manifests.map(({ path: manifestPath }) => manifestPath).sort()).toEqual([
-      "src/app/package.json", "src/features/orders/package.json",
+      "client/src/app/package.json", "client/src/features/orders/package.json",
     ]);
     expect(fs.existsSync(path.join(root, "node_modules"))).toBe(false);
     expect(await applyRepositoryChangePlan({ root, plan })).toMatchObject({ ok: true, status: "requires-work" });
-    for (const manifestPath of ["src/app/package.json", "src/features/orders/package.json"]) {
+    for (const manifestPath of ["client/src/app/package.json", "client/src/features/orders/package.json"]) {
       const savedManifest = JSON.parse(fs.readFileSync(path.join(root, manifestPath), "utf8"));
       expect(savedManifest.dependencies["@tanstack/query-core"]).toBe("5.104.5");
       expect(savedManifest.dependencies["@tanstack/react-query"]).toBe("5.104.5");
@@ -63,7 +62,7 @@ describe("controlled library integration lifecycle", () => {
 
   it("plans required architecture layers from the selected option when a layer directory is missing", () => {
     const root = fixture();
-    const compositionPath = path.join(root, "src/features/orders/composition");
+    const compositionPath = path.join(root, "client/src/features/orders/composition");
     fs.rmSync(compositionPath, { recursive: true, force: true });
     expect(fs.existsSync(compositionPath)).toBe(false);
 
@@ -73,7 +72,7 @@ describe("controlled library integration lifecycle", () => {
 
     expect(plan.status).toBe("requires-work");
     expect(plan.operations).toContainEqual(expect.objectContaining({
-      kind: "create-directory", path: "src/features/orders/composition", automatic: true,
+      kind: "create-directory", path: "client/src/features/orders/composition", automatic: true,
     }));
   });
 
@@ -103,12 +102,12 @@ describe("controlled library integration lifecycle", () => {
 
     const dryRun = await applyRepositoryChangePlan({ root, plan, dryRun: true });
     expect(dryRun).toMatchObject({ ok: true, status: "dry-run", dryRun: true });
-    expect(fs.existsSync(path.join(root, "src/features/billing"))).toBe(false);
+    expect(fs.existsSync(path.join(root, "client/src/features/billing"))).toBe(false);
     expect(JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"))).not.toHaveProperty("dependencies");
 
     const applied = await applyRepositoryChangePlan({ root, plan });
     expect(applied).toMatchObject({ ok: true, status: "requires-work", verification: { status: "not-run", tasks: plan.tasks } });
-    expect(fs.existsSync(path.join(root, "src/features/billing"))).toBe(true);
+    expect(fs.existsSync(path.join(root, "client/src/features/billing"))).toBe(true);
     expect(JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).dependencies).toMatchObject({
       "@tanstack/query-core": "5.104.5", "@tanstack/react-query": "5.104.5",
     });
@@ -116,10 +115,10 @@ describe("controlled library integration lifecycle", () => {
 
   it("preserves compatible manifest ranges and blocks incompatible declarations without replacing them", () => {
     const root = fixture();
-    writeJson(root, "src/features/orders/package.json", { dependencies: {
+    writeJson(root, "client/src/features/orders/package.json", { dependencies: {
       "@tanstack/query-core": "^5.10.0", "@tanstack/react-query": "~5.104.0",
     } });
-    writeJson(root, "src/app/package.json", { dependencies: {
+    writeJson(root, "client/src/app/package.json", { dependencies: {
       "@tanstack/query-core": "^5.0.0", "@tanstack/react-query": "5.x",
     } });
     const request = { kind: "configure-library", feature: "orders", decisions: { "server-cache-library": "tanstack-query" } };
@@ -129,12 +128,12 @@ describe("controlled library integration lifecycle", () => {
     expect(compatible.libraryIntegration.manifests.flatMap(({ packages }) => packages.map(({ action }) => action)))
       .toEqual(["preserve", "preserve", "preserve", "preserve"]);
 
-    writeJson(root, "src/features/orders/package.json", { dependencies: { "@tanstack/query-core": "^4.0.0" } });
+    writeJson(root, "client/src/features/orders/package.json", { dependencies: { "@tanstack/query-core": "^4.0.0" } });
     const incompatible = planRepositoryChange({ root, change: request });
     expect(incompatible).toMatchObject({ status: "blocked", blockers: expect.arrayContaining([
-      expect.objectContaining({ code: "dependency-declaration-conflict", path: "src/features/orders/package.json", package: "@tanstack/query-core" }),
+      expect.objectContaining({ code: "dependency-declaration-conflict", path: "client/src/features/orders/package.json", package: "@tanstack/query-core" }),
     ]) });
-    expect(JSON.parse(fs.readFileSync(path.join(root, "src/features/orders/package.json"), "utf8")))
+    expect(JSON.parse(fs.readFileSync(path.join(root, "client/src/features/orders/package.json"), "utf8")))
       .toEqual({ dependencies: { "@tanstack/query-core": "^4.0.0" } });
   });
 
@@ -142,7 +141,7 @@ describe("controlled library integration lifecycle", () => {
     "blocks a non-string package declaration in %s instead of treating it as missing",
     (field) => {
       const root = fixture();
-      const manifestPath = "src/features/orders/package.json";
+      const manifestPath = "client/src/features/orders/package.json";
       const original = { [field]: { "@tanstack/query-core": { version: "5.104.5" } } };
       writeJson(root, manifestPath, original);
 
@@ -162,22 +161,22 @@ describe("controlled library integration lifecycle", () => {
 
   it("rejects apply when a planned package manifest changes after review", async () => {
     const root = fixture();
-    writeJson(root, "src/features/orders/package.json", { name: "orders-feature" });
+    writeJson(root, "client/src/features/orders/package.json", { name: "orders-feature" });
     const plan = planRepositoryChange({ root, change: {
       kind: "configure-library", feature: "orders", decisions: { "server-cache-library": "tanstack-query" },
     } });
-    writeJson(root, "src/features/orders/package.json", { name: "orders-feature", private: true });
+    writeJson(root, "client/src/features/orders/package.json", { name: "orders-feature", private: true });
     const result = await applyRepositoryChangePlan({ root, plan });
     expect(result.ok).toBe(false);
     expect(result.issues.some((entry) => ["files-changed", "plan-outdated"].includes(entry.code))).toBe(true);
-    expect(JSON.parse(fs.readFileSync(path.join(root, "src/features/orders/package.json"), "utf8")))
+    expect(JSON.parse(fs.readFileSync(path.join(root, "client/src/features/orders/package.json"), "utf8")))
       .toEqual({ name: "orders-feature", private: true });
   });
 
   it("retires only the selected seed example and retains its source for manual migration", async () => {
     const root = fixture({ runtime: "react-vite", architecture: queryArchitecture,
       selection: { examples: [{ id: "tanstack-query-orders", owner: "orders" }] } });
-    const exampleSource = "src/features/orders/infrastructure/api/cache/invalidate-orders.ts";
+    const exampleSource = "client/src/features/orders/infrastructure/api/cache/invalidate-orders.ts";
     const request = { kind: "configure-library", feature: "orders", decisions: { "server-cache-library": "none" } };
     const plan = planRepositoryChange({ root, change: request });
 
@@ -213,8 +212,8 @@ describe("controlled library integration lifecycle", () => {
 
   it("retains packages and source used by another feature when disabling one selection", async () => {
     const root = fixture({ featureNames: ["orders", "billing"], architecture: queryArchitecture });
-    const ordersImport = "src/features/orders/application/orders-query.ts";
-    const billingImport = "src/features/billing/application/billing-query.ts";
+    const ordersImport = "client/src/features/orders/application/orders-query.ts";
+    const billingImport = "client/src/features/billing/application/billing-query.ts";
     fs.writeFileSync(path.join(root, ordersImport), 'import { useQuery } from "@tanstack/react-query";\nvoid useQuery;\n');
     fs.writeFileSync(path.join(root, billingImport), 'import { useQuery } from "@tanstack/react-query";\nvoid useQuery;\n');
     const plan = planRepositoryChange({ root, change: {

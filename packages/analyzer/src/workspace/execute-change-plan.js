@@ -3,6 +3,8 @@ import path from "node:path";
 import { parseDocument } from "yaml";
 import { canonicalJson } from "#src/architecture/canonical-json.js";
 import { contentFingerprint, observeChangePath } from "#src/repository/change-observation.js";
+import { resolveClientTesting } from "#src/architecture/client-testing.js";
+import { resolveApplicationPaths, resolveClientApplication } from "#src/architecture/applications.js";
 import { resolveRepositoryRoot } from "#src/workspace/repository-root.js";
 import { validateRepositoryChangePlan } from "#src/workspace/plan-repository-change.js";
 import { assertSafeWriteTargets } from "#src/workspace/safe-write.js";
@@ -23,6 +25,11 @@ const requiresWorkResult = (result, plan) => {
 };
 
 function setTargetConfiguration(document, plan) {
+  if (plan.change.kind === "configure-tests") {
+    const applicationId = plan.change.scope.application;
+    document.setIn(["applications", applicationId, "testing"], plan.targetContract.applications[applicationId].testing);
+    return;
+  }
   if (plan.scope.kind === "repository") {
     const current = document.toJS().architecture;
     for (const field of ["decisions", "extensions"]) {
@@ -43,7 +50,7 @@ function eligible(plan) {
   const { id, ...body } = plan ?? {};
   if (plan?.apiVersion !== "repoatlas.change-plan/v1") return [issue("unsupported-plan-version", "Expected repoatlas.change-plan/v1; recompute and review the plan.")];
   if (id !== contentFingerprint(canonicalJson(body))) return [issue("plan-modified", "Plan contents differ from its identifier; recompute and review the plan.")];
-  if (!["add-feature", "organize-api", "configure-library", "configure-state"].includes(plan.change?.kind)) return [issue("unsupported-application", "This executor supports reviewed feature, API organization, state, and library configuration plans.")];
+  if (!["add-feature", "organize-api", "configure-library", "configure-state", "configure-tests"].includes(plan.change?.kind)) return [issue("unsupported-application", "This executor supports reviewed feature, API organization, state, library, and client testing plans.")];
   if (plan.change.kind === "organize-api" && !plan.operations?.some((op) => op.kind === "move-file")) {
     return [issue("unsupported-application", "This API organization plan has no explicit file moves. Review and resolve its manual tasks before applying it.")];
   }
@@ -52,7 +59,8 @@ function eligible(plan) {
   }
   const requiresWork = plan.status === "requires-work" && (
     plan.libraryIntegration?.apiVersion === "repoatlas.library-change/v1" && ["configure-library", "add-feature"].includes(plan.change.kind) ||
-    plan.stateChange?.apiVersion === "repoatlas.state-change/v1" && ["configure-state", "add-feature"].includes(plan.change.kind));
+    plan.stateChange?.apiVersion === "repoatlas.state-change/v1" && ["configure-state", "add-feature"].includes(plan.change.kind) ||
+    plan.change.kind === "configure-tests" && Boolean(plan.clientTesting));
   if ((!requiresWork && (plan.status !== "reviewable" || plan.tasks?.length)) || plan.blockers?.length) {
     return [issue("plan-not-automatic", "Resolve the plan's blockers and manual tasks, then recompute and review it.")];
   }
@@ -65,6 +73,20 @@ function eligible(plan) {
   const outputs = new Set();
   const sources = new Set();
   const directories = new Set();
+  let clientTesting = null;
+  if (plan.change.kind === "configure-tests") {
+    try {
+      const application = resolveClientApplication(plan.targetContract.applications);
+      const paths = resolveApplicationPaths(plan.targetContract.applications, plan.targetContract.paths, { allowResolved: true });
+      clientTesting = resolveClientTesting(paths, application.testing);
+      if (application.id !== plan.change.scope.application || plan.scope.kind !== "application" ||
+          plan.scope.application !== application.id || plan.scope.module !== "tests" || plan.scope.path !== clientTesting.root) {
+        return [issue("unsupported-operation", "Client testing operations must stay within the selected application's resolved test root.")];
+      }
+    } catch (error) {
+      return [issue("unsupported-operation", `The client testing target is invalid: ${error.message}`)];
+    }
+  }
   for (const op of plan.operations) {
     if (op.automatic !== true) return [issue("unsupported-operation", "Every operation must be explicitly marked automatic before it can be applied.")];
     if (op.kind === "update-config") {
@@ -72,6 +94,7 @@ function eligible(plan) {
       continue;
     }
     if (op.kind === "create-directory") {
+      if (clientTesting && op.path !== clientTesting.root) return [issue("unsupported-operation", "Client testing may create only its resolved test root directory.")];
       const integrationStructure = libraryChange && op.reason?.code === "library-integration-structure" &&
         plan.libraryIntegration.requiredStructures.after.some((entry) => entry.nodeId === op.libraryIntegrationNodeId && inside(op.path, entry.path));
       if (!inside(plan.scope.path, op.path) && !integrationStructure) return [issue("unsupported-operation", "Created directories must stay inside the planned feature or a catalog-required library structure.")];
@@ -80,7 +103,11 @@ function eligible(plan) {
       continue;
     }
     if (!migration && op.kind === "create-file") {
-      if (!inside(plan.scope.path, op.path) || typeof op.contents !== "string" || op.contentFingerprint !== contentFingerprint(op.contents)) {
+      const allowedClientTestingFile = clientTesting && (op.path === "vitest.config.js" || op.path === clientTesting.setupFile);
+      if (clientTesting && (!allowedClientTestingFile || op.reason?.code !== "client-testing-seed")) {
+        return [issue("unsupported-operation", "Client testing may create only its reviewed Vitest configuration and setup files.")];
+      }
+      if ((!inside(plan.scope.path, op.path) && !allowedClientTestingFile) || typeof op.contents !== "string" || op.contentFingerprint !== contentFingerprint(op.contents)) {
         return [issue("unsupported-operation", "Created files must match their reviewed contents and stay inside the planned feature boundary.")];
       }
       if (outputs.has(op.path)) return [issue("unsupported-operation", "The plan contains conflicting writes to one path.")];

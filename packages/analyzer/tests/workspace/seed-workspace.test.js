@@ -72,7 +72,7 @@ describe("seedWorkspace", () => {
     expect(packageJson.type).toBe("module");
     expect(config.architecture).toMatchObject({ profile: "feature-layered", version: 2 });
     expect(config.scaffolding).toMatchObject({ version: 1, selection: { excluded: [], examples: [] } });
-    expect(knip.entry).toEqual(["client/src/features/example/index.ts", "client/src/app/main.ts", "e2e/**/*.spec.ts"]);
+    expect(knip.entry).toEqual(["client/src/features/example/index.ts", "client/src/app/main.ts", "client/tests/**/*.{test,spec}.{js,jsx,ts,tsx,mjs,mts,cjs,cts}", "client/tests/setup.ts", "client/tests/e2e/**/*.spec.ts"]);
     expect(repeated.entries).toEqual([]);
     expect(fs.existsSync(path.join(root, "client/src/app/main.ts"))).toBe(true);
     expect(fs.readFileSync(path.join(root, "client/src/app/main.ts"), "utf8")).toBe(created.entries.find((entry) => entry.path === "client/src/app/main.ts").content);
@@ -83,7 +83,8 @@ describe("seedWorkspace", () => {
   it("supports custom paths, feature names, and architecture variants", () => {
     const root = createRoot();
     const result = seedWorkspace(root, {
-      paths: { source: "client/src", features: "client/src/capabilities", packages: null, tests: "client/test" },
+      applications: { client: { kind: "react-client", root: "web/client" } },
+      paths: { packages: null },
       featureName: "billing",
       architecture: {
         version: 2,
@@ -93,25 +94,27 @@ describe("seedWorkspace", () => {
       },
     });
 
-    expect(result.files).toContain("client/src/capabilities/billing/index.ts");
-    expect(result.files).toContain("client/src/capabilities/billing/infrastructure/api/dto/transport.types.ts");
-    expect(result.files).toContain("client/src/capabilities/billing/infrastructure/api/mappers/mappers.ts");
-    expect(result.files).toContain("client/src/capabilities/billing/infrastructure/http/client.ts");
-    expect(result.files).not.toContain("client/src/capabilities/billing/core/.gitkeep");
+    expect(result.files).toContain("web/client/src/features/billing/index.ts");
+    expect(result.files).toContain("web/client/src/features/billing/infrastructure/api/dto/transport.types.ts");
+    expect(result.files).toContain("web/client/src/features/billing/infrastructure/api/mappers/mappers.ts");
+    expect(result.files).toContain("web/client/src/features/billing/infrastructure/http/client.ts");
+    expect(result.files).not.toContain("web/client/src/features/billing/core/.gitkeep");
     expect(result.files).not.toContain("packages/.gitkeep");
-    expect(fs.existsSync(path.join(root, "client/src/app/main.ts"))).toBe(true);
+    expect(fs.existsSync(path.join(root, "web/client/src/app/main.ts"))).toBe(true);
     expect(JSON.parse(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8")).architecture.layers.domain).toBe("core");
   });
 
   it.each([
-    ["default", undefined, "client/src"],
-    ["frontend/src", "frontend/src", "frontend/src"],
-    ["web/src", "web/src", "web/src"],
-    ["an arbitrary nested path", "workspace/client/application", "workspace/client/application"],
-    ["the existing src convention", "src", "src"],
-  ])("derives seed tooling paths from %s and reseeds them stably", (_label, source, expectedSource) => {
+    ["default client", undefined, "client/src"],
+    ["nested frontend", "frontend", "frontend/src"],
+    ["web client", "web/client", "web/client/src"],
+    ["arbitrary nested client", "workspace/client/application", "workspace/client/application/src"],
+    ["client directory", "client", "client/src"],
+  ])("derives seed tooling paths from the %s application root and reseeds them stably", (_label, applicationRoot, expectedSource) => {
     const root = createRoot();
-    const options = source === undefined ? {} : { paths: { source } };
+    const options = applicationRoot === undefined ? {} : {
+      applications: { client: { kind: "react-client", root: applicationRoot } },
+    };
     const created = seedWorkspace(root, options);
     const repeated = seedWorkspace(root, options);
     const byPath = new Map(created.projection.map((entry) => [entry.path, entry.content]));
@@ -122,11 +125,13 @@ describe("seedWorkspace", () => {
     expect(created.design.paths).toMatchObject({ source: expectedSource, features: `${expectedSource}/features` });
     expect(created.files).toContain(`${expectedSource}/app/main.ts`);
     expect(created.files).toContain(`${expectedSource}/features/example/index.ts`);
-    expect(config.paths).toMatchObject({ source: expectedSource, features: `${expectedSource}/features` });
+    expect(config.applications.client.root).toBe(applicationRoot ?? "client");
+    expect(config.paths).not.toHaveProperty("source");
+    expect(config.paths).not.toHaveProperty("features");
     expect(byPath.get("index.html")).toContain(`${expectedSource}/app/main.ts`);
     expect(byPath.get("vite.config.js")).toContain(`./${expectedSource}`);
     expect(tsconfig.compilerOptions.paths["@/*"]).toEqual([`${expectedSource}/*`]);
-    expect(knip.entry).toEqual([`${expectedSource}/features/example/index.ts`, `${expectedSource}/app/main.ts`, "e2e/**/*.spec.ts"]);
+    expect(knip.entry).toEqual([`${expectedSource}/features/example/index.ts`, `${expectedSource}/app/main.ts`, `${created.design.paths.tests}/**/*.{test,spec}.{js,jsx,ts,tsx,mjs,mts,cjs,cts}`, `${created.design.paths.tests}/setup.ts`, `${created.design.paths.tests}/e2e/**/*.spec.ts`]);
     expect(repeated.files).toEqual([]);
     expect(repeated.directories).toEqual([]);
     expect(repeated.entries).toEqual([]);
@@ -134,7 +139,7 @@ describe("seedWorkspace", () => {
     syncWorkspace(root);
     expect(loadConfig(root).paths).toMatchObject({ source: expectedSource, features: `${expectedSource}/features` });
     const syncedKnip = JSON.parse(fs.readFileSync(path.join(root, ".repoatlas/knip.json"), "utf8"));
-    expect(syncedKnip.entry).toEqual([`${expectedSource}/features/example/index.ts`, `${expectedSource}/app/main.ts`, "e2e/**/*.spec.ts"]);
+    expect(syncedKnip.entry).toEqual([`${expectedSource}/features/example/index.ts`, `${expectedSource}/app/main.ts`, `${created.design.paths.tests}/**/*.{test,spec}.{js,jsx,ts,tsx,mjs,mts,cjs,cts}`, `${created.design.paths.tests}/setup.ts`, `${created.design.paths.tests}/e2e/**/*.spec.ts`]);
   });
 
   it("keeps the selected profile and Knip entry when the seed is synchronized", () => {
@@ -146,7 +151,7 @@ describe("seedWorkspace", () => {
     const config = loadConfig(root);
     const knip = JSON.parse(fs.readFileSync(path.join(root, ".repoatlas/knip.json"), "utf8"));
     expect(config.architecture).toMatchObject({ profile: "feature-layered", version: 2 });
-    expect(knip.entry).toEqual(["client/src/features/example/index.ts", "client/src/app/main.ts", "e2e/**/*.spec.ts"]);
+    expect(knip.entry).toEqual(["client/src/features/example/index.ts", "client/src/app/main.ts", "client/tests/**/*.{test,spec}.{js,jsx,ts,tsx,mjs,mts,cjs,cts}", "client/tests/setup.ts", "client/tests/e2e/**/*.spec.ts"]);
   });
 
   it("preflights all conflicts before creating any files or directories", () => {

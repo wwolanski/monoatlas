@@ -12,6 +12,7 @@ export const CATEGORY_COLORS: Record<string, RegistryColor> = {
   types: "green",
   typescript: "cyan",
   tests: "crimson",
+  vitest: "amber",
 };
 
 const RULE_COLORS: Record<string, RegistryColor> = { DEAD: "pink", DEPS: "blue", TYPECHECK: "indigo" };

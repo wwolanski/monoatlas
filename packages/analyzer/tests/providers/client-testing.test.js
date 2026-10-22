@@ -1,0 +1,167 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+import { afterEach, describe, expect, it } from "vitest";
+
+import { clientTestingCatalog } from "@/architecture/client-testing.js";
+import { checkClientTesting } from "@/providers/client-testing.js";
+
+const roots = [];
+
+function touch(root, relative, contents = "export {};") {
+  const filename = path.join(root, relative);
+  fs.mkdirSync(path.dirname(filename), { recursive: true });
+  fs.writeFileSync(filename, contents);
+  return filename;
+}
+
+function createRoot({ completeTooling = true } = {}) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-client-testing-"));
+  roots.push(root);
+  touch(root, "client/src/app/main.tsx");
+  touch(root, "client/src/features/orders/orders.ts");
+  touch(root, "client/tests/app/main.test.tsx");
+  touch(root, "client/tests/features/orders/can-cancel.test.tsx");
+  touch(root, "client/tests/support/render.tsx");
+  touch(root, "client/tests/setup.ts");
+  touch(root, "client/tests/e2e/checkout.spec.ts");
+  const dependencies = { ...clientTestingCatalog.devDependencies };
+  const manifest = { name: "client-fixture", devDependencies: completeTooling ? dependencies : {} };
+  touch(root, "package.json", JSON.stringify(manifest, null, 2));
+  if (completeTooling) {
+    for (const [name, requested] of Object.entries(dependencies)) {
+      const directory = path.join(root, "node_modules", ...name.split("/"));
+      fs.mkdirSync(directory, { recursive: true });
+      fs.writeFileSync(path.join(directory, "package.json"), JSON.stringify({ name, version: requested }));
+    }
+  }
+  touch(root, "vitest.config.js", "export default {};");
+  return root;
+}
+
+function config(root, extra = {}) {
+  return {
+    root,
+    paths: { source: "client/src", features: "client/src/features", tests: "client/tests" },
+    testing: { client: {} },
+    ...extra,
+  };
+}
+
+afterEach(() => {
+  for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
+});
+
+describe("TEST-003 and TEST-004 native client testing checks", () => {
+  it("accepts mirrored client tests, helpers, setup, and the separate E2E tree", () => {
+    const root = createRoot();
+    touch(root, "client/src/features/orders/ui/table.tsx");
+    touch(root, "client/tests/features/orders/ui/sort-order.test.tsx");
+    fs.mkdirSync(path.join(root, "client/src/features/empty"), { recursive: true });
+    touch(root, "client/tests/features/empty/empty-feature.test.ts");
+    expect(checkClientTesting(config(root))).toEqual([]);
+  });
+
+  it("records only inspected paths and makes no claim that configured tests ran", () => {
+    const root = createRoot();
+    const evidence = {};
+    checkClientTesting(config(root), { onEvidence: (name, value) => { evidence[name] = value; } });
+    expect(evidence.layout).toMatchObject({ coverage: "observed" });
+    expect(evidence.tooling).toMatchObject({ coverage: "observed" });
+    expect(evidence.tooling.paths).toContain("package.json");
+    expect(evidence.tooling.paths).toContain("node_modules/vitest/package.json");
+  });
+
+  it("reports colocated tests with their exact destination and orphan directories", () => {
+    const root = createRoot();
+    touch(root, "client/src/features/orders/refund.test.ts");
+    touch(root, "client/tests/features/unknown/refund.integration.test.ts");
+
+    const diagnostics = checkClientTesting(config(root));
+    expect(diagnostics).toHaveLength(2);
+    expect(diagnostics[0]).toMatchObject({
+      ruleId: "TEST-003",
+      location: { file: "client/src/features/orders/refund.test.ts" },
+      evidence: { destination: "client/tests/features/orders/refund.test.ts", kind: "colocated-test" },
+    });
+    expect(diagnostics[1]).toMatchObject({
+      ruleId: "TEST-003",
+      location: { file: "client/tests/features/unknown/refund.integration.test.ts" },
+      evidence: { kind: "orphan-test-directory" },
+    });
+  });
+
+  it("requires the config, setup file, and compatible declared and installed test packages", () => {
+    const root = createRoot({ completeTooling: false });
+    fs.rmSync(path.join(root, "vitest.config.js"));
+    fs.rmSync(path.join(root, "client/tests/setup.ts"));
+
+    const diagnostics = checkClientTesting(config(root));
+    expect(diagnostics.filter(({ ruleId }) => ruleId === "TEST-004")).toHaveLength(Object.keys(clientTestingCatalog.devDependencies).length + 2);
+    expect(diagnostics.some(({ location, evidence }) => location.file === "vitest.config.js" && evidence.kind === "missing-required-file")).toBe(true);
+    expect(diagnostics.some(({ location, evidence }) => location.file === "client/tests/setup.ts" && evidence.kind === "missing-required-file")).toBe(true);
+    expect(diagnostics.some(({ message }) => message.includes("does not declare vitest"))).toBe(true);
+  });
+
+  it("requires the installed Vitest and coverage provider to use the same exact version", () => {
+    const root = createRoot();
+    const manifest = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
+    manifest.devDependencies.vitest = "^4.0.0";
+    manifest.devDependencies["@vitest/coverage-v8"] = "^4.0.0";
+    fs.writeFileSync(path.join(root, "package.json"), JSON.stringify(manifest, null, 2));
+    fs.writeFileSync(path.join(root, "node_modules/@vitest/coverage-v8/package.json"), JSON.stringify({ name: "@vitest/coverage-v8", version: "4.1.10" }));
+
+    expect(checkClientTesting(config(root)).some(({ ruleId, evidence }) => ruleId === "TEST-004" && evidence.kind === "incompatible-installed-pair")).toBe(true);
+  });
+
+  it("honors disabled controls, severity overrides, exceptions, and disabled coverage tooling", () => {
+    const root = createRoot();
+    touch(root, "client/src/app/illegal.test.ts");
+    expect(checkClientTesting(config(root, { rules: { "TEST-003": false } }))).toEqual([]);
+    expect(checkClientTesting(config(root, { rules: { "TEST-003": { severity: "warning" } } }))[0].severity).toBe("warning");
+    expect(checkClientTesting(config(root, { rules: { "TEST-003": { exceptions: ["client/src/app/illegal.test.ts"] } } }))).toEqual([]);
+    const noCoverage = checkClientTesting(config(root, { testing: { client: { coverage: "none" } } }));
+    expect(noCoverage.some(({ ruleId, evidence }) => ruleId === "TEST-004" && evidence.package === "@vitest/coverage-v8")).toBe(false);
+  });
+
+  it("uses custom roots and reports source-root symlinks without traversing them", () => {
+    const root = createRoot();
+    fs.rmSync(path.join(root, "client/src"), { recursive: true, force: true });
+    fs.symlinkSync(path.join(root, "elsewhere"), path.join(root, "client/src"));
+    fs.mkdirSync(path.join(root, "elsewhere"), { recursive: true });
+    touch(root, "elsewhere/feature.ts");
+    const result = checkClientTesting(config(root, {
+      paths: { source: "client/src", features: null, tests: "custom/client-tests" },
+    }));
+    expect(result.some(({ ruleId, location, evidence }) => ruleId === "TEST-003" && location.file === "client/src" && evidence.kind === "symbolic-link")).toBe(true);
+  });
+
+  it("requires an explicit paths.tests root when client testing is selected", () => {
+    const root = createRoot();
+    expect(() => checkClientTesting(config(root, { paths: { ...config(root).paths, tests: null } }))).toThrow(/paths\.tests/);
+  });
+
+  it("checks package tests with their own node environment and package-local config", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-package-testing-"));
+    roots.push(root);
+    touch(root, "packages/domain/src/index.js");
+    touch(root, "packages/domain/tests/index.test.js");
+    touch(root, "packages/domain/vitest.config.js", "export default {};");
+    touch(root, "packages/domain/package.json", JSON.stringify({
+      name: "@example/domain",
+      devDependencies: { vitest: "^4.0.0", "@vitest/coverage-v8": "^4.0.0" },
+    }));
+    for (const name of ["vitest", "@vitest/coverage-v8"]) {
+      const directory = path.join(root, "node_modules", ...name.split("/"));
+      fs.mkdirSync(directory, { recursive: true });
+      fs.writeFileSync(path.join(directory, "package.json"), JSON.stringify({ name, version: "4.1.9" }));
+    }
+
+    expect(checkClientTesting({
+      root,
+      paths: { source: "client/src", features: "client/src/features", tests: "client/tests", packages: "packages" },
+      testing: { packages: [{ path: "packages/domain" }] },
+    })).toEqual([]);
+  });
+});

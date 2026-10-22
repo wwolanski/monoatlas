@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
+import { loadConfig } from "@/config/load-config.js";
 
 const roots = [];
 
@@ -32,17 +33,18 @@ it("generates exact required files only within selected parents and the checker 
   const { checkReferenceStructure } = await import("@/providers/reference-structure.js");
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-required-seed-"));
   roots.push(root);
-  const preview = seedWorkspace(root, { paths: { source: "src" }, dryRun: true });
-  expect(preview.entries).toContainEqual(expect.objectContaining({ path: "src/app/contract.ts", reason: expect.objectContaining({ code: "required-file" }) }));
-  expect(preview.files).toContain("src/features/example/domain/contract.ts");
+  const applications = { client: { kind: "react-client", root: "client" } };
+  const preview = seedWorkspace(root, { applications, dryRun: true });
+  expect(preview.entries).toContainEqual(expect.objectContaining({ path: "client/src/app/contract.ts", reason: expect.objectContaining({ code: "required-file" }) }));
+  expect(preview.files).toContain("client/src/features/example/domain/contract.ts");
   expect(fs.readdirSync(root)).toEqual([]);
-  seedWorkspace(root, { paths: { source: "src" } });
-  expect(fs.readFileSync(path.join(root, "src/app/contract.ts"), "utf8")).toContain("Start the application");
-  expect(fs.readFileSync(path.join(root, "src/features/example/domain/contract.ts"), "utf8")).toContain("Define this feature's values");
-  const config = { root, architecture: {}, paths: { source: "src", features: "src/features", packages: null, tests: null } };
+  seedWorkspace(root, { applications });
+  expect(fs.readFileSync(path.join(root, "client/src/app/contract.ts"), "utf8")).toContain("Start the application");
+  expect(fs.readFileSync(path.join(root, "client/src/features/example/domain/contract.ts"), "utf8")).toContain("Define this feature's values");
+  const config = loadConfig(root);
   expect(checkReferenceStructure(config)).toEqual([]);
-  fs.rmSync(path.join(root, "src/app/contract.ts"));
+  fs.rmSync(path.join(root, "client/src/app/contract.ts"));
   expect(checkReferenceStructure(config)).toContainEqual(expect.objectContaining({
-    ruleId: "STRUCTURE-002", location: { file: "src/app/contract.ts" }, evidence: expect.objectContaining({ expected: "file" }),
+    ruleId: "STRUCTURE-002", location: { file: "client/src/app/contract.ts" }, evidence: expect.objectContaining({ expected: "file" }),
   }));
 });

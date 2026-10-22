@@ -1,5 +1,6 @@
 import { ResetIcon } from "@radix-ui/react-icons";
 import { IconButton, Tabs, Tooltip } from "@radix-ui/themes";
+import { clientTestingCatalog } from "@repoatlas/analyzer/architecture";
 import { useState, type ReactElement } from "react";
 
 import { SemanticMark } from "@web/shared/ui/architecture/architecture-visuals.js";
@@ -10,6 +11,7 @@ import { ConfigurationModules } from "@web/features/seed-design/ui/components/co
 import type { ConfigurationProps } from "@web/features/seed-design/ui/components/configuration/configuration-panel.types.js";
 import { ConfigurationProject } from "@web/features/seed-design/ui/components/configuration/configuration-project.js";
 import { ConfigurationSeed, ConfigurationStarters } from "@web/features/seed-design/ui/components/configuration/configuration-starters.js";
+import { ConfigurationTests } from "@web/features/seed-design/ui/components/configuration/configuration-tests.js";
 
 export function Configuration(props: ConfigurationProps): ReactElement {
   const [category, setCategory] = useState("project");
@@ -22,6 +24,7 @@ export function Configuration(props: ConfigurationProps): ReactElement {
     <Tabs.Root className="configuration-categories" orientation="vertical" value={category} onValueChange={setCategory}>
       <Tabs.List className="configuration-rail" aria-label="Configuration categories">
         {categories.map(([id, definition]) => <Tooltip content={definition.label} side="right" key={id}><Tabs.Trigger className="configuration-category" value={id} aria-label={definition.label}><SemanticMark identity={definition.identity} /><span className="sr-only">{definition.label}</span></Tabs.Trigger></Tooltip>)}
+        <Tooltip content={clientTestingCatalog.label} side="right"><Tabs.Trigger className="configuration-category" value="tests" aria-label={clientTestingCatalog.label}><SemanticMark identity={{ icon: clientTestingCatalog.identity.icon, color: clientTestingCatalog.identity.accent }} /><span className="sr-only">{clientTestingCatalog.label}</span></Tabs.Trigger></Tooltip>
       </Tabs.List>
       {categories.map(([id, definition]) => <Tabs.Content className="configuration-content" value={id} key={id}>
         <header className="configuration-category-heading"><h3>{definition.label}</h3><p>{definition.description}</p></header>
@@ -31,6 +34,7 @@ export function Configuration(props: ConfigurationProps): ReactElement {
         {id === "seed" && <ConfigurationSeed {...props} />}
         <p className="configuration-footer">Changes update the preview. Export the design when ready.</p>
       </Tabs.Content>)}
+      <Tabs.Content className="configuration-content" value="tests"><header className="configuration-category-heading"><h3>{clientTestingCatalog.label}</h3><p>{clientTestingCatalog.description}</p></header><ConfigurationTests {...props} /><p className="configuration-footer">Changes update the preview. Export the design when ready.</p></Tabs.Content>
     </Tabs.Root>
   </div>;
 }

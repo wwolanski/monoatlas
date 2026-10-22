@@ -11,12 +11,12 @@ import { canonicalJson } from "@/architecture/canonical-json.js";
 import { linkWorkspaceNodeModules } from "@tests/helpers/link-workspace-node-modules.js";
 
 const roots = [];
-const api = "src/features/orders/infrastructure/api";
+const api = "client/src/features/orders/infrastructure/api";
 
 function fixture() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-migration-executor-"));
   roots.push(root);
-  seedWorkspace(root, { featureName: "orders", paths: { source: "src" }, architecture: { extensions: { "backend-integration": true } } });
+  seedWorkspace(root, { featureName: "orders", applications: { client: { kind: "react-client", root: "client" } }, architecture: { extensions: { "backend-integration": true } } });
   linkWorkspaceNodeModules(root);
   return root;
 }

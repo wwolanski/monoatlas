@@ -3,6 +3,8 @@ import { createReferenceArchitecture } from "#src/architecture/reference.js";
 import { getArchitectureSeedPlan } from "#src/architecture/seed-plan.js";
 import { canonicalJson } from "#src/architecture/canonical-json.js";
 import { normalizeScaffolding } from "#src/architecture/seed-project.js";
+import { resolveApplicationPaths, resolveClientApplication } from "#src/architecture/applications.js";
+import { normalizeClientTesting, resolveClientTesting } from "#src/architecture/client-testing.js";
 import { getSeedExclusionReason, selectActiveSeedSelection } from "#src/architecture/seed-selection.js";
 import { assertFeatureName } from "#src/architecture/feature-name.js";
 import { libraryIntegrationCatalog } from "#src/architecture/library-integrations.js";
@@ -79,19 +81,46 @@ function integrationPrerequisiteExtensions(integration, visited = new Set()) {
 /** Change requests are data; they never contain commands or executable transforms. */
 function proposeArchitectureContract(contract, change) {
   mapping(contract, "contract");
-  mapping(change, "change", ["kind", "feature", "scope", "decisions", "extensions", "presets", "policy", "moves"]);
+  mapping(change, "change", ["kind", "feature", "scope", "decisions", "extensions", "presets", "policy", "moves", "testing"]);
   if (typeof change.kind !== "string" || !change.kind) throw new TypeError("change.kind is required.");
+  if (change.testing !== undefined && change.kind !== "configure-tests") {
+    throw new TypeError("change.testing is supported only by configure-tests.");
+  }
+  const applicationScope = change.scope?.kind === "application";
   const repositoryScope = change.scope?.kind === "repository";
-  if (change.scope !== undefined && (!repositoryScope || Object.keys(change.scope).some((key) => key !== "kind"))) {
-    throw new TypeError('change.scope must be { kind: "repository" }.');
+  if (change.scope !== undefined && (applicationScope
+    ? (change.kind !== "configure-tests" || Object.keys(change.scope).some((key) => !["kind", "application"].includes(key)))
+    : (!repositoryScope || Object.keys(change.scope).some((key) => key !== "kind")))) {
+    throw new TypeError('change.scope must be { kind: "repository" } or, for configure-tests, { kind: "application", application: "<id>" }.');
   }
   if (repositoryScope) {
     if (change.kind !== "configure-state" || change.feature !== undefined) {
-      throw new TypeError('Repository scope is supported only by configure-state and must not include change.feature.');
+      throw new TypeError('Repository scope is supported only by configure-state and must not include change.feature. configure-tests requires application scope.');
     }
+  } else if (applicationScope) {
+    if (typeof change.scope.application !== "string" || !change.scope.application) {
+      throw new TypeError("configure-tests application scope requires a non-empty application identity.");
+    }
+    if (change.feature !== undefined) throw new TypeError("configure-tests application scope must not include change.feature.");
   } else assertFeatureName(change.feature, "change.feature must be a single feature directory name.");
   if (!contract.architecture) throw new TypeError("Planning requires an existing feature-layered architecture contract.");
-  const supported = ["add-feature", "organize-api", "configure-library", "configure-state"].includes(change.kind);
+  const supported = ["add-feature", "organize-api", "configure-library", "configure-state", "configure-tests"].includes(change.kind);
+  if (change.kind === "configure-tests") {
+    if (!applicationScope || change.decisions !== undefined || change.extensions !== undefined || change.presets !== undefined ||
+        change.policy !== undefined || change.moves !== undefined || change.feature !== undefined) {
+      throw new TypeError("configure-tests requires application scope and accepts only that application's testing choices.");
+    }
+    if (!contract.applications) throw new TypeError("configure-tests requires an explicit applications.<id> declaration. Declare the React client and its root before configuring tests.");
+    const application = resolveClientApplication(contract.applications);
+    if (application.id !== change.scope.application) {
+      throw new TypeError(`configure-tests targets application "${change.scope.application}", but the declared application identity is "${application.id}".`);
+    }
+    const testing = normalizeClientTesting({ ...application.testing, ...change.testing });
+    const next = structuredClone(contract);
+    next.applications[application.id].testing = testing;
+    const resolvedPaths = resolveApplicationPaths(next.applications, contract.paths ?? {}, { allowResolved: true });
+    return { supported, contract: next, clientTesting: resolveClientTesting(resolvedPaths, testing) };
+  }
   if (change.kind === "configure-state" && (change.policy !== undefined || change.moves !== undefined)) {
     throw new TypeError("configure-state changes state and UI organization choices; policy changes and semantic file moves are separate work.");
   }
@@ -241,14 +270,20 @@ function structure(nodes, featurePath) {
 }
 
 /** Browser-safe comparison of intent and observations; no checks or filesystem writes. */
-export function compareArchitectureChange({ contract, change, observation = { entries: [], imports: [], limitations: [] }, paths = contract?.paths } = {}) {
+export function compareArchitectureChange({ contract, change, observation = { entries: [], imports: [], limitations: [] }, paths: requestedPaths } = {}) {
   const proposal = proposeArchitectureContract(contract, change);
+  const paths = requestedPaths ?? (contract?.applications
+    ? resolveApplicationPaths(contract.applications, contract.paths ?? {}, { allowResolved: true })
+    : contract?.paths);
   const repositoryScope = change.scope?.kind === "repository";
-  const referenceFeature = repositoryScope ? Object.keys(contract.architecture.features ?? {})[0] ?? "repoatlas" : change.feature;
+  const applicationScope = change.scope?.kind === "application";
+  const referenceFeature = repositoryScope || applicationScope ? Object.keys(contract.architecture.features ?? {})[0] ?? "repoatlas" : change.feature;
   const before = createReferenceArchitecture({ architecture: contract.architecture, paths, featureName: referenceFeature });
   const after = createReferenceArchitecture({ architecture: proposal.contract.architecture, paths, featureName: referenceFeature });
-  const featurePath = repositoryScope ? `${paths?.source ?? "src"}/app` : after.nodes.find((node) => node.role === "feature" && !node.template).path;
-  const stateOwner = repositoryScope ? "repository" : change.feature;
+  const featurePath = change.kind === "configure-tests"
+    ? proposal.clientTesting.root
+    : repositoryScope ? `${paths?.source ?? "src"}/app` : after.nodes.find((node) => node.role === "feature" && !node.template).path;
+  const stateOwner = repositoryScope || applicationScope ? "repository" : change.feature;
   if (["configure-state", "configure-library"].includes(change.kind) && proposal.contract.scaffolding?.selection?.excluded) {
     proposal.contract.scaffolding.selection.excluded = proposal.contract.scaffolding.selection.excluded.filter((entry) => {
       if (entry.owner !== stateOwner) return true;
@@ -327,7 +362,9 @@ export function compareArchitectureChange({ contract, change, observation = { en
     supported: proposal.supported,
     ...(stateChange ? { stateChange } : {}),
     change: structuredClone(change),
-    scope: { kind: repositoryScope ? "repository" : "feature", ...(repositoryScope ? {} : { feature: change.feature }), path: featurePath, module: repositoryScope ? "global-state" : change.kind === "organize-api" ? "backend-integration" : change.kind === "configure-library" ? catalog.decisions[libraryDecision].module : "feature" },
+    scope: { kind: applicationScope ? "application" : repositoryScope ? "repository" : "feature",
+      ...(applicationScope ? { application: change.scope.application } : repositoryScope ? {} : { feature: change.feature }),
+      path: featurePath, module: change.kind === "configure-tests" ? "tests" : repositoryScope ? "global-state" : change.kind === "organize-api" ? "backend-integration" : change.kind === "configure-library" ? catalog.decisions[libraryDecision].module : "feature" },
     targetContract: proposal.contract,
     choices: {
       explicit: differences(repositoryScope ? { decisions: contract.architecture.decisions, extensions: contract.architecture.extensions } : contract.architecture.features?.[change.feature] ?? {},

@@ -1,0 +1,95 @@
+import { readFile } from "node:fs/promises";
+
+import { expect, test } from "@playwright/test";
+
+test("application identity derives test paths and exports application-scoped choices", async ({ page }) => {
+  await page.goto("/structure.html");
+
+  const mainNavigation = page.getByRole("navigation", { name: "Main navigation" });
+  await expect(mainNavigation.getByRole("link", { name: "Tests" })).toHaveCount(0);
+
+  const configuration = page.getByRole("complementary", { name: "Configuration" });
+  await configuration.getByRole("tab", { name: "Project" }).click();
+  const identity = configuration.getByRole("textbox", { name: "Application identity" });
+  const root = configuration.getByRole("textbox", { name: "Application root" });
+  await expect(identity).toHaveValue("client");
+  await expect(root).toHaveValue("client");
+  await expect(configuration.locator(".application-derived-paths")).toContainText("client/src");
+  await expect(configuration.locator(".application-derived-paths")).toContainText("client/src/features");
+  await expect(configuration.locator(".application-derived-paths")).toContainText("client/tests");
+
+  await identity.fill("storefront");
+  await root.fill("apps/storefront");
+  await expect(configuration.locator(".application-derived-paths")).toContainText("apps/storefront/src");
+  await expect(configuration.locator(".application-derived-paths")).toContainText("apps/storefront/src/features");
+  await expect(configuration.locator(".application-derived-paths")).toContainText("apps/storefront/tests");
+
+  await configuration.getByRole("tab", { name: "Tests" }).click();
+  await expect(configuration).toContainText("storefront");
+  await expect(configuration.getByRole("combobox", { name: "Test runner" })).toContainText("Vitest");
+  await expect(configuration.getByRole("combobox", { name: "Test layout" })).toContainText("Mirrored");
+  await expect(configuration.getByRole("combobox", { name: "Test environment" })).toContainText("jsdom + Testing Library");
+  const coverage = configuration.getByRole("combobox", { name: "Coverage" });
+  await expect(coverage).toContainText("V8 coverage");
+  await coverage.click();
+  await page.getByRole("radio", { name: "Disabled" }).click();
+  await expect(coverage).toContainText("Disabled");
+  await expect(configuration).toContainText("apps/storefront/tests/e2e/");
+  await expect(configuration.getByText("vitest.config.js", { exact: true })).toBeVisible();
+  await expect(configuration.locator(".configuration-test-files code").filter({ hasText: /apps\/storefront\/tests\/features\/orders\/.*\.test\.(ts|tsx)$/ }).first()).toBeVisible();
+  await expect(configuration.locator("details").first()).not.toContainText("coverage: {");
+
+  const preview = page.getByRole("button", { name: "Preview seed" });
+  await preview.click();
+  const dialog = page.getByRole("dialog", { name: "Start with this structure" });
+  const downloadPromise = page.waitForEvent("download");
+  await dialog.getByRole("button", { name: "Download design JSON" }).click();
+  const download = await downloadPromise;
+  const design = JSON.parse(await readFile((await download.path())!, "utf8")) as {
+    applications: Record<string, { kind: string; root: string; testing: { coverage: string } }>;
+    paths: Record<string, string | null>;
+  };
+  expect(design.applications).toEqual({ storefront: { kind: "react-client", root: "apps/storefront", testing: {
+    runner: "vitest", layout: "mirrored", environment: "jsdom", coverage: "none",
+  } } });
+  expect(design.paths).toEqual({ source: "apps/storefront/src", features: "apps/storefront/src/features", tests: "apps/storefront/tests", packages: null });
+});
+
+test("invalid application drafts stay visible while Tests uses the last valid projection", async ({ page }) => {
+  await page.goto("/structure.html");
+  const configuration = page.getByRole("complementary", { name: "Configuration" });
+  const preview = page.getByRole("button", { name: "Preview seed" });
+
+  await configuration.getByRole("tab", { name: "Project" }).click();
+  const identity = configuration.getByRole("textbox", { name: "Application identity" });
+  const root = configuration.getByRole("textbox", { name: "Application root" });
+  await identity.fill("Invalid Identity");
+  await expect(identity).toHaveAttribute("aria-invalid", "true");
+  await expect(configuration.getByRole("alert")).toContainText("Invalid application identity");
+  await expect(preview).toBeDisabled();
+
+  await configuration.getByRole("tab", { name: "Tests" }).click();
+  await expect(configuration.getByRole("alert")).toContainText("Invalid application identity");
+  await expect(configuration).toContainText("client/tests");
+  await expect(preview).toBeDisabled();
+
+  await configuration.getByRole("tab", { name: "Project" }).click();
+  await identity.fill("client");
+  await root.fill("../outside");
+  await expect(root).toHaveAttribute("aria-invalid", "true");
+  await expect(configuration.getByRole("alert")).toContainText("applications.client.root");
+  await expect(preview).toBeDisabled();
+
+  await configuration.getByRole("tab", { name: "Tests" }).click();
+  await expect(configuration.getByRole("alert")).toContainText("applications.client.root");
+  await expect(configuration).toContainText("client/tests");
+  await expect(preview).toBeDisabled();
+
+  await configuration.getByRole("tab", { name: "Project" }).click();
+  await root.fill("client");
+  await expect(root).toHaveAttribute("aria-invalid", "false");
+  await expect(preview).toBeEnabled();
+  await configuration.getByRole("tab", { name: "Tests" }).click();
+  await expect(configuration.getByRole("alert")).toHaveCount(0);
+  await expect(configuration).toContainText("client/tests");
+});

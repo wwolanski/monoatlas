@@ -22,7 +22,7 @@ it.each([
   ["simple", "api"], ["standard", "api/dto"], ["advanced", "api/read"],
 ])("seeds %s, passes every provider and reports a removed required boundary", async (preset, boundary) => {
   const root = temporaryRoot();
-  const options = { featureName: "orders", paths: { source: "src" }, architecture: { version: 2,
+  const options = { featureName: "orders", applications: { client: { kind: "react-client", root: "client" } }, architecture: { version: 2,
     layers: { infrastructure: "adapters" }, extensions: { "backend-integration": true },
     features: { orders: profile(preset) } } };
   const preview = seedWorkspace(root, { ...options, dryRun: true });
@@ -37,7 +37,7 @@ it.each([
   expect(result.errors).toEqual([]);
   expect(result.diagnostics).toEqual([]);
   expect(result.ok).toBe(true);
-  const target = `src/features/orders/adapters/${boundary}`;
+  const target = `client/src/features/orders/adapters/${boundary}`;
   expect(preview.directories).toContain(target);
   const inspected = inspectRepositoryPath({ root, target });
   const reference = createReferenceArchitecture({ architecture: config.architecture, paths: config.paths, featureName: "orders" });
@@ -55,15 +55,15 @@ it("checks mixed local profiles with independent requirements and unchanged role
   const root = temporaryRoot();
   const architecture = { version: 2, layers: { infrastructure: "adapters" },
     extensions: { "backend-integration": true }, features: { orders: profile("advanced"), billing: profile("simple") } };
-  seedWorkspace(root, { architecture, featureName: "orders", paths: { source: "src" } });
-  const billing = path.join(root, "src/features/billing");
+  seedWorkspace(root, { architecture, featureName: "orders", applications: { client: { kind: "react-client", root: "client" } } });
+  const billing = path.join(root, "client/src/features/billing");
   fs.mkdirSync(path.join(billing, "adapters/api"), { recursive: true });
   fs.writeFileSync(path.join(billing, "index.ts"), "// Public entrypoint.\n");
   const config = loadConfig(root);
   expect(checkReferenceStructure(config)).toEqual([]);
-  expect(inspectRepositoryPath({ root, target: "src/features/billing/adapters/api" }).context.presets[0]).toMatchObject({ preset: "simple", status: "exact" });
-  fs.rmSync(path.join(root, "src/features/orders/adapters/api/write"), { recursive: true });
+  expect(inspectRepositoryPath({ root, target: "client/src/features/billing/adapters/api" }).context.presets[0]).toMatchObject({ preset: "simple", status: "exact" });
+  fs.rmSync(path.join(root, "client/src/features/orders/adapters/api/write"), { recursive: true });
   const violations = checkReferenceStructure(config);
-  expect(violations).toContainEqual(expect.objectContaining({ location: { file: "src/features/orders/adapters/api/write" } }));
+  expect(violations).toContainEqual(expect.objectContaining({ location: { file: "client/src/features/orders/adapters/api/write" } }));
   expect(violations.some((entry) => entry.location.file.includes("billing"))).toBe(false);
 });

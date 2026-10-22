@@ -7,6 +7,7 @@ import ts from "typescript";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { loadConfig } from "@/config/load-config.js";
+import { seedWorkspace } from "@/workspace/seed-workspace.js";
 import { ensureCustomRulesScaffold } from "@/workspace/workspace.js";
 import { syncWorkspace } from "@/workspace/sync-workspace.js";
 
@@ -59,6 +60,30 @@ function snapshot(root) {
 }
 
 describe("workspace synchronization", () => {
+  it("keeps application-derived paths out of persisted config during sync", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-sync-application-"));
+    roots.push(root);
+    seedWorkspace(root, { featureName: "orders", applications: { storefront: { kind: "react-client", root: "apps/storefront" } } });
+    const before = parse(read(root, "config.yaml"));
+    expect(before.applications).toMatchObject({ storefront: { kind: "react-client", root: "apps/storefront" } });
+    expect(before.paths).not.toHaveProperty("source");
+    expect(before.paths).not.toHaveProperty("features");
+    expect(before.paths).not.toHaveProperty("tests");
+
+    syncWorkspace(root);
+
+    const after = parse(read(root, "config.yaml"));
+    expect(after.applications).toEqual(before.applications);
+    expect(after.paths).not.toHaveProperty("source");
+    expect(after.paths).not.toHaveProperty("features");
+    expect(after.paths).not.toHaveProperty("tests");
+    expect(loadConfig(root).paths).toMatchObject({
+      source: "apps/storefront/src",
+      features: "apps/storefront/src/features",
+      tests: "apps/storefront/tests",
+    });
+  });
+
   it("does not rewrite an unchanged initialization", () => {
     const root = createRoot();
     const before = snapshot(root);

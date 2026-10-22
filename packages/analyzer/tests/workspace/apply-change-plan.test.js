@@ -16,7 +16,7 @@ const roots = [];
 function fixture(options = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-apply-"));
   roots.push(root);
-  seedWorkspace(root, { featureName: "orders", paths: { source: "src" }, ...options });
+  seedWorkspace(root, { featureName: "orders", applications: { client: { kind: "react-client", root: "client" } }, ...options });
   linkWorkspaceNodeModules(root);
   return root;
 }
@@ -74,19 +74,19 @@ describe("applying a reviewed add-feature plan", () => {
     expect(result).toMatchObject({ ok: true, status: "completed", verification: { status: "passed", diagnostics: [], errors: [] } });
     expect(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8")).toBe(config);
     expect(fs.readFileSync(path.join(root, "unrelated-dirty.txt"), "utf8")).toBe("unfinished user work\n");
-    expect(inspectRepositoryPath({ root, target: "src/features/billing/index.ts" })).toMatchObject({ status: "declared", path: "src/features/billing/index.ts" });
+    expect(inspectRepositoryPath({ root, target: "client/src/features/billing/index.ts" })).toMatchObject({ status: "declared", path: "client/src/features/billing/index.ts" });
     expect(fs.existsSync(path.join(root, ".repoatlas/changes/active.json"))).toBe(false);
   }, 30000);
 
   it("creates the exact projected feature with local overrides and custom paths without editing app, manifests or sibling", async () => {
-    const options = { paths: { source: "source", features: "source/capabilities" }, architecture: { version: 2, layers: { infrastructure: "adapters" } } };
+    const options = { applications: { client: { kind: "react-client", root: "web/source" } }, architecture: { version: 2, layers: { infrastructure: "adapters" } } };
     const root = fixture(options);
     const target = path.join(root, ".repoatlas/config.yaml");
     fs.appendFileSync(target, "\n# Preserve this repository note\n");
     const before = snapshot(root);
     const change = { extensions: { "backend-integration": true, "client-state": true }, presets: { "backend-integration": { preset: "advanced", version: 1 } } };
     const plan = planFor(root, change);
-    const projection = createSeedProject(createSeedDesign({ paths: options.paths, architecture: plan.targetContract.architecture, featureNames: ["billing"] }));
+    const projection = createSeedProject(createSeedDesign({ applications: options.applications, architecture: plan.targetContract.architecture, featureNames: ["billing"] }));
     const entries = projection.entries.filter((entry) => (entry.path === plan.scope.path || entry.path.startsWith(`${plan.scope.path}/`)) && entry.templateId !== "seed.runtime.react-vite");
     expect(plan.operations.filter((op) => op.kind.startsWith("create-")).map((op) => op.path).sort()).toEqual([
       ...entries.map((entry) => entry.path), `${plan.scope.path}/index.ts`,
@@ -101,7 +101,7 @@ describe("applying a reviewed add-feature plan", () => {
     }
     expect(parse(fs.readFileSync(target, "utf8"))).toEqual(plan.targetContract);
     expect(fs.readFileSync(target, "utf8")).toContain("# Preserve this repository note");
-    for (const name of ["package.json", "source/app", "source/shared", "source/capabilities/orders"]) {
+    for (const name of ["package.json", "web/source/src/app", "web/source/src/shared", "web/source/src/features/orders"]) {
       const get = (tree, parts) => parts.length ? get(tree.find(([key]) => key === parts[0])[1], parts.slice(1)) : tree;
       expect(get(snapshot(root), name.split("/"))).toEqual(get(before, name.split("/")));
     }
@@ -110,27 +110,27 @@ describe("applying a reviewed add-feature plan", () => {
   it("respects nested configured public entrypoints", async () => {
     const root = fixture();
     editConfig(root, (config) => { config.rules["ARCH-007"] = { options: { entrypoints: ["public/feature.ts"] } }; });
-    fs.mkdirSync(path.join(root, "src/features/orders/public"));
-    fs.renameSync(path.join(root, "src/features/orders/index.ts"), path.join(root, "src/features/orders/public/feature.ts"));
-    const main = path.join(root, "src/app/main.ts");
+    fs.mkdirSync(path.join(root, "client/src/features/orders/public"));
+    fs.renameSync(path.join(root, "client/src/features/orders/index.ts"), path.join(root, "client/src/features/orders/public/feature.ts"));
+    const main = path.join(root, "client/src/app/main.ts");
     fs.writeFileSync(main, fs.readFileSync(main, "utf8").replace("@/features/orders/index.js", "@/features/orders/public/feature.js"));
     const result = await applyRepositoryChangePlan({ root, plan: planFor(root) });
     expect(result).toMatchObject({ ok: true, status: "completed" });
-    expect(fs.existsSync(path.join(root, "src/features/billing/public/feature.ts"))).toBe(true);
-    expect(fs.existsSync(path.join(root, "src/features/billing/index.ts"))).toBe(false);
+    expect(fs.existsSync(path.join(root, "client/src/features/billing/public/feature.ts"))).toBe(true);
+    expect(fs.existsSync(path.join(root, "client/src/features/billing/index.ts"))).toBe(false);
   }, 30000);
 
   it.each(["modified", "version", "configuration", "collision", "symlink", "outside-root"])("rejects %s before writes", async (kind) => {
     const root = fixture();
     const plan = planFor(root);
-    if (kind === "modified") plan.operations[0].path = "src/shared/forged";
+    if (kind === "modified") plan.operations[0].path = "client/src/shared/forged";
     if (kind === "version") plan.apiVersion = "repoatlas.change-plan/v0";
     if (kind === "configuration") editConfig(root, (config) => { config.alias = "@new"; });
     if (kind === "collision") {
       fs.mkdirSync(path.join(root, plan.scope.path));
       fs.writeFileSync(path.join(root, plan.scope.path, "user.txt"), "keep\n");
     }
-    if (kind === "symlink") fs.symlinkSync(path.join(root, "src/features/orders"), path.join(root, plan.scope.path), "dir");
+    if (kind === "symlink") fs.symlinkSync(path.join(root, "client/src/features/orders"), path.join(root, plan.scope.path), "dir");
     const before = kind === "symlink" ? null : snapshot(root);
     const result = await applyRepositoryChangePlan({ root: kind === "outside-root" ? fixture() : root, plan });
     expect(result.ok).toBe(false);
@@ -285,7 +285,8 @@ describe("applying a reviewed add-feature plan", () => {
     const recovered = recoverRepositoryChangePlan({ root, plan });
     expect(recovered).toMatchObject({ ok: false, status: "recovery-required" });
     expect(recovered.issues.map((entry) => entry.path)).toContain(".repoatlas/config.yaml");
-    expect(snapshot(path.join(root, plan.scope.path))).toEqual(before.find(([name]) => name === "src")[1].find(([name]) => name === "features")[1].find(([name]) => name === "billing")[1]);
+    const expectedTree = plan.scope.path.split("/").reduce((entries, name) => entries.find(([entry]) => entry === name)[1], before);
+    expect(snapshot(path.join(root, plan.scope.path))).toEqual(expectedTree);
     expect(fs.readFileSync(userFile, "utf8")).toBe("// later user work\n");
     expect(fs.readFileSync(path.join(root, plan.scope.path, "notes.txt"), "utf8")).toBe("later notes\n");
     expect(parse(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8")).alias).toBe("@later");
@@ -378,7 +379,7 @@ describe("applying a reviewed add-feature plan", () => {
     const root = fixture();
     const plan = planFor(root);
     expect((await applyRepositoryChangePlan({ root, plan })).ok).toBe(true);
-    fs.writeFileSync(path.join(root, ".repoatlas/index.js"), `import fs from 'node:fs'; fs.appendFileSync(new URL('../src/features/billing/index.ts', import.meta.url), '// later edit during check\\n'); export default { name: 'mutating-extension' };\n`);
+    fs.writeFileSync(path.join(root, ".repoatlas/index.js"), `import fs from 'node:fs'; fs.appendFileSync(new URL('../client/src/features/billing/index.ts', import.meta.url), '// later edit during check\\n'); export default { name: 'mutating-extension' };\n`);
     const result = await applyRepositoryChangePlan({ root, plan });
     expect(result).toMatchObject({ ok: false, status: "verification-failed" });
     expect(result.issues).toContainEqual(expect.objectContaining({ code: "applied-state-changed" }));

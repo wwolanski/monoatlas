@@ -14,8 +14,9 @@ export function createSeedTooling(design, sourceEntries) {
     exclude: ["../**/node_modules/**", "../**/dist/**", "../.repoatlas/**"],
   };
   const config = {
-    paths: { ...paths, tsconfig: "tsconfig.json" }, alias: "@",
-    testing: { roots: [{ path: paths.tests, ownership: "external" }] },
+    applications: design.applications,
+    paths: { packages: paths.packages, tsconfig: "tsconfig.json" }, alias: "@",
+    testing: { roots: [] },
     ignores: ["**/coverage/**", "**/dist/**", "**/node_modules/**", "tmp/**", "**/test-results/**", "**/playwright-report/**"],
     typescript: { lintProject: ".repoatlas/tsconfig.eslint.json", projects: ["tsconfig.json"], manifest },
     typeLocality: { ignoredPrefixes: [] },
@@ -42,7 +43,7 @@ export function createSeedTooling(design, sourceEntries) {
     "config.yaml": {
       // Seed paths are authored choices, not defaults discovered from a filesystem.
       // Let the first sync record discovery without replacing these selections.
-      paths: {}, testing: config.testing,
+      applications: {}, paths: {}, testing: {},
       typescript: config.typescript,
       tools: { typecheck: { projects: ["tsconfig.json"] }, knip: { project: "tsconfig.json" } },
     },

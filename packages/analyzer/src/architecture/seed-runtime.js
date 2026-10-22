@@ -4,6 +4,7 @@ import { createReactSeedSource } from "#src/architecture/react-seed-source.js";
 import { createReactStateSeedSource } from "#src/architecture/react-state-seed-source.js";
 import { createGlobalStateSeedSource } from "#src/architecture/global-state-seed-source.js";
 import { seedRuntimeAdapters } from "#src/architecture/seed-runtime-adapters.js";
+import { createClientTestingSeed } from "#src/architecture/client-testing-seed.js";
 
 const urlPath = (value) => value.split("/").map(encodeURIComponent).join("/");
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
@@ -96,21 +97,32 @@ export function createSeedRuntime(design, references, sourceEntries, tooling) {
     examples: [...state.examples, ...contributions.flatMap((contribution) => contribution.examples ?? [])],
   });
   const knip = JSON.parse(tooling[".repoatlas/knip.json"]);
+  const testing = createClientTestingSeed(design, source.testSubjects, resolveClientApplication(design.applications).testing);
+  const testEntries = Object.entries(testing.owners).map(([name, owner]) => ({
+    path: name, nodeId: `testing.${name}`, owner, module: "tests", role: "tests", kind: "file", technical: false,
+    content: testing.files[name], contentKind: "example", required: false, presence: "optional", open: false, allowFiles: false,
+    templateId: "seed.testing.vitest", templateVersion: 1, rules: ["TEST-001", "TEST-003"], provenance: [],
+    description: "Editable behavioral test owned by the mirrored feature.",
+    reason: { code: "testing-example", message: "Editable test example; its filename and behavior are not architecture requirements." },
+  }));
+  for (const entry of testEntries) delete testing.files[entry.path];
   // The browser test consumes the running app, not private feature modules.
-  const testRoot = design.paths.tests;
-  knip.entry = [...knip.entry, source.main, `${testRoot}/**/*.spec.ts`, ...contributions.flatMap((contribution) => contribution.entrypoints ?? [])];
+  const testRoot = testing.plan.e2eRoot;
+  knip.entry = [...knip.entry, source.main, ...testing.plan.include, testing.plan.setupFile, `${testRoot}/**/*.spec.ts`, ...contributions.flatMap((contribution) => contribution.entrypoints ?? [])];
   const manifest = {
     name: "repoatlas-react-project", private: true, type: "module", engines: adapter.engines,
     scripts: { dev: "vite", build: "tsc --noEmit && vite build", preview: "vite preview",
-      test: "playwright test", check: "repoatlas check" },
-    dependencies: { ...adapter.dependencies, ...dependencies }, devDependencies: { ...adapter.devDependencies },
+      test: testing.plan.commands.test, "test:watch": testing.plan.commands.watch,
+      ...(testing.plan.commands.coverage ? { "test:coverage": testing.plan.commands.coverage } : {}), "test:e2e": testing.plan.commands.e2e,
+      check: "repoatlas check", verify: "npm run check && npm test && npm run build && npm run test:e2e" },
+    dependencies: { ...adapter.dependencies, ...dependencies }, devDependencies: { ...adapter.devDependencies, ...testing.plan.dependencies },
   };
   const runtimeTooling = mergeRuntimeTooling([...contributions, repositoryState]);
-  return { entries: [...integrationEntries, ...repositoryState.entries, ...state.entries, ...source.entries], tooling: {
+  return { entries: [...integrationEntries, ...repositoryState.entries, ...state.entries, ...source.entries, ...testEntries], tooling: {
     ...tooling,
     "package.json": json(manifest),
     ".repoatlas/knip.json": json(knip),
-    ".gitignore": "node_modules/\ndist/\ntest-results/\nplaywright-report/\n.repoatlas/plans/\n.repoatlas/transactions/\n",
+    ".gitignore": "node_modules/\ndist/\ncoverage/\ntest-results/\nplaywright-report/\n.repoatlas/plans/\n.repoatlas/transactions/\n",
     "index.html": `<!doctype html>
 <html lang="en">
   <head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>RepoAtlas React project</title></head>
@@ -170,6 +182,7 @@ npx playwright install chromium
 npm run dev
 # In another terminal:
 npm test
+${testing.plan.coverage === "v8" ? "npm run test:coverage\n" : ""}npm run test:e2e
 npm run build
 npm run check
 \`\`\`
@@ -205,7 +218,23 @@ connect its public entrypoint from app. Existing application code stays under yo
 The supported runtime is a client React application using Vite, TypeScript and Chromium.
 ${runtimeTooling.readme}
 Build and UI tests complement repoatlas check; static checks do not prove business behavior.
+
+## Test organization
+
+${testing.plan.root}/ mirrors ${design.paths.source}/, without separate unit and integration trees.
+Keep feature-owned tests under their mirrored feature path. They may import private
+code in their own feature; other features are consumed through public entrypoints.
+Cross-feature scenarios belong under the mirrored app directory. Shared test helpers
+belong in ${testing.plan.supportRoot}/; production code must not import test helpers.
+Use .test.ts or .test.tsx names (Vitest also accepts .spec files). Setup lives in
+${testing.plan.setupFile}. Pure logic tests may select the node environment with a
+Vitest environment docblock. DOM tests use jsdom, Testing Library and awaited user-event.
+Browser journeys live separately in ${testRoot}/ and run with Playwright.
+${testing.plan.coverage === "v8" ? "Coverage includes unimported source files and has no arbitrary pass percentage." : "Coverage collection is disabled by the application's testing decision."}
+Review uncovered risks; coverage and lint do not prove behavioral correctness.
 `,
+    ...testing.files,
     ...runtimeTooling.files,
   } };
 }
+import { resolveClientApplication } from "#src/architecture/applications.js";

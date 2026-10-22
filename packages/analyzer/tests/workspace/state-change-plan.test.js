@@ -10,7 +10,7 @@ const roots = [];
 function fixture(options = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-state-plan-"));
   roots.push(root);
-  seedWorkspace(root, { featureName: "orders", paths: { source: "src" }, ...options });
+  seedWorkspace(root, { featureName: "orders", applications: { client: { kind: "react-client", root: "client" } }, ...options });
   return root;
 }
 const read = (root, relative) => fs.readFileSync(path.join(root, relative), "utf8");
@@ -25,18 +25,18 @@ describe("controlled state configuration lifecycle", () => {
     const change = { kind: "configure-state", scope: { kind: "repository" }, extensions: { "global-state": true },
       decisions: { "global-state-engine": "zustand", "global-state-subscriptions": "atomic" } };
     const plan = planRepositoryChange({ root, change });
-    expect(plan).toMatchObject({ scope: { kind: "repository", path: "src/app", module: "global-state" }, status: "requires-work", blockers: [] });
+    expect(plan).toMatchObject({ scope: { kind: "repository", path: "client/src/app", module: "global-state" }, status: "requires-work", blockers: [] });
     expect(plan.stateChange.after).toContainEqual(expect.objectContaining({ module: "global-state", engine: "zustand", subscriptions: "atomic" }));
-    expect(plan.operations.filter((entry) => entry.kind === "create-directory").every((entry) => entry.path.startsWith("src/app/"))).toBe(true);
+    expect(plan.operations.filter((entry) => entry.kind === "create-directory").every((entry) => entry.path.startsWith("client/src/app/"))).toBe(true);
     expect(plan.targetContract.architecture.features).toEqual(originalFeatures);
     expect(validateRepositoryChangePlan({ root, plan }).valid).toBe(true);
     expect(await applyRepositoryChangePlan({ root, plan, dryRun: true })).toMatchObject({ ok: true, status: "dry-run" });
     expect(await applyRepositoryChangePlan({ root, plan })).toMatchObject({ ok: true, status: "requires-work" });
     expect(config(root).architecture.features).toEqual(originalFeatures);
     expect(config(root).architecture.extensions["global-state"]).toBe(true);
-    expect(fs.existsSync(path.join(root, "src/app/state/store"))).toBe(true);
+    expect(fs.existsSync(path.join(root, "client/src/app/state/store"))).toBe(true);
 
-    const source = "src/app/state/store/custom-state.ts";
+    const source = "client/src/app/state/store/custom-state.ts";
     fs.writeFileSync(path.join(root, source), "export const state = 'preserve';\n");
     const disable = planRepositoryChange({ root, change: { kind: "configure-state", scope: { kind: "repository" },
       extensions: { "global-state": false } } });
@@ -65,22 +65,22 @@ describe("controlled state configuration lifecycle", () => {
 
   it("prepares the required app parent when planning global state in an incomplete repository", () => {
     const root = fixture();
-    fs.rmSync(path.join(root, "src/app"), { recursive: true, force: true });
+    fs.rmSync(path.join(root, "client/src/app"), { recursive: true, force: true });
     const plan = planRepositoryChange({ root, change: { kind: "configure-state", scope: { kind: "repository" },
       extensions: { "global-state": true } } });
-    expect(plan.operations).toContainEqual(expect.objectContaining({ kind: "create-directory", path: "src/app" }));
-    expect(plan.operations.filter((entry) => entry.kind === "create-directory").every((entry) => entry.path.startsWith("src/app"))).toBe(true);
+    expect(plan.operations).toContainEqual(expect.objectContaining({ kind: "create-directory", path: "client/src/app" }));
+    expect(plan.operations.filter((entry) => entry.kind === "create-directory").every((entry) => entry.path.startsWith("client/src/app"))).toBe(true);
   });
 
   it("reports the missing source foundation before applying global state", async () => {
     const root = fixture();
-    fs.rmSync(path.join(root, "src"), { recursive: true, force: true });
+    fs.rmSync(path.join(root, "client/src"), { recursive: true, force: true });
     const plan = planRepositoryChange({ root, change: { kind: "configure-state", scope: { kind: "repository" },
       extensions: { "global-state": true } } });
     expect(plan.status).toBe("blocked");
-    expect(plan.blockers).toContainEqual(expect.objectContaining({ code: "repository-foundation-missing", path: "src" }));
+    expect(plan.blockers).toContainEqual(expect.objectContaining({ code: "repository-foundation-missing", path: "client/src" }));
     expect((await applyRepositoryChangePlan({ root, plan })).ok).toBe(false);
-    expect(fs.existsSync(path.join(root, "src"))).toBe(false);
+    expect(fs.existsSync(path.join(root, "client/src"))).toBe(false);
   });
 
   it.each([
@@ -106,7 +106,7 @@ describe("controlled state configuration lifecycle", () => {
     expect(plan.tasks.map(({ code }) => code)).toEqual(expect.arrayContaining(["state-lifecycle", "verify-library-runtime"]));
     expect(await applyRepositoryChangePlan({ root, plan })).toMatchObject({ ok: true, status: "requires-work", verification: { status: "not-run" } });
     expect(JSON.parse(read(root, "package.json")).dependencies.zustand).toBe("5.0.15");
-    expect(fs.existsSync(path.join(root, "src/features/orders/application/state/store/store.ts"))).toBe(false);
+    expect(fs.existsSync(path.join(root, "client/src/features/orders/application/state/store/store.ts"))).toBe(false);
     const repeated = planRepositoryChange({ root, change });
     expect(repeated.tasks.map(({ code }) => code)).toContain("state-lifecycle");
     expect(repeated.operations).toEqual([]);
@@ -116,14 +116,14 @@ describe("controlled state configuration lifecycle", () => {
     const root = fixture({ architecture: { extensions: { "client-state": true, "ui-state": true },
       decisions: { "state-engine": "zustand", "ui-state-engine": "zustand" } },
     selection: { examples: [{ id: "zustand-state", owner: "orders" }, { id: "zustand-ui-state", owner: "orders" }] } });
-    const source = "src/features/orders/application/state/store/store.ts";
+    const source = "client/src/features/orders/application/state/store/store.ts";
     const before = read(root, source);
     const plan = planRepositoryChange({ root, change: { kind: "configure-library", feature: "orders", decisions: { "state-engine": "custom" } } });
     expect(plan.targetContract.scaffolding.selection.examples).toEqual([{ id: "zustand-ui-state", owner: "orders" }]);
     expect(plan.operations.some((entry) => entry.path === "package.json")).toBe(false);
     expect(plan.libraryIntegration.existingRequirements).toContainEqual(expect.objectContaining({ name: "zustand", requiredBy: ["orders"] }));
     expect(plan.tasks).toContainEqual(expect.objectContaining({ code: "retain-shared-library-dependencies", features: ["orders"] }));
-    expect(plan.tasks.filter((entry) => entry.code === "migrate-library-import").some((entry) => entry.path.startsWith("src/features/orders/ui/state/"))).toBe(false);
+    expect(plan.tasks.filter((entry) => entry.code === "migrate-library-import").some((entry) => entry.path.startsWith("client/src/features/orders/ui/state/"))).toBe(false);
     expect(plan.tasks).toContainEqual(expect.objectContaining({ code: "migrate-library-import", path: source }));
     expect(await applyRepositoryChangePlan({ root, plan })).toMatchObject({ ok: true, status: "requires-work" });
     expect(read(root, source)).toBe(before);
@@ -136,21 +136,21 @@ describe("controlled state configuration lifecycle", () => {
     const plan = planRepositoryChange({ root, change: enableState });
 
     expect(plan).toMatchObject({ status: "requires-work", blockers: [], stateChange: { apiVersion: "repoatlas.state-change/v1", before: [] } });
-    expect(plan.stateChange.after).toContainEqual(expect.objectContaining({ path: "src/features/orders/ui/providers/ui-state", responsibility: "runtime", engine: "react" }));
-    expect(plan.operations).toContainEqual(expect.objectContaining({ kind: "create-directory", path: "src/features/orders/ui/state/store" }));
+    expect(plan.stateChange.after).toContainEqual(expect.objectContaining({ path: "client/src/features/orders/ui/providers/ui-state", responsibility: "runtime", engine: "react" }));
+    expect(plan.operations).toContainEqual(expect.objectContaining({ kind: "create-directory", path: "client/src/features/orders/ui/state/store" }));
     expect(plan.operations.some((entry) => /\/ui\/(providers|hooks)\//.test(entry.path))).toBe(false);
-    expect(plan.operations.every((entry) => entry.path === ".repoatlas/config.yaml" || entry.path.startsWith("src/features/orders/"))).toBe(true);
+    expect(plan.operations.every((entry) => entry.path === ".repoatlas/config.yaml" || entry.path.startsWith("client/src/features/orders/"))).toBe(true);
     expect(plan.targetContract.architecture.features.billing).toEqual(config(root).architecture.features.billing);
     expect(plan.targetContract.architecture.decisions).toEqual(config(root).architecture.decisions);
     expect(plan.targetContract.rules).toEqual(config(root).rules);
     expect(plan.policies).toMatchObject({ controls: [], requiresSeparateReview: false });
     expect(read(root, ".repoatlas/config.yaml")).toBe(original);
-    expect(fs.existsSync(path.join(root, "src/features/orders/ui/state"))).toBe(false);
+    expect(fs.existsSync(path.join(root, "client/src/features/orders/ui/state"))).toBe(false);
   });
 
   it("applies only mechanical work, preserves source, and retains semantic tasks on retry and replan", async () => {
     const root = fixture();
-    const source = "src/features/orders/ui/components/local.tsx";
+    const source = "client/src/features/orders/ui/components/local.tsx";
     fs.writeFileSync(path.join(root, source), "export const local = 'preserve';\n");
     const plan = planRepositoryChange({ root, change: enableState });
     const before = read(root, ".repoatlas/config.yaml");
@@ -160,7 +160,7 @@ describe("controlled state configuration lifecycle", () => {
     expect(result).toMatchObject({ ok: true, status: "requires-work", verification: { status: "not-run", tasks: plan.tasks } });
     expect(config(root).architecture.features.orders.extensions["ui-state"]).toBe(true);
     expect(read(root, source)).toBe("export const local = 'preserve';\n");
-    expect(fs.existsSync(path.join(root, "src/features/orders/ui/providers/ui-state"))).toBe(false);
+    expect(fs.existsSync(path.join(root, "client/src/features/orders/ui/providers/ui-state"))).toBe(false);
     expect(await applyRepositoryChangePlan({ root, plan })).toMatchObject({ ok: true, status: "requires-work", alreadyApplied: true });
     expect(recoverRepositoryChangePlan({ root, plan })).toMatchObject({ ok: true, status: "requires-work" });
     const repeated = planRepositoryChange({ root, change: enableState });
@@ -173,7 +173,7 @@ describe("controlled state configuration lifecycle", () => {
       extensions: { "ui-state": true }, decisions: { "ui-state-engine": "react", "ui-hooks": "directory" },
       presets: { "ui-state": { preset: "compact", version: 2 } },
     } } }, selection: { examples: [{ id: "react-ui-state", owner: "orders" }] } });
-    const source = "src/features/orders/ui/state/store/state.ts";
+    const source = "client/src/features/orders/ui/state/store/state.ts";
     const before = read(root, source);
     const plan = planRepositoryChange({ root, change: { ...enableState, extensions: { "ui-state": false } } });
     expect(plan.targetContract.architecture.features.orders).toMatchObject({
@@ -181,7 +181,7 @@ describe("controlled state configuration lifecycle", () => {
     });
     expect(plan.targetContract.architecture.features.orders.decisions).not.toHaveProperty("ui-state-engine");
     expect(plan.targetContract.scaffolding.selection.examples).toEqual([]);
-    expect(plan.tasks).toContainEqual(expect.objectContaining({ code: "retired-state-boundary", path: "src/features/orders/ui/state" }));
+    expect(plan.tasks).toContainEqual(expect.objectContaining({ code: "retired-state-boundary", path: "client/src/features/orders/ui/state" }));
     expect(await applyRepositoryChangePlan({ root, plan })).toMatchObject({ ok: true, status: "requires-work" });
     expect(read(root, source)).toBe(before);
   });
@@ -189,7 +189,7 @@ describe("controlled state configuration lifecycle", () => {
   it("includes selector-directory transitions and custom layer names in the review", () => {
     const root = fixture({ architecture: { layers: { ui: "presentation" }, extensions: { "ui-state": true } } });
     const plan = planRepositoryChange({ root, change: { kind: "configure-state", feature: "orders", decisions: { "ui-state-selectors": "directory" } } });
-    expect(plan.stateChange.after).toContainEqual(expect.objectContaining({ kind: "directory", path: "src/features/orders/presentation/state/selectors", responsibility: "selector" }));
+    expect(plan.stateChange.after).toContainEqual(expect.objectContaining({ kind: "directory", path: "client/src/features/orders/presentation/state/selectors", responsibility: "selector" }));
     expect(plan.tasks.map(({ code }) => code)).toEqual(expect.arrayContaining(["state-consumers", "state-lifecycle"]));
     expect(plan.operations.some((entry) => entry.kind === "move-file")).toBe(false);
   });
@@ -197,7 +197,7 @@ describe("controlled state configuration lifecycle", () => {
   it("connects manual tasks to resolved boundaries and actual consumer files with renamed layers", () => {
     const root = fixture({ architecture: { layers: { ui: "presentation", composition: "assembly" },
       extensions: { "ui-state": true } } });
-    const feature = "src/features/orders";
+    const feature = "client/src/features/orders";
     const binding = `${feature}/presentation/hooks/ui-state/use-ui-state.ts`;
     const consumer = `${feature}/presentation/components/customer-draft.tsx`;
     const owner = `${feature}/assembly/customer-session.ts`;
@@ -210,9 +210,9 @@ describe("controlled state configuration lifecycle", () => {
     expect(consumers.files).toEqual(expect.arrayContaining([binding, consumer]));
     expect(consumers.files).not.toContain(`${feature}/presentation/state/selectors`);
     const lifecycle = plan.tasks.find((task) => task.code === "state-lifecycle");
-    expect(lifecycle.locations).toContainEqual(expect.objectContaining({ phase: "after", responsibility: "composition", path: `${feature}/assembly` }));
+    expect(lifecycle.locations).toContainEqual(expect.objectContaining({ phase: "after", responsibility: "runtime", path: `${feature}/presentation/providers/ui-state` }));
     expect(lifecycle.files).toContain(`${feature}/presentation/providers/ui-state/ui-state-provider.tsx`);
-    expect(lifecycle.files).toContain(owner);
+    expect(lifecycle.files).not.toContain(owner);
     expect(lifecycle.message).toContain("repoatlas check");
   });
 
@@ -220,9 +220,9 @@ describe("controlled state configuration lifecycle", () => {
     const root = fixture({ architecture: { extensions: { "ui-state": true } } });
     const plan = planRepositoryChange({ root, change: { ...enableState, extensions: { "ui-state": false } } });
     const lifecycle = plan.tasks.find((task) => task.code === "state-lifecycle");
-    expect(lifecycle.locations).toContainEqual(expect.objectContaining({ phase: "before", responsibility: "runtime", path: "src/features/orders/ui/providers/ui-state" }));
+    expect(lifecycle.locations).toContainEqual(expect.objectContaining({ phase: "before", responsibility: "runtime", path: "client/src/features/orders/ui/providers/ui-state" }));
     expect(lifecycle.locations.some((location) => location.phase === "after" && location.responsibility === "runtime")).toBe(false);
-    expect(lifecycle.files).toContain("src/features/orders/ui/providers/ui-state/ui-state-provider.tsx");
+    expect(lifecycle.files).toContain("client/src/features/orders/ui/providers/ui-state/ui-state-provider.tsx");
   });
 
   it("keeps inherited state choices intact when only one feature disables the module", () => {
@@ -256,10 +256,10 @@ describe("controlled state configuration lifecycle", () => {
   it("rejects stale source observations and blocks absent features or path collisions", async () => {
     const root = fixture();
     const plan = planRepositoryChange({ root, change: enableState });
-    fs.writeFileSync(path.join(root, "src/features/orders/ui/components/changed.tsx"), "export const changed = true;\n");
+    fs.writeFileSync(path.join(root, "client/src/features/orders/ui/components/changed.tsx"), "export const changed = true;\n");
     expect(validateRepositoryChangePlan({ root, plan }).valid).toBe(false);
     expect(await applyRepositoryChangePlan({ root, plan })).toMatchObject({ ok: false, status: "rejected" });
-    fs.writeFileSync(path.join(root, "src/features/orders/ui/state"), "a file cannot be a state directory\n");
+    fs.writeFileSync(path.join(root, "client/src/features/orders/ui/state"), "a file cannot be a state directory\n");
     const collision = planRepositoryChange({ root, change: enableState });
     expect(collision.status).toBe("blocked");
     expect(collision.blockers).toContainEqual(expect.objectContaining({ code: "path-collision" }));

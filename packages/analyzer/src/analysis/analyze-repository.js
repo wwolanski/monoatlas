@@ -27,6 +27,7 @@ import {
 } from "#src/workspace/workspace.js";
 import { resolveRepositoryRoot } from "#src/workspace/repository-root.js";
 import { checkReferenceStructure } from "#src/providers/reference-structure.js";
+import { checkClientTesting } from "#src/providers/client-testing.js";
 
 function providerStage(name, run, diagnostics, errors, write, execution) {
   if (write) write(`\n=== ${name} ===`);
@@ -267,6 +268,34 @@ export async function analyzeRepository({
   }
 
   if (["check", "repo"].includes(command)) {
+    if (Object.hasOwn(config.testing ?? {}, "client") || (config.testing?.packages?.length ?? 0) > 0) {
+      const clientEvidence = {};
+      const layoutExecution = enabledExecution(config.rules, "TEST-003", {
+        executor: executor("repoatlas", "native", "client-test-layout"),
+        scope: { kind: "paths", paths: [], coverage: "unknown", description: "Client and package test placement and mirrored source directories inspected; this proves file layout only and does not indicate that tests ran." },
+      }, execution);
+      const toolingExecution = enabledExecution(config.rules, "TEST-004", {
+        executor: executor("repoatlas", "native", "client-test-tooling"),
+        scope: { kind: "paths", paths: [], coverage: "unknown", description: "Client and package test config, setup-file presence, and dependency declarations and installed versions inspected; configuration was not executed and tests were not run." },
+      }, execution);
+      providerStage(
+        "client-testing",
+        () => checkClientTesting(config, { onEvidence: (name, evidence) => { clientEvidence[name] = evidence; } }),
+        diagnostics,
+        errors,
+        textWrite,
+        layoutExecution ? {
+          ...layoutExecution,
+          additionalExecutions: toolingExecution ? [toolingExecution] : [],
+        } : toolingExecution ? { ...toolingExecution, additionalExecutions: [] } : undefined,
+      );
+      for (const record of execution.records.slice(-2)) {
+        const name = record.executor.rule === "client-test-layout" ? "layout" : "tooling";
+        if (!clientEvidence[name] || !["client-test-layout", "client-test-tooling"].includes(record.executor.rule)) continue;
+        record.scope.paths = clientEvidence[name].paths;
+        record.scope.coverage = clientEvidence[name].coverage;
+      }
+    }
     providerStage(
       "react-platform",
       () => checkReactPlatform({ root: repositoryRoot, paths: config.paths, ruleControls: config.rules }),

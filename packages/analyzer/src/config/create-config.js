@@ -4,7 +4,7 @@ import {
   mergeRuleRegistries,
   validateRuleConfiguration,
 } from "#src/registry/index.js";
-import { DEFAULT_CONFIG } from "#src/config/load-config.js";
+import { DEFAULT_CONFIG, normalizeConfiguredTesting } from "#src/config/load-config.js";
 import { architectureDecisionCatalog } from "#src/architecture/decisions.js";
 import { validateArchitectureCatalog } from "#src/architecture/validate-catalog.js";
 import { normalizePackagePolicy } from "#src/config/package-policy.js";
@@ -12,6 +12,7 @@ import { normalizeRuleControls } from "#src/config/rule-controls.js";
 import { applyRuleControls } from "#src/config/eslint-rule-controls.js";
 import { DEFAULT_TESTING_CONFIG } from "#src/testing/test-policy.js";
 import { createBaseEslintConfig } from "#src/config/base-eslint-config.js";
+import { resolveClientApplication, resolveApplicationPaths } from "#src/architecture/applications.js";
 
 // The provider adapter supplies its registry; the architecture domain stays
 // independent of ESLint and cannot claim checks the adapter does not expose.
@@ -22,7 +23,9 @@ validateArchitectureCatalog(architectureDecisionCatalog, {
 let resolverRunSequence = 0;
 
 function mergeConfig(config) {
-  const paths = { ...DEFAULT_CONFIG.paths, ...config.paths };
+  const application = config.applications ? resolveClientApplication(config.applications) : null;
+  const paths = { ...DEFAULT_CONFIG.paths, ...(application
+    ? resolveApplicationPaths(config.applications, config.paths, { allowResolved: true }) : config.paths) };
   const typescriptProjects = config.typescript?.projects ??
     [paths.tsconfig].filter(Boolean);
   const lintProject = config.typescript?.lintProject ??
@@ -76,9 +79,10 @@ function mergeConfig(config) {
       projects: typescriptProjects,
       lintProject,
     },
-    testing: {
+    testing: normalizeConfiguredTesting({
       ...DEFAULT_CONFIG.testing,
       ...config.testing,
+      ...(application ? { client: application.testing } : {}),
       roots: config.testing?.roots ?? DEFAULT_CONFIG.testing.roots,
       filePatterns:
         config.testing?.filePatterns ?? DEFAULT_TESTING_CONFIG.filePatterns,
@@ -88,7 +92,7 @@ function mergeConfig(config) {
       supportPatterns:
         config.testing?.supportPatterns ??
         DEFAULT_TESTING_CONFIG.supportPatterns,
-    },
+    }, paths),
     tools,
   };
 }

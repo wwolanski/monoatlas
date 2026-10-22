@@ -14,6 +14,7 @@ describe("message registry data entrypoint", () => {
       "tests",
       "types",
       "typescript",
+      "vitest",
       "xstate",
       "zustand",
     ]);

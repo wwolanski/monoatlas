@@ -3,41 +3,44 @@ import { describe, expect, it } from "vitest";
 import { createSeedDesignStore } from "@web/features/seed-design/application/state/store/seed-design-store.js";
 
 describe("seed document session", () => {
-  it("relocates source, features and exported runtime paths while preserving selections", () => {
+  it("renames the application and derives source, feature and test paths while preserving selections", () => {
     const store = createSeedDesignStore();
     const actions = store.getState().actions;
-    expect(store.getState().document.rootPaths.source).toBe("client/src");
+    expect(store.getState().document.applications.client.root).toBe("client");
     expect(store.getState().projection.design.paths.source).toBe("client/src");
     actions.toggleExcluded("feature.storage-file", "orders", true);
     actions.toggleExample("inventory-reservation", "orders", true);
 
-    for (const source of ["frontend/src", "web/src", "apps/customer/source", "src"]) {
-      actions.setSourcePath(source);
+    actions.setApplicationIdentity("storefront");
+    for (const root of ["frontend", "web", "apps/customer", "src"]) {
+      actions.setApplicationRoot(root);
       const { document, projection } = store.getState();
       expect(projection.error).toBeNull();
-      expect(projection.design.paths).toMatchObject({ source, features: `${source}/features` });
-      expect(projection.project.entries.some((entry) => entry.path === `${source}/app/main.ts`)).toBe(true);
+      expect(projection.design.applications.storefront.root).toBe(root);
+      expect(projection.design.paths).toMatchObject({ source: `${root}/src`, features: `${root}/src/features`, tests: `${root}/tests` });
+      expect(projection.project.entries.some((entry) => entry.path === `${root}/src/app/main.ts`)).toBe(true);
+      expect(projection.project.entries.some((entry) => entry.path.startsWith(`${root}/tests/features/orders/`) && entry.path.endsWith(".test.tsx"))).toBe(true);
       expect(projection.project.entries.some((entry) => entry.nodeId === "feature.storage-file")).toBe(false);
       expect(projection.design.selection).toEqual(document.selection);
       expect(projection.design.selection.examples).toEqual([{ id: "inventory-reservation", owner: "orders" }]);
     }
     actions.reset();
-    expect(store.getState().document.rootPaths.source).toBe("client/src");
+    expect(store.getState().document.applications.client.root).toBe("client");
   });
 
-  it("keeps invalid source paths editable, retains the preview and recovers on correction", () => {
+  it("keeps invalid application roots editable, retains the preview and recovers on correction", () => {
     const store = createSeedDesignStore();
     const actions = store.getState().actions;
     const original = store.getState().projection;
-    for (const source of ["", "../src", "/src", "client//src", "packages/src"]) {
+    for (const root of ["", "../src", "/src", "client//src", "packages"]) {
       actions.setRootEnabled("packages", true);
       const previous = store.getState().projection;
-      actions.setSourcePath(source);
-      expect(store.getState().document.rootPaths.source).toBe(source);
+      actions.setApplicationRoot(root);
+      expect(store.getState().document.applications.client.root).toBe(root);
       expect(store.getState().projection.error).toEqual(expect.any(String));
       expect(store.getState().projection.project).toBe(previous.project);
     }
-    actions.setSourcePath("web/src");
+    actions.setApplicationRoot("web");
     expect(store.getState().projection.error).toBeNull();
     expect(store.getState().projection.project).not.toBe(original.project);
     expect(store.getState().projection.design.paths.source).toBe("web/src");
@@ -107,7 +110,7 @@ describe("seed document session", () => {
     actions.setRootEnabled("packages", true);
     actions.updateExtension("client-state", true);
     expect(second.getState().document.featureNames).toEqual(["orders"]);
-    expect(second.getState().document.rootPaths.packages).toBeNull();
+    expect(second.getState().document.paths.packages).toBeNull();
     actions.reset();
     expect(first.getState().document).toEqual(second.getState().document);
     expect(first.getState().actions).toBe(actions);

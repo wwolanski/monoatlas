@@ -9,13 +9,14 @@ import { assertSafeWriteTargets } from "#src/workspace/safe-write.js";
 import { planApiMigration } from "#src/workspace/plan-api-migration.js";
 import { planLibraryIntegration } from "#src/workspace/plan-library-integration.js";
 import { stateChangeTasks } from "#src/workspace/state-change-tasks.js";
+import { planClientTesting } from "#src/workspace/plan-client-testing.js";
 
 const apiVersion = "repoatlas.change-plan/v1";
 const digest = (value) => contentFingerprint(canonicalJson(value));
 const inside = (parent, target) => target === parent || target.startsWith(`${parent}/`);
 
 function catalogFingerprint() {
-  return digest(["decision-catalog.json", "decision-skeleton.json", "seed-templates.json", "library-integration-catalog.json"].map((file) =>
+  return digest(["decision-catalog.json", "decision-skeleton.json", "seed-templates.json", "library-integration-catalog.json", "client-testing-catalog.json", "application-catalog.json"].map((file) =>
     JSON.parse(fs.readFileSync(new URL(`../architecture/${file}`, import.meta.url), "utf8"))));
 }
 
@@ -31,6 +32,7 @@ function planOperations(comparison) {
     task("unsupported-change", `Operation "${change.kind}" is not supported. Define and review its transformations before implementation.`);
     return { operations, tasks, blockers };
   }
+  if (change.kind === "configure-tests") return { operations, tasks, blockers };
   const feature = observed.get(scope.path);
   if (change.kind === "add-feature" && feature.kind !== "missing") blockers.push({ code: "feature-already-exists", path: scope.path, message: "Adding a feature requires an absent target; preserve the existing feature and plan its evolution separately." });
   if (change.kind === "organize-api" && feature.kind !== "directory") blockers.push({ code: "feature-not-found", path: scope.path, message: "API organization requires an existing feature directory." });
@@ -139,8 +141,12 @@ export function planRepositoryChange({ root = process.cwd(), change } = {}) {
   const config = resolveRepositoryConfig(parsed, repositoryRoot, { discoverTools: false });
   const comparison = compareArchitectureChange({ contract: parsed, change, paths: config.paths });
   const proposed = resolveRepositoryConfig(comparison.targetContract, repositoryRoot, { discoverTools: false });
-  comparison.observation = observeArchitectureChange(repositoryRoot, config, comparison, proposed);
+  comparison.observation = change.kind === "configure-tests"
+    ? { entries: [], publicEntrypoints: [], satisfyingPublicEntrypoints: [], publicEntrypointCandidates: [], imports: [], limitations: [] }
+    : observeArchitectureChange(repositoryRoot, config, comparison, proposed);
   const work = planOperations(comparison);
+  const clientTesting = planClientTesting({ root: repositoryRoot, config, proposed, comparison, work });
+  if (clientTesting) comparison.clientTesting = clientTesting;
   if (change.kind === "organize-api" && change.moves !== undefined) planApiMigration(repositoryRoot, config, comparison, work);
   const libraryIntegration = planLibraryIntegration({ root: repositoryRoot, config, proposed, comparison, work });
   if (libraryIntegration) comparison.libraryIntegration = libraryIntegration;
@@ -151,6 +157,7 @@ export function planRepositoryChange({ root = process.cwd(), change } = {}) {
   if (configChanged) work.operations.unshift({ kind: "update-config", path: ".repoatlas/config.yaml", automatic: !controls.length,
     reason: { code: "explicit-contract-change", message: "Persist only the requested local choices and explicitly proposed policy changes; preserve unrelated configuration." } });
   if (comparison.stateChange && work.tasks.length && work.operations.length) work.requiresWork = true;
+  if (change.kind === "configure-tests" && work.tasks.length && work.operations.length) work.requiresWork = true;
   const { observation } = comparison;
   const model = { ...comparison };
   for (const key of ["observation", "requirements", "supported"]) delete model[key];

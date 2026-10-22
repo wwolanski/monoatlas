@@ -32,7 +32,7 @@ function policyNode(result, module, responsibility, suffix = "") {
 
 function stateDesign(uiEngine, workflowEngine) {
   return createSeedDesign({
-    paths: { source: "src" },
+    applications: { client: { kind: "react-client", root: "client" } },
     featureNames: ["orders"],
     architecture: {
       version: 2,
@@ -305,8 +305,8 @@ describe("state responsibility contracts", () => {
     expect(packageJson(custom).dependencies).not.toHaveProperty("xstate");
     expect(adapters.entries.some(({ content }) => content?.includes("createUiState"))).toBe(true);
 
-    expect(adapters.entries.some(({ path }) => path === "src/features/orders/ui/state")).toBe(true);
-    expect(adapters.entries.some(({ path }) => path === "src/features/orders/application/state/workflows")).toBe(true);
+    expect(adapters.entries.some(({ path }) => path === "client/src/features/orders/ui/state")).toBe(true);
+    expect(adapters.entries.some(({ path }) => path === "client/src/features/orders/application/state/workflows")).toBe(true);
   });
 
   it("declares available Zustand and XState runtimes", () => {

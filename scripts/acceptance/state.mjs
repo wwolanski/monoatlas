@@ -110,13 +110,14 @@ try {
   run(npm, ["run", "build"], appRoot);
   check(appRoot, installedCli);
   run(npm, ["test"], appRoot);
+  run(npm, ["run", "test:e2e"], appRoot);
   console.log("PASS the selected UI-state and Query examples build, check, and preserve the generated greeting behavior");
 
   for (const selector of ["colocated", "directory"]) {
     const layoutProject = createSeedProject(createInstalledSeedDesign({
       runtime: "react-vite",
       featureNames: ["orders"],
-      paths: { source: "client", features: "client/modules", tests: "browser-tests" },
+      applications: { client: { kind: "react-client", root: "web/client" } },
       architecture: {
         extensions: { "ui-state": true },
         layers: {
@@ -140,7 +141,7 @@ try {
   const noDemoProject = createSeedProject(createInstalledSeedDesign({
     runtime: "react-vite",
     featureNames: ["orders"],
-    paths: { source: "client", features: "client/modules", tests: "browser-tests" },
+      applications: { client: { kind: "react-client", root: "web/client" } },
     architecture: {
       extensions: { "ui-state": true },
       layers: {
@@ -156,7 +157,7 @@ try {
   materialize(noDemoProject, noDemoRoot, installedModules);
   const noDemoFiles = Object.fromEntries(noDemoProject.entries.filter((entry) => entry.kind === "file")
     .map((entry) => [entry.path, entry.content]));
-  const noDemoGreeting = noDemoFiles["client/modules/orders/presentation/components/greeting-form.tsx"];
+  const noDemoGreeting = noDemoFiles["web/client/src/features/orders/presentation/components/greeting-form.tsx"];
   assert.match(noDemoGreeting, /useUiState\(\)/,
     "the ordinary greeting form should consume native state even when the optional state demo is absent");
   assert.match(noDemoGreeting, /actions\.editDraft/,
@@ -167,10 +168,10 @@ try {
 
   const noDemoConfigPath = path.join(noDemoRoot, ".repoatlas/config.yaml");
   const configBefore = fs.readFileSync(noDemoConfigPath, "utf8");
-  const selectorDirectory = "client/modules/orders/presentation/state/selectors";
+  const selectorDirectory = "web/client/src/features/orders/presentation/state/selectors";
   const preservedPaths = [
-    "client/modules/orders/presentation/state/store/state.ts",
-    "client/modules/orders/presentation/components/greeting-form.tsx",
+    "web/client/src/features/orders/presentation/state/store/state.ts",
+    "web/client/src/features/orders/presentation/components/greeting-form.tsx",
   ];
   const preservedSources = new Map(preservedPaths.map((relative) =>
     [relative, fs.readFileSync(path.join(noDemoRoot, relative), "utf8")]));
@@ -357,7 +358,7 @@ const container = document.getElementById("root");
 if (!container) throw new Error("The root element is missing from index.html.");
 createRoot(container).render(createElement(App));
 `);
-  write(appRoot, "e2e/state-runtime.spec.ts", `import { expect, test } from "@playwright/test";
+  write(appRoot, "client/tests/e2e/state-runtime.spec.ts", `import { expect, test } from "@playwright/test";
 
 test("native shared UI state is scoped to each mounted feature and composes with Query", async ({ page }) => {
   await page.goto("/");
@@ -420,7 +421,7 @@ test("native shared UI state is scoped to each mounted feature and composes with
 
   run(npm, ["run", "build"], appRoot);
   check(appRoot, installedCli);
-  run(npm, ["test", "--", "e2e/state-runtime.spec.ts"], appRoot);
+  run(npm, ["run", "test:e2e", "--", "client/tests/e2e/state-runtime.spec.ts"], appRoot);
   console.log("PASS mounted-instance isolation, shared selection/draft, stable actions, reset/remount, local useState, missing-provider error, and Query interaction");
   passed = true;
 } finally {

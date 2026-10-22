@@ -116,6 +116,7 @@ try {
   run(npm, ["run", "build"], appRoot);
   check(appRoot, installedCli);
   run(npm, ["test"], appRoot);
+  run(npm, ["run", "test:e2e"], appRoot);
   console.log("PASS installed Zustand application/UI state and Query examples build, check, and retain the greeting behavior");
 
   const featureNames = [];
@@ -143,10 +144,10 @@ try {
   features["mixed-custom"] = { decisions: {
     "state-engine": "custom", "ui-state-subscriptions": "atomic", "ui-state-binding": "direct",
   } };
-  const customPaths = { source: "client", features: "client/modules", tests: "browser-tests" };
+  const applications = { client: { kind: "react-client", root: "web/client" } };
   const layers = { domain: "model", application: "use-cases", infrastructure: "adapters", ui: "presentation", composition: "assembly" };
   const matrixProject = createSeedProject(createInstalledSeedDesign({
-    runtime: "react-vite", featureNames, paths: customPaths,
+    runtime: "react-vite", featureNames, applications,
     architecture: { ...stateArchitecture, layers, features },
     selection: { examples: featureNames.flatMap((owner) => [
       ...(owner === "mixed-custom" ? [] : [{ id: "zustand-state", owner }]),
@@ -161,14 +162,14 @@ try {
   console.log("PASS 8 selector/binding/access combinations and two native/custom mixed-engine features build/check with custom paths and layers");
 
   const noDemoProject = createSeedProject(createInstalledSeedDesign({
-    runtime: "react-vite", featureNames: ["orders"], paths: customPaths,
+    runtime: "react-vite", featureNames: ["orders"], applications,
     architecture: { ...stateArchitecture, layers },
   }));
   const noDemoFiles = sources(noDemoProject);
   assert.ok(JSON.parse(noDemoFiles["package.json"]).dependencies.zustand);
-  assert.match(noDemoFiles["client/modules/orders/use-cases/state/store/store.ts"], /createStore/);
-  assert.match(noDemoFiles["client/modules/orders/presentation/state/store/state.ts"], /createStore/);
-  assert.doesNotMatch(noDemoFiles["client/app/main.ts"], /ZustandStateDemo|ZustandUiStateDemo/);
+  assert.match(noDemoFiles["web/client/src/features/orders/use-cases/state/store/store.ts"], /createStore/);
+  assert.match(noDemoFiles["web/client/src/features/orders/presentation/state/store/state.ts"], /createStore/);
+  assert.doesNotMatch(noDemoFiles["web/client/src/app/main.ts"], /ZustandStateDemo|ZustandUiStateDemo/);
   const noDemoRoot = path.join(scratch, "no-demo");
   materialize(noDemoProject, noDemoRoot, installedModules);
   run(npm, ["run", "build"], noDemoRoot);
@@ -302,7 +303,7 @@ const container = document.getElementById("root");
 if (!container) throw new Error("The root element is missing from index.html.");
 createRoot(container).render(createElement(App));
 `);
-  write(appRoot, "e2e/zustand-runtime.spec.ts", `import { expect, test } from "@playwright/test";
+  write(appRoot, "client/tests/e2e/zustand-runtime.spec.ts", `import { expect, test } from "@playwright/test";
 
 test("Zustand stores isolate mounted instances, reset/remount independently, and preserve drafts across Query updates", async ({ page }) => {
   const runtimeErrors: string[] = [];
@@ -365,7 +366,7 @@ test("Zustand stores isolate mounted instances, reset/remount independently, and
 `);
   run(npm, ["run", "build"], appRoot);
   check(appRoot, installedCli);
-  run(npm, ["test", "--", "e2e/zustand-runtime.spec.ts"], appRoot);
+  run(npm, ["run", "test:e2e", "--", "client/tests/e2e/zustand-runtime.spec.ts"], appRoot);
   console.log("PASS browser instance isolation, independent reset/remount, stable actions, provider errors, and Query cache/draft separation");
   passed = true;
 } finally {

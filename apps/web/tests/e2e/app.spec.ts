@@ -45,39 +45,40 @@ async function selectConfigurationCategory(page: Page, category: "Project" | "Ap
 }
 
 test.describe("repository structure explorer", () => {
-  test("chooses a suggested application directory or a custom source path and exports it", async ({ page }) => {
+  test("edits application identity and root, derives paths, and exports only authored application data", async ({ page }) => {
     await page.goto(STRUCTURE_URL);
     const configuration = page.getByRole("complementary", { name: "Configuration" });
-    const source = configuration.getByRole("textbox", { name: "Source path", exact: true });
-    const suggestions = configuration.getByRole("group", { name: "Suggested application directories" });
-    await expect(source).toHaveValue("client/src");
-    await expect(suggestions.getByRole("button", { name: "client", exact: true })).toHaveAttribute("aria-pressed", "true");
-    for (const directory of ["frontend", "web", "client"]) {
-      await suggestions.getByRole("button", { name: directory, exact: true }).click();
-      await expect(source).toHaveValue(`${directory}/src`);
-      await expect(suggestions.getByRole("button", { name: directory, exact: true })).toHaveAttribute("aria-pressed", "true");
-      await page.getByRole("textbox", { name: "Search structure" }).fill(`${directory}/src/app/main.ts`);
-      await expect(page.getByRole("button", { name: `Inspect ${directory}/src/app/main.ts`, exact: true })).toBeVisible();
-    }
-    await source.fill("../outside");
-    await expect(source).toHaveAttribute("aria-invalid", "true");
+    const identity = configuration.getByRole("textbox", { name: "Application identity", exact: true });
+    const root = configuration.getByRole("textbox", { name: "Application root", exact: true });
+    await expect(identity).toHaveValue("client");
+    await expect(root).toHaveValue("client");
+    await expect(configuration.locator(".application-derived-paths")).toContainText("client/src");
+    await expect(configuration.locator(".application-derived-paths")).toContainText("client/tests");
+    await identity.fill("storefront");
+    await root.fill("../outside");
+    await expect(root).toHaveAttribute("aria-invalid", "true");
     await expect(page.getByRole("button", { name: "Preview seed" })).toBeDisabled();
     await expect(configuration.getByRole("textbox", { name: "Feature name", exact: true })).toHaveAttribute("aria-invalid", "false");
-    await source.fill("apps/storefront/source");
-    await expect(source).toHaveAttribute("aria-invalid", "false");
-    await expect(suggestions.locator('[aria-pressed="true"]')).toHaveCount(0);
-    await expect(page.getByRole("complementary", { name: "Inspector" }).locator(".node-path")).toHaveText("apps/storefront/source/features/orders");
+    await root.fill("apps/storefront");
+    await expect(root).toHaveAttribute("aria-invalid", "false");
+    await expect(configuration.locator(".application-derived-paths")).toContainText("apps/storefront/src");
+    await expect(configuration.locator(".application-derived-paths")).toContainText("apps/storefront/src/features");
+    await expect(configuration.locator(".application-derived-paths")).toContainText("apps/storefront/tests");
     await page.getByRole("button", { name: "Preview seed" }).click();
     const dialog = page.getByRole("dialog", { name: "Start with this structure" });
     const downloadPromise = page.waitForEvent("download");
     await dialog.getByRole("button", { name: "Download design JSON" }).click();
     const download = await downloadPromise;
     const design = JSON.parse(await readFile((await download.path())!, "utf8"));
-    expect(design.paths).toMatchObject({ source: "apps/storefront/source", features: "apps/storefront/source/features" });
-    await expect(dialog).toContainText("apps/storefront/source/app/main.ts");
+    expect(design.applications).toMatchObject({ storefront: { kind: "react-client", root: "apps/storefront", testing: {
+      runner: "vitest", layout: "mirrored", environment: "jsdom", coverage: "v8",
+    } } });
+    expect(design.paths).toEqual({ source: "apps/storefront/src", features: "apps/storefront/src/features", tests: "apps/storefront/tests", packages: null });
+    await expect(dialog).toContainText("apps/storefront/src/app/main.ts");
     await page.keyboard.press("Escape");
     await configuration.getByRole("button", { name: "Reset configuration" }).click();
-    await expect(source).toHaveValue("client/src");
+    await expect(identity).toHaveValue("client");
+    await expect(root).toHaveValue("client");
   });
 
   for (const scenario of [
@@ -845,12 +846,13 @@ test.describe("repository structure explorer", () => {
     const downloadPromise = page.waitForEvent("download");
     await dialog.getByRole("button", { name: "Download design JSON" }).click();
     const download = await downloadPromise;
-    const design = JSON.parse(await readFile((await download.path())!, "utf8")) as { featureNames: string[]; selection: { excluded: Array<{ nodeId: string; owner: string }>; examples: Array<{ id: string; owner: string }> }; paths: { packages: string | null; tests: string | null }; architecture: { features: Record<string, { presets: Record<string, { preset: string }> }> } };
+    const design = JSON.parse(await readFile((await download.path())!, "utf8")) as { applications: Record<string, { kind: string; root: string; testing: { runner: string; layout: string; environment: string; coverage: string } }>; featureNames: string[]; selection: { excluded: Array<{ nodeId: string; owner: string }>; examples: Array<{ id: string; owner: string }> }; paths: { packages: string | null; tests: string | null }; architecture: { features: Record<string, { presets: Record<string, { preset: string }> }> } };
     expect(design.featureNames).toEqual(["billing", "orders"]);
+    expect(design.applications.client).toMatchObject({ kind: "react-client", root: "client", testing: { runner: "vitest", layout: "mirrored", environment: "jsdom", coverage: "v8" } });
     expect(design.selection.excluded).toContainEqual({ nodeId: "feature.storage-file", owner: "orders" });
     expect(design.selection.examples).toContainEqual({ id: "inventory-reservation", owner: "billing" });
     expect(design.paths.packages).toBe("packages");
-    expect(design.paths.tests).toBe("e2e");
+    expect(design.paths.tests).toBe("client/tests");
     expect(design.architecture.features.orders.presets["backend-integration"]?.preset).toBe("simple");
     expect(design.architecture.features.billing.presets["backend-integration"]?.preset).toBe("advanced");
   });

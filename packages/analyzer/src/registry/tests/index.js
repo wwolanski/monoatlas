@@ -1,4 +1,5 @@
 import { crossModulePrivateImport } from "#src/registry/tests/cross-module-private-import.js";
+import { clientTestLayout, clientTestTooling } from "#src/registry/tests/client-testing.js";
 import { testOnlyPublicExport } from "#src/registry/tests/test-only-public-export.js";
 import { withConfigurationInputs } from "#src/registry/define-message.js";
 
@@ -27,6 +28,18 @@ const testInputs = [
 ];
 
 export const testsMessages = {
+  clientTestLayout: withConfigurationInputs(clientTestLayout, [
+    { path: "paths.source", role: "source-root", description: "Client source tree whose test files must be moved outside production code." },
+    { path: "paths.features", role: "feature-root", description: "Existing feature responsibilities mirrored beneath the client test root." },
+    { path: "paths.tests", role: "test-root", description: "Repository test root containing client tests and browser journeys." },
+    { path: "testing.client", role: "client-test-selection", description: "Selects the supported client runner and mirrored test plan." },
+  ]),
+  clientTestTooling: withConfigurationInputs(clientTestTooling, [
+    { path: "testing.client", role: "client-test-selection", description: "Selects client test environment, setup, and coverage requirements." },
+    { path: "vitest.config.js", role: "provider-config", description: "Declared Vitest configuration file; RepoAtlas checks presence without executing it." },
+    { path: "package.json#devDependencies", role: "test-dependencies", description: "Declares supported client test packages in the source owning package." },
+    { path: "node_modules", role: "installed-dependencies", description: "Resolves installed versions for the declared client test packages." },
+  ]),
   crossModulePrivateImport: withConfigurationInputs(
     crossModulePrivateImport,
     testInputs,

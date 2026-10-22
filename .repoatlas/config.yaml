@@ -1,10 +1,12 @@
 # Dogfood the feature-layered contract against the desktop application.
 # Node package boundaries and runtime cycles are checked by check:architecture.
+applications:
+  web:
+    kind: react-client
+    root: apps/web
+
 paths:
-  source: apps/web/src
-  features: apps/web/src/features
   packages: null
-  tests: apps/web/tests
   tsconfig: apps/web/tsconfig.json
 
 alias: "@web"

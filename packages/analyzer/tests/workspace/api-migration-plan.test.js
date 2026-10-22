@@ -8,14 +8,14 @@ const roots = [];
 function fixture(options = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-api-plan-"));
   roots.push(root);
-  seedWorkspace(root, { featureName: "orders", paths: { source: "src" }, architecture: { extensions: { "backend-integration": true } }, ...options });
+  seedWorkspace(root, { featureName: "orders", applications: { client: { kind: "react-client", root: "client" } }, architecture: { extensions: { "backend-integration": true } }, ...options });
   return root;
 }
 function write(root, name, contents) {
   fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
   fs.writeFileSync(path.join(root, name), contents);
 }
-const api = "src/features/orders/infrastructure/api";
+const api = "client/src/features/orders/infrastructure/api";
 const assignment = (file = "fetch.ts", area = "read") => ({ from: `${api}/${file}`, to: `${api}/${area}/${file}` });
 const changeFor = (moves = [assignment()]) => ({ kind: "organize-api", feature: "orders", decisions: { "api-operations": "read-write" }, moves });
 const planFor = (root, moves) => planRepositoryChange({ root, change: changeFor(moves) });
@@ -61,32 +61,32 @@ describe("explicit API migration planning", () => {
     write(root, `${api}/helpers.ts`, "export const value = 42;\n");
     write(root, `${api}/fetch.ts`, "// './helpers.js' remains documentation\nimport { value } from './helpers.js';\nexport const fetch = () => value;\n");
     write(root, `${api}/save.ts`, "import { fetch } from './fetch.js';\nexport const save = () => fetch();\n");
-    write(root, "src/features/orders/index.ts", "export { fetch } from './infrastructure/api/fetch.js';\nexport { save } from './infrastructure/api/save.js';\n");
-    write(root, "src/app/types.ts", 'export type Result = typeof import("@/features/orders/infrastructure/api/fetch.js").fetch;\n');
+    write(root, "client/src/features/orders/index.ts", "export { fetch } from './infrastructure/api/fetch.js';\nexport { save } from './infrastructure/api/save.js';\n");
+    write(root, "client/src/app/types.ts", 'export type Result = typeof import("@/features/orders/infrastructure/api/fetch.js").fetch;\n');
     const plan = planFor(root, [assignment(), assignment("save.ts", "write")]);
     expect(plan).toMatchObject({ status: "reviewable", tasks: [], blockers: [], executable: false });
     expect(plan.operations.find((op) => op.kind === "move-file" && op.path.endsWith("/fetch.ts"))).toMatchObject({
       to: `${api}/read/fetch.ts`, contents: "// './helpers.js' remains documentation\nimport { value } from '../helpers.js';\nexport const fetch = () => value;\n",
     });
     expect(plan.operations.find((op) => op.kind === "move-file" && op.path.endsWith("/save.ts")).contents).toContain("'../read/fetch.js'");
-    expect(plan.operations.find((op) => op.kind === "update-file" && op.path === "src/features/orders/index.ts").contents).toContain("'./infrastructure/api/read/fetch.js'");
-    expect(plan.operations.find((op) => op.path === "src/app/types.ts").contents).toContain("@/features/orders/infrastructure/api/read/fetch.js");
+    expect(plan.operations.find((op) => op.kind === "update-file" && op.path === "client/src/features/orders/index.ts").contents).toContain("'./infrastructure/api/read/fetch.js'");
+    expect(plan.operations.find((op) => op.path === "client/src/app/types.ts").contents).toContain("@/features/orders/infrastructure/api/read/fetch.js");
     expect(plan.operations.some((op) => op.path.endsWith("queries.ts") || op.path.endsWith("commands.ts"))).toBe(false);
     expect(fs.existsSync(path.join(root, `${api}/read`))).toBe(false);
     expect(validateRepositoryChangePlan({ root, plan }).valid).toBe(true);
   });
 
   it("respects configured source roots and layer roles", () => {
-    const root = fixture({ paths: { source: "source", features: "source/capabilities" }, architecture: {
+    const root = fixture({ applications: { client: { kind: "react-client", root: "web/source" } }, architecture: {
       extensions: { "backend-integration": true }, layers: { infrastructure: "adapters" },
     } });
-    const from = "source/capabilities/orders/adapters/api/fetch.ts";
-    const to = "source/capabilities/orders/adapters/api/read/fetch.ts";
+    const from = "web/source/src/features/orders/adapters/api/fetch.ts";
+    const to = "web/source/src/features/orders/adapters/api/read/fetch.ts";
     write(root, from, "export const fetch = () => 42;\n");
     const plan = planFor(root, [{ from, to }]);
     expect(plan.status).toBe("reviewable");
     expect(plan.operations).toContainEqual(expect.objectContaining({ kind: "move-file", path: from, to }));
-    expect(plan.operations.some((op) => op.path.startsWith("src/"))).toBe(false);
+    expect(plan.operations.some((op) => op.path.startsWith("client/src/"))).toBe(false);
   });
 
   it("pins move destinations and outgoing dependencies while leaving unrelated sibling edits independent", () => {
@@ -95,7 +95,7 @@ describe("explicit API migration planning", () => {
     write(root, `${api}/helpers.ts`, "export const value = 42;\n");
     const plan = planFor(root);
     expect(plan.preconditions).toContainEqual({ path: `${api}/read/fetch.ts`, kind: "missing" });
-    write(root, "src/features/billing/infrastructure/api/unrelated.ts", "// unrelated work\n");
+    write(root, "client/src/features/billing/infrastructure/api/unrelated.ts", "// unrelated work\n");
     expect(validateRepositoryChangePlan({ root, plan }).valid).toBe(true);
     write(root, `${api}/helpers.ts`, "export const value = 43;\n");
     expect(validateRepositoryChangePlan({ root, plan }).valid).toBe(false);
@@ -112,9 +112,9 @@ describe("explicit API migration planning", () => {
   });
 
   it.each([
-    { from: `${api}/fetch.ts`, to: "src/features/billing/infrastructure/api/read/fetch.ts" },
+    { from: `${api}/fetch.ts`, to: "client/src/features/billing/infrastructure/api/read/fetch.ts" },
     { from: `${api}/fetch.ts`, to: `${api}/cache/fetch.ts` },
-    { from: "src/features/orders/application/fetch.ts", to: `${api}/read/fetch.ts` },
+    { from: "client/src/features/orders/application/fetch.ts", to: `${api}/read/fetch.ts` },
     { from: `${api}/fetch.ts`, to: `${api}/read/fetch.js` },
   ])("blocks a move outside its resolved role: $from -> $to", (move) => {
     const root = fixture();
@@ -179,16 +179,16 @@ describe("explicit API migration planning", () => {
   it("refuses symlink destinations before a migration can be reviewed", () => {
     const root = fixture();
     write(root, `${api}/fetch.ts`, "export const fetch = () => 42;\n");
-    fs.symlinkSync(path.join(root, "src/shared"), path.join(root, `${api}/read`));
+    fs.symlinkSync(path.join(root, "client/src/shared"), path.join(root, `${api}/read`));
     expect(() => planFor(root)).toThrow(/symbolic link/i);
   });
 
   it("blocks computed dependencies in feature files with no statically recognized edges", () => {
     const root = fixture();
     write(root, `${api}/fetch.ts`, "export const fetch = () => 42;\n");
-    write(root, "src/features/orders/composition/lazy.ts", 'const name = "../infrastructure/api/fetch.js";\nexport const load = () => import(name);\n');
+    write(root, "client/src/features/orders/composition/lazy.ts", 'const name = "../infrastructure/api/fetch.js";\nexport const load = () => import(name);\n');
     expect(planFor(root)).toMatchObject({ status: "blocked", blockers: expect.arrayContaining([
-      expect.objectContaining({ code: "computed-dependency", path: "src/features/orders/composition/lazy.ts" }),
+      expect.objectContaining({ code: "computed-dependency", path: "client/src/features/orders/composition/lazy.ts" }),
     ]) });
   });
 

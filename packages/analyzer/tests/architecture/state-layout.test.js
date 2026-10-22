@@ -37,10 +37,10 @@ describe("predictable state containers", () => {
   });
 
   it.each(["custom", "react", "zustand"])("explains the selected %s UI implementation in seed source", (engine) => {
-    const project = createSeedProject(createSeedDesign({ paths: { source: "src" }, featureNames: ["orders"], architecture: {
+    const project = createSeedProject(createSeedDesign({ applications: { client: { kind: "react-client", root: "client" } }, featureNames: ["orders"], architecture: {
       extensions: { "ui-state": true }, decisions: { "ui-state-engine": engine },
     } }));
-    const model = project.entries.find((entry) => entry.path === "src/features/orders/ui/state/store/state.ts");
+    const model = project.entries.find((entry) => entry.path === "client/src/features/orders/ui/state/store/state.ts");
     expect(model.content).toMatch(/UI|ui-state/);
     expect(model.content).toMatch(/\/\*|\/\//);
     expect(model.content).not.toContain("prototype");

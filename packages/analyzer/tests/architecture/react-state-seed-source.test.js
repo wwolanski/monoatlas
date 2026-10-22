@@ -5,7 +5,7 @@ import { createSeedDesign, createSeedProject } from "@/architecture/index.js";
 function generated({ selector = "colocated", examples = false, engine = "react", excluded = [] } = {}) {
   const featureNames = ["orders"];
   return createSeedProject(createSeedDesign({
-    paths: { source: "src" },
+    applications: { client: { kind: "react-client", root: "client" } },
     featureNames,
     architecture: {
       extensions: { "ui-state": true },
@@ -33,65 +33,65 @@ describe("native React UI-state seed runtime", () => {
     const project = generated();
     const output = files(project);
 
-    expect(output["src/features/orders/ui/state/store/state.ts"]).toContain("export function uiStateReducer");
-    expect(output["src/features/orders/ui/state/store/state.ts"]).toContain("ui-state-selectors=colocated");
-    expect(output["src/features/orders/ui/state/store/state.types.ts"]).toContain("ui-state-engine=react");
-    expect(output["src/features/orders/ui/state/store/state.ts"]).toContain("selectedItemId: string | null");
-    expect(output["src/features/orders/ui/state/store/state.ts"]).not.toMatch(/from ["']react["']/);
-    expect(output["src/features/orders/ui/providers/ui-state/ui-state-context.ts"]).toContain("createContext<UiStateContextValue | null>");
-    expect(output["src/features/orders/ui/providers/ui-state/ui-state-context.ts"]).toContain("provider instance's state and dispatch");
-    expect(output["src/features/orders/ui/providers/ui-state/ui-state-provider.tsx"]).toContain("useReducer(uiStateReducer");
-    expect(output["src/features/orders/ui/providers/ui-state/ui-state-provider.tsx"]).toContain("Each mount owns fresh state for that feature instance");
-    expect(output["src/features/orders/ui/hooks/ui-state/use-ui-state.ts"]).toContain("useUiState must be rendered inside UiStateProvider");
-    expect(output["src/features/orders/ui/hooks/ui-state/use-ui-state.ts"]).toContain("ui-state-binding=hooks and ui-state-access=actions");
-    expect(output["src/features/orders/composition/ui-state-scope.tsx"]).toContain("UiStateProvider>{children}");
-    expect(output["src/features/orders/index.ts"]).toContain("FeatureUiStateScope");
-    expect(output["src/app/main.ts"]).toContain("FeatureStateScope0");
-    expect(output["src/features/orders/ui/components/greeting-form.tsx"])
+    expect(output["client/src/features/orders/ui/state/store/state.ts"]).toContain("export function uiStateReducer");
+    expect(output["client/src/features/orders/ui/state/store/state.ts"]).toContain("ui-state-selectors=colocated");
+    expect(output["client/src/features/orders/ui/state/store/state.types.ts"]).toContain("ui-state-engine=react");
+    expect(output["client/src/features/orders/ui/state/store/state.ts"]).toContain("selectedItemId: string | null");
+    expect(output["client/src/features/orders/ui/state/store/state.ts"]).not.toMatch(/from ["']react["']/);
+    expect(output["client/src/features/orders/ui/providers/ui-state/ui-state-context.ts"]).toContain("createContext<UiStateContextValue | null>");
+    expect(output["client/src/features/orders/ui/providers/ui-state/ui-state-context.ts"]).toContain("provider instance's state and dispatch");
+    expect(output["client/src/features/orders/ui/providers/ui-state/ui-state-provider.tsx"]).toContain("useReducer(uiStateReducer");
+    expect(output["client/src/features/orders/ui/providers/ui-state/ui-state-provider.tsx"]).toContain("Each mount owns fresh state for that feature instance");
+    expect(output["client/src/features/orders/ui/hooks/ui-state/use-ui-state.ts"]).toContain("useUiState must be rendered inside UiStateProvider");
+    expect(output["client/src/features/orders/ui/hooks/ui-state/use-ui-state.ts"]).toContain("ui-state-binding=hooks and ui-state-access=actions");
+    expect(output["client/src/features/orders/composition/ui-state-scope.tsx"]).toContain("UiStateProvider>{children}");
+    expect(output["client/src/features/orders/index.ts"]).toContain("FeatureUiStateScope");
+    expect(output["client/src/app/main.ts"]).toContain("FeatureStateScope0");
+    expect(output["client/src/features/orders/ui/components/greeting-form.tsx"])
       .toContain('import { useUiState } from "@/features/orders/ui/hooks/ui-state/use-ui-state.js";');
-    expect(output["src/features/orders/ui/components/greeting-form.tsx"])
+    expect(output["client/src/features/orders/ui/components/greeting-form.tsx"])
       .toContain("const { draftText: name, actions } = useUiState();");
-    expect(output["src/features/orders/ui/components/greeting-form.tsx"])
+    expect(output["client/src/features/orders/ui/components/greeting-form.tsx"])
       .toContain("const setName = actions.editDraft;");
-    expect(output["src/features/orders/ui/components/greeting-form.tsx"])
+    expect(output["client/src/features/orders/ui/components/greeting-form.tsx"])
       .not.toContain('const [name, setName] = useState("");');
-    expect(output["src/features/orders/ui/components/state-selection-panel.tsx"]).toBeUndefined();
+    expect(output["client/src/features/orders/ui/components/state-selection-panel.tsx"]).toBeUndefined();
   });
 
   it.each([
-    ["colocated", "src/features/orders/ui/state/store/state.ts"],
-    ["directory", "src/features/orders/ui/state/selectors/selectors.ts"],
+    ["colocated", "client/src/features/orders/ui/state/store/state.ts"],
+    ["directory", "client/src/features/orders/ui/state/selectors/selectors.ts"],
   ])("generates the native selectors in the selected %s layout", (selector, selectorPath) => {
     const output = files(generated({ selector, examples: true }));
 
     expect(output[selectorPath]).toContain("selectSelectedItemId");
     expect(output[selectorPath]).toContain(`ui-state-selectors=${selector}`);
     expect(output[selectorPath]).toContain("selectDraftText");
-    expect(output["src/features/orders/ui/hooks/ui-state/use-ui-state.ts"])
+    expect(output["client/src/features/orders/ui/hooks/ui-state/use-ui-state.ts"])
       .toContain("selectHasSelection");
-    expect(output["src/features/orders/ui/components/state-selection-panel.tsx"])
+    expect(output["client/src/features/orders/ui/components/state-selection-panel.tsx"])
       .toContain("hasSelection");
-    expect(output["src/features/orders/ui/components/state-draft-panel.tsx"])
+    expect(output["client/src/features/orders/ui/components/state-draft-panel.tsx"])
       .toContain("actions.editDraft(event.target.value)");
-    expect(output["src/features/orders/composition/ui-state-demo.tsx"])
+    expect(output["client/src/features/orders/composition/ui-state-demo.tsx"])
       .toContain("StateSelectionPanel");
-    expect(output["src/features/orders/composition/greeting-feature.tsx"])
+    expect(output["client/src/features/orders/composition/greeting-feature.tsx"])
       .toContain("<UiStateDemo />");
   });
 
   it("does not generate a native runtime for contract-only state engines or a disabled extension", () => {
     const contractOnly = files(generated({ engine: "zustand" }));
-    const disabled = files(createSeedProject(createSeedDesign({ paths: { source: "src" }, featureNames: ["orders"] })));
+    const disabled = files(createSeedProject(createSeedDesign({ applications: { client: { kind: "react-client", root: "client" } }, featureNames: ["orders"] })));
 
-    expect(disabled["src/features/orders/ui/components/greeting-form.tsx"])
+    expect(disabled["client/src/features/orders/ui/components/greeting-form.tsx"])
       .toContain('const [name, setName] = useState("");');
-    expect(disabled["src/features/orders/ui/components/greeting-form.tsx"]).not.toContain("useUiState");
-    expect(contractOnly["src/features/orders/ui/components/greeting-form.tsx"])
+    expect(disabled["client/src/features/orders/ui/components/greeting-form.tsx"]).not.toContain("useUiState");
+    expect(contractOnly["client/src/features/orders/ui/components/greeting-form.tsx"])
       .toContain('const [name, setName] = useState("");');
-    expect(contractOnly["src/features/orders/ui/providers/ui-state/ui-state-provider.tsx"])
+    expect(contractOnly["client/src/features/orders/ui/providers/ui-state/ui-state-provider.tsx"])
       .not.toContain("useReducer(uiStateReducer");
-    expect(disabled["src/features/orders/ui/providers/ui-state/ui-state-provider.tsx"]).toBeUndefined();
-    expect(disabled["src/features/orders/composition/ui-state-scope.tsx"]).toBeUndefined();
+    expect(disabled["client/src/features/orders/ui/providers/ui-state/ui-state-provider.tsx"]).toBeUndefined();
+    expect(disabled["client/src/features/orders/composition/ui-state-scope.tsx"]).toBeUndefined();
   });
 
   it.each([
@@ -108,11 +108,11 @@ describe("native React UI-state seed runtime", () => {
     const model = { nodeId: "feature.ui-state.definition", owner: "orders" };
     const custom = generated({ engine: "custom", excluded: [model] });
     expect(custom.design.selection.excluded).toContainEqual(model);
-    expect(files(custom)["src/features/orders/ui/state/store/state.ts"]).toBeUndefined();
-    expect(files(custom)["src/features/orders/ui/providers/ui-state/ui-state-provider.tsx"]).toBeUndefined();
+    expect(files(custom)["client/src/features/orders/ui/state/store/state.ts"]).toBeUndefined();
+    expect(files(custom)["client/src/features/orders/ui/providers/ui-state/ui-state-provider.tsx"]).toBeUndefined();
 
     const colocated = generated({ selector: "colocated" });
-    expect(files(colocated)["src/features/orders/ui/state/selectors.ts"]).toBeUndefined();
-    expect(files(colocated)["src/features/orders/ui/state/selectors/selectors.ts"]).toBeUndefined();
+    expect(files(colocated)["client/src/features/orders/ui/state/selectors.ts"]).toBeUndefined();
+    expect(files(colocated)["client/src/features/orders/ui/state/selectors/selectors.ts"]).toBeUndefined();
   });
 });

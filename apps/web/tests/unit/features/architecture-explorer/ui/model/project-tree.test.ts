@@ -9,11 +9,11 @@ describe("project tree presentation", () => {
   it("recovers the inspector after relocation and still inspects excluded reference nodes", () => {
     const initial = createSeedProject(createSeedDesign({ featureNames: ["orders"] }));
     const state = createArchitectureExplorerUIState("project:orders", initial.references[0].nodes);
-    const project = createSeedProject(createSeedDesign({ featureNames: ["orders"], paths: { source: "apps/shop/source" },
+    const project = createSeedProject(createSeedDesign({ featureNames: ["orders"], applications: { shop: { kind: "react-client", root: "apps/shop" } },
       selection: { excluded: [{ nodeId: "feature.storage-file", owner: "orders" }] } }));
     const reference = project.references[0];
     const relocated = selectArchitectureExplorerSelection(state, project, "orders", reference);
-    expect(relocated.selected?.path).toBe("apps/shop/source/features/orders");
+    expect(relocated.selected?.path).toBe("apps/shop/src/features/orders");
     expect(relocated.referenceNode).toBe(relocated.selectedReference?.nodes.find((node) => node.role === "feature"));
     const excluded = reference.nodes.find((node) => node.nodeId === "feature.storage-file")!;
     const overlay = selectArchitectureExplorerSelection({ ...state, selectedPath: excluded.path }, project, "orders", reference);
@@ -33,7 +33,7 @@ describe("project tree presentation", () => {
     expect(flattenPaths(filtered)).toEqual([]);
     expect(project.entries).toEqual(sourceEntries);
     expect(new Set(project.entries.map((entry) => entry.owner))).toEqual(new Set(["repository", "orders", "billing"]));
-    expect(project.entries.some((entry) => entry.path.startsWith("e2e/"))).toBe(true);
+    expect(project.entries.some((entry) => entry.path.startsWith("client/tests/e2e/"))).toBe(true);
     expect(project.entries.some((entry) => entry.path.startsWith("packages/"))).toBe(true);
   });
 

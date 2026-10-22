@@ -561,6 +561,8 @@ export interface SeedDesign {
   readonly apiVersion: "repoatlas.seed-design/v1";
   readonly catalogFingerprint: string;
   readonly architecture: NormalizedDecisionArchitecture;
+  readonly applications: Applications;
+  /** Resolved projection; configure an application's root instead of editing these paths. */
   readonly paths: SeedPaths;
   readonly featureNames: readonly string[];
   readonly selection: SeedSelection;
@@ -587,7 +589,8 @@ export function getArchitectureSeedPlan(reference: ReferenceArchitecture, option
 export function createSeedDesign(options?: {
   readonly runtime?: SeedRuntime;
   readonly architecture?: ArchitectureInput;
-  readonly paths?: Partial<SeedPaths>;
+  readonly applications?: Applications;
+  readonly paths?: { readonly packages?: string | null };
   readonly featureNames?: readonly string[];
   readonly selection?: Partial<SeedSelection>;
 }): SeedDesign;
@@ -598,11 +601,12 @@ export function normalizeScaffolding(value?: { readonly version: 1; readonly sel
 
 export interface ArchitectureChangeRequest {
   /** Unknown kinds are retained as non-automatic work in a plan. */
-  readonly kind: "add-feature" | "organize-api" | "configure-library" | "configure-state" | (string & {});
-  /** Required for feature changes; omit it for repository configure-state requests. */
+  readonly kind: "add-feature" | "organize-api" | "configure-library" | "configure-state" | "configure-tests" | (string & {});
+  /** Required for feature changes; omit it for repository or application scope. */
   readonly feature?: string;
-  /** Repository scope is currently supported only by configure-state. */
-  readonly scope?: { readonly kind: "repository" };
+  /** State can have repository scope; testing targets an explicit application identity. */
+  readonly scope?: { readonly kind: "repository" } | { readonly kind: "application"; readonly application: string };
+  readonly testing?: ClientTestingOptions;
   /** A null entry removes the explicit selection and restores inheritance. */
   readonly decisions?: Readonly<Record<string, string | null>>;
   readonly extensions?: Readonly<Record<string, boolean | null>>;
@@ -664,7 +668,7 @@ export interface ArchitectureChangeComparison {
     readonly after: readonly (ArchitectureStatePolicy & { readonly nodeId: string; readonly path: string; readonly kind: ArchitectureNodeKind; readonly role: string })[];
   };
   readonly change: ArchitectureChangeRequest;
-  readonly scope: { readonly kind: "repository" | "feature"; readonly feature?: string; readonly path: string; readonly module: string };
+  readonly scope: { readonly kind: "repository" | "feature" | "application"; readonly application?: string; readonly feature?: string; readonly path: string; readonly module: string };
   readonly targetContract: Readonly<Record<string, unknown>>;
   readonly choices: {
     readonly explicit: readonly { readonly field: string; readonly before: unknown; readonly after: unknown }[];
@@ -723,6 +727,79 @@ export interface ArchitectureJsonSchema {
 
 export const architectureDecisionCatalog: ArchitectureDecisionCatalog;
 export const architectureConfigSchema: ArchitectureJsonSchema;
+export interface ClientTestingOptions {
+  readonly runner?: "vitest";
+  readonly layout?: "mirrored";
+  readonly environment?: "jsdom";
+  readonly coverage?: "v8" | "none";
+}
+export interface ApplicationDeclaration {
+  readonly kind: "react-client";
+  readonly root: string;
+  readonly testing?: ClientTestingOptions;
+}
+export type Applications = Readonly<Record<string, ApplicationDeclaration>>;
+export interface ResolvedClientApplication extends ApplicationDeclaration {
+  readonly id: string;
+  readonly paths: { readonly source: string; readonly features: string; readonly tests: string };
+}
+export const applicationCatalog: {
+  readonly version: number;
+  readonly defaultId: string;
+  readonly defaultRoot: string;
+  readonly kinds: Readonly<Record<"react-client", { readonly label: string; readonly description: string; readonly directories: Readonly<Record<"source" | "features" | "tests", string>> }>>;
+};
+export const applicationsConfigSchema: Readonly<Record<string, unknown>>;
+export function normalizeApplications(value: Applications): Applications;
+export function resolveClientApplication(value: Applications): ResolvedClientApplication;
+export function resolveApplicationPaths(value: Applications, paths?: Partial<ReferenceArchitecturePaths>, options?: { readonly allowResolved?: boolean }): ReferenceArchitecturePaths;
+export interface ClientTestingPlan extends Required<ClientTestingOptions> {
+  readonly root: string;
+  readonly source: string;
+  readonly featureRoot: string | null;
+  readonly e2eRoot: string;
+  readonly setupFile: string;
+  readonly supportRoot: string;
+  readonly configFile: string;
+  readonly manifest: string;
+  readonly dependencies: Readonly<Record<string, string>>;
+  readonly include: readonly string[];
+  readonly exclude: readonly string[];
+  readonly commands: { readonly test: string; readonly watch: string; readonly coverage?: string; readonly e2e?: string };
+  readonly review: readonly string[];
+}
+export const clientTestingCatalog: {
+  readonly version: number;
+  readonly label: string;
+  readonly description: string;
+  readonly module: "tests";
+  readonly scope: "application";
+  readonly affects: readonly string[];
+  readonly identity: { readonly icon: string; readonly accent: string };
+  readonly decisions: Readonly<Record<keyof ClientTestingOptions, {
+    readonly label: string; readonly description: string;
+    readonly options: Readonly<Record<string, { readonly label: string; readonly description: string }>>;
+  }>>;
+  readonly defaults: Required<ClientTestingOptions>;
+  readonly options: Readonly<Record<keyof ClientTestingOptions, readonly string[]>>;
+  readonly review: readonly string[];
+  readonly devDependencies: Readonly<Record<string, string>>;
+};
+export function normalizeClientTesting(value?: ClientTestingOptions): Required<ClientTestingOptions>;
+export function resolveClientTesting(paths: ReferenceArchitecturePaths, client?: ClientTestingOptions): ClientTestingPlan;
+export interface PackageTestingOptions {
+  readonly path: string;
+  readonly source?: string;
+  readonly tests?: string;
+  readonly environment?: "node" | "jsdom";
+  readonly coverage?: "v8" | "none";
+}
+export function normalizePackageTesting(value: PackageTestingOptions): Required<PackageTestingOptions>;
+export function resolvePackageTesting(paths: ReferenceArchitecturePaths, entry: PackageTestingOptions): Omit<ClientTestingPlan, "environment" | "setupFile" | "e2eRoot"> & {
+  readonly environment: "node" | "jsdom";
+  readonly setupFile: string | null;
+  readonly e2eRoot: null;
+};
 export interface LibraryIntegrationPackage {
   readonly name: string;
   /** Exact initial version used by generated projects. */

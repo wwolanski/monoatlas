@@ -160,6 +160,10 @@ function getRequirements(config, command) {
       });
     }
     for (const [index, testRoot] of (config.testing?.roots ?? []).entries()) {
+      // The application classifier describes ownership even before a feature has tests.
+      // It must not turn an optional mirrored subtree into required example code.
+      if (config.applications && config.testing?.client && testRoot.path === path.posix.join(config.paths.tests,
+        path.posix.relative(config.paths.source, config.paths.features))) continue;
       requirements.set(`testing.roots[${index}].path`, {
         value: testRoot.path,
         expected: "directory",
@@ -246,6 +250,9 @@ export function validateRepositoryLayout(config, { command = "check" } = {}) {
 
   return issues.map((issue) => ({
     ...issue,
+    ...(config.applications && ["paths.source", "paths.features", "paths.tests"].includes(issue.field) ? {
+      hint: `This directory is derived from applications.${Object.keys(config.applications)[0]}.root. Restore the application's conventional directory at ${issue.value}; do not override the derived path or disable its scope. Change the application root only when relocating the whole application.`,
+    } : {}),
     root,
     ...(issue.value !== null && issue.value !== undefined
       ? { relative: relativePath(root, absolutePath(root, issue.value)) }

@@ -1,0 +1,119 @@
+{
+  "version": 1,
+  "label": "Client tests",
+  "module": "tests",
+  "scope": "application",
+  "affects": [
+    "app",
+    "features",
+    "shared"
+  ],
+  "defaults": {
+    "runner": "vitest",
+    "layout": "mirrored",
+    "environment": "jsdom",
+    "coverage": "v8"
+  },
+  "options": {
+    "runner": [
+      "vitest"
+    ],
+    "layout": [
+      "mirrored"
+    ],
+    "environment": [
+      "jsdom"
+    ],
+    "coverage": [
+      "v8",
+      "none"
+    ]
+  },
+  "packageDefaults": {
+    "source": "src",
+    "tests": "tests",
+    "environment": "node",
+    "coverage": "v8"
+  },
+  "packageEnvironments": [
+    "node",
+    "jsdom"
+  ],
+  "directories": {
+    "e2e": "e2e",
+    "support": "support"
+  },
+  "devDependencies": {
+    "vitest": "4.1.9",
+    "@vitest/coverage-v8": "4.1.9",
+    "jsdom": "26.1.0",
+    "@testing-library/react": "16.3.3",
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/user-event": "14.6.8",
+    "@testing-library/jest-dom": "7.0.1"
+  },
+  "commands": {
+    "test": "vitest run --config vitest.config.js",
+    "watch": "vitest --config vitest.config.js",
+    "coverage": "vitest run --config vitest.config.js --coverage",
+    "e2e": "playwright test"
+  },
+  "review": [
+    "Mirror source responsibilities instead of splitting the same feature between unit and integration trees.",
+    "Test observable behavior and accessible interactions; keep assertions independent of implementation details.",
+    "Use app tests for cross-feature scenarios and public feature entrypoints for foreign consumers.",
+    "Keep browser journeys in the separate E2E suite; jsdom does not prove browser layout or rendering.",
+    "Use coverage to find untested risks, not as proof of correctness or a requirement to test every file."
+  ],
+  "description": "Test execution and mirrored ownership within the selected application.",
+  "identity": {
+    "icon": "check-circle",
+    "accent": "violet"
+  },
+  "decisions": {
+    "runner": {
+      "label": "Test runner",
+      "description": "Executes application unit and integration tests.",
+      "options": {
+        "vitest": {
+          "label": "Vitest",
+          "description": "Uses the application Vite configuration and explicit test imports."
+        }
+      }
+    },
+    "layout": {
+      "label": "Test layout",
+      "description": "Defines ownership and the relationship between source and test paths.",
+      "options": {
+        "mirrored": {
+          "label": "Mirrored",
+          "description": "Mirrors src responsibilities under the same application’s tests directory. Browser journeys live in tests/e2e."
+        }
+      }
+    },
+    "environment": {
+      "label": "Test environment",
+      "description": "Default runtime for application component tests.",
+      "options": {
+        "jsdom": {
+          "label": "jsdom + Testing Library",
+          "description": "Tests accessible DOM behavior. Playwright separately verifies real browser journeys."
+        }
+      }
+    },
+    "coverage": {
+      "label": "Coverage",
+      "description": "Collects execution coverage as a review aid, not proof of correctness.",
+      "options": {
+        "v8": {
+          "label": "V8 coverage",
+          "description": "Reports text, HTML and LCOV for application source, including unimported files."
+        },
+        "none": {
+          "label": "Disabled",
+          "description": "Runs tests without installing or configuring a coverage provider."
+        }
+      }
+    }
+  }
+}

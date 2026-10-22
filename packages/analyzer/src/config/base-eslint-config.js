@@ -16,6 +16,7 @@ import reactRefresh from "eslint-plugin-react-refresh";
 import { createTypeScriptImportResolver } from "eslint-import-resolver-typescript";
 import { importX } from "eslint-plugin-import-x";
 import tseslint from "typescript-eslint";
+import { createVitestEslintConfigs, vitestEslintPlugin } from "#src/config/vitest-eslint-config.js";
 
 import noPassThroughPublicApi from "#src/eslint-rules/architecture/no-pass-through-public-api.js";
 import noInternalReExports from "#src/eslint-rules/architecture/no-internal-reexports.js";
@@ -121,6 +122,7 @@ export function hasBuiltinEslintExecutor(executor) {
     ...libraryEslintPlugins,
     local: localArchitectureRules,
     "react-hooks": reactHooks,
+    vitest: vitestEslintPlugin,
     boundaries,
     "@typescript-eslint": tseslint.plugin,
     "relative-import-extension": { rules: { "require-extension": relativeImportExtensionRule } },
@@ -678,6 +680,7 @@ export function createBaseEslintConfig({ effectiveConfig, resolverCacheKey }) {
     },
   },
   ...typeScriptConfig,
+  ...createVitestEslintConfigs({ paths, testing }),
   ...createLibraryEslintConfigs(libraryIntegrations, { manifest: tsManifest, ignores: testOnlyFilePatterns }),
   ];
   const extensionContext = {

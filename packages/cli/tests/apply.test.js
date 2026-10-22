@@ -13,7 +13,7 @@ const cli = fileURLToPath(new URL("../bin/repoatlas.js", import.meta.url));
 function fixture(change = { kind: "add-feature", feature: "billing" }) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-apply-cli-"));
   roots.push(root);
-  seedWorkspace(root, { featureName: "orders", paths: { source: "src" } });
+  seedWorkspace(root, { featureName: "orders", applications: { client: { kind: "react-client", root: "client" } } });
   prepareReactPlatformFixture(root);
   const plan = planRepositoryChange({ root, change });
   fs.writeFileSync(path.join(root, "plan.json"), JSON.stringify(plan));
@@ -45,10 +45,10 @@ describe("CLI plan application", () => {
     const applied = run(root, "apply", "plan.json");
     expect(applied.status).toBe(0);
     expect(JSON.parse(applied.stdout)).toMatchObject({ apiVersion: "repoatlas.plan-application/v1", ok: true, dryRun: false });
-    expect(fs.existsSync(path.join(root, "src/features/billing/index.ts"))).toBe(true);
-    const inspected = run(root, "inspect", "src/features/billing", "--format", "json");
+    expect(fs.existsSync(path.join(root, "client/src/features/billing/index.ts"))).toBe(true);
+    const inspected = run(root, "inspect", "client/src/features/billing", "--format", "json");
     expect(inspected.status).toBe(0);
-    expect(JSON.parse(inspected.stdout).path).toBe("src/features/billing");
+    expect(JSON.parse(inspected.stdout).path).toBe("client/src/features/billing");
     const checked = run(root, "check", "--format", "json");
     expect(checked.status).toBe(0);
     expect(JSON.parse(checked.stdout)).toMatchObject({ apiVersion: "repoatlas.analysis/v1", command: "check" });
@@ -80,7 +80,7 @@ describe("CLI plan application", () => {
     expect(JSON.parse(changed.stdout).issues).toContainEqual(expect.objectContaining({ code: "plan-modified" }));
 
     const next = fixture();
-    fs.mkdirSync(path.join(next.root, "src/features/billing"));
+    fs.mkdirSync(path.join(next.root, "client/src/features/billing"));
     const stale = run(next.root, "apply", "plan.json");
     expect(stale.status).toBe(1);
     expect(JSON.parse(stale.stdout).issues.length).toBeGreaterThan(0);

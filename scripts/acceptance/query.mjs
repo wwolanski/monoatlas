@@ -174,6 +174,9 @@ try {
       .map((entry) => [entry.path, entry.content]));
     for (const owner of featureNames) {
       const featureRoot = `client/src/features/${owner}`;
+      assert.ok(generated[`client/tests/e2e/${owner}-orders.spec.ts`],
+        "generated Playwright journeys belong under the Vitest-excluded E2E root");
+      assert.equal(generated[`client/tests/${owner}-orders.spec.ts`], undefined);
       const choice = features[owner].decisions;
       assert.ok(generated[`${featureRoot}/infrastructure/api/cache/orders-queries.ts`]
         .includes("listOrders(ordersApi, signal)"));
@@ -199,6 +202,7 @@ try {
   clean();
   run(npm, ["run", "build"]);
   run(npm, ["test"]);
+  run(npm, ["run", "test:e2e"]);
   console.log("PASS installed consumer seeds the orders query flow; dependencies install explicitly; build, tests, and check pass");
 
   const source = walk(path.join(consumer, "client/src/features/orders"));
@@ -277,6 +281,7 @@ try {
   assert.equal(command(["apply", "organize-api.plan.json"]).ok, true);
   run(npm, ["run", "build"]);
   run(npm, ["test"]);
+  run(npm, ["run", "test:e2e"]);
   clean();
   write(forbidden, 'import { useQuery } from "@tanstack/react-query";\nvoid useQuery;\n');
   const uiImportViolation = "client/src/features/orders/ui/components/forbidden-infrastructure.ts";
@@ -298,7 +303,7 @@ try {
   const customDesign = createInstalledSeedDesign({
     runtime: "react-vite",
     featureNames: ["archive", "billing", "orders"],
-    paths: { source: "client", features: "client/modules" },
+    applications: { client: { kind: "react-client", root: "web/client" } },
     architecture: {
       layers: { domain: "model", application: "usecases", infrastructure: "adapters", ui: "view", composition: "wiring" },
       extensions: { "backend-integration": true },
@@ -334,13 +339,14 @@ try {
   clean();
   run(npm, ["run", "build"]);
   run(npm, ["test"]);
-  const customSources = walk(path.join(consumer, "client/modules/orders"));
+  run(npm, ["run", "test:e2e"]);
+  const customSources = walk(path.join(consumer, "web/client/src/features/orders"));
   assert.ok(customSources.some((filename) => /orders-queries\.ts$/.test(filename)));
   assert.ok(customSources.some((filename) => /orders-panel\.tsx$/.test(filename)));
-  const archiveSources = walk(path.join(consumer, "client/modules/archive"));
+  const archiveSources = walk(path.join(consumer, "web/client/src/features/archive"));
   assert.ok(archiveSources.some((filename) => /orders-queries\.ts$/.test(filename)));
 
-  write("client/app/query-lifecycle-test.tsx", `import { useQueryClient } from "@tanstack/react-query";
+  write("web/client/src/app/query-lifecycle-test.tsx", `import { useQueryClient } from "@tanstack/react-query";
 import { StrictMode, useEffect, useState, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -441,9 +447,9 @@ createRoot(container).render(<StrictMode><main><TestApplication appId="app-a" />
 `);
   write("query-lifecycle.html", `<!doctype html>
 <html lang="en"><head><meta charset="UTF-8" /><title>Query lifecycle acceptance</title></head>
-<body><div id="root"></div><script type="module" src="/client/app/query-lifecycle-test.tsx"></script></body></html>
+<body><div id="root"></div><script type="module" src="/web/client/src/app/query-lifecycle-test.tsx"></script></body></html>
 `);
-  const testRoot = customDesign.paths.tests ?? "e2e";
+  const testRoot = `${customDesign.paths.tests}/e2e`;
   write(`${testRoot}/query-lifecycle.spec.ts`, `import { expect, test } from "@playwright/test";
 
 test("keeps event invalidation alive after a feature unmounts and scopes it per client and feature", async ({ page }) => {
@@ -526,13 +532,14 @@ test("disconnects the app composition scope when its provider unmounts during a 
 });
 `);
   const knipConfig = JSON.parse(fs.readFileSync(path.join(consumer, ".repoatlas/knip.json"), "utf8"));
-  knipConfig.entry = [...new Set([...knipConfig.entry, "client/app/query-lifecycle-test.tsx"])];
+  knipConfig.entry = [...new Set([...knipConfig.entry, "web/client/src/app/query-lifecycle-test.tsx"])];
   write(".repoatlas/knip.json", `${JSON.stringify(knipConfig, null, 2)}\n`);
   run(npm, ["run", "build"]);
   run(npm, ["test"]);
+  run(npm, ["run", "test:e2e"]);
   console.log("PASS generated React modules preserve delayed event writes across feature unmounts, isolate clients/features, clean up provider scope, and forward cancellation");
 
-  const billingQuery = "client/modules/billing/model/forbidden-query.ts";
+  const billingQuery = "web/client/src/features/billing/model/forbidden-query.ts";
   write(billingQuery, 'import { useQuery } from "@tanstack/react-query";\nvoid useQuery;\n');
   result = check(1);
   assert.ok(result.diagnostics.some(({ ruleId, location }) => ruleId === "ARCH-027" && location?.file === billingQuery),

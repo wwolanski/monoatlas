@@ -32,7 +32,8 @@ function designFixture() {
         },
       },
     },
-    paths: { source: "app", features: "app/domains", packages: "modules", tests: "spec" },
+    applications: { client: { kind: "react-client", root: "app" } },
+    paths: { packages: "modules" },
     featureNames: ["orders", "billing"],
     selection: {
       excluded: [{ nodeId: "repository.assets", owner: "repository" }],
@@ -59,18 +60,19 @@ describe("seed design API and CLI transport", () => {
     expect(design).toMatchObject({
       apiVersion: "repoatlas.seed-design/v1",
       featureNames: ["billing", "orders"],
-      paths: { source: "app", features: "app/domains", packages: "modules", tests: "spec" },
+      applications: { client: { kind: "react-client", root: "app" } },
+      paths: { packages: "modules" },
       selection: { excluded: [{ nodeId: "repository.assets", owner: "repository" }] },
     });
     expect(project.references.map((reference) => reference.nodes.find(({ role }) => role === "feature").path)).toEqual([
-      "app/domains/billing",
-      "app/domains/orders",
+      "app/src/features/billing",
+      "app/src/features/orders",
     ]);
-    expect(project.entries.map(({ path: entryPath }) => entryPath)).toContain("app/domains/orders/infrastructure/api");
-    expect(project.entries.map(({ path: entryPath }) => entryPath)).toContain("app/domains/billing/infrastructure/api/dto");
-    expect(project.entries.map(({ path: entryPath }) => entryPath)).not.toContain("app/assets");
+    expect(project.entries.map(({ path: entryPath }) => entryPath)).toContain("app/src/features/orders/infrastructure/api");
+    expect(project.entries.map(({ path: entryPath }) => entryPath)).toContain("app/src/features/billing/infrastructure/api/dto");
+    expect(project.entries.map(({ path: entryPath }) => entryPath)).not.toContain("app/src/assets");
     expect(project.entries.map(({ path: entryPath }) => entryPath)).toContain("modules");
-    expect(project.entries.map(({ path: entryPath }) => entryPath)).toContain("spec");
+    expect(project.entries.map(({ path: entryPath }) => entryPath)).toContain("app/tests");
     expect(project.design.architecture.features.orders.presets["backend-integration"]).toEqual({ preset: "simple", version: 1 });
     expect(project.design.architecture.features.billing.presets["backend-integration"]).toEqual({ preset: "advanced", version: 1 });
   });

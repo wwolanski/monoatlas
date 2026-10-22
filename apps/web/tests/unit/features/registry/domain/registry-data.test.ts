@@ -16,6 +16,22 @@ describe("registry web data", () => {
   it("labels the tests category explicitly", () => {
     expect(getRegistryRows({ tests: testsMessages })).toMatchObject([
       {
+        code: "TEST-003",
+        category: "Tests",
+        registryCategory: "tests",
+        directory: "tests",
+        prefix: "TEST",
+        displayName: "Client Test Layout",
+      },
+      {
+        code: "TEST-004",
+        category: "Tests",
+        registryCategory: "tests",
+        directory: "tests",
+        prefix: "TEST",
+        displayName: "Client Test Tooling",
+      },
+      {
         code: "TEST-001",
         category: "Tests",
         registryCategory: "tests",

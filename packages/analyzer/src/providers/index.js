@@ -22,3 +22,4 @@ export {
   LIBRARY_DEPENDENCIES_RULE_ID,
 } from "#src/providers/library-dependencies.js";
 export { checkReactPlatform, reactPlatformScope, REACT_PLATFORM_RULE_ID } from "#src/providers/react-platform.js";
+export { checkClientTesting, CLIENT_TEST_LAYOUT_RULE_ID, CLIENT_TEST_TOOLING_RULE_ID } from "#src/providers/client-testing.js";

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "defaultId": "client",
+  "defaultRoot": "client",
+  "kinds": {
+    "react-client": {
+      "label": "React client",
+      "description": "A React application with its own source and test boundaries.",
+      "directories": { "source": "src", "features": "src/features", "tests": "tests" }
+    }
+  }
+}
