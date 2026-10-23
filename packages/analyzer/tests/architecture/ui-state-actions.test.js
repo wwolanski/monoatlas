@@ -17,7 +17,7 @@ describe("UI state action organization", () => {
     expect(reference.nodes.some((node) => node.path === `${prefix}/selectors`)).toBe(selectors === "directory");
     if (actions === "directory") {
       expect(actionNode).toMatchObject({ role: "ui", module: "ui-state", owner: "orders", required: false,
-        responsibility: "Definiuje operacje zmieniające stan", statePolicy: { responsibility: "action", engine } });
+        responsibility: "Funkcje odpowiedzialne za aktualizację stanu", statePolicy: { responsibility: "action", engine } });
       expect(resolveArchitecturePath(reference, `${prefix}/actions/edit-draft.ts`, "file").node).toBe(actionNode);
     } else {
       expect(resolveArchitecturePath(reference, `${prefix}/actions/edit-draft.ts`, "file").kind).toBe("unrecognized");
@@ -59,8 +59,8 @@ describe("catalog-owned folder responsibilities", () => {
     } }));
     const expected = {
       store: "Tworzy magazyn i przechowuje aktualny stan",
-      selectors: "Wybiera konkretne dane ze stanu",
-      actions: "Definiuje operacje zmieniające stan",
+      selectors: "Czyste funkcje wybierające dane ze stanu",
+      actions: "Funkcje odpowiedzialne za aktualizację stanu",
       hooks: "Łączy mechanizmy Reacta ze store’em i udostępnia wygodne API komponentom",
       components: "Wyświetla dane i obsługuje interakcje",
     };

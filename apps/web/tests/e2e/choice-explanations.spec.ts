@@ -25,8 +25,8 @@ test("shows folder responsibilities and changes action layout independently of s
   const ui = "client/src/features/orders/ui";
   const locations = [
     ["state/store", "Tworzy magazyn i przechowuje aktualny stan"],
-    ["state/selectors", "Wybiera konkretne dane ze stanu"],
-    ["state/actions", "Definiuje operacje zmieniające stan"],
+    ["state/selectors", "Czyste funkcje wybierające dane ze stanu"],
+    ["state/actions", "Funkcje odpowiedzialne za aktualizację stanu"],
     ["hooks", "Łączy mechanizmy Reacta ze store’em i udostępnia wygodne API komponentom"],
     ["components", "Wyświetla dane i obsługuje interakcje"],
   ];
@@ -36,7 +36,7 @@ test("shows folder responsibilities and changes action layout independently of s
   const actionFolder = page.getByRole("button", { name: `Inspect ${ui}/state/actions`, exact: true });
   await actionFolder.click();
   const inspector = page.getByRole("complementary", { name: "Inspector" });
-  await expect(inspector.getByRole("region", { name: "Folder responsibility", exact: true })).toContainText("Definiuje operacje zmieniające stan");
+  await expect(inspector.getByRole("region", { name: "Folder responsibility", exact: true })).toContainText("Funkcje odpowiedzialne za aktualizację stanu");
   await page.screenshot({ path: testInfo.outputPath("folder-responsibilities.png"), animations: "disabled" });
 
   await actions.click();

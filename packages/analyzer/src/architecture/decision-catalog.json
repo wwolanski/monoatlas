@@ -878,7 +878,7 @@
               "contentKind": "structural",
               "presence": "optional",
               "stateRole": "selector",
-              "responsibility": "Wybiera konkretne dane ze stanu"
+              "responsibility": "Czyste funkcje wybierające dane ze stanu"
             },
             {
               "path": "{application}/state/selectors/selectors.ts",
@@ -1494,7 +1494,7 @@
               "presence": "optional",
               "stateRole": "selector",
               "module": "ui-state",
-              "responsibility": "Wybiera konkretne dane ze stanu"
+              "responsibility": "Czyste funkcje wybierające dane ze stanu"
             },
             {
               "path": "{ui}/state/selectors/selectors.ts",
@@ -1561,7 +1561,7 @@
               "presence": "optional",
               "stateRole": "action",
               "module": "ui-state",
-              "responsibility": "Definiuje operacje zmieniające stan"
+              "responsibility": "Funkcje odpowiedzialne za aktualizację stanu"
             },
             {
               "path": "{ui}/state/actions/actions.ts",
@@ -1796,6 +1796,7 @@
             {
               "nodeId": "feature.ui-model",
               "path": "{ui}/model",
+              "responsibility": "Definiuje strukturę danych dla widoku",
               "role": "ui",
               "module": "ui",
               "owner": "feature",
@@ -2047,7 +2048,7 @@
               "presence": "optional",
               "stateRole": "selector",
               "module": "global-state",
-              "responsibility": "Wybiera konkretne dane ze stanu"
+              "responsibility": "Czyste funkcje wybierające dane ze stanu"
             },
             {
               "path": "{source}/app/state/selectors/selectors.ts",
