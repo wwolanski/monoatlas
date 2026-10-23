@@ -27,6 +27,19 @@ describe("architecture choice explanations", () => {
     expect(explanation.technical).toEqual(status.reasons);
   });
 
+  it("explains that direct UI state access needs Zustand or a custom engine", () => {
+    const reference = createReferenceArchitecture({ featureName: "orders", architecture: { extensions: { "ui-state": true } } });
+    const status = option(reference, "ui-state-access", "direct");
+    expect(status.available).toBe(false);
+    const explanation = explainArchitectureChoice(reference, "orders", { kind: "decision", id: "ui-state-access", value: "direct" }, status);
+    expect(explanation.relationships).toContainEqual(partial({
+      source: partial({ label: "Shared UI state implementation", values: [catalog.decisions["ui-state-engine"].options.react.label], state: "Selected" }),
+      target: partial({ label: "UI state writes", values: [catalog.decisions["ui-state-access"].options.actions.label] }),
+      satisfied: false,
+    }));
+    expect(catalog.decisions["ui-state-access"].options.direct.description).toContain("Available for Zustand or custom state");
+  });
+
   it("keeps the colocated view-model starter out of architecture dependency explanations", () => {
     const reference = createReferenceArchitecture({ featureName: "orders" });
     const viewModel = reference.nodes.find((node) => node.nodeId === "feature.view-model-colocated")!;

@@ -28,6 +28,6 @@ export function propertyName(node) {
 }
 
 export function unwrap(node) {
-  while (node && ["TSAsExpression", "TSTypeAssertion", "TSNonNullExpression", "ChainExpression", "AwaitExpression"].includes(node.type)) node = node.expression ?? node.argument;
+  while (node && ["TSAsExpression", "TSSatisfiesExpression", "TSTypeAssertion", "TSNonNullExpression", "ChainExpression", "AwaitExpression"].includes(node.type)) node = node.expression ?? node.argument;
   return node;
 }

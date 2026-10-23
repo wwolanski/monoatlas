@@ -52,30 +52,30 @@ test("keeps the next choice popup open when the previous popup finishes closing"
   await category(page, "UI");
   await page.addStyleTag({ content: '.architecture-choice-popup { animation: none !important; }' });
   await page.clock.pauseAt(new Date("2026-01-01T11:00:00Z"));
-  await page.getByRole("combobox", { name: "Presentation hooks", exact: true }).press("Enter");
+  await page.getByRole("combobox", { name: "Presentation hooks placement", exact: true }).press("Enter");
   await page.getByRole("radio", { name: "Hooks directory", exact: true }).press("Space");
   // Open the next control before Radix runs the previous focus scope's cleanup timer.
-  await page.getByRole("combobox", { name: "Presentation model", exact: true }).press("Enter");
-  const popup = page.getByRole("dialog", { name: "Presentation model choices", exact: true });
+  await page.getByRole("combobox", { name: "Presentation model placement", exact: true }).press("Enter");
+  const popup = page.getByRole("dialog", { name: "Presentation model placement choices", exact: true });
   await expect(popup).toBeVisible();
   await page.clock.runFor(50);
   await expect(popup).toBeVisible();
   await popup.getByRole("radio", { name: "Model directory", exact: true }).press("Space");
-  await expect(page.getByRole("combobox", { name: "Presentation model", exact: true })).toContainText("Model directory");
+  await expect(page.getByRole("combobox", { name: "Presentation model placement", exact: true })).toContainText("Model directory");
 });
 
-test("shows visual dependencies for Atomic reads, hides diagnostics and restores focus", async ({ page }, testInfo) => {
+test("explains the unavailable React direct API choice and restores focus", async ({ page }, testInfo) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("/structure.html");
   await category(page, "State");
   await page.getByRole("switch", { name: "Feature UI state", exact: true }).click();
   const state = page.getByRole("group", { name: "Feature UI state", exact: true });
-  const trigger = state.getByRole("combobox", { name: "Subscription granularity", exact: true });
+  const trigger = state.getByRole("combobox", { name: "UI state writes", exact: true });
   await expect(state).not.toContainText("Decision ui-state-engine=");
   await trigger.click();
-  await expect(page.getByRole("radio", { name: "Atomic reads", exact: true })).toBeDisabled();
-  const info = page.getByRole("button", { name: "Info: Atomic reads · Subscription granularity", exact: true });
+  await expect(page.getByRole("radio", { name: "Direct API", exact: true })).toBeDisabled();
+  const info = page.getByRole("button", { name: "Info: Direct API · UI state writes", exact: true });
   await expect(info).toBeEnabled();
   await page.screenshot({ path: testInfo.outputPath("disabled-option-info.png"), animations: "disabled" });
   await info.click();
@@ -83,15 +83,14 @@ test("shows visual dependencies for Atomic reads, hides diagnostics and restores
   await expect(dialog).toBeVisible();
   const blocking = dialog.locator('.dependency-relationship[data-satisfied="false"]');
   await expect(blocking).toHaveCount(1);
-  await expect(blocking).toContainText("Atomic reads");
+  await expect(blocking).toContainText("Direct API");
   await expect(blocking).toContainText("Shared UI state implementation");
-  await expect(blocking).toContainText("Zustand v5");
-  await expect(blocking).toContainText("Currently: React reducer + context");
+  await expect(blocking).toContainText("React reducer + context");
   await expect(dialog).toContainText("Feature: orders");
-  await expect(dialog.getByText("Decision ui-state-subscriptions=atomic", { exact: false })).toHaveCount(0);
-  await page.screenshot({ path: testInfo.outputPath("atomic-reads-dependencies.png"), animations: "disabled" });
+  await expect(dialog.getByText("Decision ui-state-access=direct", { exact: false })).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("react-direct-api-dependencies.png"), animations: "disabled" });
   await dialog.getByRole("tab", { name: "Technical details", exact: true }).click();
-  await expect(dialog).toContainText("Decision ui-state-subscriptions=atomic");
+  await expect(dialog).toContainText("Decision ui-state-engine=react requires ui-state-access=actions");
   await dialog.getByRole("tab", { name: "Dependencies", exact: true }).click();
   for (let index = 0; index < 7; index += 1) {
     await page.keyboard.press("Tab");
@@ -100,7 +99,7 @@ test("shows visual dependencies for Atomic reads, hides diagnostics and restores
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await expect(trigger).toBeFocused();
-  await expect(trigger).toContainText("Selected snapshots");
+  await expect(trigger).toContainText("Through actions");
   expect(errors).toEqual([]);
 });
 

@@ -113,7 +113,8 @@
         "global-state-selectors": "colocated",
         "global-state-binding": "hooks",
         "global-state-access": "actions",
-        "global-state-subscriptions": "selected"
+        "global-state-subscriptions": "selected",
+        "ui-local-state": "components"
       },
       "extensions": {
         "backend-integration": false,
@@ -142,7 +143,8 @@
         "ui-hooks",
         "ui-model",
         "state-subscriptions",
-        "ui-state-subscriptions"
+        "ui-state-subscriptions",
+        "ui-local-state"
       ],
       "extensionOverrides": [
         "backend-integration",
@@ -1414,7 +1416,7 @@
     },
     "ui-state-access": {
       "label": "UI state writes",
-      "description": "Control recognized raw writes separately from directory granularity. Arbitrary mutations and wrapper semantics require review.",
+      "description": "Choose whether consumers use named operations or the implementation's raw write API. React reducer + context exposes named operations; direct writes require an implementation with a supported raw API.",
       "scope": "feature",
       "module": "ui-state",
       "affects": [
@@ -1429,7 +1431,7 @@
       "options": {
         "actions": {
           "label": "Through actions",
-          "description": "Consumers call named store actions. Recognized external Zustand setState access is rejected.",
+          "description": "Consumers call named operations. React runtime operations dispatch reducer actions internally; Zustand store actions update their own store. Static enforcement checks recognized API access, while operation semantics require review.",
           "identity": {
             "icon": "database",
             "color": "emerald"
@@ -1438,7 +1440,7 @@
         },
         "direct": {
           "label": "Direct API",
-          "description": "Permit the store engine's raw update API in consumers; ownership and layer boundaries still apply.",
+          "description": "Consumers may use the selected implementation's raw write API. Available for Zustand or custom state; React reducer + context exposes named operations instead.",
           "identity": {
             "icon": "database",
             "color": "emerald"
@@ -1711,7 +1713,7 @@
       "policies": [
         "ui-ownership"
       ],
-      "label": "Presentation hooks",
+      "label": "Presentation hooks placement",
       "description": "Place ordinary custom React hooks beside components or under hooks/. Managed state bindings keep their own child boundaries in either layout.",
       "options": {
         "colocated": {
@@ -1752,7 +1754,7 @@
       "policies": [
         "ui-ownership"
       ],
-      "label": "Presentation model",
+      "label": "Presentation model placement",
       "description": "Organize pure presentation helpers independently of hooks and shared-state selectors.",
       "options": {
         "colocated": {
@@ -1775,7 +1777,11 @@
               "presence": "optional",
               "templateId": "seed.starter.view-model",
               "templateVersion": 1,
-              "seedSelection": "file"
+              "seedSelection": "file",
+              "uiRole": "model",
+              "rules": [
+                "ARCH-033"
+              ]
             }
           ]
         },
@@ -1798,8 +1804,10 @@
               "open": true,
               "description": "Pure presentation helpers; shared-state projections belong to their owner’s selectors.",
               "rules": [
-                "ARCH-031"
-              ]
+                "ARCH-031",
+                "ARCH-033"
+              ],
+              "uiRole": "model"
             },
             {
               "nodeId": "feature.view-model-directory",
@@ -1813,14 +1821,18 @@
               "presence": "optional",
               "templateId": "seed.starter.view-model",
               "templateVersion": 1,
-              "seedSelection": "file"
+              "seedSelection": "file",
+              "uiRole": "model",
+              "rules": [
+                "ARCH-033"
+              ]
             }
           ]
         }
       }
     },
     "state-subscriptions": {
-      "label": "Subscription granularity",
+      "label": "Zustand subscription strategy",
       "description": "Select how recognized Zustand subscriptions read state. Independent of selector file organization; custom wrappers and imported selector semantics require review.",
       "scope": "feature",
       "module": "client-state",
@@ -1864,7 +1876,7 @@
       }
     },
     "ui-state-subscriptions": {
-      "label": "Subscription granularity",
+      "label": "Zustand subscription strategy",
       "description": "Select how recognized Zustand subscriptions read state. Independent of selector file organization; custom wrappers and imported selector semantics require review.",
       "scope": "feature",
       "module": "ui-state",
@@ -2156,7 +2168,7 @@
       ]
     },
     "global-state-subscriptions": {
-      "label": "Global state subscriptions",
+      "label": "Zustand subscription strategy",
       "description": "Select how recognized Zustand subscriptions read state. Independent of selector file organization; custom wrappers and imported selector semantics require review.",
       "scope": "repository",
       "module": "global-state",
@@ -2196,6 +2208,44 @@
               "zustand"
             ]
           }
+        }
+      }
+    },
+    "ui-local-state": {
+      "scope": "feature",
+      "module": "ui",
+      "affects": [
+        "ui"
+      ],
+      "requires": [],
+      "default": "components",
+      "identity": {
+        "icon": "panels",
+        "color": "amber"
+      },
+      "policies": [
+        "ui-local-state"
+      ],
+      "label": "React local state policy",
+      "description": "Choose whether React useState/useReducer may own state in presentation hooks as well as components. Hook and model placement are independent choices; shared state keeps its selected runtime.",
+      "options": {
+        "components": {
+          "label": "Components only",
+          "description": "Keep ordinary local state inside UI component functions. Presentation hooks, including hooks beside components, may integrate React and subscribe to shared state but do not own local useState/useReducer state. Selected React shared-state runtimes and lazy Zustand store initialization remain available.",
+          "identity": {
+            "icon": "panels",
+            "color": "amber"
+          },
+          "nodes": []
+        },
+        "components-and-hooks": {
+          "label": "Components + presentation hooks",
+          "description": "Allow local state in UI components and ordinary presentation hooks at their selected location. State bindings only consume shared state; presentation models remain independent of React. Selected React runtimes and lazy Zustand store initialization keep their own responsibility.",
+          "identity": {
+            "icon": "link",
+            "color": "amber"
+          },
+          "nodes": []
         }
       }
     }
@@ -2304,7 +2354,7 @@
     },
     "ui": {
       "label": "React UI",
-      "description": "React components, local state and presentation logic. Local useState/useReducer are always available; shared state is configured separately.",
+      "description": "React presentation, component interaction state and ordinary hooks. Local state policy is independent of hook/model placement and shared state implementation.",
       "scope": "feature",
       "identity": {
         "icon": "panels",
@@ -2522,6 +2572,13 @@
             "REACT-016"
           ],
           "description": "Recognized React hook, rendering and memoization diagnostics, independent of directory layout; compiler options are checked when applicable. Static analysis does not prove runtime behavior."
+        },
+        {
+          "kind": "imports",
+          "rules": [
+            "ARCH-033"
+          ],
+          "description": "Declared presentation model files and directories reject recognized React and state runtime values. Purity of arbitrary colocated helpers requires review."
         }
       ]
     },
@@ -2773,6 +2830,27 @@
           "kind": "review",
           "rules": [],
           "description": "Test cancellation, cleanup, independent instances, retries and effect semantics. Static checks cannot prove business transitions or arbitrary wrappers."
+        }
+      ]
+    },
+    "ui-local-state": {
+      "label": "React local state ownership",
+      "description": "Local state policy is independent of shared state engine and file placement.",
+      "modules": [
+        "ui"
+      ],
+      "checks": [
+        {
+          "kind": "structure",
+          "rules": [
+            "ARCH-032"
+          ],
+          "description": "Recognized React state calls belong to permitted component or presentation hook functions. Native runtime exceptions follow the selected state owner."
+        },
+        {
+          "kind": "review",
+          "rules": [],
+          "description": "Check whether interaction state stays local, shared state has one owner and store lifetime matches the mounted scope. Static checks do not measure whether state is small."
         }
       ]
     }
@@ -3161,7 +3239,8 @@
       "rules": [
         "ARCH-031"
       ],
-      "responsibility": "Łączy mechanizmy Reacta ze store’em i udostępnia wygodne API komponentom"
+      "responsibility": "Łączy mechanizmy Reacta ze store’em i udostępnia wygodne API komponentom",
+      "uiRole": "hooks"
     },
     "feature.application-state-root": {
       "nodeId": "feature.application-state-root",

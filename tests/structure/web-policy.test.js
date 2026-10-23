@@ -141,7 +141,7 @@ describe("RepoAtlas web policy dogfooding", () => {
       'import { createSeedDesignStore } from "@web/features/seed-design/application/state/store/seed-design-store.js";\nconst store = createSeedDesignStore();\nstore.setState({});\n',
     );
 
-    expectControl(messages, "local/state-access", "ARCH-030", "imports the \"client-state\" store directly");
+    expectControl(messages, "local/state-access", "ARCH-030", "imports the \"client-state\" state implementation directly");
     expectControl(messages, "local/state-access", "ARCH-030", "exposes writes through named actions");
   });
 
@@ -152,5 +152,21 @@ describe("RepoAtlas web policy dogfooding", () => {
     );
 
     expectControl(messages, "local/ui-hook-placement", "ARCH-031", "outside the feature's generic UI hooks directory");
+  });
+
+  it("keeps stateful presentation hooks in their selected responsibility with ARCH-032", async () => {
+    const messages = await lintWeb(
+      "apps/web/src/features/seed-design/ui/components/configuration/configuration-panel.tsx",
+      'import { useState } from "react"; export function useInput() { return useState(0); }',
+    );
+    expectControl(messages, "local/ui-local-state", "ARCH-032", "outside its permitted");
+  });
+
+  it("rejects React runtime values in presentation models with ARCH-033", async () => {
+    const messages = await lintWeb(
+      "apps/web/src/features/architecture-explorer/ui/model/tree-animation.ts",
+      'import { useMemo } from "react"; export const format = useMemo;',
+    );
+    expectControl(messages, "local/ui-model-purity", "ARCH-033", "presentation model depends on a React or state runtime value");
   });
 });

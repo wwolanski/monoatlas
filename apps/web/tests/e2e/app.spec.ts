@@ -169,14 +169,14 @@ test.describe("repository structure explorer", () => {
     await page.keyboard.press("Escape");
 
     await selectConfigurationCategory(page, "UI");
-    await expect(page.getByRole("combobox", { name: "Presentation hooks" })).toContainText("Beside components");
+    await expect(page.getByRole("combobox", { name: "Presentation hooks placement" })).toContainText("Beside components");
     await expect(configuration).toContainText("so ui/hooks may still appear in the tree");
     await page.getByRole("textbox", { name: "Search structure" }).fill(hooks);
     await tree.getByRole("button", { name: "Architecture contract", exact: true }).click();
     await expect(inspectButton(tree, stateHooks)).toBeVisible();
     await tree.getByRole("button", { name: "Seed output", exact: true }).click();
     await expect(inspectButton(tree, stateHooks)).toBeVisible();
-    await chooseRadixOption(page, "Presentation hooks", "Hooks directory");
+    await chooseRadixOption(page, "Presentation hooks placement", "Hooks directory");
     await expect(configuration).toContainText("changes ordinary hook placement even when the tree already contains ui/hooks");
     await expect(inspectButton(tree, stateHooks)).toBeVisible();
 
@@ -188,15 +188,15 @@ test.describe("repository structure explorer", () => {
     await tree.getByRole("button", { name: "Architecture contract", exact: true }).click();
     await expect(inspectButton(tree, hooks)).toBeVisible();
     await selectConfigurationCategory(page, "UI");
-    await chooseRadixOption(page, "Presentation hooks", "Beside components");
+    await chooseRadixOption(page, "Presentation hooks placement", "Beside components");
     await expect(inspectButton(tree, hooks)).toHaveCount(0);
   });
 
   test("removes an unavailable product-filter example when shared state choices change", async ({ page }) => {
     await page.goto(STRUCTURE_URL);
     await selectConfigurationCategory(page, "UI");
-    await chooseRadixOption(page, "Presentation hooks", "Hooks directory");
-    await chooseRadixOption(page, "Presentation model", "Model directory");
+    await chooseRadixOption(page, "Presentation hooks placement", "Hooks directory");
+    await chooseRadixOption(page, "Presentation model placement", "Model directory");
     await selectConfigurationCategory(page, "State");
     await chooseRadixOption(page, "Feature UI state", "On");
     await selectConfigurationCategory(page, "Seed");
@@ -259,12 +259,12 @@ test.describe("repository structure explorer", () => {
     await expect(contract).toContainText("Runtime available");
   });
 
-  test("exports Zustand runtime and independent subscription granularity", async ({ page }) => {
+  test("exports Zustand runtime and independent subscription strategy", async ({ page }) => {
     await page.goto(STRUCTURE_URL);
     await selectConfigurationCategory(page, "State");
     await chooseRadixOption(page, "Feature UI state", "On");
     await chooseRadixOption(page, "Shared UI state implementation", "Zustand v5");
-    await chooseRadixOption(page, "Subscription granularity", "Atomic reads");
+    await chooseRadixOption(page, "Zustand subscription strategy", "Atomic reads");
     await chooseRadixOption(page, "UI state selectors", "Selectors directory");
 
     const path = "client/src/features/orders/ui/state/store";
@@ -276,6 +276,13 @@ test.describe("repository structure explorer", () => {
     await expect(contract).toContainText("Runtime available");
     await expect(contract).toContainText("New seeds include an editable runtime");
     await expect(contract).toContainText("Atomic reads");
+
+    await chooseRadixOption(page, "Shared UI state implementation", "React reducer + context");
+    await expect(page.getByRole("combobox", { name: "Zustand subscription strategy", exact: true })).toHaveCount(0);
+    await expect(contract).not.toContainText("Atomic reads");
+    await chooseRadixOption(page, "Shared UI state implementation", "Zustand v5");
+    await expect(page.getByRole("combobox", { name: "Zustand subscription strategy", exact: true })).toContainText("Selected snapshots");
+    await chooseRadixOption(page, "Zustand subscription strategy", "Atomic reads");
 
     await page.getByRole("button", { name: "Preview seed" }).click();
     const dialog = page.getByRole("dialog", { name: "Start with this structure" });
@@ -291,6 +298,7 @@ test.describe("repository structure explorer", () => {
     await chooseRadixOption(page, "UI state binding", "Direct consumption");
     await chooseRadixOption(page, "UI state writes", "Direct API");
     await chooseRadixOption(page, "Shared UI state implementation", "React reducer + context");
+    await expect(page.getByRole("combobox", { name: "Zustand subscription strategy", exact: true })).toHaveCount(0);
     await expect(contract).toContainText("React reducer + context");
     await expect(contract).not.toContainText("Atomic reads");
     await expect(page.getByRole("combobox", { name: "UI state binding" })).toContainText("Separate hooks");
@@ -306,8 +314,8 @@ test.describe("repository structure explorer", () => {
   test("keeps generic UI hooks, state bindings, and presentation models at their canonical paths", async ({ page }) => {
     await page.goto(STRUCTURE_URL);
     await selectConfigurationCategory(page, "UI");
-    await chooseRadixOption(page, "Presentation hooks", "Hooks directory");
-    await chooseRadixOption(page, "Presentation model", "Model directory");
+    await chooseRadixOption(page, "Presentation hooks placement", "Hooks directory");
+    await chooseRadixOption(page, "Presentation model placement", "Model directory");
     await selectConfigurationCategory(page, "State");
     await chooseRadixOption(page, "Feature UI state", "On");
 
@@ -331,6 +339,34 @@ test.describe("repository structure explorer", () => {
     expect(design.architecture.features.orders.decisions["ui-hooks"]).toBe("directory");
     expect(design.architecture.features.orders.decisions["ui-model"]).toBe("directory");
     expect(design.architecture.extensions["ui-state"]).toBe(true);
+  });
+
+  test("exports local state policy independently of hook placement and shared state", async ({ page }) => {
+    await page.goto(STRUCTURE_URL);
+    await selectConfigurationCategory(page, "UI");
+    const localState = page.getByRole("combobox", { name: "React local state policy", exact: true });
+    await expect(localState).toContainText("Components only");
+    await chooseRadixOption(page, "React local state policy", "Components + presentation hooks");
+    await chooseRadixOption(page, "Presentation hooks placement", "Hooks directory");
+
+    await selectConfigurationCategory(page, "State");
+    await chooseRadixOption(page, "Feature UI state", "On");
+    await chooseRadixOption(page, "Shared UI state implementation", "React reducer + context");
+    await expect(page.getByRole("combobox", { name: "Zustand subscription strategy", exact: true })).toHaveCount(0);
+    await chooseRadixOption(page, "Shared UI state implementation", "Zustand v5");
+    await expect(page.getByRole("combobox", { name: "Zustand subscription strategy", exact: true })).toBeVisible();
+
+    await page.getByRole("button", { name: "Preview seed" }).click();
+    const dialog = page.getByRole("dialog", { name: "Start with this structure" });
+    const downloadPromise = page.waitForEvent("download");
+    await dialog.getByRole("button", { name: "Download design JSON" }).click();
+    const download = await downloadPromise;
+    const design = JSON.parse(await readFile(await download.path(), "utf8")) as SeedDesign;
+    expect(design.architecture.features.orders.decisions).toMatchObject({
+      "ui-local-state": "components-and-hooks",
+      "ui-hooks": "directory",
+      "ui-state-engine": "zustand",
+    });
   });
 
   test("clears profiles and dependent cache settings in every feature when backend integration is disabled", async ({ page }) => {

@@ -207,6 +207,8 @@ describe("lint message registry", () => {
       "XSTATE-006",
       "XSTATE-007",
       "XSTATE-008",
+      "ARCH-032",
+      "ARCH-033",
     ]);
 
     for (const { category, name, definition } of entries) {

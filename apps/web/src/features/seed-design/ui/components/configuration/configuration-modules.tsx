@@ -6,6 +6,7 @@ import { SemanticMark } from "@web/shared/ui/architecture/architecture-visuals.j
 import { ChoiceInfo } from "@web/shared/ui/architecture/choice-explanation-dialog.js";
 import { baseline, catalog, decisions, extensions } from "@web/shared/ui/architecture/model/catalog-presentation.js";
 import { explainArchitectureChoice } from "@web/shared/ui/architecture/model/choice-explanation.js";
+import { isArchitectureDecisionRelevant } from "@web/shared/ui/architecture/model/decision-visibility.js";
 
 import { getSeedDecisionAvailability } from "@web/features/seed-design/domain/seed-configuration.js";
 import type { ConfigurationProps } from "@web/features/seed-design/ui/components/configuration/configuration-panel.types.js";
@@ -53,7 +54,8 @@ export function ConfigurationModules({ moduleIds, options, reference, featureNam
           </div>
           <p className="module-card-description">{module.description}</p>
           <p className="field-hint">{module.scope === "repository" ? "Repository-wide choices stay the same when you switch the active feature." : `Choices below apply to ${normalizedFeatureName}.`}</p>
-          {ownedDecisions.filter(([, definition]) => architectureRequirementsEnabled(definition.requires, options.extensions)).map(([decisionId, definition]) => {
+          {ownedDecisions.filter(([decisionId, definition]) => architectureRequirementsEnabled(definition.requires, options.extensions) &&
+            isArchitectureDecisionRelevant(decisionId, moduleOptions)).map(([decisionId, definition]) => {
             const selectedValue = decisionRecord.find((decision) => decision.id === decisionId)?.value ?? options.decisions[decisionId] ?? baseline.decisions[decisionId];
             const selectedOption = definition.options[selectedValue];
             const resolvedDecision = moduleOptions.decisions.find((decision) => decision.id === decisionId);

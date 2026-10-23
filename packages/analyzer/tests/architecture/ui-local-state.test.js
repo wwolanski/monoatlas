@@ -1,0 +1,87 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { Linter } from "eslint";
+import tseslint from "typescript-eslint";
+import { describe, expect, it } from "vitest";
+import { createReferenceArchitecture, createSeedDesign, createSeedProject, getArchitectureOptions, resolveArchitecturePath, validateArchitectureCatalog, architectureDecisionCatalog } from "@/architecture/index.js";
+import localState from "@/eslint-rules/architecture/ui-local-state.js";
+import modelPurity from "@/eslint-rules/architecture/ui-model-purity.js";
+import engine from "@/eslint-rules/architecture/state-engine.js";
+
+describe("local state decisions and presentation responsibilities", () => {
+  it("publishes both policies independently of optional state extensions, with per-feature overrides", () => {
+    const architecture = { features: { orders: { decisions: { "ui-local-state": "components-and-hooks" } } } };
+    const orders = createReferenceArchitecture({ architecture, featureName: "orders" });
+    const billing = createReferenceArchitecture({ architecture, featureName: "billing" });
+    const selected = (reference) => reference.decisionRecord.find(({ id }) => id === "ui-local-state");
+    expect(selected(orders)).toMatchObject({ value: "components-and-hooks", scope: "feature", module: "ui", owner: "orders", source: "feature" });
+    expect(selected(billing)).toMatchObject({ value: "components", scope: "feature", module: "ui", source: "blueprint" });
+    const ui = orders.nodes.find(({ nodeId }) => nodeId === "feature.ui");
+    const options = getArchitectureOptions(orders, ui, { featureName: "orders" }).decisions.find(({ id }) => id === "ui-local-state");
+    expect(options.options.map(({ value, available }) => [value, available])).toEqual([["components", true], ["components-and-hooks", true]]);
+    expect(ui.rules).toContain("ARCH-032");
+    expect(orders.nodes.find(({ nodeId }) => nodeId === "feature.composition").rules).not.toContain("ARCH-032");
+    expect(orders.policyBindings.find(({ id }) => id === "ui-local-state").checks.some(({ kind }) => kind === "review")).toBe(true);
+  });
+
+  it("classifies declared model responsibilities without requiring starter files", () => {
+    for (const placement of ["directory", "colocated"]) {
+      const reference = createReferenceArchitecture({ architecture: { decisions: { "ui-model": placement } }, featureName: "orders" });
+      const location = placement === "directory" ? "model/helper.ts" : "components/view-model.ts";
+      expect(resolveArchitecturePath(reference, `src/features/orders/ui/${location}`, "file").node.uiRole).toBe("model");
+      const modelFile = reference.nodes.find(({ uiRole, kind }) => uiRole === "model" && kind === "file");
+      expect(modelFile).toMatchObject({ presence: "optional", required: false });
+      expect(modelFile.rules).toContain("ARCH-033");
+    }
+  });
+
+  it("rejects invalid UI role metadata in the catalog", () => {
+    const catalog = structuredClone(architectureDecisionCatalog);
+    catalog.sharedNodes["feature.ui-hooks"].uiRole = "store";
+    expect(() => validateArchitectureCatalog(catalog)).toThrow(/uiRole/);
+    catalog.sharedNodes["feature.ui-hooks"].uiRole = "hooks";
+    catalog.sharedNodes["feature.ui-hooks"].role = "application";
+    expect(() => validateArchitectureCatalog(catalog)).toThrow(/uiRole/);
+  });
+});
+
+const scenarios = [false, "react", "zustand", "custom"].flatMap((stateEngine) =>
+  ["components", "components-and-hooks"].flatMap((policy) =>
+    ["directory", "colocated"].flatMap((hooks) => ["directory", "colocated"].map((model) => ({ stateEngine, policy, hooks, model })))));
+
+describe("generated React UI under local state policy", () => {
+  it.each(scenarios)("accepts $stateEngine state, $policy, $hooks hooks and $model model", ({ stateEngine, policy, hooks, model }) => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-local-state-seed-"));
+    try {
+      const design = createSeedDesign({
+        applications: { client: { kind: "react-client", root: "client" } }, featureNames: ["orders"],
+        architecture: {
+          layers: { ui: "presentation" },
+          extensions: { "ui-state": Boolean(stateEngine), "client-state": true },
+          decisions: { "state-engine": "zustand", "state-binding": "hooks", "ui-hooks": hooks, "ui-model": model, "ui-local-state": policy,
+            ...(stateEngine ? { "ui-state-engine": stateEngine } : {}) },
+        },
+        selection: { examples: stateEngine === "react" ? [{ id: "product-filters", owner: "orders" }]
+          : stateEngine === "zustand" ? [{ id: "order-draft", owner: "orders" }] : [] },
+      });
+      const project = createSeedProject(design);
+      for (const entry of project.entries.filter(({ kind }) => kind === "file")) {
+        fs.mkdirSync(path.dirname(path.join(root, entry.path)), { recursive: true });
+        fs.writeFileSync(path.join(root, entry.path), entry.content);
+      }
+      const config = JSON.parse(project.entries.find(({ path }) => path === ".repoatlas/config.yaml").content);
+      expect(config.architecture.decisions["ui-local-state"]).toBe(policy);
+      const linter = new Linter({ cwd: root });
+      const lintConfig = [{
+        files: ["**/*.{ts,tsx}"], languageOptions: { parser: tseslint.parser, ecmaVersion: "latest", sourceType: "module" },
+        plugins: { ui: { rules: { localState, modelPurity, engine } } },
+        rules: { "ui/localState": "error", "ui/modelPurity": "error", "ui/engine": "error" },
+        settings: { repoatlas: { ...config, root } },
+      }];
+      const findings = project.entries.filter(({ kind, path }) => kind === "file" && path.includes("/features/orders/") && /\.tsx?$/.test(path))
+        .flatMap((entry) => linter.verify(entry.content, lintConfig, { filename: path.join(root, entry.path) }).map((finding) => ({ file: entry.path, message: finding.message })));
+      expect(findings).toEqual([]);
+    } finally { fs.rmSync(root, { recursive: true, force: true }); }
+  });
+});

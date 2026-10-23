@@ -1,0 +1,147 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { Linter } from "eslint";
+import tseslint from "typescript-eslint";
+import { afterAll, describe, expect, it } from "vitest";
+import localState from "@/eslint-rules/architecture/ui-local-state.js";
+import modelPurity from "@/eslint-rules/architecture/ui-model-purity.js";
+import engine from "@/eslint-rules/architecture/state-engine.js";
+
+const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-ui-local-state-"));
+afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
+const paths = { source: "client", features: "client/modules", packages: null, tests: null };
+function file(name, code) {
+  const filename = path.join(root, name);
+  fs.mkdirSync(path.dirname(filename), { recursive: true });
+  fs.writeFileSync(filename, code);
+  return filename;
+}
+file("client/shared/react.ts", 'export { useState as local, useReducer, useMemo } from "react";');
+file("client/modules/orders/presentation/state/store/factory.ts", "export function createState() { return {}; }");
+file("client/modules/orders/application/state/store/factory.ts", "export function createState() { return {}; }");
+file("client/modules/billing/presentation/state/store/factory.ts", "export function createState() { return {}; }");
+
+function lint(code, location, changes = {}) {
+  const architecture = {
+    version: 2, layers: { ui: "presentation" },
+    extensions: { "ui-state": false, "client-state": false, "workflow-state": false },
+    ...changes,
+    decisions: { "ui-hooks": "colocated", "ui-model": "directory", "ui-local-state": "components", ...changes.decisions },
+  };
+  const filename = file(`client/modules/orders/${location}`, code);
+  return new Linter({ cwd: root }).verify(code, [{
+    files: ["**/*.{ts,tsx}"], languageOptions: { parser: tseslint.parser, ecmaVersion: "latest", sourceType: "module" },
+    plugins: { ui: { rules: { "local-state": localState, "model-purity": modelPurity, engine } } },
+    rules: { "ui/local-state": "error", "ui/model-purity": "error", "ui/engine": "error" },
+    settings: { repoatlas: { root, alias: "@", paths, architecture, resolverCacheKey: filename + code + JSON.stringify(architecture) } },
+  }], { filename });
+}
+function codes(...args) { return lint(...args).map(({ ruleId, messageId }) => `${ruleId}:${messageId}`); }
+const component = 'import { useState } from "react"; export function Panel() { const [value] = useState(0); return value; }';
+const hook = 'import { useState } from "react"; export function useInput() { return useState(0); }';
+const managed = (engine) => ({ extensions: { "ui-state": true }, decisions: { "ui-state-engine": engine } });
+
+describe("React local state ownership", () => {
+  it.each(["components", "components-and-hooks"])("allows component state under %s without any state extension", (choice) => {
+    expect(lint(component, "presentation/components/panel.tsx", { decisions: { "ui-local-state": choice } })).toEqual([]);
+    expect(lint('import { useReducer as reduce } from "react"; export default () => reduce((s) => s, 0);', "presentation/components/panel.tsx", { decisions: { "ui-local-state": choice } })).toEqual([]);
+  });
+
+  it.each(["colocated", "directory"])("distinguishes custom hooks with %s placement from components", (placement) => {
+    const location = placement === "colocated" ? "presentation/components/input.ts" : "presentation/hooks/input.ts";
+    const decisions = { "ui-hooks": placement };
+    expect(codes(hook, location, { decisions })).toEqual(["ui/local-state:boundary"]);
+    expect(lint(hook, location, { decisions: { ...decisions, "ui-local-state": "components-and-hooks" } })).toEqual([]);
+    expect(codes(hook, placement === "colocated" ? "presentation/hooks/input.ts" : "presentation/components/input.ts",
+      { decisions: { ...decisions, "ui-local-state": "components-and-hooks" } })).toEqual(["ui/local-state:boundary"]);
+  });
+
+  it("does not treat an uppercase function outside the component boundary as a permitted component", () => {
+    expect(codes(component, "presentation/hooks/panel.tsx")).toEqual(["ui/local-state:boundary"]);
+    expect(codes(component, "presentation/other/panel.tsx")).toEqual(["ui/local-state:boundary"]);
+  });
+
+  it.each([
+    'import { useState as local } from "react"; const state = local; export const useInput = () => state(0);',
+    'import * as React from "react"; const { useReducer: local } = React; export function useInput() { return local((s) => s, 0); }',
+    'import React from "react"; export function useInput() { return React["useState"](0); }',
+    'import { local } from "@/shared/react.js"; export function useInput() { return local(0); }',
+  ])("follows API provenance and aliases: %s", (code) => {
+    expect(codes(code, "presentation/components/input.ts")).toEqual(["ui/local-state:boundary"]);
+  });
+
+  it("ignores unrelated names, shadowed bindings and other React APIs", () => {
+    expect(lint('import { useState } from "react"; export function useInput(useState) { return useState(0); }', "presentation/hooks/input.ts")).toEqual([]);
+    expect(lint('import { useState } from "other"; export function useInput() { return useState(0); }', "presentation/hooks/input.ts")).toEqual([]);
+    expect(lint('import { useContext, useEffect, useSyncExternalStore } from "react"; export function useInput() { useEffect(() => {}); return useContext(context) + useSyncExternalStore(subscribe, read); }', "presentation/hooks/input.ts")).toEqual([]);
+  });
+
+  it("recognizes memo, forwardRef and anonymous default component exports without allowing nested callbacks", () => {
+    expect(lint('import { memo, forwardRef, useState } from "react"; export const Panel = memo(forwardRef(() => { useState(0); return null; }));', "presentation/components/panel.tsx")).toEqual([]);
+    expect(lint('import { useState } from "react"; export default function () { useState(0); return null; }', "presentation/components/panel.tsx")).toEqual([]);
+    expect(codes('import { useState } from "react"; export function Panel() { return () => useState(0); }', "presentation/components/panel.tsx")).toEqual(["ui/local-state:boundary"]);
+  });
+
+  it("resolves per-feature choices and does not extend feature policy to composition or tests", () => {
+    expect(lint(hook, "presentation/components/input.ts", { features: { orders: { decisions: { "ui-local-state": "components-and-hooks" } } } })).toEqual([]);
+    expect(lint(hook, "composition/input.ts")).toEqual([]);
+    expect(lint(hook, "presentation/hooks/input.test.ts")).toEqual([]);
+    expect(lint(component, "presentation/components/panel.tsx", { features: { billing: { decisions: { "ui-local-state": "components-and-hooks" } } } })).toEqual([]);
+  });
+
+  it("keeps shared React state creation in its declared runtime and out of state bindings", () => {
+    expect(lint('import { useReducer } from "react"; export function StateProvider() { return useReducer((s) => s, {}); }', "presentation/providers/ui-state/provider.tsx", managed("react"))).toEqual([]);
+    expect(lint('import { useState } from "react"; function useOwnedState() { return useState({ count: 0 }); } export function StateProvider() { return useOwnedState(); }', "presentation/providers/ui-state/provider.tsx", managed("react"))).toEqual([]);
+    expect(codes(hook, "presentation/hooks/ui-state/use-input.ts", managed("react"))).toEqual(["ui/engine:api"]);
+    expect(codes(hook, "presentation/state/store/model.ts", managed("zustand"))).toEqual(["ui/engine:api"]);
+  });
+
+  it.each([
+    "const [store] = useState(createState);",
+    "const [store] = useState(() => createState({ initial: 1 }));",
+    "const [store] = useState(() => { const initial = 1; return createState(initial); });",
+    "function initialize() { return createState(); } const [store] = useState(initialize);",
+    "const initialize = () => createState(); const [store] = useState(initialize);",
+  ])("permits scoped lazy Zustand store retention: %s", (statement) => {
+    const code = `import { useState } from "react"; import { createState } from "@/modules/orders/presentation/state/store/factory.js"; export function StateProvider() { ${statement} return store; }`;
+    expect(lint(code, "presentation/providers/ui-state/provider.tsx", managed("zustand"))).toEqual([]);
+  });
+
+  it.each([
+    "const [value] = useState(0);",
+    "const [store, setStore] = useState(createState);",
+    "const [store] = useState(createState());",
+    "const [state] = useReducer((s) => s, {});",
+  ])("rejects ordinary state and eager store creation in a Zustand runtime: %s", (statement) => {
+    const code = `import { useState, useReducer } from "react"; import { createState } from "@/modules/orders/presentation/state/store/factory.js"; export function StateProvider() { ${statement} return null; }`;
+    expect(codes(code, "presentation/providers/ui-state/provider.tsx", managed("zustand"))).toEqual(["ui/local-state:runtime"]);
+  });
+
+  it("does not grant another owner or module a runtime initialization exception", () => {
+    const code = 'import { useState } from "react"; import { createState } from "@/modules/billing/presentation/state/store/factory.js"; export function StateProvider() { const [store] = useState(createState); return store; }';
+    expect(codes(code, "presentation/providers/ui-state/provider.tsx", managed("zustand"))).toEqual(["ui/engine:api", "ui/local-state:runtime"]);
+  });
+
+  it("keeps workflow runtime diagnostics independent of the Zustand initialization exception", () => {
+    expect(codes(component, "presentation/providers/workflow-state/provider.tsx", {
+      extensions: { "workflow-state": true }, decisions: { "workflow-engine": "xstate" },
+    })).toEqual(["ui/local-state:boundary"]);
+  });
+});
+
+describe("declared presentation model purity", () => {
+  it.each(["colocated", "directory"])("rejects React runtime APIs with %s models", (placement) => {
+    const location = placement === "colocated" ? "presentation/components/view-model.ts" : "presentation/model/view-model.ts";
+    for (const api of ["useState", "useReducer", "useMemo", "useContext", "useEffect"]) {
+      expect(codes(`import { ${api} } from "react"; export const model = ${api};`, location,
+        { decisions: { "ui-model": placement, "ui-local-state": "components-and-hooks" } })).toEqual(["ui/model-purity:runtime"]);
+    }
+    expect(lint('import type { ReactNode } from "react"; export const label = (value: string): string => value;', location, { decisions: { "ui-model": placement } })).toEqual([]);
+  });
+  it("rejects store runtime values and their re-exports but accepts snapshot contracts", () => {
+    expect(codes('import { createStore } from "zustand/vanilla"; export const model = createStore;', "presentation/model/format.ts")).toEqual(["ui/model-purity:runtime"]);
+    expect(codes('export { useMemo } from "@/shared/react.js";', "presentation/model/format.ts")).toEqual(["ui/model-purity:runtime"]);
+    expect(lint('import type { StoreApi } from "zustand/vanilla"; export const label = (snapshot) => snapshot.name;', "presentation/model/format.ts")).toEqual([]);
+  });
+});

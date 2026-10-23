@@ -32,7 +32,7 @@ describe("public architecture node inspection", () => {
     ["src/shared/ui/globals.css", []],
     ["src/features/orders/application/ports/ports.ts", ["ARCH-004", "ARCH-005", "ARCH-009", "ARCH-015", "ARCH-026"]],
     ["src/features/orders/composition/create-feature.ts", ["ARCH-009", "ARCH-026", ...reactRules]],
-    ["src/features/orders/ui", ["ARCH-006", "ARCH-015", "ARCH-026", "ARCH-009", "ARCH-031", ...reactRules]],
+    ["src/features/orders/ui", ["ARCH-006", "ARCH-015", "ARCH-026", "ARCH-009", "ARCH-031", "ARCH-032", ...reactRules]],
     ["src/features/orders/infrastructure/storage/storage.ts", ["ARCH-009", "ARCH-010", "ARCH-015", "ARCH-026"]],
     ["src/features/orders/infrastructure/api/cache/invalidation", ["ARCH-009", "ARCH-010", "ARCH-015", "ARCH-026"]],
   ])("limits %s to its own boundary's checks", (path, rules) => {

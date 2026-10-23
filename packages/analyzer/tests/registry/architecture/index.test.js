@@ -34,6 +34,8 @@ describe("architectureMessages", () => {
       "stateEngine",
       "stateSelectors",
       "uiHookPlacement",
+      "uiLocalState",
+      "uiModelPurity",
       "libraryImport",
       "uiToInfrastructure",
     ].sort());

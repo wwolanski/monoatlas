@@ -302,7 +302,8 @@
       "REACT-013",
       "REACT-014",
       "REACT-015",
-      "REACT-016"
+      "REACT-016",
+      "ARCH-032"
     ],
     "nodeId": "feature.ui",
     "owner": "feature",
@@ -325,7 +326,8 @@
     "rules": [
       "ARCH-031"
     ],
-    "responsibility": "Wyświetla dane i obsługuje interakcje"
+    "responsibility": "Wyświetla dane i obsługuje interakcje",
+    "uiRole": "components"
   },
   {
     "path": "{composition}",

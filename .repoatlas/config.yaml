@@ -45,6 +45,7 @@ architecture:
     workflow-engine: null
     ui-hooks: directory
     ui-model: directory
+    ui-local-state: components-and-hooks
     state-subscriptions: null
     ui-state-subscriptions: null
     global-state-engine: null
@@ -79,6 +80,7 @@ architecture:
         workflow-engine: null
         ui-hooks: directory
         ui-model: directory
+        ui-local-state: components-and-hooks
         state-subscriptions: null
         ui-state-subscriptions: selected
       extensions:
@@ -110,6 +112,7 @@ architecture:
         workflow-engine: null
         ui-hooks: directory
         ui-model: directory
+        ui-local-state: components-and-hooks
         state-subscriptions: null
         ui-state-subscriptions: null
       extensions:
@@ -138,6 +141,7 @@ architecture:
         workflow-engine: null
         ui-hooks: directory
         ui-model: directory
+        ui-local-state: components-and-hooks
         state-subscriptions: atomic
         ui-state-subscriptions: null
       extensions:
