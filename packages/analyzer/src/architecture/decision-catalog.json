@@ -1205,6 +1205,9 @@
           "nodes": [
             {
               "path": "{ui}/hooks/application-state",
+              "kind": "directory",
+              "markerTemplateId": "seed.directory-marker",
+              "markerTemplateVersion": 1,
               "role": "ui",
               "module": "client-state",
               "nodeId": "feature.client-state.bindings",
@@ -1394,6 +1397,9 @@
           "nodes": [
             {
               "path": "{ui}/hooks/ui-state",
+              "kind": "directory",
+              "markerTemplateId": "seed.directory-marker",
+              "markerTemplateVersion": 1,
               "role": "ui",
               "module": "ui-state",
               "nodeId": "feature.ui-state.bindings",
@@ -2109,6 +2115,9 @@
           "nodes": [
             {
               "path": "{source}/app/hooks/global-state",
+              "kind": "directory",
+              "markerTemplateId": "seed.directory-marker",
+              "markerTemplateVersion": 1,
               "role": "ui",
               "module": "global-state",
               "nodeId": "repository.global-state.bindings",

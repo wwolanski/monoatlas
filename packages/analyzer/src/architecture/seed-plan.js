@@ -136,10 +136,10 @@ export function getArchitectureSeedPlan(reference, { includeRoots = [], selectio
     }
   }
 
-  // Optional organization boundaries are declared even when no implementation
-  // exists. Materialize them only for content; explicitly selected areas remain.
+  // Optional boundaries need content unless the catalog preserves an empty
+  // directory with a marker or exposes it as an independently selected area.
   for (const node of [...selected.values()].sort((a, b) => b.path.length - a.path.length)) {
-    if (node.kind !== "directory" || node.required || node.seedSelection === "area" ||
+    if (node.kind !== "directory" || node.required || node.markerTemplateId || node.seedSelection === "area" ||
         ["feature", "packages", "tests"].includes(node.role)) continue;
     if (![...selected.keys()].some((path) => path.startsWith(`${node.path}/`))) selected.delete(node.path);
   }

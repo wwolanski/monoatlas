@@ -9,6 +9,46 @@ const architecture = {
 };
 
 describe("predictable state containers", () => {
+  const bindings = [
+    { module: "client-state", prefix: "state", path: "features/orders/presentation/hooks/application-state", owner: "orders" },
+    { module: "ui-state", prefix: "ui-state", path: "features/orders/presentation/hooks/ui-state", owner: "orders" },
+    { module: "global-state", prefix: "global-state", path: "app/hooks/global-state", owner: "repository" },
+  ];
+
+  it.each(bindings)("materializes the selected $module custom binding independently of starters", ({ module, prefix, path, owner }) => {
+    for (const starters of [true, false]) for (const binding of ["direct", "hooks"]) {
+      const project = createSeedProject(createSeedDesign({ featureNames: ["orders", "billing"],
+        applications: { shop: { kind: "react-client", root: "apps/shop" } }, selection: { starters }, architecture: {
+          layers: { ui: "presentation" },
+          extensions: { [module]: true },
+          decisions: { [`${prefix}-engine`]: "custom", [`${prefix}-binding`]: binding, "ui-hooks": "colocated" },
+        } }));
+      const directory = `apps/shop/src/${path}`;
+      const entries = project.entries.filter((entry) => entry.path === directory || entry.path.startsWith(`${directory}/`));
+      if (binding === "direct") {
+        expect(entries).toEqual([]);
+        continue;
+      }
+      expect(entries.map((entry) => entry.path)).toEqual([directory, `${directory}/.gitkeep`]);
+      expect(entries[0]).toMatchObject({ kind: "directory", owner, required: false, presence: "optional",
+        statePolicy: { module, responsibility: "binding", engine: "custom", binding: "hooks" } });
+      expect(entries[1]).toMatchObject({ kind: "file", contentKind: "structural", required: false,
+        templateId: "seed.directory-marker", templateVersion: 1 });
+      expect(project.entries.some((entry) => entry.path === directory.slice(0, directory.lastIndexOf("/")))).toBe(true);
+    }
+  });
+
+  it.each(bindings)("replaces the $module binding marker with generated Zustand source", ({ module, prefix, path }) => {
+    const project = createSeedProject(createSeedDesign({ featureNames: ["orders"], architecture: {
+      layers: { ui: "presentation" }, extensions: { [module]: true },
+      decisions: { [`${prefix}-engine`]: "zustand", [`${prefix}-binding`]: "hooks" },
+    } }));
+    const directory = `client/src/${path}`;
+    expect(project.entries.some((entry) => entry.path === directory)).toBe(true);
+    expect(project.entries.some((entry) => entry.path.startsWith(`${directory}/`) && entry.path.endsWith(".ts"))).toBe(true);
+    expect(project.entries.some((entry) => entry.path === `${directory}/.gitkeep`)).toBe(false);
+  });
+
   it.each(["colocated", "directory"])("keeps definitions, %s selectors and React adapters in distinct containers", (selectors) => {
     const reference = createReferenceArchitecture({ featureName: "orders", architecture: {
       ...architecture, decisions: { ...architecture.decisions, "state-selectors": selectors, "ui-state-selectors": selectors },
