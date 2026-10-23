@@ -12,7 +12,19 @@ export function createSeedDocument(): SeedDocument {
   const design = createSeedDesign();
   return {
     featureNames: ["orders"], activeFeatureName: "orders",
-    configuration: { options: { decisions: { ...baseline.decisions }, extensions: { ...baseline.extensions } }, featureConfigurations: {} },
+    configuration: {
+      options: {
+        decisions: {
+          ...baseline.decisions,
+          "state-binding": "hooks",
+          "state-selectors": "directory",
+          "ui-state-selectors": "directory",
+          "ui-state-actions": "directory",
+        },
+        extensions: { ...baseline.extensions, "client-state": true, "ui-state": true },
+      },
+      featureConfigurations: {},
+    },
     selection: { excluded: [], examples: [], starters: true }, selectionNotice: null,
     applications: structuredClone(design.applications), paths: { packages: design.paths.packages },
   };
