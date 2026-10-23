@@ -1,6 +1,6 @@
 import {
   zustandBindingSource, zustandContextSource, zustandModelSource, zustandPanelSource,
-  zustandProviderSource, zustandSelectorsSource, zustandTypesSource,
+  zustandProviderSource, zustandSelectorsSource, zustandTypesSource, zustandUiActionsSource,
 } from "#src/architecture/zustand-runtime-source.js";
 import { exampleFilePath, exampleNodeId, exampleSourceMetadata, starterSourceMetadata } from "#src/architecture/seed-source-metadata.js";
 
@@ -93,13 +93,25 @@ export function createZustandSeedSource(design, references, sourceEntries, integ
       if (!selectedFile) throw new TypeError("Zustand directory selectors need their resolved selector file.");
       selectorNode = selectedFile;
     } else if (selectorChoice !== "colocated") throw new TypeError(`Unsupported Zustand selector choice "${selectorChoice}".`);
+    let actionsNode = null;
+    let actionsChoice = "colocated";
+    if (spec.module === "ui-state") {
+      actionsChoice = decision(reference, "ui-state-actions") ?? "colocated";
+      if (actionsChoice === "directory") {
+        const directory = node("feature.ui-state-actions.directory.state-actions");
+        actionsNode = reference.nodes.find((entry) => entry.nodeId === "feature.ui-actions-directory" && entry.module === "ui-state" &&
+          entry.stateRole === "action" && entry.path.startsWith(`${directory.path}/`));
+        if (!actionsNode) throw new TypeError("Zustand directory UI-state actions need their resolved actions file.");
+      } else if (actionsChoice !== "colocated") throw new TypeError(`Unsupported Zustand UI-state actions choice "${actionsChoice}".`);
+    }
     const bindingMode = decision(reference, `${spec.prefix}-binding`);
     const binding = bindingMode === "hooks" ? node(spec.binding) : null;
-    const requiredNodes = [store, definition, runtime, selectorChoice === "directory" ? selectorNode : null, binding].filter(Boolean);
+    const requiredNodes = [store, definition, runtime, selectorChoice === "directory" ? selectorNode : null, actionsNode, binding].filter(Boolean);
     if (!example && requiredNodes.some((entry) => entry.kind === "file" && !entries.has(entry.path))) continue;
 
     const typesPath = add(store, example ? `${spec.basename}.types.ts` : "state.types.ts", zustandTypesSource(spec), example);
-    const modelPath = add(definition, example ? `${spec.basename}-store.ts` : "", zustandModelSource(spec, alias(typesPath), selectorChoice === "colocated"), example);
+    const actionsPath = actionsNode ? add(actionsNode, example ? `${spec.basename}-actions.ts` : "", zustandUiActionsSource(spec, alias(typesPath)), example) : null;
+    const modelPath = add(definition, example ? `${spec.basename}-store.ts` : "", zustandModelSource(spec, alias(typesPath), selectorChoice === "colocated", actionsPath && alias(actionsPath)), example);
     const selectorPath = selectorChoice === "colocated" ? modelPath
       : add(selectorNode, example ? `${spec.basename}-selectors.ts` : "", zustandSelectorsSource(spec, alias(typesPath)), example);
     const contextPath = add(runtime, `${spec.basename}-context.ts`, zustandContextSource(spec, alias(typesPath)), example);

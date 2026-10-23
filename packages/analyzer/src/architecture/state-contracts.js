@@ -26,7 +26,7 @@ export function applyStateContracts(catalog, nodes, decisions) {
 }
 
 export function validateStateContracts(catalog, fail) {
-  const responsibilities = ["store", "selector", "binding", "runtime", "workflow"];
+  const responsibilities = ["store", "selector", "action", "binding", "runtime", "workflow"];
   for (const [id, module] of Object.entries(catalog.modules)) {
     if (!module.state) continue;
     for (const [key, decisionId] of Object.entries(module.state)) {

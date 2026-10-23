@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { ReferenceTreeNode } from "@web/features/architecture-explorer/ui/model/reference-tree.types.js";
 import { ReferenceRows } from "@web/features/architecture-explorer/ui/components/tree/reference-rows.js";
 import { catalog } from "@web/shared/ui/architecture/model/catalog-presentation.js";
+import { createReferenceArchitecture } from "@repoatlas/analyzer/architecture";
 
 const exampleSet = "product-filters";
 const example = catalog.examples[exampleSet];
@@ -14,6 +15,23 @@ const nodes: ReferenceTreeNode[] = [
 ];
 
 describe("architecture tree content markers", () => {
+  it("shows the core-authored responsibility beside each educational folder", () => {
+    const reference = createReferenceArchitecture({ featureName: "orders", architecture: {
+      extensions: { "ui-state": true }, decisions: { "ui-state-selectors": "directory", "ui-state-actions": "directory" },
+    } });
+    const folders: ReferenceTreeNode[] = reference.nodes.filter((node) => node.owner === "orders" && node.responsibility)
+      .map((node) => ({ ...node, children: [] }));
+    render(<ReferenceRows nodes={folders} collapsed={new Set()} toggle={vi.fn()} selected="" select={vi.fn()} searching={false}
+      feedback={{ source: folders, entries: folders, flashes: new Map(), removed: new Set(), unread: new Set(), revision: 0, acknowledge: vi.fn() }}
+      importProjection={null} importSourcePath={null} importSources={new Set()} toggleImportSource={vi.fn()} />);
+
+    for (const folder of folders) {
+      const explanation = screen.getByText(folder.responsibility ?? "");
+      expect(explanation).toHaveAttribute("title", folder.responsibility);
+      expect(explanation.closest("button")).toHaveAttribute("aria-label", `Inspect ${folder.path}`);
+    }
+  });
+
   it("labels required base files, optional starters, and colors example origin and suffix from catalog identity", () => {
     render(<ReferenceRows nodes={nodes} collapsed={new Set()} toggle={vi.fn()} selected="" select={vi.fn()} searching={false}
       feedback={{ source: nodes, entries: nodes, flashes: new Map(), removed: new Set(), unread: new Set(), revision: 0, acknowledge: vi.fn() }}

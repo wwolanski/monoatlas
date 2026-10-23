@@ -9,8 +9,8 @@ export default {
     type: "problem", schema: [],
     docs: { description: "Keep separated selectors as snapshot projections with no recognized state runtime imports or input mutations." },
     messages: {
-      runtime: "This selector imports a state runtime, store value or UI binding. Accept a snapshot as an argument and import only its types; subscribe in the selected UI binding or component.",
-      mutation: "This selector directly mutates its input. Return a derived value without changing the snapshot; put state transitions in named actions of the owning store.",
+      runtime: "This selector imports a state runtime, store value, action or UI binding. Accept a snapshot as an argument and import only its types; subscribe and invoke actions in the selected UI binding or component.",
+      mutation: "This selector directly mutates its input. Return a derived value without changing the snapshot; put state transitions in named actions of the owning store or its selected actions directory.",
       effect: "This selector invokes a recognized external effect. Keep selectors as snapshot projections and perform effects through application operations and infrastructure adapters.",
     },
   },
@@ -33,7 +33,7 @@ export default {
     }
     const visitors = imports.visitors((origins, node) => {
       if (origins.some((origin) => origin.package ? state.apis.some((api) => origin.package === api.package || origin.package.startsWith(`${api.package}/`))
-        : ["store", "workflow", "binding", "runtime"].includes(state.nodeFor(origin.file)?.statePolicy?.responsibility))) context.report({ node, messageId: "runtime" });
+        : ["store", "action", "workflow", "binding", "runtime"].includes(state.nodeFor(origin.file)?.statePolicy?.responsibility))) context.report({ node, messageId: "runtime" });
     });
     return {
       ...visitors,

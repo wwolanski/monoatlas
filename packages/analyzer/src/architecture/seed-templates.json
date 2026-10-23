@@ -270,6 +270,16 @@
       "sentences": [
         "The React state adapter generates this selected example. Its behavior remains editable."
       ]
+    },
+    "seed.starter.actions": {
+      "version": 1,
+      "kind": "typescript-comment",
+      "sentences": [
+        "Define named operations that change the owning feature UI state.",
+        "Keep React subscriptions in the selected UI binding; keep remote effects behind application contracts.",
+        "The actions directory organizes operations independently of selector layout and write access.",
+        "Implement and test custom state operations for the selected engine; this starter does not impose function names."
+      ]
     }
   }
 }

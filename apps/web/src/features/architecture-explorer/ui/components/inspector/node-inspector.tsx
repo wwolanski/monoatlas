@@ -20,7 +20,7 @@ function stateDecisionLabel(moduleId: string, decisionKey: "engineDecision" | "b
 }
 
 function stateResponsibilityLabel(value: string): string {
-  const labels: Record<string, string> = { store: "Shared state", runtime: "Runtime", selector: "Selectors", binding: "UI binding", workflow: "Workflow" };
+  const labels: Record<string, string> = { store: "Shared state", runtime: "Runtime", selector: "Selectors", action: "Actions", binding: "UI binding", workflow: "Workflow" };
   return labels[value] ?? value;
 }
 
@@ -54,6 +54,7 @@ export function NodeInspector({ node, reference, featureName, activeTab, onTabCh
         <Tabs.Trigger value="decisions">Decisions</Tabs.Trigger>
       </Tabs.List>
       <Tabs.Content value="overview" className="node-tab-content">
+        {node.kind === "directory" && node.responsibility && <section aria-label="Folder responsibility"><h3 className="inspector-subheading">Responsibility</h3><p className="node-description">{node.responsibility}</p></section>}
         <section><h3 className="inspector-subheading">What belongs here</h3><p className="node-description">{node.description}</p>
           {catalog.modules[moduleId] && <div className="node-module-label"><SemanticMark identity={catalog.modules[moduleId].identity} /><span>Responsibility: {catalog.modules[moduleId].label}</span></div>}
         </section>

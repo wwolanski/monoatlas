@@ -29,10 +29,11 @@ export const select${spec.name}Actions = (state: ${spec.name}State): ${spec.name
 `;
 }
 
-export function zustandModelSource(spec, typesPath, colocated) {
+export function zustandModelSource(spec, typesPath, colocated, actionsPath = null) {
   const stateTypes = [spec.name + "State", ...(spec.typeImports ?? [])].join(", ");
   return `${renderSeedImportBlock([imported("zustand/vanilla", "createStore")], [
     imported("zustand/vanilla", "StoreApi", true), imported(typesPath, stateTypes, true),
+    ...(actionsPath ? [imported(actionsPath, "createUiStateActions")] : []),
   ])}
 
 // ${spec.prefix}-engine=${spec.engine}; ${spec.owner} ${spec.module} store factory. Composition creates one instance per mounted feature scope.
@@ -41,13 +42,29 @@ export function zustandModelSource(spec, typesPath, colocated) {
 export function create${spec.name}State(): StoreApi<${spec.name}State> {
   return createStore<${spec.name}State>()((set) => ({
     ${spec.field}: ${spec.initial},
-    actions: {
+    actions: ${actionsPath ? "createUiStateActions(set)" : `{
       ${spec.action}: (${spec.field}) => set({ ${spec.field} }),
       reset: () => set({ ${spec.field}: ${spec.initial} }),
-    },
+    }`},
   }));
 }
+
 ${colocated ? `\n${selectorDeclarations(spec)}` : ""}`;
+}
+
+export function zustandUiActionsSource(spec, typesPath) {
+  return `${renderSeedImportBlock([], [
+    imported("zustand/vanilla", "StoreApi", true), imported(typesPath, `${spec.name}State`, true),
+  ])}
+
+// ${spec.owner} named UI-state operations. Consumers receive these through the declared actions contract.
+export function createUiStateActions(set: StoreApi<${spec.name}State>["setState"]): ${spec.name}State["actions"] {
+  return {
+    ${spec.action}: (${spec.field}) => set({ ${spec.field} }),
+    reset: () => set({ ${spec.field}: ${spec.initial} }),
+  };
+}
+`;
 }
 
 export function zustandSelectorsSource(spec, typesPath) {

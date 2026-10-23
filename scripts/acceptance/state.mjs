@@ -66,7 +66,7 @@ function check(directory, cli) {
 
 const architecture = {
   extensions: { "backend-integration": true, "server-cache": true, "ui-state": true },
-  decisions: { "server-cache-library": "tanstack-query" },
+  decisions: { "server-cache-library": "tanstack-query", "ui-state-actions": "directory" },
 };
 const selection = { examples: [
   { id: "product-filters", owner: "orders" },

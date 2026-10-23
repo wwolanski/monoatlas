@@ -134,6 +134,12 @@ describe("reference tree", () => {
     expect(filterReferenceTree(buildReferenceTree(nodes), "missing responsibility")).toEqual([]);
   });
 
+  it("finds folders by their educational responsibility", () => {
+    const educationalNodes = nodes.map((node) => node.path.endsWith("/api") ? { ...node, responsibility: "Owns transport mapping" } : node);
+    const tree = filterReferenceTree(buildReferenceTree(educationalNodes), "transport mapping");
+    expect(tree[0].children[0].children[0].children[0].path).toBe("src/features/orders/api");
+  });
+
   it("reflects API, UI and HTTP placement choices in the generated reference", () => {
     const reference: ReferenceArchitecture = createReferenceArchitecture({
       featureName: "orders",

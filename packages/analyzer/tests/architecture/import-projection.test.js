@@ -16,6 +16,13 @@ function target(model, source, destination) {
 }
 
 describe("architecture import projection", () => {
+  it.each(["react", "zustand", "custom"])("includes the %s engine contract in action directory import highlights", (engine) => {
+    const { model } = projectModel({ architecture: { extensions: { "ui-state": true }, layers: { ui: "presentation" },
+      decisions: { "ui-state-engine": engine, "ui-state-actions": "directory" } } });
+    expect(target(model, "client/src/features/orders/presentation/state/actions", "client/src/features/orders/presentation/state/store"))
+      .toMatchObject({ status: "conditional", ruleIds: ["ARCH-028", "ARCH-030"] });
+  });
+
   it("projects actual role boundaries, public entrypoints and mixed target folders", () => {
     const { model } = projectModel();
     const source = "client/src/features/orders/ui";

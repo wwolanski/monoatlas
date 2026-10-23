@@ -18,6 +18,9 @@ function validateSeedSelection(node, field, fail, independent = false) {
 }
 
 function validateContentKind(node, field, fail) {
+  if (node.responsibility !== undefined && (typeof node.responsibility !== "string" || !node.responsibility.trim())) {
+    fail(field, "responsibility must be a non-empty string");
+  }
   if (!["structural", "base", "starter", "example"].includes(node.contentKind)) fail(field, "must declare structural, base, starter, or example contentKind");
   if (node.kind === "file" && !["base", "starter", "example"].includes(node.contentKind)) fail(field, "file contentKind must be base, starter, or example");
   if (node.kind !== "file" && ["base", "starter"].includes(node.contentKind)) fail(field, "base and starter contentKind only apply to files");

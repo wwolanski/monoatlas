@@ -13,7 +13,7 @@ export type ArchitectureSeedSelection = "area" | "file";
 export interface ArchitectureStatePolicy {
   readonly version: 1;
   readonly module: string;
-  readonly responsibility: "store" | "selector" | "binding" | "runtime" | "workflow";
+  readonly responsibility: "store" | "selector" | "action" | "binding" | "runtime" | "workflow";
   readonly engine: string;
   readonly binding?: "direct" | "hooks";
   readonly writes?: "actions" | "direct";
@@ -42,6 +42,8 @@ export interface ArchitectureNodeContribution {
   readonly role: string;
   readonly module?: string;
   readonly description: string;
+  /** Educational explanation authored in core, separate from stateRole. */
+  readonly responsibility?: string;
   readonly open?: boolean;
   readonly allowFiles?: boolean;
   readonly presence?: ArchitectureNodePresence;
@@ -320,6 +322,8 @@ export interface ArchitectureReferenceNode {
   readonly role: string;
   readonly module?: string;
   readonly description: string;
+  /** Educational explanation authored in core, separate from statePolicy. */
+  readonly responsibility?: string;
   readonly open: boolean;
   readonly allowFiles?: boolean;
   readonly required: boolean;

@@ -49,6 +49,7 @@ function ReferenceRow({ node, depth, collapsed, toggle, selected, select, search
         ? <SemanticMark identity={catalog.modules[node.module].identity} className="tree-identity" />
         : <FolderIcon role={node.role} file={node.kind === "file"} />}
       <TreeFileName node={node} exampleColor={example?.identity.color} />
+      {node.kind === "directory" && node.responsibility && <span className="file-responsibility" title={node.responsibility}>{node.responsibility}</span>}
       {!removed && feedback.unread.has(node.path) && <span className="file-new-marker">NEW</span>}
       {node.contentKind === "base" && <span className="template-marker base-marker" title="Required by the architecture contract" aria-label="Required base file">base</span>}
       {node.contentKind === "starter" && <span className="template-marker starter-marker" title="Optional neutral starter file">starter</span>}

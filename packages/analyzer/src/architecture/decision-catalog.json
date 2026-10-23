@@ -103,6 +103,7 @@
         "ui-state-binding": "hooks",
         "ui-state-access": "actions",
         "ui-state-selectors": "colocated",
+        "ui-state-actions": "colocated",
         "workflow-engine": "custom",
         "ui-hooks": "colocated",
         "ui-model": "colocated",
@@ -136,6 +137,7 @@
         "ui-state-binding",
         "ui-state-access",
         "ui-state-selectors",
+        "ui-state-actions",
         "workflow-engine",
         "ui-hooks",
         "ui-model",
@@ -218,7 +220,8 @@
           "owner": "feature",
           "contentKind": "structural",
           "presence": "required",
-          "stateRole": "store"
+          "stateRole": "store",
+          "responsibility": "Tworzy magazyn i przechowuje aktualny stan"
         },
         {
           "path": "{application}/state/store/store.ts",
@@ -314,7 +317,8 @@
           "open": true,
           "stateRole": "store",
           "description": "Pure UI state definitions and transitions. React providers and subscription hooks have separate boundaries.",
-          "allowFiles": true
+          "allowFiles": true,
+          "responsibility": "Tworzy magazyn i przechowuje aktualny stan"
         },
         {
           "path": "{ui}/state/store/state.ts",
@@ -417,7 +421,8 @@
           "presence": "required",
           "stateRole": "store",
           "open": true,
-          "description": "Global state definitions, transitions and actions, independent of React subscriptions."
+          "description": "Global state definitions, transitions and actions, independent of React subscriptions.",
+          "responsibility": "Tworzy magazyn i przechowuje aktualny stan"
         },
         {
           "nodeId": "repository.global-state.definition",
@@ -870,7 +875,8 @@
               "owner": "feature",
               "contentKind": "structural",
               "presence": "optional",
-              "stateRole": "selector"
+              "stateRole": "selector",
+              "responsibility": "Wybiera konkretne dane ze stanu"
             },
             {
               "path": "{application}/state/selectors/selectors.ts",
@@ -1485,7 +1491,8 @@
               "contentKind": "structural",
               "presence": "optional",
               "stateRole": "selector",
-              "module": "ui-state"
+              "module": "ui-state",
+              "responsibility": "Wybiera konkretne dane ze stanu"
             },
             {
               "path": "{ui}/state/selectors/selectors.ts",
@@ -1501,6 +1508,73 @@
               "templateVersion": 1,
               "seedSelection": "file",
               "stateRole": "selector"
+            }
+          ],
+          "identity": {
+            "icon": "folder-tree",
+            "color": "emerald"
+          }
+        }
+      }
+    },
+    "ui-state-actions": {
+      "label": "UI state actions",
+      "description": "Keep named state-changing operations beside their owning state implementation or in a dedicated actions directory. Independent of selector layout and write access.",
+      "scope": "feature",
+      "module": "ui-state",
+      "affects": [
+        "ui-state"
+      ],
+      "requires": "ui-state",
+      "default": "colocated",
+      "identity": {
+        "icon": "workflow",
+        "color": "emerald"
+      },
+      "policies": [
+        "state-contract"
+      ],
+      "options": {
+        "colocated": {
+          "label": "Beside state",
+          "description": "Keep named actions beside their owning definitions in state/store/.",
+          "nodes": [],
+          "identity": {
+            "icon": "link",
+            "color": "emerald"
+          }
+        },
+        "directory": {
+          "label": "Actions directory",
+          "description": "Group named state-changing operations within the same feature-owned state boundary.",
+          "nodes": [
+            {
+              "path": "{ui}/state/actions",
+              "role": "ui",
+              "description": "Named operations that change feature UI state.",
+              "coverage": "guidance",
+              "nodeId": "feature.ui-state-actions.directory.state-actions",
+              "owner": "feature",
+              "contentKind": "structural",
+              "presence": "optional",
+              "stateRole": "action",
+              "module": "ui-state",
+              "responsibility": "Definiuje operacje zmieniające stan"
+            },
+            {
+              "path": "{ui}/state/actions/actions.ts",
+              "nodeId": "feature.ui-actions-directory",
+              "owner": "feature",
+              "module": "ui-state",
+              "kind": "file",
+              "role": "ui",
+              "description": "Define named operations that change feature UI state.",
+              "presence": "optional",
+              "contentKind": "starter",
+              "templateId": "seed.starter.actions",
+              "templateVersion": 1,
+              "seedSelection": "file",
+              "stateRole": "action"
             }
           ],
           "identity": {
@@ -1960,7 +2034,8 @@
               "contentKind": "structural",
               "presence": "optional",
               "stateRole": "selector",
-              "module": "global-state"
+              "module": "global-state",
+              "responsibility": "Wybiera konkretne dane ze stanu"
             },
             {
               "path": "{source}/app/state/selectors/selectors.ts",
@@ -3085,7 +3160,8 @@
       "description": "React presentation hooks and separately owned state bindings. General hook placement follows the UI hooks choice; child bindings retain their state owner.",
       "rules": [
         "ARCH-031"
-      ]
+      ],
+      "responsibility": "Łączy mechanizmy Reacta ze store’em i udostępnia wygodne API komponentom"
     },
     "feature.application-state-root": {
       "nodeId": "feature.application-state-root",
@@ -3109,7 +3185,7 @@
       "presence": "required",
       "open": false,
       "allowFiles": false,
-      "description": "UI state containers: store owns shared view state; optional selectors derive values. React providers and hooks have their own UI containers."
+      "description": "UI state containers: store owns shared view state; optional selectors derive values and actions define state changes. React providers and hooks have their own UI containers."
     },
     "feature.ui-providers": {
       "nodeId": "feature.ui-providers",
@@ -3132,7 +3208,8 @@
       "contentKind": "structural",
       "presence": "optional",
       "open": true,
-      "description": "Application React hooks. Managed global-state bindings have their own child boundary."
+      "description": "Application React hooks. Managed global-state bindings have their own child boundary.",
+      "responsibility": "Łączy mechanizmy Reacta ze store’em i udostępnia wygodne API komponentom"
     }
   }
 }

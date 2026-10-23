@@ -66,7 +66,7 @@ function check(directory, cli) {
 
 const stateArchitecture = {
   extensions: { "client-state": true, "ui-state": true },
-  decisions: { "state-engine": "zustand", "ui-state-engine": "zustand", "state-binding": "hooks", "state-access": "actions" },
+  decisions: { "state-engine": "zustand", "ui-state-engine": "zustand", "state-binding": "hooks", "state-access": "actions", "ui-state-actions": "directory" },
 };
 const architecture = {
   extensions: { ...stateArchitecture.extensions, "backend-integration": true, "server-cache": true },

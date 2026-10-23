@@ -6,9 +6,9 @@ export default {
     type: "problem", schema: [],
     docs: { description: "Enforce selected state consumption boundaries and recognized raw writes outside the owning store." },
     messages: {
-      binding: 'This UI module imports the "{{module}}" store directly while separate hooks are selected. Read snapshots and invoke named actions through that state owner’s UI binding; composition may still construct the store.',
+      binding: 'This UI module imports the "{{module}}" state implementation directly while separate hooks are selected. Read snapshots and invoke named actions through that state owner’s UI binding; composition may still construct the store.',
       reverse: "State definitions must not import their UI bindings. Keep the store independent and let the binding subscribe to it.",
-      write: 'The "{{module}}" contract exposes writes through named actions. Move this raw {{api}} operation into the owning store and call a named action from consumers, including composition.',
+      write: 'The "{{module}}" contract exposes writes through named actions. Implement this raw {{api}} operation in a named action inside the owning store or its selected actions directory, and call that action from consumers, including composition.',
       runtime: 'This UI module imports the "{{module}}" state runtime outside its selected access boundary. Read state through its owning UI binding when hooks are selected; composition owns instance wiring.',
       owner: 'This "{{module}}" binding imports state owned by "{{target}}" in scope "{{feature}}". Keep each state binding connected to its own scope and state owner. Combine independently owned state in composition or a general UI hook using their public bindings.',
       selector: 'This "{{module}}" binding has separate selectors configured. Pass a named snapshot selector from {{path}} to useStore instead of defining the projection here or importing it from the store. Context, store types and named actions keep their own roles; action-only hooks do not need a dummy selector import.',
@@ -35,7 +35,7 @@ export default {
         target?.statePolicy?.module === state.policy.module && target.statePolicy.responsibility === "selector";
       return targets.some(ownsSelector) && !targets.some((target) => target?.statePolicy && !ownsSelector(target));
     }
-    const sameStore = (target) => state.node?.owner === target?.owner && state.policy?.module === target?.statePolicy?.module && state.policy?.responsibility === "store";
+    const sameStore = (target) => state.node?.owner === target?.owner && state.policy?.module === target?.statePolicy?.module && ["store", "action"].includes(state.policy?.responsibility);
     function rawWrite(node, name, origins) {
       for (const origin of origins) {
         if (!origin.file) continue;
@@ -68,13 +68,13 @@ export default {
       if (policy?.responsibility === "runtime") {
         if (composition) return true;
         if (policy.engine === "zustand" && policy.binding === "direct" && state.node?.role === "ui" && state.node.owner === target.owner &&
-            !["store", "selector"].includes(state.policy?.responsibility)) return true;
+            !["store", "action", "selector"].includes(state.policy?.responsibility)) return true;
         return ["binding", "runtime"].includes(state.policy?.responsibility) &&
           state.node?.owner === target.owner && state.policy?.module === policy.module;
       }
-      if (policy?.responsibility === "store" && policy.engine === "react") {
+      if (["store", "action"].includes(policy?.responsibility) && policy.engine === "react") {
         if (composition) return true;
-        return ["store", "binding", "runtime"].includes(state.policy?.responsibility) &&
+        return ["store", "action", "binding", "runtime"].includes(state.policy?.responsibility) &&
           state.node?.owner === target.owner && state.policy?.module === policy.module;
       }
       return null;
@@ -88,16 +88,16 @@ export default {
               (state.node.owner !== target.owner || state.policy.module !== policy.module)) {
             context.report({ node, messageId: "owner", data: { module: state.policy.module, target: policy.module, feature: target.owner } }); return;
           }
-          if (policy?.responsibility === "binding" && ["store", "workflow"].includes(state.policy?.responsibility)) {
+          if (policy?.responsibility === "binding" && ["store", "action", "workflow"].includes(state.policy?.responsibility)) {
             context.report({ node, messageId: "reverse" }); return;
           }
           if (canReadNativeState(target) === false) {
             context.report({ node, messageId: "runtime", data: { module: policy.module } }); return;
           }
-          if (policy?.responsibility === "store" && ["react", "zustand"].includes(policy.engine) &&
+          if (["store", "action"].includes(policy?.responsibility) && ["react", "zustand"].includes(policy.engine) &&
               state.policy?.responsibility === "runtime" && state.node?.owner === target.owner &&
               state.policy?.module === policy.module) continue;
-          if (policy?.responsibility !== "store" || policy.binding !== "hooks" || state.node?.role !== "ui" || sameStore(target)) continue;
+          if (!["store", "action"].includes(policy?.responsibility) || policy.binding !== "hooks" || state.node?.role !== "ui" || sameStore(target)) continue;
           if (state.node.owner === target.owner && state.policy?.module === policy.module && state.policy?.responsibility === "binding") continue;
           // Selectors' type-only imports were filtered earlier; value imports fail too.
           context.report({ node, messageId: "binding", data: { module: policy.module } }); return;

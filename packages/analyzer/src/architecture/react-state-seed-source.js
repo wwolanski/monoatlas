@@ -11,6 +11,9 @@ const STATE_DEMO_EXAMPLE = "product-filters";
 const SELECTOR_NODE_IDS = Object.freeze({
   directory: "feature.ui-state-selectors.directory.state-selectors",
 });
+const ACTION_DECISION = "ui-state-actions";
+const ACTION_DIRECTORY_NODE_ID = "feature.ui-state-actions.directory.state-actions";
+const ACTION_FILE_NODE_ID = "feature.ui-actions-directory";
 
 const DEMO_NODE_IDS = Object.freeze({
   selection: "feature.ui-state-demo.selection-panel",
@@ -68,7 +71,7 @@ export type UiStateAction =
 `;
 }
 
-function sourceModel(owner, selectorChoice, selectorsInModel, typesPath, sourceRoot) {
+function sourceModel(owner, selectorChoice, selectorsInModel, typesPath, sourceRoot, actionsPath = null) {
   const imports = renderSeedImportBlock([], [[
     alias(sourceRoot, typesPath),
     `import type { UiState, UiStateAction } from ${quote(alias(sourceRoot, typesPath))};`,
@@ -83,7 +86,7 @@ export function createInitialUiState(): UiState {
   return { selectedItemId: null, draftText: "" };
 }
 
-export function selectItem(selectedItemId: string | null): UiStateAction {
+${actionsPath ? "" : `export function selectItem(selectedItemId: string | null): UiStateAction {
   return { type: "item/selected", selectedItemId };
 }
 
@@ -93,7 +96,7 @@ export function editDraft(draftText: string): UiStateAction {
 
 export function resetUiState(): UiStateAction {
   return { type: "state/reset" };
-}
+}`}
 
 export function uiStateReducer(state: UiState, action: UiStateAction): UiState {
   switch (action.type) {
@@ -120,6 +123,24 @@ function sourceSelectors(owner, selectorChoice, typesPath, sourceRoot) {
 export const selectSelectedItemId = (state: UiState): string | null => state.selectedItemId;
 export const selectDraftText = (state: UiState): string => state.draftText;
 export const selectHasSelection = (state: UiState): boolean => state.selectedItemId !== null;
+`;
+}
+
+function sourceActions(sourceRoot, typesPath, owner) {
+  return `import type { UiStateAction } from ${quote(alias(sourceRoot, typesPath))};
+
+// ${owner} named UI-state actions create typed inputs for the reducer.
+export function selectItem(selectedItemId: string | null): UiStateAction {
+  return { type: "item/selected", selectedItemId };
+}
+
+export function editDraft(draftText: string): UiStateAction {
+  return { type: "draft/edited", draftText };
+}
+
+export function resetUiState(): UiStateAction {
+  return { type: "state/reset" };
+}
 `;
 }
 
@@ -166,12 +187,12 @@ export function UiStateProvider({ children }: UiStateProviderProps): ReactElemen
 `;
 }
 
-function sourceBinding(owner, contextPath, modelPath, typesPath, selectorPath, sourceRoot) {
+function sourceBinding(owner, contextPath, modelPath, typesPath, selectorPath, sourceRoot, actionsPath = modelPath) {
   const imports = renderSeedImportBlock(
     [
       ["react", 'import { useContext, useMemo } from "react";'],
       [alias(sourceRoot, contextPath), `import { UiStateContext } from ${quote(alias(sourceRoot, contextPath))};`],
-      [alias(sourceRoot, modelPath), `import { editDraft, resetUiState, selectItem } from ${quote(alias(sourceRoot, modelPath))};`],
+      [alias(sourceRoot, actionsPath), `import { editDraft, resetUiState, selectItem } from ${quote(alias(sourceRoot, actionsPath))};`],
       [alias(sourceRoot, selectorPath), `import { selectDraftText, selectHasSelection, selectSelectedItemId } from ${quote(alias(sourceRoot, selectorPath))};`],
     ],
     [[alias(sourceRoot, typesPath), `import type { UiState } from ${quote(alias(sourceRoot, typesPath))};`]],
@@ -334,6 +355,14 @@ export function createReactStateSeedSource(design, references, sourceEntries, { 
     }
 
     const modelNode = definition ?? store;
+    const actionLayout = decisionValue(reference, ACTION_DECISION) ?? "colocated";
+    let actionsNode = null;
+    if (actionLayout === "directory") {
+      const directory = reference.nodes.find((node) => node.nodeId === ACTION_DIRECTORY_NODE_ID && node.module === "ui-state" && node.stateRole === "action");
+      actionsNode = reference.nodes.find((node) => node.nodeId === ACTION_FILE_NODE_ID && node.module === "ui-state" && node.stateRole === "action" && node.path.startsWith(`${directory?.path}/`));
+      if (!directory || !actionsNode) throw new TypeError("Directory UI-state actions need their resolved actions file.");
+      if (!selectedExample && !entries.has(actionsNode.path)) continue;
+    } else if (actionLayout !== "colocated") throw new TypeError(`Unsupported React UI-state actions choice "${actionLayout}".`);
     const selectorChoice = decisionValue(reference, SELECTOR_DECISION) ?? "colocated";
     let selectorPath = null;
     let selectorsInModel = selectorChoice === "colocated";
@@ -354,8 +383,9 @@ export function createReactStateSeedSource(design, references, sourceEntries, { 
     }
 
     const typesPath = addFile(store, selectedExample ? "product-filters.types.ts" : "state.types.ts", sourceTypes(feature.owner), { example: selectedExample });
+    const actionsPath = actionsNode ? addFile(actionsNode, selectedExample ? "product-filters-actions.ts" : "", sourceActions(sourceRoot, typesPath, feature.owner), { replace: true, example: selectedExample }) : null;
     const modelPath = addFile(modelNode, selectedExample ? "product-filters.ts" : definition ? "" : "state.ts",
-      sourceModel(feature.owner, selectorChoice, selectorsInModel, typesPath, sourceRoot),
+      sourceModel(feature.owner, selectorChoice, selectorsInModel, typesPath, sourceRoot, actionsPath),
       { replace: Boolean(definition), example: selectedExample });
     if (selectorChoice === "directory") {
       const selectorNode = reference.nodes.find((node) => node.nodeId === SELECTOR_NODE_IDS.directory);
@@ -367,7 +397,7 @@ export function createReactStateSeedSource(design, references, sourceEntries, { 
     const contextPath = addFile(runtime, selectedExample ? "product-filters-context.ts" : "ui-state-context.ts", sourceContext(feature.owner, typesPath, sourceRoot), { example: selectedExample });
     const providerPath = addFile(runtime, selectedExample ? "product-filters-provider.tsx" : "ui-state-provider.tsx", sourceProvider(feature.owner, contextPath, modelPath, sourceRoot), { example: selectedExample });
     const bindingPath = addFile(binding, selectedExample ? "use-product-filters.ts" : "use-ui-state.ts", sourceBinding(feature.owner, contextPath, modelPath, typesPath,
-      selectorPath ?? modelPath, sourceRoot), { example: selectedExample });
+      selectorPath ?? modelPath, sourceRoot, actionsPath ?? modelPath), { example: selectedExample });
     featureProviders.push({ owner: feature.owner, path: providerPath, exportName: selectedExample ? "ProductFiltersProvider" : "UiStateProvider", bindingPath });
 
     if (!selectedExample) continue;

@@ -20,7 +20,7 @@ function runtimeConflicts(origins, state) {
   const localNodes = localOrigins.map((origin) => state.nodeFor(origin.file));
   const sameOwner = (policy, node) => node?.owner === state.node?.owner && policy.module === state.policy?.module;
   const forbiddenLocal = localNodes.some((node) => node?.statePolicy && (!sameOwner(node.statePolicy, node) ||
-    !["store", "runtime"].includes(node.statePolicy.responsibility)));
+    !["store", "action", "runtime"].includes(node.statePolicy.responsibility)));
 
   if (packageOrigins.length > 0) {
     const forbiddenPackage = packageOrigins.some((origin) => {
@@ -35,7 +35,7 @@ function runtimeConflicts(origins, state) {
   // intermediate that itself declares another state responsibility.
   const allowedLocal = localNodes.some((target) => {
     const policy = target?.statePolicy;
-    return policy && sameOwner(policy, target) && ["store", "runtime"].includes(policy.responsibility);
+    return policy && sameOwner(policy, target) && ["store", "action", "runtime"].includes(policy.responsibility);
   });
   return !allowedLocal || forbiddenLocal;
 }
@@ -52,7 +52,7 @@ export default {
   create(context) {
     const state = stateContext(context);
     if (!state) return {};
-    const managed = ["store", "workflow", "binding", "runtime"].includes(state.policy?.responsibility);
+    const managed = ["store", "action", "workflow", "binding", "runtime"].includes(state.policy?.responsibility);
     if (!managed && !state.reference?.decisionRecord.some((entry) => entry.id === "workflow-engine" && entry.active && entry.value === "xstate")) return {};
     const binding = state.policy?.responsibility === "binding";
     const runtime = state.policy?.responsibility === "runtime";

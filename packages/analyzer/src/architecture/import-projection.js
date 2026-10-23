@@ -17,7 +17,7 @@ function evaluatePair(from, to, evaluate) {
     reasons: unique(forbidden.map((policy) => policy.description)) };
   const exports = from.publicApi ? evaluate({ from, to, profile: true, dependencyKind: "export" }) : [];
   const stateRules = [
-    ...(["store", "workflow", "binding", "runtime"].includes(from.statePolicy?.responsibility) ? ["ARCH-028"] : []),
+    ...(["store", "action", "workflow", "binding", "runtime"].includes(from.statePolicy?.responsibility) ? ["ARCH-028"] : []),
     ...(from.statePolicy?.responsibility === "selector" ? ["ARCH-029"] : []),
     ...(from.statePolicy || to.statePolicy ? ["ARCH-030"] : []),
   ];

@@ -211,6 +211,8 @@
 .import-source-toggle:disabled { opacity: .3; }
 .import-status-label { margin: 0 8px 0 1px; text-transform: capitalize; }
 .file-name { font-family: var(--font-mono); font-size: 13px; font-weight: 450; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.file-responsibility { min-width: 0; color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.file-select:has(.file-responsibility) .file-name { flex-shrink: 0; }
 .folder-slash { color: #c1c5cd; margin-left: 1px; }
 .is-selected .file-name { color: #5547b8; font-weight: 550; }
 .folder-icon { display: flex; width: 18px; height: 18px; flex: 0 0 18px; align-items: center; justify-content: center; }

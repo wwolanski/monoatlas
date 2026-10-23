@@ -33,7 +33,7 @@ export function stateChangeTasks(comparison) {
   return [
     {
       code: "state-consumers", path: scope.path, automatic: false,
-      message: "Update state definitions, selectors and consumer hooks to the after locations below; before locations describe the existing contract. If an owner has no after location, migrate its consumers before removing its implementation. Inspect each path with repoatlas inspect <path>. Files are observed review candidates, not an exhaustive runtime dependency graph. Preserve existing state and public contracts; no source files are moved or deleted by this plan.",
+      message: "Update state definitions, named actions, selectors and consumer hooks to the after locations below; before locations describe the existing contract. If an owner has no after location, migrate its consumers before removing its implementation. Inspect each path with repoatlas inspect <path>. Files are observed review candidates, not an exhaustive runtime dependency graph. Preserve existing state and public contracts; no source files are moved or deleted by this plan.",
       locations: consumerLocations, files: filesFor(consumerLocations, consumers),
     },
     {

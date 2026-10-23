@@ -6,6 +6,46 @@ async function category(page: Page, name: string): Promise<void> {
   await page.getByRole("tablist", { name: "Configuration categories" }).getByRole("tab", { name, exact: true }).click();
 }
 
+test("shows folder responsibilities and changes action layout independently of selectors", async ({ page }, testInfo) => {
+  await page.goto("/structure.html");
+  await category(page, "State");
+  await page.getByRole("switch", { name: "Feature UI state", exact: true }).click();
+  const state = page.getByRole("group", { name: "Feature UI state", exact: true });
+  const actions = state.getByRole("combobox", { name: "UI state actions", exact: true });
+  const selectors = state.getByRole("combobox", { name: "UI state selectors", exact: true });
+  await expect(actions).toContainText("Beside state");
+  await actions.click();
+  await page.getByRole("radio", { name: "Actions directory", exact: true }).click();
+  await expect(selectors).toContainText("Beside state");
+  await selectors.click();
+  await page.getByRole("radio", { name: "Selectors directory", exact: true }).click();
+  await expect(state.getByRole("combobox", { name: "UI state writes", exact: true })).toContainText("Through actions");
+  await page.getByRole("button", { name: "Expand all", exact: true }).click();
+
+  const ui = "client/src/features/orders/ui";
+  const locations = [
+    ["state/store", "Tworzy magazyn i przechowuje aktualny stan"],
+    ["state/selectors", "Wybiera konkretne dane ze stanu"],
+    ["state/actions", "Definiuje operacje zmieniające stan"],
+    ["hooks", "Łączy mechanizmy Reacta ze store’em i udostępnia wygodne API komponentom"],
+    ["components", "Wyświetla dane i obsługuje interakcje"],
+  ];
+  for (const [suffix, responsibility] of locations) {
+    await expect(page.getByRole("button", { name: `Inspect ${ui}/${suffix}`, exact: true })).toContainText(responsibility);
+  }
+  const actionFolder = page.getByRole("button", { name: `Inspect ${ui}/state/actions`, exact: true });
+  await actionFolder.click();
+  const inspector = page.getByRole("complementary", { name: "Inspector" });
+  await expect(inspector.getByRole("region", { name: "Folder responsibility", exact: true })).toContainText("Definiuje operacje zmieniające stan");
+  await page.screenshot({ path: testInfo.outputPath("folder-responsibilities.png"), animations: "disabled" });
+
+  await actions.click();
+  await page.getByRole("radio", { name: "Beside state", exact: true }).click();
+  await expect(actionFolder).toHaveCount(0);
+  await expect(page.getByRole("button", { name: `Inspect ${ui}/state/selectors`, exact: true })).toBeVisible();
+  await expect(selectors).toContainText("Selectors directory");
+});
+
 test("keeps the next choice popup open when the previous popup finishes closing", async ({ page }) => {
   await page.clock.install({ time: new Date("2026-01-01T10:00:00Z") });
   await page.goto("/structure.html");

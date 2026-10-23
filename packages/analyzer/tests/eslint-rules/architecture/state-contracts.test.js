@@ -53,6 +53,43 @@ function lint(code, location = "ui/state/store/test.ts", changes = {}) {
 function codes(...args) { return lint(...args).map((message) => `${message.ruleId}:${message.messageId}`); }
 
 describe("state contract enforcement", () => {
+  it("permits named action implementations only for their owning state", () => {
+    file("src/features/orders/ui/state/store/action-store.ts", "export const store = {};");
+    file("src/features/billing/ui/state/store/action-store.ts", "export const store = {};");
+    const choices = { decisions: { "ui-state-actions": "directory", "ui-state-binding": "hooks" } };
+    const operation = 'import { store } from "../store/action-store.js"; export const increment = () => store.setState({ count: 1 });';
+    expect(lint(operation, "ui/state/actions/increment.ts", choices)).toEqual([]);
+    expect(codes('import { store } from "@/features/billing/ui/state/store/action-store.js"; store.setState({ count: 1 });',
+      "ui/state/actions/foreign.ts", choices)).toContain("state/access:write");
+    expect(codes('import { store } from "../state/store/action-store.js"; store.setState({ count: 1 });',
+      "ui/components/action-consumer.tsx", choices)).toContain("state/access:write");
+  });
+
+  it("keeps action definitions independent of React bindings and runtime", () => {
+    const choices = { decisions: { "ui-state-actions": "directory", "ui-state-binding": "hooks" } };
+    file("src/features/orders/ui/hooks/ui-state/action-hook.ts", "export const useActions = () => ({});");
+    file("src/features/orders/ui/providers/ui-state/action-context.ts", "export const StateContext = {};");
+    expect(codes('import { useState } from "react";', "ui/state/actions/react.ts", choices)).toEqual(["state/engine:api"]);
+    expect(codes('import { useActions } from "../../hooks/ui-state/action-hook.js";', "ui/state/actions/binding.ts", choices))
+      .toEqual(["state/access:reverse"]);
+    expect(codes('import { StateContext } from "../../providers/ui-state/action-context.js";', "ui/state/actions/context.ts", choices))
+      .toContain("state/access:runtime");
+    expect(lint('import type { Snapshot } from "../store/types.js"; export const edit = (count: number) => ({ type: "edit", count });',
+      "ui/state/actions/edit.ts", { decisions: { "ui-state-actions": "directory", "ui-state-engine": "react", "ui-state-binding": "hooks" } })).toEqual([]);
+  });
+
+  it("preserves selector purity and selected consumer bindings when actions move to a directory", () => {
+    file("src/features/orders/ui/state/actions/owned-actions.ts", "export const increment = () => ({});");
+    const choices = { decisions: { "ui-state-actions": "directory", "ui-state-binding": "hooks" } };
+    expect(codes('import { increment } from "../actions/owned-actions.js";', "ui/state/selectors/action-import.ts", choices))
+      .toContain("state/selectors:runtime");
+    expect(codes('import { increment } from "../state/actions/owned-actions.js";', "ui/components/action-import.tsx", choices))
+      .toContain("state/access:binding");
+    expect(lint('import { increment } from "../../state/actions/owned-actions.js";', "ui/hooks/ui-state/action-import.ts", choices)).toEqual([]);
+    expect(lint('import { increment } from "../state/actions/owned-actions.js";', "ui/components/direct-action.tsx",
+      { decisions: { "ui-state-actions": "directory", "ui-state-binding": "direct" } })).toEqual([]);
+  });
+
   it.each([
     'import { createStore } from "zustand/vanilla"; export const store = createStore(() => ({ count: 0 }));',
     'import * as Vanilla from "zustand/vanilla"; export const store = Vanilla.createStore(() => ({ count: 0 }));',

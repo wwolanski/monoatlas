@@ -41,6 +41,7 @@ architecture:
     ui-state-binding: null
     ui-state-access: null
     ui-state-selectors: null
+    ui-state-actions: null
     workflow-engine: null
     ui-hooks: directory
     ui-model: directory
@@ -74,6 +75,7 @@ architecture:
         ui-state-binding: hooks
         ui-state-access: actions
         ui-state-selectors: directory
+        ui-state-actions: colocated
         workflow-engine: null
         ui-hooks: directory
         ui-model: directory
@@ -104,6 +106,7 @@ architecture:
         ui-state-binding: null
         ui-state-access: null
         ui-state-selectors: null
+        ui-state-actions: null
         workflow-engine: null
         ui-hooks: directory
         ui-model: directory
@@ -131,6 +134,7 @@ architecture:
         ui-state-binding: null
         ui-state-access: null
         ui-state-selectors: null
+        ui-state-actions: null
         workflow-engine: null
         ui-hooks: directory
         ui-model: directory
