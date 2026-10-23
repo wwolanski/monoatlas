@@ -104,13 +104,13 @@ describe("Zustand seed runtime", () => {
   it("keeps native React UI state and application Zustand within the same feature lifetime", () => {
     const project = generated({ nativeUi: true });
     const output = files(project);
-    expect(output["client/src/features/orders/ui/providers/application-state/_cart-state.application-state-provider.example.tsx"])
-      .toContain("useState(createApplicationState)");
-    expect(output["client/src/features/orders/ui/providers/ui-state/_product-filters.ui-state-provider.example.tsx"])
-      .toContain("useReducer(uiStateReducer");
+    expect(output["client/src/features/orders/ui/providers/application-state/_cart-provider.example.tsx"])
+      .toContain("useState(createCartState)");
+    expect(output["client/src/features/orders/ui/providers/ui-state/_product-filters-provider.example.tsx"])
+      .toContain("useReducer(productFiltersReducer");
     expect(output["client/src/features/orders/ui/components/greeting-form.tsx"]).toContain('const [name, setName] = useState("");');
     expect(output["client/src/features/orders/ui/components/greeting-form.tsx"]).not.toContain("useUiState()");
-    expect(output["client/src/features/orders/composition/greeting-feature.tsx"]).toContain("<ApplicationStatePanel />");
+    expect(output["client/src/features/orders/composition/greeting-feature.tsx"]).toContain("<ShoppingCart />");
     expect(output["client/src/features/orders/composition/greeting-feature.tsx"]).toContain("<ProductFilters />");
     expect(project.entries.filter((entry) => entry.templateId === "seed.runtime.zustand")
       .filter((entry) => entry.owner === "orders")
@@ -122,24 +122,24 @@ describe("Zustand seed runtime", () => {
     "keeps cart item shape inside its state contract for $selector selectors, $binding bindings and $access writes",
     ({ selector, binding, access }) => {
       const output = files(generated({ selector, binding, access }));
-      const contract = "@/features/orders/application/state/store/_cart-state.state.types.example.js";
-      const stateTypes = output["client/src/features/orders/application/state/store/_cart-state.state.types.example.ts"];
-      const store = output["client/src/features/orders/application/state/store/_cart-state.store.example.ts"];
+      const contract = "@/features/orders/application/state/store/_cart.types.example.js";
+      const stateTypes = output["client/src/features/orders/application/state/store/_cart.types.example.ts"];
+      const store = output["client/src/features/orders/application/state/store/_cart-store.example.ts"];
       expect(stateTypes).toContain("interface CartLine");
       expect(stateTypes).not.toContain("export interface CartLine");
       expect(store).not.toContain("CartLine");
-      expect(store).toContain(`import type { ApplicationState } from "${contract}";`);
-      if (selector === "colocated") expect(store).toContain('ApplicationState["items"]');
+      expect(store).toContain(`import type { CartState } from "${contract}";`);
+      if (selector === "colocated") expect(store).toContain('CartState["items"]');
       if (selector === "directory") {
-        const selectors = output["client/src/features/orders/application/state/selectors/_cart-state.selectors.example.ts"];
-        expect(selectors).toContain(`import type { ApplicationState } from "${contract}";`);
-        expect(selectors).toContain('ApplicationState["items"]');
+        const selectors = output["client/src/features/orders/application/state/selectors/_cart-selectors.example.ts"];
+        expect(selectors).toContain(`import type { CartState } from "${contract}";`);
+        expect(selectors).toContain('CartState["items"]');
         expect(selectors).not.toContain("CartLine");
       }
       if (binding === "hooks") {
-        const hook = output["client/src/features/orders/ui/hooks/application-state/_cart-state.use-application-state.example.ts"];
-        expect(hook).toContain(`import type { ApplicationState } from "${contract}";`);
-        expect(hook).toContain('ApplicationState["items"]');
+        const hook = output["client/src/features/orders/ui/hooks/application-state/_use-cart.example.ts"];
+        expect(hook).toContain(`import type { CartState } from "${contract}";`);
+        expect(hook).toContain('CartState["items"]');
         expect(hook).not.toContain("CartLine");
       }
     },

@@ -35,7 +35,7 @@ export function createZustandSeedSource(design, references, sourceEntries, integ
     return `@/${path.slice(design.paths.source.length + 1).replace(/\.tsx?$/, ".js")}`;
   };
   const add = (node, filename, content, example = null) => {
-    const path = example ? exampleFilePath(node, filename, example.id) : filename ? `${node.path}/${filename}` : node.path;
+    const path = example ? exampleFilePath(node, filename) : filename ? `${node.path}/${filename}` : node.path;
     const previous = entries.get(path);
     if (previous && filename && !example) throw new TypeError(`Zustand runtime file conflicts with a selected seed file: ${path}.`);
     const artifact = filename || node.path.slice(node.path.lastIndexOf("/") + 1);
@@ -66,10 +66,15 @@ export function createZustandSeedSource(design, references, sourceEntries, integ
       bindingMode: decision(reference, `${definitionSpec.prefix}-binding`) ?? "direct",
     };
     if (example?.id === "cart-state") Object.assign(spec, {
+      name: "Cart", basename: "cart",
       field: "items", type: "readonly CartLine[]", initial: "[]", action: "setItems",
       selector: "selectCartItems", hook: "useCartItems",
-      consumerType: 'ApplicationState["items"]',
+      consumerType: 'CartState["items"]',
       extraTypes: "interface CartLine { readonly sku: string; readonly name: string; readonly quantity: number; }\n",
+    });
+    if (example?.id === "order-draft") Object.assign(spec, {
+      name: "OrderDraft", basename: "order-draft", field: "deliveryInstructions",
+      action: "editDeliveryInstructions", selector: "selectDeliveryInstructions", hook: "useOrderDraftText",
     });
     const node = (id) => {
       const result = reference.nodes.find((entry) => entry.nodeId === id);
@@ -93,10 +98,10 @@ export function createZustandSeedSource(design, references, sourceEntries, integ
     const requiredNodes = [store, definition, runtime, selectorChoice === "directory" ? selectorNode : null, binding].filter(Boolean);
     if (!example && requiredNodes.some((entry) => entry.kind === "file" && !entries.has(entry.path))) continue;
 
-    const typesPath = add(store, "state.types.ts", zustandTypesSource(spec), example);
-    const modelPath = add(definition, "", zustandModelSource(spec, alias(typesPath), selectorChoice === "colocated"), example);
+    const typesPath = add(store, example ? `${spec.basename}.types.ts` : "state.types.ts", zustandTypesSource(spec), example);
+    const modelPath = add(definition, example ? `${spec.basename}-store.ts` : "", zustandModelSource(spec, alias(typesPath), selectorChoice === "colocated"), example);
     const selectorPath = selectorChoice === "colocated" ? modelPath
-      : add(selectorNode, "", zustandSelectorsSource(spec, alias(typesPath)), example);
+      : add(selectorNode, example ? `${spec.basename}-selectors.ts` : "", zustandSelectorsSource(spec, alias(typesPath)), example);
     const contextPath = add(runtime, `${spec.basename}-context.ts`, zustandContextSource(spec, alias(typesPath)), example);
     const providerPath = add(runtime, `${spec.basename}-provider.tsx`, zustandProviderSource(spec, alias(contextPath), alias(modelPath)), example);
     const bindingPath = binding
@@ -107,11 +112,11 @@ export function createZustandSeedSource(design, references, sourceEntries, integ
     if (example || startersEnabled) {
       const catalogPanel = example && reference.nodes.find((entry) => entry.kind === "file" && entry.owner === integration.owner && entry.exampleSet === example.id);
       const panelNode = catalogPanel ?? node("feature.ui-components");
-      const panelFilename = catalogPanel ? "" : `${spec.basename}-panel.tsx`;
+      const panelFilename = catalogPanel ? "" : example ? (example.id === "cart-state" ? "shopping-cart.tsx" : "order-draft-form.tsx") : `${spec.basename}-panel.tsx`;
       const panel = add(panelNode, panelFilename, zustandPanelSource(spec, integration.owner, {
         bindingPath: bindingPath && alias(bindingPath), contextPath: alias(contextPath), selectorPath: alias(selectorPath),
       }, example?.id), example);
-      examples.push({ owner: integration.owner, path: panel, exportName: `${spec.name}StatePanel` });
+      examples.push({ owner: integration.owner, path: panel, exportName: example ? (example.id === "cart-state" ? "ShoppingCart" : "OrderDraftForm") : `${spec.name}StatePanel` });
     }
   }
   return { entries: output, featureProviders, examples, entrypoints, tooling: {

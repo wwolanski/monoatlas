@@ -9,9 +9,6 @@
       "entry": [
         "scripts/check-*.mjs",
         "tests/structure/**/*.test.js"
-      ],
-      "ignoreDependencies": [
-        "@testing-library/user-event"
       ]
     },
     ".repoatlas": {

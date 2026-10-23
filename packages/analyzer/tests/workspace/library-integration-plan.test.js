@@ -180,7 +180,7 @@ describe("controlled library integration lifecycle", () => {
   it("retires only the selected seed example and retains its source for manual migration", async () => {
     const root = fixture({ runtime: "react-vite", architecture: queryArchitecture,
       selection: { examples: [{ id: "tanstack-query-orders", owner: "orders" }] } });
-    const exampleSource = "client/src/features/orders/infrastructure/api/cache/_tanstack-query-orders.invalidate-orders.example.ts";
+    const exampleSource = "client/src/features/orders/infrastructure/api/cache/_invalidate-orders.example.ts";
     const request = { kind: "configure-library", feature: "orders", decisions: { "server-cache-library": "none" } };
     const plan = planRepositoryChange({ root, change: request });
 

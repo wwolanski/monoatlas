@@ -2,7 +2,7 @@ import { renderSeedImportBlock, renderSeedModuleImports } from "#src/architectur
 import {
   exampleNodeId,
   exampleSourceMetadata,
-  namespaceExampleFilename,
+  exampleFilename,
   starterSourceMetadata,
 } from "#src/architecture/seed-source-metadata.js";
 
@@ -38,7 +38,7 @@ export function createReactSeedSource(design, references, sourceEntries, runtime
     return `@/${name.slice(design.paths.source.length + 1).replace(/\.tsx?$/, ".js")}`;
   };
   const add = (node, filename, content, { example = null } = {}) => {
-    const outputFilename = filename && example ? namespaceExampleFilename(filename, example.id) : filename;
+    const outputFilename = filename && example ? exampleFilename(filename) : filename;
     const name = outputFilename ? `${node.path}/${outputFilename}` : node.path;
     const previous = entries.get(name);
     if (outputFilename && previous) throw new TypeError(`React runtime file conflicts with a selected seed file: ${name}.`);
@@ -86,7 +86,8 @@ export function createReactSeedSource(design, references, sourceEntries, runtime
         ? `${exampleId.split(/[^a-zA-Z0-9]+/).filter(Boolean).map((part) => part[0].toUpperCase() + part.slice(1)).join("")}Scope`
         : nativeOnly ? "UiStateScope" : "StateScope";
       const exportName = `Feature${suffix}`;
-      const filename = nativeOnly ? "ui-state-scope.tsx" : "state-scope.tsx";
+      const filename = exampleId ? `${exampleId === "cart-state" ? "cart" : exampleId}-scope.tsx`
+        : nativeOnly ? "ui-state-scope.tsx" : "state-scope.tsx";
       const providerImports = scopedProviders.map((provider, providerIndex) => {
         const local = `ScopedProvider${index}_${providerIndex}`;
         return { provider, local };

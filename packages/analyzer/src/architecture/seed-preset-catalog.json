@@ -5,7 +5,7 @@
       "id": "warehouse-management",
       "version": 1,
       "label": "Warehouse management",
-      "description": "Inventory reservation, server-backed orders, isolated cart state, and an explicit order-fulfillment workflow.",
+      "description": "Reserve warehouse stock, track server-backed orders, edit delivery instructions, share a shopping cart and submit orders for fulfillment.",
       "featureNames": ["inventory"],
       "architecture": {
         "blueprint": "feature-layered",
@@ -37,7 +37,7 @@
       "id": "point-of-sale",
       "version": 1,
       "label": "Point of sale",
-      "description": "Server-backed orders with isolated cart state, shared order-draft UI state, and product filters.",
+      "description": "Track server-backed orders, share a shopping cart and filter a product catalog by category and search phrase.",
       "featureNames": ["checkout"],
       "architecture": {
         "blueprint": "feature-layered",

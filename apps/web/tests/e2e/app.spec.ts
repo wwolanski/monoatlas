@@ -392,8 +392,7 @@ test.describe("repository structure explorer", () => {
   test("preserves starter choices across architecture variants without blocking the seed", async ({ page }) => {
     await page.goto(STRUCTURE_URL);
     const configuration = page.getByRole("complementary", { name: "Configuration" });
-    await selectConfigurationCategory(page, "Seed");
-    await configuration.getByText("Starter files", { exact: true }).click();
+    await selectConfigurationCategory(page, "Project");
     const starter = configuration.getByRole("checkbox", { name: "Include starter file client/src/features/orders/application/use-cases/use-cases.ts", exact: true });
     await starter.uncheck();
 
@@ -407,8 +406,7 @@ test.describe("repository structure explorer", () => {
     await page.keyboard.press("Escape");
 
     await chooseRadixOption(page, "Use-case organization", "Use cases together");
-    await selectConfigurationCategory(page, "Seed");
-    await configuration.getByText("Starter files", { exact: true }).click();
+    await selectConfigurationCategory(page, "Project");
     await expect(starter).not.toBeChecked();
     await expect(page.getByRole("button", { name: "Preview seed" })).toBeEnabled();
     await page.getByRole("button", { name: "Preview seed" }).click();
@@ -829,7 +827,7 @@ test.describe("repository structure explorer", () => {
     await selectConfigurationCategory(page, "Seed");
     await configuration.getByRole("checkbox", { name: "Include inventory reservation example for billing" }).check();
     await configuration.getByRole("combobox", { name: "Active feature", exact: true }).selectOption("orders");
-    await configuration.getByText("Starter files", { exact: true }).click();
+    await selectConfigurationCategory(page, "Project");
     const storageStarter = configuration.getByRole("checkbox", { name: "Include starter file client/src/features/orders/infrastructure/storage/storage.ts", exact: true });
     await expect(storageStarter).toBeChecked();
     await storageStarter.uncheck();
@@ -842,7 +840,7 @@ test.describe("repository structure explorer", () => {
     await expect(dialog).toContainText("client/src/features/orders");
     await expect(dialog).toContainText("client/src/features/billing");
     await expect(dialog).not.toContainText("client/src/features/orders/infrastructure/storage/storage.ts");
-    await expect(dialog).toContainText("_inventory-reservation.reserve-stock.example.ts");
+    await expect(dialog).toContainText("_reserve-stock.example.ts");
     await expect(dialog.getByText("Technical files", { exact: false })).toBeVisible();
     await dialog.getByText("Technical files", { exact: false }).click();
     await dialog.getByText("Preview full file content", { exact: true }).first().click();
@@ -1013,11 +1011,14 @@ test.describe("repository structure explorer", () => {
     await expect(configuration.getByRole("combobox", { name: "Active feature", exact: true })).toBeVisible();
     await expect(configuration.getByRole("button", { name: "Reset configuration", exact: true })).toBeVisible();
     await expect(configuration.getByRole("checkbox", { name: /optional src\//i })).toHaveCount(0);
-    await expect(configuration.getByRole("checkbox", { name: /ports|use-cases|infrastructure/i })).toHaveCount(0);
+    await expect(configuration.getByRole("checkbox", { name: /ports|use-cases|infrastructure/i })).toHaveCount(3);
     await expect(configuration.getByRole("heading", { name: /ports|use-cases|infrastructure/i })).toHaveCount(0);
 
     await selectConfigurationCategory(page, "Application");
     await expect(configuration.getByRole("combobox", { name: "Use-case organization", exact: true })).toBeVisible();
+    await expect(configuration.getByRole("checkbox", { name: /ports|use-cases|infrastructure/i })).toHaveCount(0);
+    await selectConfigurationCategory(page, "Seed");
+    await expect(configuration.getByRole("checkbox", { name: /ports|use-cases|infrastructure/i })).toHaveCount(0);
 
     await selectConfigurationCategory(page, "Project");
     await project.focus();

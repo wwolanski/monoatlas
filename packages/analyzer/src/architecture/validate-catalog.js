@@ -236,8 +236,8 @@ export function validateArchitectureCatalog(catalog, { ruleIds } = {}) {
     for (const node of example.nodes) {
       validateNode(node, `${field}.nodes`, fail);
       if (node.contentKind !== "example" || node.exampleSet !== id) fail(`${field}.nodes`, "example nodes must identify their example set");
-      if (node.kind === "file" && (!node.path.split("/").at(-1).startsWith(`_${id}.`) || !/\.example\.[^.]+$/.test(node.path))) {
-        fail(`${field}.nodes`, "example filenames must use _<example-set>.<name>.example.<extension>");
+      if (node.kind === "file" && !/^_.+\.example\.[^.]+$/.test(node.path.split("/").at(-1))) {
+        fail(`${field}.nodes`, "example filenames must use _<scenario-artifact>.example.<extension>; declare the set identity in exampleSet");
       }
       if (exampleNodeIds.has(node.nodeId)) fail(`${field}.nodes`, `duplicate example nodeId "${node.nodeId}"`);
       exampleNodeIds.add(node.nodeId);

@@ -1,6 +1,6 @@
 import { renderSeedImportBlock as importBlock } from "#src/architecture/seed-import-order.js";
 import { createQuerySeedTooling } from "#src/architecture/query-seed-tooling.js";
-import { exampleNodeId, exampleSourceMetadata, namespaceExampleFilename, starterSourceMetadata } from "#src/architecture/seed-source-metadata.js";
+import { exampleFilename, exampleNodeId, exampleSourceMetadata, starterSourceMetadata } from "#src/architecture/seed-source-metadata.js";
 
 const quote = JSON.stringify;
 
@@ -31,7 +31,7 @@ export function createQuerySeedSource(design, references, sourceEntries, integra
   const add = (node, filename, content, metadata = {}) => {
     const isBase = metadata.contentKind === "base";
     const example = Object.hasOwn(metadata, "example") ? metadata.example : activeExample;
-    const sourceFilename = example && !isBase ? namespaceExampleFilename(filename, example.id) : filename;
+    const sourceFilename = example && !isBase ? exampleFilename(filename) : filename;
     const name = `${node.path}/${sourceFilename}`;
     const previous = entries.get(name);
     const canReplace = previous && ((isBase && previous.contentKind === "base") ||
@@ -265,12 +265,12 @@ export function invalidateOrders(queryClient: Pick<QueryClient, "invalidateQueri
 }
 `);
 
-    const component = add(ui, "orders-panel.tsx", `${importBlock([], [
+    const component = add(ui, "order-list.tsx", `${importBlock([], [
       [alias(model), `import type { Order } from ${quote(alias(model))};`],
       ["react", `import type { ReactElement } from "react";`],
     ])}
 
-interface OrdersPanelProps {
+interface OrderListProps {
   readonly orders: readonly Order[];
   readonly loading: boolean;
   readonly error: string;
@@ -281,7 +281,7 @@ interface OrdersPanelProps {
   readonly onToggleStatus: (order: Order) => void;
 }
 
-export function OrdersPanel({ orders, loading, error, saving, mutationError, saved, onRetry, onToggleStatus }: OrdersPanelProps): ReactElement {
+export function OrderList({ orders, loading, error, saving, mutationError, saved, onRetry, onToggleStatus }: OrderListProps): ReactElement {
   return <section aria-label=${quote(`${feature.owner} orders`)}>
     <h2>Orders</h2>
     {loading && <p role="status">Loading orders...</p>}
@@ -381,7 +381,7 @@ export function initializeOrdersComposition(queryClient: QueryClient): () => voi
       [alias(apiGateway), `import { ordersApi } from ${quote(alias(apiGateway))};`],
       ...(!eventWire ? [[alias(invalidateFile), `import { invalidateOrders } from ${quote(alias(invalidateFile))};`]] : []),
       [alias(cacheQueries), `import { ordersQueryOptions } from ${quote(alias(cacheQueries))};`],
-      [alias(component), `import { OrdersPanel } from ${quote(alias(component))};`],
+      [alias(component), `import { OrderList } from ${quote(alias(component))};`],
       ...(compositionScope ? [[alias(compositionScope), `import { getOrderCompositionScope } from ${quote(alias(compositionScope))};`]] : []),
     ], [
       [alias(model), `import type { Order } from ${quote(alias(model))};`],
@@ -397,7 +397,7 @@ export function OrdersFeature(): ReactElement {
     mutationFn: (order: Order) => changeOrderStatus(ordersApi, order${eventWire ? ", eventBus" : ""}),
     ${eventWire ? "// The application event subscriber awaits invalidation before this mutation succeeds." : "onSuccess: async () => { await invalidateOrders(queryClient); },"}
   });
-  return <OrdersPanel orders={query.data ?? []} loading={query.isLoading}
+  return <OrderList orders={query.data ?? []} loading={query.isLoading}
     error={query.error instanceof Error ? query.error.message : query.isError ? "Unable to load orders." : ""}
     saving={mutation.isPending} mutationError={mutation.error instanceof Error ? mutation.error.message : ""}
     saved={mutation.isSuccess} onRetry={() => { void query.refetch(); }}

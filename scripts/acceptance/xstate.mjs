@@ -103,8 +103,8 @@ try {
   const files = sources(project);
   const dependencies = JSON.parse(files["package.json"]).dependencies;
   for (const name of ["xstate", "@xstate/react", "zustand", "@tanstack/react-query"]) assert.ok(dependencies[name]);
-  assert.match(files["client/src/features/orders/ui/components/_order-fulfillment.workflow-panel.example.tsx"], /Fulfill order 1042/);
-  assert.match(files["client/src/features/orders/infrastructure/workflow-effects/_order-fulfillment.execute-workflow.example.ts"], /Inventory confirmation timed out/);
+  assert.match(files["client/src/features/orders/ui/components/_order-fulfillment.example.tsx"], /Fulfill order 1042/);
+  assert.match(files["client/src/features/orders/infrastructure/workflow-effects/_submit-order.example.ts"], /Inventory confirmation timed out/);
   materialize(project, appRoot, installedModules);
   run(npm, ["run", "build"], appRoot);
   check(appRoot, installedCli);
@@ -190,8 +190,8 @@ try {
       assert.ok(entry.exampleSet, `${entry.path} should identify its selected example set`);
       assert.ok(Array.isArray(entry.provenance) && entry.provenance.some((origin) =>
         origin.kind === "example" && origin.id === entry.exampleSet), `${entry.path} should carry example provenance`);
-      assert.match(path.basename(entry.path), new RegExp(`^_${entry.exampleSet}\\..+\\.example\\.`),
-        `${entry.path} should use its example-set filename namespace`);
+      assert.match(path.basename(entry.path), /^_.+\.example\./,
+        `${entry.path} should name its artifact and retain identity in metadata`);
     }
     const examplesOnlyRoot = path.join(scratch, `preset-${preset.id}-examples-no-starters`);
     materialize(examplesOnlyProject, examplesOnlyRoot, installedModules);
@@ -247,7 +247,7 @@ try {
   }
   console.log("PASS installed configure-state removal/activation preserves implementation and manual tasks and declares dependencies without installing");
 
-  write(appRoot, "client/src/features/orders/infrastructure/workflow-effects/deferred-workflow.ts", `import type { WorkflowInput } from "@/features/orders/application/state/workflows/_order-fulfillment.workflow.types.example.js";
+  write(appRoot, "client/src/features/orders/infrastructure/workflow-effects/deferred-workflow.ts", `import type { WorkflowInput } from "@/features/orders/application/state/workflows/_order-fulfillment.types.example.js";
 
 interface PendingOperation {
   readonly signal: AbortSignal;
@@ -275,9 +275,9 @@ export function createDeferredWorkflowEffect(onChange: () => void): {
 `);
   write(appRoot, "client/src/features/orders/composition/workflow-acceptance.tsx", `import { useState } from "react";
 
-import { WorkflowProvider } from "@/features/orders/composition/_order-fulfillment.workflow-scope.example.js";
+import { WorkflowProvider } from "@/features/orders/composition/_order-fulfillment-runtime.example.js";
 import { createDeferredWorkflowEffect } from "@/features/orders/infrastructure/workflow-effects/deferred-workflow.js";
-import { OrderFulfillmentPanel } from "@/features/orders/ui/components/_order-fulfillment.workflow-panel.example.js";
+import { OrderFulfillmentPanel } from "@/features/orders/ui/components/_order-fulfillment.example.js";
 
 import type { ReactElement } from "react";
 
@@ -304,7 +304,7 @@ export { WorkflowLifecycleProbe } from "@/features/orders/composition/workflow-a
   write(appRoot, "client/src/app/main.ts", `import { createElement, Fragment, StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 
-import { ApplicationProviders } from "@/app/providers/_tanstack-query-orders.query-client-provider.example.js";
+import { ApplicationProviders } from "@/app/providers/_query-client-provider.example.js";
 
 import { FeatureOrderDraftScope, FeatureOrderFulfillmentScope, GreetingFeature, OrdersFeature, WorkflowLifecycleProbe } from "@/features/orders/index.js";
 import "@/shared/ui/globals.css";

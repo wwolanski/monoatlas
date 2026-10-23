@@ -61,23 +61,23 @@ describe("native React UI-state seed runtime", () => {
 
   it.each(["colocated", "directory"])("generates the native selectors in the selected %s layout", (selector) => {
     const output = files(generated({ selector, examples: true }));
-    const modelPath = "client/src/features/orders/ui/state/store/_product-filters.state.example.ts";
+    const modelPath = "client/src/features/orders/ui/state/store/_product-filters.example.ts";
     const actualSelectorPath = selector === "directory"
-      ? "client/src/features/orders/ui/state/selectors/_product-filters.selectors.example.ts"
+      ? "client/src/features/orders/ui/state/selectors/_product-filter-selectors.example.ts"
       : modelPath;
 
-    expect(output[actualSelectorPath]).toContain("selectSelectedItemId");
+    expect(output[actualSelectorPath]).toContain("selectCategoryId");
     expect(output[actualSelectorPath]).toContain(`ui-state-selectors=${selector}`);
-    expect(output[actualSelectorPath]).toContain("selectDraftText");
-    expect(output["client/src/features/orders/ui/hooks/ui-state/_product-filters.use-ui-state.example.ts"])
-      .toContain("selectHasSelection");
-    expect(output["client/src/features/orders/ui/components/_product-filters.state-selection-panel.example.tsx"])
-      .toContain("hasSelection");
-    expect(output["client/src/features/orders/ui/components/_product-filters.state-draft-panel.example.tsx"])
-      .toContain("actions.editDraft(event.target.value)");
-    expect(output["client/src/features/orders/composition/_product-filters.ui-state-demo.example.tsx"])
-      .toContain("StateSelectionPanel");
-    expect(output["client/src/features/orders/composition/_product-filters.state-scope.example.tsx"])
+    expect(output[actualSelectorPath]).toContain("selectSearchPhrase");
+    expect(output["client/src/features/orders/ui/hooks/ui-state/_use-product-filters.example.ts"])
+      .toContain("selectHasCategory");
+    expect(output["client/src/features/orders/ui/components/_product-list.example.tsx"])
+      .toContain("hasCategory");
+    expect(output["client/src/features/orders/ui/components/_product-search.example.tsx"])
+      .toContain("actions.editSearchPhrase(event.target.value)");
+    expect(output["client/src/features/orders/composition/_product-filters.example.tsx"])
+      .toContain("ProductList");
+    expect(output["client/src/features/orders/composition/_product-filters-scope.example.tsx"])
       .toContain("ScopedProvider0_0>{children}");
     expect(output["client/src/features/orders/index.ts"]).toContain("FeatureProductFiltersScope");
     expect(output["client/src/features/orders/index.ts"]).not.toContain("UiStateProvider");

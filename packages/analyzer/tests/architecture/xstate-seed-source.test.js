@@ -58,9 +58,9 @@ describe("XState seed runtime", () => {
   it("namespaces and attributes the explicitly selected order-fulfillment example", () => {
     const project = generated({ examples: true });
     const panel = project.entries.find((entry) => entry.exampleSet === "order-fulfillment" &&
-      entry.path.endsWith("_order-fulfillment.workflow-panel.example.tsx"));
+      entry.path.endsWith("_order-fulfillment.example.tsx"));
     const effect = project.entries.find((entry) => entry.exampleSet === "order-fulfillment" &&
-      entry.path.endsWith("_order-fulfillment.execute-workflow.example.ts"));
+      entry.path.endsWith("_submit-order.example.ts"));
     expect(panel?.content).toContain("Fulfill order 1042");
     expect(panel?.content).toContain('request: "retry-order-1007"');
     expect(effect?.content).toContain("Inventory confirmation timed out.");

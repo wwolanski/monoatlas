@@ -142,9 +142,10 @@ describe("architecture seed projection", () => {
   it("adds an explicitly selected complete example and its declared named public export", () => {
     const reference = createReferenceArchitecture({ featureName: "orders" });
     const plan = getArchitectureSeedPlan(reference, { selection: { excluded: [], examples: [{ id: "inventory-reservation", owner: "orders" }] } });
-    expect(plan.entries.find((entry) => entry.path.endsWith("_inventory-reservation.reserve-stock.example.ts"))).toMatchObject({ contentKind: "example", required: false });
+    expect(plan.entries.find((entry) => entry.exampleSet === "inventory-reservation" && entry.path.endsWith("_reserve-stock.example.ts")))
+      .toMatchObject({ contentKind: "example", required: false, exampleSet: "inventory-reservation", owner: "orders" });
     expect(plan.entries.find((entry) => entry.path.endsWith("/index.ts")).content).toContain(
-      'export { reserveStock } from "@/features/orders/domain/examples/_inventory-reservation.reserve-stock.example.js";',
+      'export { reserveStock } from "@/features/orders/domain/examples/_reserve-stock.example.js";',
     );
     expect(() => getArchitectureSeedPlan(reference, { selection: { excluded: [], examples: [{ id: "missing", owner: "orders" }] } })).toThrow(/Unknown seed example/);
     expect(() => getArchitectureSeedPlan(reference, { selection: { excluded: [], examples: [{ id: "inventory-reservation", owner: "other" }] } })).toThrow(/unavailable/);
@@ -156,7 +157,7 @@ describe("architecture seed projection", () => {
     } });
     const plan = getArchitectureSeedPlan(reference, { selection: { excluded: [], examples: [{ id: "inventory-reservation", owner: "orders" }] } });
     expect(plan.entries.find((entry) => entry.path.endsWith("/index.ts")).content).toContain(
-      'export { reserveStock } from "@/modules/orders/core/examples/_inventory-reservation.reserve-stock.example.js";',
+      'export { reserveStock } from "@/modules/orders/core/examples/_reserve-stock.example.js";',
     );
   });
 

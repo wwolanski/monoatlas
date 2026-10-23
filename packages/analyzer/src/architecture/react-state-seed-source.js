@@ -18,6 +18,23 @@ const DEMO_NODE_IDS = Object.freeze({
   composition: "feature.ui-state-demo.composition",
 });
 
+function productFiltersSource(source) {
+  const names = {
+    UiState: "ProductFiltersState", UiStateAction: "ProductFiltersAction",
+    UiStateContext: "ProductFiltersContext", UiStateContextValue: "ProductFiltersContextValue",
+    UiStateProvider: "ProductFiltersProvider", UiStateProviderProps: "ProductFiltersProviderProps",
+    UiStateActions: "ProductFiltersActions", UiStateView: "ProductFiltersView",
+    useUiState: "useProductFilters", createInitialUiState: "createInitialProductFilters",
+    uiStateReducer: "productFiltersReducer", resetUiState: "resetProductFilters",
+    selectedItemId: "categoryId", draftText: "searchPhrase", selectItem: "selectCategory",
+    editDraft: "editSearchPhrase", selectSelectedItemId: "selectCategoryId", selectDraftText: "selectSearchPhrase",
+    selectHasSelection: "selectHasCategory", hasSelection: "hasCategory",
+    StateSelectionPanel: "ProductList", StateDraftPanel: "ProductSearch",
+  };
+  return source.replace(/\b\w+\b/g, (name) => Object.hasOwn(names, name) ? names[name] : name)
+    .replaceAll("item/selected", "category/selected").replaceAll("draft/edited", "search/edited");
+}
+
 function decisionValue(reference, id) {
   return reference.decisionRecord.find((entry) => entry.id === id && entry.active)?.value;
 }
@@ -209,13 +226,23 @@ function sourceSelectionPanel(owner, bindingPath, sourceRoot) {
 // Selected ${owner} product-filter example; state remains owned by the feature provider and is read through its hook.
 export function StateSelectionPanel(): ReactElement {
   const { selectedItemId, draftText, hasSelection, actions } = useUiState();
+  const products = [
+    { id: "desk-lamp", name: "Desk lamp", category: "lighting" },
+    { id: "floor-lamp", name: "Floor lamp", category: "lighting" },
+    { id: "office-chair", name: "Office chair", category: "seating" },
+  ];
+  const visibleProducts = products.filter((product) =>
+    (!selectedItemId || product.category === selectedItemId) &&
+    product.name.toLowerCase().includes(draftText.trim().toLowerCase()));
   return <section aria-label=${quote(`${owner} product filters`)}>
-    <h2>Product category</h2>
+    <h2>Product catalog</h2>
     <p role="status">{hasSelection ? "Showing: " + selectedItemId : "All categories"}</p>
     <p>Search: {draftText || "Any product"}</p>
     <button type="button" onClick={() => actions.selectItem("lighting")}>Lighting</button>
     <button type="button" onClick={() => actions.selectItem("seating")}>Seating</button>
     <button type="button" onClick={() => actions.resetUiState()}>Clear filters</button>
+    <ul>{visibleProducts.map((product) => <li key={product.id}>{product.name}</li>)}</ul>
+    {visibleProducts.length === 0 && <p role="status">No products match these filters.</p>}
   </section>;
 }
 `;
@@ -271,14 +298,15 @@ export function createReactStateSeedSource(design, references, sourceEntries, { 
   const examples = [];
   const sourceRoot = design.paths.source;
 
-  const addFile = (node, filename, content, { replace = false, nodeId, example = null } = {}) => {
-    const path = example ? exampleFilePath(node, filename, example.id) : filename ? `${node.path}/${filename}` : node.path;
+  const addFile = (node, filename, content, { replace = false, example = null } = {}) => {
+    const path = example ? exampleFilePath(node, filename) : filename ? `${node.path}/${filename}` : node.path;
     const previous = entries.get(path);
     if (previous && !replace) throw new TypeError(`React UI-state runtime file conflicts with a selected seed file: ${path}.`);
     const artifact = filename || node.path.slice(node.path.lastIndexOf("/") + 1);
     const entry = {
-      ...(previous ?? node), path, kind: "file", technical: false, content,
-      nodeId: previous?.nodeId ?? nodeId ?? (example ? exampleNodeId(node.nodeId, example.id, artifact) :
+      ...(previous ?? node), path, kind: "file", technical: false,
+      content: example ? productFiltersSource(content) : content,
+      nodeId: previous?.nodeId ?? (example ? exampleNodeId(node.nodeId, example.id, artifact) :
         filename ? `${node.nodeId}.react-ui-state-${filename.replaceAll(/[/.]/g, "-")}` : node.nodeId),
       ...(example ? exampleSourceMetadata(example, example.owner) : starterSourceMetadata()),
       open: false, allowFiles: false,
@@ -319,28 +347,28 @@ export function createReactStateSeedSource(design, references, sourceEntries, { 
         node.kind === "file" && node.path.startsWith(`${selectorNode.path}/`));
       if (!selectorFileNode) throw new TypeError("Directory UI-state selectors need their resolved selector file.");
       if (!selectedExample && !entries.has(selectorFileNode.path)) continue;
-      selectorPath = selectedExample ? exampleFilePath(selectorFileNode, "", selectedExample.id) : selectorFileNode.path;
+      selectorPath = selectedExample ? exampleFilePath(selectorFileNode, "product-filter-selectors.ts") : selectorFileNode.path;
       selectorsInModel = false;
     } else if (selectorChoice !== "colocated") {
       throw new TypeError(`Unsupported React UI-state selector choice "${selectorChoice}".`);
     }
 
-    const typesPath = addFile(store, "state.types.ts", sourceTypes(feature.owner), { example: selectedExample });
-    const modelPath = addFile(modelNode, definition ? "" : "state.ts",
+    const typesPath = addFile(store, selectedExample ? "product-filters.types.ts" : "state.types.ts", sourceTypes(feature.owner), { example: selectedExample });
+    const modelPath = addFile(modelNode, selectedExample ? "product-filters.ts" : definition ? "" : "state.ts",
       sourceModel(feature.owner, selectorChoice, selectorsInModel, typesPath, sourceRoot),
       { replace: Boolean(definition), example: selectedExample });
     if (selectorChoice === "directory") {
       const selectorNode = reference.nodes.find((node) => node.nodeId === SELECTOR_NODE_IDS.directory);
       const selectorFileNode = reference.nodes.find((node) => node.module === "ui-state" && node.stateRole === "selector" &&
         node.kind === "file" && node.path.startsWith(`${selectorNode.path}/`));
-      addFile(selectorFileNode, "", sourceSelectors(feature.owner, selectorChoice, typesPath, sourceRoot),
-        { replace: true, nodeId: selectorFileNode.nodeId, example: selectedExample });
+      addFile(selectorFileNode, selectedExample ? "product-filter-selectors.ts" : "", sourceSelectors(feature.owner, selectorChoice, typesPath, sourceRoot),
+        { replace: true, example: selectedExample });
     }
-    const contextPath = addFile(runtime, "ui-state-context.ts", sourceContext(feature.owner, typesPath, sourceRoot), { example: selectedExample });
-    const providerPath = addFile(runtime, "ui-state-provider.tsx", sourceProvider(feature.owner, contextPath, modelPath, sourceRoot), { example: selectedExample });
-    const bindingPath = addFile(binding, "use-ui-state.ts", sourceBinding(feature.owner, contextPath, modelPath, typesPath,
+    const contextPath = addFile(runtime, selectedExample ? "product-filters-context.ts" : "ui-state-context.ts", sourceContext(feature.owner, typesPath, sourceRoot), { example: selectedExample });
+    const providerPath = addFile(runtime, selectedExample ? "product-filters-provider.tsx" : "ui-state-provider.tsx", sourceProvider(feature.owner, contextPath, modelPath, sourceRoot), { example: selectedExample });
+    const bindingPath = addFile(binding, selectedExample ? "use-product-filters.ts" : "use-ui-state.ts", sourceBinding(feature.owner, contextPath, modelPath, typesPath,
       selectorPath ?? modelPath, sourceRoot), { example: selectedExample });
-    featureProviders.push({ owner: feature.owner, path: providerPath, exportName: "UiStateProvider", bindingPath });
+    featureProviders.push({ owner: feature.owner, path: providerPath, exportName: selectedExample ? "ProductFiltersProvider" : "UiStateProvider", bindingPath });
 
     if (!selectedExample) continue;
     const selectionNode = reference.nodes.find((node) => node.nodeId === DEMO_NODE_IDS.selection);

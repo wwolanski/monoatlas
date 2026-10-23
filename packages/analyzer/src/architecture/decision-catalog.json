@@ -3,7 +3,7 @@
   "configurationCategories": {
     "project": {
       "label": "Project",
-      "description": "Repository structure and shared project folders.",
+      "description": "Repository structure, shared project folders and optional starter files.",
       "identity": {
         "icon": "folder-tree",
         "color": "slate"
@@ -14,7 +14,8 @@
         "repository.app-providers",
         "repository.assets",
         "repository.shared-domain-dir",
-        "repository.shared-lib"
+        "repository.shared-lib",
+        "repository.shared-ui"
       ]
     },
     "application": {
@@ -70,13 +71,11 @@
       "modules": [
         "ui"
       ],
-      "starterAreas": [
-        "repository.shared-ui"
-      ]
+      "starterAreas": []
     },
     "seed": {
       "label": "Seed",
-      "description": "Optional starter files for a new repository.",
+      "description": "Repository seed presets and optional worked examples for the active feature.",
       "identity": {
         "icon": "file-code",
         "color": "slate"
@@ -2773,7 +2772,7 @@
   "examples": {
     "tanstack-query-orders": {
       "label": "Orders API",
-      "description": "An orders list creates orders and refreshes server data through feature-owned API contracts.",
+      "description": "An order list tracks pending and ready orders, saves status changes and refreshes server data through feature-owned API contracts.",
       "owner": "feature",
       "integration": "tanstack-query",
       "nodes": [],
@@ -2801,7 +2800,7 @@
           "allowFiles": true
         },
         {
-          "path": "{domain}/examples/_inventory-reservation.reserve-stock.example.ts",
+          "path": "{domain}/examples/_reserve-stock.example.ts",
           "nodeId": "feature.example.inventory-reservation.reserve-stock",
           "owner": "feature",
           "module": "domain",
@@ -2843,7 +2842,7 @@
       "nodes": [
         {
           "nodeId": "feature.ui-state-demo.selection-panel",
-          "path": "{ui}/components/_product-filters.state-selection-panel.example.tsx",
+          "path": "{ui}/components/_product-list.example.tsx",
           "owner": "feature",
           "module": "ui-state",
           "kind": "file",
@@ -2857,7 +2856,7 @@
         },
         {
           "nodeId": "feature.ui-state-demo.draft-panel",
-          "path": "{ui}/components/_product-filters.state-draft-panel.example.tsx",
+          "path": "{ui}/components/_product-search.example.tsx",
           "owner": "feature",
           "module": "ui-state",
           "kind": "file",
@@ -2871,7 +2870,7 @@
         },
         {
           "nodeId": "feature.ui-state-demo.composition",
-          "path": "{composition}/_product-filters.ui-state-demo.example.tsx",
+          "path": "{composition}/_product-filters.example.tsx",
           "owner": "feature",
           "module": "ui-state",
           "kind": "file",
@@ -2891,7 +2890,7 @@
     },
     "cart-state": {
       "label": "Shopping cart",
-      "description": "A shopping cart shares its selected product and quantity across consumers, with isolated feature instances.",
+      "description": "A shopping cart adds products, increases quantities and shares its item count with a separate summary, with isolated feature instances.",
       "owner": "feature",
       "integration": "zustand",
       "requires": [

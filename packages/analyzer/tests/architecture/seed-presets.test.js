@@ -20,7 +20,7 @@ describe("versioned seed presets", () => {
     expect(project.references).toHaveLength(1);
     expect(Object.values(design.architecture.features[feature].extensions).every(Boolean)).toBe(true);
     expect(Object.values(design.architecture.features[feature].decisions)).not.toContain("custom");
-    expect(project.entries.some(({ path }) => path.includes("inventory-reservation"))).toBe(examples.includes("inventory-reservation"));
+    expect(project.entries.some(({ exampleSet }) => exampleSet === "inventory-reservation")).toBe(examples.includes("inventory-reservation"));
   });
 
   it("publishes version and expansion defaults without exposing mutable catalog objects", () => {

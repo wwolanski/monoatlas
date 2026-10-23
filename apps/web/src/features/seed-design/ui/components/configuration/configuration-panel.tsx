@@ -10,6 +10,7 @@ import { PanelHeading } from "@web/shared/ui/fields.js";
 import { ConfigurationModules } from "@web/features/seed-design/ui/components/configuration/configuration-modules.js";
 import type { ConfigurationProps } from "@web/features/seed-design/ui/components/configuration/configuration-panel.types.js";
 import { ConfigurationProject } from "@web/features/seed-design/ui/components/configuration/configuration-project.js";
+import { ConfigurationSeedPresetPicker } from "@web/features/seed-design/ui/components/configuration/configuration-seed-preset-picker.js";
 import { ConfigurationSeed, ConfigurationStarters } from "@web/features/seed-design/ui/components/configuration/configuration-starters.js";
 import { ConfigurationTests } from "@web/features/seed-design/ui/components/configuration/configuration-tests.js";
 
@@ -29,9 +30,9 @@ export function Configuration(props: ConfigurationProps): ReactElement {
       {categories.map(([id, definition]) => <Tabs.Content className="configuration-content" value={id} key={id}>
         <header className="configuration-category-heading"><h3>{definition.label}</h3><p>{definition.description}</p></header>
         {id === "project" && <ConfigurationProject {...props} />}
+        {id === "project" && <ConfigurationStarters {...props} />}
+        {id === "seed" && <ConfigurationSeedPresetPicker applySeedPreset={props.applySeedPreset} />}
         {definition.modules.length > 0 && <ConfigurationModules {...props} moduleIds={definition.modules} />}
-        {definition.starterAreas.length > 0 && <ConfigurationStarters {...props} nodeIds={definition.starterAreas} />}
-        {id === "seed" && <ConfigurationStarters {...props} nodeIds={[]} showGlobalToggle />}
         {id === "seed" && <ConfigurationSeed {...props} />}
         <p className="configuration-footer">Changes update the preview. Export the design when ready.</p>
       </Tabs.Content>)}

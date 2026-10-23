@@ -45,9 +45,9 @@ function project(files, options = {}) {
 describe("type locality project checker", () => {
   it("recognizes example type files while preserving consumer-locality checks", () => {
     const files = {
-      "src/_cart-state.cart.types.example.ts": "export interface Cart { quantity: number }",
-      "src/first.ts": "import type { Cart } from './_cart-state.cart.types.example.js'; export function first(cart: Cart) { return cart.quantity }",
-      "src/second.ts": "import type { Cart } from './_cart-state.cart.types.example.js'; export function second(cart: Cart) { return cart.quantity + 1 }",
+      "src/_cart.types.example.ts": "export interface Cart { quantity: number }",
+      "src/first.ts": "import type { Cart } from './_cart.types.example.js'; export function first(cart: Cart) { return cart.quantity }",
+      "src/second.ts": "import type { Cart } from './_cart.types.example.js'; export function second(cart: Cart) { return cart.quantity + 1 }",
     };
     expect(project(files)).toEqual([]);
     delete files["src/second.ts"];

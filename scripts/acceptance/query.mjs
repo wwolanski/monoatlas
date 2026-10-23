@@ -133,7 +133,7 @@ try {
   assert.match(noDemoFiles["client/src/app/providers/query-client-provider.tsx"], /from "@tanstack\/react-query"/);
   assert.match(noDemoFiles["client/src/app/main.ts"], /ApplicationProviders/);
   assert.doesNotMatch(noDemoFiles["client/src/app/main.ts"], /OrdersFeature/);
-  assert.equal(noDemoFiles["scripts/_tanstack-query-orders.orders-demo-api.example.js"], undefined);
+  assert.equal(noDemoFiles["scripts/_orders-demo-api.example.js"], undefined);
   assert.equal(noDemoFiles["client/src/features/query-only/infrastructure/api/cache/orders-queries.ts"], undefined);
   const noDemoDirectory = path.join(scratch, "query-no-demo");
   materialize(noDemo, noDemoDirectory);
@@ -174,13 +174,13 @@ try {
       .map((entry) => [entry.path, entry.content]));
     for (const owner of featureNames) {
       const featureRoot = `client/src/features/${owner}`;
-      assert.ok(generated[`client/tests/e2e/_tanstack-query-orders.${owner}-orders.example.spec.ts`],
+      assert.ok(generated[`client/tests/e2e/_${owner}-orders.example.spec.ts`],
         "generated Playwright journeys belong under the Vitest-excluded E2E root");
       assert.equal(generated[`client/tests/${owner}-orders.spec.ts`], undefined);
       const choice = features[owner].decisions;
       const exampleSource = (artifact, pathHint = "") => project.entries.find((entry) => entry.exampleSet === "tanstack-query-orders" &&
         entry.owner === owner && entry.path.startsWith(featureRoot) && entry.path.includes(pathHint) &&
-        entry.path.includes(`_tanstack-query-orders.${artifact}.example.`))?.content;
+        entry.path.includes(`_${artifact}.example.`))?.content;
       assert.ok(exampleSource("orders-queries")
         .includes("listOrders(ordersApi, signal)"));
       assert.ok(exampleSource("orders-queries")
@@ -209,8 +209,8 @@ try {
   console.log("PASS installed consumer seeds the orders query flow; dependencies install explicitly; build, tests, and check pass");
 
   const source = walk(path.join(consumer, "client/src/features/orders"));
-  const queryModule = source.find((filename) => /_tanstack-query-orders\.orders-queries\.example\.[cm]?[jt]sx?$/.test(filename));
-  const panel = source.find((filename) => /\.orders-panel\.example\.tsx$/.test(filename));
+  const queryModule = source.find((filename) => /_orders-queries\.example\.[cm]?[jt]sx?$/.test(filename));
+  const panel = source.find((filename) => /_order-list\.example\.tsx$/.test(filename));
   assert.ok(queryModule, "seed should include the feature's TanStack Query definitions");
   assert.ok(panel, "seed should include the orders UI panel");
   const queryText = fs.readFileSync(queryModule, "utf8");
@@ -219,10 +219,10 @@ try {
   assert.match(featureText, /useQuery/);
   assert.match(featureText, /useMutation/);
   assert.match(featureText, /invalidateQueries/);
-  const apiFile = source.find((filename) => /\/infrastructure\/api\/_tanstack-query-orders\.orders-api\.example\.ts$/.test(filename));
+  const apiFile = source.find((filename) => /\/infrastructure\/api\/_orders-api\.example\.ts$/.test(filename));
   assert.ok(apiFile, "seed should include the HTTP orders API adapter");
-  const readApi = source.find((filename) => /\/infrastructure\/api\/_tanstack-query-orders\.list-orders-api\.example\.ts$/.test(filename));
-  const writeApi = source.find((filename) => /\/infrastructure\/api\/_tanstack-query-orders\.change-order-status-api\.example\.ts$/.test(filename));
+  const readApi = source.find((filename) => /\/infrastructure\/api\/_list-orders-api\.example\.ts$/.test(filename));
+  const writeApi = source.find((filename) => /\/infrastructure\/api\/_change-order-status-api\.example\.ts$/.test(filename));
   assert.ok(readApi, "seed should include a list API adapter");
   assert.ok(writeApi, "seed should include a status mutation API adapter");
   assert.match(featureText, /fetch(?:Json)?\s*\(/);
@@ -344,16 +344,16 @@ try {
   run(npm, ["test"]);
   run(npm, ["run", "test:e2e"]);
   const customSources = walk(path.join(consumer, "web/client/src/features/orders"));
-  assert.ok(customSources.some((filename) => /_tanstack-query-orders\.orders-queries\.example\.ts$/.test(filename)));
-  assert.ok(customSources.some((filename) => /_tanstack-query-orders\.orders-panel\.example\.tsx$/.test(filename)));
+  assert.ok(customSources.some((filename) => /_orders-queries\.example\.ts$/.test(filename)));
+  assert.ok(customSources.some((filename) => /_order-list\.example\.tsx$/.test(filename)));
   const archiveSources = walk(path.join(consumer, "web/client/src/features/archive"));
-  assert.ok(archiveSources.some((filename) => /_tanstack-query-orders\.orders-queries\.example\.ts$/.test(filename)));
+  assert.ok(archiveSources.some((filename) => /_orders-queries\.example\.ts$/.test(filename)));
 
   write("web/client/src/app/query-lifecycle-test.tsx", `import { useQueryClient } from "@tanstack/react-query";
 import { StrictMode, useEffect, useState, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 
-import { ApplicationProviders } from "@/app/providers/_tanstack-query-orders.query-client-provider.example.js";
+import { ApplicationProviders } from "@/app/providers/_query-client-provider.example.js";
 
 import { OrdersFeature as ArchiveOrdersFeature } from "@/features/archive/index.js";
 import { OrdersFeature } from "@/features/orders/index.js";

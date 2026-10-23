@@ -271,41 +271,41 @@ try {
 
   write(appRoot, "client/src/features/orders/composition/state-acceptance-probe.tsx", `import { useState, type ReactElement } from "react";
 
-import { useUiState } from "@/features/orders/ui/hooks/ui-state/_product-filters.use-ui-state.example.js";
+import { useProductFilters } from "@/features/orders/ui/hooks/ui-state/_use-product-filters.example.js";
 
 export function StateAcceptanceProbe(): ReactElement {
-  const { state, actions } = useUiState();
+  const { state, actions } = useProductFilters();
   const [localCount, setLocalCount] = useState(0);
   const [initialActions] = useState(actions);
   const actionsStable = initialActions === actions;
   return <section aria-label="State runtime probe">
     <output data-testid="actions-stable">{String(actionsStable)}</output>
     <output data-testid="probe-local-count">{localCount}</output>
-    <output data-testid="probe-selection">{state.selectedItemId ?? "none"}</output>
+    <output data-testid="probe-selection">{state.categoryId ?? "none"}</output>
     <button type="button" data-testid="probe-rerender" onClick={() => setLocalCount((value) => value + 1)}>Rerender probe</button>
   </section>;
 }
 `);
-  write(appRoot, "client/src/features/orders/composition/state-missing-provider-probe.tsx", `import { useUiState } from "@/features/orders/ui/hooks/ui-state/_product-filters.use-ui-state.example.js";
+  write(appRoot, "client/src/features/orders/composition/state-missing-provider-probe.tsx", `import { useProductFilters } from "@/features/orders/ui/hooks/ui-state/_use-product-filters.example.js";
 
 import type { ReactElement } from "react";
 
 export function StateMissingProviderProbe(): ReactElement {
-  useUiState();
+  useProductFilters();
   return <p>This component needs its feature UI-state provider.</p>;
 }
 `);
 
-  write(appRoot, "client/src/features/orders/composition/_product-filters.ui-state-demo.example.tsx", `import { StateAcceptanceProbe } from "@/features/orders/composition/state-acceptance-probe.js";
-import { StateDraftPanel } from "@/features/orders/ui/components/_product-filters.state-draft-panel.example.js";
-import { StateSelectionPanel } from "@/features/orders/ui/components/_product-filters.state-selection-panel.example.js";
+  write(appRoot, "client/src/features/orders/composition/_product-filters.example.tsx", `import { StateAcceptanceProbe } from "@/features/orders/composition/state-acceptance-probe.js";
+import { ProductList } from "@/features/orders/ui/components/_product-list.example.js";
+import { ProductSearch } from "@/features/orders/ui/components/_product-search.example.js";
 
 import type { ReactElement } from "react";
 
 export function ProductFilters(): ReactElement {
   return <>
-    <StateSelectionPanel />
-    <StateDraftPanel />
+    <ProductList />
+    <ProductSearch />
     <StateAcceptanceProbe />
   </>;
 }
@@ -316,7 +316,7 @@ export { StateMissingProviderProbe } from "@/features/orders/composition/state-m
   write(appRoot, "client/src/app/main.ts", `import { Component, createElement, Fragment, StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 
-import { ApplicationProviders } from "@/app/providers/_tanstack-query-orders.query-client-provider.example.js";
+import { ApplicationProviders } from "@/app/providers/_query-client-provider.example.js";
 
 import { FeatureProductFiltersScope, GreetingFeature, OrdersFeature, StateMissingProviderProbe } from "@/features/orders/index.js";
 import "@/shared/ui/globals.css";
@@ -375,18 +375,28 @@ test("native shared UI state is scoped to each mounted feature and composes with
 
   await expect(firstOrders.getByText("Workshop materials")).toBeVisible();
   await expect(secondOrders.getByText("Workshop materials")).toBeVisible();
+  await expect(firstSelection.getByText("Desk lamp", { exact: true })).toBeVisible();
+  await expect(firstSelection.getByText("Floor lamp")).toBeVisible();
+  await expect(firstSelection.getByText("Office chair")).toBeVisible();
   await firstOrders.getByRole("button", { name: "Mark ready" }).first().click();
   await expect(firstOrders.getByText("Order status saved.")).toBeVisible();
   await expect(firstOrders.getByText("Ready").first()).toBeVisible();
 
   await firstSelection.getByRole("button", { name: "Lighting" }).click();
   await expect(firstSelection.getByRole("status")).toHaveText("Showing: lighting");
+  await expect(firstSelection.getByText("Desk lamp", { exact: true })).toBeVisible();
+  await expect(firstSelection.getByText("Floor lamp")).toBeVisible();
+  await expect(firstSelection.getByText("Office chair")).toHaveCount(0);
   await expect(secondSelection.getByRole("status")).toHaveText("All categories");
   await firstDraft.getByLabel("Search phrase").fill("desk lamp");
   await expect(firstSelection.getByText("Search: desk lamp")).toBeVisible();
+  await expect(firstSelection.getByText("Desk lamp", { exact: true })).toBeVisible();
+  await expect(firstSelection.getByText("Floor lamp")).toHaveCount(0);
+  await expect(firstSelection.getByText("Office chair")).toHaveCount(0);
   await expect(secondSelection.getByText("Search: Any product")).toBeVisible();
   await secondSelection.getByRole("button", { name: "Seating" }).click();
   await secondDraft.getByLabel("Search phrase").fill("reading chair");
+  await expect(secondSelection.getByText("No products match these filters.", { exact: true })).toBeVisible();
 
   const greeting = first.getByRole("region", { name: "orders greeting" });
   await greeting.getByRole("textbox", { name: "Name" }).fill("Ada");
@@ -402,7 +412,7 @@ test("native shared UI state is scoped to each mounted feature and composes with
   await firstSelection.getByRole("button", { name: "Clear filters" }).click();
   await expect(firstSelection.getByRole("status")).toHaveText("All categories");
   await expect(firstDraft.getByLabel("Search phrase")).toHaveValue("");
-  await expect(secondSelection.getByRole("status")).toHaveText("Showing: seating");
+  await expect(secondSelection.getByText("Showing: seating", { exact: true })).toBeVisible();
   await expect(secondDraft.getByLabel("Search phrase")).toHaveValue("reading chair");
 
   await firstSelection.getByRole("button", { name: "Lighting" }).click();
@@ -413,11 +423,11 @@ test("native shared UI state is scoped to each mounted feature and composes with
     .toHaveText("All categories");
   await expect(remountedFirst.getByRole("region", { name: "orders product search" }).getByLabel("Search phrase"))
     .toHaveValue("");
-  await expect(secondSelection.getByRole("status")).toHaveText("Showing: seating");
+  await expect(secondSelection.getByText("Showing: seating", { exact: true })).toBeVisible();
   await expect(secondDraft.getByLabel("Search phrase")).toHaveValue("reading chair");
 
   await expect(page.getByTestId("missing-provider-error"))
-    .toContainText("useUiState must be rendered inside UiStateProvider for this feature instance.");
+    .toContainText("useProductFilters must be rendered inside ProductFiltersProvider for this feature instance.");
 });
 `);
 

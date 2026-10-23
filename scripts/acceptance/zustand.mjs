@@ -108,8 +108,8 @@ try {
   // Consumer-authored vanilla namespace imports have the same store-only API.
   // They must not inherit the React hooks exported by Zustand's root entrypoint.
   for (const relative of [
-    "client/src/features/orders/application/state/store/_cart-state.store.example.ts",
-    "client/src/features/orders/ui/state/store/_order-draft.state.example.ts",
+    "client/src/features/orders/application/state/store/_cart-store.example.ts",
+    "client/src/features/orders/ui/state/store/_order-draft-store.example.ts",
   ]) {
     assert.match(files[relative], /import \{ createStore \} from "zustand\/vanilla";/);
     write(appRoot, relative, files[relative]
@@ -131,16 +131,25 @@ test("selected cart and order-draft examples expose their scenario actions", asy
   await expect(cart.getByRole("heading", { name: "Shopping cart" })).toBeVisible();
   await expect(cart.getByRole("listitem")).toHaveCount(0);
   await cart.getByRole("button", { name: "Add notebook" }).click();
-  await expect(cart.getByRole("listitem")).toHaveText("Notebook × 1");
+  await cart.getByRole("button", { name: "Add notebook" }).click();
+  await expect(cart.getByRole("listitem")).toHaveCount(1);
+  await expect(cart.getByRole("listitem")).toHaveText("Notebook × 2");
+  await expect(cart.getByRole("status")).toHaveText("1 product, 2 items total.");
   await draft.getByLabel("Delivery instructions").fill("Call when outside");
+  const preview = draft.getByRole("complementary", { name: "Order preview" });
+  await expect(preview).toContainText("Call when outside");
   await draft.getByRole("button", { name: "Use standard instruction" }).click();
   await expect(draft.getByLabel("Delivery instructions")).toHaveValue("Leave the parcel at reception.");
+  await expect(preview).toContainText("Leave the parcel at reception.");
+  await draft.getByRole("button", { name: "Clear order draft" }).click();
+  await expect(draft.getByLabel("Delivery instructions")).toHaveValue("");
+  await expect(preview).toContainText("No delivery instructions provided.");
   await cart.getByRole("button", { name: "Empty cart" }).click();
   await expect(cart.getByRole("listitem")).toHaveCount(0);
 });
 `);
   run(npm, ["run", "test:e2e", "--", "client/tests/e2e/cart-order-examples.spec.ts"], appRoot);
-  console.log("PASS selected cart and order-draft scenarios run through namespaced example source");
+  console.log("PASS selected cart and order-draft scenarios run through scenario-specific example source");
 
   const featureNames = [];
   const features = {};
@@ -248,16 +257,16 @@ test("selected cart and order-draft examples expose their scenario actions", asy
 
   write(appRoot, "client/src/features/orders/composition/state-acceptance-probe.tsx", `import { useState } from "react";
 
-import { useApplicationActions, useCartItems } from "@/features/orders/ui/hooks/application-state/_cart-state.use-application-state.example.js";
-import { useUiActions, useUiDraftText } from "@/features/orders/ui/hooks/ui-state/_order-draft.use-ui-state.example.js";
+import { useCartActions, useCartItems } from "@/features/orders/ui/hooks/application-state/_use-cart.example.js";
+import { useOrderDraftActions, useOrderDraftText } from "@/features/orders/ui/hooks/ui-state/_use-order-draft.example.js";
 
 import type { ReactElement } from "react";
 
 export function StateAcceptanceProbe(): ReactElement {
-  const applicationActions = useApplicationActions();
-  const uiActions = useUiActions();
+  const applicationActions = useCartActions();
+  const uiActions = useOrderDraftActions();
   const cartItems = useCartItems();
-  const draftText = useUiDraftText();
+  const draftText = useOrderDraftText();
   const [initialActions] = useState({ applicationActions, uiActions });
   const [count, setCount] = useState(0);
   return <section aria-label="State runtime probe">
@@ -275,7 +284,7 @@ export function ApplicationMissingProviderProbe(): ReactElement {
 }
 
 export function UiMissingProviderProbe(): ReactElement {
-  useUiDraftText();
+  useOrderDraftText();
   return <p>UI provider is required.</p>;
 }
 `);
@@ -285,7 +294,7 @@ export { ApplicationMissingProviderProbe, StateAcceptanceProbe, UiMissingProvide
   write(appRoot, "client/src/app/main.ts", `import { Component, createElement, Fragment, StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 
-import { ApplicationProviders } from "@/app/providers/_tanstack-query-orders.query-client-provider.example.js";
+import { ApplicationProviders } from "@/app/providers/_query-client-provider.example.js";
 
 import { ApplicationMissingProviderProbe, FeatureCartStateScope, FeatureOrderDraftScope, GreetingFeature, OrdersFeature, StateAcceptanceProbe, UiMissingProviderProbe } from "@/features/orders/index.js";
 import "@/shared/ui/globals.css";
@@ -345,9 +354,15 @@ test("Zustand stores isolate mounted instances, reset/remount independently, and
   await expect(firstOrders.getByText("Workshop materials")).toBeVisible();
   await expect(secondOrders.getByText("Workshop materials")).toBeVisible();
   await firstCart.getByRole("button", { name: "Add notebook" }).click();
+  await firstCart.getByRole("button", { name: "Add notebook" }).click();
   await firstDraft.getByLabel("Delivery instructions").fill("draft-one");
-  await expect(first.getByTestId("cart-items")).toHaveText("notebook:1");
+  await expect(first.getByTestId("cart-items")).toHaveText("notebook:2");
+  await expect(firstCart.getByRole("listitem")).toHaveCount(1);
+  await expect(firstCart.getByRole("listitem")).toHaveText("Notebook × 2");
+  await expect(firstCart.getByRole("status")).toHaveText("1 product, 2 items total.");
   await expect(first.getByTestId("draft")).toHaveText("draft-one");
+  const firstPreview = firstDraft.getByRole("complementary", { name: "Order preview" });
+  await expect(firstPreview).toContainText("draft-one");
   await expect(second.getByTestId("cart-items")).toHaveText("empty");
   await expect(secondDraft.getByLabel("Delivery instructions")).toHaveValue("");
   await secondCart.getByRole("button", { name: "Add notebook" }).click();
@@ -371,6 +386,7 @@ test("Zustand stores isolate mounted instances, reset/remount independently, and
   await firstCart.getByRole("button", { name: "Add notebook" }).click();
   await firstDraft.getByRole("button", { name: "Clear order draft" }).click();
   await expect(firstDraft.getByLabel("Delivery instructions")).toHaveValue("");
+  await expect(firstPreview).toContainText("No delivery instructions provided.");
   await expect(first.getByTestId("cart-items")).toHaveText("notebook:1");
   await expect(secondDraft.getByLabel("Delivery instructions")).toHaveValue("draft-two");
   await expect(first.getByTestId("actions-stable")).toHaveText("true");
@@ -383,8 +399,8 @@ test("Zustand stores isolate mounted instances, reset/remount independently, and
   await expect(second.getByTestId("cart-items")).toHaveText("notebook:1");
   await expect(secondDraft.getByLabel("Delivery instructions")).toHaveValue("draft-two");
   await expect(firstOrders.getByText("Ready").first()).toBeVisible();
-  await expect(page.getByTestId("application-provider-error")).toContainText("ApplicationStateProvider");
-  await expect(page.getByTestId("ui-provider-error")).toContainText("UiStateProvider");
+  await expect(page.getByTestId("application-provider-error")).toContainText("CartStateProvider");
+  await expect(page.getByTestId("ui-provider-error")).toContainText("OrderDraftStateProvider");
   expect(runtimeErrors.filter((message) => !message.includes("Provider"))).toEqual([]);
 });
 `);

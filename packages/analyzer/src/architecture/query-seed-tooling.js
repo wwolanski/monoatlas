@@ -4,7 +4,7 @@ const json = (value) => JSON.stringify(value, null, 2);
 export function createQuerySeedTooling(testRoot, features, exampleSet) {
   if (features.length === 0) return { files: {}, fileMetadata: {}, viteImport: "", vitePlugin: "", readme: "" };
   if (!exampleSet) throw new TypeError("TanStack Query tooling needs the selected example set identity.");
-  const demoApiPath = `scripts/_${exampleSet}.orders-demo-api.example.js`;
+  const demoApiPath = "scripts/_orders-demo-api.example.js";
   const initialOrders = Object.fromEntries(features.map(({ owner }) => [owner, [
     { id: `${owner}-1001`, item: "Workshop materials", status: "pending" },
     { id: `${owner}-1002`, item: "Travel kit", status: "pending" },
@@ -58,7 +58,7 @@ export function ordersDemoApi() {
   };
 }
 `;
-  const tests = Object.fromEntries(features.map(({ owner }) => [`${testRoot}/_${exampleSet}.${owner}-orders.example.spec.ts`, `import { expect, test } from "@playwright/test";
+  const tests = Object.fromEntries(features.map(({ owner }) => [`${testRoot}/_${owner}-orders.example.spec.ts`, `import { expect, test } from "@playwright/test";
 
 interface DemoOrder {
   readonly id: string;

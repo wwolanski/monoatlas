@@ -44,9 +44,10 @@
 .starter-choice:has(input:disabled) > label, .starter-choice:has(input:disabled) > span { opacity: .65; }
 .starter-master-choice { align-items: center; margin: 10px 0 18px; padding: 12px; border: 1px solid var(--border); border-radius: 7px; background: #fff; }
 .starter-master-choice strong { display: block; font-size: 11px; font-weight: 600; }
-.starter-areas-heading { margin-top: 22px; }
 .starter-files { border-top: 1px solid var(--border); padding-top: 18px; }
-.starter-files summary { cursor: pointer; font-size: 12px; font-weight: 550; }
+.starter-files > .section-label { margin: 0; }
+.starter-files > h4.section-label { margin-top: 16px; }
+.starter-files .starter-master-choice { margin: 4px 0 0; }
 .sidebar-inner { display: flex; flex-direction: column; min-height: 100%; padding-bottom: 22px; }
 .profile-card { display: flex; align-items: center; gap: 10px; padding: 12px; margin: 0 20px; border: 1px solid var(--border); border-radius: var(--radius-md); background: white; }
 .profile-icon { display: flex; color: var(--accent); background: var(--accent-soft); padding: 7px; border-radius: 6px; }

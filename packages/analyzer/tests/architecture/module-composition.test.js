@@ -27,11 +27,11 @@ describe("module-aware architecture composition", () => {
     ]);
     expect(architectureDecisionCatalog.configurationCategories).toEqual({
       project: expect.objectContaining({ label: "Project", identity: { icon: "folder-tree", color: "slate" }, modules: [],
-        starterAreas: ["repository.app-routes", "repository.app-providers", "repository.assets", "repository.shared-domain-dir", "repository.shared-lib"] }),
+        starterAreas: ["repository.app-routes", "repository.app-providers", "repository.assets", "repository.shared-domain-dir", "repository.shared-lib", "repository.shared-ui"] }),
       application: expect.objectContaining({ label: "Application", identity: { icon: "workflow", color: "blue" }, modules: ["application", "domain", "composition"], starterAreas: [] }),
       backend: expect.objectContaining({ label: "Backend", identity: { icon: "network", color: "violet" }, modules: ["backend-integration", "transport"], starterAreas: [] }),
       state: expect.objectContaining({ label: "State", identity: { icon: "database", color: "teal" }, modules: ["global-state", "client-state", "ui-state", "workflow-state", "server-cache"], starterAreas: [] }),
-      ui: expect.objectContaining({ label: "UI", identity: { icon: "panels", color: "amber" }, modules: ["ui"], starterAreas: ["repository.shared-ui"] }),
+      ui: expect.objectContaining({ label: "UI", identity: { icon: "panels", color: "amber" }, modules: ["ui"], starterAreas: [] }),
       seed: expect.objectContaining({ label: "Seed", identity: { icon: "file-code", color: "slate" }, modules: [], starterAreas: [] }),
     });
   });
@@ -58,7 +58,7 @@ describe("module-aware architecture composition", () => {
     expect(() => validateArchitectureCatalog(requiredArea)).toThrow(/unknown reference "repository.source"/);
 
     const duplicateArea = structuredClone(architectureDecisionCatalog);
-    duplicateArea.configurationCategories.project.starterAreas.push("repository.shared-ui");
+    duplicateArea.configurationCategories.ui.starterAreas.push("repository.shared-ui");
     expect(() => validateArchitectureCatalog(duplicateArea)).toThrow(/starter area "repository\.shared-ui" must belong to exactly one category/);
 
     const movedArea = structuredClone(architectureDecisionCatalog);

@@ -98,17 +98,17 @@ describe("portable seed projection", () => {
       { id: "order-draft", owner: "billing" },
     ] } }));
     const byPath = new Map(project.entries.map((entry) => [entry.path, entry]));
-    expect(byPath.get("client/src/features/orders/composition/_product-filters.ui-state-demo.example.tsx").content)
-      .toContain("<StateSelectionPanel />");
-    expect(byPath.get("client/src/features/orders/ui/state/store/_product-filters.state.example.ts").content).toContain("uiStateReducer");
-    expect(byPath.get("client/src/features/orders/ui/hooks/application-state/_cart-state.use-application-state.example.ts").content)
-      .toContain("useStore(useApplicationStore(), selectCartItems)");
-    expect(byPath.get("client/src/features/billing/ui/state/store/_order-draft.state.example.ts").content).toContain("createUiState");
-    expect(byPath.get("client/src/features/billing/ui/components/_order-draft.ui-state-panel.example.tsx").content)
-      .toContain("useStore(store, selectDraftText)");
+    expect(byPath.get("client/src/features/orders/composition/_product-filters.example.tsx").content)
+      .toContain("<ProductList />");
+    expect(byPath.get("client/src/features/orders/ui/state/store/_product-filters.example.ts").content).toContain("productFiltersReducer");
+    expect(byPath.get("client/src/features/orders/ui/hooks/application-state/_use-cart.example.ts").content)
+      .toContain("useStore(useCartStore(), selectCartItems)");
+    expect(byPath.get("client/src/features/billing/ui/state/store/_order-draft-store.example.ts").content).toContain("createOrderDraftState");
+    expect(byPath.get("client/src/features/billing/ui/components/_order-draft-form.example.tsx").content)
+      .toContain("useStore(store, selectDeliveryInstructions)");
     expect([...byPath.keys()].some((entryPath) => entryPath.startsWith("client/src/features/billing/ui/providers/application-state/"))).toBe(false);
-    expect(byPath.has("client/src/features/orders/ui/providers/ui-state/_product-filters.ui-state-provider.example.tsx")).toBe(true);
-    expect(byPath.has("client/src/features/billing/ui/hooks/ui-state/_order-draft.use-ui-state.example.ts")).toBe(false);
+    expect(byPath.has("client/src/features/orders/ui/providers/ui-state/_product-filters-provider.example.tsx")).toBe(true);
+    expect(byPath.has("client/src/features/billing/ui/hooks/ui-state/_use-order-draft.example.ts")).toBe(false);
   });
 
   it("keeps add-feature plans structural and leaves the runnable runtime untouched", () => {

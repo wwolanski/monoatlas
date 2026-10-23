@@ -124,7 +124,7 @@ describe("controlled state configuration lifecycle", () => {
     expect(plan.libraryIntegration.existingRequirements).toContainEqual(expect.objectContaining({ name: "zustand", requiredBy: ["orders"] }));
     expect(plan.tasks).toContainEqual(expect.objectContaining({ code: "retain-shared-library-dependencies", features: ["orders"] }));
     expect(plan.tasks.filter((entry) => entry.code === "migrate-library-import").some((entry) => entry.path.startsWith("client/src/features/orders/ui/state/"))).toBe(false);
-    const exampleSource = "client/src/features/orders/application/state/store/_cart-state.store.example.ts";
+    const exampleSource = "client/src/features/orders/application/state/store/_cart-store.example.ts";
     expect(plan.tasks).toContainEqual(expect.objectContaining({ code: "migrate-library-import", path: exampleSource }));
     expect(await applyRepositoryChangePlan({ root, plan })).toMatchObject({ ok: true, status: "requires-work" });
     expect(read(root, source)).toBe(before);

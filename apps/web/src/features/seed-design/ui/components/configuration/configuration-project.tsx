@@ -5,9 +5,8 @@ import { catalog } from "@web/shared/ui/architecture/model/catalog-presentation.
 import { StatusBadge } from "@web/shared/ui/fields.js";
 
 import type { ConfigurationProps } from "@web/features/seed-design/ui/components/configuration/configuration-panel.types.js";
-import { ConfigurationSeedPresetPicker } from "@web/features/seed-design/ui/components/configuration/configuration-seed-preset-picker.js";
 
-export function ConfigurationProject({ featureNames, featureName, setFeatureName, selectFeatureName, addFeature, removeFeature, applications, paths, project, setRootEnabled, setApplicationIdentity, setApplicationRoot, projectionError, applySeedPreset }: ConfigurationProps): ReactElement {
+export function ConfigurationProject({ featureNames, featureName, setFeatureName, selectFeatureName, addFeature, removeFeature, applications, paths, project, setRootEnabled, setApplicationIdentity, setApplicationRoot, projectionError }: ConfigurationProps): ReactElement {
   const [newFeatureName, setNewFeatureName] = useState("");
   const featureNameFormatIsValid = /^[a-zA-Z][a-zA-Z0-9_-]*$/.test(featureName.trim());
   const featureNameIsReserved = ["__proto__", "constructor", "prototype", "repository", "feature-template"].includes(featureName.trim());
@@ -19,7 +18,6 @@ export function ConfigurationProject({ featureNames, featureName, setFeatureName
   const applicationError = projectionError && (projectionError.startsWith("applications.") || projectionError.startsWith("Invalid application identity") || projectionError.includes("exactly one application")) ? projectionError : null;
   return <>
     <div className="profile-card"><div><strong>Feature layered</strong><span>Decision-based architecture</span></div><StatusBadge>v{catalog.version}</StatusBadge></div>
-    <ConfigurationSeedPresetPicker applySeedPreset={applySeedPreset} />
     <section className="config-section"><h3 className="section-label">FEATURES</h3>
       <div className="feature-instance-list" role="group" aria-label="Feature instances">{featureNames.map((name) => <div className="feature-instance" key={name}><button type="button" className="feature-instance-select" aria-current={name === featureName ? "true" : undefined} onClick={() => selectFeatureName(name)}>{name}</button>{featureNames.length > 1 && <button type="button" className="feature-instance-remove" aria-label={`Remove feature ${name}`} onClick={() => removeFeature(name)}>Remove</button>}</div>)}</div>
       <form className="add-feature-form" onSubmit={(event) => { event.preventDefault(); addFeature(newFeatureName); setNewFeatureName(""); }}><TextField.Root aria-label="New feature name" placeholder="billing" value={newFeatureName} onChange={(event) => setNewFeatureName(event.target.value)} /><button type="submit" disabled={!/^[a-zA-Z][a-zA-Z0-9_-]*$/.test(newFeatureName.trim()) || featureNames.includes(newFeatureName.trim())}>Add feature</button></form>

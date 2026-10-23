@@ -125,12 +125,14 @@ test("explains example prerequisites while allowing neutral starters to be exclu
   await category(page, "Seed");
   const productFilters = page.getByRole("checkbox", { name: "Include Product filters example for orders", exact: true });
   await productFilters.check();
+  await category(page, "Project");
   const includeStarters = page.getByRole("checkbox", { name: "Include neutral starter files", exact: true });
   await includeStarters.uncheck();
-  await expect(productFilters).toBeChecked();
   await expect(page.getByRole("alert")).toHaveCount(0);
   await includeStarters.check();
-  await page.getByText("Starter files", { exact: true }).click();
+  await category(page, "Seed");
+  await expect(productFilters).toBeChecked();
+  await category(page, "Project");
   const model = page.getByRole("checkbox", { name: "Include starter file client/src/features/orders/ui/state/store/state.ts", exact: true });
   await expect(model).toBeEnabled();
   await model.uncheck();

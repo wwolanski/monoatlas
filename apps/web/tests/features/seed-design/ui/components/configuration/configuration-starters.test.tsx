@@ -1,11 +1,13 @@
 import { fireEvent, render, screen } from "@testing-library/react";
+import { Theme } from "@radix-ui/themes";
+import userEvent from "@testing-library/user-event";
 import type { ReactElement } from "react";
 import { useStore } from "zustand";
 import { describe, expect, it } from "vitest";
 
 import { createSeedDesignStore } from "@web/features/seed-design/application/state/store/seed-design-store.js";
 import type { ConfigurationProps } from "@web/features/seed-design/ui/components/configuration/configuration-panel.types.js";
-import { ConfigurationSeed, ConfigurationStarters } from "@web/features/seed-design/ui/components/configuration/configuration-starters.js";
+import { Configuration } from "@web/features/seed-design/ui/components/configuration/configuration-panel.js";
 
 type SeedDesignStore = ReturnType<typeof createSeedDesignStore>;
 
@@ -45,11 +47,7 @@ function StarterSelection({ store }: { store: SeedDesignStore }): ReactElement {
     reset: noop,
   };
 
-  const areas = reference.nodes.filter((node) => node.seedSelection === "area").map((node) => node.nodeId);
-  return <>
-    <ConfigurationStarters {...props} nodeIds={areas} showGlobalToggle />
-    <ConfigurationSeed {...props} />
-  </>;
+  return <Theme><Configuration {...props} /></Theme>;
 }
 
 describe("configuration starter selection", () => {
@@ -65,8 +63,6 @@ describe("configuration starter selection", () => {
 
     store.getState().actions.toggleExcluded(excludedStarter.nodeId, excludedStarter.owner, true);
     render(<StarterSelection store={store} />);
-    fireEvent.click(screen.getByText("Starter files"));
-
     const excludedCheckbox = screen.getByRole("checkbox", { name: `Include starter file ${excludedStarter.path}` });
     const includedCheckbox = screen.getByRole("checkbox", { name: `Include starter file ${includedStarter.path}` });
     const areaCheckbox = screen.getByRole("checkbox", { name: `Include starter ${area.path}` });
@@ -90,5 +86,23 @@ describe("configuration starter selection", () => {
     expect(includedCheckbox).toBeEnabled();
     expect(areaCheckbox).toBeChecked();
     expect(areaCheckbox).toBeEnabled();
+  });
+
+  it("keeps all starter selection on Project and the repository preset on Seed", async () => {
+    const store = createSeedDesignStore();
+    const user = userEvent.setup();
+    render(<StarterSelection store={store} />);
+
+    expect(screen.getByRole("heading", { name: "Starter files" })).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Include neutral starter files" })).toBeInTheDocument();
+    expect(screen.getAllByRole("checkbox", { name: /^Include starter / }).length).toBeGreaterThan(1);
+    expect(screen.getAllByRole("checkbox", { name: /^Include starter file / }).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("combobox", { name: "Repository seed preset" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("tab", { name: "Seed" }));
+    expect(screen.getByRole("combobox", { name: "Repository seed preset" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Example content" })).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: "Include neutral starter files" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: /^Include starter file / })).not.toBeInTheDocument();
   });
 });

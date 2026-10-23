@@ -16,7 +16,7 @@ export function createXstateSeedSource(design, references, sourceEntries, integr
     return `@/${path.slice(design.paths.source.length + 1).replace(/\.tsx?$/, ".js")}`;
   };
   const add = (node, filename, content, example = null) => {
-    const path = example ? exampleFilePath(node, filename, example.id) : filename ? `${node.path}/${filename}` : node.path;
+    const path = example ? exampleFilePath(node, filename) : filename ? `${node.path}/${filename}` : node.path;
     const previous = entries.get(path);
     if (previous && filename && !example) throw new TypeError(`XState runtime file conflicts with a selected seed file: ${path}.`);
     const artifact = filename || node.path.slice(node.path.lastIndexOf("/") + 1);
@@ -52,22 +52,22 @@ export function createXstateSeedSource(design, references, sourceEntries, integr
     const bindingNode = node("feature.workflow-state.bindings");
     const requiredNodes = [typesNode, machineNode, runtimeNode, effectsNode, compositionNode, bindingNode];
     if (!example && requiredNodes.some((entry) => entry.kind === "file" && !entries.has(entry.path))) continue;
-    const types = add(typesNode, "workflow.types.ts", xstateTypesSource(integration.owner), example);
-    const machine = add(machineNode, "", xstateMachineSource(integration.owner, alias(types)), example);
-    const actorTypes = add(typesNode, "workflow-actor.types.ts", xstateActorTypesSource(integration.owner, alias(machine)), example);
-    const context = add(runtimeNode, "workflow-context.ts", xstateContextSource(integration.owner, alias(actorTypes)), example);
-    const effect = add(effectsNode, "execute-workflow.ts", xstateEffectSource(integration.owner, alias(types), example?.id), example);
-    const uiProvider = add(runtimeNode, "workflow-provider.tsx", xstateActorProviderSource(integration.owner, alias(context), alias(actorTypes)), example);
-    const provider = add(compositionNode, "workflow-scope.tsx", xstateCompositionProviderSource(
+    const types = add(typesNode, example ? "order-fulfillment.types.ts" : "workflow.types.ts", xstateTypesSource(integration.owner), example);
+    const machine = add(machineNode, example ? "fulfill-order.ts" : "", xstateMachineSource(integration.owner, alias(types)), example);
+    const actorTypes = add(typesNode, example ? "order-fulfillment-actor.types.ts" : "workflow-actor.types.ts", xstateActorTypesSource(integration.owner, alias(machine)), example);
+    const context = add(runtimeNode, example ? "order-fulfillment-context.ts" : "workflow-context.ts", xstateContextSource(integration.owner, alias(actorTypes)), example);
+    const effect = add(effectsNode, example ? "submit-order.ts" : "execute-workflow.ts", xstateEffectSource(integration.owner, alias(types), example?.id), example);
+    const uiProvider = add(runtimeNode, example ? "order-fulfillment-provider.tsx" : "workflow-provider.tsx", xstateActorProviderSource(integration.owner, alias(context), alias(actorTypes)), example);
+    const provider = add(compositionNode, example ? "order-fulfillment-runtime.tsx" : "workflow-scope.tsx", xstateCompositionProviderSource(
       integration.owner, alias(uiProvider), alias(machine), alias(effect), alias(types),
     ), example);
-    const binding = add(bindingNode, "use-workflow.ts", xstateBindingSource(integration.owner, hookPlacement, alias(context), alias(machine), alias(actorTypes)), example);
+    const binding = add(bindingNode, example ? "use-order-fulfillment.ts" : "use-workflow.ts", xstateBindingSource(integration.owner, hookPlacement, alias(context), alias(machine), alias(actorTypes)), example);
     entrypoints.push(binding);
     featureProviders.push({ owner: integration.owner, path: provider, exportName: "WorkflowProvider" });
     if (example || startersEnabled) {
       const catalogPanel = example && reference.nodes.find((entry) => entry.kind === "file" && entry.owner === integration.owner && entry.exampleSet === example.id);
       const panelNode = catalogPanel ?? node("feature.ui-components");
-      const panel = add(panelNode, catalogPanel ? "" : "workflow-panel.tsx", xstatePanelSource(integration.owner, alias(binding), example?.id), example);
+      const panel = add(panelNode, catalogPanel ? "" : example ? "order-fulfillment.tsx" : "workflow-panel.tsx", xstatePanelSource(integration.owner, alias(binding), example?.id), example);
       examples.push({ owner: integration.owner, path: panel, exportName: example ? "OrderFulfillmentPanel" : "WorkflowPanel" });
     }
   }

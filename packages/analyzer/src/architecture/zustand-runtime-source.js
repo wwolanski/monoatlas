@@ -117,33 +117,90 @@ export function zustandPanelSource(spec, owner, { bindingPath, contextPath, sele
     ? [imported(bindingPath, `${spec.hook}, use${spec.name}Actions`)]
     : [imported("react", "useContext"), imported("zustand", "useStore"),
       imported(contextPath, `${spec.name}StateContext`), imported(selectorPath, `${spec.selector}, select${spec.name}Actions`)];
-  const state = bindingPath
-    ? `const value = ${spec.hook}();\n  const actions = use${spec.name}Actions();`
+  const selectedValue = bindingPath
+    ? `const value = ${spec.hook}();`
     : `const store = useContext(${spec.name}StateContext);
   if (!store) throw new Error("Render this consumer inside ${spec.name}StateProvider for its feature instance.");
-  const value = useStore(store, ${spec.selector});
-  const actions = useStore(store, select${spec.name}Actions);`;
-  const content = exampleSet === "cart-state"
-    ? `<ul>{value.map((item) => <li key={item.sku}>{item.name} × {item.quantity}</li>)}</ul>
-    <button type="button" onClick={() => actions.setItems([...value, { sku: "notebook", name: "Notebook", quantity: 1 }])}>Add notebook</button>
-    <button type="button" onClick={() => actions.reset()}>Empty cart</button>`
-    : exampleSet === "order-draft"
-      ? `<label>Delivery instructions<textarea value={value} onChange={(event) => actions.editDraft(event.target.value)} /></label>
-    <button type="button" onClick={() => actions.editDraft("Leave the parcel at reception.")}>Use standard instruction</button>
-    <button type="button" onClick={() => actions.reset()}>Clear order draft</button>`
-      : spec.name === "Ui"
+  const value = useStore(store, ${spec.selector});`;
+  const selectedActions = bindingPath
+    ? `const actions = use${spec.name}Actions();`
+    : `const actions = useStore(store, select${spec.name}Actions);`;
+
+  if (exampleSet === "cart-state") {
+    return `${renderSeedImportBlock(values, [imported("react", "ReactElement", true)])}
+
+// Optional ${owner} ${spec.module} cart example. The summary subscribes to the same provider store as the editor.
+export function ShoppingCart(): ReactElement {
+  ${selectedValue}
+  ${selectedActions}
+  const addNotebook = () => {
+    const notebook = value.find((item) => item.sku === "notebook");
+    actions.setItems(notebook
+      ? value.map((item) => item.sku === "notebook" ? { ...item, quantity: item.quantity + 1 } : item)
+      : [...value, { sku: "notebook", name: "Notebook", quantity: 1 }]);
+  };
+
+  return <section aria-label=${quote(`${owner} cart`)}>
+    <h2>Shopping cart</h2>
+    {value.length === 0
+      ? <p role="status">Your cart is empty.</p>
+      : <ul>{value.map((item) => <li key={item.sku}>{item.name} × {item.quantity}</li>)}</ul>}
+    <button type="button" onClick={addNotebook}>Add notebook</button>
+    <button type="button" onClick={() => actions.reset()}>Empty cart</button>
+    <CartSummary />
+  </section>;
+}
+
+function CartSummary(): ReactElement {
+  ${selectedValue}
+  const itemCount = value.reduce((count, item) => count + item.quantity, 0);
+  return <p role="status">{value.length} {value.length === 1 ? "product" : "products"}, {itemCount} {itemCount === 1 ? "item" : "items"} total.</p>;
+}
+`;
+  }
+
+  if (exampleSet === "order-draft") {
+    return `${renderSeedImportBlock(values, [imported("react", "ReactElement", true)])}
+
+// Optional ${owner} ${spec.module} example. The editor and preview subscribe to the same provider store.
+export function OrderDraftForm(): ReactElement {
+  return <section aria-label=${quote(`${owner} order draft`)}>
+    <h2>Order draft</h2>
+    <OrderDraftEditor />
+    <OrderDraftPreview />
+  </section>;
+}
+
+function OrderDraftEditor(): ReactElement {
+  ${selectedValue}
+  ${selectedActions}
+  return <div>
+    <label>Delivery instructions<textarea value={value} onChange={(event) => actions.editDeliveryInstructions(event.target.value)} /></label>
+    <button type="button" onClick={() => actions.editDeliveryInstructions("Leave the parcel at reception.")}>Use standard instruction</button>
+    <button type="button" onClick={() => actions.reset()}>Clear order draft</button>
+  </div>;
+}
+
+function OrderDraftPreview(): ReactElement {
+  ${selectedValue}
+  return <aside aria-label="Order preview">
+    <h3>Delivery instructions</h3>
+    <p>{value || "No delivery instructions provided."}</p>
+  </aside>;
+}
+`;
+  }
+
+  const state = `${selectedValue}\n  ${selectedActions}`;
+  const content = spec.name === "Ui"
         ? `<label>Draft text<textarea value={value} onChange={(event) => actions.editDraft(event.target.value)} /></label>
     <p role="status">{value || "Empty draft"}</p>
     <button type="button" onClick={() => actions.reset()}>Reset draft</button>`
       : `<p role="status">{value ? "Selected: " + value : "No item selected"}</p>
     <button type="button" onClick={() => actions.selectItem("item-1")}>Select first item</button>
     <button type="button" onClick={() => actions.reset()}>Reset selection</button>`;
-  const title = exampleSet === "cart-state" ? "Shopping cart"
-    : exampleSet === "order-draft" ? "Order draft"
-      : spec.name === "Ui" ? "Shared draft" : "Application selection";
-  const label = exampleSet === "cart-state" ? `${owner} cart`
-    : exampleSet === "order-draft" ? `${owner} order draft`
-      : spec.name === "Ui" ? `${owner} shared draft` : `${owner} application selection`;
+  const title = spec.name === "Ui" ? "Shared draft" : "Application selection";
+  const label = spec.name === "Ui" ? `${owner} shared draft` : `${owner} application selection`;
   return `${renderSeedImportBlock(values, [imported("react", "ReactElement", true)])}
 
 // Optional ${owner} ${spec.module} consumer example using ${spec.prefix}-binding=${spec.bindingMode} and ${spec.prefix}-selectors=${spec.selectorLayout}.
