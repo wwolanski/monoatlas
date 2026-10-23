@@ -19,10 +19,12 @@ export function ArchitectureExplorerUIStateProvider({ activeFeatureName, referen
   );
   const scope = `${state.treeView}:${activeFeatureName}`;
   const importSources = availableImportSourcesByScope[scope] ?? [];
-  if (state.scope !== scope || (state.importSource && (
+  const directoriesChanged = referenceNodes.filter((node) => node.kind === "directory").length !== state.directories.size ||
+    referenceNodes.some((node) => node.kind === "directory" && !state.directories.has(node.path));
+  if (directoriesChanged || state.scope !== scope || (state.importSource && (
     state.importSource.scope !== scope || !importSources.includes(state.importSource.path)
   ))) {
-    dispatch({ type: "context/synchronized", scope, importSources });
+    dispatch({ type: "context/synchronized", scope, importSources, nodes: referenceNodes });
   }
 
   const setSearch = useCallback((value: string) => dispatch({ type: "search/changed", value }), []);
@@ -36,6 +38,7 @@ export function ArchitectureExplorerUIStateProvider({ activeFeatureName, referen
   }, [activeFeatureName, state.treeView]);
   const clearImportSource = useCallback(() => dispatch({ type: "import-source/cleared" }), []);
   const toggleCollapsed = useCallback((path: string) => dispatch({ type: "collapse/toggled", path }), []);
+  const expandChildren = useCallback((path: string) => dispatch({ type: "collapse/expanded-children", path }), []);
   const expandAll = useCallback(() => dispatch({ type: "collapse/expanded-all" }), []);
   const collapseAll = useCallback((paths: readonly string[]) => dispatch({ type: "collapse/collapsed-all", paths }), []);
   const actions: ArchitectureExplorerUIRuntime["actions"] = useMemo(() => ({
@@ -46,9 +49,10 @@ export function ArchitectureExplorerUIStateProvider({ activeFeatureName, referen
     toggleImportSource,
     clearImportSource,
     toggleCollapsed,
+    expandChildren,
     expandAll,
     collapseAll,
-  }), [setSearch, setTreeView, setInspectorTab, selectNode, toggleImportSource, clearImportSource, toggleCollapsed, expandAll, collapseAll]);
+  }), [setSearch, setTreeView, setInspectorTab, selectNode, toggleImportSource, clearImportSource, toggleCollapsed, expandChildren, expandAll, collapseAll]);
   const value: ArchitectureExplorerUIRuntime = useMemo(() => ({ state, actions }), [state, actions]);
 
   return <ArchitectureExplorerUIStateContext.Provider value={value}>{children}</ArchitectureExplorerUIStateContext.Provider>;

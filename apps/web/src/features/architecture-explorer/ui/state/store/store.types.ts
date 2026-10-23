@@ -13,5 +13,6 @@ export interface ArchitectureExplorerUIState {
   selectedOwner: string;
   importSource: ArchitectureExplorerImportSource | null;
   collapsed: ReadonlySet<string>;
+  directories: ReadonlySet<string>;
   scope: string;
 }

@@ -10,12 +10,15 @@ type ArchitectureExplorerUIAction =
   | { type: "import-source/toggled"; path: string; scope: string }
   | { type: "import-source/cleared" }
   | { type: "collapse/toggled"; path: string }
+  | { type: "collapse/expanded-children"; path: string }
   | { type: "collapse/expanded-all" }
   | { type: "collapse/collapsed-all"; paths: readonly string[] }
-  | { type: "context/synchronized"; scope: string; importSources: readonly string[] };
+  | { type: "context/synchronized"; scope: string; importSources: readonly string[]; nodes?: readonly ArchitectureReferenceNode[] };
 
 export function createArchitectureExplorerUIState(scope: string, nodes: readonly ArchitectureReferenceNode[] = []): ArchitectureExplorerUIState {
-  const feature = nodes.find((node) => node.role === "feature");
+  const feature = nodes.find((node) => node.role === "feature" && node.owner === scope.slice(scope.indexOf(":") + 1)) ??
+    nodes.find((node) => node.role === "feature");
+  const directories = nodes.filter((node) => node.kind === "directory").map((node) => node.path);
   return {
     search: "",
     treeView: "project",
@@ -23,7 +26,8 @@ export function createArchitectureExplorerUIState(scope: string, nodes: readonly
     selectedPath: feature?.path ?? "",
     selectedOwner: feature?.owner ?? "",
     importSource: null,
-    collapsed: new Set(nodes.filter((node) => ["repository.app", "repository.shared"].includes(node.nodeId)).map((node) => node.path)),
+    collapsed: new Set(directories.filter((path) => !feature || (path !== feature.path && !feature.path.startsWith(`${path}/`)))),
+    directories: new Set(directories),
     scope,
   };
 }
@@ -56,6 +60,14 @@ export function architectureExplorerUIReducer(
       else collapsed.add(action.path);
       return { ...state, collapsed };
     }
+    case "collapse/expanded-children": {
+      const collapsed = new Set(state.collapsed);
+      collapsed.delete(action.path);
+      for (const path of state.directories) {
+        if (path.split("/").slice(0, -1).join("/") === action.path) collapsed.delete(path);
+      }
+      return { ...state, collapsed };
+    }
     case "collapse/expanded-all":
       return state.collapsed.size === 0 ? state : { ...state, collapsed: new Set() };
     case "collapse/collapsed-all":
@@ -63,8 +75,12 @@ export function architectureExplorerUIReducer(
     case "context/synchronized": {
       const sourceIsValid = state.importSource !== null && state.importSource.scope === action.scope &&
         action.importSources.includes(state.importSource.path);
-      if (state.scope === action.scope && (state.importSource === null || sourceIsValid)) return state;
-      return { ...state, scope: action.scope, importSource: sourceIsValid ? state.importSource : null };
+      const directories = action.nodes ? new Set(action.nodes.filter((node) => node.kind === "directory").map((node) => node.path)) : state.directories;
+      const directoriesChanged = directories.size !== state.directories.size || [...directories].some((path) => !state.directories.has(path));
+      if (state.scope === action.scope && (state.importSource === null || sourceIsValid) && !directoriesChanged) return state;
+      const collapsed = directoriesChanged ? new Set([...directories].filter((path) =>
+        !state.directories.has(path) || state.collapsed.has(path))) : state.collapsed;
+      return { ...state, scope: action.scope, importSource: sourceIsValid ? state.importSource : null, directories, collapsed };
     }
   }
 }

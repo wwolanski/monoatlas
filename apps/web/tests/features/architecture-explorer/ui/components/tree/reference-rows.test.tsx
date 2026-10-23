@@ -21,7 +21,7 @@ describe("architecture tree content markers", () => {
     } });
     const folders: ReferenceTreeNode[] = reference.nodes.filter((node) => node.owner === "orders" && node.responsibility)
       .map((node) => ({ ...node, children: [] }));
-    render(<ReferenceRows nodes={folders} collapsed={new Set()} toggle={vi.fn()} selected="" select={vi.fn()} searching={false}
+    render(<ReferenceRows nodes={folders} collapsed={new Set()} toggle={vi.fn()} expandChildren={vi.fn()} selected="" select={vi.fn()} searching={false}
       feedback={{ source: folders, entries: folders, flashes: new Map(), removed: new Set(), unread: new Set(), revision: 0, acknowledge: vi.fn() }}
       importProjection={null} importSourcePath={null} importSources={new Set()} toggleImportSource={vi.fn()} />);
 
@@ -33,7 +33,7 @@ describe("architecture tree content markers", () => {
   });
 
   it("labels required base files, optional starters, and colors example origin and suffix from catalog identity", () => {
-    render(<ReferenceRows nodes={nodes} collapsed={new Set()} toggle={vi.fn()} selected="" select={vi.fn()} searching={false}
+    render(<ReferenceRows nodes={nodes} collapsed={new Set()} toggle={vi.fn()} expandChildren={vi.fn()} selected="" select={vi.fn()} searching={false}
       feedback={{ source: nodes, entries: nodes, flashes: new Map(), removed: new Set(), unread: new Set(), revision: 0, acknowledge: vi.fn() }}
       importProjection={null} importSourcePath={null} importSources={new Set()} toggleImportSource={vi.fn()} />);
 

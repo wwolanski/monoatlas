@@ -1,6 +1,6 @@
 import { ChevronRightIcon } from "@radix-ui/react-icons";
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
-import { type CSSProperties, type ReactElement } from "react";
+import { type CSSProperties, type MouseEvent, type ReactElement } from "react";
 
 import { FolderIcon, SemanticMark } from "@web/shared/ui/architecture/architecture-visuals.js";
 import { catalog, ROLES } from "@web/shared/ui/architecture/model/catalog-presentation.js";
@@ -12,7 +12,7 @@ import type { TreeFeedback } from "@web/features/architecture-explorer/ui/model/
 
 import type { ArchitectureImportProjection } from "@repoatlas/analyzer/architecture";
 
-interface ReferenceRowsProps { nodes: readonly ReferenceTreeNode[]; collapsed: ReadonlySet<string>; toggle: (path: string) => void; selected: string; select: (path: string, owner: string) => void; searching: boolean; defaultOwner?: string; feedback: TreeFeedback & { acknowledge: (path: string) => void }; importProjection: ArchitectureImportProjection | null; importSourcePath: string | null; importSources: ReadonlySet<string>; toggleImportSource: (path: string) => void; }
+interface ReferenceRowsProps { nodes: readonly ReferenceTreeNode[]; collapsed: ReadonlySet<string>; toggle: (path: string) => void; expandChildren: (path: string) => void; selected: string; select: (path: string, owner: string) => void; searching: boolean; defaultOwner?: string; feedback: TreeFeedback & { acknowledge: (path: string) => void }; importProjection: ArchitectureImportProjection | null; importSourcePath: string | null; importSources: ReadonlySet<string>; toggleImportSource: (path: string) => void; }
 
 function TreeFileName({ node, exampleColor }: { node: ReferenceTreeNode; exampleColor?: string }): ReactElement {
   const filename = node.path.split("/").at(-1) ?? node.path;
@@ -31,7 +31,7 @@ function visibleRows(nodes: readonly ReferenceTreeNode[], collapsed: ReadonlySet
   ]);
 }
 
-function ReferenceRow({ node, depth, collapsed, toggle, selected, select, searching, defaultOwner = "repository", feedback, importSourcePath, importSources, toggleImportSource, importTargets }: Omit<ReferenceRowsProps, "nodes" | "importProjection"> & { node: ReferenceTreeNode; depth: number; importTargets: ReadonlyMap<string, ArchitectureImportProjection["targets"][number]> }): ReactElement {
+function ReferenceRow({ node, depth, collapsed, toggle, expandChildren, selected, select, searching, defaultOwner = "repository", feedback, importSourcePath, importSources, toggleImportSource, importTargets }: Omit<ReferenceRowsProps, "nodes" | "importProjection"> & { node: ReferenceTreeNode; depth: number; importTargets: ReadonlyMap<string, ArchitectureImportProjection["targets"][number]> }): ReactElement {
   const present = useIsPresent();
   const depthStyle: CSSProperties & { "--depth": number } = { "--depth": depth };
   const open = searching || !collapsed.has(node.path);
@@ -40,11 +40,21 @@ function ReferenceRow({ node, depth, collapsed, toggle, selected, select, search
   const importTarget = importTargets.get(node.path);
   const importingFrom = importSourcePath === node.path;
   const example = node.exampleSet ? catalog.examples[node.exampleSet] : undefined;
+  const middleMouseHandlers = {
+    onMouseDown: (event: MouseEvent<HTMLButtonElement>): void => {
+      if (event.button === 1 && node.kind === "directory") event.preventDefault();
+    },
+    onAuxClick: (event: MouseEvent<HTMLButtonElement>): void => {
+      if (event.button !== 1 || node.kind !== "directory" || searching || removed) return;
+      event.preventDefault();
+      expandChildren(node.path);
+    },
+  };
   const importDetails = importTarget ? [importTarget.reasons.join(" "), importTarget.ruleIds.length ? `Rules: ${importTarget.ruleIds.join(", ")}` : ""].filter(Boolean).join(" ") : undefined;
   return <div className={`file-row${selected === node.path ? " is-selected" : ""}${removed ? " is-removing" : ""}${importTarget ? ` is-import-${importTarget.status}` : ""}${importingFrom ? " is-import-source" : ""}`} data-import-status={importTarget?.status} inert={!present} aria-hidden={!present || undefined} style={depthStyle} onMouseEnter={() => feedback.acknowledge(node.path)} onFocus={() => feedback.acknowledge(node.path)}>
     {flash && <span key={flash.revision} className={`file-change-highlight is-${flash.kind}`} aria-hidden="true" />}
-    {node.children.length > 0 ? <button className="tree-toggle" aria-expanded={open} aria-label={`${open ? "Collapse" : "Expand"} ${node.path}`} onClick={() => toggle(node.path)} disabled={searching || removed}><ChevronRightIcon /></button> : <span className="tree-toggle-placeholder" />}
-    <button className="file-select" aria-label={`Inspect ${node.path}`} aria-pressed={selected === node.path} disabled={removed} onClick={() => select(node.path, node.owner ?? defaultOwner)} title={importDetails}>
+    {node.children.length > 0 ? <button {...middleMouseHandlers} className="tree-toggle" aria-expanded={open} aria-label={`${open ? "Collapse" : "Expand"} ${node.path}`} onClick={() => toggle(node.path)} disabled={searching || removed}><ChevronRightIcon /></button> : <span className="tree-toggle-placeholder" />}
+    <button {...middleMouseHandlers} className="file-select" aria-label={`Inspect ${node.path}`} aria-pressed={selected === node.path} disabled={removed} onClick={() => select(node.path, node.owner ?? defaultOwner)} title={importDetails}>
       {node.module && catalog.modules[node.module]
         ? <SemanticMark identity={catalog.modules[node.module].identity} className="tree-identity" />
         : <FolderIcon role={node.role} file={node.kind === "file"} />}

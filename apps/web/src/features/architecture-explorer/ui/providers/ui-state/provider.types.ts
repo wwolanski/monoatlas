@@ -10,6 +10,7 @@ export interface ArchitectureExplorerUIRuntime {
     toggleImportSource: (path: string) => void;
     clearImportSource: () => void;
     toggleCollapsed: (path: string) => void;
+    expandChildren: (path: string) => void;
     expandAll: () => void;
     collapseAll: (paths: readonly string[]) => void;
   };
