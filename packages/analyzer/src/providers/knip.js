@@ -6,11 +6,12 @@ import path from "node:path";
 import { minimatch } from "minimatch";
 import ts from "typescript";
 
-import { selectedBaseScaffoldNode } from "#src/config/base-scaffold.js";
+import { declaredScaffoldNode } from "#src/config/base-scaffold.js";
 import { createDiagnostic } from "#src/core/diagnostic.js";
 import { DEFAULT_REPOATLAS_TSCONFIG, loadConfig } from "#src/config/load-config.js";
 import { getRuleControl, isRuleEnabled } from "#src/config/rule-controls.js";
 import { requiredIntegrationDependencies } from "#src/providers/library-integration-manifests.js";
+import { resolveClientTesting, resolvePackageTesting } from "#src/architecture/client-testing.js";
 
 const KNIP_NO_TSCONFIG = ".repoatlas/.repoatlas-no-tsconfig.json";
 
@@ -211,6 +212,15 @@ export function normalizeKnipReport(
   const integrationDependencies = scaffoldSettings?.architecture
     ? requiredIntegrationDependencies({ root, architecture: scaffoldSettings.architecture, paths: scaffoldSettings.paths })
     : new Map();
+  const testingDependencies = new Map();
+  if (scaffoldSettings?.testing) {
+    const { testing, paths } = scaffoldSettings;
+    const plans = [
+      ...(Object.hasOwn(testing, "client") ? [resolveClientTesting(paths, testing.client)] : []),
+      ...(testing.packages ?? []).map((entry) => resolvePackageTesting(paths, entry)),
+    ];
+    for (const plan of plans) testingDependencies.set(path.resolve(root, plan.manifest), new Set(Object.keys(plan.dependencies)));
+  }
   for (const entry of report.issues ?? []) {
     for (const [issueType, metadata] of Object.entries(KNIP_ISSUE_RULES)) {
       const values = entry[issueType];
@@ -224,6 +234,8 @@ export function normalizeKnipReport(
         const file = entry.file ? normalizeKnipFile(root, entry.file) : null;
         if (issueType === "dependencies" && file && item?.name &&
             integrationDependencies.get(path.resolve(root, file))?.has(item.name)) continue;
+        if (issueType === "devDependencies" && file && item?.name &&
+            testingDependencies.get(path.resolve(root, file))?.has(item.name)) continue;
         if (isIgnoredKnipFile(file, ignores)) continue;
         if (
           file &&
@@ -235,7 +247,7 @@ export function normalizeKnipReport(
           issueType === "files" &&
           file &&
           scaffoldSettings &&
-          selectedBaseScaffoldNode(path.resolve(root, file), { root, ...scaffoldSettings }) &&
+          declaredScaffoldNode(path.resolve(root, file), { root, ...scaffoldSettings }) &&
           isCommentOnlySource(root, file)
         ) {
           scaffoldFiles.push({ file, status: "awaiting-implementation" });
@@ -343,6 +355,7 @@ export function runKnip({
     scaffoldSettings = {
       architecture: repositoryConfig.architecture,
       paths: repositoryConfig.paths,
+      testing: repositoryConfig.testing,
       selection: repositoryConfig.scaffolding?.selection ?? { excluded: [], examples: [] },
       includeRoots: ["packages", "tests"].filter((role) => repositoryConfig.paths[role] !== null),
     };

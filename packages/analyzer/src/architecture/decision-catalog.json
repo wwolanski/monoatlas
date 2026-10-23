@@ -183,8 +183,8 @@
           "role": "infrastructure",
           "description": "Implement feature application ports with configured HTTP transport.",
           "presence": "optional",
-          "contentKind": "base",
-          "templateId": "seed.base.gateway",
+          "contentKind": "starter",
+          "templateId": "seed.starter.gateway",
           "templateVersion": 1,
           "seedSelection": "file"
         }
@@ -230,8 +230,8 @@
           "role": "state",
           "description": "Own feature client state, initialization and transitions.",
           "presence": "optional",
-          "contentKind": "base",
-          "templateId": "seed.base.feature-store",
+          "contentKind": "starter",
+          "templateId": "seed.starter.feature-store",
           "templateVersion": 1,
           "seedSelection": "file",
           "stateRole": "store"
@@ -324,9 +324,9 @@
           "nodeId": "feature.ui-state.definition",
           "owner": "feature",
           "kind": "file",
-          "contentKind": "base",
+          "contentKind": "starter",
           "presence": "optional",
-          "templateId": "seed.base.ui-store",
+          "templateId": "seed.starter.ui-store",
           "templateVersion": 1,
           "seedSelection": "file",
           "stateRole": "store",
@@ -371,9 +371,9 @@
           "nodeId": "feature.workflow-state.definition",
           "owner": "feature",
           "kind": "file",
-          "contentKind": "base",
+          "contentKind": "starter",
           "presence": "optional",
-          "templateId": "seed.base.workflow",
+          "templateId": "seed.starter.workflow",
           "templateVersion": 1,
           "seedSelection": "file",
           "stateRole": "workflow",
@@ -426,11 +426,11 @@
           "owner": "repository",
           "module": "global-state",
           "role": "state",
-          "contentKind": "base",
+          "contentKind": "starter",
           "presence": "optional",
           "stateRole": "store",
           "kind": "file",
-          "templateId": "seed.base.app-state",
+          "templateId": "seed.starter.app-state",
           "templateVersion": 1,
           "seedSelection": "file",
           "description": "Editable global client state definition; business names and files are not required implementations."
@@ -467,8 +467,8 @@
               "role": "application",
               "description": "Orchestrate operations through injected ports.",
               "presence": "optional",
-              "contentKind": "base",
-              "templateId": "seed.base.use-cases",
+              "contentKind": "starter",
+              "templateId": "seed.starter.use-cases",
               "templateVersion": 1,
               "seedSelection": "file"
             }
@@ -489,7 +489,7 @@
               "nodeId": "feature.use-case-organization.read-write.application-read",
               "owner": "feature",
               "contentKind": "structural",
-              "presence": "required"
+              "presence": "optional"
             },
             {
               "path": "{application}/write",
@@ -498,7 +498,7 @@
               "nodeId": "feature.use-case-organization.read-write.application-write",
               "owner": "feature",
               "contentKind": "structural",
-              "presence": "required"
+              "presence": "optional"
             },
             {
               "path": "{application}/read/queries.ts",
@@ -509,8 +509,8 @@
               "role": "application",
               "description": "Define application read operations through injected ports.",
               "presence": "optional",
-              "contentKind": "base",
-              "templateId": "seed.base.app-queries",
+              "contentKind": "starter",
+              "templateId": "seed.starter.app-queries",
               "templateVersion": 1,
               "seedSelection": "file"
             },
@@ -523,8 +523,8 @@
               "role": "application",
               "description": "Define application commands and transitions.",
               "presence": "optional",
-              "contentKind": "base",
-              "templateId": "seed.base.app-commands",
+              "contentKind": "starter",
+              "templateId": "seed.starter.app-commands",
               "templateVersion": 1,
               "seedSelection": "file"
             }
@@ -580,11 +580,11 @@
               "kind": "file",
               "role": "infrastructure",
               "description": "Configure shared technical HTTP transport.",
-              "presence": "optional",
+              "presence": "required",
               "contentKind": "base",
               "templateId": "seed.base.http-client",
               "templateVersion": 1,
-              "seedSelection": "file"
+              "requires": "backend-integration"
             }
           ],
           "identity": {
@@ -616,7 +616,7 @@
               "nodeId": "feature.http-client.feature.infrastructure-http",
               "owner": "feature",
               "contentKind": "structural",
-              "presence": "required"
+              "presence": "optional"
             },
             {
               "path": "{infrastructure}/http/client.ts",
@@ -626,12 +626,11 @@
               "kind": "file",
               "role": "infrastructure",
               "description": "Configure feature-local technical HTTP transport.",
-              "presence": "optional",
+              "presence": "required",
               "contentKind": "base",
               "templateId": "seed.base.http-client",
               "templateVersion": 1,
-              "requires": "backend-integration",
-              "seedSelection": "file"
+              "requires": "backend-integration"
             }
           ],
           "identity": {
@@ -692,7 +691,7 @@
               "nodeId": "feature.api-operations.read-write.api-read",
               "owner": "feature",
               "contentKind": "structural",
-              "presence": "required"
+              "presence": "optional"
             },
             {
               "path": "{infrastructure}/api/write",
@@ -701,7 +700,7 @@
               "nodeId": "feature.api-operations.read-write.api-write",
               "owner": "feature",
               "contentKind": "structural",
-              "presence": "required"
+              "presence": "optional"
             },
             {
               "path": "{infrastructure}/api/read/queries.ts",
@@ -712,8 +711,8 @@
               "role": "infrastructure",
               "description": "Implement remote reads behind application contracts.",
               "presence": "optional",
-              "contentKind": "base",
-              "templateId": "seed.base.api-queries",
+              "contentKind": "starter",
+              "templateId": "seed.starter.api-queries",
               "templateVersion": 1,
               "seedSelection": "file"
             },
@@ -726,8 +725,8 @@
               "role": "infrastructure",
               "description": "Implement remote writes behind application contracts.",
               "presence": "optional",
-              "contentKind": "base",
-              "templateId": "seed.base.api-commands",
+              "contentKind": "starter",
+              "templateId": "seed.starter.api-commands",
               "templateVersion": 1,
               "seedSelection": "file"
             }
@@ -781,7 +780,7 @@
               "nodeId": "feature.api-contracts.dto.api-dto",
               "owner": "feature",
               "contentKind": "structural",
-              "presence": "required"
+              "presence": "optional"
             },
             {
               "path": "{infrastructure}/api/mappers",
@@ -791,7 +790,7 @@
               "nodeId": "feature.api-contracts.dto.api-mappers",
               "owner": "feature",
               "contentKind": "structural",
-              "presence": "required"
+              "presence": "optional"
             },
             {
               "path": "{infrastructure}/api/dto/transport.types.ts",
@@ -802,8 +801,8 @@
               "role": "infrastructure",
               "description": "Define real backend request and response shapes.",
               "presence": "optional",
-              "contentKind": "base",
-              "templateId": "seed.base.dto",
+              "contentKind": "starter",
+              "templateId": "seed.starter.dto",
               "templateVersion": 1,
               "seedSelection": "file"
             },
@@ -816,8 +815,8 @@
               "role": "infrastructure",
               "description": "Translate transport shapes into owned values.",
               "presence": "optional",
-              "contentKind": "base",
-              "templateId": "seed.base.mappers",
+              "contentKind": "starter",
+              "templateId": "seed.starter.mappers",
               "templateVersion": 1,
               "seedSelection": "file"
             }
@@ -871,7 +870,7 @@
               "nodeId": "feature.state-selectors.directory.state-selectors",
               "owner": "feature",
               "contentKind": "structural",
-              "presence": "required",
+              "presence": "optional",
               "stateRole": "selector"
             },
             {
@@ -883,8 +882,8 @@
               "role": "state",
               "description": "Derive values from feature client state.",
               "presence": "optional",
-              "contentKind": "base",
-              "templateId": "seed.base.selectors",
+              "contentKind": "starter",
+              "templateId": "seed.starter.selectors",
               "templateVersion": 1,
               "seedSelection": "file",
               "stateRole": "selector"
@@ -963,7 +962,7 @@
               "nodeId": "feature.cache-invalidation.events.application-events",
               "owner": "feature",
               "contentKind": "structural",
-              "presence": "required"
+              "presence": "optional"
             },
             {
               "path": "{composition}/cache",
@@ -974,7 +973,7 @@
               "nodeId": "feature.cache-invalidation.events.composition-cache",
               "owner": "feature",
               "contentKind": "structural",
-              "presence": "required"
+              "presence": "optional"
             },
             {
               "path": "{infrastructure}/api/cache/invalidation",
@@ -985,7 +984,7 @@
               "nodeId": "feature.cache-invalidation.events.cache-invalidation",
               "owner": "feature",
               "contentKind": "structural",
-              "presence": "required"
+              "presence": "optional"
             },
             {
               "path": "{application}/events/events.ts",
@@ -996,8 +995,8 @@
               "role": "application",
               "description": "Define application-owned events and publication contracts.",
               "presence": "optional",
-              "contentKind": "base",
-              "templateId": "seed.base.events",
+              "contentKind": "starter",
+              "templateId": "seed.starter.events",
               "templateVersion": 1,
               "seedSelection": "file"
             },
@@ -1010,8 +1009,8 @@
               "role": "composition",
               "description": "Connect event publication to private cache invalidation.",
               "presence": "optional",
-              "contentKind": "base",
-              "templateId": "seed.base.connect-cache",
+              "contentKind": "starter",
+              "templateId": "seed.starter.connect-cache",
               "templateVersion": 1,
               "seedSelection": "file"
             },
@@ -1024,8 +1023,8 @@
               "role": "infrastructure",
               "description": "Translate application events into targeted cache invalidation.",
               "presence": "optional",
-              "contentKind": "base",
-              "templateId": "seed.base.invalidate",
+              "contentKind": "starter",
+              "templateId": "seed.starter.invalidate",
               "templateVersion": 1,
               "seedSelection": "file"
             }
@@ -1485,7 +1484,7 @@
               "nodeId": "feature.ui-state-selectors.directory.state-selectors",
               "owner": "feature",
               "contentKind": "structural",
-              "presence": "required",
+              "presence": "optional",
               "stateRole": "selector",
               "module": "ui-state"
             },
@@ -1498,8 +1497,8 @@
               "role": "ui",
               "description": "Derive values from feature client state.",
               "presence": "optional",
-              "contentKind": "base",
-              "templateId": "seed.base.selectors",
+              "contentKind": "starter",
+              "templateId": "seed.starter.selectors",
               "templateVersion": 1,
               "seedSelection": "file",
               "stateRole": "selector"
@@ -1699,9 +1698,9 @@
               "module": "ui",
               "owner": "feature",
               "kind": "file",
-              "contentKind": "base",
+              "contentKind": "starter",
               "presence": "optional",
-              "templateId": "seed.base.view-model",
+              "templateId": "seed.starter.view-model",
               "templateVersion": 1,
               "seedSelection": "file"
             }
@@ -1722,9 +1721,9 @@
               "module": "ui",
               "owner": "feature",
               "contentKind": "structural",
-              "presence": "required",
+              "presence": "optional",
               "open": true,
-              "description": "Pure presentation helpers; shared-state projections belong to their owner\u2019s selectors.",
+              "description": "Pure presentation helpers; shared-state projections belong to their owner’s selectors.",
               "rules": [
                 "ARCH-031"
               ]
@@ -1737,9 +1736,9 @@
               "module": "ui",
               "owner": "feature",
               "kind": "file",
-              "contentKind": "base",
+              "contentKind": "starter",
               "presence": "optional",
-              "templateId": "seed.base.view-model",
+              "templateId": "seed.starter.view-model",
               "templateVersion": 1,
               "seedSelection": "file"
             }
@@ -1960,7 +1959,7 @@
               "nodeId": "repository.global-state.selectors",
               "owner": "repository",
               "contentKind": "structural",
-              "presence": "required",
+              "presence": "optional",
               "stateRole": "selector",
               "module": "global-state"
             },
@@ -1973,8 +1972,8 @@
               "role": "state",
               "description": "Pure projections of global client state snapshots.",
               "presence": "optional",
-              "contentKind": "base",
-              "templateId": "seed.base.selectors",
+              "contentKind": "starter",
+              "templateId": "seed.starter.selectors",
               "templateVersion": 1,
               "seedSelection": "file",
               "stateRole": "selector",
@@ -2770,245 +2769,18 @@
       }
     }
   },
-  "generationDependencies": [
-    {
-      "when": {
-        "extension": "backend-integration",
-        "enabled": true,
-        "decision": "http-client",
-        "value": "shared"
-      },
-      "requires": {
-        "nodeId": "transport.shared-http",
-        "owner": "repository"
-      },
-      "message": "The active backend uses the selected shared HTTP transport; keep the shared HTTP boundary in the project."
-    },
-    {
-      "when": {
-        "extension": "ui-state",
-        "enabled": true,
-        "decision": "ui-state-engine",
-        "value": "react"
-      },
-      "requires": {
-        "nodeId": "feature.ui-state.definition",
-        "owner": "feature"
-      },
-      "message": "The native React UI-state seed needs its model and selected projections. Keep this starter selected so its provider and consumer hooks have a complete implementation."
-    },
-    {
-      "when": {
-        "extension": "ui-state",
-        "enabled": true,
-        "decision": "ui-state-engine",
-        "value": "react",
-        "requiresDecisions": {
-          "ui-state-selectors": [
-            "directory"
-          ]
-        }
-      },
-      "requires": {
-        "nodeId": "feature.ui-selectors-directory",
-        "owner": "feature"
-      },
-      "message": "The native React UI-state seed needs its model and selected projections. Keep this starter selected so its provider and consumer hooks have a complete implementation."
-    },
-    {
-      "when": {
-        "extension": "client-state",
-        "enabled": true,
-        "decision": "state-engine",
-        "value": "zustand"
-      },
-      "requires": {
-        "nodeId": "feature.store",
-        "owner": "feature"
-      },
-      "message": "The Zustand seed needs its store model and selected projections to generate a complete runtime. Keep these starters selected; they remain editable after generation."
-    },
-    {
-      "when": {
-        "extension": "client-state",
-        "enabled": true,
-        "decision": "state-engine",
-        "value": "zustand",
-        "requiresDecisions": {
-          "state-selectors": [
-            "directory"
-          ]
-        }
-      },
-      "requires": {
-        "nodeId": "feature.selectors-directory",
-        "owner": "feature"
-      },
-      "message": "The Zustand seed needs its store model and selected projections to generate a complete runtime. Keep these starters selected; they remain editable after generation."
-    },
-    {
-      "when": {
-        "extension": "ui-state",
-        "enabled": true,
-        "decision": "ui-state-engine",
-        "value": "zustand"
-      },
-      "requires": {
-        "nodeId": "feature.ui-state.definition",
-        "owner": "feature"
-      },
-      "message": "The Zustand seed needs its store model and selected projections to generate a complete runtime. Keep these starters selected; they remain editable after generation."
-    },
-    {
-      "when": {
-        "extension": "ui-state",
-        "enabled": true,
-        "decision": "ui-state-engine",
-        "value": "zustand",
-        "requiresDecisions": {
-          "ui-state-selectors": [
-            "directory"
-          ]
-        }
-      },
-      "requires": {
-        "nodeId": "feature.ui-selectors-directory",
-        "owner": "feature"
-      },
-      "message": "The Zustand seed needs its store model and selected projections to generate a complete runtime. Keep these starters selected; they remain editable after generation."
-    },
-    {
-      "when": {
-        "extension": "global-state",
-        "enabled": true,
-        "decision": "global-state-engine",
-        "value": "react"
-      },
-      "requires": {
-        "nodeId": "repository.global-state.definition",
-        "owner": "repository"
-      },
-      "message": "The global-state seed needs its model, selected projections and provider to generate a working application. Keep these starters selected; their code and filenames remain editable after generation."
-    },
-    {
-      "when": {
-        "extension": "global-state",
-        "enabled": true,
-        "decision": "global-state-engine",
-        "value": "react",
-        "requiresDecisions": {
-          "global-state-selectors": [
-            "directory"
-          ]
-        }
-      },
-      "requires": {
-        "nodeId": "repository.global-state.selectors-definition",
-        "owner": "repository"
-      },
-      "message": "The global-state seed needs its model, selected projections and provider to generate a working application. Keep these starters selected; their code and filenames remain editable after generation."
-    },
-    {
-      "when": {
-        "extension": "global-state",
-        "enabled": true,
-        "decision": "global-state-engine",
-        "value": "react"
-      },
-      "requires": {
-        "nodeId": "repository.global-state.runtime",
-        "owner": "repository"
-      },
-      "message": "The global-state seed needs its model, selected projections and provider to generate a working application. Keep these starters selected; their code and filenames remain editable after generation."
-    },
-    {
-      "when": {
-        "extension": "global-state",
-        "enabled": true,
-        "decision": "global-state-engine",
-        "value": "react",
-        "requiresDecisions": {
-          "global-state-binding": [
-            "hooks"
-          ]
-        }
-      },
-      "requires": {
-        "nodeId": "repository.global-state.bindings",
-        "owner": "repository"
-      },
-      "message": "The global-state seed needs its model, selected projections and provider to generate a working application. Keep these starters selected; their code and filenames remain editable after generation."
-    },
-    {
-      "when": {
-        "extension": "global-state",
-        "enabled": true,
-        "decision": "global-state-engine",
-        "value": "zustand"
-      },
-      "requires": {
-        "nodeId": "repository.global-state.definition",
-        "owner": "repository"
-      },
-      "message": "The global-state seed needs its model, selected projections and provider to generate a working application. Keep these starters selected; their code and filenames remain editable after generation."
-    },
-    {
-      "when": {
-        "extension": "global-state",
-        "enabled": true,
-        "decision": "global-state-engine",
-        "value": "zustand",
-        "requiresDecisions": {
-          "global-state-selectors": [
-            "directory"
-          ]
-        }
-      },
-      "requires": {
-        "nodeId": "repository.global-state.selectors-definition",
-        "owner": "repository"
-      },
-      "message": "The global-state seed needs its model, selected projections and provider to generate a working application. Keep these starters selected; their code and filenames remain editable after generation."
-    },
-    {
-      "when": {
-        "extension": "global-state",
-        "enabled": true,
-        "decision": "global-state-engine",
-        "value": "zustand"
-      },
-      "requires": {
-        "nodeId": "repository.global-state.runtime",
-        "owner": "repository"
-      },
-      "message": "The global-state seed needs its model, selected projections and provider to generate a working application. Keep these starters selected; their code and filenames remain editable after generation."
-    },
-    {
-      "when": {
-        "extension": "global-state",
-        "enabled": true,
-        "decision": "global-state-engine",
-        "value": "zustand",
-        "requiresDecisions": {
-          "global-state-binding": [
-            "hooks"
-          ]
-        }
-      },
-      "requires": {
-        "nodeId": "repository.global-state.bindings",
-        "owner": "repository"
-      },
-      "message": "The global-state seed needs its model, selected projections and provider to generate a working application. Keep these starters selected; their code and filenames remain editable after generation."
-    }
-  ],
+  "generationDependencies": [],
   "examples": {
     "tanstack-query-orders": {
-      "label": "TanStack Query orders",
-      "description": "Editable orders list, mutation and invalidation with a local demo API. Requires the selected Query integration and React + Vite.",
+      "label": "Orders API",
+      "description": "An orders list creates orders and refreshes server data through feature-owned API contracts.",
       "owner": "feature",
       "integration": "tanstack-query",
-      "nodes": []
+      "nodes": [],
+      "identity": {
+        "icon": "database",
+        "color": "cyan"
+      }
     },
     "inventory-reservation": {
       "label": "Inventory reservation",
@@ -3029,7 +2801,7 @@
           "allowFiles": true
         },
         {
-          "path": "{domain}/examples/reserve-stock.ts",
+          "path": "{domain}/examples/_inventory-reservation.reserve-stock.example.ts",
           "nodeId": "feature.example.inventory-reservation.reserve-stock",
           "owner": "feature",
           "module": "domain",
@@ -3050,11 +2822,15 @@
           "targetNodeId": "feature.example.inventory-reservation.reserve-stock"
         }
       ],
-      "description": "A small pure domain operation that reserves a positive quantity from available stock."
+      "description": "Reserve a positive quantity from available warehouse stock using a pure domain operation.",
+      "identity": {
+        "icon": "warehouse",
+        "color": "blue"
+      }
     },
-    "react-ui-state": {
-      "label": "Shared React UI state",
-      "description": "Two UI consumers share selection and draft state within one provider. Separate feature instances remain isolated.",
+    "product-filters": {
+      "label": "Product filters",
+      "description": "A product list and search controls share filter selections and a search draft within one feature instance.",
       "owner": "feature",
       "requires": [
         "ui-state"
@@ -3067,51 +2843,55 @@
       "nodes": [
         {
           "nodeId": "feature.ui-state-demo.selection-panel",
-          "path": "{ui}/components/state-selection-panel.tsx",
+          "path": "{ui}/components/_product-filters.state-selection-panel.example.tsx",
           "owner": "feature",
           "module": "ui-state",
           "kind": "file",
           "role": "ui",
           "contentKind": "example",
           "presence": "optional",
-          "exampleSet": "react-ui-state",
+          "exampleSet": "product-filters",
           "templateId": "seed.example.react-ui-state",
           "templateVersion": 1,
-          "description": "Editable native shared-state demonstration; generated only when this example is selected."
+          "description": "Product filtering scenario; optional example code governed by the selected UI-state contract."
         },
         {
           "nodeId": "feature.ui-state-demo.draft-panel",
-          "path": "{ui}/components/state-draft-panel.tsx",
+          "path": "{ui}/components/_product-filters.state-draft-panel.example.tsx",
           "owner": "feature",
           "module": "ui-state",
           "kind": "file",
           "role": "ui",
           "contentKind": "example",
           "presence": "optional",
-          "exampleSet": "react-ui-state",
+          "exampleSet": "product-filters",
           "templateId": "seed.example.react-ui-state",
           "templateVersion": 1,
-          "description": "Editable native shared-state demonstration; generated only when this example is selected."
+          "description": "Product filtering scenario; optional example code governed by the selected UI-state contract."
         },
         {
           "nodeId": "feature.ui-state-demo.composition",
-          "path": "{composition}/ui-state-demo.tsx",
+          "path": "{composition}/_product-filters.ui-state-demo.example.tsx",
           "owner": "feature",
           "module": "ui-state",
           "kind": "file",
           "role": "composition",
           "contentKind": "example",
           "presence": "optional",
-          "exampleSet": "react-ui-state",
+          "exampleSet": "product-filters",
           "templateId": "seed.example.react-ui-state",
           "templateVersion": 1,
-          "description": "Editable native shared-state demonstration; generated only when this example is selected."
+          "description": "Product filtering scenario; optional example code governed by the selected UI-state contract."
         }
-      ]
+      ],
+      "identity": {
+        "icon": "filter",
+        "color": "violet"
+      }
     },
-    "zustand-state": {
-      "label": "Zustand application selection",
-      "description": "Editable isolated state demonstration; generated only when explicitly selected.",
+    "cart-state": {
+      "label": "Shopping cart",
+      "description": "A shopping cart shares its selected product and quantity across consumers, with isolated feature instances.",
       "owner": "feature",
       "integration": "zustand",
       "requires": [
@@ -3122,11 +2902,15 @@
           "zustand"
         ]
       },
-      "nodes": []
+      "nodes": [],
+      "identity": {
+        "icon": "shopping-cart",
+        "color": "emerald"
+      }
     },
-    "zustand-ui-state": {
-      "label": "Zustand UI draft",
-      "description": "Editable isolated state demonstration; generated only when explicitly selected.",
+    "order-draft": {
+      "label": "Order draft",
+      "description": "An order form shares its draft between an editor and preview inside one feature instance.",
       "owner": "feature",
       "integration": "zustand-ui",
       "requires": [
@@ -3137,11 +2921,15 @@
           "zustand"
         ]
       },
-      "nodes": []
+      "nodes": [],
+      "identity": {
+        "icon": "file-pen-line",
+        "color": "amber"
+      }
     },
-    "xstate-workflow": {
-      "label": "XState workflow",
-      "description": "Optional start, success, error, retry and cancellation demonstration. The workflow runtime remains available without this panel.",
+    "order-fulfillment": {
+      "label": "Order fulfillment",
+      "description": "Submit an order for fulfillment, inspect its result, retry a failed submission or cancel pending work.",
       "owner": "feature",
       "integration": "xstate",
       "requires": [
@@ -3152,7 +2940,11 @@
           "xstate"
         ]
       },
-      "nodes": []
+      "nodes": [],
+      "identity": {
+        "icon": "package-check",
+        "color": "orange"
+      }
     }
   },
   "stateEngines": {

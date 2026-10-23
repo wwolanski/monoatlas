@@ -17,7 +17,7 @@ describe("browser-safe change comparison", () => {
     expect(result.choices.effective).toContainEqual(expect.objectContaining({ id: "api-operations",
       after: expect.objectContaining({ value: "read-write", module: "backend-integration", scope: "feature", owner: "orders", source: "feature" }) }));
     expect(result.boundaries).toContainEqual(expect.objectContaining({ path: "src/features/orders/adapters/api/read", before: null,
-      after: expect.objectContaining({ role: "infrastructure", presence: "required" }) }));
+      after: expect.objectContaining({ role: "infrastructure", presence: "optional" }) }));
     expect(result.boundaries.every((entry) => entry.path.startsWith("src/features/orders/"))).toBe(true);
     const nextBilling = createReferenceArchitecture({ architecture: result.targetContract.architecture, featureName: "billing" });
     for (const key of ["nodes", "decisionRecord", "extensionRecord", "presetRecord", "policyBindings", "flows"]) expect(nextBilling[key]).toEqual(billing[key]);
@@ -49,9 +49,9 @@ describe("browser-safe change comparison", () => {
       Object.keys(contract.architecture.features.orders.decisions).sort());
     expect(result.targetContract.architecture.features.reports.presets).toEqual({});
     expect(result.boundaries).toContainEqual(expect.objectContaining({ path: "src/features/reports", before: null }));
-    expect(result.boundaries.find((entry) => entry.path.endsWith("gateway.ts"))).toMatchObject({
-      after: expect.objectContaining({ kind: "file", presence: "optional", role: "infrastructure" }),
-    });
+    expect(result.boundaries).toContainEqual(expect.objectContaining({
+      path: "src/features/reports/index.ts", after: expect.objectContaining({ kind: "file", role: "public-api" }),
+    }));
   });
 
   it.each([

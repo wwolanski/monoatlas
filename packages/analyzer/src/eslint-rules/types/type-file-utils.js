@@ -19,7 +19,7 @@ export function isDedicatedTypeFile(filename) {
   if (!isTypeScriptImplementationFile(filename) || !filename.endsWith(".ts"))
     return false;
   return (
-    path.basename(filename).endsWith(".types.ts") ||
+    /\.types(?:\.example)?\.ts$/.test(path.basename(filename)) ||
     isInsideTypesDirectory(filename)
   );
 }

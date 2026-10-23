@@ -127,12 +127,12 @@ describe("state responsibility contracts", () => {
   });
 
   it("requires native state for its optional example even through the direct seed-plan API", () => {
-    const selection = { examples: [{ id: "react-ui-state", owner: "orders" }] };
+    const selection = { examples: [{ id: "product-filters", owner: "orders" }] };
     expect(() => getArchitectureSeedPlan(reference(), { selection })).toThrow(/Enable ui-state/);
     expect(() => getArchitectureSeedPlan(reference({ extensions: { "ui-state": true }, decisions: { "ui-state-engine": "zustand" } }), { selection }))
       .toThrow(/Select ui-state-engine=react/);
     expect(getArchitectureSeedPlan(reference({ extensions: { "ui-state": true } }), { selection }).entries
-      .filter(({ exampleSet }) => exampleSet === "react-ui-state")).toHaveLength(3);
+      .filter(({ exampleSet }) => exampleSet === "product-filters")).toHaveLength(3);
   });
 
   it.each([
@@ -264,17 +264,18 @@ describe("state responsibility contracts", () => {
     expect(() => reference({ decisions: { "ui-state-engine": "zustand" } })).toThrow(/requires enabled extension "ui-state"/);
   });
 
-  it("keeps custom-engine colocated selectors optional while requiring a selected directory boundary", () => {
+  it("keeps custom-engine colocated selectors optional and selected directory boundaries optional", () => {
     const colocated = reference({ extensions: { "ui-state": true }, decisions: { "ui-state-engine": "custom" } });
     const withoutDirectory = getArchitectureSeedPlan(colocated);
     expect(withoutDirectory.entries.some(({ path }) => path === "src/features/orders/ui/state/store")).toBe(true);
     expect(withoutDirectory.entries.some(({ path }) => path === "src/features/orders/ui/state/selectors")).toBe(false);
     const directoryLayout = reference({ extensions: { "ui-state": true }, decisions: { "ui-state-selectors": "directory" } });
     const selectorDirectory = directoryLayout.nodes.find(({ nodeId }) => nodeId === "feature.ui-state-selectors.directory.state-selectors");
-    expect(getSeedExclusionReason(selectorDirectory, directoryLayout)).toMatch(/Required/);
+    expect(selectorDirectory).toMatchObject({ presence: "optional", required: false });
+    expect(getSeedExclusionReason(selectorDirectory, directoryLayout)).toMatch(/controlled by decision/);
     expect(() => getArchitectureSeedPlan(directoryLayout, { selection: {
       excluded: [{ nodeId: selectorDirectory.nodeId, owner: "orders" }],
-    } })).toThrow(/Required/);
+    } })).toThrow(/controlled by decision/);
   });
 
   it("expands UI-state presets and records local deviations without changing application state", () => {

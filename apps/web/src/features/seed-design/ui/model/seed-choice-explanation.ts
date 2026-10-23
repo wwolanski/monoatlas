@@ -27,7 +27,8 @@ export function explainSeedExample(reference: DecisionReferenceArchitecture, fea
 
 export function explainSeedNode(reference: DecisionReferenceArchitecture, node: ArchitectureReferenceNode,
   reason: string | null, excludedParent?: ArchitectureReferenceNode): ChoiceExplanation {
-  const subject: ExplanationNode = { label: "Starter selection", values: [node.path], location: choiceLocation(node.owner === "repository" ? "repository" : "feature", node.owner) };
+  const subject: ExplanationNode = { label: node.contentKind === "starter" ? "Optional starter file" : node.seedSelection === "area" ? "Repository starter area" : "Seed location",
+    values: [node.path], location: choiceLocation(node.owner === "repository" ? "repository" : "feature", node.owner) };
   const relationships: ChoiceRelationship[] = [];
   const notes: string[] = [];
   if (excludedParent) {
@@ -52,12 +53,19 @@ export function explainSeedNode(reference: DecisionReferenceArchitecture, node: 
       action: dependency.message, conditions });
   }
   const platformRequired = seedRuntimeCatalog["react-vite"].requiredNodes.includes(node.nodeId);
-  if (platformRequired || node.required || node.presence === "required") {
-    relationships.push({ source: { label: platformRequired ? "Application foundation" : "Architecture contract", values: [platformRequired ? "React + Vite" : "Required location"], location: subject.location },
-      target: { ...subject, label: node.path, values: ["Included in seed"] }, satisfied: false, actual: "Required starter",
-      action: "Keep this starter included to generate a complete application." });
+  const architectureRequired = platformRequired || node.required || node.presence === "required";
+  if (architectureRequired && node.contentKind !== "starter" && node.contentKind !== "example") {
+    const baseFile = node.contentKind === "base";
+    relationships.push({ source: { label: platformRequired ? "Application foundation" : "Architecture contract",
+      values: [platformRequired ? "React + Vite" : baseFile ? "Required base file" : "Required location"], location: subject.location },
+      target: { ...subject, label: node.path, values: ["Included in seed"] }, satisfied: false,
+      actual: baseFile ? "Required base file" : "Required architecture location",
+      action: baseFile ? "Keep this base file in the seed to meet the active contract." : "Keep this required location in the seed." });
   }
-  if (!relationships.length) notes.push("This location is managed by the architecture. Change its owning architecture choice or example set in Configuration.");
-  return { subject, description: node.description, relationships, notes, guidanceTitle: excludedParent ? "How to include this starter" : "Keep this starter in the design",
-    technical: [{ code: "starter-required", message: reason ?? `Parent starter area ${excludedParent?.path} is excluded.` }] };
+  if (!relationships.length) notes.push("This seed location is controlled by architecture or seed settings. Review the relevant setting in Configuration.");
+  const technicalMessage = reason ?? (excludedParent
+    ? `Repository starter area ${excludedParent.path} is excluded from seed output.`
+    : "This seed selection controls whether the optional content is included.");
+  return { subject, description: node.description, relationships, notes, guidanceTitle: "How to include this starter",
+    technical: [{ code: "seed-selection", message: technicalMessage }] };
 }

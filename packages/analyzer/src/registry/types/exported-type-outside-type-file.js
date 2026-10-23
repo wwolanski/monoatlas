@@ -6,7 +6,7 @@ export const exportedTypeOutsideTypeFile = defineMessage({
     'Shared or public type declaration "{{name}}" must live in a dedicated type file.',
   reason:
     "Types used by at least two concrete consumer files, and contracts exposed through a public API, must be separated from implementation code.",
-  fix: 'Move "{{name}}" to a *.types.ts file or a file inside types/, then import or re-export it from there.',
+  fix: 'Move "{{name}}" to a *.types.ts file (or *.types.example.ts for example content) or a file inside types/, then import or re-export it from there.',
   executors: [
     {
       provider: "repoatlas",

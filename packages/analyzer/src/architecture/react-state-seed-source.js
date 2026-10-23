@@ -1,11 +1,12 @@
 import { renderSeedImportBlock } from "#src/architecture/seed-import-order.js";
+import { exampleFilePath, exampleNodeId, exampleSourceMetadata, starterSourceMetadata } from "#src/architecture/seed-source-metadata.js";
 
 const quote = JSON.stringify;
 
 const STATE_EXTENSION = "ui-state";
 const STATE_ENGINE_DECISION = "ui-state-engine";
 const SELECTOR_DECISION = "ui-state-selectors";
-const STATE_DEMO_EXAMPLE = "react-ui-state";
+const STATE_DEMO_EXAMPLE = "product-filters";
 
 const SELECTOR_NODE_IDS = Object.freeze({
   directory: "feature.ui-state-selectors.directory.state-selectors",
@@ -205,15 +206,16 @@ function sourceSelectionPanel(owner, bindingPath, sourceRoot) {
   );
   return `${imports}
 
-// Optional ${owner} UI consumer example; state remains owned by the feature provider and is read through its hook.
+// Selected ${owner} product-filter example; state remains owned by the feature provider and is read through its hook.
 export function StateSelectionPanel(): ReactElement {
   const { selectedItemId, draftText, hasSelection, actions } = useUiState();
-  return <section aria-label=${quote(`${owner} shared selection`)}>
-    <h2>Shared selection</h2>
-    <p role="status">{hasSelection ? "Selected: " + selectedItemId : "No item selected"}</p>
-    <p>Shared draft: {draftText}</p>
-    <button type="button" onClick={() => actions.selectItem("record-ada")}>Select Ada</button>
-    <button type="button" onClick={() => actions.resetUiState()}>Reset shared state</button>
+  return <section aria-label=${quote(`${owner} product filters`)}>
+    <h2>Product category</h2>
+    <p role="status">{hasSelection ? "Showing: " + selectedItemId : "All categories"}</p>
+    <p>Search: {draftText || "Any product"}</p>
+    <button type="button" onClick={() => actions.selectItem("lighting")}>Lighting</button>
+    <button type="button" onClick={() => actions.selectItem("seating")}>Seating</button>
+    <button type="button" onClick={() => actions.resetUiState()}>Clear filters</button>
   </section>;
 }
 `;
@@ -226,14 +228,14 @@ function sourceDraftPanel(owner, bindingPath, sourceRoot) {
   );
   return `${imports}
 
-// Optional ${owner} UI consumer example; draft edits go through the feature's named state action.
+// Selected ${owner} product-search example; search edits go through the feature's named state action.
 export function StateDraftPanel(): ReactElement {
   const { draftText, selectedItemId, actions } = useUiState();
-  return <section aria-label=${quote(`${owner} shared draft`)}>
-    <h2>Shared draft</h2>
-    <p>Selected item: {selectedItemId ?? "none"}</p>
+  return <section aria-label=${quote(`${owner} product search`)}>
+    <h2>Search products</h2>
+    <p>Category: {selectedItemId ?? "all"}</p>
     <label>
-      Draft text
+      Search phrase
       <textarea value={draftText} onChange={(event) => actions.editDraft(event.target.value)} />
     </label>
   </section>;
@@ -251,8 +253,8 @@ function sourceDemoComposition(selectionPath, draftPath, sourceRoot) {
   );
   return `${imports}
 
-// Optional example composition. The application composition owns provider placement separately.
-export function UiStateDemo(): ReactElement {
+// Selected product-filter composition. The application composition owns provider placement separately.
+export function ProductFilters(): ReactElement {
   return <>
     <StateSelectionPanel />
     <StateDraftPanel />
@@ -262,27 +264,25 @@ export function UiStateDemo(): ReactElement {
 }
 
 /** Generate the native React implementation from resolved state roles. */
-export function createReactStateSeedSource(design, references, sourceEntries) {
+export function createReactStateSeedSource(design, references, sourceEntries, { startersEnabled = design.selection.starters !== false } = {}) {
   const entries = new Map(sourceEntries.map((entry) => [entry.path, entry]));
   const output = [];
   const featureProviders = [];
   const examples = [];
   const sourceRoot = design.paths.source;
 
-  const addFile = (node, filename, content, { replace = false, nodeId } = {}) => {
-    const path = filename ? `${node.path}/${filename}` : node.path;
+  const addFile = (node, filename, content, { replace = false, nodeId, example = null } = {}) => {
+    const path = example ? exampleFilePath(node, filename, example.id) : filename ? `${node.path}/${filename}` : node.path;
     const previous = entries.get(path);
     if (previous && !replace) throw new TypeError(`React UI-state runtime file conflicts with a selected seed file: ${path}.`);
+    const artifact = filename || node.path.slice(node.path.lastIndexOf("/") + 1);
     const entry = {
       ...(previous ?? node), path, kind: "file", technical: false, content,
-      nodeId: nodeId ?? (filename ? `${node.nodeId}.react-ui-state-${filename.replaceAll(/[/.]/g, "-")}` : node.nodeId),
-      contentKind: previous?.contentKind ?? "example", required: previous?.required ?? false,
-      presence: previous?.presence ?? "optional", open: false, allowFiles: false,
+      nodeId: previous?.nodeId ?? nodeId ?? (example ? exampleNodeId(node.nodeId, example.id, artifact) :
+        filename ? `${node.nodeId}.react-ui-state-${filename.replaceAll(/[/.]/g, "-")}` : node.nodeId),
+      ...(example ? exampleSourceMetadata(example, example.owner) : starterSourceMetadata()),
+      open: false, allowFiles: false,
       templateId: "seed.runtime.react-ui-state", templateVersion: 1,
-      reason: previous?.reason ?? {
-        code: "runtime-example",
-        message: "Editable native React UI-state implementation; generated filenames and example behavior may be changed or removed.",
-      },
     };
     entries.set(path, entry);
     output.push(entry);
@@ -297,18 +297,17 @@ export function createReactStateSeedSource(design, references, sourceEntries) {
     const store = stateNode(reference, "feature.ui-state", "store");
     const runtime = stateNode(reference, "feature.ui-state.runtime", "runtime");
     const binding = stateNode(reference, "feature.ui-state.bindings", "binding");
-    if (![store, runtime, binding].every((node) => entries.has(node.path))) {
-      throw new TypeError(`The native React UI-state runtime for "${feature.owner}" needs its selected store, runtime, and binding nodes.`);
-    }
+    const definition = reference.nodes.find((node) => node.nodeId === "feature.ui-state.definition");
+    const selectedExample = design.selection.examples.find((entry) => entry.id === STATE_DEMO_EXAMPLE && entry.owner === feature.owner);
+    if (!selectedExample && (!startersEnabled || ![store, runtime, binding].every((node) => node.kind !== "file" || entries.has(node.path)))) continue;
+    if (!selectedExample && (!definition || !entries.has(definition.path))) continue;
     if (decisionValue(reference, "ui-state-binding") !== "hooks" || decisionValue(reference, "ui-state-access") !== "actions") {
       throw new TypeError("The native React UI-state runtime requires ui-state-binding=hooks and ui-state-access=actions.");
     }
 
-    const definition = reference.nodes.find((node) => node.nodeId === "feature.ui-state.definition");
-    const modelPath = definition?.path ?? `${store.path}/state.ts`;
     const modelNode = definition ?? store;
     const selectorChoice = decisionValue(reference, SELECTOR_DECISION) ?? "colocated";
-    let selectorPath = modelPath;
+    let selectorPath = null;
     let selectorsInModel = selectorChoice === "colocated";
 
     if (selectorChoice === "directory") {
@@ -319,40 +318,41 @@ export function createReactStateSeedSource(design, references, sourceEntries) {
       const selectorFileNode = reference.nodes.find((node) => node.module === "ui-state" && node.stateRole === "selector" &&
         node.kind === "file" && node.path.startsWith(`${selectorNode.path}/`));
       if (!selectorFileNode) throw new TypeError("Directory UI-state selectors need their resolved selector file.");
-      selectorPath = selectorFileNode.path;
+      if (!selectedExample && !entries.has(selectorFileNode.path)) continue;
+      selectorPath = selectedExample ? exampleFilePath(selectorFileNode, "", selectedExample.id) : selectorFileNode.path;
       selectorsInModel = false;
-      if (!entries.has(selectorNode.path)) {
-        throw new TypeError(`The React UI-state selector choice needs selected seed node "${selectorNode.nodeId}".`);
-      }
     } else if (selectorChoice !== "colocated") {
       throw new TypeError(`Unsupported React UI-state selector choice "${selectorChoice}".`);
     }
 
-    const typesPath = addFile(store, "state.types.ts", sourceTypes(feature.owner));
-    addFile(modelNode, definition ? "" : "state.ts", sourceModel(feature.owner, selectorChoice, selectorsInModel, typesPath, sourceRoot), { replace: Boolean(definition) });
+    const typesPath = addFile(store, "state.types.ts", sourceTypes(feature.owner), { example: selectedExample });
+    const modelPath = addFile(modelNode, definition ? "" : "state.ts",
+      sourceModel(feature.owner, selectorChoice, selectorsInModel, typesPath, sourceRoot),
+      { replace: Boolean(definition), example: selectedExample });
     if (selectorChoice === "directory") {
       const selectorNode = reference.nodes.find((node) => node.nodeId === SELECTOR_NODE_IDS.directory);
       const selectorFileNode = reference.nodes.find((node) => node.module === "ui-state" && node.stateRole === "selector" &&
         node.kind === "file" && node.path.startsWith(`${selectorNode.path}/`));
       addFile(selectorFileNode, "", sourceSelectors(feature.owner, selectorChoice, typesPath, sourceRoot),
-        { replace: true, nodeId: selectorFileNode.nodeId });
+        { replace: true, nodeId: selectorFileNode.nodeId, example: selectedExample });
     }
-    const contextPath = addFile(runtime, "ui-state-context.ts", sourceContext(feature.owner, typesPath, sourceRoot));
-    const providerPath = addFile(runtime, "ui-state-provider.tsx", sourceProvider(feature.owner, contextPath, modelPath, sourceRoot));
-    const bindingPath = addFile(binding, "use-ui-state.ts", sourceBinding(feature.owner, contextPath, modelPath, typesPath, selectorPath, sourceRoot));
+    const contextPath = addFile(runtime, "ui-state-context.ts", sourceContext(feature.owner, typesPath, sourceRoot), { example: selectedExample });
+    const providerPath = addFile(runtime, "ui-state-provider.tsx", sourceProvider(feature.owner, contextPath, modelPath, sourceRoot), { example: selectedExample });
+    const bindingPath = addFile(binding, "use-ui-state.ts", sourceBinding(feature.owner, contextPath, modelPath, typesPath,
+      selectorPath ?? modelPath, sourceRoot), { example: selectedExample });
     featureProviders.push({ owner: feature.owner, path: providerPath, exportName: "UiStateProvider", bindingPath });
 
-    if (!design.selection.examples.some((entry) => entry.id === STATE_DEMO_EXAMPLE && entry.owner === feature.owner)) continue;
+    if (!selectedExample) continue;
     const selectionNode = reference.nodes.find((node) => node.nodeId === DEMO_NODE_IDS.selection);
     const draftNode = reference.nodes.find((node) => node.nodeId === DEMO_NODE_IDS.draft);
     const compositionNode = reference.nodes.find((node) => node.nodeId === DEMO_NODE_IDS.composition);
     if (!selectionNode || !draftNode || !compositionNode) {
       throw new TypeError(`The "${STATE_DEMO_EXAMPLE}" example needs its two UI consumer nodes and composition node.`);
     }
-    const selectionPath = addFile(selectionNode, "", sourceSelectionPanel(feature.owner, bindingPath, sourceRoot), { replace: true });
-    const draftPath = addFile(draftNode, "", sourceDraftPanel(feature.owner, bindingPath, sourceRoot), { replace: true });
-    const compositionPath = addFile(compositionNode, "", sourceDemoComposition(selectionPath, draftPath, sourceRoot), { replace: true });
-    examples.push({ owner: feature.owner, path: compositionPath, exportName: "UiStateDemo" });
+    const selectionPath = addFile(selectionNode, "", sourceSelectionPanel(feature.owner, bindingPath, sourceRoot), { replace: true, example: selectedExample });
+    const draftPath = addFile(draftNode, "", sourceDraftPanel(feature.owner, bindingPath, sourceRoot), { replace: true, example: selectedExample });
+    const compositionPath = addFile(compositionNode, "", sourceDemoComposition(selectionPath, draftPath, sourceRoot), { replace: true, example: selectedExample });
+    examples.push({ owner: feature.owner, path: compositionPath, exportName: "ProductFilters" });
   }
 
   return { entries: output, featureProviders, examples };

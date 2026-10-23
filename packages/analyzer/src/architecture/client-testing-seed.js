@@ -4,7 +4,7 @@ import { renderSeedModuleImports } from "#src/architecture/seed-import-order.js"
 const json = JSON.stringify;
 
 /** Generated examples are replaceable code, never required filenames. */
-export function createClientTestingSeed(design, subjects, client = {}) {
+export function createClientTestingSeed(design, subjects, client = {}, { startersEnabled = true } = {}) {
   const plan = resolveClientTesting(design.paths, client);
   const mirror = (name) => `${plan.root}/${name.slice(design.paths.source.length + 1)}`;
   const alias = (name) => `@/${name.slice(design.paths.source.length + 1).replace(/\.tsx?$/, ".js")}`;
@@ -47,7 +47,7 @@ afterEach(() => {
 });
 `,
   };
-  for (const subject of subjects) {
+  for (const subject of startersEnabled ? subjects : []) {
     owners[mirror(subject.model).replace(/\.ts$/, ".test.ts")] = subject.owner;
     owners[mirror(subject.component).replace(/\.tsx$/, ".test.tsx")] = subject.owner;
     files[mirror(subject.model).replace(/\.ts$/, ".test.ts")] = `import { expect, test } from "vitest";

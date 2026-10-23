@@ -95,7 +95,26 @@ export const selectWorkflowError = (snapshot: WorkflowSnapshot): string | null =
 `;
 }
 
-export function xstateEffectSource(owner, typesPath) {
+export function xstateEffectSource(owner, typesPath, exampleSet = null) {
+  if (exampleSet === "order-fulfillment") return `import type { WorkflowInput } from ${quote(typesPath)};
+
+// ${owner} fulfillment example: substitute the inventory and carrier ports in the infrastructure adapter.
+// Honor AbortSignal so cancelling a process stops pending fulfillment work.
+export const executeWorkflow: WorkflowInput["executeWorkflow"] = (orderId, attempt, signal) => new Promise((resolve, reject) => {
+  if (signal.aborted) { reject(new Error("Fulfillment cancelled.")); return; }
+  const timer = setTimeout(() => {
+    signal.removeEventListener("abort", abort);
+    if (orderId === "retry-order-1007" && attempt === 1) reject(new Error("Inventory confirmation timed out. Retry the order fulfillment."));
+    else resolve("Order " + orderId + " fulfilled.");
+  }, 150);
+  function abort(): void {
+    clearTimeout(timer);
+    signal.removeEventListener("abort", abort);
+    reject(new Error("Fulfillment cancelled."));
+  }
+  signal.addEventListener("abort", abort, { once: true });
+});
+`;
   return `import type { WorkflowInput } from ${quote(typesPath)};
 
 // ${owner} infrastructure adapter: replace this local demo with the real port implementation.
@@ -192,7 +211,28 @@ export function useWorkflowError(): string | null {
 `;
 }
 
-export function xstatePanelSource(owner, bindingPath) {
+export function xstatePanelSource(owner, bindingPath, exampleSet = null) {
+  if (exampleSet === "order-fulfillment") return `${renderSeedImportBlock([
+    imported(bindingPath, "useWorkflowActor, useWorkflowError, useWorkflowResult, useWorkflowStatus"),
+  ], [imported("react", "ReactElement", true)])}
+
+// Selected order-fulfillment scenario: the actor owns process status and receives only order references.
+export function OrderFulfillmentPanel(): ReactElement {
+  const actor = useWorkflowActor();
+  const status = useWorkflowStatus();
+  const result = useWorkflowResult();
+  const error = useWorkflowError();
+  return <section aria-label=${quote(`${owner} order fulfillment`)}>
+    <h2>Order fulfillment</h2>
+    <p role="status">{status}{result ? ": " + result : ""}</p>
+    {error && <p role="alert">{error}</p>}
+    <button type="button" disabled={status === "running"} onClick={() => actor.send({ type: "START", request: "order-1042" })}>Fulfill order 1042</button>
+    <button type="button" disabled={status === "running"} onClick={() => actor.send({ type: "START", request: "retry-order-1007" })}>Fulfill order 1007</button>
+    <button type="button" disabled={status !== "failure"} onClick={() => actor.send({ type: "RETRY" })}>Retry fulfillment</button>
+    <button type="button" disabled={status !== "running"} onClick={() => actor.send({ type: "CANCEL" })}>Cancel fulfillment</button>
+  </section>;
+}
+`;
   return `${renderSeedImportBlock([
     imported(bindingPath, "useWorkflowActor, useWorkflowError, useWorkflowResult, useWorkflowStatus"),
   ], [imported("react", "ReactElement", true)])}

@@ -99,7 +99,7 @@
       "conflicts": [],
       "seed": {
         "adapter": "zustand",
-        "example": "zustand-state",
+        "example": "cart-state",
         "requiredNodes": []
       },
       "checks": {
@@ -163,7 +163,7 @@
       "conflicts": [],
       "seed": {
         "adapter": "zustand",
-        "example": "zustand-ui-state",
+        "example": "order-draft",
         "requiredNodes": []
       },
       "checks": {
@@ -227,7 +227,7 @@
       "conflicts": [],
       "seed": {
         "adapter": "xstate",
-        "example": "xstate-workflow",
+        "example": "order-fulfillment",
         "requiredNodes": [
           "feature.workflow-state",
           "feature.workflow-state.definition",

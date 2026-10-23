@@ -2,19 +2,20 @@ import {
   zustandBindingSource, zustandContextSource, zustandModelSource, zustandPanelSource,
   zustandProviderSource, zustandSelectorsSource, zustandTypesSource,
 } from "#src/architecture/zustand-runtime-source.js";
+import { exampleFilePath, exampleNodeId, exampleSourceMetadata, starterSourceMetadata } from "#src/architecture/seed-source-metadata.js";
 
 const SPECS = Object.freeze({
   zustand: {
     module: "client-state", prefix: "state", name: "Application", basename: "application-state",
     store: "feature.client-state.application.state", definition: "feature.store", runtime: "feature.client-state.runtime",
-    binding: "feature.client-state.bindings", selectorPrefix: "feature.state-selectors", example: "zustand-state",
+    binding: "feature.client-state.bindings", selectorPrefix: "feature.state-selectors", example: "cart-state",
     field: "selectedItemId", type: "string | null", initial: "null", action: "selectItem",
-    selector: "selectSelectedItemId", hook: "useApplicationSelectedItemId",
+    selector: "selectSelectedItemId", hook: "useSelectedItemId",
   },
   "zustand-ui": {
     module: "ui-state", prefix: "ui-state", name: "Ui", basename: "ui-state",
     store: "feature.ui-state", definition: "feature.ui-state.definition", runtime: "feature.ui-state.runtime",
-    binding: "feature.ui-state.bindings", selectorPrefix: "feature.ui-state-selectors", example: "zustand-ui-state",
+    binding: "feature.ui-state.bindings", selectorPrefix: "feature.ui-state-selectors", example: "order-draft",
     field: "draftText", type: "string", initial: '""', action: "editDraft",
     selector: "selectDraftText", hook: "useUiDraftText",
   },
@@ -23,7 +24,7 @@ const SPECS = Object.freeze({
 const decision = (reference, id) => reference.decisionRecord.find((entry) => entry.id === id && entry.active)?.value;
 
 /** Render feature-owned vanilla stores and mount each instance in composition. */
-export function createZustandSeedSource(design, references, sourceEntries, integrations, selectedExamples) {
+export function createZustandSeedSource(design, references, sourceEntries, integrations, selectedExamples = [], startersEnabled = design.selection.starters !== false) {
   const entries = new Map(sourceEntries.map((entry) => [entry.path, entry]));
   const output = [];
   const featureProviders = [];
@@ -33,17 +34,18 @@ export function createZustandSeedSource(design, references, sourceEntries, integ
     if (!path.startsWith(`${design.paths.source}/`)) throw new TypeError("Zustand runtime paths must be inside paths.source.");
     return `@/${path.slice(design.paths.source.length + 1).replace(/\.tsx?$/, ".js")}`;
   };
-  const add = (node, filename, content) => {
-    const path = filename ? `${node.path}/${filename}` : node.path;
+  const add = (node, filename, content, example = null) => {
+    const path = example ? exampleFilePath(node, filename, example.id) : filename ? `${node.path}/${filename}` : node.path;
     const previous = entries.get(path);
-    if (filename && previous) throw new TypeError(`Zustand runtime file conflicts with a selected seed file: ${path}.`);
+    if (previous && filename && !example) throw new TypeError(`Zustand runtime file conflicts with a selected seed file: ${path}.`);
+    const artifact = filename || node.path.slice(node.path.lastIndexOf("/") + 1);
     const entry = {
       ...(previous ?? node), path, kind: "file", content, technical: false,
-      nodeId: filename ? `${node.nodeId}.zustand-${filename.replaceAll(/[/.]/g, "-")}` : node.nodeId,
-      contentKind: previous?.contentKind ?? "example", required: previous?.required ?? false,
-      presence: previous?.presence ?? "optional", open: false, allowFiles: false,
+      nodeId: previous?.nodeId ?? (example ? exampleNodeId(node.nodeId, example.id, artifact) :
+        filename ? `${node.nodeId}.zustand-${filename.replaceAll(/[/.]/g, "-")}` : node.nodeId),
+      ...(example ? exampleSourceMetadata(example, example.owner) : starterSourceMetadata()),
+      open: false, allowFiles: false,
       templateId: "seed.runtime.zustand", templateVersion: 1,
-      reason: previous?.reason ?? { code: "runtime-example", message: "Editable Zustand runtime; example filenames and behavior are not required by the checker." },
     };
     entries.set(path, entry);
     output.push(entry);
@@ -54,6 +56,8 @@ export function createZustandSeedSource(design, references, sourceEntries, integ
     if (!definitionSpec) throw new TypeError(`Unknown Zustand integration "${integration.id}".`);
     const reference = references.find((entry) => entry.nodes.some((node) => node.role === "feature" && node.owner === integration.owner));
     if (!reference) throw new TypeError(`Zustand integration needs its feature owner "${integration.owner}".`);
+    const example = selectedExamples.find((entry) => entry.id === integration.seed?.example && entry.owner === integration.owner) ?? null;
+    if (!example && !startersEnabled) continue;
     const spec = {
       ...definitionSpec,
       owner: integration.owner,
@@ -61,9 +65,15 @@ export function createZustandSeedSource(design, references, sourceEntries, integ
       writes: decision(reference, `${definitionSpec.prefix}-access`) ?? "actions",
       bindingMode: decision(reference, `${definitionSpec.prefix}-binding`) ?? "direct",
     };
+    if (example?.id === "cart-state") Object.assign(spec, {
+      field: "items", type: "readonly CartLine[]", initial: "[]", action: "setItems",
+      selector: "selectCartItems", hook: "useCartItems",
+      consumerType: 'ApplicationState["items"]',
+      extraTypes: "interface CartLine { readonly sku: string; readonly name: string; readonly quantity: number; }\n",
+    });
     const node = (id) => {
       const result = reference.nodes.find((entry) => entry.nodeId === id);
-      if (!result || !entries.has(result.path)) throw new TypeError(`Zustand runtime needs selected seed node "${id}" for "${integration.owner}".`);
+      if (!result) throw new TypeError(`Zustand runtime needs resolved seed node "${id}" for "${integration.owner}".`);
       return result;
     };
     const store = node(spec.store);
@@ -76,23 +86,31 @@ export function createZustandSeedSource(design, references, sourceEntries, integ
       const directory = node(`${spec.selectorPrefix}.directory.state-selectors`);
       const selectedFile = reference.nodes.find((entry) => entry.kind === "file" && entry.stateRole === "selector" && entry.path.startsWith(`${directory.path}/`));
       if (!selectedFile) throw new TypeError("Zustand directory selectors need their resolved selector file.");
-      selectorNode = node(selectedFile.nodeId);
+      selectorNode = selectedFile;
     } else if (selectorChoice !== "colocated") throw new TypeError(`Unsupported Zustand selector choice "${selectorChoice}".`);
-    const typesPath = add(store, "state.types.ts", zustandTypesSource(spec));
-    const modelPath = add(definition, "", zustandModelSource(spec, alias(typesPath), selectorChoice === "colocated"));
+    const bindingMode = decision(reference, `${spec.prefix}-binding`);
+    const binding = bindingMode === "hooks" ? node(spec.binding) : null;
+    const requiredNodes = [store, definition, runtime, selectorChoice === "directory" ? selectorNode : null, binding].filter(Boolean);
+    if (!example && requiredNodes.some((entry) => entry.kind === "file" && !entries.has(entry.path))) continue;
+
+    const typesPath = add(store, "state.types.ts", zustandTypesSource(spec), example);
+    const modelPath = add(definition, "", zustandModelSource(spec, alias(typesPath), selectorChoice === "colocated"), example);
     const selectorPath = selectorChoice === "colocated" ? modelPath
-      : add(selectorNode, "", zustandSelectorsSource(spec, alias(typesPath)));
-    const contextPath = add(runtime, `${spec.basename}-context.ts`, zustandContextSource(spec, alias(typesPath)));
-    const providerPath = add(runtime, `${spec.basename}-provider.tsx`, zustandProviderSource(spec, alias(contextPath), alias(modelPath)));
-    const bindingPath = decision(reference, `${spec.prefix}-binding`) === "hooks"
-      ? add(node(spec.binding), `use-${spec.basename}.ts`, zustandBindingSource(spec, alias(contextPath), alias(selectorPath), alias(typesPath))) : null;
+      : add(selectorNode, "", zustandSelectorsSource(spec, alias(typesPath)), example);
+    const contextPath = add(runtime, `${spec.basename}-context.ts`, zustandContextSource(spec, alias(typesPath)), example);
+    const providerPath = add(runtime, `${spec.basename}-provider.tsx`, zustandProviderSource(spec, alias(contextPath), alias(modelPath)), example);
+    const bindingPath = binding
+      ? add(binding, `use-${spec.basename}.ts`, zustandBindingSource(spec, alias(contextPath), alias(selectorPath), alias(typesPath)), example) : null;
     // These editable subscription APIs are usable even when the optional consumer is omitted.
     entrypoints.push(bindingPath ?? selectorPath);
     featureProviders.push({ owner: integration.owner, path: providerPath, exportName: `${spec.name}StateProvider` });
-    if (selectedExamples.some((entry) => entry.id === spec.example && entry.owner === integration.owner)) {
-      const panel = add(node("feature.ui-components"), `${spec.basename}-panel.tsx`, zustandPanelSource(spec, integration.owner, {
+    if (example || startersEnabled) {
+      const catalogPanel = example && reference.nodes.find((entry) => entry.kind === "file" && entry.owner === integration.owner && entry.exampleSet === example.id);
+      const panelNode = catalogPanel ?? node("feature.ui-components");
+      const panelFilename = catalogPanel ? "" : `${spec.basename}-panel.tsx`;
+      const panel = add(panelNode, panelFilename, zustandPanelSource(spec, integration.owner, {
         bindingPath: bindingPath && alias(bindingPath), contextPath: alias(contextPath), selectorPath: alias(selectorPath),
-      }));
+      }, example?.id), example);
       examples.push({ owner: integration.owner, path: panel, exportName: `${spec.name}StatePanel` });
     }
   }

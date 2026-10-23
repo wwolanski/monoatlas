@@ -4,18 +4,20 @@ import { reconcileSeedSelections } from "@web/features/seed-design/domain/seed-s
 
 describe("reconcileSeedSelections", () => {
   const selection = {
+    starters: true,
     excluded: [{ nodeId: "feature.file", owner: "orders" }],
     examples: [
-      { id: "react-ui-state", owner: "orders" },
+      { id: "product-filters", owner: "orders" },
       { id: "inventory-reservation", owner: "orders" },
     ],
   };
 
-  it("removes a selected native example when shared state is disabled while preserving unrelated choices", () => {
+  it("removes a selected product-filter example when shared state is disabled while preserving unrelated choices", () => {
     const result = reconcileSeedSelections({ extensions: { "ui-state": false } }, ["orders"], selection);
 
-    expect(result.removed).toEqual(["Shared React UI state"]);
+    expect(result.removed).toEqual(["Product filters"]);
     expect(result.selection).toEqual({
+      starters: true,
       excluded: selection.excluded,
       examples: [{ id: "inventory-reservation", owner: "orders" }],
     });
@@ -27,12 +29,12 @@ describe("reconcileSeedSelections", () => {
       decisions: { "ui-state-engine": "custom", "ui-state-binding": "direct", "ui-state-access": "direct" },
     }, ["orders"], selection);
 
-    expect(result.removed).toEqual(["Shared React UI state"]);
+    expect(result.removed).toEqual(["Product filters"]);
     expect(result.selection.examples).toEqual([{ id: "inventory-reservation", owner: "orders" }]);
   });
 
   it("keeps examples selected for other features when resolving the active feature", () => {
-    const otherFeatureSelection = { ...selection, examples: [{ id: "react-ui-state", owner: "billing" }] };
+    const otherFeatureSelection = { ...selection, examples: [{ id: "product-filters", owner: "billing" }] };
     const result = reconcileSeedSelections({ extensions: { "ui-state": false } }, ["orders"], otherFeatureSelection);
 
     expect(result.removed).toEqual([]);
@@ -40,23 +42,14 @@ describe("reconcileSeedSelections", () => {
   });
 
   it("preserves example choices while a feature name is temporarily invalid", () => {
-    const invalidFeatureSelection = { excluded: [], examples: [{ id: "react-ui-state", owner: "orders/invalid" }] };
+    const invalidFeatureSelection = { starters: true, excluded: [], examples: [{ id: "product-filters", owner: "orders/invalid" }] };
     const result = reconcileSeedSelections({ extensions: { "ui-state": false } }, ["orders/invalid"], invalidFeatureSelection);
 
     expect(result.removed).toEqual([]);
     expect(result.selection).toBe(invalidFeatureSelection);
   });
 
-  it("re-includes only model and active selector starters newly required by the React engine", () => {
-    const previousArchitecture = {
-      extensions: { "ui-state": true },
-      features: { orders: { decisions: {
-        "ui-state-engine": "custom",
-        "ui-state-binding": "direct",
-        "ui-state-access": "direct",
-        "ui-state-selectors": "directory",
-      } } },
-    } as const;
+  it("preserves explicitly excluded starter files when switching to the React engine", () => {
     const nextArchitecture = {
       extensions: { "ui-state": true },
       features: { orders: { decisions: {
@@ -69,6 +62,7 @@ describe("reconcileSeedSelections", () => {
     const model = "feature.ui-state.definition";
     const selectors = "feature.ui-selectors-directory";
     const selected = {
+      starters: true,
       excluded: [
         { nodeId: "feature.file", owner: "orders" },
         { nodeId: model, owner: "orders" },
@@ -77,15 +71,13 @@ describe("reconcileSeedSelections", () => {
       examples: [{ id: "inventory-reservation", owner: "orders" }],
     };
 
-    const result = reconcileSeedSelections(nextArchitecture, ["orders"], selected, previousArchitecture);
+    const result = reconcileSeedSelections(nextArchitecture, ["orders"], selected);
 
     expect(result.selection).toEqual({
-      excluded: [{ nodeId: "feature.file", owner: "orders" }],
+      starters: true,
+      excluded: selected.excluded,
       examples: selected.examples,
     });
-    expect(result.required).toHaveLength(2);
-    expect(result.required.map(({ label }) => label)).toContain("src/features/orders/ui/state/store/state.ts (orders)");
-    expect(result.required.map(({ label }) => label)).toContain("src/features/orders/ui/state/selectors/selectors.ts (orders)");
-    expect(result.required.every(({ reason }) => reason.includes("native React UI-state seed"))).toBe(true);
+    expect(result.removed).toEqual([]);
   });
 });

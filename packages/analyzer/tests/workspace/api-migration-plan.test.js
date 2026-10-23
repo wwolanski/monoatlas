@@ -27,6 +27,8 @@ describe("explicit API migration planning", () => {
       extensions: { "backend-integration": true, "server-cache": true },
       decisions: { "server-cache-library": "tanstack-query" },
     }, selection: { examples: [{ id: "tanstack-query-orders", owner: "orders" }] } });
+    write(root, `${api}/list-orders-api.ts`, "export const listOrders = async () => [];\n");
+    write(root, `${api}/change-order-status-api.ts`, "export const changeOrderStatus = async () => undefined;\n");
     const apiRoot = `${api}/`;
     const plan = planRepositoryChange({ root, change: {
       kind: "organize-api", feature: "orders", decisions: { "api-operations": "read-write" }, moves: [

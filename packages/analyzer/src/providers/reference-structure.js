@@ -1,6 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import runtimeCatalog from "#src/architecture/seed-runtime-catalog.json" with { type: "json" };
+
 import { minimatch } from "minimatch";
 
 import { getRuleControl, isRuleEnabled } from "#src/config/rule-controls.js";
@@ -221,6 +223,12 @@ function checkRequiredNodes(nodes, {
     }
 
     if (node.kind !== "file" || featureEntrypointRequirement(node)) continue;
+    if (node.requirement === "application-entrypoint") {
+      const alternatives = runtimeCatalog["react-vite"].applicationEntrypoints.map((name) => `${parent}/${name}`);
+      const existing = alternatives.find((name) => !ignored(name, ignores) &&
+        (entries.get(name) ?? inspectEntry(root, name))?.kind === "file");
+      if (existing) { observe(existing); continue; }
+    }
     if (current?.kind === "symlink") {
       reportSymlink(node.path);
       continue;
@@ -235,7 +243,9 @@ function checkRequiredNodes(nodes, {
       relative: node.path,
       message: actual
         ? `Required architecture file "${node.path}" exists as a ${actual === "directory" ? "directory" : "non-file filesystem entry"}. Replace it with a file so this declared ${node.role} module occupies its configured path.`
-        : `Required architecture file "${node.path}" is missing. Create this declared ${node.role} file under the existing "${parent}" directory.`,
+        : node.requirement === "application-entrypoint"
+          ? `The application bootstrap is missing from "${parent}". Provide ${runtimeCatalog["react-vite"].applicationEntrypoints.join(" or ")} there to compose the React application.`
+          : `Required architecture file "${node.path}" is missing. Create this declared ${node.role} file under the existing "${parent}" directory.`,
       evidence: { path: node.path, expected: "file", ...(actual ? { actual } : {}), role: node.role,
         ...(node.provenance ? { provenance: node.provenance } : {}),
         ...(node.module ? { module: node.module } : {}), ...(node.policyIds ? { policyIds: node.policyIds } : {}) },
@@ -414,6 +424,7 @@ export function checkReferenceStructure(config = {}, { onEvidence } = {}) {
 
   const settings = { root: absoluteRoot, paths, testing };
   const allNodes = new Map(baseNodes.map((node) => [node.path, node]));
+  const checkedRepositoryRequirements = new Set(baseNodes.filter(requiredNode).map((node) => node.path));
   const featuresEntry = entries.get(features);
   const featureRoots = featuresEntry?.kind === "directory"
     ? directChildren(entries, features).filter((entry) =>
@@ -442,6 +453,15 @@ export function checkReferenceStructure(config = {}, { onEvidence } = {}) {
       enforceableNode(node) &&
       (node.path === featureRoot.relative || node.path.startsWith(featureRoot.relative + "/")),
     );
+    // A feature-local extension may activate a repository-owned base contract
+    // (for example shared HTTP). Include it even when the feature template is off.
+    const repositoryNodes = featureReference.nodes.filter((node) => node.owner === "repository" && enforceableNode(node));
+    const addedRequirements = repositoryNodes.filter((node) => requiredNode(node) && !checkedRepositoryRequirements.has(node.path));
+    for (const node of repositoryNodes) {
+      if (!allNodes.has(node.path) || requiredNode(node)) allNodes.set(node.path, node);
+    }
+    for (const node of addedRequirements) checkedRepositoryRequirements.add(node.path);
+    checkRequiredNodes(addedRequirements, { entries, ignores, rules, root: absoluteRoot, source, observe, report, reportSymlink });
     for (const node of featureNodes) allNodes.set(node.path, node);
 
     checkRequiredNodes(featureNodes, { entries, ignores, rules, root: absoluteRoot, source, observe, report, reportSymlink });

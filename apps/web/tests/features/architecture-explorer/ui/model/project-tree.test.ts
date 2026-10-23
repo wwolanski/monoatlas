@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { createSeedDesign, createSeedProject } from "@repoatlas/analyzer/architecture";
 import { buildReferenceTree, filterReferenceTree } from "@web/features/architecture-explorer/ui/model/reference-tree.js";
-import { selectArchitectureExplorerSelection, selectProjectTreeEntries } from "@web/features/architecture-explorer/ui/state/selectors/selectors.js";
+import { selectArchitectureExplorerSelection, selectProjectTreeEntries, selectTreeSource } from "@web/features/architecture-explorer/ui/state/selectors/selectors.js";
 import { createArchitectureExplorerUIState } from "@web/features/architecture-explorer/ui/state/store/store.js";
 
 describe("project tree presentation", () => {
@@ -35,6 +35,24 @@ describe("project tree presentation", () => {
     expect(new Set(project.entries.map((entry) => entry.owner))).toEqual(new Set(["repository", "orders", "billing"]));
     expect(project.entries.some((entry) => entry.path.startsWith("client/tests/e2e/"))).toBe(true);
     expect(project.entries.some((entry) => entry.path.startsWith("packages/"))).toBe(true);
+  });
+
+  it("keeps the architecture contract distinct from the exact seed output", () => {
+    const project = createSeedProject(createSeedDesign({ architecture: { blueprint: "feature-layered", extensions: { "ui-state": true } }, featureNames: ["orders"],
+      selection: { starters: false, excluded: [], examples: [{ id: "product-filters", owner: "orders" }] } }));
+    const entries = selectProjectTreeEntries(project);
+    const reference = project.references[0];
+    const output = selectTreeSource("project", entries, reference);
+    const contract = selectTreeSource("reference", entries, reference);
+    const baseFile = contract.find((node) => node.contentKind === "base" && node.kind === "file");
+    const uiStateBoundary = contract.find((node) => node.nodeId === "feature.ui-state");
+
+    expect(output.map(({ path }) => path)).toEqual(project.entries.map(({ path }) => path));
+    expect(baseFile?.required).toBe(true);
+    expect(uiStateBoundary?.kind).toBe("directory");
+    expect(output.some((node) => node.contentKind === "starter")).toBe(false);
+    expect([...new Set(output.filter((node) => node.contentKind === "example").map((node) => node.exampleSet))]).toEqual(["product-filters"]);
+    expect(contract.some((node) => node.contentKind === "starter" || node.contentKind === "example")).toBe(false);
   });
 
 });

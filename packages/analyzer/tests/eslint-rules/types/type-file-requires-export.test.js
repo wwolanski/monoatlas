@@ -61,6 +61,12 @@ new RuleTester(ruleTesterOptions).run(
         settings: scaffoldSettings(),
       },
       {
+        name: "accepts a comment-only declared starter file regardless of seed exclusion",
+        code: "/** Define transport contracts when endpoints are known. */",
+        filename: dtoScaffold("orders"),
+        settings: scaffoldSettings({ excluded: [{ nodeId: "feature.api-dto", owner: "orders" }], examples: [] }),
+      },
+      {
         name: "accepts a type-only export specifier barrel",
         code: "export { type Public } from './public.js'",
         filename: fixture("types", "index.ts"),
@@ -105,16 +111,6 @@ new RuleTester(ruleTesterOptions).run(
         code: "interface Internal {}",
         filename: dtoScaffold("orders"),
         settings: scaffoldSettings(),
-        errors: [{ messageId: "missingTypeExport" }],
-      },
-      {
-        name: "still rejects an excluded base type file",
-        code: "// no declarations yet",
-        filename: dtoScaffold("orders"),
-        settings: scaffoldSettings({
-          excluded: [{ nodeId: "feature.api-dto", owner: "orders" }],
-          examples: [],
-        }),
         errors: [{ messageId: "missingTypeExport" }],
       },
     ],

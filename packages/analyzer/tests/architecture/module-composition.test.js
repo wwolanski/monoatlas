@@ -141,15 +141,30 @@ describe("module-aware architecture composition", () => {
     expect(() => validateArchitectureCatalog(cyclic)).toThrow(/dependency cycle/);
 
     const unknownGenerationDependency = structuredClone(architectureDecisionCatalog);
+    unknownGenerationDependency.generationDependencies = [{
+      when: { extension: "backend-integration", enabled: true, decision: "api-operations", value: "read-write" },
+      requires: { nodeId: "feature.domain-model", owner: "feature" },
+      message: "A synthetic dependency exercises catalog reference validation.",
+    }];
     unknownGenerationDependency.generationDependencies[0].requires.nodeId = "missing.seed-node";
     expect(() => validateArchitectureCatalog(unknownGenerationDependency)).toThrow(/must reference a known seed node with matching ownership/);
 
     const unknownDependencyOption = structuredClone(architectureDecisionCatalog);
+    unknownDependencyOption.generationDependencies = [{
+      when: { extension: "backend-integration", enabled: true, decision: "api-operations", value: "read-write" },
+      requires: { nodeId: "feature.domain-model", owner: "feature" },
+      message: "A synthetic dependency exercises catalog reference validation.",
+    }];
     unknownDependencyOption.generationDependencies[0].when.value = "missing-option";
     expect(() => validateArchitectureCatalog(unknownDependencyOption)).toThrow(/unknown reference "missing-option"/);
 
     const wrongDependencyOwner = structuredClone(architectureDecisionCatalog);
-    wrongDependencyOwner.generationDependencies[0].requires.owner = "feature";
+    wrongDependencyOwner.generationDependencies = [{
+      when: { extension: "backend-integration", enabled: true, decision: "api-operations", value: "read-write" },
+      requires: { nodeId: "feature.domain-model", owner: "feature" },
+      message: "A synthetic dependency exercises catalog reference validation.",
+    }];
+    wrongDependencyOwner.generationDependencies[0].requires.owner = "repository";
     expect(() => validateArchitectureCatalog(wrongDependencyOwner)).toThrow(/must reference a known seed node with matching ownership/);
   });
 
@@ -166,7 +181,7 @@ describe("module-aware architecture composition", () => {
 
     const wrongKind = structuredClone(architectureDecisionCatalog);
     wrongKind.decisions["use-case-organization"].options.flat.nodes[0].seedSelection = "file";
-    expect(() => validateArchitectureCatalog(wrongKind)).toThrow(/file seedSelection requires an optional base file/);
+    expect(() => validateArchitectureCatalog(wrongKind)).toThrow(/file seedSelection requires an optional starter file/);
 
     const invalidPresence = structuredClone(architectureDecisionCatalog);
     invalidPresence.extensions["backend-integration"].nodes[0].seedSelection = "file";

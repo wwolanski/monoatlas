@@ -1,14 +1,12 @@
 import path from "node:path";
 
 import { createReferenceArchitecture } from "#src/architecture/reference.js";
-import { getArchitectureSeedPlan } from "#src/architecture/seed-plan.js";
-import { selectActiveSeedSelection } from "#src/architecture/seed-selection.js";
 import { featureForFile } from "#src/repository/module-specifier-resolver.js";
 
-const EMPTY_SELECTION = Object.freeze({ excluded: [], examples: [] });
-
-/** Resolve a source file to a selected base node in the current seed projection. */
-export function selectedBaseScaffoldNode(filename, settings = {}) {
+/** Recognize declared neutral templates independently of generation preferences.
+ * Callers must verify comment-only content before reporting awaiting implementation.
+ */
+export function declaredScaffoldNode(filename, settings = {}) {
   const { root, paths, architecture } = settings;
   if (typeof root !== "string" || !paths || !architecture) return null;
 
@@ -20,21 +18,15 @@ export function selectedBaseScaffoldNode(filename, settings = {}) {
   if (!relative || relative === ".." || relative.startsWith("../") || path.isAbsolute(relative)) return null;
 
   const feature = featureForFile(absoluteFile, { root: absoluteRoot, paths }, absoluteRoot);
-  const selection = settings.scaffolding?.selection ?? settings.selection ?? EMPTY_SELECTION;
 
   try {
-    const reference = createReferenceArchitecture({
-      architecture,
-      paths,
-      featureName: feature?.name ?? "base",
-    });
-    const node = reference.nodes.find((candidate) => candidate.path === relative);
-    if (node?.contentKind !== "base") return null;
-    const includeRoots = ["packages", "tests"].filter((role) => paths[role] !== null && paths[role] !== undefined);
-    const plan = getArchitectureSeedPlan(reference, {
-      includeRoots, selection: selectActiveSeedSelection(reference, selection),
-    });
-    return plan.entries.some((entry) => entry.path === relative) ? node : null;
+    const owners = feature ? [feature.name] : ["base", ...Object.keys(architecture.features ?? {})];
+    for (const featureName of owners) {
+      const reference = createReferenceArchitecture({ architecture, paths, featureName });
+      const node = reference.nodes.find((candidate) => candidate.path === relative);
+      if (["base", "starter"].includes(node?.contentKind)) return node;
+    }
+    return null;
   } catch {
     // Malformed or uninstantiated feature paths do not name a legal scaffold node.
     return null;

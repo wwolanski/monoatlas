@@ -50,7 +50,7 @@ test("remembers the inspector tab across folders, files, a technical file and vi
   await search.fill("client/src/features/orders/ui");
   await tree.getByRole("button", { name: "Inspect client/src/features/orders/ui", exact: true }).click();
   await expect(inspector.getByRole("tab", { name: "Decisions", exact: true })).toHaveAttribute("aria-selected", "true");
-  await page.getByRole("button", { name: "Reference overlay", exact: true }).click();
+  await page.getByRole("button", { name: "Architecture contract", exact: true }).click();
   await tree.getByRole("button", { name: "Inspect client/src/features/orders/ui", exact: true }).click();
   await expect(inspector.getByRole("tab", { name: "Decisions", exact: true })).toHaveAttribute("aria-selected", "true");
   await inspector.getByRole("tab", { name: "Overview", exact: true }).click();
@@ -61,7 +61,7 @@ test("remembers the inspector tab across folders, files, a technical file and vi
 
 test("shows directories before files at every displayed level in both workspace views", async ({ page }) => {
   await page.goto("/structure.html");
-  for (const view of ["Your project", "Reference overlay"]) {
+  for (const view of ["Seed output", "Architecture contract"]) {
     await page.getByRole("button", { name: view, exact: true }).click();
     await page.getByRole("button", { name: "Expand all", exact: true }).click();
     const order = await page.locator('.file-row:not([aria-hidden="true"])').evaluateAll((rows) => {

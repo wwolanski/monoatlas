@@ -69,7 +69,7 @@ const architecture = {
   decisions: { "server-cache-library": "tanstack-query" },
 };
 const selection = { examples: [
-  { id: "react-ui-state", owner: "orders" },
+  { id: "product-filters", owner: "orders" },
   { id: "tanstack-query-orders", owner: "orders" },
 ] };
 
@@ -100,11 +100,11 @@ try {
   const files = Object.fromEntries(project.entries.filter((entry) => entry.kind === "file")
     .map((entry) => [entry.path, entry.content]));
   const main = files["client/src/app/main.ts"];
-  assert.match(main, /FeatureStateScope0/);
+  assert.match(main, /FeatureStateScope0_/);
   assert.match(main, /OrdersFeature/);
   assert.match(main, /GreetingFeature/);
-  assert.match(main, /FeatureStateScope0[\s\S]*Runtime0_0/,
-    "the Query integration binding must share its feature's UI-state scope");
+  assert.match(main, /Runtime0_0/,
+    "the selected Query integration binding must remain connected to the feature entrypoint");
   materialize(project, appRoot, installedModules);
 
   run(npm, ["run", "build"], appRoot);
@@ -129,7 +129,7 @@ try {
         },
         decisions: { "ui-state-selectors": selector },
       },
-      selection: { examples: [{ id: "react-ui-state", owner: "orders" }] },
+      selection: { examples: [{ id: "product-filters", owner: "orders" }] },
     }));
     const layoutRoot = path.join(scratch, "layout-" + selector);
     materialize(layoutProject, layoutRoot, installedModules);
@@ -194,8 +194,9 @@ try {
   assert.equal(selectorNodePath, selectorDirectory);
   assert.ok(statePlan.operations.some((operation) =>
     operation.kind === "update-config" && operation.path === ".repoatlas/config.yaml"));
-  assert.ok(statePlan.operations.some((operation) =>
-    operation.kind === "create-directory" && operation.path === selectorDirectory));
+  assert.equal(statePlan.operations.some((operation) =>
+    operation.kind === "create-directory" && operation.path === selectorDirectory), false,
+  "the optional selector boundary should remain absent until source files are added");
   assert.equal(fs.readFileSync(noDemoConfigPath, "utf8"), configBefore,
     "planning must leave configuration bytes untouched");
   for (const [relative, contents] of preservedSources) {
@@ -224,7 +225,8 @@ try {
   assert.deepEqual(application.verification.tasks, statePlan.tasks);
   assert.equal(loadConfig(noDemoRoot)
     .architecture.features.orders.decisions["ui-state-selectors"], "directory");
-  assert.equal(fs.statSync(path.join(noDemoRoot, selectorDirectory)).isDirectory(), true);
+  assert.equal(fs.existsSync(path.join(noDemoRoot, selectorDirectory)), false,
+    "applying the configuration should not create an empty optional selector directory");
   for (const [relative, contents] of preservedSources) {
     assert.equal(fs.readFileSync(path.join(noDemoRoot, relative), "utf8"), contents,
       `apply must preserve ${relative} for manual wiring`);
@@ -269,7 +271,7 @@ try {
 
   write(appRoot, "client/src/features/orders/composition/state-acceptance-probe.tsx", `import { useState, type ReactElement } from "react";
 
-import { useUiState } from "@/features/orders/ui/hooks/ui-state/use-ui-state.js";
+import { useUiState } from "@/features/orders/ui/hooks/ui-state/_product-filters.use-ui-state.example.js";
 
 export function StateAcceptanceProbe(): ReactElement {
   const { state, actions } = useUiState();
@@ -284,7 +286,7 @@ export function StateAcceptanceProbe(): ReactElement {
   </section>;
 }
 `);
-  write(appRoot, "client/src/features/orders/composition/state-missing-provider-probe.tsx", `import { useUiState } from "@/features/orders/ui/hooks/ui-state/use-ui-state.js";
+  write(appRoot, "client/src/features/orders/composition/state-missing-provider-probe.tsx", `import { useUiState } from "@/features/orders/ui/hooks/ui-state/_product-filters.use-ui-state.example.js";
 
 import type { ReactElement } from "react";
 
@@ -294,13 +296,13 @@ export function StateMissingProviderProbe(): ReactElement {
 }
 `);
 
-  write(appRoot, "client/src/features/orders/composition/ui-state-demo.tsx", `import { StateAcceptanceProbe } from "@/features/orders/composition/state-acceptance-probe.js";
-import { StateDraftPanel } from "@/features/orders/ui/components/state-draft-panel.js";
-import { StateSelectionPanel } from "@/features/orders/ui/components/state-selection-panel.js";
+  write(appRoot, "client/src/features/orders/composition/_product-filters.ui-state-demo.example.tsx", `import { StateAcceptanceProbe } from "@/features/orders/composition/state-acceptance-probe.js";
+import { StateDraftPanel } from "@/features/orders/ui/components/_product-filters.state-draft-panel.example.js";
+import { StateSelectionPanel } from "@/features/orders/ui/components/_product-filters.state-selection-panel.example.js";
 
 import type { ReactElement } from "react";
 
-export function UiStateDemo(): ReactElement {
+export function ProductFilters(): ReactElement {
   return <>
     <StateSelectionPanel />
     <StateDraftPanel />
@@ -314,9 +316,9 @@ export { StateMissingProviderProbe } from "@/features/orders/composition/state-m
   write(appRoot, "client/src/app/main.ts", `import { Component, createElement, Fragment, StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 
-import { ApplicationProviders } from "@/app/providers/query-client-provider.js";
+import { ApplicationProviders } from "@/app/providers/_tanstack-query-orders.query-client-provider.example.js";
 
-import { FeatureUiStateScope, GreetingFeature, OrdersFeature, StateMissingProviderProbe } from "@/features/orders/index.js";
+import { FeatureProductFiltersScope, GreetingFeature, OrdersFeature, StateMissingProviderProbe } from "@/features/orders/index.js";
 import "@/shared/ui/globals.css";
 
 import type { ReactElement, ReactNode } from "react";
@@ -338,7 +340,7 @@ class MissingProviderBoundary extends Component<ErrorBoundaryProps, ErrorBoundar
 
 function FeatureInstance({ id, scopeKey }: { readonly id: string; readonly scopeKey: string }): ReactElement {
   return createElement("div", { "data-testid": id },
-    createElement(FeatureUiStateScope, { key: scopeKey },
+    createElement(FeatureProductFiltersScope, { key: scopeKey },
       createElement(Fragment, null, createElement(GreetingFeature), createElement(OrdersFeature))));
 }
 
@@ -364,10 +366,10 @@ test("native shared UI state is scoped to each mounted feature and composes with
   await page.goto("/");
   const first = page.getByTestId("instance-a");
   const second = page.getByTestId("instance-b");
-  const firstSelection = first.getByRole("region", { name: "orders shared selection" });
-  const secondSelection = second.getByRole("region", { name: "orders shared selection" });
-  const firstDraft = first.getByRole("region", { name: "orders shared draft" });
-  const secondDraft = second.getByRole("region", { name: "orders shared draft" });
+  const firstSelection = first.getByRole("region", { name: "orders product filters" });
+  const secondSelection = second.getByRole("region", { name: "orders product filters" });
+  const firstDraft = first.getByRole("region", { name: "orders product search" });
+  const secondDraft = second.getByRole("region", { name: "orders product search" });
   const firstOrders = first.getByRole("region", { name: "orders orders" });
   const secondOrders = second.getByRole("region", { name: "orders orders" });
 
@@ -377,14 +379,14 @@ test("native shared UI state is scoped to each mounted feature and composes with
   await expect(firstOrders.getByText("Order status saved.")).toBeVisible();
   await expect(firstOrders.getByText("Ready").first()).toBeVisible();
 
-  await firstSelection.getByRole("button", { name: "Select Ada" }).click();
-  await expect(firstDraft.getByText("Selected item: record-ada")).toBeVisible();
-  await expect(secondSelection.getByRole("status")).toHaveText("No item selected");
-  await firstDraft.getByLabel("Draft text").fill("draft-one");
-  await expect(firstSelection.getByText("Shared draft: draft-one")).toBeVisible();
-  await expect(secondSelection.getByText("Shared draft:")).toBeVisible();
-  await secondSelection.getByRole("button", { name: "Select Ada" }).click();
-  await secondDraft.getByLabel("Draft text").fill("draft-two");
+  await firstSelection.getByRole("button", { name: "Lighting" }).click();
+  await expect(firstSelection.getByRole("status")).toHaveText("Showing: lighting");
+  await expect(secondSelection.getByRole("status")).toHaveText("All categories");
+  await firstDraft.getByLabel("Search phrase").fill("desk lamp");
+  await expect(firstSelection.getByText("Search: desk lamp")).toBeVisible();
+  await expect(secondSelection.getByText("Search: Any product")).toBeVisible();
+  await secondSelection.getByRole("button", { name: "Seating" }).click();
+  await secondDraft.getByLabel("Search phrase").fill("reading chair");
 
   const greeting = first.getByRole("region", { name: "orders greeting" });
   await greeting.getByRole("textbox", { name: "Name" }).fill("Ada");
@@ -397,22 +399,22 @@ test("native shared UI state is scoped to each mounted feature and composes with
   await expect(probe.getByTestId("probe-local-count")).toHaveText("1");
   await expect(probe.getByTestId("actions-stable")).toHaveText("true");
 
-  await firstSelection.getByRole("button", { name: "Reset shared state" }).click();
-  await expect(firstSelection.getByRole("status")).toHaveText("No item selected");
-  await expect(firstDraft.getByLabel("Draft text")).toHaveValue("");
-  await expect(secondSelection.getByRole("status")).toHaveText("Selected: record-ada");
-  await expect(secondDraft.getByLabel("Draft text")).toHaveValue("draft-two");
+  await firstSelection.getByRole("button", { name: "Clear filters" }).click();
+  await expect(firstSelection.getByRole("status")).toHaveText("All categories");
+  await expect(firstDraft.getByLabel("Search phrase")).toHaveValue("");
+  await expect(secondSelection.getByRole("status")).toHaveText("Showing: seating");
+  await expect(secondDraft.getByLabel("Search phrase")).toHaveValue("reading chair");
 
-  await firstSelection.getByRole("button", { name: "Select Ada" }).click();
-  await firstDraft.getByLabel("Draft text").fill("before-remount");
+  await firstSelection.getByRole("button", { name: "Lighting" }).click();
+  await firstDraft.getByLabel("Search phrase").fill("before-remount");
   await page.getByTestId("remount-first").click();
   const remountedFirst = page.getByTestId("instance-a");
-  await expect(remountedFirst.getByRole("region", { name: "orders shared selection" }).getByRole("status"))
-    .toHaveText("No item selected");
-  await expect(remountedFirst.getByRole("region", { name: "orders shared draft" }).getByLabel("Draft text"))
+  await expect(remountedFirst.getByRole("region", { name: "orders product filters" }).getByRole("status"))
+    .toHaveText("All categories");
+  await expect(remountedFirst.getByRole("region", { name: "orders product search" }).getByLabel("Search phrase"))
     .toHaveValue("");
-  await expect(secondSelection.getByRole("status")).toHaveText("Selected: record-ada");
-  await expect(secondDraft.getByLabel("Draft text")).toHaveValue("draft-two");
+  await expect(secondSelection.getByRole("status")).toHaveText("Showing: seating");
+  await expect(secondDraft.getByLabel("Search phrase")).toHaveValue("reading chair");
 
   await expect(page.getByTestId("missing-provider-error"))
     .toContainText("useUiState must be rendered inside UiStateProvider for this feature instance.");

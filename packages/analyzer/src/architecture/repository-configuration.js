@@ -40,7 +40,7 @@ export function materializeRepositoryConfig(input = {}, { featureNames = [] } = 
   }]));
   const scaffolding = input.scaffolding == null ? null : {
     version: 1, ...input.scaffolding,
-    selection: { excluded: [], examples: [], ...input.scaffolding.selection },
+    selection: { starters: true, excluded: [], examples: [], ...input.scaffolding.selection },
     runtime: input.scaffolding.runtime ?? "react-vite",
   };
   return { ...defaults, ...input, configVersion: catalog.version, applications, paths, typescript, tools, packagePolicy, testing,

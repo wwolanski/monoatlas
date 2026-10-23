@@ -14,6 +14,16 @@ import type { ArchitectureImportProjection } from "@repoatlas/analyzer/architect
 
 interface ReferenceRowsProps { nodes: readonly ReferenceTreeNode[]; collapsed: ReadonlySet<string>; toggle: (path: string) => void; selected: string; select: (path: string, owner: string) => void; searching: boolean; defaultOwner?: string; feedback: TreeFeedback & { acknowledge: (path: string) => void }; importProjection: ArchitectureImportProjection | null; importSourcePath: string | null; importSources: ReadonlySet<string>; toggleImportSource: (path: string) => void; }
 
+function TreeFileName({ node, exampleColor }: { node: ReferenceTreeNode; exampleColor?: string }): ReactElement {
+  const filename = node.path.split("/").at(-1) ?? node.path;
+  const suffixStart = exampleColor ? filename.indexOf(".example.") : -1;
+  const suffixEnd = suffixStart + ".example".length;
+  return <span className="file-name">
+    {suffixStart < 0 ? filename : <>{filename.slice(0, suffixStart)}<span className="example-file-suffix" data-color={exampleColor}>{filename.slice(suffixStart, suffixEnd)}</span>{filename.slice(suffixEnd)}</>}
+    {node.kind === "directory" && <span className="folder-slash">/</span>}
+  </span>;
+}
+
 function visibleRows(nodes: readonly ReferenceTreeNode[], collapsed: ReadonlySet<string>, searching: boolean, depth = 0): Array<{ node: ReferenceTreeNode; depth: number }> {
   return nodes.flatMap((node) => [
     { node, depth },
@@ -29,6 +39,7 @@ function ReferenceRow({ node, depth, collapsed, toggle, selected, select, search
   const removed = feedback.removed.has(node.path);
   const importTarget = importTargets.get(node.path);
   const importingFrom = importSourcePath === node.path;
+  const example = node.exampleSet ? catalog.examples[node.exampleSet] : undefined;
   const importDetails = importTarget ? [importTarget.reasons.join(" "), importTarget.ruleIds.length ? `Rules: ${importTarget.ruleIds.join(", ")}` : ""].filter(Boolean).join(" ") : undefined;
   return <div className={`file-row${selected === node.path ? " is-selected" : ""}${removed ? " is-removing" : ""}${importTarget ? ` is-import-${importTarget.status}` : ""}${importingFrom ? " is-import-source" : ""}`} data-import-status={importTarget?.status} inert={!present} aria-hidden={!present || undefined} style={depthStyle} onMouseEnter={() => feedback.acknowledge(node.path)} onFocus={() => feedback.acknowledge(node.path)}>
     {flash && <span key={flash.revision} className={`file-change-highlight is-${flash.kind}`} aria-hidden="true" />}
@@ -37,10 +48,14 @@ function ReferenceRow({ node, depth, collapsed, toggle, selected, select, search
       {node.module && catalog.modules[node.module]
         ? <SemanticMark identity={catalog.modules[node.module].identity} className="tree-identity" />
         : <FolderIcon role={node.role} file={node.kind === "file"} />}
-      <span className="file-name">{node.path.split("/").at(-1)}{node.kind === "directory" && <span className="folder-slash">/</span>}</span>
+      <TreeFileName node={node} exampleColor={example?.identity.color} />
       {!removed && feedback.unread.has(node.path) && <span className="file-new-marker">NEW</span>}
-      {node.contentKind === "base" && <span className="template-marker base-marker">base</span>}
-      {node.contentKind === "example" && <span className="template-marker">example</span>}
+      {node.contentKind === "base" && <span className="template-marker base-marker" title="Required by the architecture contract" aria-label="Required base file">base</span>}
+      {node.contentKind === "starter" && <span className="template-marker starter-marker" title="Optional neutral starter file">starter</span>}
+      {node.contentKind === "example" && <span className="template-marker example-marker" data-color={example?.identity.color} title={example ? `Optional example from ${example.label}` : "Optional example content"} aria-label={example ? `Example from ${example.label}` : "Example content"}>
+        {example && <SemanticMark identity={example.identity} className="example-origin-icon" />}
+        <span>{example ? `example · ${example.label}` : "example"}</span>
+      </span>}
       {!node.contentKind && node.template && <span className="template-marker">template</span>}
       {!node.contentKind && node.presence === "illustrative" && <span className="template-marker">example</span>}
       <span className={`file-role role-${ROLES[node.role]?.color ?? "gray"}`}>{ROLES[node.role]?.label ?? node.role}</span>

@@ -13,7 +13,8 @@
       "typescript": "5.9.3",
       "vite": "6.4.4"
     },
-    "requiredNodes": ["repository.app-main", "feature.ui-components"],
+    "requiredNodes": ["repository.app-main"],
+    "applicationEntrypoints": ["main.ts", "main.tsx"],
     "reservedPathSegments": ["dist", "node_modules", "coverage", ".repoatlas", ".git", "test-results", "playwright-report"],
     "reservedRoots": ["tmp"],
     "roles": {

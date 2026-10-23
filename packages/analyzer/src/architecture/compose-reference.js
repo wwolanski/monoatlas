@@ -31,7 +31,7 @@ export function composeReferenceArchitecture({ architecture, source, features, p
     if (nodes.has(path)) throw new TypeError(`Architecture contributions collide at "${path}"`);
     const fields = { ...definition };
     delete fields.requires;
-    if (typeof fields.nodeId !== "string" || !["repository", "feature"].includes(fields.owner) || !["structural", "base", "example"].includes(fields.contentKind)) {
+    if (typeof fields.nodeId !== "string" || !["repository", "feature"].includes(fields.owner) || !["structural", "base", "starter", "example"].includes(fields.contentKind)) {
       throw new TypeError(`Architecture contribution "${path}" must declare nodeId, owner, and contentKind`);
     }
     fields.owner = fields.owner === "feature" ? featureName : "repository";
@@ -88,6 +88,17 @@ export function composeReferenceArchitecture({ architecture, source, features, p
     const parent = node.path.slice(0, node.path.lastIndexOf("/"));
     if (node.path !== source && node.path !== packages && node.path !== tests && !nodes.has(parent)) {
       throw new TypeError(`Architecture contribution "${node.path}" has no declared parent`);
+    }
+  }
+  // A required base file must not disappear with an optional technical parent.
+  // Feature existence remains the enclosing condition for feature-local contracts.
+  for (const node of nodes.values()) {
+    if (node.kind !== "file" || node.contentKind !== "base") continue;
+    let parent = nodes.get(node.path.slice(0, node.path.lastIndexOf("/")));
+    while (parent && parent.role !== "feature") {
+      parent.required = true;
+      parent.presence = "required";
+      parent = nodes.get(parent.path.slice(0, parent.path.lastIndexOf("/")));
     }
   }
   const resolvedNodes = [...nodes.values()];

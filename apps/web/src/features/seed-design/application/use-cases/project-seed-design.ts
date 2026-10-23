@@ -1,4 +1,4 @@
-import { architectureDecisionCatalog as catalog, createSeedDesign, createSeedProject, type ArchitectureInput } from "@repoatlas/analyzer/architecture";
+import { architectureDecisionCatalog as catalog, createSeedDesign, createSeedDesignFromPreset, createSeedProject, getSeedPresets, type ArchitectureInput } from "@repoatlas/analyzer/architecture";
 
 import { architectureRequirementsEnabled } from "@web/shared/lib/architecture-requirements.js";
 
@@ -13,8 +13,42 @@ export function createSeedDocument(): SeedDocument {
   return {
     featureNames: ["orders"], activeFeatureName: "orders",
     configuration: { options: { decisions: { ...baseline.decisions }, extensions: { ...baseline.extensions } }, featureConfigurations: {} },
-    selection: { excluded: [], examples: [] }, selectionNotice: null,
+    selection: { excluded: [], examples: [], starters: true }, selectionNotice: null,
     applications: structuredClone(design.applications), paths: { packages: design.paths.packages },
+  };
+}
+
+/** Apply a repository recipe once, storing its expanded choices as ordinary editable configuration. */
+export function createSeedDocumentFromPreset(id: string, current: SeedDocument): SeedDocument {
+  const design = createSeedDesignFromPreset(id);
+  const { architecture } = design;
+  const recipe = getSeedPresets().find((preset) => id === preset.id || id === `${preset.id}@${preset.version}`);
+  const extensions = { ...architecture.extensions };
+  for (const feature of Object.values(architecture.features)) Object.assign(extensions, feature.extensions);
+  const featureConfigurations = Object.fromEntries(Object.entries(architecture.features).map(([name, feature]) => [name, {
+    presets: { ...feature.presets },
+    decisions: { ...feature.decisions },
+  }]));
+
+  return {
+    featureNames: [...design.featureNames],
+    activeFeatureName: design.featureNames[0],
+    configuration: {
+      options: {
+        blueprint: architecture.blueprint,
+        decisions: { ...catalog.blueprints[architecture.blueprint].decisions, ...architecture.decisions },
+        extensions: { ...catalog.blueprints[architecture.blueprint].extensions, ...extensions },
+      },
+      featureConfigurations,
+    },
+    selection: {
+      starters: design.selection.starters !== false,
+      excluded: design.selection.excluded.map((item) => ({ ...item })),
+      examples: design.selection.examples.map((item) => ({ ...item })),
+    },
+    selectionNotice: `Applied ${recipe?.label ?? id}. The expanded architecture choices and examples are editable.`,
+    applications: current.applications,
+    paths: { ...current.paths },
   };
 }
 

@@ -52,7 +52,7 @@ export function validateExplicitRepositoryConfig(config, { resolved = false } = 
     if (typeof control !== "boolean") fields(control, `rules.${id}`, ["enabled", "severity", "options", "exceptions"]);
   }
   if (config.scaffolding !== undefined && config.scaffolding !== null && fields(config.scaffolding, "scaffolding", ["version", "selection", "runtime"])) {
-    if (config.scaffolding.selection !== undefined) fields(config.scaffolding.selection, "scaffolding.selection", ["excluded", "examples"]);
+    if (config.scaffolding.selection !== undefined) fields(config.scaffolding.selection, "scaffolding.selection", ["excluded", "examples"], ["starters"]);
   }
   return issues;
 }

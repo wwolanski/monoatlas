@@ -5,7 +5,7 @@ export const runtimeConstruct = defineMessage({
   summary:
     'Runtime construct "{{construct}}" is not allowed in a dedicated type file.',
   reason:
-    "*.types.ts and types/** are reserved exclusively for compile-time type contracts.",
+    "*.types.ts, *.types.example.ts and types/** are reserved exclusively for compile-time type contracts.",
   fix: "Move runtime values, functions, classes, enums, imports, re-exports or side effects to an implementation file.",
   executors: [
     {

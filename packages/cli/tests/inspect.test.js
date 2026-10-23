@@ -135,7 +135,7 @@ describe("inspect command", () => {
     await runRepoAtlas({ root, argv: ["seed", "--feature", "orders", "--extension", "backend-integration=true", "--decision", "api-operations=read-write"], write() {} });
     const before = snapshot(root);
     const result = await runRepoAtlas({ root, argv: ["inspect", "client/src/features/orders/infrastructure/api/read"], write() {} });
-    expect(result).toMatchObject({ ok: true, inspection: { status: "declared", existence: { exists: true }, node: { presence: "required" } } });
+    expect(result).toMatchObject({ ok: true, inspection: { status: "declared", existence: { exists: true }, node: { presence: "optional" } } });
     expect(snapshot(root)).toEqual(before);
   });
 

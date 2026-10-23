@@ -41,6 +41,19 @@ function fileIssue(file) {
 }
 
 describe("Knip provider", () => {
+  it("keeps required testing dependencies while reporting unrelated or retired tooling", () => {
+    const root = createRoot("repoatlas-knip-test-dependencies-");
+    const report = { issues: [{ file: "package.json", devDependencies: [
+      { name: "@testing-library/user-event" }, { name: "unused-tool" },
+    ] }] };
+    const settings = { paths: { ...scaffoldSettings.paths, tests: "tests" }, testing: { client: {} } };
+    expect(normalizeKnipReport(report, { root, scaffoldSettings: settings }).map((entry) => entry.evidence.item.name)).toEqual(["unused-tool"]);
+    expect(normalizeKnipReport(report, { root, scaffoldSettings: { ...settings, testing: {} } })).toHaveLength(2);
+    expect(normalizeKnipReport({ issues: [{ ...report.issues[0], file: "packages/other/package.json" }] }, {
+      root, scaffoldSettings: settings,
+    })).toHaveLength(2);
+  });
+
   it("uses RepoAtlas's own TypeScript project by default", () => {
     const root = createRoot("repoatlas-knip-no-tsconfig-");
     fs.mkdirSync(path.join(root, ".repoatlas"));
@@ -388,6 +401,23 @@ describe("Knip provider", () => {
     expect(afterImplementation.scaffoldFiles).toEqual([]);
   });
 
+  it("recognizes a required shared scaffold activated by a feature-local choice", () => {
+    const root = createRoot("repoatlas-knip-shared-scaffold-");
+    const file = "src/shared/http/client.ts";
+    fs.mkdirSync(path.join(root, "src/shared/http"), { recursive: true });
+    fs.writeFileSync(path.join(root, file), "// Configure the selected transport.\n");
+    const diagnostics = normalizeKnipReport({ issues: [fileIssue(file)] }, {
+      root, scaffoldSettings: { ...scaffoldSettings, architecture: queryArchitecture,
+        scaffolding: { selection: { starters: false, examples: [], excluded: [] } } },
+    });
+    expect(diagnostics).toHaveLength(0);
+    expect(diagnostics.scaffoldFiles).toEqual([{ file, status: "awaiting-implementation" }]);
+    fs.writeFileSync(path.join(root, file), "export const unused = true;\n");
+    expect(normalizeKnipReport({ issues: [fileIssue(file)] }, {
+      root, scaffoldSettings: { ...scaffoldSettings, architecture: queryArchitecture },
+    })).toContainEqual(expect.objectContaining({ ruleId: "DEAD-001" }));
+  });
+
   it("leaves empty undeclared files, code, imports, exports, and syntax errors to Knip", () => {
     const root = createRoot("repoatlas-knip-scaffold-content-");
     fs.mkdirSync(path.join(root, "src/app"), { recursive: true });
@@ -461,7 +491,7 @@ describe("Knip provider", () => {
     ]);
   });
 
-  it("keeps excluded base files as unused findings within their own owner scope", () => {
+  it("recognizes comment-only declared starters regardless of seed exclusions", () => {
     const root = createRoot("repoatlas-knip-scaffold-excluded-");
     const settings = {
       ...scaffoldSettings,
@@ -484,8 +514,9 @@ describe("Knip provider", () => {
       { root, scaffoldSettings: settings },
     );
 
-    expect(diagnostics.map(({ location }) => location.file)).toEqual(files.slice(0, 2));
+    expect(diagnostics.map(({ location }) => location.file)).toEqual([files[0]]);
     expect(diagnostics.scaffoldFiles).toEqual([
+      { file: "src/features/orders/domain/model.ts", status: "awaiting-implementation" },
       { file: "src/features/billing/domain/model.ts", status: "awaiting-implementation" },
     ]);
   });

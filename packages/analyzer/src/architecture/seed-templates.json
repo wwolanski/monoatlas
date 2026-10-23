@@ -9,7 +9,7 @@
         "Assemble dependencies from app/providers and consume features through their public entrypoints."
       ]
     },
-    "seed.base.app-routes": {
+    "seed.starter.app-routes": {
       "version": 1,
       "kind": "typescript-comment",
       "sentences": [
@@ -17,7 +17,7 @@
         "Add router-specific code only when the routing integration is selected."
       ]
     },
-    "seed.base.app-dependencies": {
+    "seed.starter.app-dependencies": {
       "version": 1,
       "kind": "typescript-comment",
       "sentences": [
@@ -25,7 +25,7 @@
         "Keep business decisions in their owning features."
       ]
     },
-    "seed.base.app-state": {
+    "seed.starter.app-state": {
       "version": 1,
       "kind": "typescript-comment",
       "sentences": [
@@ -33,7 +33,7 @@
         "Pass values or contracts into features through composition."
       ]
     },
-    "seed.base.shared-domain": {
+    "seed.starter.shared-domain": {
       "version": 1,
       "kind": "typescript-comment",
       "sentences": [
@@ -49,7 +49,7 @@
         "Keep infrastructure private and use direct internal imports within the feature."
       ]
     },
-    "seed.base.feature-domain": {
+    "seed.starter.feature-domain": {
       "version": 1,
       "kind": "typescript-comment",
       "sentences": [
@@ -57,7 +57,7 @@
         "Keep framework, transport and persistence concerns in their owning layers."
       ]
     },
-    "seed.base.use-cases": {
+    "seed.starter.use-cases": {
       "version": 1,
       "kind": "typescript-comment",
       "sentences": [
@@ -65,7 +65,7 @@
         "Delegate business invariants to domain and concrete effects to adapters."
       ]
     },
-    "seed.base.app-queries": {
+    "seed.starter.app-queries": {
       "version": 1,
       "kind": "typescript-comment",
       "sentences": [
@@ -73,7 +73,7 @@
         "Keep transport contracts and concrete cache implementations in infrastructure."
       ]
     },
-    "seed.base.app-commands": {
+    "seed.starter.app-commands": {
       "version": 1,
       "kind": "typescript-comment",
       "sentences": [
@@ -81,7 +81,7 @@
         "Use domain rules and injected ports for external effects."
       ]
     },
-    "seed.base.ports": {
+    "seed.starter.ports": {
       "version": 1,
       "kind": "typescript-comment",
       "sentences": [
@@ -89,7 +89,7 @@
         "Implement them in infrastructure and supply implementations through composition."
       ]
     },
-    "seed.base.events": {
+    "seed.starter.events": {
       "version": 1,
       "kind": "typescript-comment",
       "sentences": [
@@ -105,7 +105,7 @@
         "Keep feature endpoints, DTOs and business rules in their owning feature adapters."
       ]
     },
-    "seed.base.gateway": {
+    "seed.starter.gateway": {
       "version": 1,
       "kind": "typescript-comment",
       "sentences": [
@@ -114,7 +114,7 @@
         "Construct the adapter in composition and inject it into application use cases."
       ]
     },
-    "seed.base.api-queries": {
+    "seed.starter.api-queries": {
       "version": 1,
       "kind": "typescript-comment",
       "sentences": [
@@ -122,7 +122,7 @@
         "Keep endpoint details and remote cache access inside infrastructure."
       ]
     },
-    "seed.base.api-commands": {
+    "seed.starter.api-commands": {
       "version": 1,
       "kind": "typescript-comment",
       "sentences": [
@@ -130,7 +130,7 @@
         "Coordinate selected cache invalidation through injected integration contracts."
       ]
     },
-    "seed.base.dto": {
+    "seed.starter.dto": {
       "version": 1,
       "kind": "typescript-comment",
       "sentences": [
@@ -138,7 +138,7 @@
         "Translate transport shapes before returning owned values to application."
       ]
     },
-    "seed.base.mappers": {
+    "seed.starter.mappers": {
       "version": 1,
       "kind": "typescript-comment",
       "sentences": [
@@ -146,7 +146,7 @@
         "Make conversions explicit and add mappings when real contracts are known."
       ]
     },
-    "seed.base.feature-store": {
+    "seed.starter.feature-store": {
       "version": 1,
       "kind": "typescript-comment",
       "sentences": [
@@ -157,7 +157,7 @@
         "Run repoatlas inspect on this file to see its owner and active choices; use repoatlas options on the feature to review changes."
       ]
     },
-    "seed.base.selectors": {
+    "seed.starter.selectors": {
       "version": 1,
       "kind": "typescript-comment",
       "sentences": [
@@ -168,7 +168,7 @@
         "Run repoatlas inspect on this file to identify the state owner and its selected policy."
       ]
     },
-    "seed.base.view-model": {
+    "seed.starter.view-model": {
       "version": 1,
       "kind": "typescript-comment",
       "sentences": [
@@ -192,7 +192,7 @@
         "Keep keys aligned with request identity and the selected invalidation strategy."
       ]
     },
-    "seed.base.invalidate": {
+    "seed.starter.invalidate": {
       "version": 1,
       "kind": "typescript-comment",
       "sentences": [
@@ -200,7 +200,7 @@
         "Keep the cache implementation private to infrastructure."
       ]
     },
-    "seed.base.create-feature": {
+    "seed.starter.create-feature": {
       "version": 1,
       "kind": "typescript-comment",
       "sentences": [
@@ -208,7 +208,7 @@
         "Own instance creation and cleanup without moving business rules into composition."
       ]
     },
-    "seed.base.connect-cache": {
+    "seed.starter.connect-cache": {
       "version": 1,
       "kind": "typescript-comment",
       "sentences": [
@@ -216,7 +216,7 @@
         "Return cleanup for subscriptions owned by the feature instance."
       ]
     },
-    "seed.base.storage": {
+    "seed.starter.storage": {
       "version": 1,
       "kind": "typescript-comment",
       "sentences": [
@@ -224,7 +224,7 @@
         "Keep storage keys and serialization separate from domain rules."
       ]
     },
-    "seed.base.global-styles": {
+    "seed.starter.global-styles": {
       "version": 1,
       "kind": "css-comment",
       "sentences": [
@@ -242,7 +242,7 @@
       "kind": "typescript-example",
       "content": "export function reserveStock(available: number, requested: number): number {\n  if (!Number.isInteger(available) || available < 0) throw new RangeError(\"available must be a non-negative integer\");\n  if (!Number.isInteger(requested) || requested <= 0) throw new RangeError(\"requested must be a positive integer\");\n  if (requested > available) throw new RangeError(\"requested stock exceeds availability\");\n  return available - requested;\n}\n"
     },
-    "seed.base.ui-store": {
+    "seed.starter.ui-store": {
       "version": 1,
       "kind": "typescript-comment",
       "sentences": [
@@ -253,7 +253,7 @@
         "Run repoatlas inspect on this file to see the active engine, selector layout and access policy."
       ]
     },
-    "seed.base.workflow": {
+    "seed.starter.workflow": {
       "version": 1,
       "kind": "typescript-comment",
       "sentences": [

@@ -10,6 +10,7 @@ import { planApiMigration } from "#src/workspace/plan-api-migration.js";
 import { planLibraryIntegration } from "#src/workspace/plan-library-integration.js";
 import { stateChangeTasks } from "#src/workspace/state-change-tasks.js";
 import { planClientTesting } from "#src/workspace/plan-client-testing.js";
+import runtimeCatalog from "#src/architecture/seed-runtime-catalog.json" with { type: "json" };
 
 const apiVersion = "repoatlas.change-plan/v1";
 const digest = (value) => contentFingerprint(canonicalJson(value));
@@ -61,6 +62,8 @@ function planOperations(comparison) {
   }
   for (const entry of comparison.requirements) {
     const state = observed.get(entry.path);
+    if (entry.requirement === "application-entrypoint" && runtimeCatalog["react-vite"].applicationEntrypoints.some((name) =>
+      observed.get(`${path.posix.dirname(entry.path)}/${name}`)?.kind === "file")) continue;
     if (entry.reason.code === "feature-entrypoint" && observation.satisfyingPublicEntrypoints.length) continue;
     const entryPath = entry.reason.code === "feature-entrypoint" ? observation.publicEntrypointCandidates[0] : entry.path;
     const actual = observed.get(entryPath) ?? state;
@@ -69,13 +72,17 @@ function planOperations(comparison) {
       blockers.push({ code: "path-collision", path: entryPath, expected: entry.kind, actual: actual.kind, message: "Preserve the existing element and resolve this kind conflict before applying a plan." });
       continue;
     }
-    if (!inside(scope.path, entryPath)) {
+    const activatedRepositoryRequirement = ["add-feature", "configure-library"].includes(change.kind) &&
+      comparison.repositoryRequirements.some((node) => node.path === entryPath);
+    if (!inside(scope.path, entryPath) && !activatedRepositoryRequirement) {
       if (entry.required) blockers.push({ code: "repository-foundation-missing", path: entryPath, message: "A required repository boundary is missing. Prepare that boundary explicitly before adding or reorganizing this feature." });
       continue;
     }
     scheduled.add(entryPath);
     operations.push({ kind: entry.kind === "directory" ? "create-directory" : "create-file", path: entryPath,
-      automatic: true, reason: entry.reason, ...(entry.kind === "file" ? {
+      automatic: true, reason: activatedRepositoryRequirement
+        ? { code: "activated-repository-requirement", message: `The selected architecture activates the repository contract "${entry.nodeId}". ${entry.reason.message}` }
+        : entry.reason, ...(entry.kind === "file" ? {
         contents: entry.content, templateId: entry.templateId, templateVersion: entry.templateVersion,
         contentFingerprint: contentFingerprint(entry.content),
       } : {}) });

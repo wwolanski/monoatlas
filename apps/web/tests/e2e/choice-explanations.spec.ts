@@ -111,10 +111,10 @@ test("explains blocked capabilities and profiles with human labels", async ({ pa
   await expect(profile).toContainText("No profile");
 });
 
-test("explains integration prerequisites for examples and conditional starter requirements", async ({ page }) => {
+test("explains example prerequisites while allowing neutral starters to be excluded", async ({ page }) => {
   await page.goto("/structure.html");
   await category(page, "Seed");
-  await page.getByRole("button", { name: "Info: TanStack Query orders example", exact: true }).click();
+  await page.getByRole("button", { name: "Info: Orders API example", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Why is this choice unavailable?" });
   await expect(dialog).toContainText("TanStack Query v5");
   await expect(dialog).toContainText("Server cache");
@@ -123,11 +123,17 @@ test("explains integration prerequisites for examples and conditional starter re
   await category(page, "State");
   await page.getByRole("switch", { name: "Feature UI state", exact: true }).click();
   await category(page, "Seed");
+  const productFilters = page.getByRole("checkbox", { name: "Include Product filters example for orders", exact: true });
+  await productFilters.check();
+  const includeStarters = page.getByRole("checkbox", { name: "Include neutral starter files", exact: true });
+  await includeStarters.uncheck();
+  await expect(productFilters).toBeChecked();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await includeStarters.check();
   await page.getByText("Starter files", { exact: true }).click();
   const model = page.getByRole("checkbox", { name: "Include starter file client/src/features/orders/ui/state/store/state.ts", exact: true });
-  await expect(model).toBeDisabled();
-  await page.getByRole("button", { name: "Info: client/src/features/orders/ui/state/store/state.ts starter file", exact: true }).click();
-  await expect(dialog).toContainText("React reducer + context");
-  await expect(dialog).toContainText("Included in seed");
-  await expect(dialog).toContainText("native React UI-state seed needs its model");
+  await expect(model).toBeEnabled();
+  await model.uncheck();
+  await expect(model).not.toBeChecked();
+  await expect(page.getByRole("alert")).toHaveCount(0);
 });

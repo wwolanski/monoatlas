@@ -1,6 +1,6 @@
 import { architectureDecisionCatalog as catalog, clientTestingCatalog } from "@repoatlas/analyzer/architecture";
 
-import { architectureFromConfiguration, createSeedDocument } from "@web/features/seed-design/application/use-cases/project-seed-design.js";
+import { architectureFromConfiguration, createSeedDocument, createSeedDocumentFromPreset } from "@web/features/seed-design/application/use-cases/project-seed-design.js";
 import { setSeedDecision, setSeedExtension } from "@web/features/seed-design/domain/seed-configuration.js";
 import type { SeedConfiguration } from "@web/features/seed-design/domain/seed-configuration.types.js";
 import type { SeedDocument, SeedEdit } from "@web/features/seed-design/domain/seed-document.types.js";
@@ -11,10 +11,9 @@ const validName = (name: string): boolean => /^[a-zA-Z][a-zA-Z0-9_-]*$/.test(nam
 
 function configure(document: SeedDocument, configuration: SeedConfiguration): SeedDocument {
   const reconciled = reconcileSeedSelections(architectureFromConfiguration(configuration), document.featureNames,
-    document.selection, architectureFromConfiguration(document.configuration));
+    document.selection);
   const notices: string[] = [];
   if (reconciled.removed.length) notices.push(`Removed unavailable example${reconciled.removed.length === 1 ? "" : "s"}: ${reconciled.removed.join(", ")}. You can add ${reconciled.removed.length === 1 ? "it" : "them"} again when the selected state choices support ${reconciled.removed.length === 1 ? "it" : "them"}.`);
-  if (reconciled.required.length) notices.push(`Included newly required starter${reconciled.required.length === 1 ? "" : "s"}: ${reconciled.required.map(({ label, reason }) => `${label} (${reason})`).join(", ")}.`);
   return { ...document, configuration, selection: reconciled.selection, selectionNotice: notices.join(" ") || null };
 }
 
@@ -22,6 +21,7 @@ function configure(document: SeedDocument, configuration: SeedConfiguration): Se
 export function editSeedDesign(document: SeedDocument, edit: SeedEdit): SeedDocument {
   switch (edit.type) {
     case "reset": return createSeedDocument();
+    case "seed-preset": return createSeedDocumentFromPreset(edit.id, document);
     case "dismiss-notice": return { ...document, selectionNotice: null };
     case "select-feature": return document.featureNames.includes(edit.name) ? { ...document, activeFeatureName: edit.name } : document;
     case "add-feature": {
@@ -35,7 +35,7 @@ export function editSeedDesign(document: SeedDocument, edit: SeedEdit): SeedDocu
       return { ...document, featureNames,
         activeFeatureName: document.activeFeatureName === edit.name ? featureNames[0] : document.activeFeatureName,
         configuration: { ...document.configuration, featureConfigurations: Object.fromEntries(Object.entries(document.configuration.featureConfigurations).filter(([name]) => name !== edit.name)) },
-        selection: { excluded: document.selection.excluded.filter((item) => item.owner !== edit.name), examples: document.selection.examples.filter((item) => item.owner !== edit.name) },
+        selection: { ...document.selection, excluded: document.selection.excluded.filter((item) => item.owner !== edit.name), examples: document.selection.examples.filter((item) => item.owner !== edit.name) },
       };
     }
     case "rename-feature": {
@@ -52,7 +52,7 @@ export function editSeedDesign(document: SeedDocument, edit: SeedEdit): SeedDocu
         activeFeatureName: document.activeFeatureName === edit.oldName ? name : document.activeFeatureName,
         selectionNotice: null,
         configuration: { ...document.configuration, featureConfigurations },
-        selection: { excluded: document.selection.excluded.map((item) => item.owner === edit.oldName ? { ...item, owner: name } : item), examples: document.selection.examples.map((item) => item.owner === edit.oldName ? { ...item, owner: name } : item) },
+        selection: { ...document.selection, excluded: document.selection.excluded.map((item) => item.owner === edit.oldName ? { ...item, owner: name } : item), examples: document.selection.examples.map((item) => item.owner === edit.oldName ? { ...item, owner: name } : item) },
       };
     }
     case "decision": return configure(document, setSeedDecision(document.configuration, document.activeFeatureName, edit.id, edit.value));
@@ -77,6 +77,10 @@ export function editSeedDesign(document: SeedDocument, edit: SeedEdit): SeedDocu
       if (edit.included) examples.push({ id: edit.id, owner: edit.owner });
       return { ...document, selectionNotice: null, selection: { ...document.selection, examples } };
     }
+    case "starters":
+      return edit.included === document.selection.starters
+        ? document
+        : { ...document, selection: { ...document.selection, starters: edit.included } };
     case "root": return { ...document, paths: { ...document.paths, [edit.root]: edit.enabled ? edit.root : null } };
     case "application-identity": {
       const [[currentId, application]] = Object.entries(document.applications);

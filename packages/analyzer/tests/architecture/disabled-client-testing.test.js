@@ -22,8 +22,8 @@ describe("explicitly disabled application Vitest testing", () => {
     expect(manifest.scripts["test:e2e"]).toBe("playwright test");
     expect(manifest.devDependencies).toHaveProperty("@playwright/test");
     expect(files["playwright.config.js"]).toContain("client/tests/e2e");
-    expect(files["client/tests/e2e/greeting.spec.ts"]).toBeDefined();
+    expect(files["client/tests/e2e/application.spec.ts"]).toBeDefined();
     expect(files["README.md"]).not.toContain("npm test");
-    expect(files["README.md"]).toContain("Application Vitest tests are not configured");
+    expect(files["README.md"]).toContain("No optional Vitest test files are included");
   });
 });

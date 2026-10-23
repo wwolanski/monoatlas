@@ -91,11 +91,14 @@ describe("applying a reviewed add-feature plan", () => {
     const projection = createSeedProject(createSeedDesign({ applications: options.applications, architecture: plan.targetContract.architecture, featureNames: ["billing"] }));
     const entries = projection.entries.filter((entry) => (entry.path === plan.scope.path || entry.path.startsWith(`${plan.scope.path}/`)) && entry.templateId !== "seed.runtime.react-vite");
     expect(plan.operations.filter((op) => op.kind.startsWith("create-")).map((op) => op.path).sort()).toEqual([
-      ...entries.map((entry) => entry.path), `${plan.scope.path}/index.ts`,
+      ...entries.map((entry) => entry.path), `${plan.scope.path}/index.ts`, "web/source/src/shared/http", "web/source/src/shared/http/client.ts",
     ].sort());
+    expect(plan.operations).toContainEqual(expect.objectContaining({ kind: "create-file", path: "web/source/src/shared/http/client.ts",
+      reason: expect.objectContaining({ code: "activated-repository-requirement" }) }));
     expect(plan.operations.find((op) => op.path === `${plan.scope.path}/index.ts`)?.contents).toContain("Export named symbols needed by consumers");
     expect(plan.tasks.map(({ code }) => code)).toContain("state-lifecycle");
     expect(await applyRepositoryChangePlan({ root, plan })).toMatchObject({ ok: true, status: "requires-work", verification: { status: "not-run" } });
+    expect(fs.readFileSync(path.join(root, "web/source/src/shared/http/client.ts"), "utf8")).toContain("Configure technical HTTP transport");
     for (const entry of entries) {
       const absolute = path.join(root, entry.path);
       if (entry.kind === "file") expect(fs.readFileSync(absolute, "utf8")).toBe(entry.content);
@@ -103,7 +106,7 @@ describe("applying a reviewed add-feature plan", () => {
     }
     expect(parse(fs.readFileSync(target, "utf8"))).toEqual(plan.targetContract);
     expect(fs.readFileSync(target, "utf8")).toContain("# Preserve this repository note");
-    for (const name of ["package.json", "web/source/src/app", "web/source/src/shared", "web/source/src/features/orders"]) {
+    for (const name of ["package.json", "web/source/src/app", "web/source/src/shared/lib", "web/source/src/features/orders"]) {
       const get = (tree, parts) => parts.length ? get(tree.find(([key]) => key === parts[0])[1], parts.slice(1)) : tree;
       expect(get(snapshot(root), name.split("/"))).toEqual(get(before, name.split("/")));
     }

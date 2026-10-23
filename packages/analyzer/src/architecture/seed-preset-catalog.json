@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "presets": [
+    {
+      "id": "warehouse-management",
+      "version": 1,
+      "label": "Warehouse management",
+      "description": "Inventory reservation, server-backed orders, isolated cart state, and an explicit order-fulfillment workflow.",
+      "featureNames": ["inventory"],
+      "architecture": {
+        "blueprint": "feature-layered",
+        "decisions": { "http-client": "shared" },
+        "extensions": {},
+        "feature": {
+          "extensions": {
+            "backend-integration": true,
+            "server-cache": true,
+            "client-state": true,
+            "ui-state": true,
+            "workflow-state": true
+          },
+          "decisions": {
+            "server-cache-library": "tanstack-query",
+            "state-engine": "zustand",
+            "state-binding": "hooks",
+            "state-access": "actions",
+            "ui-state-engine": "zustand",
+            "ui-state-binding": "hooks",
+            "ui-state-access": "actions",
+            "workflow-engine": "xstate"
+          }
+        }
+      },
+      "examples": ["inventory-reservation", "tanstack-query-orders", "cart-state", "order-draft", "order-fulfillment"]
+    },
+    {
+      "id": "point-of-sale",
+      "version": 1,
+      "label": "Point of sale",
+      "description": "Server-backed orders with isolated cart state, shared order-draft UI state, and product filters.",
+      "featureNames": ["checkout"],
+      "architecture": {
+        "blueprint": "feature-layered",
+        "decisions": { "http-client": "shared" },
+        "extensions": {},
+        "feature": {
+          "extensions": {
+            "backend-integration": true,
+            "server-cache": true,
+            "client-state": true,
+            "ui-state": true
+          },
+          "decisions": {
+            "server-cache-library": "tanstack-query",
+            "state-engine": "zustand",
+            "state-binding": "hooks",
+            "state-access": "actions",
+            "ui-state-engine": "react",
+            "ui-state-binding": "hooks",
+            "ui-state-access": "actions"
+          }
+        }
+      },
+      "examples": ["tanstack-query-orders", "cart-state", "product-filters"]
+    }
+  ]
+}

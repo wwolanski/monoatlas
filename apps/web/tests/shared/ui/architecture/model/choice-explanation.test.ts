@@ -27,6 +27,16 @@ describe("architecture choice explanations", () => {
     expect(explanation.technical).toEqual(status.reasons);
   });
 
+  it("keeps the colocated view-model starter out of architecture dependency explanations", () => {
+    const reference = createReferenceArchitecture({ featureName: "orders" });
+    const viewModel = reference.nodes.find((node) => node.nodeId === "feature.view-model-colocated")!;
+    expect(viewModel).toMatchObject({ contentKind: "starter", presence: "optional", seedSelection: "file" });
+    const status = option(reference, "ui-model", "colocated");
+    const explanation = explainArchitectureChoice(reference, "orders", { kind: "decision", id: "ui-model", value: "colocated" }, status);
+    expect(explanation.relationships).toEqual([]);
+    expect(JSON.stringify(explanation)).not.toContain(viewModel.path);
+  });
+
   it.each([
     ["ui-state-subscriptions", "ui-state-engine", "ui-state", "Feature: orders"],
     ["state-subscriptions", "state-engine", "client-state", "Feature: orders"],

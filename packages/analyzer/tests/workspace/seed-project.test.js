@@ -94,21 +94,21 @@ describe("portable seed projection", () => {
         billing: { decisions: { "ui-state-engine": "zustand", "ui-state-subscriptions": "atomic", "ui-state-binding": "direct" } },
       },
     }, selection: { examples: [
-      { id: "zustand-state", owner: "orders" }, { id: "react-ui-state", owner: "orders" },
-      { id: "zustand-ui-state", owner: "billing" },
+      { id: "cart-state", owner: "orders" }, { id: "product-filters", owner: "orders" },
+      { id: "order-draft", owner: "billing" },
     ] } }));
     const byPath = new Map(project.entries.map((entry) => [entry.path, entry]));
-    expect(byPath.get("client/src/features/orders/composition/state-scope.tsx").content)
-      .toContain("<UiStateProvider><ApplicationStateProvider>{children}</ApplicationStateProvider></UiStateProvider>");
-    expect(byPath.get("client/src/features/orders/ui/state/store/state.ts").content).toContain("uiStateReducer");
-    expect(byPath.get("client/src/features/orders/ui/hooks/application-state/use-application-state.ts").content)
-      .toContain("useStore(useApplicationStore(), selectSelectedItemId)");
-    expect(byPath.get("client/src/features/billing/ui/state/store/state.ts").content).toContain("createUiState");
-    expect(byPath.get("client/src/features/billing/ui/components/ui-state-panel.tsx").content)
+    expect(byPath.get("client/src/features/orders/composition/_product-filters.ui-state-demo.example.tsx").content)
+      .toContain("<StateSelectionPanel />");
+    expect(byPath.get("client/src/features/orders/ui/state/store/_product-filters.state.example.ts").content).toContain("uiStateReducer");
+    expect(byPath.get("client/src/features/orders/ui/hooks/application-state/_cart-state.use-application-state.example.ts").content)
+      .toContain("useStore(useApplicationStore(), selectCartItems)");
+    expect(byPath.get("client/src/features/billing/ui/state/store/_order-draft.state.example.ts").content).toContain("createUiState");
+    expect(byPath.get("client/src/features/billing/ui/components/_order-draft.ui-state-panel.example.tsx").content)
       .toContain("useStore(store, selectDraftText)");
-    expect(byPath.has("client/src/features/billing/ui/providers/application-state/application-state-provider.tsx")).toBe(false);
-    expect(byPath.has("client/src/features/orders/ui/providers/ui-state/ui-state-provider.tsx")).toBe(true);
-    expect(byPath.has("client/src/features/billing/ui/hooks/ui-state/use-ui-state.ts")).toBe(false);
+    expect([...byPath.keys()].some((entryPath) => entryPath.startsWith("client/src/features/billing/ui/providers/application-state/"))).toBe(false);
+    expect(byPath.has("client/src/features/orders/ui/providers/ui-state/_product-filters.ui-state-provider.example.tsx")).toBe(true);
+    expect(byPath.has("client/src/features/billing/ui/hooks/ui-state/_order-draft.use-ui-state.example.ts")).toBe(false);
   });
 
   it("keeps add-feature plans structural and leaves the runnable runtime untouched", () => {
@@ -150,9 +150,7 @@ describe("portable seed projection", () => {
     fs.rmSync(path.join(root, "client/src/features/orders/application/state"), { recursive: true });
     const plan = planRepositoryChange({ root, change: { kind: "organize-api", feature: "orders", decisions: { "api-operations": "read-write" } } });
     const creates = plan.operations.filter((entry) => ["create-file", "create-directory"].includes(entry.kind));
-    expect(creates.map((entry) => entry.path)).toEqual([
-      "client/src/features/orders/infrastructure/api/read", "client/src/features/orders/infrastructure/api/write",
-    ]);
+    expect(creates).toEqual([]);
     expect(plan.operations.some((entry) => entry.path.startsWith("client/src/features/orders/application/state"))).toBe(false);
   });
 

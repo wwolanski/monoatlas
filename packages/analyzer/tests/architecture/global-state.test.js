@@ -67,7 +67,7 @@ describe("global state architecture", () => {
     for (const id of ["repository.app-providers", "repository.global-state.definition", "repository.global-state.selectors-definition"]) {
       const node = result.nodes.find((item) => item.nodeId === id);
       expect(node.presence).toBe("optional");
-      expect(getSeedExclusionReason(node, result)).toMatch(/global-state seed/);
+      expect(getSeedExclusionReason(node, result)).toBeNull();
     }
     const custom = reference({ "global-state-engine": "custom" });
     expect(getSeedExclusionReason(custom.nodes.find((item) => item.nodeId === "repository.global-state.definition"), custom)).toBeNull();

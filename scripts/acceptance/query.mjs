@@ -118,11 +118,11 @@ try {
     featureNames: ["query-only"], architecture: queryArchitecture,
   }));
   const noDemoProvider = noDemo.entries.find((entry) => entry.path === "client/src/app/providers/query-client-provider.tsx");
-  assert.equal(noDemoProvider?.contentKind, "base");
+  assert.equal(noDemoProvider?.contentKind, "starter");
   assert.equal(noDemoProvider?.required, false);
   assert.equal(noDemoProvider?.presence, "optional");
   assert.equal(noDemoProvider?.templateId, "seed.runtime.tanstack-query.provider");
-  assert.equal(noDemoProvider?.reason.code, "runtime-integration");
+  assert.equal(noDemoProvider?.reason.code, "runtime-starter");
   const noDemoFiles = Object.fromEntries(noDemo.entries.filter((entry) => entry.kind === "file")
     .map((entry) => [entry.path, entry.content]));
   const noDemoDependencies = JSON.parse(noDemoFiles["package.json"]).dependencies;
@@ -133,7 +133,7 @@ try {
   assert.match(noDemoFiles["client/src/app/providers/query-client-provider.tsx"], /from "@tanstack\/react-query"/);
   assert.match(noDemoFiles["client/src/app/main.ts"], /ApplicationProviders/);
   assert.doesNotMatch(noDemoFiles["client/src/app/main.ts"], /OrdersFeature/);
-  assert.equal(noDemoFiles["scripts/orders-demo-api.js"], undefined);
+  assert.equal(noDemoFiles["scripts/_tanstack-query-orders.orders-demo-api.example.js"], undefined);
   assert.equal(noDemoFiles["client/src/features/query-only/infrastructure/api/cache/orders-queries.ts"], undefined);
   const noDemoDirectory = path.join(scratch, "query-no-demo");
   materialize(noDemo, noDemoDirectory);
@@ -174,21 +174,24 @@ try {
       .map((entry) => [entry.path, entry.content]));
     for (const owner of featureNames) {
       const featureRoot = `client/src/features/${owner}`;
-      assert.ok(generated[`client/tests/e2e/${owner}-orders.spec.ts`],
+      assert.ok(generated[`client/tests/e2e/_tanstack-query-orders.${owner}-orders.example.spec.ts`],
         "generated Playwright journeys belong under the Vitest-excluded E2E root");
       assert.equal(generated[`client/tests/${owner}-orders.spec.ts`], undefined);
       const choice = features[owner].decisions;
-      assert.ok(generated[`${featureRoot}/infrastructure/api/cache/orders-queries.ts`]
+      const exampleSource = (artifact, pathHint = "") => project.entries.find((entry) => entry.exampleSet === "tanstack-query-orders" &&
+        entry.owner === owner && entry.path.startsWith(featureRoot) && entry.path.includes(pathHint) &&
+        entry.path.includes(`_tanstack-query-orders.${artifact}.example.`))?.content;
+      assert.ok(exampleSource("orders-queries")
         .includes("listOrders(ordersApi, signal)"));
-      assert.ok(generated[`${featureRoot}/infrastructure/api/cache/orders-queries.ts`]
+      assert.ok(exampleSource("orders-queries")
         .includes(`"orders", "${owner}"`));
-      assert.ok(generated[`${featureRoot}/application/${choice["use-case-organization"] === "flat" ? "use-cases" : "read"}/list-orders.ts`]);
-      assert.ok(generated[`${featureRoot}/application/${choice["use-case-organization"] === "flat" ? "use-cases" : "write"}/change-order-status.ts`]);
-      assert.ok(generated[`${featureRoot}/infrastructure/api/${choice["api-operations"] === "flat" ? "" : "read/"}list-orders-api.ts`]);
-      assert.ok(generated[`${featureRoot}/infrastructure/api/${choice["api-operations"] === "flat" ? "" : "write/"}change-order-status-api.ts`]);
-      assert.equal(Boolean(generated[`${featureRoot}/infrastructure/api/dto/orders.types.ts`]), choice["api-contracts"] === "dto");
-      assert.equal(Boolean(generated[`${featureRoot}/application/events/order-events.types.ts`]), choice["cache-invalidation"] === "events");
-      assert.equal(Boolean(generated[`${featureRoot}/composition/order-composition-scope.ts`]), choice["cache-invalidation"] === "events");
+      assert.ok(exampleSource("list-orders"));
+      assert.ok(exampleSource("change-order-status"));
+      assert.ok(exampleSource("list-orders-api"));
+      assert.ok(exampleSource("change-order-status-api"));
+      assert.equal(Boolean(exampleSource("orders.types", "/infrastructure/api/dto/")), choice["api-contracts"] === "dto");
+      assert.equal(Boolean(exampleSource("order-events.types", "/application/events/")), choice["cache-invalidation"] === "events");
+      assert.equal(Boolean(exampleSource("order-composition-scope")), choice["cache-invalidation"] === "events");
     }
     assert.equal(featureNames.length, 16);
     const matrixDirectory = path.join(scratch, `matrix-${httpClient}`);
@@ -206,8 +209,8 @@ try {
   console.log("PASS installed consumer seeds the orders query flow; dependencies install explicitly; build, tests, and check pass");
 
   const source = walk(path.join(consumer, "client/src/features/orders"));
-  const queryModule = source.find((filename) => /orders-queries\.[cm]?[jt]sx?$/.test(filename));
-  const panel = source.find((filename) => /orders-panel\.tsx$/.test(filename));
+  const queryModule = source.find((filename) => /_tanstack-query-orders\.orders-queries\.example\.[cm]?[jt]sx?$/.test(filename));
+  const panel = source.find((filename) => /\.orders-panel\.example\.tsx$/.test(filename));
   assert.ok(queryModule, "seed should include the feature's TanStack Query definitions");
   assert.ok(panel, "seed should include the orders UI panel");
   const queryText = fs.readFileSync(queryModule, "utf8");
@@ -216,10 +219,10 @@ try {
   assert.match(featureText, /useQuery/);
   assert.match(featureText, /useMutation/);
   assert.match(featureText, /invalidateQueries/);
-  const apiFile = source.find((filename) => /\/infrastructure\/api\/orders-api\.ts$/.test(filename));
+  const apiFile = source.find((filename) => /\/infrastructure\/api\/_tanstack-query-orders\.orders-api\.example\.ts$/.test(filename));
   assert.ok(apiFile, "seed should include the HTTP orders API adapter");
-  const readApi = source.find((filename) => /\/infrastructure\/api\/list-orders-api\.ts$/.test(filename));
-  const writeApi = source.find((filename) => /\/infrastructure\/api\/change-order-status-api\.ts$/.test(filename));
+  const readApi = source.find((filename) => /\/infrastructure\/api\/_tanstack-query-orders\.list-orders-api\.example\.ts$/.test(filename));
+  const writeApi = source.find((filename) => /\/infrastructure\/api\/_tanstack-query-orders\.change-order-status-api\.example\.ts$/.test(filename));
   assert.ok(readApi, "seed should include a list API adapter");
   assert.ok(writeApi, "seed should include a status mutation API adapter");
   assert.match(featureText, /fetch(?:Json)?\s*\(/);
@@ -341,18 +344,19 @@ try {
   run(npm, ["test"]);
   run(npm, ["run", "test:e2e"]);
   const customSources = walk(path.join(consumer, "web/client/src/features/orders"));
-  assert.ok(customSources.some((filename) => /orders-queries\.ts$/.test(filename)));
-  assert.ok(customSources.some((filename) => /orders-panel\.tsx$/.test(filename)));
+  assert.ok(customSources.some((filename) => /_tanstack-query-orders\.orders-queries\.example\.ts$/.test(filename)));
+  assert.ok(customSources.some((filename) => /_tanstack-query-orders\.orders-panel\.example\.tsx$/.test(filename)));
   const archiveSources = walk(path.join(consumer, "web/client/src/features/archive"));
-  assert.ok(archiveSources.some((filename) => /orders-queries\.ts$/.test(filename)));
+  assert.ok(archiveSources.some((filename) => /_tanstack-query-orders\.orders-queries\.example\.ts$/.test(filename)));
 
   write("web/client/src/app/query-lifecycle-test.tsx", `import { useQueryClient } from "@tanstack/react-query";
 import { StrictMode, useEffect, useState, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 
-import { ApplicationProviders } from "@/app/providers/query-client-provider.js";
-import { OrdersFeature as ArchiveOrdersFeature } from "@/modules/archive/index.js";
-import { OrdersFeature } from "@/modules/orders/index.js";
+import { ApplicationProviders } from "@/app/providers/_tanstack-query-orders.query-client-provider.example.js";
+
+import { OrdersFeature as ArchiveOrdersFeature } from "@/features/archive/index.js";
+import { OrdersFeature } from "@/features/orders/index.js";
 
 declare global {
   interface Window {

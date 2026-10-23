@@ -29,7 +29,7 @@ describe("feature-local API presets", () => {
     for (const name of ["read", "write", "dto", "mappers"]) {
       const node = result.nodes.find((entry) => entry.path === `src/features/orders/infrastructure/api/${name}`);
       expect(Boolean(node)).toBe(folders.includes(name));
-      if (node) expect(node).toMatchObject({ role: "infrastructure", module: "backend-integration", required: true, provenance: [expect.objectContaining({ source: "preset" })] });
+      if (node) expect(node).toMatchObject({ role: "infrastructure", module: "backend-integration", required: false, presence: "optional", provenance: [expect.objectContaining({ source: "preset" })] });
     }
     expect(result.presetRecord).toEqual([expect.objectContaining({ preset, version: 1, status: "exact", deviations: [] })]);
   });

@@ -31,6 +31,7 @@ export function Configuration(props: ConfigurationProps): ReactElement {
         {id === "project" && <ConfigurationProject {...props} />}
         {definition.modules.length > 0 && <ConfigurationModules {...props} moduleIds={definition.modules} />}
         {definition.starterAreas.length > 0 && <ConfigurationStarters {...props} nodeIds={definition.starterAreas} />}
+        {id === "seed" && <ConfigurationStarters {...props} nodeIds={[]} showGlobalToggle />}
         {id === "seed" && <ConfigurationSeed {...props} />}
         <p className="configuration-footer">Changes update the preview. Export the design when ready.</p>
       </Tabs.Content>)}

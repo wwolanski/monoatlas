@@ -73,8 +73,8 @@ const architecture = {
   decisions: { ...workflowArchitecture.decisions, "ui-state-engine": "zustand", "server-cache-library": "tanstack-query" },
 };
 const selection = { examples: [
-  { id: "xstate-workflow", owner: "orders" },
-  { id: "zustand-ui-state", owner: "orders" },
+  { id: "order-fulfillment", owner: "orders" },
+  { id: "order-draft", owner: "orders" },
   { id: "tanstack-query-orders", owner: "orders" },
 ] };
 const sources = (project) => Object.fromEntries(project.entries.filter((entry) => entry.kind === "file")
@@ -97,12 +97,14 @@ try {
     ...(process.env.REPOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []), ...tarballs], installer);
   const installedModules = path.join(installer, "node_modules");
   const installedCli = path.join(installedModules, "@repoatlas/cli/bin/repoatlas.js");
-  const { createSeedDesign: createInstalledSeedDesign, createSeedProject } = await import(pathToFileURL(
+  const { createSeedDesign: createInstalledSeedDesign, createSeedDesignFromPreset, createSeedProject, getSeedPresets } = await import(pathToFileURL(
     path.join(installedModules, "@repoatlas/analyzer/src/architecture/index.js")).href);
   const project = createSeedProject(createInstalledSeedDesign(designOptions));
   const files = sources(project);
   const dependencies = JSON.parse(files["package.json"]).dependencies;
   for (const name of ["xstate", "@xstate/react", "zustand", "@tanstack/react-query"]) assert.ok(dependencies[name]);
+  assert.match(files["client/src/features/orders/ui/components/_order-fulfillment.workflow-panel.example.tsx"], /Fulfill order 1042/);
+  assert.match(files["client/src/features/orders/infrastructure/workflow-effects/_order-fulfillment.execute-workflow.example.ts"], /Inventory confirmation timed out/);
   materialize(project, appRoot, installedModules);
   run(npm, ["run", "build"], appRoot);
   check(appRoot, installedCli);
@@ -123,19 +125,82 @@ try {
   for (const name of ["zustand", "@tanstack/react-query", "@tanstack/query-core"]) {
     assert.equal(standaloneDependencies[name], undefined, `XState alone must not activate ${name}`);
   }
-  for (const [relative, content] of Object.entries(noDemoFiles).filter(([relative]) => relative.startsWith("client/"))) {
+  for (const [relative, content] of Object.entries(noDemoFiles).filter(([relative]) => relative.startsWith("web/client/"))) {
     assert.doesNotMatch(content, /["'](?:zustand|@tanstack\/)/,
       `Standalone source ${relative} must not depend on an inactive integration`);
   }
   assert.doesNotMatch(noDemoFiles["web/client/src/app/main.ts"], /WorkflowDemo|OrdersFeature|Zustand/);
   assert.ok(Object.values(noDemoFiles).some((content) => content.includes("fromPromise")));
+  const noDemoWorkflowPanel = "web/client/src/features/orders/presentation/components/workflow-panel.tsx";
+  assert.match(noDemoFiles[noDemoWorkflowPanel], /Start workflow/);
+  assert.doesNotMatch(noDemoFiles[noDemoWorkflowPanel], /Fulfill order 1042/);
   const noDemoRoot = path.join(scratch, "no-demo");
   materialize(noDemoProject, noDemoRoot, installedModules);
   run(npm, ["run", "build"], noDemoRoot);
   check(noDemoRoot, installedCli);
   console.log("PASS XState alone generates its runtime without demos, Query or Zustand and builds/checks with custom paths and layers");
 
-  const preservedSources = new Map(Object.entries(noDemoFiles).filter(([relative]) => relative.startsWith("client/")));
+  const noStarterDesign = createInstalledSeedDesign({
+    runtime: "react-vite", featureNames: ["orders"], applications,
+    architecture: {
+      extensions: {
+        "backend-integration": true,
+        "server-cache": true,
+        "client-state": true,
+        "workflow-state": true,
+        "global-state": true,
+      },
+      decisions: {
+        "server-cache-library": "tanstack-query",
+        "workflow-engine": "xstate",
+        "global-state-engine": "zustand",
+      },
+      features: { orders: { decisions: { "state-engine": "zustand" } } },
+    },
+    selection: { starters: false, examples: [] },
+  });
+  const noStarterProject = createSeedProject(noStarterDesign);
+  assert.deepEqual(noStarterProject.entries.filter((entry) => entry.contentKind === "starter" || entry.contentKind === "example"), []);
+  const noStarterRoot = path.join(scratch, "active-integrations-no-starters");
+  materialize(noStarterProject, noStarterRoot, installedModules);
+  run(npm, ["run", "build"], noStarterRoot);
+  check(noStarterRoot, installedCli);
+  console.log("PASS active Query, Zustand, XState and repository-state selections build/check with starters and examples disabled");
+
+  for (const preset of getSeedPresets()) {
+    const presetProject = createSeedProject(createSeedDesignFromPreset(preset.id, {
+      selection: { starters: false, examples: [] },
+    }));
+    assert.deepEqual(presetProject.entries.filter((entry) => entry.contentKind === "starter" || entry.contentKind === "example"), [],
+      `${preset.id} should honor the disabled starter/example selections`);
+    const presetRoot = path.join(scratch, `preset-${preset.id}-no-starters`);
+    materialize(presetProject, presetRoot, installedModules);
+    run(npm, ["run", "build"], presetRoot);
+    check(presetRoot, installedCli);
+    console.log(`PASS ${preset.id} preset builds/checks without starters or examples`);
+
+    const examplesOnlyProject = createSeedProject(createSeedDesignFromPreset(preset.id, {
+      selection: { starters: false },
+    }));
+    const exampleFiles = examplesOnlyProject.entries.filter((entry) => entry.kind === "file" && entry.contentKind === "example");
+    assert.ok(exampleFiles.length > 0, `${preset.id} should retain its selected examples when starters are disabled`);
+    assert.equal(examplesOnlyProject.entries.some((entry) => entry.contentKind === "starter"), false,
+      `${preset.id} should not emit starter entries when starters are disabled`);
+    for (const entry of exampleFiles) {
+      assert.ok(entry.exampleSet, `${entry.path} should identify its selected example set`);
+      assert.ok(Array.isArray(entry.provenance) && entry.provenance.some((origin) =>
+        origin.kind === "example" && origin.id === entry.exampleSet), `${entry.path} should carry example provenance`);
+      assert.match(path.basename(entry.path), new RegExp(`^_${entry.exampleSet}\\..+\\.example\\.`),
+        `${entry.path} should use its example-set filename namespace`);
+    }
+    const examplesOnlyRoot = path.join(scratch, `preset-${preset.id}-examples-no-starters`);
+    materialize(examplesOnlyProject, examplesOnlyRoot, installedModules);
+    run(npm, ["run", "build"], examplesOnlyRoot);
+    check(examplesOnlyRoot, installedCli);
+    console.log(`PASS ${preset.id} selected examples build/check without starter content`);
+  }
+
+  const preservedSources = new Map(Object.entries(noDemoFiles).filter(([relative]) => relative.startsWith("web/client/")));
   const manifestPath = path.join(noDemoRoot, "package.json");
   for (const engine of ["custom", "xstate"]) {
     if (engine === "xstate") {
@@ -182,7 +247,7 @@ try {
   }
   console.log("PASS installed configure-state removal/activation preserves implementation and manual tasks and declares dependencies without installing");
 
-  write(appRoot, "client/src/features/orders/infrastructure/workflow-effects/deferred-workflow.ts", `import type { WorkflowInput } from "@/features/orders/application/state/workflows/workflow.types.js";
+  write(appRoot, "client/src/features/orders/infrastructure/workflow-effects/deferred-workflow.ts", `import type { WorkflowInput } from "@/features/orders/application/state/workflows/_order-fulfillment.workflow.types.example.js";
 
 interface PendingOperation {
   readonly signal: AbortSignal;
@@ -210,9 +275,9 @@ export function createDeferredWorkflowEffect(onChange: () => void): {
 `);
   write(appRoot, "client/src/features/orders/composition/workflow-acceptance.tsx", `import { useState } from "react";
 
-import { WorkflowProvider } from "@/features/orders/composition/workflow-scope.js";
+import { WorkflowProvider } from "@/features/orders/composition/_order-fulfillment.workflow-scope.example.js";
 import { createDeferredWorkflowEffect } from "@/features/orders/infrastructure/workflow-effects/deferred-workflow.js";
-import { WorkflowPanel } from "@/features/orders/ui/components/workflow-panel.js";
+import { OrderFulfillmentPanel } from "@/features/orders/ui/components/_order-fulfillment.workflow-panel.example.js";
 
 import type { ReactElement } from "react";
 
@@ -229,7 +294,7 @@ export function WorkflowLifecycleProbe(): ReactElement {
     <button type="button" onClick={() => setMount((value) => value + 1)}>Remount actor</button>
     <button type="button" onClick={() => setVisible((value) => !value)}>Toggle actor</button>
     <button type="button" onClick={() => { effect.release(); setReleased((value) => value + 1); }}>Release pending operations</button>
-    {visible && <WorkflowProvider key={mount} executeWorkflow={effect.execute}><WorkflowPanel /></WorkflowProvider>}
+    {visible && <WorkflowProvider key={mount} executeWorkflow={effect.execute}><OrderFulfillmentPanel /></WorkflowProvider>}
   </section>;
 }
 `);
@@ -239,17 +304,18 @@ export { WorkflowLifecycleProbe } from "@/features/orders/composition/workflow-a
   write(appRoot, "client/src/app/main.ts", `import { createElement, Fragment, StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 
-import { ApplicationProviders } from "@/app/providers/query-client-provider.js";
+import { ApplicationProviders } from "@/app/providers/_tanstack-query-orders.query-client-provider.example.js";
 
-import { FeatureStateScope, GreetingFeature, OrdersFeature, WorkflowLifecycleProbe } from "@/features/orders/index.js";
+import { FeatureOrderDraftScope, FeatureOrderFulfillmentScope, GreetingFeature, OrdersFeature, WorkflowLifecycleProbe } from "@/features/orders/index.js";
 import "@/shared/ui/globals.css";
 
 import type { ReactElement } from "react";
 
 function FeatureInstance({ id, scopeKey }: { readonly id: string; readonly scopeKey: string }): ReactElement {
   return createElement("div", { "data-testid": id },
-    createElement(FeatureStateScope, { key: scopeKey },
-      createElement(Fragment, null, createElement(GreetingFeature), createElement(OrdersFeature))));
+    createElement(FeatureOrderFulfillmentScope, { key: scopeKey },
+      createElement(FeatureOrderDraftScope, null,
+        createElement(Fragment, null, createElement(GreetingFeature), createElement(OrdersFeature)))));
 }
 function App(): ReactElement {
   const [firstMount, setFirstMount] = useState(0);
@@ -274,24 +340,24 @@ test("workflow transitions and mounted actors remain independent of Query cache 
   await page.goto("/");
   const first = page.getByTestId("instance-a");
   const second = page.getByTestId("instance-b");
-  const firstWorkflow = first.getByRole("region", { name: "orders workflow" });
-  const secondWorkflow = second.getByRole("region", { name: "orders workflow" });
-  const firstDraft = first.getByLabel("Draft text");
-  const secondDraft = second.getByLabel("Draft text");
+  const firstWorkflow = first.getByRole("region", { name: "orders order fulfillment" });
+  const secondWorkflow = second.getByRole("region", { name: "orders order fulfillment" });
+  const firstDraft = first.getByLabel("Delivery instructions");
+  const secondDraft = second.getByLabel("Delivery instructions");
   const firstOrders = first.getByRole("region", { name: "orders orders" });
   const secondOrders = second.getByRole("region", { name: "orders orders" });
   await expect(firstOrders.getByText("Workshop materials")).toBeVisible();
   await expect(secondOrders.getByText("Workshop materials")).toBeVisible();
   await firstDraft.fill("draft-one");
   await secondDraft.fill("draft-two");
-  await firstWorkflow.getByRole("button", { name: "Start workflow", exact: true }).click();
-  await expect(firstWorkflow.getByRole("status")).toHaveText("success: Completed: example");
+  await firstWorkflow.getByRole("button", { name: "Fulfill order 1042" }).click();
+  await expect(firstWorkflow.getByRole("status")).toHaveText("success: Order order-1042 fulfilled.");
   await expect(secondWorkflow.getByRole("status")).toHaveText("idle");
-  await firstWorkflow.getByRole("button", { name: "Start failing workflow" }).click();
+  await firstWorkflow.getByRole("button", { name: "Fulfill order 1007" }).click();
   await expect(firstWorkflow.getByRole("status")).toHaveText("failure");
-  await expect(firstWorkflow.getByRole("alert")).toContainText("Retry");
-  await firstWorkflow.getByRole("button", { name: "Retry workflow" }).click();
-  await expect(firstWorkflow.getByRole("status")).toHaveText("success: Completed: fail");
+  await expect(firstWorkflow.getByRole("alert")).toContainText("Inventory confirmation timed out");
+  await firstWorkflow.getByRole("button", { name: "Retry fulfillment" }).click();
+  await expect(firstWorkflow.getByRole("status")).toHaveText("success: Order retry-order-1007 fulfilled.");
   await expect(firstWorkflow.getByRole("alert")).toHaveCount(0);
   await expect(secondWorkflow.getByRole("status")).toHaveText("idle");
 
@@ -301,16 +367,16 @@ test("workflow transitions and mounted actors remain independent of Query cache 
   await expect(secondOrders.getByText("Ready").first()).toBeVisible();
   await expect(firstDraft).toHaveValue("draft-one");
   await expect(secondDraft).toHaveValue("draft-two");
-  await expect(firstWorkflow.getByRole("status")).toHaveText("success: Completed: fail");
+  await expect(firstWorkflow.getByRole("status")).toHaveText("success: Order retry-order-1007 fulfilled.");
   await expect(secondWorkflow.getByRole("status")).toHaveText("idle");
 
-  await secondWorkflow.getByRole("button", { name: "Start workflow", exact: true }).click();
-  await expect(secondWorkflow.getByRole("status")).toHaveText("success: Completed: example");
+  await secondWorkflow.getByRole("button", { name: "Fulfill order 1042" }).click();
+  await expect(secondWorkflow.getByRole("status")).toHaveText("success: Order order-1042 fulfilled.");
   await page.getByTestId("remount-first").click();
   await expect(firstWorkflow.getByRole("status")).toHaveText("idle");
   await expect(firstDraft).toHaveValue("");
   await expect(secondDraft).toHaveValue("draft-two");
-  await expect(secondWorkflow.getByRole("status")).toHaveText("success: Completed: example");
+  await expect(secondWorkflow.getByRole("status")).toHaveText("success: Order order-1042 fulfilled.");
   await expect(firstOrders.getByText("Ready").first()).toBeVisible();
   expect(errors).toEqual([]);
 });
@@ -320,8 +386,8 @@ test("cancel, remount and unmount abort in-flight effects and ignore late resolu
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("/");
   const probe = page.getByRole("region", { name: "Workflow lifecycle probe" });
-  const status = probe.getByRole("region", { name: "orders workflow" }).getByRole("status");
-  const start = probe.getByRole("button", { name: "Start workflow", exact: true });
+  const status = probe.getByRole("region", { name: "orders order fulfillment" }).getByRole("status");
+  const start = probe.getByRole("button", { name: "Fulfill order 1042" });
   const release = async (): Promise<void> => {
     await probe.getByRole("button", { name: "Release pending operations" }).click();
     // Drain promise continuations before inspecting state: an old invocation must not win the race.
@@ -330,7 +396,7 @@ test("cancel, remount and unmount abort in-flight effects and ignore late resolu
   await start.click();
   await expect(status).toHaveText("running");
   await expect(probe.getByTestId("operation-count")).toHaveText("1");
-  await probe.getByRole("button", { name: "Cancel workflow" }).click();
+  await probe.getByRole("button", { name: "Cancel fulfillment" }).click();
   await expect(status).toHaveText("cancelled");
   await expect(probe.getByTestId("abort-count")).toHaveText("1");
   await release();

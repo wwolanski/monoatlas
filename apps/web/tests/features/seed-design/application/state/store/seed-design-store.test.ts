@@ -96,7 +96,7 @@ describe("seed document session", () => {
     const { document, projection } = store.getState();
     expect(document.activeFeatureName).toBe("orders");
     expect(document.configuration.featureConfigurations).toEqual({});
-    expect(document.selection).toEqual({ excluded: [{ nodeId: "feature.storage-file", owner: "orders" }], examples: [] });
+    expect(document.selection).toEqual({ starters: true, excluded: [{ nodeId: "feature.storage-file", owner: "orders" }], examples: [] });
     expect(projection.design.featureNames).toEqual(["orders"]);
     actions.removeFeature("orders");
     expect(store.getState().document.featureNames).toEqual(["orders"]);
@@ -168,6 +168,34 @@ describe("seed document session", () => {
     });
     expect(enabled.projection.project.entries.some((entry) => entry.path === "vitest.config.js")).toBe(true);
     expect(enabled.projection.project.entries.some((entry) => entry.path.startsWith("client/tests/e2e/"))).toBe(true);
+  });
+
+  it("turns neutral starter content off and on without changing architecture or selected examples", () => {
+    const store = createSeedDesignStore();
+    const actions = store.getState().actions;
+    const initial = store.getState();
+    const initialStarter = initial.projection.project.entries.find((entry) => entry.contentKind === "starter");
+    expect(initial.document.selection.starters).toBe(true);
+    expect(initialStarter).toBeDefined();
+    actions.updateExtension("ui-state", true);
+    actions.toggleExample("product-filters", "orders", true);
+
+    const withExample = store.getState();
+    const architecture = withExample.projection.design.architecture;
+    const starterPath = withExample.projection.project.entries.find((entry) => entry.contentKind === "starter")?.path;
+    expect(starterPath).toBeDefined();
+    expect(withExample.projection.project.entries.some((entry) => entry.exampleSet === "product-filters")).toBe(true);
+    actions.setStartersIncluded(false);
+
+    const withoutStarters = store.getState();
+    expect(withoutStarters.document.selection.starters).toBe(false);
+    expect(withoutStarters.projection.design.architecture).toEqual(architecture);
+    expect(withoutStarters.projection.project.entries.some((entry) => entry.contentKind === "starter")).toBe(false);
+    expect(withoutStarters.projection.project.entries.some((entry) => entry.exampleSet === "product-filters")).toBe(true);
+    expect(withoutStarters.document.selection.examples).toEqual([{ id: "product-filters", owner: "orders" }]);
+
+    actions.setStartersIncluded(true);
+    expect(store.getState().projection.project.entries.some((entry) => entry.path === starterPath)).toBe(true);
   });
 
   it("rejects invalid additions without publishing a new snapshot and preserves projection on feature selection", () => {

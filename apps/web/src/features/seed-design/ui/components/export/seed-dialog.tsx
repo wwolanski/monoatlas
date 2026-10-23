@@ -47,7 +47,7 @@ export function SeedDialog({ design, project, disabled }: SeedDialogProps): Reac
       <section className="seed-plan" aria-labelledby="seed-plan-title">
         <div className="seed-plan-heading"><h3 id="seed-plan-title">Your project</h3><span>{project.entries.length} entries</span></div>
         <ul className="seed-plan-list">{project.entries.filter((entry) => !entry.technical).map((entry) => <li key={`${entry.owner}:${entry.path}`}>
-          <div className="seed-plan-path"><code>{entry.path}</code><span>{entry.contentKind === "base" ? "base file" : entry.contentKind === "example" ? "example" : entry.kind}</span></div>
+          <div className="seed-plan-path"><code>{entry.path}</code><span>{entry.contentKind === "base" ? "Required base file" : entry.contentKind === "starter" ? "Optional starter file" : entry.contentKind === "example" ? "Optional example file" : entry.kind}</span></div>
           {entry.content !== undefined && <details className="seed-content-preview"><summary>Preview full file content</summary><pre><code>{entry.content}</code></pre></details>}
         </li>)}</ul>
       </section>

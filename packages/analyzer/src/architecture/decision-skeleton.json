@@ -41,10 +41,11 @@
   },
   {
     "path": "{source}/app/main.ts",
+    "requirement": "application-entrypoint",
     "kind": "file",
     "role": "entrypoint",
-    "description": "Starter composition entry. Existing applications may keep a different entry inside app.",
-    "presence": "optional",
+    "description": "Required React application bootstrap. Compose application providers and feature public APIs here.",
+    "presence": "required",
     "rules": [
       "ARCH-007"
     ],
@@ -52,8 +53,7 @@
     "owner": "repository",
     "contentKind": "base",
     "templateId": "seed.base.app-main",
-    "templateVersion": 1,
-    "seedSelection": "file"
+    "templateVersion": 1
   },
   {
     "path": "{source}/app/routes",
@@ -397,8 +397,8 @@
     "role": "composition",
     "description": "Compose routes from feature public APIs.",
     "presence": "optional",
-    "contentKind": "base",
-    "templateId": "seed.base.app-routes",
+    "contentKind": "starter",
+    "templateId": "seed.starter.app-routes",
     "templateVersion": 1,
     "seedSelection": "file"
   },
@@ -411,8 +411,8 @@
     "role": "composition",
     "description": "Create and inject application dependencies.",
     "presence": "optional",
-    "contentKind": "base",
-    "templateId": "seed.base.app-dependencies",
+    "contentKind": "starter",
+    "templateId": "seed.starter.app-dependencies",
     "templateVersion": 1,
     "seedSelection": "file"
   },
@@ -425,8 +425,8 @@
     "role": "domain",
     "description": "Define concepts shared by independent features.",
     "presence": "optional",
-    "contentKind": "base",
-    "templateId": "seed.base.shared-domain",
+    "contentKind": "starter",
+    "templateId": "seed.starter.shared-domain",
     "templateVersion": 1,
     "seedSelection": "file"
   },
@@ -439,8 +439,8 @@
     "role": "domain",
     "description": "Define feature values, invariants and pure rules.",
     "presence": "optional",
-    "contentKind": "base",
-    "templateId": "seed.base.feature-domain",
+    "contentKind": "starter",
+    "templateId": "seed.starter.feature-domain",
     "templateVersion": 1,
     "seedSelection": "file"
   },
@@ -453,8 +453,8 @@
     "role": "application",
     "description": "Define contracts required by application operations.",
     "presence": "optional",
-    "contentKind": "base",
-    "templateId": "seed.base.ports",
+    "contentKind": "starter",
+    "templateId": "seed.starter.ports",
     "templateVersion": 1,
     "seedSelection": "file"
   },
@@ -467,8 +467,8 @@
     "role": "infrastructure",
     "description": "Implement application persistence ports when requirements are known.",
     "presence": "optional",
-    "contentKind": "base",
-    "templateId": "seed.base.storage",
+    "contentKind": "starter",
+    "templateId": "seed.starter.storage",
     "templateVersion": 1,
     "seedSelection": "file"
   },
@@ -481,8 +481,8 @@
     "role": "composition",
     "description": "Assemble feature ports, adapters and presentation dependencies.",
     "presence": "optional",
-    "contentKind": "base",
-    "templateId": "seed.base.create-feature",
+    "contentKind": "starter",
+    "templateId": "seed.starter.create-feature",
     "templateVersion": 1,
     "seedSelection": "file"
   },
@@ -494,8 +494,8 @@
     "role": "ui",
     "description": "Shared global presentation styles.",
     "presence": "optional",
-    "contentKind": "base",
-    "templateId": "seed.base.global-styles",
+    "contentKind": "starter",
+    "templateId": "seed.starter.global-styles",
     "templateVersion": 1,
     "inheritRules": false,
     "seedSelection": "file"

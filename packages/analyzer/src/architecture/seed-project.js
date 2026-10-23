@@ -35,8 +35,9 @@ function authoredNodes() {
 
 /** Validate the persisted selection without inventing filesystem or library defaults. */
 export function normalizeSeedSelection(value = {}) {
-  mapping(value, "selection", ["excluded", "examples"]);
-  return Object.fromEntries(["excluded", "examples"].map((group) => {
+  mapping(value, "selection", ["starters", "excluded", "examples"]);
+  if (value.starters !== undefined && typeof value.starters !== "boolean") throw new TypeError("selection.starters must be a boolean.");
+  return { starters: value.starters ?? true, ...Object.fromEntries(["excluded", "examples"].map((group) => {
     const entries = value[group] === undefined ? [] : value[group];
     if (!Array.isArray(entries)) throw new TypeError(`selection.${group} must be an array.`);
     const seen = new Set();
@@ -60,7 +61,7 @@ export function normalizeSeedSelection(value = {}) {
       seen.add(key);
       return { [idKey]: entry[idKey], owner: entry.owner };
     }).sort((left, right) => lexical(`${left.owner}:${left[idKey]}`, `${right.owner}:${right[idKey]}`))];
-  }));
+  })) };
 }
 
 export function normalizeScaffolding(value = { version: 1 }) {
@@ -93,6 +94,8 @@ function sourceProjection(design) {
       const previous = entries.get(entry.path);
       if (previous && (previous.kind !== entry.kind || previous.content !== entry.content)) throw new TypeError(`Feature projections conflict at "${entry.path}".`);
       if (!previous) entries.set(entry.path, { ...entry, technical: false });
+      else if (entry.required && !previous.required) entries.set(entry.path, { ...previous, required: true, presence: "required",
+        provenance: [...previous.provenance, ...entry.provenance] });
     }
   }
   return { references, entries: [...entries.values()] };
@@ -155,27 +158,33 @@ export function createSeedProject(input) {
   const source = sourceProjection(design);
   const runtime = createSeedRuntime(design, source.references, source.entries, createSeedTooling(design, source.entries));
   const byPath = new Map([...source.entries, ...runtime.entries].map((entry) => [entry.path, entry]));
+  const declared = new Map(source.references.flatMap((reference) => reference.nodes).map((node) => [node.path, node]));
   const technicalNode = (name, kind) => ({
-    path: name, nodeId: `tooling.${name}`, owner: "repository", kind, contentKind: "base",
+    path: name, nodeId: `tooling.${name}`, owner: "repository", kind, contentKind: "structural",
     technical: true, role: "tooling", description: "RepoAtlas configuration or tooling for this project.",
     presence: "optional", required: false, open: false, allowFiles: false, coverage: "guidance",
     rules: [], provenance: [], reason: { code: "tooling", message: "RepoAtlas configuration or analysis tooling for the new repository." },
   });
   for (const [name, content] of Object.entries(runtime.tooling)) {
     if (byPath.has(name)) throw new TypeError(`Seed tooling conflicts with a source path: ${name}.`);
-    byPath.set(name, { ...technicalNode(name, "file"), templateId: "seed.tooling", templateVersion: 1, content });
+    byPath.set(name, { ...technicalNode(name, "file"), templateId: "seed.tooling", templateVersion: 1,
+      ...runtime.toolingMetadata?.[name], content });
   }
   for (const entry of [...byPath.values()]) {
     const parts = entry.path.split("/");
     for (let index = 1; index < parts.length; index += 1) {
       const parent = parts.slice(0, index).join("/");
       if (byPath.get(parent)?.kind === "file") throw new TypeError(`Seed path is both a file and a directory: ${parent}.`);
-      if (!byPath.has(parent)) byPath.set(parent, { ...technicalNode(parent, "directory"),
-        contentKind: "structural", role: "directory", technical: entry.technical,
-        ...(!entry.technical ? { description: "Parent directory for the selected project paths.",
+      if (!byPath.has(parent)) byPath.set(parent, { ...technicalNode(parent, "directory"), role: "directory", ...declared.get(parent),
+        contentKind: "structural", technical: entry.technical,
+        ...(!entry.technical && !declared.has(parent) ? { description: "Parent directory for the selected project paths.",
           reason: { code: "parent-directory", message: "Parent directory for the selected project paths." } } : {}),
       });
     }
+  }
+  for (const entry of byPath.values()) {
+    if (entry.path.endsWith("/.gitkeep") && [...byPath.keys()].some((name) =>
+      name !== entry.path && name.startsWith(entry.path.slice(0, -".gitkeep".length)))) byPath.delete(entry.path);
   }
   const entries = [...byPath.values()].map((entry) => entry.kind === "file"
     ? { ...entry, contentFingerprint: seedContentFingerprint(entry.content) } : entry)

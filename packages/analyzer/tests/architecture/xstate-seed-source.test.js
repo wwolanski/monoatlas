@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { createSeedDesign, createSeedProject } from "@/architecture/index.js";
 
-function generated({ examples = true, root = "client", features = ["orders"], hooks = "directory", state = false, query = false } = {}) {
+function generated({ examples = false, root = "client", features = ["orders"], hooks = "directory", state = false, query = false } = {}) {
   return createSeedProject(createSeedDesign({
     applications: { client: { kind: "react-client", root } },
     featureNames: features,
@@ -14,7 +14,7 @@ function generated({ examples = true, root = "client", features = ["orders"], ho
         ...(state ? { "state-engine": "zustand" } : {}),
         ...(query ? { "server-cache-library": "tanstack-query" } : {}) },
     },
-    selection: { examples: examples ? features.map((owner) => ({ id: "xstate-workflow", owner })) : [] },
+    selection: { examples: examples ? features.map((owner) => ({ id: "order-fulfillment", owner })) : [] },
   }));
 }
 
@@ -22,7 +22,7 @@ const files = (project) => Object.fromEntries(project.entries.filter((entry) => 
   .map((entry) => [entry.path, entry.content]));
 
 describe("XState seed runtime", () => {
-  it("generates actor logic, injected effects and instance providers without the optional panel", () => {
+  it("generates actor logic, injected effects and neutral starter consumer with optional metadata", () => {
     const output = files(generated({ examples: false }));
     const base = "client/src/features/orders";
     const machine = output[`${base}/application/state/workflows/workflow.ts`];
@@ -44,13 +44,31 @@ describe("XState seed runtime", () => {
       .toContain('signal.removeEventListener("abort", abort)');
     expect(output[`${base}/infrastructure/workflow-effects/execute-workflow.ts`]).toContain("orders infrastructure adapter");
     expect(output[`${base}/ui/providers/workflow-state/workflow-context.ts`]).toContain("createContext<WorkflowActor | null>(null)");
-    expect(output[`${base}/composition/state-scope.tsx`]).toContain("<WorkflowProvider>{children}</WorkflowProvider>");
+    expect(output[`${base}/composition/state-scope.tsx`]).toContain("<ScopedProvider0_0>{children}</ScopedProvider0_0>");
     expect(output[`${base}/ui/hooks/workflow-state/use-workflow.ts`]).toContain("useSelector(useWorkflowActor(), selectWorkflowStatus)");
     expect(output[`${base}/ui/hooks/workflow-state/use-workflow.ts`])
       .toContain('useWorkflowActor(): Pick<WorkflowActor, "send" | "getSnapshot" | "subscribe">');
-    expect(output[`${base}/ui/components/workflow-panel.tsx`]).toBeUndefined();
+    expect(output[`${base}/ui/components/workflow-panel.tsx`]).toContain('actor.send({ type: "START", request: "example" })');
+    const panel = generated({ examples: false }).entries.find((entry) => entry.path === `${base}/ui/components/workflow-panel.tsx`);
+    expect(panel).toMatchObject({ contentKind: "starter", required: false, presence: "optional" });
     expect(JSON.parse(output[".repoatlas/knip.json"]).entry).toContain(`${base}/ui/hooks/workflow-state/use-workflow.ts`);
     expect(JSON.parse(output["package.json"]).dependencies).toMatchObject({ xstate: "5.33.3", "@xstate/react": "6.1.0" });
+  });
+
+  it("namespaces and attributes the explicitly selected order-fulfillment example", () => {
+    const project = generated({ examples: true });
+    const panel = project.entries.find((entry) => entry.exampleSet === "order-fulfillment" &&
+      entry.path.endsWith("_order-fulfillment.workflow-panel.example.tsx"));
+    const effect = project.entries.find((entry) => entry.exampleSet === "order-fulfillment" &&
+      entry.path.endsWith("_order-fulfillment.execute-workflow.example.ts"));
+    expect(panel?.content).toContain("Fulfill order 1042");
+    expect(panel?.content).toContain('request: "retry-order-1007"');
+    expect(effect?.content).toContain("Inventory confirmation timed out.");
+    expect(panel).toMatchObject({ contentKind: "example", required: false, exampleSet: "order-fulfillment" });
+    expect(panel?.reason).toMatchObject({ code: "selected-example" });
+    expect(Array.isArray(panel?.provenance)).toBe(true);
+    expect(project.entries.filter((entry) => entry.templateId === "seed.runtime.xstate")
+      .every((entry) => entry.exampleSet === "order-fulfillment" && entry.contentKind === "example")).toBe(true);
   });
 
   it.each(["directory", "colocated"])("keeps managed workflow bindings with %s UI hooks", (hooks) => {

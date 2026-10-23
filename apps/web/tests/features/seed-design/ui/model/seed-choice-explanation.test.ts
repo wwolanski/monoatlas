@@ -13,25 +13,26 @@ describe("seed choice explanations", () => {
     expect(missing[0].target.values).toEqual(["TanStack Query v5"]);
   });
 
-  it("explains runtime-required starters and files under an excluded area", () => {
+  it("keeps the React UI-state definition optional and explains an excluded starter area", () => {
     const reference = createReferenceArchitecture({ featureName: "orders", architecture: { extensions: { "ui-state": true } } });
     const model = reference.nodes.find((entry) => entry.nodeId === "feature.ui-state.definition")!;
     const reason = getSeedExclusionReason(model, reference);
-    expect(reason).toBeTruthy();
-    const explanation = explainSeedNode(reference, model, reason);
-    expect(explanation.relationships[0].source.values).toEqual(["React reducer + context"]);
-    expect(explanation.relationships[0].target.values).toEqual(["Included in seed"]);
-    expect(explanation.relationships[0].conditions).toContainEqual(expect.objectContaining({ label: "Feature UI state", values: ["On"] }));
+    expect(reason).toBeNull();
     const area = reference.nodes.find((entry) => entry.seedSelection === "area")!;
-    const parentExplanation = explainSeedNode(reference, model, null, area);
+    const parentExplanation = explainSeedNode(reference, model, reason, area);
+    expect(model.contentKind).toBe("starter");
+    expect(parentExplanation.subject.label).toBe("Optional starter file");
     expect(parentExplanation.relationships[0].actual).toBe("Excluded from seed");
+    expect(parentExplanation.relationships).toHaveLength(1);
+    expect(parentExplanation.technical[0].code).toBe("seed-selection");
+    expect(parentExplanation.technical[0].message).toContain("excluded");
   });
 
-  it("preserves all generation conditions without presenting each condition as independently sufficient", () => {
+  it("keeps neutral starter exclusions independent of enabled architecture choices", () => {
     const reference = createReferenceArchitecture({ featureName: "orders", architecture: { extensions: { "ui-state": true }, decisions: { "ui-state-selectors": "directory" } } });
-    const directory = reference.nodes.find((entry) => entry.nodeId === "feature.ui-selectors-directory")!;
-    const explanation = explainSeedNode(reference, directory, getSeedExclusionReason(directory, reference));
-    expect(explanation.relationships).toHaveLength(1);
-    expect(explanation.relationships[0].conditions?.map((node) => node.label)).toEqual(["Feature UI state", "UI state selectors"]);
+    const definition = reference.nodes.find((entry) => entry.nodeId === "feature.ui-state.definition")!;
+    const selectors = reference.nodes.find((entry) => entry.nodeId === "feature.ui-selectors-directory")!;
+    expect(getSeedExclusionReason(definition, reference)).toBeNull();
+    expect(getSeedExclusionReason(selectors, reference)).toBeNull();
   });
 });

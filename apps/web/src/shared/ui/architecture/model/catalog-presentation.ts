@@ -1,5 +1,5 @@
 import { architectureDecisionCatalog, type ArchitectureDecisionCatalog } from "@repoatlas/analyzer/architecture";
-import { ArrowRightLeft, Braces, CircleCheck, Database, FileCode2, FolderTree, GitBranch, Group, Layers3, Link2, ListFilter, Network, Package, PanelsTopLeft, Plug, Radio, RefreshCw, Router, Scale, Workflow, type LucideIcon } from "lucide-react";
+import { ArrowRightLeft, Braces, CircleCheck, Database, FileCode2, FilePenLine, Filter, FolderTree, GitBranch, Group, Layers3, Link2, ListFilter, Network, Package, PackageCheck, PanelsTopLeft, Plug, Radio, RefreshCw, Router, Scale, ShoppingCart, Warehouse, Workflow, type LucideIcon } from "lucide-react";
 
 interface StructureRoleInfo { label: string; color: string; }
 interface StateGuideEntry { name: string; location: string; layer: "ui" | "application" | "composition" | "infrastructure"; }
@@ -12,6 +12,11 @@ export const decisions = Object.entries(catalog.decisions);
 export const semanticIcons: Record<string, LucideIcon> = {
   workflow: Workflow,
   router: Router,
+  warehouse: Warehouse,
+  filter: Filter,
+  "shopping-cart": ShoppingCart,
+  "file-pen-line": FilePenLine,
+  "package-check": PackageCheck,
   "check-circle": CircleCheck,
   network: Network,
   database: Database,

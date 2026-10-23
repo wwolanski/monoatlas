@@ -1,18 +1,20 @@
 import { renderSeedImportBlock as importBlock } from "#src/architecture/seed-import-order.js";
 import { createQuerySeedTooling } from "#src/architecture/query-seed-tooling.js";
+import { exampleNodeId, exampleSourceMetadata, namespaceExampleFilename, starterSourceMetadata } from "#src/architecture/seed-source-metadata.js";
 
 const quote = JSON.stringify;
 
 const decisionValue = (reference, id) => reference.decisionRecord.find((record) => record.id === id)?.value;
 
 /** Generate the selected integration's provider and any explicitly selected examples. */
-export function createQuerySeedSource(design, references, sourceEntries, integrations, selectedExamples = []) {
+export function createQuerySeedSource(design, references, sourceEntries, integrations, selectedExamples = [], startersEnabled = true) {
   const entries = new Map(sourceEntries.map((entry) => [entry.path, entry]));
   const output = [];
   const features = [];
   const bindings = [];
   const setupInitializers = [];
-  const transportPaths = new Set();
+  const transportPaths = new Map();
+  let activeExample = null;
   const alias = (name) => {
     if (!name.startsWith(`${design.paths.source}/`)) {
       throw new TypeError("react-vite requires query integration paths inside paths.source.");
@@ -21,31 +23,34 @@ export function createQuerySeedSource(design, references, sourceEntries, integra
   };
   const getNode = (reference, id) => {
     const node = reference.nodes.find((entry) => entry.nodeId === id);
-    if (!node || !entries.has(node.path)) {
+    if (!node || (node.kind === "file" && !entries.has(node.path))) {
       throw new TypeError(`TanStack Query needs seed node "${id}". Include it in the seed selection to initialize the selected integration.`);
     }
     return node;
   };
   const add = (node, filename, content, metadata = {}) => {
-    const name = `${node.path}/${filename}`;
-    if (entries.has(name)) throw new TypeError(`TanStack Query runtime file conflicts with a selected seed file: ${name}.`);
-    const contentKind = metadata.contentKind ?? "example";
+    const isBase = metadata.contentKind === "base";
+    const example = Object.hasOwn(metadata, "example") ? metadata.example : activeExample;
+    const sourceFilename = example && !isBase ? namespaceExampleFilename(filename, example.id) : filename;
+    const name = `${node.path}/${sourceFilename}`;
+    const previous = entries.get(name);
+    const canReplace = previous && ((isBase && previous.contentKind === "base") ||
+      (example && !isBase && previous.exampleSet === example.id));
+    if (previous && !canReplace) throw new TypeError(`TanStack Query runtime file conflicts with a selected seed file: ${name}.`);
     const templateId = metadata.templateId ?? "seed.runtime.tanstack-query";
-    const reason = metadata.reason ?? {
-      code: "runtime-example",
-      message: "Editable TanStack Query starter; the checker does not require this example's filenames or business behavior.",
-    };
     const entry = { ...node, path: name, kind: "file", technical: false, content,
-      nodeId: `${node.nodeId}.seed-query-${filename.replaceAll(/[/.]/g, "-")}`,
-      contentKind, required: false, presence: "optional", open: false, allowFiles: false,
-      templateId, templateVersion: 1, reason };
+      nodeId: previous?.nodeId ?? (example && !isBase ? exampleNodeId(node.nodeId, example.id, filename) : `${node.nodeId}.seed-query-${filename.replaceAll(/[/.]/g, "-")}`),
+      ...(example && !isBase ? exampleSourceMetadata(example) :
+        isBase ? { contentKind: "base", required: true, presence: "required", reason: metadata.reason } : starterSourceMetadata()),
+      ...(metadata.provenance ? { provenance: metadata.provenance } : {}),
+      templateId, templateVersion: 1, open: false, allowFiles: false };
     output.push(entry);
     entries.set(name, entry);
     return name;
   };
   const operationDirectory = (reference, id) => {
     const node = reference.nodes.find((entry) => entry.nodeId === id && entry.kind === "directory" && entry.role === "application");
-    if (!node || !entries.has(node.path)) throw new TypeError(`TanStack Query needs the resolved application directory "${id}".`);
+    if (!node) throw new TypeError(`TanStack Query needs the resolved application directory "${id}".`);
     return node;
   };
 
@@ -53,8 +58,8 @@ export function createQuerySeedSource(design, references, sourceEntries, integra
     const owner = reference.nodes.find((entry) => entry.role === "feature")?.owner;
     const integration = integrations.find((entry) => entry.owner === owner);
     if (!integration) continue;
-    const selected = selectedExamples.some((entry) => entry.id === integration.seed.example && entry.owner === owner);
-    if (!selected) continue;
+    activeExample = selectedExamples.find((entry) => entry.id === integration.seed.example && entry.owner === owner) ?? null;
+    if (!activeExample) continue;
     const feature = getNode(reference, "feature.boundary");
     const domain = getNode(reference, "feature.domain");
     const ports = getNode(reference, "feature.ports-dir");
@@ -70,8 +75,9 @@ export function createQuerySeedSource(design, references, sourceEntries, integra
       : httpClient === "feature" ? "feature.http-client.feature.infrastructure-http" : null;
     if (!transportId) throw new TypeError(`TanStack Query does not recognize the resolved HTTP client choice "${httpClient}".`);
     const transport = getNode(reference, transportId);
-    if (!transportPaths.has(transport.path)) {
-      add(transport, "fetch-json.ts", `export async function fetchJson<T>(path: string, options: RequestInit = {}): Promise<T> {
+    const transportKey = `${transport.path}\0${activeExample.id}`;
+    if (!transportPaths.has(transportKey)) {
+      const transportClient = add(transport, "fetch-json.ts", `export async function fetchJson<T>(path: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers);
   if (options.body !== undefined && !headers.has("content-type")) headers.set("content-type", "application/json");
   const response = await fetch(path, { ...options, headers });
@@ -79,9 +85,9 @@ export function createQuerySeedSource(design, references, sourceEntries, integra
   return response.json() as Promise<T>;
 }
 `);
-      transportPaths.add(transport.path);
+      transportPaths.set(transportKey, transportClient);
     }
-    const transportClient = `${transport.path}/fetch-json.ts`;
+    const transportClient = transportPaths.get(transportKey);
 
     const applicationLayout = decisionValue(reference, "use-case-organization") ?? "flat";
     if (!new Set(["flat", "read-write"]).has(applicationLayout)) {
@@ -413,7 +419,10 @@ export function OrdersFeature(): ReactElement {
   }
 
   const providers = [];
-  if (integrations.length > 0) {
+  const providerExamples = selectedExamples.filter((example) => integrations.some((integration) =>
+    integration.owner === example.owner && integration.seed?.example === example.id));
+  const providerExample = providerExamples[0] ?? null;
+  if (integrations.length > 0 && (providerExample || startersEnabled)) {
     const appProviders = getNode(references[0], "repository.app-providers");
     const initializerImports = setupInitializers.map(({ entryPath }, index) =>
       [alias(entryPath), `import { initializeOrdersComposition as initializeOrders${index} } from ${quote(alias(entryPath))};`]);
@@ -427,13 +436,15 @@ export function OrdersFeature(): ReactElement {
       ? `\n  useEffect(() => {\n    const cleanups = [${setupInitializers.map((_, index) => `initializeOrders${index}(queryClient)`).join(", ")}];\n    return () => {\n      for (let index = cleanups.length - 1; index >= 0; index -= 1) cleanups[index]();\n    };\n  }, [queryClient]);\n`
       : "\n";
     const providerPath = add(appProviders, "query-client-provider.tsx", `${providerImports}\n\ninterface ApplicationProvidersProps {\n  readonly children: ReactNode;\n}\n\nexport function ApplicationProviders({ children }: ApplicationProvidersProps): ReactElement {\n  const [queryClient] = useState(() => new QueryClient());${cleanupBody}  return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;\n}\n`, {
-      contentKind: "base",
       templateId: "seed.runtime.tanstack-query.provider",
-      reason: { code: "runtime-integration", message: "TanStack Query provider bootstrap required to initialize the selected runtime integration." },
+      example: providerExample,
+      ...(providerExamples.length ? {
+        provenance: providerExamples.flatMap((example) => exampleSourceMetadata(example).provenance),
+      } : {}),
     });
     providers.push({ exportName: "ApplicationProviders", path: providerPath });
   }
 
   return { entries: output, features, bindings, providers,
-    tooling: createQuerySeedTooling(`${design.paths.tests}/e2e`, features) };
+    tooling: createQuerySeedTooling(`${design.paths.tests}/e2e`, features, selectedExamples[0]?.id) };
 }

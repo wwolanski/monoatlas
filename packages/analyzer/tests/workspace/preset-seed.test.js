@@ -19,8 +19,8 @@ const profile = (preset) => ({ presets: { "backend-integration": { preset, versi
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
 
 it.each([
-  ["simple", "api"], ["standard", "api/dto"], ["advanced", "api/read"],
-])("seeds %s, passes every provider and reports a removed required boundary", async (preset, boundary) => {
+  ["simple", "api"], ["standard", "api"], ["advanced", "api"],
+])("seeds %s, passes every provider and reports a removed required API boundary", async (preset, boundary) => {
   const root = temporaryRoot();
   const options = { featureName: "orders", applications: { client: { kind: "react-client", root: "client" } }, architecture: { version: 2,
     layers: { infrastructure: "adapters" }, extensions: { "backend-integration": true },
@@ -66,8 +66,8 @@ it("checks mixed local profiles with independent requirements and unchanged role
   const config = loadConfig(root);
   expect(checkReferenceStructure(config)).toEqual([]);
   expect(inspectRepositoryPath({ root, target: "client/src/features/billing/adapters/api" }).context.presets[0]).toMatchObject({ preset: "simple", status: "exact" });
-  fs.rmSync(path.join(root, "client/src/features/orders/adapters/api/write"), { recursive: true });
+  fs.rmSync(path.join(root, "client/src/features/orders/adapters/api"), { recursive: true });
   const violations = checkReferenceStructure(config);
-  expect(violations).toContainEqual(expect.objectContaining({ location: { file: "client/src/features/orders/adapters/api/write" } }));
+  expect(violations).toContainEqual(expect.objectContaining({ location: { file: "client/src/features/orders/adapters/api" } }));
   expect(violations.some((entry) => entry.location.file.includes("billing"))).toBe(false);
 });

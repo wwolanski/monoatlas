@@ -5,9 +5,9 @@ export type ArchitectureRecordScope = ArchitectureScope | "feature-template";
 export type ArchitectureRecordSource = "feature" | "configuration" | "blueprint" | "preset";
 export type ArchitectureNodeKind = "directory" | "file";
 export type ArchitectureNodePresence = "required" | "optional" | "illustrative";
-export type ArchitectureFileRequirement = "exact" | "feature-entrypoint";
+export type ArchitectureFileRequirement = "exact" | "feature-entrypoint" | "application-entrypoint";
 export type ArchitectureCoverage = "enforced" | "guidance";
-export type ArchitectureContentKind = "structural" | "base" | "example";
+export type ArchitectureContentKind = "structural" | "base" | "starter" | "example";
 export type ArchitectureSeedSelection = "area" | "file";
 
 export interface ArchitectureStatePolicy {
@@ -32,6 +32,7 @@ export interface ArchitectureNodeContribution {
   readonly nodeId: string;
   readonly owner: "repository" | "feature";
   readonly contentKind: ArchitectureContentKind;
+  readonly exampleSet?: string;
   /** Explicit seed customization; absent for architecture-controlled boundaries. */
   readonly seedSelection?: ArchitectureSeedSelection;
   readonly templateId?: string;
@@ -161,6 +162,7 @@ export interface ArchitectureDecisionCatalog {
   readonly examples: Readonly<Record<string, {
     readonly label: string;
     readonly description: string;
+    readonly identity: SemanticIdentity;
     readonly owner: "feature";
     readonly integration?: string;
     readonly requires?: ArchitectureRequirement;
@@ -309,6 +311,7 @@ export interface ArchitectureReferenceNode {
   readonly nodeId: string;
   readonly owner: string;
   readonly contentKind: ArchitectureContentKind;
+  readonly exampleSet?: string;
   readonly seedSelection?: ArchitectureSeedSelection;
   readonly templateId?: string;
   readonly templateVersion?: number;
@@ -567,6 +570,8 @@ export interface ArchitectureSeedPlan {
 }
 
 export interface SeedSelection {
+  /** Neutral starter implementations; omission defaults to true. Examples are independent. */
+  readonly starters?: boolean;
   readonly excluded: readonly { readonly nodeId: string; readonly owner: string }[];
   readonly examples: readonly { readonly id: string; readonly owner: string }[];
 }
@@ -587,6 +592,7 @@ export interface SeedRuntimeAdapter {
   readonly dependencies: Readonly<Record<string, string>>;
   readonly devDependencies: Readonly<Record<string, string>>;
   readonly requiredNodes: readonly string[];
+  readonly applicationEntrypoints: readonly string[];
   readonly reservedPathSegments: readonly string[];
   readonly reservedRoots: readonly string[];
   readonly roles: Readonly<Record<string, string>>; readonly review: readonly string[];
@@ -623,14 +629,26 @@ export function getArchitectureSeedPlan(reference: ReferenceArchitecture, option
   readonly includeRoots?: readonly ("packages" | "tests")[];
   readonly selection?: Partial<SeedSelection>;
 }): ArchitectureSeedPlan;
-export function createSeedDesign(options?: {
+export interface SeedDesignOptions {
   readonly runtime?: SeedRuntime;
   readonly architecture?: ArchitectureInput;
   readonly applications?: Applications;
   readonly paths?: { readonly packages?: string | null };
   readonly featureNames?: readonly string[];
   readonly selection?: Partial<SeedSelection>;
-}): SeedDesign;
+}
+export function createSeedDesign(options?: SeedDesignOptions): SeedDesign;
+export interface SeedPresetMetadata {
+  readonly id: string;
+  readonly version: number;
+  readonly label: string;
+  readonly description: string;
+  readonly featureNames: readonly string[];
+  readonly architecture: ArchitectureInput;
+  readonly selection: Partial<SeedSelection>;
+}
+export function getSeedPresets(): SeedPresetMetadata[];
+export function createSeedDesignFromPreset(id: string, overrides?: SeedDesignOptions): SeedDesign;
 export function createSeedProject(design: SeedDesign): SeedProject;
 export function getSeedCatalogFingerprint(): string;
 export function normalizeSeedSelection(selection?: Partial<SeedSelection>): SeedSelection;
@@ -717,6 +735,7 @@ export interface ArchitectureChangeComparison {
   readonly moduleBoundaries: { readonly before: readonly ArchitectureBoundaryShape[]; readonly after: readonly ArchitectureBoundaryShape[] };
   readonly policies: { readonly bindings: readonly ArchitectureValueChange<ArchitecturePolicyBinding>[]; readonly analysis: "not-run" };
   readonly requirements: readonly ArchitectureSeedEntry[];
+  readonly repositoryRequirements: readonly ArchitectureSeedEntry[];
   readonly observation: ArchitectureChangeObservation;
 }
 

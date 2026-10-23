@@ -26,9 +26,9 @@ describe("architecture import projection", () => {
     expect(target(model, source, "client/src/features/cart/index.ts").status).toBe("allowed");
     expect(target(model, source, "client/src/features/cart/application")).toMatchObject({ status: "forbidden", ruleIds: ["ARCH-007"] });
     expect(target(model, source, "client/src/features/cart").status).toBe("partial");
-    expect(target(model, source, "client/src/shared").status).toBe("partial");
+    expect(target(model, source, "client/src/shared").status).toBe("allowed");
     expect(target(model, source, "client/src/shared/domain").status).toBe("allowed");
-    expect(target(model, source, "client/src/shared/http")).toMatchObject({ status: "forbidden", ruleIds: ["ARCH-026"] });
+    expect(target(model, source, "client/src/shared/http")).toBeUndefined();
     expect(target(model, source, "client/tests")).toMatchObject({ status: "forbidden", ruleIds: ["ARCH-011"] });
   });
 

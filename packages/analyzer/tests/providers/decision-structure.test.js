@@ -14,6 +14,8 @@ function createRoot(featureNames = ["orders"]) {
   roots.push(root);
   fs.mkdirSync(path.join(root, "src/app"), { recursive: true });
   fs.mkdirSync(path.join(root, "src/shared"), { recursive: true });
+  fs.writeFileSync(path.join(root, "src/app/main.ts"), "export {};\n");
+  fs.mkdirSync(path.join(root, "src/shared/http"), { recursive: true });
   fs.mkdirSync(path.join(root, "src/features"), { recursive: true });
   for (const name of featureNames) {
     const feature = path.join(root, "src/features", name);
@@ -29,6 +31,12 @@ function check(root, architecture = { version: 2 }) {
 
 function mkdir(root, relative) {
   fs.mkdirSync(path.join(root, relative), { recursive: true });
+}
+
+function writeSharedHttpClient(root) {
+  const file = path.join(root, "src/shared/http/client.ts");
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, "export {};\n");
 }
 
 afterEach(() => {
@@ -52,6 +60,7 @@ describe("STRUCTURE-002 decision-composed reference provider", () => {
 
     mkdir(root, "src/features/orders/infrastructure/api");
     mkdir(root, "src/features/orders/application/state/store");
+    writeSharedHttpClient(root);
     const selected = check(root, {
       version: 2,
       extensions: { "backend-integration": true, "client-state": true },
@@ -91,7 +100,7 @@ describe("STRUCTURE-002 decision-composed reference provider", () => {
     expect(diagnostics[0].message).not.toContain("Declared children are storage");
   });
 
-  it("requires API read/write and DTO directories while keeping application read/write separate", () => {
+  it("requires the API boundary without requiring organizational subdirectories", () => {
     const root = createRoot();
     const feature = "src/features/orders";
     for (const directory of [
@@ -112,21 +121,23 @@ describe("STRUCTURE-002 decision-composed reference provider", () => {
         "use-case-organization": "read-write",
       },
     };
+    writeSharedHttpClient(root);
     expect(check(root, architecture)).toEqual([]);
 
     fs.rmSync(path.join(root, feature, "application/read"), { recursive: true, force: true });
     const diagnostics = check(root, architecture);
-    expect(diagnostics.map(({ location }) => location.file)).toContain(`${feature}/application/read`);
+    expect(diagnostics.map(({ location }) => location.file)).not.toContain(`${feature}/application/read`);
     expect(diagnostics.map(({ location }) => location.file)).not.toContain(`${feature}/infrastructure/api/read`);
   });
 
-  it("applies feature extension and decision overrides only to their named feature", () => {
+  it("applies feature overrides only to their named feature without requiring organizational directories", () => {
     const root = createRoot(["orders", "billing"]);
     for (const directory of [
       "src/features/orders/infrastructure/api/read",
       "src/features/orders/infrastructure/api/write",
       "src/features/billing/infrastructure",
     ]) mkdir(root, directory);
+    writeSharedHttpClient(root);
     const diagnostics = check(root, {
       version: 2,
       features: {
@@ -145,8 +156,7 @@ describe("STRUCTURE-002 decision-composed reference provider", () => {
         orders: { extensions: { "backend-integration": true }, decisions: { "api-operations": "read-write" } },
       },
     });
-    expect(missing.map(({ location }) => location.file)).toContain("src/features/orders/infrastructure/api/read");
-    expect(missing.map(({ location }) => location.file)).not.toContain("src/features/billing/infrastructure/api/read");
+    expect(missing).toEqual([]);
   });
 
   it("does not require illustrative gateway or selector files inside the selected directory", () => {
@@ -154,6 +164,7 @@ describe("STRUCTURE-002 decision-composed reference provider", () => {
     mkdir(root, "src/features/orders/infrastructure/api");
     mkdir(root, "src/features/orders/application/state/store");
     mkdir(root, "src/features/orders/application/state/selectors");
+    writeSharedHttpClient(root);
     const diagnostics = check(root, {
       version: 2,
       extensions: { "backend-integration": true, "client-state": true },
@@ -164,7 +175,7 @@ describe("STRUCTURE-002 decision-composed reference provider", () => {
     expect(fs.existsSync(path.join(root, "src/features/orders/application/state/selectors/selectors.ts"))).toBe(false);
   });
 
-  it("requires an explicit selector directory only when that choice is selected", () => {
+  it("does not require an empty organizational selector directory when selected", () => {
     const root = createRoot();
     mkdir(root, "src/features/orders/application/state/store");
     const diagnostics = check(root, {
@@ -172,7 +183,7 @@ describe("STRUCTURE-002 decision-composed reference provider", () => {
       extensions: { "client-state": true },
       decisions: { "state-selectors": "directory" },
     });
-    expect(diagnostics.map(({ location }) => location.file)).toContain("src/features/orders/application/state/selectors");
+    expect(diagnostics).toEqual([]);
   });
 
   it("does not require optional provider or hook directories for selected state modules", () => {

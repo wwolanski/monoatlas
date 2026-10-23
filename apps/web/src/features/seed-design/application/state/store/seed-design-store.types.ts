@@ -10,8 +10,10 @@ export interface SeedDesignActions {
   updateDecision: (id: string, value: string) => void;
   updateExtension: (id: string, enabled: boolean) => void;
   updatePreset: (module: string, preset: string | null, version?: number) => void;
+  applySeedPreset: (id: string) => void;
   toggleExcluded: (nodeId: string, owner: string, excluded: boolean) => void;
   toggleExample: (id: string, owner: string, included: boolean) => void;
+  setStartersIncluded: (included: boolean) => void;
   setRootEnabled: (root: "packages", enabled: boolean) => void;
   setApplicationIdentity: (id: string) => void;
   setApplicationRoot: (root: string) => void;

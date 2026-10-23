@@ -60,8 +60,8 @@ test("notifies the nearest visible folder and keeps NEW until the new row is hov
   await expect(row(page, state).locator(".file-new-marker")).toHaveText("NEW");
   await page.clock.runFor(5000);
   await expect(row(page, state).locator(".file-new-marker")).toHaveText("NEW");
-  await page.getByRole("button", { name: "Reference overlay", exact: true }).click();
-  await page.getByRole("button", { name: "Your project", exact: true }).click();
+  await page.getByRole("button", { name: "Architecture contract", exact: true }).click();
+  await page.getByRole("button", { name: "Seed output", exact: true }).click();
   await page.clock.runFor(200);
   await expect(row(page, state).locator(".file-new-marker")).toHaveText("NEW");
   await row(page, state).hover();
@@ -83,8 +83,8 @@ test("searching, expanding and switching views do not create change notification
   await page.getByRole("textbox", { name: "Search structure" }).fill("state");
   await page.getByRole("textbox", { name: "Search structure" }).fill("");
   await page.getByRole("button", { name: "Expand all", exact: true }).click();
-  await page.getByRole("button", { name: "Reference overlay", exact: true }).click();
-  await page.getByRole("button", { name: "Your project", exact: true }).click();
+  await page.getByRole("button", { name: "Architecture contract", exact: true }).click();
+  await page.getByRole("button", { name: "Seed output", exact: true }).click();
   await page.clock.runFor(200);
   await expect(page.locator(".file-change-highlight, .file-new-marker")).toHaveCount(0);
 });

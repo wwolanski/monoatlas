@@ -24,7 +24,7 @@ describe("decision architecture public commands", () => {
     await runRepoAtlas({ root, argv: ["seed", "--feature", "orders", "--dry-run", "--format=json"], write: (value) => json.push(value) });
     const plan = JSON.parse(json.join(""));
     expect(plan.apiVersion).toBe("repoatlas.seed/v2");
-    expect(plan.entries).toContainEqual(expect.objectContaining({ path: "client/src/features/orders/index.ts", reason: expect.objectContaining({ code: "runtime-example" }) }));
+    expect(plan.entries).toContainEqual(expect.objectContaining({ path: "client/src/features/orders/index.ts", reason: expect.objectContaining({ code: "feature-entrypoint" }) }));
     expect(plan.directories).toContain("client/src/features/orders/application");
     expect(plan.directories).toContain("client/src/features/orders/infrastructure/storage");
     expect(plan.files).toContain("client/src/app/main.ts");
@@ -88,7 +88,7 @@ describe("decision architecture public commands", () => {
     expect(fs.existsSync(path.join(root, "client/src/features/billing/application/state/selectors"))).toBe(true);
   });
 
-  it("seeds the cross-module event-invalidation example and checks its required boundaries", async () => {
+  it("seeds the cross-module event-invalidation example while keeping required feature boundaries independent", async () => {
     const root = rootDirectory();
     await runRepoAtlas({ root, argv: ["seed", "--feature", "orders", "--extension", "backend-integration=true",
       "--extension", "server-cache=true", "--decision", "cache-invalidation=events"], write() {} });
@@ -97,12 +97,12 @@ describe("decision architecture public commands", () => {
     expect(result.ok, JSON.stringify(result)).toBe(true);
     const reference = await runRepoAtlas({ root, argv: ["reference", "--feature", "orders"], write() {} });
     expect(reference.reference.flows).toContainEqual(expect.objectContaining({ from: "application", via: "composition", to: "server-cache" }));
-    fs.rmSync(path.join(root, "client/src/features/orders/composition/cache"), { recursive: true });
+    fs.rmSync(path.join(root, "client/src/features/orders/index.ts"));
     const invalid = await runRepoAtlas({ root, argv: ["repo", "--format=json"], write() {} });
     expect(invalid.ok).toBe(false);
     expect(invalid.diagnostics).toContainEqual(expect.objectContaining({
-      ruleId: "STRUCTURE-002", location: { file: "client/src/features/orders/composition/cache" },
-      evidence: expect.objectContaining({ module: "composition", policyIds: expect.arrayContaining(["event-invalidation"]) }),
+      ruleId: "STRUCTURE-002", location: { file: "client/src/features/orders" },
+      evidence: expect.objectContaining({ feature: "orders", expectedEntrypoints: expect.arrayContaining(["index.ts"]) }),
     }));
   }, 30000);
 

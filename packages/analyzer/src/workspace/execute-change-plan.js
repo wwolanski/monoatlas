@@ -89,6 +89,11 @@ function eligible(plan) {
   }
   for (const op of plan.operations) {
     if (op.automatic !== true) return [issue("unsupported-operation", "Every operation must be explicitly marked automatic before it can be applied.")];
+    const activatedRepositoryRequirement = ["add-feature", "configure-library"].includes(plan.change.kind) &&
+      op.reason?.code === "activated-repository-requirement" && plan.repositoryRequirements?.some((entry) =>
+        entry.owner === "repository" && entry.required && entry.path === op.path &&
+        (op.kind === "create-directory" ? entry.kind === "directory" :
+          op.kind === "create-file" && entry.kind === "file" && entry.content === op.contents));
     if (op.kind === "update-config") {
       if (op.path !== configPath) return [issue("unsupported-operation", "Configuration operations may only update .repoatlas/config.yaml.")];
       continue;
@@ -97,7 +102,7 @@ function eligible(plan) {
       if (clientTesting && op.path !== clientTesting.root) return [issue("unsupported-operation", "Client testing may create only its resolved test root directory.")];
       const integrationStructure = libraryChange && op.reason?.code === "library-integration-structure" &&
         plan.libraryIntegration.requiredStructures.after.some((entry) => entry.nodeId === op.libraryIntegrationNodeId && inside(op.path, entry.path));
-      if (!inside(plan.scope.path, op.path) && !integrationStructure) return [issue("unsupported-operation", "Created directories must stay inside the planned feature or a catalog-required library structure.")];
+      if (!inside(plan.scope.path, op.path) && !integrationStructure && !activatedRepositoryRequirement) return [issue("unsupported-operation", "Created directories must stay inside the planned feature or a declared repository requirement activated by this change.")];
       if (directories.has(op.path)) return [issue("unsupported-operation", "The plan contains duplicate directory operations.")];
       directories.add(op.path);
       continue;
@@ -107,7 +112,7 @@ function eligible(plan) {
       if (clientTesting && (!allowedClientTestingFile || op.reason?.code !== "client-testing-seed")) {
         return [issue("unsupported-operation", "Client testing may create only its reviewed Vitest configuration and setup files.")];
       }
-      if ((!inside(plan.scope.path, op.path) && !allowedClientTestingFile) || typeof op.contents !== "string" || op.contentFingerprint !== contentFingerprint(op.contents)) {
+      if ((!inside(plan.scope.path, op.path) && !allowedClientTestingFile && !activatedRepositoryRequirement) || typeof op.contents !== "string" || op.contentFingerprint !== contentFingerprint(op.contents)) {
         return [issue("unsupported-operation", "Created files must match their reviewed contents and stay inside the planned feature boundary.")];
       }
       if (outputs.has(op.path)) return [issue("unsupported-operation", "The plan contains conflicting writes to one path.")];

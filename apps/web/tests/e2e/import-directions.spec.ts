@@ -23,9 +23,9 @@ test("highlights allowed and forbidden destinations and clears by toggle or view
   await expect(page.getByRole("region", { name: "Import direction highlights" })).toHaveCount(0);
   await sourceButton.focus();
   await page.keyboard.press("Enter");
-  await page.getByRole("button", { name: "Reference overlay", exact: true }).click();
+  await page.getByRole("button", { name: "Architecture contract", exact: true }).click();
   await expect(page.getByRole("region", { name: "Import direction highlights" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Your project", exact: true }).click();
+  await page.getByRole("button", { name: "Seed output", exact: true }).click();
   await expect(page.getByRole("region", { name: "Import direction highlights" })).toHaveCount(0);
 });
 

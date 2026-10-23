@@ -32,11 +32,14 @@ describe("controlled library integration lifecycle", () => {
     writeJson(root, "client/src/app/package.json", { name: "application", devDependencies: { tooling: "^2.0.0" } });
     const contract = JSON.parse(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8"));
     const plan = planRepositoryChange({ root, change: {
+      extensions: { "backend-integration": true, "server-cache": true },
       kind: "configure-library", feature: "orders", decisions: { "server-cache-library": "tanstack-query" },
     } });
 
     expect(plan).toMatchObject({ status: "requires-work", blockers: [] });
     expect(plan.targetContract.rules).toEqual(contract.rules);
+    expect(plan.operations).toContainEqual(expect.objectContaining({ kind: "create-file", path: "client/src/shared/http/client.ts",
+      reason: expect.objectContaining({ code: "activated-repository-requirement" }) }));
     const updates = plan.operations.filter((operation) => operation.kind === "update-file");
     expect(updates.map((operation) => operation.path).sort()).toEqual([
       "client/src/app/package.json", "client/src/features/orders/package.json",
@@ -51,6 +54,7 @@ describe("controlled library integration lifecycle", () => {
     ]);
     expect(fs.existsSync(path.join(root, "node_modules"))).toBe(false);
     expect(await applyRepositoryChangePlan({ root, plan })).toMatchObject({ ok: true, status: "requires-work" });
+    expect(fs.readFileSync(path.join(root, "client/src/shared/http/client.ts"), "utf8")).toContain("Configure technical HTTP transport");
     for (const manifestPath of ["client/src/app/package.json", "client/src/features/orders/package.json"]) {
       const savedManifest = JSON.parse(fs.readFileSync(path.join(root, manifestPath), "utf8"));
       expect(savedManifest.dependencies["@tanstack/query-core"]).toBe("5.104.5");
@@ -176,7 +180,7 @@ describe("controlled library integration lifecycle", () => {
   it("retires only the selected seed example and retains its source for manual migration", async () => {
     const root = fixture({ runtime: "react-vite", architecture: queryArchitecture,
       selection: { examples: [{ id: "tanstack-query-orders", owner: "orders" }] } });
-    const exampleSource = "client/src/features/orders/infrastructure/api/cache/invalidate-orders.ts";
+    const exampleSource = "client/src/features/orders/infrastructure/api/cache/_tanstack-query-orders.invalidate-orders.example.ts";
     const request = { kind: "configure-library", feature: "orders", decisions: { "server-cache-library": "none" } };
     const plan = planRepositoryChange({ root, change: request });
 

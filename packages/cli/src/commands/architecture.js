@@ -1,7 +1,7 @@
 import path from "node:path";
 import fs from "node:fs";
 
-import { createReferenceArchitecture } from "@repoatlas/analyzer/architecture";
+import { createReferenceArchitecture, createSeedDesignFromPreset, getSeedPresets } from "@repoatlas/analyzer/architecture";
 import { readRepositoryConfig, resolveRepositoryConfig } from "@repoatlas/analyzer/config";
 import { seedWorkspace } from "@repoatlas/analyzer/workspace";
 import { architectureDecisionCatalog } from "@repoatlas/analyzer/architecture";
@@ -23,7 +23,13 @@ function parseOptions(command, args) {
       options.dryRun = true;
       continue;
     }
-    if (!["--feature", "--layer", "--blueprint", "--decision", "--feature-decision", "--extension", "--preset", ...(command === "seed" ? ["--design"] : [])].includes(flag)) {
+    if (flag === "--list-presets" && inline === undefined && command === "seed") {
+      if (options.listPresets) throw new Error("Duplicate --list-presets option");
+      options.listPresets = true;
+      continue;
+    }
+    if (!["--feature", "--layer", "--blueprint", "--decision", "--feature-decision", "--extension", "--preset",
+      ...(command === "seed" ? ["--design", "--seed-preset"] : [])].includes(flag)) {
       throw new Error(`Unknown repoatlas ${command} option: ${args[index]}`);
     }
     const value = inline ?? args[++index];
@@ -31,6 +37,10 @@ function parseOptions(command, args) {
     if (flag === "--design") {
       if (options.designFile !== undefined) throw new Error("Duplicate --design option");
       options.designFile = value;
+    } else if (flag === "--seed-preset") {
+      if (options.seedPreset !== undefined) throw new Error("Duplicate --seed-preset option");
+      if (!/^[^@]+(?:@\d+)?$/.test(value)) throw new Error("--seed-preset requires ID or ID@VERSION, for example warehouse-management@1");
+      options.seedPreset = value;
     } else if (flag === "--preset") {
       if (command !== "seed" && command !== "reference") throw new Error(`Unknown repoatlas ${command} option: ${args[index]}`);
       const [module, selection, extra] = value.split("=");
@@ -62,6 +72,10 @@ function parseOptions(command, args) {
   if ((options.presets || Object.keys(featureDecisions).length) && !options.featureName) {
     throw new Error(`${options.presets ? "--preset" : "--feature-decision"} requires an explicit --feature NAME`);
   }
+  if (options.listPresets && (options.seedPreset || options.designFile !== undefined || options.featureName || options.presets ||
+      Object.keys(options.architecture).length || options.dryRun)) {
+    throw new Error("--list-presets cannot be combined with seed generation options.");
+  }
   if (options.presets || Object.keys(featureDecisions).length) {
     const featureName = options.featureName;
     const feature = (options.architecture.features ??= {})[featureName] ??= {};
@@ -69,8 +83,8 @@ function parseOptions(command, args) {
     if (Object.keys(featureDecisions).length) feature.decisions = { ...(feature.decisions ?? {}), ...featureDecisions };
   }
   delete options.presets;
-  if (options.designFile !== undefined && (Object.keys(options.architecture).length || options.featureName)) {
-    throw new Error("--design cannot be combined with feature, blueprint, layer, decision, extension or preset overrides. Edit and re-export the complete design instead.");
+  if (options.designFile !== undefined && (options.seedPreset || Object.keys(options.architecture).length || options.featureName)) {
+    throw new Error("--design cannot be combined with --seed-preset or feature, blueprint, layer, decision, extension or preset overrides. Edit and re-export the complete design instead.");
   }
   return options;
 }
@@ -137,8 +151,31 @@ export function runArchitectureCommand({ command, root, repositoryRoot, forwarde
   }
   const options = parseOptions(command, forwarded);
   if (command === "seed") {
-    const seedOptions = options.designFile === undefined ? options
-      : { design: readDesign(root, options.designFile), ...(options.dryRun === undefined ? {} : { dryRun: options.dryRun }) };
+    if (options.listPresets) {
+      const presets = getSeedPresets();
+      write(format === "json" ? JSON.stringify({ apiVersion: "repoatlas.seed-presets/v1", presets }) : presets.map((preset) =>
+        `${preset.id}@${preset.version} — ${preset.label}\n  ${preset.description}\n  Features: ${preset.featureNames.join(", ")}\n  Examples: ${preset.selection.examples.map(({ id }) => id).join(", ") || "none"}`).join("\n\n"));
+      return { ok: true, command, diagnostics: [], errors: [], presets };
+    }
+    let seedOptions;
+    if (options.designFile !== undefined) {
+      seedOptions = { design: readDesign(root, options.designFile), ...(options.dryRun === undefined ? {} : { dryRun: options.dryRun }) };
+    } else if (options.seedPreset) {
+      const presetId = options.seedPreset;
+      const preset = getSeedPresets().find(({ id, version }) => presetId === id || presetId === `${id}@${version}`);
+      if (options.featureName && preset && options.featureName !== preset.featureNames[0]) {
+        throw new Error(`--seed-preset ${presetId} defines feature "${preset.featureNames[0]}"; --feature must match that name. Use the seed design API to rename recipe owners explicitly.`);
+      }
+      const design = createSeedDesignFromPreset(options.seedPreset, {
+        architecture: options.architecture,
+        ...(options.featureName ? { featureNames: [options.featureName] } : {}),
+      });
+      seedOptions = { design, ...(options.dryRun === undefined ? {} : { dryRun: options.dryRun }) };
+    } else {
+      seedOptions = { ...options };
+      delete seedOptions.seedPreset;
+      delete seedOptions.listPresets;
+    }
     const seed = seedWorkspace(path.resolve(root), seedOptions);
     write(format === "json" ? JSON.stringify({ command, ...seed }) :
       `${seed.dryRun ? "Planned" : "Created"} feature-layered v${seed.architecture.version} seed in ${path.resolve(root)}\n` +

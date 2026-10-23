@@ -16,6 +16,7 @@ function createRoot({ features = ["orders"], entrypoint = "index.ts" } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-reference-structure-"));
   roots.push(root);
   fs.mkdirSync(path.join(root, "src/app"), { recursive: true });
+  fs.writeFileSync(path.join(root, "src/app/main.ts"), "// Application bootstrap.\n");
   fs.mkdirSync(path.join(root, "src/shared"), { recursive: true });
   fs.mkdirSync(path.join(root, "src/features"), { recursive: true });
   for (const feature of features) {
@@ -93,11 +94,35 @@ afterEach(() => {
 });
 
 describe("STRUCTURE-002 reference structure provider", () => {
+  it("reports a missing base bootstrap independently of starter preferences", () => {
+    const root = createRoot();
+    fs.rmSync(path.join(root, "src/app/main.ts"));
+    const diagnostics = check(root, { scaffolding: { selection: { starters: false, excluded: [], examples: [] } } });
+    expect(diagnostics).toHaveLength(1);
+    expect(diagnostics[0]).toMatchObject({ location: { file: "src/app/main.ts" }, evidence: { expected: "file" } });
+  });
+
+  it("accepts a JSX application bootstrap as the same required base responsibility", () => {
+    const root = createRoot();
+    fs.renameSync(path.join(root, "src/app/main.ts"), path.join(root, "src/app/main.tsx"));
+    expect(check(root)).toEqual([]);
+  });
+
+  it("activates shared transport base requirements from an individual feature", () => {
+    const root = createRoot();
+    for (const directory of ["infrastructure/api", "composition"]) fs.mkdirSync(path.join(root, "src/features/orders", directory), { recursive: true });
+    const config = { architecture: { ...architecture, features: { orders: { extensions: { "backend-integration": true } } } } };
+    expect(check(root, config).map((entry) => entry.location.file)).toContain("src/shared/http");
+    fs.mkdirSync(path.join(root, "src/shared/http"));
+    expect(check(root, config).map((entry) => entry.location.file)).toContain("src/shared/http/client.ts");
+    fs.writeFileSync(path.join(root, "src/shared/http/client.ts"), "// Configure transport.\n");
+    expect(check(root, config)).toEqual([]);
+  });
   it("skips repositories without an architecture profile", () => {
     expect(checkReferenceStructure({ root: "/missing/repo", architecture: null })).toEqual([]);
   });
 
-  it("requires only the source, app, shared, and feature roots, not the example app entry file", () => {
+  it("requires the source, app, shared, feature roots and the base app entry file", () => {
     const root = createRoot();
     expect(check(root)).toEqual([]);
 
@@ -257,7 +282,7 @@ describe("STRUCTURE-002 reference structure provider", () => {
     });
 
     expect(diagnostics.map(({ location }) => location.file)).toEqual([
-      "src/features/orders/infrastructure/api/write",
+      "src/features/orders/infrastructure/http/client.ts",
     ]);
 
     const defaultUiRoot = createRoot();

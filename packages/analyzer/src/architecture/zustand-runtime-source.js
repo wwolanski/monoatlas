@@ -10,6 +10,7 @@ function consumerStoreType(spec) {
 
 export function zustandTypesSource(spec) {
   return `// ${spec.owner} ${spec.module} contract: state values plus the declared actions consumers use in actions mode.
+${spec.extraTypes ?? ""}
 interface ${spec.name}Actions {
   readonly ${spec.action}: (${spec.field}: ${spec.type}) => void;
   readonly reset: () => void;
@@ -23,14 +24,15 @@ export interface ${spec.name}State {
 }
 
 function selectorDeclarations(spec) {
-  return `export const ${spec.selector} = (state: ${spec.name}State): ${spec.type} => state.${spec.field};
+  return `export const ${spec.selector} = (state: ${spec.name}State): ${spec.consumerType ?? spec.type} => state.${spec.field};
 export const select${spec.name}Actions = (state: ${spec.name}State): ${spec.name}State["actions"] => state.actions;
 `;
 }
 
 export function zustandModelSource(spec, typesPath, colocated) {
+  const stateTypes = [spec.name + "State", ...(spec.typeImports ?? [])].join(", ");
   return `${renderSeedImportBlock([imported("zustand/vanilla", "createStore")], [
-    imported("zustand/vanilla", "StoreApi", true), imported(typesPath, `${spec.name}State`, true),
+    imported("zustand/vanilla", "StoreApi", true), imported(typesPath, stateTypes, true),
   ])}
 
 // ${spec.prefix}-engine=${spec.engine}; ${spec.owner} ${spec.module} store factory. Composition creates one instance per mounted feature scope.
@@ -49,7 +51,8 @@ ${colocated ? `\n${selectorDeclarations(spec)}` : ""}`;
 }
 
 export function zustandSelectorsSource(spec, typesPath) {
-  return `import type { ${spec.name}State } from ${quote(typesPath)};
+  const stateTypes = [spec.name + "State", ...(spec.typeImports ?? [])].join(", ");
+  return `import type { ${stateTypes} } from ${quote(typesPath)};
 
 // ${spec.owner} selectors (${spec.prefix}-selectors=${spec.selectorLayout}): pure scalar projections for subscribed UI reads.
 ${selectorDeclarations(spec)}`;
@@ -85,11 +88,12 @@ export function ${spec.name}StateProvider({ children }: ${spec.name}StateProvide
 }
 
 export function zustandBindingSource(spec, contextPath, selectorPath, typesPath) {
+  const stateTypes = [spec.name + "State", ...(spec.typeImports ?? [])].join(", ");
   return `${renderSeedImportBlock([
     imported("react", "useContext"), imported("zustand", "useStore"),
     imported(contextPath, `${spec.name}StateContext`),
     imported(selectorPath, `${spec.selector}, select${spec.name}Actions`),
-  ], [imported("zustand/vanilla", "StoreApi", true), imported(typesPath, `${spec.name}State`, true)])}
+  ], [imported("zustand/vanilla", "StoreApi", true), imported(typesPath, stateTypes, true)])}
 
 // ${spec.prefix}-binding=hooks: named hooks subscribe to one selector or the stable action object for this provider instance.
 function use${spec.name}Store(): ${consumerStoreType(spec)} {
@@ -98,7 +102,7 @@ function use${spec.name}Store(): ${consumerStoreType(spec)} {
   return store;
 }
 
-export function ${spec.hook}(): ${spec.type} {
+export function ${spec.hook}(): ${spec.consumerType ?? spec.type} {
   return useStore(use${spec.name}Store(), ${spec.selector});
 }
 
@@ -108,7 +112,7 @@ export function use${spec.name}Actions(): ${spec.name}State["actions"] {
 `;
 }
 
-export function zustandPanelSource(spec, owner, { bindingPath, contextPath, selectorPath }) {
+export function zustandPanelSource(spec, owner, { bindingPath, contextPath, selectorPath }, exampleSet = null) {
   const values = bindingPath
     ? [imported(bindingPath, `${spec.hook}, use${spec.name}Actions`)]
     : [imported("react", "useContext"), imported("zustand", "useStore"),
@@ -119,20 +123,34 @@ export function zustandPanelSource(spec, owner, { bindingPath, contextPath, sele
   if (!store) throw new Error("Render this consumer inside ${spec.name}StateProvider for its feature instance.");
   const value = useStore(store, ${spec.selector});
   const actions = useStore(store, select${spec.name}Actions);`;
-  const content = spec.name === "Ui"
-    ? `<label>Draft text<textarea value={value} onChange={(event) => actions.editDraft(event.target.value)} /></label>
+  const content = exampleSet === "cart-state"
+    ? `<ul>{value.map((item) => <li key={item.sku}>{item.name} × {item.quantity}</li>)}</ul>
+    <button type="button" onClick={() => actions.setItems([...value, { sku: "notebook", name: "Notebook", quantity: 1 }])}>Add notebook</button>
+    <button type="button" onClick={() => actions.reset()}>Empty cart</button>`
+    : exampleSet === "order-draft"
+      ? `<label>Delivery instructions<textarea value={value} onChange={(event) => actions.editDraft(event.target.value)} /></label>
+    <button type="button" onClick={() => actions.editDraft("Leave the parcel at reception.")}>Use standard instruction</button>
+    <button type="button" onClick={() => actions.reset()}>Clear order draft</button>`
+      : spec.name === "Ui"
+        ? `<label>Draft text<textarea value={value} onChange={(event) => actions.editDraft(event.target.value)} /></label>
     <p role="status">{value || "Empty draft"}</p>
     <button type="button" onClick={() => actions.reset()}>Reset draft</button>`
-    : `<p role="status">{value ? "Selected: " + value : "No item selected"}</p>
-    <button type="button" onClick={() => actions.selectItem("record-ada")}>Select Ada</button>
+      : `<p role="status">{value ? "Selected: " + value : "No item selected"}</p>
+    <button type="button" onClick={() => actions.selectItem("item-1")}>Select first item</button>
     <button type="button" onClick={() => actions.reset()}>Reset selection</button>`;
+  const title = exampleSet === "cart-state" ? "Shopping cart"
+    : exampleSet === "order-draft" ? "Order draft"
+      : spec.name === "Ui" ? "Shared draft" : "Application selection";
+  const label = exampleSet === "cart-state" ? `${owner} cart`
+    : exampleSet === "order-draft" ? `${owner} order draft`
+      : spec.name === "Ui" ? `${owner} shared draft` : `${owner} application selection`;
   return `${renderSeedImportBlock(values, [imported("react", "ReactElement", true)])}
 
 // Optional ${owner} ${spec.module} consumer example using ${spec.prefix}-binding=${spec.bindingMode} and ${spec.prefix}-selectors=${spec.selectorLayout}.
 export function ${spec.name}StatePanel(): ReactElement {
   ${state}
-  return <section aria-label=${quote(`${owner} ${spec.name === "Ui" ? "shared draft" : "application selection"}`)}>
-    <h2>${spec.name === "Ui" ? "Shared draft" : "Application selection"}</h2>
+  return <section aria-label=${quote(label)}>
+    <h2>${title}</h2>
     ${content}
   </section>;
 }

@@ -5,7 +5,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { seedWorkspace } from "@repoatlas/analyzer/workspace";
-import { createSeedDesign, createSeedProject } from "@repoatlas/analyzer/architecture";
+import { createReferenceArchitecture, getArchitectureSeedPlan, resolveApplicationPaths } from "@repoatlas/analyzer/architecture";
 import { runRepoAtlas } from "@cli/run-cli.js";
 
 const roots = [];
@@ -38,12 +38,18 @@ describe("CLI change plans", () => {
     const plan = JSON.parse(output);
     expect(plan.apiVersion).toBe("repoatlas.change-plan/v1");
     expect(plan.executable).toBe(false);
-    const expected = createSeedProject(createSeedDesign({ applications: { client: { kind: "react-client", root: "client" } }, featureNames: ["billing"] })).entries
-      .filter((entry) => (entry.path === "client/src/features/billing" || entry.path.startsWith("client/src/features/billing/")) && (entry.reason.code !== "runtime-example" || entry.path.endsWith("/index.ts")));
+    const paths = resolveApplicationPaths(plan.targetContract.applications, plan.targetContract.paths, { allowResolved: true });
+    const reference = createReferenceArchitecture({ architecture: plan.targetContract.architecture, paths, featureName: "billing" });
+    const selected = plan.targetContract.scaffolding.selection;
+    const expected = getArchitectureSeedPlan(reference, {
+      selection: { ...selected, excluded: selected.excluded.filter((entry) => entry.owner === "billing"),
+        examples: selected.examples.filter((entry) => entry.owner === "billing") },
+    }).entries
+      .filter((entry) => entry.path === "client/src/features/billing" || entry.path.startsWith("client/src/features/billing/"));
     expect(plan.operations.map((operation) => operation.path)).toEqual([".repoatlas/config.yaml", ...expected.map((entry) => entry.path)]);
     const configuration = plan.operations.find((operation) => operation.path === ".repoatlas/config.yaml");
     expect(configuration).toMatchObject({ path: ".repoatlas/config.yaml", automatic: true });
-    for (const file of expected.filter((entry) => entry.kind === "file" && entry.reason.code !== "runtime-example")) {
+    for (const file of expected.filter((entry) => entry.kind === "file")) {
       expect(plan.operations.find((operation) => operation.path === file.path)).toMatchObject({ contents: file.content, templateId: file.templateId, templateVersion: file.templateVersion });
     }
     expect(tree(root)).toEqual(before);

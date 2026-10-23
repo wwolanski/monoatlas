@@ -64,7 +64,7 @@ describe("decision-composed reference architecture v2", () => {
     const applicationOnly = compose({ decisions: { "use-case-organization": "read-write" } });
     const appNodes = nodeMap(applicationOnly);
     expect(appNodes.get("src/features/orders/application/read")).toMatchObject({
-      required: true,
+      required: false,
       provenance: [expect.objectContaining({ kind: "decision", id: "use-case-organization", value: "read-write" })],
     });
     expect(appNodes.get("src/features/orders/application/write")).toBeDefined();

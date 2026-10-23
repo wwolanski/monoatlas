@@ -122,9 +122,9 @@ describe("public repository path inspection", () => {
   it("reports missing declared paths without pretending that checks ran or requiring optional base files", () => {
     const { root } = fixture();
     const result = inspectRepositoryPath({ root, target: "client/src/modules/orders/adapters/api/dto" });
-    expect(result).toMatchObject({ status: "missing-declared", existence: { exists: false, kind: "missing" }, node: { presence: "required", module: "backend-integration" }, analysis: { status: "not-run" } });
+    expect(result).toMatchObject({ status: "missing-declared", existence: { exists: false, kind: "missing" }, node: { presence: "optional", module: "backend-integration" }, analysis: { status: "not-run" } });
     const base = inspectRepositoryPath({ root, target: "client/src/app/main.ts" });
-    expect(base).toMatchObject({ status: "missing-declared", node: { presence: "optional", contentKind: "base", required: false } });
+    expect(base).toMatchObject({ status: "missing-declared", node: { presence: "required", contentKind: "base", required: true } });
   });
 
   it.each(["client/src/modules/orders/infrastructure/api", "client/src/modules/orders/misc/api", "client/src/api", "client/src/modules/invalid.name", "unknown/api"])("does not guess a role for %s", (target) => {

@@ -149,8 +149,9 @@ try {
   assert.match(selectorPlanOutput, /state-lifecycle/);
   run(process.execPath, [installedCli, "validate-plan", "directory-selectors.plan.json"], lifecycleRoot);
   run(process.execPath, [installedCli, "apply", "directory-selectors.plan.json"], lifecycleRoot);
-  assert.equal(fs.statSync(path.join(lifecycleRoot, "client/src/app/state/selectors")).isDirectory(), true,
-    "directory selector decision creates the selected selector boundary");
+  assert.equal(fs.existsSync(path.join(lifecycleRoot, "client/src/app/state/selectors")), false,
+    "directory selector decision does not require an empty optional boundary");
+  assert.equal(parseYaml(fs.readFileSync(configPath, "utf8")).architecture.decisions["global-state-selectors"], "directory");
   assert.equal(fs.readFileSync(stateFile, "utf8"), "// Existing repository state implementation stays under application control.\n");
   assert.deepEqual(parseYaml(fs.readFileSync(configPath, "utf8")).architecture?.features, featureConfigBefore,
     "repository global-state changes preserve feature-level settings");

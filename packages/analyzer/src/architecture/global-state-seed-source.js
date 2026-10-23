@@ -1,4 +1,5 @@
 import { renderSeedImportBlock } from "#src/architecture/seed-import-order.js";
+import { starterSourceMetadata } from "#src/architecture/seed-source-metadata.js";
 
 const quote = JSON.stringify;
 const MODULE = "global-state";
@@ -26,10 +27,8 @@ function addFile(entries, output, node, filename, content, { replace = false } =
   const entry = {
     ...(previous ?? node), path, kind: "file", technical: false, content,
     nodeId: previous?.nodeId ?? (filename ? `${node.nodeId}.global-state-${filename.replaceAll(/[/.]/g, "-")}` : node.nodeId),
-    contentKind: previous?.contentKind ?? "example", required: previous?.required ?? false,
-    presence: previous?.presence ?? "optional", open: false, allowFiles: false,
+    ...starterSourceMetadata(), open: false, allowFiles: false,
     templateId: "seed.runtime.global-state", templateVersion: 1,
-    reason: previous?.reason ?? { code: "runtime-example", message: "Editable repository global-state runtime; generated filenames and example behavior may be changed or removed." },
   };
   entries.set(path, entry);
   output.push(entry);
@@ -183,17 +182,22 @@ export function createGlobalStateSeedSource(design, references, sourceEntries, i
   }
   const entries = new Map(sourceEntries.map((entry) => [entry.path, entry]));
   const output = [];
+  const definition = reference.nodes.find((entry) => entry.nodeId === NODE_IDS.definition);
+  const selectorFile = selectorChoice === "directory"
+    ? reference.nodes.find((entry) => entry.nodeId === NODE_IDS.selectorsDefinition) : null;
+  const requiredStarterIds = [NODE_IDS.store, NODE_IDS.runtime, ...(binding === "hooks" ? [NODE_IDS.bindings] : [])];
+  const missingRequiredStarter = [...requiredStarterIds.map((id) => reference.nodes.find((entry) => entry.nodeId === id)),
+    definition, selectorFile].some((entry) => entry?.kind === "file" && !entries.has(entry.path));
+  if (missingRequiredStarter) return { entries: [], providers: [], entrypoints: [] };
   const node = (id, role) => {
     const result = reference.nodes.find((entry) => entry.nodeId === id);
     if (!result || result.module !== MODULE || result.stateRole !== role) throw new TypeError(`Global-state runtime needs resolved ${role} node "${id}".`);
-    if (!entries.has(result.path)) throw new TypeError(`Global-state runtime needs selected seed node "${id}".`);
+    if (result.kind === "file" && !entries.has(result.path)) throw new TypeError(`Global-state runtime needs selected seed node "${id}".`);
     return result;
   };
   const store = node(NODE_IDS.store, "store");
   const runtime = node(NODE_IDS.runtime, "runtime");
   const bindings = binding === "hooks" ? node(NODE_IDS.bindings, "binding") : null;
-  const resolvedDefinition = reference.nodes.find((entry) => entry.nodeId === NODE_IDS.definition);
-  const definition = resolvedDefinition && entries.has(resolvedDefinition.path) ? resolvedDefinition : null;
   const modelPath = definition?.path ?? `${store.path}/state.ts`;
   const modelNode = definition ?? store;
   const typesPath = addFile(entries, output, store, "state.types.ts", stateTypes("repository", engine));
@@ -203,13 +207,11 @@ export function createGlobalStateSeedSource(design, references, sourceEntries, i
   addFile(entries, output, modelNode, definition ? "" : "state.ts", modelContent, { replace: Boolean(definition) });
   let selectorPath = modelPath;
   if (selectorChoice === "directory") {
-    const selectorDirectory = node(NODE_IDS.selectors, "selector");
-    const selectorFile = reference.nodes.find((entry) => entry.nodeId === NODE_IDS.selectorsDefinition);
+    node(NODE_IDS.selectors, "selector");
     if (!selectorFile || selectorFile.module !== MODULE || selectorFile.stateRole !== "selector" || !entries.has(selectorFile.path)) {
       throw new TypeError("Global-state selector directory needs its resolved selectors definition node.");
     }
     selectorPath = addFile(entries, output, selectorFile, "", selectorSource(typesPath, design.paths.source, engine, binding), { replace: true });
-    if (!entries.has(selectorDirectory.path)) throw new TypeError("Global-state selector directory must be included in seed selection.");
   } else if (selectorChoice !== "colocated") throw new TypeError(`Unsupported global-state selector choice "${selectorChoice}".`);
   const contextPath = addFile(entries, output, runtime, "global-state-context.ts", engine === "react"
     ? reactRuntime("repository", typesPath, design.paths.source)

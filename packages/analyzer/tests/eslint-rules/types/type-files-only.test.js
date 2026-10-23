@@ -62,6 +62,12 @@ new RuleTester(ruleTesterOptions).run("type-files-only", typeFilesOnly, {
   ],
   invalid: [
     {
+      name: "enforces the same type-only contract in namespaced example files",
+      code: "export const DEFAULT_STATE = {}",
+      filename: fixture("_cart-state.cart.types.example.ts"),
+      errors: [{ messageId: "runtimeConstruct" }],
+    },
+    {
       name: "rejects runtime values",
       code: "export const DEFAULT_STATE = {}",
       filename: fixture("contracts.types.ts"),

@@ -1,8 +1,10 @@
 const json = (value) => JSON.stringify(value, null, 2);
 
 /** Vite serves the generated app and its local, deterministic demo API. */
-export function createQuerySeedTooling(testRoot, features) {
-  if (features.length === 0) return { files: {}, viteImport: "", vitePlugin: "", readme: "" };
+export function createQuerySeedTooling(testRoot, features, exampleSet) {
+  if (features.length === 0) return { files: {}, fileMetadata: {}, viteImport: "", vitePlugin: "", readme: "" };
+  if (!exampleSet) throw new TypeError("TanStack Query tooling needs the selected example set identity.");
+  const demoApiPath = `scripts/_${exampleSet}.orders-demo-api.example.js`;
   const initialOrders = Object.fromEntries(features.map(({ owner }) => [owner, [
     { id: `${owner}-1001`, item: "Workshop materials", status: "pending" },
     { id: `${owner}-1002`, item: "Travel kit", status: "pending" },
@@ -56,7 +58,7 @@ export function ordersDemoApi() {
   };
 }
 `;
-  const tests = Object.fromEntries(features.map(({ owner }) => [`${testRoot}/${owner}-orders.spec.ts`, `import { expect, test } from "@playwright/test";
+  const tests = Object.fromEntries(features.map(({ owner }) => [`${testRoot}/_${exampleSet}.${owner}-orders.example.spec.ts`, `import { expect, test } from "@playwright/test";
 
 interface DemoOrder {
   readonly id: string;
@@ -165,9 +167,16 @@ test("shows the empty state when the API returns no orders", async ({ page }) =>
   await expect(panel.getByText("No orders yet.")).toBeVisible();
 });
 ` ]));
+  const files = { [demoApiPath]: demoApi, ...tests };
+  const provenance = features.map(({ owner }) => ({ kind: "example", id: exampleSet, owner, scope: "feature", source: "catalog" }));
+  const fileMetadata = Object.fromEntries(Object.keys(files).map((name) => [name, {
+    contentKind: "example", required: false, presence: "optional", exampleSet,
+    reason: { code: "selected-example", message: `Explicitly selected the "${exampleSet}" example set.` },
+    provenance,
+  }]));
   return {
-    files: { "scripts/orders-demo-api.js": demoApi, ...tests },
-    viteImport: "import { ordersDemoApi } from \"./scripts/orders-demo-api.js\";\n",
+    files, fileMetadata,
+    viteImport: `import { ordersDemoApi } from "./${demoApiPath}";\n`,
     vitePlugin: "plugins: [ordersDemoApi()],\n",
         readme: `\n## TanStack Query orders example\n\nFeatures with the selected Orders example include an editable orders list, status updates,\nloading, empty and error states, and retry behavior. The Vite development server supplies\na local in-memory demo API at /demo-api/<feature>/orders; it makes no remote requests.\nThe demo API runs only in Vite's development server. Configure a real API before using\nthe production build or preview server.\nThe feature cache adapter owns query definitions and invalidation, composition owns React\nbindings, and the presentation component receives data and actions through props.\n`,
   };

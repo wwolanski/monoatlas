@@ -3,14 +3,45 @@ import { describe, expect, it } from "vitest";
 import { createReferenceArchitecture, getArchitectureSeedPlan, getSeedExclusionReason, architectureDecisionCatalog, validateArchitectureCatalog } from "@/architecture/index.js";
 
 describe("architecture seed projection", () => {
-  it("projects every selected directory and versioned base file, independent of node order", () => {
+  it("keeps the contract and examples independent from optional starter generation", () => {
+    const reference = createReferenceArchitecture({ featureName: "orders", architecture: {
+      extensions: { "client-state": true }, decisions: { "state-selectors": "directory", "ui-model": "directory", "ui-hooks": "directory" },
+    } });
+    const before = structuredClone(reference);
+    const plan = getArchitectureSeedPlan(reference, { selection: { starters: false, examples: [{ id: "inventory-reservation", owner: "orders" }] } });
+    expect(plan.entries.some((entry) => entry.contentKind === "starter")).toBe(false);
+    expect(plan.entries.filter((entry) => entry.contentKind === "base").every((entry) => entry.required)).toBe(true);
+    expect(plan.entries.find((entry) => entry.nodeId === "repository.app-main")).toMatchObject({ contentKind: "base", required: true });
+    expect(plan.entries.find((entry) => entry.exampleSet === "inventory-reservation" && entry.kind === "file")).toBeDefined();
+    for (const suffix of ["ui/model", "ui/hooks", "application/state/selectors"]) {
+      const boundary = reference.nodes.find((node) => node.path.endsWith(suffix));
+      expect(boundary).toMatchObject({ presence: "optional", required: false });
+      expect(plan.entries.some((entry) => entry.path === boundary.path)).toBe(false);
+    }
+    expect(reference).toEqual(before);
+    const withStarters = getArchitectureSeedPlan(reference);
+    expect(withStarters.entries.find((entry) => entry.path.endsWith("ui/model/view-model.ts"))).toMatchObject({ contentKind: "starter", required: false });
+  });
+
+  it("rejects content declarations that turn examples or starters into requirements", () => {
+    const optionalBase = structuredClone(architectureDecisionCatalog);
+    optionalBase.decisions["ui-model"].options.colocated.nodes[0].contentKind = "base";
+    expect(() => validateArchitectureCatalog(optionalBase)).toThrow(/starter file|base files must be required/);
+    const requiredExample = structuredClone(architectureDecisionCatalog);
+    requiredExample.examples["inventory-reservation"].nodes[1].presence = "required";
+    expect(() => validateArchitectureCatalog(requiredExample)).toThrow(/must remain optional/);
+    const unnamedExample = structuredClone(architectureDecisionCatalog);
+    unnamedExample.examples["inventory-reservation"].nodes[1].path = "{domain}/examples/reserve-stock.ts";
+    expect(() => validateArchitectureCatalog(unnamedExample)).toThrow(/example filenames/);
+  });
+  it("projects every selected directory and versioned source file, independent of node order", () => {
     const reference = createReferenceArchitecture({ featureName: "orders" });
     const before = structuredClone(reference);
     const plan = getArchitectureSeedPlan(reference);
     expect(plan.apiVersion).toBe("repoatlas.architecture-seed/v2");
     expect(plan.entries.map((entry) => entry.path)).toEqual(expect.arrayContaining([
       "src/app/main.ts", "src/app/routes/routes.ts", "src/app/providers/dependencies.ts",
-      "src/shared/domain/domain.ts", "src/shared/http/client.ts", "src/shared/ui/globals.css",
+      "src/shared/domain/domain.ts", "src/shared/ui/globals.css",
       "src/features/orders/index.ts", "src/features/orders/domain/model.ts",
       "src/features/orders/application/ports/ports.ts", "src/features/orders/application/use-cases/use-cases.ts",
       "src/features/orders/infrastructure/storage/storage.ts", "src/features/orders/composition/create-feature.ts",
@@ -29,7 +60,7 @@ describe("architecture seed projection", () => {
     expect(plan.entries.find((entry) => entry.nodeId === "feature.public-entry").reason.code).toBe("feature-entrypoint");
   });
 
-  it("includes the repository and feature options only when active and keeps base alternatives optional", () => {
+  it("includes the repository and feature options only when active and keeps starters optional", () => {
     const reference = createReferenceArchitecture({ featureName: "orders", architecture: {
       extensions: { "backend-integration": true, "client-state": true },
       decisions: { "state-selectors": "directory", "http-client": "feature", "use-case-organization": "read-write" },
@@ -43,8 +74,8 @@ describe("architecture seed projection", () => {
     expect(paths).toContain("src/features/orders/infrastructure/http/client.ts");
     expect(paths).not.toContain("src/shared/http");
     expect(paths).not.toContain("src/shared/http/client.ts");
-    expect(plan.entries.find((entry) => entry.path.endsWith("gateway.ts"))).toMatchObject({ contentKind: "base", required: false });
-    expect(plan.entries.find((entry) => entry.path.endsWith("selectors.ts"))).toMatchObject({ contentKind: "base", required: false });
+    expect(plan.entries.find((entry) => entry.path.endsWith("gateway.ts"))).toMatchObject({ contentKind: "starter", required: false });
+    expect(plan.entries.find((entry) => entry.path.endsWith("selectors.ts"))).toMatchObject({ contentKind: "starter", required: false });
   });
 
   it("omits an excluded optional subtree and rejects duplicate, unknown, and required exclusions", () => {
@@ -57,7 +88,7 @@ describe("architecture seed projection", () => {
     expect(() => getArchitectureSeedPlan(reference, { selection: { excluded: [{ nodeId: "feature.boundary", owner: "orders" }] } })).toThrow(/required roots/);
   });
 
-  it("allows only declared areas and optional base files to be excluded", () => {
+  it("allows only declared areas and optional starter files to be excluded", () => {
     const reference = createReferenceArchitecture({ featureName: "orders" });
     const byId = (nodeId, owner = "orders") => reference.nodes.find((node) => node.nodeId === nodeId && node.owner === owner);
     expect(getSeedExclusionReason(byId("repository.shared-domain-dir", "repository"), reference)).toBeNull();
@@ -73,7 +104,7 @@ describe("architecture seed projection", () => {
       const owner = nodeId.startsWith("transport.") ? "repository" : "orders";
       const node = architecture.nodes.find((entry) => entry.nodeId === nodeId && entry.owner === owner);
       expect(node, nodeId).toBeDefined();
-      expect(getSeedExclusionReason(node, architecture), nodeId).toMatch(/architecture|controlled|dependency|backend/i);
+      expect(getSeedExclusionReason(node, architecture), nodeId).toMatch(/architecture|required|controlled|dependency|backend/i);
       expect(() => getArchitectureSeedPlan(architecture, { selection: { excluded: [{ nodeId, owner }] } })).toThrow();
     }
 
@@ -102,18 +133,18 @@ describe("architecture seed projection", () => {
 
   it("requires shared HTTP when an active backend selects the shared transport", () => {
     const reference = createReferenceArchitecture({ featureName: "orders", architecture: { extensions: { "backend-integration": true } } });
-    expect(() => getArchitectureSeedPlan(reference, { selection: { excluded: [{ nodeId: "transport.shared-http", owner: "repository" }] } })).toThrow(/active backend uses the selected shared HTTP transport/);
+    expect(() => getArchitectureSeedPlan(reference, { selection: { excluded: [{ nodeId: "transport.shared-http", owner: "repository" }] } })).toThrow(/Required seed node/);
 
     const missingTarget = { ...reference, nodes: reference.nodes.filter((node) => node.nodeId !== "transport.shared-http") };
-    expect(() => getArchitectureSeedPlan(missingTarget)).toThrow(/Missing generation dependency.*transport\.shared-http/);
+    expect(() => getArchitectureSeedPlan(missingTarget)).toThrow(/no declared parent/);
   });
 
   it("adds an explicitly selected complete example and its declared named public export", () => {
     const reference = createReferenceArchitecture({ featureName: "orders" });
     const plan = getArchitectureSeedPlan(reference, { selection: { excluded: [], examples: [{ id: "inventory-reservation", owner: "orders" }] } });
-    expect(plan.entries.find((entry) => entry.path.endsWith("reserve-stock.ts"))).toMatchObject({ contentKind: "example", required: false });
+    expect(plan.entries.find((entry) => entry.path.endsWith("_inventory-reservation.reserve-stock.example.ts"))).toMatchObject({ contentKind: "example", required: false });
     expect(plan.entries.find((entry) => entry.path.endsWith("/index.ts")).content).toContain(
-      'export { reserveStock } from "@/features/orders/domain/examples/reserve-stock.js";',
+      'export { reserveStock } from "@/features/orders/domain/examples/_inventory-reservation.reserve-stock.example.js";',
     );
     expect(() => getArchitectureSeedPlan(reference, { selection: { excluded: [], examples: [{ id: "missing", owner: "orders" }] } })).toThrow(/Unknown seed example/);
     expect(() => getArchitectureSeedPlan(reference, { selection: { excluded: [], examples: [{ id: "inventory-reservation", owner: "other" }] } })).toThrow(/unavailable/);
@@ -125,7 +156,7 @@ describe("architecture seed projection", () => {
     } });
     const plan = getArchitectureSeedPlan(reference, { selection: { excluded: [], examples: [{ id: "inventory-reservation", owner: "orders" }] } });
     expect(plan.entries.find((entry) => entry.path.endsWith("/index.ts")).content).toContain(
-      'export { reserveStock } from "@/modules/orders/core/examples/reserve-stock.js";',
+      'export { reserveStock } from "@/modules/orders/core/examples/_inventory-reservation.reserve-stock.example.js";',
     );
   });
 

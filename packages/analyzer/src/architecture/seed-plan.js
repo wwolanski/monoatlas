@@ -19,13 +19,14 @@ function pairKey({ nodeId, owner }) { return `${nodeId}\0${owner}`; }
 
 function selectedReason(node) {
   if (node.contentKind === "example") return { code: "selected-example", message: `Explicitly selected the "${node.exampleSet}" example set for ${node.owner}.` };
+  if (node.contentKind === "starter") return { code: "selected-starter", message: `Optional neutral implementation. Its filename and content can be replaced while preserving the ${node.module ?? node.role} contract. ${node.description}` };
   if (node.role === "feature") return { code: "selected-feature", message: "The explicitly selected feature needs its public boundary." };
   if (["packages", "tests"].includes(node.role)) return { code: "selected-root", message: `Explicitly selected ${node.role} root for this new repository.` };
   if (node.requirement === "feature-entrypoint") return { code: "feature-entrypoint", message: "Default public entrypoint for the ARCH-007 alternatives." };
   const origin = node.provenance?.findLast((entry) => entry.kind !== "blueprint");
   if (origin) return { code: "active-responsibility", message: `Selected ${origin.kind} "${origin.id}"${origin.value === undefined ? "" : ` = ${origin.value}`} contributes this ${node.kind}. ${node.description}` };
   if (node.required) return { code: node.kind === "file" ? "required-file" : "required-boundary", message: `Required by the architecture inside its active parent. ${node.description}` };
-  return { code: node.kind === "file" ? "base-file" : "selected-boundary", message: node.description };
+  return { code: node.kind === "file" ? "required-file" : "selected-boundary", message: node.description };
 }
 
 function makeEntry(node, reason, { content, templateId, templateVersion } = {}) {
@@ -55,8 +56,15 @@ export function getArchitectureSeedPlan(reference, { includeRoots = [], selectio
   if (new Set(includeRoots).size !== includeRoots.length) throw new TypeError("Seed includeRoots contains duplicates");
   const excluded = selection.excluded ?? [];
   const examples = selection.examples ?? [];
+  if (selection.starters !== undefined && typeof selection.starters !== "boolean") throw new TypeError("Seed selection starters must be a boolean");
   if (!Array.isArray(excluded) || !Array.isArray(examples)) throw new TypeError("Seed selection requires excluded and examples arrays");
   const allNodes = reference.nodes;
+  const declaredPaths = new Set(allNodes.map((node) => node.path));
+  for (const node of allNodes) {
+    if (["source", "packages", "tests"].includes(node.role)) continue;
+    const parent = node.path.slice(0, node.path.lastIndexOf("/"));
+    if (!declaredPaths.has(parent)) throw new TypeError(`Seed node "${node.nodeId}" has no declared parent "${parent}"`);
+  }
   const nodes = allNodes.filter((node) => node.contentKind !== "example" && node.presence !== "illustrative");
   const byIdentity = new Map(allNodes.filter((node) => node.nodeId && node.owner).map((node) => [pairKey(node), node]));
   const excludedKeys = new Set();
@@ -92,6 +100,7 @@ export function getArchitectureSeedPlan(reference, { includeRoots = [], selectio
     const parent = node.path.slice(0, node.path.lastIndexOf("/"));
     if (parent && ordered.some((candidate) => candidate.path === parent) && !selected.has(parent)) continue;
     if (excludedKeys.has(pairKey(node))) continue;
+    if (selection.starters === false && node.contentKind === "starter") continue;
     if (["packages", "tests"].includes(node.role) && !includeRoots.includes(node.role)) continue;
     if (node.role === "package" && !includeRoots.includes("packages")) continue;
     if (node.contentKind === "example") continue;
@@ -127,13 +136,20 @@ export function getArchitectureSeedPlan(reference, { includeRoots = [], selectio
     }
   }
 
+  // Optional organization boundaries are declared even when no implementation
+  // exists. Materialize them only for content; explicitly selected areas remain.
+  for (const node of [...selected.values()].sort((a, b) => b.path.length - a.path.length)) {
+    if (node.kind !== "directory" || node.required || node.seedSelection === "area" ||
+        ["feature", "packages", "tests"].includes(node.role)) continue;
+    if (![...selected.keys()].some((path) => path.startsWith(`${node.path}/`))) selected.delete(node.path);
+  }
   const entries = [...selected.values()].map((node) => makeEntry(node, selectedReason(node)));
   for (const node of selected.values()) {
-    if (node.kind !== "directory" || !node.markerTemplateId) continue;
+    if (node.kind !== "directory" || !node.markerTemplateId && !node.required) continue;
     const hasChildren = [...selected.keys()].some((candidate) => candidate.startsWith(`${node.path}/`));
     if (hasChildren) continue;
     const marker = { ...node, path: `${node.path}/.gitkeep`, nodeId: `${node.nodeId}.gitkeep`, kind: "file", presence: "optional", required: false,
-      contentKind: "structural", templateId: node.markerTemplateId, templateVersion: node.markerTemplateVersion };
+      contentKind: "structural", templateId: node.markerTemplateId ?? "seed.directory-marker", templateVersion: node.markerTemplateVersion ?? 1 };
     delete marker.seedSelection;
     entries.push(makeEntry(marker, { code: "empty-directory-marker", message: `Keep the selected empty ${node.role} directory in version control.` }));
   }
@@ -148,6 +164,7 @@ export function getArchitectureSeedPlan(reference, { includeRoots = [], selectio
       if (!sourceRoot || !target.path.startsWith(`${sourceRoot}/`)) throw new TypeError(`Example "${example.id}" public export target is outside the source root`);
       const sourceRelative = target.path.slice(sourceRoot.length + 1).replace(/\.ts$/, ".js");
       entry.content += `\nexport { ${item.name} } from "@/${sourceRelative}";\n`;
+      entry.provenance = [...entry.provenance, { kind: "example", id: example.id, scope: "feature", owner: example.owner, source: "catalog" }];
     }
   }
 

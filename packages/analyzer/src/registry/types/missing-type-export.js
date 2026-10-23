@@ -5,7 +5,7 @@ export const missingTypeExport = defineMessage({
   summary:
     "Dedicated type file contains no file-exported type contract or type-only re-export.",
   reason:
-    "*.types.ts and types/** are reserved for declarations intentionally exposed beyond their own file, or for type-only barrels.",
+    "*.types.ts, *.types.example.ts and types/** are reserved for declarations intentionally exposed beyond their own file, or for type-only barrels.",
   fix: "Move purely local type/interface declarations next to the implementation that uses them, or export the intended type contract from this file.",
   executors: [
     {

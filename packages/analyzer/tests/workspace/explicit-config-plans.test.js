@@ -39,7 +39,12 @@ describe("plans preserve explicit architecture configuration", () => {
       decisions: { "api-contracts": "dto" }, extensions: { "backend-integration": true },
       presets: { "backend-integration": { preset: "advanced", version: 1 } },
     });
+    expect(featurePlan.operations).toContainEqual(expect.objectContaining({
+      kind: "create-file", path: "client/src/shared/http/client.ts",
+      reason: expect.objectContaining({ code: "activated-repository-requirement" }),
+    }));
     expect(await applyRepositoryChangePlan({ root, plan: featurePlan })).toMatchObject({ ok: true });
+    expect(fs.readFileSync(path.join(root, "client/src/shared/http/client.ts"), "utf8")).toContain("Configure technical HTTP transport");
     expect(() => loadConfig(root)).not.toThrow();
 
     const testingPlan = planRepositoryChange({ root, change: {

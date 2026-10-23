@@ -77,7 +77,7 @@ function isProductionSourceFile(
 
 function isDedicatedTypeFile(fileName) {
   if (!fileName.endsWith(".ts") || fileName.endsWith(".d.ts")) return false;
-  if (path.basename(fileName).endsWith(".types.ts")) return true;
+  if (/\.types(?:\.example)?\.ts$/.test(path.basename(fileName))) return true;
   return normalizePath(fileName).split("/").includes("types");
 }
 

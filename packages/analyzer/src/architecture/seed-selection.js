@@ -23,6 +23,7 @@ export function getSeedExampleAvailability(id, reference) {
 export function selectActiveSeedSelection(reference, selection) {
   const feature = reference.nodes.find((node) => node.role === "feature")?.owner;
   return {
+    starters: selection.starters !== false,
     excluded: selection.excluded.filter((entry) => reference.nodes.some((node) =>
       node.nodeId === entry.nodeId && node.owner === entry.owner)),
     examples: selection.examples.filter((entry) => entry.owner === feature),
@@ -35,7 +36,7 @@ export function getSeedGenerationRequirements(reference) {
   const platform = runtimes["react-vite"].requiredNodes.map((id) => {
     const node = reference.nodes.find((entry) => entry.nodeId === id);
     if (!node) throw new TypeError(`The React application needs seed node "${id}".`);
-    return { node, message: `The React application needs seed node "${id}". Keep its starter selected to generate the application.` };
+    return { node, message: `The React application requires base node "${id}".` };
   });
   return [...platform, ...(catalog.generationDependencies ?? []).filter((dependency) =>
     reference.extensionRecord.some((entry) => entry.id === dependency.when.extension && entry.enabled === dependency.when.enabled) &&
@@ -55,7 +56,7 @@ export function getSeedExclusionReason(node, reference) {
     return "Use paths and featureNames to choose roots and instances; required roots cannot be excluded.";
   }
   if (node.required || node.presence === "required") return `Required seed node "${node.nodeId}" cannot be excluded.`;
-  if (runtimes["react-vite"].requiredNodes.includes(node.nodeId)) return `The React application needs seed node "${node.nodeId}". Keep its starter selected to generate the application.`;
+  if (runtimes["react-vite"].requiredNodes.includes(node.nodeId)) return `The React application requires base node "${node.nodeId}".`;
   if (node.contentKind === "example" || node.presence === "illustrative") return "Choose example sets with selection.examples; example nodes cannot be excluded individually.";
   if (reference) {
     const dependency = getSeedGenerationRequirements(reference).find(({ node: required }) => required.owner === node.owner &&
@@ -64,7 +65,7 @@ export function getSeedExclusionReason(node, reference) {
   }
   const area = node.seedSelection === "area" && node.owner === "repository" &&
     (node.kind ?? "directory") === "directory" && node.contentKind === "structural";
-  const file = node.seedSelection === "file" && node.kind === "file" && node.contentKind === "base";
+  const file = node.seedSelection === "file" && node.kind === "file" && node.contentKind === "starter";
   if (!area && !file) {
     const decision = node.provenance?.findLast((origin) => origin.kind === "decision");
     return decision

@@ -9,7 +9,10 @@ export function selectActiveReference(project: SeedProject, activeFeatureName: s
 }
 
 export function selectProjectTreeEntries(project: SeedProject): ArchitectureReferenceNode[] {
-  return project.entries.map((entry) => ({ ...entry, provenance: entry.provenance.map((origin) => ({ ...origin })) }));
+  return project.entries.map((entry) => ({
+    ...entry,
+    provenance: entry.provenance.map((origin) => ({ ...origin })),
+  }));
 }
 
 export function selectTreeSource(
@@ -17,7 +20,9 @@ export function selectTreeSource(
   projectEntries: readonly ArchitectureReferenceNode[],
   activeReference: SeedProject["references"][number] | undefined,
 ): readonly ArchitectureReferenceNode[] {
-  return view === "project" ? projectEntries : activeReference?.nodes ?? [];
+  return view === "project"
+    ? projectEntries
+    : activeReference?.nodes.filter((node) => node.contentKind !== "starter" && node.contentKind !== "example") ?? [];
 }
 
 export function selectArchitectureImportSource(

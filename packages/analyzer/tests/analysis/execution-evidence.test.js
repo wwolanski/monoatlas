@@ -19,6 +19,7 @@ function createRoot() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-execution-evidence-"));
   roots.push(root);
   fs.mkdirSync(path.join(root, "src/app"), { recursive: true });
+  fs.writeFileSync(path.join(root, "src/app/main.ts"), "export {};\n");
   fs.mkdirSync(path.join(root, "src/shared"), { recursive: true });
   fs.mkdirSync(path.join(root, "src/features/orders"), { recursive: true });
   fs.writeFileSync(path.join(root, "src/features/orders/index.ts"), "export {};\n");

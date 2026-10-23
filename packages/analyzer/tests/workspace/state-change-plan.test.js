@@ -115,16 +115,17 @@ describe("controlled state configuration lifecycle", () => {
   it("retains shared Zustand dependencies and code when one state owner changes engine", async () => {
     const root = fixture({ architecture: { extensions: { "client-state": true, "ui-state": true },
       decisions: { "state-engine": "zustand", "ui-state-engine": "zustand" } },
-    selection: { examples: [{ id: "zustand-state", owner: "orders" }, { id: "zustand-ui-state", owner: "orders" }] } });
+    selection: { examples: [{ id: "cart-state", owner: "orders" }, { id: "order-draft", owner: "orders" }] } });
     const source = "client/src/features/orders/application/state/store/store.ts";
     const before = read(root, source);
     const plan = planRepositoryChange({ root, change: { kind: "configure-library", feature: "orders", decisions: { "state-engine": "custom" } } });
-    expect(plan.targetContract.scaffolding.selection.examples).toEqual([{ id: "zustand-ui-state", owner: "orders" }]);
+    expect(plan.targetContract.scaffolding.selection.examples).toEqual([{ id: "order-draft", owner: "orders" }]);
     expect(plan.operations.some((entry) => entry.path === "package.json")).toBe(false);
     expect(plan.libraryIntegration.existingRequirements).toContainEqual(expect.objectContaining({ name: "zustand", requiredBy: ["orders"] }));
     expect(plan.tasks).toContainEqual(expect.objectContaining({ code: "retain-shared-library-dependencies", features: ["orders"] }));
     expect(plan.tasks.filter((entry) => entry.code === "migrate-library-import").some((entry) => entry.path.startsWith("client/src/features/orders/ui/state/"))).toBe(false);
-    expect(plan.tasks).toContainEqual(expect.objectContaining({ code: "migrate-library-import", path: source }));
+    const exampleSource = "client/src/features/orders/application/state/store/_cart-state.store.example.ts";
+    expect(plan.tasks).toContainEqual(expect.objectContaining({ code: "migrate-library-import", path: exampleSource }));
     expect(await applyRepositoryChangePlan({ root, plan })).toMatchObject({ ok: true, status: "requires-work" });
     expect(read(root, source)).toBe(before);
     expect(JSON.parse(read(root, "package.json")).dependencies.zustand).toBe("5.0.15");
@@ -172,7 +173,7 @@ describe("controlled state configuration lifecycle", () => {
     const root = fixture({ architecture: { features: { orders: {
       extensions: { "ui-state": true }, decisions: { "ui-state-engine": "react", "ui-hooks": "directory" },
       presets: { "ui-state": { preset: "compact", version: 2 } },
-    } } }, selection: { examples: [{ id: "react-ui-state", owner: "orders" }] } });
+    } } }, selection: { examples: [{ id: "product-filters", owner: "orders" }] } });
     const source = "client/src/features/orders/ui/state/store/state.ts";
     const before = read(root, source);
     const plan = planRepositoryChange({ root, change: { ...enableState, extensions: { "ui-state": false } } });
@@ -233,12 +234,14 @@ describe("controlled state configuration lifecycle", () => {
     expect(plan.targetContract.architecture.extensions["ui-state"]).toBe(true);
   });
 
-  it("retires only exclusions incompatible with a newly selected native runtime", () => {
+  it("preserves starter exclusions across a newly selected native runtime", () => {
     const model = { nodeId: "feature.ui-state.definition", owner: "orders" };
     const root = fixture({ architecture: { extensions: { "ui-state": true }, decisions: { "ui-state-engine": "custom" } },
       selection: { excluded: [model, { nodeId: "feature.ui-selectors-directory", owner: "orders" }] } });
     const plan = planRepositoryChange({ root, change: { kind: "configure-state", feature: "orders", decisions: { "ui-state-engine": "react" } } });
-    expect(plan.targetContract.scaffolding.selection.excluded).toEqual([{ nodeId: "feature.ui-selectors-directory", owner: "orders" }]);
+    expect(plan.targetContract.scaffolding.selection.excluded).toHaveLength(2);
+    expect(plan.targetContract.scaffolding.selection.excluded).toContainEqual(model);
+    expect(plan.targetContract.scaffolding.selection.excluded).toContainEqual({ nodeId: "feature.ui-selectors-directory", owner: "orders" });
     expect(config(root).scaffolding.selection.excluded).toContainEqual(model);
     expect(plan.status).toBe("requires-work");
   });

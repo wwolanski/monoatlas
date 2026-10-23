@@ -73,8 +73,8 @@ const architecture = {
   decisions: { ...stateArchitecture.decisions, "server-cache-library": "tanstack-query" },
 };
 const selection = { examples: [
-  { id: "zustand-state", owner: "orders" },
-  { id: "zustand-ui-state", owner: "orders" },
+  { id: "cart-state", owner: "orders" },
+  { id: "order-draft", owner: "orders" },
   { id: "tanstack-query-orders", owner: "orders" },
 ] };
 const sources = (project) => Object.fromEntries(project.entries.filter((entry) => entry.kind === "file")
@@ -107,7 +107,10 @@ try {
   materialize(project, appRoot, installedModules);
   // Consumer-authored vanilla namespace imports have the same store-only API.
   // They must not inherit the React hooks exported by Zustand's root entrypoint.
-  for (const relative of ["client/src/features/orders/application/state/store/store.ts", "client/src/features/orders/ui/state/store/state.ts"]) {
+  for (const relative of [
+    "client/src/features/orders/application/state/store/_cart-state.store.example.ts",
+    "client/src/features/orders/ui/state/store/_order-draft.state.example.ts",
+  ]) {
     assert.match(files[relative], /import \{ createStore \} from "zustand\/vanilla";/);
     write(appRoot, relative, files[relative]
       .replace('import { createStore } from "zustand/vanilla";', 'import * as Vanilla from "zustand/vanilla";')
@@ -118,6 +121,26 @@ try {
   run(npm, ["test"], appRoot);
   run(npm, ["run", "test:e2e"], appRoot);
   console.log("PASS installed Zustand application/UI state and Query examples build, check, and retain the greeting behavior");
+
+  write(appRoot, "client/tests/e2e/cart-order-examples.spec.ts", `import { expect, test } from "@playwright/test";
+
+test("selected cart and order-draft examples expose their scenario actions", async ({ page }) => {
+  await page.goto("/");
+  const cart = page.getByRole("region", { name: "orders cart" });
+  const draft = page.getByRole("region", { name: "orders order draft" });
+  await expect(cart.getByRole("heading", { name: "Shopping cart" })).toBeVisible();
+  await expect(cart.getByRole("listitem")).toHaveCount(0);
+  await cart.getByRole("button", { name: "Add notebook" }).click();
+  await expect(cart.getByRole("listitem")).toHaveText("Notebook × 1");
+  await draft.getByLabel("Delivery instructions").fill("Call when outside");
+  await draft.getByRole("button", { name: "Use standard instruction" }).click();
+  await expect(draft.getByLabel("Delivery instructions")).toHaveValue("Leave the parcel at reception.");
+  await cart.getByRole("button", { name: "Empty cart" }).click();
+  await expect(cart.getByRole("listitem")).toHaveCount(0);
+});
+`);
+  run(npm, ["run", "test:e2e", "--", "client/tests/e2e/cart-order-examples.spec.ts"], appRoot);
+  console.log("PASS selected cart and order-draft scenarios run through namespaced example source");
 
   const featureNames = [];
   const features = {};
@@ -150,8 +173,8 @@ try {
     runtime: "react-vite", featureNames, applications,
     architecture: { ...stateArchitecture, layers, features },
     selection: { examples: featureNames.flatMap((owner) => [
-      ...(owner === "mixed-custom" ? [] : [{ id: "zustand-state", owner }]),
-      { id: owner === "mixed-native" ? "react-ui-state" : "zustand-ui-state", owner },
+      ...(owner === "mixed-custom" ? [] : [{ id: "cart-state", owner }]),
+      { id: owner === "mixed-native" ? "product-filters" : "order-draft", owner },
     ]) },
   }));
   assert.equal(featureNames.length, 10);
@@ -177,7 +200,7 @@ try {
   console.log("PASS both Zustand modules work without optional business examples");
 
   const preservedSources = new Map(Object.entries(noDemoFiles)
-    .filter(([relative]) => relative.startsWith("client/")));
+    .filter(([relative]) => relative.startsWith("web/client/")));
   const manifestPath = path.join(noDemoRoot, "package.json");
   for (const engine of ["custom", "zustand"]) {
     // Simulate a custom-engine repository without the declaration before adding Zustand again.
@@ -225,21 +248,21 @@ try {
 
   write(appRoot, "client/src/features/orders/composition/state-acceptance-probe.tsx", `import { useState } from "react";
 
-import { useApplicationActions, useApplicationSelectedItemId } from "@/features/orders/ui/hooks/application-state/use-application-state.js";
-import { useUiActions, useUiDraftText } from "@/features/orders/ui/hooks/ui-state/use-ui-state.js";
+import { useApplicationActions, useCartItems } from "@/features/orders/ui/hooks/application-state/_cart-state.use-application-state.example.js";
+import { useUiActions, useUiDraftText } from "@/features/orders/ui/hooks/ui-state/_order-draft.use-ui-state.example.js";
 
 import type { ReactElement } from "react";
 
 export function StateAcceptanceProbe(): ReactElement {
   const applicationActions = useApplicationActions();
   const uiActions = useUiActions();
-  const selectedItemId = useApplicationSelectedItemId();
+  const cartItems = useCartItems();
   const draftText = useUiDraftText();
   const [initialActions] = useState({ applicationActions, uiActions });
   const [count, setCount] = useState(0);
   return <section aria-label="State runtime probe">
     <output data-testid="actions-stable">{String(initialActions.applicationActions === applicationActions && initialActions.uiActions === uiActions)}</output>
-    <output data-testid="selection">{selectedItemId ?? "none"}</output>
+    <output data-testid="cart-items">{cartItems.map((item) => item.sku + ":" + item.quantity).join(",") || "empty"}</output>
     <output data-testid="draft">{draftText}</output>
     <output data-testid="local-count">{count}</output>
     <button type="button" onClick={() => setCount((value) => value + 1)}>Rerender probe</button>
@@ -247,7 +270,7 @@ export function StateAcceptanceProbe(): ReactElement {
 }
 
 export function ApplicationMissingProviderProbe(): ReactElement {
-  useApplicationSelectedItemId();
+  useCartItems();
   return <p>Application provider is required.</p>;
 }
 
@@ -262,9 +285,9 @@ export { ApplicationMissingProviderProbe, StateAcceptanceProbe, UiMissingProvide
   write(appRoot, "client/src/app/main.ts", `import { Component, createElement, Fragment, StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 
-import { ApplicationProviders } from "@/app/providers/query-client-provider.js";
+import { ApplicationProviders } from "@/app/providers/_tanstack-query-orders.query-client-provider.example.js";
 
-import { ApplicationMissingProviderProbe, FeatureStateScope, GreetingFeature, OrdersFeature, StateAcceptanceProbe, UiMissingProviderProbe } from "@/features/orders/index.js";
+import { ApplicationMissingProviderProbe, FeatureCartStateScope, FeatureOrderDraftScope, GreetingFeature, OrdersFeature, StateAcceptanceProbe, UiMissingProviderProbe } from "@/features/orders/index.js";
 import "@/shared/ui/globals.css";
 
 import type { ReactElement, ReactNode } from "react";
@@ -284,8 +307,9 @@ class MissingProviderBoundary extends Component<BoundaryProps, BoundaryState> {
 }
 function FeatureInstance({ id, scopeKey }: { readonly id: string; readonly scopeKey: string }): ReactElement {
   return createElement("div", { "data-testid": id },
-    createElement(FeatureStateScope, { key: scopeKey },
-      createElement(Fragment, null, createElement(GreetingFeature), createElement(OrdersFeature), createElement(StateAcceptanceProbe))));
+    createElement(FeatureCartStateScope, { key: "scope-" + scopeKey },
+      createElement(FeatureOrderDraftScope, null,
+        createElement(Fragment, null, createElement(GreetingFeature), createElement(OrdersFeature), createElement(StateAcceptanceProbe)))));
 }
 function App(): ReactElement {
   const [firstMount, setFirstMount] = useState(0);
@@ -311,53 +335,53 @@ test("Zustand stores isolate mounted instances, reset/remount independently, and
   await page.goto("/");
   const first = page.getByTestId("instance-a");
   const second = page.getByTestId("instance-b");
-  const firstSelection = first.getByRole("region", { name: "orders application selection" });
-  const secondSelection = second.getByRole("region", { name: "orders application selection" });
-  const firstDraft = first.getByRole("region", { name: "orders shared draft" });
-  const secondDraft = second.getByRole("region", { name: "orders shared draft" });
+  const firstCart = first.getByRole("region", { name: "orders cart" });
+  const secondCart = second.getByRole("region", { name: "orders cart" });
+  const firstDraft = first.getByRole("region", { name: "orders order draft" });
+  const secondDraft = second.getByRole("region", { name: "orders order draft" });
   const firstOrders = first.getByRole("region", { name: "orders orders" });
   const secondOrders = second.getByRole("region", { name: "orders orders" });
 
   await expect(firstOrders.getByText("Workshop materials")).toBeVisible();
   await expect(secondOrders.getByText("Workshop materials")).toBeVisible();
-  await firstSelection.getByRole("button", { name: "Select Ada" }).click();
-  await firstDraft.getByLabel("Draft text").fill("draft-one");
-  await expect(first.getByTestId("selection")).toHaveText("record-ada");
+  await firstCart.getByRole("button", { name: "Add notebook" }).click();
+  await firstDraft.getByLabel("Delivery instructions").fill("draft-one");
+  await expect(first.getByTestId("cart-items")).toHaveText("notebook:1");
   await expect(first.getByTestId("draft")).toHaveText("draft-one");
-  await expect(second.getByTestId("selection")).toHaveText("none");
-  await expect(secondDraft.getByLabel("Draft text")).toHaveValue("");
-  await secondSelection.getByRole("button", { name: "Select Ada" }).click();
-  await secondDraft.getByLabel("Draft text").fill("draft-two");
+  await expect(second.getByTestId("cart-items")).toHaveText("empty");
+  await expect(secondDraft.getByLabel("Delivery instructions")).toHaveValue("");
+  await secondCart.getByRole("button", { name: "Add notebook" }).click();
+  await secondDraft.getByLabel("Delivery instructions").fill("draft-two");
 
   await firstOrders.getByRole("button", { name: "Mark ready" }).first().click();
   await expect(firstOrders.getByText("Order status saved.")).toBeVisible();
   await expect(firstOrders.getByText("Ready").first()).toBeVisible();
   await expect(secondOrders.getByText("Ready").first()).toBeVisible();
-  await expect(firstDraft.getByLabel("Draft text")).toHaveValue("draft-one");
-  await expect(secondDraft.getByLabel("Draft text")).toHaveValue("draft-two");
+  await expect(firstDraft.getByLabel("Delivery instructions")).toHaveValue("draft-one");
+  await expect(secondDraft.getByLabel("Delivery instructions")).toHaveValue("draft-two");
 
   await expect(first.getByTestId("actions-stable")).toHaveText("true");
   await first.getByRole("button", { name: "Rerender probe" }).click();
   await expect(first.getByTestId("local-count")).toHaveText("1");
   await expect(first.getByTestId("actions-stable")).toHaveText("true");
-  await firstSelection.getByRole("button", { name: "Reset selection" }).click();
-  await expect(first.getByTestId("selection")).toHaveText("none");
-  await expect(firstDraft.getByLabel("Draft text")).toHaveValue("draft-one");
-  await expect(second.getByTestId("selection")).toHaveText("record-ada");
-  await firstSelection.getByRole("button", { name: "Select Ada" }).click();
-  await firstDraft.getByRole("button", { name: "Reset draft" }).click();
-  await expect(firstDraft.getByLabel("Draft text")).toHaveValue("");
-  await expect(first.getByTestId("selection")).toHaveText("record-ada");
-  await expect(secondDraft.getByLabel("Draft text")).toHaveValue("draft-two");
+  await firstCart.getByRole("button", { name: "Empty cart" }).click();
+  await expect(first.getByTestId("cart-items")).toHaveText("empty");
+  await expect(firstDraft.getByLabel("Delivery instructions")).toHaveValue("draft-one");
+  await expect(second.getByTestId("cart-items")).toHaveText("notebook:1");
+  await firstCart.getByRole("button", { name: "Add notebook" }).click();
+  await firstDraft.getByRole("button", { name: "Clear order draft" }).click();
+  await expect(firstDraft.getByLabel("Delivery instructions")).toHaveValue("");
+  await expect(first.getByTestId("cart-items")).toHaveText("notebook:1");
+  await expect(secondDraft.getByLabel("Delivery instructions")).toHaveValue("draft-two");
   await expect(first.getByTestId("actions-stable")).toHaveText("true");
 
-  await firstDraft.getByLabel("Draft text").fill("before-remount");
+  await firstDraft.getByLabel("Delivery instructions").fill("before-remount");
   await page.getByTestId("remount-first").click();
-  await expect(first.getByTestId("selection")).toHaveText("none");
-  await expect(firstDraft.getByLabel("Draft text")).toHaveValue("");
+  await expect(first.getByTestId("cart-items")).toHaveText("empty");
+  await expect(firstDraft.getByLabel("Delivery instructions")).toHaveValue("");
   await expect(first.getByTestId("local-count")).toHaveText("0");
-  await expect(second.getByTestId("selection")).toHaveText("record-ada");
-  await expect(secondDraft.getByLabel("Draft text")).toHaveValue("draft-two");
+  await expect(second.getByTestId("cart-items")).toHaveText("notebook:1");
+  await expect(secondDraft.getByLabel("Delivery instructions")).toHaveValue("draft-two");
   await expect(firstOrders.getByText("Ready").first()).toBeVisible();
   await expect(page.getByTestId("application-provider-error")).toContainText("ApplicationStateProvider");
   await expect(page.getByTestId("ui-provider-error")).toContainText("UiStateProvider");

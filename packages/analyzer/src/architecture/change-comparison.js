@@ -5,7 +5,7 @@ import { canonicalJson } from "#src/architecture/canonical-json.js";
 import { normalizeScaffolding } from "#src/architecture/seed-project.js";
 import { resolveApplicationPaths, resolveClientApplication } from "#src/architecture/applications.js";
 import { normalizeClientTesting, resolveClientTesting } from "#src/architecture/client-testing.js";
-import { getSeedExclusionReason, selectActiveSeedSelection } from "#src/architecture/seed-selection.js";
+import { selectActiveSeedSelection } from "#src/architecture/seed-selection.js";
 import { assertFeatureName } from "#src/architecture/feature-name.js";
 import { libraryIntegrationCatalog } from "#src/architecture/library-integrations.js";
 import { extensionRequirements } from "#src/architecture/validate-catalog.js";
@@ -286,7 +286,7 @@ function recordChanges(before, after, key = "id") {
 }
 
 function structure(nodes, featurePath) {
-  return nodes.filter((node) => (node.path === featurePath || node.path.startsWith(`${featurePath}/`)) && node.presence !== "illustrative" && node.contentKind !== "example")
+  return nodes.filter((node) => (node.path === featurePath || node.path.startsWith(`${featurePath}/`)) && node.presence !== "illustrative" && !["starter", "example"].includes(node.contentKind))
     .map(({ path, nodeId, kind, role, module, presence, open, allowFiles, requirement }) =>
       ({ path, nodeId, kind, role, module: module ?? null, presence, open, allowFiles, requirement: requirement ?? null }));
 }
@@ -306,13 +306,6 @@ export function compareArchitectureChange({ contract, change, observation = { en
     ? proposal.clientTesting.root
     : repositoryScope ? `${paths?.source ?? "src"}/app` : after.nodes.find((node) => node.role === "feature" && !node.template).path;
   const stateOwner = repositoryScope || applicationScope ? "repository" : change.feature;
-  if (["configure-state", "configure-library"].includes(change.kind) && proposal.contract.scaffolding?.selection?.excluded) {
-    proposal.contract.scaffolding.selection.excluded = proposal.contract.scaffolding.selection.excluded.filter((entry) => {
-      if (entry.owner !== stateOwner) return true;
-      const node = after.nodes.find((candidate) => candidate.nodeId === entry.nodeId && candidate.owner === entry.owner);
-      return !node || !getSeedExclusionReason(node, after);
-    });
-  }
   if (["configure-library", "configure-state"].includes(change.kind)) {
     const examples = proposal.contract.scaffolding?.selection?.examples;
     if (Array.isArray(examples)) {
@@ -366,10 +359,11 @@ export function compareArchitectureChange({ contract, change, observation = { en
     (change.kind === "add-feature" || (entry.required && (
     (change.kind === "organize-api" && entry.module === "backend-integration") ||
     (change.kind === "configure-state" && (catalog.modules[entry.module]?.state || entry.module === "ui" || repositoryScope && entry.module === "global-state")) ||
-    (change.kind === "configure-library" && (integrationModules.has(entry.module) || integrationRoles.has(entry.role)))
+    (change.kind === "configure-library" && (integrationModules.has(entry.module) || integrationRoles.has(entry.role) ||
+      !before.nodes.some((node) => node.nodeId === entry.nodeId && node.owner === entry.owner && node.required)))
   ))));
   const libraryDecision = change.kind === "configure-library" ? Object.keys(change.decisions ?? {})[0] : null;
-  const stateInventory = (reference) => reference.nodes.filter((node) => node.statePolicy && node.contentKind !== "example" &&
+  const stateInventory = (reference) => reference.nodes.filter((node) => node.statePolicy && !["starter", "example"].includes(node.contentKind) &&
       (repositoryScope ? node.owner === "repository" && node.module === "global-state" : node.owner === change.feature))
     .map(({ nodeId, path, kind, role, statePolicy }) => ({ nodeId, path, kind, role, ...statePolicy }));
   const stateChange = change.kind === "configure-state" || change.kind === "configure-library" && catalog.modules[catalog.decisions[libraryDecision].module]?.state || change.kind === "add-feature" && stateInventory(after).length > 0
@@ -400,6 +394,8 @@ export function compareArchitectureChange({ contract, change, observation = { en
     moduleBoundaries: { before: structure(before.nodes, featurePath).filter((node) => node.module === "backend-integration"),
       after: structure(after.nodes, featurePath).filter((node) => node.module === "backend-integration") },
     policies: { bindings: recordChanges(before.policyBindings, after.policyBindings), analysis: "not-run" },
+    repositoryRequirements: requirements.filter((entry) => entry.owner === "repository" && entry.required &&
+      !before.nodes.some((node) => node.nodeId === entry.nodeId && node.owner === entry.owner && node.required)),
     requirements,
     observation: structuredClone(observation),
   };

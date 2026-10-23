@@ -7,13 +7,25 @@ function validateSeedSelection(node, field, fail, independent = false) {
   if (node.seedSelection === undefined) return;
   if (!["area", "file"].includes(node.seedSelection)) fail(field, "seedSelection must be area or file");
   if (node.presence !== "optional") fail(field, "seedSelection requires optional presence");
-  if (node.seedSelection === "file" && (node.kind !== "file" || node.contentKind !== "base")) {
-    fail(field, "file seedSelection requires an optional base file");
+  if (node.seedSelection === "file" && (node.kind !== "file" || node.contentKind !== "starter")) {
+    fail(field, "file seedSelection requires an optional starter file");
   }
   if (node.seedSelection === "area" && (!independent || node.owner !== "repository" ||
       (node.kind ?? "directory") !== "directory" || node.contentKind !== "structural" ||
       ["source", "features", "packages", "tests"].includes(node.role))) {
     fail(field, "area seedSelection requires an independent repository skeleton directory; architecture contributions and roots have their own controls");
+  }
+}
+
+function validateContentKind(node, field, fail) {
+  if (!["structural", "base", "starter", "example"].includes(node.contentKind)) fail(field, "must declare structural, base, starter, or example contentKind");
+  if (node.kind === "file" && !["base", "starter", "example"].includes(node.contentKind)) fail(field, "file contentKind must be base, starter, or example");
+  if (node.kind !== "file" && ["base", "starter"].includes(node.contentKind)) fail(field, "base and starter contentKind only apply to files");
+  if (node.contentKind === "base" && node.presence !== "required") fail(field, "base files must be required by the active architecture contract");
+  if (["starter", "example"].includes(node.contentKind) && node.presence !== "optional") fail(field, "starter and example content must remain optional");
+  if (node.kind === "file" &&
+      (typeof node.templateId !== "string" || !Number.isInteger(node.templateVersion) || node.templateVersion < 1)) {
+    fail(field, "generated files must declare a versioned template");
   }
 }
 
@@ -37,13 +49,7 @@ function validateNode(node, field, fail) {
   }
   if (typeof node.nodeId !== "string" || !/^[a-z][a-z0-9.-]*$/.test(node.nodeId)) fail(field, "must declare a stable nodeId");
   if (!["repository", "feature"].includes(node.owner)) fail(field, "must declare repository or feature ownership");
-  if (!["structural", "base", "example"].includes(node.contentKind)) fail(field, "must declare structural, base, or example contentKind");
-  if (node.kind === "file" && node.contentKind !== "base" && node.contentKind !== "example") fail(field, "file contentKind must be base or example");
-  if (node.kind !== "file" && node.contentKind === "base") fail(field, "base contentKind only applies to files");
-  if (node.kind === "file" && (node.contentKind === "base" || node.contentKind === "example") &&
-      (typeof node.templateId !== "string" || !Number.isInteger(node.templateVersion) || node.templateVersion < 1)) {
-    fail(field, "base and example content must declare a versioned template");
-  }
+  validateContentKind(node, field, fail);
   if (node.markerTemplateId !== undefined && (node.kind !== "directory" || !Number.isInteger(node.markerTemplateVersion) || node.markerTemplateVersion < 1)) {
     fail(field, "directory marker metadata requires a directory and a positive template version");
   }
@@ -72,7 +78,10 @@ export function validateArchitectureCatalog(catalog, { ruleIds } = {}) {
   const extensions = Object.keys(catalog.extensions);
   const policies = Object.keys(catalog.policies);
   const decisions = Object.keys(catalog.decisions);
-  for (const node of skeleton) validateSeedSelection(node, `skeleton.${node.nodeId}`, fail, true);
+  for (const node of skeleton) {
+    validateSeedSelection(node, `skeleton.${node.nodeId}`, fail, true);
+    validateContentKind(node, `skeleton.${node.nodeId}`, fail);
+  }
   const starterAreas = skeleton.filter((node) => node.seedSelection === "area").map((node) => node.nodeId);
   if (catalog.version !== 3) fail("version", "must be 3");
   const identity = (value, field) => {
@@ -213,6 +222,7 @@ export function validateArchitectureCatalog(catalog, { ruleIds } = {}) {
   const exampleNodeIds = new Set();
   for (const [id, example] of Object.entries(catalog.examples ?? {})) {
     const field = `examples.${id}`;
+    identity(example.identity, `${field}.identity`);
     refs(extensionRequirements(example), extensions, `${field}.requires`);
     choiceRequirements(example, field);
     if (example.owner !== "feature" || !Array.isArray(example.nodes) ||
@@ -226,6 +236,9 @@ export function validateArchitectureCatalog(catalog, { ruleIds } = {}) {
     for (const node of example.nodes) {
       validateNode(node, `${field}.nodes`, fail);
       if (node.contentKind !== "example" || node.exampleSet !== id) fail(`${field}.nodes`, "example nodes must identify their example set");
+      if (node.kind === "file" && (!node.path.split("/").at(-1).startsWith(`_${id}.`) || !/\.example\.[^.]+$/.test(node.path))) {
+        fail(`${field}.nodes`, "example filenames must use _<example-set>.<name>.example.<extension>");
+      }
       if (exampleNodeIds.has(node.nodeId)) fail(`${field}.nodes`, `duplicate example nodeId "${node.nodeId}"`);
       exampleNodeIds.add(node.nodeId);
     }
