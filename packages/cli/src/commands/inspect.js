@@ -55,6 +55,17 @@ function inspectionText(inspection) {
       lines.push(`Control: ${rule.ruleId} — ${rule.status}; configured: ${rule.configuration.enabled}; executor: ${rule.executors.map((executor) => executor.availability).join(", ") || "unavailable"}`);
     }
   }
+  for (const explanation of inspection.policy?.effects ?? []) {
+    const { effect, evaluation, relation } = explanation;
+    lines.push(`Effect: ${effect.definitionId} (${relation}; ${evaluation.permission}) — ${evaluation.reason}`,
+      `  Effective parameters: ${JSON.stringify(effect.parameters)}`);
+    if (evaluation.presence) lines.push(`  Structure: ${evaluation.presence}`);
+    for (const condition of evaluation.conditions) lines.push(`  Condition: ${condition.id} — ${condition.description}`);
+    for (const origin of effect.origins) {
+      const decision = origin.decision;
+      lines.push(`  Cause: ${origin.parameter} (${origin.purpose}) ← ${decision.id}=${decision.value}; owner: ${decision.owner}; source: ${decision.source}`);
+    }
+  }
   return lines.join("\n");
 }
 
@@ -71,7 +82,7 @@ export function runInspectCommand({ command = "inspect", root, repositoryRoot, f
         issues: [{ field: ".repoatlas/config.yaml", message: error.message }], write });
     }
     const errors = [{ stage: "inspection", code: error.code, message: error.message }];
-    write(format === "json" ? JSON.stringify({ apiVersion: "repoatlas.path-inspection/v1", command, errors }) : `ERROR ${error.code}\n${error.message}`);
+    write(format === "json" ? JSON.stringify({ apiVersion: "repoatlas.path-inspection/v2", command, errors }) : `ERROR ${error.code}\n${error.message}`);
     return { ok: false, command, diagnostics: [], errors };
   }
   write(format === "json" ? JSON.stringify(inspection) : inspectionText(inspection));

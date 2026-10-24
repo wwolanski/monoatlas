@@ -18,11 +18,11 @@ function unsupportedArchitecture(architecture) {
  * Observation validates the target and returns its canonical repository-relative
  * address, existence and raw configuration. Feature lookup uses a fresh resolver.
  */
-export function inspectRepositoryPath({ root, target }, { observeInspectionTarget, locateInspectionFeature, repositoryControlCoverage }) {
+export function inspectRepositoryPath({ root, target }, { observeInspectionTarget, locateInspectionFeature, repositoryControlCoverage, inspectArchitecturePolicies }) {
   const { repositoryRoot, absoluteTarget, existence, directory, parsed, relativePath } = observeInspectionTarget({ root, target });
   const unsupported = unsupportedArchitecture(parsed?.architecture);
   const result = {
-    apiVersion: "repoatlas.path-inspection/v1",
+    apiVersion: "repoatlas.path-inspection/v2",
     root: repositoryRoot,
     path: relativePath,
     status: unsupported,
@@ -35,6 +35,7 @@ export function inspectRepositoryPath({ root, target }, { observeInspectionTarge
     analysis: { status: "not-run" },
     options: null,
     coverage: null,
+    policy: null,
   };
   if (unsupported && unsupported !== "no-profile") return result;
   const config = resolveRepositoryConfig(parsed, directory);
@@ -67,5 +68,8 @@ export function inspectRepositoryPath({ root, target }, { observeInspectionTarge
     const app = reference.nodes.find((node) => node.nodeId === "repository.app");
     if (app) result.options = getArchitectureOptions(reference, app);
   }
+  result.policy = inspectArchitecturePolicies({ reference, path: result.path,
+    kind: ["file", "directory"].includes(existence.kind) ? existence.kind : "unknown", coverage: result.coverage,
+    feature: Boolean(validFeature) });
   return result;
 }

@@ -3,6 +3,14 @@ import { describePolicyEffect, resolvePolicyEffectMetadata } from "#src/domain/a
 import { validatePolicyEffectDefinitions } from "#src/domain/architecture/policy-effect-definitions.js";
 import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
 import { normalizeRuleArchitectureMapping } from "#src/domain/rules/registry/define-message.js";
+import { resolvePolicyModel } from "#src/domain/architecture/policy-model.js";
+
+export { getArchitecturePolicyProjection, getArchitecturePolicyInspection, explainArchitectureControl } from "#src/domain/architecture/policy-projection.js";
+export { comparePolicyEffects } from "#src/domain/architecture/policy-comparison.js";
+
+export function resolveArchitecturePolicyModel(options) {
+  return resolvePolicyModel(architectureDecisionCatalog, options);
+}
 
 /** The join belongs to composition, keeping both domain owners independent. */
 export function validatePolicyEffectRegistry(catalog = architectureDecisionCatalog, registry = lintMessageRegistry) {
@@ -41,8 +49,11 @@ export function getRuleArchitectureMetadata(ruleId) {
   if (!rule) throw new TypeError(`Unknown rule ${ruleId}`);
   const descriptor = rule.configuration.architecture;
   return {
-    apiVersion: "repoatlas.rule-architecture-metadata/v1", ruleId: rule.code,
+    apiVersion: "repoatlas.rule-architecture-metadata/v2", ruleId: rule.code,
     status: descriptor.status, reason: descriptor.reason,
+    projection: descriptor.effects.length
+      ? { support: "spatial", reason: "UI pilot effects use the shared responsibility evaluator; recognition conditions and execution are separate." }
+      : { support: "unsupported", reason: descriptor.reason },
     effects: descriptor.effects.map((id) => describePolicyEffect(architectureDecisionCatalog,
       architectureDecisionCatalog.policyEffects.definitions.find((definition) => definition.id === id))),
   };

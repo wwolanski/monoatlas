@@ -1,0 +1,223 @@
+import { spawnSync } from "node:child_process";
+import { describe, expect, it } from "vitest";
+import {
+  createReferenceArchitecture, getArchitectureSeedPlan, resolveArchitecturePolicyModel,
+  getArchitecturePolicyProjection, getArchitecturePolicyInspection, explainArchitectureControl,
+  comparePolicyEffects, getControlCoverage, getRuleArchitectureMetadata,
+} from "@repoatlas/analyzer/architecture";
+import { lintMessageRegistry } from "@repoatlas/analyzer/registry";
+
+const reference = (decisions = {}, options = {}) => createReferenceArchitecture({
+  featureName: "orders", architecture: { decisions, ...options },
+});
+const model = (decisions, options) => resolveArchitecturePolicyModel({ references: [reference(decisions, options)] });
+const local = (value) => value.effects.find((effect) => effect.definitionId === "ui-local-state");
+const inspect = (value, path = "src/features/orders/ui/components/View.tsx") =>
+  getArchitecturePolicyInspection(value, { path, kind: "file" });
+const evaluation = (inspection, id = "ui-local-state") => inspection.effects.find(({ effect }) => effect.definitionId === id)?.evaluation;
+
+describe("M3 public policy projections and explanations", () => {
+  it("changes the hook condition and parameter with identical declared paths and checker IDs", () => {
+    const before = reference({ "ui-hooks": "colocated", "ui-local-state": "components" });
+    const after = reference({ "ui-hooks": "colocated", "ui-local-state": "components-and-hooks" });
+    expect(before.nodes.map(({ path, rules }) => ({ path, rules })))
+      .toEqual(after.nodes.map(({ path, rules }) => ({ path, rules })));
+    const models = [before, after].map((entry) => resolveArchitecturePolicyModel({ references: [entry] }));
+    const projections = models.map((value) => getArchitecturePolicyProjection(value, { effectId: "ui-local-state" }));
+    expect(projections[0].nodes.map(({ path }) => path)).toEqual(projections[1].nodes.map(({ path }) => path));
+    expect(models.map((value) => local(value).checks.map(({ rule }) => rule))).toEqual([["ARCH-032"], ["ARCH-032"]]);
+    expect(evaluation(inspect(models[0])).conditions.map(({ id }) => id)).toContain("component-function");
+    expect(evaluation(inspect(models[1])).conditions.map(({ id }) => id)).toContain("component-or-presentation-hook-function");
+    const difference = comparePolicyEffects(...models).changes.find(({ definitionId }) => definitionId === "ui-local-state");
+    expect(difference).toMatchObject({ status: "changed", semanticChange: true,
+      changed: expect.arrayContaining(["parameters", "conditions"]),
+      before: { parameters: { mode: "components" } }, after: { parameters: { mode: "components-and-hooks" } } });
+  });
+
+  it("reports an explicit unchanged contract after an unrelated application decision changes", () => {
+    const result = comparePolicyEffects(model({ "use-case-organization": "flat" }), model({ "use-case-organization": "read-write" }));
+    expect(result).toMatchObject({ status: "unchanged", semanticChange: false });
+    expect(result.changes.every(({ status, description }) => status === "unchanged" && description.includes("unchanged"))).toBe(true);
+  });
+
+  it("separates changed origins from changed architectural constraints", () => {
+    const result = comparePolicyEffects(model(), model({ "ui-local-state": "components" }));
+    const change = result.changes.find(({ definitionId }) => definitionId === "ui-local-state");
+    expect(change).toMatchObject({ status: "origins-only", changed: ["origins"], semanticChange: false });
+    expect(change.before.origins.find(({ parameter }) => parameter === "mode").decision.source).toBe("blueprint");
+    expect(change.after.origins.find(({ parameter }) => parameter === "mode").decision.source).toBe("configuration");
+  });
+
+  it("keeps per-feature overrides and identities isolated and supports add/remove", () => {
+    const architecture = { decisions: { "ui-local-state": "components" },
+      features: { orders: { decisions: { "ui-local-state": "components-and-hooks" } } } };
+    const references = ["orders", "billing"].map((featureName) => createReferenceArchitecture({ architecture, featureName }));
+    const value = resolveArchitecturePolicyModel({ references });
+    const effects = value.effects.filter(({ definitionId }) => definitionId === "ui-local-state");
+    expect(effects.map(({ owner, parameters }) => [owner, parameters.mode])).toEqual([["billing", "components"], ["orders", "components-and-hooks"]]);
+    expect(new Set(effects.map(({ instanceId }) => instanceId)).size).toBe(2);
+    expect(effects.find(({ owner }) => owner === "orders").origins.find(({ parameter }) => parameter === "mode").decision.source).toBe("feature");
+    const projection = getArchitecturePolicyProjection(value, { effectId: "ui-local-state", owner: "orders" });
+    expect(projection.nodes.filter(({ path }) => path.includes("/billing/")).every(({ effects }) => effects.length === 0)).toBe(true);
+    const added = comparePolicyEffects(resolveArchitecturePolicyModel(), value);
+    expect(added.changes.every(({ status }) => status === "added")).toBe(true);
+    expect(comparePolicyEffects(value, resolveArchitecturePolicyModel()).changes.every(({ status }) => status === "removed")).toBe(true);
+  });
+
+  it("uses resolved roles and paths after renaming a layer and client source root", () => {
+    const before = model();
+    const ref = createReferenceArchitecture({ featureName: "orders", paths: { source: "client/src", features: "client/src/modules" },
+      architecture: { layers: { ui: "presentation" } } });
+    const after = resolveArchitecturePolicyModel({ references: [ref] });
+    expect(local(after).instanceId).toBe(local(before).instanceId);
+    expect(evaluation(inspect(after, "client/src/modules/orders/presentation/components/View.tsx")).permission).toBe("conditional");
+    expect(comparePolicyEffects(before, after).changes.find(({ definitionId }) => definitionId === "ui-local-state").changed).toContain("scope");
+    expect(getArchitecturePolicyProjection(after, { effectId: "ui-local-state" }).nodes
+      .filter(({ effects }) => effects.length).every(({ path }) => !path.includes("/ui/"))).toBe(true);
+  });
+
+  it("retains mixed parents and narrower model boundaries before filtering seed rows", () => {
+    const ref = reference({ "ui-model": "colocated", "ui-hooks": "colocated", "ui-local-state": "components-and-hooks" });
+    const full = resolveArchitecturePolicyModel({ references: [ref] });
+    const plan = getArchitectureSeedPlan(ref, { selection: { starters: false } });
+    const filtered = resolveArchitecturePolicyModel({ references: [ref], nodes: plan.entries });
+    const components = ref.nodes.find(({ uiRole }) => uiRole === "components");
+    const collapsed = resolveArchitecturePolicyModel({ references: [ref], nodes: [components] });
+    const state = (value) => getArchitecturePolicyProjection(value, { effectId: "ui-local-state" }).nodes
+      .find(({ path }) => path === components.path).effects[0];
+    expect(state(full).evaluation.permission).toBe("mixed");
+    expect(state(filtered)).toEqual(state(full));
+    expect(state(collapsed)).toEqual(state(full));
+    const modelPath = ref.nodes.find(({ uiRole, kind }) => uiRole === "model" && kind === "file").path;
+    expect(filtered.nodes.some(({ path }) => path === modelPath)).toBe(false);
+    expect(getArchitecturePolicyProjection(filtered, { effectId: "ui-model-purity" }).hiddenTargets)
+      .toContainEqual({ instanceId: full.effects.find(({ definitionId }) => definitionId === "ui-model-purity").instanceId, path: modelPath });
+    expect(evaluation(inspect(filtered, modelPath), "ui-model-purity")).toMatchObject({ permission: "conditional" });
+    expect(evaluation(inspect(filtered, modelPath))).toBeUndefined();
+  });
+
+  it("does not grant an ordinary-hook allowance to a state binding child", () => {
+    const value = model({ "ui-hooks": "directory", "ui-local-state": "components-and-hooks", "ui-state-engine": "react" },
+      { extensions: { "ui-state": true } });
+    const parent = getArchitecturePolicyInspection(value, { path: "src/features/orders/ui/hooks", kind: "directory" });
+    expect(evaluation(parent).permission).toBe("mixed");
+    expect(evaluation(inspect(value, "src/features/orders/ui/hooks/ui-state/use-draft.ts"))).toBeUndefined();
+    expect(evaluation(inspect(value, "src/features/orders/ui/hooks/use-filter.ts")).permission).toBe("conditional");
+    const previous = model({ "ui-hooks": "directory", "ui-local-state": "components-and-hooks" });
+    expect(comparePolicyEffects(previous, value).changes.find(({ definitionId }) => definitionId === "ui-local-state"))
+      .toMatchObject({ status: "changed", changed: expect.arrayContaining(["scope"]), semanticChange: true });
+  });
+
+  it.each(["react", "zustand", "custom"])("preserves %s runtime conditions separately from component state", (engine) => {
+    const value = model({ "ui-state-engine": engine }, { extensions: { "ui-state": true } });
+    const runtime = value.boundaries.find(({ statePolicy }) => statePolicy?.responsibility === "runtime");
+    if (!runtime) {
+      expect(engine).toBe("custom");
+      return;
+    }
+    const result = evaluation(inspect(value, `${runtime.path}/Provider.tsx`));
+    if (engine === "react") expect(result).toMatchObject({ permission: "conditional",
+      conditions: [{ id: "react-api-provenance", description: expect.any(String) }] });
+    if (engine === "zustand") expect(result.conditions.map(({ id }) => id)).toContain("owned-zustand-store-retention");
+  });
+
+  it("explains model purity using its actual ui-model cause and optional structure", () => {
+    const value = model({ "ui-model": "directory" });
+    const path = "src/features/orders/ui/model/view-model.ts";
+    const explanation = explainArchitectureControl(value, { path, kind: "file", ruleId: "ARCH-033" });
+    expect(explanation).toMatchObject({ status: "available", execution: null, effects: [expect.objectContaining({
+      effect: expect.objectContaining({ definitionId: "ui-model-purity", parameters: { placement: "directory" } }),
+    })] });
+    expect(explanation.effects[0].effect.origins.map(({ decision }) => decision.id)).toEqual(["ui-model", "ui-model"]);
+    expect(evaluation(inspect(value, path), "ui-model-structure")).toMatchObject({ presence: "optional", permission: "out-of-scope" });
+    expect(evaluation(inspect(value, "src/features/orders/ui/model/helper.ts"), "ui-model-structure")).toBeUndefined();
+    expect(getArchitecturePolicyProjection(value, { policyId: "ui-ownership" }).effects.map(({ definitionId }) => definitionId))
+      .toContain("ui-model-purity");
+  });
+
+  it("keeps disabled/excluded checker coverage and rule evidence separate from effect execution", () => {
+    const value = model();
+    const path = "src/features/orders/ui/components/View.tsx";
+    const definition = lintMessageRegistry.architecture.uiLocalState;
+    for (const status of ["disabled", "excepted", "passed", "unknown"]) {
+      const executor = definition.executors[0];
+      const coverage = getControlCoverage({ path, rules: ["ARCH-032"], definitions: [definition],
+        controls: { "ARCH-032": { enabled: status !== "disabled" } }, exceptedRules: status === "excepted" ? ["ARCH-032"] : [],
+        ...(status === "passed" || status === "unknown" ? { execution: { apiVersion: "repoatlas.execution/v1", records: [
+          { executor, status: "completed", scope: { coverage: "observed", paths: status === "passed" ? [path] : [] } },
+        ] } } : {}) });
+      const explanation = explainArchitectureControl(value, { path, kind: "file", ruleId: "ARCH-032", coverage });
+      expect(explanation.coverage.status).toBe(status);
+      expect(explanation.effects[0]).toMatchObject({ execution: null, evaluation: { permission: "conditional" },
+        coverage: [expect.objectContaining({ status })] });
+    }
+    const withoutEvidence = explainArchitectureControl(value, { path, kind: "file", ruleId: "ARCH-032" });
+    expect(withoutEvidence.coverage).toBeNull();
+    expect(withoutEvidence.execution).toBeNull();
+  });
+
+  it("states missing profile, missing decisions, outside scope and unsupported projection explicitly", () => {
+    expect(getArchitecturePolicyProjection(resolveArchitecturePolicyModel(), { effectId: "ui-local-state" })).toMatchObject({ status: "no-profile", effects: [] });
+    const incomplete = reference();
+    incomplete.decisionRecord = incomplete.decisionRecord.filter(({ id }) => id !== "ui-local-state");
+    const value = resolveArchitecturePolicyModel({ references: [incomplete] });
+    expect(evaluation(inspect(value)).permission).toBe("unknown");
+    expect(inspect(value, "src/features/billing/ui/components/View.tsx")).toMatchObject({ status: "unrecognized", effects: [] });
+    expect(inspect(value, "src/features/orders/misc/api")).toMatchObject({ status: "unrecognized", effects: [] });
+    expect(inspect(value, "src/features/orders/domain/Value.ts").effects).toEqual([]);
+    expect(getArchitecturePolicyProjection(value, { effectId: "unmapped" })).toMatchObject({ status: "unsupported", effects: [] });
+    expect(getRuleArchitectureMetadata("ARCH-028").projection.support).toBe("unsupported");
+    expect(getRuleArchitectureMetadata("ARCH-033").effects[0].inputs.find(({ source }) => source === "decision").decision).not.toHaveProperty("value");
+  });
+
+  it("serializes every public read and ignores visible-row and source ordering in comparisons", () => {
+    const value = model();
+    const changed = structuredClone(value);
+    changed.effects.reverse();
+    changed.effects.forEach((effect) => { effect.locations.reverse(); effect.origins.reverse(); });
+    changed.nodes = [];
+    expect(comparePolicyEffects(value, changed).status).toBe("unchanged");
+    const state = model({ "ui-state-engine": "zustand" }, { extensions: { "ui-state": true } });
+    const reordered = structuredClone(state);
+    reordered.effects.reverse();
+    reordered.effects.forEach((effect) => effect.locations.sort((a, b) => {
+      const runtimeFirst = (location) => location.conditions.some(({ id }) => id === "owned-zustand-store-retention") ? 0 : 1;
+      return runtimeFirst(a) - runtimeFirst(b) || b.path.localeCompare(a.path);
+    }));
+    expect(getArchitecturePolicyProjection(reordered, { effectId: "ui-local-state" }))
+      .toMatchObject({ nodes: getArchitecturePolicyProjection(state, { effectId: "ui-local-state" }).nodes });
+    for (const result of [value, getArchitecturePolicyProjection(value, { effectId: "ui-local-state" }), inspect(value),
+      explainArchitectureControl(value, { path: "src/features/orders/ui/components/View.tsx", ruleId: "ARCH-032" }),
+      comparePolicyEffects(value, changed)]) {
+      expect(result?.then).toBeUndefined();
+      expect(JSON.parse(JSON.stringify(result))).toEqual(result);
+    }
+  });
+
+  it("rejects malformed paths, conflicting owners and invalid selections", () => {
+    const value = model();
+    expect(() => getArchitecturePolicyProjection(value)).toThrow(/Select one/);
+    expect(() => getArchitecturePolicyProjection(value, { effectId: "ui-local-state", policyId: "ui-ownership" })).toThrow(/Select one/);
+    for (const path of ["/etc/passwd", "../ui", "src//ui", "C:/source"]) expect(() => inspect(value, path)).toThrow(/normalized path/);
+    expect(() => resolveArchitecturePolicyModel({ references: [reference(), reference({ "ui-local-state": "components-and-hooks" })] })).toThrow(/collision/);
+  });
+
+  it("imports and evaluates the public browser APIs while Node, ESLint and providers are blocked", () => {
+    const child = spawnSync(process.execPath, ["--conditions=browser", "--input-type=module", "-e", `
+      import { registerHooks } from 'node:module';
+      registerHooks({ resolve(specifier, context, next) {
+        if (/^(node:|eslint|typescript|knip|ajv)/.test(specifier)) throw new Error('Forbidden browser dependency: ' + specifier);
+        return next(specifier, context);
+      } });
+      const api = await import('@repoatlas/analyzer/architecture');
+      const value = api.resolveArchitecturePolicyModel({references:[api.createReferenceArchitecture({featureName:'orders'})]});
+      const projection = api.getArchitecturePolicyProjection(value,{effectId:'ui-local-state'});
+      const inspection = api.getArchitecturePolicyInspection(value,{path:'src/features/orders/ui/components/View.tsx',kind:'file'});
+      console.log(JSON.stringify({status:projection.status,permission:inspection.effects[0].evaluation.permission,
+        comparison:api.comparePolicyEffects(value,value).status}));
+    `], { encoding: "utf8", timeout: 10_000 });
+    expect(child.error).toBeUndefined();
+    expect(child.status, child.stderr).toBe(0);
+    expect(JSON.parse(child.stdout)).toMatchObject({ status: "ready", comparison: "unchanged" });
+  });
+});

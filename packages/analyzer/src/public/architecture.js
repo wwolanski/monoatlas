@@ -11,6 +11,7 @@ export { resolveArchitectureImportModel } from "#src/domain/architecture/import-
 export { getArchitectureImportProjection } from "#src/domain/architecture/import-projection.js";
 export { getArchitectureOptions } from "#src/domain/architecture/decision-options.js";
 export { getPolicyEffectMetadata, getRuleArchitectureMetadata, validatePolicyEffectRegistry } from "#src/composition/policy-effects.js";
+export { resolveArchitecturePolicyModel, getArchitecturePolicyProjection, getArchitecturePolicyInspection, explainArchitectureControl, comparePolicyEffects } from "#src/composition/policy-effects.js";
 export { validatePolicyEffectDefinitions, validatePolicyEffectInstances } from "#src/domain/architecture/policy-effect-definitions.js";
 export { getControlCoverage } from "#src/domain/architecture/control-coverage.js";
 export { getArchitectureSeedPlan } from "#src/composition/architecture.js";

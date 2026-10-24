@@ -3,6 +3,16 @@ import type {
   PolicyEffectCatalog,
   PolicyEffectInstance,
   PolicyEffectMetadata,
+  ArchitecturePolicyModel,
+  PolicyModelBoundary,
+  ResolvedPolicyEffect,
+  PolicyEffectEvaluation,
+  PolicyEffectLocation,
+  ArchitecturePolicyProjection,
+  ArchitecturePolicyInspection,
+  ArchitectureControlExplanation,
+  PolicyEffectComparison,
+  PolicyEffectComparisonEntry,
   RuleArchitectureMetadata,
   ArchitectureLayer,
   ArchitectureScope,
@@ -111,6 +121,16 @@ export type {
   PolicyEffectCatalog,
   PolicyEffectInstance,
   PolicyEffectMetadata,
+  ArchitecturePolicyModel,
+  PolicyModelBoundary,
+  ResolvedPolicyEffect,
+  PolicyEffectEvaluation,
+  PolicyEffectLocation,
+  ArchitecturePolicyProjection,
+  ArchitecturePolicyInspection,
+  ArchitectureControlExplanation,
+  PolicyEffectComparison,
+  PolicyEffectComparisonEntry,
   RuleArchitectureMetadata,
   ArchitectureRequirement,
   ArchitectureLayer,
@@ -218,6 +238,25 @@ export function validateExplicitArchitecture(
 ): ExplicitArchitectureIssue[];
 
 export function getArchitectureOptions(reference: DecisionReferenceArchitecture, node: ArchitectureReferenceNode | null, options?: { featureName?: string }): ArchitectureOptions;
+export function resolveArchitecturePolicyModel(options?: {
+  readonly references?: readonly DecisionReferenceArchitecture[];
+  readonly nodes?: readonly Pick<ArchitectureReferenceNode, "path" | "kind">[];
+}): ArchitecturePolicyModel;
+export function getArchitecturePolicyProjection(model: ArchitecturePolicyModel, selector:
+  | { readonly effectId: string; readonly policyId?: never; readonly owner?: string }
+  | { readonly policyId: string; readonly effectId?: never; readonly owner?: string }): ArchitecturePolicyProjection;
+export function getArchitecturePolicyInspection(model: ArchitecturePolicyModel, options: {
+  readonly path: string;
+  readonly kind?: ArchitectureNodeKind | "unknown";
+  readonly coverage?: ControlCoverage | null;
+}): ArchitecturePolicyInspection;
+export function explainArchitectureControl(model: ArchitecturePolicyModel, options: {
+  readonly ruleId: string;
+  readonly path: string;
+  readonly kind?: ArchitectureNodeKind | "unknown";
+  readonly coverage?: ControlCoverage | null;
+}): ArchitectureControlExplanation;
+export function comparePolicyEffects(before: ArchitecturePolicyModel, after: ArchitecturePolicyModel): PolicyEffectComparison;
 export function getControlCoverage(options?: {
   rules?: readonly string[]; reviews?: ArchitectureNodeInspection["reviews"]; path?: string | null;
   definitions?: readonly { readonly code: string; readonly capability?: string | null; readonly certainty?: string;

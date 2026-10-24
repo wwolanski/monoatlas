@@ -8,7 +8,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import { analyzeRepository, applyRepositoryChangePlan, inspectRepositoryPath } from "@repoatlas/analyzer";
 import { loadConfig, readRepositoryConfig, resolveRepositoryConfig, validateExplicitRepositoryConfig,
   validateRepositoryConfigValues, validateRepositoryLayout } from "@repoatlas/analyzer/config";
-import { createReferenceArchitecture, createSeedDesign, createSeedProject } from "@repoatlas/analyzer/architecture";
+import { comparePolicyEffects, createReferenceArchitecture, createSeedDesign, createSeedProject,
+  explainArchitectureControl, getArchitecturePolicyInspection, getArchitecturePolicyProjection,
+  getRuleArchitectureMetadata, resolveArchitecturePolicyModel } from "@repoatlas/analyzer/architecture";
 import { loadWorkspaceCustomization, planRepositoryChange, recoverRepositoryChangePlan, saveRepositoryChangePlan,
   seedWorkspace, syncWorkspace, validateRepositoryChangePlan } from "@repoatlas/analyzer/workspace";
 
@@ -69,11 +71,37 @@ describe("public API contracts", () => {
     expect(synchronous(validateRepositoryLayout(config))).toEqual([]);
     expect(Array.isArray(synchronous(createConfig({ config })))).toBe(true);
     expect(synchronous(inspectRepositoryPath({ root, target: "client/src/features/example" })).apiVersion)
-      .toBe("repoatlas.path-inspection/v1");
+      .toBe("repoatlas.path-inspection/v2");
 
     const design = synchronous(createSeedDesign({ selection: { starters: false } }));
     expect(synchronous(createSeedProject(design)).apiVersion).toBe("repoatlas.seed-project/v1");
-    expect(synchronous(createReferenceArchitecture()).nodes.length).toBeGreaterThan(0);
+    const reference = synchronous(createReferenceArchitecture());
+    expect(reference.nodes.length).toBeGreaterThan(0);
+    const policyModel = synchronous(resolveArchitecturePolicyModel({ references: [reference], nodes: reference.nodes }));
+    expect(policyModel).toMatchObject({ apiVersion: "repoatlas.policy-model/v1", status: "ready" });
+    const effect = policyModel.effects[0];
+    expect(effect).toMatchObject({ label: expect.any(String), description: expect.any(String),
+      projection: { support: "spatial" } });
+    expect(effect.locations).toEqual(expect.arrayContaining([expect.objectContaining({ path: expect.any(String),
+      nodeId: expect.any(String), permission: expect.any(String), presence: expect.any(String),
+      conditions: expect.any(Array), reason: expect.any(String) })]));
+    expect(synchronous(getArchitecturePolicyProjection(policyModel, { effectId: effect.instanceId })).status).toBe("ready");
+    const effectLocation = effect.locations.find(({ permission, presence }) =>
+      permission !== "out-of-scope" || presence !== "out-of-scope");
+    const inspected = synchronous(getArchitecturePolicyInspection(policyModel, { path: effectLocation.path }));
+    expect(inspected.apiVersion).toBe("repoatlas.policy-inspection/v1");
+    const explanation = inspected.effects.find(({ effect: candidate }) => candidate.instanceId === effect.instanceId);
+    expect(explanation).toMatchObject({ effect, evaluation: { permission: expect.any(String),
+      presence: expect.any(String), conditions: expect.any(Array), reason: expect.any(String) }, execution: null });
+    expect(explanation.coverage).toEqual(effect.checks.map(() => null));
+    expect(synchronous(explainArchitectureControl(policyModel, { ruleId: effect.checks[0].rule,
+      path: effectLocation.path })).execution).toBeNull();
+    expect(synchronous(comparePolicyEffects(policyModel, policyModel))).toMatchObject({
+      apiVersion: "repoatlas.policy-comparison/v1", status: "unchanged", semanticChange: false,
+    });
+    expect(getRuleArchitectureMetadata(effect.checks[0].rule)).toMatchObject({
+      apiVersion: "repoatlas.rule-architecture-metadata/v2", projection: { support: expect.any(String) },
+    });
     expect(synchronous(syncWorkspace(root, { dryRun: true })).dryRun).toBe(true);
     const plan = synchronous(planRepositoryChange({ root, change: { kind: "add-feature", feature: "billing" } }));
     expect(synchronous(validateRepositoryChangePlan({ root, plan })).valid).toBe(true);

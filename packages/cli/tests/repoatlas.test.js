@@ -63,7 +63,7 @@ describe("repoatlas CLI", () => {
 
     expect(jsonResult).toMatchObject({ ok: true, command: "inspect-rule" });
     expect(inspection).toMatchObject({
-      apiVersion: "repoatlas.rule-inspection/v2",
+      apiVersion: "repoatlas.rule-inspection/v3",
       rule: { id: "IMPORT-002" },
       configuration: {
         path: "rules.IMPORT-002",
@@ -113,14 +113,13 @@ describe("repoatlas CLI", () => {
     const output = [];
     await runRepoAtlas({
       root,
-      argv: ["inspect-rule", "CUSTOM-101"],
+      argv: ["rules"],
       write: (line) => output.push(line),
     });
 
-    expect(JSON.parse(output.join("")).rule).toMatchObject({
+    expect(JSON.parse(output.join("")).rules).toContainEqual({
       id: "CUSTOM-101",
-      category: "custom",
-      name: "localRule",
+      summary: "Repository-owned policy.",
     });
   });
 

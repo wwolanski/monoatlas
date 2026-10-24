@@ -45,7 +45,7 @@ export function configurationFailure({ command, root, format, issues, write }) {
   if (format === "json") {
     write(
       JSON.stringify({
-        apiVersion: ["inspect", "options"].includes(command) ? "repoatlas.path-inspection/v1" : "repoatlas.analysis/v1",
+        apiVersion: ["inspect", "options"].includes(command) ? "repoatlas.path-inspection/v2" : "repoatlas.analysis/v1",
         command,
         root,
         diagnostics: [],
@@ -82,7 +82,7 @@ export function configurationFailure({ command, root, format, issues, write }) {
   }
 
   return {
-    apiVersion: ["inspect", "options"].includes(command) ? "repoatlas.path-inspection/v1" : "repoatlas.analysis/v1",
+    apiVersion: ["inspect", "options"].includes(command) ? "repoatlas.path-inspection/v2" : "repoatlas.analysis/v1",
     ok: false,
     command,
     diagnostics: [],

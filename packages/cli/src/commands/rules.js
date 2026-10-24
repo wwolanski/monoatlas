@@ -9,6 +9,24 @@ import {
   mergeRuleRegistries,
 } from "@repoatlas/analyzer/registry";
 import { loadWorkspaceCustomization } from "@repoatlas/analyzer/workspace";
+import { getRuleArchitectureMetadata } from "@repoatlas/analyzer/architecture";
+
+function staticRuleInspectionText(inspection) {
+  const lines = [formatRuleInspection(inspection),
+    `Architecture support: ${inspection.architecture.status} — ${inspection.architecture.reason}`,
+    `Projection: ${inspection.architecture.projection.support} — ${inspection.architecture.projection.reason}`];
+  for (const effect of inspection.architecture.effects) {
+    lines.push(`Effect: ${effect.id} (${effect.kind}; scope: ${effect.scope}; module: ${effect.module})`);
+    for (const input of effect.inputs) {
+      if (input.source === "decision") {
+        lines.push(`  Decision dependency: ${input.id} (${input.influence}; ${input.purposes.join(", ")}); values: ${input.decision.options.map((option) => option.value).join(", ")}; effective value requires repository context.`);
+      } else {
+        lines.push(`  Context dependency: ${input.source}.${input.field} (${input.influence}; ${input.purposes.join(", ")})`);
+      }
+    }
+  }
+  return lines.join("\n");
+}
 
 function getRuleDiscovery(registry) {
   return {
@@ -52,12 +70,15 @@ export async function runRulesCommand({
     if (forwarded.length !== 1) {
       throw new Error("Usage: repoatlas inspect-rule <ID> [--format json|text]");
     }
-    const registry = await loadDiscoveryRegistry(repositoryRoot);
-    const inspection = inspectRule(registry, forwarded[0]);
+    // Static inspection must be safe even when repository extension code throws
+    // or mutates the workspace. Executable extension discovery belongs to rules.
+    const base = inspectRule(lintMessageRegistry, forwarded[0]);
+    const inspection = { ...base, apiVersion: "repoatlas.rule-inspection/v3",
+      architecture: getRuleArchitectureMetadata(base.rule.id) };
     const format = requestedFormat ?? "json";
     write(
       format === "text"
-        ? formatRuleInspection(inspection)
+        ? staticRuleInspectionText(inspection)
         : JSON.stringify(inspection, null, 2),
     );
     return { ok: true, command, diagnostics: [], errors: [], inspection };

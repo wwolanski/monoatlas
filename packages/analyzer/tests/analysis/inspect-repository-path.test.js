@@ -46,6 +46,53 @@ afterEach(() => {
 });
 
 describe("public repository path inspection", () => {
+  it("returns effective parameters and their real feature origins independently of execution coverage", () => {
+    const { root, config } = fixture();
+    config.architecture.features.orders.decisions["ui-hooks"] = "colocated";
+    config.architecture.features.orders.decisions["ui-local-state"] = "components-and-hooks";
+    config.rules = { "ARCH-032": false };
+    fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(config));
+    const target = "client/src/modules/orders/presentation/components/View.tsx";
+    fs.mkdirSync(path.dirname(path.join(root, target)), { recursive: true });
+    fs.writeFileSync(path.join(root, target), "export {};\n");
+    const before = snapshot(root);
+    const result = inspectRepositoryPath({ root, target });
+    const local = result.policy.effects.find(({ effect }) => effect.definitionId === "ui-local-state");
+    expect(local).toMatchObject({ effect: { parameters: { mode: "components-and-hooks", hooks: "colocated" }, owner: "orders" },
+      evaluation: { permission: "conditional" }, execution: null });
+    expect(local.effect.origins).toContainEqual(expect.objectContaining({ parameter: "mode", purpose: "parameterization",
+      decision: expect.objectContaining({ id: "ui-local-state", source: "feature", owner: "orders" }) }));
+    expect(local.coverage).toContainEqual(expect.objectContaining({ ruleId: "ARCH-032", status: "disabled" }));
+    expect(result.policy.controls.find(({ ruleId }) => ruleId === "ARCH-032")).toMatchObject({
+      coverage: { status: "disabled" }, execution: null,
+    });
+    expect(result.policy.effects.every(({ execution }) => execution === null)).toBe(true);
+    expect(result.analysis.status).toBe("not-run");
+    expect(snapshot(root)).toEqual(before);
+    expect(JSON.parse(JSON.stringify(result))).toEqual(result);
+  });
+
+  it("keeps sibling UI effects and repository paths outside the selected feature's ownership", () => {
+    const { root, config } = fixture();
+    config.architecture.features.orders.decisions["ui-local-state"] = "components-and-hooks";
+    config.architecture.features.billing.decisions["ui-local-state"] = "components";
+    fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(config));
+    const orders = inspectRepositoryPath({ root, target: "client/src/modules/orders/presentation/components" });
+    const billing = inspectRepositoryPath({ root, target: "client/src/modules/billing/presentation/components" });
+    const effect = (result) => result.policy.effects.find(({ effect }) => effect.definitionId === "ui-local-state").effect;
+    expect(effect(orders)).toMatchObject({ owner: "orders", parameters: { mode: "components-and-hooks" } });
+    expect(effect(billing)).toMatchObject({ owner: "billing", parameters: { mode: "components" } });
+    expect(effect(orders).instanceId).not.toBe(effect(billing).instanceId);
+    const repository = inspectRepositoryPath({ root, target: "client/src/shared" });
+    expect(repository.policy.effects).toEqual([]);
+    expect(repository.policy.controls).toEqual([]);
+    expect(JSON.stringify(repository)).not.toContain('"owner":"example"');
+    const unknown = inspectRepositoryPath({ root, target: "client/src/modules/orders/misc/api" });
+    expect(unknown.policy.status).toBe("unrecognized");
+    expect(unknown.policy.effects).toEqual([]);
+    expect(unknown.policy.controls).toEqual([]);
+  });
+
   it("exposes local options and honest configuration states without running checks", () => {
     const { root, config } = fixture();
     const target = "client/src/modules/orders/adapters/api";
@@ -74,6 +121,16 @@ describe("public repository path inspection", () => {
     expect(readDirectory).not.toHaveBeenCalled();
   });
 
+  it("inspects the repository root without inventing a feature owner", () => {
+    const { root } = fixture();
+    const result = inspectRepositoryPath({ root, target: "." });
+    expect(result.path).toBe(".");
+    expect(result.feature).toBeNull();
+    expect(result.policy.effects).toEqual([]);
+    expect(result.policy.controls).toEqual([]);
+    expect(JSON.stringify(result)).not.toContain('"owner":"example"');
+  });
+
   it("returns the same node context as the web reference, with local choices and custom layers", () => {
     const { root, config } = fixture();
     const before = snapshot(root);
@@ -83,7 +140,7 @@ describe("public repository path inspection", () => {
 
     const result = inspectRepositoryPath({ root, target });
 
-    expect(result).toMatchObject({ apiVersion: "repoatlas.path-inspection/v1", root, path: target,
+    expect(result).toMatchObject({ apiVersion: "repoatlas.path-inspection/v2", root, path: target,
       status: "declared", existence: { exists: true, kind: "directory" }, architecture: { profile: "feature-layered", version: 2 },
       feature: { name: "orders", path: "client/src/modules/orders" },
       module: { id: "backend-integration", scope: "feature", owner: "orders" },
@@ -220,7 +277,7 @@ describe("public repository path inspection", () => {
     }
     const before = snapshot(root);
     if (configured) {
-      expect(inspectRepositoryPath({ root, target: "src/api" })).toMatchObject({ status: "no-profile", architecture: null, node: null, context: { decisions: [] } });
+      expect(inspectRepositoryPath({ root, target: "src/api" })).toMatchObject({ status: "no-profile", architecture: null, node: null, context: { decisions: [] }, policy: null });
     } else {
       expect(() => inspectRepositoryPath({ root, target: "src/api" })).toThrow("Repository configuration is missing");
     }
@@ -235,7 +292,7 @@ describe("public repository path inspection", () => {
     fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(config));
     const before = snapshot(root);
     const result = inspectRepositoryPath({ root, target: "src/api" });
-    expect(result).toMatchObject({ status: architecture.profile ? "unsupported-profile" : "unsupported-version", node: null, feature: null });
+    expect(result).toMatchObject({ status: architecture.profile ? "unsupported-profile" : "unsupported-version", node: null, feature: null, policy: null });
     expect(snapshot(root)).toEqual(before);
   });
 
