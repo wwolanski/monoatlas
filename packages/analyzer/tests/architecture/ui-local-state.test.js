@@ -8,8 +8,35 @@ import { createReferenceArchitecture, createSeedDesign, createSeedProject, getAr
 import localState from "@/infrastructure/eslint/rules/architecture/ui-local-state.js";
 import modelPurity from "@/infrastructure/eslint/rules/architecture/ui-model-purity.js";
 import engine from "@/infrastructure/eslint/rules/architecture/state-engine.js";
+import pilot from "../fixtures/policy-projection.json" with { type: "json" };
 
 describe("local state decisions and presentation responsibilities", () => {
+  it("changes the same hook's result while paths and ARCH-032 stay identical", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-policy-pilot-"));
+    try {
+      const results = [pilot.before, pilot.after].map((decisions) => {
+        const architecture = { decisions };
+        const reference = createReferenceArchitecture({ architecture, featureName: "orders" });
+        const messages = new Linter({ cwd: root }).verify(pilot.code, [{
+          files: ["**/*.ts"], languageOptions: { parser: tseslint.parser },
+          plugins: { pilot: { rules: { localState } } },
+          rules: { "pilot/localState": "error" },
+          settings: { repoatlas: { root, architecture, paths: { source: "src", features: "src/features", packages: null, tests: null } } },
+        }], { filename: path.join(root, pilot.filename) });
+        return {
+          tree: reference.nodes.map(({ path, rules }) => ({ path, rules })),
+          rules: reference.nodes.find(({ nodeId }) => nodeId === "feature.ui").rules,
+          findings: messages.map(({ messageId }) => messageId),
+        };
+      });
+      expect(results[0].tree).toEqual(results[1].tree);
+      expect(results[0].rules).toContain("ARCH-032");
+      expect(results[1].rules).toContain("ARCH-032");
+      expect(results[0].findings).toEqual(pilot.expectedBefore);
+      expect(results[1].findings).toEqual(pilot.expectedAfter);
+    } finally { fs.rmSync(root, { recursive: true, force: true }); }
+  });
+
   it("publishes both policies independently of optional state extensions, with per-feature overrides", () => {
     const architecture = { features: { orders: { decisions: { "ui-local-state": "components-and-hooks" } } } };
     const orders = createReferenceArchitecture({ architecture, featureName: "orders" });

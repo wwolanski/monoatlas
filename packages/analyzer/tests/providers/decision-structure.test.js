@@ -44,6 +44,13 @@ afterEach(() => {
 });
 
 describe("STRUCTURE-002 decision-composed reference provider", () => {
+  it.each(["directory", "colocated"])("does not require optional %s presentation model or starter files", (placement) => {
+    const root = createRoot();
+    expect(check(root, { version: 2, decisions: { "ui-model": placement, "ui-hooks": "directory" } })).toEqual([]);
+    expect(fs.existsSync(path.join(root, "src/features/orders/ui/model"))).toBe(false);
+    expect(fs.existsSync(path.join(root, "src/features/orders/ui/hooks"))).toBe(false);
+  });
+
   it("requires selected extension folders only; disabled API and state extensions add no requirements", () => {
     const root = createRoot();
     expect(check(root)).toEqual([]);

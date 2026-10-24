@@ -83,6 +83,13 @@ describe("React local state ownership", () => {
     expect(codes('import { useState } from "react"; export function Panel() { return () => useState(0); }', "presentation/components/panel.tsx")).toEqual(["ui/local-state:boundary"]);
   });
 
+  it("does not infer a component or React API contract for arbitrary wrappers", () => {
+    expect(codes('import { useState } from "react"; export const Panel = decorate(() => useState(0));',
+      "presentation/components/panel.tsx")).toEqual(["ui/local-state:boundary"]);
+    expect(lint('import { useWrappedState } from "custom-runtime"; export function useInput() { return useWrappedState(0); }',
+      "presentation/components/input.ts")).toEqual([]);
+  });
+
   it("resolves per-feature choices and does not extend feature policy to composition or tests", () => {
     expect(lint(hook, "presentation/components/input.ts", { features: { orders: { decisions: { "ui-local-state": "components-and-hooks" } } } })).toEqual([]);
     expect(lint(hook, "composition/input.ts")).toEqual([]);
