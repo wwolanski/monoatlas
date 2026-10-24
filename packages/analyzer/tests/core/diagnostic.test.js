@@ -4,7 +4,7 @@ import {
   createDiagnostic,
   diagnosticsSummary,
   formatDiagnostic,
-} from "@/core/diagnostic.js";
+} from "@/domain/diagnostics/diagnostic.js";
 
 const baseDiagnostic = {
   ruleId: "QUALITY-001",

@@ -5,9 +5,10 @@ import { createRequire } from "node:module";
 
 import ts from "typescript";
 
-import { createDiagnostic } from "#src/core/diagnostic.js";
-import { DEFAULT_REPOATLAS_TSCONFIG } from "#src/config/load-config.js";
-import { getRuleControl, isRuleEnabled } from "#src/config/rule-controls.js";
+import { createDiagnostic } from "#src/domain/diagnostics/diagnostic.js";
+import { DEFAULT_REPOATLAS_TSCONFIG } from "#src/domain/configuration/repository-config.js";
+import { getRuleControl } from "#src/domain/rules/rule-controls.js";
+import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";
 
 export const TYPECHECK_RULE_ID = "TYPECHECK-001";
 

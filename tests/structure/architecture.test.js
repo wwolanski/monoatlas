@@ -11,14 +11,14 @@ function repository(files, directories = []) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-boundaries-"));
   roots.push(root);
   const manifests = {
-    "packages/analyzer/package.json": { exports: { ".": "./src/index.js", "./architecture": "./src/architecture/index.js", "./registry": { browser: "./src/registry/index.js", default: "./src/registry/index.js" }, "./layered": "./src/public/layered/index.js" } },
+    "packages/analyzer/package.json": { exports: { ".": "./src/index.js", "./architecture": "./src/architecture/index.js", "./registry": { browser: "./src/domain/rules/registry/index.js", default: "./src/domain/rules/registry/index.js" }, "./layered": "./src/public/layered/index.js" } },
     "packages/cli/package.json": { exports: { ".": "./src/run-cli.js" } },
     "apps/web/package.json": { private: true },
   };
   for (const [name, source] of Object.entries({
     ...Object.fromEntries(Object.entries(manifests).map(([file, manifest]) => [file, JSON.stringify(manifest)])),
     "packages/analyzer/src/architecture/index.js": "export const architecture = {};",
-    "packages/analyzer/src/registry/index.js": "export const registry = {};",
+    "packages/analyzer/src/domain/rules/registry/index.js": "export const registry = {};",
     ...files,
   })) {
     fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
@@ -41,7 +41,7 @@ describe("architecture enforcement", () => {
     const issues = repository({
       "apps/web/src/app/main.ts": 'import "@web/features/orders/domain/order.js"; import "@repoatlas/analyzer/src/private.js";',
       "apps/web/src/features/orders/domain/order.ts": 'import "@web/features/orders/ui/view.js";',
-      "apps/web/src/features/orders/ui/view.ts": 'import "../../../../../../packages/analyzer/src/registry/index.js";',
+      "apps/web/src/features/orders/ui/view.ts": 'import "../../../../../../packages/analyzer/src/domain/rules/registry/index.js";',
     }).join("\n");
     expect(issues).toContain("through its index.js public API");
     expect(issues).toContain("Layer domain cannot depend on ui");
@@ -130,6 +130,21 @@ describe("architecture enforcement", () => {
       "packages/analyzer/src/architecture/index.js": 'import "#src/domain/architecture/model.js";',
     }).join("\n");
     expect(issues.match(/cannot depend on legacy modules, and legacy modules cannot depend on layered code/g)).toHaveLength(2);
+  });
+
+  it("limits migration exceptions to their exact importer and target", () => {
+    const descriptor = "packages/analyzer/src/infrastructure/eslint/integration-descriptors.js";
+    expect(repository({
+      [descriptor]: "export const integrations = [];",
+      "packages/analyzer/src/analysis/control-coverage.js": 'import "#src/infrastructure/eslint/integration-descriptors.js";',
+    })).toEqual([]);
+    const issues = repository({
+      [descriptor]: "export const integrations = [];",
+      "packages/analyzer/src/infrastructure/eslint/other-descriptors.js": "export const integrations = [];",
+      "packages/analyzer/src/analysis/control-coverage.js": 'import "#src/infrastructure/eslint/other-descriptors.js";',
+      "packages/analyzer/src/analysis/other-coverage.js": 'import "#src/infrastructure/eslint/integration-descriptors.js";',
+    }).join("\n");
+    expect(issues.match(/Keep the migration boundary explicit/g)).toHaveLength(2);
   });
 
   it("prevents layer internals from importing their own public facade", () => {

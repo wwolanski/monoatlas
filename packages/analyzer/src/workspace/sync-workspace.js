@@ -6,11 +6,11 @@ import { isMap, isScalar, isSeq, parseDocument } from "yaml";
 import ts from "typescript";
 import { minimatch } from "minimatch";
 
-import { loadConfig } from "#src/config/load-config.js";
-import { detectRepositoryLayout } from "#src/workspace/repository-layout.js";
+import { loadConfig } from "#src/infrastructure/configuration/load-config.js";
+import { detectRepositoryLayout } from "#src/infrastructure/configuration/repository-layout.js";
 import { resolveRepositoryRoot } from "#src/workspace/repository-root.js";
 import { assertSafeWriteTargets, writeFilesAtomically } from "#src/workspace/safe-write.js";
-import { getScaffoldFiles } from "#src/workspace/workspace.js";
+import { getScaffoldFiles } from "#src/infrastructure/workspace/scaffold.js";
 import {
   createScaffoldState,
   getValue,

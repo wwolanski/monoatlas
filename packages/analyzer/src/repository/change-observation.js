@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { observeRepositoryPath } from "#src/repository/inspect-path.js";
 import { publicEntrypointsForSettings, resolveModuleSpecifier } from "#src/repository/module-specifier-resolver.js";
-import { getRuleControl } from "#src/config/rule-controls.js";
+import { getRuleControl } from "#src/domain/rules/rule-controls.js";
 
 export const contentFingerprint = (value) => `sha256:${createHash("sha256").update(value).digest("hex")}`;
 const inside = (parent, target) => target === parent || target.startsWith(`${parent}/`);

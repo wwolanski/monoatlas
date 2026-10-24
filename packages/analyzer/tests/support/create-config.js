@@ -1,4 +1,4 @@
-import { createConfig as createRawConfig } from "@/config/create-config.js";
+import { createConfig as createRawConfig } from "@/infrastructure/eslint/create-config.js";
 import { explicitFixtureConfig } from "./explicit-fixture-config.js";
 
 /** Build ESLint config from a complete authored fixture document. */

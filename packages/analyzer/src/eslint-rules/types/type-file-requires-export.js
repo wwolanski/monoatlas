@@ -3,8 +3,8 @@ import {
   isTypeDeclaration,
   isTypeScriptImplementationFile,
 } from "#src/eslint-rules/types/type-file-utils.js";
-import { declaredScaffoldNode } from "#src/config/base-scaffold.js";
-import { typesMessages } from "#src/registry/index.js";
+import { declaredScaffoldNode } from "#src/infrastructure/eslint/base-scaffold.js";
+import { typesMessages } from "#src/domain/rules/registry/index.js";
 
 function hasTypeOnlyReExport(statement) {
   if (statement.type === "ExportAllDeclaration")

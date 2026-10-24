@@ -1,0 +1,17 @@
+import { defineMessage } from "#src/domain/rules/registry/define-message.js";
+
+export const infrastructureToUi = defineMessage({
+  code: "ARCH-010",
+  summary: "Infrastructure must not depend on UI.",
+  reason:
+    "Technical adapters must remain independent of presentation code so dependencies continue to point inward.",
+  fix: "Move presentation behavior to UI or expose an Infrastructure capability through an Application/Domain contract.",
+  executors: [
+    {
+      provider: "eslint-plugin-boundaries",
+      integration: "eslint-plugin",
+      rule: "boundaries/dependencies",
+      file: "src/infrastructure/eslint/create-config.js",
+    },
+  ],
+});

@@ -6,7 +6,7 @@ import {
   isFeatureEntrypoint,
   staticModuleSpecifier,
 } from "#src/repository/module-specifier-resolver.js";
-import { testsMessages } from "#src/registry/index.js";
+import { testsMessages } from "#src/domain/rules/registry/index.js";
 import { classifyTestFile } from "#src/testing/test-policy.js";
 import { moduleDependencyVisitors } from "#src/repository/module-dependency-visitors.js";
 import { resolveEslintModule } from "#src/repository/eslint-module-resolver.js";

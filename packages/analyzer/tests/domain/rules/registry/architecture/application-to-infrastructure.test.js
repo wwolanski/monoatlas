@@ -1,0 +1,24 @@
+import { describe, it } from "vitest";
+
+import { applicationToInfrastructure } from "@/domain/rules/registry/architecture/application-to-infrastructure.js";
+import { expectRegistryRule } from "@tests/support/registry-rule.js";
+
+describe("ARCH-004 applicationToInfrastructure", () => {
+  it("keeps the stable registry identity and executor contract", () => {
+    expectRegistryRule(applicationToInfrastructure, {
+      code: "ARCH-004",
+      provider: "eslint-plugin-boundaries",
+      certainty: "deterministic",
+      defaultSeverity: "error",
+      executors: [
+        {
+          provider: "eslint-plugin-boundaries",
+          integration: "eslint-plugin",
+          rule: "boundaries/dependencies",
+          file: "src/infrastructure/eslint/create-config.js",
+        },
+      ],
+    });
+  });
+});
+

@@ -8,7 +8,7 @@ import {
   materializeArchitecture,
   normalizeArchitecture,
 } from "@/architecture/index.js";
-import { lintMessageRegistry } from "@/registry/message-registry.js";
+import { lintMessageRegistry } from "@/domain/rules/registry/message-registry.js";
 
 const base = () => normalizeArchitecture({ version: 2 });
 

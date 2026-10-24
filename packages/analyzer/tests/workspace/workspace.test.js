@@ -8,13 +8,13 @@ import ts from "typescript";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { createConfig } from "../support/create-config.js";
-import { loadConfig } from "@/config/load-config.js";
+import { loadConfig } from "@/infrastructure/configuration/load-config.js";
 import {
   CUSTOM_RULES_DIR,
   ensureCustomRulesScaffold,
-  loadWorkspaceCustomization,
-} from "@/workspace/workspace.js";
-import { detectRepositoryLayout } from "@/workspace/repository-layout.js";
+} from "@/infrastructure/workspace/scaffold.js";
+import { loadWorkspaceCustomization } from "@/infrastructure/extensions/load-extension.js";
+import { detectRepositoryLayout } from "@/infrastructure/configuration/repository-layout.js";
 
 const temporaryRoots = [];
 

@@ -1,0 +1,17 @@
+import { defineMessage } from "#src/domain/rules/registry/define-message.js";
+
+export const applicationToInfrastructure = defineMessage({
+  code: "ARCH-004",
+  summary: "Application must not depend on Infrastructure.",
+  reason:
+    "Application should orchestrate use cases through abstractions, not concrete technical implementations.",
+  fix: "Depend on a port/interface defined in Application or Domain and provide its implementation from Infrastructure.",
+  executors: [
+    {
+      provider: "eslint-plugin-boundaries",
+      integration: "eslint-plugin",
+      rule: "boundaries/dependencies",
+      file: "src/infrastructure/eslint/create-config.js",
+    },
+  ],
+});

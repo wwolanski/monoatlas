@@ -1,3 +1,4 @@
+import { createConfig } from "@repoatlas/analyzer/eslint";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -5,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { afterEach, describe, expect, it } from "vitest";
 import { analyzeRepository, applyRepositoryChangePlan, inspectRepositoryPath } from "@repoatlas/analyzer";
-import { createConfig, loadConfig, readRepositoryConfig, resolveRepositoryConfig, validateExplicitRepositoryConfig,
+import { loadConfig, readRepositoryConfig, resolveRepositoryConfig, validateExplicitRepositoryConfig,
   validateRepositoryConfigValues, validateRepositoryLayout } from "@repoatlas/analyzer/config";
 import { createReferenceArchitecture, createSeedDesign, createSeedProject } from "@repoatlas/analyzer/architecture";
 import { loadWorkspaceCustomization, planRepositoryChange, recoverRepositoryChangePlan, saveRepositoryChangePlan,
@@ -26,7 +27,22 @@ function synchronous(value) {
   return value;
 }
 
-describe("M0 public API contracts", () => {
+describe("public API contracts", () => {
+  it("preserves every M0 binding at its planned public destination", () => {
+    const readInventory = (phase) => JSON.parse(fs.readFileSync(path.join(repository,
+      `docs/vision/implementation/analyzer-${phase}/inventory.json`), "utf8"));
+    const baseline = readInventory("m0");
+    const current = readInventory("m2").publicExports;
+    for (const entry of baseline.publicExports) {
+      for (const binding of entry.exports) {
+        const target = current.find((candidate) => candidate.subpath === binding.targetSubpath &&
+          !(candidate.conditions.length === 1 && candidate.conditions[0] === "browser"));
+        expect(target?.exports.find(({ name }) => name === binding.name), `${entry.subpath}: ${binding.name}`)
+          .toMatchObject({ name: binding.name, kind: binding.kind, callStyle: binding.callStyle });
+      }
+    }
+  });
+
   it("keeps every runtime export condition and recorded sync/async classification", () => {
     const child = spawnSync(process.execPath, ["scripts/restructuring/inventory.mjs", "--check"], {
       cwd: repository, encoding: "utf8", timeout: 20_000,
@@ -66,7 +82,7 @@ describe("M0 public API contracts", () => {
     expect(fs.existsSync(path.join(root, "reviewed-plan.json"))).toBe(true);
   });
 
-  it("returns promises from analysis, the non-async apply wrapper and extension loading", async () => {
+  it("returns promises from analysis, apply and extension loading", async () => {
     const empty = temporaryRoot();
     const analysis = analyzeRepository({ root: empty });
     expect(typeof analysis.then).toBe("function");

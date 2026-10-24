@@ -2,7 +2,7 @@ import path from "node:path";
 import { featureForFile, staticModuleSpecifier } from "#src/repository/module-specifier-resolver.js";
 import { moduleDependencyVisitors } from "#src/repository/module-dependency-visitors.js";
 import { classifyTestFile } from "#src/testing/test-policy.js";
-import { resolveLibraryIntegrationNode } from "#src/config/library-integration-settings.js";
+import { resolveLibraryIntegrationNode } from "#src/infrastructure/eslint/library-integration-settings.js";
 
 function inside(parent, candidate) {
   const relative = path.relative(parent, candidate);

@@ -1,4 +1,4 @@
-import { diagnosticsSummary, formatDiagnostic } from "@repoatlas/analyzer";
+import { diagnosticsSummary, formatDiagnostic } from "@repoatlas/analyzer/core";
 
 export function outputDiagnostics({ diagnostics, summary, format, write }) {
   const resolvedSummary = summary ?? diagnosticsSummary(diagnostics);

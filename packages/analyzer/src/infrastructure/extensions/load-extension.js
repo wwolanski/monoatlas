@@ -1,0 +1,29 @@
+import fs from "node:fs";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { defineRepoExtension } from "#src/domain/rules/extensions.js";
+import { resolveRepositoryRoot } from "#src/workspace/repository-root.js";
+
+export async function loadWorkspaceCustomization(root = process.cwd()) {
+  const repositoryRoot = resolveRepositoryRoot(root);
+  const directory = path.join(repositoryRoot, ".repoatlas");
+  const scaffold = {
+    directory,
+    configPath: path.join(directory, "config.yaml"),
+    entryPath: path.join(directory, "index.js"),
+  };
+  if (!fs.existsSync(scaffold.entryPath)) {
+    return { ...scaffold, extension: defineRepoExtension({ name: "repository-custom-rules" }) };
+  }
+  const modified = fs.statSync(scaffold.entryPath).mtimeMs;
+  const moduleUrl = pathToFileURL(scaffold.entryPath);
+  moduleUrl.searchParams.set("repoatlas_mtime", String(modified));
+  const loaded = await import(moduleUrl.href);
+  const extension = loaded.default;
+  if (!extension || typeof extension !== "object" || Array.isArray(extension)) {
+    throw new TypeError(
+      `${path.relative(repositoryRoot, scaffold.entryPath)} must default-export a RepoAtlas extension object.`,
+    );
+  }
+  return { ...scaffold, extension: defineRepoExtension(extension) };
+}

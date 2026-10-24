@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { analyzeRepository } from "@repoatlas/analyzer";
-import { createZustandEslintConfigs, granularSelectorsPlugin } from "@/config/zustand-eslint-config.js";
+import { createZustandEslintConfigs, granularSelectorsPlugin } from "@/infrastructure/eslint/zustand-eslint-config.js";
 import { explicitFixtureConfig } from "../support/explicit-fixture-config.js";
 
 const projectRoot = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-zustand-public-config-"));

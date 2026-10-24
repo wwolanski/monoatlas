@@ -4,8 +4,9 @@ import path from "node:path";
 import semver from "semver";
 
 import { resolveClientTesting, resolvePackageTesting, clientTestingCatalog } from "#src/architecture/client-testing.js";
-import { getRuleControl, isRuleEnabled } from "#src/config/rule-controls.js";
-import { createDiagnostic } from "#src/core/diagnostic.js";
+import { getRuleControl } from "#src/domain/rules/rule-controls.js";
+import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";
+import { createDiagnostic } from "#src/domain/diagnostics/diagnostic.js";
 import { isIgnoredPath } from "#src/repository/ignored-path.js";
 
 export const CLIENT_TEST_LAYOUT_RULE_ID = "TEST-003";

@@ -28,8 +28,8 @@ function filesBelow(directory, suffix) {
 }
 
 export function getRegistryCoverage(root = projectRoot) {
-  const sourceFiles = filesBelow(path.join(root, "packages/analyzer/src/registry"), ".js");
-  const testFiles = filesBelow(path.join(root, "packages/analyzer/tests/registry"), ".test.js");
+  const sourceFiles = filesBelow(path.join(root, "packages/analyzer/src/domain/rules/registry"), ".js");
+  const testFiles = filesBelow(path.join(root, "packages/analyzer/tests/domain/rules/registry"), ".test.js");
   const expectedTestFiles = sourceFiles.map((file) =>
     file.replace(/\.js$/, ".test.js"),
   );

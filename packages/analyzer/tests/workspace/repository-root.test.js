@@ -5,8 +5,8 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { materializeRepositoryConfig } from "@repoatlas/analyzer/config";
 
-import { loadConfig } from "@/config/load-config.js";
-import { ensureCustomRulesScaffold } from "@/workspace/workspace.js";
+import { loadConfig } from "@/infrastructure/configuration/load-config.js";
+import { ensureCustomRulesScaffold } from "@/infrastructure/workspace/scaffold.js";
 import { resolveRepositoryRoot } from "@/workspace/repository-root.js";
 
 const roots = [];

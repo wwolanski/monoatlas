@@ -1,4 +1,5 @@
-import { getRuleControl, isRuleExcepted } from "#src/config/rule-controls.js";
+import { getRuleControl } from "#src/domain/rules/rule-controls.js";
+import { isRuleExcepted } from "#src/infrastructure/repository/rule-controls.js";
 import { resolveRepositoryRoot } from "#src/workspace/repository-root.js";
 
 function checkLabel(check, index) {

@@ -16,6 +16,7 @@ describe("control coverage keeps intent, configuration and evidence separate", (
   it("does not infer execution from an available executor or declared rule", () => {
     expect(coverage()).toMatchObject({ apiVersion: "repoatlas.control-coverage/v1", analysis: { status: "not-run" }, rules: [{ status: "not-run", executors: [{ availability: "available", status: "not-run" }] }] });
     expect(coverage({ controls: null, availableExecutors: null }).rules[0]).toMatchObject({ configuration: { enabled: null }, executors: [{ availability: "unknown" }], status: "not-run" });
+    expect(coverage({ availableExecutors: [], unknownExecutors: [executor] }).rules[0]).toMatchObject({ executors: [{ availability: "unknown" }], status: "not-run" });
   });
 
   it.each([

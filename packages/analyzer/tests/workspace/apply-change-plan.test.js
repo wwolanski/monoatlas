@@ -34,7 +34,7 @@ function snapshot(root) {
     .map((entry) => [entry.name, entry.isDirectory() ? snapshot(path.join(root, entry.name)) : fs.readFileSync(path.join(root, entry.name), "utf8")]);
 }
 async function interruptedProcess(root, plan, operation, interception) {
-  const entry = fileURLToPath(new URL(operation === "apply" ? "../../src/index.js" : "../../src/workspace/index.js", import.meta.url));
+  const entry = fileURLToPath(new URL(operation === "apply" ? "../../src/public/index.js" : "../../src/workspace/index.js", import.meta.url));
   const script = `import fs from 'node:fs'; ${interception}; const api = await import(${JSON.stringify(entry)}); await api.${operation === "apply" ? "applyRepositoryChangePlan" : "recoverRepositoryChangePlan"}({ root: ${JSON.stringify(root)}, plan: ${JSON.stringify(plan)} });`;
   const child = spawn(globalThis.process.execPath, ["--input-type=module", "-e", script], { stdio: ["ignore", "pipe", "pipe"] });
   let stderr = "";
@@ -327,7 +327,7 @@ describe("applying a reviewed repository change plan", () => {
     const plan = planFor(root);
     const file = path.join(root, "plan.json");
     fs.writeFileSync(file, JSON.stringify(plan));
-    const entry = fileURLToPath(new URL("../../src/index.js", import.meta.url));
+    const entry = fileURLToPath(new URL("../../src/public/index.js", import.meta.url));
     // Terminate after link, before the post-write journal update. The staged inode
     // recorded before publication lets the next process safely recognize ownership.
     const script = `import fs from 'node:fs'; const original = fs.linkSync; fs.linkSync = (from, to) => { original(from, to); if (to.endsWith('/billing/index.ts')) process.exit(71); }; const { applyRepositoryChangePlan } = await import(${JSON.stringify(entry)}); await applyRepositoryChangePlan({ root: ${JSON.stringify(root)}, plan: JSON.parse(fs.readFileSync(${JSON.stringify(file)}, 'utf8')) });`;

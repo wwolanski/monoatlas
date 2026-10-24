@@ -5,8 +5,9 @@ import runtimeCatalog from "#src/architecture/seed-runtime-catalog.json" with { 
 
 import { minimatch } from "minimatch";
 
-import { getRuleControl, isRuleEnabled } from "#src/config/rule-controls.js";
-import { createDiagnostic } from "#src/core/diagnostic.js";
+import { getRuleControl } from "#src/domain/rules/rule-controls.js";
+import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";
+import { createDiagnostic } from "#src/domain/diagnostics/diagnostic.js";
 import { createReferenceArchitecture } from "#src/architecture/reference.js";
 import { architectureDecisionCatalog } from "#src/architecture/decisions.js";
 import { extensionRequirements } from "#src/architecture/validate-catalog.js";

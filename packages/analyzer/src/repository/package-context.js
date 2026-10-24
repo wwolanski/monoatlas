@@ -2,7 +2,7 @@ import { createResolverContext } from "#src/repository/resolver-context.js";
 import fs from "node:fs";
 import path from "node:path";
 
-import { normalizePackagePolicy, resolvePackageLayers } from "#src/config/package-policy.js";
+import { normalizePackagePolicy, resolvePackageLayers } from "#src/domain/configuration/package-policy.js";
 import { readPackageManifest, scanPackageInventory } from "#src/repository/package-inventory.js";
 
 const INVENTORY_CACHE_LIMIT = 64;

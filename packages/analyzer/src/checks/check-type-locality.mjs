@@ -2,7 +2,7 @@ import {
   analyzeTypeLocality,
   formatTypeLocalityReport,
 } from "#src/checks/type-locality.mjs";
-import { loadConfig } from "#src/config/load-config.js";
+import { loadConfig } from "#src/infrastructure/configuration/load-config.js";
 
 const json = process.argv.includes("--format=json");
 const errors = [];

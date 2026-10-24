@@ -6,9 +6,9 @@ import { parse, stringify } from "yaml";
 import ts from "typescript";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { loadConfig } from "@/config/load-config.js";
+import { loadConfig } from "@/infrastructure/configuration/load-config.js";
 import { seedWorkspace } from "@/workspace/seed-workspace.js";
-import { ensureCustomRulesScaffold } from "@/workspace/workspace.js";
+import { ensureCustomRulesScaffold } from "@/infrastructure/workspace/scaffold.js";
 import { syncWorkspace } from "@/workspace/sync-workspace.js";
 
 const roots = [];

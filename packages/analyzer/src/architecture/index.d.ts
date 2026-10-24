@@ -463,7 +463,7 @@ export function getControlCoverage(options?: {
   definitions?: readonly { readonly code: string; readonly capability?: string | null; readonly certainty?: string;
     readonly defaultSeverity?: string; readonly executors: readonly ControlExecutor[] }[];
   controls?: Readonly<Record<string, { readonly enabled: boolean; readonly severity?: string | null; readonly exceptions?: readonly string[] }>> | null;
-  exceptedRules?: readonly string[]; ignored?: boolean; ignoredRules?: readonly string[]; availableExecutors?: readonly ControlExecutor[] | null;
+  exceptedRules?: readonly string[]; ignored?: boolean; ignoredRules?: readonly string[]; availableExecutors?: readonly ControlExecutor[] | null; unknownExecutors?: readonly ControlExecutor[];
   providerStates?: Readonly<Record<string, { readonly enabled?: boolean; readonly selected?: boolean }>>;
   execution?: ExecutionEvidence | null; diagnostics?: ControlCoverage["rules"][number]["findings"];
 }): ControlCoverage;

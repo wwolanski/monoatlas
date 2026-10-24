@@ -16,23 +16,17 @@ const layeredOwners = {
   public: [],
 };
 // Any temporary legacy crossing must name one exact importer/target pair and its removal milestone.
-const layeredImportExceptions = [];
+const layeredImportExceptions = JSON.parse(fs.readFileSync(new URL("./restructuring/migration-imports.json", import.meta.url), "utf8"));
 const executorPackages = new Set(["eslint", "knip", "typescript", "typescript-eslint", "yaml", "execa", "cross-spawn"]);
 const analyzerModules = {
-  analysis: ["architecture", "checks", "config", "core", "providers", "registry", "repository", "workspace"],
+  analysis: ["architecture", "checks", "providers", "repository", "workspace"],
   architecture: [],
-  checks: ["config", "registry", "repository", "workspace"],
-  repository: ["config"],
-  core: [],
-  registry: [],
+  checks: ["repository", "workspace"],
+  repository: [],
   testing: [],
-  config: ["architecture", "eslint-rules", "repository", "extension", "registry", "testing", "workspace"],
-  "eslint-rules": ["config", "registry", "repository", "testing"],
-  eslint: ["config", "eslint-rules", "workspace"],
-  extension: ["config", "registry"],
-  providers: ["architecture", "config", "core", "repository", "testing"],
-  workspace: ["architecture", "config", "eslint-rules", "repository", "extension"],
-  "index.js": ["analysis", "core", "extension", "providers", "registry"],
+  "eslint-rules": ["repository", "testing"],
+  providers: ["architecture", "repository", "testing"],
+  workspace: ["architecture", "eslint-rules", "repository"],
 };
 
 function sourceFiles(directory) {

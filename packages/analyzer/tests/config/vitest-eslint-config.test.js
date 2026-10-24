@@ -2,7 +2,7 @@ import { ESLint } from "eslint";
 import { describe, expect, it } from "vitest";
 
 import { createConfig } from "../support/create-config.js";
-import { createVitestEslintConfigs, vitestEslintPlugin } from "@/config/vitest-eslint-config.js";
+import { createVitestEslintConfigs, vitestEslintPlugin } from "@/infrastructure/eslint/vitest-eslint-config.js";
 
 const paths = {
   source: "client/src",

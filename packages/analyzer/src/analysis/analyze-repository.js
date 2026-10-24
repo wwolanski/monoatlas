@@ -1,8 +1,9 @@
 import { createResolverContext } from "#src/repository/resolver-context.js";
 import {
   diagnosticsSummary,
-} from "#src/core/diagnostic.js";
-import { getRuleControl, isRuleEnabled } from "#src/config/rule-controls.js";
+} from "#src/domain/diagnostics/diagnostic.js";
+import { getRuleControl } from "#src/domain/rules/rule-controls.js";
+import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";
 import {
   createExecutionEvidence,
   createExecutionRecord,
@@ -10,7 +11,7 @@ import {
 import { runLint } from "#src/analysis/lint-runner.js";
 import { repositoryControlCoverage } from "#src/analysis/control-coverage.js";
 import { repositoryConfigurationScope, unavailableConfigurationScope } from "#src/analysis/configuration-scope.js";
-import { loadConfig } from "#src/config/load-config.js";
+import { loadConfig } from "#src/infrastructure/configuration/load-config.js";
 import { checkFileLines } from "#src/providers/file-lines.js";
 import { checkSourceDirectory } from "#src/providers/source-directory.js";
 import { runKnip } from "#src/providers/knip.js";
@@ -22,11 +23,11 @@ import {
   lintMessageRegistry,
   mergeRuleRegistries,
   validateRuleConfiguration,
-} from "#src/registry/index.js";
-import { validateRepositoryLayout } from "#src/config/validate-layout.js";
+} from "#src/domain/rules/registry/index.js";
+import { validateRepositoryLayout } from "#src/infrastructure/configuration/validate-layout.js";
 import {
   loadWorkspaceCustomization,
-} from "#src/workspace/workspace.js";
+} from "#src/infrastructure/extensions/load-extension.js";
 import { resolveRepositoryRoot } from "#src/workspace/repository-root.js";
 import { checkReferenceStructure } from "#src/providers/reference-structure.js";
 import { checkClientTesting } from "#src/providers/client-testing.js";

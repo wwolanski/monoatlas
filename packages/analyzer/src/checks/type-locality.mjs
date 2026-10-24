@@ -3,10 +3,11 @@ import path from "node:path";
 
 import ts from "typescript";
 
-import { getRuleControl, isRuleEnabled } from "#src/config/rule-controls.js";
+import { getRuleControl } from "#src/domain/rules/rule-controls.js";
+import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";
 import { discoverPackageSourceEntrypoints } from "#src/repository/module-public-api.js";
 import { publicEntrypointsForSettings } from "#src/repository/module-specifier-resolver.js";
-import { typesMessages } from "#src/registry/index.js";
+import { typesMessages } from "#src/domain/rules/registry/index.js";
 
 const DEFAULT_SOURCE_ROOTS = ["src", "packages"];
 const DEFAULT_IGNORED_PREFIXES = [];

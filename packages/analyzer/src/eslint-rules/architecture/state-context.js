@@ -1,5 +1,5 @@
 import path from "node:path";
-import { resolveStateFile } from "#src/config/state-contract-settings.js";
+import { resolveStateFile } from "#src/infrastructure/eslint/state-contract-settings.js";
 import { classifyTestFile } from "#src/testing/test-policy.js";
 
 export function stateContext(context) {

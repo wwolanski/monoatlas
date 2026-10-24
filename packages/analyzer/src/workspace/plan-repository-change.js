@@ -1,8 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { compareArchitectureChange, canonicalJson } from "#src/architecture/change-comparison.js";
-import { readRepositoryConfig, resolveRepositoryConfig } from "#src/config/load-config.js";
-import { comparePolicyControls } from "#src/config/change-policy.js";
+import { readRepositoryConfig } from "#src/infrastructure/configuration/load-config.js";
+import { resolveRepositoryConfig } from "#src/domain/configuration/repository-config.js";
+import { comparePolicyControls } from "#src/domain/rules/change-policy.js";
 import { observeChangePath, observeArchitectureChange, contentFingerprint } from "#src/repository/change-observation.js";
 import { resolveRepositoryRoot } from "#src/workspace/repository-root.js";
 import { assertSafeWriteTargets } from "#src/workspace/safe-write.js";
@@ -148,9 +149,9 @@ export function planRepositoryChange({ root = process.cwd(), change } = {}) {
   const configState = observeChangePath(repositoryRoot, ".repoatlas/config.yaml");
   if (configState.kind !== "file") throw new TypeError("Planning requires .repoatlas/config.yaml as a regular file. Run `repoatlas init` to prepare the repository.");
   const { parsed } = readRepositoryConfig(repositoryRoot);
-  const config = resolveRepositoryConfig(parsed, repositoryRoot, { discoverTools: false });
+  const config = resolveRepositoryConfig(parsed, repositoryRoot);
   const comparison = compareArchitectureChange({ contract: parsed, change, paths: config.paths });
-  const proposed = resolveRepositoryConfig(comparison.targetContract, repositoryRoot, { discoverTools: false });
+  const proposed = resolveRepositoryConfig(comparison.targetContract, repositoryRoot);
   comparison.observation = change.kind === "configure-tests"
     ? { entries: [], publicEntrypoints: [], satisfyingPublicEntrypoints: [], publicEntrypointCandidates: [], imports: [], limitations: [] }
     : observeArchitectureChange(repositoryRoot, config, comparison, proposed);

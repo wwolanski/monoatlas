@@ -5,7 +5,7 @@
  */
 export function getControlCoverage({
   rules = [], reviews = [], path = null, definitions = [], controls = null,
-  exceptedRules = [], ignored = false, ignoredRules = [], availableExecutors = null,
+  exceptedRules = [], ignored = false, ignoredRules = [], availableExecutors = null, unknownExecutors = [],
   providerStates = {}, execution = null, diagnostics = [],
 } = {}) {
   if (execution && execution.apiVersion !== "repoatlas.execution/v1") {
@@ -14,6 +14,7 @@ export function getControlCoverage({
   const byId = new Map(definitions.map((definition) => [definition.code, definition]));
   const key = (executor) => `${executor.provider}:${executor.integration}:${executor.rule}`;
   const available = availableExecutors === null ? null : new Set(availableExecutors.map(key));
+  const unknown = new Set(unknownExecutors.map(key));
   const items = [...new Set(rules)].sort().map((ruleId) => {
     const definition = byId.get(ruleId);
     const control = controls?.[ruleId];
@@ -26,7 +27,7 @@ export function getControlCoverage({
     const findings = diagnostics.filter((diagnostic) => diagnostic.ruleId === ruleId &&
       (path === null || diagnostic.location?.file === path || diagnostic.location?.file?.startsWith(`${path}/`) || diagnostic.evidence?.owner === path));
     const executors = (definition?.executors ?? []).map((executor) => {
-      const availability = available === null ? "unknown" : available.has(key(executor)) ? "available" : "unavailable";
+      const availability = available === null || unknown.has(key(executor)) ? "unknown" : available.has(key(executor)) ? "available" : "unavailable";
       const provider = providerStates[key(executor)] ?? {};
       const records = execution?.records.filter((record) => key(record.executor) === key(executor)) ?? [];
       const failed = records.find((record) => record.status === "failed") ??

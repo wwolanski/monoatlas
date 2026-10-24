@@ -3,26 +3,26 @@
   "version": "2.0.0",
   "description": "Repository analysis, architecture policies and diagnostics for RepoAtlas.",
   "type": "module",
-  "main": "./src/index.js",
+  "main": "./src/public/index.js",
   "exports": {
-    ".": "./src/index.js",
+    ".": "./src/public/index.js",
     "./architecture": {
       "types": "./src/architecture/index.d.ts",
       "browser": "./src/architecture/index.js",
       "import": "./src/architecture/index.js",
       "default": "./src/architecture/index.js"
     },
-    "./config": "./src/config/index.js",
-    "./core": "./src/core/index.js",
-    "./eslint": "./src/eslint/index.js",
-    "./extension": "./src/extension/index.js",
+    "./config": "./src/public/config.js",
+    "./core": "./src/public/core.js",
+    "./eslint": "./src/public/eslint.js",
+    "./extension": "./src/public/extension.js",
     "./providers": "./src/providers/index.js",
     "./registry": {
-      "browser": "./src/registry/message-registry.js",
-      "default": "./src/registry/index.js"
+      "browser": "./src/public/registry-browser.js",
+      "default": "./src/public/registry.js"
     },
     "./workspace": "./src/workspace/index.js",
-    "./eslint/config": "./src/eslint/config.js"
+    "./eslint/config": "./src/public/eslint-config.js"
   },
   "imports": {
     "#src/*": "./src/*"

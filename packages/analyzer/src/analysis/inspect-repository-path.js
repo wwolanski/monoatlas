@@ -4,7 +4,8 @@ import { getArchitectureOptions } from "#src/architecture/decision-options.js";
 import { repositoryControlCoverage } from "#src/analysis/control-coverage.js";
 import { createReferenceArchitecture } from "#src/architecture/reference.js";
 import { getNodeInspection, resolveArchitecturePath } from "#src/architecture/node-inspection.js";
-import { readRepositoryConfig, resolveRepositoryConfig } from "#src/config/load-config.js";
+import { readRepositoryConfig } from "#src/infrastructure/configuration/load-config.js";
+import { resolveRepositoryConfig } from "#src/domain/configuration/repository-config.js";
 import { featureForFile } from "#src/repository/module-specifier-resolver.js";
 import { normalizeRepositoryTarget, observeRepositoryPath } from "#src/repository/inspect-path.js";
 import { resolveRepositoryRoot } from "#src/workspace/repository-root.js";
@@ -48,7 +49,7 @@ export function inspectRepositoryPath({ root = process.cwd(), target } = {}) {
     coverage: null,
   };
   if (unsupported && unsupported !== "no-profile") return result;
-  const config = resolveRepositoryConfig(parsed, directory, { discoverTools: false });
+  const config = resolveRepositoryConfig(parsed, directory);
   if (!config.architecture) return result;
   result.architecture = { profile: config.architecture.profile, version: config.architecture.version };
   const resolverContext = createResolverContext();

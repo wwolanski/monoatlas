@@ -3,7 +3,7 @@ import {
   isTypeDeclaration,
   isTypeScriptImplementationFile,
 } from "#src/eslint-rules/types/type-file-utils.js";
-import { typesMessages } from "#src/registry/index.js";
+import { typesMessages } from "#src/domain/rules/registry/index.js";
 
 function declarationLabel(node) {
   const labels = {

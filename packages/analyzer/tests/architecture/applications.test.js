@@ -3,13 +3,13 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { applicationsConfigSchema, clientTestingCatalog, createSeedDesign, createSeedProject, normalizeApplications, resolveClientApplication } from "@repoatlas/analyzer/architecture";
-import { resolveRepositoryConfig } from "@/config/load-config.js";
+import { resolveRepositoryConfig } from "@/domain/configuration/repository-config.js";
 import { createConfig } from "../support/create-config.js";
-import { validateRepositoryLayout } from "@/config/validate-layout.js";
+import { validateRepositoryLayout } from "@/infrastructure/configuration/validate-layout.js";
 import { explicitFixtureConfig } from "../support/explicit-fixture-config.js";
 
 const applications = { storefront: { kind: "react-client", root: "apps/storefront", testing: { coverage: "none" } } };
-const resolve = (value) => resolveRepositoryConfig(explicitFixtureConfig(value), process.cwd(), { discoverTools: false });
+const resolve = (value) => resolveRepositoryConfig(explicitFixtureConfig(value), process.cwd());
 
 describe("identified application boundaries", () => {
   it("keeps identity separate from location and derives all application paths", () => {
@@ -55,7 +55,7 @@ describe("identified application boundaries", () => {
     try {
       fs.mkdirSync(path.join(root, "apps/storefront/src/features"), { recursive: true });
       const config = resolveRepositoryConfig(explicitFixtureConfig({ applications, paths: { packages: null, tsconfig: null },
-        tools: { knip: { enabled: false }, typecheck: { enabled: false } } }), root, { discoverTools: false });
+        tools: { knip: { enabled: false }, typecheck: { enabled: false } } }), root);
       const issue = validateRepositoryLayout(config, { command: "lint" }).find((entry) => entry.field === "paths.tests");
       expect(issue.hint).toContain("applications.storefront.root");
       expect(issue.hint).not.toContain("tests: null");

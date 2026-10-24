@@ -5,8 +5,9 @@ import path from "node:path";
 import { minimatch } from "minimatch";
 import ts from "typescript";
 
-import { createDiagnostic } from "#src/core/diagnostic.js";
-import { getRuleControl, isRuleEnabled } from "#src/config/rule-controls.js";
+import { createDiagnostic } from "#src/domain/diagnostics/diagnostic.js";
+import { getRuleControl } from "#src/domain/rules/rule-controls.js";
+import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";
 import {
   DEFAULT_PUBLIC_ENTRYPOINTS,
   resolveModuleSpecifier,

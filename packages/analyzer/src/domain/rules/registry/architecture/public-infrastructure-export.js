@@ -1,0 +1,16 @@
+import { defineMessage } from "#src/domain/rules/registry/define-message.js";
+
+export const publicInfrastructureExport = defineMessage({
+  code: "ARCH-008",
+  summary: "Module public API must not expose Infrastructure.",
+  reason: "Infrastructure is a private implementation detail of the module.",
+  fix: "Export an Application/Domain contract or a higher-level module operation instead. Keep the Infrastructure implementation private.",
+  executors: [
+    {
+      provider: "eslint-plugin-boundaries",
+      integration: "eslint-plugin",
+      rule: "boundaries/dependencies",
+      file: "src/infrastructure/eslint/create-config.js",
+    },
+  ],
+});

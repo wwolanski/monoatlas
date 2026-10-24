@@ -1,4 +1,4 @@
-import { architectureMessages } from "#src/registry/index.js";
+import { architectureMessages } from "#src/domain/rules/registry/index.js";
 import { moduleRootForPublicApi } from "#src/repository/module-public-api.js";
 
 export default {

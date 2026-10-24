@@ -7,7 +7,7 @@ import { createConfig } from "../support/create-config.js";
 import {
   getRuleControl,
   normalizeRuleControls,
-} from "@/config/rule-controls.js";
+} from "@/domain/rules/rule-controls.js";
 import { fixturePath } from "@tests/support/fixture-path.js";
 
 const root = fixturePath("shared", "eslint-project");

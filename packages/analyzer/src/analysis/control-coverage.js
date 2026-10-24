@@ -1,8 +1,9 @@
 import { isIgnoredPath } from "#src/repository/ignored-path.js";
 import { getControlCoverage } from "#src/architecture/control-coverage.js";
-import { getRuleControl, isRuleExcepted } from "#src/config/rule-controls.js";
-import { hasBuiltinEslintExecutor } from "#src/config/base-eslint-config.js";
-import { lintMessageRegistry, collectRuleDefinitions } from "#src/registry/index.js";
+import { getRuleControl } from "#src/domain/rules/rule-controls.js";
+import { isRuleExcepted } from "#src/infrastructure/repository/rule-controls.js";
+import { builtinEslintExecutorAvailability } from "#src/infrastructure/eslint/integration-descriptors.js";
+import { lintMessageRegistry, collectRuleDefinitions } from "#src/domain/rules/registry/index.js";
 import { EXECUTABLE_CHECKS } from "#src/analysis/execution-evidence.js";
 
 const executorKey = (executor) => `${executor.provider}:${executor.integration}:${executor.rule}`;
@@ -10,7 +11,7 @@ const builtinExecutors = new Set(EXECUTABLE_CHECKS.map(executorKey));
 const eslintIntegrations = new Set(["custom-eslint-rule", "eslint-plugin", "core-rule"]);
 
 function builtinAvailable(executor) {
-  if (eslintIntegrations.has(executor.integration)) return hasBuiltinEslintExecutor(executor);
+  if (eslintIntegrations.has(executor.integration)) return builtinEslintExecutorAvailability(executor) === "available";
   return builtinExecutors.has(executorKey(executor));
 }
 
@@ -22,6 +23,7 @@ export function repositoryControlCoverage({ config, rules, reviews = [], path = 
   const controls = {};
   const exceptedRules = [];
   const availableExecutors = [];
+  const unknownExecutors = [];
   const providerStates = {};
   for (const definition of definitions) {
     const control = getRuleControl(config.rules, definition.code);
@@ -36,6 +38,7 @@ export function repositoryControlCoverage({ config, rules, reviews = [], path = 
         executor.integration === "custom-eslint-rule" && Object.entries(extension?.rules ?? {}).some(([name, rule]) =>
           rule.ruleId === definition.code && executor.rule === `repoatlas-custom/${name}` && typeof rule.rule?.create === "function");
       if (builtinAvailable(executor) || extensionAvailable) availableExecutors.push(executor);
+      else unknownExecutors.push(executor);
       const tool = eslintIntegrations.has(executor.integration) ? "eslint" : executor.provider === "typescript" ? "typecheck" : executor.provider === "knip" ? "knip" : null;
       const selected = command === null || (tool === "eslint" ? ["check", "lint"].includes(command) :
         tool === "typecheck" ? ["check", "typecheck"].includes(command) : tool === "knip" ? ["check", "dead-code"].includes(command) : ["check", "repo"].includes(command));
@@ -49,5 +52,5 @@ export function repositoryControlCoverage({ config, rules, reviews = [], path = 
     executor.integration === "native" && ["reference-structure", "file-lines", "test-only-public-export", "client-test-layout", "client-test-tooling", "library-dependencies"].includes(executor.rule)))
     .map((definition) => definition.code) : [];
   return getControlCoverage({ rules: rules ?? definitions.map((definition) => definition.code), reviews,
-    path, definitions, controls, exceptedRules, ignoredRules, availableExecutors, providerStates, execution, diagnostics });
+    path, definitions, controls, exceptedRules, ignoredRules, availableExecutors, unknownExecutors, providerStates, execution, diagnostics });
 }

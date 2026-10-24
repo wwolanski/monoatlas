@@ -1,6 +1,6 @@
-import { loadConfig } from "#src/config/load-config.js";
-import { getRuleControl } from "#src/config/rule-controls.js";
-import { loadWorkspaceCustomization } from "#src/workspace/workspace.js";
+import { loadConfig } from "#src/infrastructure/configuration/load-config.js";
+import { getRuleControl } from "#src/domain/rules/rule-controls.js";
+import { loadWorkspaceCustomization } from "#src/infrastructure/extensions/load-extension.js";
 import { resolveRepositoryRoot } from "#src/workspace/repository-root.js";
 import { runExtensionCheck, validateExtensionChecks } from "#src/checks/extension-check.js";
 

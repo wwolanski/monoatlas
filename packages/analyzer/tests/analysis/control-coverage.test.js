@@ -28,9 +28,9 @@ describe("runtime control coverage facts", () => {
     expect(status("TYPECHECK-001")).toBe("not-run");
   });
 
-  it("distinguishes missing implementations and supported ESLint control aliases", () => {
+  it("keeps unconfirmed implementations unknown and supported ESLint control aliases", () => {
     const registry = { custom: { absent: { code: "CUSTOM-001", executors: [{ provider: "absent", integration: "native", rule: "missing-check" }] } } };
-    expect(repositoryControlCoverage({ config, registry }).rules[0].status).toBe("unavailable");
+    expect(repositoryControlCoverage({ config, registry }).rules[0]).toMatchObject({ status: "not-run", executors: [{ availability: "unknown" }] });
     const result = repositoryControlCoverage({ config: { ...config, rules: { "local/public-entrypoint-only": false } } });
     expect(result.rules.find((rule) => rule.ruleId === "ARCH-007").status).toBe("disabled");
   });

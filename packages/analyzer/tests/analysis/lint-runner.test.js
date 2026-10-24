@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { runLint, resolveEslintBin } from "@/analysis/lint-runner.js";
-import { defineMessage, lintMessageRegistry } from "@/registry/index.js";
+import { defineMessage, lintMessageRegistry } from "@/domain/rules/registry/index.js";
 
 const lintMessage = { ruleId: "local/public-entrypoint-only", message: "ARCH-007: Private import", severity: 1, line: 3, column: 8 };
 const eslintResult = (messages = [], status = 0) => ({ status, stdout: JSON.stringify([{ filePath: "/repo/src/app/main.ts", messages }]), stderr: "" });

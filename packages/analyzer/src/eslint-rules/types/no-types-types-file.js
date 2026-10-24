@@ -4,7 +4,7 @@ import {
   isInsideTypesDirectory,
   isTypeScriptImplementationFile,
 } from "#src/eslint-rules/types/type-file-utils.js";
-import { typesMessages } from "#src/registry/index.js";
+import { typesMessages } from "#src/domain/rules/registry/index.js";
 
 export default {
   meta: {

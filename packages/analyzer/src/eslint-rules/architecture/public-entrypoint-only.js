@@ -1,4 +1,4 @@
-import { architectureMessages } from "#src/registry/index.js";
+import { architectureMessages } from "#src/domain/rules/registry/index.js";
 import {
   DEFAULT_PUBLIC_ENTRYPOINTS,
   firstExistingFeatureEntrypoint,
@@ -11,7 +11,7 @@ import {
 import { classifyTestFile } from "#src/testing/test-policy.js";
 import { moduleDependencyVisitors } from "#src/repository/module-dependency-visitors.js";
 import { resolveEslintModule } from "#src/repository/eslint-module-resolver.js";
-import { evaluateResolvedFeatureImportPolicy } from "#src/config/feature-import-policy.js";
+import { evaluateResolvedFeatureImportPolicy } from "#src/infrastructure/eslint/feature-import-policy.js";
 
 const crossModuleMessage = architectureMessages.crossModuleDeepImport.message;
 

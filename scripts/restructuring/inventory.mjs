@@ -10,7 +10,7 @@ import { seedWorkspace } from "@repoatlas/analyzer/workspace";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const source = path.join(repository, "packages/analyzer/src");
-const destination = path.join(repository, "docs/vision/implementation/analyzer-m0/inventory.json");
+const destination = path.join(repository, "docs/vision/implementation/analyzer-m2/inventory.json");
 const promiseFunctions = new Set(["analyzeRepository", "applyRepositoryChangePlan", "loadWorkspaceCustomization"]);
 const mainFunctions = new Set(["analyzeRepository", "applyRepositoryChangePlan", "inspectRepositoryPath"]);
 const diagnosticNames = new Set(["checkerCertainties", "createDiagnostic", "diagnosticSeverities", "diagnosticsSummary", "formatDiagnostic"]);
@@ -95,6 +95,9 @@ const splitFiles = {
 
 /** Exhaustive per-file destination, including the files which need responsibility splits. */
 export function migrationFor(file) {
+  if (/^(?:domain|application|infrastructure|composition|public)\//.test(file)) {
+    return { milestone: "M2", operation: "retained", targets: [file] };
+  }
   if (splitFiles[file]) {
     const [milestone, targets] = splitFiles[file];
     return { milestone, operation: "split", targets };
@@ -204,7 +207,7 @@ export async function createInventory() {
     workers: [
       { source: "checks/check-type-locality.mjs", target: "infrastructure/repository/check-type-locality.mjs", milestone: "M4", protocol: "Node subprocess; --format=json; cwd=consumer repository" },
       { source: "checks/run-extension-check.mjs", target: "infrastructure/extensions/run-extension-check.mjs", milestone: "M4", protocol: "Node subprocess; check name + --format=json; cwd=consumer repository; loads consumer extension" },
-      { source: "eslint/config.js", target: "infrastructure/eslint/config.js", milestone: "M2", protocol: "CWD-sensitive flat config passed to ESLint subprocess; may load consumer extension" },
+      { source: "infrastructure/eslint/config.js", target: "infrastructure/eslint/config.js", milestone: "M2", protocol: "CWD-sensitive flat config passed to ESLint subprocess; may load consumer extension" },
     ],
     externalRuntimes: [
       { provider: "eslint", protocol: "Node subprocess; package-resolved ESLint bin, owned flat config and JSON formatter" },
@@ -216,7 +219,7 @@ export async function createInventory() {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   if (process.argv.length !== 3 || !["--write", "--check"].includes(process.argv[2])) {
-    throw new Error("Use --write to explicitly record the M0 inventory, or --check to compare public contracts without updating it.");
+    throw new Error("Use --write to explicitly record the current migration inventory, or --check to compare public contracts without updating it.");
   }
   const actual = await createInventory();
   if (process.argv[2] === "--write") {
@@ -232,6 +235,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     if (!isDeepStrictEqual(migrationMap(actual), migrationMap(expected))) {
       throw new Error("The analyzer source inventory changed. Assign new or moved files to a migration owner and update the map explicitly.");
     }
-    console.log("Public export contracts match the recorded M0 baseline; every source file has a current migration destination.");
+    console.log("Public export contracts match the recorded M2 baseline; every source file has a current migration destination.");
   }
 }

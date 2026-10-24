@@ -95,7 +95,7 @@ try {
   const { createSeedDesign: createInstalledSeedDesign, createSeedProject } = await import(pathToFileURL(
     path.join(installedModules, "@repoatlas/analyzer/src/architecture/index.js")).href);
   const { loadConfig } = await import(pathToFileURL(
-    path.join(installedModules, "@repoatlas/analyzer/src/config/index.js")).href);
+    path.join(installedModules, "@repoatlas/analyzer/src/public/config.js")).href);
   const project = createSeedProject(createInstalledSeedDesign(designOptions));
   const files = Object.fromEntries(project.entries.filter((entry) => entry.kind === "file")
     .map((entry) => [entry.path, entry.content]));

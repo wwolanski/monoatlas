@@ -1,0 +1,17 @@
+import { defineMessage } from "#src/domain/rules/registry/define-message.js";
+
+export const domainToUi = defineMessage({
+  code: "ARCH-003",
+  summary: "Domain must not depend on UI.",
+  reason:
+    "Domain logic must remain independent of presentation frameworks and components.",
+  fix: "Move shared domain concepts into Domain and let UI depend on them, not the other way around.",
+  executors: [
+    {
+      provider: "eslint-plugin-boundaries",
+      integration: "eslint-plugin",
+      rule: "boundaries/dependencies",
+      file: "src/infrastructure/eslint/create-config.js",
+    },
+  ],
+});

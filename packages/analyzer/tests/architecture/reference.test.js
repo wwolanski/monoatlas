@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createReferenceArchitecture, normalizeArchitecture } from "@/architecture/reference.js";
-import { lintMessageRegistry } from "@/registry/message-registry.js";
+import { lintMessageRegistry } from "@/domain/rules/registry/message-registry.js";
 
 describe("versioned architecture reference", () => {
   it("defaults new designs to the decision contract and rejects v1", () => {

@@ -1,8 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { createDiagnostic } from "#src/core/diagnostic.js";
-import { getRuleControl, isRuleEnabled } from "#src/config/rule-controls.js";
+import { createDiagnostic } from "#src/domain/diagnostics/diagnostic.js";
+import { getRuleControl } from "#src/domain/rules/rule-controls.js";
+import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";
 
 export const SOURCE_DIRECTORY_RULE_ID = "STRUCTURE-001";
 const DEFAULT_DIRECTORY = "src";

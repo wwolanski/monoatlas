@@ -1,4 +1,5 @@
-export { ensureCustomRulesScaffold, loadWorkspaceCustomization } from "#src/workspace/workspace.js";
+export { ensureCustomRulesScaffold } from "#src/infrastructure/workspace/scaffold.js";
+export { loadWorkspaceCustomization } from "#src/infrastructure/extensions/load-extension.js";
 export { resolveRepositoryRoot } from "#src/workspace/repository-root.js";
 export { seedWorkspace } from "#src/workspace/seed-workspace.js";
 export { syncWorkspace } from "#src/workspace/sync-workspace.js";

@@ -5,7 +5,7 @@ import ts from "typescript";
 
 import { moduleRootForPublicApi } from "#src/repository/module-public-api.js";
 import { createResolverContext } from "#src/repository/resolver-context.js";
-import { architectureMessages } from "#src/registry/index.js";
+import { architectureMessages } from "#src/domain/rules/registry/index.js";
 
 const SOURCE_EXTENSIONS = [".ts", ".tsx", ".js", ".jsx"];
 const MAX_CACHE_ENTRIES = 100_000;

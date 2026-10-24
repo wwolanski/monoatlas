@@ -4,8 +4,9 @@ import path from "node:path";
 import semver from "semver";
 
 import runtimeCatalog from "#src/architecture/seed-runtime-catalog.json" with { type: "json" };
-import { createDiagnostic } from "#src/core/diagnostic.js";
-import { getRuleControl, isRuleEnabled } from "#src/config/rule-controls.js";
+import { createDiagnostic } from "#src/domain/diagnostics/diagnostic.js";
+import { getRuleControl } from "#src/domain/rules/rule-controls.js";
+import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";
 
 export const REACT_PLATFORM_RULE_ID = "DEPS-007";
 const RUNTIME = runtimeCatalog["react-vite"];

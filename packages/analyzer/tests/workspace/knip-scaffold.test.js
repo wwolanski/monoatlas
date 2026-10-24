@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { ensureCustomRulesScaffold } from "@/workspace/workspace.js";
+import { ensureCustomRulesScaffold } from "@/infrastructure/workspace/scaffold.js";
 
 const temporaryRoots = [];
 

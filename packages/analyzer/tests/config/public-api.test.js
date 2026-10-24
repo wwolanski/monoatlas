@@ -17,7 +17,7 @@ describe("public config API", () => {
       const configEntryUrl = pathToFileURL(require.resolve("@repoatlas/analyzer/config")).href;
       const script = `
         const api = await import(${JSON.stringify(configEntryUrl)});
-        if (typeof api.createConfig !== "function" || typeof api.loadConfig !== "function") {
+        if (typeof api.resolveRepositoryConfig !== "function" || typeof api.loadConfig !== "function") {
           throw new Error("Expected named config API exports");
         }
         if (Object.hasOwn(api, "default")) {

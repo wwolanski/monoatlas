@@ -4,7 +4,7 @@ import semver from "semver";
 
 import { createReferenceArchitecture } from "#src/architecture/reference.js";
 import { libraryIntegrationCatalog, resolveLibraryIntegrations } from "#src/architecture/library-integrations.js";
-import { repositoryLibraryIntegrations, resolveLibraryIntegrationNode } from "#src/config/library-integration-settings.js";
+import { repositoryLibraryIntegrations, resolveLibraryIntegrationNode } from "#src/infrastructure/eslint/library-integration-settings.js";
 import { dependencyLiterals, observeChangePath, contentFingerprint } from "#src/repository/change-observation.js";
 
 const inside = (parent, target) => target === parent || target.startsWith(`${parent}/`);

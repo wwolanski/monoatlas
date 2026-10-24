@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { parse } from "yaml";
 
-import { loadConfig } from "@/config/load-config.js";
+import { loadConfig } from "@/infrastructure/configuration/load-config.js";
 import { explicitFixtureConfig } from "../support/explicit-fixture-config.js";
 
 const temporaryRoots = [];

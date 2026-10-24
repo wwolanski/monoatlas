@@ -1,8 +1,8 @@
 import path from "node:path";
 
-import { createDiagnostic } from "#src/core/diagnostic.js";
-import { getRuleControl } from "#src/config/rule-controls.js";
-import { collectRuleDefinitions } from "#src/registry/index.js";
+import { createDiagnostic } from "#src/domain/diagnostics/diagnostic.js";
+import { getRuleControl } from "#src/domain/rules/rule-controls.js";
+import { collectRuleDefinitions } from "#src/domain/rules/registry/index.js";
 
 function location(root, file, message) {
   if (!file) return undefined;

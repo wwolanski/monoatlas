@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { validateRepositoryLayout } from "@/config/validate-layout.js";
+import { validateRepositoryLayout } from "@/infrastructure/configuration/validate-layout.js";
 
 const roots = [];
 

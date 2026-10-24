@@ -1,10 +1,11 @@
+import { createConfig } from "@repoatlas/analyzer/eslint";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { materializeRepositoryConfig } from "@repoatlas/analyzer/architecture";
-import { createConfig, loadConfig, resolveRepositoryConfig, validateExplicitRepositoryConfig } from "@repoatlas/analyzer/config";
-import { validateRepositoryLayout } from "@/config/validate-layout.js";
+import { loadConfig, resolveRepositoryConfig, validateExplicitRepositoryConfig } from "@repoatlas/analyzer/config";
+import { validateRepositoryLayout } from "@/infrastructure/configuration/validate-layout.js";
 
 const roots = [];
 const root = () => {
@@ -13,7 +14,7 @@ const root = () => {
   return directory;
 };
 afterEach(() => { for (const directory of roots.splice(0)) fs.rmSync(directory, { recursive: true, force: true }); });
-const resolve = (config) => resolveRepositoryConfig(config, root(), { discoverTools: false });
+const resolve = (config) => resolveRepositoryConfig(config, root());
 
 describe("explicit repository configuration", () => {
   it("requires a document and aggregates omissions before any defaults are resolved", () => {
@@ -69,11 +70,11 @@ describe("explicit repository configuration", () => {
     fs.mkdirSync(path.join(directory, "src/features/orders"), { recursive: true });
     const raw = materializeRepositoryConfig({ architecture: {}, paths: { source: "src", features: "src/features", tsconfig: null },
       tools: { eslint: { enabled: false }, typecheck: { enabled: false }, knip: { enabled: false } } });
-    const config = resolveRepositoryConfig(raw, directory, { discoverTools: false });
+    const config = resolveRepositoryConfig(raw, directory);
     const issues = validateRepositoryLayout(config);
     expect(issues.find((entry) => entry.code === "undeclared-feature")).toMatchObject({ field: "architecture.features.orders" });
     const declared = materializeRepositoryConfig(raw, { featureNames: ["orders"] });
-    expect(validateRepositoryLayout(resolveRepositoryConfig(declared, directory, { discoverTools: false })))
+    expect(validateRepositoryLayout(resolveRepositoryConfig(declared, directory)))
       .not.toEqual(expect.arrayContaining([expect.objectContaining({ code: "undeclared-feature" })]));
   });
 
@@ -93,7 +94,7 @@ describe("explicit repository configuration", () => {
       packagePolicy: { packages: { "packages/money": { layout: "flat" } } },
       tools: { typecheck: { enabled: false }, knip: { enabled: false } },
     });
-    expect(validateRepositoryLayout(resolveRepositoryConfig(config, directory, { discoverTools: false }), { command: "lint" })).toEqual([]);
+    expect(validateRepositoryLayout(resolveRepositoryConfig(config, directory), { command: "lint" })).toEqual([]);
   });
 
   it("requires an explicit nonempty project selection for an enabled typecheck", () => {

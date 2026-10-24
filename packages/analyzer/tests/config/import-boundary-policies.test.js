@@ -11,9 +11,9 @@ import {
   importBoundaryPolicyCatalog,
   validateImportBoundaryCatalog,
 } from "@/architecture/import-boundary-policies.js";
-import { createImportBoundaryPolicies } from "@/config/import-boundary-policies.js";
+import { createImportBoundaryPolicies } from "@/infrastructure/eslint/import-boundary-policies.js";
 import { createConfig } from "../support/create-config.js";
-import { lintMessageRegistry } from "@/registry/index.js";
+import { lintMessageRegistry } from "@/domain/rules/registry/index.js";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-import-boundaries-"));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));

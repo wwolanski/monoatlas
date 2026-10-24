@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { repositoryLibraryIntegrations } from "#src/config/library-integration-settings.js";
+import { repositoryLibraryIntegrations } from "#src/infrastructure/eslint/library-integration-settings.js";
 
 function inside(parent, candidate) {
   const relative = path.relative(parent, candidate);

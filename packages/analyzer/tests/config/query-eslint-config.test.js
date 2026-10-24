@@ -10,8 +10,8 @@ import { lintDiagnostics } from "@/analysis/lint-diagnostics.js";
 import {
   createQueryEslintConfigs,
   queryEslintPlugin,
-} from "@/config/query-eslint-config.js";
-import { lintMessageRegistry } from "@/registry/index.js";
+} from "@/infrastructure/eslint/query-eslint-config.js";
+import { lintMessageRegistry } from "@/domain/rules/registry/index.js";
 
 const roots = [];
 

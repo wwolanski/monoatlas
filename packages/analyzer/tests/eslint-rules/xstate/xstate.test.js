@@ -2,9 +2,9 @@ import { Linter } from "eslint";
 import tseslint from "typescript-eslint";
 import { describe, expect, it } from "vitest";
 import { xstateRules } from "@/eslint-rules/xstate/index.js";
-import { createXstateEslintConfigs } from "@/config/xstate-eslint-config.js";
-import { hasBuiltinEslintExecutor } from "@/config/base-eslint-config.js";
-import { xstateMessages } from "@/registry/xstate/index.js";
+import { createXstateEslintConfigs } from "@/infrastructure/eslint/xstate-eslint-config.js";
+import { hasBuiltinEslintExecutor } from "@/infrastructure/eslint/base-eslint-config.js";
+import { xstateMessages } from "@/domain/rules/registry/xstate/index.js";
 
 function lint(code, rule) {
   return new Linter().verify(code, [{

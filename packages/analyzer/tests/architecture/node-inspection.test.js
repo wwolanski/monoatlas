@@ -4,7 +4,7 @@ import {
   getNodeInspection,
   resolveArchitecturePath,
 } from "@repoatlas/analyzer/architecture";
-import { lintMessageRegistry } from "@/registry/index.js";
+import { lintMessageRegistry } from "@/domain/rules/registry/index.js";
 
 const reactRules = Object.values(lintMessageRegistry.react).map(({ code }) => code);
 

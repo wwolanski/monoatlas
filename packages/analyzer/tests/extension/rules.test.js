@@ -4,7 +4,7 @@ import { ESLint } from "eslint";
 import { describe, expect, it } from "vitest";
 
 import { createConfig } from "../support/create-config.js";
-import { defineMessage, defineRepoExtension } from "@/extension/index.js";
+import { defineMessage, defineRepoExtension } from "@repoatlas/analyzer/extension";
 import { fixturePath } from "@tests/support/fixture-path.js";
 
 const root = fixturePath("shared", "eslint-project");

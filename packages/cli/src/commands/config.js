@@ -170,7 +170,7 @@ export function runConfigCommand({ command = "config", root, repositoryRoot, for
       return result;
     }
     const proposal = materializeRepositoryConfig(state.parsed, { featureNames: featureNamesForProposal });
-    resolveRepositoryConfig(proposal, state.directory, { discoverTools: false });
+    resolveRepositoryConfig(proposal, state.directory);
     const result = {
       apiVersion,
       command,

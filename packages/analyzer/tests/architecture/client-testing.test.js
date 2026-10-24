@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { createSeedDesign, createSeedProject, resolveClientTesting, resolvePackageTesting } from "@repoatlas/analyzer/architecture";
 import { createClientTestingSeed } from "@/architecture/client-testing-seed.js";
-import { resolveRepositoryConfig } from "@/config/load-config.js";
+import { resolveRepositoryConfig } from "@/domain/configuration/repository-config.js";
 import { explicitFixtureConfig } from "../support/explicit-fixture-config.js";
 
 const paths = { source: "client/src", features: "client/src/features", tests: "client/tests", packages: "packages" };
-const resolve = (input) => resolveRepositoryConfig(explicitFixtureConfig(input), process.cwd(), { discoverTools: false });
+const resolve = (input) => resolveRepositoryConfig(explicitFixtureConfig(input), process.cwd());
 
 describe("application and package testing contracts", () => {
   it("keeps tests with the application and preserves renamed source responsibilities", () => {

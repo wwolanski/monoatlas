@@ -3,13 +3,13 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { diagnosticsSummary } from "#src/core/diagnostic.js";
-import { lintMessageRegistry } from "#src/registry/index.js";
+import { diagnosticsSummary } from "#src/domain/diagnostics/diagnostic.js";
+import { lintMessageRegistry } from "#src/domain/rules/registry/index.js";
 import { lintDiagnostics } from "#src/analysis/lint-diagnostics.js";
 import {
   validateExtensionChecks,
 } from "#src/checks/extension-check.js";
-import { isRuleEnabled } from "#src/config/rule-controls.js";
+import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";
 import { resolveRepositoryRoot } from "#src/workspace/repository-root.js";
 
 export function resolveEslintBin() {
@@ -24,7 +24,7 @@ export function resolveEslintBin() {
 }
 
 function resolveEslintConfig() {
-  return fileURLToPath(new URL("../eslint/config.js", import.meta.url));
+  return fileURLToPath(new URL("../infrastructure/eslint/config.js", import.meta.url));
 }
 
 export function runLint({

@@ -7,7 +7,7 @@ import {
   setArchitectureExtension,
   validateArchitectureCatalog,
 } from "@/architecture/index.js";
-import { lintMessageRegistry } from "@/registry/message-registry.js";
+import { lintMessageRegistry } from "@/domain/rules/registry/message-registry.js";
 
 const featureName = "orders";
 

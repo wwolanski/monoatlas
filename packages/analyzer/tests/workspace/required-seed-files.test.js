@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
-import { loadConfig } from "@/config/load-config.js";
+import { loadConfig } from "@/infrastructure/configuration/load-config.js";
 
 const roots = [];
 

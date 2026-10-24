@@ -6,10 +6,12 @@ import path from "node:path";
 import { minimatch } from "minimatch";
 import ts from "typescript";
 
-import { declaredScaffoldNode } from "#src/config/base-scaffold.js";
-import { createDiagnostic } from "#src/core/diagnostic.js";
-import { DEFAULT_REPOATLAS_TSCONFIG, loadConfig } from "#src/config/load-config.js";
-import { getRuleControl, isRuleEnabled } from "#src/config/rule-controls.js";
+import { declaredScaffoldNode } from "#src/infrastructure/eslint/base-scaffold.js";
+import { createDiagnostic } from "#src/domain/diagnostics/diagnostic.js";
+import { DEFAULT_REPOATLAS_TSCONFIG } from "#src/domain/configuration/repository-config.js";
+import { loadConfig } from "#src/infrastructure/configuration/load-config.js";
+import { getRuleControl } from "#src/domain/rules/rule-controls.js";
+import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";
 import { requiredIntegrationDependencies } from "#src/providers/library-integration-manifests.js";
 import { resolveClientTesting, resolvePackageTesting } from "#src/architecture/client-testing.js";
 

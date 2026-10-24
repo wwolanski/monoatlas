@@ -7,7 +7,7 @@ import {
 import {
   staticModuleSpecifier,
 } from "#src/repository/module-specifier-resolver.js";
-import { architectureMessages } from "#src/registry/index.js";
+import { architectureMessages } from "#src/domain/rules/registry/index.js";
 import { moduleDependencyVisitors } from "#src/repository/module-dependency-visitors.js";
 import { resolveEslintModule } from "#src/repository/eslint-module-resolver.js";
 

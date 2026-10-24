@@ -1,10 +1,12 @@
+import { loadWorkspaceCustomization } from "@repoatlas/analyzer/workspace";
+import { createConfig } from "@repoatlas/analyzer/eslint";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { ESLint } from "eslint";
 import { describe, expect, it } from "vitest";
 
-import { createConfig, loadConfig, loadWorkspaceCustomization } from "@repoatlas/analyzer/config";
+import { loadConfig } from "@repoatlas/analyzer/config";
 import { createReferenceArchitecture } from "@repoatlas/analyzer/architecture";
 import { lintMessageRegistry } from "@repoatlas/analyzer/registry";
 

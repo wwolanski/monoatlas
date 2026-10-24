@@ -28,7 +28,7 @@ describe("repository extension checks", () => {
         JSON.stringify({ name: "extension-check-fixture", private: true }),
       );
       const defineMessageUrl = pathToFileURL(
-        path.join(analyzerRoot, "src/registry/define-message.js"),
+        path.join(analyzerRoot, "src/domain/rules/registry/define-message.js"),
       ).href;
       fs.writeFileSync(
         path.join(extensionDirectory, "index.js"),
