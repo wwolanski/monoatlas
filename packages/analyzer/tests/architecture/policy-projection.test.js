@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   createReferenceArchitecture, getArchitectureSeedPlan, resolveArchitecturePolicyModel,
   getArchitecturePolicyProjection, getArchitecturePolicyInspection, explainArchitectureControl,
-  comparePolicyEffects, getControlCoverage, getRuleArchitectureMetadata, architectureDecisionCatalog,
+  comparePolicyEffects, getControlCoverage, getRuleArchitectureMetadata, architectureDecisionCatalog, getNodeInspection,
 } from "@repoatlas/analyzer/architecture";
 import { lintMessageRegistry } from "@repoatlas/analyzer/registry";
 import { resolvePolicyModel } from "@/domain/architecture/policy-model.js";
@@ -103,6 +103,36 @@ describe("M3 public policy projections and explanations", () => {
     const added = comparePolicyEffects(resolveArchitecturePolicyModel(), value);
     expect(added.changes.every(({ status }) => status === "added")).toBe(true);
     expect(comparePolicyEffects(value, resolveArchitecturePolicyModel()).changes.every(({ status }) => status === "removed")).toBe(true);
+  });
+
+  it("preserves real preset and override origins without attributing backend choices to UI effects", () => {
+    const architecture = { extensions: { "backend-integration": true }, features: {
+      orders: { presets: { "backend-integration": { preset: "standard", version: 1 } },
+        decisions: { "ui-local-state": "components-and-hooks" } },
+      billing: { presets: { "backend-integration": { preset: "simple", version: 1 } } },
+    } };
+    const references = ["orders", "billing"].map((featureName) => createReferenceArchitecture({ architecture, featureName }));
+    const previous = resolveArchitecturePolicyModel({ references });
+    const explicit = structuredClone(architecture);
+    explicit.features.orders.decisions["api-contracts"] = "dto";
+    const nextReferences = ["orders", "billing"].map((featureName) => createReferenceArchitecture({ architecture: explicit, featureName }));
+    const current = resolveArchitecturePolicyModel({ references: nextReferences });
+    const apiDecision = (ref) => {
+      const node = ref.nodes.find(({ path }) => path.endsWith("/infrastructure/api"));
+      return getNodeInspection(node, ref.decisionRecord, ref.policyBindings, ref.flows, ref.presetRecord)
+        .decisions.find(({ id }) => id === "api-contracts");
+    };
+    expect(apiDecision(references[0])).toMatchObject({ value: "dto", source: "preset", owner: "orders" });
+    expect(apiDecision(nextReferences[0])).toMatchObject({ value: "dto", source: "feature", owner: "orders" });
+    expect(apiDecision(references[1])).toMatchObject({ value: "colocated", source: "preset", owner: "billing" });
+    const localEffects = previous.effects.filter(({ definitionId }) => definitionId === "ui-local-state");
+    expect(localEffects.find(({ owner }) => owner === "orders")).toMatchObject({ parameters: { mode: "components-and-hooks" },
+      origins: expect.arrayContaining([expect.objectContaining({ decision: expect.objectContaining({ id: "ui-local-state", source: "feature" }) })]) });
+    expect(localEffects.find(({ owner }) => owner === "billing").parameters.mode).toBe("components");
+    expect(localEffects.flatMap(({ origins }) => origins).some(({ decision }) => decision?.source === "preset")).toBe(false);
+    expect(comparePolicyEffects(previous, current)).toMatchObject({ status: "unchanged", semanticChange: false });
+    expect(getArchitecturePolicyProjection(current, { effectId: "ui-local-state", owner: "orders" }).nodes
+      .filter(({ path }) => path.includes("/billing/")).every(({ effects }) => effects.length === 0)).toBe(true);
   });
 
   it("uses resolved roles and paths after renaming a layer and client source root", () => {
