@@ -1,8 +1,8 @@
 import { ArrowRightIcon, InfoCircledIcon } from "@radix-ui/react-icons";
 import { Tabs } from "@radix-ui/themes";
-import { getArchitectureOptions, getArchitecturePolicyInspection, getControlCoverage, getNodeInspection, type ArchitecturePolicyModel, type ArchitectureDecisionRecord, type ArchitectureFlow, type ArchitectureOptions, type ArchitecturePolicyBinding, type ArchitectureReferenceNode, type DecisionReferenceArchitecture } from "@repoatlas/analyzer/architecture";
+import { explainArchitectureControl, getArchitectureOptions, getArchitecturePolicyInspection, getControlCoverage, getNodeInspection, type ArchitecturePolicyModel, type ArchitectureDecisionRecord, type ArchitectureFlow, type ArchitectureOptions, type ArchitecturePolicyBinding, type ArchitectureReferenceNode, type DecisionReferenceArchitecture } from "@repoatlas/analyzer/architecture";
 import { lintMessageRegistry } from "@repoatlas/analyzer/registry";
-import { type ReactElement, type ReactNode } from "react";
+import { useState, type ReactElement, type ReactNode } from "react";
 
 import { FolderIcon, ModuleLabel, SemanticMark } from "@web/shared/ui/architecture/architecture-visuals.js";
 import { catalog, ROLES } from "@web/shared/ui/architecture/model/catalog-presentation.js";
@@ -10,6 +10,7 @@ import { PanelHeading, StatusBadge } from "@web/shared/ui/fields.js";
 
 import { NodeChecks } from "@web/features/architecture-explorer/ui/components/inspector/node-checks.js";
 import { NodeDecisions } from "@web/features/architecture-explorer/ui/components/inspector/node-decisions.js";
+import { RuleExplanation } from "@web/features/architecture-explorer/ui/components/inspector/rule-explanation.js";
 
 interface NodeInspectorProps { policyModel: ArchitecturePolicyModel; onShowEffect: (effectId: string, owner: string) => void; onConfigureDecision?: (decisionId: string, owner: string) => void; node: ArchitectureReferenceNode; reference: DecisionReferenceArchitecture; featureName: string; activeTab: string; onTabChange: (tab: string) => void; renderRuleReference: (code: string) => ReactNode; decisionRecord?: ArchitectureDecisionRecord[]; policyBindings?: ArchitecturePolicyBinding[]; flows?: ArchitectureFlow[]; }
 
@@ -25,6 +26,7 @@ function stateResponsibilityLabel(value: string): string {
 }
 
 export function NodeInspector({ node, reference, featureName, activeTab, onTabChange, renderRuleReference, decisionRecord = [], policyBindings = [], flows = [], policyModel, onShowEffect, onConfigureDecision }: NodeInspectorProps): ReactElement {
+  const [inspectedRuleId, setInspectedRuleId] = useState<string | null>(null);
   const role = ROLES[node.role];
   const moduleId = node.module ?? node.role;
   const statePolicy = node.statePolicy;
@@ -39,6 +41,8 @@ export function NodeInspector({ node, reference, featureName, activeTab, onTabCh
   const ruleIds = [...new Set([...inspection.rules, ...policyInspection.controls.map((control) => control.ruleId)])];
   const coverage = getControlCoverage({ rules: ruleIds, reviews: inspection.reviews, path: node.path,
     definitions: Object.values(registry).flatMap((category) => Object.values(category)), controls: null, execution: null });
+  const inspectedRule = coverage.rules.find((rule) => rule.ruleId === inspectedRuleId);
+  const ruleExplanation = inspectedRule ? explainArchitectureControl(policyModel, { path: node.path, kind: node.kind, ruleId: inspectedRule.ruleId, coverage }) : null;
   const presence = node.presence ?? (node.required ? "required" : "optional");
   const example = node.exampleSet ? catalog.examples[node.exampleSet] : undefined;
   const presenceLabel = node.contentKind === "base" ? "Required base file" : node.contentKind === "starter" ? "Optional neutral starter file" : node.contentKind === "example" ? (example ? `Optional example from ${example.label}` : "Optional example file") : presence === "illustrative" ? "Example only" : node.template ? "Reference only" : node.requirement === "application-entrypoint" ? "Application entry required" : node.requirement === "feature-entrypoint" ? "Public entry required" : presence === "required" ? "Required location" : "Optional location";
@@ -54,6 +58,7 @@ export function NodeInspector({ node, reference, featureName, activeTab, onTabCh
         <Tabs.Trigger value="overview">Overview</Tabs.Trigger>
         <Tabs.Trigger value="checks">Checks <span className="inspector-tab-count">{ruleIds.length}</span></Tabs.Trigger>
         <Tabs.Trigger value="decisions">Decisions</Tabs.Trigger>
+        <Tabs.Trigger value="rule">Rule inspector</Tabs.Trigger>
       </Tabs.List>
       <Tabs.Content value="overview" className="node-tab-content">
         {node.kind === "directory" && node.responsibility && <section aria-label="Folder responsibility"><h3 className="inspector-subheading">Responsibility</h3><p className="node-description">{node.responsibility}</p></section>}
@@ -81,8 +86,9 @@ export function NodeInspector({ node, reference, featureName, activeTab, onTabCh
           <div className="flow-route"><ModuleLabel id={flow.from} />{flow.via && <><ArrowRightIcon /><ModuleLabel id={flow.via} /></>}<ArrowRightIcon /><ModuleLabel id={flow.to} /></div><p>{flow.description}</p>
         </div>)}</details>}
       </Tabs.Content>
-      <Tabs.Content value="checks"><NodeChecks policyModel={policyModel} node={node} onShowEffect={onShowEffect} onConfigureDecision={onConfigureDecision} coverage={coverage} renderRuleReference={renderRuleReference} /></Tabs.Content>
+      <Tabs.Content value="checks"><NodeChecks policyModel={policyModel} node={node} onInspectRule={(ruleId) => { setInspectedRuleId(ruleId); onTabChange("rule"); }} coverage={coverage} renderRuleReference={renderRuleReference} /></Tabs.Content>
       <Tabs.Content value="decisions"><NodeDecisions decisions={inspection.decisions} origins={node.provenance ?? []} options={architectureOptions} reference={reference} presets={inspection.presets} /></Tabs.Content>
+      <Tabs.Content value="rule">{inspectedRule && ruleExplanation?.status === "available" ? <RuleExplanation rule={inspectedRule} explanation={ruleExplanation} renderRuleReference={renderRuleReference} onShowEffect={onShowEffect} onConfigureDecision={onConfigureDecision} /> : <div className="node-tab-content rule-inspector-empty"><InfoCircledIcon /><h3>Select a rule to inspect</h3><p>Open Checks and use the information icon beside a rule to see its conditions and configuration sources.</p><button type="button" onClick={() => onTabChange("checks")}>Browse checks</button></div>}</Tabs.Content>
     </Tabs.Root>
   </>;
 }

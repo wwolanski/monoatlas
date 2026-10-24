@@ -1,20 +1,15 @@
-import { Cross2Icon } from "@radix-ui/react-icons";
+import { ProjectionStatusBadge } from "@web/features/architecture-explorer/ui/components/tree/projection-status.js";
 
 import type { ArchitectureImportProjection } from "@repoatlas/analyzer/architecture";
 import type { ReactElement } from "react";
 
-const statuses = ["allowed", "forbidden", "conditional", "partial", "unavailable"] as const;
-
-export function ImportProjectionBanner({ projection, onClear }: { projection: ArchitectureImportProjection; onClear: () => void }): ReactElement {
-  return <section className="import-projection-banner" aria-label="Import direction highlights" aria-live="polite">
-    <div className="import-projection-summary">
-      <span>Imports from <code>{projection.sourcePath}</code></span>
-      <button type="button" className="import-projection-clear" aria-label="Clear import direction highlights" onClick={onClear}><Cross2Icon /></button>
-    </div>
-    <div className="import-projection-legend" aria-label="Import status legend">
-      {statuses.map((status) => <span key={status} className={`import-status-chip status-${status}`}>{status}</span>)}
-    </div>
-    <p className="import-projection-hint">{projection.available ? "Conditional and partial results need review; unavailable means the analyzer cannot determine the direction." : "The analyzer cannot determine import directions from this folder."}</p>
-    {projection.limitations.length > 0 && <ul className="import-projection-limitations">{projection.limitations.map((limitation) => <li key={limitation}>{limitation}</li>)}</ul>}
+export function ImportProjectionBanner({ projection }: { projection: ArchitectureImportProjection }): ReactElement {
+  const statuses = [...new Set(projection.targets.map((target) => target.status))];
+  return <section className="import-projection-banner projection-legend" aria-label="Import direction highlights">
+    <span className="sr-only">Imports from {projection.sourcePath}</span>
+    <div className="projection-legend-row"><span>Import destinations</span><div className="import-projection-legend" aria-label="Import status legend">
+      {statuses.map((status) => <ProjectionStatusBadge key={status} status={status} importDetails="" />)}
+    </div></div>
+    <p className="field-hint">{projection.available ? "Dimmed destinations are blocked. Hover a badge for the import rules and conditions." : "The analyzer cannot determine import directions from this folder."}</p>
   </section>;
 }

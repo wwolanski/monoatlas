@@ -8,7 +8,7 @@ import { SeedDesignFeature } from "@web/features/seed-design/index.js";
 import "@web/app/routes/structure.css";
 
 export function StructurePage(): ReactElement {
-  return <SeedDesignFeature>{(workspace) => <ArchitectureExplorer {...workspace}
+  return <SeedDesignFeature renderRuleReference={(code) => <RuleReference code={code} />}>{(workspace) => <ArchitectureExplorer {...workspace}
     renderRuleReference={(code) => <RuleReference code={code} />}
     renderWorkspace={(slots) => <AppShell {...slots} page="structure" />} />}</SeedDesignFeature>;
 }

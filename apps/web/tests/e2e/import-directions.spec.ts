@@ -23,6 +23,13 @@ test("highlights allowed and forbidden destinations and clears by toggle or view
   await page.getByRole("textbox", { name: "Search structure" }).fill("");
   await expect(row(page, allowed)).toHaveAttribute("data-import-status", "allowed");
   await expect(row(page, forbidden)).toHaveAttribute("data-import-status", "forbidden");
+  await row(page, allowed).locator(".policy-status-label").hover();
+  await expect(page.getByRole("tooltip")).toContainText("Imports from the selected source may target this location");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("tooltip")).toHaveCount(0);
+  await row(page, forbidden).locator(".policy-status-label").hover();
+  await expect(page.getByRole("tooltip")).toContainText("Dimmed destinations cannot be imported from the selected source");
+  await page.keyboard.press("Escape");
 
   await sourceButton.click();
   await expect(page.getByRole("region", { name: "Import direction highlights" })).toHaveCount(0);

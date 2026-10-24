@@ -15,7 +15,9 @@ import type { ConfigurationProps } from "@web/features/seed-design/ui/components
 
 import type { ReactElement } from "react";
 
-export function ConfigurationModules({ moduleIds, options, reference, featureName, updatePreset, updateDecision, updateExtension, policyModel, onPolicySelectionChange, decisionRecord = [] }: ConfigurationProps & { moduleIds: readonly string[] }): ReactElement {
+import "@web/features/seed-design/ui/components/configuration/configuration-policy-effects.css";
+
+export function ConfigurationModules({ moduleIds, options, reference, featureName, updatePreset, updateDecision, updateExtension, policyModel, onPolicySelectionChange, renderRuleReference, decisionRecord = [] }: ConfigurationProps & { moduleIds: readonly string[] }): ReactElement {
   const activeExtensionIds = new Set(extensions.filter(([id]) => options.extensions[id]).map(([id]) => id));
   const moduleCards = moduleIds.map((id) => ({
     id,
@@ -76,7 +78,8 @@ export function ConfigurationModules({ moduleIds, options, reference, featureNam
               <p className="field-hint">{selectedOption?.description ?? definition.description}</p>
               {currentDecision && <p className="field-hint">Effective value: {currentDecision.value} · {currentDecision.scope}: {currentDecision.owner} · source: {currentDecision.source}{currentDecision.preset ? ` (${currentDecision.preset.preset}@${currentDecision.preset.version})` : ""}</p>}
               {effects.length > 0 && <details className="configuration-policy-effects"><summary>Policy effects for {definition.label}</summary>
-                {effects.map((effect) => <div key={effect.instanceId}><PolicyEffectDetails effect={effect} />
+                <p className="configuration-policy-effects-intro">These effects describe architecture constraints selected by this choice. Linked checks show which rules provide evidence for those constraints.</p>
+                {effects.map((effect) => <div className="configuration-policy-effect-card" key={effect.instanceId}><PolicyEffectDetails effect={effect} renderRuleReference={renderRuleReference} />
                   {effect.projection.support === "spatial" && onPolicySelectionChange && <button type="button" onClick={() => onPolicySelectionChange({ effectId: effect.definitionId, owner: effect.owner })}>Show {effect.label} in structure</button>}
                 </div>)}
               </details>}

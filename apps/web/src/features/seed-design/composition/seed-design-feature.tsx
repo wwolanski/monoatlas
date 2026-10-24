@@ -24,14 +24,14 @@ interface SeedWorkspace {
   policyProjectionNotice: string | null;
   onDismissPolicyProjectionNotice: () => void;
 }
-interface SeedDesignFeatureProps { children: (workspace: SeedWorkspace) => ReactNode; }
+interface SeedDesignFeatureProps { children: (workspace: SeedWorkspace) => ReactNode; renderRuleReference?: (code: string) => ReactNode; }
 
-function SeedDesignWorkspace({ children }: SeedDesignFeatureProps): ReactNode {
+function SeedDesignWorkspace({ children, renderRuleReference }: SeedDesignFeatureProps): ReactNode {
   const state = useSeedDesign();
   const policy = usePolicyComparison(state.project);
   const navigation = usePolicyNavigation(state.setActiveFeatureName, policy.current, state.activeFeatureName);
   const reference = state.project.references.find((item) => item.nodes.some((node) => node.role === "feature" && node.owner === state.activeFeatureName)) ?? state.project.references[0];
-  const sidebar = reference ? <Configuration {...state} {...navigation} policyModel={policy.current} policyComparison={policy.comparison} featureName={state.activeFeatureName}
+  const sidebar = reference ? <Configuration {...state} {...navigation} renderRuleReference={renderRuleReference} policyModel={policy.current} policyComparison={policy.comparison} featureName={state.activeFeatureName}
     setFeatureName={(name) => state.renameFeature(state.activeFeatureName, name)} selectFeatureName={state.setActiveFeatureName}
     reference={reference} decisionRecord={reference.decisionRecord} /> : <EmptyState title="No architecture">Configure a feature to begin.</EmptyState>;
   return children({ project: state.project, activeFeatureName: state.activeFeatureName, featureCount: state.design.featureNames.length,
@@ -41,6 +41,6 @@ function SeedDesignWorkspace({ children }: SeedDesignFeatureProps): ReactNode {
     exportAction: <SeedDialog design={state.design} project={state.project} disabled={!state.valid} /> });
 }
 
-export function SeedDesignFeature({ children }: SeedDesignFeatureProps): ReactElement {
-  return <SeedDesignProvider><SeedDesignWorkspace>{children}</SeedDesignWorkspace></SeedDesignProvider>;
+export function SeedDesignFeature({ children, renderRuleReference }: SeedDesignFeatureProps): ReactElement {
+  return <SeedDesignProvider><SeedDesignWorkspace renderRuleReference={renderRuleReference}>{children}</SeedDesignWorkspace></SeedDesignProvider>;
 }
