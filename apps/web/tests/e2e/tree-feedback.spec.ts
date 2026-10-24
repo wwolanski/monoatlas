@@ -2,6 +2,8 @@ import { expect, test } from "@playwright/test";
 
 import type { Page } from "@playwright/test";
 
+import { collapseTreePath, expandTreePath, setSwitchState } from "./helpers.js";
+
 const application = "client/src/features/orders/application";
 const state = `${application}/state`;
 const row = (page: Page, path: string) => page.getByRole("button", { name: `Inspect ${path}`, exact: true }).locator("..");
@@ -11,11 +13,17 @@ test.beforeEach(async ({ page }) => {
   await page.goto("/structure.html");
   await page.getByRole("tab", { name: "State", exact: true }).click();
   await page.clock.pauseAt(new Date("2026-01-01T11:00:00Z"));
+  await setSwitchState(page, "Feature application state", false);
+  await page.clock.runFor(3000);
+  await expect(row(page, state)).toHaveCount(0);
+  await expect(row(page, `${state}/store`)).toHaveCount(0);
+  await expect(row(page, `${state}/store/store.ts`)).toHaveCount(0);
 });
 
 test("highlights for two seconds, then slides removed rows left before closing the gap", async ({ page }) => {
   await expect(page.locator(".file-change-highlight")).toHaveCount(0);
-  await page.getByRole("switch", { name: "Feature application state", exact: true }).click();
+  await expandTreePath(page, application);
+  await setSwitchState(page, "Feature application state", true);
   await expect(row(page, state).locator(".is-added")).toHaveCount(1);
   await expect(row(page, state).locator(".file-new-marker")).toHaveCount(0);
   await expect(row(page, state).locator(".is-added")).toHaveCSS("animation-duration", "2s");
@@ -23,11 +31,13 @@ test("highlights for two seconds, then slides removed rows left before closing t
   await expect(row(page, state).locator(".is-added")).toHaveCount(1);
   await page.clock.runFor(1);
   await expect(row(page, state).locator(".file-change-highlight")).toHaveCount(0);
+  // Let the structural tree finish its position transition before measuring the gap.
+  await page.clock.runFor(240);
 
   const followingRow = row(page, `${application}/use-cases`);
   const beforeRemoval = await followingRow.evaluate((element) => element.getBoundingClientRect().top);
   const removedTop = await row(page, state).evaluate((element) => element.getBoundingClientRect().top);
-  await page.getByRole("switch", { name: "Feature application state", exact: true }).click();
+  await setSwitchState(page, "Feature application state", false);
   await expect(row(page, state).locator(".is-removed")).toHaveCount(1);
   await expect(row(page, state).locator(".file-name")).toHaveCSS("transition-duration", "2s");
   await expect(row(page, state).getByRole("button", { name: `Inspect ${state}`, exact: true })).toBeDisabled();
@@ -49,9 +59,9 @@ test("highlights for two seconds, then slides removed rows left before closing t
 });
 
 test("notifies the nearest visible folder and keeps NEW until the new row is hovered", async ({ page }) => {
-  await page.getByRole("button", { name: `Collapse ${application}`, exact: true }).click();
+  await collapseTreePath(page, application);
   await page.clock.runFor(200);
-  await page.getByRole("switch", { name: "Feature application state", exact: true }).click();
+  await setSwitchState(page, "Feature application state", true);
   await expect(row(page, application).locator(".is-added")).toHaveCount(1);
   await expect(row(page, state)).toHaveCount(0);
   await page.clock.runFor(2000);
@@ -72,7 +82,7 @@ test("notifies the nearest visible folder and keeps NEW until the new row is hov
   await page.clock.runFor(200);
   await expect(row(page, state).locator(".file-new-marker")).toHaveCount(0);
   await page.getByRole("button", { name: `Collapse ${application}`, exact: true }).click();
-  await page.getByRole("switch", { name: "Feature application state", exact: true }).click();
+  await setSwitchState(page, "Feature application state", false);
   await expect(row(page, application).locator(".is-removed")).toHaveCount(1);
   await page.getByRole("button", { name: `Expand ${application}`, exact: true }).click();
   await expect(row(page, state)).toHaveCount(0);
@@ -92,6 +102,8 @@ test("searching, expanding and switching views do not create change notification
 test("animates row positions on collapse and expand, and handles an interrupted transition", async ({ page }) => {
   const source = row(page, "client");
   const position = async (): Promise<number> => source.evaluate((element) => element.getBoundingClientRect().top);
+  await page.getByRole("button", { name: "Expand .repoatlas", exact: true }).click();
+  await page.clock.runFor(240);
   const start = await position();
   await page.getByRole("button", { name: "Collapse .repoatlas", exact: true }).click();
   await page.clock.runFor(48);
@@ -116,6 +128,10 @@ test("animates row positions on collapse and expand, and handles an interrupted 
   expect(await position()).toBeCloseTo(start, 0);
   await expect(page.getByRole("button", { name: "Inspect .repoatlas/config.yaml", exact: true })).toHaveCount(1);
 
+  await expandTreePath(page, application);
+  await page.clock.runFor(240);
+  await expandTreePath(page, `${application}/ports`);
+  await page.clock.runFor(240);
   const workspace = page.locator(".workspace-content");
   await workspace.evaluate((element) => { element.scrollTop = 300; });
   const following = row(page, `${application}/use-cases`);
@@ -138,10 +154,15 @@ test("respects reduced motion while keeping two-second feedback", async ({ page 
   await page.reload();
   await page.getByRole("tab", { name: "State", exact: true }).click();
   await page.clock.pauseAt(new Date("2026-01-01T12:00:00Z"));
-  await page.getByRole("switch", { name: "Feature application state", exact: true }).click();
+  await setSwitchState(page, "Feature application state", false);
+  await page.clock.runFor(3000);
+  await expandTreePath(page, application);
+  await setSwitchState(page, "Feature application state", true);
   await expect(row(page, state).locator(".is-added")).toHaveCSS("animation-name", "none");
   await page.clock.runFor(2000);
   await expect(page.locator(".file-change-highlight")).toHaveCount(0);
+  await page.getByRole("button", { name: "Expand .repoatlas", exact: true }).click();
+  await page.clock.runFor(240);
   await page.getByRole("button", { name: "Collapse .repoatlas", exact: true }).click();
   await page.clock.runFor(32);
   await expect(row(page, "client").locator("..")).toHaveCSS("transform", "none");

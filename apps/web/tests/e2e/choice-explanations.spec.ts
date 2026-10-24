@@ -2,6 +2,8 @@ import { expect, test } from "@playwright/test";
 
 import type { Page } from "@playwright/test";
 
+import { setSwitchState } from "./helpers.js";
+
 async function category(page: Page, name: string): Promise<void> {
   await page.getByRole("tablist", { name: "Configuration categories" }).getByRole("tab", { name, exact: true }).click();
 }
@@ -9,8 +11,12 @@ async function category(page: Page, name: string): Promise<void> {
 test("shows folder responsibilities and changes action layout independently of selectors", async ({ page }, testInfo) => {
   await page.goto("/structure.html");
   await category(page, "State");
-  await page.getByRole("switch", { name: "Feature UI state", exact: true }).click();
+  await setSwitchState(page, "Feature UI state", true);
   const state = page.getByRole("group", { name: "Feature UI state", exact: true });
+  await state.getByRole("combobox", { name: "UI state actions", exact: true }).click();
+  await page.getByRole("radiogroup", { name: "UI state actions", exact: true }).getByRole("radio", { name: "Beside state", exact: true }).click();
+  await state.getByRole("combobox", { name: "UI state selectors", exact: true }).click();
+  await page.getByRole("radiogroup", { name: "UI state selectors", exact: true }).getByRole("radio", { name: "Beside state", exact: true }).click();
   const actions = state.getByRole("combobox", { name: "UI state actions", exact: true });
   const selectors = state.getByRole("combobox", { name: "UI state selectors", exact: true });
   await expect(actions).toContainText("Beside state");
@@ -69,7 +75,7 @@ test("explains the unavailable React direct API choice and restores focus", asyn
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("/structure.html");
   await category(page, "State");
-  await page.getByRole("switch", { name: "Feature UI state", exact: true }).click();
+  await setSwitchState(page, "Feature UI state", true);
   const state = page.getByRole("group", { name: "Feature UI state", exact: true });
   const trigger = state.getByRole("combobox", { name: "UI state writes", exact: true });
   await expect(state).not.toContainText("Decision ui-state-engine=");
@@ -106,7 +112,7 @@ test("explains the unavailable React direct API choice and restores focus", asyn
 test("opens an incoming dependency explanation entirely with the keyboard", async ({ page }) => {
   await page.goto("/structure.html");
   await category(page, "State");
-  await page.getByRole("switch", { name: "Feature UI state", exact: true }).click();
+  await setSwitchState(page, "Feature UI state", true);
   const trigger = page.getByRole("combobox", { name: "UI state binding", exact: true });
   await trigger.focus();
   await page.keyboard.press("ArrowDown");
@@ -160,7 +166,7 @@ test("explains example prerequisites while allowing neutral starters to be exclu
   await expect(dialog).toContainText("Backend integration");
   await page.keyboard.press("Escape");
   await category(page, "State");
-  await page.getByRole("switch", { name: "Feature UI state", exact: true }).click();
+  await setSwitchState(page, "Feature UI state", true);
   await category(page, "Seed");
   const productFilters = page.getByRole("checkbox", { name: "Include Product filters example for orders", exact: true });
   await productFilters.check();

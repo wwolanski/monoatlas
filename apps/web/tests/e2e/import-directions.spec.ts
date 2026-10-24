@@ -2,6 +2,8 @@ import { expect, test } from "@playwright/test";
 
 import type { Page } from "@playwright/test";
 
+import { expandTreePath, setSwitchState } from "./helpers.js";
+
 const source = "client/src/features/orders/ui";
 const allowed = "client/src/features/orders/application";
 const forbidden = "client/src/features/orders/infrastructure";
@@ -9,6 +11,9 @@ const row = (page: Page, path: string) => page.getByRole("button", { name: `Insp
 
 test("highlights allowed and forbidden destinations and clears by toggle or view change", async ({ page }) => {
   await page.goto("/structure.html");
+  await page.getByRole("tab", { name: "State", exact: true }).click();
+  await setSwitchState(page, "Feature application state", false);
+  await setSwitchState(page, "Feature UI state", false);
   await page.getByRole("textbox", { name: "Search structure" }).fill(source);
 
   const sourceButton = page.getByRole("button", { name: `Show allowed imports from ${source}`, exact: true });
@@ -32,12 +37,14 @@ test("highlights allowed and forbidden destinations and clears by toggle or view
 test("clears an active source when configuration removes its directory", async ({ page }) => {
   await page.goto("/structure.html");
   await page.getByRole("tab", { name: "State", exact: true }).click();
-  const stateSwitch = page.getByRole("switch", { name: "Feature application state", exact: true });
-  await stateSwitch.click();
+  await setSwitchState(page, "Feature application state", false);
+  await setSwitchState(page, "Feature application state", true);
+  await expandTreePath(page, "client/src/features/orders/application");
 
   const uiSourceButton = page.getByRole("button", { name: `Show allowed imports from ${source}`, exact: true });
   await uiSourceButton.click();
   const statePath = "client/src/features/orders/application/state";
+  await expandTreePath(page, statePath);
   await expect(row(page, statePath)).toHaveAttribute("data-import-status", "conditional");
 
   const sourcePath = "client/src/features/orders/application/state/store";
@@ -46,7 +53,7 @@ test("clears an active source when configuration removes its directory", async (
   await sourceButton.click();
   await expect(page.getByRole("region", { name: "Import direction highlights" })).toContainText(sourcePath);
 
-  await stateSwitch.click();
+  await setSwitchState(page, "Feature application state", false);
   await expect(page.getByRole("region", { name: "Import direction highlights" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: `Inspect ${sourcePath}`, exact: true })).toHaveCount(0);
 });

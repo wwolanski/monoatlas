@@ -6,6 +6,8 @@ import type { Locator, Page, TestInfo } from "@playwright/test";
 import { createReferenceArchitecture } from "@repoatlas/analyzer/architecture";
 import { lintMessageRegistry } from "@repoatlas/analyzer/registry";
 
+import { setSwitchState } from "./helpers.js";
+
 const STRUCTURE_URL = "/structure.html";
 const RULES_URL = "/index.html";
 const REGISTRY_RULE_COUNT = Object.values(lintMessageRegistry as Record<string, Record<string, unknown>>)
@@ -25,7 +27,7 @@ async function chooseRadixOption(page: Page, label: string, option: string): Pro
     if (await toggle.getAttribute("aria-checked") !== String(option === "On")) await toggle.click();
     return;
   }
-  const trigger = page.getByRole("combobox", { name: label });
+  const trigger = page.getByRole("combobox", { name: label, exact: true });
   await trigger.click();
   await page.getByRole("radio", { name: option, exact: true }).click();
 }
@@ -91,10 +93,11 @@ test.describe("repository structure explorer", () => {
       await page.goto(STRUCTURE_URL);
       if (scenario.extension === "Server cache") {
         await selectConfigurationCategory(page, "Backend");
-        await chooseRadixOption(page, "Backend integration", "On");
+        await setSwitchState(page, "Backend integration", true);
       }
       await selectConfigurationCategory(page, scenario.category);
-      await chooseRadixOption(page, scenario.extension, "On");
+      await setSwitchState(page, scenario.extension, false);
+      await setSwitchState(page, scenario.extension, true);
       await chooseRadixOption(page, scenario.decision, scenario.option);
       await page.getByRole("textbox", { name: "Search structure" }).fill(scenario.path);
       const tree = page.getByRole("main", { name: "Repository explorer" });
@@ -116,8 +119,9 @@ test.describe("repository structure explorer", () => {
     await page.goto(STRUCTURE_URL);
     await selectConfigurationCategory(page, "State");
     const stateSwitch = page.getByRole("switch", { name: "Feature UI state", exact: true });
+    await setSwitchState(page, "Feature UI state", false);
     await expect(stateSwitch).toHaveAttribute("aria-checked", "false");
-    await stateSwitch.click();
+    await setSwitchState(page, "Feature UI state", true);
     await chooseRadixOption(page, "UI state selectors", "Selectors directory");
     await chooseRadixOption(page, "Shared UI state implementation", "React reducer + context");
     await chooseRadixOption(page, "UI state binding", "Separate hooks");
@@ -147,11 +151,12 @@ test.describe("repository structure explorer", () => {
     const download = await downloadPromise;
     const design = JSON.parse(await readFile(await download.path(), "utf8")) as SeedDesign;
     const reference = createReferenceArchitecture({ architecture: design.architecture, paths: design.paths, featureName: "orders" });
-    expect(design.architecture.features.orders.decisions["ui-state-selectors"]).toBe("directory");
     expect(reference.decisionRecord.find(({ id }) => id === "ui-state-engine"))
       .toMatchObject({ value: "react", active: true, source: "blueprint" });
     expect(reference.decisionRecord.find(({ id }) => id === "ui-state-binding"))
       .toMatchObject({ value: "hooks", active: true, source: "blueprint" });
+    expect(reference.decisionRecord.find(({ id }) => id === "ui-state-selectors"))
+      .toMatchObject({ value: "directory", active: true });
   });
 
   test("explains ordinary hook placement separately from the shared state binding", async ({ page }) => {
@@ -161,7 +166,8 @@ test.describe("repository structure explorer", () => {
     const hooks = "client/src/features/orders/ui/hooks";
     const stateHooks = `${hooks}/ui-state`;
     await selectConfigurationCategory(page, "State");
-    await chooseRadixOption(page, "Feature UI state", "On");
+    await setSwitchState(page, "Feature application state", false);
+    await setSwitchState(page, "Feature UI state", true);
     await expect(configuration).toContainText("Separate hooks is a RepoAtlas integration convention, not a React requirement.");
     await expect(configuration).not.toContainText('Decision ui-state-engine=react');
     await page.getByRole("combobox", { name: "UI state binding" }).click();
@@ -198,7 +204,7 @@ test.describe("repository structure explorer", () => {
     await chooseRadixOption(page, "Presentation hooks placement", "Hooks directory");
     await chooseRadixOption(page, "Presentation model placement", "Model directory");
     await selectConfigurationCategory(page, "State");
-    await chooseRadixOption(page, "Feature UI state", "On");
+    await setSwitchState(page, "Feature UI state", true);
     await selectConfigurationCategory(page, "Seed");
     const example = page.getByRole("checkbox", { name: "Include Product filters example for orders" });
     await expect(example).toBeEnabled();
@@ -292,7 +298,9 @@ test.describe("repository structure explorer", () => {
     const design = JSON.parse(await readFile(await download.path(), "utf8")) as SeedDesign;
     expect(design.architecture.features.orders.decisions["ui-state-engine"]).toBe("zustand");
     expect(design.architecture.features.orders.decisions["ui-state-subscriptions"]).toBe("atomic");
-    expect(design.architecture.features.orders.decisions["ui-state-selectors"]).toBe("directory");
+    const reference = createReferenceArchitecture({ architecture: design.architecture, paths: design.paths, featureName: "orders" });
+    expect(reference.decisionRecord.find(({ id }) => id === "ui-state-selectors"))
+      .toMatchObject({ value: "directory", active: true });
 
     await dialog.getByRole("button", { name: "Close seed preview" }).click();
     await chooseRadixOption(page, "UI state binding", "Direct consumption");
@@ -317,7 +325,7 @@ test.describe("repository structure explorer", () => {
     await chooseRadixOption(page, "Presentation hooks placement", "Hooks directory");
     await chooseRadixOption(page, "Presentation model placement", "Model directory");
     await selectConfigurationCategory(page, "State");
-    await chooseRadixOption(page, "Feature UI state", "On");
+    await setSwitchState(page, "Feature UI state", true);
 
     const tree = page.getByRole("main", { name: "Repository explorer" });
     for (const path of [
@@ -350,7 +358,7 @@ test.describe("repository structure explorer", () => {
     await chooseRadixOption(page, "Presentation hooks placement", "Hooks directory");
 
     await selectConfigurationCategory(page, "State");
-    await chooseRadixOption(page, "Feature UI state", "On");
+    await setSwitchState(page, "Feature UI state", true);
     await chooseRadixOption(page, "Shared UI state implementation", "React reducer + context");
     await expect(page.getByRole("combobox", { name: "Zustand subscription strategy", exact: true })).toHaveCount(0);
     await chooseRadixOption(page, "Shared UI state implementation", "Zustand v5");
@@ -988,6 +996,7 @@ test.describe("repository structure explorer", () => {
     await selectConfigurationCategory(page, "Backend");
     await chooseRadixOption(page, "Backend integration", "On");
     await selectConfigurationCategory(page, "State");
+    await setSwitchState(page, "Feature application state", false);
     await chooseRadixOption(page, "Server cache", "On");
     await chooseRadixOption(page, "Server cache library", "TanStack Query v5");
     await expect(page.locator(".projection-error")).toHaveCount(0);
