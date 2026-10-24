@@ -147,8 +147,8 @@ export function UnsafeRender(): ReactElement {
   console.log("PASS structural change through installed CLI preserves the working React app");
 
   const installedModules = path.join(consumer, "node_modules");
-  const { createSeedDesign } = await import(pathToFileURL(path.join(installedModules,
-    "@repoatlas/analyzer/src/public/architecture.js")).href);
+  const { createSeedDesign } = await import(pathToFileURL(
+    consumerRequire.resolve("@repoatlas/analyzer/architecture")).href);
   consumer = path.join(scratch, "custom-paths");
   fs.mkdirSync(consumer);
   run("git", ["init", "--quiet"]);

@@ -7,7 +7,8 @@ import { fileURLToPath } from "node:url";
 
 const script = fileURLToPath(import.meta.url);
 const repository = fileURLToPath(new URL("../../", import.meta.url));
-const destination = path.join(repository, "docs/vision/implementation/analyzer-m0/measurements.json");
+const m0Destination = path.join(repository, "docs/vision/implementation/analyzer-m0/measurements.json");
+const m6Destination = path.join(repository, "docs/vision/implementation/analyzer-m6/measurements.json");
 const entrypoints = ["", "/architecture", "/config", "/core", "/eslint", "/extension", "/providers", "/registry", "/workspace", "/eslint/config"];
 const mib = (bytes) => Math.round(bytes / 1024 / 1024 * 100) / 100;
 const milliseconds = (value) => Math.round(value * 100) / 100;
@@ -124,16 +125,18 @@ if (process.argv[1] && path.resolve(process.argv[1]) === script) {
     console.log(JSON.stringify(await sample(process.argv[3], process.argv[4], process.argv[5])));
   } else {
     const args = process.argv.slice(2);
-    const write = args[0] === "--write";
-    const runArguments = write ? args.slice(1) : args;
-    if (runArguments.length && (runArguments.length !== 2 || runArguments[0] !== "--runs")) throw new Error("Use [--write] [--runs N]. Without --write the benchmark prints JSON and does not update the baseline.");
+    const write = args.includes("--write");
+    const m6 = args.includes("--m6");
+    const runArguments = args.filter((argument) => !["--write", "--m6"].includes(argument));
+    if (runArguments.length && (runArguments.length !== 2 || runArguments[0] !== "--runs")) throw new Error("Use [--m6] [--write] [--runs N]. Without --write the benchmark prints JSON and does not update a measurement file.");
     const runs = runArguments.length ? Number(runArguments[1]) : 5;
     if (!Number.isInteger(runs) || runs < 1 || runs > 20) throw new Error("runs must be an integer between 1 and 20.");
     const result = await benchmark(runs);
     if (write) {
+      const destination = m6 ? m6Destination : m0Destination;
       fs.mkdirSync(path.dirname(destination), { recursive: true });
       fs.writeFileSync(destination, `${JSON.stringify(result, null, 2)}\n`);
-      console.log(`Recorded ${runs} fresh-process samples for each of ${result.imports.length} imports and ${result.analysis.length} analysis datasets.`);
+      console.log(`Recorded ${runs} fresh-process samples for each of ${result.imports.length} imports and ${result.analysis.length} analysis datasets in ${path.relative(repository, destination)}.`);
     } else console.log(JSON.stringify(result, null, 2));
   }
 }

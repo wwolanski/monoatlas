@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -107,10 +108,11 @@ try {
     ...(process.env.REPOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []), ...tarballs], installer);
 
   const installedModules = path.join(installer, "node_modules");
+  const installerRequire = createRequire(path.join(installer, "package.json"));
   const { parse: parseYaml } = await import(pathToFileURL(path.join(installedModules, "yaml/dist/index.js")).href);
   const installedCli = path.join(installedModules, "@repoatlas/cli/bin/repoatlas.js");
   const { createSeedDesign: createInstalledSeedDesign, createSeedProject } = await import(pathToFileURL(
-    path.join(installedModules, "@repoatlas/analyzer/src/public/architecture.js")).href);
+    installerRequire.resolve("@repoatlas/analyzer/architecture")).href);
 
   const lifecycleRoot = path.join(scratch, "installed-cli-lifecycle");
   fs.mkdirSync(lifecycleRoot, { recursive: true });

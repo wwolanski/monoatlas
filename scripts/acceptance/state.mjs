@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -92,10 +93,11 @@ try {
 
   const installedModules = path.join(installer, "node_modules");
   const installedCli = path.join(installedModules, "@repoatlas/cli/bin/repoatlas.js");
+  const installerRequire = createRequire(path.join(installer, "package.json"));
   const { createSeedDesign: createInstalledSeedDesign, createSeedProject } = await import(pathToFileURL(
-    path.join(installedModules, "@repoatlas/analyzer/src/public/architecture.js")).href);
+    installerRequire.resolve("@repoatlas/analyzer/architecture")).href);
   const { loadConfig } = await import(pathToFileURL(
-    path.join(installedModules, "@repoatlas/analyzer/src/public/config.js")).href);
+    installerRequire.resolve("@repoatlas/analyzer/config")).href);
   const project = createSeedProject(createInstalledSeedDesign(designOptions));
   const files = Object.fromEntries(project.entries.filter((entry) => entry.kind === "file")
     .map((entry) => [entry.path, entry.content]));

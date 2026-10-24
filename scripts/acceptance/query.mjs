@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -85,8 +86,9 @@ try {
   run(npm, ["install", "--no-audit", "--no-fund", "--no-save", "--no-package-lock",
     ...(process.env.REPOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []), ...tarballs]);
   cli = installedCli;
+  const consumerRequire = createRequire(path.join(consumer, "package.json"));
   const { createSeedDesign: createInstalledSeedDesign, createSeedProject: createInstalledSeedProject } = await import(pathToFileURL(
-    path.join(installedModules, "@repoatlas/analyzer/src/public/architecture.js")).href);
+    consumerRequire.resolve("@repoatlas/analyzer/architecture")).href);
 
   const queryArchitecture = {
     extensions: { "backend-integration": true, "server-cache": true },
