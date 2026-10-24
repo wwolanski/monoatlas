@@ -42,14 +42,14 @@
 .starter-choice small { display: block; margin-top: 5px; color: var(--muted); font-size: 10px; line-height: 1.6; }
 .starter-choice input { margin: 2px 0 0; accent-color: var(--accent); }
 .starter-choice:has(input:disabled) > label, .starter-choice:has(input:disabled) > span { opacity: .65; }
-.starter-master-choice { align-items: center; margin: 10px 0 18px; padding: 12px; border: 1px solid var(--border); border-radius: 7px; background: #fff; }
+.starter-master-choice { align-items: center; margin: 10px 0 18px; padding: 12px 0; }
 .starter-master-choice strong { display: block; font-size: 11px; font-weight: 600; }
 .starter-files { border-top: 1px solid var(--border); padding-top: 18px; }
 .starter-files > .section-label { margin: 0; }
 .starter-files > h4.section-label { margin-top: 16px; }
 .starter-files .starter-master-choice { margin: 4px 0 0; }
 .sidebar-inner { display: flex; flex-direction: column; min-height: 100%; padding-bottom: 22px; }
-.profile-card { display: flex; align-items: center; gap: 10px; padding: 12px; margin: 0 20px; border: 1px solid var(--border); border-radius: var(--radius-md); background: white; }
+.profile-card { display: flex; align-items: center; gap: 10px; padding: 12px 0; margin: 0 20px; }
 .profile-icon { display: flex; color: var(--accent); background: var(--accent-soft); padding: 7px; border-radius: 6px; }
 .profile-card > div { display: flex; flex-direction: column; gap: 1px; flex: 1; }
 .profile-card strong { font-size: 12px; font-weight: 550; }
@@ -57,9 +57,11 @@
 .config-section { margin: 26px 20px 0; }
 .config-section + .config-section { border-top: 1px solid var(--border); padding-top: 24px; }
 .config-section > .field:first-of-type { margin-top: 0; }
-.module-config-section { display: grid; gap: 12px; }
+.module-config-section { display: grid; gap: 0; }
 .module-config-section > .section-label { margin-bottom: 0; }
-.module-card { min-width: 0; padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: white; }
+.module-card { min-width: 0; padding: 20px 0; }
+.module-card + .module-card { border-top: 1px solid var(--border); }
+.module-card:last-child { padding-bottom: 0; }
 .module-card-heading { display: flex; align-items: center; gap: 9px; min-width: 0; }
 .module-card-heading h4 { min-width: 0; flex: 1; margin: 0; font-size: 12px; font-weight: 600; }
 .module-card-description { margin: 7px 0 0; color: var(--muted); font-size: 11px; line-height: 1.5; }
@@ -473,7 +475,7 @@
 .rule-inspector-content { gap: 14px; }
 .rule-inspector-heading { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .rule-inspector-heading > .rule-reference { flex: 1; min-width: 0; }
-.rule-effect-card { padding: 14px; border: 1px solid var(--gray-a5); border-radius: 8px; background: var(--gray-a1); min-width: 0; overflow-wrap: anywhere; }
+.rule-effect-card { padding: 16px 0 0; border-top: 1px solid var(--gray-a5); min-width: 0; overflow-wrap: anywhere; }
 .rule-effect-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
 .rule-effect-heading h3 { margin: 0; font-size: 12px; line-height: 1.5; }
 .rule-effect-assessment { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
@@ -481,7 +483,7 @@
 .rule-effect-presence { color: var(--gray-10); font-size: 10px; }
 .rule-effect-card .effect-relation { margin: 10px 0 6px; color: var(--gray-11); font-size: 10px; font-weight: 500; }
 .rule-effect-card .rule-effect-reason { font-size: 11px; line-height: 1.6; color: var(--gray-12); }
-.rule-effect-conditions { margin: 12px 0; padding: 10px; border-radius: 6px; background: var(--amber-a2); border: 1px solid var(--amber-a4); font-size: 11px; line-height: 1.6; }
+.rule-effect-conditions { margin: 12px 0; padding: 10px 0; border-top: 1px solid var(--gray-a4); font-size: 11px; line-height: 1.6; }
 .rule-effect-conditions h4 { margin: 0 0 6px; font-size: 10px; color: var(--amber-11); }
 .rule-effect-conditions ul { margin: 0; padding-left: 15px; }
 .rule-effect-conditions li + li { margin-top: 6px; }

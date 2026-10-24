@@ -2,10 +2,7 @@
   display: grid;
   gap: 12px;
   min-width: 0;
-  padding: 14px;
-  border: 1px solid var(--gray-a5);
-  border-radius: 9px;
-  background: var(--color-panel-solid, white);
+  padding: 0;
   color: var(--gray-12);
   font-size: 12px;
   line-height: 1.5;
@@ -64,21 +61,20 @@
 .policy-effect-check-section {
   display: grid;
   gap: 7px;
+  padding-top: 12px;
+  border-top: 1px solid var(--gray-a4);
 }
 
 .policy-effect-parameters {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
   gap: 6px;
   margin: 0;
 }
 
 .policy-effect-parameter {
   min-width: 0;
-  padding: 7px 9px;
-  border: 1px solid var(--gray-a4);
-  border-radius: 6px;
-  background: var(--gray-a2);
+  padding: 7px 0;
 }
 
 .policy-effect-parameter dt {
@@ -109,15 +105,16 @@
   display: grid;
   gap: 5px;
   min-width: 0;
-  padding: 8px;
-  border: 1px solid var(--gray-a4);
-  border-radius: 7px;
-  background: var(--gray-a2);
+  padding: 8px 0;
 }
+
+.policy-effect-check + .policy-effect-check { border-top: 1px solid var(--gray-a4); }
 
 .policy-effect-check .rule-reference {
   max-width: 100%;
   justify-content: flex-start;
+  padding-left: 0;
+  padding-right: 0;
   border-color: transparent;
   background: transparent;
 }
