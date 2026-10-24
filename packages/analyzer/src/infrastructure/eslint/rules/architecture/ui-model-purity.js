@@ -1,5 +1,6 @@
 import { stateContext } from "#src/infrastructure/eslint/rules/architecture/state-context.js";
 import { stateImports } from "#src/infrastructure/eslint/rules/architecture/state-imports.js";
+import { evaluateUiPolicyEffect, resolveUiPolicyEffect } from "#src/domain/architecture/ui-policy-contract.js";
 
 export default {
   meta: {
@@ -12,10 +13,16 @@ export default {
   create(context) {
     const state = stateContext(context);
     if (state?.node?.uiRole !== "model") return {};
+    const effect = resolveUiPolicyEffect(state.reference, "ui-model-purity");
     return stateImports(context, state).visitors((origins, node) => {
-      if (origins.some((origin) => origin.package
+      const runtimeDependency = origins.some((origin) => origin.package
         ? state.apis.some((api) => origin.package === api.package || origin.package.startsWith(`${api.package}/`))
-        : state.nodeFor(origin.file)?.statePolicy)) context.report({ node, messageId: "runtime" });
+        : state.nodeFor(origin.file)?.statePolicy);
+      const evaluation = evaluateUiPolicyEffect(effect, {
+        reference: state.reference, node: state.node,
+        facts: { runtimeDependency, dependencyKind: "value" },
+      });
+      if (evaluation.permission === "forbidden") context.report({ node, messageId: "runtime" });
     });
   },
 };

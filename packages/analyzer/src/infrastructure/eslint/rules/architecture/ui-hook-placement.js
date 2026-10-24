@@ -1,5 +1,6 @@
 import path from "node:path";
 import { stateContext } from "#src/infrastructure/eslint/rules/architecture/state-context.js";
+import { evaluateUiPolicyEffect, resolveUiPolicyEffect } from "#src/domain/architecture/ui-policy-contract.js";
 
 const hookName = (name) => typeof name === "string" && /^use[A-Z0-9]/.test(name);
 
@@ -67,22 +68,14 @@ export default {
     if (!state) return {};
     const reference = state.reference;
     if (!reference) return {};
-    const choice = reference.decisionRecord.find((entry) => entry.id === "ui-hooks" && entry.active)?.value;
-    if (!choice || !["colocated", "directory"].includes(choice)) return {};
-
+    const effect = resolveUiPolicyEffect(reference, "ui-hook-placement");
     const ui = reference.nodes.find((node) => node.nodeId === "feature.ui");
-    const components = reference.nodes.find((node) => node.nodeId === "feature.ui-components");
-    const hooks = reference.nodes.find((node) => node.nodeId === "feature.ui-hooks");
-    const resolved = state.node;
-    const exempt = ["binding", "runtime"].includes(resolved?.statePolicy?.responsibility);
     const filePath = path.relative(path.resolve(state.settings.root ?? state.cwd), state.filename).split(path.sep).join("/");
-    if (exempt || !ui?.path || !filePath.startsWith(`${ui.path}/`)) return {};
-
-    const allowed = choice === "colocated"
-      ? Boolean(components && resolved?.path && (resolved.path === components.path || resolved.path.startsWith(`${components.path}/`)))
-      : Boolean(hooks && resolved?.nodeId === hooks.nodeId && filePath.startsWith(`${hooks.path}/`));
-    if (allowed) return {};
-    const messageId = choice;
+    const evaluation = evaluateUiPolicyEffect(effect, {
+      reference, node: state.node ?? ui, path: filePath, facts: { recognizedHook: true },
+    });
+    if (evaluation.permission !== "forbidden") return {};
+    const messageId = effect.parameters.placement;
     return {
       FunctionDeclaration(node) { if (declaredHook(node)) context.report({ node, messageId }); },
       ExportDefaultDeclaration(node) {

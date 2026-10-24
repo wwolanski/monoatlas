@@ -1,6 +1,7 @@
 import path from "node:path";
 import { stateContext, unwrap, variableFor } from "#src/infrastructure/eslint/rules/architecture/state-context.js";
 import { stateImports } from "#src/infrastructure/eslint/rules/architecture/state-imports.js";
+import { evaluateUiPolicyEffect, resolveUiPolicyEffect } from "#src/domain/architecture/ui-policy-contract.js";
 
 const functions = new Set(["FunctionDeclaration", "FunctionExpression", "ArrowFunctionExpression"]);
 const hookName = (name) => /^use[A-Z0-9]/.test(name ?? "");
@@ -119,37 +120,29 @@ export default {
     if (!state?.reference) return {};
     const ui = state.reference.nodes.find((node) => node.nodeId === "feature.ui");
     const relative = path.relative(path.resolve(state.cwd, state.settings.root ?? "."), state.filename).split(path.sep).join("/");
-    if (!ui || !relative.startsWith(`${ui.path}/`) || state.node?.uiRole === "model") return {};
-    const choice = state.reference.decisionRecord.find((entry) => entry.id === "ui-local-state" && entry.active)?.value;
-    if (!["components", "components-and-hooks"].includes(choice)) return {};
-    const responsibility = state.policy?.responsibility;
-    // Definitions, selectors and bindings already reject these APIs through ARCH-028/029.
-    if (responsibility && responsibility !== "runtime") return {};
-    const components = state.reference.nodes.find((node) => node.uiRole === "components");
-    const hooks = state.reference.nodes.find((node) => node.uiRole === "hooks");
-    const hookPlacement = state.reference.decisionRecord.find((entry) => entry.id === "ui-hooks" && entry.active)?.value;
-    const inside = (node) => node && relative.startsWith(`${node.path}/`);
+    const effect = resolveUiPolicyEffect(state.reference, "ui-local-state");
+    const place = { reference: state.reference, node: state.node ?? ui, path: relative };
+    if (["out-of-scope", "unknown"].includes(evaluateUiPolicyEffect(effect, place).permission)) return {};
     const imports = stateImports(context, state);
     return {
       CallExpression(node) {
         const origins = imports.origins(node.callee);
         if (!reactApi(origins, ["useState", "useReducer"])) return;
-        if (responsibility === "runtime") {
-          if (state.policy.engine === "react") return;
-          if (state.policy.engine === "zustand") {
-            if (reactApi(origins, ["useState"]) && functionKind(enclosingFunction(node), imports) === "component" &&
-                retainsOwnStore(node, context, state, imports)) return;
-            context.report({ node, messageId: "runtime" });
-            return;
-          }
+        const evaluation = evaluateUiPolicyEffect(effect, { ...place, facts: {
+          api: reactApi(origins, ["useState"]) ? "useState" : "useReducer",
+          functionKind: functionKind(enclosingFunction(node), imports),
+          retainsOwnStore: state.policy?.responsibility === "runtime" && state.policy.engine === "zustand"
+            ? retainsOwnStore(node, context, state, imports) : false,
+        } });
+        if (evaluation.permission !== "forbidden") return;
+        if (state.policy?.responsibility === "runtime" && state.policy.engine === "zustand") {
+          context.report({ node, messageId: "runtime" });
+          return;
         }
-        const kind = functionKind(enclosingFunction(node), imports);
-        if (inside(components) && kind === "component") return;
-        if (choice === "components-and-hooks" && kind === "hook" &&
-            (hookPlacement === "colocated" ? inside(components) : inside(hooks))) return;
+        const permitsHooks = evaluation.conditions.some(({ id }) => id === "component-or-presentation-hook-function");
         context.report({ node, messageId: "boundary", data: {
-          allowed: choice === "components" ? "UI component responsibility" : "UI component or presentation hook responsibility",
-          hooks: choice === "components-and-hooks" ? " or a presentation hook in the selected hook boundary" : "",
+          allowed: permitsHooks ? "UI component or presentation hook responsibility" : "UI component responsibility",
+          hooks: permitsHooks ? " or a presentation hook in the selected hook boundary" : "",
         } });
       },
     };
