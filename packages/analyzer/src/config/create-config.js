@@ -1,3 +1,4 @@
+import { createResolverContext } from "#src/repository/resolver-context.js";
 import { assertExplicitRepositoryConfig } from "#src/config/explicit-config.js";
 import { createExtensionRuleConfig } from "#src/extension/index.js";
 import {
@@ -19,8 +20,6 @@ validateArchitectureCatalog(architectureDecisionCatalog, {
   ruleIds: Object.values(lintMessageRegistry).flatMap((category) => Object.values(category).map((rule) => rule.code)),
 });
 
-let resolverRunSequence = 0;
-
 function resolveExplicitConfig(config) {
   assertExplicitRepositoryConfig(config, { resolved: true });
   const authored = { ...config, paths: { ...config.paths }, testing: { ...config.testing }, tools: { ...config.tools, typecheck: { ...config.tools.typecheck } } };
@@ -41,11 +40,11 @@ function resolveExplicitConfig(config) {
 }
 
 export function createConfig({ config = {}, extension = null } = {}) {
-  const resolverCacheKey = ++resolverRunSequence;
+  const resolverContext = createResolverContext();
   const effectiveConfig = resolveExplicitConfig(config);
   const { baseConfig, extensionContext } = createBaseEslintConfig({
     effectiveConfig,
-    resolverCacheKey,
+    resolverContext,
   });
   const extensionRuleConfig = createExtensionRuleConfig(extension?.rules ?? {});
   const configBeforeExtension = [

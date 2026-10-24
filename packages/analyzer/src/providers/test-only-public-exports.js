@@ -1,3 +1,4 @@
+import { createResolverContext } from "#src/repository/resolver-context.js";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -296,6 +297,7 @@ export function checkTestOnlyPublicExports({
   alias = "@",
   ignores = [],
   ruleControls = {},
+  resolverContext = createResolverContext(),
 } = {}) {
   const absoluteRoot = path.resolve(root);
   const control = getRuleControl(ruleControls, TEST_ONLY_PUBLIC_EXPORT_RULE_ID);
@@ -306,7 +308,7 @@ export function checkTestOnlyPublicExports({
     );
   }
 
-  const settings = { root: absoluteRoot, paths, testing, alias };
+  const settings = { root: absoluteRoot, paths, testing, alias, resolverContext };
   const entrypoints = discoverFeatureEntrypoints(
     absoluteRoot,
     paths,

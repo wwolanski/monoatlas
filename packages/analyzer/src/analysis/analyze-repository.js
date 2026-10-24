@@ -1,3 +1,4 @@
+import { createResolverContext } from "#src/repository/resolver-context.js";
 import {
   diagnosticsSummary,
 } from "#src/core/diagnostic.js";
@@ -120,6 +121,7 @@ export async function analyzeRepository({
   if (!["check", "lint", "repo", "typecheck", "dead-code"].includes(command)) {
     throw new TypeError(`Unknown analysis command: ${command}`);
   }
+  const resolverContext = createResolverContext();
   const repositoryRoot = resolveRepositoryRoot(root);
   let config;
   try {
@@ -374,6 +376,7 @@ export async function analyzeRepository({
       "test-public-api",
       () =>
         checkTestOnlyPublicExports({
+          resolverContext,
           root: repositoryRoot,
           paths: config.paths,
           testing: config.testing,

@@ -1,3 +1,4 @@
+import { createResolverContext } from "#src/repository/resolver-context.js";
 import path from "node:path";
 import { getArchitectureOptions } from "#src/architecture/decision-options.js";
 import { repositoryControlCoverage } from "#src/analysis/control-coverage.js";
@@ -50,7 +51,8 @@ export function inspectRepositoryPath({ root = process.cwd(), target } = {}) {
   const config = resolveRepositoryConfig(parsed, directory, { discoverTools: false });
   if (!config.architecture) return result;
   result.architecture = { profile: config.architecture.profile, version: config.architecture.version };
-  const feature = featureForFile(absoluteTarget, config);
+  const resolverContext = createResolverContext();
+  const feature = featureForFile(absoluteTarget, config, repositoryRoot, resolverContext);
   // Unrecognized names are not feature instances and must not enter the resolver.
   const validFeature = feature && /^[a-zA-Z][a-zA-Z0-9_-]*$/.test(feature.name) &&
     !(absoluteTarget === feature.root && existence.exists && existence.kind !== "directory");

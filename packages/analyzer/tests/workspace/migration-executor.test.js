@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import { applyRepositoryChangePlan } from "@repoatlas/analyzer";
+import { analyzeRepository, applyRepositoryChangePlan } from "@repoatlas/analyzer";
 import { planRepositoryChange, recoverRepositoryChangePlan, seedWorkspace } from "@repoatlas/analyzer/workspace";
 import { canonicalJson } from "@/architecture/canonical-json.js";
 import { linkWorkspaceNodeModules } from "@tests/helpers/link-workspace-node-modules.js";
@@ -81,6 +81,27 @@ async function interruptDuringFinalization(root, plan) {
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
 
 describe("applying reviewed API moves", () => {
+  it("reanalyzes imports and observes their new targets after apply in the same process", async () => {
+    const root = fixture();
+    const plan = planFor(root);
+    const before = await analyzeRepository({ root, command: "repo" });
+    expect(before.errors).toEqual([]);
+    expect(before.diagnostics.filter((item) => item.ruleId === "TEST-002")).toEqual([]);
+
+    expect(await applyRepositoryChangePlan({ root, plan })).toMatchObject({ ok: true, status: "completed" });
+    const after = await analyzeRepository({ root, command: "repo" });
+    expect(after.errors).toEqual([]);
+    expect(after.diagnostics).toEqual(before.diagnostics);
+
+    // A new planning observation must resolve the moved dependency, not its old path.
+    const next = planRepositoryChange({ root, change: {
+      kind: "organize-api", feature: "orders", decisions: { "api-operations": "read-write" },
+    } });
+    expect(next.impact.imports).toContainEqual(expect.objectContaining({
+      path: `${api}/client.ts`, target: `${api}/read/fetch.ts`, status: "resolved",
+    }));
+  }, 30000);
+
   it("creates destinations before removing sources, preserves modes, and detects a reappearing source", async () => {
     const root = fixture();
     const source = `${api}/fetch.ts`;

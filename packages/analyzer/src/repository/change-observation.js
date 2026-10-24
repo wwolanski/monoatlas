@@ -1,10 +1,11 @@
+import { createResolverContext } from "#src/repository/resolver-context.js";
 import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { observeRepositoryPath } from "#src/repository/inspect-path.js";
-import { publicEntrypointsForSettings, resetModuleSpecifierResolverCaches, resolveModuleSpecifier } from "#src/repository/module-specifier-resolver.js";
+import { publicEntrypointsForSettings, resolveModuleSpecifier } from "#src/repository/module-specifier-resolver.js";
 import { getRuleControl } from "#src/config/rule-controls.js";
 
 export const contentFingerprint = (value) => `sha256:${createHash("sha256").update(value).digest("hex")}`;
@@ -155,7 +156,7 @@ export function observeArchitectureChange(root, config, comparison, proposed = c
       current = path.posix.dirname(current);
     }
   }
-  resetModuleSpecifierResolverCaches();
+  const resolverContext = createResolverContext();
   const imports = [];
   const relevant = new Set([...entries.keys()].filter((entry) => inside(featurePath, entry)));
   for (const target of targets) relevant.add(target);
@@ -163,7 +164,7 @@ export function observeArchitectureChange(root, config, comparison, proposed = c
     const parsed = dependencyLiterals(file, text);
     if (inside(featurePath, file)) limitations.push(...parsed.unknown);
     for (const dependency of parsed.dependencies) {
-      const resolved = resolveModuleSpecifier({ importerPath: path.join(root, file), specifier: dependency.specifier, settings: config, cwd: root });
+      const resolved = resolveModuleSpecifier({ importerPath: path.join(root, file), specifier: dependency.specifier, settings: config, resolverContext, cwd: root });
       let unsupportedLocalPath = null;
       if (!resolved && (dependency.specifier.startsWith("/") || dependency.specifier.startsWith("file:"))) {
         try {

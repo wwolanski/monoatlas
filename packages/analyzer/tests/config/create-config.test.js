@@ -1,10 +1,50 @@
 import path from "node:path";
+import fs from "node:fs";
+import os from "node:os";
 
+import { Linter } from "eslint";
+import tseslint from "typescript-eslint";
 import { describe, expect, it } from "vitest";
 
+import passThroughRule from "@/eslint-rules/architecture/no-pass-through-public-api.js";
 import { createConfig } from "../support/create-config.js";
 
 describe("config paths", () => {
+  it("shares observations across merged settings for one config and isolates a later config", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-eslint-context-"));
+    const featureRoot = path.join(root, "src/features/demo");
+    fs.mkdirSync(featureRoot, { recursive: true });
+    fs.writeFileSync(path.join(featureRoot, "index.ts"), 'export { value } from "./forward.js";\n');
+    fs.writeFileSync(path.join(featureRoot, "forward.ts"), 'export { value } from "./value.js";\n');
+    fs.writeFileSync(path.join(featureRoot, "value.ts"), "export const value = 1;\n");
+    try {
+      const authored = { root, paths: { source: "src", features: "src/features" } };
+      const lintConfig = () => [
+        ...createConfig({ config: authored })
+          .filter((entry) => entry.settings?.repoatlas)
+          .map(({ files, settings }) => ({ files, settings })),
+        {
+          files: ["**/*.ts"],
+          languageOptions: { parser: tseslint.parser },
+          plugins: { probe: { rules: { "pass-through": passThroughRule } } },
+          rules: { "probe/pass-through": "error" },
+        },
+      ];
+      const linter = new Linter({ cwd: root });
+      const lint = (config) => linter.verify(fs.readFileSync(path.join(featureRoot, "index.ts"), "utf8"), config, {
+        filename: path.join(featureRoot, "index.ts"),
+      });
+      const firstConfig = lintConfig();
+      expect(lint(firstConfig)).toMatchObject([{ messageId: "passThrough" }]);
+      fs.writeFileSync(path.join(featureRoot, "forward.ts"), "export const value = 1;\n");
+      expect(lint(lintConfig())).toEqual([]);
+      // Creating another config must not reset the observations of an active config.
+      expect(lint(firstConfig)).toMatchObject([{ messageId: "passThrough" }]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("supports a root source and omits patterns for disabled optional scopes", () => {
     const config = createConfig({
       config: {

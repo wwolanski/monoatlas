@@ -1,10 +1,10 @@
+import { createResolverContext } from "#src/repository/resolver-context.js";
 import fs from "node:fs";
 import path from "node:path";
 
 import { normalizePackagePolicy, resolvePackageLayers } from "#src/config/package-policy.js";
 import { readPackageManifest, scanPackageInventory } from "#src/repository/package-inventory.js";
 
-const inventoryCache = new Map();
 const INVENTORY_CACHE_LIMIT = 64;
 
 function inside(parent, candidate) {
@@ -13,11 +13,13 @@ function inside(parent, candidate) {
 }
 
 function packageInventory(settings = {}, cwd = process.cwd()) {
+  const resolverContext = settings.resolverContext ?? createResolverContext();
+  const inventoryCache = resolverContext.cache("package-inventory", () => new Map());
   const repositoryRoot = path.resolve(settings.root ?? cwd);
   const packagesPath = settings.paths?.packages;
   if (!packagesPath || settings.packagePolicy?.enabled === false) return [];
   const policy = normalizePackagePolicy(settings.packagePolicy, packagesPath);
-  const cacheKey = JSON.stringify([repositoryRoot, packagesPath, settings.resolverCacheKey, policy]);
+  const cacheKey = JSON.stringify([repositoryRoot, packagesPath, policy]);
   if (inventoryCache.has(cacheKey)) return inventoryCache.get(cacheKey);
   const inventory = scanPackageInventory(repositoryRoot, { scope: packagesPath });
   const packageNames = new Map();

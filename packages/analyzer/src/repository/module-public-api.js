@@ -1,3 +1,4 @@
+import { createResolverContext } from "#src/repository/resolver-context.js";
 import fs from "node:fs";
 import path from "node:path";
 import ts from "typescript";
@@ -7,9 +8,6 @@ import {
 } from "#src/repository/module-specifier-resolver.js";
 
 const MAX_CACHE_ENTRIES = 100_000;
-const packageManifestCache = new Map();
-const packageDataCache = new Map();
-const packageEntrypointCache = new Map();
 
 function isOutsideDirectory(directory, candidate) {
   const relative = path.relative(directory, candidate);
@@ -54,26 +52,21 @@ function stableCacheValue(value, seen = new Set()) {
   return result;
 }
 
-function cacheNamespaceFor(options) {
-  const resolverCacheKey = options?.resolverCacheKey;
-  if (resolverCacheKey !== undefined && resolverCacheKey !== null) {
-    return `run:${stableCacheValue(resolverCacheKey)}`;
-  }
-  return `fallback:${stableCacheValue(options)}`;
-}
-
 function filenameCwdCacheKey(filename, cwd, options) {
+  const { root, paths, publicEntrypoints, packagePolicy } = options ?? {};
   return JSON.stringify([
-    cacheNamespaceFor(options),
+    stableCacheValue({ root, paths, publicEntrypoints, packagePolicy }),
     path.resolve(filename),
     path.resolve(cwd),
   ]);
 }
 
-export function resetModulePublicApiCaches() {
-  packageManifestCache.clear();
-  packageDataCache.clear();
-  packageEntrypointCache.clear();
+function publicApiCaches(options) {
+  return options.resolverContext.cache("module-public-api", () => ({
+    packageManifestCache: new Map(),
+    packageDataCache: new Map(),
+    packageEntrypointCache: new Map(),
+  }));
 }
 
 export function moduleRootForPublicApi(filename, options) {
@@ -386,6 +379,7 @@ export function discoverPackageSourceEntrypoints(
 }
 
 function packageManifestFor(filename, cwd, options) {
+  const { packageManifestCache } = publicApiCaches(options);
   const cacheKey = filenameCwdCacheKey(filename, cwd, options);
   if (packageManifestCache.has(cacheKey)) {
     return packageManifestCache.get(cacheKey);
@@ -408,6 +402,7 @@ function packageManifestFor(filename, cwd, options) {
 }
 
 function packageDataFor(manifestPath, cwd, options) {
+  const { packageDataCache } = publicApiCaches(options);
   const cacheKey = filenameCwdCacheKey(manifestPath, cwd, options);
   if (packageDataCache.has(cacheKey)) return packageDataCache.get(cacheKey);
 
@@ -430,6 +425,7 @@ function packageDataFor(manifestPath, cwd, options) {
 }
 
 function isPackageEntrypoint(filename, cwd, options) {
+  const { packageEntrypointCache } = publicApiCaches(options);
   const cacheKey = filenameCwdCacheKey(filename, cwd, options);
   if (packageEntrypointCache.has(cacheKey)) {
     return packageEntrypointCache.get(cacheKey);
@@ -460,8 +456,9 @@ function isPackageEntrypoint(filename, cwd, options) {
 export function isDesignatedPublicApi(
   filename,
   cwd = process.cwd(),
-  options,
+  options = {},
 ) {
+  options = { ...options, resolverContext: options?.resolverContext ?? createResolverContext() };
   if (!filename || filename === "<input>" || filename === "<text>") {
     return false;
   }

@@ -61,6 +61,38 @@ function writeModuleTest(root) {
 }
 
 describe("TEST-002 test-only public export provider", () => {
+  it("sees a public entrypoint added after an unresolved import without resetting caches", () => {
+    const root = createProject();
+    writeModuleTest(root);
+    const entrypoint = path.join(root, "src/features/alpha/index.ts");
+    fs.unlinkSync(entrypoint);
+    // beta's existing entrypoint ensures the first run resolves consumer imports.
+    const input = options(root);
+    expect(checkTestOnlyPublicExports(input)).toEqual([]);
+
+    fs.writeFileSync(entrypoint, 'export { alphaHelper } from "./internal.js";\n');
+    expect(checkTestOnlyPublicExports(input)).toMatchObject([
+      { ruleId: "TEST-002", evidence: { symbol: "alphaHelper" } },
+    ]);
+  });
+
+  it("follows a changed entrypoint and its removal across standalone runs", () => {
+    const root = createProject();
+    writeModuleTest(root);
+    const input = options(root);
+    expect(checkTestOnlyPublicExports(input)).toMatchObject([
+      { ruleId: "TEST-002", location: { file: "src/features/alpha/index.ts" } },
+    ]);
+
+    const replacement = path.join(root, "src/features/alpha/index.tsx");
+    fs.renameSync(path.join(root, "src/features/alpha/index.ts"), replacement);
+    expect(checkTestOnlyPublicExports(input)).toMatchObject([
+      { ruleId: "TEST-002", location: { file: "src/features/alpha/index.tsx" } },
+    ]);
+    fs.unlinkSync(replacement);
+    expect(checkTestOnlyPublicExports(input)).toEqual([]);
+  });
+
   it("reports a public symbol consumed only by a module-owned test", () => {
     const root = createProject();
     writeModuleTest(root);

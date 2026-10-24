@@ -10,7 +10,6 @@ import rule from "@/eslint-rules/architecture/no-internal-reexports.js";
 import {
   discoverPackageSourceEntrypoints,
   isDesignatedPublicApi,
-  resetModulePublicApiCaches,
 } from "@/repository/module-public-api.js";
 import { fixturePath } from "@tests/support/fixture-path.js";
 
@@ -65,7 +64,6 @@ const ruleTester = new RuleTester({
 const temporaryRoots = [];
 
 afterEach(() => {
-  resetModulePublicApiCaches();
   for (const root of temporaryRoots.splice(0)) {
     fs.rmSync(root, { recursive: true, force: true });
   }

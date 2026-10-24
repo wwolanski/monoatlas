@@ -1,3 +1,4 @@
+import { createResolverContext } from "#src/repository/resolver-context.js";
 import fs from "node:fs";
 import path from "node:path";
 import ts from "typescript";
@@ -125,6 +126,7 @@ function hasRequireBinding(contents, file) {
 
 /** Plan literal module-reference edits for a set of repository file moves. */
 export function planMigrationReferences({ root, config, moves = [], observation } = {}) {
+  const resolverContext = createResolverContext();
   const absoluteRoot = path.resolve(root ?? process.cwd());
   const moveMap = new Map();
   const moveSources = new Set();
@@ -200,7 +202,7 @@ export function planMigrationReferences({ root, config, moves = [], observation 
     const text = observeFile(importer);
     if (text === null) continue;
     const importerMoves = moveSources.has(importer);
-    const resolved = resolveModuleSpecifier({ importerPath: path.resolve(absoluteRoot, importer), specifier: edge.specifier, settings: config, cwd: absoluteRoot });
+    const resolved = resolveModuleSpecifier({ importerPath: path.resolve(absoluteRoot, importer), specifier: edge.specifier, settings: config, resolverContext, cwd: absoluteRoot });
     const target = resolved?.target
       ? slash(path.relative(absoluteRoot, resolved.target))
       : edge.referenceKind === "unsupported-path" ? edge.target : null;

@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { createResolverContext } from "#src/repository/resolver-context.js";
 
 export const DEFAULT_EXTENSION_MAP = Object.freeze({
   ".ts": ".js",
@@ -142,10 +143,6 @@ function stableSerialize(value, seen = new Set()) {
 
 function settingsCacheValue(settings) {
   return {
-    // createConfig() may provide either key. They isolate caches when a
-    // long-lived ESLint process reuses otherwise identical paths.
-    cacheKey: settings?.cacheKey,
-    resolverCacheKey: settings?.resolverCacheKey,
     root: settings?.root,
     source: settings?.paths?.source,
     features: settings?.paths?.features,
@@ -158,17 +155,34 @@ function sameSettingsCacheValue(left, right) {
   return Object.keys(right).every((key) => left[key] === right[key]);
 }
 
-let settingsKeyCache = new WeakMap();
+const FEATURE_CONTEXT = Symbol("repoatlas.resolverContext");
 
-function settingsCacheKey(settings, cwd) {
+function resolverState(resolverContext) {
+  return resolverContext.cache("module-specifier-resolver", () => ({
+    settingsKeyCache: new WeakMap(),
+    statCache: createLruCache(CACHE_LIMITS.stat),
+    resolveCache: createLruCache(CACHE_LIMITS.resolve),
+    sourceRootCache: createLruCache(CACHE_LIMITS.sourceRoot),
+    featuresRootCache: createLruCache(CACHE_LIMITS.featuresRoot),
+    projectRootsCache: createLruCache(CACHE_LIMITS.projectRoots),
+    featureCache: createLruCache(CACHE_LIMITS.feature),
+    entrypointPathsCache: createLruCache(CACHE_LIMITS.entrypointPaths),
+    featureEntrypointCache: createLruCache(CACHE_LIMITS.featureEntrypoint),
+    cacheStats: { statHits: 0, statMisses: 0, resolveHits: 0, resolveMisses: 0 },
+    featureCacheNamespaces: new WeakMap(),
+  }));
+}
+
+function settingsCacheKey(settings, cwd, resolverContext) {
+  const state = resolverState(resolverContext);
   if (
     settings !== null &&
     (typeof settings === "object" || typeof settings === "function")
   ) {
-    let keysByCwd = settingsKeyCache.get(settings);
+    let keysByCwd = state.settingsKeyCache.get(settings);
     if (!keysByCwd) {
       keysByCwd = new Map();
-      settingsKeyCache.set(settings, keysByCwd);
+      state.settingsKeyCache.set(settings, keysByCwd);
     }
     const cached = keysByCwd.get(cwd);
     const currentValue = settingsCacheValue(settings);
@@ -184,23 +198,9 @@ function settingsCacheKey(settings, cwd) {
   return stableSerialize({ cwd, settings: settingsCacheValue(settings) });
 }
 
-const statCache = createLruCache(CACHE_LIMITS.stat);
-const resolveCache = createLruCache(CACHE_LIMITS.resolve);
-const sourceRootCache = createLruCache(CACHE_LIMITS.sourceRoot);
-const featuresRootCache = createLruCache(CACHE_LIMITS.featuresRoot);
-const projectRootsCache = createLruCache(CACHE_LIMITS.projectRoots);
-const featureCache = createLruCache(CACHE_LIMITS.feature);
-const entrypointPathsCache = createLruCache(CACHE_LIMITS.entrypointPaths);
-const featureEntrypointCache = createLruCache(CACHE_LIMITS.featureEntrypoint);
-
-const cacheStats = {
-  statHits: 0,
-  statMisses: 0,
-  resolveHits: 0,
-  resolveMisses: 0,
-};
-
-let featureCacheNamespaces = new WeakMap();
+function contextForSettings(settings) {
+  return settings?.resolverContext ?? createResolverContext();
+}
 
 export function isRelativeSpecifier(value) {
   return typeof value === "string" && RELATIVE_SPECIFIER.test(value);
@@ -268,16 +268,17 @@ function repositoryRoot(settings, cwd = process.cwd()) {
   );
 }
 
-function sourceRootForSettings(settings, cwd = process.cwd()) {
-  const cacheKey = settingsCacheKey(settings, cwd);
-  const cached = sourceRootCache.get(cacheKey);
+function sourceRootForSettings(settings, cwd = process.cwd(), resolverContext = contextForSettings(settings)) {
+  const state = resolverState(resolverContext);
+  const cacheKey = settingsCacheKey(settings, cwd, resolverContext);
+  const cached = state.sourceRootCache.get(cacheKey);
   if (cached !== undefined) return cached;
 
   const root = repositoryRoot(settings, cwd);
   const configuredSource = settings?.paths?.source;
   if (typeof configuredSource === "string" && configuredSource.trim() !== "") {
     const sourceRoot = path.normalize(path.resolve(root, configuredSource));
-    sourceRootCache.set(cacheKey, sourceRoot);
+    state.sourceRootCache.set(cacheKey, sourceRoot);
     return sourceRoot;
   }
 
@@ -291,16 +292,17 @@ function sourceRootForSettings(settings, cwd = process.cwd()) {
     const sourceRoot = path.normalize(
       path.dirname(path.resolve(root, configuredFeatures)),
     );
-    sourceRootCache.set(cacheKey, sourceRoot);
+    state.sourceRootCache.set(cacheKey, sourceRoot);
     return sourceRoot;
   }
-  sourceRootCache.set(cacheKey, root);
+  state.sourceRootCache.set(cacheKey, root);
   return root;
 }
 
-export function featuresRootForSettings(settings, cwd = process.cwd()) {
-  const cacheKey = settingsCacheKey(settings, cwd);
-  const cached = featuresRootCache.get(cacheKey);
+export function featuresRootForSettings(settings, cwd = process.cwd(), resolverContext = contextForSettings(settings)) {
+  const state = resolverState(resolverContext);
+  const cacheKey = settingsCacheKey(settings, cwd, resolverContext);
+  const cached = state.featuresRootCache.get(cacheKey);
   if (cached !== undefined) return cached;
 
   const configuredFeatures = settings?.paths?.features;
@@ -308,13 +310,13 @@ export function featuresRootForSettings(settings, cwd = process.cwd()) {
     typeof configuredFeatures !== "string" ||
     configuredFeatures.trim() === ""
   ) {
-    featuresRootCache.set(cacheKey, null);
+    state.featuresRootCache.set(cacheKey, null);
     return null;
   }
   const featuresRoot = path.normalize(
     path.resolve(repositoryRoot(settings, cwd), configuredFeatures),
   );
-  featuresRootCache.set(cacheKey, featuresRoot);
+  state.featuresRootCache.set(cacheKey, featuresRoot);
   return featuresRoot;
 }
 
@@ -326,14 +328,15 @@ function isInside(parentPath, candidatePath) {
   );
 }
 
-export function isConfiguredProjectFile(filename, settings, cwd = process.cwd()) {
+export function isConfiguredProjectFile(filename, settings, cwd = process.cwd(), resolverContext = contextForSettings(settings)) {
+  const state = resolverState(resolverContext);
   const candidate = absolutePath(filename, cwd);
   if (!candidate) return false;
 
-  const rootsKey = settingsCacheKey(settings, cwd);
-  let roots = projectRootsCache.get(rootsKey);
+  const rootsKey = settingsCacheKey(settings, cwd, resolverContext);
+  let roots = state.projectRootsCache.get(rootsKey);
   if (roots === undefined) {
-    roots = [sourceRootForSettings(settings, cwd)];
+    roots = [sourceRootForSettings(settings, cwd, resolverContext)];
     const configuredPackages = settings?.paths?.packages;
     if (
       typeof configuredPackages === "string" &&
@@ -345,38 +348,38 @@ export function isConfiguredProjectFile(filename, settings, cwd = process.cwd())
         ),
       );
     }
-    projectRootsCache.set(rootsKey, roots);
+    state.projectRootsCache.set(rootsKey, roots);
   }
   return roots.some((root) => isInside(root, candidate));
 }
 
-function existingFile(candidate, namespace) {
+function existingFile(candidate, namespace, state) {
   const normalizedCandidate = path.normalize(candidate);
   const cacheKey =
     namespace === undefined
       ? normalizedCandidate
       : `${namespace}\u0000${normalizedCandidate}`;
-  const cached = statCache.get(cacheKey);
+  const cached = state.statCache.get(cacheKey);
   if (cached !== undefined) {
-    cacheStats.statHits += 1;
+    state.cacheStats.statHits += 1;
     return cached;
   }
 
-  cacheStats.statMisses += 1;
+  state.cacheStats.statMisses += 1;
   let result = false;
   try {
     result = fs.statSync(normalizedCandidate).isFile();
   } catch {
     result = false;
   }
-  statCache.set(cacheKey, result);
+  state.statCache.set(cacheKey, result);
   return result;
 }
 
-function uniqueExistingFile(candidates, namespace) {
+function uniqueExistingFile(candidates, namespace, state) {
   const existing = [
     ...new Set(candidates.map((candidate) => path.normalize(candidate))),
-  ].filter((candidate) => existingFile(candidate, namespace));
+  ].filter((candidate) => existingFile(candidate, namespace, state));
   return existing.length === 1 ? existing[0] : null;
 }
 
@@ -426,6 +429,7 @@ export function moduleSpecifierCandidates({
   settings,
   extensionMap,
   cwd = process.cwd(),
+  resolverContext = contextForSettings(settings),
 } = {}) {
   if (typeof specifier !== "string") return null;
   const cleanSpecifier = stripSpecifierQueryAndHash(specifier);
@@ -439,7 +443,7 @@ export function moduleSpecifierCandidates({
     if (!importer) return { kind, cleanSpecifier, unresolved: null, candidates: [] };
     unresolved = path.resolve(path.dirname(importer), cleanSpecifier);
   } else {
-    const sourceRoot = sourceRootForSettings(settings, cwd);
+    const sourceRoot = sourceRootForSettings(settings, cwd, resolverContext);
     const aliasTarget = cleanSpecifier.slice(alias.length).replace(/^\/+/, "");
     unresolved = path.resolve(sourceRoot, aliasTarget);
   }
@@ -465,8 +469,10 @@ export function resolveModuleSpecifier({
   settings,
   extensionMap,
   cwd = process.cwd(),
+  resolverContext = contextForSettings(settings),
 } = {}) {
-  const namespace = settingsCacheKey(settings, cwd);
+  const state = resolverState(resolverContext);
+  const namespace = settingsCacheKey(settings, cwd, resolverContext);
   const cacheKey = stableSerialize({
     cwd,
     settings: namespace,
@@ -474,94 +480,97 @@ export function resolveModuleSpecifier({
     specifier,
     extensionMap,
   });
-  const cached = resolveCache.get(cacheKey);
+  const cached = state.resolveCache.get(cacheKey);
   if (cached !== undefined) {
-    cacheStats.resolveHits += 1;
+    state.cacheStats.resolveHits += 1;
     return cached === null ? null : { ...cached };
   }
 
-  cacheStats.resolveMisses += 1;
+  state.cacheStats.resolveMisses += 1;
   if (typeof specifier !== "string") {
-    resolveCache.set(cacheKey, null);
+    state.resolveCache.set(cacheKey, null);
     return null;
   }
 
-  const resolution = moduleSpecifierCandidates({ importerPath, specifier, settings, extensionMap, cwd });
+  const resolution = moduleSpecifierCandidates({ importerPath, specifier, settings, extensionMap, cwd, resolverContext });
   if (!resolution) {
-    resolveCache.set(cacheKey, null);
+    state.resolveCache.set(cacheKey, null);
     return null;
   }
   if (!resolution.unresolved) {
     const result = { kind: resolution.kind, cleanSpecifier: resolution.cleanSpecifier, target: null };
-    resolveCache.set(cacheKey, result);
+    state.resolveCache.set(cacheKey, result);
     return { ...result };
   }
-  const target = uniqueExistingFile(resolution.candidates, namespace);
+  const target = uniqueExistingFile(resolution.candidates, namespace, state);
   // Preserve the lexical destination even when no unique source file exists.
   // Impact inventories need it to retain unresolved incoming dependencies.
   const result = { kind: resolution.kind, cleanSpecifier: resolution.cleanSpecifier, target, unresolved: resolution.unresolved };
-  resolveCache.set(cacheKey, result);
+  state.resolveCache.set(cacheKey, result);
   return { ...result };
 }
 
-export function featureForFile(filename, settings, cwd = process.cwd()) {
-  const namespace = settingsCacheKey(settings, cwd);
+export function featureForFile(filename, settings, cwd = process.cwd(), resolverContext = contextForSettings(settings)) {
+  const state = resolverState(resolverContext);
+  const namespace = settingsCacheKey(settings, cwd, resolverContext);
   const cacheKey = stableSerialize({
     cwd,
     settings: namespace,
     filename,
   });
-  const cached = featureCache.get(cacheKey);
+  const cached = state.featureCache.get(cacheKey);
   if (cached !== undefined) {
     if (cached === null) return null;
     const result = { ...cached };
-    featureCacheNamespaces.set(result, namespace);
+    state.featureCacheNamespaces.set(result, namespace);
+    Object.defineProperty(result, FEATURE_CONTEXT, { value: resolverContext });
     return result;
   }
 
-  const featuresRoot = featuresRootForSettings(settings, cwd);
+  const featuresRoot = featuresRootForSettings(settings, cwd, resolverContext);
   const absoluteFilename = absolutePath(filename, cwd);
   if (!featuresRoot || !absoluteFilename || !isInside(featuresRoot, absoluteFilename)) {
-    featureCache.set(cacheKey, null);
+    state.featureCache.set(cacheKey, null);
     return null;
   }
 
   const relative = path.relative(featuresRoot, absoluteFilename);
   const [featureName] = relative.split(path.sep);
   if (!featureName || featureName === ".") {
-    featureCache.set(cacheKey, null);
+    state.featureCache.set(cacheKey, null);
     return null;
   }
 
   const moduleRoot = path.normalize(path.join(featuresRoot, featureName));
   if (!isInside(moduleRoot, absoluteFilename)) {
-    featureCache.set(cacheKey, null);
+    state.featureCache.set(cacheKey, null);
     return null;
   }
   const result = { name: featureName, root: moduleRoot };
-  featureCache.set(cacheKey, result);
+  state.featureCache.set(cacheKey, result);
   const publicResult = { ...result };
-  featureCacheNamespaces.set(publicResult, namespace);
+  state.featureCacheNamespaces.set(publicResult, namespace);
+  Object.defineProperty(publicResult, FEATURE_CONTEXT, { value: resolverContext });
   return publicResult;
 }
 
-function entrypointPaths(feature, entrypoints = DEFAULT_PUBLIC_ENTRYPOINTS) {
+function entrypointPaths(feature, entrypoints, state) {
   const cacheKey = stableSerialize({
     feature: { name: feature?.name, root: feature?.root },
     entrypoints,
   });
-  const cached = entrypointPathsCache.get(cacheKey);
+  const cached = state.entrypointPathsCache.get(cacheKey);
   if (cached !== undefined) return cached.slice();
 
   if (!feature?.root || !Array.isArray(entrypoints)) {
-    entrypointPathsCache.set(cacheKey, []);
+    state.entrypointPathsCache.set(cacheKey, []);
     return [];
   }
   const result = entrypoints
     .filter((entrypoint) => typeof entrypoint === "string" && entrypoint !== "")
     .map((entrypoint) => path.normalize(path.resolve(feature.root, entrypoint)))
     .filter((entrypoint) => isInside(feature.root, entrypoint));
-  entrypointPathsCache.set(cacheKey, result);
+  state.entrypointPathsCache.set(cacheKey, result);
   return result.slice();
 }
 
@@ -569,10 +578,11 @@ export function isFeatureEntrypoint(
   filename,
   feature,
   entrypoints = DEFAULT_PUBLIC_ENTRYPOINTS,
+  resolverContext = feature?.[FEATURE_CONTEXT] ?? createResolverContext(),
 ) {
   const absoluteFilename = absolutePath(filename);
   if (!absoluteFilename) return false;
-  return entrypointPaths(feature, entrypoints).some(
+  return entrypointPaths(feature, entrypoints, resolverState(resolverContext)).some(
     (entrypoint) => entrypoint === absoluteFilename,
   );
 }
@@ -580,58 +590,46 @@ export function isFeatureEntrypoint(
 export function hasExistingFeatureEntrypoint(
   feature,
   entrypoints = DEFAULT_PUBLIC_ENTRYPOINTS,
-  namespace = featureCacheNamespaces.get(feature),
+  namespace,
+  resolverContext = feature?.[FEATURE_CONTEXT] ?? createResolverContext(),
 ) {
+  const state = resolverState(resolverContext);
+  if (namespace === undefined) namespace = state.featureCacheNamespaces.get(feature);
   const cacheKey = stableSerialize({
     feature: { name: feature?.name, root: feature?.root },
     entrypoints,
     namespace,
   });
-  const cached = featureEntrypointCache.get(cacheKey);
+  const cached = state.featureEntrypointCache.get(cacheKey);
   if (cached !== undefined) return cached;
 
-  const result = entrypointPaths(feature, entrypoints).some((entrypoint) =>
-    existingFile(entrypoint, namespace),
+  const result = entrypointPaths(feature, entrypoints, state).some((entrypoint) =>
+    existingFile(entrypoint, namespace, state),
   );
-  featureEntrypointCache.set(cacheKey, result);
+  state.featureEntrypointCache.set(cacheKey, result);
   return result;
 }
 
 export function firstExistingFeatureEntrypoint(
   feature,
   entrypoints = DEFAULT_PUBLIC_ENTRYPOINTS,
-  namespace = featureCacheNamespaces.get(feature),
+  namespace,
+  resolverContext = feature?.[FEATURE_CONTEXT] ?? createResolverContext(),
 ) {
   if (!feature?.root) return null;
-  const existing = entrypointPaths(feature, entrypoints).find((entrypoint) =>
-    existingFile(entrypoint, namespace),
+  const state = resolverState(resolverContext);
+  if (namespace === undefined) namespace = state.featureCacheNamespaces.get(feature);
+  const existing = entrypointPaths(feature, entrypoints, state).find((entrypoint) =>
+    existingFile(entrypoint, namespace, state),
   );
   return existing
     ? path.relative(feature.root, existing).split(path.sep).join("/")
     : null;
 }
 
-/** Clear resolver caches between tests or benchmark scenarios. */
-export function resetModuleSpecifierResolverCaches() {
-  statCache.clear();
-  resolveCache.clear();
-  sourceRootCache.clear();
-  featuresRootCache.clear();
-  projectRootsCache.clear();
-  featureCache.clear();
-  entrypointPathsCache.clear();
-  featureEntrypointCache.clear();
-  settingsKeyCache = new WeakMap();
-  featureCacheNamespaces = new WeakMap();
-  cacheStats.statHits = 0;
-  cacheStats.statMisses = 0;
-  cacheStats.resolveHits = 0;
-  cacheStats.resolveMisses = 0;
-}
-
 /** Return a snapshot of resolver cache counters without changing them. */
-export function getModuleSpecifierResolverCacheStats() {
-  return { ...cacheStats };
+export function getModuleSpecifierResolverCacheStats(resolverContext) {
+  return { ...resolverState(resolverContext).cacheStats };
 }
 
 export function staticModuleSpecifier(source) {

@@ -1,10 +1,12 @@
+import fs from "node:fs";
 import path from "node:path";
 
-import { RuleTester } from "eslint";
+import { Linter, RuleTester } from "eslint";
 import tseslint from "typescript-eslint";
-import { describe, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import rule from "@/eslint-rules/architecture/no-pass-through-public-api.js";
+import { createResolverContext } from "@/repository/resolver-context.js";
 import { fixturePath } from "@tests/support/fixture-path.js";
 
 RuleTester.describe = describe;
@@ -25,6 +27,54 @@ const ruleTester = new RuleTester({
     parser: tseslint.parser,
     sourceType: "module",
   },
+});
+
+describe("no-pass-through-public-api resolver cache lifetime", () => {
+  it("observes a changed target in a later lint run", () => {
+    const root = fs.mkdtempSync(path.join(
+      process.cwd(),
+      "packages/analyzer/tests/.no-pass-through-",
+    ));
+    const featureRoot = path.join(root, "src", "features", "demo");
+    const indexPath = path.join(featureRoot, "index.ts");
+    const applicationPath = path.join(featureRoot, "application", "foo.ts");
+    const domainPath = path.join(featureRoot, "domain", "foo.ts");
+    fs.mkdirSync(path.dirname(applicationPath), { recursive: true });
+    fs.mkdirSync(path.dirname(domainPath), { recursive: true });
+    fs.writeFileSync(indexPath, "export { foo } from './application/foo.js'\n");
+    fs.writeFileSync(applicationPath, "export { foo } from '../domain/foo.js'\n");
+    fs.writeFileSync(domainPath, "export const foo = 1\n");
+
+    try {
+      const linter = new Linter();
+      const config = () => ({
+        files: ["**/*.ts"],
+        languageOptions: {
+          ecmaVersion: "latest",
+          parser: tseslint.parser,
+          sourceType: "module",
+        },
+        plugins: { local: { rules: { "no-pass-through-public-api": rule } } },
+        rules: { "local/no-pass-through-public-api": "error" },
+        settings: {
+          repoatlas: {
+            root,
+            paths: { source: "src", features: "src/features" },
+            resolverContext: createResolverContext(),
+          },
+        },
+      });
+      const lint = () => linter.verify(fs.readFileSync(indexPath, "utf8"), [config()], { filename: indexPath });
+
+      const firstMessages = lint();
+      expect(firstMessages, JSON.stringify(firstMessages)).toHaveLength(1);
+      expect(firstMessages[0]).toMatchObject({ messageId: "passThrough" });
+      fs.writeFileSync(applicationPath, "export const foo = 1\n");
+      expect(lint()).toEqual([]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
 
 ruleTester.run("no-pass-through-public-api", rule, {

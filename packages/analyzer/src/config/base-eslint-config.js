@@ -136,7 +136,7 @@ export function hasBuiltinEslintExecutor(executor) {
   return typeof plugins[executor.rule.slice(0, separator)]?.rules?.[executor.rule.slice(separator + 1)]?.create === "function";
 }
 
-export function createBaseEslintConfig({ effectiveConfig, resolverCacheKey }) {
+export function createBaseEslintConfig({ effectiveConfig, resolverContext }) {
   const architecture = normalizeArchitecture(effectiveConfig.architecture);
   if (architecture) createReferenceArchitecture({ architecture, paths: effectiveConfig.paths });
   const { paths, typescript } = effectiveConfig;
@@ -192,7 +192,7 @@ export function createBaseEslintConfig({ effectiveConfig, resolverCacheKey }) {
         files: featurePublicEntrypointPatterns,
         settings: {
           repoatlas: {
-            resolverCacheKey,
+            resolverContext,
             root: repositoryRoot,
             alias,
             paths: { source, features, packages, tests },
@@ -218,7 +218,7 @@ export function createBaseEslintConfig({ effectiveConfig, resolverCacheKey }) {
         languageOptions: { parser: tseslint.parser },
         settings: {
           repoatlas: {
-            resolverCacheKey,
+            resolverContext,
             root: repositoryRoot,
             alias,
             paths: { source, features, packages, tests },
@@ -315,7 +315,7 @@ export function createBaseEslintConfig({ effectiveConfig, resolverCacheKey }) {
     files: compact([sourceModuleFiles, packageFiles]),
     settings: {
       repoatlas: {
-        resolverCacheKey,
+        resolverContext,
         root: repositoryRoot,
         alias,
         paths: { source, features, packages, tests },

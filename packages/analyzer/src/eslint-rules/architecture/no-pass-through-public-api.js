@@ -4,18 +4,11 @@ import path from "node:path";
 import ts from "typescript";
 
 import { moduleRootForPublicApi } from "#src/repository/module-public-api.js";
+import { createResolverContext } from "#src/repository/resolver-context.js";
 import { architectureMessages } from "#src/registry/index.js";
 
 const SOURCE_EXTENSIONS = [".ts", ".tsx", ".js", ".jsx"];
 const MAX_CACHE_ENTRIES = 100_000;
-
-// ESLint creates one rule instance per file. Keep the expensive, process-wide
-// filesystem and TypeScript work shared between those instances, while
-// bounding memory use for long-lived editor processes.
-const parsedFileCache = new Map();
-const fileStatCache = new Map();
-const resolvedModuleCache = new Map();
-let resolverOptionsCacheKeys = new WeakMap();
 
 function setBounded(cache, key, value) {
   if (cache.has(key)) cache.delete(key);
@@ -51,40 +44,30 @@ function stableCacheValue(value, seen = new Set()) {
   return result;
 }
 
-function resolverOptionsCacheKey(options) {
+function resolverOptionsCacheKey(options, state) {
   if (!options || typeof options !== "object") {
     return stableCacheValue(options);
   }
-  const cached = resolverOptionsCacheKeys.get(options);
+  const cached = state.resolverOptionsCacheKeys.get(options);
   if (cached) return cached;
   const key = stableCacheValue(options);
-  resolverOptionsCacheKeys.set(options, key);
+  state.resolverOptionsCacheKeys.set(options, key);
   return key;
 }
 
-function cacheNamespaceFor(options) {
-  const resolverCacheKey = options?.resolverCacheKey;
-  if (resolverCacheKey !== undefined && resolverCacheKey !== null) {
-    return `run:${stableCacheValue(resolverCacheKey)}`;
-  }
-  return `fallback:${resolverOptionsCacheKey(options)}`;
-}
-
-function resolutionCacheKey(importerPath, specifier, cwd, resolverOptions) {
+function resolutionCacheKey(importerPath, specifier, cwd, resolverOptions, state) {
   return JSON.stringify([
-    cacheNamespaceFor(resolverOptions),
     path.resolve(importerPath),
     specifier,
     path.resolve(cwd),
-    resolverOptionsCacheKey(resolverOptions),
+    resolverOptionsCacheKey(resolverOptions, state),
   ]);
 }
 
-function statFor(filePath, cacheNamespace) {
+function statFor(filePath, state) {
   const normalizedFilePath = path.normalize(path.resolve(filePath));
-  const cacheKey = `${cacheNamespace}\0${normalizedFilePath}`;
-  if (fileStatCache.has(cacheKey)) {
-    return fileStatCache.get(cacheKey);
+  if (state.fileStatCache.has(normalizedFilePath)) {
+    return state.fileStatCache.get(normalizedFilePath);
   }
 
   let stat = null;
@@ -93,7 +76,7 @@ function statFor(filePath, cacheNamespace) {
   } catch {
     // A missing candidate is expected while applying extension aliases.
   }
-  setBounded(fileStatCache, cacheKey, stat);
+  setBounded(state.fileStatCache, normalizedFilePath, stat);
   return stat;
 }
 
@@ -119,16 +102,15 @@ function hasModifier(node, kind) {
   return Boolean(modifiers?.some((modifier) => modifier.kind === kind));
 }
 
-function readModule(filePath, cacheNamespace) {
+function readModule(filePath, state) {
   const normalizedFilePath = path.normalize(path.resolve(filePath));
-  const cacheKey = `${cacheNamespace}\0${normalizedFilePath}`;
-  if (parsedFileCache.has(cacheKey)) {
-    return parsedFileCache.get(cacheKey);
+  if (state.parsedFileCache.has(normalizedFilePath)) {
+    return state.parsedFileCache.get(normalizedFilePath);
   }
 
-  const stat = statFor(normalizedFilePath, cacheNamespace);
+  const stat = statFor(normalizedFilePath, state);
   if (!stat) {
-    setBounded(parsedFileCache, cacheKey, null);
+    setBounded(state.parsedFileCache, normalizedFilePath, null);
     return null;
   }
 
@@ -136,7 +118,7 @@ function readModule(filePath, cacheNamespace) {
   try {
     sourceText = fs.readFileSync(normalizedFilePath, "utf8");
   } catch {
-    setBounded(parsedFileCache, cacheKey, null);
+    setBounded(state.parsedFileCache, normalizedFilePath, null);
     return null;
   }
 
@@ -314,23 +296,24 @@ function readModule(filePath, cacheNamespace) {
     sourceFile,
     stars,
   };
-  setBounded(parsedFileCache, cacheKey, module);
+  setBounded(state.parsedFileCache, normalizedFilePath, module);
   return module;
 }
 
-function resolveModule(importerPath, specifier, cwd, resolverOptions = {}) {
+function resolveModule(importerPath, specifier, cwd, resolverOptions = {}, state) {
   const cacheKey = resolutionCacheKey(
     importerPath,
     specifier,
     cwd,
     resolverOptions,
+    state,
   );
-  if (resolvedModuleCache.has(cacheKey)) {
-    return resolvedModuleCache.get(cacheKey);
+  if (state.resolvedModuleCache.has(cacheKey)) {
+    return state.resolvedModuleCache.get(cacheKey);
   }
 
   const cacheResult = (result) => {
-    setBounded(resolvedModuleCache, cacheKey, result);
+    setBounded(state.resolvedModuleCache, cacheKey, result);
     return result;
   };
   const cleanSpecifier = specifier.replace(/[?#].*$/, "");
@@ -366,7 +349,7 @@ function resolveModule(importerPath, specifier, cwd, resolverOptions = {}) {
       ];
 
   for (const candidate of [...new Set(candidates)]) {
-    const stat = statFor(candidate, cacheNamespaceFor(resolverOptions));
+    const stat = statFor(candidate, state);
     if (stat?.isFile()) return cacheResult(path.normalize(candidate));
   }
   return cacheResult(null);
@@ -387,12 +370,11 @@ function forwardResult(passThroughFile, result) {
   return result;
 }
 
-function createTracer({ cwd, moduleRoot, resolverOptions }) {
+function createTracer({ cwd, moduleRoot, resolverOptions, state }) {
   const namedCache = new Map();
-  const cacheNamespace = cacheNamespaceFor(resolverOptions);
 
   const traceTarget = (filePath, entry, visited) => {
-    const target = resolveModule(filePath, entry.source, cwd, resolverOptions);
+    const target = resolveModule(filePath, entry.source, cwd, resolverOptions, state);
     if (!target || !isInside(moduleRoot, target)) return { kind: "absent" };
     return forwardResult(
       filePath,
@@ -405,7 +387,7 @@ function createTracer({ cwd, moduleRoot, resolverOptions }) {
     if (visited.has(key)) return { kind: "ambiguous" };
     if (namedCache.has(key)) return namedCache.get(key);
     const nextVisited = new Set(visited).add(key);
-    const module = readModule(filePath, cacheNamespace);
+    const module = readModule(filePath, state);
     if (!module) return { kind: "absent" };
 
     const explicitEntries = module.explicit.get(exportName) ?? [];
@@ -420,7 +402,7 @@ function createTracer({ cwd, moduleRoot, resolverOptions }) {
     } else {
       const starResults = module.stars
         .map((specifier) => {
-          const target = resolveModule(filePath, specifier, cwd, resolverOptions);
+          const target = resolveModule(filePath, specifier, cwd, resolverOptions, state);
           if (!target || !isInside(moduleRoot, target)) {
             return { kind: "absent" };
           }
@@ -444,7 +426,7 @@ function createTracer({ cwd, moduleRoot, resolverOptions }) {
 
   const tracePureExportAll = (filePath, visited = new Set()) => {
     if (visited.has(filePath)) return null;
-    const module = readModule(filePath, cacheNamespace);
+    const module = readModule(filePath, state);
     if (
       !module ||
       module.sourceFile.statements.length !== 1 ||
@@ -460,6 +442,7 @@ function createTracer({ cwd, moduleRoot, resolverOptions }) {
       statement.moduleSpecifier.text,
       cwd,
       resolverOptions,
+      state,
     );
     if (!target || !isInside(moduleRoot, target)) return null;
 
@@ -467,7 +450,7 @@ function createTracer({ cwd, moduleRoot, resolverOptions }) {
     const nested = tracePureExportAll(target, nextVisited);
     if (nested) return nested;
 
-    const targetModule = readModule(target, cacheNamespace);
+    const targetModule = readModule(target, state);
     if (
       !targetModule ||
       targetModule.local.size === 0 ||
@@ -607,11 +590,19 @@ export default {
   create(context) {
     const filename = context.physicalFilename ?? context.filename;
     const resolverOptions = context.settings?.repoatlas ?? {};
+    const resolverContext =
+      resolverOptions.resolverContext ?? createResolverContext();
+    const state = resolverContext.cache("no-pass-through-public-api", () => ({
+      parsedFileCache: new Map(),
+      fileStatCache: new Map(),
+      resolvedModuleCache: new Map(),
+      resolverOptionsCacheKeys: new WeakMap(),
+    }));
     const moduleRoot = moduleRootForPublicApi(filename, resolverOptions);
     if (!moduleRoot) return {};
 
     const cwd = context.cwd ?? process.cwd();
-    const tracer = createTracer({ cwd, moduleRoot, resolverOptions });
+    const tracer = createTracer({ cwd, moduleRoot, resolverOptions, state });
 
     const report = (node, symbol, result) => {
       context.report({
@@ -630,7 +621,7 @@ export default {
 
     const traceRootBinding = (binding) => {
       if (binding?.kind !== "source") return null;
-      const target = resolveModule(filename, binding.source, cwd, resolverOptions);
+      const target = resolveModule(filename, binding.source, cwd, resolverOptions, state);
       if (!target || !isInside(moduleRoot, target)) return null;
       return forwardResult(
         filename,
@@ -649,6 +640,7 @@ export default {
               statement.source.value,
               cwd,
               resolverOptions,
+              state,
             );
             if (!target || !isInside(moduleRoot, target)) continue;
             const result = tracer.tracePureExportAll(target);
@@ -693,6 +685,7 @@ export default {
                 statement.source.value,
                 cwd,
                 resolverOptions,
+                state,
               );
               if (!target || !isInside(moduleRoot, target)) continue;
               const result = tracer.traceNamed(target, localName);
