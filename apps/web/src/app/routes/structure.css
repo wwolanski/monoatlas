@@ -99,7 +99,7 @@
 .select-identity { width: 20px; height: 20px; flex-basis: 20px; border-radius: 5px; }
 .select-identity svg { width: 13px; height: 13px; }
 .select-option { display: inline-flex; align-items: center; gap: 8px; }
-.choice-select-trigger { height: auto; min-height: 34px; padding: 6px 9px; text-align: left; }
+.choice-select-trigger { position: relative; height: auto; min-height: 34px; padding: 6px 9px; text-align: left; }
 .choice-select-trigger > .select-option { flex: 1; min-width: 0; }
 .choice-select-trigger .select-option > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .architecture-choice-popup { min-width: var(--radix-popover-trigger-width); max-height: min(480px, var(--radix-popover-content-available-height)); overflow-y: auto; }

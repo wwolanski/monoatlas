@@ -1,7 +1,7 @@
 import { ResetIcon } from "@radix-ui/react-icons";
 import { IconButton, Tabs, Tooltip } from "@radix-ui/themes";
 import { clientTestingCatalog } from "@repoatlas/analyzer/architecture";
-import { useEffect, useState, type ReactElement } from "react";
+import { useState, type ReactElement } from "react";
 
 import { SemanticMark } from "@web/shared/ui/architecture/architecture-visuals.js";
 import { catalog } from "@web/shared/ui/architecture/model/catalog-presentation.js";
@@ -19,19 +19,14 @@ export function Configuration(props: ConfigurationProps): ReactElement {
   const [category, setCategory] = useState("project");
   const categories = Object.entries(catalog.configurationCategories);
   const [lastTarget, setLastTarget] = useState(props.configurationTarget);
+  const [attentionTarget, setAttentionTarget] = useState(props.configurationTarget);
   if (lastTarget !== props.configurationTarget) {
     setLastTarget(props.configurationTarget);
+    setAttentionTarget(props.configurationTarget);
     const module = props.configurationTarget ? catalog.decisions[props.configurationTarget.decisionId]?.module : undefined;
     const categoryId = Object.entries(catalog.configurationCategories).find(([, definition]) => module && definition.modules.includes(module))?.[0];
     if (categoryId) setCategory(categoryId);
   }
-  useEffect(() => {
-    const target = props.configurationTarget;
-    if (!target) return;
-    const element = document.querySelector<HTMLElement>(`[data-decision-id="${CSS.escape(target.decisionId)}"]`);
-    (element?.querySelector<HTMLElement>('[role="combobox"]') ?? element)?.focus();
-    element?.scrollIntoView({ block: "nearest" });
-  }, [category, props.configurationTarget]);
   return <div className="configuration-shell">
     <PanelHeading eyebrow="WORKSPACE" title="Configuration"><Tooltip content="Reset configuration"><IconButton size="1" variant="ghost" color="gray" aria-label="Reset configuration" onClick={() => { props.reset(); setCategory("project"); }}><ResetIcon /></IconButton></Tooltip></PanelHeading>
     <label className="configuration-owner"><span>Active feature</span><select aria-label="Active feature" value={props.featureName} onChange={(event) => props.selectFeatureName(event.target.value)}>{props.featureNames.map((name) => <option key={name} value={name}>{name || "Unnamed feature"}</option>)}</select></label>
@@ -48,7 +43,7 @@ export function Configuration(props: ConfigurationProps): ReactElement {
         {id === "project" && <ConfigurationProject {...props} />}
         {id === "project" && <ConfigurationStarters {...props} />}
         {id === "seed" && <ConfigurationSeedPresetPicker applySeedPreset={props.applySeedPreset} />}
-        {definition.modules.length > 0 && <ConfigurationModules {...props} moduleIds={definition.modules} />}
+        {definition.modules.length > 0 && <ConfigurationModules {...props} moduleIds={definition.modules} attentionTarget={attentionTarget} onAttentionAcknowledged={() => setAttentionTarget(null)} />}
         {id === "seed" && <ConfigurationSeed {...props} />}
         <p className="configuration-footer">Changes update the preview. Export the design when ready.</p>
       </Tabs.Content>)}

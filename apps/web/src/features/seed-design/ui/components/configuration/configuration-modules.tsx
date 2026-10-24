@@ -17,7 +17,7 @@ import type { ReactElement } from "react";
 
 import "@web/features/seed-design/ui/components/configuration/configuration-policy-effects.css";
 
-export function ConfigurationModules({ moduleIds, options, reference, featureName, updatePreset, updateDecision, updateExtension, policyModel, onPolicySelectionChange, renderRuleReference, decisionRecord = [] }: ConfigurationProps & { moduleIds: readonly string[] }): ReactElement {
+export function ConfigurationModules({ moduleIds, options, reference, featureName, updatePreset, updateDecision, updateExtension, policyModel, onPolicySelectionChange, renderRuleReference, attentionTarget, onAttentionAcknowledged, decisionRecord = [] }: ConfigurationProps & { moduleIds: readonly string[]; attentionTarget?: ConfigurationProps["configurationTarget"]; onAttentionAcknowledged?: () => void }): ReactElement {
   const activeExtensionIds = new Set(extensions.filter(([id]) => options.extensions[id]).map(([id]) => id));
   const moduleCards = moduleIds.map((id) => ({
     id,
@@ -63,7 +63,8 @@ export function ConfigurationModules({ moduleIds, options, reference, featureNam
             const selectedOption = definition.options[selectedValue];
             const resolvedDecision = moduleOptions.decisions.find((decision) => decision.id === decisionId);
             const availability = getSeedDecisionAvailability(reference, normalizedFeatureName, decisionId, resolvedDecision?.options ?? []);
-            const decisionControl = <ArchitectureChoiceSelect label={definition.label} value={selectedValue} choices={Object.entries(definition.options).map(([value, option]) => {
+            const isAttentionTarget = attentionTarget?.decisionId === decisionId && attentionTarget.owner === (definition.scope === "repository" ? "repository" : normalizedFeatureName);
+            const decisionControl = <ArchitectureChoiceSelect label={definition.label} value={selectedValue} attention={isAttentionTarget && onAttentionAcknowledged ? { revision: attentionTarget.revision, onAcknowledge: onAttentionAcknowledged } : undefined} choices={Object.entries(definition.options).map(([value, option]) => {
               const status = availability.find((entry) => entry.value === value);
               return { value, label: option.label, identity: option.identity,
                 explain: status?.available === false ? () => explainArchitectureChoice(reference, definition.scope === "repository" ? undefined : normalizedFeatureName, { kind: "decision", id: decisionId, value }, status) : undefined };

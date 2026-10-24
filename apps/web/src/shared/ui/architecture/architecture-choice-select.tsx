@@ -1,9 +1,10 @@
 import { ChevronDownIcon, InfoCircledIcon } from "@radix-ui/react-icons";
 import { Button, Dialog, Flex, Popover, RadioGroup } from "@radix-ui/themes";
-import { useRef, useState, type ReactElement } from "react";
+import { useEffect, useRef, useState, type ReactElement } from "react";
 
 import { SemanticMark } from "@web/shared/ui/architecture/architecture-visuals.js";
 import { ChoiceExplanationContent } from "@web/shared/ui/architecture/choice-explanation-dialog.js";
+import { BorderBeam } from "@web/shared/ui/border-beam.js";
 
 import type { SemanticIdentity } from "@repoatlas/analyzer/architecture";
 import type { ChoiceExplanation } from "@web/shared/ui/architecture/model/choice-explanation.types.js";
@@ -16,15 +17,26 @@ interface SelectChoice {
 }
 
 /** A dialog popup allows disabled radio choices and independent, keyboard-accessible Info buttons. */
-export function ArchitectureChoiceSelect({ label, value, choices, onValueChange }: {
+export function ArchitectureChoiceSelect({ label, value, choices, onValueChange, attention }: {
   label: string; value: string; choices: readonly SelectChoice[]; onValueChange: (value: string) => void;
+  attention?: { revision: number; onAcknowledge: () => void };
 }): ReactElement {
   const [open, setOpen] = useState(false);
   const [explanation, setExplanation] = useState<ChoiceExplanation | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const popup = useRef<HTMLDivElement>(null);
   const openingExplanation = useRef(false);
+  const attentionRevision = attention?.revision;
+  useEffect(() => {
+    if (attentionRevision === undefined) return;
+    trigger.current?.focus({ preventScroll: true });
+    trigger.current?.scrollIntoView({ block: "center", inline: "nearest" });
+  }, [attentionRevision]);
   const selected = choices.find((choice) => choice.value === value);
+  const changeOpen = (next: boolean): void => {
+    setOpen(next);
+    if (next) attention?.onAcknowledge();
+  };
   const showExplanation = (choice: SelectChoice): void => {
     if (!choice.explain) return;
     openingExplanation.current = true;
@@ -32,10 +44,10 @@ export function ArchitectureChoiceSelect({ label, value, choices, onValueChange 
     setOpen(false);
   };
   return <div className="field">
-    <Popover.Root open={open} onOpenChange={setOpen}>
+    <Popover.Root open={open} onOpenChange={changeOpen}>
       <Popover.Trigger><Button ref={trigger} type="button" role="combobox" aria-label={label} variant="surface" color="gray" className="field-select choice-select-trigger" onKeyDown={(event) => {
-        if (["ArrowDown", "ArrowUp"].includes(event.key)) { event.preventDefault(); setOpen(true); }
-      }}><span className="select-option">{selected?.identity && <SemanticMark identity={selected.identity} className="select-identity" />}<span>{selected?.label ?? value}</span></span><ChevronDownIcon /></Button></Popover.Trigger>
+        if (["ArrowDown", "ArrowUp"].includes(event.key)) { event.preventDefault(); changeOpen(true); }
+      }}><span className="select-option">{selected?.identity && <SemanticMark identity={selected.identity} className="select-identity" />}<span>{selected?.label ?? value}</span></span><ChevronDownIcon />{attention && <BorderBeam key={attention.revision} duration={3.5} />}</Button></Popover.Trigger>
       <Popover.Content ref={popup} size="1" align="start" sideOffset={5} className="architecture-choice-popup" aria-label={`${label} choices`} onCloseAutoFocus={(event) => {
         const focused = document.activeElement;
         // Delayed cleanup must not reclaim focus after another control has opened.
