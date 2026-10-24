@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const coverage = path.join(repository, "coverage/analyzer");
-const destination = path.join(repository, "docs/vision/implementation/analyzer-m6");
+const destination = path.join(repository, "docs/vision/implementation/analyzer/analyzer-m6");
 const summary = JSON.parse(fs.readFileSync(path.join(coverage, "coverage-summary.json"), "utf8"));
 const details = JSON.parse(fs.readFileSync(path.join(coverage, "coverage-final.json"), "utf8"));
 const relative = (file) => path.relative(repository, file).split(path.sep).join("/");

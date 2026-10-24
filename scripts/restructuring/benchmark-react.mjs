@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
-const destination = path.join(repository, "docs/vision/implementation/analyzer-m6/performance.json");
+const destination = path.join(repository, "docs/vision/implementation/analyzer/analyzer-m6/performance.json");
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
 const milliseconds = (value) => Math.round(value * 100) / 100;
 const sampleHelper = `import { createHash } from "node:crypto";
