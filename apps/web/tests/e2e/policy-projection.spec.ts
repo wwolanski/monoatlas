@@ -1,0 +1,204 @@
+import { expect, test } from "@playwright/test";
+
+import type { Page } from "@playwright/test";
+
+const ui = "client/src/features/orders/ui";
+const localState = "React local state policy";
+const localStateEffect = "React local state ownership";
+const row = (page: Page, path: string) => page.getByRole("button", { name: `Inspect ${path}`, exact: true }).locator("..");
+const projection = (page: Page) => page.getByRole("region", { name: "Policy projection", exact: true });
+
+async function category(page: Page, name: string): Promise<void> {
+  await page.getByRole("tablist", { name: "Configuration categories" }).getByRole("tab", { name, exact: true }).click();
+}
+
+async function choose(page: Page, label: string, value: string): Promise<void> {
+  const trigger = page.getByRole("combobox", { name: label, exact: true });
+  if ((await trigger.textContent())?.trim() === value) return;
+  await trigger.click();
+  await page.getByRole("radiogroup", { name: label, exact: true }).getByRole("radio", { name: value, exact: true }).click();
+  await expect(trigger).toContainText(value);
+}
+
+async function showLocalState(page: Page): Promise<void> {
+  const decision = page.locator('[data-decision-id="ui-local-state"]');
+  await decision.getByText(`Policy effects for ${localState}`, { exact: true }).click();
+  const show = decision.getByRole("button", { name: `Show ${localStateEffect} in structure`, exact: true });
+  await show.focus();
+  await page.keyboard.press("Enter");
+  await expect(projection(page)).toContainText(localStateEffect);
+}
+
+async function inspect(page: Page, path: string): Promise<void> {
+  await page.getByRole("textbox", { name: "Search structure" }).fill(path);
+  await page.getByRole("button", { name: `Inspect ${path}`, exact: true }).click();
+}
+
+test("changes the local-state condition with unchanged folders and ARCH-032, using the keyboard", async ({ page }, testInfo) => {
+  await page.goto("/structure.html");
+  await category(page, "Seed");
+  await page.getByRole("checkbox", { name: "Include Product filters example for orders", exact: true }).check();
+  await category(page, "UI");
+  await choose(page, localState, "Components only");
+  await choose(page, "Presentation hooks placement", "Beside components");
+  await showLocalState(page);
+  await inspect(page, `${ui}/components/_product-list.example.tsx`);
+  const inspector = page.getByRole("complementary", { name: "Inspector" });
+  await inspector.getByRole("tab", { name: /^Checks/ }).click();
+  await inspector.getByText("Why ARCH-032 applies", { exact: true }).click();
+  await expect(inspector).toContainText("a hook in that directory remains a hook");
+  await expect(inspector.getByRole("button", { name: "Control status for ARCH-032: Not run", exact: true })).toBeVisible();
+  await expect(row(page, `${ui}/components/_product-list.example.tsx`)).toHaveAttribute("data-policy-permission", "conditional");
+  await inspector.getByText("Requires a recognized component in the component boundary; a hook in that directory remains a hook.", { exact: true }).scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath("components-condition.png"), animations: "disabled" });
+  const paths = await page.locator(".file-select").evaluateAll((entries) => entries.map((entry) => entry.getAttribute("aria-label")));
+
+  await choose(page, localState, "Components + presentation hooks");
+  await expect(page.getByRole("region", { name: "Policy contract changes", exact: true })).toContainText("components → components-and-hooks");
+  await expect(inspector).toContainText("or a presentation hook in the selected hook boundary");
+  await expect(inspector).not.toContainText("a hook in that directory remains a hook");
+  await expect(inspector.getByRole("button", { name: "Control status for ARCH-032: Not run", exact: true })).toBeVisible();
+  await expect(projection(page)).toContainText("components-and-hooks");
+  await expect(page.locator(".file-select")).toHaveCount(paths.length);
+  expect(await page.locator(".file-select").evaluateAll((entries) => entries.map((entry) => entry.getAttribute("aria-label")))).toEqual(paths);
+  await inspector.getByText("Requires a recognized component in the component boundary or a presentation hook in the selected hook boundary.", { exact: true }).scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath("presentation-hooks-condition.png"), animations: "disabled" });
+  const close = page.getByRole("button", { name: "Clear policy projection", exact: true });
+  await close.focus();
+  await page.keyboard.press("Enter");
+  await expect(projection(page)).toHaveCount(0);
+});
+
+test("keeps state bindings outside ordinary hook permissions and explains mixed parents in both hook layouts", async ({ page }, testInfo) => {
+  await page.goto("/structure.html");
+  await category(page, "UI");
+  await choose(page, localState, "Components + presentation hooks");
+  await showLocalState(page);
+  for (const layout of ["Beside components", "Hooks directory"]) {
+    await choose(page, "Presentation hooks placement", layout);
+    await page.getByRole("textbox", { name: "Search structure" }).fill(`${ui}/hooks`);
+    await expect(row(page, `${ui}/hooks/ui-state`)).toHaveAttribute("data-policy-permission", "out-of-scope");
+    await expect(row(page, `${ui}/hooks/ui-state/use-ui-state.ts`)).toHaveAttribute("data-policy-permission", "out-of-scope");
+    await expect(row(page, ui)).toHaveAttribute("data-policy-permission", "mixed");
+    await expect(row(page, ui)).toContainText("mixed");
+  }
+  await row(page, ui).getByRole("button", { name: `Inspect ${ui}`, exact: true }).click();
+  const inspector = page.getByRole("complementary", { name: "Inspector" });
+  await inspector.getByRole("tab", { name: /^Checks/ }).click();
+  await inspector.getByText("Why ARCH-032 applies", { exact: true }).click();
+  await expect(inspector).toContainText("Descendant summary — this is not a local control for every file.");
+  await expect(inspector).toContainText("narrower responsibilities with different constraints");
+  await page.screenshot({ path: testInfo.outputPath("mixed-parent-and-binding.png"), animations: "disabled" });
+});
+
+test("links ARCH-033 to the actual model choice and preserves optional hidden targets across seed and contract views", async ({ page }, testInfo) => {
+  await page.goto("/structure.html");
+  await category(page, "UI");
+  await choose(page, "Presentation model placement", "Model directory");
+  await inspect(page, `${ui}/model`);
+  const inspector = page.getByRole("complementary", { name: "Inspector" });
+  await expect(inspector).toContainText("Optional location");
+  await inspector.getByRole("tab", { name: /^Checks/ }).click();
+  await inspector.getByText("Why ARCH-033 applies", { exact: true }).click();
+  const explanation = inspector.locator("details").filter({ has: page.getByText("Why ARCH-033 applies", { exact: true }) });
+  await expect(explanation).toContainText("Presentation model runtime dependencies");
+  await expect(explanation.getByRole("button", { name: "Configure Presentation hooks placement", exact: true })).toHaveCount(0);
+  await expect(explanation.getByRole("button", { name: `Configure ${localState}`, exact: true })).toHaveCount(0);
+  const configure = explanation.getByRole("button", { name: "Configure Presentation model placement", exact: true });
+  await configure.focus();
+  await page.keyboard.press("Enter");
+  const decision = page.locator('[data-decision-id="ui-model"]');
+  await expect(decision.getByRole("combobox", { name: "Presentation model placement", exact: true })).toBeFocused();
+  const disclosure = decision.getByText("Policy effects for Presentation model placement", { exact: true });
+  await disclosure.click();
+  await decision.getByRole("button", { name: "Show Presentation model structure in structure", exact: true }).click();
+  await expect(row(page, `${ui}/model`)).toHaveAttribute("data-policy-presence", "optional");
+  await inspect(page, `${ui}/model`);
+  await inspector.getByRole("tab", { name: "Overview", exact: true }).click();
+  await page.screenshot({ path: testInfo.outputPath("optional-model.png"), animations: "disabled" });
+
+  await category(page, "Project");
+  await page.getByRole("checkbox", { name: "Include neutral starter files", exact: true }).uncheck();
+  await expect(page.getByRole("button", { name: `Inspect ${ui}/model/view-model.ts`, exact: true })).toHaveCount(0);
+  await expect(projection(page)).toContainText(`${ui}/model`);
+  await expect(projection(page).getByText(/^Contract locations outside this tree/)).toBeVisible();
+  await page.getByRole("button", { name: "Architecture contract", exact: true }).click();
+  await expect(projection(page)).toContainText("Presentation model structure");
+  await expect(row(page, `${ui}/model`)).toHaveAttribute("data-policy-presence", "optional");
+  await page.getByRole("button", { name: "Seed output", exact: true }).click();
+  await expect(page.getByRole("button", { name: `Inspect ${ui}/model/view-model.ts`, exact: true })).toHaveCount(0);
+});
+
+test("replaces import arrows with a policy projection and replaces the policy when imports are selected", async ({ page }) => {
+  await page.goto("/structure.html");
+  await page.getByRole("textbox", { name: "Search structure" }).fill(ui);
+  await page.getByRole("button", { name: `Show allowed imports from ${ui}`, exact: true }).click();
+  await expect(page.getByRole("region", { name: "Import direction highlights", exact: true })).toBeVisible();
+  await category(page, "UI");
+  await showLocalState(page);
+  await expect(page.getByRole("region", { name: "Import direction highlights", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Clear policy projection", exact: true }).click();
+  await expect(projection(page)).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Import direction highlights", exact: true })).toHaveCount(0);
+  await page.locator('[data-decision-id="ui-local-state"]').getByRole("button", { name: `Show ${localStateEffect} in structure`, exact: true }).click();
+  await page.getByRole("button", { name: `Show allowed imports from ${ui}`, exact: true }).click();
+  await expect(page.getByRole("region", { name: "Import direction highlights", exact: true })).toBeVisible();
+  await expect(projection(page)).toHaveCount(0);
+});
+
+test("closes a removed projection owner with an explanation and keeps another feature's choices independent", async ({ page }) => {
+  await page.goto("/structure.html");
+  await page.getByRole("textbox", { name: "New feature name", exact: true }).fill("billing");
+  await page.getByRole("button", { name: "Add feature", exact: true }).click();
+  await page.getByRole("combobox", { name: "Active feature", exact: true }).selectOption("orders");
+  await category(page, "UI");
+  await choose(page, localState, "Components + presentation hooks");
+  await showLocalState(page);
+  await category(page, "Project");
+  await page.getByRole("button", { name: "Remove feature orders", exact: true }).click();
+  await expect(projection(page)).toHaveCount(0);
+  await expect(page.getByRole("status").filter({ hasText: /projection/i })).toBeVisible();
+  await category(page, "UI");
+  await expect(page.getByRole("combobox", { name: localState, exact: true })).toContainText("Components only");
+  await showLocalState(page);
+  await expect(projection(page)).toContainText("billing");
+  await expect(projection(page)).not.toContainText("orders");
+});
+
+test("clears the projection when switching feature and does not restore it on return", async ({ page }) => {
+  await page.goto("/structure.html");
+  await page.getByRole("textbox", { name: "New feature name", exact: true }).fill("billing");
+  await page.getByRole("button", { name: "Add feature", exact: true }).click();
+  await page.getByRole("combobox", { name: "Active feature", exact: true }).selectOption("orders");
+  await category(page, "UI");
+  await showLocalState(page);
+  await page.getByRole("combobox", { name: "Active feature", exact: true }).selectOption("billing");
+  await expect(projection(page)).toHaveCount(0);
+  await expect(page.getByRole("status").filter({ hasText: /projection/i })).toBeVisible();
+  await page.getByRole("combobox", { name: "Active feature", exact: true }).selectOption("orders");
+  await expect(projection(page)).toHaveCount(0);
+});
+
+test("compares the reconciled React runtime contract after its dependent choices change", async ({ page }) => {
+  await page.goto("/structure.html");
+  await category(page, "State");
+  await choose(page, "Shared UI state implementation", "Custom external store");
+  await choose(page, "UI state binding", "Direct consumption");
+  await choose(page, "UI state writes", "Direct API");
+  await choose(page, "Shared UI state implementation", "React reducer + context");
+  await expect(page.getByRole("combobox", { name: "UI state binding", exact: true })).toContainText("Separate hooks");
+  await expect(page.getByRole("combobox", { name: "UI state writes", exact: true })).toContainText("Through actions");
+  const changes = page.getByRole("region", { name: "Policy contract changes", exact: true });
+  await expect(changes).toContainText(localStateEffect);
+  await expect(changes).toContainText("conditions");
+  await expect(changes).toContainText("The owning React state runtime may implement its shared state with React state APIs.");
+  await category(page, "UI");
+  await showLocalState(page);
+  await inspect(page, `${ui}/providers/ui-state`);
+  const inspector = page.getByRole("complementary", { name: "Inspector" });
+  await expect(inspector.locator(".node-path")).toHaveText(`${ui}/providers/ui-state`);
+  await inspector.getByRole("tab", { name: /^Checks/ }).click();
+  await inspector.getByText("Why ARCH-032 applies", { exact: true }).click();
+  await expect(inspector).toContainText("The owning React state runtime may implement its shared state with React state APIs.");
+  await expect(inspector.getByRole("button", { name: "Control status for ARCH-032: Not run", exact: true })).toBeVisible();
+});

@@ -20,7 +20,7 @@ export function ArchitectureExplorer(props: ArchitectureExplorerProps): ReactEle
       [`reference:${props.activeFeatureName}`]: referenceModel.sources,
     };
   }, [props.project, props.activeFeatureName]);
-  return <ArchitectureExplorerUIStateProvider activeFeatureName={props.activeFeatureName} referenceNodes={treeNodes} availableImportSourcesByScope={availableImportSourcesByScope}>
+  return <ArchitectureExplorerUIStateProvider policySubject={props.policySelection ? `${props.policySelection.owner}:${props.policySelection.effectId}` : null} activeFeatureName={props.activeFeatureName} referenceNodes={treeNodes} availableImportSourcesByScope={availableImportSourcesByScope}>
     <ArchitectureExplorerView {...props} />
   </ArchitectureExplorerUIStateProvider>;
 }

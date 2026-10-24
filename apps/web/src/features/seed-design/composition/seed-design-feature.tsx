@@ -5,6 +5,8 @@ import { EmptyState } from "@web/shared/ui/fields.js";
 import { Configuration } from "@web/features/seed-design/ui/components/configuration/configuration-panel.js";
 import { SeedDialog } from "@web/features/seed-design/ui/components/export/seed-dialog.js";
 import { useSeedDesign } from "@web/features/seed-design/ui/hooks/application-state/use-seed-design.js";
+import { usePolicyComparison } from "@web/features/seed-design/ui/hooks/ui-state/use-policy-comparison.js";
+import { usePolicyNavigation } from "@web/features/seed-design/ui/hooks/ui-state/use-policy-navigation.js";
 import { SeedDesignProvider } from "@web/features/seed-design/ui/providers/application-state/seed-design-provider.js";
 
 import type { SeedProject } from "@repoatlas/analyzer/architecture";
@@ -16,17 +18,26 @@ interface SeedWorkspace {
   projectionError: string | null;
   sidebar: ReactNode;
   exportAction: ReactNode;
+  policySelection: { effectId: string; owner: string } | null;
+  onPolicySelectionChange: (selection: { effectId: string; owner: string } | null) => void;
+  onConfigureDecision: (decisionId: string, owner: string) => void;
+  policyProjectionNotice: string | null;
+  onDismissPolicyProjectionNotice: () => void;
 }
 interface SeedDesignFeatureProps { children: (workspace: SeedWorkspace) => ReactNode; }
 
 function SeedDesignWorkspace({ children }: SeedDesignFeatureProps): ReactNode {
   const state = useSeedDesign();
+  const policy = usePolicyComparison(state.project);
+  const navigation = usePolicyNavigation(state.setActiveFeatureName, policy.current, state.activeFeatureName);
   const reference = state.project.references.find((item) => item.nodes.some((node) => node.role === "feature" && node.owner === state.activeFeatureName)) ?? state.project.references[0];
-  const sidebar = reference ? <Configuration {...state} featureName={state.activeFeatureName}
+  const sidebar = reference ? <Configuration {...state} {...navigation} policyModel={policy.current} policyComparison={policy.comparison} featureName={state.activeFeatureName}
     setFeatureName={(name) => state.renameFeature(state.activeFeatureName, name)} selectFeatureName={state.setActiveFeatureName}
     reference={reference} decisionRecord={reference.decisionRecord} /> : <EmptyState title="No architecture">Configure a feature to begin.</EmptyState>;
   return children({ project: state.project, activeFeatureName: state.activeFeatureName, featureCount: state.design.featureNames.length,
     projectionError: state.projectionError, sidebar,
+    policySelection: navigation.policySelection, onPolicySelectionChange: navigation.onPolicySelectionChange, onConfigureDecision: navigation.onConfigureDecision,
+    policyProjectionNotice: navigation.policyProjectionNotice, onDismissPolicyProjectionNotice: navigation.onDismissPolicyProjectionNotice,
     exportAction: <SeedDialog design={state.design} project={state.project} disabled={!state.valid} /> });
 }
 

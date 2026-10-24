@@ -1,6 +1,6 @@
 import { ArrowRightIcon, InfoCircledIcon } from "@radix-ui/react-icons";
 import { Tabs } from "@radix-ui/themes";
-import { getArchitectureOptions, getControlCoverage, getNodeInspection, type ArchitectureDecisionRecord, type ArchitectureFlow, type ArchitectureOptions, type ArchitecturePolicyBinding, type ArchitectureReferenceNode, type DecisionReferenceArchitecture } from "@repoatlas/analyzer/architecture";
+import { getArchitectureOptions, getArchitecturePolicyInspection, getControlCoverage, getNodeInspection, type ArchitecturePolicyModel, type ArchitectureDecisionRecord, type ArchitectureFlow, type ArchitectureOptions, type ArchitecturePolicyBinding, type ArchitectureReferenceNode, type DecisionReferenceArchitecture } from "@repoatlas/analyzer/architecture";
 import { lintMessageRegistry } from "@repoatlas/analyzer/registry";
 import { type ReactElement, type ReactNode } from "react";
 
@@ -11,7 +11,7 @@ import { PanelHeading, StatusBadge } from "@web/shared/ui/fields.js";
 import { NodeChecks } from "@web/features/architecture-explorer/ui/components/inspector/node-checks.js";
 import { NodeDecisions } from "@web/features/architecture-explorer/ui/components/inspector/node-decisions.js";
 
-interface NodeInspectorProps { node: ArchitectureReferenceNode; reference: DecisionReferenceArchitecture; featureName: string; activeTab: string; onTabChange: (tab: string) => void; renderRuleReference: (code: string) => ReactNode; decisionRecord?: ArchitectureDecisionRecord[]; policyBindings?: ArchitecturePolicyBinding[]; flows?: ArchitectureFlow[]; }
+interface NodeInspectorProps { policyModel: ArchitecturePolicyModel; onShowEffect: (effectId: string, owner: string) => void; onConfigureDecision?: (decisionId: string, owner: string) => void; node: ArchitectureReferenceNode; reference: DecisionReferenceArchitecture; featureName: string; activeTab: string; onTabChange: (tab: string) => void; renderRuleReference: (code: string) => ReactNode; decisionRecord?: ArchitectureDecisionRecord[]; policyBindings?: ArchitecturePolicyBinding[]; flows?: ArchitectureFlow[]; }
 
 function stateDecisionLabel(moduleId: string, decisionKey: "engineDecision" | "bindingDecision" | "accessDecision" | "subscriptionDecision", value: string | undefined): string | undefined {
   const decisionId = catalog.modules[moduleId]?.state?.[decisionKey];
@@ -24,7 +24,7 @@ function stateResponsibilityLabel(value: string): string {
   return labels[value] ?? value;
 }
 
-export function NodeInspector({ node, reference, featureName, activeTab, onTabChange, renderRuleReference, decisionRecord = [], policyBindings = [], flows = [] }: NodeInspectorProps): ReactElement {
+export function NodeInspector({ node, reference, featureName, activeTab, onTabChange, renderRuleReference, decisionRecord = [], policyBindings = [], flows = [], policyModel, onShowEffect, onConfigureDecision }: NodeInspectorProps): ReactElement {
   const role = ROLES[node.role];
   const moduleId = node.module ?? node.role;
   const statePolicy = node.statePolicy;
@@ -35,7 +35,9 @@ export function NodeInspector({ node, reference, featureName, activeTab, onTabCh
   const architectureOptions: ArchitectureOptions = getArchitectureOptions(reference, node, { ...(inSelectedFeature ? { featureName: normalizedFeatureName } : {}) });
   type RuleDefinition = NonNullable<NonNullable<Parameters<typeof getControlCoverage>[0]>["definitions"]>[number];
   const registry: Record<string, Record<string, RuleDefinition>> = lintMessageRegistry;
-  const coverage = getControlCoverage({ rules: inspection.rules, reviews: inspection.reviews, path: node.path,
+  const policyInspection = getArchitecturePolicyInspection(policyModel, { path: node.path, kind: node.kind });
+  const ruleIds = [...new Set([...inspection.rules, ...policyInspection.controls.map((control) => control.ruleId)])];
+  const coverage = getControlCoverage({ rules: ruleIds, reviews: inspection.reviews, path: node.path,
     definitions: Object.values(registry).flatMap((category) => Object.values(category)), controls: null, execution: null });
   const presence = node.presence ?? (node.required ? "required" : "optional");
   const example = node.exampleSet ? catalog.examples[node.exampleSet] : undefined;
@@ -50,7 +52,7 @@ export function NodeInspector({ node, reference, featureName, activeTab, onTabCh
     <Tabs.Root value={activeTab} onValueChange={onTabChange} className="node-inspector-tabs">
       <Tabs.List aria-label="Location details">
         <Tabs.Trigger value="overview">Overview</Tabs.Trigger>
-        <Tabs.Trigger value="checks">Checks <span className="inspector-tab-count">{inspection.rules.length}</span></Tabs.Trigger>
+        <Tabs.Trigger value="checks">Checks <span className="inspector-tab-count">{ruleIds.length}</span></Tabs.Trigger>
         <Tabs.Trigger value="decisions">Decisions</Tabs.Trigger>
       </Tabs.List>
       <Tabs.Content value="overview" className="node-tab-content">
@@ -79,7 +81,7 @@ export function NodeInspector({ node, reference, featureName, activeTab, onTabCh
           <div className="flow-route"><ModuleLabel id={flow.from} />{flow.via && <><ArrowRightIcon /><ModuleLabel id={flow.via} /></>}<ArrowRightIcon /><ModuleLabel id={flow.to} /></div><p>{flow.description}</p>
         </div>)}</details>}
       </Tabs.Content>
-      <Tabs.Content value="checks"><NodeChecks coverage={coverage} renderRuleReference={renderRuleReference} /></Tabs.Content>
+      <Tabs.Content value="checks"><NodeChecks policyModel={policyModel} node={node} onShowEffect={onShowEffect} onConfigureDecision={onConfigureDecision} coverage={coverage} renderRuleReference={renderRuleReference} /></Tabs.Content>
       <Tabs.Content value="decisions"><NodeDecisions decisions={inspection.decisions} origins={node.provenance ?? []} options={architectureOptions} reference={reference} presets={inspection.presets} /></Tabs.Content>
     </Tabs.Root>
   </>;

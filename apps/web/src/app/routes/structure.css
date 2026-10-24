@@ -399,3 +399,41 @@
 
 .node-inspector-tabs > [hidden] { display: none; }
 .tree-guide-dialog { background: white; }
+
+/* Policy contracts share the projection area with directional import highlights. */
+.policy-projection-banner { padding: 14px 18px; margin: 0 0 12px; border: 1px solid var(--accent-a6); border-radius: 8px; background: var(--accent-a2); font-size: 12px; }
+.policy-projection-banner p { margin: 8px 0; }
+.policy-projection-banner .inspector-disclosure { margin-top: 8px; }
+.policy-status-label { display: inline-block; font-size: 10px; line-height: 1.6; border: 1px solid var(--gray-a6); border-radius: 4px; padding: 1px 5px; white-space: nowrap; color: var(--gray-12); background: var(--gray-a3); }
+.policy-status-label.status-forbidden { color: var(--red-11); background: var(--red-a3); border-color: var(--red-a6); }
+.policy-status-label.status-allowed { color: var(--green-11); background: var(--green-a3); border-color: var(--green-a6); }
+.policy-status-label.status-conditional { color: var(--amber-11); background: var(--amber-a3); border-color: var(--amber-a6); }
+.policy-status-label.status-mixed { color: var(--violet-11); background: var(--violet-a3); border-color: var(--violet-a6); }
+.policy-row-status { display: flex; gap: 4px; padding-right: 10px; }
+.policy-effect-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.policy-effect-actions button, .projection-notice button { border: 1px solid var(--gray-a6); background: var(--gray-a2); color: var(--accent-11); border-radius: 4px; padding: 4px 7px; cursor: pointer; font-size: 11px; }
+.policy-effect-actions button:focus-visible, .projection-notice button:focus-visible { outline: 2px solid var(--accent-9); outline-offset: 2px; }
+.control-explanation { margin: 4px 0 12px; font-size: 12px; overflow-wrap: anywhere; }
+.control-explanation > summary { color: var(--accent-11); cursor: pointer; }
+.effect-relation { font-weight: 600; }
+.projection-notice { padding: 10px 14px; border: 1px solid var(--amber-a6); border-radius: 6px; font-size: 12px; }
+.policy-effect-details { padding: 8px 0; font-size: 12px; line-height: 1.55; overflow-wrap: anywhere; }
+.policy-effect-details h4 { margin: 4px 0; font-size: 12px; }
+.policy-effect-details p { margin: 5px 0; }
+.policy-effect-details ul { padding-left: 18px; }
+.policy-effect-parameters { margin: 8px 0; }
+.policy-effect-parameters > div { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+.policy-effect-parameters dt { color: var(--gray-11); }
+.policy-effect-parameters dd { margin: 0; }
+.configuration-policy-effects { margin-top: 10px; font-size: 11px; }
+.configuration-policy-effects > summary { cursor: pointer; color: var(--accent-11); }
+.configuration-policy-effects > section { padding: 8px 0; border-bottom: 1px solid var(--gray-a4); }
+.configuration-policy-changes { padding: 12px; margin-bottom: 16px; border: 1px solid var(--accent-a6); border-radius: 6px; background: var(--accent-a2); font-size: 12px; overflow-wrap: anywhere; }
+.configuration-policy-changes h4 { margin: 0 0 8px; }
+.configuration-policy-changes p { margin: 6px 0; }
+.configuration-policy-changes ul { padding-left: 18px; }
+.policy-condition-change { border-left: 2px solid var(--accent-a6); padding-left: 8px; margin: 8px 0; }
+.module-decision:focus-visible { outline: 2px solid var(--accent-9); outline-offset: 4px; border-radius: 4px; }
+.policy-effect-details h5, .configuration-policy-changes h5 { margin: 6px 0; font-size: 12px; }
+.configuration-policy-effects > div > button { margin: 6px 0 14px; border: 1px solid var(--gray-a6); border-radius: 4px; padding: 5px 8px; background: var(--gray-a2); color: var(--accent-11); cursor: pointer; }
+.configuration-policy-effects > div > button:focus-visible { outline: 2px solid var(--accent-9); outline-offset: 2px; }

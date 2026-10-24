@@ -3,6 +3,7 @@ import type { ArchitectureExplorerTreeView, ArchitectureExplorerUIState } from "
 import type { ArchitectureReferenceNode } from "@repoatlas/analyzer/architecture";
 
 type ArchitectureExplorerUIAction =
+  | { type: "policy-projection/opened" }
   | { type: "search/changed"; value: string }
   | { type: "view/changed"; value: ArchitectureExplorerTreeView; scope: string }
   | { type: "inspector-tab/changed"; value: string }
@@ -37,6 +38,8 @@ export function architectureExplorerUIReducer(
   action: ArchitectureExplorerUIAction,
 ): ArchitectureExplorerUIState {
   switch (action.type) {
+    case "policy-projection/opened":
+      return { ...state, importSource: null, search: "", collapsed: new Set() };
     case "search/changed":
       return state.search === action.value ? state : { ...state, search: action.value };
     case "view/changed":

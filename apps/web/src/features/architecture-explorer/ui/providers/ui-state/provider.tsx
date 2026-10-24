@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useReducer, type ReactElement, type ReactNode } from "react";
+import { useCallback, useMemo, useReducer, useState, type ReactElement, type ReactNode } from "react";
 
 import { ArchitectureExplorerUIStateContext } from "@web/features/architecture-explorer/ui/providers/ui-state/context.js";
 import type { ArchitectureExplorerUIRuntime } from "@web/features/architecture-explorer/ui/providers/ui-state/provider.types.js";
@@ -6,7 +6,8 @@ import { architectureExplorerUIReducer, createArchitectureExplorerUIState } from
 
 import type { ArchitectureReferenceNode } from "@repoatlas/analyzer/architecture";
 
-export function ArchitectureExplorerUIStateProvider({ activeFeatureName, referenceNodes, availableImportSourcesByScope, children }: {
+export function ArchitectureExplorerUIStateProvider({ policySubject = null, activeFeatureName, referenceNodes, availableImportSourcesByScope, children }: {
+  policySubject?: string | null;
   activeFeatureName: string;
   referenceNodes: readonly ArchitectureReferenceNode[];
   availableImportSourcesByScope: Readonly<Record<string, readonly string[]>>;
@@ -17,6 +18,12 @@ export function ArchitectureExplorerUIStateProvider({ activeFeatureName, referen
     { scope: `project:${activeFeatureName}`, nodes: referenceNodes },
     ({ scope, nodes }) => createArchitectureExplorerUIState(scope, nodes),
   );
+  const [previousPolicySubject, setPreviousPolicySubject] = useState(policySubject);
+  if (policySubject !== previousPolicySubject) {
+    setPreviousPolicySubject(policySubject);
+    if (policySubject) dispatch({ type: "policy-projection/opened" });
+  }
+  if (policySubject && state.importSource) dispatch({ type: "import-source/cleared" });
   const scope = `${state.treeView}:${activeFeatureName}`;
   const importSources = availableImportSourcesByScope[scope] ?? [];
   const directoriesChanged = referenceNodes.filter((node) => node.kind === "directory").length !== state.directories.size ||

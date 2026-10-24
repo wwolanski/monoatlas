@@ -7,6 +7,7 @@ import { ChoiceInfo } from "@web/shared/ui/architecture/choice-explanation-dialo
 import { baseline, catalog, decisions, extensions } from "@web/shared/ui/architecture/model/catalog-presentation.js";
 import { explainArchitectureChoice } from "@web/shared/ui/architecture/model/choice-explanation.js";
 import { isArchitectureDecisionRelevant } from "@web/shared/ui/architecture/model/decision-visibility.js";
+import { PolicyEffectDetails } from "@web/shared/ui/architecture/policy-effect-details.js";
 
 import { getSeedDecisionAvailability } from "@web/features/seed-design/domain/seed-configuration.js";
 import type { ConfigurationProps } from "@web/features/seed-design/ui/components/configuration/configuration-panel.types.js";
@@ -14,7 +15,7 @@ import type { ConfigurationProps } from "@web/features/seed-design/ui/components
 
 import type { ReactElement } from "react";
 
-export function ConfigurationModules({ moduleIds, options, reference, featureName, updatePreset, updateDecision, updateExtension, decisionRecord = [] }: ConfigurationProps & { moduleIds: readonly string[] }): ReactElement {
+export function ConfigurationModules({ moduleIds, options, reference, featureName, updatePreset, updateDecision, updateExtension, policyModel, onPolicySelectionChange, decisionRecord = [] }: ConfigurationProps & { moduleIds: readonly string[] }): ReactElement {
   const activeExtensionIds = new Set(extensions.filter(([id]) => options.extensions[id]).map(([id]) => id));
   const moduleCards = moduleIds.map((id) => ({
     id,
@@ -67,10 +68,18 @@ export function ConfigurationModules({ moduleIds, options, reference, featureNam
             })} onValueChange={(value) => updateDecision(decisionId, value)} />;
             const affectedIds = decisionRecord.find((decision) => decision.id === decisionId)?.affectedModules ?? [];
             const crossModuleEffects = affectedIds.filter((affectedId) => affectedId !== id);
-            return <div className="module-decision" key={decisionId}>
+            const currentDecision = decisionRecord.find((decision) => decision.id === decisionId);
+            const effects = policyModel?.effects.filter((effect) => effect.owner === (definition.scope === "repository" ? "repository" : normalizedFeatureName) && effect.origins.some((origin) => origin.decision.id === decisionId)) ?? [];
+            return <div className="module-decision" key={decisionId} data-decision-id={decisionId} tabIndex={-1}>
               <div className="module-decision-heading"><SemanticMark identity={definition.identity} /><span>{definition.label}</span><span className="decision-scope">{definition.scope}</span></div>
               {decisionControl}
               <p className="field-hint">{selectedOption?.description ?? definition.description}</p>
+              {currentDecision && <p className="field-hint">Effective value: {currentDecision.value} · {currentDecision.scope}: {currentDecision.owner} · source: {currentDecision.source}{currentDecision.preset ? ` (${currentDecision.preset.preset}@${currentDecision.preset.version})` : ""}</p>}
+              {effects.length > 0 && <details className="configuration-policy-effects"><summary>Policy effects for {definition.label}</summary>
+                {effects.map((effect) => <div key={effect.instanceId}><PolicyEffectDetails effect={effect} />
+                  {effect.projection.support === "spatial" && onPolicySelectionChange && <button type="button" onClick={() => onPolicySelectionChange({ effectId: effect.definitionId, owner: effect.owner })}>Show {effect.label} in structure</button>}
+                </div>)}
+              </details>}
               {crossModuleEffects.length > 0 && <div className="influence-chips" role="list" aria-label={`Modules affected by ${definition.label}`}>
                 {crossModuleEffects.map((affectedId) => <span className="influence-chip" key={affectedId} role="listitem">{catalog.modules[affectedId] && <SemanticMark identity={catalog.modules[affectedId].identity} className="chip-identity" />}<span>{catalog.modules[affectedId]?.label ?? affectedId}</span></span>)}
               </div>}
