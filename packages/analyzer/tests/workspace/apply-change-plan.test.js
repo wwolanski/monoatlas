@@ -59,7 +59,7 @@ afterEach(() => {
   roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true }));
 });
 
-describe("applying a reviewed add-feature plan", () => {
+describe("applying a reviewed repository change plan", () => {
   it("previews without writes or extension execution and preserves inherited YAML on apply", async () => {
     const root = fixture();
     const config = fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8");
@@ -143,6 +143,31 @@ describe("applying a reviewed add-feature plan", () => {
     expect(result.verification.status).toBe("not-run");
     if (before) expect(snapshot(root)).toEqual(before);
     expect(fs.existsSync(path.join(root, ".repoatlas/changes"))).toBe(false);
+  }, 30000);
+
+  it("rejects an API migration after source fingerprints drift, before writing", async () => {
+    const root = fixture({ architecture: { extensions: { "backend-integration": true } } });
+    const source = path.join(root, "client/src/features/orders/infrastructure/api/orders.ts");
+    fs.mkdirSync(path.dirname(source), { recursive: true });
+    fs.writeFileSync(source, "export const loadOrders = () => [];\n");
+    const plan = planRepositoryChange({ root, change: {
+      kind: "organize-api", feature: "orders", decisions: { "api-operations": "read-write" },
+      moves: [{ from: "client/src/features/orders/infrastructure/api/orders.ts", to: "client/src/features/orders/infrastructure/api/read/orders.ts" }],
+    } });
+    fs.appendFileSync(source, "// user changed the reviewed source after planning\n");
+    const beforeApply = snapshot(root);
+
+    const result = await applyRepositoryChangePlan({ root, plan });
+
+    expect(result).toMatchObject({
+      ok: false,
+      status: "rejected",
+      verification: { status: "not-run" },
+      issues: [expect.objectContaining({ code: "files-changed" })],
+    });
+    expect(snapshot(root)).toEqual(beforeApply);
+    expect(fs.existsSync(path.join(root, "client/src/features/orders/infrastructure/api/read/orders.ts"))).toBe(false);
+    expect(fs.existsSync(path.join(root, ".repoatlas/changes/active.json"))).toBe(false);
   }, 30000);
 
   it("refuses a freshly recomputed identifier for forged operations", async () => {

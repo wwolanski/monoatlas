@@ -176,7 +176,7 @@ rules:
     expect(result.execution.records.map((record) => record.executor.rule)).not.toContain("source-directory");
   });
 
-  it("returns failed records for an invoked provider that cannot start", async () => {
+  it("does not turn an invoked provider startup failure into a successful analysis", async () => {
     const root = createRoot();
     fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "evidence-fixture" }));
     fs.mkdirSync(path.join(root, ".repoatlas"), { recursive: true });
@@ -198,6 +198,8 @@ tools:
     const record = result.execution.records.find((item) => item.executor.rule === "files");
 
     expect(result.execution.apiVersion).toBe("repoatlas.execution/v1");
+    expect(result.ok).toBe(false);
+    expect(result.errors).toContainEqual(expect.objectContaining({ stage: "dead-code", message: expect.stringContaining("Error parsing") }));
     expect(result.coverage.rules.find((rule) => rule.ruleId === "DEAD-001").status).toBe("failed");
     expect(record).toMatchObject({
       executor: { provider: "knip", integration: "cli", rule: "files" },

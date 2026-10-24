@@ -28,6 +28,18 @@ function writeConfig(root, contents) {
   fs.writeFileSync(path.join(directory, "config.yaml"), JSON.stringify(explicitFixtureConfig(parse(contents))));
 }
 
+function installTypeScriptCli(root) {
+  const typescript = path.join(root, "node_modules/typescript");
+  fs.mkdirSync(path.join(typescript, "bin"), { recursive: true });
+  fs.mkdirSync(path.join(typescript, "lib"), { recursive: true });
+  fs.writeFileSync(path.join(typescript, "package.json"), JSON.stringify({
+    name: "typescript", version: "7.0.2", main: "./lib/version.cjs", bin: { tsc: "./bin/tsc" },
+  }));
+  fs.writeFileSync(path.join(typescript, "lib/version.cjs"), 'module.exports = { version: "7.0.2" };\n');
+  fs.writeFileSync(path.join(typescript, "bin/tsc"), "process.exitCode = 0;\n");
+  fs.writeFileSync(path.join(root, "tsconfig.json"), "{}\n");
+}
+
 function snapshot(root) {
   const entries = [];
   const visit = (directory) => {
@@ -241,5 +253,33 @@ tools:
     expect(result.errors).toEqual([]);
     expect(result.lintResults.map(({ name }) => name)).toEqual(stages);
     expect(result.diagnostics.some(({ ruleId }) => ruleId === "TYPE-003")).toBe(reported);
+  });
+
+  it.each(["check", "typecheck"])("routes %s through only its selected TypeScript project", async (command) => {
+    const root = createRoot();
+    fs.mkdirSync(path.join(root, "src"), { recursive: true });
+    installTypeScriptCli(root);
+    writeConfig(root, JSON.stringify({
+      paths: { source: "src", features: null, packages: null, tests: null, tsconfig: null },
+      tools: {
+        eslint: { enabled: false },
+        typecheck: { enabled: true, projects: ["tsconfig.json"] },
+        knip: { enabled: false },
+      },
+    }));
+
+    const result = await analyzeRepository({ root, command });
+
+    expect(result.execution.records).toContainEqual(expect.objectContaining({
+      executor: { provider: "typescript", integration: "library", rule: "tsc" },
+      status: "completed",
+      scope: expect.objectContaining({ kind: "projects", paths: ["tsconfig.json"] }),
+    }));
+    if (command === "typecheck") {
+      expect(result.lintResults).toEqual([]);
+      expect(result.execution.records.map(({ executor }) => executor.rule)).not.toContain("file-lines");
+    } else {
+      expect(result.execution.records.map(({ executor }) => executor.rule)).toContain("file-lines");
+    }
   });
 });

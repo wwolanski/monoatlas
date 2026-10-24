@@ -8,6 +8,16 @@ const repositoryRoot = fileURLToPath(new URL("..", import.meta.url));
 const sourceRoots = ["packages/analyzer/src", "packages/cli/src", "packages/cli/bin", "apps/web/src"];
 const codePattern = /\.(?:[cm]?js|tsx?)$/;
 const webLayers = { domain: ["domain"], application: ["domain", "application"], ui: ["domain", "application", "ui"] };
+const layeredOwners = {
+  domain: ["architecture", "configuration", "rules", "diagnostics"],
+  application: ["analysis", "inspection", "seed", "changes"],
+  infrastructure: ["repository", "configuration", "eslint", "typescript", "knip", "generation", "workspace", "extensions"],
+  composition: [],
+  public: [],
+};
+// Any temporary legacy crossing must name one exact importer/target pair and its removal milestone.
+const layeredImportExceptions = [];
+const executorPackages = new Set(["eslint", "knip", "typescript", "typescript-eslint", "yaml", "execa", "cross-spawn"]);
 const analyzerModules = {
   analysis: ["architecture", "checks", "config", "core", "providers", "registry", "repository", "workspace"],
   architecture: [],
@@ -32,6 +42,35 @@ function sourceFiles(directory) {
     .map((file) => path.join(directory, file));
 }
 
+function sourceDirectories(directory) {
+  if (!fs.existsSync(directory)) return [];
+  const directories = [];
+  const visit = (current) => {
+    for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const child = path.join(current, entry.name);
+      directories.push(child);
+      visit(child);
+    }
+  };
+  visit(directory);
+  return directories;
+}
+
+function regularFiles(directory) {
+  if (!fs.existsSync(directory)) return [];
+  const files = [];
+  const visit = (current) => {
+    for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
+      const child = path.join(current, entry.name);
+      if (entry.isDirectory()) visit(child);
+      else if (entry.isFile()) files.push(child);
+    }
+  };
+  visit(directory);
+  return files;
+}
+
 function importsOf(file) {
   const source = ts.createSourceFile(file, fs.readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true);
   const imports = [];
@@ -50,8 +89,110 @@ function importsOf(file) {
   return imports;
 }
 
+function isThinPublicFacade(file) {
+  const source = ts.createSourceFile(file, fs.readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true);
+  if (source.isDeclarationFile) return true;
+  return source.statements.length > 0 && source.statements.every((statement) =>
+    ts.isExportDeclaration(statement) && Boolean(statement.moduleSpecifier));
+}
+
 function owner(file) {
   return file.startsWith("packages/analyzer/") ? "analyzer" : file.startsWith("packages/cli/") ? "cli" : "web";
+}
+
+function analyzerSourcePath(file) {
+  const prefix = "packages/analyzer/src/";
+  return file.startsWith(prefix) ? file.slice(prefix.length) : null;
+}
+
+function layeredLocation(file) {
+  const relative = analyzerSourcePath(file);
+  if (!relative) return null;
+  const [layer, ownerName] = relative.split("/");
+  if (!Object.hasOwn(layeredOwners, layer)) return null;
+  if (layer === "composition") return { layer, owner: layer };
+  if (layer === "public") return { layer, owner: ownerName ?? layer };
+  return { layer, owner: ownerName ?? null };
+}
+
+function packageName(specifier) {
+  if (specifier.startsWith("@")) return specifier.split("/").slice(0, 2).join("/");
+  return specifier.split("/")[0];
+}
+
+function isToolExecutor(specifier) {
+  const name = packageName(specifier);
+  return executorPackages.has(name) || name.startsWith("@eslint/") || name.startsWith("@vitest/eslint-plugin") ||
+    name.startsWith("@tanstack/eslint-plugin-") || name.startsWith("@typescript-eslint/") ||
+    name.startsWith("eslint-plugin-") || name.startsWith("eslint-import-resolver-");
+}
+
+function migrationException(from, to) {
+  return layeredImportExceptions.find((exception) => exception.from === from && exception.to === to && /^M[1-5]$/.test(exception.removeBy));
+}
+
+function publicExportTargets(manifest) {
+  const targets = new Set();
+  const collect = (value) => {
+    if (typeof value === "string") {
+      const normalized = value.replace(/^\.\//, "").split("/");
+      const publicIndex = normalized.indexOf("public");
+      if (publicIndex >= 0) targets.add(normalized.slice(publicIndex).join("/"));
+    } else if (value && typeof value === "object") {
+      Object.values(value).forEach(collect);
+    }
+  };
+  Object.values(manifest.exports ?? {}).forEach(collect);
+  return targets;
+}
+
+function validateLayeredLayout(root, manifests, report) {
+  const analyzerSrc = path.join(root, "packages/analyzer/src");
+  const declaredPublicTargets = publicExportTargets(manifests.analyzer);
+  const declaredPublicDirectories = new Set([...declaredPublicTargets].map((target) => path.posix.dirname(target.slice("public/".length))).filter((directory) => directory !== "."));
+  for (const exception of layeredImportExceptions) {
+    if (!exception.from || !exception.to || !/^M[1-5]$/.test(exception.removeBy)) {
+      report("scripts/check-architecture.mjs", "Each layered migration exception must name exact from/to paths and a removal milestone M1 through M5.");
+    }
+  }
+  for (const directory of sourceDirectories(analyzerSrc)) {
+    const relative = path.relative(analyzerSrc, directory).split(path.sep).join("/");
+    const [layer, ownerName] = relative.split("/");
+    if (!Object.hasOwn(layeredOwners, layer)) {
+      if (!Object.hasOwn(analyzerModules, layer)) report(`packages/analyzer/src/${relative}/`, `Analyzer source directory ${layer} has no declared owner. Add it to the architecture inventory before adding code.`);
+      continue;
+    }
+    if (layer === "composition") {
+      if (ownerName) report(`packages/analyzer/src/${relative}/`, `Composition has no undeclared sub-owners. Declare the owner in the layered architecture inventory before adding this directory.`);
+      continue;
+    }
+    if (layer === "public") {
+      const ownerPath = relative.split("/").slice(1).join("/");
+      if (ownerPath && !declaredPublicDirectories.has(ownerPath)) report(`packages/analyzer/src/${relative}/`, `Public owner ${ownerPath} is not declared by a package export. Add the public entrypoint to package.json exports.`);
+      continue;
+    }
+    if (ownerName && !layeredOwners[layer].includes(ownerName)) {
+      report(`packages/analyzer/src/${relative}/`, `Analyzer ${layer} owner ${ownerName ?? "(missing)"} is not declared. Add it to the layered architecture inventory before adding code.`);
+    }
+  }
+
+  for (const absoluteFile of regularFiles(analyzerSrc)) {
+    const file = path.relative(root, absoluteFile).split(path.sep).join("/");
+    const sourcePath = analyzerSourcePath(file);
+    if (sourcePath && !sourcePath.includes("/") && !Object.hasOwn(analyzerModules, sourcePath)) {
+      report(file, `Analyzer source file ${sourcePath} has no declared owner. Add it to an architecture owner or place it under a declared owner directory.`);
+    }
+    const location = layeredLocation(file);
+    if (!location) continue;
+    if (location.layer === "public") {
+      const relativeOwnerPath = analyzerSourcePath(file).split("/").slice(1, -1).join("/");
+      if (relativeOwnerPath && !declaredPublicDirectories.has(relativeOwnerPath)) report(file, `Public owner ${relativeOwnerPath} is not declared by a package export. Add the public entrypoint to package.json exports.`);
+      const publicTarget = analyzerSourcePath(file);
+      if (!declaredPublicTargets.has(publicTarget)) report(file, `Public module ${publicTarget} is not a declared package export target. Add it to package.json exports.`);
+    } else if (location.layer !== "composition" && (!location.owner || !layeredOwners[location.layer].includes(location.owner))) {
+      report(file, `Analyzer ${location.layer} owner ${location.owner ?? "(missing)"} is not declared. Add it to the layered architecture inventory before adding code.`);
+    }
+  }
 }
 
 function resolveLocal(file, specifier) {
@@ -77,10 +218,22 @@ export function getArchitectureIssues(root = repositoryRoot) {
   ]));
   const graph = new Map();
   const report = (file, message) => issues.push(`${file}: ${message}`);
+  validateLayeredLayout(root, manifests, report);
   for (const file of files) {
     graph.set(file, []);
+    const fromLayered = layeredLocation(file);
+    if (fromLayered?.layer === "public" && !isThinPublicFacade(path.join(root, file))) {
+      report(file, "Public modules must be thin re-export facades. Move implementation into a layer or composition module and re-export it here.");
+    }
     for (const { specifier, typeOnly } of importsOf(path.join(root, file))) {
       const local = resolveLocal(file, specifier);
+      const targetPath = local && (fileSet.has(local) ? local : fileSet.has(local.replace(/\.js$/, ".ts")) ? local.replace(/\.js$/, ".ts") : local.replace(/\.js$/, ".tsx"));
+      const toLayered = local ? layeredLocation(targetPath ?? local) : null;
+      if (fromLayered && ["domain", "application"].includes(fromLayered.layer) &&
+        (isBuiltin(specifier) || isToolExecutor(specifier))) {
+        const boundary = fromLayered.layer === "domain" ? "Domain" : "Application";
+        report(file, `${boundary} modules cannot depend on Node runtime modules or concrete tool executors such as ${specifier}. Keep execution in infrastructure and pass a small operation inward.`);
+      }
       if (local) {
         if (specifier.startsWith(".")) report(file, `Use the canonical ${owner(file) === "analyzer" ? "#src" : owner(file) === "cli" ? "#cli" : "@web"}/ address for internal imports so each dependency names its source owner.`);
         const resolved = fileSet.has(local) ? local : local.replace(/\.js$/, ".ts");
@@ -107,10 +260,33 @@ export function getArchitectureIssues(root = repositoryRoot) {
       } else if (owner(file) === "web" && isBuiltin(specifier)) {
         report(file, "Browser code cannot import Node runtime modules.");
       }
+      if (fromLayered && toLayered) {
+        if (fromLayered.layer === "public" && toLayered.layer === "public") {
+          report(file, "Public facades cannot depend on other public facades. Re-export the underlying layer module directly.");
+        } else if (fromLayered.layer !== "public" && toLayered.layer === "public") {
+          report(file, "Analyzer internals cannot import public facades. Import the owning layer or composition module directly.");
+        }
+        const allowedLayers = {
+          domain: ["domain"],
+          application: ["domain", "application"],
+          infrastructure: ["domain", "application", "infrastructure"],
+          composition: ["domain", "application", "infrastructure", "composition"],
+          public: ["domain", "application", "infrastructure", "composition"],
+        };
+        if (!allowedLayers[fromLayered.layer]?.includes(toLayered.layer)) {
+          report(file, `Analyzer ${fromLayered.layer} may import only ${allowedLayers[fromLayered.layer].join(" and ")}. Move adapter wiring to composition and inject the required operation into application.`);
+        }
+      } else if (local?.startsWith("packages/analyzer/src/") && Boolean(fromLayered) !== Boolean(toLayered)) {
+        const fromPath = file;
+        const toPath = targetPath ?? local;
+        if (!migrationException(fromPath, toPath)) {
+          report(file, `Layered analyzer code cannot depend on legacy modules, and legacy modules cannot depend on layered code (${fromPath} → ${toPath}). Keep the migration boundary explicit.`);
+        }
+      }
       if (/^(?:#src\/|\.)/.test(specifier) && owner(file) === "analyzer") {
         const module = file.split("/")[3];
         const targetModule = local?.split("/")[3];
-        if (targetModule && module !== targetModule && !analyzerModules[module]?.includes(targetModule)) report(file, `Analyzer module ${module} cannot depend on ${targetModule}. Keep orchestration in analysis; extract the lower-level contract to its owner and inject dependencies from the caller.`);
+        if (!fromLayered && !toLayered && targetModule && module !== targetModule && !analyzerModules[module]?.includes(targetModule)) report(file, `Analyzer module ${module} cannot depend on ${targetModule}. Keep orchestration in analysis; extract the lower-level contract to its owner and inject dependencies from the caller.`);
       }
     }
   }

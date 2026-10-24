@@ -8,6 +8,7 @@
       ],
       "entry": [
         "scripts/check-*.mjs",
+        "scripts/restructuring/*.mjs",
         "tests/structure/**/*.test.js"
       ]
     },
