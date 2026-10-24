@@ -29,10 +29,11 @@ function visibleAncestor(path: string, visible: ReadonlySet<string>): string | u
   return undefined;
 }
 
-export function updateTreeFeedback(previous: TreeFeedback, source: readonly ArchitectureReferenceNode[], collapsed: ReadonlySet<string>, search: string): TreeFeedback {
+export function updateTreeFeedback(previous: TreeFeedback, source: readonly ArchitectureReferenceNode[], collapsed: ReadonlySet<string>, search: string,
+  previousView: { collapsed: ReadonlySet<string>; search: string } = { collapsed, search }): TreeFeedback {
   const oldPaths = new Set(previous.source.map((node) => node.path));
   const newPaths = new Set(source.map((node) => node.path));
-  const oldVisible = visiblePaths(previous.source, collapsed, search);
+  const oldVisible = visiblePaths(previous.source, previousView.collapsed, previousView.search);
   const newVisible = visiblePaths(source, collapsed, search);
   const unfilteredVisible = visiblePaths(source, collapsed, "");
   const flashes = new Map(previous.flashes);
@@ -61,8 +62,11 @@ export function updateTreeFeedback(previous: TreeFeedback, source: readonly Arch
   for (let index = previous.entries.length - 1; index >= 0; index--) {
     const node = previous.entries[index];
     if (!removed.has(node.path) || newPaths.has(node.path)) continue;
-    const nextPath = previous.entries[index + 1]?.path;
-    const nextIndex = entries.findIndex((entry) => entry.path === nextPath);
+    // Hidden descendants are not retained; anchor to the next surviving row.
+    let nextIndex = -1;
+    for (let following = index + 1; following < previous.entries.length && nextIndex < 0; following++) {
+      nextIndex = entries.findIndex((entry) => entry.path === previous.entries[following].path);
+    }
     entries.splice(nextIndex < 0 ? entries.length : nextIndex, 0, node);
   }
   return { source, entries, flashes, removed, unread, revision };

@@ -109,4 +109,17 @@ describe("tree feedback", () => {
     expect(updated.removed.size).toBe(0);
     expect(updated.unread.size).toBe(0);
   });
+
+  it("retains only previously visible rows when removal prunes collapsed paths", () => {
+    const store = node(`${first.path}/store`);
+    const file = { ...node(`${store.path}/store.ts`), kind: "file" as const };
+    const state = createTreeFeedback([root, first, store, file, second]);
+    const removed = updateTreeFeedback(state, [root, second], new Set(), "", {
+      collapsed: new Set([first.path]), search: "",
+    });
+
+    expect(removed.entries.map(({ path }) => path)).toEqual([root.path, first.path, second.path]);
+    expect([...removed.removed]).toEqual([first.path]);
+    expect(finishTreeFeedback(removed, removed.revision).entries).toEqual([root, second]);
+  });
 });

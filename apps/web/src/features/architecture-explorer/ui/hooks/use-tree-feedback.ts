@@ -7,15 +7,19 @@ import type { TreeFeedback } from "@web/features/architecture-explorer/ui/model/
 import type { ArchitectureReferenceNode } from "@repoatlas/analyzer/architecture";
 
 export function useTreeFeedback(source: readonly ArchitectureReferenceNode[], scope: string, collapsed: ReadonlySet<string>, search: string): TreeFeedback & { acknowledge: (path: string) => void } {
-  const [snapshot, setSnapshot] = useState(() => ({ scope, feedback: createTreeFeedback(source), unreadByScope: new Map<string, ReadonlySet<string>>() }));
+  const [snapshot, setSnapshot] = useState(() => ({ scope, collapsed, search, feedback: createTreeFeedback(source), unreadByScope: new Map<string, ReadonlySet<string>>() }));
   const { feedback } = snapshot;
   if (snapshot.scope !== scope) {
     const unreadByScope = new Map(snapshot.unreadByScope);
     unreadByScope.set(snapshot.scope, feedback.unread);
     const unread = new Set(source.filter((node) => unreadByScope.get(scope)?.has(node.path)).map((node) => node.path));
-    setSnapshot({ scope, feedback: { ...createTreeFeedback(source), unread }, unreadByScope });
+    setSnapshot({ scope, collapsed, search, feedback: { ...createTreeFeedback(source), unread }, unreadByScope });
   } else if (feedback.source !== source) {
-    setSnapshot({ ...snapshot, feedback: updateTreeFeedback(feedback, source, collapsed, search) });
+    // Source reconciliation can prune collapsed paths before feedback sees them.
+    // Departing rows must use the layout the user actually saw before the edit.
+    setSnapshot({ ...snapshot, collapsed, search, feedback: updateTreeFeedback(feedback, source, collapsed, search, snapshot) });
+  } else if (snapshot.collapsed !== collapsed || snapshot.search !== search) {
+    setSnapshot({ ...snapshot, collapsed, search });
   }
   const revisions = [...new Set([...feedback.flashes.values()].map((flash) => flash.revision))].sort().join(",");
   // Each batch owns its timer, so rapid changes do not extend older highlights.
