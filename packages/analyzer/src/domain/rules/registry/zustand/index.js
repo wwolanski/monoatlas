@@ -1,4 +1,5 @@
 import { defineMessage } from "#src/domain/rules/registry/define-message.js";
+import { withConfigurationInputs } from "#src/domain/rules/registry/define-message.js";
 
 const zustandSelected = defineMessage({
   code: "ZUSTAND-001",
@@ -26,6 +27,7 @@ const zustandAtomicSelector = defineMessage({
   code: "ZUSTAND-003",
   summary: "Atomic subscription policy requires recognized Zustand reads to select individual state values.",
   reason: "Object destructuring can subscribe a component to a broader state value than it consumes. This check covers direct recognized selector calls and does not infer the meaning of imported selector functions.",
+  configuration: { architecture: { status: "declared", effects: ["client-state-subscriptions", "ui-state-subscriptions", "global-state-subscriptions"], reason: "The actual target store selects the atomic strategy; unknown targets remain unresolved." } },
   fix: "Select the specific state properties used by this component. Keep a grouped result only when the selected policy allows an intentional stabilized composite.",
   capability: "architecture.state.zustand.atomic-selector",
   certainty: "static-approximation",
@@ -34,7 +36,59 @@ const zustandAtomicSelector = defineMessage({
 });
 
 export const zustandMessages = {
-  zustandSelected,
-  zustandStableSelector,
-  zustandAtomicSelector,
+  zustandSelected: withConfigurationInputs({
+    ...zustandSelected,
+    configuration: {
+      ...zustandSelected.configuration,
+      architecture: {
+        status: "declared",
+        effects: ["client-state-subscriptions", "ui-state-subscriptions", "global-state-subscriptions"],
+        reason: "This rule checks recognized Zustand subscription calls against the selected subscription strategy. Spatial projection is available when the actual store target is resolved; unknown stores and wrappers remain unresolved, and checker execution is reported separately.",
+      },
+    },
+  }, [
+    { path: "architecture", role: "architecture-profile", description: "Provides the resolved state owner, decisions, and architecture roles used by stateContext." },
+    { path: "paths.source", role: "analysis-scope", description: "Locates analyzed production files for state context resolution." },
+    { path: "paths.features", role: "ownership-scope", description: "Resolves feature owners for imported store targets and consumers." },
+    { path: "architecture.features.<feature>.decisions.state-engine", role: "integration-selection", description: "Selects the owning feature state engine; the checker applies Zustand recognition only to Zustand state contracts." },
+    { path: "architecture.features.<feature>.decisions.state-subscriptions", role: "subscription-strategy", description: "Selects the client store subscription strategy resolved into the owning store state contract." },
+    { path: "architecture.features.<feature>.decisions.ui-state-engine", role: "integration-selection", description: "Selects the UI state engine for consumers of the owning feature store." },
+    { path: "architecture.features.<feature>.decisions.ui-state-subscriptions", role: "subscription-strategy", description: "Selects the UI store subscription strategy resolved into the owning store state contract." },
+    { path: "architecture.decisions.global-state-engine", role: "integration-selection", description: "Selects the repository global state engine for global store consumers." },
+    { path: "architecture.decisions.global-state-subscriptions", role: "subscription-strategy", description: "Selects the global store subscription strategy resolved into the global state contract." },
+  ]),
+  zustandStableSelector: withConfigurationInputs({
+    ...zustandStableSelector,
+    configuration: {
+      ...zustandStableSelector.configuration,
+      architecture: {
+        status: "declared",
+        effects: ["client-state-subscriptions", "ui-state-subscriptions", "global-state-subscriptions"],
+        reason: "This rule checks recognized Zustand selector forms and useShallow stabilization. Spatial projection is available when the actual store target is resolved; unknown stores and wrappers remain unresolved, and checker execution is reported separately.",
+      },
+    },
+  }, [
+    { path: "architecture", role: "architecture-profile", description: "Provides the resolved state owner, decisions, and architecture roles used by stateContext." },
+    { path: "paths.source", role: "analysis-scope", description: "Locates analyzed production files for state context resolution." },
+    { path: "paths.features", role: "ownership-scope", description: "Resolves feature owners for imported store targets and consumers." },
+    { path: "architecture.features.<feature>.decisions.state-engine", role: "integration-selection", description: "Selects the owning feature state engine; the checker applies Zustand recognition only to Zustand state contracts." },
+    { path: "architecture.features.<feature>.decisions.state-subscriptions", role: "subscription-strategy", description: "Selects the client store subscription strategy resolved into the owning store state contract." },
+    { path: "architecture.features.<feature>.decisions.ui-state-engine", role: "integration-selection", description: "Selects the UI state engine for consumers of the owning feature store." },
+    { path: "architecture.features.<feature>.decisions.ui-state-subscriptions", role: "subscription-strategy", description: "Selects the UI store subscription strategy resolved into the owning store state contract." },
+    { path: "architecture.decisions.global-state-engine", role: "integration-selection", description: "Selects the repository global state engine for global store consumers." },
+    { path: "architecture.decisions.global-state-subscriptions", role: "subscription-strategy", description: "Selects the global store subscription strategy resolved into the global state contract." },
+  ]),
+  zustandAtomicSelector: withConfigurationInputs(zustandAtomicSelector, [
+    { path: "architecture", role: "architecture-profile", description: "Provides the resolved state owner, decisions, and architecture roles used by stateContext." },
+    { path: "paths.source", role: "analysis-scope", description: "Locates analyzed production files for state context resolution." },
+    { path: "paths.features", role: "ownership-scope", description: "Resolves feature owners for imported store targets and consumers." },
+    { path: "architecture.features.<feature>.decisions.state-engine", role: "integration-selection", description: "Selects the owning feature state engine; the checker applies Zustand recognition only to Zustand state contracts." },
+    { path: "architecture.features.<feature>.decisions.state-subscriptions", role: "subscription-strategy", description: "Selects the client store subscription strategy resolved into the owning store state contract." },
+    { path: "architecture.features.<feature>.decisions.ui-state-engine", role: "integration-selection", description: "Selects the UI state engine for consumers of the owning feature store." },
+    { path: "architecture.features.<feature>.decisions.ui-state-subscriptions", role: "subscription-strategy", description: "Selects the UI store subscription strategy resolved into the owning store state contract." },
+    { path: "architecture.decisions.global-state-engine", role: "integration-selection", description: "Selects the repository global state engine for global store consumers." },
+    { path: "architecture.decisions.global-state-subscriptions", role: "subscription-strategy", description: "Selects the global store subscription strategy resolved into the global state contract." },
+    { path: "resolved store target and statePolicy.subscriptions", role: "state-contract", description: "The actual resolved owner supplies selected/atomic strategy; unknown stores and wrappers remain unresolved." },
+    { path: "recognized Zustand read and destructuring", role: "checker-facts", description: "The checker evaluates only direct, recognized Zustand selector call shapes." },
+  ]),
 };

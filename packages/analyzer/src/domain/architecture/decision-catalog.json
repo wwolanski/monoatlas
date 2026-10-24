@@ -120,6 +120,570 @@
         "checks": [{ "rule": "STRUCTURE-002", "evidence": "filesystem-structure", "limitations": "This reference does not claim that the rule ran or each effect passed." }],
         "combination": "all-constraints",
         "projection": { "support": "metadata-only", "reason": "M2 binds these metadata to existing presence; M3 adds the spatial result." }
+      },
+      {
+        "id": "client-state-engine",
+        "label": "State engine responsibility",
+        "description": "Recognized runtime and definition APIs follow the selected engine and owner; lifecycle belongs to composition.",
+        "policy": "state-contract",
+        "kind": "responsibility-location",
+        "scope": "feature",
+        "module": "client-state",
+        "subject": "client-state-engine",
+        "area": {"role": ["domain", "application", "infrastructure", "ui", "composition"]},
+        "targets": {"stateRole": ["store", "action", "runtime", "binding", "selector", "workflow"]},
+        "parameters": {
+          "engine": {"source": "decision", "id": "state-engine", "influence": "behavior", "purposes": ["establishment", "parameterization"]},
+          "state": {"source": "state-contract", "field": "statePolicy", "influence": "context", "purposes": ["target"]},
+          "owner": {"source": "role", "field": "owner", "influence": "scope", "purposes": ["target"]}
+        },
+        "establishedBy": "engine",
+        "conditions": [
+          {
+            "id": "actual-state-owner",
+            "description": "Recognized runtime and definition APIs follow the selected engine and owner; lifecycle belongs to composition."
+          }
+        ],
+        "checks": [
+          {
+            "rule": "ARCH-028",
+            "evidence": "recognized-state-operation",
+            "limitations": "Static recognition does not infer arbitrary wrappers or helper semantics. Provider execution is not per-effect evidence."
+          }
+        ],
+        "combination": "all-constraints",
+        "projection": {"support": "metadata-only", "reason": "Declarations describe the contract; operational support is resolved by the shared state evaluator."}
+      },
+      {
+        "id": "client-state-binding",
+        "label": "State consumer binding",
+        "description": "Consumers use the actual state owner and selected direct or hooks binding; runtime access retains its specialized contract.",
+        "policy": "state-contract",
+        "kind": "dependency-access",
+        "scope": "feature",
+        "module": "client-state",
+        "subject": "client-state-binding",
+        "area": {"role": ["domain", "application", "infrastructure", "ui", "composition"]},
+        "targets": {"stateRole": ["store", "action", "runtime", "binding", "selector", "workflow"]},
+        "parameters": {
+          "mode": {"source": "decision", "id": "state-binding", "influence": "scope", "purposes": ["establishment", "parameterization"]},
+          "engine": {"source": "decision", "id": "state-engine", "influence": "availability", "purposes": ["parameterization"]},
+          "state": {"source": "state-contract", "field": "statePolicy", "influence": "context", "purposes": ["target"]},
+          "owner": {"source": "role", "field": "owner", "influence": "scope", "purposes": ["target"]}
+        },
+        "establishedBy": "mode",
+        "conditions": [
+          {
+            "id": "actual-state-owner",
+            "description": "Consumers use the actual state owner and selected direct or hooks binding; runtime access retains its specialized contract."
+          }
+        ],
+        "checks": [
+          {
+            "rule": "ARCH-030",
+            "evidence": "recognized-state-operation",
+            "limitations": "Static recognition does not infer arbitrary wrappers or helper semantics. Provider execution is not per-effect evidence."
+          }
+        ],
+        "combination": "all-constraints",
+        "projection": {"support": "metadata-only", "reason": "Declarations describe the contract; operational support is resolved by the shared state evaluator."}
+      },
+      {
+        "id": "client-state-writes",
+        "label": "State write access",
+        "description": "Recognized raw writes follow the actual target store: named actions or direct updates.",
+        "policy": "state-contract",
+        "kind": "mechanism-use",
+        "scope": "feature",
+        "module": "client-state",
+        "subject": "client-state-writes",
+        "area": {"role": ["domain", "application", "infrastructure", "ui", "composition"]},
+        "targets": {"stateRole": ["store", "action", "runtime", "binding", "selector", "workflow"]},
+        "parameters": {
+          "mode": {"source": "decision", "id": "state-access", "influence": "behavior", "purposes": ["establishment", "parameterization"]},
+          "engine": {"source": "decision", "id": "state-engine", "influence": "availability", "purposes": ["parameterization"]},
+          "binding": {"source": "decision", "id": "state-binding", "influence": "scope", "purposes": ["parameterization"]},
+          "state": {"source": "state-contract", "field": "statePolicy", "influence": "context", "purposes": ["target"]},
+          "owner": {"source": "role", "field": "owner", "influence": "scope", "purposes": ["target"]}
+        },
+        "establishedBy": "mode",
+        "conditions": [{"id": "actual-state-owner", "description": "Recognized raw writes follow the actual target store: named actions or direct updates."}],
+        "checks": [
+          {
+            "rule": "ARCH-030",
+            "evidence": "recognized-state-operation",
+            "limitations": "Static recognition does not infer arbitrary wrappers or helper semantics. Provider execution is not per-effect evidence."
+          }
+        ],
+        "combination": "all-constraints",
+        "projection": {"support": "metadata-only", "reason": "Declarations describe the contract; operational support is resolved by the shared state evaluator."}
+      },
+      {
+        "id": "client-state-selectors",
+        "label": "Separated selector responsibility",
+        "description": "Separated selectors project snapshots without recognized input writes or effects; owning Zustand bindings consume their named selectors.",
+        "policy": "state-contract",
+        "kind": "responsibility-location",
+        "scope": "feature",
+        "module": "client-state",
+        "subject": "client-state-selectors",
+        "area": {"role": ["domain", "application", "infrastructure", "ui", "composition"]},
+        "targets": {"stateRole": ["store", "action", "runtime", "binding", "selector", "workflow"]},
+        "parameters": {
+          "placement": {"source": "decision", "id": "state-selectors", "influence": "scope", "purposes": ["establishment", "parameterization"]},
+          "engine": {"source": "decision", "id": "state-engine", "influence": "availability", "purposes": ["parameterization"]},
+          "state": {"source": "state-contract", "field": "statePolicy", "influence": "context", "purposes": ["target"]},
+          "owner": {"source": "role", "field": "owner", "influence": "scope", "purposes": ["target"]}
+        },
+        "establishedBy": "placement",
+        "conditions": [
+          {
+            "id": "actual-state-owner",
+            "description": "Separated selectors project snapshots without recognized input writes or effects; owning Zustand bindings consume their named selectors."
+          }
+        ],
+        "checks": [
+          {
+            "rule": "ARCH-029",
+            "evidence": "recognized-state-operation",
+            "limitations": "Static recognition does not infer arbitrary wrappers or helper semantics. Provider execution is not per-effect evidence."
+          },
+          {
+            "rule": "ARCH-030",
+            "evidence": "owned-selector-subscription",
+            "limitations": "Recognized Zustand subscriptions in the owning binding use named selectors; React helper semantics require review."
+          }
+        ],
+        "combination": "all-constraints",
+        "projection": {"support": "metadata-only", "reason": "Declarations describe the contract; operational support is resolved by the shared state evaluator."},
+        "when": [{"decision": "state-selectors", "values": ["directory"]}]
+      },
+      {
+        "id": "client-state-subscriptions",
+        "label": "Zustand subscription strategy",
+        "description": "Recognized Zustand subscriptions use the selected or atomic strategy of their actual target store.",
+        "policy": "zustand",
+        "kind": "mechanism-use",
+        "scope": "feature",
+        "module": "client-state",
+        "subject": "client-state-subscriptions",
+        "area": {"role": ["domain", "application", "infrastructure", "ui", "composition"]},
+        "targets": {"stateRole": ["store", "action", "runtime", "binding", "selector", "workflow"]},
+        "parameters": {
+          "strategy": {"source": "decision", "id": "state-subscriptions", "influence": "behavior", "purposes": ["establishment", "parameterization"]},
+          "engine": {"source": "decision", "id": "state-engine", "influence": "availability", "purposes": ["parameterization"]},
+          "state": {"source": "state-contract", "field": "statePolicy", "influence": "context", "purposes": ["target"]},
+          "owner": {"source": "role", "field": "owner", "influence": "scope", "purposes": ["target"]}
+        },
+        "establishedBy": "strategy",
+        "conditions": [{"id": "actual-state-owner", "description": "Recognized Zustand subscriptions use the selected or atomic strategy of their actual target store."}],
+        "checks": [
+          {
+            "rule": "ZUSTAND-001",
+            "evidence": "recognized-zustand-subscription",
+            "limitations": "Requires the actual store target; arbitrary wrappers and imported selector behavior require review."
+          },
+          {
+            "rule": "ZUSTAND-002",
+            "evidence": "recognized-zustand-subscription",
+            "limitations": "Requires the actual store target; arbitrary wrappers and imported selector behavior require review."
+          },
+          {
+            "rule": "ZUSTAND-003",
+            "evidence": "recognized-zustand-subscription",
+            "limitations": "Requires the actual store target; arbitrary wrappers and imported selector behavior require review."
+          }
+        ],
+        "combination": "all-constraints",
+        "projection": {"support": "metadata-only", "reason": "Declarations describe the contract; operational support is resolved by the shared state evaluator."},
+        "when": [{"decision": "state-engine", "values": ["zustand"]}]
+      },
+      {
+        "id": "ui-state-engine",
+        "label": "State engine responsibility",
+        "description": "Recognized runtime and definition APIs follow the selected engine and owner; lifecycle belongs to composition.",
+        "policy": "state-contract",
+        "kind": "responsibility-location",
+        "scope": "feature",
+        "module": "ui-state",
+        "subject": "ui-state-engine",
+        "area": {"role": ["domain", "application", "infrastructure", "ui", "composition"]},
+        "targets": {"stateRole": ["store", "action", "runtime", "binding", "selector", "workflow"]},
+        "parameters": {
+          "engine": {"source": "decision", "id": "ui-state-engine", "influence": "behavior", "purposes": ["establishment", "parameterization"]},
+          "state": {"source": "state-contract", "field": "statePolicy", "influence": "context", "purposes": ["target"]},
+          "owner": {"source": "role", "field": "owner", "influence": "scope", "purposes": ["target"]}
+        },
+        "establishedBy": "engine",
+        "conditions": [
+          {
+            "id": "actual-state-owner",
+            "description": "Recognized runtime and definition APIs follow the selected engine and owner; lifecycle belongs to composition."
+          }
+        ],
+        "checks": [
+          {
+            "rule": "ARCH-028",
+            "evidence": "recognized-state-operation",
+            "limitations": "Static recognition does not infer arbitrary wrappers or helper semantics. Provider execution is not per-effect evidence."
+          }
+        ],
+        "combination": "all-constraints",
+        "projection": {"support": "metadata-only", "reason": "Declarations describe the contract; operational support is resolved by the shared state evaluator."}
+      },
+      {
+        "id": "ui-state-binding",
+        "label": "State consumer binding",
+        "description": "Consumers use the actual state owner and selected direct or hooks binding; runtime access retains its specialized contract.",
+        "policy": "state-contract",
+        "kind": "dependency-access",
+        "scope": "feature",
+        "module": "ui-state",
+        "subject": "ui-state-binding",
+        "area": {"role": ["domain", "application", "infrastructure", "ui", "composition"]},
+        "targets": {"stateRole": ["store", "action", "runtime", "binding", "selector", "workflow"]},
+        "parameters": {
+          "mode": {"source": "decision", "id": "ui-state-binding", "influence": "scope", "purposes": ["establishment", "parameterization"]},
+          "engine": {"source": "decision", "id": "ui-state-engine", "influence": "availability", "purposes": ["parameterization"]},
+          "state": {"source": "state-contract", "field": "statePolicy", "influence": "context", "purposes": ["target"]},
+          "owner": {"source": "role", "field": "owner", "influence": "scope", "purposes": ["target"]}
+        },
+        "establishedBy": "mode",
+        "conditions": [
+          {
+            "id": "actual-state-owner",
+            "description": "Consumers use the actual state owner and selected direct or hooks binding; runtime access retains its specialized contract."
+          }
+        ],
+        "checks": [
+          {
+            "rule": "ARCH-030",
+            "evidence": "recognized-state-operation",
+            "limitations": "Static recognition does not infer arbitrary wrappers or helper semantics. Provider execution is not per-effect evidence."
+          }
+        ],
+        "combination": "all-constraints",
+        "projection": {"support": "metadata-only", "reason": "Declarations describe the contract; operational support is resolved by the shared state evaluator."}
+      },
+      {
+        "id": "ui-state-writes",
+        "label": "State write access",
+        "description": "Recognized raw writes follow the actual target store: named actions or direct updates.",
+        "policy": "state-contract",
+        "kind": "mechanism-use",
+        "scope": "feature",
+        "module": "ui-state",
+        "subject": "ui-state-writes",
+        "area": {"role": ["domain", "application", "infrastructure", "ui", "composition"]},
+        "targets": {"stateRole": ["store", "action", "runtime", "binding", "selector", "workflow"]},
+        "parameters": {
+          "mode": {"source": "decision", "id": "ui-state-access", "influence": "behavior", "purposes": ["establishment", "parameterization"]},
+          "engine": {"source": "decision", "id": "ui-state-engine", "influence": "availability", "purposes": ["parameterization"]},
+          "binding": {"source": "decision", "id": "ui-state-binding", "influence": "scope", "purposes": ["parameterization"]},
+          "state": {"source": "state-contract", "field": "statePolicy", "influence": "context", "purposes": ["target"]},
+          "owner": {"source": "role", "field": "owner", "influence": "scope", "purposes": ["target"]}
+        },
+        "establishedBy": "mode",
+        "conditions": [{"id": "actual-state-owner", "description": "Recognized raw writes follow the actual target store: named actions or direct updates."}],
+        "checks": [
+          {
+            "rule": "ARCH-030",
+            "evidence": "recognized-state-operation",
+            "limitations": "Static recognition does not infer arbitrary wrappers or helper semantics. Provider execution is not per-effect evidence."
+          }
+        ],
+        "combination": "all-constraints",
+        "projection": {"support": "metadata-only", "reason": "Declarations describe the contract; operational support is resolved by the shared state evaluator."}
+      },
+      {
+        "id": "ui-state-selectors",
+        "label": "Separated selector responsibility",
+        "description": "Separated selectors project snapshots without recognized input writes or effects; owning Zustand bindings consume their named selectors.",
+        "policy": "state-contract",
+        "kind": "responsibility-location",
+        "scope": "feature",
+        "module": "ui-state",
+        "subject": "ui-state-selectors",
+        "area": {"role": ["domain", "application", "infrastructure", "ui", "composition"]},
+        "targets": {"stateRole": ["store", "action", "runtime", "binding", "selector", "workflow"]},
+        "parameters": {
+          "placement": {"source": "decision", "id": "ui-state-selectors", "influence": "scope", "purposes": ["establishment", "parameterization"]},
+          "engine": {"source": "decision", "id": "ui-state-engine", "influence": "availability", "purposes": ["parameterization"]},
+          "state": {"source": "state-contract", "field": "statePolicy", "influence": "context", "purposes": ["target"]},
+          "owner": {"source": "role", "field": "owner", "influence": "scope", "purposes": ["target"]}
+        },
+        "establishedBy": "placement",
+        "conditions": [
+          {
+            "id": "actual-state-owner",
+            "description": "Separated selectors project snapshots without recognized input writes or effects; owning Zustand bindings consume their named selectors."
+          }
+        ],
+        "checks": [
+          {
+            "rule": "ARCH-029",
+            "evidence": "recognized-state-operation",
+            "limitations": "Static recognition does not infer arbitrary wrappers or helper semantics. Provider execution is not per-effect evidence."
+          },
+          {
+            "rule": "ARCH-030",
+            "evidence": "owned-selector-subscription",
+            "limitations": "Recognized Zustand subscriptions in the owning binding use named selectors; React helper semantics require review."
+          }
+        ],
+        "combination": "all-constraints",
+        "projection": {"support": "metadata-only", "reason": "Declarations describe the contract; operational support is resolved by the shared state evaluator."},
+        "when": [{"decision": "ui-state-selectors", "values": ["directory"]}]
+      },
+      {
+        "id": "ui-state-subscriptions",
+        "label": "Zustand subscription strategy",
+        "description": "Recognized Zustand subscriptions use the selected or atomic strategy of their actual target store.",
+        "policy": "zustand",
+        "kind": "mechanism-use",
+        "scope": "feature",
+        "module": "ui-state",
+        "subject": "ui-state-subscriptions",
+        "area": {"role": ["domain", "application", "infrastructure", "ui", "composition"]},
+        "targets": {"stateRole": ["store", "action", "runtime", "binding", "selector", "workflow"]},
+        "parameters": {
+          "strategy": {"source": "decision", "id": "ui-state-subscriptions", "influence": "behavior", "purposes": ["establishment", "parameterization"]},
+          "engine": {"source": "decision", "id": "ui-state-engine", "influence": "availability", "purposes": ["parameterization"]},
+          "state": {"source": "state-contract", "field": "statePolicy", "influence": "context", "purposes": ["target"]},
+          "owner": {"source": "role", "field": "owner", "influence": "scope", "purposes": ["target"]}
+        },
+        "establishedBy": "strategy",
+        "conditions": [{"id": "actual-state-owner", "description": "Recognized Zustand subscriptions use the selected or atomic strategy of their actual target store."}],
+        "checks": [
+          {
+            "rule": "ZUSTAND-001",
+            "evidence": "recognized-zustand-subscription",
+            "limitations": "Requires the actual store target; arbitrary wrappers and imported selector behavior require review."
+          },
+          {
+            "rule": "ZUSTAND-002",
+            "evidence": "recognized-zustand-subscription",
+            "limitations": "Requires the actual store target; arbitrary wrappers and imported selector behavior require review."
+          },
+          {
+            "rule": "ZUSTAND-003",
+            "evidence": "recognized-zustand-subscription",
+            "limitations": "Requires the actual store target; arbitrary wrappers and imported selector behavior require review."
+          }
+        ],
+        "combination": "all-constraints",
+        "projection": {"support": "metadata-only", "reason": "Declarations describe the contract; operational support is resolved by the shared state evaluator."},
+        "when": [{"decision": "ui-state-engine", "values": ["zustand"]}]
+      },
+      {
+        "id": "workflow-state-engine",
+        "label": "State engine responsibility",
+        "description": "Recognized runtime and definition APIs follow the selected engine and owner; lifecycle belongs to composition.",
+        "policy": "state-contract",
+        "kind": "responsibility-location",
+        "scope": "feature",
+        "module": "workflow-state",
+        "subject": "workflow-state-engine",
+        "area": {"role": ["domain", "application", "infrastructure", "ui", "composition"]},
+        "targets": {"stateRole": ["store", "action", "runtime", "binding", "selector", "workflow"]},
+        "parameters": {
+          "engine": {"source": "decision", "id": "workflow-engine", "influence": "behavior", "purposes": ["establishment", "parameterization"]},
+          "state": {"source": "state-contract", "field": "statePolicy", "influence": "context", "purposes": ["target"]},
+          "owner": {"source": "role", "field": "owner", "influence": "scope", "purposes": ["target"]}
+        },
+        "establishedBy": "engine",
+        "conditions": [
+          {
+            "id": "actual-state-owner",
+            "description": "Recognized runtime and definition APIs follow the selected engine and owner; lifecycle belongs to composition."
+          }
+        ],
+        "checks": [
+          {
+            "rule": "ARCH-028",
+            "evidence": "recognized-state-operation",
+            "limitations": "Static recognition does not infer arbitrary wrappers or helper semantics. Provider execution is not per-effect evidence."
+          }
+        ],
+        "combination": "all-constraints",
+        "projection": {"support": "metadata-only", "reason": "Declarations describe the contract; operational support is resolved by the shared state evaluator."}
+      },
+      {
+        "id": "global-state-engine",
+        "label": "State engine responsibility",
+        "description": "Recognized runtime and definition APIs follow the selected engine and owner; lifecycle belongs to composition.",
+        "policy": "state-contract",
+        "kind": "responsibility-location",
+        "scope": "repository",
+        "module": "global-state",
+        "subject": "global-state-engine",
+        "area": {"role": ["domain", "application", "infrastructure", "ui", "composition"]},
+        "targets": {"stateRole": ["store", "action", "runtime", "binding", "selector", "workflow"]},
+        "parameters": {
+          "engine": {"source": "decision", "id": "global-state-engine", "influence": "behavior", "purposes": ["establishment", "parameterization"]},
+          "state": {"source": "state-contract", "field": "statePolicy", "influence": "context", "purposes": ["target"]},
+          "owner": {"source": "role", "field": "owner", "influence": "scope", "purposes": ["target"]}
+        },
+        "establishedBy": "engine",
+        "conditions": [
+          {
+            "id": "actual-state-owner",
+            "description": "Recognized runtime and definition APIs follow the selected engine and owner; lifecycle belongs to composition."
+          }
+        ],
+        "checks": [
+          {
+            "rule": "ARCH-028",
+            "evidence": "recognized-state-operation",
+            "limitations": "Static recognition does not infer arbitrary wrappers or helper semantics. Provider execution is not per-effect evidence."
+          }
+        ],
+        "combination": "all-constraints",
+        "projection": {"support": "metadata-only", "reason": "Declarations describe the contract; operational support is resolved by the shared state evaluator."}
+      },
+      {
+        "id": "global-state-binding",
+        "label": "State consumer binding",
+        "description": "Consumers use the actual state owner and selected direct or hooks binding; runtime access retains its specialized contract.",
+        "policy": "state-contract",
+        "kind": "dependency-access",
+        "scope": "repository",
+        "module": "global-state",
+        "subject": "global-state-binding",
+        "area": {"role": ["domain", "application", "infrastructure", "ui", "composition"]},
+        "targets": {"stateRole": ["store", "action", "runtime", "binding", "selector", "workflow"]},
+        "parameters": {
+          "mode": {"source": "decision", "id": "global-state-binding", "influence": "scope", "purposes": ["establishment", "parameterization"]},
+          "engine": {"source": "decision", "id": "global-state-engine", "influence": "availability", "purposes": ["parameterization"]},
+          "state": {"source": "state-contract", "field": "statePolicy", "influence": "context", "purposes": ["target"]},
+          "owner": {"source": "role", "field": "owner", "influence": "scope", "purposes": ["target"]}
+        },
+        "establishedBy": "mode",
+        "conditions": [
+          {
+            "id": "actual-state-owner",
+            "description": "Consumers use the actual state owner and selected direct or hooks binding; runtime access retains its specialized contract."
+          }
+        ],
+        "checks": [
+          {
+            "rule": "ARCH-030",
+            "evidence": "recognized-state-operation",
+            "limitations": "Static recognition does not infer arbitrary wrappers or helper semantics. Provider execution is not per-effect evidence."
+          }
+        ],
+        "combination": "all-constraints",
+        "projection": {"support": "metadata-only", "reason": "Declarations describe the contract; operational support is resolved by the shared state evaluator."}
+      },
+      {
+        "id": "global-state-writes",
+        "label": "State write access",
+        "description": "Recognized raw writes follow the actual target store: named actions or direct updates.",
+        "policy": "state-contract",
+        "kind": "mechanism-use",
+        "scope": "repository",
+        "module": "global-state",
+        "subject": "global-state-writes",
+        "area": {"role": ["domain", "application", "infrastructure", "ui", "composition"]},
+        "targets": {"stateRole": ["store", "action", "runtime", "binding", "selector", "workflow"]},
+        "parameters": {
+          "mode": {"source": "decision", "id": "global-state-access", "influence": "behavior", "purposes": ["establishment", "parameterization"]},
+          "engine": {"source": "decision", "id": "global-state-engine", "influence": "availability", "purposes": ["parameterization"]},
+          "binding": {"source": "decision", "id": "global-state-binding", "influence": "scope", "purposes": ["parameterization"]},
+          "state": {"source": "state-contract", "field": "statePolicy", "influence": "context", "purposes": ["target"]},
+          "owner": {"source": "role", "field": "owner", "influence": "scope", "purposes": ["target"]}
+        },
+        "establishedBy": "mode",
+        "conditions": [{"id": "actual-state-owner", "description": "Recognized raw writes follow the actual target store: named actions or direct updates."}],
+        "checks": [
+          {
+            "rule": "ARCH-030",
+            "evidence": "recognized-state-operation",
+            "limitations": "Static recognition does not infer arbitrary wrappers or helper semantics. Provider execution is not per-effect evidence."
+          }
+        ],
+        "combination": "all-constraints",
+        "projection": {"support": "metadata-only", "reason": "Declarations describe the contract; operational support is resolved by the shared state evaluator."}
+      },
+      {
+        "id": "global-state-selectors",
+        "label": "Separated selector responsibility",
+        "description": "Separated selectors project snapshots without recognized input writes or effects; owning Zustand bindings consume their named selectors.",
+        "policy": "state-contract",
+        "kind": "responsibility-location",
+        "scope": "repository",
+        "module": "global-state",
+        "subject": "global-state-selectors",
+        "area": {"role": ["domain", "application", "infrastructure", "ui", "composition"]},
+        "targets": {"stateRole": ["store", "action", "runtime", "binding", "selector", "workflow"]},
+        "parameters": {
+          "placement": {"source": "decision", "id": "global-state-selectors", "influence": "scope", "purposes": ["establishment", "parameterization"]},
+          "engine": {"source": "decision", "id": "global-state-engine", "influence": "availability", "purposes": ["parameterization"]},
+          "state": {"source": "state-contract", "field": "statePolicy", "influence": "context", "purposes": ["target"]},
+          "owner": {"source": "role", "field": "owner", "influence": "scope", "purposes": ["target"]}
+        },
+        "establishedBy": "placement",
+        "conditions": [
+          {
+            "id": "actual-state-owner",
+            "description": "Separated selectors project snapshots without recognized input writes or effects; owning Zustand bindings consume their named selectors."
+          }
+        ],
+        "checks": [
+          {
+            "rule": "ARCH-029",
+            "evidence": "recognized-state-operation",
+            "limitations": "Static recognition does not infer arbitrary wrappers or helper semantics. Provider execution is not per-effect evidence."
+          },
+          {
+            "rule": "ARCH-030",
+            "evidence": "owned-selector-subscription",
+            "limitations": "Recognized Zustand subscriptions in the owning binding use named selectors; React helper semantics require review."
+          }
+        ],
+        "combination": "all-constraints",
+        "projection": {"support": "metadata-only", "reason": "Declarations describe the contract; operational support is resolved by the shared state evaluator."},
+        "when": [{"decision": "global-state-selectors", "values": ["directory"]}]
+      },
+      {
+        "id": "global-state-subscriptions",
+        "label": "Zustand subscription strategy",
+        "description": "Recognized Zustand subscriptions use the selected or atomic strategy of their actual target store.",
+        "policy": "zustand",
+        "kind": "mechanism-use",
+        "scope": "repository",
+        "module": "global-state",
+        "subject": "global-state-subscriptions",
+        "area": {"role": ["domain", "application", "infrastructure", "ui", "composition"]},
+        "targets": {"stateRole": ["store", "action", "runtime", "binding", "selector", "workflow"]},
+        "parameters": {
+          "strategy": {"source": "decision", "id": "global-state-subscriptions", "influence": "behavior", "purposes": ["establishment", "parameterization"]},
+          "engine": {"source": "decision", "id": "global-state-engine", "influence": "availability", "purposes": ["parameterization"]},
+          "state": {"source": "state-contract", "field": "statePolicy", "influence": "context", "purposes": ["target"]},
+          "owner": {"source": "role", "field": "owner", "influence": "scope", "purposes": ["target"]}
+        },
+        "establishedBy": "strategy",
+        "conditions": [{"id": "actual-state-owner", "description": "Recognized Zustand subscriptions use the selected or atomic strategy of their actual target store."}],
+        "checks": [
+          {
+            "rule": "ZUSTAND-001",
+            "evidence": "recognized-zustand-subscription",
+            "limitations": "Requires the actual store target; arbitrary wrappers and imported selector behavior require review."
+          },
+          {
+            "rule": "ZUSTAND-002",
+            "evidence": "recognized-zustand-subscription",
+            "limitations": "Requires the actual store target; arbitrary wrappers and imported selector behavior require review."
+          },
+          {
+            "rule": "ZUSTAND-003",
+            "evidence": "recognized-zustand-subscription",
+            "limitations": "Requires the actual store target; arbitrary wrappers and imported selector behavior require review."
+          }
+        ],
+        "combination": "all-constraints",
+        "projection": {"support": "metadata-only", "reason": "Declarations describe the contract; operational support is resolved by the shared state evaluator."},
+        "when": [{"decision": "global-state-engine", "values": ["zustand"]}]
       }
     ]
   },

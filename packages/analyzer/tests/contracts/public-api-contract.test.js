@@ -79,7 +79,7 @@ describe("public API contracts", () => {
     expect(reference.nodes.length).toBeGreaterThan(0);
     const policyModel = synchronous(resolveArchitecturePolicyModel({ references: [reference], nodes: reference.nodes }));
     expect(policyModel).toMatchObject({ apiVersion: "repoatlas.policy-model/v1", status: "ready" });
-    const effect = policyModel.effects[0];
+    const effect = policyModel.effects.find(({ definitionId }) => definitionId === "ui-local-state");
     expect(effect).toMatchObject({ label: expect.any(String), description: expect.any(String),
       projection: { support: "spatial" } });
     expect(effect.locations).toEqual(expect.arrayContaining([expect.objectContaining({ path: expect.any(String),

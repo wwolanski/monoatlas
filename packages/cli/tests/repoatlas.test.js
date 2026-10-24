@@ -67,7 +67,7 @@ describe("repoatlas CLI", () => {
       rule: { id: "IMPORT-002" },
       configuration: {
         path: "rules.IMPORT-002",
-        architecture: { status: "unmapped", effects: [], reason: expect.stringContaining("missing metadata does not mean") },
+        architecture: { status: "unmapped", effects: [], reason: expect.stringContaining("projection") },
       },
     });
     expect(

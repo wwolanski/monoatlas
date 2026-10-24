@@ -5,8 +5,16 @@ import { noRestDestructuring } from "#src/domain/rules/registry/query/no-rest-de
 import { noUnstableDeps } from "#src/domain/rules/registry/query/no-unstable-deps.js";
 import { noVoidQueryFn } from "#src/domain/rules/registry/query/no-void-query-fn.js";
 import { stableQueryClient } from "#src/domain/rules/registry/query/stable-query-client.js";
+import { withProjectionLimitation } from "#src/domain/rules/registry/architecture-metadata.js";
 
-export const queryMessages = {
+const queryInputs = [
+  { path: "architecture.features.<feature>.decisions.server-cache-library", role: "integration-selection", description: "Selects the supported server cache library for the owning feature; TanStack Query rules are available only when this integration is selected." },
+  { path: "package.json#dependencies.@tanstack/react-query", role: "integration-package", description: "Declares the supported Query integration in the owning workspace package." },
+  { path: "node_modules/@tanstack/react-query", role: "installed-integration", description: "Resolves the installed Query package recognized by the checker." },
+];
+const projectionReason = "The rule analyzes recognized TanStack Query code patterns. Its result is not a spatial architecture constraint, and the shared projection does not evaluate Query call semantics; this rule remains explicitly unmapped.";
+
+export const queryMessages = Object.fromEntries(Object.entries({
   exhaustiveDeps,
   noRestDestructuring,
   stableQueryClient,
@@ -14,4 +22,5 @@ export const queryMessages = {
   infiniteQueryPropertyOrder,
   noVoidQueryFn,
   mutationPropertyOrder,
-};
+}).map(([name, definition]) => [name,
+  withProjectionLimitation(definition, projectionReason, queryInputs)]));

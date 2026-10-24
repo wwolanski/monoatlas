@@ -15,10 +15,10 @@ export default {
       CallExpression(node) {
         const kind = zustand.apiCallKind(node);
         if (!kind) return;
-        const policy = zustand.targetPolicy(node, kind);
-        if (policy?.engine !== "zustand" || !["selected", "atomic"].includes(policy.subscriptions)) return;
         const selector = zustand.selectorArgument(node, kind);
-        if (zustand.literalOutput(selector)) context.report({ node, messageId: "unstable" });
+        if (selector && zustand.subscription(node, { hasSelector: true, unstable: Boolean(zustand.literalOutput(selector)) }, kind).permission === "forbidden") {
+          context.report({ node, messageId: "unstable" });
+        }
       },
     };
   },

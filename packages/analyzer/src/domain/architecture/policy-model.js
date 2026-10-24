@@ -1,5 +1,5 @@
 import { resolvePolicyEffectMetadata } from "#src/domain/architecture/policy-effect-metadata.js";
-import { evaluateUiPolicyEffect, getUiPolicyEffectProjection } from "#src/domain/architecture/ui-policy-contract.js";
+import { evaluatePolicyEffect, getPolicyEffectProjection } from "#src/domain/architecture/policy-contract.js";
 
 export const policyPathIsValid = (path) => path === "." || typeof path === "string" && path.length > 0 &&
   !path.startsWith("/") && !/^[A-Za-z]:/.test(path) && !path.includes("\\") &&
@@ -34,11 +34,11 @@ export function resolvePolicyModel(catalog, { references = [], nodes } = {}) {
     const reference = { nodes: byOwner.get(effect.owner) ?? [] };
     const locations = reference.nodes.map((node) => ({
       path: node.path, nodeId: node.nodeId,
-      ...evaluateUiPolicyEffect(effect, { reference, node, path: node.path }),
+      ...evaluatePolicyEffect(effect, { reference, node, path: node.path }),
     })).sort((a, b) => a.path.localeCompare(b.path));
     return {
       ...effect, label: definition.label, description: definition.description,
-      projection: getUiPolicyEffectProjection(effect.definitionId),
+      projection: getPolicyEffectProjection(effect.definitionId),
       locations,
     };
   });

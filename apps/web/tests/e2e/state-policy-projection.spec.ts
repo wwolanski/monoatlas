@@ -1,0 +1,37 @@
+import { expect, test } from "@playwright/test";
+
+test("projects and compares the actual state strategy through the existing policy interface", async ({ page }) => {
+  await page.goto("/structure.html");
+  await page.getByRole("tablist", { name: "Configuration categories" }).getByRole("tab", { name: "State", exact: true }).click();
+  const engine = page.locator('[data-decision-id="ui-state-engine"]');
+  await engine.getByRole("combobox").click();
+  await page.getByRole("radiogroup", { name: "Shared UI state implementation", exact: true }).getByRole("radio", { name: "Zustand v5", exact: true }).click();
+  const strategy = page.locator('[data-decision-id="ui-state-subscriptions"]');
+  const control = strategy.getByRole("combobox");
+  await control.click();
+  await page.getByRole("radiogroup", { name: "Zustand subscription strategy", exact: true }).getByRole("radio", { name: "Selected snapshots", exact: true }).click();
+  await strategy.getByText("Policy effects for Zustand subscription strategy", { exact: true }).click();
+  await strategy.getByRole("button", { name: "Show Zustand subscription strategy in structure", exact: true }).click();
+  const projection = page.getByRole("region", { name: "Policy projection", exact: true });
+  await expect(projection).toContainText("Zustand subscription strategy");
+  await projection.getByText("Contract and conditions", { exact: true }).click();
+  await expect(projection).toContainText("selected");
+  await expect(projection).toContainText("ZUSTAND-003");
+  const paths = await page.locator(".file-select").evaluateAll((entries) => entries.map((entry) => entry.getAttribute("aria-label")));
+  await control.click();
+  await page.getByRole("radiogroup", { name: "Zustand subscription strategy", exact: true }).getByRole("radio", { name: "Atomic reads", exact: true }).click();
+  const changes = page.getByRole("region", { name: "Policy contract changes", exact: true });
+  await expect(changes).toContainText("selected → atomic");
+  await expect(projection).toContainText("atomic");
+  await expect(projection).toContainText("ZUSTAND-003");
+  expect(await page.locator(".file-select").evaluateAll((entries) => entries.map((entry) => entry.getAttribute("aria-label")))).toEqual(paths);
+  const path = "client/src/features/orders/ui/components";
+  await page.getByRole("textbox", { name: "Search structure" }).fill(path);
+  await page.getByRole("button", { name: `Inspect ${path}`, exact: true }).click();
+  const inspector = page.getByRole("complementary", { name: "Inspector" });
+  await inspector.getByRole("tab", { name: /^Checks/ }).click();
+  await inspector.getByText("Why ZUSTAND-003 applies", { exact: true }).click();
+  await expect(inspector).toContainText("The actual store uses atomic subscriptions.");
+  await inspector.getByRole("button", { name: "Configure Zustand subscription strategy", exact: true }).click();
+  await expect(control).toBeFocused();
+});

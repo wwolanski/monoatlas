@@ -1,44 +1,6 @@
+import { stateApiDefinitions as apiDefinitions, stateEngineApiConflicts, stateRuntimeConflicts, globalStateDependencyConflicts } from "#src/domain/architecture/state-engine-contract.js";
 import { stateContext } from "#src/infrastructure/eslint/rules/architecture/state-context.js";
 import { stateImports } from "#src/infrastructure/eslint/rules/architecture/state-imports.js";
-
-function apiDefinitions(origin, apis) {
-  if (!origin.package) return [];
-  const candidates = apis.filter((api) => origin.package === api.package || origin.package.startsWith(`${api.package}/`));
-  if (candidates.length === 0) return [];
-  const longestPackage = Math.max(...candidates.map((api) => api.package.length));
-  const packageMatches = candidates.filter((api) => api.package.length === longestPackage);
-  // A namespace/default import exposes every API from the package, so keep all
-  // classifications and reject it if any of them conflict with this boundary.
-  if (origin.name === "*" || origin.name === "default") return packageMatches;
-  const namedMatches = packageMatches.filter((api) => api.names?.includes(origin.name));
-  return namedMatches.length > 0 ? namedMatches : packageMatches.filter((api) => !api.names);
-}
-
-function runtimeConflicts(origins, state) {
-  const packageOrigins = origins.filter((origin) => origin.package);
-  const localOrigins = origins.filter((origin) => origin.file);
-  const localNodes = localOrigins.map((origin) => state.nodeFor(origin.file));
-  const sameOwner = (policy, node) => node?.owner === state.node?.owner && policy.module === state.policy?.module;
-  const forbiddenLocal = localNodes.some((node) => node?.statePolicy && (!sameOwner(node.statePolicy, node) ||
-    !["store", "action", "runtime"].includes(node.statePolicy.responsibility)));
-
-  if (packageOrigins.length > 0) {
-    const forbiddenPackage = packageOrigins.some((origin) => {
-      const definitions = apiDefinitions(origin, state.apis);
-      return definitions.length === 0 || definitions.some((api) => api.engine !== "react" || !["binding", "lifecycle"].includes(api.kind));
-    });
-    return forbiddenPackage || forbiddenLocal;
-  }
-
-  // Static ESM barrels contribute neutral intermediate files as well as their
-  // original export. Require a resolved owner boundary and reject any
-  // intermediate that itself declares another state responsibility.
-  const allowedLocal = localNodes.some((target) => {
-    const policy = target?.statePolicy;
-    return policy && sameOwner(policy, target) && ["store", "action", "runtime"].includes(policy.responsibility);
-  });
-  return !allowedLocal || forbiddenLocal;
-}
 
 export default {
   meta: {
@@ -59,7 +21,7 @@ export default {
     return stateImports(context, state).visitors((origins, node) => {
       if (state.policy?.module === "global-state" && state.policy.responsibility === "store" && origins.some((origin) => {
         const target = origin.file && state.nodeFor(origin.file);
-        return target && (target.owner !== "repository" || ["ui", "composition", "entrypoint", "infrastructure"].includes(target.role));
+        return globalStateDependencyConflicts(state.node, target);
       })) {
         context.report({ node, messageId: "dependency" });
         return;
@@ -76,7 +38,7 @@ export default {
       }
       if (!managed) return;
       if (runtime) {
-        if (!runtimeConflicts(origins, state)) return;
+        if (!stateRuntimeConflicts(state.node, origins.map((origin) => ({ ...origin, node: origin.file ? state.nodeFor(origin.file) : null })), state.apis)) return;
         const conflict = origins.find((origin) => origin.package) ?? origins.find((origin) => origin.file);
         const api = conflict?.package ? `${conflict.package}:${conflict.name}` : conflict?.file ?? "unresolved module";
         context.report({ node, messageId: "api", data: {
@@ -86,9 +48,7 @@ export default {
         return;
       }
       const conflict = origins.flatMap((origin) => apiDefinitions(origin, state.apis).map((api) => ({ origin, api })))
-        .find(({ api }) => binding
-          ? api.kind === "remote" || api.kind === "lifecycle" || api.kind === "definition" || (api.engine !== "react" && state.policy.engine !== "custom" && api.engine !== state.policy.engine)
-          : api.kind !== "definition" || (state.policy.engine !== "custom" && api.engine !== state.policy.engine));
+        .find(({ api }) => stateEngineApiConflicts(state.policy, api));
       if (!conflict) return;
       const { origin, api } = conflict;
       const fix = api.kind === "lifecycle" && binding && api.engine === "react" ? "Create shared React state in the selected runtime boundary and consume it through this binding; keep local component state in components or general UI hooks."

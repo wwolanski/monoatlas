@@ -1,4 +1,5 @@
 import { defineMessage } from "#src/domain/rules/registry/define-message.js";
+import { withProjectionLimitation } from "#src/domain/rules/registry/architecture-metadata.js";
 
 function defineReactRule(code, rule, capability, definition) {
   return defineMessage({
@@ -15,7 +16,7 @@ function defineReactRule(code, rule, capability, definition) {
 
 // Keep this browser-safe catalog aligned with the pinned plugin's stable
 // recommended preset. Experimental and deprecated no-op rules are not controls.
-export const reactMessages = {
+const reactRules = {
   rulesOfHooks: defineReactRule("REACT-001", "rules-of-hooks", "hooks", {
     summary: "Call React hooks from components and custom hooks in a valid order.",
     reason: "React associates state with hook calls. Conditional calls and calls from ordinary functions can break that association.",
@@ -103,3 +104,7 @@ export const reactMessages = {
     certainty: "deterministic",
   }),
 };
+
+export const reactMessages = Object.fromEntries(Object.entries(reactRules).map(([name, definition]) => [name,
+  withProjectionLimitation(definition,
+    "React is the supported UI baseline, so this checker is not activated or parameterized by optional architecture decisions such as ui-hooks or ui-model. The shared projection does not map React code-quality diagnostics to spatial effects; this rule remains explicitly unmapped.")]));

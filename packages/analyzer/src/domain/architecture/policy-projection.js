@@ -1,7 +1,7 @@
 import { resolveArchitecturePath } from "#src/domain/architecture/node-inspection.js";
 import { assertPolicyModel, policyPathIsValid } from "#src/domain/architecture/policy-model.js";
 import { combinePolicyEffectConstraints } from "#src/domain/architecture/policy-effect-overlap.js";
-import { evaluateUiPolicyEffect, getUiPolicyEffectContext } from "#src/domain/architecture/ui-policy-contract.js";
+import { evaluatePolicyEffect, getPolicyEffectContext } from "#src/domain/architecture/policy-contract.js";
 
 const within = (path, parent) => parent === "." || path === parent || path.startsWith(`${parent}/`);
 const relevant = (value) => value.permission !== "out-of-scope" || (value.presence ?? "out-of-scope") !== "out-of-scope";
@@ -28,7 +28,7 @@ function evaluationAt(model, effect, path, kind, context) {
   const match = context?.match ?? boundaryFor(model, path, kind);
   const reference = { nodes: context?.byOwner.get(effect.owner) ?? model.boundaries.filter((node) => node.owner === effect.owner) };
   const insideOwner = reference.nodes.some((node) => node.nodeId === "feature.ui" && within(path, node.path));
-  const local = match.node ? evaluateUiPolicyEffect(effect, { reference, node: match.node, path })
+  const local = match.node ? evaluatePolicyEffect(effect, { reference, node: match.node, path })
     : insideOwner ? { permission: "unknown", presence: "unknown", conditions: [], reason: "The owning UI scope is known, but no declared responsibility recognizes this place." }
       : { permission: "out-of-scope", presence: "out-of-scope", conditions: [], reason: "This place is outside the effect's owning UI scope." };
   const descendants = kind === "file" || match.node?.kind === "file" ? []
@@ -145,7 +145,7 @@ export function getArchitecturePolicyInspection(model, { path, kind = "unknown",
   const match = boundaryFor(model, path, kind);
   const effects = model.effects.map((effect) => {
     const { evaluation, relation } = evaluationAt(model, effect, path, kind, { match, byOwner });
-    const context = getUiPolicyEffectContext(effect, relation === "descendant-summary" ? null : match.node);
+    const context = getPolicyEffectContext(effect, relation === "descendant-summary" ? null : match.node);
     return { effect, evaluation, relation, context, coverage: effect.checks.map(({ rule }) =>
       coverage?.rules.find(({ ruleId }) => ruleId === rule) ?? null), execution: null };
   }).filter(({ evaluation }) => relevant(evaluation));

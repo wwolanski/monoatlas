@@ -5,6 +5,7 @@ import { runtimeConstruct } from "#src/domain/rules/registry/types/runtime-const
 import { singleConsumerType } from "#src/domain/rules/registry/types/single-consumer-type.js";
 import { unnecessaryTypeExport } from "#src/domain/rules/registry/types/unnecessary-type-export.js";
 import { withConfigurationInputs } from "#src/domain/rules/registry/define-message.js";
+import { withProjectionLimitation } from "#src/domain/rules/registry/architecture-metadata.js";
 
 const typeScopeInputs = [
   {
@@ -55,7 +56,7 @@ const typeLocalityInputs = [
 
 const configured = (definition, inputs = typeScopeInputs) => withConfigurationInputs(definition, inputs);
 
-export const typesMessages = {
+const typeMessages = {
   exportedTypeOutsideTypeFile: configured(exportedTypeOutsideTypeFile, typeLocalityInputs),
   unnecessaryTypeExport: configured(unnecessaryTypeExport, typeLocalityInputs),
   singleConsumerType: configured(singleConsumerType, typeLocalityInputs),
@@ -63,3 +64,9 @@ export const typesMessages = {
   genericTypesFileName: configured(genericTypesFileName),
   missingTypeExport: configured(missingTypeExport),
 };
+
+export const typesMessages = Object.fromEntries(Object.entries(typeMessages).map(([name, definition]) => [name,
+  withProjectionLimitation(definition,
+    definition.code === "TYPE-001" || definition.code === "TYPE-003" || definition.code === "TYPE-004"
+      ? "This checker classifies type contracts from consumers, exports, and configured TypeScript projects. These are analysis-scope inputs, not spatial architecture effects, so the rule remains explicitly unmapped."
+      : "This checker validates type-file scope or syntax under configured source and package roots. It has no spatial architecture evaluator, so the rule remains explicitly unmapped.")]));

@@ -2,6 +2,7 @@ import { crossModulePrivateImport } from "#src/domain/rules/registry/tests/cross
 import { clientTestLayout, clientTestTooling } from "#src/domain/rules/registry/tests/client-testing.js";
 import { testOnlyPublicExport } from "#src/domain/rules/registry/tests/test-only-public-export.js";
 import { withConfigurationInputs } from "#src/domain/rules/registry/define-message.js";
+import { withProjectionLimitation } from "#src/domain/rules/registry/architecture-metadata.js";
 
 const testInputs = [
   {
@@ -27,7 +28,7 @@ const testInputs = [
   },
 ];
 
-export const testsMessages = {
+const testMessages = {
   clientTestLayout: withConfigurationInputs(clientTestLayout, [
     { path: "paths.source", role: "source-root", description: "Client source tree whose test files must be moved outside production code." },
     { path: "paths.features", role: "feature-root", description: "Existing feature responsibilities mirrored beneath the client test root." },
@@ -53,3 +54,9 @@ export const testsMessages = {
     },
   ]),
 };
+
+export const testsMessages = Object.fromEntries(Object.entries(testMessages).map(([name, definition]) => [name,
+  withProjectionLimitation(definition,
+    definition.code === "TEST-003" || definition.code === "TEST-004"
+      ? "This control uses the client testing plan and test roots to determine layout or required tooling. These are scope and provider inputs, not spatial architecture effects, so the rule remains explicitly unmapped."
+      : "This control uses test roots, ownership patterns, or the shared ARCH-007 entrypoint contract to classify test code and imports. The shared policy projection does not render test ownership or import edges, so the rule remains explicitly unmapped.")]));

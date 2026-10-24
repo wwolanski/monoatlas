@@ -1,3 +1,4 @@
+import { evaluateStateDependency, evaluateStateWrite, evaluateStateSelectorUse } from "#src/domain/architecture/state-policy-contract.js";
 import { propertyName, stateContext, unwrap } from "#src/infrastructure/eslint/rules/architecture/state-context.js";
 import { stateImports } from "#src/infrastructure/eslint/rules/architecture/state-imports.js";
 
@@ -35,7 +36,6 @@ export default {
         target?.statePolicy?.module === state.policy.module && target.statePolicy.responsibility === "selector";
       return targets.some(ownsSelector) && !targets.some((target) => target?.statePolicy && !ownsSelector(target));
     }
-    const sameStore = (target) => state.node?.owner === target?.owner && state.policy?.module === target?.statePolicy?.module && ["store", "action"].includes(state.policy?.responsibility);
     function rawWrite(node, name, origins) {
       for (const origin of origins) {
         if (!origin.file) continue;
@@ -49,7 +49,7 @@ export default {
         const target = state.nodeFor(origin.file);
         const policy = target?.statePolicy;
         const storeAccess = policy?.responsibility === "store" || origin.contextStore && policy?.responsibility === "runtime";
-        if (!storeAccess || policy.writes !== "actions" || sameStore(target) || !state.engines[policy.engine]?.rawWrites.includes(name)) continue;
+        if (!storeAccess || evaluateStateWrite(state.node, target, name).permission !== "forbidden") continue;
         context.report({ node, messageId: "write", data: { module: policy.module, api: name } }); return;
       }
     }
@@ -62,53 +62,29 @@ export default {
         destructure(property.value, origins.map((origin) => ({ ...origin, trail: [...(origin.trail ?? []), name] })));
       }
     }
-    function canReadNativeState(target) {
-      const policy = target?.statePolicy;
-      const composition = state.node?.role === "composition" || state.node?.owner === "repository" && state.node?.role === "entrypoint";
-      if (policy?.responsibility === "runtime") {
-        if (composition) return true;
-        if (policy.engine === "zustand" && policy.binding === "direct" && state.node?.role === "ui" && state.node.owner === target.owner &&
-            !["store", "action", "selector"].includes(state.policy?.responsibility)) return true;
-        return ["binding", "runtime"].includes(state.policy?.responsibility) &&
-          state.node?.owner === target.owner && state.policy?.module === policy.module;
-      }
-      if (["store", "action"].includes(policy?.responsibility) && policy.engine === "react") {
-        if (composition) return true;
-        return ["store", "action", "binding", "runtime"].includes(state.policy?.responsibility) &&
-          state.node?.owner === target.owner && state.policy?.module === policy.module;
-      }
-      return null;
-    }
     const dependencies = imports.visitors((origins, node) => {
-        for (const origin of origins) {
-          if (!origin.file) continue;
-          const target = state.nodeFor(origin.file);
-          const policy = target?.statePolicy;
-          if (state.policy?.responsibility === "binding" && policy &&
-              (state.node.owner !== target.owner || state.policy.module !== policy.module)) {
-            context.report({ node, messageId: "owner", data: { module: state.policy.module, target: policy.module, feature: target.owner } }); return;
-          }
-          if (policy?.responsibility === "binding" && ["store", "action", "workflow"].includes(state.policy?.responsibility)) {
-            context.report({ node, messageId: "reverse" }); return;
-          }
-          if (canReadNativeState(target) === false) {
-            context.report({ node, messageId: "runtime", data: { module: policy.module } }); return;
-          }
-          if (["store", "action"].includes(policy?.responsibility) && ["react", "zustand"].includes(policy.engine) &&
-              state.policy?.responsibility === "runtime" && state.node?.owner === target.owner &&
-              state.policy?.module === policy.module) continue;
-          if (!["store", "action"].includes(policy?.responsibility) || policy.binding !== "hooks" || state.node?.role !== "ui" || sameStore(target)) continue;
-          if (state.node.owner === target.owner && state.policy?.module === policy.module && state.policy?.responsibility === "binding") continue;
-          // Selectors' type-only imports were filtered earlier; value imports fail too.
-          context.report({ node, messageId: "binding", data: { module: policy.module } }); return;
-        }
-      });
+      for (const origin of origins) {
+        if (!origin.file) continue;
+        const target = state.nodeFor(origin.file);
+        const { violation } = evaluateStateDependency(state.node, target);
+        if (!violation) continue;
+        const policy = target.statePolicy;
+        const data = violation === "owner" ? { module: state.policy.module, target: policy.module, feature: target.owner }
+          : { module: policy.module };
+        context.report({ node, messageId: violation, data }); return;
+      }
+    });
     return {
       ...dependencies,
       CallExpression(node) {
         dependencies.CallExpression(node);
         if (!selectorBoundary || !["zustand", "zustand/react"].some((source) => packageCall(node.callee, source, "useStore"))) return;
-        if (selectedSnapshot(node.arguments[1])) return;
+        const targets = imports.origins(node.arguments[0]).filter((origin) => origin.file)
+          .map((origin) => state.nodeFor(origin.file)).filter((target) => target?.statePolicy);
+        const contracts = new Map(targets.map((target) => [JSON.stringify([target.owner, target.statePolicy.module]), target]));
+        if (contracts.size !== 1) return;
+        if (evaluateStateSelectorUse(state.node, [...contracts.values()][0], { separated: Boolean(selectorBoundary),
+          ownSelector: selectedSnapshot(node.arguments[1]) }).permission !== "forbidden") return;
         context.report({ node, messageId: "selector", data: { module: state.policy.module, path: selectorBoundary.path } });
       },
       MemberExpression(node) {

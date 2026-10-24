@@ -13,9 +13,6 @@ export default {
   create(context) {
     const zustand = zustandContext(context);
     if (!zustand) return {};
-    const hasAtomicPolicy = zustand.state.policy?.engine === "zustand" && zustand.state.policy.subscriptions === "atomic" ||
-      zustand.state.reference?.nodes.some((node) => node.statePolicy?.engine === "zustand" && node.statePolicy.subscriptions === "atomic");
-    if (!hasAtomicPolicy) return {};
     const reported = new WeakSet();
     const guardedContext = Object.create(context);
     Object.defineProperties(guardedContext, {
@@ -40,9 +37,8 @@ export default {
         const call = node.init?.type === "CallExpression" ? node.init : null;
         if (!call) return;
         const kind = zustand.apiCallKind(call);
-        const policy = kind && zustand.targetPolicy(call, kind);
         const selector = kind && zustand.selectorArgument(call, kind);
-        if (policy?.engine === "zustand" && policy.subscriptions === "atomic" && selector) {
+        if (selector && zustand.subscription(call, { hasSelector: true, destructured: true }, kind).permission === "forbidden") {
           reported.add(node);
           context.report({ node, message: "Select each consumed field from Zustand state individually under the atomic subscription policy." });
         }

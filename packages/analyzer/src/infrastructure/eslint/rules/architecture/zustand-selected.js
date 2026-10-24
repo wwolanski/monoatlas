@@ -16,9 +16,8 @@ export default {
       CallExpression(node) {
         const kind = zustand.apiCallKind(node);
         if (!kind) return;
-        const policy = zustand.targetPolicy(node, kind);
-        if (policy?.engine !== "zustand" || !["selected", "atomic"].includes(policy.subscriptions)) return;
         const selector = zustand.selectorArgument(node, kind);
+        if (zustand.subscription(node, { hasSelector: Boolean(selector), identity: zustand.isIdentity(selector) }, kind).permission !== "forbidden") return;
         if (!selector) {
           context.report({ node, messageId: "missing" });
         } else if (zustand.isIdentity(selector)) {

@@ -1,3 +1,4 @@
+import { evaluateStateSubscription } from "#src/domain/architecture/state-policy-contract.js";
 import { stateContext, variableFor, unwrap } from "#src/infrastructure/eslint/rules/architecture/state-context.js";
 import { stateImports } from "#src/infrastructure/eslint/rules/architecture/state-imports.js";
 
@@ -34,7 +35,7 @@ function sameVariable(left, right, context) {
 export function zustandContext(context) {
   const state = stateContext(context);
   if (!state) return null;
-  const imports = stateImports(context, state);
+  const imports = stateImports(context, state, { contextStores: true });
 
   const sourceCode = context.sourceCode;
   const imported = new Map();
@@ -73,7 +74,7 @@ export function zustandContext(context) {
       namespaces.has(variableFor(expression.object, context));
   };
   const createdHooks = new Set();
-  const selectorWrappers = new Set();
+  const selectorWrappers = new Map();
   const declarations = [];
   walk(sourceCode.ast, (node) => {
     if (node.type === "VariableDeclarator" && node.id.type === "Identifier") declarations.push(node);
@@ -101,7 +102,7 @@ export function zustandContext(context) {
     const parameter = callable.params?.[0];
     if (parameter?.type !== "Identifier" || !sameVariable(selectorArg, parameter, context)) continue;
     const variable = variableFor(declaration.id, context);
-    if (variable) selectorWrappers.add(variable);
+    if (variable) selectorWrappers.set(variable, returned);
   }
 
   function apiCallKind(call) {
@@ -129,27 +130,27 @@ export function zustandContext(context) {
       shallowNamespaces.has(variableFor(expression.callee.object, context));
   }
 
-  function targetPolicy(call, kind = apiCallKind(call)) {
+  function targetNode(call, kind = apiCallKind(call)) {
     if (!kind) return null;
-    const sources = kind === "vanilla" ? [call.arguments[0]] : [call.callee];
-    for (const source of sources) {
-      for (const origin of imports.origins(source)) {
-        if (!origin.file) continue;
-        const policy = state.nodeFor(origin.file)?.statePolicy;
-        if (policy?.engine === "zustand") return policy;
-      }
+    if (kind === "bound") return state.policy?.engine === "zustand" ? state.node : null;
+    if (kind === "wrapper") {
+      const returned = selectorWrappers.get(variableFor(unwrap(call.callee), context));
+      return returned ? targetNode(returned, "vanilla") : null;
     }
-    if (state.policy?.engine === "zustand") return state.policy;
-    const byModule = new Map();
-    for (const policy of state.reference?.nodes.map((node) => node.statePolicy) ?? []) {
-      if (policy?.engine === "zustand") byModule.set(policy.module, policy);
-    }
-    const policies = [...byModule.values()];
-    if (policies.length === 0) return null;
-    return {
-      ...policies[0],
-      subscriptions: policies.every((policy) => policy.subscriptions === "atomic") ? "atomic" : "selected",
-    };
+    const targets = imports.origins(call.arguments[0]).filter((origin) => origin.file)
+      .map((origin) => state.nodeFor(origin.file)).filter((node) => node?.statePolicy);
+    const contracts = new Map(targets.map((node) => [JSON.stringify([node.owner, node.statePolicy.module]), node]));
+    if (contracts.size !== 1) return null;
+    const target = [...contracts.values()][0];
+    return target.statePolicy.engine === "zustand" ? target : null;
+  }
+
+  function targetPolicy(call, kind = apiCallKind(call)) {
+    return targetNode(call, kind)?.statePolicy ?? null;
+  }
+
+  function subscription(call, facts, kind = apiCallKind(call)) {
+    return evaluateStateSubscription(targetNode(call, kind), facts);
   }
 
   function isIdentity(selector) {
@@ -167,7 +168,7 @@ export function zustandContext(context) {
     return result?.type === "ObjectExpression" || result?.type === "ArrayExpression" ? result : null;
   }
 
-  return { state, importedApi, apiCallKind, selectorArgument, targetPolicy, isUseShallow, isIdentity, literalOutput, sourceCode };
+  return { state, importedApi, apiCallKind, selectorArgument, targetPolicy, targetNode, subscription, isUseShallow, isIdentity, literalOutput, sourceCode };
 }
 
 export function isGranularPluginReport(node, context, zustand) {
@@ -176,9 +177,6 @@ export function isGranularPluginReport(node, context, zustand) {
   if (call?.type !== "CallExpression") return false;
   const kind = zustand.apiCallKind(call);
   if (!kind) return false;
-  const policy = zustand.targetPolicy(call, kind);
-  if (policy?.engine !== "zustand" || policy.subscriptions !== "atomic") return false;
   const selector = zustand.selectorArgument(call, kind);
-  if (!selector) return false;
-  return true;
+  return Boolean(selector) && zustand.subscription(call, { hasSelector: true, destructured: true }, kind).permission === "forbidden";
 }

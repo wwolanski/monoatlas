@@ -1,5 +1,5 @@
 import { assertPolicyModel } from "#src/domain/architecture/policy-model.js";
-import { evaluateUiPolicyEffect, getUiPolicyEffectContext } from "#src/domain/architecture/ui-policy-contract.js";
+import { evaluatePolicyEffect, getPolicyEffectContext } from "#src/domain/architecture/policy-contract.js";
 
 function canonical(value) {
   if (Array.isArray(value)) return value.map(canonical).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
@@ -33,7 +33,7 @@ function semanticLocations(effect, { boundaries, byOwner }) {
       if (!parent) continue;
       if (parent.kind !== "directory" || parent.allowFiles === false ||
           !(parent.open || length === parts.length - 1 && parent.allowFiles)) return true;
-      return !same(semantic(location), semantic(evaluateUiPolicyEffect(effect, { reference, node: parent, path: location.path })));
+      return !same(semantic(location), semantic(evaluatePolicyEffect(effect, { reference, node: parent, path: location.path })));
     }
     return true;
   });
@@ -42,7 +42,7 @@ function semanticLocations(effect, { boundaries, byOwner }) {
 function aspects(effect, context) {
   const resolved = semanticLocations(effect, context);
   const contextualOrigins = resolved.filter(active).flatMap(({ path }) => {
-    const inputs = getUiPolicyEffectContext(effect, context.boundaries.get(path)).inputs
+    const inputs = getPolicyEffectContext(effect, context.boundaries.get(path)).inputs
       .filter((input) => input.status === "resolved" && input.origins?.length)
       .map(({ parameter, origins }) => ({ parameter, origins }));
     return inputs.length ? [{ path, inputs }] : [];

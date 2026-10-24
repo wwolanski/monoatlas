@@ -1,8 +1,9 @@
 import { missingExtension } from "#src/domain/rules/registry/relative-imports/missing-extension.js";
 import { noRelativeInternalImports } from "#src/domain/rules/registry/relative-imports/no-relative-internal-imports.js";
 import { withConfigurationInputs } from "#src/domain/rules/registry/define-message.js";
+import { withProjectionLimitation } from "#src/domain/rules/registry/architecture-metadata.js";
 
-export const relativeImportMessages = {
+const relativeMessages = {
   missingExtension: withConfigurationInputs(missingExtension, [
     {
       path: "paths.source",
@@ -31,3 +32,7 @@ export const relativeImportMessages = {
     ],
   ),
 };
+
+export const relativeImportMessages = Object.fromEntries(Object.entries(relativeMessages).map(([name, definition]) => [name,
+  withProjectionLimitation(definition,
+    "This checker uses configured source roots and aliases to classify internal imports. Those inputs affect lint scope and matching; the shared projection does not render import-edge constraints, so the rule remains explicitly unmapped.")]));

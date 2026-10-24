@@ -30,7 +30,7 @@ describe("rule inspection API", () => {
         architecture: {
           status: "unmapped",
           effects: [],
-          reason: expect.stringContaining("missing metadata does not mean"),
+          reason: expect.stringContaining("configured source roots and aliases"),
         },
       },
     });

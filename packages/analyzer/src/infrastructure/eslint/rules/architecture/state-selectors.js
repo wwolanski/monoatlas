@@ -1,3 +1,4 @@
+import { evaluateStateSelector } from "#src/domain/architecture/state-policy-contract.js";
 import { propertyName, stateContext, unwrap, variableFor } from "#src/infrastructure/eslint/rules/architecture/state-context.js";
 import { stateImports } from "#src/infrastructure/eslint/rules/architecture/state-imports.js";
 
@@ -18,6 +19,10 @@ export default {
     const state = stateContext(context);
     if (state?.policy?.responsibility !== "selector") return {};
     const imports = stateImports(context, state);
+    function report(node, messageId) {
+      const fact = { runtime: "runtimeDependency", mutation: "inputMutation", effect: "externalEffect" }[messageId];
+      if (evaluateStateSelector(state.node, { [fact]: true }).permission === "forbidden") context.report({ node, messageId });
+    }
     function input(node, seen = new Set()) {
       node = unwrap(node);
       if (!node || seen.has(node)) return false;
@@ -29,11 +34,11 @@ export default {
       return definition?.type === "Variable" && input(definition.node.init, next);
     }
     function mutation(node, target) {
-      if (target?.type === "MemberExpression" && input(target.object)) context.report({ node, messageId: "mutation" });
+      if (target?.type === "MemberExpression" && input(target.object)) report(node, "mutation");
     }
     const visitors = imports.visitors((origins, node) => {
       if (origins.some((origin) => origin.package ? state.apis.some((api) => origin.package === api.package || origin.package.startsWith(`${api.package}/`))
-        : ["store", "action", "workflow", "binding", "runtime"].includes(state.nodeFor(origin.file)?.statePolicy?.responsibility))) context.report({ node, messageId: "runtime" });
+        : ["store", "action", "workflow", "binding", "runtime"].includes(state.nodeFor(origin.file)?.statePolicy?.responsibility))) report(node, "runtime");
     });
     return {
       ...visitors,
@@ -43,12 +48,12 @@ export default {
       CallExpression(node) {
         visitors.CallExpression(node);
         const callee = unwrap(node.callee);
-        if (callee.type === "MemberExpression" && mutators.has(propertyName(callee)) && input(callee.object)) context.report({ node, messageId: "mutation" });
+        if (callee.type === "MemberExpression" && mutators.has(propertyName(callee)) && input(callee.object)) report(node, "mutation");
         if (callee.type === "MemberExpression" && callee.object.type === "Identifier" && callee.object.name === "Object" &&
-          ["assign", "defineProperty", "defineProperties"].includes(propertyName(callee)) && !variableFor(callee.object, context)?.defs.length && input(node.arguments[0])) context.report({ node, messageId: "mutation" });
+          ["assign", "defineProperty", "defineProperties"].includes(propertyName(callee)) && !variableFor(callee.object, context)?.defs.length && input(node.arguments[0])) report(node, "mutation");
         let root = callee;
         while (root.type === "MemberExpression") root = root.object;
-        if (root.type === "Identifier" && effectGlobals.has(root.name) && !variableFor(root, context)?.defs.length) context.report({ node, messageId: "effect" });
+        if (root.type === "Identifier" && effectGlobals.has(root.name) && !variableFor(root, context)?.defs.length) report(node, "effect");
       },
     };
   },

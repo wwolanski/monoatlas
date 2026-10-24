@@ -13,6 +13,9 @@ afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 const boundHookFile = path.join(root, "src/features/orders/ui/hooks/application-state/store-hooks.ts");
 fs.mkdirSync(path.dirname(boundHookFile), { recursive: true });
 fs.writeFileSync(boundHookFile, 'import { create } from "zustand"; export const useOrdersStore = create(() => ({ count: 0 })); export function createApplicationState() { return {}; } export function selectOrdersCount(snapshot) { return snapshot.count; } export function useOrdersActions() { return {}; }');
+const storeFile = path.join(root, "src/features/orders/application/state/store/model.ts");
+fs.mkdirSync(path.dirname(storeFile), { recursive: true });
+fs.writeFileSync(storeFile, "export const store = {};");
 const paths = { source: "src", features: "src/features", packages: null, tests: null };
 const architecture = {
   version: 2,
@@ -54,16 +57,16 @@ const ids = (code, options) => lint(code, options).map(({ ruleId, messageId }) =
 
 describe("Zustand subscription architecture rules", () => {
   it("requires a selected value from imported vanilla useStore and supports aliases and namespaces", () => {
-    expect(ids('import { useStore as subscribe } from "zustand"; import { store } from "@/features/orders/application/state/store.js"; subscribe(store, (state) => state.count);')).toEqual([]);
-    expect(ids('import { useStore } from "zustand"; import { store } from "@/features/orders/application/state/store.js"; useStore(store);')).toContain("local/zustand-selected:missing");
-    expect(ids('import * as Zustand from "zustand"; import { store } from "@/features/orders/application/state/store.js"; Zustand.useStore(store, (state) => state);')).toContain("local/zustand-selected:identity");
+    expect(ids('import { useStore as subscribe } from "zustand"; import { store } from "@/features/orders/application/state/store/model.js"; subscribe(store, (state) => state.count);')).toEqual([]);
+    expect(ids('import { useStore } from "zustand"; import { store } from "@/features/orders/application/state/store/model.js"; useStore(store);')).toContain("local/zustand-selected:missing");
+    expect(ids('import * as Zustand from "zustand"; import { store } from "@/features/orders/application/state/store/model.js"; Zustand.useStore(store, (state) => state);')).toContain("local/zustand-selected:identity");
   });
 
   it("recognizes locally created bound hooks and simple local useStore wrappers", () => {
     expect(ids('import { create as makeHook } from "zustand"; const useLocalStore = makeHook(() => ({ count: 0 })); useLocalStore();')).toContain("local/zustand-selected:missing");
-    expect(ids('import { useStore as subscribe } from "zustand"; import { store } from "@/features/orders/application/state/store.js"; const useLocal = (selector) => subscribe(store, selector); useLocal((state) => state.count);')).toEqual([]);
+    expect(ids('import { useStore as subscribe } from "zustand"; import { store } from "@/features/orders/application/state/store/model.js"; const useLocal = (selector) => subscribe(store, selector); useLocal((state) => state.count);')).toEqual([]);
     expect(ids('import { create } from "zustand"; interface State { count: number }; const useCurried = create<State>()(() => ({ count: 0 })); useCurried();')).toContain("local/zustand-selected:missing");
-    expect(ids('import { useStore as subscribe } from "zustand"; import { store } from "@/features/orders/application/state/store.js"; function useLocal(selector) { return subscribe(store, selector); } useLocal();')).toContain("local/zustand-selected:missing");
+    expect(ids('import { useStore as subscribe } from "zustand"; import { store } from "@/features/orders/application/state/store/model.js"; function useLocal(selector) { return subscribe(store, selector); } useLocal();')).toContain("local/zustand-selected:missing");
     expect(ids('import { useOrdersStore as useStore, createApplicationState, selectOrdersCount, useOrdersActions } from "@/features/orders/ui/hooks/application-state/store-hooks.js"; useStore(); createApplicationState(); selectOrdersCount(snapshot); useOrdersActions();', { location: "ui/components/view.tsx" })).toEqual([]);
   });
 

@@ -207,7 +207,7 @@ describe("M3 public policy projections and explanations", () => {
     expect(inspect(value, "src/features/orders/misc/api")).toMatchObject({ status: "unrecognized", effects: [] });
     expect(inspect(value, "src/features/orders/domain/Value.ts").effects).toEqual([]);
     expect(getArchitecturePolicyProjection(value, { effectId: "unmapped" })).toMatchObject({ status: "unsupported", effects: [] });
-    expect(getRuleArchitectureMetadata("ARCH-028").projection.support).toBe("unsupported");
+    expect(getRuleArchitectureMetadata("ARCH-001").projection.support).toBe("unsupported");
     expect(getRuleArchitectureMetadata("ARCH-033").effects[0].inputs.find(({ source }) => source === "decision").decision).not.toHaveProperty("value");
   });
 

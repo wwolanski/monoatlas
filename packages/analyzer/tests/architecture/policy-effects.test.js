@@ -47,7 +47,7 @@ describe("M1 policy effect metadata contract", () => {
     const freshReact = getRuleArchitectureMetadata("ARCH-032").effects[0].inputs.find(({ source }) => source === "state-contract")
       .contracts.find(({ module }) => module === "ui-state").decisions.engineDecision.options.find(({ value }) => value === "react");
     expect(freshReact.requiresDecisions["ui-state-binding"]).toEqual(["hooks"]);
-    expect(getRuleArchitectureMetadata("ARCH-028").projection).toMatchObject({ support: "unsupported", reason: expect.any(String) });
+    expect(getRuleArchitectureMetadata("ARCH-001").projection).toMatchObject({ support: "unsupported", reason: expect.any(String) });
     expect(effect(getPolicyEffectMetadata([reference()])).projection.support).toBe("metadata-only");
   });
 
@@ -111,7 +111,7 @@ describe("M1 policy effect metadata contract", () => {
 
   it("states missing support and missing profile explicitly, without permission or passed evidence", () => {
     expect(getPolicyEffectMetadata()).toEqual({ apiVersion: "repoatlas.policy-effect-metadata/v1", status: "no-profile", effects: [] });
-    expect(getRuleArchitectureMetadata("ARCH-028")).toMatchObject({ status: "unmapped", effects: [], reason: expect.any(String) });
+    expect(getRuleArchitectureMetadata("ARCH-001")).toMatchObject({ status: "unmapped", effects: [], reason: expect.any(String) });
     const incomplete = structuredClone(reference());
     incomplete.decisionRecord = incomplete.decisionRecord.filter(({ id }) => id !== "ui-local-state");
     expect(effect(getPolicyEffectMetadata([incomplete]))).toMatchObject({ applicability: "unknown", parameters: { mode: null }, execution: null });

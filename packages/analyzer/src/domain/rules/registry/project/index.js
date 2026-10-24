@@ -14,6 +14,7 @@ import { unusedExports } from "#src/domain/rules/registry/project/unused-exports
 import { unusedFiles } from "#src/domain/rules/registry/project/unused-files.js";
 import { unusedTypes } from "#src/domain/rules/registry/project/unused-types.js";
 import { withConfigurationInputs } from "#src/domain/rules/registry/define-message.js";
+import { withProjectionLimitation } from "#src/domain/rules/registry/architecture-metadata.js";
 
 const knipInputs = [
   {
@@ -67,12 +68,16 @@ const knipConfigured = (definition) =>
 export const projectMessages = {
   referenceStructure,
   typeCheck: withConfigurationInputs(typeCheck, typecheckInputs),
-  libraryDependencies: withConfigurationInputs(libraryDependencies, [
+  libraryDependencies: withProjectionLimitation(withConfigurationInputs(libraryDependencies, [
     {
       path: "architecture.features.<feature>.decisions.server-cache-library",
       role: "integration-toggle",
       description: "Activates the TanStack Query v5 package requirement for a feature.",
     },
+    { path: "architecture.features.<feature>.decisions.state-engine", role: "integration-selection", description: "Selects the feature state engine and its required package set." },
+    { path: "architecture.features.<feature>.decisions.ui-state-engine", role: "integration-selection", description: "Selects the UI state engine and its required package set." },
+    { path: "architecture.decisions.global-state-engine", role: "integration-selection", description: "Selects the repository global state engine and its required package set." },
+    { path: "architecture.features.<feature>.decisions.workflow-engine", role: "integration-selection", description: "Selects the workflow engine and its required package set for the owning feature." },
     {
       path: "package.json",
       role: "runtime-dependencies",
@@ -83,8 +88,8 @@ export const projectMessages = {
       role: "installed-dependencies",
       description: "Resolves the actual installed package versions from the owning workspace.",
     },
-  ]),
-  reactPlatform: withConfigurationInputs(reactPlatform, [
+  ]), "This provider verifies declared and installed packages for selected architecture integrations. It has no spatial effect evaluator; package availability is explained through these inputs and remains explicitly unmapped."),
+  reactPlatform: withProjectionLimitation(withConfigurationInputs(reactPlatform, [
     {
       path: "paths.source",
       role: "application-source",
@@ -105,7 +110,7 @@ export const projectMessages = {
       role: "installed-dependencies",
       description: "Resolves the actual installed versions from the application package.",
     },
-  ]),
+  ]), "React is the required UI baseline. This provider checks the owning package for that fixed requirement; it is not activated by an optional architecture choice and has no spatial effect projection."),
   unusedFiles: knipConfigured(unusedFiles),
   unusedExports: knipConfigured(unusedExports),
   unusedTypes: knipConfigured(unusedTypes),
@@ -116,8 +121,8 @@ export const projectMessages = {
   unlistedDependencies: knipConfigured(unlistedDependencies),
   unresolvedImports: knipConfigured(unresolvedImports),
   circularDependencies: knipConfigured(circularDependencies),
-  sourceDirectory: withConfigurationInputs(
+  sourceDirectory: withProjectionLimitation(withConfigurationInputs(
     sourceDirectory,
     sourceDirectoryInputs,
-  ),
+  ), "This rule checks the configured source directory or its rule-specific override. It does not resolve architecture roles or decisions and has no spatial projection."),
 };

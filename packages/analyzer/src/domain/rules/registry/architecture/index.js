@@ -32,6 +32,7 @@ import { sharedToFeature } from "#src/domain/rules/registry/architecture/shared-
 import { uiToInfrastructure } from "#src/domain/rules/registry/architecture/ui-to-infrastructure.js";
 import { libraryImport } from "#src/domain/rules/registry/architecture/library-import.js";
 import { withConfigurationInputs } from "#src/domain/rules/registry/define-message.js";
+import { withProjectionLimitation } from "#src/domain/rules/registry/architecture-metadata.js";
 
 const architectureInputs = [
   {
@@ -66,8 +67,12 @@ const architectureInputs = [
   },
 ];
 
-const configured = (definition) =>
-  withConfigurationInputs(definition, architectureInputs);
+const configuredWithInputs = (definition, inputs = []) => {
+  const byPath = new Map([...architectureInputs, ...(definition.configuration?.inputs ?? []), ...inputs]
+    .map((input) => [input.path, input]));
+  return withConfigurationInputs(definition, [...byPath.values()]);
+};
+const configured = (definition) => configuredWithInputs(definition);
 
 const packageInputs = [
   {
@@ -161,8 +166,36 @@ export const architectureMessages = {
   stateEngine: configured(stateEngine),
   stateSelectors: configured(stateSelectors),
   stateAccess: configured(stateAccess),
-  uiHookPlacement: configured(uiHookPlacement),
-  uiLocalState: configured(uiLocalState),
-  uiModelPurity: configured(uiModelPurity),
+  uiHookPlacement: configuredWithInputs(uiHookPlacement, [
+    { path: "architecture.features.<feature>.decisions.ui-hooks", role: "hook-placement", description: "Selects whether feature hooks are colocated with components or placed in the hooks layer." },
+    { path: "resolved node.uiRole", role: "resolved-role", description: "The resolved UI role identifies component, hook, or model locations independently of folder spelling." },
+  ]),
+  uiLocalState: configuredWithInputs(uiLocalState, [
+    { path: "architecture.features.<feature>.decisions.ui-local-state", role: "local-state-policy", description: "Selects the function roles permitted to own React local state in the feature." },
+    { path: "resolved node.uiRole", role: "resolved-role", description: "The resolved UI role distinguishes component, hook, and model functions from their paths." },
+    { path: "recognized React imports and runtime facts", role: "checker-facts", description: "The checker evaluates recognized React state APIs and runtime binding facts; unknown wrappers remain unresolved." },
+  ]),
+  uiModelPurity: configuredWithInputs(uiModelPurity, [
+    { path: "architecture.features.<feature>.decisions.ui-model", role: "model-layout", description: "Selects whether a presentation model has a directory or a colocated file." },
+    { path: "resolved node.uiRole", role: "resolved-role", description: "The resolved model role identifies only the declared model target, including a colocated model file." },
+    { path: "recognized React and state imports", role: "checker-facts", description: "The checker evaluates recognized runtime dependencies; unrecognized wrappers and broader semantic purity require review." },
+  ]),
 
 };
+
+for (const [name, definition] of Object.entries(architectureMessages)) {
+  if (/^ARCH-00[1-9]$|^ARCH-0(1\d|2[0-7])$/.test(definition.code)) {
+    architectureMessages[name] = withProjectionLimitation(definition,
+      definition.code === "ARCH-027"
+        ? "This checker validates recognized integration imports against the selected library contract. The shared policy projection has no evaluator for integration specifiers or package activation, so the rule remains explicitly unmapped."
+        : "This checker evaluates import or export relationships using resolved roles, owners, and paths. The shared policy projection does not yet render import-edge constraints, so this rule remains explicitly unmapped; its existing import analysis is unchanged.",
+      definition.code === "ARCH-027" ? [
+        { path: "architecture.features.<feature>.decisions.server-cache-library", role: "integration-selection", description: "Selects the supported library integration whose import contract is checked for this feature." },
+        { path: "architecture.features.<feature>.decisions.state-engine", role: "integration-selection", description: "Selects the feature state engine whose import contract may be enabled." },
+        { path: "architecture.features.<feature>.decisions.ui-state-engine", role: "integration-selection", description: "Selects the UI state engine whose import contract may be enabled." },
+        { path: "architecture.decisions.global-state-engine", role: "integration-selection", description: "Selects the repository global state engine whose import contract may be enabled." },
+        { path: "architecture.features.<feature>.decisions.workflow-engine", role: "integration-selection", description: "Selects the workflow integration whose import contract may be enabled for this feature." },
+        { path: "package.json#dependencies", role: "integration-package", description: "Declares the integration package resolved by the import checker." },
+      ] : []);
+  }
+}

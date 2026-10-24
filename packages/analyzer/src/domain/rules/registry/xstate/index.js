@@ -1,4 +1,5 @@
 import { defineMessage } from "#src/domain/rules/registry/define-message.js";
+import { withProjectionLimitation } from "#src/domain/rules/registry/architecture-metadata.js";
 
 function rule(code, name, summary, reason, fix) {
   return defineMessage({
@@ -11,7 +12,14 @@ function rule(code, name, summary, reason, fix) {
   });
 }
 
-export const xstateMessages = {
+const xstateInputs = [
+  { path: "architecture.features.<feature>.decisions.workflow-engine", role: "integration-selection", description: "Selects the workflow engine for the owning feature; XState checks are available for the XState integration." },
+  { path: "package.json#dependencies.xstate", role: "integration-package", description: "Declares XState in the owning workspace package." },
+  { path: "node_modules/xstate", role: "installed-integration", description: "Resolves the installed XState package recognized by the checker." },
+];
+const projectionReason = "This checker validates direct, statically recognized XState machine configuration. The shared projection does not evaluate workflow transitions or dynamic/cross-file machine behavior, so the rule remains explicitly unmapped.";
+
+export const xstateMessages = Object.fromEntries(Object.entries({
   initialState: rule("XSTATE-001", "initial-state", "Compound states need a declared initial child.", "A compound state cannot initialize without a valid initial child.", "Choose the intended direct child as initial; parallel states initialize each region independently."),
   transitionTarget: rule("XSTATE-002", "transition-target", "Literal transition targets must resolve in the declared machine.", "An unresolved target prevents the machine from being constructed.", "Correct the sibling, .child or #stateId target against the declared state tree; use .child or #stateId from the root."),
   uniqueStateId: rule("XSTATE-003", "unique-state-id", "State IDs must be unique within a machine.", "Duplicate IDs make actor transitions resolve to the wrong state node.", "Assign distinct IDs and update the associated #id targets, including collisions with automatically generated IDs."),
@@ -20,4 +28,5 @@ export const xstateMessages = {
   v5Config: rule("XSTATE-006", "v5-config", "Use XState v5 configuration semantics.", "Removed v4 options can silently change transition, action and actor behavior in v5.", "Use guard, always and explicit event forwarding. Review reenter semantics and remove the obsolete action-order flags."),
   noDiscardedAction: rule("XSTATE-007", "no-discarded-action", "Do not discard built-in XState action descriptions.", "Built-in action creators return instructions for the actor runtime; calling them as statements does not execute those instructions.", "Declare built-in actions in entry, exit or transition actions, or use enqueueActions and its enqueue API for imperative composition."),
   noEventlessLoop: rule("XSTATE-008", "no-eventless-loop", "Avoid a first unconditional eventless transition that retains the same atomic state.", "An always transition is reevaluated without waiting for another event and can prevent the actor from making progress.", "Use a terminating guard, transition to a different state or place one-time work in entry; test progress and termination with the actor runtime."),
-};
+}).map(([name, definition]) => [name,
+  withProjectionLimitation(definition, projectionReason, xstateInputs)]));

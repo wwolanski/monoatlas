@@ -1,4 +1,11 @@
 import { defineMessage } from "#src/domain/rules/registry/define-message.js";
+import { withProjectionLimitation } from "#src/domain/rules/registry/architecture-metadata.js";
+
+const vitestInputs = [
+  { path: "testing.client.runner", role: "runner-selection", description: "Selects Vitest as the client test runner whose ESLint rules are enabled." },
+  { path: "testing.roots", role: "test-scope", description: "Configured test roots used to classify files analyzed by Vitest rules." },
+  { path: "paths.tests", role: "test-root", description: "Repository test root used when deriving the client test plan." },
+];
 
 const definitions = [
   ["expect-expect", "error", "VITEST-001", "Tests must assert the behavior they exercise.", "A test without an assertion can pass without checking its intended result.", "Add an assertion for the observable result the test is responsible for."],
@@ -26,7 +33,7 @@ export const vitestMessages = Object.fromEntries(definitions.map((
   [rule, defaultSeverity, code, summary, reason, fix],
 ) => [
   camelCase(rule),
-  defineMessage({
+  withProjectionLimitation(defineMessage({
     code,
     summary,
     reason,
@@ -42,5 +49,5 @@ export const vitestMessages = Object.fromEntries(definitions.map((
       rule: `vitest/${rule}`,
       file: "src/infrastructure/eslint/vitest-eslint-config.js",
     }],
-  }),
+  }), "This rule validates Vitest test declarations in files selected by the configured client test runner and test roots. It is test-code quality analysis, not a spatial architecture effect, so the rule remains explicitly unmapped.", vitestInputs),
 ]));
