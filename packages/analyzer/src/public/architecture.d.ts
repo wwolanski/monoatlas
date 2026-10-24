@@ -1,5 +1,9 @@
 import type {
   ArchitectureRequirement,
+  PolicyEffectCatalog,
+  PolicyEffectInstance,
+  PolicyEffectMetadata,
+  RuleArchitectureMetadata,
   ArchitectureLayer,
   ArchitectureScope,
   ArchitectureRecordScope,
@@ -95,6 +99,19 @@ import type {
   ResolvedLibraryIntegration,
 } from "#src/domain/architecture/model.js";
 export type {
+  PolicyEffectKind,
+  PolicyEffectPurpose,
+  PolicyEffectApplicability,
+  PolicyEffectPermission,
+  PolicyEffectPresence,
+  PolicyEffectInput,
+  PolicyEffectSelector,
+  PolicyEffectDefinition,
+  PolicyEffectDecisionMetadata,
+  PolicyEffectCatalog,
+  PolicyEffectInstance,
+  PolicyEffectMetadata,
+  RuleArchitectureMetadata,
   ArchitectureRequirement,
   ArchitectureLayer,
   ArchitectureScope,
@@ -262,6 +279,11 @@ export function validateArchitectureCatalog(
 ): { readonly extensionOrder: readonly string[] };
 
 export const architectureDecisionCatalog: ArchitectureDecisionCatalog;
+export function getPolicyEffectMetadata(references?: readonly DecisionReferenceArchitecture[]): PolicyEffectMetadata;
+export function getRuleArchitectureMetadata(ruleId: string): RuleArchitectureMetadata;
+export function validatePolicyEffectDefinitions(catalog: ArchitectureDecisionCatalog, options?: { readonly ruleIds?: readonly string[] }): PolicyEffectCatalog;
+export function validatePolicyEffectInstances(catalog: ArchitectureDecisionCatalog, instances: readonly PolicyEffectInstance[]): readonly PolicyEffectInstance[];
+export function validatePolicyEffectRegistry(catalog?: ArchitectureDecisionCatalog, registry?: Readonly<Record<string, Readonly<Record<string, unknown>>>>): PolicyEffectCatalog;
 export const architectureConfigSchema: ArchitectureJsonSchema;
 export const repositoryConfigSchema: ArchitectureJsonSchema;
 export const applicationCatalog: {

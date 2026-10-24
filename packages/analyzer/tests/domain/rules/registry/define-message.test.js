@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { defineMessage } from "@/domain/rules/registry/define-message.js";
+import { defineMessage, withConfigurationInputs } from "@/domain/rules/registry/define-message.js";
 
 describe("defineMessage", () => {
   it("provides safe metadata defaults without changing the message shape", () => {
@@ -21,6 +21,11 @@ describe("defineMessage", () => {
       tags: ["deterministic"],
       defaultSeverity: "error",
       configuration: {
+        architecture: {
+          status: "unmapped",
+          effects: [],
+          reason: expect.stringContaining("missing metadata does not mean"),
+        },
         optionsSchema: {
           type: "object",
           default: {},
@@ -30,6 +35,39 @@ describe("defineMessage", () => {
         examples: [],
       },
     });
+  });
+
+  it("validates architecture effect metadata and keeps it when inputs are added", () => {
+    const mapping = {
+      status: "declared",
+      effects: ["ui-hook-placement"],
+      reason: "Enforces hook placement.",
+    };
+    const definition = defineMessage({
+      code: "TEST-005", summary: "Mapped rule.", executors: [],
+      configuration: { architecture: mapping },
+    });
+    expect(withConfigurationInputs(definition, [
+      { path: "paths.source", role: "source-root", description: "Source root." },
+    ]).configuration.architecture).toEqual(mapping);
+
+    const invalidMappings = [
+      null,
+      { ...mapping, status: "unknown" },
+      { ...mapping, effects: "ui-hook-placement" },
+      { ...mapping, effects: ["ui-hook-placement", "ui-hook-placement"] },
+      { ...mapping, effects: [" "] },
+      { ...mapping, effects: [] },
+      { status: "unmapped", effects: ["ui-hook-placement"], reason: "Mapped." },
+      { status: "unmapped", effects: [], reason: "   " },
+      { ...mapping, extra: true },
+    ];
+    for (const architecture of invalidMappings) {
+      expect(() => defineMessage({
+        code: "TEST-006", summary: "Invalid mapping.", executors: [],
+        configuration: { architecture },
+      })).toThrow(/configuration\.architecture/);
+    }
   });
 
   it("publishes and validates a machine-readable options schema", () => {

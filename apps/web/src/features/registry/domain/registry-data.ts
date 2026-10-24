@@ -19,6 +19,10 @@ type RegistryExecutor = RegistryRow["executors"][number];
 type RegistryOptionSchema = RegistryRow["configuration"]["options"][string];
 type RegistryConfigurationInput = RegistryRow["configuration"]["inputs"][number];
 type RegistryConfigurationExample = RegistryRow["configuration"]["examples"][number];
+type RegistryArchitectureMapping = RegistryRow["configuration"]["architecture"];
+
+const DEFAULT_ARCHITECTURE_REASON =
+  "No architecture effects are mapped yet; missing metadata does not mean this rule is independent of architecture decisions.";
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -111,6 +115,17 @@ function normalizeExamples(value: unknown): RegistryConfigurationExample[] {
   });
 }
 
+function normalizeArchitectureMapping(value: unknown): RegistryArchitectureMapping {
+  if (!isRecord(value)) return { status: "unmapped", effects: [], reason: DEFAULT_ARCHITECTURE_REASON };
+  const effects = stringArray(value.effects).map((effect) => effect.trim()).filter(Boolean);
+  const status = value.status === "declared" && effects.length > 0 ? "declared" : "unmapped";
+  return {
+    status,
+    effects: status === "declared" ? [...new Set(effects)] : [],
+    reason: asString(value.reason, DEFAULT_ARCHITECTURE_REASON),
+  };
+}
+
 function getExecutorText(executors: readonly RegistryExecutor[]): string {
   return executors
     .map((executor) => [executor.provider, executor.integration].filter(Boolean).join(" · "))
@@ -194,6 +209,7 @@ export function getRegistryRows(registry: unknown = lintMessageRegistry): Regist
         ruleText: rules.join(" | "),
         configuration: {
           path: `rules.${configurationCode}`,
+          architecture: normalizeArchitectureMapping(rawConfiguration.architecture),
           defaults: {
             enabled: true,
             severity: getSeverity(definition.defaultSeverity),

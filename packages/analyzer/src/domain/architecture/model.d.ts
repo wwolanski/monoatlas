@@ -125,7 +125,7 @@ export interface ArchitectureBlueprintDefinition {
 }
 
 export interface ArchitecturePolicyCheckDefinition {
-  readonly kind: "structure" | "imports" | "review";
+  readonly kind: "structure" | "imports" | "mechanism" | "responsibility" | "review";
   readonly rules: readonly string[];
   readonly description: string;
 }
@@ -146,6 +146,7 @@ export interface ArchitectureConfigurationCategory {
 }
 
 export interface ArchitectureDecisionCatalog {
+  readonly policyEffects: PolicyEffectCatalog;
   readonly stateEngines: Readonly<Record<string, { readonly label: string; readonly status: ArchitectureStatePolicy["status"]; readonly rawWrites: readonly string[] }>>;
   readonly stateApis: readonly { readonly package: string; readonly engine: string; readonly kind: "definition" | "binding" | "lifecycle" | "remote"; readonly names?: readonly string[] }[];
   readonly version: 3;
@@ -173,6 +174,109 @@ export interface ArchitectureDecisionCatalog {
     readonly nodes: readonly ArchitectureNodeContribution[];
     readonly publicExports?: readonly { readonly nodeId: string; readonly name: string; readonly targetNodeId: string }[];
   }>>;
+}
+
+export type PolicyEffectKind = "responsibility-location" | "mechanism-use" | "dependency-access" | "structural-requirement";
+export type PolicyEffectPurpose = "establishment" | "parameterization" | "target";
+export type PolicyEffectApplicability = "applicable" | "out-of-scope" | "unknown";
+/** Future projection dimensions have separate semantics; M1 does not evaluate them. */
+export type PolicyEffectPermission = "allowed" | "forbidden" | "conditional" | "mixed" | "out-of-scope" | "unknown" | "unsupported";
+export type PolicyEffectPresence = "required" | "optional" | "forbidden" | "mixed" | "out-of-scope" | "unknown";
+export type PolicyEffectInput = {
+  readonly influence: "availability" | "scope" | "behavior" | "context";
+  readonly purposes: readonly PolicyEffectPurpose[];
+} & (
+  | { readonly source: "decision"; readonly id: string }
+  | { readonly source: "role"; readonly field: "role" | "uiRole" | "stateRole" | "owner" | "module" }
+  | { readonly source: "state-contract"; readonly field: "statePolicy" }
+);
+
+export interface PolicyEffectSelector {
+  readonly role?: readonly ArchitectureLayer[];
+  readonly uiRole?: readonly ("components" | "hooks" | "model")[];
+  readonly stateRole?: readonly ArchitectureStatePolicy["responsibility"][];
+}
+
+export interface PolicyEffectDefinition {
+  readonly id: string;
+  readonly label: string;
+  readonly description: string;
+  readonly policy: string;
+  readonly kind: PolicyEffectKind;
+  readonly scope: ArchitectureScope;
+  readonly module: string;
+  readonly subject: string;
+  readonly area: PolicyEffectSelector;
+  readonly targets: PolicyEffectSelector;
+  readonly parameters: Readonly<Record<string, PolicyEffectInput>>;
+  readonly establishedBy: string;
+  readonly when?: readonly { readonly decision: string; readonly values: readonly string[] }[];
+  readonly conditions: readonly { readonly id: string; readonly description: string }[];
+  readonly checks: readonly { readonly rule: string; readonly evidence: string; readonly limitations: string }[];
+  readonly combination: "all-constraints";
+  readonly projection: { readonly support: "metadata-only"; readonly reason: string };
+}
+
+export interface PolicyEffectCatalog {
+  readonly apiVersion: "repoatlas.policy-effect-definitions/v1";
+  readonly definitions: readonly PolicyEffectDefinition[];
+}
+
+export interface PolicyEffectInstance {
+  readonly definitionId: string;
+  readonly instanceId: string;
+  readonly scope: ArchitectureScope;
+  readonly owner: string;
+  readonly module: string;
+  readonly policy: string;
+  readonly kind: PolicyEffectKind;
+  readonly subject: string;
+  readonly parameters: Readonly<Record<string, string | null>>;
+  readonly origins: readonly {
+    readonly parameter: string; readonly purpose: PolicyEffectPurpose;
+    readonly decision: ArchitectureDecisionRecord & { readonly kind: "decision" };
+  }[];
+  readonly applicability: PolicyEffectApplicability;
+  readonly area: PolicyEffectSelector;
+  readonly targets: PolicyEffectSelector;
+  readonly unresolvedInputs: readonly (Exclude<PolicyEffectInput, { readonly source: "decision" }> & {
+    readonly parameter: string; readonly status: "context-required";
+  })[];
+  readonly conditions: PolicyEffectDefinition["conditions"];
+  readonly checks: PolicyEffectDefinition["checks"];
+  readonly combination: "all-constraints";
+  readonly projection: PolicyEffectDefinition["projection"];
+  readonly execution: null;
+}
+
+export interface PolicyEffectMetadata {
+  readonly apiVersion: "repoatlas.policy-effect-metadata/v1";
+  readonly status: "metadata-only" | "no-profile";
+  readonly effects: readonly PolicyEffectInstance[];
+}
+
+export interface PolicyEffectDecisionMetadata {
+  readonly id: string; readonly label: string; readonly description: string;
+  readonly scope: ArchitectureScope; readonly module: string;
+  readonly requires: ArchitectureRequirement;
+  readonly options: readonly { readonly value: string; readonly label: string; readonly description: string }[];
+}
+
+export interface RuleArchitectureMetadata {
+  readonly apiVersion: "repoatlas.rule-architecture-metadata/v1";
+  readonly ruleId: string;
+  readonly status: "declared" | "unmapped";
+  readonly reason: string;
+  readonly effects: readonly (PolicyEffectDefinition & {
+    readonly inputs: readonly (PolicyEffectInput & {
+      readonly parameter: string;
+      readonly decision?: PolicyEffectDecisionMetadata;
+      readonly contracts?: readonly {
+        readonly module: string; readonly scope: ArchitectureScope; readonly extension: string | null;
+        readonly decisions: Readonly<Record<string, PolicyEffectDecisionMetadata>>;
+      }[];
+    })[];
+  })[];
 }
 
 export interface ArchitecturePresetDefinition {

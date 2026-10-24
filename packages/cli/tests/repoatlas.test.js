@@ -63,9 +63,12 @@ describe("repoatlas CLI", () => {
 
     expect(jsonResult).toMatchObject({ ok: true, command: "inspect-rule" });
     expect(inspection).toMatchObject({
-      apiVersion: "repoatlas.rule-inspection/v1",
+      apiVersion: "repoatlas.rule-inspection/v2",
       rule: { id: "IMPORT-002" },
-      configuration: { path: "rules.IMPORT-002" },
+      configuration: {
+        path: "rules.IMPORT-002",
+        architecture: { status: "unmapped", effects: [], reason: expect.stringContaining("missing metadata does not mean") },
+      },
     });
     expect(
       inspection.configuration.schema.oneOf[1].properties.options.properties.files,
@@ -79,6 +82,7 @@ describe("repoatlas CLI", () => {
     expect(textOutput.join("\n")).toContain(
       "directory (string; default from: paths.source)",
     );
+    expect(textOutput.join("\n")).toContain("Architecture mapping: unmapped; effects: none —");
   });
 
   it("rejects missing and unknown inspect-rule identifiers", async () => {

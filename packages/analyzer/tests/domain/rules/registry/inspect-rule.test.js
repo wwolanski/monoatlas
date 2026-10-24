@@ -18,7 +18,7 @@ describe("rule inspection API", () => {
     const objectControl = inspection.configuration.schema.oneOf[1];
 
     expect(inspection).toMatchObject({
-      apiVersion: "repoatlas.rule-inspection/v1",
+      apiVersion: "repoatlas.rule-inspection/v2",
       rule: {
         id: "IMPORT-002",
         name: "noRelativeInternalImports",
@@ -27,9 +27,14 @@ describe("rule inspection API", () => {
       configuration: {
         path: "rules.IMPORT-002",
         defaults: { enabled: true, severity: "error", exceptions: [] },
+        architecture: {
+          status: "unmapped",
+          effects: [],
+          reason: expect.stringContaining("missing metadata does not mean"),
+        },
       },
     });
-    expect(INSPECTION_API_VERSION).toBe("repoatlas.rule-inspection/v1");
+    expect(INSPECTION_API_VERSION).toBe("repoatlas.rule-inspection/v2");
     expect(objectControl.additionalProperties).toBe(false);
     expect(Object.keys(objectControl.properties)).toEqual([
       "enabled",
@@ -57,6 +62,18 @@ describe("rule inspection API", () => {
       "alias",
     ]);
     expect(inspection.configuration.providerOptions.exposed).toBe(false);
+  });
+
+  it("serializes declared architecture effects and includes them in text output", () => {
+    const inspection = inspectRule(lintMessageRegistry, "ARCH-031");
+    expect(inspection.configuration.architecture).toEqual({
+      status: "declared",
+      effects: ["ui-hook-placement"],
+      reason: "This rule enforces the selected location for presentation hooks.",
+    });
+    expect(formatRuleInspection(inspection)).toContain(
+      "Architecture mapping: declared; effects: ui-hook-placement — This rule enforces the selected location for presentation hooks.",
+    );
   });
 
   it("reports an empty options object for rules without custom options", () => {

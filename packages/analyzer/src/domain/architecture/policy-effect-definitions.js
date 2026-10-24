@@ -1,0 +1,188 @@
+const KINDS = ["responsibility-location", "mechanism-use", "dependency-access", "structural-requirement"];
+const ROLE_VALUES = {
+  role: ["domain", "application", "infrastructure", "ui", "composition"],
+  uiRole: ["components", "hooks", "model"],
+  stateRole: ["store", "selector", "action", "binding", "runtime", "workflow"],
+};
+const fail = (field, reason) => { throw new TypeError(`Policy effects ${field}: ${reason}`); };
+const text = (value) => typeof value === "string" && value.trim().length > 0;
+
+function object(value, field, keys) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) fail(field, "must be an object");
+  for (const key of Object.keys(value)) if (!keys.includes(key)) fail(field, `unknown field "${key}"`);
+}
+
+function strings(values, field, allowed) {
+  if (!Array.isArray(values) || values.length === 0 || values.some((value) => !text(value))) fail(field, "must be a non-empty string array");
+  if (new Set(values).size !== values.length) fail(field, "contains duplicate references");
+  if (allowed) for (const value of values) if (!allowed.includes(value)) fail(field, `unknown reference "${value}"`);
+}
+
+function selector(value, field) {
+  object(value, field, Object.keys(ROLE_VALUES));
+  if (!Object.keys(value).length) fail(field, "must select a resolved role");
+  for (const [key, values] of Object.entries(value)) strings(values, `${field}.${key}`, ROLE_VALUES[key]);
+}
+
+function binding(value, field, effect, catalog) {
+  object(value, field, ["source", "id", "field", "influence", "purposes"]);
+  if (!["availability", "scope", "behavior", "context"].includes(value.influence)) fail(field, "unknown influence");
+  strings(value.purposes, `${field}.purposes`, ["establishment", "parameterization", "target"]);
+  if (value.source === "decision") {
+    const decision = Object.hasOwn(catalog.decisions, value.id) ? catalog.decisions[value.id] : null;
+    if (!decision) fail(field, `unknown decision "${value.id}"`);
+    if (value.field !== undefined) fail(field, "decision binding uses id, not field");
+    if (effect.scope === "repository" && decision.scope !== "repository") fail(field, "repository effect cannot consume a feature decision");
+    if (decision.module !== effect.module && !(decision.affects ?? []).includes(effect.module)) fail(field, "decision does not affect the effect module");
+  } else if (value.source === "role") {
+    if (![...Object.keys(ROLE_VALUES), "module", "owner"].includes(value.field) || value.id !== undefined) fail(field, "unknown role field");
+    if (value.purposes.includes("establishment")) fail(field, "role context cannot establish an effect");
+  } else if (value.source === "state-contract") {
+    if (value.field !== "statePolicy" || value.id !== undefined) fail(field, "state-contract binding must reference statePolicy");
+    if (value.purposes.includes("establishment")) fail(field, "state context cannot establish an effect");
+  } else fail(field, "unknown binding source");
+}
+
+/** Validate architecture-owned definitions without importing the rule registry. */
+export function validatePolicyEffectDefinitions(catalog, { ruleIds } = {}) {
+  const envelope = catalog.policyEffects;
+  object(envelope, "catalog", ["apiVersion", "definitions"]);
+  if (envelope.apiVersion !== "repoatlas.policy-effect-definitions/v1") fail("apiVersion", "unsupported version");
+  if (!Array.isArray(envelope.definitions) || !envelope.definitions.length) fail("definitions", "must be a non-empty array");
+  const ids = new Set();
+  for (const effect of envelope.definitions) {
+    const field = `definitions.${effect?.id}`;
+    object(effect, field, ["id", "label", "description", "policy", "kind", "scope", "module", "subject", "area", "targets", "parameters", "establishedBy", "when", "conditions", "checks", "combination", "projection"]);
+    if (!text(effect.id) || !/^[a-z][a-z0-9-]*$/.test(effect.id)) fail(field, "invalid definition ID");
+    if (ids.has(effect.id)) fail(field, "definition identity collision");
+    ids.add(effect.id);
+    for (const key of ["label", "description", "subject"]) if (!text(effect[key])) fail(`${field}.${key}`, "must be a non-empty string");
+    const module = catalog.modules[effect.module];
+    if (!["repository", "feature"].includes(effect.scope) || !module || module.scope !== effect.scope) fail(field, "module and effect scope must agree and use repository or feature");
+    if (!catalog.policies[effect.policy]?.modules.includes(effect.module)) fail(field, "unknown policy or effect module outside policy");
+    if (!KINDS.includes(effect.kind)) fail(field, "unknown effect kind");
+    // Independent prohibitions always survive another effect's permission.
+    if (effect.combination !== "all-constraints") fail(field, "overlapping constraints require explicit all-constraints resolution");
+    selector(effect.area, `${field}.area`);
+    selector(effect.targets, `${field}.targets`);
+    for (const [role, values] of Object.entries(effect.targets)) {
+      if (effect.area[role] && values.some((value) => !effect.area[role].includes(value))) fail(field, "target is outside the inspected area");
+    }
+    object(effect.parameters, `${field}.parameters`, Object.keys(effect.parameters ?? {}));
+    for (const [name, value] of Object.entries(effect.parameters)) binding(value, `${field}.parameters.${name}`, effect, catalog);
+    const establishment = effect.parameters[effect.establishedBy];
+    if (!establishment?.purposes.includes("establishment")) fail(field, "establishedBy must reference an establishment parameter");
+    if (effect.when !== undefined && !Array.isArray(effect.when)) fail(field, "when must be an array");
+    const conditionDecisions = new Set();
+    for (const condition of effect.when ?? []) {
+      object(condition, `${field}.when`, ["decision", "values"]);
+      const decision = catalog.decisions[condition.decision];
+      if (!decision || !Object.values(effect.parameters).some((input) => input.source === "decision" && input.id === condition.decision)) fail(field, "condition must reference a bound decision");
+      strings(condition.values, `${field}.when.values`, Object.keys(decision.options));
+      if (conditionDecisions.has(condition.decision)) fail(field, "conflicting conditions must be merged into one explicit decision predicate");
+      conditionDecisions.add(condition.decision);
+    }
+    if (!Array.isArray(effect.conditions)) fail(field, "conditions must be an array");
+    const conditionIds = new Set();
+    for (const condition of effect.conditions) {
+      object(condition, `${field}.conditions`, ["id", "description"]);
+      if (!text(condition.id) || !text(condition.description) || conditionIds.has(condition.id)) fail(field, "conditions require distinct IDs and descriptions");
+      conditionIds.add(condition.id);
+    }
+    if (!Array.isArray(effect.checks) || !effect.checks.length) fail(field, "requires check references");
+    const checks = new Set();
+    for (const check of effect.checks) {
+      object(check, `${field}.checks`, ["rule", "evidence", "limitations"]);
+      if (!/^[A-Z]+-\d{3}$/.test(check.rule) || checks.has(check.rule)) fail(field, "invalid or duplicate rule reference");
+      checks.add(check.rule);
+      if (ruleIds && !ruleIds.includes(check.rule)) fail(field, `unknown rule "${check.rule}"`);
+      if (!text(check.evidence) || !text(check.limitations)) fail(field, "checks require evidence and limitations");
+    }
+    object(effect.projection, `${field}.projection`, ["support", "reason"]);
+    if (effect.projection.support !== "metadata-only" || !text(effect.projection.reason)) fail(field, "projection must state metadata-only support and its reason");
+  }
+  return envelope;
+}
+
+/** Stable tuple: parameters, labels, paths and list order do not participate. */
+export function policyEffectInstanceId(definition, owner) {
+  if (!["repository", "feature"].includes(definition.scope)) fail("instance.scope", "must be repository or feature");
+  if (!text(owner) || (definition.scope === "repository" && owner !== "repository") ||
+      (definition.scope === "feature" && owner === "repository")) fail("instance.owner", "does not match definition scope");
+  return JSON.stringify([definition.id, definition.scope, owner, definition.module]);
+}
+
+/** Check serialized instance identity and decision values at the metadata boundary. */
+export function validatePolicyEffectInstances(catalog, instances) {
+  const { definitions } = validatePolicyEffectDefinitions(catalog);
+  if (!Array.isArray(instances)) fail("instances", "must be an array");
+  const ids = new Set();
+  for (const instance of instances) {
+    object(instance, "instances", ["definitionId", "instanceId", "scope", "owner", "module", "policy", "kind", "subject", "parameters", "origins", "applicability", "area", "targets", "unresolvedInputs", "conditions", "checks", "combination", "projection", "execution"]);
+    const definition = definitions.find(({ id }) => id === instance.definitionId);
+    if (!definition) fail("instances", `unknown effect "${instance.definitionId}"`);
+    if (instance.scope !== definition.scope || instance.module !== definition.module) fail("instances", "incompatible effect scope or module");
+    for (const key of ["policy", "kind", "subject", "combination"]) if (instance[key] !== definition[key]) fail("instances", `incompatible ${key}`);
+    const identity = policyEffectInstanceId(definition, instance.owner);
+    if (instance.instanceId !== identity || ids.has(identity)) fail("instances", "instance identity collision or invalid identity");
+    ids.add(identity);
+    object(instance.parameters, "instances.parameters", Object.keys(definition.parameters));
+    for (const key of Object.keys(instance.parameters ?? {})) {
+      const input = definition.parameters[key];
+      if (input?.source !== "decision") fail("instances", `unknown decision parameter "${key}"`);
+      const value = instance.parameters[key];
+      if (value !== null && !Object.hasOwn(catalog.decisions[input.id].options, value)) fail("instances", `incompatible value for decision "${input.id}"`);
+    }
+    for (const [name, input] of Object.entries(definition.parameters)) {
+      if (input.source === "decision" && !Object.hasOwn(instance.parameters ?? {}, name)) fail("instances", `missing decision parameter "${name}"`);
+    }
+    if (!["applicable", "out-of-scope", "unknown"].includes(instance.applicability)) fail("instances", "unknown applicability");
+    for (const key of ["area", "targets"]) {
+      selector(instance[key], `instances.${key}`);
+      const actual = instance[key];
+      const expected = definition[key];
+      if (Object.keys(actual).length !== Object.keys(expected).length || Object.entries(expected).some(([role, values]) =>
+        actual[role]?.length !== values.length || values.some((value) => !actual[role].includes(value)))) fail("instances", `incompatible ${key} scope`);
+    }
+    if (!Array.isArray(instance.origins)) fail("instances.origins", "must be an array");
+    const origins = new Set();
+    for (const origin of instance.origins) {
+      object(origin, "instances.origins", ["parameter", "purpose", "decision"]);
+      const input = definition.parameters[origin.parameter];
+      const record = origin.decision;
+      const key = JSON.stringify([origin.parameter, origin.purpose]);
+      if (input?.source !== "decision" || !input.purposes.includes(origin.purpose) || origins.has(key) ||
+          record?.kind !== "decision" || record.id !== input.id || record.value !== instance.parameters[origin.parameter] ||
+          record.scope !== catalog.decisions[input.id].scope || record.module !== catalog.decisions[input.id].module ||
+          typeof record.active !== "boolean" || !Array.isArray(record.affectedModules) ||
+          record.affectedModules.some((module) => !Object.hasOwn(catalog.modules, module)) ||
+          !["feature", "configuration", "blueprint", "preset"].includes(record.source) ||
+          record.owner !== (catalog.decisions[input.id].scope === "repository" ? "repository" : instance.owner)) fail("instances.origins", "incompatible decision provenance");
+      origins.add(key);
+    }
+    for (const [name, input] of Object.entries(definition.parameters)) {
+      if (input.source === "decision" && instance.parameters[name] !== null && input.purposes.some((purpose) =>
+        !origins.has(JSON.stringify([name, purpose])))) fail("instances.origins", "missing decision provenance");
+    }
+    if (!Array.isArray(instance.unresolvedInputs)) fail("instances.unresolvedInputs", "must be an array");
+    const context = Object.entries(definition.parameters).filter(([, input]) => input.source !== "decision");
+    if (instance.unresolvedInputs.length !== context.length) fail("instances.unresolvedInputs", "missing context dependencies");
+    const unresolved = new Set();
+    for (const input of instance.unresolvedInputs) {
+      object(input, "instances.unresolvedInputs", ["parameter", "source", "field", "influence", "purposes", "status"]);
+      const binding = definition.parameters[input.parameter];
+      if (!binding || binding.source === "decision" || unresolved.has(input.parameter) ||
+          binding.source !== input.source || binding.field !== input.field || binding.influence !== input.influence ||
+          !Array.isArray(input.purposes) || input.purposes.length !== binding.purposes.length ||
+          binding.purposes.some((purpose) => !input.purposes.includes(purpose)) ||
+          input.status !== "context-required") fail("instances.unresolvedInputs", "incompatible context dependency");
+      unresolved.add(input.parameter);
+    }
+    for (const key of ["checks", "conditions"]) {
+      if (!Array.isArray(instance[key]) || JSON.stringify(instance[key]) !== JSON.stringify(definition[key])) fail("instances", `incompatible ${key}`);
+    }
+    object(instance.projection, "instances.projection", ["support", "reason"]);
+    if (instance.projection.support !== "metadata-only" || instance.projection.reason !== definition.projection.reason || instance.execution !== null) fail("instances", "metadata cannot change projection support or claim execution evidence");
+  }
+  return instances;
+}

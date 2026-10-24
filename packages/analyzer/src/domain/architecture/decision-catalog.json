@@ -1,5 +1,128 @@
 {
   "version": 3,
+  "policyEffects": {
+    "apiVersion": "repoatlas.policy-effect-definitions/v1",
+    "definitions": [
+      {
+        "id": "ui-hook-placement",
+        "label": "Presentation hook responsibility",
+        "description": "Recognized ordinary hooks follow the selected UI boundary; models and state-owned children keep their own responsibilities.",
+        "policy": "ui-ownership",
+        "kind": "responsibility-location",
+        "scope": "feature",
+        "module": "ui",
+        "subject": "presentation-hook",
+        "area": { "role": ["ui"] },
+        "targets": { "role": ["ui"], "uiRole": ["components", "hooks"] },
+        "parameters": {
+          "placement": { "source": "decision", "id": "ui-hooks", "influence": "scope", "purposes": ["establishment", "target"] },
+          "model": { "source": "decision", "id": "ui-model", "influence": "scope", "purposes": ["target"] },
+          "uiRole": { "source": "role", "field": "uiRole", "influence": "scope", "purposes": ["target"] },
+          "state": { "source": "state-contract", "field": "statePolicy", "influence": "context", "purposes": ["parameterization"] }
+        },
+        "establishedBy": "placement",
+        "conditions": [
+          { "id": "recognized-hook", "description": "Requires a hook declaration recognized by the adapter." },
+          { "id": "ordinary-ui", "description": "State bindings/runtime and declared model children retain their narrower contracts." }
+        ],
+        "checks": [{ "rule": "ARCH-031", "evidence": "recognized-hook-declaration", "limitations": "Arbitrary wrapper semantics and hook responsibility require review." }],
+        "combination": "all-constraints",
+        "projection": { "support": "metadata-only", "reason": "M1 declares the contract; shared evaluation and spatial projection follow in M2/M3." }
+      },
+      {
+        "id": "ui-local-state",
+        "label": "React local state ownership",
+        "description": "Recognized useState/useReducer calls depend on function kind, selected hook placement and the owning state runtime.",
+        "policy": "ui-local-state",
+        "kind": "mechanism-use",
+        "scope": "feature",
+        "module": "ui",
+        "subject": "react-local-state",
+        "area": { "role": ["ui"] },
+        "targets": { "role": ["ui"], "uiRole": ["components", "hooks"] },
+        "parameters": {
+          "mode": { "source": "decision", "id": "ui-local-state", "influence": "behavior", "purposes": ["establishment", "parameterization"] },
+          "hooks": { "source": "decision", "id": "ui-hooks", "influence": "scope", "purposes": ["target"] },
+          "model": { "source": "decision", "id": "ui-model", "influence": "scope", "purposes": ["target"] },
+          "uiRole": { "source": "role", "field": "uiRole", "influence": "scope", "purposes": ["target"] },
+          "state": { "source": "state-contract", "field": "statePolicy", "influence": "context", "purposes": ["parameterization"] }
+        },
+        "establishedBy": "mode",
+        "conditions": [
+          { "id": "react-api-provenance", "description": "Only recognized useState/useReducer calls and supported aliases or re-exports are analyzed." },
+          { "id": "function-kind", "description": "A hook in the component directory remains a hook; function kind is required." },
+          { "id": "state-owner-runtime", "description": "Bindings, definitions and selectors have independent controls. React runtime and lazy retention of an owned Zustand store keep specialized conditions." }
+        ],
+        "checks": [{ "rule": "ARCH-032", "evidence": "recognized-local-state-call", "limitations": "Does not forbid every React API, infer arbitrary wrappers, or measure whether state is small. State-owned responsibilities also use ARCH-028/029/030." }],
+        "combination": "all-constraints",
+        "projection": { "support": "metadata-only", "reason": "Location alone cannot grant permission; the common evaluator is scheduled for M2." }
+      },
+      {
+        "id": "ui-model-purity",
+        "label": "Presentation model runtime dependencies",
+        "description": "Declared presentation models reject recognized React and state runtime values; type-only dependencies remain independent.",
+        "policy": "ui-ownership",
+        "kind": "dependency-access",
+        "scope": "feature",
+        "module": "ui",
+        "subject": "presentation-model-runtime",
+        "area": { "role": ["ui"], "uiRole": ["model"] },
+        "targets": { "role": ["ui"], "uiRole": ["model"] },
+        "parameters": {
+          "placement": { "source": "decision", "id": "ui-model", "influence": "scope", "purposes": ["establishment", "target"] },
+          "uiRole": { "source": "role", "field": "uiRole", "influence": "scope", "purposes": ["target"] },
+          "state": { "source": "state-contract", "field": "statePolicy", "influence": "context", "purposes": ["parameterization"] }
+        },
+        "establishedBy": "placement",
+        "conditions": [{ "id": "runtime-value", "description": "Requires a recognized runtime value import, use or re-export; arbitrary helper purity needs review." }],
+        "checks": [{ "rule": "ARCH-033", "evidence": "recognized-model-runtime-dependency", "limitations": "Colocated model classification covers the declared model file, not every nearby helper." }],
+        "combination": "all-constraints",
+        "projection": { "support": "metadata-only", "reason": "Dependency recognition and the shared evaluator remain separate from these metadata." }
+      },
+      {
+        "id": "ui-hook-structure",
+        "label": "Presentation hook structure",
+        "description": "Selected hook locations reuse resolved node presence; optional directories are not required starter code.",
+        "policy": "ui-ownership",
+        "kind": "structural-requirement",
+        "scope": "feature",
+        "module": "ui",
+        "subject": "presentation-hook-structure",
+        "area": { "role": ["ui"] },
+        "targets": { "role": ["ui"], "uiRole": ["components", "hooks"] },
+        "parameters": {
+          "placement": { "source": "decision", "id": "ui-hooks", "influence": "scope", "purposes": ["establishment", "target"] },
+          "uiRole": { "source": "role", "field": "uiRole", "influence": "scope", "purposes": ["target"] }
+        },
+        "establishedBy": "placement",
+        "conditions": [{ "id": "node-presence", "description": "Use resolved node presence and enclosing feature existence; no separate required flag is authored in effects." }],
+        "checks": [{ "rule": "STRUCTURE-002", "evidence": "filesystem-structure", "limitations": "Rule-level execution is not evidence for each optional node or effect." }],
+        "combination": "all-constraints",
+        "projection": { "support": "metadata-only", "reason": "M2 binds these metadata to existing presence; M3 adds the spatial result." }
+      },
+      {
+        "id": "ui-model-structure",
+        "label": "Presentation model structure",
+        "description": "Model files and directories follow the existing optional node contract, independently of starter selection.",
+        "policy": "ui-ownership",
+        "kind": "structural-requirement",
+        "scope": "feature",
+        "module": "ui",
+        "subject": "presentation-model-structure",
+        "area": { "role": ["ui"] },
+        "targets": { "role": ["ui"], "uiRole": ["model"] },
+        "parameters": {
+          "placement": { "source": "decision", "id": "ui-model", "influence": "scope", "purposes": ["establishment", "target"] },
+          "uiRole": { "source": "role", "field": "uiRole", "influence": "scope", "purposes": ["target"] }
+        },
+        "establishedBy": "placement",
+        "conditions": [{ "id": "node-presence", "description": "Read presence from resolved nodes; choosing a layout does not require a starter or empty model directory." }],
+        "checks": [{ "rule": "STRUCTURE-002", "evidence": "filesystem-structure", "limitations": "This reference does not claim that the rule ran or each effect passed." }],
+        "combination": "all-constraints",
+        "projection": { "support": "metadata-only", "reason": "M2 binds these metadata to existing presence; M3 adds the spatial result." }
+      }
+    ]
+  },
   "configurationCategories": {
     "project": {
       "label": "Project",
@@ -2555,7 +2678,7 @@
           "description": "Verify each hook belongs to presentation rather than data transport."
         },
         {
-          "kind": "imports",
+          "kind": "responsibility",
           "rules": [
             "ARCH-031"
           ],
@@ -2851,7 +2974,7 @@
       ],
       "checks": [
         {
-          "kind": "structure",
+          "kind": "mechanism",
           "rules": [
             "ARCH-032"
           ],

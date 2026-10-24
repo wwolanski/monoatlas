@@ -1,6 +1,7 @@
 import skeleton from "#src/domain/architecture/decision-skeleton.json" with { type: "json" };
 import { libraryIntegrationCatalog, validateLibraryIntegrationCatalog } from "#src/domain/architecture/library-integrations.js";
 import { validateStateContracts } from "#src/domain/architecture/state-contracts.js";
+import { validatePolicyEffectDefinitions } from "#src/domain/architecture/policy-effect-definitions.js";
 
 const LAYERS = ["domain", "application", "infrastructure", "ui", "composition"];
 function validateSeedSelection(node, field, fail, independent = false) {
@@ -84,6 +85,7 @@ export function validateArchitectureCatalog(catalog, { ruleIds } = {}) {
   const extensions = Object.keys(catalog.extensions);
   const policies = Object.keys(catalog.policies);
   const decisions = Object.keys(catalog.decisions);
+  validatePolicyEffectDefinitions(catalog, { ruleIds });
   for (const node of skeleton) {
     validateSeedSelection(node, `skeleton.${node.nodeId}`, fail, true);
     validateContentKind(node, `skeleton.${node.nodeId}`, fail);
@@ -173,7 +175,7 @@ export function validateArchitectureCatalog(catalog, { ruleIds } = {}) {
     refs(policy.modules, modules, `policies.${id}.modules`);
     if (!policy.checks.length) fail(`policies.${id}`, "must describe at least one check or review obligation");
     for (const check of policy.checks) {
-      if (!["structure", "imports", "review"].includes(check.kind)) fail(`policies.${id}.checks`, "unknown check kind");
+      if (!["structure", "imports", "mechanism", "responsibility", "review"].includes(check.kind)) fail(`policies.${id}.checks`, "unknown check kind");
       if (!Array.isArray(check.rules) || check.rules.some((rule) => !/^[A-Z]+-\d{3}$/.test(rule))) fail(`policies.${id}.checks`, "invalid rule references");
       if (registeredRules) for (const rule of check.rules) if (!registeredRules.has(rule)) fail(`policies.${id}.checks`, `unregistered rule "${rule}"`);
       if (check.kind === "review" ? check.rules.length !== 0 : check.rules.length === 0) fail(`policies.${id}.checks`, "executable checks require rules; review obligations must not claim executable coverage");

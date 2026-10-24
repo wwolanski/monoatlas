@@ -13,6 +13,7 @@ export const referenceStructure = defineMessage({
   tags: ["repository-structure", "architecture", "feature-boundaries"],
   defaultSeverity: "error",
   configuration: {
+    architecture: { status: "declared", effects: ["ui-hook-structure", "ui-model-structure"], reason: "This rule enforces the declared feature structure, including UI hook and model boundaries." },
     optionsSchema: { type: "object", additionalProperties: false },
     inputs: [
       { path: "architecture", role: "architecture-profile", description: "Enables feature-layered: v1 variants or v2 scoped decisions, optional capabilities and feature overrides; layer names retain their architectural roles." },

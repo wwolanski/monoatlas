@@ -89,4 +89,20 @@ describe("registry web data", () => {
       default: false,
     });
   });
+
+  it("preserves architecture effect mappings in registry rows", () => {
+    const [row] = getRegistryRows({ project: { example: {
+      code: "EXAMPLE-002",
+      configuration: { architecture: {
+        status: "declared", effects: ["ui-hook-placement"], reason: "Enforces hook placement." } },
+    } } });
+    expect(row?.configuration.architecture).toEqual({
+      status: "declared", effects: ["ui-hook-placement"], reason: "Enforces hook placement.",
+    });
+    const [unmapped] = getRegistryRows({ project: { example: { code: "EXAMPLE-003" } } });
+    expect(unmapped?.configuration.architecture).toMatchObject({
+      status: "unmapped", effects: [],
+    });
+    expect(unmapped?.configuration.architecture.reason).toContain("missing metadata does not mean");
+  });
 });

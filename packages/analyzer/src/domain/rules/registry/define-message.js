@@ -21,15 +21,56 @@ const CHECKER_CERTAINTY_SET = new Set(CHECKER_CERTAINTIES);
 const EXECUTOR_INTEGRATION_SET = new Set(EXECUTOR_INTEGRATIONS);
 const MESSAGE_SEVERITIES = new Set(["info", "warning", "error"]);
 const JSON_SCHEMA_DIALECT = "https://json-schema.org/draft/2020-12/schema";
+const DEFAULT_ARCHITECTURE_REASON =
+  "No architecture effects are mapped yet; missing metadata does not mean this rule is independent of architecture decisions.";
 const CONFIGURATION_KEYS = new Set([
+  "architecture",
   "optionsSchema",
   "examples",
   "inputs",
   "providerOptions",
 ]);
 
+/** @typedef {import("#src/domain/rules/registry/model.js").RuleArchitectureMapping} RuleArchitectureMapping */
+
 function nonEmptyString(value) {
   return typeof value === "string" && value.trim() !== "";
+}
+
+/** @returns {RuleArchitectureMapping} */
+export function normalizeRuleArchitectureMapping(mapping) {
+  if (mapping === undefined) {
+    return { status: "unmapped", effects: [], reason: DEFAULT_ARCHITECTURE_REASON };
+  }
+  if (!mapping || typeof mapping !== "object" || Array.isArray(mapping)) {
+    throw new TypeError("configuration.architecture must be an object");
+  }
+  const allowedKeys = new Set(["status", "effects", "reason"]);
+  for (const key of Object.keys(mapping)) {
+    if (!allowedKeys.has(key)) {
+      throw new TypeError(`configuration.architecture has unknown key "${key}"`);
+    }
+  }
+  if (mapping.status !== "unmapped" && mapping.status !== "declared") {
+    throw new TypeError('configuration.architecture.status must be "unmapped" or "declared"');
+  }
+  if (!Array.isArray(mapping.effects) || mapping.effects.some((effect) => !nonEmptyString(effect))) {
+    throw new TypeError("configuration.architecture.effects must be an array of non-empty strings");
+  }
+  const effects = mapping.effects.map((effect) => effect.trim());
+  if (new Set(effects).size !== effects.length) {
+    throw new TypeError("configuration.architecture.effects must contain unique IDs");
+  }
+  if (mapping.status === "declared" && effects.length === 0) {
+    throw new TypeError("configuration.architecture.effects must not be empty when status is declared");
+  }
+  if (mapping.status === "unmapped" && effects.length > 0) {
+    throw new TypeError("configuration.architecture.effects must be empty when status is unmapped");
+  }
+  if (!nonEmptyString(mapping.reason)) {
+    throw new TypeError("configuration.architecture.reason must be a non-empty string");
+  }
+  return { status: mapping.status, effects, reason: mapping.reason.trim() };
 }
 
 function normalizeExecutors(executors = []) {
@@ -77,6 +118,8 @@ function normalizeConfiguration(configuration = {}) {
       throw new TypeError(`configuration has unknown key "${key}"`);
     }
   }
+
+  const architecture = normalizeRuleArchitectureMapping(configuration.architecture);
 
   const optionsSchema = configuration.optionsSchema ?? {
     type: "object",
@@ -150,6 +193,7 @@ function normalizeConfiguration(configuration = {}) {
   }
 
   return {
+    architecture,
     optionsSchema: {
       $schema: JSON_SCHEMA_DIALECT,
       default: {},

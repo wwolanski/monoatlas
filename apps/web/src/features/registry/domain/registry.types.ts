@@ -61,8 +61,15 @@ interface RegistryConfigurationExample {
   config: Record<string, unknown>;
 }
 
+interface RegistryArchitectureMapping {
+  status: "unmapped" | "declared";
+  effects: readonly string[];
+  reason: string;
+}
+
 interface RegistryConfiguration {
   path: string;
+  architecture: RegistryArchitectureMapping;
   defaults: {
     enabled: true;
     severity: "error" | "warning" | "info";

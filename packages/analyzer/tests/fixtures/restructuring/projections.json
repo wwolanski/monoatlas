@@ -1,6 +1,6 @@
 {
   "apiVersion": "repoatlas.projection-baseline/v1",
-  "catalogFingerprint": "a268a828b853790a65d0650c17db3844bf6b456c6a92f46e322f1677f5027b84",
+  "catalogFingerprint": "9b2f594a2119ab19d6f20b39395ca794108a0cb8167d33cd9e0eb50128518eeb",
   "seedEntryFields": [
     "path",
     "kind",
@@ -16,8 +16,8 @@
   ],
   "seeds": {
     "react-starters-off": {
-      "designSha256": "sha256:0456bae4011006f7ac8ea60771ef45e9d94e5fb656a6db5e6a4b4c620d223aa7",
-      "referencesSha256": "sha256:571950344da90501586544191e64e413e2a020ff0b15ea30cc4d733cb7bb46de",
+      "designSha256": "sha256:7ea364ecacc23a7be6dcd2bb314cab0aca4fbf33e49e2dc14e6855c2d7acaf5e",
+      "referencesSha256": "sha256:2667e4bfbb76c6fd5118ef399b6c6ff27f6acd761c404c3495f17f5e3736d83d",
       "references": [
         {
           "feature": "orders",
@@ -25,7 +25,7 @@
         }
       ],
       "fingerprint": "94e38546c1828a8df83c92a7ed24753f5d0a4b195cdb6c40dd36d6cc2cf76535",
-      "projectionSha256": "sha256:2272fb5cdd739b4ebc7f944007165390d539d63676d3faa1e01cea672fbed439",
+      "projectionSha256": "sha256:2801b8ccd430029036da5b4c70f1e8913f94d9cc426a3731e7e3b99ec0a439ae",
       "entries": [
         [".gitignore","file","tooling..gitignore","repository","tooling","structural","optional",[],"c92061f5501e71d41d42d710b3f9e2cd049fee57c96f690cc6774305865ed4c8","sha256:c92061f5501e71d41d42d710b3f9e2cd049fee57c96f690cc6774305865ed4c8","sha256:348c66c9530f55968011e6fa40a7c9fe3ee2dde17a0cfcc97d77a4b0922c0bec"],
         [".repoatlas","directory","tooling..repoatlas","repository","directory","structural","optional",[],null,null,"sha256:dde150c356be8e7627e9f86ea5f4fc1fffa2edbfd687ba6c4e707c73471f3211"],
@@ -66,8 +66,8 @@
       ]
     },
     "react-starters-on": {
-      "designSha256": "sha256:b17001ddc90712ceff13c4f61fbffa1fb2d8d344fc07265763c8caac6c30302f",
-      "referencesSha256": "sha256:571950344da90501586544191e64e413e2a020ff0b15ea30cc4d733cb7bb46de",
+      "designSha256": "sha256:d22de2a0ab3479c3be775534b2ae7fa5ba3dd38f34be685a7f04f15df460fa5b",
+      "referencesSha256": "sha256:2667e4bfbb76c6fd5118ef399b6c6ff27f6acd761c404c3495f17f5e3736d83d",
       "references": [
         {
           "feature": "orders",
@@ -75,7 +75,7 @@
         }
       ],
       "fingerprint": "0161cdbc409bded7017884433ce36237404855843cbabf07391468cb73e009ea",
-      "projectionSha256": "sha256:78b38ef54de28993fdf26579191cae9225dbae92adf4030cc3b819b93a141481",
+      "projectionSha256": "sha256:b630a71a8fc6dcffc174bfc6660ed7c1c2b5544645d43f16608834367863f28f",
       "entries": [
         [".gitignore","file","tooling..gitignore","repository","tooling","structural","optional",[],"c92061f5501e71d41d42d710b3f9e2cd049fee57c96f690cc6774305865ed4c8","sha256:c92061f5501e71d41d42d710b3f9e2cd049fee57c96f690cc6774305865ed4c8","sha256:348c66c9530f55968011e6fa40a7c9fe3ee2dde17a0cfcc97d77a4b0922c0bec"],
         [".repoatlas","directory","tooling..repoatlas","repository","directory","structural","optional",[],null,null,"sha256:dde150c356be8e7627e9f86ea5f4fc1fffa2edbfd687ba6c4e707c73471f3211"],
@@ -146,8 +146,8 @@
       ]
     },
     "react-state-example": {
-      "designSha256": "sha256:9c7a1b1eeae74bb01c1d5a76016289f99b6bb9500e20da24ef6443a4e23be0ed",
-      "referencesSha256": "sha256:7c9c3ae6091261dd0e5cd71a584eb3b6adb2407b34cfc8004720dc1f2148ea78",
+      "designSha256": "sha256:a56deaa2412105c2157cd0ef5da7873b7366e92133eb8ee5f57ca8d40dcef732",
+      "referencesSha256": "sha256:fd6b28586ad8e2a7f8f67848d8128e30411a4f641a16dc8e7bd10edf1a65a9da",
       "references": [
         {
           "feature": "orders",
@@ -155,7 +155,7 @@
         }
       ],
       "fingerprint": "fc56a95dc1da1b4fd20fb6edc4b81beb2aa91f426e6465d1b1c83ce1a2e5ace8",
-      "projectionSha256": "sha256:cf63b8fc068572c33116fb65134e752624121a6679fae06badbebeb440278737",
+      "projectionSha256": "sha256:406c989de384eb013704cebeefcc5f692a8db250f29e64142846398552a62373",
       "entries": [
         [".gitignore","file","tooling..gitignore","repository","tooling","structural","optional",[],"c92061f5501e71d41d42d710b3f9e2cd049fee57c96f690cc6774305865ed4c8","sha256:c92061f5501e71d41d42d710b3f9e2cd049fee57c96f690cc6774305865ed4c8","sha256:348c66c9530f55968011e6fa40a7c9fe3ee2dde17a0cfcc97d77a4b0922c0bec"],
         [".repoatlas","directory","tooling..repoatlas","repository","directory","structural","optional",[],null,null,"sha256:dde150c356be8e7627e9f86ea5f4fc1fffa2edbfd687ba6c4e707c73471f3211"],
@@ -248,8 +248,8 @@
       ]
     },
     "renamed-paths-and-feature-overrides": {
-      "designSha256": "sha256:bc34b6fa513816e4fa5fab797c1012187efe349e0543f1b7e75978983d8fe7f5",
-      "referencesSha256": "sha256:3b3e70abd3edec66fee322f0b1e5b24a9760b5ecab2f123dcb0dfb5644440528",
+      "designSha256": "sha256:59d2a1f6da8b79bb4c06321a9d94afee595b2bbca86a643fdcf3106636733f1f",
+      "referencesSha256": "sha256:f0bf728ebfc59dc030036e776d0960ce3e46d88a22061311149b6a8ac7b179ec",
       "references": [
         {
           "feature": "catalog",
@@ -261,7 +261,7 @@
         }
       ],
       "fingerprint": "7c70e98b4c78438db138f1633a7cfe68360fdb7bb6aceba97f63eaaf3a84bff2",
-      "projectionSha256": "sha256:2a0d55d076978c9e3b5d49f82cdd0c6287a37d90b99797c5e006dba41b9e41f2",
+      "projectionSha256": "sha256:8ebcc99ba00f43d1f4de065b6967b13ce537b205d141849afe663d8e0dce3b85",
       "entries": [
         [".gitignore","file","tooling..gitignore","repository","tooling","structural","optional",[],"c92061f5501e71d41d42d710b3f9e2cd049fee57c96f690cc6774305865ed4c8","sha256:c92061f5501e71d41d42d710b3f9e2cd049fee57c96f690cc6774305865ed4c8","sha256:348c66c9530f55968011e6fa40a7c9fe3ee2dde17a0cfcc97d77a4b0922c0bec"],
         [".repoatlas","directory","tooling..repoatlas","repository","directory","structural","optional",[],null,null,"sha256:dde150c356be8e7627e9f86ea5f4fc1fffa2edbfd687ba6c4e707c73471f3211"],
@@ -388,8 +388,8 @@
       ]
     },
     "zustand-state-examples": {
-      "designSha256": "sha256:c9a0e54ae0456d7d47f34c1edd0382cefcc362d7612baa83f3f43e437135189a",
-      "referencesSha256": "sha256:421276dde18bd525dc094a37f1b82768d80318e7279ea39bfd1382c7a1594608",
+      "designSha256": "sha256:6c8b9ebc3e301400d2b7439a8011777c9cb3d831afb582b3a18ff75d55775f97",
+      "referencesSha256": "sha256:3147517e7947ebf20f4c54c51a6121f36a41427341f448272ee1d2a4d18d08a4",
       "references": [
         {
           "feature": "orders",
@@ -397,7 +397,7 @@
         }
       ],
       "fingerprint": "80b4e0214b705cea3270d8703685b4a387b50b6670aaf9bacdc34c512d46b1a2",
-      "projectionSha256": "sha256:0471fe238625c5c3a88975487c95e11f3e847295f758e611720231d5f53b8a7b",
+      "projectionSha256": "sha256:8ebcb2edc07e5fc3956f1b2e2ef519f4ab2082500fa6140135a54ec5c30a3041",
       "entries": [
         [".gitignore","file","tooling..gitignore","repository","tooling","structural","optional",[],"c92061f5501e71d41d42d710b3f9e2cd049fee57c96f690cc6774305865ed4c8","sha256:c92061f5501e71d41d42d710b3f9e2cd049fee57c96f690cc6774305865ed4c8","sha256:348c66c9530f55968011e6fa40a7c9fe3ee2dde17a0cfcc97d77a4b0922c0bec"],
         [".repoatlas","directory","tooling..repoatlas","repository","directory","structural","optional",[],null,null,"sha256:dde150c356be8e7627e9f86ea5f4fc1fffa2edbfd687ba6c4e707c73471f3211"],
@@ -495,8 +495,8 @@
       ]
     },
     "tanstack-query-example": {
-      "designSha256": "sha256:b20276682a187a2a57ca8358d6638df682d57e95dc3fcfca7d55a0b42846603d",
-      "referencesSha256": "sha256:3b0c518535f64f522ac9a6a132e0b8fef8f7513c7bc209815a63b7ec0bc48b92",
+      "designSha256": "sha256:6c482488c710892a00b9d1ff2081d12d0d6922c517bb7f2599f0be3d52f4af57",
+      "referencesSha256": "sha256:3ba6a82d5c8e2e9157898e8e5350a96a1fb95db0b113e56d352479d190fbd2ab",
       "references": [
         {
           "feature": "orders",
@@ -504,7 +504,7 @@
         }
       ],
       "fingerprint": "2e09c62c81d21935151d6491ce576f18f2c7636e19d1225f98fde96bf4309cfc",
-      "projectionSha256": "sha256:d2a39e0d67e80abd390153af5e4e904190228c16a10a68bd83ec5715fefffc8a",
+      "projectionSha256": "sha256:ab4908cfe5d37341db0dda0ba2999b5219bc21fae752a391c2a0cefda5b7c370",
       "entries": [
         [".gitignore","file","tooling..gitignore","repository","tooling","structural","optional",[],"c92061f5501e71d41d42d710b3f9e2cd049fee57c96f690cc6774305865ed4c8","sha256:c92061f5501e71d41d42d710b3f9e2cd049fee57c96f690cc6774305865ed4c8","sha256:348c66c9530f55968011e6fa40a7c9fe3ee2dde17a0cfcc97d77a4b0922c0bec"],
         [".repoatlas","directory","tooling..repoatlas","repository","directory","structural","optional",[],null,null,"sha256:dde150c356be8e7627e9f86ea5f4fc1fffa2edbfd687ba6c4e707c73471f3211"],
@@ -597,8 +597,8 @@
       ]
     },
     "xstate-workflow-example": {
-      "designSha256": "sha256:1cffe67f7f7bba7a372180526f8ecb55548ce7b3563249272e818da0f1341353",
-      "referencesSha256": "sha256:c4fcd7ed7036736fc8e5cf9fcac0263480f60931ede8a2fb2f7d3d48b266fe49",
+      "designSha256": "sha256:5a4e4a2aa9e49689aebfddb4602ef6728b8a37e69eb58b82f22c25985ffa9a5c",
+      "referencesSha256": "sha256:d6cee82a2fc638aa2726ca791fbbd3eedb7a3fbca2d3261387e2809ccbd49dd3",
       "references": [
         {
           "feature": "orders",
@@ -606,7 +606,7 @@
         }
       ],
       "fingerprint": "ff6518d4c39c74ad50c739812a5c22b07e00cb32a3bec4d1e22801a0f15b1686",
-      "projectionSha256": "sha256:c9ac911dea5b95028ca395a3ab2f4b254e92cb1603c47b20f890c2587bc729ea",
+      "projectionSha256": "sha256:1ce7b0dd1af9eb256cacd92bfc7bfd145b352210b945ed88ad0a3a3a8aad96ba",
       "entries": [
         [".gitignore","file","tooling..gitignore","repository","tooling","structural","optional",[],"c92061f5501e71d41d42d710b3f9e2cd049fee57c96f690cc6774305865ed4c8","sha256:c92061f5501e71d41d42d710b3f9e2cd049fee57c96f690cc6774305865ed4c8","sha256:348c66c9530f55968011e6fa40a7c9fe3ee2dde17a0cfcc97d77a4b0922c0bec"],
         [".repoatlas","directory","tooling..repoatlas","repository","directory","structural","optional",[],null,null,"sha256:dde150c356be8e7627e9f86ea5f4fc1fffa2edbfd687ba6c4e707c73471f3211"],
@@ -695,8 +695,8 @@
       ]
     },
     "mixed-query-zustand-xstate": {
-      "designSha256": "sha256:78759d2db3e54fb876166f69114d1d0e16009b85412e55ea11a6059a454ee1e9",
-      "referencesSha256": "sha256:85b132c6e2c42da2eba07906122bcb227a5a31f3a056a97806fabd7b433d7fd2",
+      "designSha256": "sha256:30a8737f957d4880b62104d518dc713c50f1a644386f4dcb419912e21aaa3866",
+      "referencesSha256": "sha256:c4e38a8f4dd61200bf2a58ad317b7454e16c180243636855a1443c37de3f0d4d",
       "references": [
         {
           "feature": "orders",
@@ -704,7 +704,7 @@
         }
       ],
       "fingerprint": "a2d482fe46f442a198f364a1e6a3b52e07ff704c9021ee9f2d5c20c78eb49cf6",
-      "projectionSha256": "sha256:d9fe5fed14bc35fc89fa982fbab917a79b756c9b7c8a9ebfcc585b0c212f4a3e",
+      "projectionSha256": "sha256:e94c59431bfbaa67d258cca38c55ffc8d591c658a63271aa6565c7f79a1f1ef2",
       "entries": [
         [".gitignore","file","tooling..gitignore","repository","tooling","structural","optional",[],"c92061f5501e71d41d42d710b3f9e2cd049fee57c96f690cc6774305865ed4c8","sha256:c92061f5501e71d41d42d710b3f9e2cd049fee57c96f690cc6774305865ed4c8","sha256:348c66c9530f55968011e6fa40a7c9fe3ee2dde17a0cfcc97d77a4b0922c0bec"],
         [".repoatlas","directory","tooling..repoatlas","repository","directory","structural","optional",[],null,null,"sha256:dde150c356be8e7627e9f86ea5f4fc1fffa2edbfd687ba6c4e707c73471f3211"],
@@ -862,10 +862,10 @@
         "status": "reviewable",
         "fingerprints": {
           "configuration": "sha256:34f588e6a29d7cfdd75878ae3cadf8350c6623603149d97d59b747254aa9fed6",
-          "catalog": "sha256:cb80a4dcf54b232f54b715e007421a47c8080d39c097824eabd4af27e4df7f10",
+          "catalog": "sha256:568ca3117018e66c781e9454deae492a11d29494a35544e8ab4b8162e2b7cf21",
           "files": "sha256:02ee1a20998d7f5da7de33ee5efa9685eb51ab67ae2642d890bfe0618f7da3d2"
         },
-        "id": "sha256:489e22dccad3c195a6913a6084a71444c052c6d5bd3c5b7a59fff3030747a0b2",
+        "id": "sha256:3c40fc419a04048e3d0ae1fa10245f3e4eb3e92bb7931c65819c5887b7fb5ba8",
         "operations": [
           {
             "kind": "update-config",
@@ -937,7 +937,7 @@
           "choicesSha256": "sha256:5f8d6ae0409880c1fe104bfc30f4593c3650d4ee8205073e184764c03b18f7f5",
           "boundariesSha256": "sha256:8372732d01f193594b7b2518e02059c969a7a69407fe6f227e61fad39b5858c5",
           "moduleBoundariesSha256": "sha256:40e6cf1f6a4360cf3bc45d9519221c24161d226523c2fb606af98828378ea211",
-          "policiesSha256": "sha256:a788c51cdfbeba3349ca3b9f18cc1b8decf170eb42b1bafa270e1cf8a4ff84b6",
+          "policiesSha256": "sha256:2588de37c5fe9dd512009547ae755d4fa45b9d042386db5692f85e39b8e2443f",
           "repositoryRequirementsSha256": "sha256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
           "impactSha256": "sha256:95ea7c59acc0d53b959349e17073e3e22c299513301f2dae659e33da6da0a18e",
           "limitationsSha256": "sha256:6db8c77827645cd232823932ca458a66680159f385cdf9d7ae638e54f5b73b74",
@@ -967,10 +967,10 @@
         "status": "manual",
         "fingerprints": {
           "configuration": "sha256:927e85e00b1d83dae02a16441eedd77163703b2433d7fc21eba42dcb9876d261",
-          "catalog": "sha256:cb80a4dcf54b232f54b715e007421a47c8080d39c097824eabd4af27e4df7f10",
+          "catalog": "sha256:568ca3117018e66c781e9454deae492a11d29494a35544e8ab4b8162e2b7cf21",
           "files": "sha256:686f22b255a56cde7d4d6435060f9dff3de063175774113ea6e715b36d3ddb91"
         },
-        "id": "sha256:23c63b51831e015c0dedc4b3e74099704b09d8a88fa0e9b48e8b108886e9e249",
+        "id": "sha256:9914f460c14fcea75f3ef7b78778bec021b77e9e1e5dcd48f5d7dbd3e5fe9ded",
         "operations": [
           {
             "kind": "update-config",
@@ -1060,10 +1060,10 @@
         "requiresWork": true,
         "fingerprints": {
           "configuration": "sha256:34f588e6a29d7cfdd75878ae3cadf8350c6623603149d97d59b747254aa9fed6",
-          "catalog": "sha256:cb80a4dcf54b232f54b715e007421a47c8080d39c097824eabd4af27e4df7f10",
+          "catalog": "sha256:568ca3117018e66c781e9454deae492a11d29494a35544e8ab4b8162e2b7cf21",
           "files": "sha256:7d97c8c14f8181ceabebec05938d5616988c6b8d60b8e86603b9d771c824ff7f"
         },
-        "id": "sha256:982222a4e91b9c7da35aa2901f6ea8e97cbbff4a35bb6e5d383b2986a31fd137",
+        "id": "sha256:a5bc1c18bcfb473c53a5e495551c483d7df7508c4538ee9b3a5823e9c367d4fc",
         "operations": [
           {
             "kind": "update-config",
@@ -1216,10 +1216,10 @@
         "requiresWork": true,
         "fingerprints": {
           "configuration": "sha256:34f588e6a29d7cfdd75878ae3cadf8350c6623603149d97d59b747254aa9fed6",
-          "catalog": "sha256:cb80a4dcf54b232f54b715e007421a47c8080d39c097824eabd4af27e4df7f10",
+          "catalog": "sha256:568ca3117018e66c781e9454deae492a11d29494a35544e8ab4b8162e2b7cf21",
           "files": "sha256:069ca1aff1c9079d90e89da0c70ebf3dcdf8dbed9f83d332d6134bc23a36ff64"
         },
-        "id": "sha256:37aeb033531c30c12aeb2a0c5d11beabd7f246f0e25542324bd8d5dafe7202ea",
+        "id": "sha256:7a9ee49616dbc1e195710d8085827635cd0cda158b9737c2c2263f943e565962",
         "operations": [
           {
             "kind": "update-config",

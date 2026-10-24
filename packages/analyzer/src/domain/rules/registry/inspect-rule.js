@@ -1,6 +1,6 @@
 import Ajv2020 from "ajv/dist/2020.js";
 
-const INSPECTION_API_VERSION = "repoatlas.rule-inspection/v1";
+const INSPECTION_API_VERSION = "repoatlas.rule-inspection/v2";
 const JSON_SCHEMA_DIALECT = "https://json-schema.org/draft/2020-12/schema";
 
 export function collectRuleDefinitions(registry) {
@@ -107,6 +107,7 @@ export function inspectRule(registry, ruleId) {
     },
     configuration: {
       path: `rules.${definition.code}`,
+      architecture: definition.configuration.architecture,
       options: {
         supported:
           Object.keys(definition.configuration.optionsSchema.properties ?? {})
@@ -271,6 +272,7 @@ export function formatRuleInspection(inspection) {
     `Certainty: ${rule.certainty}`,
     `Provider: ${rule.provider ?? "multiple"}`,
     `Configuration path: ${configuration.path}`,
+    `Architecture mapping: ${configuration.architecture.status}; effects: ${configuration.architecture.effects.join(", ") || "none"} — ${configuration.architecture.reason}`,
     `Defaults: enabled=true, severity=${configuration.defaults.severity}, exceptions=[]`,
     "Controls: enabled, severity, exceptions, options",
     "Options:",
