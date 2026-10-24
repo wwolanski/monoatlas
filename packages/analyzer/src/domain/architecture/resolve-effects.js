@@ -1,0 +1,54 @@
+import { architectureDecisionCatalog as catalog } from "#src/domain/architecture/decisions.js";
+import { extensionRequirements } from "#src/domain/architecture/validate-catalog.js";
+
+/** Resolve impact, runtime flows and declared check coverage independently of UI. */
+export function resolveArchitectureEffects({ architecture, featureName, decisionRecord, extensionRecord, nodes }) {
+  const enabled = Object.fromEntries(extensionRecord.map((entry) => [entry.id, entry.enabled]));
+  const policyOrigins = new Map();
+  const flows = new Map();
+  function add(definition, origin) {
+    for (const id of definition.policies ?? []) {
+      const origins = policyOrigins.get(id) ?? [];
+      origins.push(origin);
+      policyOrigins.set(id, origins);
+    }
+    for (const flow of definition.flows ?? []) {
+      if (extensionRequirements(flow).some((id) => !enabled[id])) continue;
+      if ([flow.from, flow.via, flow.to].filter(Boolean).some((id) => catalog.modules[id].extension && !enabled[catalog.modules[id].extension])) continue;
+      const fields = { ...flow };
+      delete fields.requires;
+      const previous = flows.get(flow.id);
+      if (previous && JSON.stringify(previous.definition) !== JSON.stringify(fields)) throw new TypeError(`Architecture flows conflict at "${flow.id}"`);
+      flows.set(flow.id, { definition: fields, origins: [...(previous?.origins ?? []), origin] });
+    }
+  }
+  add(catalog.blueprints[architecture.blueprint], { kind: "blueprint", id: architecture.blueprint });
+  for (const entry of extensionRecord) if (entry.enabled) add(catalog.extensions[entry.id], { kind: "extension", ...entry });
+  for (const entry of decisionRecord) if (entry.active) {
+    const definition = catalog.decisions[entry.id];
+    const origin = { kind: "decision", ...entry };
+    add(definition, origin);
+    add(definition.options[entry.value], origin);
+  }
+  const moduleRecord = Object.entries(catalog.modules).map(([id, definition]) => ({
+    id, ...definition, enabled: !definition.extension || enabled[definition.extension],
+    owner: definition.scope === "repository" ? "repository" : featureName,
+    decisions: Object.entries(catalog.decisions).filter(([, decision]) => decision.module === id).map(([key]) => key),
+    affectedBy: decisionRecord.filter((entry) => entry.active && entry.module !== id && entry.affectedModules.includes(id)).map((entry) => entry.id),
+    requires: definition.extension ? extensionRequirements(catalog.extensions[definition.extension]) : [],
+    paths: nodes.filter((node) => node.module === id || node.provenance?.some((origin) => origin.module === id)).map((node) => node.path),
+  }));
+  const activeModules = new Set(moduleRecord.filter((entry) => entry.enabled).map((entry) => entry.id));
+  const policyBindings = [...policyOrigins].map(([id, origins]) => ({
+    id, ...catalog.policies[id], modules: catalog.policies[id].modules.filter((module) => activeModules.has(module) &&
+      (!catalog.modules[module].state || origins.some((origin) => origin.module === module))), origins,
+  }));
+  for (const node of nodes) {
+    const module = node.module ?? node.role;
+    const scope = node.owner === "repository" ? "repository" : "feature";
+    const relevant = policyBindings.filter((policy) =>
+      catalog.modules[module]?.scope === scope && policy.modules.includes(module));
+    node.policyIds = relevant.map((policy) => policy.id);
+  }
+  return { moduleRecord, policyBindings, flows: [...flows.values()].map(({ definition, origins }) => ({ ...definition, origins })) };
+}

@@ -1,4 +1,4 @@
-import { createReferenceArchitecture } from "#src/architecture/reference.js";
+import { createReferenceArchitecture } from "#src/domain/architecture/reference.js";
 
 const inside = (parent, target) => target === parent || target.startsWith(`${parent}/`);
 const sourceFile = /\.[cm]?[jt]sx?$/i;

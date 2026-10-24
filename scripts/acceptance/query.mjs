@@ -59,7 +59,7 @@ try {
 
   const installedModules = path.join(consumer, "node_modules");
   const { createSeedDesign } = await import(pathToFileURL(
-    path.join(repository, "packages/analyzer/src/architecture/index.js")).href);
+    path.join(repository, "packages/analyzer/src/public/architecture.js")).href);
   const matrixValues = {
     "http-client": ["shared", "feature"],
     "use-case-organization": ["flat", "read-write"],
@@ -86,7 +86,7 @@ try {
     ...(process.env.REPOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []), ...tarballs]);
   cli = installedCli;
   const { createSeedDesign: createInstalledSeedDesign, createSeedProject: createInstalledSeedProject } = await import(pathToFileURL(
-    path.join(installedModules, "@repoatlas/analyzer/src/architecture/index.js")).href);
+    path.join(installedModules, "@repoatlas/analyzer/src/public/architecture.js")).href);
 
   const queryArchitecture = {
     extensions: { "backend-integration": true, "server-cache": true },

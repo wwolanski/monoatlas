@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { parse, stringify } from "yaml";
 import { applyRepositoryChangePlan, inspectRepositoryPath } from "@repoatlas/analyzer";
 import { createSeedDesign, createSeedProject } from "@repoatlas/analyzer/architecture";
-import { canonicalJson } from "@/architecture/canonical-json.js";
+import { canonicalJson } from "@/domain/architecture/canonical-json.js";
 import { linkWorkspaceNodeModules } from "@tests/helpers/link-workspace-node-modules.js";
 import { planRepositoryChange, recoverRepositoryChangePlan, seedWorkspace } from "@repoatlas/analyzer/workspace";
 

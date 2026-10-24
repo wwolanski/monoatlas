@@ -19,14 +19,13 @@ const layeredOwners = {
 const layeredImportExceptions = JSON.parse(fs.readFileSync(new URL("./restructuring/migration-imports.json", import.meta.url), "utf8"));
 const executorPackages = new Set(["eslint", "knip", "typescript", "typescript-eslint", "yaml", "execa", "cross-spawn"]);
 const analyzerModules = {
-  analysis: ["architecture", "checks", "providers", "repository", "workspace"],
-  architecture: [],
+  analysis: ["checks", "providers", "repository", "workspace"],
   checks: ["repository", "workspace"],
   repository: [],
   testing: [],
   "eslint-rules": ["repository", "testing"],
-  providers: ["architecture", "repository", "testing"],
-  workspace: ["architecture", "eslint-rules", "repository"],
+  providers: ["repository", "testing"],
+  workspace: ["eslint-rules", "repository"],
 };
 
 function sourceFiles(directory) {
@@ -221,7 +220,8 @@ export function getArchitectureIssues(root = repositoryRoot) {
     }
     for (const { specifier, typeOnly } of importsOf(path.join(root, file))) {
       const local = resolveLocal(file, specifier);
-      const targetPath = local && (fileSet.has(local) ? local : fileSet.has(local.replace(/\.js$/, ".ts")) ? local.replace(/\.js$/, ".ts") : local.replace(/\.js$/, ".tsx"));
+      const targetPath = local && [local, ...[".ts", ".d.ts", ".tsx"].map((extension) => local.replace(/\.js$/, extension))]
+        .find((candidate) => fileSet.has(candidate));
       const toLayered = local ? layeredLocation(targetPath ?? local) : null;
       if (fromLayered && ["domain", "application"].includes(fromLayered.layer) &&
         (isBuiltin(specifier) || isToolExecutor(specifier))) {
@@ -230,8 +230,7 @@ export function getArchitectureIssues(root = repositoryRoot) {
       }
       if (local) {
         if (specifier.startsWith(".")) report(file, `Use the canonical ${owner(file) === "analyzer" ? "#src" : owner(file) === "cli" ? "#cli" : "@web"}/ address for internal imports so each dependency names its source owner.`);
-        const resolved = fileSet.has(local) ? local : local.replace(/\.js$/, ".ts");
-        const target = fileSet.has(resolved) ? resolved : local.replace(/\.js$/, ".tsx");
+        const target = targetPath ?? local;
         if (owner(file) !== owner(local)) report(file, `Import ${specifier} crosses a package boundary. Use the target package's declared export.`);
         if (/^(?:packages\/(?:analyzer|cli)\/tests|apps\/web\/tests|tests)\//.test(local)) report(file, `Production code imports test code through ${specifier}. Move reusable production code into its owning source module.`);
         if (codePattern.test(local) && !fileSet.has(target)) report(file, `Import ${specifier} does not resolve to a source file.`);

@@ -1,8 +1,8 @@
 import { normalizePath, isAbsolutePath } from "#src/domain/configuration/paths.js";
-import { normalizeArchitecture, createReferenceArchitecture } from "#src/architecture/reference.js";
-import { normalizeScaffolding } from "#src/architecture/seed-project.js";
-import { normalizeClientTesting, resolveClientTesting, normalizePackageTesting, resolvePackageTesting } from "#src/architecture/client-testing.js";
-import { normalizeApplications, resolveClientApplication, resolveApplicationPaths } from "#src/architecture/applications.js";
+import { normalizeArchitecture, createReferenceArchitecture } from "#src/domain/architecture/reference.js";
+import { normalizeScaffolding } from "#src/domain/architecture/scaffolding.js";
+import { normalizeClientTesting, resolveClientTesting, normalizePackageTesting, resolvePackageTesting } from "#src/domain/architecture/client-testing.js";
+import { normalizeApplications, resolveClientApplication, resolveApplicationPaths } from "#src/domain/architecture/applications.js";
 import { normalizeRuleControls } from "#src/domain/rules/rule-controls.js";
 import { DEFAULT_PACKAGE_POLICY, normalizePackagePolicy } from "#src/domain/configuration/package-policy.js";
 import { DEFAULT_TESTING_CONFIG } from "#src/domain/configuration/testing-policy.js";

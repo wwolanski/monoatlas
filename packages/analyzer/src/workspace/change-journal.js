@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { canonicalJson } from "#src/architecture/canonical-json.js";
+import { canonicalJson } from "#src/domain/architecture/canonical-json.js";
 import { contentFingerprint, observeChangePath } from "#src/repository/change-observation.js";
 import { assertSafeWriteTargets, writeFilesAtomically } from "#src/workspace/safe-write.js";
 

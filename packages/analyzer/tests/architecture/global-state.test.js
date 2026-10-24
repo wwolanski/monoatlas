@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { createReferenceArchitecture, normalizeArchitecture } from "@/architecture/reference.js";
-import { resolveLibraryIntegrations } from "@/architecture/library-integrations.js";
-import { getArchitectureOptions } from "@/architecture/decision-options.js";
-import { getSeedExclusionReason } from "@/architecture/seed-selection.js";
-import { architectureConfigSchema } from "@/architecture/schema.js";
+import { createReferenceArchitecture, normalizeArchitecture } from "@/domain/architecture/reference.js";
+import { resolveLibraryIntegrations } from "@/domain/architecture/library-integrations.js";
+import { getArchitectureOptions } from "@/domain/architecture/decision-options.js";
+import { getSeedExclusionReason } from "@/domain/architecture/seed-selection.js";
+import { architectureConfigSchema } from "@/domain/architecture/schema.js";
 import { repositoryLibraryIntegrations } from "@/infrastructure/eslint/library-integration-settings.js";
 
 const paths = { source: "client", features: "client/features", packages: null, tests: null };

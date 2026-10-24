@@ -2,8 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import semver from "semver";
 
-import { createReferenceArchitecture } from "#src/architecture/reference.js";
-import { libraryIntegrationCatalog, resolveLibraryIntegrations } from "#src/architecture/library-integrations.js";
+import { createReferenceArchitecture } from "#src/domain/architecture/reference.js";
+import { libraryIntegrationCatalog, resolveLibraryIntegrations } from "#src/domain/architecture/library-integrations.js";
 import { repositoryLibraryIntegrations, resolveLibraryIntegrationNode } from "#src/infrastructure/eslint/library-integration-settings.js";
 import { dependencyLiterals, observeChangePath, contentFingerprint } from "#src/repository/change-observation.js";
 

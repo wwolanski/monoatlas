@@ -6,7 +6,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import ts from "typescript";
 
-import { createSeedDesign, createSeedProject } from "@/architecture/index.js";
+import { createSeedDesign, createSeedProject } from "@/public/architecture.js";
 
 function generated({ engine = "react", actions = "colocated", selectors = "colocated", excluded = [], root = "client", examples = [], starters = true } = {}) {
   return createSeedProject(createSeedDesign({

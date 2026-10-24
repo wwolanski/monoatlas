@@ -7,10 +7,10 @@
   "exports": {
     ".": "./src/public/index.js",
     "./architecture": {
-      "types": "./src/architecture/index.d.ts",
-      "browser": "./src/architecture/index.js",
-      "import": "./src/architecture/index.js",
-      "default": "./src/architecture/index.js"
+      "types": "./src/public/architecture.d.ts",
+      "browser": "./src/public/architecture.js",
+      "import": "./src/public/architecture.js",
+      "default": "./src/public/architecture.js"
     },
     "./config": "./src/public/config.js",
     "./core": "./src/public/core.js",

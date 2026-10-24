@@ -1,0 +1,48 @@
+import { createSeedDesign as design, createSeedProject as project } from "#src/application/seed/seed-project.js";
+import { getArchitectureSeedPlan as plan } from "#src/application/seed/seed-plan.js";
+import { createSeedDesignFromPreset as preset } from "#src/application/seed/seed-presets.js";
+import { compareArchitectureChange as compare } from "#src/application/changes/change-comparison.js";
+import { renderSeedTemplate } from "#src/infrastructure/generation/seed-template.js";
+import { createSeedRuntime as runtime } from "#src/infrastructure/generation/seed-runtime.js";
+import { createSeedTooling } from "#src/infrastructure/generation/seed-tooling.js";
+import { seedRuntimeAdapters } from "#src/infrastructure/generation/seed-runtime-adapters.js";
+import runtimeCatalog from "#src/domain/architecture/seed-runtime-catalog.json" with { type: "json" };
+import testingCatalog from "#src/domain/architecture/client-testing-catalog.json" with { type: "json" };
+import catalog from "#src/domain/architecture/decision-catalog.json" with { type: "json" };
+import skeleton from "#src/domain/architecture/decision-skeleton.json" with { type: "json" };
+import templates from "#src/infrastructure/generation/seed-templates.json" with { type: "json" };
+import { applicationCatalog } from "#src/domain/architecture/applications.js";
+import { libraryIntegrationCatalog } from "#src/domain/architecture/library-integrations.js";
+import { seedDataFingerprint } from "#src/domain/architecture/seed-fingerprint.js";
+
+export function getSeedCatalogFingerprint() {
+  return seedDataFingerprint({ catalog, skeleton, templates, runtimeCatalog, libraryIntegrationCatalog, testingCatalog, applicationCatalog, toolingVersion: 11 });
+}
+
+/** Rendering ports are synchronous pure functions; no dependency installs or tool execution. */
+const operations = {
+  getSeedCatalogFingerprint,
+  getArchitectureSeedPlan,
+  createSeedTooling,
+  createSeedRuntime: (design, references, entries, tooling) => runtime(design, references, entries, tooling, seedRuntimeAdapters),
+};
+
+export function getArchitectureSeedPlan(reference, options) {
+  return plan(reference, options, { renderTemplate: renderSeedTemplate });
+}
+
+export function createSeedDesign(options) {
+  return design(options, operations);
+}
+
+export function createSeedProject(input) {
+  return project(input, operations);
+}
+
+export function createSeedDesignFromPreset(id, overrides) {
+  return preset(id, overrides, { createSeedDesign });
+}
+
+export function compareArchitectureChange(input) {
+  return compare(input, { getArchitectureSeedPlan });
+}

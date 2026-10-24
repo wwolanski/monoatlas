@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { afterEach, describe, expect, it } from "vitest";
-import { renderSeedImportBlock, renderSeedModuleImports } from "#src/architecture/seed-import-order.js";
+import { renderSeedImportBlock, renderSeedModuleImports } from "#src/infrastructure/generation/seed-import-order.js";
 import { createReferenceArchitecture, createSeedDesign as createSeedDesignForPaths, createSeedProject,
   normalizeArchitecture, seedRuntimeCatalog, clientTestingCatalog } from "@repoatlas/analyzer/architecture";
 import { seedWorkspace as seedWorkspaceForApplication, syncWorkspace } from "@repoatlas/analyzer/workspace";

@@ -1,0 +1,327 @@
+import type {
+  ArchitectureRequirement,
+  ArchitectureLayer,
+  ArchitectureScope,
+  ArchitectureRecordScope,
+  ArchitectureRecordSource,
+  ArchitectureNodeKind,
+  ArchitectureNodePresence,
+  ArchitectureFileRequirement,
+  ArchitectureCoverage,
+  ArchitectureContentKind,
+  ArchitectureSeedSelection,
+  ArchitectureStatePolicy,
+  SemanticIdentity,
+  ArchitectureNodeContribution,
+  ArchitectureFlowDefinition,
+  ArchitectureDecisionOption,
+  ArchitectureDecisionDefinition,
+  ArchitectureExtensionDefinition,
+  ArchitectureModuleDefinition,
+  ArchitectureBlueprintDefinition,
+  ArchitecturePolicyCheckDefinition,
+  ArchitecturePolicyDefinition,
+  ArchitectureConfigurationCategory,
+  ArchitectureDecisionCatalog,
+  ArchitecturePresetDefinition,
+  ArchitecturePresetSelection,
+  ArchitecturePresetRecord,
+  ArchitectureSelections,
+  ArchitectureFeatureSelections,
+  ArchitectureLayerPaths,
+  DecisionArchitectureInput,
+  ArchitectureInput,
+  ExplicitArchitectureFeature,
+  ExplicitArchitecture,
+  ExplicitArchitectureIssue,
+  ExplicitArchitectureOptions,
+  NormalizedDecisionArchitecture,
+  NormalizedArchitecture,
+  ArchitectureDecisionRecord,
+  ArchitectureExtensionRecord,
+  ArchitectureOrigin,
+  ArchitectureReferenceNode,
+  DecisionArchitectureReferenceNode,
+  ArchitectureModuleRecord,
+  ArchitecturePolicyBinding,
+  ArchitectureFlow,
+  ArchitectureNodeInspection,
+  ArchitectureOptionReason,
+  ArchitectureChoiceOption,
+  ArchitectureOptions,
+  ControlStatus,
+  ControlExecutor,
+  ExecutionEvidence,
+  ControlCoverage,
+  ArchitecturePathResolution,
+  DecisionReferenceArchitecture,
+  ReferenceArchitecture,
+  ImportBoundaryEndpoint,
+  ImportBoundaryPolicy,
+  ImportBoundaryCatalog,
+  ArchitectureImportContext,
+  ArchitectureImportModel,
+  ArchitectureImportStatus,
+  ArchitectureImportTarget,
+  ArchitectureImportProjection,
+  ArchitectureSeedEntry,
+  ArchitectureSeedPlan,
+  SeedSelection,
+  SeedPaths,
+  SeedRuntime,
+  SeedRuntimeAdapter,
+  SeedDesign,
+  SeedProjectEntry,
+  SeedProject,
+  SeedDesignOptions,
+  SeedPresetMetadata,
+  ArchitectureChangeRequest,
+  ArchitectureChangeObservation,
+  ArchitectureValueChange,
+  ArchitectureBoundaryShape,
+  ArchitectureChangeComparison,
+  ReferenceArchitecturePaths,
+  ReferenceArchitectureOptions,
+  ArchitectureJsonSchema,
+  ClientTestingOptions,
+  ApplicationDeclaration,
+  Applications,
+  ResolvedClientApplication,
+  ClientTestingPlan,
+  PackageTestingOptions,
+  LibraryIntegrationPackage,
+  LibraryIntegrationDefinition,
+  LibraryIntegrationCatalog,
+  ResolvedLibraryIntegration,
+} from "#src/domain/architecture/model.js";
+export type {
+  ArchitectureRequirement,
+  ArchitectureLayer,
+  ArchitectureScope,
+  ArchitectureRecordScope,
+  ArchitectureRecordSource,
+  ArchitectureNodeKind,
+  ArchitectureNodePresence,
+  ArchitectureFileRequirement,
+  ArchitectureCoverage,
+  ArchitectureContentKind,
+  ArchitectureSeedSelection,
+  ArchitectureStatePolicy,
+  SemanticIdentity,
+  ArchitectureNodeContribution,
+  ArchitectureFlowDefinition,
+  ArchitectureDecisionOption,
+  ArchitectureDecisionDefinition,
+  ArchitectureExtensionDefinition,
+  ArchitectureModuleDefinition,
+  ArchitectureBlueprintDefinition,
+  ArchitecturePolicyCheckDefinition,
+  ArchitecturePolicyDefinition,
+  ArchitectureConfigurationCategory,
+  ArchitectureDecisionCatalog,
+  ArchitecturePresetDefinition,
+  ArchitecturePresetSelection,
+  ArchitecturePresetRecord,
+  ArchitectureSelections,
+  ArchitectureFeatureSelections,
+  ArchitectureLayerPaths,
+  DecisionArchitectureInput,
+  ArchitectureInput,
+  ExplicitArchitectureFeature,
+  ExplicitArchitecture,
+  ExplicitArchitectureIssue,
+  ExplicitArchitectureOptions,
+  NormalizedDecisionArchitecture,
+  NormalizedArchitecture,
+  ArchitectureDecisionRecord,
+  ArchitectureExtensionRecord,
+  ArchitectureOrigin,
+  ArchitectureReferenceNode,
+  DecisionArchitectureReferenceNode,
+  ArchitectureModuleRecord,
+  ArchitecturePolicyBinding,
+  ArchitectureFlow,
+  ArchitectureNodeInspection,
+  ArchitectureOptionReason,
+  ArchitectureChoiceOption,
+  ArchitectureOptions,
+  ControlStatus,
+  ControlExecutor,
+  ExecutionEvidence,
+  ControlCoverage,
+  ArchitecturePathResolution,
+  DecisionReferenceArchitecture,
+  ReferenceArchitecture,
+  ImportBoundaryEndpoint,
+  ImportBoundaryPolicy,
+  ImportBoundaryCatalog,
+  ArchitectureImportContext,
+  ArchitectureImportModel,
+  ArchitectureImportStatus,
+  ArchitectureImportTarget,
+  ArchitectureImportProjection,
+  ArchitectureSeedEntry,
+  ArchitectureSeedPlan,
+  SeedSelection,
+  SeedPaths,
+  SeedRuntime,
+  SeedRuntimeAdapter,
+  SeedDesign,
+  SeedProjectEntry,
+  SeedProject,
+  SeedDesignOptions,
+  SeedPresetMetadata,
+  ArchitectureChangeRequest,
+  ArchitectureChangeObservation,
+  ArchitectureValueChange,
+  ArchitectureBoundaryShape,
+  ArchitectureChangeComparison,
+  ReferenceArchitecturePaths,
+  ReferenceArchitectureOptions,
+  ArchitectureJsonSchema,
+  ClientTestingOptions,
+  ApplicationDeclaration,
+  Applications,
+  ResolvedClientApplication,
+  ClientTestingPlan,
+  PackageTestingOptions,
+  LibraryIntegrationPackage,
+  LibraryIntegrationDefinition,
+  LibraryIntegrationCatalog,
+  ResolvedLibraryIntegration,
+} from "#src/domain/architecture/model.js";
+
+export function materializeArchitecture(
+  input: ArchitectureInput | ExplicitArchitecture | null,
+  options?: ExplicitArchitectureOptions,
+): ExplicitArchitecture | null;
+export function validateExplicitArchitecture(
+  value: unknown,
+  options?: ExplicitArchitectureOptions,
+): ExplicitArchitectureIssue[];
+
+export function getArchitectureOptions(reference: DecisionReferenceArchitecture, node: ArchitectureReferenceNode | null, options?: { featureName?: string }): ArchitectureOptions;
+export function getControlCoverage(options?: {
+  rules?: readonly string[]; reviews?: ArchitectureNodeInspection["reviews"]; path?: string | null;
+  definitions?: readonly { readonly code: string; readonly capability?: string | null; readonly certainty?: string;
+    readonly defaultSeverity?: string; readonly executors: readonly ControlExecutor[] }[];
+  controls?: Readonly<Record<string, { readonly enabled: boolean; readonly severity?: string | null; readonly exceptions?: readonly string[] }>> | null;
+  exceptedRules?: readonly string[]; ignored?: boolean; ignoredRules?: readonly string[]; availableExecutors?: readonly ControlExecutor[] | null; unknownExecutors?: readonly ControlExecutor[];
+  providerStates?: Readonly<Record<string, { readonly enabled?: boolean; readonly selected?: boolean }>>;
+  execution?: ExecutionEvidence | null; diagnostics?: ControlCoverage["rules"][number]["findings"];
+}): ControlCoverage;
+
+export const importBoundaryPolicyCatalog: ImportBoundaryCatalog;
+export function validateImportBoundaryCatalog(catalog?: ImportBoundaryCatalog): ImportBoundaryCatalog;
+export function evaluateImportBoundaryPolicies(input: {
+  readonly from: ImportBoundaryEndpoint;
+  readonly to: ImportBoundaryEndpoint;
+  readonly dependencyKind?: "import" | "export";
+  readonly profile?: boolean;
+}, options?: { readonly catalog?: ImportBoundaryCatalog }): readonly ImportBoundaryPolicy[];
+
+export function resolveArchitectureImportModel(options?: {
+  readonly references?: readonly DecisionReferenceArchitecture[];
+  readonly nodes?: readonly ArchitectureReferenceNode[];
+}): ArchitectureImportModel;
+export function getArchitectureImportProjection(model: ArchitectureImportModel, sourcePath: string): ArchitectureImportProjection;
+export const seedRuntimeCatalog: Readonly<Record<SeedRuntime, SeedRuntimeAdapter>>;
+
+export function getArchitectureSeedPlan(reference: ReferenceArchitecture, options?: {
+  readonly includeRoots?: readonly ("packages" | "tests")[];
+  readonly selection?: Partial<SeedSelection>;
+}): ArchitectureSeedPlan;
+export function createSeedDesign(options?: SeedDesignOptions): SeedDesign;
+export function getSeedPresets(): SeedPresetMetadata[];
+export function createSeedDesignFromPreset(id: string, overrides?: SeedDesignOptions): SeedDesign;
+export function createSeedProject(design: SeedDesign): SeedProject;
+export function getSeedCatalogFingerprint(): string;
+export function normalizeSeedSelection(selection?: Partial<SeedSelection>): SeedSelection;
+export function normalizeScaffolding(value?: { readonly version: 1; readonly selection?: Partial<SeedSelection>; readonly runtime?: SeedRuntime }): { readonly version: 1; readonly selection: SeedSelection; readonly runtime: SeedRuntime };
+
+export function compareArchitectureChange(options: {
+  readonly contract: Readonly<Record<string, unknown>>;
+  readonly change: ArchitectureChangeRequest;
+  readonly observation?: ArchitectureChangeObservation;
+  readonly paths?: Readonly<Record<string, string | null>>;
+}): ArchitectureChangeComparison;
+
+export function createReferenceArchitecture(options?: ReferenceArchitectureOptions<ArchitectureInput>): DecisionReferenceArchitecture;
+
+export function normalizeArchitecture(value?: ArchitectureInput | null): NormalizedArchitecture | null;
+
+export function setArchitectureExtension<T extends ArchitectureSelections>(
+  choices: T,
+  id: string,
+  enabled: boolean,
+): Omit<T, "decisions" | "extensions"> & Pick<ArchitectureSelections, "decisions" | "extensions">;
+
+export function validateArchitectureCatalog(
+  catalog: ArchitectureDecisionCatalog,
+  options?: { readonly ruleIds?: readonly string[] },
+): { readonly extensionOrder: readonly string[] };
+
+export const architectureDecisionCatalog: ArchitectureDecisionCatalog;
+export const architectureConfigSchema: ArchitectureJsonSchema;
+export const repositoryConfigSchema: ArchitectureJsonSchema;
+export const applicationCatalog: {
+  readonly version: number;
+  readonly defaultId: string;
+  readonly defaultRoot: string;
+  readonly kinds: Readonly<Record<"react-client", { readonly label: string; readonly description: string; readonly directories: Readonly<Record<"source" | "features" | "tests", string>> }>>;
+};
+export const applicationsConfigSchema: Readonly<Record<string, unknown>>;
+export function normalizeApplications(value: Applications): Applications;
+export function resolveClientApplication(value: Applications): ResolvedClientApplication;
+export function resolveApplicationPaths(value: Applications, paths?: Partial<ReferenceArchitecturePaths>, options?: { readonly allowResolved?: boolean }): ReferenceArchitecturePaths;
+export const clientTestingCatalog: {
+  readonly version: number;
+  readonly label: string;
+  readonly description: string;
+  readonly module: "tests";
+  readonly scope: "application";
+  readonly affects: readonly string[];
+  readonly identity: { readonly icon: string; readonly accent: string };
+  readonly decisions: Readonly<Record<keyof ClientTestingOptions, {
+    readonly label: string; readonly description: string;
+    readonly options: Readonly<Record<string, { readonly label: string; readonly description: string }>>;
+  }>>;
+  readonly defaults: Required<ClientTestingOptions>;
+  readonly options: Readonly<Record<keyof ClientTestingOptions, readonly string[]>>;
+  readonly review: readonly string[];
+  readonly devDependencies: Readonly<Record<string, string>>;
+};
+
+export const repositoryConfigurationCatalog: Readonly<Record<string, unknown>>;
+export function materializeRepositoryConfig(
+  input?: Readonly<Record<string, unknown>>,
+  options?: { readonly featureNames?: readonly string[] },
+): Record<string, unknown>;
+
+export function normalizeClientTesting(value?: ClientTestingOptions): Required<ClientTestingOptions>;
+export function resolveClientTesting(paths: ReferenceArchitecturePaths, client?: ClientTestingOptions): ClientTestingPlan;
+export function normalizePackageTesting(value: PackageTestingOptions): Required<PackageTestingOptions>;
+export function resolvePackageTesting(paths: ReferenceArchitecturePaths, entry: PackageTestingOptions): Omit<ClientTestingPlan, "environment" | "setupFile" | "e2eRoot"> & {
+  readonly environment: "node" | "jsdom";
+  readonly setupFile: string | null;
+  readonly e2eRoot: null;
+};
+export const libraryIntegrationCatalog: LibraryIntegrationCatalog;
+export function validateLibraryIntegrationCatalog(catalog?: LibraryIntegrationCatalog, options?: { readonly architectureCatalog?: ArchitectureDecisionCatalog; readonly ruleIds?: readonly string[] }): LibraryIntegrationCatalog;
+export function resolveLibraryIntegrations(reference: DecisionReferenceArchitecture, options?: { readonly catalog?: LibraryIntegrationCatalog }): ResolvedLibraryIntegration[];
+export function collectLibraryIntegrationDependencies(references: readonly DecisionReferenceArchitecture[], options?: { readonly catalog?: LibraryIntegrationCatalog }): Record<string, string>;
+export function getSeedExampleAvailability(id: string, reference: DecisionReferenceArchitecture): { readonly available: boolean; readonly reasons: readonly string[] };
+/** Null permits omission; otherwise explains the architecture or dependency constraint. */
+export function getSeedExclusionReason(node: ArchitectureReferenceNode, reference?: DecisionReferenceArchitecture): string | null;
+export function getNodeInspection(
+  node: ArchitectureReferenceNode,
+  decisions?: readonly ArchitectureDecisionRecord[],
+  policies?: readonly ArchitecturePolicyBinding[],
+  flows?: readonly ArchitectureFlow[],
+  presets?: readonly ArchitecturePresetRecord[],
+): ArchitectureNodeInspection;
+export function resolveArchitecturePath(
+  reference: DecisionReferenceArchitecture,
+  path: string,
+  kind?: ArchitectureNodeKind | "unknown",
+): ArchitecturePathResolution;

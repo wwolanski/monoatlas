@@ -1,10 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { parseDocument } from "yaml";
-import { canonicalJson } from "#src/architecture/canonical-json.js";
+import { canonicalJson } from "#src/domain/architecture/canonical-json.js";
 import { contentFingerprint, observeChangePath } from "#src/repository/change-observation.js";
-import { resolveClientTesting } from "#src/architecture/client-testing.js";
-import { resolveApplicationPaths, resolveClientApplication } from "#src/architecture/applications.js";
+import { resolveClientTesting } from "#src/domain/architecture/client-testing.js";
+import { resolveApplicationPaths, resolveClientApplication } from "#src/domain/architecture/applications.js";
 import { resolveRepositoryRoot } from "#src/workspace/repository-root.js";
 import { validateRepositoryChangePlan } from "#src/workspace/plan-repository-change.js";
 import { assertSafeWriteTargets } from "#src/workspace/safe-write.js";

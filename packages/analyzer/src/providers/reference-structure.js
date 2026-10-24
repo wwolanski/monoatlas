@@ -1,16 +1,16 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import runtimeCatalog from "#src/architecture/seed-runtime-catalog.json" with { type: "json" };
+import runtimeCatalog from "#src/domain/architecture/seed-runtime-catalog.json" with { type: "json" };
 
 import { minimatch } from "minimatch";
 
 import { getRuleControl } from "#src/domain/rules/rule-controls.js";
 import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";
 import { createDiagnostic } from "#src/domain/diagnostics/diagnostic.js";
-import { createReferenceArchitecture } from "#src/architecture/reference.js";
-import { architectureDecisionCatalog } from "#src/architecture/decisions.js";
-import { extensionRequirements } from "#src/architecture/validate-catalog.js";
+import { createReferenceArchitecture } from "#src/domain/architecture/reference.js";
+import { architectureDecisionCatalog } from "#src/domain/architecture/decisions.js";
+import { extensionRequirements } from "#src/domain/architecture/validate-catalog.js";
 import { DEFAULT_PUBLIC_ENTRYPOINTS } from "#src/repository/module-specifier-resolver.js";
 import { classifyTestFile } from "#src/testing/test-policy.js";
 

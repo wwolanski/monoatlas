@@ -91,7 +91,7 @@ try {
   fs.mkdirSync(installer, { recursive: true });
   run("git", ["init", "--quiet"], installer);
   const { createSeedDesign } = await import(pathToFileURL(path.join(repository,
-    "packages/analyzer/src/architecture/index.js")).href);
+    "packages/analyzer/src/public/architecture.js")).href);
   const options = {
     runtime: "react-vite", featureNames: ["orders", "billing"],
     architecture: { extensions: { "global-state": true } },
@@ -110,7 +110,7 @@ try {
   const { parse: parseYaml } = await import(pathToFileURL(path.join(installedModules, "yaml/dist/index.js")).href);
   const installedCli = path.join(installedModules, "@repoatlas/cli/bin/repoatlas.js");
   const { createSeedDesign: createInstalledSeedDesign, createSeedProject } = await import(pathToFileURL(
-    path.join(installedModules, "@repoatlas/analyzer/src/architecture/index.js")).href);
+    path.join(installedModules, "@repoatlas/analyzer/src/public/architecture.js")).href);
 
   const lifecycleRoot = path.join(scratch, "installed-cli-lifecycle");
   fs.mkdirSync(lifecycleRoot, { recursive: true });

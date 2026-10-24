@@ -13,7 +13,7 @@ import { loadConfig } from "#src/infrastructure/configuration/load-config.js";
 import { getRuleControl } from "#src/domain/rules/rule-controls.js";
 import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";
 import { requiredIntegrationDependencies } from "#src/providers/library-integration-manifests.js";
-import { resolveClientTesting, resolvePackageTesting } from "#src/architecture/client-testing.js";
+import { resolveClientTesting, resolvePackageTesting } from "#src/domain/architecture/client-testing.js";
 
 const KNIP_NO_TSCONFIG = ".repoatlas/.repoatlas-no-tsconfig.json";
 

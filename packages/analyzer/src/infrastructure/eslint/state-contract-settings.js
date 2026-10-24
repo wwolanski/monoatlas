@@ -1,9 +1,9 @@
 import path from "node:path";
-import { createReferenceArchitecture } from "#src/architecture/reference.js";
-import { resolveArchitecturePath } from "#src/architecture/node-inspection.js";
-import { architectureDecisionCatalog } from "#src/architecture/decisions.js";
+import { createReferenceArchitecture } from "#src/domain/architecture/reference.js";
+import { resolveArchitecturePath } from "#src/domain/architecture/node-inspection.js";
+import { architectureDecisionCatalog } from "#src/domain/architecture/decisions.js";
 import { featureForFile } from "#src/repository/module-specifier-resolver.js";
-import { assertFeatureName } from "#src/architecture/feature-name.js";
+import { assertFeatureName } from "#src/domain/architecture/feature-name.js";
 
 /** Supply resolved policies to lint without coupling executors to the designer. */
 export function resolveStateFile({ settings, cwd, filename }) {

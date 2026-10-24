@@ -10,7 +10,7 @@ import { seedWorkspace } from "@repoatlas/analyzer/workspace";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const source = path.join(repository, "packages/analyzer/src");
-const destination = path.join(repository, "docs/vision/implementation/analyzer-m2/inventory.json");
+const destination = path.join(repository, "docs/vision/implementation/analyzer-m3/inventory.json");
 const promiseFunctions = new Set(["analyzeRepository", "applyRepositoryChangePlan", "loadWorkspaceCustomization"]);
 const mainFunctions = new Set(["analyzeRepository", "applyRepositoryChangePlan", "inspectRepositoryPath"]);
 const diagnosticNames = new Set(["checkerCertainties", "createDiagnostic", "diagnosticSeverities", "diagnosticsSummary", "formatDiagnostic"]);
@@ -96,7 +96,10 @@ const splitFiles = {
 /** Exhaustive per-file destination, including the files which need responsibility splits. */
 export function migrationFor(file) {
   if (/^(?:domain|application|infrastructure|composition|public)\//.test(file)) {
-    return { milestone: "M2", operation: "retained", targets: [file] };
+    const migratedInM3 = file.startsWith("domain/architecture/") || file.startsWith("application/seed/") ||
+      file === "application/changes/change-comparison.js" || file === "composition/architecture.js" ||
+      file.startsWith("public/architecture.") || file.startsWith("infrastructure/generation/") && file !== "infrastructure/generation/discovered-tooling.js";
+    return { milestone: migratedInM3 ? "M3" : "M2", operation: "retained", targets: [file] };
   }
   if (splitFiles[file]) {
     const [milestone, targets] = splitFiles[file];
@@ -166,7 +169,7 @@ function captureDependencies(sources) {
       const local = specifier.startsWith("#src/") ? specifier.slice(5)
         : specifier.startsWith(".") ? path.posix.normalize(path.posix.join(path.posix.dirname(item.source), specifier)) : null;
       if (local === null) return;
-      const to = [local, local.replace(/\.js$/, ".ts"), local.replace(/\.js$/, ".tsx")].find((candidate) => byPath.has(candidate));
+      const to = [local, local.replace(/\.js$/, ".ts"), local.replace(/\.js$/, ".tsx"), local.replace(/\.js$/, ".d.ts")].find((candidate) => byPath.has(candidate));
       if (!to) throw new Error(`Unresolved inventory import ${item.source} -> ${specifier}`);
       const owner = item.source.split("/")[0];
       const targetOwner = to.split("/")[0];
@@ -235,6 +238,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     if (!isDeepStrictEqual(migrationMap(actual), migrationMap(expected))) {
       throw new Error("The analyzer source inventory changed. Assign new or moved files to a migration owner and update the map explicitly.");
     }
-    console.log("Public export contracts match the recorded M2 baseline; every source file has a current migration destination.");
+    console.log("Public export contracts match the recorded M3 baseline; every source file has a current migration destination.");
   }
 }

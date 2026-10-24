@@ -7,14 +7,14 @@ import { loadConfig } from "@/infrastructure/configuration/load-config.js";
 const roots = [];
 
 afterEach(() => {
-  vi.doUnmock("#src/architecture/reference.js");
+  vi.doUnmock("#src/domain/architecture/reference.js");
   vi.resetModules();
   for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
 });
 
 it("generates exact required files only within selected parents and the checker enforces the same contract", async () => {
   vi.resetModules();
-  vi.doMock("#src/architecture/reference.js", async (importOriginal) => {
+  vi.doMock("#src/domain/architecture/reference.js", async (importOriginal) => {
     const original = await importOriginal();
     return { ...original, createReferenceArchitecture(options) {
       const reference = original.createReferenceArchitecture(options);

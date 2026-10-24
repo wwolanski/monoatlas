@@ -1,5 +1,5 @@
 import vitest from "@vitest/eslint-plugin";
-import { resolveClientTesting, resolvePackageTesting } from "#src/architecture/client-testing.js";
+import { resolveClientTesting, resolvePackageTesting } from "#src/domain/architecture/client-testing.js";
 
 /** Apply Vitest's recommended rules only to explicit client test files. */
 export function createVitestEslintConfigs({ paths = {}, testing = {} } = {}) {

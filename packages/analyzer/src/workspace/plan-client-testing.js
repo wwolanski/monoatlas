@@ -1,8 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
-import { createClientTestingSeed } from "#src/architecture/client-testing-seed.js";
-import { clientTestingCatalog, resolveClientTesting } from "#src/architecture/client-testing.js";
-import { resolveClientApplication } from "#src/architecture/applications.js";
+import { createClientTestingSeed } from "#src/infrastructure/generation/client-testing-seed.js";
+import { clientTestingCatalog, resolveClientTesting } from "#src/domain/architecture/client-testing.js";
+import { resolveClientApplication } from "#src/domain/architecture/applications.js";
 import { contentFingerprint, observeChangePath } from "#src/repository/change-observation.js";
 
 const inside = (parent, target) => target === parent || target.startsWith(`${parent}/`);

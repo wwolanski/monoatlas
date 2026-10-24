@@ -6,7 +6,7 @@ import {
   normalizeArchitecture,
   setArchitectureExtension,
   validateArchitectureCatalog,
-} from "@/architecture/index.js";
+} from "@/public/architecture.js";
 import { lintMessageRegistry } from "@/domain/rules/registry/message-registry.js";
 
 const featureName = "orders";

@@ -1,0 +1,94 @@
+import { createImportBoundaryEvaluator } from "#src/domain/architecture/import-boundary-policies.js";
+import { evaluateFeatureImportPolicy } from "#src/domain/architecture/feature-import-policy.js";
+
+const unique = (values) => [...new Set(values)];
+const limitations = [
+  "Architectural import directions; rule configuration, exceptions and execution are not evaluated.",
+  "Conditional targets require checking imported symbols, type/value imports, re-exports or state contracts.",
+  "Workspace package exports, external dependencies, assets and test source ownership require additional context.",
+];
+
+function evaluatePair(from, to, evaluate) {
+  const structural = evaluate({ from, to, profile: true, dependencyKind: "import" });
+  const feature = evaluateFeatureImportPolicy({ sourceOwner: from.owner, targetOwner: to.owner,
+    sourcePublicApi: from.publicApi, targetPublicApi: to.publicApi });
+  const forbidden = [...structural, ...feature];
+  if (forbidden.length) return { status: "forbidden", ruleIds: unique(forbidden.map((policy) => policy.ruleId)),
+    reasons: unique(forbidden.map((policy) => policy.description)) };
+  const exports = from.publicApi ? evaluate({ from, to, profile: true, dependencyKind: "export" }) : [];
+  const stateRules = [
+    ...(["store", "action", "workflow", "binding", "runtime"].includes(from.statePolicy?.responsibility) ? ["ARCH-028"] : []),
+    ...(from.statePolicy?.responsibility === "selector" ? ["ARCH-029"] : []),
+    ...(from.statePolicy || to.statePolicy ? ["ARCH-030"] : []),
+  ];
+  if (stateRules.length || exports.length) return { status: "conditional",
+    ruleIds: unique([...exports.map((policy) => policy.ruleId), ...stateRules]),
+    reasons: unique([...exports.map((policy) => policy.description), ...(from.statePolicy || to.statePolicy
+      ? ["State imports depend on the selected owner and responsibility, imported symbols and type/value usage."] : [])]) };
+  return { status: "allowed", ruleIds: [], reasons: ["Permitted by the resolved architectural import direction policies."] };
+}
+
+function summarize(results) {
+  const statuses = new Set(results.map((result) => result.status));
+  const status = statuses.has("partial") || statuses.size > 1 && statuses.has("forbidden") ? "partial"
+    : statuses.has("conditional") ? "conditional" : results[0].status;
+  return { status, ruleIds: unique(results.flatMap((result) => result.ruleIds)).sort(),
+    reasons: unique([...(status === "partial" ? ["This folder combines source or target boundaries with different import permissions."] : []),
+      ...results.flatMap((result) => result.reasons)]) };
+}
+
+function semanticContext(context) {
+  return { ...context, owner: context.owner === "repository" ? "repository" : "feature" };
+}
+
+function groupSources(contexts) {
+  const groups = new Map();
+  for (const context of contexts) {
+    const key = JSON.stringify(semanticContext(context));
+    if (!groups.has(key)) groups.set(key, { context, owners: new Set() });
+    groups.get(key).owners.add(context.owner);
+  }
+  return [...groups.values()];
+}
+
+// Rules depend on architectural context and owner relationships, not feature
+// names. At most one same-owner and one other-owner representative is needed
+// per semantic group, even for a source containing hundreds of features.
+function sourceRepresentatives(group, targetOwner) {
+  const representatives = group.owners.has(targetOwner) ? [{ ...group.context, owner: targetOwner }] : [];
+  const owners = group.owners.values();
+  const first = owners.next().value;
+  const other = first === targetOwner ? owners.next().value : first;
+  if (other !== undefined) representatives.push({ ...group.context, owner: other });
+  return representatives;
+}
+
+/** Project potential imports for one source folder; this is not a lint result. */
+export function getArchitectureImportProjection(model, sourcePath) {
+  if (model?.apiVersion !== "repoatlas.import-model/v1") throw new TypeError("Expected repoatlas.import-model/v1.");
+  const source = model.nodes.find((node) => node.path === sourcePath);
+  const available = model.sources.includes(sourcePath) && Boolean(source?.sourceContexts.length);
+  const evaluate = createImportBoundaryEvaluator({ version: 1, policies: model.policies });
+  const cache = new Map();
+  const targetCache = new Map();
+  const sources = groupSources(available ? source.sourceContexts : []);
+  const evaluateTarget = (to) => {
+    const targetKey = JSON.stringify(to);
+    if (!targetCache.has(targetKey)) {
+      const results = sources.flatMap((group) => sourceRepresentatives(group, to.owner).map((from) => {
+        const pairKey = JSON.stringify([semanticContext(from), semanticContext(to), from.owner === to.owner]);
+        if (!cache.has(pairKey)) cache.set(pairKey, evaluatePair(from, to, evaluate));
+        return cache.get(pairKey);
+      }));
+      targetCache.set(targetKey, summarize(results));
+    }
+    return targetCache.get(targetKey);
+  };
+  const targets = model.nodes.map((node) => {
+    if (!available || node.targetContexts.length === 0) return { path: node.path, status: "unavailable", ruleIds: [],
+      reasons: ["No module import boundary is available for this entry in the current projection."] };
+    const results = node.targetContexts.map(evaluateTarget);
+    return { path: node.path, ...summarize(results) };
+  });
+  return { apiVersion: "repoatlas.import-projection/v1", sourcePath, available, targets, limitations: [...limitations] };
+}

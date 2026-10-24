@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { createSeedDesign, createSeedProject } from "#src/architecture/seed-project.js";
+import { createSeedDesign, createSeedProject } from "#src/composition/architecture.js";
 
 function ensureRealDirectoryAncestors(root) {
   const absolute = path.resolve(root);

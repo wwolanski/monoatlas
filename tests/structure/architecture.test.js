@@ -1,23 +1,54 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
+import ts from "typescript";
 import { afterEach, describe, expect, it } from "vitest";
 import { getArchitectureIssues } from "../../scripts/check-architecture.mjs";
 
 const roots = [];
+const analyzerSource = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../packages/analyzer/src");
 afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }); });
+
+function importClosure(entry) {
+  const files = new Set();
+  const runtimeImports = new Set();
+  const visit = (file) => {
+    if (files.has(file)) return;
+    files.add(file);
+    const source = ts.createSourceFile(file, fs.readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true);
+    for (const statement of source.statements) {
+      if (!((ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement)) && statement.moduleSpecifier && ts.isStringLiteral(statement.moduleSpecifier))) continue;
+      const specifier = statement.moduleSpecifier.text;
+      if (!specifier.startsWith("#src/") && !specifier.startsWith(".")) {
+        runtimeImports.add(specifier);
+        continue;
+      }
+      const base = specifier.startsWith("#src/")
+        ? path.resolve(analyzerSource, specifier.slice("#src/".length))
+        : path.resolve(path.dirname(file), specifier);
+      const target = [base, ...[".js", ".ts", ".tsx", ".json"].map((extension) => `${base}${extension}`)]
+        .find((candidate) => fs.existsSync(candidate) && fs.statSync(candidate).isFile());
+      expect(target, `Unresolved local import ${specifier} from ${path.relative(analyzerSource, file)}`).toBeDefined();
+      visit(target);
+    }
+  };
+  visit(path.resolve(analyzerSource, entry));
+  return { files: [...files], runtimeImports: [...runtimeImports] };
+}
 
 function repository(files, directories = []) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-boundaries-"));
   roots.push(root);
   const manifests = {
-    "packages/analyzer/package.json": { exports: { ".": "./src/index.js", "./architecture": "./src/architecture/index.js", "./registry": { browser: "./src/domain/rules/registry/index.js", default: "./src/domain/rules/registry/index.js" }, "./layered": "./src/public/layered/index.js" } },
+    "packages/analyzer/package.json": { exports: { ".": "./src/index.js", "./architecture": { types: "./src/public/architecture.d.ts", browser: "./src/public/architecture.js", import: "./src/public/architecture.js", default: "./src/public/architecture.js" }, "./registry": { browser: "./src/domain/rules/registry/index.js", default: "./src/domain/rules/registry/index.js" }, "./layered": "./src/public/layered/index.js" } },
     "packages/cli/package.json": { exports: { ".": "./src/run-cli.js" } },
     "apps/web/package.json": { private: true },
   };
   for (const [name, source] of Object.entries({
     ...Object.fromEntries(Object.entries(manifests).map(([file, manifest]) => [file, JSON.stringify(manifest)])),
-    "packages/analyzer/src/architecture/index.js": "export const architecture = {};",
+    "packages/analyzer/src/public/architecture.js": 'export { architecture } from "#src/domain/architecture/index.js";',
+    "packages/analyzer/src/domain/architecture/index.js": "export const architecture = {};",
     "packages/analyzer/src/domain/rules/registry/index.js": "export const registry = {};",
     ...files,
   })) {
@@ -51,10 +82,12 @@ describe("architecture enforcement", () => {
 
   it("rejects bare and prefixed Node built-ins reachable through browser exports", () => {
     const issues = repository({
-      "packages/analyzer/src/architecture/index.js": 'import "#src/architecture/read.js";',
-      "packages/analyzer/src/architecture/read.js": 'import fs from "fs"; import path from "node:path";',
+      "packages/analyzer/src/public/architecture.js": 'export { architecture } from "#src/domain/architecture/index.js";',
+      "packages/analyzer/src/domain/architecture/index.js": 'import "#src/domain/architecture/read.js";',
+      "packages/analyzer/src/domain/architecture/read.js": 'import "#src/domain/architecture/runtime.js";',
+      "packages/analyzer/src/domain/architecture/runtime.js": 'import fs from "fs"; import path from "node:path";',
     });
-    expect(issues.some((issue) => issue.includes("read.js") && issue.includes("reachable from a browser export"))).toBe(true);
+    expect(issues.some((issue) => issue.includes("runtime.js") && issue.includes("reachable from a browser export"))).toBe(true);
   });
 
   it("rejects runtime cycles and dependencies from providers back to orchestration", () => {
@@ -68,9 +101,33 @@ describe("architecture enforcement", () => {
 
   it("keeps browser data exports independent of third-party runtime adapters", () => {
     const issues = repository({
-      "packages/analyzer/src/architecture/index.js": 'import adapter from "runtime-adapter";',
+      "packages/analyzer/src/public/architecture.js": 'export { architecture } from "#src/domain/architecture/index.js";',
+      "packages/analyzer/src/domain/architecture/index.js": 'import "#src/domain/architecture/read.js";',
+      "packages/analyzer/src/domain/architecture/read.js": 'import adapter from "runtime-adapter";',
     }).join("\n");
     expect(issues).toContain("independent of runtime packages such as runtime-adapter");
+  });
+
+  it("keeps configuration dependency closures inside domain contracts", () => {
+    expect(repository({
+      "packages/analyzer/src/domain/configuration/index.js": 'import { Configuration } from "#src/domain/configuration/contracts.js"; export { Configuration };',
+      "packages/analyzer/src/domain/configuration/contracts.js": "export class Configuration {}",
+    })).toEqual([]);
+
+    const issues = repository({
+      "packages/analyzer/src/domain/configuration/index.js": 'import { Configuration } from "#src/domain/configuration/contracts.js"; export { Configuration };',
+      "packages/analyzer/src/domain/configuration/contracts.js": 'import { serialize } from "#src/infrastructure/generation/serialize.js"; export class Configuration { static serialize = serialize; }',
+      "packages/analyzer/src/infrastructure/generation/serialize.js": "export const serialize = (value) => JSON.stringify(value);",
+    }).join("\n");
+    expect(issues).toContain("Analyzer domain may import only domain");
+  });
+
+  it("keeps normalizeScaffolding's real dependency closure domain-only and runtime-free", () => {
+    const closure = importClosure("domain/architecture/scaffolding.js");
+    expect(closure.files.length).toBeGreaterThan(1);
+    expect(closure.files.every((file) => file.startsWith(path.join(analyzerSource, "domain") + path.sep))).toBe(true);
+    expect(closure.files.some((file) => /[\\/](?:application|generation|composition)[\\/]/.test(file))).toBe(false);
+    expect(closure.runtimeImports).toEqual([]);
   });
 
   it("does not classify inline type dependencies as runtime cycles", () => {
@@ -126,8 +183,8 @@ describe("architecture enforcement", () => {
 
   it("rejects dependencies in both directions across the legacy migration boundary", () => {
     const issues = repository({
-      "packages/analyzer/src/domain/architecture/model.js": 'import "#src/architecture/index.js";',
-      "packages/analyzer/src/architecture/index.js": 'import "#src/domain/architecture/model.js";',
+      "packages/analyzer/src/domain/architecture/model.js": 'import "#src/repository/legacy.js";',
+      "packages/analyzer/src/repository/legacy.js": 'import "#src/domain/architecture/model.js";',
     }).join("\n");
     expect(issues.match(/cannot depend on legacy modules, and legacy modules cannot depend on layered code/g)).toHaveLength(2);
   });
@@ -153,5 +210,12 @@ describe("architecture enforcement", () => {
       "packages/analyzer/src/public/layered/index.js": 'export { model } from "#src/domain/architecture/model.js";',
     }).join("\n");
     expect(issues).toContain("Analyzer internals cannot import public facades");
+  });
+
+  it("resolves declaration-only imports to layered domain model types", () => {
+    expect(repository({
+      "packages/analyzer/src/public/architecture.d.ts": 'export type { ArchitectureReferenceNode } from "#src/domain/architecture/model.js";',
+      "packages/analyzer/src/domain/architecture/model.d.ts": "export interface ArchitectureReferenceNode { readonly path: string }",
+    })).toEqual([]);
   });
 });

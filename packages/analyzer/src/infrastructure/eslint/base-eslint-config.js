@@ -39,8 +39,8 @@ import typeFileRequiresExport from "#src/eslint-rules/types/type-file-requires-e
 import typeFilesOnly from "#src/eslint-rules/types/type-files-only.js";
 import testModuleBoundary from "#src/eslint-rules/tests/test-module-boundary.js";
 import { lintMessageRegistry } from "#src/domain/rules/registry/index.js";
-import { profileBoundaryElements } from "#src/architecture/boundaries.js";
-import { normalizeArchitecture, createReferenceArchitecture } from "#src/architecture/reference.js";
+import { profileBoundaryElements } from "#src/domain/architecture/boundaries.js";
+import { normalizeArchitecture, createReferenceArchitecture } from "#src/domain/architecture/reference.js";
 import { createImportBoundaryPolicies } from "#src/infrastructure/eslint/import-boundary-policies.js";
 import { repositoryLibraryIntegrations } from "#src/infrastructure/eslint/library-integration-settings.js";
 import { createLibraryEslintConfigs, libraryEslintPlugins } from "#src/infrastructure/eslint/library-eslint-config.js";

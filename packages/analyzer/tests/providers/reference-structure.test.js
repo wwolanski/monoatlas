@@ -42,7 +42,7 @@ function check(root, config = {}) {
 
 async function checkWithFeatureFileNode(root, requiredPath, config = {}, nodeOverrides = {}, contributionFeature = "orders") {
   vi.resetModules();
-  vi.doMock("#src/architecture/reference.js", async (importOriginal) => {
+  vi.doMock("#src/domain/architecture/reference.js", async (importOriginal) => {
     const original = await importOriginal();
     return {
       ...original,
@@ -84,7 +84,7 @@ async function checkWithFeatureFileNode(root, requiredPath, config = {}, nodeOve
     }, { onEvidence: (value) => { evidence = value; } });
     return { diagnostics, evidence };
   } finally {
-    vi.doUnmock("#src/architecture/reference.js");
+    vi.doUnmock("#src/domain/architecture/reference.js");
     vi.resetModules();
   }
 }

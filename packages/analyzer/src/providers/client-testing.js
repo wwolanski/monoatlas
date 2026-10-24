@@ -3,7 +3,7 @@ import path from "node:path";
 
 import semver from "semver";
 
-import { resolveClientTesting, resolvePackageTesting, clientTestingCatalog } from "#src/architecture/client-testing.js";
+import { resolveClientTesting, resolvePackageTesting, clientTestingCatalog } from "#src/domain/architecture/client-testing.js";
 import { getRuleControl } from "#src/domain/rules/rule-controls.js";
 import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";
 import { createDiagnostic } from "#src/domain/diagnostics/diagnostic.js";

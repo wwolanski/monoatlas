@@ -7,12 +7,12 @@ import {
   validateRuleConfiguration,
 } from "#src/domain/rules/registry/index.js";
 import { resolveRepositoryConfig } from "#src/domain/configuration/repository-config.js";
-import { architectureDecisionCatalog } from "#src/architecture/decisions.js";
-import { validateArchitectureCatalog } from "#src/architecture/validate-catalog.js";
+import { architectureDecisionCatalog } from "#src/domain/architecture/decisions.js";
+import { validateArchitectureCatalog } from "#src/domain/architecture/validate-catalog.js";
 import { normalizeRuleControls } from "#src/domain/rules/rule-controls.js";
 import { applyRuleControls } from "#src/infrastructure/eslint/eslint-rule-controls.js";
 import { createBaseEslintConfig } from "#src/infrastructure/eslint/base-eslint-config.js";
-import { resolveClientApplication, resolveApplicationPaths } from "#src/architecture/applications.js";
+import { resolveClientApplication, resolveApplicationPaths } from "#src/domain/architecture/applications.js";
 
 // The provider adapter supplies its registry; the architecture domain stays
 // independent of ESLint and cannot claim checks the adapter does not expose.

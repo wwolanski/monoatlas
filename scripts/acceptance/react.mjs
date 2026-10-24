@@ -98,7 +98,7 @@ export function UnsafeRender(): ReactElement {
 
   const installedModules = path.join(consumer, "node_modules");
   const { createSeedDesign } = await import(pathToFileURL(path.join(installedModules,
-    "@repoatlas/analyzer/src/architecture/index.js")).href);
+    "@repoatlas/analyzer/src/public/architecture.js")).href);
   consumer = path.join(scratch, "custom-paths");
   fs.mkdirSync(consumer);
   run("git", ["init", "--quiet"]);

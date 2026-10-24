@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { createReferenceArchitecture, createSeedDesign, createSeedProject } from "@/architecture/index.js";
-import { resolveArchitecturePath } from "@/architecture/node-inspection.js";
+import { createReferenceArchitecture, createSeedDesign, createSeedProject } from "@/public/architecture.js";
+import { resolveArchitecturePath } from "@/domain/architecture/node-inspection.js";
 
 const architecture = {
   extensions: { "client-state": true, "ui-state": true, "workflow-state": true },

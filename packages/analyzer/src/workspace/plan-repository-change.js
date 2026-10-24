@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
-import { compareArchitectureChange, canonicalJson } from "#src/architecture/change-comparison.js";
+import { compareArchitectureChange } from "#src/composition/architecture.js";
+import { canonicalJson } from "#src/domain/architecture/canonical-json.js";
 import { readRepositoryConfig } from "#src/infrastructure/configuration/load-config.js";
 import { resolveRepositoryConfig } from "#src/domain/configuration/repository-config.js";
 import { comparePolicyControls } from "#src/domain/rules/change-policy.js";
@@ -11,7 +12,7 @@ import { planApiMigration } from "#src/workspace/plan-api-migration.js";
 import { planLibraryIntegration } from "#src/workspace/plan-library-integration.js";
 import { stateChangeTasks } from "#src/workspace/state-change-tasks.js";
 import { planClientTesting } from "#src/workspace/plan-client-testing.js";
-import runtimeCatalog from "#src/architecture/seed-runtime-catalog.json" with { type: "json" };
+import runtimeCatalog from "#src/domain/architecture/seed-runtime-catalog.json" with { type: "json" };
 
 const apiVersion = "repoatlas.change-plan/v1";
 const digest = (value) => contentFingerprint(canonicalJson(value));
@@ -19,9 +20,9 @@ const inside = (parent, target) => target === parent || target.startsWith(`${par
 
 function catalogFingerprint() {
   const catalogs = ["decision-catalog.json", "decision-skeleton.json", "seed-templates.json", "library-integration-catalog.json", "client-testing-catalog.json", "application-catalog.json", "repository-config-catalog.json"].map((file) =>
-    JSON.parse(fs.readFileSync(new URL(`../architecture/${file}`, import.meta.url), "utf8")));
-  const sources = ["explicit-architecture.js", "repository-configuration.js", "decisions.js", "change-comparison.js"].map((file) =>
-    fs.readFileSync(new URL(`../architecture/${file}`, import.meta.url), "utf8"));
+    JSON.parse(fs.readFileSync(new URL(`../${file === "seed-templates.json" ? "infrastructure/generation" : "domain/architecture"}/${file}`, import.meta.url), "utf8")));
+  const sources = ["domain/architecture/explicit-architecture.js", "domain/architecture/repository-configuration.js", "domain/architecture/decisions.js", "domain/architecture/change-comparison.js", "application/changes/change-comparison.js"].map((file) =>
+    fs.readFileSync(new URL(`../${file}`, import.meta.url), "utf8"));
   return digest({ catalogs, sources });
 }
 

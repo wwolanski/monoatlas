@@ -1,0 +1,120 @@
+import skeleton from "#src/domain/architecture/decision-skeleton.json" with { type: "json" };
+import { architectureDecisionCatalog, resolveArchitectureSelections } from "#src/domain/architecture/decisions.js";
+import { extensionRequirements } from "#src/domain/architecture/validate-catalog.js";
+import { resolveArchitectureEffects } from "#src/domain/architecture/resolve-effects.js";
+import { applyStateContracts } from "#src/domain/architecture/state-contracts.js";
+
+export function composeReferenceArchitecture({ architecture, source, features, packages, tests, featureName }) {
+  const feature = `${features}/${featureName}`;
+  const anchors = { source, features, packages, tests, feature, featureName,
+    ...Object.fromEntries(Object.entries(architecture.layers).map(([role, name]) => [role, `${feature}/${name}`])) };
+  const { decisionRecord, extensionRecord, presetRecord } = resolveArchitectureSelections(architecture, featureName);
+  const enabled = Object.fromEntries(extensionRecord.map((entry) => [entry.id, entry.enabled]));
+  const nodes = new Map();
+  const sharedOrigins = new Map();
+  function requireSharedNodes(definition, provenance) {
+    for (const id of definition.requiresNodes ?? []) {
+      const origins = sharedOrigins.get(id) ?? [];
+      origins.push(provenance);
+      sharedOrigins.set(id, origins);
+    }
+  }
+  function contribute(definition, provenance) {
+    if (extensionRequirements(definition).some((id) => !enabled[id])) return;
+    let omitted = false;
+    const path = definition.path.replace(/\{([^}]+)\}/g, (_, anchor) => {
+      if (!Object.hasOwn(anchors, anchor)) throw new TypeError(`Unknown structural anchor "${anchor}"`);
+      if (anchors[anchor] === null) omitted = true;
+      return anchors[anchor] ?? "";
+    });
+    if (omitted) return;
+    if (nodes.has(path)) throw new TypeError(`Architecture contributions collide at "${path}"`);
+    const fields = { ...definition };
+    delete fields.requires;
+    if (typeof fields.nodeId !== "string" || !["repository", "feature"].includes(fields.owner) || !["structural", "base", "starter", "example"].includes(fields.contentKind)) {
+      throw new TypeError(`Architecture contribution "${path}" must declare nodeId, owner, and contentKind`);
+    }
+    fields.owner = fields.owner === "feature" ? featureName : "repository";
+    const kind = fields.kind ?? "directory";
+    const presence = fields.presence ?? "optional";
+    const open = kind === "directory" && (fields.open ?? true);
+    nodes.set(path, { ...fields, path, kind, presence, open, allowFiles: kind === "directory" && (fields.allowFiles ?? open),
+      ...(kind === "file" ? { requirement: fields.requirement ?? "exact" } : {}),
+      ...(fields.module || provenance.module ? { module: fields.module ?? provenance.module } : {}),
+      required: presence === "required", coverage: fields.coverage ?? "enforced",
+      rules: [...new Set(["STRUCTURE-002", ...(fields.rules ?? [])])], provenance: [provenance] });
+  }
+  const blueprintOrigin = { kind: "blueprint", id: architecture.blueprint, scope: "repository", owner: "repository", source: "blueprint" };
+  for (const node of skeleton) contribute(node, blueprintOrigin);
+  function requireLayers(definition, provenance) {
+    for (const role of definition.requiresLayers ?? []) {
+      const node = nodes.get(anchors[role]);
+      node.required = true;
+      node.presence = "required";
+      node.provenance.push(provenance);
+    }
+  }
+  for (const entry of extensionRecord) {
+    if (!entry.enabled) continue;
+    const definition = architectureDecisionCatalog.extensions[entry.id];
+    const provenance = { kind: "extension", ...entry };
+    requireSharedNodes(definition, provenance);
+    requireLayers(definition, provenance);
+    for (const node of definition.nodes) contribute(node, provenance);
+  }
+  for (const entry of decisionRecord) {
+    if (!entry.active) continue;
+    const definition = architectureDecisionCatalog.decisions[entry.id];
+    const provenance = { kind: "decision", ...entry };
+    requireSharedNodes(definition.options[entry.value], provenance);
+    requireLayers(definition.options[entry.value], provenance);
+    for (const node of definition.options[entry.value].nodes) contribute(node, provenance);
+  }
+  // Shared structural parents have one authored owner even when several modules
+  // require them. Keep every origin without merging independent definitions.
+  for (const [id, origins] of sharedOrigins) {
+    const definition = architectureDecisionCatalog.sharedNodes[id];
+    contribute(definition, origins[0]);
+    const path = definition.path.replace(/\{([^}]+)\}/g, (_, anchor) => anchors[anchor]);
+    nodes.get(path).provenance = origins;
+  }
+  for (const [setId, definition] of Object.entries(architectureDecisionCatalog.examples ?? {})) {
+    if (extensionRequirements(definition).some((id) => !enabled[id])) continue;
+    if (Object.entries(definition.requiresDecisions ?? {}).some(([id, values]) =>
+      !decisionRecord.some((entry) => entry.id === id && entry.active && values.includes(entry.value)))) continue;
+    for (const node of definition.nodes) contribute(node, { kind: "example", id: setId, scope: "feature", owner: featureName, source: "catalog" });
+  }
+  for (const node of nodes.values()) {
+    const parent = node.path.slice(0, node.path.lastIndexOf("/"));
+    if (node.path !== source && node.path !== packages && node.path !== tests && !nodes.has(parent)) {
+      throw new TypeError(`Architecture contribution "${node.path}" has no declared parent`);
+    }
+  }
+  // A required base file must not disappear with an optional technical parent.
+  // Feature existence remains the enclosing condition for feature-local contracts.
+  for (const node of nodes.values()) {
+    if (node.kind !== "file" || node.contentKind !== "base") continue;
+    let parent = nodes.get(node.path.slice(0, node.path.lastIndexOf("/")));
+    while (parent && parent.role !== "feature") {
+      parent.required = true;
+      parent.presence = "required";
+      parent = nodes.get(parent.path.slice(0, parent.path.lastIndexOf("/")));
+    }
+  }
+  const resolvedNodes = [...nodes.values()];
+  applyStateContracts(architectureDecisionCatalog, resolvedNodes, decisionRecord);
+  // Local declarations define check scope. Policy modules describe cooperation,
+  // not the source/target boundaries to which each executable rule applies.
+  for (const node of [...resolvedNodes].sort((a, b) => a.path.split("/").length - b.path.split("/").length)) {
+    const parent = nodes.get(node.path.slice(0, node.path.lastIndexOf("/")));
+    const inherited = node.inheritRules !== false && parent?.owner === node.owner ? parent.rules : [];
+    node.rules = [...new Set([...node.rules, ...inherited])];
+  }
+  // The feature overview summarizes its resolved descendants. Do this after
+  // inheritance so a sibling layer never receives another layer's controls.
+  const featureNode = nodes.get(feature);
+  featureNode.rules = [...new Set(resolvedNodes.filter((node) => node.path === feature ||
+    node.path.startsWith(`${feature}/`)).flatMap((node) => node.rules))];
+  const effects = resolveArchitectureEffects({ architecture, featureName, decisionRecord, extensionRecord, nodes: resolvedNodes });
+  return { profile: architecture.profile, version: 2, architecture, nodes: resolvedNodes, decisionRecord, extensionRecord, presetRecord, ...effects };
+}

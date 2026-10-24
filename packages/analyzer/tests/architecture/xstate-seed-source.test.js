@@ -1,7 +1,7 @@
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
-import { createSeedDesign, createSeedProject } from "@/architecture/index.js";
+import { createSeedDesign, createSeedProject } from "@/public/architecture.js";
 
 function generated({ examples = false, root = "client", features = ["orders"], hooks = "directory", state = false, query = false } = {}) {
   return createSeedProject(createSeedDesign({

@@ -85,7 +85,7 @@ try {
   run("git", ["init", "--quiet"], installer);
   const designOptions = { runtime: "react-vite", featureNames: ["orders"], architecture, selection };
   const { createSeedDesign } = await import(pathToFileURL(
-    path.join(repository, "packages/analyzer/src/architecture/index.js")).href);
+    path.join(repository, "packages/analyzer/src/public/architecture.js")).href);
   write(installer, "design.json", JSON.stringify(createSeedDesign(designOptions), null, 2));
   run(process.execPath, [localCli, "seed", "--design", "design.json", "--format", "json"], installer);
 
@@ -98,7 +98,7 @@ try {
   const installedModules = path.join(installer, "node_modules");
   const installedCli = path.join(installedModules, "@repoatlas/cli/bin/repoatlas.js");
   const { createSeedDesign: createInstalledSeedDesign, createSeedProject } = await import(pathToFileURL(
-    path.join(installedModules, "@repoatlas/analyzer/src/architecture/index.js")).href);
+    path.join(installedModules, "@repoatlas/analyzer/src/public/architecture.js")).href);
   const project = createSeedProject(createInstalledSeedDesign(designOptions));
   const files = sources(project);
   const dependencies = JSON.parse(files["package.json"]).dependencies;

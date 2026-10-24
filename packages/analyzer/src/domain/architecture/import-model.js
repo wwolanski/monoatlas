@@ -1,0 +1,117 @@
+import { importBoundaryPolicyCatalog } from "#src/domain/architecture/import-boundary-policies.js";
+
+const codeFile = /\.(?:[cm]?[jt]s|[jt]sx)$/;
+const signature = (context) => JSON.stringify(context);
+const within = (path, parent) => path === parent || path.startsWith(`${parent}/`);
+
+function normalizedPath(path) {
+  return typeof path === "string" && path.length > 0 && !path.startsWith("/") && !path.includes("\\") &&
+    !path.split("/").some((part) => !part || part === "." || part === "..");
+}
+
+function referenceNodes(references) {
+  const byPath = new Map();
+  for (const reference of references) {
+    if (reference.profile !== "feature-layered" || reference.version !== 2) throw new TypeError("Import directions require a v2 feature-layered reference.");
+    for (const node of reference.nodes) {
+      const previous = byPath.get(node.path);
+      const contract = ({ nodeId, owner, kind, role, module, open, allowFiles, statePolicy }) =>
+        JSON.stringify({ nodeId, owner, kind, role, module, open, allowFiles, statePolicy });
+      if (previous && contract(previous) !== contract(node)) throw new TypeError(`Conflicting import boundaries at "${node.path}".`);
+      byPath.set(node.path, node);
+    }
+  }
+  return byPath;
+}
+
+function boundaryFor(node, declared) {
+  const exact = declared.get(node.path);
+  if (exact) return exact.kind === node.kind ? exact : null;
+  const parts = node.path.split("/");
+  for (let length = parts.length - 1; length > 0; length -= 1) {
+    const ancestor = declared.get(parts.slice(0, length).join("/"));
+    if (!ancestor) continue;
+    if (ancestor.kind === "file") return null;
+    const directFile = length === parts.length - 1 && node.kind === "file";
+    if (directFile && ancestor.allowFiles === false) return null;
+    return ancestor.open || directFile && ancestor.allowFiles === true ? ancestor : null;
+  }
+  return null;
+}
+
+function boundaryType(node, anchors) {
+  if (node.owner !== "repository") {
+    // Nested responsibilities (state, DTOs, cache) keep the enclosing layer's
+    // dependency direction even when their own semantic role is more specific.
+    for (const role of ["domain", "application", "infrastructure", "ui", "composition"]) {
+      const layer = anchors.get(`${node.owner}:feature.${role}`);
+      if (layer && within(node.path, layer.path)) return `feature-${role}`;
+    }
+    const feature = anchors.get(`${node.owner}:feature.boundary`);
+    if (feature && within(node.path, feature.path)) return "feature-module";
+    return null;
+  }
+  for (const [id, type] of [
+    ["repository.tests", "test-only"], ["repository.app", "app-composition"],
+    ["repository.shared-domain-dir", "shared-domain"], ["repository.shared-ui", "shared-ui"],
+    ["repository.shared-lib", "shared-pure"], ["repository.shared", "shared"],
+  ]) {
+    const anchor = anchors.get(`repository:${id}`);
+    if (anchor && within(node.path, anchor.path)) {
+      if (type === "shared" && node.module === "transport") return "shared-transport";
+      return type;
+    }
+  }
+  return null;
+}
+
+function directContext(node, boundary, anchors) {
+  if (!boundary || node.path.endsWith("/.gitkeep")) return null;
+  const type = boundaryType(boundary, anchors);
+  if (!type) return null;
+  if (node.kind === "directory" && !(boundary.open || boundary.allowFiles)) return null;
+  return { type, owner: boundary.owner, publicApi: boundary.role === "public-api",
+    ...(boundary.statePolicy ? { statePolicy: { ...boundary.statePolicy } } : {}) };
+}
+
+function mergeContexts(target, values) {
+  for (const context of values) target.set(signature(context), context);
+}
+
+/**
+ * Resolve import boundaries once for a displayed projection. No filesystem,
+ * runtime providers, rule exceptions or runtime collaboration flows are used.
+ * Contexts are folded up the tree so grouping folders retain mixed permissions.
+ */
+export function resolveArchitectureImportModel({ references = [], nodes } = {}) {
+  const declared = referenceNodes(references);
+  const anchors = new Map([...declared.values()].map((node) => [`${node.owner}:${node.nodeId}`, node]));
+  const entries = new Map();
+  for (const node of nodes ?? declared.values()) {
+    if (!normalizedPath(node.path) || !["file", "directory"].includes(node.kind)) throw new TypeError("Import projection entries require a normalized path and a file or directory kind.");
+    if (entries.has(node.path)) throw new TypeError(`Duplicate import projection path "${node.path}".`);
+    const boundary = boundaryFor(node, declared);
+    const context = directContext(node, boundary, anchors);
+    const source = context && context.type !== "test-only" && (node.kind === "directory" || codeFile.test(node.path)) ? [context] : [];
+    entries.set(node.path, { path: node.path, kind: node.kind, sources: new Map(source.map((value) => [signature(value), value])),
+      targets: new Map(context ? [[signature(context), context]] : []) });
+  }
+  // Only immediate displayed ancestors receive summaries; skipped parents are
+  // found by path segments, without scanning every source/target pair.
+  for (const entry of [...entries.values()].sort((a, b) => b.path.split("/").length - a.path.split("/").length)) {
+    const parts = entry.path.split("/");
+    for (let length = parts.length - 1; length > 0; length -= 1) {
+      const parent = entries.get(parts.slice(0, length).join("/"));
+      if (!parent) continue;
+      if (parent.kind !== "directory") throw new TypeError(`Import projection file "${parent.path}" cannot contain entries.`);
+      mergeContexts(parent.sources, entry.sources.values());
+      mergeContexts(parent.targets, entry.targets.values());
+      break;
+    }
+  }
+  return { apiVersion: "repoatlas.import-model/v1", enforcement: "not-evaluated",
+    policies: importBoundaryPolicyCatalog.policies,
+    sources: [...entries.values()].filter((entry) => entry.kind === "directory" && entry.sources.size > 0).map((entry) => entry.path),
+    nodes: [...entries.values()].map((entry) => ({ path: entry.path, kind: entry.kind,
+      sourceContexts: [...entry.sources.values()], targetContexts: [...entry.targets.values()] })) };
+}

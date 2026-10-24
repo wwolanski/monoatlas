@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createSeedDesign, createSeedProject, resolveClientTesting, resolvePackageTesting } from "@repoatlas/analyzer/architecture";
-import { createClientTestingSeed } from "@/architecture/client-testing-seed.js";
+import { createClientTestingSeed } from "@/infrastructure/generation/client-testing-seed.js";
 import { resolveRepositoryConfig } from "@/domain/configuration/repository-config.js";
 import { explicitFixtureConfig } from "../support/explicit-fixture-config.js";
 

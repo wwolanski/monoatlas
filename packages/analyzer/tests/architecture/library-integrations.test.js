@@ -9,7 +9,7 @@ import {
   libraryIntegrationCatalog,
   resolveLibraryIntegrations,
   validateLibraryIntegrationCatalog,
-} from "@/architecture/index.js";
+} from "@/public/architecture.js";
 
 const architecture = {
   extensions: { "backend-integration": true, "server-cache": true },

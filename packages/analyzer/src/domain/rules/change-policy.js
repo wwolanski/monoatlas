@@ -1,4 +1,4 @@
-import { canonicalJson } from "#src/architecture/change-comparison.js";
+import { canonicalJson } from "#src/domain/architecture/canonical-json.js";
 import { getRuleControl } from "#src/domain/rules/rule-controls.js";
 import { collectRuleDefinitions, validateRuleConfiguration } from "#src/domain/rules/registry/inspect-rule.js";
 import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";

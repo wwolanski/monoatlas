@@ -1,4 +1,4 @@
-import { materializeRepositoryConfig } from "#src/architecture/repository-configuration.js";
+import { materializeRepositoryConfig } from "#src/domain/architecture/repository-configuration.js";
 import { parseDocument } from "yaml";
 import path from "node:path";
 import ts from "typescript";

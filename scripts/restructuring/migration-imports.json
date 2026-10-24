@@ -36,6 +36,12 @@
   },
   {
     "from": "packages/analyzer/src/analysis/control-coverage.js",
+    "to": "packages/analyzer/src/domain/architecture/control-coverage.js",
+    "removeBy": "M4",
+    "owner": "analysis"
+  },
+  {
+    "from": "packages/analyzer/src/analysis/control-coverage.js",
     "to": "packages/analyzer/src/domain/rules/registry/index.js",
     "removeBy": "M4"
   },
@@ -53,6 +59,24 @@
     "from": "packages/analyzer/src/analysis/control-coverage.js",
     "to": "packages/analyzer/src/infrastructure/repository/rule-controls.js",
     "removeBy": "M4"
+  },
+  {
+    "from": "packages/analyzer/src/analysis/inspect-repository-path.js",
+    "to": "packages/analyzer/src/domain/architecture/decision-options.js",
+    "removeBy": "M4",
+    "owner": "analysis"
+  },
+  {
+    "from": "packages/analyzer/src/analysis/inspect-repository-path.js",
+    "to": "packages/analyzer/src/domain/architecture/node-inspection.js",
+    "removeBy": "M4",
+    "owner": "analysis"
+  },
+  {
+    "from": "packages/analyzer/src/analysis/inspect-repository-path.js",
+    "to": "packages/analyzer/src/domain/architecture/reference.js",
+    "removeBy": "M4",
+    "owner": "analysis"
   },
   {
     "from": "packages/analyzer/src/analysis/inspect-repository-path.js",
@@ -148,46 +172,6 @@
     "from": "packages/analyzer/src/composition/analysis-api.js",
     "to": "packages/analyzer/src/analysis/apply-repository-change.js",
     "removeBy": "M4"
-  },
-  {
-    "from": "packages/analyzer/src/domain/configuration/explicit-config.js",
-    "to": "packages/analyzer/src/architecture/client-testing.js",
-    "removeBy": "M3"
-  },
-  {
-    "from": "packages/analyzer/src/domain/configuration/explicit-config.js",
-    "to": "packages/analyzer/src/architecture/explicit-architecture.js",
-    "removeBy": "M3"
-  },
-  {
-    "from": "packages/analyzer/src/domain/configuration/explicit-config.js",
-    "to": "packages/analyzer/src/architecture/repository-configuration.js",
-    "removeBy": "M3"
-  },
-  {
-    "from": "packages/analyzer/src/domain/configuration/repository-config.js",
-    "to": "packages/analyzer/src/architecture/applications.js",
-    "removeBy": "M3"
-  },
-  {
-    "from": "packages/analyzer/src/domain/configuration/repository-config.js",
-    "to": "packages/analyzer/src/architecture/client-testing.js",
-    "removeBy": "M3"
-  },
-  {
-    "from": "packages/analyzer/src/domain/configuration/repository-config.js",
-    "to": "packages/analyzer/src/architecture/reference.js",
-    "removeBy": "M3"
-  },
-  {
-    "from": "packages/analyzer/src/domain/configuration/repository-config.js",
-    "to": "packages/analyzer/src/architecture/seed-project.js",
-    "removeBy": "M3"
-  },
-  {
-    "from": "packages/analyzer/src/domain/rules/change-policy.js",
-    "to": "packages/analyzer/src/architecture/change-comparison.js",
-    "removeBy": "M3"
   },
   {
     "from": "packages/analyzer/src/eslint-rules/architecture/library-boundaries.js",
@@ -288,16 +272,6 @@
     "from": "packages/analyzer/src/infrastructure/configuration/repository-layout.js",
     "to": "packages/analyzer/src/repository/package-inventory.js",
     "removeBy": "M5"
-  },
-  {
-    "from": "packages/analyzer/src/infrastructure/eslint/base-eslint-config.js",
-    "to": "packages/analyzer/src/architecture/boundaries.js",
-    "removeBy": "M3"
-  },
-  {
-    "from": "packages/analyzer/src/infrastructure/eslint/base-eslint-config.js",
-    "to": "packages/analyzer/src/architecture/reference.js",
-    "removeBy": "M3"
   },
   {
     "from": "packages/analyzer/src/infrastructure/eslint/base-eslint-config.js",
@@ -426,11 +400,6 @@
   },
   {
     "from": "packages/analyzer/src/infrastructure/eslint/base-scaffold.js",
-    "to": "packages/analyzer/src/architecture/reference.js",
-    "removeBy": "M3"
-  },
-  {
-    "from": "packages/analyzer/src/infrastructure/eslint/base-scaffold.js",
     "to": "packages/analyzer/src/repository/module-specifier-resolver.js",
     "removeBy": "M5"
   },
@@ -441,21 +410,6 @@
   },
   {
     "from": "packages/analyzer/src/infrastructure/eslint/create-config.js",
-    "to": "packages/analyzer/src/architecture/applications.js",
-    "removeBy": "M3"
-  },
-  {
-    "from": "packages/analyzer/src/infrastructure/eslint/create-config.js",
-    "to": "packages/analyzer/src/architecture/decisions.js",
-    "removeBy": "M3"
-  },
-  {
-    "from": "packages/analyzer/src/infrastructure/eslint/create-config.js",
-    "to": "packages/analyzer/src/architecture/validate-catalog.js",
-    "removeBy": "M3"
-  },
-  {
-    "from": "packages/analyzer/src/infrastructure/eslint/create-config.js",
     "to": "packages/analyzer/src/repository/resolver-context.js",
     "removeBy": "M5"
   },
@@ -463,31 +417,6 @@
     "from": "packages/analyzer/src/infrastructure/eslint/eslint-rule-options.js",
     "to": "packages/analyzer/src/eslint-rules/relative-imports/no-relative-internal-imports.js",
     "removeBy": "M5"
-  },
-  {
-    "from": "packages/analyzer/src/infrastructure/eslint/feature-import-policy.js",
-    "to": "packages/analyzer/src/architecture/feature-import-policy.js",
-    "removeBy": "M3"
-  },
-  {
-    "from": "packages/analyzer/src/infrastructure/eslint/import-boundary-policies.js",
-    "to": "packages/analyzer/src/architecture/import-boundary-policies.js",
-    "removeBy": "M3"
-  },
-  {
-    "from": "packages/analyzer/src/infrastructure/eslint/library-integration-settings.js",
-    "to": "packages/analyzer/src/architecture/library-integrations.js",
-    "removeBy": "M3"
-  },
-  {
-    "from": "packages/analyzer/src/infrastructure/eslint/library-integration-settings.js",
-    "to": "packages/analyzer/src/architecture/node-inspection.js",
-    "removeBy": "M3"
-  },
-  {
-    "from": "packages/analyzer/src/infrastructure/eslint/library-integration-settings.js",
-    "to": "packages/analyzer/src/architecture/reference.js",
-    "removeBy": "M3"
   },
   {
     "from": "packages/analyzer/src/infrastructure/eslint/plugin.js",
@@ -536,33 +465,8 @@
   },
   {
     "from": "packages/analyzer/src/infrastructure/eslint/state-contract-settings.js",
-    "to": "packages/analyzer/src/architecture/decisions.js",
-    "removeBy": "M3"
-  },
-  {
-    "from": "packages/analyzer/src/infrastructure/eslint/state-contract-settings.js",
-    "to": "packages/analyzer/src/architecture/feature-name.js",
-    "removeBy": "M3"
-  },
-  {
-    "from": "packages/analyzer/src/infrastructure/eslint/state-contract-settings.js",
-    "to": "packages/analyzer/src/architecture/node-inspection.js",
-    "removeBy": "M3"
-  },
-  {
-    "from": "packages/analyzer/src/infrastructure/eslint/state-contract-settings.js",
-    "to": "packages/analyzer/src/architecture/reference.js",
-    "removeBy": "M3"
-  },
-  {
-    "from": "packages/analyzer/src/infrastructure/eslint/state-contract-settings.js",
     "to": "packages/analyzer/src/repository/module-specifier-resolver.js",
     "removeBy": "M5"
-  },
-  {
-    "from": "packages/analyzer/src/infrastructure/eslint/vitest-eslint-config.js",
-    "to": "packages/analyzer/src/architecture/client-testing.js",
-    "removeBy": "M3"
   },
   {
     "from": "packages/analyzer/src/infrastructure/eslint/xstate-eslint-config.js",
@@ -573,11 +477,6 @@
     "from": "packages/analyzer/src/infrastructure/extensions/load-extension.js",
     "to": "packages/analyzer/src/workspace/repository-root.js",
     "removeBy": "M5"
-  },
-  {
-    "from": "packages/analyzer/src/infrastructure/generation/discovered-tooling.js",
-    "to": "packages/analyzer/src/architecture/repository-configuration.js",
-    "removeBy": "M3"
   },
   {
     "from": "packages/analyzer/src/infrastructure/workspace/scaffold.js",
@@ -596,6 +495,12 @@
   },
   {
     "from": "packages/analyzer/src/providers/client-testing.js",
+    "to": "packages/analyzer/src/domain/architecture/client-testing.js",
+    "removeBy": "M4",
+    "owner": "providers"
+  },
+  {
+    "from": "packages/analyzer/src/providers/client-testing.js",
     "to": "packages/analyzer/src/domain/diagnostics/diagnostic.js",
     "removeBy": "M4"
   },
@@ -623,6 +528,12 @@
     "from": "packages/analyzer/src/providers/file-lines.js",
     "to": "packages/analyzer/src/infrastructure/repository/rule-controls.js",
     "removeBy": "M4"
+  },
+  {
+    "from": "packages/analyzer/src/providers/knip.js",
+    "to": "packages/analyzer/src/domain/architecture/client-testing.js",
+    "removeBy": "M4",
+    "owner": "providers"
   },
   {
     "from": "packages/analyzer/src/providers/knip.js",
@@ -676,6 +587,12 @@
   },
   {
     "from": "packages/analyzer/src/providers/react-platform.js",
+    "to": "packages/analyzer/src/domain/architecture/seed-runtime-catalog.json",
+    "removeBy": "M4",
+    "owner": "providers"
+  },
+  {
+    "from": "packages/analyzer/src/providers/react-platform.js",
     "to": "packages/analyzer/src/domain/diagnostics/diagnostic.js",
     "removeBy": "M4"
   },
@@ -688,6 +605,30 @@
     "from": "packages/analyzer/src/providers/react-platform.js",
     "to": "packages/analyzer/src/infrastructure/repository/rule-controls.js",
     "removeBy": "M4"
+  },
+  {
+    "from": "packages/analyzer/src/providers/reference-structure.js",
+    "to": "packages/analyzer/src/domain/architecture/decisions.js",
+    "removeBy": "M4",
+    "owner": "providers"
+  },
+  {
+    "from": "packages/analyzer/src/providers/reference-structure.js",
+    "to": "packages/analyzer/src/domain/architecture/reference.js",
+    "removeBy": "M4",
+    "owner": "providers"
+  },
+  {
+    "from": "packages/analyzer/src/providers/reference-structure.js",
+    "to": "packages/analyzer/src/domain/architecture/seed-runtime-catalog.json",
+    "removeBy": "M4",
+    "owner": "providers"
+  },
+  {
+    "from": "packages/analyzer/src/providers/reference-structure.js",
+    "to": "packages/analyzer/src/domain/architecture/validate-catalog.js",
+    "removeBy": "M4",
+    "owner": "providers"
   },
   {
     "from": "packages/analyzer/src/providers/reference-structure.js",
@@ -753,11 +694,6 @@
     "from": "packages/analyzer/src/providers/typecheck.js",
     "to": "packages/analyzer/src/infrastructure/repository/rule-controls.js",
     "removeBy": "M4"
-  },
-  {
-    "from": "packages/analyzer/src/public/config.js",
-    "to": "packages/analyzer/src/architecture/repository-configuration.js",
-    "removeBy": "M3"
   },
   {
     "from": "packages/analyzer/src/public/index.js",
@@ -780,6 +716,30 @@
     "removeBy": "M5"
   },
   {
+    "from": "packages/analyzer/src/workspace/change-journal.js",
+    "to": "packages/analyzer/src/domain/architecture/canonical-json.js",
+    "removeBy": "M5",
+    "owner": "workspace"
+  },
+  {
+    "from": "packages/analyzer/src/workspace/execute-change-plan.js",
+    "to": "packages/analyzer/src/domain/architecture/applications.js",
+    "removeBy": "M5",
+    "owner": "workspace"
+  },
+  {
+    "from": "packages/analyzer/src/workspace/execute-change-plan.js",
+    "to": "packages/analyzer/src/domain/architecture/canonical-json.js",
+    "removeBy": "M5",
+    "owner": "workspace"
+  },
+  {
+    "from": "packages/analyzer/src/workspace/execute-change-plan.js",
+    "to": "packages/analyzer/src/domain/architecture/client-testing.js",
+    "removeBy": "M5",
+    "owner": "workspace"
+  },
+  {
     "from": "packages/analyzer/src/workspace/index.js",
     "to": "packages/analyzer/src/infrastructure/extensions/load-extension.js",
     "removeBy": "M5"
@@ -790,9 +750,57 @@
     "removeBy": "M5"
   },
   {
+    "from": "packages/analyzer/src/workspace/plan-client-testing.js",
+    "to": "packages/analyzer/src/domain/architecture/applications.js",
+    "removeBy": "M5",
+    "owner": "workspace"
+  },
+  {
+    "from": "packages/analyzer/src/workspace/plan-client-testing.js",
+    "to": "packages/analyzer/src/domain/architecture/client-testing.js",
+    "removeBy": "M5",
+    "owner": "workspace"
+  },
+  {
+    "from": "packages/analyzer/src/workspace/plan-client-testing.js",
+    "to": "packages/analyzer/src/infrastructure/generation/client-testing-seed.js",
+    "removeBy": "M5",
+    "owner": "workspace"
+  },
+  {
+    "from": "packages/analyzer/src/workspace/plan-library-integration.js",
+    "to": "packages/analyzer/src/domain/architecture/library-integrations.js",
+    "removeBy": "M5",
+    "owner": "workspace"
+  },
+  {
+    "from": "packages/analyzer/src/workspace/plan-library-integration.js",
+    "to": "packages/analyzer/src/domain/architecture/reference.js",
+    "removeBy": "M5",
+    "owner": "workspace"
+  },
+  {
     "from": "packages/analyzer/src/workspace/plan-library-integration.js",
     "to": "packages/analyzer/src/infrastructure/eslint/library-integration-settings.js",
     "removeBy": "M5"
+  },
+  {
+    "from": "packages/analyzer/src/workspace/plan-repository-change.js",
+    "to": "packages/analyzer/src/composition/architecture.js",
+    "removeBy": "M5",
+    "owner": "workspace"
+  },
+  {
+    "from": "packages/analyzer/src/workspace/plan-repository-change.js",
+    "to": "packages/analyzer/src/domain/architecture/canonical-json.js",
+    "removeBy": "M5",
+    "owner": "workspace"
+  },
+  {
+    "from": "packages/analyzer/src/workspace/plan-repository-change.js",
+    "to": "packages/analyzer/src/domain/architecture/seed-runtime-catalog.json",
+    "removeBy": "M5",
+    "owner": "workspace"
   },
   {
     "from": "packages/analyzer/src/workspace/plan-repository-change.js",
@@ -808,6 +816,18 @@
     "from": "packages/analyzer/src/workspace/plan-repository-change.js",
     "to": "packages/analyzer/src/infrastructure/configuration/load-config.js",
     "removeBy": "M5"
+  },
+  {
+    "from": "packages/analyzer/src/workspace/seed-workspace.js",
+    "to": "packages/analyzer/src/composition/architecture.js",
+    "removeBy": "M5",
+    "owner": "workspace"
+  },
+  {
+    "from": "packages/analyzer/src/workspace/state-change-tasks.js",
+    "to": "packages/analyzer/src/domain/architecture/reference.js",
+    "removeBy": "M5",
+    "owner": "workspace"
   },
   {
     "from": "packages/analyzer/src/workspace/sync-workspace.js",

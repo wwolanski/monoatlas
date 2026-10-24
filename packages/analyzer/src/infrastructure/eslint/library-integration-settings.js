@@ -1,9 +1,9 @@
-import { resolveArchitecturePath } from "#src/architecture/node-inspection.js";
+import { resolveArchitecturePath } from "#src/domain/architecture/node-inspection.js";
 
 import fs from "node:fs";
 import path from "node:path";
-import { createReferenceArchitecture } from "#src/architecture/reference.js";
-import { libraryIntegrationCatalog, resolveLibraryIntegrations } from "#src/architecture/library-integrations.js";
+import { createReferenceArchitecture } from "#src/domain/architecture/reference.js";
+import { libraryIntegrationCatalog, resolveLibraryIntegrations } from "#src/domain/architecture/library-integrations.js";
 
 const nodeSettings = (nodes) => nodes.map(({ nodeId, path, role, module, kind, open, allowFiles }) =>
   ({ nodeId, path, role, module: module ?? null, kind, open, allowFiles }));

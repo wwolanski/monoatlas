@@ -1,6 +1,6 @@
-import { repositoryConfigurationCatalog } from "#src/architecture/repository-configuration.js";
-import { clientTestingCatalog } from "#src/architecture/client-testing.js";
-import { validateExplicitArchitecture } from "#src/architecture/explicit-architecture.js";
+import { repositoryConfigurationCatalog } from "#src/domain/architecture/repository-configuration.js";
+import { clientTestingCatalog } from "#src/domain/architecture/client-testing.js";
+import { validateExplicitArchitecture } from "#src/domain/architecture/explicit-architecture.js";
 
 const mapping = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 

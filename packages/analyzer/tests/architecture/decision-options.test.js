@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { architectureDecisionCatalog, createReferenceArchitecture, normalizeArchitecture } from "@/architecture/index.js";
-import { getArchitectureOptions } from "@/architecture/decision-options.js";
-import { compareArchitectureChange } from "@/architecture/change-comparison.js";
-import { resolveArchitectureSelections } from "@/architecture/decisions.js";
+import { architectureDecisionCatalog, createReferenceArchitecture, normalizeArchitecture } from "@/public/architecture.js";
+import { getArchitectureOptions } from "@/domain/architecture/decision-options.js";
+import { compareArchitectureChange } from "@repoatlas/analyzer/architecture";
+import { resolveArchitectureSelections } from "@/domain/architecture/decisions.js";
 
 const paths = { source: "src", features: "src/features", packages: null, tests: null };
 function reference(input = {}, featureName = "orders") {

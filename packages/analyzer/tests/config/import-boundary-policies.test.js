@@ -10,7 +10,7 @@ import {
   evaluateImportBoundaryPolicies,
   importBoundaryPolicyCatalog,
   validateImportBoundaryCatalog,
-} from "@/architecture/import-boundary-policies.js";
+} from "@/domain/architecture/import-boundary-policies.js";
 import { createImportBoundaryPolicies } from "@/infrastructure/eslint/import-boundary-policies.js";
 import { createConfig } from "../support/create-config.js";
 import { lintMessageRegistry } from "@/domain/rules/registry/index.js";
