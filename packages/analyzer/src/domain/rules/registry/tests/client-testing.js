@@ -11,7 +11,7 @@ export const clientTestLayout = defineMessage({
   tags: ["tests", "repository-structure", "client"],
   defaultSeverity: "error",
   configuration: { optionsSchema: { type: "object", additionalProperties: false, properties: {} } },
-  executors: [{ provider: "repoatlas", integration: "native", rule: "client-test-layout", file: "src/providers/client-testing.js" }],
+  executors: [{ provider: "repoatlas", integration: "native", rule: "client-test-layout", file: "src/infrastructure/repository/checks/client-testing.js" }],
 });
 
 export const clientTestTooling = defineMessage({
@@ -25,5 +25,5 @@ export const clientTestTooling = defineMessage({
   tags: ["tests", "dependencies", "client"],
   defaultSeverity: "error",
   configuration: { optionsSchema: { type: "object", additionalProperties: false, properties: {} } },
-  executors: [{ provider: "repoatlas", integration: "native", rule: "client-test-tooling", file: "src/providers/client-testing.js" }],
+  executors: [{ provider: "repoatlas", integration: "native", rule: "client-test-tooling", file: "src/infrastructure/repository/checks/client-testing.js" }],
 });

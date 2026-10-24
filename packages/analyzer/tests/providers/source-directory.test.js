@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { checkSourceDirectory } from "@/providers/source-directory.js";
+import { checkSourceDirectory } from "@/infrastructure/repository/checks/source-directory.js";
 
 const roots = [];
 

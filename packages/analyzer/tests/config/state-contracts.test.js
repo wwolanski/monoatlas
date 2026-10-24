@@ -4,7 +4,7 @@ import path from "node:path";
 import { ESLint } from "eslint";
 import { afterAll, describe, expect, it } from "vitest";
 import { createConfig } from "../support/create-config.js";
-import { lintDiagnostics } from "@/analysis/lint-diagnostics.js";
+import { lintDiagnostics } from "@/infrastructure/eslint/lint-diagnostics.js";
 import { lintMessageRegistry } from "@/domain/rules/registry/index.js";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-state-config-"));

@@ -19,12 +19,10 @@ const layeredOwners = {
 const layeredImportExceptions = JSON.parse(fs.readFileSync(new URL("./restructuring/migration-imports.json", import.meta.url), "utf8"));
 const executorPackages = new Set(["eslint", "knip", "typescript", "typescript-eslint", "yaml", "execa", "cross-spawn"]);
 const analyzerModules = {
-  analysis: ["checks", "providers", "repository", "workspace"],
-  checks: ["repository", "workspace"],
+  analysis: ["repository", "workspace"],
   repository: [],
   testing: [],
   "eslint-rules": ["repository", "testing"],
-  providers: ["repository", "testing"],
   workspace: ["eslint-rules", "repository"],
 };
 

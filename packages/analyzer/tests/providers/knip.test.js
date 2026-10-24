@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { stringify } from "yaml";
 import { materializeRepositoryConfig } from "@repoatlas/analyzer/config";
 
-import { normalizeKnipReport, runKnip } from "@/providers/knip.js";
+import { normalizeKnipReport, runKnip } from "@/infrastructure/knip/knip.js";
 
 const temporaryRoots = [];
 
@@ -47,11 +47,11 @@ describe("Knip provider", () => {
       { name: "@testing-library/user-event" }, { name: "unused-tool" },
     ] }] };
     const settings = { paths: { ...scaffoldSettings.paths, tests: "tests" }, testing: { client: {} } };
-    expect(normalizeKnipReport(report, { root, scaffoldSettings: settings }).map((entry) => entry.evidence.item.name)).toEqual(["unused-tool"]);
-    expect(normalizeKnipReport(report, { root, scaffoldSettings: { ...settings, testing: {} } })).toHaveLength(2);
+    expect(normalizeKnipReport(report, { root, scaffoldSettings: settings }).diagnostics.map((entry) => entry.evidence.item.name)).toEqual(["unused-tool"]);
+    expect(normalizeKnipReport(report, { root, scaffoldSettings: { ...settings, testing: {} } }).diagnostics).toHaveLength(2);
     expect(normalizeKnipReport({ issues: [{ ...report.issues[0], file: "packages/other/package.json" }] }, {
       root, scaffoldSettings: settings,
-    })).toHaveLength(2);
+    }).diagnostics).toHaveLength(2);
   });
 
   it("uses RepoAtlas's own TypeScript project by default", () => {
@@ -156,6 +156,66 @@ describe("Knip provider", () => {
     expect(commandArgs[commandArgs.indexOf("--directory") + 1]).toBe("client");
   });
 
+  it("uses the supplied repository config and accepts Knip's diagnostics exit code", () => {
+    const root = createRoot("repoatlas-knip-supplied-config-");
+    fs.mkdirSync(path.join(root, ".repoatlas"));
+    fs.writeFileSync(path.join(root, ".repoatlas/knip.json"), "{}\n");
+    const repositoryConfig = {
+      architecture: queryArchitecture,
+      paths: { source: "src", features: "src/features", packages: null, tests: null },
+    };
+    const report = {
+      issues: [{
+        file: "package.json",
+        dependencies: [{ name: "@tanstack/query-core" }, { name: "unused-package" }],
+      }],
+    };
+
+    const result = runKnip({
+      root,
+      config: ".repoatlas/knip.json",
+      project: null,
+      repositoryConfig,
+      execute: () => ({ status: 1, stdout: JSON.stringify(report), stderr: "" }),
+    });
+
+    expect(result).toEqual({
+      diagnostics: [expect.objectContaining({
+        ruleId: "DEPS-001",
+        evidence: { issueType: "dependencies", item: { name: "unused-package" } },
+      })],
+      scaffoldFiles: [],
+    });
+  });
+
+  it("rejects invalid JSON even when Knip exits successfully", () => {
+    const root = createRoot("repoatlas-knip-invalid-json-");
+    fs.mkdirSync(path.join(root, ".repoatlas"));
+    fs.writeFileSync(path.join(root, ".repoatlas/knip.json"), "{}\n");
+
+    expect(() => runKnip({
+      root,
+      config: ".repoatlas/knip.json",
+      execute: () => ({ status: 0, stdout: "not json", stderr: "" }),
+    })).toThrow("Knip did not produce a valid JSON report.");
+  });
+
+  it.each([
+    ["nonzero exit", { status: 2, stdout: '{"issues":[]}', stderr: "Knip crashed" }],
+    ["signal termination", { status: null, signal: "SIGTERM", stdout: '{"issues":[]}', stderr: "" }],
+    ["missing exit status", { status: null, stdout: '{"issues":[]}', stderr: "" }],
+  ])("rejects valid JSON after a %s", (_description, processResult) => {
+    const root = createRoot("repoatlas-knip-process-failure-");
+    fs.mkdirSync(path.join(root, ".repoatlas"));
+    fs.writeFileSync(path.join(root, ".repoatlas/knip.json"), "{}\n");
+
+    expect(() => runKnip({
+      root,
+      config: ".repoatlas/knip.json",
+      execute: () => processResult,
+    })).toThrow();
+  });
+
   it("filters report paths using the configured repository ignores", () => {
     const root = createRoot("repoatlas-knip-ignores-");
     fs.mkdirSync(path.join(root, ".repoatlas"));
@@ -183,8 +243,8 @@ describe("Knip provider", () => {
       }),
     });
 
-    expect(diagnostics).toHaveLength(1);
-    expect(diagnostics[0]).toMatchObject({
+    expect(diagnostics.diagnostics).toHaveLength(1);
+    expect(diagnostics.diagnostics[0]).toMatchObject({
       ruleId: "DEAD-002",
       location: { file: "src/web/unused.tsx" },
     });
@@ -231,7 +291,7 @@ describe("Knip provider", () => {
       }),
     };
 
-    const diagnostics = normalizeKnipReport(report, {
+    const { diagnostics } = normalizeKnipReport(report, {
       root,
       version: "6.20.0",
     });
@@ -277,7 +337,7 @@ describe("Knip provider", () => {
       ],
     };
 
-    const diagnostics = normalizeKnipReport(report, {
+    const { diagnostics } = normalizeKnipReport(report, {
       root, scaffoldSettings: scaffold, ruleControls: { "DEPS-006": false },
     });
     expect(diagnostics.map(({ ruleId, evidence }) => [ruleId, evidence.item.name])).toEqual([
@@ -293,8 +353,8 @@ describe("Knip provider", () => {
       root,
       scaffoldSettings: { ...scaffold, architecture: { version: 2 } },
     });
-    expect(inactive).toHaveLength(1);
-    expect(inactive[0]).toMatchObject({ ruleId: "DEPS-001", evidence: { item: { name: "@tanstack/query-core" } } });
+    expect(inactive.diagnostics).toHaveLength(1);
+    expect(inactive.diagnostics[0]).toMatchObject({ ruleId: "DEPS-001", evidence: { item: { name: "@tanstack/query-core" } } });
   });
 
   it("uses real Knip output to retain an unused package required by an active integration", () => {
@@ -321,8 +381,16 @@ describe("Knip provider", () => {
     fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), stringify(config));
     fs.writeFileSync(path.join(root, "src/main.js"), "export {};\n");
 
-    const diagnostics = runKnip({ root, config: ".repoatlas/knip.json", project: null });
-    expect(diagnostics.filter(({ ruleId }) => ruleId === "DEPS-001").map(({ evidence }) => evidence.item.name))
+    const diagnostics = runKnip({
+      root,
+      config: ".repoatlas/knip.json",
+      project: null,
+      repositoryConfig: {
+        architecture: queryArchitecture,
+        paths: { source: "src", features: "src/features", packages: null, tests: null },
+      },
+    });
+    expect(diagnostics.diagnostics.filter(({ ruleId }) => ruleId === "DEPS-001").map(({ evidence }) => evidence.item.name))
       .toEqual(["unused-package"]);
   });
 
@@ -353,7 +421,7 @@ describe("Knip provider", () => {
       ],
     };
 
-    const diagnostics = normalizeKnipReport(report, {
+    const { diagnostics } = normalizeKnipReport(report, {
       root,
       ignores: ["src/!(web)/**"],
       ruleControls: {
@@ -378,27 +446,27 @@ describe("Knip provider", () => {
     fs.mkdirSync(path.join(root, "src/app"), { recursive: true });
     fs.writeFileSync(path.join(root, "src/app/main.ts"), "// Starter composition entry.\n\n");
 
-    const diagnostics = normalizeKnipReport(
+    const { diagnostics, scaffoldFiles } = normalizeKnipReport(
       { issues: [fileIssue("src/app/main.ts")] },
       { root, scaffoldSettings },
     );
 
     expect(diagnostics).toHaveLength(0);
-    expect(diagnostics.scaffoldFiles).toEqual([
+    expect(scaffoldFiles).toEqual([
       { file: "src/app/main.ts", status: "awaiting-implementation" },
     ]);
 
     fs.writeFileSync(path.join(root, "src/app/main.ts"), "export const start = () => {};\n");
-    const afterImplementation = normalizeKnipReport(
+    const { diagnostics: afterDiagnostics, scaffoldFiles: afterScaffoldFiles } = normalizeKnipReport(
       { issues: [fileIssue("src/app/main.ts")] },
       { root, scaffoldSettings },
     );
-    expect(afterImplementation).toHaveLength(1);
-    expect(afterImplementation[0]).toMatchObject({
+    expect(afterDiagnostics).toHaveLength(1);
+    expect(afterDiagnostics[0]).toMatchObject({
       ruleId: "DEAD-001",
       location: { file: "src/app/main.ts" },
     });
-    expect(afterImplementation.scaffoldFiles).toEqual([]);
+    expect(afterScaffoldFiles).toEqual([]);
   });
 
   it("recognizes a required shared scaffold activated by a feature-local choice", () => {
@@ -406,16 +474,16 @@ describe("Knip provider", () => {
     const file = "src/shared/http/client.ts";
     fs.mkdirSync(path.join(root, "src/shared/http"), { recursive: true });
     fs.writeFileSync(path.join(root, file), "// Configure the selected transport.\n");
-    const diagnostics = normalizeKnipReport({ issues: [fileIssue(file)] }, {
+    const { diagnostics, scaffoldFiles } = normalizeKnipReport({ issues: [fileIssue(file)] }, {
       root, scaffoldSettings: { ...scaffoldSettings, architecture: queryArchitecture,
         scaffolding: { selection: { starters: false, examples: [], excluded: [] } } },
     });
     expect(diagnostics).toHaveLength(0);
-    expect(diagnostics.scaffoldFiles).toEqual([{ file, status: "awaiting-implementation" }]);
+    expect(scaffoldFiles).toEqual([{ file, status: "awaiting-implementation" }]);
     fs.writeFileSync(path.join(root, file), "export const unused = true;\n");
     expect(normalizeKnipReport({ issues: [fileIssue(file)] }, {
       root, scaffoldSettings: { ...scaffoldSettings, architecture: queryArchitecture },
-    })).toContainEqual(expect.objectContaining({ ruleId: "DEAD-001" }));
+    }).diagnostics).toContainEqual(expect.objectContaining({ ruleId: "DEAD-001" }));
   });
 
   it("leaves empty undeclared files, code, imports, exports, and syntax errors to Knip", () => {
@@ -427,7 +495,7 @@ describe("Knip provider", () => {
     fs.writeFileSync(path.join(root, "src/app/export.ts"), "export {};\n");
     fs.writeFileSync(path.join(root, "src/app/invalid.ts"), "const =\n");
 
-    const diagnostics = normalizeKnipReport(
+    const { diagnostics, scaffoldFiles } = normalizeKnipReport(
       {
         issues: [
           fileIssue("src/app/main.ts"),
@@ -446,7 +514,7 @@ describe("Knip provider", () => {
       "src/app/export.ts",
       "src/app/invalid.ts",
     ]);
-    expect(diagnostics.scaffoldFiles).toEqual([
+    expect(scaffoldFiles).toEqual([
       { file: "src/app/main.ts", status: "awaiting-implementation" },
     ]);
   });
@@ -457,7 +525,7 @@ describe("Knip provider", () => {
     fs.writeFileSync(path.join(root, "src/app/comment.ts"), "// comment only\n");
     fs.symlinkSync("comment.ts", path.join(root, "src/app/main.ts"));
 
-    const diagnostics = normalizeKnipReport(
+    const { diagnostics, scaffoldFiles } = normalizeKnipReport(
       { issues: [fileIssue("src/app/main.ts")] },
       { root, scaffoldSettings },
     );
@@ -467,7 +535,7 @@ describe("Knip provider", () => {
       ruleId: "DEAD-001",
       location: { file: "src/app/main.ts" },
     });
-    expect(diagnostics.scaffoldFiles).toEqual([]);
+    expect(scaffoldFiles).toEqual([]);
   });
 
   it("resolves a feature base file through the configured feature root", () => {
@@ -480,13 +548,13 @@ describe("Knip provider", () => {
     fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
     fs.writeFileSync(path.join(root, file), "/* waiting for an endpoint contract */\n");
 
-    const diagnostics = normalizeKnipReport(
+    const { diagnostics, scaffoldFiles } = normalizeKnipReport(
       { issues: [fileIssue(file)] },
       { root, scaffoldSettings: settings },
     );
 
     expect(diagnostics).toHaveLength(0);
-    expect(diagnostics.scaffoldFiles).toEqual([
+    expect(scaffoldFiles).toEqual([
       { file, status: "awaiting-implementation" },
     ]);
   });
@@ -509,13 +577,13 @@ describe("Knip provider", () => {
       fs.writeFileSync(path.join(root, file), "// empty scaffold content\n");
     }
 
-    const diagnostics = normalizeKnipReport(
+    const { diagnostics, scaffoldFiles } = normalizeKnipReport(
       { issues: files.map(fileIssue) },
       { root, scaffoldSettings: settings },
     );
 
     expect(diagnostics.map(({ location }) => location.file)).toEqual([files[0]]);
-    expect(diagnostics.scaffoldFiles).toEqual([
+    expect(scaffoldFiles).toEqual([
       { file: "src/features/orders/domain/model.ts", status: "awaiting-implementation" },
       { file: "src/features/billing/domain/model.ts", status: "awaiting-implementation" },
     ]);

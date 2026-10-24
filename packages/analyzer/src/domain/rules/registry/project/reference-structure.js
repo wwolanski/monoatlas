@@ -30,7 +30,7 @@ export const referenceStructure = defineMessage({
       provider: "repoatlas",
       integration: "native",
       rule: "reference-structure",
-      file: "src/providers/reference-structure.js",
+      file: "src/infrastructure/repository/checks/reference-structure.js",
     },
   ],
 });

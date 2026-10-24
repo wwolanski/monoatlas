@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { runLint, resolveEslintBin } from "@/analysis/lint-runner.js";
+import { runLint, resolveEslintBin } from "@/infrastructure/eslint/lint-runner.js";
 import { defineMessage, lintMessageRegistry } from "@/domain/rules/registry/index.js";
 
 const lintMessage = { ruleId: "local/public-entrypoint-only", message: "ARCH-007: Private import", severity: 1, line: 3, column: 8 };
@@ -18,6 +18,10 @@ describe("structured lint runner", () => {
     expect(result).toMatchObject({ ok: true, errors: [], combinedSummary: { problems: 1, errors: 0, warnings: 1, info: 0 } });
     expect(result.diagnostics[0]).toMatchObject({ ruleId: "ARCH-007", severity: "warning", location: { file: "src/app/main.ts", line: 3, column: 8 } });
     expect(result.results[0].stdout).toContain("ARCH-007");
+    expect(result.execution.map(({ executor }) => executor)).toEqual([
+      { provider: "eslint", integration: "command", rule: "eslint" },
+      { provider: "repoatlas", integration: "repository-check", rule: "type-locality" },
+    ]);
   });
   it("preserves configured info severity", () => {
     const { result } = run([eslintResult([lintMessage]), checkResult()], { ruleControls: { "ARCH-007": { severity: "info" } } });
@@ -59,6 +63,41 @@ describe("structured lint runner", () => {
     expect(result.ok).toBe(false);
     expect(result.errors).toHaveLength(1);
     expect(execute).toHaveBeenCalledTimes(2);
+    if (response.stdout === "not JSON") {
+      expect(result.execution).toEqual([
+        expect.objectContaining({
+          executor: { provider: "eslint", integration: "command", rule: "eslint" },
+          status: "failed",
+          scope: expect.objectContaining({ kind: "repository", coverage: "unknown", paths: [] }),
+        }),
+        expect.objectContaining({
+          executor: expect.objectContaining({ provider: "repoatlas", integration: "repository-check", rule: "type-locality" }),
+          status: "completed",
+        }),
+      ]);
+    }
+  });
+  it("records every distinct executor associated with a single extension command", () => {
+    const definition = defineMessage({ code: "CUSTOM-001", summary: "Stale file", executors: [
+      { provider: "example", integration: "repository-check", rule: "generated" },
+      { provider: "example-two", integration: "repository-check", rule: "generated" },
+      { provider: "example", integration: "repository-check", rule: "generated" },
+    ] });
+    const { result } = run([checkResult(), checkResult()], {
+      eslintArgs: ["--checks-only"],
+      extensionChecks: [{ name: "generated", ruleId: "CUSTOM-001", run() {} }],
+      registry: { custom: { generated: definition } },
+    });
+    expect(result.execution.filter(({ executor }) => executor.rule === "generated")).toEqual([
+      expect.objectContaining({ executor: expect.objectContaining({ provider: "example", integration: "repository-check", rule: "generated" }), status: "completed" }),
+      expect.objectContaining({ executor: expect.objectContaining({ provider: "example-two", integration: "repository-check", rule: "generated" }), status: "completed" }),
+    ]);
+  });
+  it("propagates a thrown process-spawn failure to the lint stage adapter", () => {
+    const execute = vi.fn(() => { throw new Error("spawn threw"); });
+    expect(() => runLint({ root: "/repo", execute, write: vi.fn(), writeOutput: vi.fn(), environment: {} }))
+      .toThrow("spawn threw");
+    expect(execute).toHaveBeenCalledTimes(1);
   });
   it("reports checker exceptions as operational errors", () => {
     const { result } = run([eslintResult(), checkResult([], [{ message: "Broken TS project" }])]);

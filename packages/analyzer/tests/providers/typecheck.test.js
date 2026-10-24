@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { runTypecheck } from "@/providers/typecheck.js";
+import { runTypecheck } from "@/infrastructure/typescript/typecheck.js";
 
 const temporaryRoots = [];
 

@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { checkReferenceStructure } from "@/providers/reference-structure.js";
+import { checkReferenceStructure } from "@/infrastructure/repository/checks/reference-structure.js";
 
 const roots = [];
 const architecture = {
@@ -74,7 +74,7 @@ async function checkWithFeatureFileNode(root, requiredPath, config = {}, nodeOve
   });
 
   try {
-    const { checkReferenceStructure: run } = await import("@/providers/reference-structure.js");
+    const { checkReferenceStructure: run } = await import("@/infrastructure/repository/checks/reference-structure.js");
     let evidence;
     const diagnostics = run({
       root,

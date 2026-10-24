@@ -16,7 +16,7 @@ export const libraryDependencies = defineMessage({
       provider: "repoatlas",
       integration: "native",
       rule: "library-dependencies",
-      file: "src/providers/library-dependencies.js",
+      file: "src/infrastructure/repository/checks/library-dependencies.js",
     },
   ],
 });

@@ -30,7 +30,7 @@ it("generates exact required files only within selected parents and the checker 
     } };
   });
   const { seedWorkspace } = await import("@/workspace/seed-workspace.js");
-  const { checkReferenceStructure } = await import("@/providers/reference-structure.js");
+  const { checkReferenceStructure } = await import("@/infrastructure/repository/checks/reference-structure.js");
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-required-seed-"));
   roots.push(root);
   const applications = { client: { kind: "react-client", root: "client" } };

@@ -24,7 +24,7 @@ export const testOnlyPublicExport = defineMessage({
       provider: "repoatlas",
       integration: "native",
       rule: "test-only-public-export",
-      file: "src/providers/test-only-public-exports.js",
+      file: "src/infrastructure/repository/checks/test-only-public-exports.js",
     },
   ],
 });

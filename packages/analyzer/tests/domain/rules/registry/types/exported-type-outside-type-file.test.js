@@ -15,7 +15,7 @@ describe("TYPE-001 exportedTypeOutsideTypeFile", () => {
           provider: "repoatlas",
           integration: "repository-check",
           rule: "type-locality",
-          file: "src/checks/check-type-locality.mjs",
+          file: "src/infrastructure/repository/check-type-locality.mjs",
         },
       ],
     });

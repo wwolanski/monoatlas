@@ -39,7 +39,7 @@ export const sourceDirectory = defineMessage({
       provider: "repoatlas",
       integration: "native",
       rule: "source-directory",
-      file: "src/providers/source-directory.js",
+      file: "src/infrastructure/repository/checks/source-directory.js",
     },
   ],
 });

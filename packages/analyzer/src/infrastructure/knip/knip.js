@@ -9,10 +9,9 @@ import ts from "typescript";
 import { declaredScaffoldNode } from "#src/infrastructure/eslint/base-scaffold.js";
 import { createDiagnostic } from "#src/domain/diagnostics/diagnostic.js";
 import { DEFAULT_REPOATLAS_TSCONFIG } from "#src/domain/configuration/repository-config.js";
-import { loadConfig } from "#src/infrastructure/configuration/load-config.js";
 import { getRuleControl } from "#src/domain/rules/rule-controls.js";
 import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";
-import { requiredIntegrationDependencies } from "#src/providers/library-integration-manifests.js";
+import { requiredIntegrationDependencies } from "#src/infrastructure/repository/checks/library-integration-manifests.js";
 import { resolveClientTesting, resolvePackageTesting } from "#src/domain/architecture/client-testing.js";
 
 const KNIP_NO_TSCONFIG = ".repoatlas/.repoatlas-no-tsconfig.json";
@@ -285,8 +284,7 @@ export function normalizeKnipReport(
       }
     }
   }
-  diagnostics.scaffoldFiles = scaffoldFiles;
-  return diagnostics;
+  return { diagnostics, scaffoldFiles };
 }
 
 export function runKnip({
@@ -296,6 +294,7 @@ export function runKnip({
   project = DEFAULT_REPOATLAS_TSCONFIG,
   ruleControls = {},
   ignores = [],
+  repositoryConfig = null,
   execute = spawnSync,
 } = {}) {
   const enabledIssueTypes = Object.entries(KNIP_ISSUE_RULES)
@@ -303,7 +302,7 @@ export function runKnip({
       isRuleEnabled(ruleControls, metadata.ruleId, undefined, { root }),
     )
     .map(([issueType]) => issueType);
-  if (enabledIssueTypes.length === 0) return [];
+  if (enabledIssueTypes.length === 0) return { diagnostics: [], scaffoldFiles: [] };
 
   const runtime = resolveKnipRuntime();
   const configPath = path.resolve(root, config);
@@ -342,29 +341,33 @@ export function runKnip({
     stdio: ["ignore", "pipe", "pipe"],
   });
   if (result.error) throw result.error;
+  if (result.signal || (result.status !== 0 && result.status !== 1)) {
+    const failure =
+      result.stderr ||
+      result.stdout ||
+      (result.signal
+        ? `Knip failed with signal ${result.signal}`
+        : `Knip failed with exit code ${result.status}`);
+    throw new Error(failure.trim());
+  }
   let report;
   try {
     report = parseKnipJson(result.stdout ?? "");
   } catch (error) {
-    if (result.status !== 0) {
+    if (result.status === 1) {
       throw new Error((result.stderr || result.stdout || "Knip failed").trim());
     }
     throw error;
   }
-  let scaffoldSettings = null;
-  try {
-    const repositoryConfig = loadConfig(root);
-    scaffoldSettings = {
+  const scaffoldSettings = repositoryConfig
+    ? {
       architecture: repositoryConfig.architecture,
       paths: repositoryConfig.paths,
       testing: repositoryConfig.testing,
       selection: repositoryConfig.scaffolding?.selection ?? { excluded: [], examples: [] },
       includeRoots: ["packages", "tests"].filter((role) => repositoryConfig.paths[role] !== null),
-    };
-  } catch {
-    // Config loading is already reported by the analyzer orchestration layer.
-    // Knip normalization can still preserve its normal diagnostics without scaffold context.
-  }
+    }
+    : null;
   return normalizeKnipReport(report, {
     root,
     ruleControls,

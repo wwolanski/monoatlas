@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { repositoryConfigurationScope } from "@/analysis/configuration-scope.js";
+import { repositoryConfigurationScope } from "@/application/analysis/configuration-scope.js";
 
 describe("repository configuration scope", () => {
   it("reports explicit exclusions and command selection without claiming execution", () => {

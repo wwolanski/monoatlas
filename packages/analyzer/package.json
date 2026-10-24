@@ -16,7 +16,7 @@
     "./core": "./src/public/core.js",
     "./eslint": "./src/public/eslint.js",
     "./extension": "./src/public/extension.js",
-    "./providers": "./src/providers/index.js",
+    "./providers": "./src/public/providers.js",
     "./registry": {
       "browser": "./src/public/registry-browser.js",
       "default": "./src/public/registry.js"

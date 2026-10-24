@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { checkLibraryDependencies } from "@/providers/library-dependencies.js";
+import { checkLibraryDependencies } from "@/infrastructure/repository/checks/library-dependencies.js";
 
 const roots = [];
 const packageNames = ["@tanstack/query-core", "@tanstack/react-query"];

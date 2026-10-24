@@ -7,7 +7,7 @@ import { isIgnoredPath } from "#src/repository/ignored-path.js";
 import { getRuleControl } from "#src/domain/rules/rule-controls.js";
 import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";
 import { createDiagnostic } from "#src/domain/diagnostics/diagnostic.js";
-import { libraryIntegrationManifestScopes } from "#src/providers/library-integration-manifests.js";
+import { libraryIntegrationManifestScopes } from "#src/infrastructure/repository/checks/library-integration-manifests.js";
 
 export const LIBRARY_DEPENDENCIES_RULE_ID = "DEPS-006";
 

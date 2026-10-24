@@ -1,7 +1,7 @@
 import {
   analyzeTypeLocality,
   formatTypeLocalityReport,
-} from "#src/checks/type-locality.mjs";
+} from "#src/infrastructure/repository/type-locality.mjs";
 import { loadConfig } from "#src/infrastructure/configuration/load-config.js";
 
 const json = process.argv.includes("--format=json");

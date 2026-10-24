@@ -11,7 +11,7 @@ import { materializeRepositoryConfig } from "@repoatlas/analyzer/config";
 import {
   runExtensionCheck,
   validateExtensionChecks,
-} from "@/checks/extension-check.js";
+} from "@/infrastructure/extensions/extension-check.js";
 
 describe("repository extension checks", () => {
   it("uses the registry default severity in the standalone runner", () => {
@@ -50,7 +50,7 @@ export default {
 
       const result = spawnSync(
         process.execPath,
-        [path.join(analyzerRoot, "src/checks/run-extension-check.mjs"), "stale-generated"],
+        [path.join(analyzerRoot, "src/infrastructure/extensions/run-extension-check.mjs"), "stale-generated"],
         { cwd: root, encoding: "utf8" },
       );
 

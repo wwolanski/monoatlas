@@ -7,7 +7,7 @@ import { parse, stringify } from "yaml";
 
 import { analyzeRepository } from "@repoatlas/analyzer";
 import { materializeRepositoryConfig } from "@repoatlas/analyzer/config";
-import { checkReferenceStructure } from "@/providers/reference-structure.js";
+import { checkReferenceStructure } from "@/infrastructure/repository/checks/reference-structure.js";
 
 const roots = [];
 const architecture = {

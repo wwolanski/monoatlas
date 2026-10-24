@@ -3,12 +3,18 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { analysisStages } from "#src/application/analysis/stages.js";
+
 import { diagnosticsSummary } from "#src/domain/diagnostics/diagnostic.js";
 import { lintMessageRegistry } from "#src/domain/rules/registry/index.js";
-import { lintDiagnostics } from "#src/analysis/lint-diagnostics.js";
+import { lintDiagnostics } from "#src/infrastructure/eslint/lint-diagnostics.js";
+import {
+  createExecutionRecord,
+  repositoryScope,
+} from "#src/application/analysis/execution-evidence.js";
 import {
   validateExtensionChecks,
-} from "#src/checks/extension-check.js";
+} from "#src/infrastructure/extensions/extension-check.js";
 import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";
 import { resolveRepositoryRoot } from "#src/workspace/repository-root.js";
 
@@ -24,7 +30,7 @@ export function resolveEslintBin() {
 }
 
 function resolveEslintConfig() {
-  return fileURLToPath(new URL("../infrastructure/eslint/config.js", import.meta.url));
+  return fileURLToPath(new URL("./config.js", import.meta.url));
 }
 
 export function runLint({
@@ -42,6 +48,7 @@ export function runLint({
   environment = process.env,
   registry = lintMessageRegistry,
   includeOutput = false,
+  executors = analysisStages.find((stage) => stage.id === "lint").executors,
 } = {}) {
   const repositoryRoot = resolveRepositoryRoot(root);
   const checksOnly = eslintArgs.includes("--checks-only");
@@ -57,10 +64,10 @@ export function runLint({
     throw new Error("RepoAtlas owns the ESLint configuration, diagnostic format and failure policy; configure rules through .repoatlas.");
   }
   const checker = fileURLToPath(
-    new URL("../checks/check-type-locality.mjs", import.meta.url),
+    new URL("../repository/check-type-locality.mjs", import.meta.url),
   );
   const extensionChecker = fileURLToPath(
-    new URL("../checks/run-extension-check.mjs", import.meta.url),
+    new URL("../extensions/run-extension-check.mjs", import.meta.url),
   );
   const validatedExtensionChecks = validateExtensionChecks(extensionChecks);
   const commands = [
@@ -100,6 +107,7 @@ export function runLint({
   const results = [];
   const diagnostics = [];
   const errors = [];
+  const execution = [];
   for (const command of commands) {
     write(`\n=== ${command.name} ===`);
     const result = execute(process.execPath, command.args, {
@@ -137,6 +145,28 @@ export function runLint({
       status: failure || summary.errors ? 1 : 0,
       ...(includeOutput ? { stdout: result.stdout ?? "", stderr: result.stderr ?? "", summary } : {}),
     });
+    const linkedExecutors = [
+      ...executors,
+      ...Object.values(registry)
+        .flatMap((definitions) => Object.values(definitions))
+        .flatMap((definition) => definition.executors ?? []),
+    ].filter((candidate) => candidate.rule === command.name);
+    const uniqueExecutors = new Map(linkedExecutors.map((candidate) => [
+      JSON.stringify({
+        provider: candidate.provider,
+        integration: candidate.integration,
+        rule: candidate.rule,
+      }),
+      { provider: candidate.provider, integration: candidate.integration, rule: candidate.rule },
+    ]));
+    for (const executor of uniqueExecutors.values()) {
+      execution.push(createExecutionRecord({
+        executor,
+        status: failure ? "failed" : "completed",
+        scope: repositoryScope(`${command.name} command outcome only; per-rule and per-path coverage is unknown.`),
+        ...(failure ? { error: failure.message } : {}),
+      }));
+    }
   }
   return {
     ok: errors.length === 0 && diagnostics.every((diagnostic) => diagnostic.severity !== "error"),
@@ -144,5 +174,6 @@ export function runLint({
     diagnostics,
     errors,
     combinedSummary: diagnosticsSummary(diagnostics),
+    execution,
   };
 }

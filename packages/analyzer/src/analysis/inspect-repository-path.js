@@ -1,7 +1,7 @@
 import { createResolverContext } from "#src/repository/resolver-context.js";
 import path from "node:path";
 import { getArchitectureOptions } from "#src/domain/architecture/decision-options.js";
-import { repositoryControlCoverage } from "#src/analysis/control-coverage.js";
+import { repositoryControlCoverage } from "#src/infrastructure/repository/control-coverage.js";
 import { createReferenceArchitecture } from "#src/domain/architecture/reference.js";
 import { getNodeInspection, resolveArchitecturePath } from "#src/domain/architecture/node-inspection.js";
 import { readRepositoryConfig } from "#src/infrastructure/configuration/load-config.js";

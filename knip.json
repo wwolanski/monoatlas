@@ -27,8 +27,8 @@
         "!tests/fixtures/**"
       ],
       "entry": [
-        "src/checks/check-type-locality.mjs",
-        "src/checks/run-extension-check.mjs",
+        "src/infrastructure/repository/check-type-locality.mjs",
+        "src/infrastructure/extensions/run-extension-check.mjs",
         "tests/**/*.test.js"
       ]
     },

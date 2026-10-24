@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { checkReactPlatform, reactPlatformScope } from "@/providers/react-platform.js";
+import { checkReactPlatform, reactPlatformScope } from "@/infrastructure/repository/checks/react-platform.js";
 
 const roots = [];
 

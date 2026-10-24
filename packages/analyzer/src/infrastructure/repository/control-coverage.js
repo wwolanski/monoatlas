@@ -4,13 +4,12 @@ import { getRuleControl } from "#src/domain/rules/rule-controls.js";
 import { isRuleExcepted } from "#src/infrastructure/repository/rule-controls.js";
 import { builtinEslintExecutorAvailability } from "#src/infrastructure/eslint/integration-descriptors.js";
 import { lintMessageRegistry, collectRuleDefinitions } from "#src/domain/rules/registry/index.js";
-import { EXECUTABLE_CHECKS } from "#src/analysis/execution-evidence.js";
+import { analysisStages, availableStageExecutors } from "#src/application/analysis/stages.js";
 
 const executorKey = (executor) => `${executor.provider}:${executor.integration}:${executor.rule}`;
-const builtinExecutors = new Set(EXECUTABLE_CHECKS.map(executorKey));
 const eslintIntegrations = new Set(["custom-eslint-rule", "eslint-plugin", "core-rule"]);
 
-function builtinAvailable(executor) {
+function builtinAvailable(executor, builtinExecutors) {
   if (eslintIntegrations.has(executor.integration)) return builtinEslintExecutorAvailability(executor) === "available";
   return builtinExecutors.has(executorKey(executor));
 }
@@ -18,7 +17,8 @@ function builtinAvailable(executor) {
 /** Runtime facts for the pure coverage projection; never execute repository code. */
 export function repositoryControlCoverage({ config, rules, reviews = [], path = null,
   registry = lintMessageRegistry, execution = null, diagnostics = [], command = null,
-  extension = null } = {}) {
+  extension = null, stages = analysisStages } = {}) {
+  const builtinExecutors = new Set(availableStageExecutors(stages).map(executorKey));
   const definitions = collectRuleDefinitions(registry).map(({ definition }) => definition);
   const controls = {};
   const exceptedRules = [];
@@ -37,7 +37,7 @@ export function repositoryControlCoverage({ config, rules, reviews = [], path = 
       const extensionAvailable = executor.integration === "repository-check" && extension?.checks?.some((check) => check.name === executor.rule && check.ruleId === definition.code) ||
         executor.integration === "custom-eslint-rule" && Object.entries(extension?.rules ?? {}).some(([name, rule]) =>
           rule.ruleId === definition.code && executor.rule === `repoatlas-custom/${name}` && typeof rule.rule?.create === "function");
-      if (builtinAvailable(executor) || extensionAvailable) availableExecutors.push(executor);
+      if (builtinAvailable(executor, builtinExecutors) || extensionAvailable) availableExecutors.push(executor);
       else unknownExecutors.push(executor);
       const tool = eslintIntegrations.has(executor.integration) ? "eslint" : executor.provider === "typescript" ? "typecheck" : executor.provider === "knip" ? "knip" : null;
       const selected = command === null || (tool === "eslint" ? ["check", "lint"].includes(command) :

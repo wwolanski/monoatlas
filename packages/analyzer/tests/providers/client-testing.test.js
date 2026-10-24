@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { clientTestingCatalog } from "@/domain/architecture/client-testing.js";
-import { checkClientTesting } from "@/providers/client-testing.js";
+import { checkClientTesting } from "@/infrastructure/repository/checks/client-testing.js";
 
 const roots = [];
 

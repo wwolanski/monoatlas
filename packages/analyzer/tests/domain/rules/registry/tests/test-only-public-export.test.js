@@ -15,7 +15,7 @@ describe("TEST-002 testOnlyPublicExport", () => {
           provider: "repoatlas",
           integration: "native",
           rule: "test-only-public-export",
-          file: "src/providers/test-only-public-exports.js",
+          file: "src/infrastructure/repository/checks/test-only-public-exports.js",
         },
       ],
     });

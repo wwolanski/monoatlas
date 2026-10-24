@@ -90,13 +90,13 @@ describe("architecture enforcement", () => {
     expect(issues.some((issue) => issue.includes("runtime.js") && issue.includes("reachable from a browser export"))).toBe(true);
   });
 
-  it("rejects runtime cycles and dependencies from providers back to orchestration", () => {
+  it("rejects runtime cycles across application and its concrete adapter", () => {
     const issues = repository({
-      "packages/analyzer/src/analysis/check.js": 'import "#src/providers/check.js";',
-      "packages/analyzer/src/providers/check.js": 'import "#src/analysis/check.js";',
+      "packages/analyzer/src/application/analysis/check.js": 'import "#src/infrastructure/repository/check.js";',
+      "packages/analyzer/src/infrastructure/repository/check.js": 'import "#src/application/analysis/check.js";',
     }).join("\n");
     expect(issues).toContain("Runtime import cycle");
-    expect(issues).toContain("providers cannot depend on analysis");
+    expect(issues).toContain("Analyzer application may import only domain and application");
   });
 
   it("keeps browser data exports independent of third-party runtime adapters", () => {
@@ -190,16 +190,16 @@ describe("architecture enforcement", () => {
   });
 
   it("limits migration exceptions to their exact importer and target", () => {
-    const descriptor = "packages/analyzer/src/infrastructure/eslint/integration-descriptors.js";
+    const descriptor = "packages/analyzer/src/workspace/repository-root.js";
     expect(repository({
-      [descriptor]: "export const integrations = [];",
-      "packages/analyzer/src/analysis/control-coverage.js": 'import "#src/infrastructure/eslint/integration-descriptors.js";',
+      [descriptor]: "export const resolveRoot = () => {};",
+      "packages/analyzer/src/infrastructure/eslint/lint-runner.js": 'import "#src/workspace/repository-root.js";',
     })).toEqual([]);
     const issues = repository({
-      [descriptor]: "export const integrations = [];",
-      "packages/analyzer/src/infrastructure/eslint/other-descriptors.js": "export const integrations = [];",
-      "packages/analyzer/src/analysis/control-coverage.js": 'import "#src/infrastructure/eslint/other-descriptors.js";',
-      "packages/analyzer/src/analysis/other-coverage.js": 'import "#src/infrastructure/eslint/integration-descriptors.js";',
+      [descriptor]: "export const resolveRoot = () => {};",
+      "packages/analyzer/src/workspace/other-root.js": "export const resolveRoot = () => {};",
+      "packages/analyzer/src/infrastructure/eslint/lint-runner.js": 'import "#src/workspace/other-root.js";',
+      "packages/analyzer/src/infrastructure/eslint/other-runner.js": 'import "#src/workspace/repository-root.js";',
     }).join("\n");
     expect(issues.match(/Keep the migration boundary explicit/g)).toHaveLength(2);
   });

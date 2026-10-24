@@ -1,0 +1,144 @@
+import { diagnosticsSummary } from "#src/domain/diagnostics/diagnostic.js";
+import { lintMessageRegistry, mergeRuleRegistries, validateRuleConfiguration } from "#src/domain/rules/registry/index.js";
+import { createExecutionEvidence } from "#src/application/analysis/execution-evidence.js";
+import { repositoryConfigurationScope, unavailableConfigurationScope } from "#src/application/analysis/configuration-scope.js";
+import { stageSelected } from "#src/application/analysis/stages.js";
+
+function configurationFailure({ command, root, format, issues }) {
+  const summary = diagnosticsSummary([]);
+  return {
+    apiVersion: "repoatlas.analysis/v1",
+    ok: false, command, root, format, diagnostics: [], lintResults: [],
+    errors: issues.map((issue) => ({ stage: "configuration", ...issue })),
+    execution: createExecutionEvidence(),
+    coverage: null,
+    configuration: unavailableConfigurationScope(command),
+    summary, providerSummary: summary,
+  };
+}
+
+function workspaceLoadIssue(error, repositoryRoot) {
+  const message = error instanceof Error ? error.message : String(error);
+  if (!message.includes("Cannot find package '@repoatlas/analyzer")) {
+    return {
+      field: ".repoatlas/index.js",
+      message,
+    };
+  }
+
+  return {
+    field: ".repoatlas/index.js",
+    message:
+      `${message}\n` +
+      "The repository extension is loaded from the repository root, so Node " +
+      "must be able to resolve the RepoAtlas package from that root.",
+    hint:
+      `Run \`npm install --save-dev @repoatlas/analyzer\` from \`${repositoryRoot}\` (not from a nested package such as \`client/\`), then run RepoAtlas again.`,
+  };
+}
+
+/** Run repository checks without changing its configuration or writing terminal output. */
+export async function analyzeRepository(operations, {
+  root,
+  command = "check",
+  eslintArgs = [],
+  write = () => {},
+  writeOutput = () => {},
+} = {}) {
+  if (!["check", "lint", "repo", "typecheck", "dead-code"].includes(command)) {
+    throw new TypeError(`Unknown analysis command: ${command}`);
+  }
+  const { createResolverContext, resolveRepositoryRoot, loadConfig, validateRepositoryLayout, loadWorkspaceCustomization,
+    repositoryControlCoverage, stages } = operations;
+  const resolverContext = createResolverContext();
+  const repositoryRoot = resolveRepositoryRoot(root);
+  let config;
+  try {
+    config = loadConfig(repositoryRoot);
+  } catch (error) {
+    const format = "text";
+    return configurationFailure({
+      command,
+      root: repositoryRoot,
+      format,
+      issues: Array.isArray(error?.issues) && error.issues.length > 0
+        ? error.issues
+        : [{ field: ".repoatlas/config.yaml", message: error instanceof Error ? error.message : String(error) }],
+      write,
+    });
+  }
+
+  const format = config.tools.output.format;
+  const layoutIssues = validateRepositoryLayout(config, { command });
+  if (layoutIssues.length > 0) {
+    return configurationFailure({
+      command,
+      root: repositoryRoot,
+      format,
+      issues: layoutIssues,
+      write,
+    });
+  }
+
+  let workspace;
+  try {
+    workspace = await loadWorkspaceCustomization(repositoryRoot);
+  } catch (error) {
+    return configurationFailure({
+      command,
+      root: repositoryRoot,
+      format,
+      issues: [workspaceLoadIssue(error, repositoryRoot)],
+      write,
+    });
+  }
+  let registry;
+  try {
+    registry = mergeRuleRegistries(
+      lintMessageRegistry,
+      workspace.extension.registry,
+    );
+    validateRuleConfiguration(registry, config.rules);
+  } catch (error) {
+    return configurationFailure({
+      command,
+      root: repositoryRoot,
+      format,
+      issues: [
+        {
+          field: ".repoatlas/config.yaml",
+          message: error instanceof Error ? error.message : String(error),
+        },
+      ],
+      write,
+    });
+  }
+  const diagnostics = [];
+  const scaffoldFiles = [];
+  const errors = [];
+  const execution = createExecutionEvidence();
+  const lintResults = [];
+  const providerDiagnostics = [];
+  const context = { root: repositoryRoot, config, command, eslintArgs, registry, workspace, resolverContext };
+  for (const stage of stages) {
+    if (!stageSelected(stage, context)) continue;
+    const result = await stage.run(context, { write, writeOutput });
+    diagnostics.push(...result.diagnostics);
+    errors.push(...result.errors);
+    execution.records.push(...result.execution);
+    scaffoldFiles.push(...(result.scaffoldFiles ?? []));
+    lintResults.push(...(result.results ?? []));
+    if (stage.id !== "lint") providerDiagnostics.push(...result.diagnostics);
+  }
+  const providerSummary = diagnosticsSummary(providerDiagnostics);
+  const summary = diagnosticsSummary(diagnostics);
+  return {
+    apiVersion: "repoatlas.analysis/v1",
+    ok: summary.errors === 0 && errors.length === 0 && lintResults.every((result) => result.status === 0),
+    command, root: repositoryRoot, format, diagnostics, errors, lintResults, summary, providerSummary,
+    execution,
+    configuration: repositoryConfigurationScope(config, { command, eslintArgs }),
+    scaffoldFiles,
+    coverage: repositoryControlCoverage({ config, registry, execution, diagnostics, command, extension: workspace.extension, stages }),
+  };
+}

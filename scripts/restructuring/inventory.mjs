@@ -10,7 +10,7 @@ import { seedWorkspace } from "@repoatlas/analyzer/workspace";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const source = path.join(repository, "packages/analyzer/src");
-const destination = path.join(repository, "docs/vision/implementation/analyzer-m3/inventory.json");
+const destination = path.join(repository, "docs/vision/implementation/analyzer-m4/inventory.json");
 const promiseFunctions = new Set(["analyzeRepository", "applyRepositoryChangePlan", "loadWorkspaceCustomization"]);
 const mainFunctions = new Set(["analyzeRepository", "applyRepositoryChangePlan", "inspectRepositoryPath"]);
 const diagnosticNames = new Set(["checkerCertainties", "createDiagnostic", "diagnosticSeverities", "diagnosticsSummary", "formatDiagnostic"]);
@@ -99,7 +99,14 @@ export function migrationFor(file) {
     const migratedInM3 = file.startsWith("domain/architecture/") || file.startsWith("application/seed/") ||
       file === "application/changes/change-comparison.js" || file === "composition/architecture.js" ||
       file.startsWith("public/architecture.") || file.startsWith("infrastructure/generation/") && file !== "infrastructure/generation/discovered-tooling.js";
-    return { milestone: migratedInM3 ? "M3" : "M2", operation: "retained", targets: [file] };
+    const migratedInM4 = file.startsWith("application/analysis/") ||
+      ["composition/analysis.js", "infrastructure/repository/analysis-stage.js", "infrastructure/repository/control-coverage.js", "public/providers.js"].includes(file) ||
+      file.startsWith("infrastructure/knip/") || file.startsWith("infrastructure/typescript/") ||
+      file.startsWith("infrastructure/repository/checks/") ||
+      ["check-type-locality.mjs", "type-locality.mjs"].some((name) => file === `infrastructure/repository/${name}`) ||
+      ["analysis-stage.js", "lint-runner.js", "lint-diagnostics.js"].some((name) => file === `infrastructure/eslint/${name}`) ||
+      ["extension-check.js", "run-extension-check.mjs"].some((name) => file === `infrastructure/extensions/${name}`);
+    return { milestone: migratedInM4 ? "M4" : migratedInM3 ? "M3" : "M2", operation: "retained", targets: [file] };
   }
   if (splitFiles[file]) {
     const [milestone, targets] = splitFiles[file];
@@ -127,7 +134,7 @@ export function migrationFor(file) {
         : remainder === "validate-layout.js" ? `infrastructure/configuration/${remainder}`
           : `infrastructure/eslint/${remainder}`;
   } else if (owner === "analysis") {
-    milestone = "M4";
+    milestone = "M5";
     target = remainder === "lint-runner.js" ? "infrastructure/eslint/lint-runner.js"
       : remainder === "lint-diagnostics.js" ? "infrastructure/eslint/lint-diagnostics.js"
         : remainder === "inspect-repository-path.js" ? "application/inspection/inspect-repository-path.js"
@@ -208,8 +215,8 @@ export async function createInventory() {
     imports: captureDependencies(sources),
     publicExports: await capturePublicExports(),
     workers: [
-      { source: "checks/check-type-locality.mjs", target: "infrastructure/repository/check-type-locality.mjs", milestone: "M4", protocol: "Node subprocess; --format=json; cwd=consumer repository" },
-      { source: "checks/run-extension-check.mjs", target: "infrastructure/extensions/run-extension-check.mjs", milestone: "M4", protocol: "Node subprocess; check name + --format=json; cwd=consumer repository; loads consumer extension" },
+      { source: "infrastructure/repository/check-type-locality.mjs", target: "infrastructure/repository/check-type-locality.mjs", milestone: "M4", protocol: "Node subprocess; --format=json; cwd=consumer repository" },
+      { source: "infrastructure/extensions/run-extension-check.mjs", target: "infrastructure/extensions/run-extension-check.mjs", milestone: "M4", protocol: "Node subprocess; check name + --format=json; cwd=consumer repository; loads consumer extension" },
       { source: "infrastructure/eslint/config.js", target: "infrastructure/eslint/config.js", milestone: "M2", protocol: "CWD-sensitive flat config passed to ESLint subprocess; may load consumer extension" },
     ],
     externalRuntimes: [
@@ -238,6 +245,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     if (!isDeepStrictEqual(migrationMap(actual), migrationMap(expected))) {
       throw new Error("The analyzer source inventory changed. Assign new or moved files to a migration owner and update the map explicitly.");
     }
-    console.log("Public export contracts match the recorded M3 baseline; every source file has a current migration destination.");
+    console.log("Public export contracts match the recorded M4 baseline; every source file has a current migration destination.");
   }
 }

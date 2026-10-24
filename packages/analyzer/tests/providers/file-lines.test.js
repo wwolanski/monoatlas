@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { checkFileLines } from "@/providers/file-lines.js";
+import { checkFileLines } from "@/infrastructure/repository/checks/file-lines.js";
 
 const temporaryRoots = [];
 

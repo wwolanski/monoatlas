@@ -6,7 +6,7 @@ import { ESLint } from "eslint";
 import tseslint from "typescript-eslint";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { lintDiagnostics } from "@/analysis/lint-diagnostics.js";
+import { lintDiagnostics } from "@/infrastructure/eslint/lint-diagnostics.js";
 import {
   createQueryEslintConfigs,
   queryEslintPlugin,

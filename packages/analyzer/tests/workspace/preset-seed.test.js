@@ -6,7 +6,7 @@ import { analyzeRepository, inspectRepositoryPath } from "@repoatlas/analyzer";
 import { createReferenceArchitecture, getArchitectureOptions } from "@repoatlas/analyzer/architecture";
 import { loadConfig } from "@repoatlas/analyzer/config";
 import { seedWorkspace } from "@repoatlas/analyzer/workspace";
-import { checkReferenceStructure } from "@/providers/reference-structure.js";
+import { checkReferenceStructure } from "@/infrastructure/repository/checks/reference-structure.js";
 import { linkWorkspaceNodeModules } from "@tests/helpers/link-workspace-node-modules.js";
 
 const roots = [];

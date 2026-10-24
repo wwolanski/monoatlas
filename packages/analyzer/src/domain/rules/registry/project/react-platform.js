@@ -15,7 +15,7 @@ export const reactPlatform = defineMessage({
       provider: "repoatlas",
       integration: "native",
       rule: "react-platform",
-      file: "src/providers/react-platform.js",
+      file: "src/infrastructure/repository/checks/react-platform.js",
     },
   ],
 });
