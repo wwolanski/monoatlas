@@ -428,6 +428,14 @@
 .workspace-toolbar > .inspection-heading { grid-column: 2; grid-row: 1; display: flex; justify-content: center; min-width: 0; }
 .inspection-mode-pill { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; padding: 6px 8px 6px 12px; border: 1px solid var(--accent-a5); border-radius: 8px; background: var(--accent-a2); color: var(--accent-11); font-size: 11px; }
 .inspection-mode-pill > svg { flex-shrink: 0; }
+.inspection-mode-icon { animation: inspection-icon-glow 2.8s ease-in-out infinite; }
+@keyframes inspection-icon-glow {
+  0%, 100% { opacity: .6; filter: brightness(.9) drop-shadow(0 0 1px var(--accent-a4)); }
+  50% { opacity: 1; filter: brightness(1.25) drop-shadow(0 0 4px var(--accent-9)) drop-shadow(0 0 8px var(--accent-a8)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .inspection-mode-icon { animation: none; opacity: 1; filter: none; }
+}
 .inspection-mode-pill > span { color: var(--gray-11); white-space: nowrap; }
 .inspection-mode-pill strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .inspection-mode-pill .inspection-owner { border-left: 1px solid var(--accent-a5); padding-left: 8px; font-family: var(--font-mono); font-size: 10px; }
