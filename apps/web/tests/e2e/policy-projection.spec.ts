@@ -20,6 +20,17 @@ async function choose(page: Page, label: string, value: string): Promise<void> {
   await expect(trigger).toContainText(value);
 }
 
+async function expandLatestEdit(history: Locator): Promise<Locator> {
+  const edit = history.getByRole("button", { name: /^Inspect edit \d+$/ }).first();
+  await edit.click();
+  await expect(edit).toHaveAttribute("aria-expanded", "true");
+  const detailsId = await edit.getAttribute("aria-controls");
+  const details = history.locator(`[id="${detailsId}"]`);
+  const revision = (await edit.getAttribute("aria-label"))?.match(/^Inspect edit (\d+)$/)?.[1];
+  await expect(details.getByRole("table", { name: `Affected contracts for edit ${revision}`, exact: true })).toBeVisible();
+  return details;
+}
+
 async function showLocalState(page: Page): Promise<void> {
   const decision = page.locator('[data-decision-id="ui-local-state"]');
   await decision.getByText(`Policy effects for ${localState}`, { exact: true }).click();
@@ -68,7 +79,20 @@ test("changes the local-state condition with unchanged folders and ARCH-032, usi
   const paths = await page.locator(".file-select").evaluateAll((entries) => entries.map((entry) => entry.getAttribute("aria-label")));
 
   await choose(page, localState, "Components + presentation hooks");
-  await expect(page.getByRole("region", { name: "Policy contract changes", exact: true })).toContainText("components → components-and-hooks");
+  const contractChanges = page.getByRole("button", { name: "Contract changes", exact: true });
+  await contractChanges.click();
+  const history = page.getByRole("dialog", { name: "Contract changes", exact: true });
+  await expect(history.getByRole("table", { name: "Contract change history", exact: true })).toBeVisible();
+  const editDetails = await expandLatestEdit(history);
+  const change = editDetails.getByRole("button", { name: /^Inspect React local state ownership change \d+$/ }).first();
+  await change.click();
+  await expect(change).toHaveAttribute("aria-expanded", "true");
+  const detailsId = await change.getAttribute("aria-controls");
+  const changeDetails = editDetails.locator(`[id="${detailsId}"]`);
+  await expect(changeDetails).toContainText("Components only");
+  await expect(changeDetails).toContainText("Components + presentation hooks");
+  await page.keyboard.press("Escape");
+  await expect(history).toHaveCount(0);
   await expect(explanation).toContainText("or a presentation hook in the selected hook boundary");
   await expect(explanation).not.toContainText("a hook in that directory remains a hook");
   await expect(explanation.getByRole("button", { name: "Control status for ARCH-032: Not run", exact: true })).toBeVisible();
@@ -215,10 +239,35 @@ test("compares the reconciled React runtime contract after its dependent choices
   await choose(page, "Shared UI state implementation", "React reducer + context");
   await expect(page.getByRole("combobox", { name: "UI state binding", exact: true })).toContainText("Separate hooks");
   await expect(page.getByRole("combobox", { name: "UI state writes", exact: true })).toContainText("Through actions");
-  const changes = page.getByRole("region", { name: "Policy contract changes", exact: true });
-  await expect(changes).toContainText(localStateEffect);
-  await expect(changes).toContainText("conditions");
-  await expect(changes).toContainText("The owning React state runtime may implement its shared state with React state APIs.");
+  const contractChanges = page.getByRole("button", { name: "Contract changes", exact: true });
+  await contractChanges.click();
+  const history = page.getByRole("dialog", { name: "Contract changes", exact: true });
+  const edits = history.getByRole("button", { name: /^Inspect edit \d+$/ });
+  await expect(edits).toHaveCount(4);
+  const edit = edits.first();
+  const editRow = edit.locator("xpath=ancestor::tr[1]");
+  await expect(editRow).toContainText("Shared UI state implementation");
+  await expect(editRow).toContainText("orders");
+  await expect(editRow).toContainText(/\d+ affected/i);
+  await expect(editRow).toContainText("Custom external store");
+  await expect(editRow).toContainText("React reducer + context");
+  const editDetails = await expandLatestEdit(history);
+  const nestedEffects = editDetails.getByRole("button", { name: /^Inspect .* change \d+$/ });
+  const effectLabels = await nestedEffects.evaluateAll((buttons) => buttons.map((button) => button.getAttribute("aria-label") ?? button.textContent ?? ""));
+  expect(effectLabels.some((label) => /binding/i.test(label))).toBe(true);
+  expect(effectLabels.some((label) => /write|access/i.test(label))).toBe(true);
+  expect(effectLabels.some((label) => /local state/i.test(label))).toBe(true);
+  const change = editDetails.getByRole("button", { name: /^Inspect React local state ownership change \d+$/ }).first();
+  await change.click();
+  await expect(change).toHaveAttribute("aria-expanded", "true");
+  const detailsId = await change.getAttribute("aria-controls");
+  const changeDetails = editDetails.locator(`[id="${detailsId}"]`);
+  await expect(changeDetails).toContainText("React reducer + context");
+  const conditions = changeDetails.locator("details").filter({ hasText: "Conditions by location" });
+  await conditions.getByText("Conditions by location", { exact: true }).click();
+  await expect(conditions).toContainText("The owning React state runtime may implement its shared state with React state APIs.");
+  await page.keyboard.press("Escape");
+  await expect(history).toHaveCount(0);
   await category(page, "UI");
   await showLocalState(page);
   await inspect(page, `${ui}/providers/ui-state`);

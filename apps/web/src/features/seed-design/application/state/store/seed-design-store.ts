@@ -14,7 +14,9 @@ export function createSeedDesignStore(initialDocument?: SeedDocument): StoreApi<
       if (next === state.document) return state;
       const projectionChanged = next.configuration !== state.document.configuration || next.featureNames !== state.document.featureNames ||
         next.selection !== state.document.selection || next.applications !== state.document.applications || next.paths !== state.document.paths;
-      return { document: next, projection: projectionChanged ? projectSeedDesign(next, state.projection) : state.projection };
+      const projection = projectionChanged ? projectSeedDesign(next, state.projection) : state.projection;
+      return { document: next, projection,
+        lastChange: projectionChanged ? { command, owner: state.document.activeFeatureName, before: state.projection, after: projection } : state.lastChange };
     });
     const actions: SeedDesignActions = {
       setActiveFeatureName: (name) => edit({ type: "select-feature", name }),
@@ -36,6 +38,6 @@ export function createSeedDesignStore(initialDocument?: SeedDocument): StoreApi<
       clearSelectionNotice: () => edit({ type: "dismiss-notice" }),
       reset: () => edit({ type: "reset" }),
     };
-    return { document, projection: projectSeedDesign(document), actions };
+    return { document, projection: projectSeedDesign(document), lastChange: null, actions };
   });
 }

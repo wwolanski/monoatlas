@@ -12,3 +12,4 @@ export const selectProject = (state: SeedDesignState): SeedDesignState["projecti
 export const selectProjectionError = (state: SeedDesignState): string | null => state.projection.error;
 export const selectValid = (state: SeedDesignState): boolean => state.projection.error === null;
 export const selectActions = (state: SeedDesignState): SeedDesignState["actions"] => state.actions;
+export const selectLastChange = (state: SeedDesignState): SeedDesignState["lastChange"] => state.lastChange;

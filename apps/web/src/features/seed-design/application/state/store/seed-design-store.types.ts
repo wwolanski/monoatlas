@@ -1,4 +1,4 @@
-import type { SeedDocument, SeedProjection } from "@web/features/seed-design/domain/seed-document.types.js";
+import type { SeedDocument, SeedEdit, SeedProjection } from "@web/features/seed-design/domain/seed-document.types.js";
 
 import type { ClientTestingOptions } from "@repoatlas/analyzer/architecture";
 
@@ -26,5 +26,13 @@ export interface SeedDesignActions {
 export interface SeedDesignState {
   document: SeedDocument;
   projection: SeedProjection;
+  lastChange: SeedDesignChange | null;
   actions: SeedDesignActions;
+}
+
+export interface SeedDesignChange {
+  command: SeedEdit;
+  owner: string;
+  before: SeedProjection;
+  after: SeedProjection;
 }

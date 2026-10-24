@@ -1,12 +1,11 @@
 import type { SeedDocument } from "@web/features/seed-design/domain/seed-document.types.js";
 
-import type { ArchitecturePolicyModel, PolicyEffectComparison, ArchitectureDecisionRecord, ArchitectureSelections, ClientTestingOptions, DecisionReferenceArchitecture, SeedProject } from "@repoatlas/analyzer/architecture";
+import type { ArchitecturePolicyModel, ArchitectureDecisionRecord, ArchitectureSelections, ClientTestingOptions, DecisionReferenceArchitecture, SeedProject } from "@repoatlas/analyzer/architecture";
 import type { ReactNode } from "react";
 
 export interface ConfigurationProps {
   renderRuleReference?: (code: string) => ReactNode;
   policyModel?: ArchitecturePolicyModel;
-  policyComparison?: PolicyEffectComparison | null;
   policySelection?: { effectId: string; owner: string } | null;
   onPolicySelectionChange?: (selection: { effectId: string; owner: string } | null) => void;
   configurationTarget?: { decisionId: string; owner: string; revision: number } | null;

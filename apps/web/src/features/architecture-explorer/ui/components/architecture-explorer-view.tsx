@@ -33,7 +33,7 @@ function ProjectEntryInspector({ entry }: { entry: SeedProjectEntry }): ReactEle
 }
 
 
-export function ArchitectureExplorerView({ project, activeFeatureName, projectionError, sidebar, exportAction, featureCount, renderRuleReference, renderWorkspace, policySelection = null, onPolicySelectionChange, onConfigureDecision, policyProjectionNotice, onDismissPolicyProjectionNotice }: ArchitectureExplorerProps): ReactElement {
+export function ArchitectureExplorerView({ project, activeFeatureName, projectionError, sidebar, exportAction, contractChangesAction, featureCount, renderRuleReference, renderWorkspace, policySelection = null, onPolicySelectionChange, onConfigureDecision, policyProjectionNotice, onDismissPolicyProjectionNotice }: ArchitectureExplorerProps): ReactElement {
   const reducedMotion = useReducedMotion();
   const { state, actions } = useExplorerState();
   const projectTreeEntries = useMemo(() => selectProjectTreeEntries(project), [project]);
@@ -74,7 +74,7 @@ export function ArchitectureExplorerView({ project, activeFeatureName, projectio
       <div className="explorer-controls" role="region" aria-label="Explorer controls">
       <div className="explorer-heading"><div><span className="section-label">{state.treeView === "project" ? "SEED OUTPUT" : "ARCHITECTURE CONTRACT"}</span><span className="entry-count">{treeSource.length}</span></div><div className="explorer-actions">
         <div className="tree-view-switch" role="group" aria-label="Structure view"><button type="button" aria-pressed={state.treeView === "project"} onClick={() => actions.setTreeView("project")}>Seed output</button><button type="button" aria-pressed={state.treeView === "reference"} onClick={() => actions.setTreeView("reference")}>Architecture contract</button></div>
-        {state.treeView === "project" ? exportAction : null}
+        {contractChangesAction}{state.treeView === "project" ? exportAction : null}
         <TreeGuide /><Tooltip content="Expand all folders"><IconButton size="1" variant="ghost" color="gray" aria-label="Expand all" onClick={actions.expandAll}><ChevronDownIcon /></IconButton></Tooltip><Tooltip content="Collapse all folders"><IconButton size="1" variant="ghost" color="gray" aria-label="Collapse all" onClick={() => actions.collapseAll(treeSource.map((node) => node.path))}><ChevronRightIcon /></IconButton></Tooltip></div>
       </div>
       {policyProjection && <PolicyProjectionBanner projection={policyProjection} />}

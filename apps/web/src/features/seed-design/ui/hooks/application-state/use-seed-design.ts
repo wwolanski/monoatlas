@@ -1,8 +1,8 @@
 import { useContext } from "react";
 import { useStore } from "zustand";
 
-import { selectActions, selectActiveFeatureName, selectApplications, selectDesign, selectFeatureNames, selectOptions, selectPaths, selectProject, selectProjectionError, selectSelection, selectSelectionNotice, selectValid } from "@web/features/seed-design/application/state/selectors/seed-design-selectors.js";
-import type { SeedDesignActions } from "@web/features/seed-design/application/state/store/seed-design-store.types.js";
+import { selectActions, selectActiveFeatureName, selectApplications, selectDesign, selectFeatureNames, selectLastChange, selectOptions, selectPaths, selectProject, selectProjectionError, selectSelection, selectSelectionNotice, selectValid } from "@web/features/seed-design/application/state/selectors/seed-design-selectors.js";
+import type { SeedDesignActions, SeedDesignChange } from "@web/features/seed-design/application/state/store/seed-design-store.types.js";
 import type { SeedDocument } from "@web/features/seed-design/domain/seed-document.types.js";
 import { SeedDesignContext } from "@web/features/seed-design/ui/providers/application-state/seed-design-context.js";
 
@@ -20,6 +20,7 @@ interface SeedDesignView extends SeedDesignActions {
   project: SeedProject;
   projectionError: string | null;
   valid: boolean;
+  lastChange: SeedDesignChange | null;
 }
 
 export function useSeedDesign(): SeedDesignView {
@@ -37,5 +38,6 @@ export function useSeedDesign(): SeedDesignView {
   const projectionError = useStore(store, selectProjectionError);
   const valid = useStore(store, selectValid);
   const actions = useStore(store, selectActions);
-  return { featureNames, activeFeatureName, options, selection, selectionNotice, applications, paths, design, project, projectionError, valid, ...actions };
+  const lastChange = useStore(store, selectLastChange);
+  return { featureNames, activeFeatureName, options, selection, selectionNotice, applications, paths, design, project, projectionError, valid, lastChange, ...actions };
 }

@@ -14,6 +14,7 @@ export interface ArchitectureExplorerProps {
   projectionError: string | null;
   sidebar: ReactNode;
   exportAction: ReactNode;
+  contractChangesAction?: ReactNode;
   featureCount: number;
   renderRuleReference: (code: string) => ReactNode;
   renderWorkspace: (slots: WorkspaceSlots) => ReactElement;

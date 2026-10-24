@@ -1,4 +1,15 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
+
+async function expandEdit(dialog: Locator, edit: Locator) {
+  const revision = (await edit.getAttribute("aria-label"))?.match(/^Inspect edit (\d+)$/)?.[1];
+  expect(revision).toBeTruthy();
+  await edit.click();
+  await expect(edit).toHaveAttribute("aria-expanded", "true");
+  const detailsId = await edit.getAttribute("aria-controls");
+  const details = dialog.locator(`[id="${detailsId}"]`);
+  await expect(details.getByRole("table", { name: `Affected contracts for edit ${revision}`, exact: true })).toBeVisible();
+  return { details, revision: revision as string };
+}
 
 test("projects and compares the actual state strategy through the existing policy interface", async ({ page }) => {
   await page.goto("/structure.html");
@@ -6,6 +17,25 @@ test("projects and compares the actual state strategy through the existing polic
   const engine = page.locator('[data-decision-id="ui-state-engine"]');
   await engine.getByRole("combobox").click();
   await page.getByRole("radiogroup", { name: "Shared UI state implementation", exact: true }).getByRole("radio", { name: "Zustand v5", exact: true }).click();
+  const opener = page.getByRole("button", { name: "Contract changes", exact: true });
+  await opener.click();
+  const history = page.getByRole("dialog", { name: "Contract changes", exact: true });
+  await expect(history).toContainText("1 edit");
+  const edit = history.getByRole("button", { name: "Inspect edit 1", exact: true });
+  const { details } = await expandEdit(history, edit);
+  const affected = details.getByRole("button", { name: /^Inspect .* change 1$/ });
+  const affectedCount = await affected.count();
+  expect(affectedCount).toBeGreaterThan(1);
+  const search = history.getByRole("searchbox", { name: "Search contract changes", exact: true });
+  await search.fill("Zustand subscription strategy");
+  await expect(edit).toBeVisible();
+  await expect(edit.locator("xpath=ancestor::tr[1]")).toContainText("Shared UI state implementation");
+  await expect(details.getByRole("table", { name: "Affected contracts for edit 1", exact: true })).toBeVisible();
+  await expect(details.getByRole("button", { name: /^Inspect .* change 1$/ })).toHaveCount(affectedCount);
+  await search.clear();
+  await page.keyboard.press("Escape");
+  await expect(history).toHaveCount(0);
+
   const strategy = page.locator('[data-decision-id="ui-state-subscriptions"]');
   const control = strategy.getByRole("combobox");
   await control.click();
@@ -20,8 +50,20 @@ test("projects and compares the actual state strategy through the existing polic
   const paths = await page.locator(".file-select").evaluateAll((entries) => entries.map((entry) => entry.getAttribute("aria-label")));
   await control.click();
   await page.getByRole("radiogroup", { name: "Zustand subscription strategy", exact: true }).getByRole("radio", { name: "Atomic reads", exact: true }).click();
-  const changes = page.getByRole("region", { name: "Policy contract changes", exact: true });
-  await expect(changes).toContainText("selected → atomic");
+  const contractChanges = page.getByRole("button", { name: "Contract changes", exact: true });
+  await contractChanges.click();
+  const changes = page.getByRole("dialog", { name: "Contract changes", exact: true });
+  const editLatest = changes.getByRole("button", { name: /^Inspect edit \d+$/ }).first();
+  const { details: latestDetails } = await expandEdit(changes, editLatest);
+  const change = latestDetails.getByRole("button", { name: /^Inspect Zustand subscription strategy change \d+$/ }).first();
+  await change.click();
+  await expect(change).toHaveAttribute("aria-expanded", "true");
+  const detailsId = await change.getAttribute("aria-controls");
+  const changeDetails = latestDetails.locator(`[id="${detailsId}"]`);
+  await expect(changeDetails).toContainText("Selected snapshots");
+  await expect(changeDetails).toContainText("Atomic reads");
+  await page.keyboard.press("Escape");
+  await expect(changes).toHaveCount(0);
   await expect(projection).toContainText("Zustand subscription strategy");
   expect(await page.locator(".file-select").evaluateAll((entries) => entries.map((entry) => entry.getAttribute("aria-label")))).toEqual(paths);
   const path = "client/src/features/orders/ui/components";

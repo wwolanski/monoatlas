@@ -93,6 +93,35 @@ architecture:
         ui-state:
           preset: encapsulated
           version: 2
+    contract-changes:
+      decisions:
+        use-case-organization: flat
+        api-operations: null
+        api-contracts: null
+        state-selectors: null
+        cache-invalidation: null
+        server-cache-library: null
+        state-engine: null
+        state-binding: null
+        state-access: null
+        ui-state-engine: null
+        ui-state-binding: null
+        ui-state-access: null
+        ui-state-selectors: null
+        ui-state-actions: null
+        workflow-engine: null
+        ui-hooks: directory
+        ui-model: directory
+        ui-local-state: components-and-hooks
+        state-subscriptions: null
+        ui-state-subscriptions: null
+      extensions:
+        backend-integration: false
+        client-state: false
+        server-cache: false
+        ui-state: false
+        workflow-state: false
+      presets: {}
     registry:
       decisions:
         use-case-organization: flat
