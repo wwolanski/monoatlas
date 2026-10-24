@@ -79,14 +79,51 @@ function modelPurity(_effect, { node, facts }) {
     "Declared presentation models must remain independent of recognized React and state runtime values.", conditions);
 }
 
-function structure(effect, { reference, node }) {
+function structure(effect, { reference, node, path }) {
   const uiRole = effect.definitionId === "ui-model-structure" ? "model"
     : effect.parameters.placement === "colocated" ? "components" : "hooks";
-  const target = reference.nodes.some((entry) => entry.owner === effect.owner && entry.path === node.path && entry.uiRole === uiRole);
+  const target = path === node.path && reference.nodes.some((entry) => entry.owner === effect.owner && entry.path === node.path && entry.uiRole === uiRole);
   if (!target) return result("out-of-scope", "This node is outside the selected structural target.");
   const presence = ["optional", "required"].includes(node.presence) ? node.presence : "unknown";
   return result("out-of-scope", "Structural presence comes from the resolved node; selecting a layout does not require optional starter code.",
     [condition("node-presence", "Uses the existing resolved presence contract, independently of seed visibility.")], presence);
+}
+
+const evaluators = Object.freeze({
+  "ui-hook-placement": hookPlacement,
+  "ui-local-state": localState,
+  "ui-model-purity": modelPurity,
+  "ui-hook-structure": structure,
+  "ui-model-structure": structure,
+});
+
+/** Support is derived from the same dispatch table that evaluates the contract. */
+export function getUiPolicyEffectProjection(definitionId) {
+  return Object.hasOwn(evaluators, definitionId)
+    ? { support: "spatial", reason: "The shared UI responsibility evaluator resolves this effect; recognition conditions and execution remain separate." }
+    : { support: "unsupported", reason: "This policy effect does not have a shared spatial evaluator." };
+}
+
+/** Expose known source context without inventing facts about imported targets. */
+export function getUiPolicyEffectContext(effect, node) {
+  const evaluator = Object.hasOwn(evaluators, effect?.definitionId) ? evaluators[effect.definitionId] : null;
+  return {
+    boundary: node ? structuredClone(node) : null,
+    inputs: (effect?.unresolvedInputs ?? []).map((input) => {
+      const binding = structuredClone(input);
+      if (node && input.source === "role") {
+        return { ...binding, status: "resolved", value: structuredClone(node[input.field] ?? null), origins: [] };
+      }
+      if (node && input.source === "state-contract" && [hookPlacement, localState].includes(evaluator)) {
+        const runtimeEngine = evaluator === localState && node.statePolicy?.responsibility === "runtime" &&
+          ["react", "zustand"].includes(node.statePolicy.engine);
+        const engineDecision = runtimeEngine ? architectureDecisionCatalog.modules[node.statePolicy.module]?.state?.engineDecision : null;
+        const origins = engineDecision ? node.provenance?.filter((origin) => origin.kind === "decision" && origin.id === engineDecision) ?? [] : [];
+        return { ...binding, status: "resolved", value: structuredClone(node.statePolicy ?? null), origins: structuredClone(origins) };
+      }
+      return { ...binding, status: "context-required" };
+    }),
+  };
 }
 
 /**
@@ -102,9 +139,6 @@ export function evaluateUiPolicyEffect(effect, { reference, node, path = node?.p
   if (!ui || !within(path, ui)) return result("out-of-scope", "This effect applies only within its feature UI boundary.");
   if (effect.applicability === "unknown") return result("unknown", "The effective policy contract is unavailable.");
   const input = { reference, node, path, facts };
-  if (effect.definitionId === "ui-hook-placement") return hookPlacement(effect, input);
-  if (effect.definitionId === "ui-local-state") return localState(effect, input);
-  if (effect.definitionId === "ui-model-purity") return modelPurity(effect, input);
-  if (["ui-hook-structure", "ui-model-structure"].includes(effect.definitionId)) return structure(effect, input);
+  if (Object.hasOwn(evaluators, effect.definitionId)) return evaluators[effect.definitionId](effect, input);
   return result("unsupported", "This policy effect does not have a shared spatial evaluator.");
 }

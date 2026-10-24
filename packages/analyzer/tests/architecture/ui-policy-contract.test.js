@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createReferenceArchitecture, resolveArchitecturePath } from "@repoatlas/analyzer/architecture";
-import { evaluateUiPolicyEffect, resolveUiPolicyEffect } from "@/domain/architecture/ui-policy-contract.js";
+import { evaluateUiPolicyEffect, getUiPolicyEffectContext, getUiPolicyEffectProjection, resolveUiPolicyEffect } from "@/domain/architecture/ui-policy-contract.js";
 
 function reference(decisions = {}, extensions = {}) {
   return createReferenceArchitecture({ featureName: "orders", architecture: { decisions, extensions } });
@@ -61,6 +61,64 @@ describe("shared UI responsibility evaluation", () => {
     const ref = reference({ "ui-model": "colocated" });
     expect(evaluate(ref, "ui-model-structure", "components/view-model.ts")).toMatchObject({ permission: "out-of-scope", presence: "optional" });
     expect(evaluate(ref, "ui-model-purity", "components/view-model.ts")).toMatchObject({ permission: "conditional", presence: "out-of-scope" });
+    const directory = reference({ "ui-model": "directory", "ui-hooks": "directory" });
+    expect(evaluate(directory, "ui-model-structure", "model/arbitrary-helper.ts")).toMatchObject({ permission: "out-of-scope", presence: "out-of-scope" });
+    expect(evaluate(directory, "ui-hook-structure", "hooks/use-filter.ts")).toMatchObject({ permission: "out-of-scope", presence: "out-of-scope" });
+    const modelNode = directory.nodes.find(({ uiRole, kind }) => uiRole === "model" && kind === "directory");
+    expect(evaluateUiPolicyEffect(resolveUiPolicyEffect(directory, "ui-model-structure"), { reference: directory, node: modelNode }))
+      .toMatchObject({ presence: "optional" });
+  });
+
+  it("reports projection support from the actual evaluator dispatch", () => {
+    const ref = reference();
+    const node = ref.nodes.find(({ uiRole }) => uiRole === "components");
+    for (const id of ["ui-hook-placement", "ui-local-state", "ui-model-purity", "ui-hook-structure", "ui-model-structure"]) {
+      expect(getUiPolicyEffectProjection(id)).toMatchObject({ support: "spatial", reason: expect.any(String) });
+    }
+    expect(getUiPolicyEffectProjection("future-effect")).toMatchObject({ support: "unsupported", reason: expect.any(String) });
+    const effect = { ...resolveUiPolicyEffect(ref, "ui-local-state"), definitionId: "future-effect" };
+    expect(evaluateUiPolicyEffect(effect, { reference: ref, node }).permission).toBe("unsupported");
+  });
+
+  it("resolves source runtime inputs and preserves their actual boundary provenance", () => {
+    const ref = reference({ "ui-state-engine": "zustand" }, { "ui-state": true });
+    const node = ref.nodes.find(({ statePolicy }) => statePolicy?.responsibility === "runtime");
+    const effect = resolveUiPolicyEffect(ref, "ui-local-state");
+    const context = getUiPolicyEffectContext(effect, node);
+    expect(context.boundary).toMatchObject({ path: node.path, provenance: [expect.objectContaining({
+      id: "ui-state-engine", value: "zustand", source: "configuration", owner: "orders",
+    })] });
+    expect(context.inputs.find(({ source }) => source === "state-contract"))
+      .toMatchObject({ status: "resolved", value: { engine: "zustand", responsibility: "runtime", module: "ui-state" },
+        origins: [expect.objectContaining({ id: "ui-state-engine", value: "zustand", source: "configuration" })] });
+    expect(context.inputs.find(({ source }) => source === "role")).toMatchObject({ status: "resolved", value: null, origins: [] });
+    const placement = getUiPolicyEffectContext(resolveUiPolicyEffect(ref, "ui-hook-placement"), node);
+    expect(placement.inputs.find(({ source }) => source === "state-contract")).toMatchObject({ status: "resolved", origins: [] });
+    expect(effect.origins.some(({ decision }) => decision.id === "ui-state-engine")).toBe(false);
+    context.inputs.find(({ source }) => source === "state-contract").value.engine = "custom";
+    expect(node.statePolicy.engine).toBe("zustand");
+    expect(context.boundary.statePolicy.engine).toBe("zustand");
+  });
+
+  it("distinguishes known absence of source state from an unresolved model dependency target", () => {
+    const ref = reference({ "ui-model": "directory" });
+    const ordinary = ref.nodes.find(({ uiRole }) => uiRole === "components");
+    const sourceContext = getUiPolicyEffectContext(resolveUiPolicyEffect(ref, "ui-local-state"), ordinary);
+    expect(sourceContext.inputs.find(({ source }) => source === "state-contract"))
+      .toMatchObject({ status: "resolved", value: null, origins: [] });
+    expect(sourceContext.inputs.find(({ source }) => source === "role"))
+      .toMatchObject({ status: "resolved", value: "components" });
+    const model = ref.nodes.find(({ uiRole }) => uiRole === "model");
+    const targetContext = getUiPolicyEffectContext(resolveUiPolicyEffect(ref, "ui-model-purity"), model);
+    expect(targetContext.inputs.find(({ source }) => source === "role"))
+      .toMatchObject({ status: "resolved", value: "model" });
+    expect(targetContext.inputs.find(({ source }) => source === "state-contract"))
+      .toEqual(expect.objectContaining({ status: "context-required" }));
+    expect(targetContext.inputs.find(({ source }) => source === "state-contract")).not.toHaveProperty("value");
+    expect(targetContext.inputs.find(({ source }) => source === "state-contract")).not.toHaveProperty("origins");
+    const unknown = getUiPolicyEffectContext(resolveUiPolicyEffect(ref, "ui-local-state"), null);
+    expect(unknown.boundary).toBeNull();
+    expect(unknown.inputs.every((input) => input.status === "context-required" && !Object.hasOwn(input, "value"))).toBe(true);
   });
 
   it("does not invent permission with absent contracts, places or another owner", () => {
