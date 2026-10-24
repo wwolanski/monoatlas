@@ -1,6 +1,6 @@
-import { InfoCircledIcon } from "@radix-ui/react-icons";
 import { IconButton, Tooltip } from "@radix-ui/themes";
 import { explainArchitectureControl } from "@repoatlas/analyzer/architecture";
+import { Search } from "lucide-react";
 import { type ReactElement } from "react";
 
 import { ControlStatusButton } from "@web/features/architecture-explorer/ui/components/inspector/control-status-button.js";
@@ -13,7 +13,7 @@ interface NodeChecksProps { policyModel: ArchitecturePolicyModel; node: Architec
 export function NodeChecks({ coverage, renderRuleReference, policyModel, node, onInspectRule }: NodeChecksProps): ReactElement {
   const { rules, reviews } = coverage;
   return <div className="node-tab-content">
-    <p className="inspector-intro">Checks for this location. Use the information icon to see why a rule applies.</p>
+    <p className="inspector-intro">Checks for this location. Use the magnifying glass to see why a rule applies.</p>
     <section aria-label="Automated checks">
       <h3 className="inspector-subheading">Automated checks <span>{rules.length}</span></h3>
       <p className="field-hint">Hover over or focus a status icon for execution and configuration details.</p>
@@ -24,7 +24,7 @@ export function NodeChecks({ coverage, renderRuleReference, policyModel, node, o
         <div className="node-rule-row">{renderRuleReference(rule.ruleId)}<span className="node-rule-actions"><ControlStatusButton rule={rule} />
           <Tooltip side="left" maxWidth="320px" content={available ? `Why ${rule.ruleId} applies at this location. Open Rule inspector.` : `Spatial explanation is ${explanation.status}. Open the rule reference for its inputs and recognition limits.`}>
             <span className="rule-inspection-trigger" tabIndex={available ? undefined : 0}>
-              <IconButton type="button" size="1" variant="ghost" color={available ? "violet" : "gray"} disabled={!available} aria-label={`Why ${rule.ruleId} applies`} onClick={() => onInspectRule(rule.ruleId)}><InfoCircledIcon /></IconButton>
+              <IconButton type="button" size="1" variant="ghost" color={available ? "violet" : "gray"} className="rule-inspection-button" disabled={!available} aria-label={`Why ${rule.ruleId} applies`} onClick={() => onInspectRule(rule.ruleId)}><Search size={16} aria-hidden="true" /></IconButton>
             </span>
           </Tooltip>
         </span></div>

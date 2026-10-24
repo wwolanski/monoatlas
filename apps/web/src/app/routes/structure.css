@@ -332,13 +332,14 @@
 .node-rule-list { list-style: none; display: grid; gap: 7px; margin: 14px 0 0; padding: 0; }
 .node-rule-row { display: flex; align-items: center; gap: 4px; min-width: 0; padding-right: 8px; border: 1px solid var(--border); border-radius: 7px; background: white; }
 .node-rule-row .rule-reference { flex: 1; min-width: 0; width: auto; border: 0; background: transparent; }
+.node-rule-row .rule-reference > .rule-identity-icon { display: none; }
 .node-rule-row .rule-reference:hover { background: var(--accent-soft); }
 .node-rule-row .rule-reference-unavailable { flex: 1; min-width: 0; padding: 11px 10px; }
 .node-rule-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 .rule-inspection-trigger { display: inline-flex; border-radius: 4px; }
 .rule-inspection-trigger:focus-visible { outline: 2px solid var(--accent-8); outline-offset: 3px; }
 .rule-inspection-trigger button:disabled { opacity: .3; pointer-events: none; }
-.control-status-button { flex-shrink: 0; }
+.control-status-button, .rule-inspection-button { width: 24px; height: 24px; flex: 0 0 24px; }
 .control-status-tooltip { line-height: 1.6; overflow-wrap: anywhere; }
 .control-status-tooltip p { margin: 7px 0 0; }
 .node-review-section { border-top: 1px solid var(--border); padding-top: 20px; }
