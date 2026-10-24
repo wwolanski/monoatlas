@@ -4,7 +4,7 @@ import { RuleTester } from "eslint";
 import tseslint from "typescript-eslint";
 import { describe, expect, it } from "vitest";
 
-import rule from "@/eslint-rules/architecture/no-public-api-export-alias.js";
+import rule from "@/infrastructure/eslint/rules/architecture/no-public-api-export-alias.js";
 import { fixturePath } from "@tests/support/fixture-path.js";
 
 RuleTester.describe = describe;

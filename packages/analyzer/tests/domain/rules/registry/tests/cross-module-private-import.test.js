@@ -17,7 +17,7 @@ describe("TEST-001 crossModulePrivateImport", () => {
           provider: "repoatlas",
           integration: "custom-eslint-rule",
           rule: "local/test-module-boundary",
-          file: "src/eslint-rules/tests/test-module-boundary.js",
+          file: "src/infrastructure/eslint/rules/tests/test-module-boundary.js",
         },
       ],
     });

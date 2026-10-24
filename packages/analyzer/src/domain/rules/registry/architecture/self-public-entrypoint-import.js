@@ -17,7 +17,7 @@ export const selfPublicEntrypointImport = defineMessage({
       provider: "repoatlas",
       integration: "custom-eslint-rule",
       rule: "local/no-self-public-entrypoint-import",
-      file: "src/eslint-rules/architecture/no-self-public-entrypoint-import.js",
+      file: "src/infrastructure/eslint/rules/architecture/no-self-public-entrypoint-import.js",
     },
   ],
 });

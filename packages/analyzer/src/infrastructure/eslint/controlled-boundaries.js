@@ -2,7 +2,7 @@ import boundaries from "eslint-plugin-boundaries";
 
 import { getRuleControl } from "#src/domain/rules/rule-controls.js";
 import { isRuleExcepted } from "#src/infrastructure/repository/rule-controls.js";
-import { isUnshadowedRequire } from "#src/repository/module-dependency-visitors.js";
+import { isUnshadowedRequire } from "#src/infrastructure/repository/module-dependency-visitors.js";
 
 /**
  * The portable registry describes boundary diagnostics by their stable code

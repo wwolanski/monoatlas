@@ -1,12 +1,12 @@
-import stateEngine from "#src/eslint-rules/architecture/state-engine.js";
-import stateSelectors from "#src/eslint-rules/architecture/state-selectors.js";
-import stateAccess from "#src/eslint-rules/architecture/state-access.js";
-import zustandSelected from "#src/eslint-rules/architecture/zustand-selected.js";
-import zustandStableSelector from "#src/eslint-rules/architecture/zustand-stable-selector.js";
-import zustandAtomicSelector from "#src/eslint-rules/architecture/zustand-atomic-selector.js";
-import uiHookPlacement from "#src/eslint-rules/architecture/ui-hook-placement.js";
-import uiLocalState from "#src/eslint-rules/architecture/ui-local-state.js";
-import uiModelPurity from "#src/eslint-rules/architecture/ui-model-purity.js";
+import stateEngine from "#src/infrastructure/eslint/rules/architecture/state-engine.js";
+import stateSelectors from "#src/infrastructure/eslint/rules/architecture/state-selectors.js";
+import stateAccess from "#src/infrastructure/eslint/rules/architecture/state-access.js";
+import zustandSelected from "#src/infrastructure/eslint/rules/architecture/zustand-selected.js";
+import zustandStableSelector from "#src/infrastructure/eslint/rules/architecture/zustand-stable-selector.js";
+import zustandAtomicSelector from "#src/infrastructure/eslint/rules/architecture/zustand-atomic-selector.js";
+import uiHookPlacement from "#src/infrastructure/eslint/rules/architecture/ui-hook-placement.js";
+import uiLocalState from "#src/infrastructure/eslint/rules/architecture/ui-local-state.js";
+import uiModelPurity from "#src/infrastructure/eslint/rules/architecture/ui-model-purity.js";
 import path from "node:path";
 
 import js from "@eslint/js";
@@ -20,37 +20,37 @@ import { importX } from "eslint-plugin-import-x";
 import tseslint from "typescript-eslint";
 import { createVitestEslintConfigs, vitestEslintPlugin } from "#src/infrastructure/eslint/vitest-eslint-config.js";
 
-import noPassThroughPublicApi from "#src/eslint-rules/architecture/no-pass-through-public-api.js";
-import noInternalReExports from "#src/eslint-rules/architecture/no-internal-reexports.js";
+import noPassThroughPublicApi from "#src/infrastructure/eslint/rules/architecture/no-pass-through-public-api.js";
+import noInternalReExports from "#src/infrastructure/eslint/rules/architecture/no-internal-reexports.js";
 import {
   allowedPackageDependencies,
   noPrivatePackageImports,
   packageLayerBoundaries,
-} from "#src/eslint-rules/architecture/package-boundaries.js";
-import noSelfPublicEntrypointImport from "#src/eslint-rules/architecture/no-self-public-entrypoint-import.js";
-import noPublicApiExportAlias from "#src/eslint-rules/architecture/no-public-api-export-alias.js";
-import noPublicApiWildcardExport from "#src/eslint-rules/architecture/no-public-api-wildcard-export.js";
-import libraryBoundaries from "#src/eslint-rules/architecture/library-boundaries.js";
-import noTypesTypesFile from "#src/eslint-rules/types/no-types-types-file.js";
-import relativeImportExtensionRule from "#src/eslint-rules/relative-imports/relative-import-extension.js";
-import noRelativeInternalImportsRule from "#src/eslint-rules/relative-imports/no-relative-internal-imports.js";
-import publicEntrypointOnly from "#src/eslint-rules/architecture/public-entrypoint-only.js";
-import typeFileRequiresExport from "#src/eslint-rules/types/type-file-requires-export.js";
-import typeFilesOnly from "#src/eslint-rules/types/type-files-only.js";
-import testModuleBoundary from "#src/eslint-rules/tests/test-module-boundary.js";
+} from "#src/infrastructure/eslint/rules/architecture/package-boundaries.js";
+import noSelfPublicEntrypointImport from "#src/infrastructure/eslint/rules/architecture/no-self-public-entrypoint-import.js";
+import noPublicApiExportAlias from "#src/infrastructure/eslint/rules/architecture/no-public-api-export-alias.js";
+import noPublicApiWildcardExport from "#src/infrastructure/eslint/rules/architecture/no-public-api-wildcard-export.js";
+import libraryBoundaries from "#src/infrastructure/eslint/rules/architecture/library-boundaries.js";
+import noTypesTypesFile from "#src/infrastructure/eslint/rules/types/no-types-types-file.js";
+import relativeImportExtensionRule from "#src/infrastructure/eslint/rules/relative-imports/relative-import-extension.js";
+import noRelativeInternalImportsRule from "#src/infrastructure/eslint/rules/relative-imports/no-relative-internal-imports.js";
+import publicEntrypointOnly from "#src/infrastructure/eslint/rules/architecture/public-entrypoint-only.js";
+import typeFileRequiresExport from "#src/infrastructure/eslint/rules/types/type-file-requires-export.js";
+import typeFilesOnly from "#src/infrastructure/eslint/rules/types/type-files-only.js";
+import testModuleBoundary from "#src/infrastructure/eslint/rules/tests/test-module-boundary.js";
 import { lintMessageRegistry } from "#src/domain/rules/registry/index.js";
 import { profileBoundaryElements } from "#src/domain/architecture/boundaries.js";
 import { normalizeArchitecture, createReferenceArchitecture } from "#src/domain/architecture/reference.js";
 import { createImportBoundaryPolicies } from "#src/infrastructure/eslint/import-boundary-policies.js";
 import { repositoryLibraryIntegrations } from "#src/infrastructure/eslint/library-integration-settings.js";
 import { createLibraryEslintConfigs, libraryEslintPlugins } from "#src/infrastructure/eslint/library-eslint-config.js";
-import { DEFAULT_PUBLIC_ENTRYPOINTS } from "#src/repository/module-specifier-resolver.js";
+import { DEFAULT_PUBLIC_ENTRYPOINTS } from "#src/infrastructure/repository/module-specifier-resolver.js";
 import {
   explicitExtensionOptions,
   noRelativeInternalImportsConfig,
   publicEntrypointOptions,
 } from "#src/infrastructure/eslint/eslint-rule-options.js";
-import { testFilePatterns } from "#src/testing/test-policy.js";
+import { testFilePatterns } from "#src/infrastructure/repository/test-policy.js";
 
 const { architecture: architectureMessages, typescript: typescriptMessages } = lintMessageRegistry;
 

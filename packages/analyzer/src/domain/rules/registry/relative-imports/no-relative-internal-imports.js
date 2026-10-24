@@ -71,7 +71,7 @@ export const noRelativeInternalImports = defineMessage({
       provider: "repoatlas",
       integration: "custom-eslint-rule",
       rule: "internal-import-alias/no-relative-imports",
-      file: "src/eslint-rules/relative-imports/no-relative-internal-imports.js",
+      file: "src/infrastructure/eslint/rules/relative-imports/no-relative-internal-imports.js",
     },
   ],
 });

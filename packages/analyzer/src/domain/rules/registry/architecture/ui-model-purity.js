@@ -8,5 +8,5 @@ export const uiModelPurity = defineMessage({
   capability: "architecture.ui.model-purity",
   certainty: "static-approximation",
   tags: ["architecture", "ui", "state"],
-  executors: [{ provider: "repoatlas", integration: "custom-eslint-rule", rule: "local/ui-model-purity", file: "src/eslint-rules/architecture/ui-model-purity.js" }],
+  executors: [{ provider: "repoatlas", integration: "custom-eslint-rule", rule: "local/ui-model-purity", file: "src/infrastructure/eslint/rules/architecture/ui-model-purity.js" }],
 });

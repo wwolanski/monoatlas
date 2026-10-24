@@ -6,5 +6,5 @@ export const packageLayerDependency = defineMessage({
   reason: "The package uses a layered layout and inner layers must not depend on outer layers.",
   fix: "Move the shared contract into the inner layer or pass the outer implementation through the package composition layer.",
   tags: ["packages", "architecture", "layers"],
-  executors: [{ provider: "repoatlas", integration: "custom-eslint-rule", rule: "local/package-layer-boundaries", file: "src/eslint-rules/architecture/package-boundaries.js" }],
+  executors: [{ provider: "repoatlas", integration: "custom-eslint-rule", rule: "local/package-layer-boundaries", file: "src/infrastructure/eslint/rules/architecture/package-boundaries.js" }],
 });

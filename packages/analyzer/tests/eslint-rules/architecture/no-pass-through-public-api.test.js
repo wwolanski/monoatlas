@@ -5,8 +5,8 @@ import { Linter, RuleTester } from "eslint";
 import tseslint from "typescript-eslint";
 import { describe, expect, it } from "vitest";
 
-import rule from "@/eslint-rules/architecture/no-pass-through-public-api.js";
-import { createResolverContext } from "@/repository/resolver-context.js";
+import rule from "@/infrastructure/eslint/rules/architecture/no-pass-through-public-api.js";
+import { createResolverContext } from "@/infrastructure/repository/resolver-context.js";
 import { fixturePath } from "@tests/support/fixture-path.js";
 
 RuleTester.describe = describe;

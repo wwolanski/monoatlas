@@ -5,8 +5,8 @@ import { pathToFileURL } from "node:url";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { dependencyLiterals, observeArchitectureChange } from "@/repository/change-observation.js";
-import { planMigrationReferences } from "@/repository/migration-references.js";
+import { dependencyLiterals, observeArchitectureChange } from "@/infrastructure/repository/change-observation.js";
+import { planMigrationReferences } from "@/infrastructure/repository/migration-references.js";
 
 const roots = [];
 function setup(files) {

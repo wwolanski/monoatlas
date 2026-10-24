@@ -1,12 +1,12 @@
-import noInternalReexports from "#src/eslint-rules/architecture/no-internal-reexports.js";
-import noPassThroughPublicApi from "#src/eslint-rules/architecture/no-pass-through-public-api.js";
-import noPublicApiExportAlias from "#src/eslint-rules/architecture/no-public-api-export-alias.js";
-import noPublicApiWildcardExport from "#src/eslint-rules/architecture/no-public-api-wildcard-export.js";
-import noTypesTypesFile from "#src/eslint-rules/types/no-types-types-file.js";
-import relativeImportExtension from "#src/eslint-rules/relative-imports/relative-import-extension.js";
-import noRelativeInternalImports from "#src/eslint-rules/relative-imports/no-relative-internal-imports.js";
-import typeFileRequiresExport from "#src/eslint-rules/types/type-file-requires-export.js";
-import typeFilesOnly from "#src/eslint-rules/types/type-files-only.js";
+import noInternalReexports from "#src/infrastructure/eslint/rules/architecture/no-internal-reexports.js";
+import noPassThroughPublicApi from "#src/infrastructure/eslint/rules/architecture/no-pass-through-public-api.js";
+import noPublicApiExportAlias from "#src/infrastructure/eslint/rules/architecture/no-public-api-export-alias.js";
+import noPublicApiWildcardExport from "#src/infrastructure/eslint/rules/architecture/no-public-api-wildcard-export.js";
+import noTypesTypesFile from "#src/infrastructure/eslint/rules/types/no-types-types-file.js";
+import relativeImportExtension from "#src/infrastructure/eslint/rules/relative-imports/relative-import-extension.js";
+import noRelativeInternalImports from "#src/infrastructure/eslint/rules/relative-imports/no-relative-internal-imports.js";
+import typeFileRequiresExport from "#src/infrastructure/eslint/rules/types/type-file-requires-export.js";
+import typeFilesOnly from "#src/infrastructure/eslint/rules/types/type-files-only.js";
 
 const eslintPlugin = {
   meta: {

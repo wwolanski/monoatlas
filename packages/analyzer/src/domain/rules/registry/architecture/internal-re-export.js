@@ -15,7 +15,7 @@ export const internalReExport = defineMessage({
       provider: "repoatlas",
       integration: "custom-eslint-rule",
       rule: "local/no-internal-reexports",
-      file: "src/eslint-rules/architecture/no-internal-reexports.js",
+      file: "src/infrastructure/eslint/rules/architecture/no-internal-reexports.js",
     },
   ],
 });

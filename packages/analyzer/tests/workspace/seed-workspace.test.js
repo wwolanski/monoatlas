@@ -4,8 +4,8 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { seedWorkspace } from "@/workspace/seed-workspace.js";
-import { syncWorkspace } from "@/workspace/sync-workspace.js";
+import { seedWorkspace } from "@/composition/seed-workspace.js";
+import { syncWorkspace } from "@/infrastructure/workspace/sync-workspace.js";
 import { loadConfig } from "@repoatlas/analyzer/config";
 
 const roots = [];

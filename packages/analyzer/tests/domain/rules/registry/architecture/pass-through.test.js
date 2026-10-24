@@ -15,7 +15,7 @@ describe("ARCH-014 passThrough", () => {
           provider: "repoatlas",
           integration: "custom-eslint-rule",
           rule: "local/no-pass-through-public-api",
-          file: "src/eslint-rules/architecture/no-pass-through-public-api.js",
+          file: "src/infrastructure/eslint/rules/architecture/no-pass-through-public-api.js",
         },
       ],
     });

@@ -7,7 +7,7 @@ import { materializeRepositoryConfig } from "@repoatlas/analyzer/config";
 
 import { loadConfig } from "@/infrastructure/configuration/load-config.js";
 import { ensureCustomRulesScaffold } from "@/infrastructure/workspace/scaffold.js";
-import { resolveRepositoryRoot } from "@/workspace/repository-root.js";
+import { resolveRepositoryRoot } from "@/infrastructure/repository/repository-root.js";
 
 const roots = [];
 

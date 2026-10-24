@@ -16,7 +16,7 @@ import {
   validateExtensionChecks,
 } from "#src/infrastructure/extensions/extension-check.js";
 import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";
-import { resolveRepositoryRoot } from "#src/workspace/repository-root.js";
+import { resolveRepositoryRoot } from "#src/infrastructure/repository/repository-root.js";
 
 export function resolveEslintBin() {
   const require = createRequire(import.meta.url);

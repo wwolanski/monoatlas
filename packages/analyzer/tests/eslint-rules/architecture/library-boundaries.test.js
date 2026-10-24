@@ -8,7 +8,7 @@ import { afterAll, describe, it } from "vitest";
 
 import libraryIntegrationCatalog from "@/domain/architecture/library-integration-catalog.json" with { type: "json" };
 import { createReferenceArchitecture } from "@/domain/architecture/reference.js";
-import rule from "@/eslint-rules/architecture/library-boundaries.js";
+import rule from "@/infrastructure/eslint/rules/architecture/library-boundaries.js";
 
 RuleTester.describe = describe;
 RuleTester.it = it;

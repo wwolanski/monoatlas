@@ -11,7 +11,7 @@ export const publicApiWildcardExport = defineMessage({
       provider: "repoatlas",
       integration: "custom-eslint-rule",
       rule: "local/no-public-api-wildcard-export",
-      file: "src/eslint-rules/architecture/no-public-api-wildcard-export.js",
+      file: "src/infrastructure/eslint/rules/architecture/no-public-api-wildcard-export.js",
     },
   ],
 });

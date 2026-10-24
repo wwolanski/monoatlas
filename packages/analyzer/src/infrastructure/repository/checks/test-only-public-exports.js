@@ -1,4 +1,4 @@
-import { createResolverContext } from "#src/repository/resolver-context.js";
+import { createResolverContext } from "#src/infrastructure/repository/resolver-context.js";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -11,8 +11,8 @@ import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";
 import {
   DEFAULT_PUBLIC_ENTRYPOINTS,
   resolveModuleSpecifier,
-} from "#src/repository/module-specifier-resolver.js";
-import { classifyTestFile } from "#src/testing/test-policy.js";
+} from "#src/infrastructure/repository/module-specifier-resolver.js";
+import { classifyTestFile } from "#src/infrastructure/repository/test-policy.js";
 
 export const TEST_ONLY_PUBLIC_EXPORT_RULE_ID = "TEST-002";
 const SOURCE_EXTENSION = /\.(?:cjs|cts|js|jsx|mjs|mts|ts|tsx)$/i;

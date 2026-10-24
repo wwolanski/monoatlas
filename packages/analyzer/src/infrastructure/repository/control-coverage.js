@@ -1,4 +1,4 @@
-import { isIgnoredPath } from "#src/repository/ignored-path.js";
+import { isIgnoredPath } from "#src/infrastructure/repository/ignored-path.js";
 import { getControlCoverage } from "#src/domain/architecture/control-coverage.js";
 import { getRuleControl } from "#src/domain/rules/rule-controls.js";
 import { isRuleExcepted } from "#src/infrastructure/repository/rule-controls.js";

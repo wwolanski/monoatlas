@@ -5,8 +5,8 @@ import ts from "typescript";
 
 import { getRuleControl } from "#src/domain/rules/rule-controls.js";
 import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";
-import { discoverPackageSourceEntrypoints } from "#src/repository/module-public-api.js";
-import { publicEntrypointsForSettings } from "#src/repository/module-specifier-resolver.js";
+import { discoverPackageSourceEntrypoints } from "#src/infrastructure/repository/module-public-api.js";
+import { publicEntrypointsForSettings } from "#src/infrastructure/repository/module-specifier-resolver.js";
 import { typesMessages } from "#src/domain/rules/registry/index.js";
 
 const DEFAULT_SOURCE_ROOTS = ["src", "packages"];

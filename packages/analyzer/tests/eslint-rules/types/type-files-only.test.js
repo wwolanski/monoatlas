@@ -2,7 +2,7 @@ import { RuleTester } from "eslint";
 import tseslint from "typescript-eslint";
 import { describe, it } from "vitest";
 
-import typeFilesOnly from "@/eslint-rules/types/type-files-only.js";
+import typeFilesOnly from "@/infrastructure/eslint/rules/types/type-files-only.js";
 import { fixturePath } from "@tests/support/fixture-path.js";
 
 RuleTester.describe = describe;

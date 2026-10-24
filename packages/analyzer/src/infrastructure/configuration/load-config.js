@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { parse } from "yaml";
-import { resolveRepositoryRoot } from "#src/workspace/repository-root.js";
+import { resolveRepositoryRoot } from "#src/infrastructure/repository/repository-root.js";
 import { CONFIG_FILE_NAME, resolveRepositoryConfig } from "#src/domain/configuration/repository-config.js";
 
 function configError(message) {

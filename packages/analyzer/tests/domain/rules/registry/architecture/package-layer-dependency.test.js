@@ -10,7 +10,7 @@ describe("ARCH-023 packageLayerDependency", () => {
       provider: "repoatlas",
       certainty: "deterministic",
       defaultSeverity: "error",
-      executors: [{ provider: "repoatlas", integration: "custom-eslint-rule", rule: "local/package-layer-boundaries", file: "src/eslint-rules/architecture/package-boundaries.js" }],
+      executors: [{ provider: "repoatlas", integration: "custom-eslint-rule", rule: "local/package-layer-boundaries", file: "src/infrastructure/eslint/rules/architecture/package-boundaries.js" }],
     });
   });
 });

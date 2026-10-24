@@ -11,7 +11,7 @@ export const genericTypesFileName = defineMessage({
       provider: "repoatlas",
       integration: "custom-eslint-rule",
       rule: "local/no-types-types-file",
-      file: "src/eslint-rules/types/no-types-types-file.js",
+      file: "src/infrastructure/eslint/rules/types/no-types-types-file.js",
     },
   ],
 });

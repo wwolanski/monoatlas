@@ -4,7 +4,7 @@ import path from "node:path";
 import ts from "typescript";
 import { minimatch } from "minimatch";
 
-import { readPackageManifest, scanPackageInventory } from "#src/repository/package-inventory.js";
+import { readPackageManifest, scanPackageInventory } from "#src/infrastructure/repository/package-inventory.js";
 
 const REPOATLAS_TSCONFIG = ".repoatlas/tsconfig.json";
 

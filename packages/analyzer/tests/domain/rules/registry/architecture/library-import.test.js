@@ -15,7 +15,7 @@ describe("ARCH-027 TanStack Query imports", () => {
           provider: "repoatlas",
           integration: "custom-eslint-rule",
           rule: "local/library-boundaries",
-          file: "src/eslint-rules/architecture/library-boundaries.js",
+          file: "src/infrastructure/eslint/rules/architecture/library-boundaries.js",
         },
       ],
     });

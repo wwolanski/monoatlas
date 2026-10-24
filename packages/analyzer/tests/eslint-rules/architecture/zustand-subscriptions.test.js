@@ -4,9 +4,9 @@ import path from "node:path";
 import { Linter } from "eslint";
 import tseslint from "typescript-eslint";
 import { afterAll, describe, expect, it } from "vitest";
-import selected from "@/eslint-rules/architecture/zustand-selected.js";
-import stable from "@/eslint-rules/architecture/zustand-stable-selector.js";
-import atomic from "@/eslint-rules/architecture/zustand-atomic-selector.js";
+import selected from "@/infrastructure/eslint/rules/architecture/zustand-selected.js";
+import stable from "@/infrastructure/eslint/rules/architecture/zustand-stable-selector.js";
+import atomic from "@/infrastructure/eslint/rules/architecture/zustand-atomic-selector.js";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-zustand-subscriptions-"));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));

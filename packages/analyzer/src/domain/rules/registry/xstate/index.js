@@ -7,7 +7,7 @@ function rule(code, name, summary, reason, fix) {
     certainty: "static-approximation",
     tags: ["architecture", "workflow", "xstate"],
     details: ["Checks direct inline machine configurations from imported XState APIs, including setup().createMachine, named aliases and namespaces. Dynamic configuration, cross-file wrappers and whole-program behavior require separate review."],
-    executors: [{ provider: "repoatlas", integration: "custom-eslint-rule", rule: `repoatlas-xstate/${name}`, file: "src/eslint-rules/xstate/index.js" }],
+    executors: [{ provider: "repoatlas", integration: "custom-eslint-rule", rule: `repoatlas-xstate/${name}`, file: "src/infrastructure/eslint/rules/xstate/index.js" }],
   });
 }
 

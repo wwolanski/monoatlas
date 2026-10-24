@@ -6,5 +6,5 @@ export const privatePackageImport = defineMessage({
   reason: "Consumers of a workspace package should use its declared package exports so the import follows the same public contract as the build.",
   fix: "Import from a subpath declared in the target package.json#exports. If this module is intended as a new public API, add a deliberate export and its source entrypoint.",
   tags: ["packages", "imports", "public-api"],
-  executors: [{ provider: "repoatlas", integration: "custom-eslint-rule", rule: "local/no-private-package-imports", file: "src/eslint-rules/architecture/package-boundaries.js" }],
+  executors: [{ provider: "repoatlas", integration: "custom-eslint-rule", rule: "local/no-private-package-imports", file: "src/infrastructure/eslint/rules/architecture/package-boundaries.js" }],
 });

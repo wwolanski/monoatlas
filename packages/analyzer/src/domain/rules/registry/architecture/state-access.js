@@ -8,5 +8,5 @@ export const stateAccess = defineMessage({
   capability: "architecture.state.access",
   certainty: "deterministic",
   tags: ["architecture", "state"],
-  executors: [{ provider: "repoatlas", integration: "custom-eslint-rule", rule: "local/state-access", file: "src/eslint-rules/architecture/state-access.js" }],
+  executors: [{ provider: "repoatlas", integration: "custom-eslint-rule", rule: "local/state-access", file: "src/infrastructure/eslint/rules/architecture/state-access.js" }],
 });

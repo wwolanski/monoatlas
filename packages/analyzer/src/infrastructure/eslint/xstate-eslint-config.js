@@ -1,4 +1,4 @@
-import { xstateRules } from "#src/eslint-rules/xstate/index.js";
+import { xstateRules } from "#src/infrastructure/eslint/rules/xstate/index.js";
 
 export const xstatePlugin = { meta: { name: "repoatlas-xstate", version: "2.0.0" }, rules: xstateRules };
 

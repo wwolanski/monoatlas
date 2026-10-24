@@ -10,7 +10,7 @@ import { seedWorkspace } from "@repoatlas/analyzer/workspace";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const source = path.join(repository, "packages/analyzer/src");
-const destination = path.join(repository, "docs/vision/implementation/analyzer-m4/inventory.json");
+const destination = path.join(repository, "docs/vision/implementation/analyzer-m5/inventory.json");
 const promiseFunctions = new Set(["analyzeRepository", "applyRepositoryChangePlan", "loadWorkspaceCustomization"]);
 const mainFunctions = new Set(["analyzeRepository", "applyRepositoryChangePlan", "inspectRepositoryPath"]);
 const diagnosticNames = new Set(["checkerCertainties", "createDiagnostic", "diagnosticSeverities", "diagnosticsSummary", "formatDiagnostic"]);
@@ -75,90 +75,25 @@ export async function capturePublicExports() {
   return entries;
 }
 
-const splitFiles = {
-  "config/load-config.js": ["M2", ["domain/configuration/values.js", "infrastructure/configuration/load-config.js"]],
-  "config/rule-controls.js": ["M2", ["domain/rules/rule-controls.js", "infrastructure/repository/rule-paths.js"]],
-  "config/create-config.js": ["M2", ["infrastructure/eslint/create-config.js", "composition/eslint.js"]],
-  "extension/index.js": ["M2", ["domain/rules/extensions.js", "infrastructure/eslint/extension-config.js", "public/extension.js"]],
-  "workspace/workspace.js": ["M2", ["infrastructure/workspace/scaffold.js", "infrastructure/extensions/load-extension.js"]],
-  "workspace/repository-layout.js": ["M2", ["infrastructure/configuration/repository-layout.js", "infrastructure/generation/discovered-tooling.js"]],
-  "architecture/seed-project.js": ["M3", ["domain/architecture/scaffolding.js", "application/seed/seed-project.js"]],
-  "architecture/seed-runtime.js": ["M3", ["domain/architecture/seed-runtime.js", "infrastructure/generation/seed-runtime.js"]],
-  "architecture/change-comparison.js": ["M3", ["domain/architecture/change-comparison.js", "application/changes/change-comparison.js"]],
-  "analysis/analyze-repository.js": ["M4", ["application/analysis/analyze-repository.js", "composition/analysis.js"]],
-  "workspace/execute-change-plan.js": ["M5", ["application/changes/execute-change-plan.js", "infrastructure/workspace/change-transaction.js"]],
-  "workspace/sync-workspace.js": ["M5", ["application/changes/sync-workspace.js", "infrastructure/workspace/sync-files.js"]],
-  "workspace/seed-workspace.js": ["M5", ["application/seed/seed-workspace.js", "infrastructure/workspace/seed-files.js"]],
-  "registry/inspect-rule.js": ["M2", ["domain/rules/inspection.js", "infrastructure/configuration/rule-validation.js"]],
-  "testing/test-policy.js": ["M5", ["domain/configuration/testing-policy.js", "infrastructure/repository/test-file-classification.js"]],
+const previousSources = new Map(JSON.parse(fs.readFileSync(new URL(
+  "../../docs/vision/implementation/analyzer-m4/inventory.json", import.meta.url,
+), "utf8")).sources.map((entry) => [entry.source, entry]));
+const owners = {
+  domain: ["architecture", "configuration", "rules", "diagnostics"],
+  application: ["analysis", "inspection", "seed", "changes"],
+  infrastructure: ["repository", "configuration", "eslint", "typescript", "knip", "generation", "workspace", "extensions"],
+  composition: [], public: [],
 };
 
-/** Exhaustive per-file destination, including the files which need responsibility splits. */
+/** Every production file has reached its final layer and responsibility owner. */
 export function migrationFor(file) {
-  if (/^(?:domain|application|infrastructure|composition|public)\//.test(file)) {
-    const migratedInM3 = file.startsWith("domain/architecture/") || file.startsWith("application/seed/") ||
-      file === "application/changes/change-comparison.js" || file === "composition/architecture.js" ||
-      file.startsWith("public/architecture.") || file.startsWith("infrastructure/generation/") && file !== "infrastructure/generation/discovered-tooling.js";
-    const migratedInM4 = file.startsWith("application/analysis/") ||
-      ["composition/analysis.js", "infrastructure/repository/analysis-stage.js", "infrastructure/repository/control-coverage.js", "public/providers.js"].includes(file) ||
-      file.startsWith("infrastructure/knip/") || file.startsWith("infrastructure/typescript/") ||
-      file.startsWith("infrastructure/repository/checks/") ||
-      ["check-type-locality.mjs", "type-locality.mjs"].some((name) => file === `infrastructure/repository/${name}`) ||
-      ["analysis-stage.js", "lint-runner.js", "lint-diagnostics.js"].some((name) => file === `infrastructure/eslint/${name}`) ||
-      ["extension-check.js", "run-extension-check.mjs"].some((name) => file === `infrastructure/extensions/${name}`);
-    return { milestone: migratedInM4 ? "M4" : migratedInM3 ? "M3" : "M2", operation: "retained", targets: [file] };
+  const [layer, owner, ...rest] = file.split("/");
+  if (!Object.hasOwn(owners, layer) || !owner ||
+      (!["composition", "public"].includes(layer) && (!owners[layer].includes(owner) || rest.length === 0))) {
+    throw new Error(`Unassigned analyzer source file: ${file}`);
   }
-  if (splitFiles[file]) {
-    const [milestone, targets] = splitFiles[file];
-    return { milestone, operation: "split", targets };
-  }
-  const owner = file.split("/")[0];
-  const remainder = file.slice(owner.length + 1);
-  let milestone, target;
-  if (file === "index.js") { milestone = "M2"; target = "public/index.js"; }
-  else if (/^(?:architecture|config|core|eslint|providers|registry|workspace)\/index\.(?:js|d\.ts)$/.test(file)) {
-    milestone = owner === "architecture" ? "M3" : ["workspace", "providers"].includes(owner) ? "M5" : "M2";
-    target = `public/${owner}.${file.endsWith(".d.ts") ? "d.ts" : "js"}`;
-  } else if (owner === "architecture") {
-    milestone = "M3";
-    target = /(?:seed-(?:source|tooling|templates|import|runtime-adapters)|-seed(?:-source|-tooling)?\.|-runtime-source\.)/.test(remainder)
-      ? `infrastructure/generation/${remainder}`
-      : /^(?:seed-plan|seed-presets|seed-project)\./.test(remainder)
-        ? `application/seed/${remainder}` : `domain/architecture/${remainder}`;
-  } else if (owner === "core") { milestone = "M2"; target = `domain/diagnostics/${remainder}`; }
-  else if (owner === "registry") { milestone = "M2"; target = `domain/rules/${remainder}`; }
-  else if (owner === "config") {
-    milestone = "M2";
-    target = /^(?:explicit-config|package-policy)\./.test(remainder) ? `domain/configuration/${remainder}`
-      : remainder === "change-policy.js" ? `domain/rules/${remainder}`
-        : remainder === "validate-layout.js" ? `infrastructure/configuration/${remainder}`
-          : `infrastructure/eslint/${remainder}`;
-  } else if (owner === "analysis") {
-    milestone = "M5";
-    target = remainder === "lint-runner.js" ? "infrastructure/eslint/lint-runner.js"
-      : remainder === "lint-diagnostics.js" ? "infrastructure/eslint/lint-diagnostics.js"
-        : remainder === "inspect-repository-path.js" ? "application/inspection/inspect-repository-path.js"
-          : remainder === "apply-repository-change.js" ? "composition/apply-repository-change.js"
-            : `application/analysis/${remainder}`;
-  } else if (owner === "repository") { milestone = "M5"; target = `infrastructure/repository/${remainder}`; }
-  else if (owner === "eslint-rules") { milestone = "M5"; target = `infrastructure/eslint/rules/${remainder}`; }
-  else if (owner === "eslint") { milestone = "M2"; target = `infrastructure/eslint/${remainder}`; }
-  else if (owner === "testing") { milestone = "M5"; target = `domain/configuration/${remainder}`; }
-  else if (owner === "providers") {
-    milestone = "M4";
-    target = ["knip.js", "typecheck.js"].includes(remainder)
-      ? `infrastructure/${remainder === "knip.js" ? "knip" : "typescript"}/${remainder}`
-      : `infrastructure/repository/checks/${remainder}`;
-  } else if (owner === "checks") {
-    milestone = "M4";
-    target = `infrastructure/${remainder.includes("extension") ? "extensions" : "repository"}/${remainder}`;
-  } else if (owner === "workspace") {
-    milestone = "M5";
-    target = remainder === "repository-root.js" ? `infrastructure/repository/${remainder}`
-      : /^(?:plan-|state-change-tasks)/.test(remainder) ? `application/changes/${remainder}`
-        : `infrastructure/workspace/${remainder}`;
-  } else throw new Error(`Unassigned analyzer source file: ${file}`);
-  return { milestone, operation: "move", targets: [target] };
+  return { layer, owner: ["composition", "public"].includes(layer) ? layer : owner,
+    milestone: previousSources.get(file)?.milestone ?? "M5", operation: "retained", targets: [file] };
 }
 
 export function captureSourceInventory() {
@@ -178,10 +113,8 @@ function captureDependencies(sources) {
       if (local === null) return;
       const to = [local, local.replace(/\.js$/, ".ts"), local.replace(/\.js$/, ".tsx"), local.replace(/\.js$/, ".d.ts")].find((candidate) => byPath.has(candidate));
       if (!to) throw new Error(`Unresolved inventory import ${item.source} -> ${specifier}`);
-      const owner = item.source.split("/")[0];
-      const targetOwner = to.split("/")[0];
       imports.push({ from: item.source, to, specifier, line: parsed.getLineAndCharacterOfPosition(node.getStart()).line + 1,
-        typeOnly, ...(owner !== targetOwner ? { removeBy: `M${Math.max(Number(item.milestone.slice(1)), Number(byPath.get(to).milestone.slice(1)))}` } : {}) });
+        typeOnly });
     };
     const visit = (node) => {
       if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
@@ -241,10 +174,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     if (!isDeepStrictEqual(publicContract(actual.publicExports), publicContract(expected.publicExports))) {
       throw new Error("Public exports or sync/async contract changed. Review the intended API migration before updating the baseline.");
     }
-    const migrationMap = (inventory) => inventory.sources.map(({ source, milestone, operation, targets }) => ({ source, milestone, operation, targets }));
+    const migrationMap = (inventory) => inventory.sources.map(({ source, layer, owner, milestone, operation, targets }) => ({ source, layer, owner, milestone, operation, targets }));
     if (!isDeepStrictEqual(migrationMap(actual), migrationMap(expected))) {
       throw new Error("The analyzer source inventory changed. Assign new or moved files to a migration owner and update the map explicitly.");
     }
-    console.log("Public export contracts match the recorded M4 baseline; every source file has a current migration destination.");
+    console.log("Public export contracts match the recorded M5 baseline; every source file has a current migration destination.");
   }
 }

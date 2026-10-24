@@ -6,11 +6,11 @@ import { RuleTester } from "eslint";
 import tseslint from "typescript-eslint";
 import { afterEach, describe, expect, it } from "vitest";
 
-import rule from "@/eslint-rules/architecture/no-internal-reexports.js";
+import rule from "@/infrastructure/eslint/rules/architecture/no-internal-reexports.js";
 import {
   discoverPackageSourceEntrypoints,
   isDesignatedPublicApi,
-} from "@/repository/module-public-api.js";
+} from "@/infrastructure/repository/module-public-api.js";
 import { fixturePath } from "@tests/support/fixture-path.js";
 
 RuleTester.describe = describe;

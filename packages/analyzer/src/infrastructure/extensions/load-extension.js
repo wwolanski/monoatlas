@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { defineRepoExtension } from "#src/domain/rules/extensions.js";
-import { resolveRepositoryRoot } from "#src/workspace/repository-root.js";
+import { resolveRepositoryRoot } from "#src/infrastructure/repository/repository-root.js";
 
 export async function loadWorkspaceCustomization(root = process.cwd()) {
   const repositoryRoot = resolveRepositoryRoot(root);

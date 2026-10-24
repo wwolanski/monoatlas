@@ -10,7 +10,7 @@ describe("UI hook placement registry entry", () => {
         provider: "repoatlas",
         integration: "custom-eslint-rule",
         rule: "local/ui-hook-placement",
-        file: "src/eslint-rules/architecture/ui-hook-placement.js",
+        file: "src/infrastructure/eslint/rules/architecture/ui-hook-placement.js",
       }],
       fix: expect.stringContaining("beside its owning UI component"),
     });

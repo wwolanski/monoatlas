@@ -8,5 +8,5 @@ export const stateEngine = defineMessage({
   capability: "architecture.state.engine",
   certainty: "deterministic",
   tags: ["architecture", "state"],
-  executors: [{ provider: "repoatlas", integration: "custom-eslint-rule", rule: "local/state-engine", file: "src/eslint-rules/architecture/state-engine.js" }],
+  executors: [{ provider: "repoatlas", integration: "custom-eslint-rule", rule: "local/state-engine", file: "src/infrastructure/eslint/rules/architecture/state-engine.js" }],
 });

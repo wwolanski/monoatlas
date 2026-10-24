@@ -21,7 +21,7 @@
       "browser": "./src/public/registry-browser.js",
       "default": "./src/public/registry.js"
     },
-    "./workspace": "./src/workspace/index.js",
+    "./workspace": "./src/public/workspace.js",
     "./eslint/config": "./src/public/eslint-config.js"
   },
   "imports": {

@@ -15,7 +15,7 @@ describe("TYPE-002 runtimeConstruct", () => {
           provider: "repoatlas",
           integration: "custom-eslint-rule",
           rule: "local/type-files-only",
-          file: "src/eslint-rules/types/type-files-only.js",
+          file: "src/infrastructure/eslint/rules/types/type-files-only.js",
         },
       ],
     });

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -49,6 +50,55 @@ try {
     ...(process.env.REPOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []), ...tarballs]);
   cli = path.join(consumer, "node_modules/@repoatlas/cli/bin/repoatlas.js");
   clean();
+  const consumerRequire = createRequire(path.join(consumer, "package.json"));
+  const analyzerEntry = consumerRequire.resolve("@repoatlas/analyzer/extension");
+  const analyzerRoot = path.resolve(path.dirname(analyzerEntry), "../..");
+  const typeLocalityWorker = path.join(analyzerRoot, "src/infrastructure/repository/check-type-locality.mjs");
+  const extensionWorker = path.join(analyzerRoot, "src/infrastructure/extensions/run-extension-check.mjs");
+  const typeLocality = JSON.parse(run(process.execPath,
+    [typeLocalityWorker, "--format=json"], consumer));
+  assert.deepEqual(typeLocality.errors, []);
+  assert.deepEqual(typeLocality.diagnostics, []);
+  assert.ok(Array.isArray(typeLocality.notices));
+
+  const extensionDirectory = path.join(consumer, ".repoatlas");
+  const extensionPath = path.join(extensionDirectory, "index.js");
+  const hadExtension = fs.existsSync(extensionPath);
+  const originalExtension = hadExtension ? fs.readFileSync(extensionPath) : null;
+  const originalExtensionStat = hadExtension ? fs.statSync(extensionPath) : null;
+  try {
+    write(".repoatlas/index.js", `import { defineMessage } from "@repoatlas/analyzer/extension";
+
+const probe = defineMessage({
+  code: "CUSTOM-ACCEPTANCE-001",
+  summary: "The packed extension worker must run the installed check.",
+  defaultSeverity: "warning",
+  executors: [{ provider: "workspace", integration: "repository-check", rule: "packed-extension-probe" }],
+});
+
+export default {
+  name: "packed-worker-acceptance",
+  registry: { custom: { packedExtensionProbe: probe } },
+  checks: [{ name: "packed-extension-probe", ruleId: "CUSTOM-ACCEPTANCE-001",
+    run: () => ({ ok: false, output: "installed extension executed" }) }],
+};
+`);
+    const extensionResult = JSON.parse(run(process.execPath,
+      [extensionWorker, "packed-extension-probe", "--format=json"], consumer));
+    assert.deepEqual(extensionResult.errors, []);
+    assert.deepEqual(extensionResult.diagnostics, [{
+      code: "CUSTOM-ACCEPTANCE-001",
+      message: 'Extension check "packed-extension-probe" failed: installed extension executed',
+    }]);
+  } finally {
+    if (hadExtension) {
+      fs.writeFileSync(extensionPath, originalExtension);
+      fs.utimesSync(extensionPath, originalExtensionStat.atime, originalExtensionStat.mtime);
+    }
+    else fs.rmSync(extensionPath, { force: true });
+  }
+  console.log("PASS installed analyzer type-locality and extension workers execute in the consumer");
+
   run(npm, ["run", "build"]);
   run(npm, ["test"]);
   run(npm, ["run", "test:e2e"]);

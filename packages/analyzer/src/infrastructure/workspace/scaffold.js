@@ -1,9 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { discoverPackageSourceEntrypoints } from "#src/repository/module-public-api.js";
-import { resolveRepositoryRoot } from "#src/workspace/repository-root.js";
-import { createScaffoldState, SYNC_STATE_FILE } from "#src/workspace/scaffold-state.js";
+import { discoverPackageSourceEntrypoints } from "#src/infrastructure/repository/module-public-api.js";
+import { resolveRepositoryRoot } from "#src/infrastructure/repository/repository-root.js";
+import { createScaffoldState, SYNC_STATE_FILE } from "#src/infrastructure/workspace/scaffold-state.js";
 import { createScaffoldConfig, createScaffoldEslintTsconfig, createScaffoldTsconfig, isLegacyScaffoldTsconfig } from "#src/infrastructure/generation/discovered-tooling.js";
 import { detectRepositoryLayout } from "#src/infrastructure/configuration/repository-layout.js";
 

@@ -1,7 +1,7 @@
 import { analyzeRepository as analyze } from "#src/application/analysis/analyze-repository.js";
 import { analysisStages } from "#src/application/analysis/stages.js";
-import { createResolverContext } from "#src/repository/resolver-context.js";
-import { resolveRepositoryRoot } from "#src/workspace/repository-root.js";
+import { createResolverContext } from "#src/infrastructure/repository/resolver-context.js";
+import { resolveRepositoryRoot } from "#src/infrastructure/repository/repository-root.js";
 import { loadConfig } from "#src/infrastructure/configuration/load-config.js";
 import { validateRepositoryLayout } from "#src/infrastructure/configuration/validate-layout.js";
 import { loadWorkspaceCustomization } from "#src/infrastructure/extensions/load-extension.js";

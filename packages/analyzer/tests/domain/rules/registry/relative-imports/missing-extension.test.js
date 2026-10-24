@@ -15,7 +15,7 @@ describe("IMPORT-001 missingExtension", () => {
           provider: "repoatlas",
           integration: "custom-eslint-rule",
           rule: "relative-import-extension/require-extension",
-          file: "src/eslint-rules/relative-imports/relative-import-extension.js",
+          file: "src/infrastructure/eslint/rules/relative-imports/relative-import-extension.js",
         },
       ],
     });

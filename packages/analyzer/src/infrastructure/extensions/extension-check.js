@@ -1,6 +1,6 @@
 import { getRuleControl } from "#src/domain/rules/rule-controls.js";
 import { isRuleExcepted } from "#src/infrastructure/repository/rule-controls.js";
-import { resolveRepositoryRoot } from "#src/workspace/repository-root.js";
+import { resolveRepositoryRoot } from "#src/infrastructure/repository/repository-root.js";
 
 function checkLabel(check, index) {
   if (check && typeof check.name === "string" && check.name.trim() !== "") {

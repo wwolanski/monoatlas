@@ -1,4 +1,4 @@
-import { createResolverContext } from "#src/repository/resolver-context.js";
+import { createResolverContext } from "#src/infrastructure/repository/resolver-context.js";
 import { assertExplicitRepositoryConfig } from "#src/domain/configuration/explicit-config.js";
 import { createExtensionRuleConfig } from "#src/infrastructure/eslint/extension-config.js";
 import {

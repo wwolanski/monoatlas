@@ -1,7 +1,7 @@
 import { loadConfig } from "#src/infrastructure/configuration/load-config.js";
 import { getRuleControl } from "#src/domain/rules/rule-controls.js";
 import { loadWorkspaceCustomization } from "#src/infrastructure/extensions/load-extension.js";
-import { resolveRepositoryRoot } from "#src/workspace/repository-root.js";
+import { resolveRepositoryRoot } from "#src/infrastructure/repository/repository-root.js";
 import { runExtensionCheck, validateExtensionChecks } from "#src/infrastructure/extensions/extension-check.js";
 
 const json = process.argv.includes("--format=json");

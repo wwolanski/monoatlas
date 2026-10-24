@@ -5,9 +5,9 @@ import { Linter } from "eslint";
 import tseslint from "typescript-eslint";
 import { describe, expect, it } from "vitest";
 import { createReferenceArchitecture, createSeedDesign, createSeedProject, getArchitectureOptions, resolveArchitecturePath, validateArchitectureCatalog, architectureDecisionCatalog } from "@/public/architecture.js";
-import localState from "@/eslint-rules/architecture/ui-local-state.js";
-import modelPurity from "@/eslint-rules/architecture/ui-model-purity.js";
-import engine from "@/eslint-rules/architecture/state-engine.js";
+import localState from "@/infrastructure/eslint/rules/architecture/ui-local-state.js";
+import modelPurity from "@/infrastructure/eslint/rules/architecture/ui-model-purity.js";
+import engine from "@/infrastructure/eslint/rules/architecture/state-engine.js";
 
 describe("local state decisions and presentation responsibilities", () => {
   it("publishes both policies independently of optional state extensions, with per-feature overrides", () => {

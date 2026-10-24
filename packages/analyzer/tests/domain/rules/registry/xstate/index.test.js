@@ -18,7 +18,7 @@ describe("XState rule catalog", () => {
     const definition = xstateMessages[name];
     expectRegistryRule(definition, {
       code, provider: "repoatlas", certainty: "static-approximation", defaultSeverity: "error",
-      executors: [{ provider: "repoatlas", integration: "custom-eslint-rule", rule: `repoatlas-xstate/${rule}`, file: "src/eslint-rules/xstate/index.js" }],
+      executors: [{ provider: "repoatlas", integration: "custom-eslint-rule", rule: `repoatlas-xstate/${rule}`, file: "src/infrastructure/eslint/rules/xstate/index.js" }],
     });
     expect(definition.fix.length).toBeGreaterThan(30);
     expect(definition.reason.length).toBeGreaterThan(30);

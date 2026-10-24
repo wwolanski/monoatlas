@@ -8,5 +8,5 @@ export const uiLocalState = defineMessage({
   capability: "architecture.ui.local-state",
   certainty: "static-approximation",
   tags: ["architecture", "ui", "state", "react"],
-  executors: [{ provider: "repoatlas", integration: "custom-eslint-rule", rule: "local/ui-local-state", file: "src/eslint-rules/architecture/ui-local-state.js" }],
+  executors: [{ provider: "repoatlas", integration: "custom-eslint-rule", rule: "local/ui-local-state", file: "src/infrastructure/eslint/rules/architecture/ui-local-state.js" }],
 });

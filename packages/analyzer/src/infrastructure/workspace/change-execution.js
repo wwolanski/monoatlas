@@ -1,0 +1,148 @@
+import fs from "node:fs";
+import path from "node:path";
+import { parseDocument } from "yaml";
+import { canonicalJson } from "#src/domain/architecture/canonical-json.js";
+import { contentFingerprint, observeChangePath } from "#src/infrastructure/repository/change-observation.js";
+import { assertSafeWriteTargets } from "#src/infrastructure/workspace/safe-write.js";
+import { expandOperations } from "#src/application/changes/change-execution-policy.js";
+
+const configPath = ".repoatlas/config.yaml";
+
+function setTargetConfiguration(document, plan) {
+  if (plan.change.kind === "configure-tests") {
+    const applicationId = plan.change.scope.application;
+    document.setIn(["applications", applicationId, "testing"], plan.targetContract.applications[applicationId].testing);
+    return;
+  }
+  if (plan.scope.kind === "repository") {
+    const current = document.toJS().architecture;
+    for (const field of ["decisions", "extensions"]) {
+      const next = plan.targetContract.architecture[field];
+      if (next === undefined) document.deleteIn(["architecture", field]);
+      else if (current[field] === undefined) document.setIn(["architecture", field], next);
+      else for (const key of new Set([...Object.keys(current[field]), ...Object.keys(next)])) {
+        if (!Object.hasOwn(next, key)) document.deleteIn(["architecture", field, key]);
+        else if (current[field][key] !== next[key]) document.setIn(["architecture", field, key], next[key]);
+      }
+    }
+  } else document.setIn(["architecture", "features", plan.scope.feature], plan.targetContract.architecture.features[plan.scope.feature]);
+  const targetExamples = plan.targetContract.scaffolding?.selection?.examples;
+  if (targetExamples) document.setIn(["scaffolding", "selection", "examples"], targetExamples);
+}
+
+function baselineFile(root, relative) {
+  assertSafeWriteTargets(root, [relative]);
+  const target = path.join(root, relative);
+  const noFollow = fs.constants.O_NOFOLLOW ?? 0;
+  const descriptor = fs.openSync(target, fs.constants.O_RDONLY | noFollow);
+  try {
+    const stat = fs.fstatSync(descriptor);
+    if (!stat.isFile()) throw new Error(`Planned source is not a regular file: ${relative}`);
+    const bytes = fs.readFileSync(descriptor);
+    const contents = bytes.toString("utf8");
+    if (!Buffer.from(contents, "utf8").equals(bytes)) throw new Error(`Planned source is not valid UTF-8: ${relative}`);
+    return { contents, fingerprint: contentFingerprint(bytes), mode: stat.mode & 0o7777,
+      identity: { dev: stat.dev, ino: stat.ino } };
+  } finally { fs.closeSync(descriptor); }
+}
+
+export function makeSteps(root, plan) {
+  const baselines = new Map();
+  const baseline = (relative, expectedFingerprint) => {
+    if (!baselines.has(relative)) baselines.set(relative, baselineFile(root, relative));
+    const value = baselines.get(relative);
+    if (expectedFingerprint && value.fingerprint !== expectedFingerprint) {
+      throw new Error(`Source changed before writing: ${relative}. Preserve it and recompute the plan.`);
+    }
+    return value;
+  };
+  return expandOperations(plan).map((operation) => {
+    if (operation.kind === "create-directory") return { ...operation, state: "pending" };
+    if (operation.kind === "update-config") {
+      const target = path.join(root, configPath);
+      const before = fs.readFileSync(target, "utf8");
+      const document = parseDocument(before);
+      setTargetConfiguration(document, plan);
+      const after = document.toString();
+      if (canonicalJson(parseDocument(after).toJS()) !== canonicalJson(plan.targetContract)) {
+        throw new Error("Configuration update would change fields outside the selected plan scope. Recompute the plan.");
+      }
+      const stat = fs.statSync(target);
+      return { kind: operation.kind, path: operation.path, before, after, mode: stat.mode & 0o7777,
+        beforeIdentity: { dev: stat.dev, ino: stat.ino }, state: "pending" };
+    }
+    if (operation.beforePath) {
+      const original = baseline(operation.beforePath, operation.sourceFingerprint);
+      return { kind: operation.kind, path: operation.path, before: operation.kind === "remove-file" || operation.kind === "update-file" ? original.contents : null,
+        after: operation.after, sourceFingerprint: operation.sourceFingerprint, mode: original.mode,
+        beforeIdentity: original.identity, ...(operation.moveSource ? { moveSource: operation.moveSource } : {}), state: "pending" };
+    }
+    return { kind: operation.kind, path: operation.path, before: null, after: operation.after, state: "pending" };
+  });
+}
+
+export function assertJournal(root, plan, state) {
+  if (canonicalJson(state.journal.plan) !== canonicalJson(plan) || plan.root !== root) throw new Error("Journal belongs to a different plan or repository.");
+  const operations = expandOperations(plan);
+  if (operations.length !== state.journal.steps.length) throw new Error("Journal operations differ from the reviewed plan.");
+  for (const [index, step] of state.journal.steps.entries()) {
+    const op = operations[index];
+    if (op.path !== step.path || op.kind !== step.kind || !["pending", "intent", "done", "reverted"].includes(step.state) ||
+        (op.kind !== "update-config" && step.after !== op.after) || (op.moveSource && step.moveSource !== op.moveSource) ||
+        (op.sourceFingerprint && step.sourceFingerprint !== op.sourceFingerprint)) throw new Error("Journal step differs from the reviewed plan.");
+    if (step.stage && step.stage !== `.repoatlas/changes/${plan.id.slice(7)}-${index}.stage`) throw new Error("Invalid journal stage path.");
+    if (step.restoreStage && (!["update-config", "update-file"].includes(step.kind) || step.restoreStage !== `${step.stage}.restore`)) throw new Error("Invalid journal restoration stage path.");
+    if (op.kind === "update-config") {
+      const document = parseDocument(step.before);
+      if (contentFingerprint(canonicalJson(document.toJS())) !== plan.fingerprints.configuration) throw new Error("Journal configuration baseline differs from the plan.");
+      setTargetConfiguration(document, plan);
+      if (step.after !== document.toString() || canonicalJson(parseDocument(step.after).toJS()) !== canonicalJson(plan.targetContract)) throw new Error("Journal configuration output differs from the plan.");
+    } else if (["update-file", "remove-file"].includes(op.kind)) {
+      if (typeof step.before !== "string" || contentFingerprint(step.before) !== op.sourceFingerprint || step.beforeIdentity?.dev === undefined ||
+          step.beforeIdentity?.ino === undefined || !Number.isInteger(step.mode) || step.mode < 0 || step.mode > 0o7777) {
+        throw new Error("Journal source baseline differs from the reviewed plan.");
+      }
+    } else if (step.before !== null) throw new Error("Journal contents differ from the plan.");
+    if (op.moveSource && (step.before !== null || step.beforeIdentity?.dev === undefined || step.beforeIdentity?.ino === undefined || !Number.isInteger(step.mode))) {
+      throw new Error("Journal move destination lost its source identity or mode.");
+    }
+    if (op.kind === "remove-file" && !["pending", "reverted"].includes(step.state) &&
+        (!step.stage || step.identity?.dev !== step.beforeIdentity?.dev || step.identity?.ino !== step.beforeIdentity?.ino)) {
+      throw new Error("Journal source removal lost its recorded inode ownership.");
+    }
+  }
+  for (const [index, operation] of operations.entries()) {
+    if (!operation.moveSource) continue;
+    const removalIndex = operations.findIndex((candidate) => candidate.kind === "remove-file" && candidate.path === operation.moveSource);
+    const destination = state.journal.steps[index];
+    const source = state.journal.steps[removalIndex];
+    if (removalIndex < 0 || destination.sourceFingerprint !== source.sourceFingerprint || destination.mode !== source.mode ||
+        canonicalJson(destination.beforeIdentity) !== canonicalJson(source.beforeIdentity)) {
+      throw new Error("Journal move destination and source do not preserve the same original file identity and mode.");
+    }
+  }
+}
+
+export function outputStateIssues(root, state) {
+  const issues = [];
+  for (const step of state.journal.steps) {
+    const observed = observeChangePath(root, step.path);
+    const expected = step.kind === "create-directory" ? "directory" : step.kind === "remove-file" ? "missing" : "file";
+    const modeChanged = expected === "file" && step.mode !== undefined && observed.kind === "file" &&
+      (fs.lstatSync(path.join(root, step.path)).mode & 0o7777) !== step.mode;
+    if (observed.kind !== expected || (expected === "file" && observed.fingerprint !== contentFingerprint(step.after)) || modeChanged) {
+      issues.push({ code: "applied-state-changed", path: step.path, message: "Previously applied output has changed. Preserve subsequent work; do not recreate it by applying the old plan." });
+    }
+  }
+  issues.push(...unchangedInheritedConfiguration(root, state));
+  return issues;
+}
+
+export function unchangedInheritedConfiguration(root, state) {
+  if (state.journal.steps.some((step) => step.kind === "update-config")) return [];
+  const current = observeChangePath(root, configPath);
+  if (current.kind !== "file" || contentFingerprint(canonicalJson(parseDocument(fs.readFileSync(path.join(root, configPath), "utf8")).toJS())) !== state.journal.plan.fingerprints.configuration) {
+    return [{ code: "configuration-changed", path: configPath, message: "The inherited configuration changed after this plan was applied. Preserve subsequent choices and reconcile the pending change before recovery or verification." }];
+  }
+  return [];
+}

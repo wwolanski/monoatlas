@@ -79,6 +79,9 @@ describe("lightweight public entrypoints", () => {
       const result = api.inspectRepositoryPath({ root: process.cwd(), target: "src/example.ts" });
       if (config?.then || result?.then) throw new Error("Synchronous API returned a Promise");
       if (result.analysis.status !== "not-run") throw new Error("Inspection executed analysis");
+      if (api.inspectRepositoryPath({ root: undefined, target: "src/example.ts" }).root !== process.cwd()) {
+        throw new Error("Inspection did not apply the default repository root");
+      }
     `);
     expect(modules.filter((url) => toolImplementation.test(url))).toEqual([]);
     expect(modules.some((url) => url.includes("/.repoatlas/index.js"))).toBe(false);

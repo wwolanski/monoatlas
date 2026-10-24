@@ -12,7 +12,7 @@ export const missingTypeExport = defineMessage({
       provider: "repoatlas",
       integration: "custom-eslint-rule",
       rule: "local/type-file-requires-export",
-      file: "src/eslint-rules/types/type-file-requires-export.js",
+      file: "src/infrastructure/eslint/rules/types/type-file-requires-export.js",
     },
   ],
 });

@@ -6,7 +6,7 @@ import { Linter } from "eslint";
 import tseslint from "typescript-eslint";
 import { describe, expect, it } from "vitest";
 
-import passThroughRule from "@/eslint-rules/architecture/no-pass-through-public-api.js";
+import passThroughRule from "@/infrastructure/eslint/rules/architecture/no-pass-through-public-api.js";
 import { createConfig } from "../support/create-config.js";
 
 describe("config paths", () => {

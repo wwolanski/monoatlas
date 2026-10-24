@@ -11,9 +11,9 @@ import {
   allowedPackageDependencies,
   noPrivatePackageImports,
   packageLayerBoundaries,
-} from "@/eslint-rules/architecture/package-boundaries.js";
-import { packageForSpecifier } from "@/repository/package-context.js";
-import { scanPackageInventory } from "@/repository/package-inventory.js";
+} from "@/infrastructure/eslint/rules/architecture/package-boundaries.js";
+import { packageForSpecifier } from "@/infrastructure/repository/package-context.js";
+import { scanPackageInventory } from "@/infrastructure/repository/package-inventory.js";
 
 RuleTester.describe = describe;
 RuleTester.it = it;
@@ -25,6 +25,7 @@ for (const [name, dependencies] of [["alpha", {}], ["beta", {}]]) {
   fs.mkdirSync(path.join(directory(name), "src", "infrastructure"), { recursive: true });
   fs.writeFileSync(path.join(directory(name), "package.json"), JSON.stringify({
     name: `@example/${name}`,
+    imports: { "#src/*": "./src/*" },
     exports: { ".": "./src/index.ts", "./public": "./src/public.ts" },
     dependencies,
   }));
@@ -145,6 +146,7 @@ it("reports malformed manifests and duplicate package names instead of skipping 
 });
 
 const alphaFile = path.join(directory("alpha"), "src", "domain", "service.ts");
+const alphaInfrastructureFile = path.join(directory("alpha"), "src", "infrastructure", "service.ts");
 const alphaCjsFile = path.join(directory("alpha"), "src", "domain", "service.cjs");
 const alphaPackageTestFile = path.join(directory("alpha"), "tests", "ownership.test.ts");
 const clientFile = path.join(root, "client", "src", "consumer.ts");
@@ -156,6 +158,7 @@ tester.run("no-private-package-imports", noPrivatePackageImports, {
     { code: 'import { value } from "@example/beta";', filename: clientFile, settings },
     { code: 'import { value } from "@example/beta";', filename: alphaFile, settings },
     { code: 'import { model } from "@alpha/domain/model";', filename: alphaFile, settings: typescriptAliasSettings },
+    { code: 'import { model } from "#src/domain/model.js";', filename: alphaInfrastructureFile, settings },
     { code: 'import { model } from "@alpha/domain/model";', filename: alphaPackageTestFile, settings: typescriptAliasSettings },
     { code: 'import { value } from "@example/beta/public";', filename: alphaPackageTestFile, settings },
     { code: 'import { db } from "../infrastructure/db.js";', filename: alphaFile, settings },
@@ -249,6 +252,12 @@ tester.run("package-layer-boundaries", packageLayerBoundaries, {
       code: 'import { db } from "@alpha/infrastructure/db";',
       filename: alphaFile,
       settings: typescriptAliasSettings,
+      errors: [{ messageId: "packageLayerDependency" }],
+    },
+    {
+      code: 'import { db } from "#src/infrastructure/db.js";',
+      filename: alphaFile,
+      settings,
       errors: [{ messageId: "packageLayerDependency" }],
     },
     {

@@ -15,7 +15,7 @@ describe("ARCH-018 publicApiExportAlias", () => {
           provider: "repoatlas",
           integration: "custom-eslint-rule",
           rule: "local/no-public-api-export-alias",
-          file: "src/eslint-rules/architecture/no-public-api-export-alias.js",
+          file: "src/infrastructure/eslint/rules/architecture/no-public-api-export-alias.js",
         },
       ],
     });

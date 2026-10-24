@@ -2,7 +2,7 @@ import { RuleTester } from "eslint";
 import tseslint from "typescript-eslint";
 import { describe, it } from "vitest";
 
-import noTypesTypesFile from "@/eslint-rules/types/no-types-types-file.js";
+import noTypesTypesFile from "@/infrastructure/eslint/rules/types/no-types-types-file.js";
 import { fixturePath } from "@tests/support/fixture-path.js";
 
 RuleTester.describe = describe;

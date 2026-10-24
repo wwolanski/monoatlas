@@ -2,7 +2,7 @@ import { RuleTester } from "eslint";
 import tseslint from "typescript-eslint";
 import { describe, it } from "vitest";
 
-import relativeImportExtension from "@/eslint-rules/relative-imports/relative-import-extension.js";
+import relativeImportExtension from "@/infrastructure/eslint/rules/relative-imports/relative-import-extension.js";
 import { fixturePath } from "@tests/support/fixture-path.js";
 
 RuleTester.describe = describe;

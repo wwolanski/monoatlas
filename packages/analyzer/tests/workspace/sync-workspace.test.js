@@ -7,9 +7,9 @@ import ts from "typescript";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { loadConfig } from "@/infrastructure/configuration/load-config.js";
-import { seedWorkspace } from "@/workspace/seed-workspace.js";
+import { seedWorkspace } from "@/composition/seed-workspace.js";
 import { ensureCustomRulesScaffold } from "@/infrastructure/workspace/scaffold.js";
-import { syncWorkspace } from "@/workspace/sync-workspace.js";
+import { syncWorkspace } from "@/infrastructure/workspace/sync-workspace.js";
 
 const roots = [];
 afterEach(() => {

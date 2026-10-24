@@ -3,7 +3,7 @@ import path from "node:path";
 
 import semver from "semver";
 
-import { isIgnoredPath } from "#src/repository/ignored-path.js";
+import { isIgnoredPath } from "#src/infrastructure/repository/ignored-path.js";
 import { getRuleControl } from "#src/domain/rules/rule-controls.js";
 import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";
 import { createDiagnostic } from "#src/domain/diagnostics/diagnostic.js";

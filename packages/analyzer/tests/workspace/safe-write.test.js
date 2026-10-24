@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   assertSafeWriteTargets,
   writeFilesAtomically,
-} from "@/workspace/safe-write.js";
+} from "@/infrastructure/workspace/safe-write.js";
 
 const roots = [];
 

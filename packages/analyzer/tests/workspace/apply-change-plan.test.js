@@ -34,7 +34,7 @@ function snapshot(root) {
     .map((entry) => [entry.name, entry.isDirectory() ? snapshot(path.join(root, entry.name)) : fs.readFileSync(path.join(root, entry.name), "utf8")]);
 }
 async function interruptedProcess(root, plan, operation, interception) {
-  const entry = fileURLToPath(new URL(operation === "apply" ? "../../src/public/index.js" : "../../src/workspace/index.js", import.meta.url));
+  const entry = fileURLToPath(new URL(operation === "apply" ? "../../src/public/index.js" : "../../src/public/workspace.js", import.meta.url));
   const script = `import fs from 'node:fs'; ${interception}; const api = await import(${JSON.stringify(entry)}); await api.${operation === "apply" ? "applyRepositoryChangePlan" : "recoverRepositoryChangePlan"}({ root: ${JSON.stringify(root)}, plan: ${JSON.stringify(plan)} });`;
   const child = spawn(globalThis.process.execPath, ["--input-type=module", "-e", script], { stdio: ["ignore", "pipe", "pipe"] });
   let stderr = "";
@@ -44,7 +44,7 @@ async function interruptedProcess(root, plan, operation, interception) {
   expect(exit).toBe(71);
 }
 async function recoverInProcess(root, plan) {
-  const entry = fileURLToPath(new URL("../../src/workspace/index.js", import.meta.url));
+  const entry = fileURLToPath(new URL("../../src/public/workspace.js", import.meta.url));
   const script = `const api = await import(${JSON.stringify(entry)}); process.stdout.write(JSON.stringify(api.recoverRepositoryChangePlan({ root: ${JSON.stringify(root)}, plan: ${JSON.stringify(plan)} })));`;
   const child = spawn(globalThis.process.execPath, ["--input-type=module", "-e", script], { stdio: ["ignore", "pipe", "pipe"] });
   let stdout = "";
@@ -252,7 +252,7 @@ describe("applying a reviewed repository change plan", () => {
     const root = fixture();
     const plan = planFor(root);
     const marker = path.join(os.tmpdir(), `repoatlas-lock-${process.pid}-${Date.now()}-${Math.random()}.ready`);
-    const entry = fileURLToPath(new URL("../../src/workspace/execute-change-plan.js", import.meta.url));
+    const entry = fileURLToPath(new URL("../../src/composition/change-execution.js", import.meta.url));
     const script = `import fs from 'node:fs'; const { executeRepositoryChangePlan } = await import(${JSON.stringify(entry)}); const result = await executeRepositoryChangePlan({ root: ${JSON.stringify(root)}, plan: ${JSON.stringify(plan)}, verify: async () => { fs.writeFileSync(${JSON.stringify(marker)}, 'ready'); await new Promise(resolve => process.stdin.once('data', resolve)); return { ok: true, diagnostics: [], errors: [], summary: {}, providerSummary: {}, execution: {}, coverage: {} }; } }); process.stdout.write(JSON.stringify(result));`;
     const child = spawn(globalThis.process.execPath, ["--input-type=module", "-e", script], { stdio: ["pipe", "pipe", "pipe"] });
     let stdout = "";

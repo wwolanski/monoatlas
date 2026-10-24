@@ -8,5 +8,5 @@ export const stateSelectors = defineMessage({
   capability: "architecture.state.selectors",
   certainty: "deterministic",
   tags: ["architecture", "state"],
-  executors: [{ provider: "repoatlas", integration: "custom-eslint-rule", rule: "local/state-selectors", file: "src/eslint-rules/architecture/state-selectors.js" }],
+  executors: [{ provider: "repoatlas", integration: "custom-eslint-rule", rule: "local/state-selectors", file: "src/infrastructure/eslint/rules/architecture/state-selectors.js" }],
 });

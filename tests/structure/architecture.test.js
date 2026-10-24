@@ -37,17 +37,19 @@ function importClosure(entry) {
   return { files: [...files], runtimeImports: [...runtimeImports] };
 }
 
-function repository(files, directories = []) {
+function repository(files, directories = [], additionalAnalyzerExports = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-boundaries-"));
   roots.push(root);
   const manifests = {
-    "packages/analyzer/package.json": { exports: { ".": "./src/index.js", "./architecture": { types: "./src/public/architecture.d.ts", browser: "./src/public/architecture.js", import: "./src/public/architecture.js", default: "./src/public/architecture.js" }, "./registry": { browser: "./src/domain/rules/registry/index.js", default: "./src/domain/rules/registry/index.js" }, "./layered": "./src/public/layered/index.js" } },
+    "packages/analyzer/package.json": { exports: { ".": "./src/public/index.js", "./architecture": { types: "./src/public/architecture.d.ts", browser: "./src/public/architecture.js", import: "./src/public/architecture.js", default: "./src/public/architecture.js" }, "./registry": { browser: "./src/public/registry.js", default: "./src/public/registry.js" }, "./layered": "./src/public/layered/index.js", ...additionalAnalyzerExports } },
     "packages/cli/package.json": { exports: { ".": "./src/run-cli.js" } },
     "apps/web/package.json": { private: true },
   };
   for (const [name, source] of Object.entries({
     ...Object.fromEntries(Object.entries(manifests).map(([file, manifest]) => [file, JSON.stringify(manifest)])),
+    "packages/analyzer/src/public/index.js": 'export { architecture } from "#src/domain/architecture/index.js";',
     "packages/analyzer/src/public/architecture.js": 'export { architecture } from "#src/domain/architecture/index.js";',
+    "packages/analyzer/src/public/registry.js": 'export { registry } from "#src/domain/rules/registry/index.js";',
     "packages/analyzer/src/domain/architecture/index.js": "export const architecture = {};",
     "packages/analyzer/src/domain/rules/registry/index.js": "export const registry = {};",
     ...files,
@@ -66,6 +68,17 @@ describe("architecture enforcement", () => {
       "apps/web/src/features/orders/index.ts": 'export { feature } from "@web/features/orders/ui/view.js";',
       "apps/web/src/features/orders/ui/view.ts": 'export const feature = "orders";',
     })).toEqual([]);
+  });
+
+  it("requires every analyzer package export condition to target a public facade", () => {
+    const issues = repository({}, [], {
+      "./workspace": "./src/workspace/index.js",
+      "./private": "./src/domain/architecture/model.js",
+      "./conditional": { types: "./src/public/conditional.d.ts", browser: "./src/public/conditional.js", default: "./src/domain/architecture/model.js" },
+    }).join("\n");
+    expect(issues).toContain("Export ./workspace points outside src/public");
+    expect(issues).toContain("Export ./private points outside src/public");
+    expect(issues).toContain("Export ./conditional (default) points outside src/public");
   });
 
   it("rejects private imports, layer inversions and cross-package source imports", () => {
@@ -160,14 +173,22 @@ describe("architecture enforcement", () => {
     }
   });
 
+  it("rejects application imports from composition", () => {
+    const issues = repository({
+      "packages/analyzer/src/application/analysis/use-case.js": 'import "#src/composition/wire.js";',
+      "packages/analyzer/src/composition/wire.js": "export const service = {};",
+    }).join("\n");
+    expect(issues).toContain("Analyzer application may import only domain and application");
+  });
+
   it("requires explicit owners for empty and import-free analyzer source areas", () => {
     const issues = repository({
       "packages/analyzer/src/domain/unlisted/file.js": "export const value = 1;",
       "packages/analyzer/src/unassigned.js": "export const orphan = 1;",
     }, ["packages/analyzer/src/undocumented-empty"] ).join("\n");
     expect(issues).toContain("Analyzer domain owner unlisted is not declared");
-    expect(issues).toContain("Analyzer source directory undocumented-empty has no declared owner");
-    expect(issues).toContain("Analyzer source file unassigned.js has no declared owner");
+    expect(issues).toContain("Analyzer source directory undocumented-empty has no declared layer and owner");
+    expect(issues).toContain("Analyzer source file unassigned.js has no declared layer and owner");
   });
 
   it("checks ownership of non-code files while accepting catalog data under its owner", () => {
@@ -176,32 +197,25 @@ describe("architecture enforcement", () => {
       "packages/analyzer/src/domain/unlisted.json": "{}",
       "packages/analyzer/src/domain/architecture/catalog.json": "{}",
     }).join("\n");
-    expect(issues).toContain("Analyzer source file unassigned.json has no declared owner");
+    expect(issues).toContain("Analyzer source file unassigned.json has no declared layer and owner");
     expect(issues).toContain("Analyzer domain owner unlisted.json is not declared");
     expect(issues).not.toContain("packages/analyzer/src/domain/architecture/catalog.json");
   });
 
-  it("rejects dependencies in both directions across the legacy migration boundary", () => {
+  it("rejects source files and directories outside the layered architecture", () => {
     const issues = repository({
       "packages/analyzer/src/domain/architecture/model.js": 'import "#src/repository/legacy.js";',
       "packages/analyzer/src/repository/legacy.js": 'import "#src/domain/architecture/model.js";',
     }).join("\n");
-    expect(issues.match(/cannot depend on legacy modules, and legacy modules cannot depend on layered code/g)).toHaveLength(2);
+    expect(issues).toContain("Analyzer source directory repository has no declared layer and owner");
+    expect(issues.match(/Analyzer imports must stay inside declared layers and owners/g)).toHaveLength(2);
   });
 
-  it("limits migration exceptions to their exact importer and target", () => {
-    const descriptor = "packages/analyzer/src/workspace/repository-root.js";
+  it("allows dependencies between infrastructure adapters with different owners", () => {
     expect(repository({
-      [descriptor]: "export const resolveRoot = () => {};",
-      "packages/analyzer/src/infrastructure/eslint/lint-runner.js": 'import "#src/workspace/repository-root.js";',
+      "packages/analyzer/src/infrastructure/repository/checks/lint.js": 'import "#src/infrastructure/eslint/runner.js";',
+      "packages/analyzer/src/infrastructure/eslint/runner.js": "export const run = () => {};",
     })).toEqual([]);
-    const issues = repository({
-      [descriptor]: "export const resolveRoot = () => {};",
-      "packages/analyzer/src/workspace/other-root.js": "export const resolveRoot = () => {};",
-      "packages/analyzer/src/infrastructure/eslint/lint-runner.js": 'import "#src/workspace/other-root.js";',
-      "packages/analyzer/src/infrastructure/eslint/other-runner.js": 'import "#src/workspace/repository-root.js";',
-    }).join("\n");
-    expect(issues.match(/Keep the migration boundary explicit/g)).toHaveLength(2);
   });
 
   it("prevents layer internals from importing their own public facade", () => {
@@ -210,6 +224,27 @@ describe("architecture enforcement", () => {
       "packages/analyzer/src/public/layered/index.js": 'export { model } from "#src/domain/architecture/model.js";',
     }).join("\n");
     expect(issues).toContain("Analyzer internals cannot import public facades");
+  });
+
+  it("prevents public facades from depending on another public facade", () => {
+    const issues = repository({
+      "packages/analyzer/src/public/architecture.js": 'export { service } from "#src/public/layered/index.js";',
+      "packages/analyzer/src/public/layered/index.js": 'export { model } from "#src/domain/architecture/model.js";',
+      "packages/analyzer/src/domain/architecture/model.js": "export const model = {};",
+    }).join("\n");
+    expect(issues).toContain("Public facades cannot depend on other public facades");
+  });
+
+  it("enforces same-layer owner dependencies while allowing declared infrastructure adapters", () => {
+    const issues = repository({
+      "packages/analyzer/src/infrastructure/generation/render.js": 'import "#src/infrastructure/workspace/scaffold.js";',
+      "packages/analyzer/src/infrastructure/workspace/scaffold.js": "export const scaffold = {};",
+    }).join("\n");
+    expect(issues).toContain("Analyzer infrastructure owner generation cannot depend on infrastructure owner workspace");
+    expect(repository({
+      "packages/analyzer/src/infrastructure/repository/checks/lint.js": 'import "#src/infrastructure/eslint/runner.js";',
+      "packages/analyzer/src/infrastructure/eslint/runner.js": "export const run = () => {};",
+    })).toEqual([]);
   });
 
   it("resolves declaration-only imports to layered domain model types", () => {

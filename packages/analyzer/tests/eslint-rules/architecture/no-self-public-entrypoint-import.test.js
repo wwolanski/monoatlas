@@ -2,7 +2,7 @@ import { RuleTester } from "eslint";
 import tseslint from "typescript-eslint";
 import { describe, it } from "vitest";
 
-import noSelfPublicEntrypointImport from "@/eslint-rules/architecture/no-self-public-entrypoint-import.js";
+import noSelfPublicEntrypointImport from "@/infrastructure/eslint/rules/architecture/no-self-public-entrypoint-import.js";
 import { fixturePath } from "@tests/support/fixture-path.js";
 
 RuleTester.describe = describe;

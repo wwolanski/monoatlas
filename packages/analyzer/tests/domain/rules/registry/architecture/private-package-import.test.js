@@ -10,7 +10,7 @@ describe("ARCH-021 privatePackageImport", () => {
       provider: "repoatlas",
       certainty: "deterministic",
       defaultSeverity: "error",
-      executors: [{ provider: "repoatlas", integration: "custom-eslint-rule", rule: "local/no-private-package-imports", file: "src/eslint-rules/architecture/package-boundaries.js" }],
+      executors: [{ provider: "repoatlas", integration: "custom-eslint-rule", rule: "local/no-private-package-imports", file: "src/infrastructure/eslint/rules/architecture/package-boundaries.js" }],
     });
   });
 });

@@ -11,8 +11,8 @@ import { createDiagnostic } from "#src/domain/diagnostics/diagnostic.js";
 import { createReferenceArchitecture } from "#src/domain/architecture/reference.js";
 import { architectureDecisionCatalog } from "#src/domain/architecture/decisions.js";
 import { extensionRequirements } from "#src/domain/architecture/validate-catalog.js";
-import { DEFAULT_PUBLIC_ENTRYPOINTS } from "#src/repository/module-specifier-resolver.js";
-import { classifyTestFile } from "#src/testing/test-policy.js";
+import { DEFAULT_PUBLIC_ENTRYPOINTS } from "#src/infrastructure/repository/module-specifier-resolver.js";
+import { classifyTestFile } from "#src/infrastructure/repository/test-policy.js";
 
 export const REFERENCE_STRUCTURE_RULE_ID = "STRUCTURE-002";
 const CODE_EXTENSIONS = new Set([

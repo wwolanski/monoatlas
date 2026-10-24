@@ -30,7 +30,7 @@ export const crossModuleDeepImport = defineMessage({
       provider: "repoatlas",
       integration: "custom-eslint-rule",
       rule: "local/public-entrypoint-only",
-      file: "src/eslint-rules/architecture/public-entrypoint-only.js",
+      file: "src/infrastructure/eslint/rules/architecture/public-entrypoint-only.js",
     },
   ],
 });

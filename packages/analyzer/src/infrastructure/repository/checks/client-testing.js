@@ -7,7 +7,7 @@ import { resolveClientTesting, resolvePackageTesting, clientTestingCatalog } fro
 import { getRuleControl } from "#src/domain/rules/rule-controls.js";
 import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";
 import { createDiagnostic } from "#src/domain/diagnostics/diagnostic.js";
-import { isIgnoredPath } from "#src/repository/ignored-path.js";
+import { isIgnoredPath } from "#src/infrastructure/repository/ignored-path.js";
 
 export const CLIENT_TEST_LAYOUT_RULE_ID = "TEST-003";
 export const CLIENT_TEST_TOOLING_RULE_ID = "TEST-004";

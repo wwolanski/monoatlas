@@ -1,7 +1,7 @@
 import path from "node:path";
 
 import { createReferenceArchitecture } from "#src/domain/architecture/reference.js";
-import { featureForFile } from "#src/repository/module-specifier-resolver.js";
+import { featureForFile } from "#src/infrastructure/repository/module-specifier-resolver.js";
 
 /** Recognize declared neutral templates independently of generation preferences.
  * Callers must verify comment-only content before reporting awaiting implementation.

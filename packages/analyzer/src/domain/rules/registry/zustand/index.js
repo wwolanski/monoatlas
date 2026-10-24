@@ -8,7 +8,7 @@ const zustandSelected = defineMessage({
   capability: "architecture.state.zustand.selected",
   certainty: "static-approximation",
   tags: ["architecture", "state", "zustand"],
-  executors: [{ provider: "repoatlas", integration: "custom-eslint-rule", rule: "local/zustand-selected", file: "src/eslint-rules/architecture/zustand-selected.js" }],
+  executors: [{ provider: "repoatlas", integration: "custom-eslint-rule", rule: "local/zustand-selected", file: "src/infrastructure/eslint/rules/architecture/zustand-selected.js" }],
 });
 
 const zustandStableSelector = defineMessage({
@@ -19,7 +19,7 @@ const zustandStableSelector = defineMessage({
   capability: "architecture.state.zustand.stable-selector",
   certainty: "static-approximation",
   tags: ["architecture", "state", "zustand"],
-  executors: [{ provider: "repoatlas", integration: "custom-eslint-rule", rule: "local/zustand-stable-selector", file: "src/eslint-rules/architecture/zustand-stable-selector.js" }],
+  executors: [{ provider: "repoatlas", integration: "custom-eslint-rule", rule: "local/zustand-stable-selector", file: "src/infrastructure/eslint/rules/architecture/zustand-stable-selector.js" }],
 });
 
 const zustandAtomicSelector = defineMessage({
@@ -30,7 +30,7 @@ const zustandAtomicSelector = defineMessage({
   capability: "architecture.state.zustand.atomic-selector",
   certainty: "static-approximation",
   tags: ["architecture", "state", "zustand"],
-  executors: [{ provider: "repoatlas", integration: "custom-eslint-rule", rule: "local/zustand-atomic-selector", file: "src/eslint-rules/architecture/zustand-atomic-selector.js" }],
+  executors: [{ provider: "repoatlas", integration: "custom-eslint-rule", rule: "local/zustand-atomic-selector", file: "src/infrastructure/eslint/rules/architecture/zustand-atomic-selector.js" }],
 });
 
 export const zustandMessages = {

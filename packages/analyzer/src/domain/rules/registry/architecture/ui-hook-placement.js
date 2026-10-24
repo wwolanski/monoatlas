@@ -8,5 +8,5 @@ export const uiHookPlacement = defineMessage({
   capability: "architecture.ui.hook-placement",
   certainty: "deterministic",
   tags: ["architecture", "ui", "hooks"],
-  executors: [{ provider: "repoatlas", integration: "custom-eslint-rule", rule: "local/ui-hook-placement", file: "src/eslint-rules/architecture/ui-hook-placement.js" }],
+  executors: [{ provider: "repoatlas", integration: "custom-eslint-rule", rule: "local/ui-hook-placement", file: "src/infrastructure/eslint/rules/architecture/ui-hook-placement.js" }],
 });

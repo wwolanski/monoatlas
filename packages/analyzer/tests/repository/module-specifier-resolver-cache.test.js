@@ -4,14 +4,14 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { createResolverContext } from "@/repository/resolver-context.js";
+import { createResolverContext } from "@/infrastructure/repository/resolver-context.js";
 import {
   featureForFile,
   firstExistingFeatureEntrypoint,
   getModuleSpecifierResolverCacheStats,
   hasExistingFeatureEntrypoint,
   resolveModuleSpecifier,
-} from "@/repository/module-specifier-resolver.js";
+} from "@/infrastructure/repository/module-specifier-resolver.js";
 
 const temporaryRoots = [];
 
@@ -166,5 +166,89 @@ describe("module specifier resolver caches", () => {
       settings: { root, paths: { source: "src" } },
       cwd: root,
     })?.target).toBe(target);
+  });
+
+  it("resolves package imports from the nearest manifest using cwd and mapped extensions", () => {
+    const root = makeRepository();
+    fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({
+      imports: { "#src/*": "./src/parent/*" },
+    }));
+    fs.mkdirSync(path.join(root, "src", "nested"), { recursive: true });
+    fs.writeFileSync(path.join(root, "src", "nested", "entry.ts"), "");
+    fs.mkdirSync(path.join(root, "src", "nested", "runtime"), { recursive: true });
+    fs.writeFileSync(path.join(root, "src", "nested", "package.json"), JSON.stringify({
+      imports: { "#src/*": { types: "./types/*", browser: "./browser/*", import: "./runtime/*.ts" } },
+    }));
+    const target = writeSource(root, "src/nested/runtime/model.ts");
+
+    expect(resolveModuleSpecifier({
+      importerPath: "src/nested/entry.ts",
+      specifier: "#src/model",
+      settings: { root, paths: { source: "src" } },
+      cwd: root,
+      resolverContext: createResolverContext(),
+    })?.target).toBe(target);
+  });
+
+  it("uses the most specific package import pattern and honors a null exact match", () => {
+    const root = makeRepository();
+    fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({
+      imports: {
+        "#src/*": "./src/general/*",
+        "#src/private/*": "./src/private/*",
+        "#src/private/blocked.js": null,
+      },
+    }));
+    const specific = writeSource(root, "src/private/item.ts");
+    writeSource(root, "src/general/private/item.ts");
+    writeSource(root, "src/private/blocked.ts");
+    const importerPath = path.join(root, "src", "entry.ts");
+    const settings = { root, paths: { source: "src" } };
+
+    expect(resolveModuleSpecifier({ importerPath, specifier: "#src/private/item.js", settings, cwd: root })?.target)
+      .toBe(specific);
+    expect(resolveModuleSpecifier({ importerPath, specifier: "#src/private/blocked.js", settings, cwd: root }))
+      .toBeNull();
+  });
+
+  it("observes package imports manifest changes in a fresh resolver context", () => {
+    const root = makeRepository();
+    const manifest = path.join(root, "package.json");
+    const importerPath = path.join(root, "src", "entry.ts");
+    const firstTarget = writeSource(root, "src/first/model.ts");
+    const secondTarget = writeSource(root, "src/second/model.ts");
+    const writeManifest = (directory) => fs.writeFileSync(manifest, JSON.stringify({
+      imports: { "#src/*": `./src/${directory}/*` },
+    }));
+    writeManifest("first");
+    const settings = { root, paths: { source: "src" } };
+    const staleContext = createResolverContext();
+
+    expect(resolveModuleSpecifier({ importerPath, specifier: "#src/model.js", settings, cwd: root, resolverContext: staleContext })?.target)
+      .toBe(firstTarget);
+    writeManifest("second");
+    expect(resolveModuleSpecifier({ importerPath, specifier: "#src/model.js", settings, cwd: root, resolverContext: staleContext })?.target)
+      .toBe(firstTarget);
+    expect(resolveModuleSpecifier({ importerPath, specifier: "#src/model.js", settings, cwd: root, resolverContext: createResolverContext() })?.target)
+      .toBe(secondTarget);
+  });
+
+  it("does not inherit package imports through a nearer manifest without imports", () => {
+    const root = makeRepository();
+    fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({
+      imports: { "#src/*": "./src/*" },
+    }));
+    const nested = path.join(root, "src", "nested");
+    fs.mkdirSync(nested, { recursive: true });
+    fs.writeFileSync(path.join(nested, "package.json"), JSON.stringify({ name: "nested" }));
+    fs.writeFileSync(path.join(nested, "entry.ts"), "");
+    writeSource(root, "src/nested/model.ts");
+
+    expect(resolveModuleSpecifier({
+      importerPath: path.join(nested, "entry.ts"),
+      specifier: "#src/model.js",
+      settings: { root, paths: { source: "src" } },
+      cwd: root,
+    })).toBeNull();
   });
 });
