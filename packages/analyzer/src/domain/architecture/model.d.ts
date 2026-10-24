@@ -262,6 +262,11 @@ export interface PolicyEffectEvaluation {
   readonly reason: string;
 }
 
+export interface PolicyEffectProjectionSupport {
+  readonly support: "spatial" | "unsupported";
+  readonly reason: string;
+}
+
 export interface PolicyEffectLocation extends PolicyEffectEvaluation {
   readonly path: string;
   readonly nodeId: string;
@@ -271,13 +276,25 @@ export interface PolicyEffectLocation extends PolicyEffectEvaluation {
 export interface ResolvedPolicyEffect extends Omit<PolicyEffectInstance, "projection"> {
   readonly label: string;
   readonly description: string;
-  readonly projection: { readonly support: "spatial"; readonly reason: string };
+  readonly projection: PolicyEffectProjectionSupport;
   readonly locations: readonly PolicyEffectLocation[];
 }
 
 export type PolicyModelBoundary = Pick<ArchitectureReferenceNode,
   "path" | "kind" | "nodeId" | "owner" | "role" | "module" | "uiRole" | "stateRole" |
-  "statePolicy" | "presence" | "open" | "allowFiles">;
+  "statePolicy" | "presence" | "open" | "allowFiles" | "provenance">;
+
+export type PolicyEffectContextInput = Exclude<PolicyEffectInput, { readonly source: "decision" }> & {
+  readonly parameter: string;
+} & (
+  | { readonly status: "resolved"; readonly value: string | ArchitectureStatePolicy | null; readonly origins: readonly ArchitectureOrigin[] }
+  | { readonly status: "context-required"; readonly value?: never }
+);
+
+export interface PolicyEffectContext {
+  readonly boundary: PolicyModelBoundary | null;
+  readonly inputs: readonly PolicyEffectContextInput[];
+}
 
 export interface ArchitecturePolicyModel {
   readonly apiVersion: "repoatlas.policy-model/v1";
@@ -314,6 +331,7 @@ export interface ArchitecturePolicyInspection {
     readonly effect: ResolvedPolicyEffect;
     readonly evaluation: PolicyEffectEvaluation;
     readonly relation: "local" | "inherited" | "conditional" | "descendant-summary";
+    readonly context: PolicyEffectContext;
     readonly coverage: readonly (ControlCoverage["rules"][number] | null)[];
     readonly execution: null;
   }[];
@@ -359,16 +377,23 @@ export interface PolicyEffectDecisionMetadata {
   readonly id: string; readonly label: string; readonly description: string;
   readonly scope: ArchitectureScope; readonly module: string;
   readonly requires: ArchitectureRequirement;
-  readonly options: readonly { readonly value: string; readonly label: string; readonly description: string }[];
+  readonly options: readonly {
+    readonly value: string; readonly label: string; readonly description: string;
+    readonly requires?: ArchitectureRequirement;
+    readonly requiresNodes?: readonly string[];
+    readonly requiresDecisions?: Readonly<Record<string, readonly string[]>>;
+    readonly requiresLayers?: readonly ArchitectureLayer[];
+  }[];
 }
 
 export interface RuleArchitectureMetadata {
-  readonly apiVersion: "repoatlas.rule-architecture-metadata/v2";
+  readonly apiVersion: "repoatlas.rule-architecture-metadata/v3";
   readonly ruleId: string;
   readonly status: "declared" | "unmapped";
   readonly reason: string;
-  readonly projection: { readonly support: "spatial" | "unsupported"; readonly reason: string };
-  readonly effects: readonly (PolicyEffectDefinition & {
+  readonly projection: PolicyEffectProjectionSupport;
+  readonly effects: readonly (Omit<PolicyEffectDefinition, "projection"> & {
+    readonly projection: PolicyEffectProjectionSupport;
     readonly inputs: readonly (PolicyEffectInput & {
       readonly parameter: string;
       readonly decision?: PolicyEffectDecisionMetadata;

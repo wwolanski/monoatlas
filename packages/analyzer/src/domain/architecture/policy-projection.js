@@ -1,7 +1,7 @@
 import { resolveArchitecturePath } from "#src/domain/architecture/node-inspection.js";
 import { assertPolicyModel, policyPathIsValid } from "#src/domain/architecture/policy-model.js";
 import { combinePolicyEffectConstraints } from "#src/domain/architecture/policy-effect-overlap.js";
-import { evaluateUiPolicyEffect } from "#src/domain/architecture/ui-policy-contract.js";
+import { evaluateUiPolicyEffect, getUiPolicyEffectContext } from "#src/domain/architecture/ui-policy-contract.js";
 
 const within = (path, parent) => parent === "." || path === parent || path.startsWith(`${parent}/`);
 const relevant = (value) => value.permission !== "out-of-scope" || (value.presence ?? "out-of-scope") !== "out-of-scope";
@@ -31,10 +31,6 @@ function evaluationAt(model, effect, path, kind, context) {
   const local = match.node ? evaluateUiPolicyEffect(effect, { reference, node: match.node, path })
     : insideOwner ? { permission: "unknown", presence: "unknown", conditions: [], reason: "The owning UI scope is known, but no declared responsibility recognizes this place." }
       : { permission: "out-of-scope", presence: "out-of-scope", conditions: [], reason: "This place is outside the effect's owning UI scope." };
-  if (effect.kind === "structural-requirement" && match.kind === "within-boundary") {
-    local.permission = "out-of-scope";
-    local.presence = "out-of-scope";
-  }
   const descendants = kind === "file" || match.node?.kind === "file" ? []
     : effect.locations.filter((location) => location.path !== path && within(location.path, path));
   const values = match.node ? [local, ...descendants] : descendants;
@@ -122,7 +118,7 @@ export function getArchitecturePolicyProjection(model, { effectId, policyId, own
   const visible = new Set(model.nodes.map(({ path }) => path));
   return {
     apiVersion: "repoatlas.policy-projection/v1",
-    status: model.status === "no-profile" ? "no-profile" : selected.length ? "ready" : "unsupported",
+    status: model.status === "no-profile" ? "no-profile" : selected.some((effect) => effect.projection.support === "spatial") ? "ready" : "unsupported",
     subject: { ...(effectId ? { effectId } : { policyId }), ...(owner ? { owner } : {}) },
     effects: selected, nodes,
     hiddenTargets: selected.flatMap((effect) => effect.locations.filter((location) => relevant(location) && !visible.has(location.path))
@@ -149,7 +145,8 @@ export function getArchitecturePolicyInspection(model, { path, kind = "unknown",
   const match = boundaryFor(model, path, kind);
   const effects = model.effects.map((effect) => {
     const { evaluation, relation } = evaluationAt(model, effect, path, kind, { match, byOwner });
-    return { effect, evaluation, relation, coverage: effect.checks.map(({ rule }) =>
+    const context = getUiPolicyEffectContext(effect, relation === "descendant-summary" ? null : match.node);
+    return { effect, evaluation, relation, context, coverage: effect.checks.map(({ rule }) =>
       coverage?.rules.find(({ ruleId }) => ruleId === rule) ?? null), execution: null };
   }).filter(({ evaluation }) => relevant(evaluation));
   const controls = [...new Set(effects.flatMap(({ effect }) => effect.checks.map(({ rule }) => rule)))].sort().map((ruleId) => ({

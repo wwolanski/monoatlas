@@ -16,6 +16,41 @@ const reference = (mode = "components", featureName = "orders") => createReferen
 });
 
 describe("M1 policy effect metadata contract", () => {
+  it("exposes operational support and catalog option requirements without selecting candidate values", () => {
+    const metadata = getRuleArchitectureMetadata("ARCH-032");
+    expect(metadata.apiVersion).toBe("repoatlas.rule-architecture-metadata/v3");
+    expect(metadata.projection.support).toBe("spatial");
+    expect(metadata.effects.every(({ projection }) => projection.support === "spatial" && !projection.reason.includes("scheduled"))).toBe(true);
+    const local = metadata.effects[0];
+    const hooks = local.inputs.find(({ id }) => id === "ui-hooks").decision;
+    expect(hooks.options.find(({ value }) => value === "directory").requiresNodes)
+      .toEqual(catalog.decisions["ui-hooks"].options.directory.requiresNodes);
+    const state = local.inputs.find(({ source }) => source === "state-contract");
+    const ui = state.contracts.find(({ module }) => module === "ui-state").decisions;
+    const react = ui.engineDecision.options.find(({ value }) => value === "react");
+    expect(react).toMatchObject({
+      requiresDecisions: { "ui-state-binding": ["hooks"], "ui-state-access": ["actions"] },
+      requiresNodes: catalog.decisions["ui-state-engine"].options.react.requiresNodes,
+    });
+    expect(ui.engineDecision.requires).toBe("ui-state");
+    expect(ui.bindingDecision.id).toBe("ui-state-binding");
+    expect(ui.accessDecision.id).toBe("ui-state-access");
+    for (const input of local.inputs) {
+      if (input.decision) expect(input.decision).not.toHaveProperty("value");
+      for (const contract of input.contracts ?? []) for (const decision of Object.values(contract.decisions)) {
+        expect(decision).not.toHaveProperty("value");
+        expect(decision).not.toHaveProperty("active");
+      }
+    }
+    expect(JSON.parse(JSON.stringify(metadata))).toEqual(metadata);
+    react.requiresDecisions["ui-state-binding"].push("direct");
+    const freshReact = getRuleArchitectureMetadata("ARCH-032").effects[0].inputs.find(({ source }) => source === "state-contract")
+      .contracts.find(({ module }) => module === "ui-state").decisions.engineDecision.options.find(({ value }) => value === "react");
+    expect(freshReact.requiresDecisions["ui-state-binding"]).toEqual(["hooks"]);
+    expect(getRuleArchitectureMetadata("ARCH-028").projection).toMatchObject({ support: "unsupported", reason: expect.any(String) });
+    expect(effect(getPolicyEffectMetadata([reference()])).projection.support).toBe("metadata-only");
+  });
+
   it("joins many decisions to one effect and one rule to several effects without copying option schemas", () => {
     expect(validatePolicyEffectRegistry()).toBe(catalog.policyEffects);
     const metadata = getRuleArchitectureMetadata("ARCH-032");

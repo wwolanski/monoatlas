@@ -100,7 +100,7 @@ describe("public API contracts", () => {
       apiVersion: "repoatlas.policy-comparison/v1", status: "unchanged", semanticChange: false,
     });
     expect(getRuleArchitectureMetadata(effect.checks[0].rule)).toMatchObject({
-      apiVersion: "repoatlas.rule-architecture-metadata/v2", projection: { support: expect.any(String) },
+      apiVersion: "repoatlas.rule-architecture-metadata/v3", projection: { support: expect.any(String) },
     });
     expect(synchronous(syncWorkspace(root, { dryRun: true })).dryRun).toBe(true);
     const plan = synchronous(planRepositoryChange({ root, change: { kind: "add-feature", feature: "billing" } }));

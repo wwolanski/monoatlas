@@ -84,6 +84,13 @@ describe("inspect command", () => {
     expect(mode.decision.options.map(({ value }) => value)).toEqual(["components", "components-and-hooks"]);
     expect(mode.decision).not.toHaveProperty("value");
     expect(inspection.architecture.projection.support).toBe("spatial");
+    expect(inspection.architecture.apiVersion).toBe("repoatlas.rule-architecture-metadata/v3");
+    expect(inspection.architecture.effects[0].projection.support).toBe("spatial");
+    const uiState = inspection.architecture.effects[0].inputs.find(({ source }) => source === "state-contract")
+      .contracts.find(({ module }) => module === "ui-state");
+    expect(uiState.decisions.engineDecision.options.find(({ value }) => value === "react").requiresDecisions)
+      .toEqual({ "ui-state-binding": ["hooks"], "ui-state-access": ["actions"] });
+    expect(uiState.decisions.engineDecision).not.toHaveProperty("value");
     expect(snapshot(root)).toEqual(before);
 
     await expect(runRepoAtlas({ root, argv: ["inspect-rule", "CUSTOM-101"], write() {} }))
@@ -94,6 +101,9 @@ describe("inspect command", () => {
     await runRepoAtlas({ root, argv: ["inspect-rule", "ARCH-032", "--format=text"], write: (line) => text.push(line) });
     expect(text[0]).toContain("Decision dependency: ui-local-state");
     expect(text[0]).toContain("effective value requires repository context");
+    expect(text[0]).toContain("Candidate state contract: ui-state");
+    expect(text[0]).toContain("Candidate decision: ui-state-engine; values: react, custom, zustand; effective value requires repository context.");
+    expect(text[0]).toContain("If candidate ui-state-engine=react is selected: require nodes feature.ui-state-root, feature.ui-providers, ui-state-binding=hooks, ui-state-access=actions.");
   });
 
   it("offers the same read-only options through the options command", async () => {

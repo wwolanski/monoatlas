@@ -1,11 +1,11 @@
 import { resolvePolicyEffectMetadata } from "#src/domain/architecture/policy-effect-metadata.js";
-import { evaluateUiPolicyEffect } from "#src/domain/architecture/ui-policy-contract.js";
+import { evaluateUiPolicyEffect, getUiPolicyEffectProjection } from "#src/domain/architecture/ui-policy-contract.js";
 
 export const policyPathIsValid = (path) => path === "." || typeof path === "string" && path.length > 0 &&
   !path.startsWith("/") && !/^[A-Za-z]:/.test(path) && !path.includes("\\") &&
   !path.split("/").some((part) => !part || part === "." || part === "..");
 
-const boundaryFields = ["path", "kind", "nodeId", "owner", "role", "module", "uiRole", "stateRole", "statePolicy", "presence", "open", "allowFiles"];
+const boundaryFields = ["path", "kind", "nodeId", "owner", "role", "module", "uiRole", "stateRole", "statePolicy", "presence", "open", "allowFiles", "provenance"];
 
 function boundaryRecord(node) {
   return Object.fromEntries(boundaryFields.filter((key) => node[key] !== undefined)
@@ -38,7 +38,7 @@ export function resolvePolicyModel(catalog, { references = [], nodes } = {}) {
     })).sort((a, b) => a.path.localeCompare(b.path));
     return {
       ...effect, label: definition.label, description: definition.description,
-      projection: { support: "spatial", reason: "Resolved UI responsibility contract; code recognition and execution remain separate observations." },
+      projection: getUiPolicyEffectProjection(effect.definitionId),
       locations,
     };
   });

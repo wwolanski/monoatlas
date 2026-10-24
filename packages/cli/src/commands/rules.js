@@ -11,6 +11,17 @@ import {
 import { loadWorkspaceCustomization } from "@repoatlas/analyzer/workspace";
 import { getRuleArchitectureMetadata } from "@repoatlas/analyzer/architecture";
 
+function candidateRequirements(decision) {
+  return decision.options.flatMap((option) => {
+    const requires = [];
+    if (option.requires) requires.push(`extensions ${[option.requires].flat().join(", ")}`);
+    if (option.requiresNodes?.length) requires.push(`nodes ${option.requiresNodes.join(", ")}`);
+    if (option.requiresLayers?.length) requires.push(`layers ${option.requiresLayers.join(", ")}`);
+    for (const [id, values] of Object.entries(option.requiresDecisions ?? {})) requires.push(`${id}=${values.join("|")}`);
+    return requires.length ? [`    If candidate ${decision.id}=${option.value} is selected: require ${requires.join(", ")}.`] : [];
+  });
+}
+
 function staticRuleInspectionText(inspection) {
   const lines = [formatRuleInspection(inspection),
     `Architecture support: ${inspection.architecture.status} — ${inspection.architecture.reason}`,
@@ -20,8 +31,16 @@ function staticRuleInspectionText(inspection) {
     for (const input of effect.inputs) {
       if (input.source === "decision") {
         lines.push(`  Decision dependency: ${input.id} (${input.influence}; ${input.purposes.join(", ")}); values: ${input.decision.options.map((option) => option.value).join(", ")}; effective value requires repository context.`);
+        lines.push(...candidateRequirements(input.decision));
       } else {
         lines.push(`  Context dependency: ${input.source}.${input.field} (${input.influence}; ${input.purposes.join(", ")})`);
+        for (const contract of input.contracts ?? []) {
+          lines.push(`    Candidate state contract: ${contract.module} (${contract.scope}); the adapter must identify the actual target and owner.`);
+          for (const decision of Object.values(contract.decisions)) {
+            lines.push(`    Candidate decision: ${decision.id}; values: ${decision.options.map(({ value }) => value).join(", ")}; effective value requires repository context.`);
+            lines.push(...candidateRequirements(decision));
+          }
+        }
       }
     }
   }

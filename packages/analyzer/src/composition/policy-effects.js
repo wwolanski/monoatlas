@@ -4,6 +4,7 @@ import { validatePolicyEffectDefinitions } from "#src/domain/architecture/policy
 import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
 import { normalizeRuleArchitectureMapping } from "#src/domain/rules/registry/define-message.js";
 import { resolvePolicyModel } from "#src/domain/architecture/policy-model.js";
+import { getUiPolicyEffectProjection } from "#src/domain/architecture/ui-policy-contract.js";
 
 export { getArchitecturePolicyProjection, getArchitecturePolicyInspection, explainArchitectureControl } from "#src/domain/architecture/policy-projection.js";
 export { comparePolicyEffects } from "#src/domain/architecture/policy-comparison.js";
@@ -48,13 +49,18 @@ export function getRuleArchitectureMetadata(ruleId) {
   const rule = Object.values(lintMessageRegistry).flatMap(Object.values).find(({ code }) => code === requested);
   if (!rule) throw new TypeError(`Unknown rule ${ruleId}`);
   const descriptor = rule.configuration.architecture;
+  const effects = descriptor.effects.map((id) => ({
+    ...describePolicyEffect(architectureDecisionCatalog,
+      architectureDecisionCatalog.policyEffects.definitions.find((definition) => definition.id === id)),
+    projection: getUiPolicyEffectProjection(id),
+  }));
+  const supported = effects.length > 0 && effects.every(({ projection }) => projection.support === "spatial");
   return {
-    apiVersion: "repoatlas.rule-architecture-metadata/v2", ruleId: rule.code,
+    apiVersion: "repoatlas.rule-architecture-metadata/v3", ruleId: rule.code,
     status: descriptor.status, reason: descriptor.reason,
-    projection: descriptor.effects.length
+    projection: supported
       ? { support: "spatial", reason: "UI pilot effects use the shared responsibility evaluator; recognition conditions and execution are separate." }
-      : { support: "unsupported", reason: descriptor.reason },
-    effects: descriptor.effects.map((id) => describePolicyEffect(architectureDecisionCatalog,
-      architectureDecisionCatalog.policyEffects.definitions.find((definition) => definition.id === id))),
+      : { support: "unsupported", reason: effects.length ? "At least one referenced effect has no spatial evaluator; inspect each effect's support and reason." : descriptor.reason },
+    effects,
   };
 }

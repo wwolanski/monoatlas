@@ -6,7 +6,11 @@ function decisionMetadata(catalog, id) {
     id, label: definition.label, description: definition.description,
     scope: definition.scope, module: definition.module,
     requires: structuredClone(definition.requires ?? []),
-    options: Object.entries(definition.options).map(([value, option]) => ({ value, label: option.label, description: option.description })),
+    options: Object.entries(definition.options).map(([value, option]) => ({
+      value, label: option.label, description: option.description,
+      ...Object.fromEntries(["requires", "requiresNodes", "requiresDecisions", "requiresLayers"]
+        .filter((key) => option[key] !== undefined).map((key) => [key, structuredClone(option[key])])),
+    })),
   };
 }
 

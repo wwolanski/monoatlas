@@ -3,9 +3,10 @@ import { describe, expect, it } from "vitest";
 import {
   createReferenceArchitecture, getArchitectureSeedPlan, resolveArchitecturePolicyModel,
   getArchitecturePolicyProjection, getArchitecturePolicyInspection, explainArchitectureControl,
-  comparePolicyEffects, getControlCoverage, getRuleArchitectureMetadata,
+  comparePolicyEffects, getControlCoverage, getRuleArchitectureMetadata, architectureDecisionCatalog,
 } from "@repoatlas/analyzer/architecture";
 import { lintMessageRegistry } from "@repoatlas/analyzer/registry";
+import { resolvePolicyModel } from "@/domain/architecture/policy-model.js";
 
 const reference = (decisions = {}, options = {}) => createReferenceArchitecture({
   featureName: "orders", architecture: { decisions, ...options },
@@ -40,12 +41,52 @@ describe("M3 public policy projections and explanations", () => {
     expect(result.changes.every(({ status, description }) => status === "unchanged" && description.includes("unchanged"))).toBe(true);
   });
 
+  it("does not turn redundant example files into a changed hook responsibility", () => {
+    const previous = model({ "ui-state-engine": "react" }, { extensions: { "ui-state": true } });
+    const current = model({ "ui-state-engine": "zustand" }, { extensions: { "ui-state": true } });
+    const examples = (value) => value.nodes.filter(({ path }) => path.includes("/ui/components/")).map(({ path }) => path);
+    expect(examples(previous)).not.toEqual(examples(current));
+    const result = comparePolicyEffects(previous, current);
+    expect(result.changes.find(({ definitionId }) => definitionId === "ui-hook-placement"))
+      .toMatchObject({ status: "unchanged", changed: [], semanticChange: false });
+    expect(result.changes.find(({ definitionId }) => definitionId === "ui-local-state"))
+      .toMatchObject({ status: "changed", changed: expect.arrayContaining(["conditions", "origins"]), semanticChange: true });
+    expect(result.changes.find(({ definitionId }) => definitionId === "ui-local-state").changed).not.toContain("scope");
+  });
+
+  it("keeps narrower declared model files when comparing inherited file responsibilities", () => {
+    const ref = reference({ "ui-hooks": "colocated", "ui-model": "colocated" });
+    const full = resolveArchitecturePolicyModel({ references: [ref] });
+    const ordinary = structuredClone(ref);
+    const parent = ref.nodes.find(({ uiRole }) => uiRole === "components");
+    ordinary.nodes.push({ ...parent, path: `${parent.path}/optional-example.tsx`, kind: "file", nodeId: "test.ordinary-example",
+      contentKind: "example", uiRole: undefined, open: false, allowFiles: false });
+    const withExample = resolveArchitecturePolicyModel({ references: [ordinary] });
+    expect(comparePolicyEffects(full, withExample)).toMatchObject({ status: "unchanged", semanticChange: false });
+    const withoutModel = structuredClone(ref);
+    withoutModel.nodes = withoutModel.nodes.filter(({ uiRole }) => uiRole !== "model");
+    const change = comparePolicyEffects(full, resolveArchitecturePolicyModel({ references: [withoutModel] }));
+    expect(change.changes.find(({ definitionId }) => definitionId === "ui-local-state"))
+      .toMatchObject({ status: "changed", changed: expect.arrayContaining(["scope"]), semanticChange: true });
+  });
+
   it("separates changed origins from changed architectural constraints", () => {
     const result = comparePolicyEffects(model(), model({ "ui-local-state": "components" }));
     const change = result.changes.find(({ definitionId }) => definitionId === "ui-local-state");
     expect(change).toMatchObject({ status: "origins-only", changed: ["origins"], semanticChange: false });
     expect(change.before.origins.find(({ parameter }) => parameter === "mode").decision.source).toBe("blueprint");
     expect(change.after.origins.find(({ parameter }) => parameter === "mode").decision.source).toBe("configuration");
+  });
+
+  it("tracks only the runtime engine origin actually consumed by local-state evaluation", () => {
+    const previous = model({ "ui-state-engine": "zustand" }, { extensions: { "ui-state": true } });
+    const current = model({ "ui-state-engine": "zustand" }, { extensions: { "ui-state": true },
+      features: { orders: { decisions: { "ui-state-engine": "zustand" } } } });
+    const changes = comparePolicyEffects(previous, current).changes;
+    expect(changes.find(({ definitionId }) => definitionId === "ui-local-state"))
+      .toMatchObject({ status: "origins-only", changed: ["origins"], semanticChange: false });
+    expect(changes.find(({ definitionId }) => definitionId === "ui-hook-placement"))
+      .toMatchObject({ status: "unchanged", changed: [], semanticChange: false });
   });
 
   it("keeps per-feature overrides and identities isolated and supports add/remove", () => {
@@ -168,6 +209,16 @@ describe("M3 public policy projections and explanations", () => {
     expect(getArchitecturePolicyProjection(value, { effectId: "unmapped" })).toMatchObject({ status: "unsupported", effects: [] });
     expect(getRuleArchitectureMetadata("ARCH-028").projection.support).toBe("unsupported");
     expect(getRuleArchitectureMetadata("ARCH-033").effects[0].inputs.find(({ source }) => source === "decision").decision).not.toHaveProperty("value");
+  });
+
+  it("reports an unevaluated mapped effect as unsupported without turning it into a prohibition", () => {
+    const catalog = structuredClone(architectureDecisionCatalog);
+    catalog.policyEffects.definitions.push({ ...structuredClone(catalog.policyEffects.definitions[0]), id: "future-ui-effect" });
+    const value = resolvePolicyModel(catalog, { references: [reference()] });
+    const projection = getArchitecturePolicyProjection(value, { effectId: "future-ui-effect" });
+    expect(projection).toMatchObject({ status: "unsupported", effects: [{ projection: { support: "unsupported" } }] });
+    expect(projection.nodes.flatMap(({ effects }) => effects).map(({ evaluation }) => evaluation.permission))
+      .not.toContain("forbidden");
   });
 
   it("serializes every public read and ignores visible-row and source ordering in comparisons", () => {
