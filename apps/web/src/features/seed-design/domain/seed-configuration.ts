@@ -1,4 +1,4 @@
-import { architectureDecisionCatalog as catalog, createReferenceArchitecture, setArchitectureExtension } from "@repoatlas/analyzer/architecture";
+import { architectureDecisionCatalog as catalog, createReferenceArchitecture, reconcileArchitectureDecision, setArchitectureExtension } from "@repoatlas/analyzer/architecture";
 
 import { architectureRequirementsEnabled } from "@web/shared/lib/architecture-requirements.js";
 
@@ -7,65 +7,24 @@ import type { SeedConfiguration } from "@web/features/seed-design/domain/seed-co
 import type { ArchitectureChoiceOption, DecisionReferenceArchitecture } from "@repoatlas/analyzer/architecture";
 
 /** Honor the chosen option and reconcile the other options that depend on it. */
-export function setSeedDecision(configuration: SeedConfiguration, featureName: string, id: string, value: string): SeedConfiguration {
-  const definition = catalog.decisions[id];
-  if (!definition?.options[value]) throw new Error(`Unknown architecture choice ${id}=${value}`);
+export function setSeedDecision(configuration: SeedConfiguration, featureName: string, id: string, value: string, featureNames: readonly string[] = Object.keys(configuration.featureConfigurations)): SeedConfiguration {
+  // The editor retains dormant defaults for disabled capabilities. Only active
+  // selections belong to the architecture contract passed to the shared resolver.
   const baseline = catalog.blueprints[configuration.options.blueprint ?? "feature-layered"];
-  const feature = configuration.featureConfigurations[featureName] ?? { decisions: {}, presets: {} };
-  const featureScoped = definition.scope === "feature";
-  const presetChoices = featureScoped ? Object.assign({}, ...Object.entries(feature.presets).map(([module, selection]) =>
-    catalog.presets[module].options[selection.preset].decisions)) as Record<string, string> : {};
-  const effective = { ...baseline.decisions, ...configuration.options.decisions, ...presetChoices, ...(featureScoped ? feature.decisions : {}) };
-  const changes: Record<string, string> = { [id]: value };
-  effective[id] = value;
   const extensions = { ...baseline.extensions, ...configuration.options.extensions };
-  const enabled = (decision: string, choice: string): boolean => architectureRequirementsEnabled(catalog.decisions[decision].requires, extensions) &&
-    architectureRequirementsEnabled(catalog.decisions[decision].options[choice].requires, extensions);
-  const compatible = (decision: string, choice: string): boolean => enabled(decision, choice) &&
-    Object.entries(catalog.decisions[decision].options[choice].requiresDecisions ?? {}).every(([required, allowed]) => allowed.includes(effective[required]));
-
-  // Requirements of the explicit choice take priority over previously selected options.
-  const requiredChoices = new Set([id]);
-  const pending = [id];
-  while (pending.length) {
-    const decision = pending.shift()!;
-    for (const [required, allowed] of Object.entries(catalog.decisions[decision].options[effective[decision]].requiresDecisions ?? {})) {
-      if (!allowed.includes(effective[required])) {
-        if (requiredChoices.has(required)) throw new Error(`Conflicting requirements for ${id}=${value}`);
-        effective[required] = allowed[0];
-        changes[required] = allowed[0];
-      }
-      if (!requiredChoices.has(required)) {
-        requiredChoices.add(required);
-        pending.push(required);
-      }
-    }
-  }
-
-  for (let pass = 0; pass < Object.keys(catalog.decisions).length; pass += 1) {
-    let changed = false;
-    for (const [decision, choice] of Object.entries(effective)) {
-      if (!enabled(decision, choice) || compatible(decision, choice)) continue;
-      if (requiredChoices.has(decision)) throw new Error(`Conflicting requirements for ${id}=${value}`);
-      const alternatives = [...new Set([baseline.decisions[decision], ...Object.keys(catalog.decisions[decision].options)])];
-      const replacement = alternatives.find((option) => compatible(decision, option));
-      if (!replacement) throw new Error(`No compatible ${decision} option after selecting ${id}=${value}`);
-      effective[decision] = replacement;
-      changes[decision] = replacement;
-      changed = true;
-    }
-    if (!changed) {
-      const repositoryChanges = Object.fromEntries(Object.entries(changes).filter(([decision]) => catalog.decisions[decision].scope === "repository"));
-      const featureChanges = Object.fromEntries(Object.entries(changes).filter(([decision]) => catalog.decisions[decision].scope === "feature"));
-      return { ...configuration,
-        options: { ...configuration.options, decisions: { ...configuration.options.decisions, ...repositoryChanges } },
-        featureConfigurations: Object.keys(featureChanges).length
-          ? { ...configuration.featureConfigurations, [featureName]: { ...feature, decisions: { ...feature.decisions, ...featureChanges } } }
-          : configuration.featureConfigurations,
-      };
-    }
-  }
-  throw new Error(`Architecture requirements did not converge for ${id}=${value}`);
+  const activeDecisions = (decisions: Readonly<Record<string, string>>, enabled: Readonly<Record<string, boolean>>): Record<string, string> =>
+    Object.fromEntries(Object.entries(decisions).filter(([decision, choice]) => architectureRequirementsEnabled(catalog.decisions[decision].requires, enabled) &&
+      architectureRequirementsEnabled(catalog.decisions[decision].options[choice]?.requires, enabled)));
+  const architecture = { ...configuration.options, decisions: activeDecisions(configuration.options.decisions, extensions),
+    features: Object.fromEntries(Object.entries(configuration.featureConfigurations).map(([name, feature]) =>
+      [name, { ...feature, decisions: activeDecisions(feature.decisions, { ...extensions, ...feature.extensions }) }])) };
+  const proposal = reconcileArchitectureDecision({ architecture, featureName, featureNames, decision: id, value });
+  if (!proposal.candidate) throw new Error(proposal.conflicts.map(({ message }) => message).join("; "));
+  const { features = {}, ...options } = proposal.candidate;
+  return { options: { ...options, decisions: { ...configuration.options.decisions, ...options.decisions }, extensions: { ...configuration.options.extensions, ...options.extensions } },
+    featureConfigurations: Object.fromEntries(Object.entries(features).map(([name, feature]) =>
+      [name, { ...feature, decisions: { ...configuration.featureConfigurations[name]?.decisions,
+        ...Object.fromEntries(Object.entries(feature.decisions ?? {}).filter((entry): entry is [string, string] => typeof entry[1] === "string")) }, presets: feature.presets ?? {} }])) };
 }
 
 /** Parent decisions can reset dependent choices; other unavailable choices stay disabled. */

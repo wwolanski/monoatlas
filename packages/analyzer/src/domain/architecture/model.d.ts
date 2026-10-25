@@ -183,7 +183,7 @@ export type PolicyEffectApplicability = "applicable" | "out-of-scope" | "unknown
 export type PolicyEffectPermission = "allowed" | "forbidden" | "conditional" | "mixed" | "out-of-scope" | "unknown" | "unsupported";
 export type PolicyEffectPresence = "required" | "optional" | "forbidden" | "mixed" | "out-of-scope" | "unknown";
 export type PolicyEffectInput = {
-  readonly influence: "availability" | "scope" | "behavior" | "context";
+  readonly influence: "availability" | "scope" | "context";
   readonly purposes: readonly PolicyEffectPurpose[];
 } & (
   | { readonly source: "decision"; readonly id: string }

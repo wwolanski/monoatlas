@@ -1,0 +1,67 @@
+import type { ArchitectureInput, ReferenceArchitecturePaths, ArchitectureScope } from "#src/domain/architecture/model.js";
+import type { RuleApplicationComparison } from "#src/domain/rules/rule-applications.js";
+
+export interface DecisionPreviewConflict {
+  readonly code: string;
+  readonly message: string;
+  readonly owner?: string;
+  readonly decision?: string;
+  readonly choices?: readonly string[];
+}
+export interface DecisionConfigurationChange {
+  readonly path: string;
+  readonly operation: "add" | "replace" | "remove";
+  readonly before: unknown;
+  readonly after: unknown;
+  readonly requested: boolean;
+  readonly reason: string;
+}
+export interface DecisionPreviewInput {
+  readonly architecture: ArchitectureInput | null;
+  readonly paths?: Partial<ReferenceArchitecturePaths>;
+  readonly decision: string;
+  readonly value: string;
+  readonly featureName?: string;
+  readonly featureNames?: readonly string[];
+  readonly rules?: Readonly<Record<string, unknown>>;
+  readonly expectedFingerprint?: string;
+}
+export interface ArchitectureDecisionCandidate {
+  readonly status: "ready" | "unresolved";
+  readonly candidate: ArchitectureInput | null;
+  readonly changes: readonly DecisionConfigurationChange[];
+  readonly conflicts: readonly DecisionPreviewConflict[];
+}
+export interface ArchitectureDecisionPreview {
+  readonly apiVersion: "repoatlas.decision-preview/v1";
+  readonly status: "ready" | "unresolved";
+  readonly outcome: "requirements-changed" | "origins-only" | "config-only" | "unchanged" | "unresolved";
+  readonly request: {
+    readonly decision: string; readonly value: string; readonly before: string | null; readonly after: string;
+    readonly scope: ArchitectureScope | null;
+    readonly module: string | null; readonly owner: string | null; readonly fingerprint: string;
+  };
+  readonly candidate: ArchitectureInput | null;
+  readonly configurationChanges: readonly DecisionConfigurationChange[];
+  readonly conflicts: readonly DecisionPreviewConflict[];
+  readonly applications: RuleApplicationComparison | null;
+  readonly requirements: RuleApplicationComparison | null;
+  readonly validations: RuleApplicationComparison | null;
+  readonly counts: { readonly rules: { readonly controls: number; readonly applications: number }; readonly validations: { readonly controls: number; readonly applications: number } } | null;
+  readonly comparedOwners: readonly string[];
+  readonly effects: {
+    readonly apiVersion: string;
+    readonly changes: readonly {
+      readonly instanceId: string; readonly definitionId: string; readonly owner: string; readonly status: string;
+      readonly changed: readonly string[];
+      readonly before: unknown; readonly after: unknown;
+    }[];
+  } | null;
+  readonly consequences: {
+    readonly structure: readonly { readonly id: string; readonly before: unknown; readonly after: unknown }[];
+    readonly dependencies: readonly { readonly id: string; readonly before: unknown; readonly after: unknown }[];
+    readonly reviews: readonly { readonly id: string; readonly before: unknown; readonly after: unknown }[];
+  } | null;
+  readonly execution: { readonly status: "not-run" };
+  readonly limitations: readonly string[];
+}

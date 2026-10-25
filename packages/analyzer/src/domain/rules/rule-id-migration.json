@@ -1,0 +1,244 @@
+{
+  "ARCH-001": [
+    "BOUNDARY-001"
+  ],
+  "ARCH-002": [
+    "BOUNDARY-002"
+  ],
+  "ARCH-003": [
+    "BOUNDARY-003"
+  ],
+  "ARCH-004": [
+    "BOUNDARY-004"
+  ],
+  "ARCH-005": [
+    "BOUNDARY-005"
+  ],
+  "ARCH-006": [
+    "BOUNDARY-006"
+  ],
+  "ARCH-007": [
+    "BOUNDARY-007"
+  ],
+  "ARCH-008": [
+    "API-001"
+  ],
+  "ARCH-009": [
+    "BOUNDARY-008"
+  ],
+  "ARCH-010": [
+    "BOUNDARY-009"
+  ],
+  "ARCH-011": [
+    "BOUNDARY-010"
+  ],
+  "ARCH-012": [
+    "BOUNDARY-011"
+  ],
+  "ARCH-013": [
+    "BOUNDARY-012"
+  ],
+  "ARCH-014": [
+    "API-002"
+  ],
+  "ARCH-015": [
+    "BOUNDARY-013"
+  ],
+  "ARCH-016": [
+    "BOUNDARY-014",
+    "BOUNDARY-015"
+  ],
+  "ARCH-017": [
+    "API-003"
+  ],
+  "ARCH-018": [
+    "API-004"
+  ],
+  "ARCH-019": [
+    "API-005"
+  ],
+  "ARCH-020": [
+    "BOUNDARY-016"
+  ],
+  "ARCH-021": [
+    "BOUNDARY-017"
+  ],
+  "ARCH-022": [
+    "BOUNDARY-018"
+  ],
+  "ARCH-023": [
+    "BOUNDARY-001",
+    "BOUNDARY-002",
+    "BOUNDARY-003",
+    "BOUNDARY-004",
+    "BOUNDARY-005",
+    "BOUNDARY-006",
+    "BOUNDARY-009",
+    "BOUNDARY-013"
+  ],
+  "ARCH-024": [
+    "BOUNDARY-019"
+  ],
+  "ARCH-025": [
+    "BOUNDARY-020"
+  ],
+  "ARCH-026": [
+    "BOUNDARY-021",
+    "BOUNDARY-022",
+    "BOUNDARY-023"
+  ],
+  "ARCH-027": [
+    "BOUNDARY-024",
+    "BOUNDARY-025"
+  ],
+  "ARCH-028": [
+    "BOUNDARY-026",
+    "BOUNDARY-027",
+    "BOUNDARY-028",
+    "BOUNDARY-029",
+    "BOUNDARY-030",
+    "STATE-001",
+    "STATE-002",
+    "STATE-003",
+    "STATE-004",
+    "STATE-005"
+  ],
+  "ARCH-029": [
+    "BOUNDARY-031",
+    "PURITY-001",
+    "PURITY-002"
+  ],
+  "ARCH-030": [
+    "BOUNDARY-032",
+    "STATE-006",
+    "STATE-007",
+    "STATE-008",
+    "STATE-009",
+    "STATE-010"
+  ],
+  "ARCH-031": [
+    "PLACEMENT-001"
+  ],
+  "ARCH-032": [
+    "STATE-011",
+    "STATE-012",
+    "STATE-013"
+  ],
+  "ARCH-033": [
+    "BOUNDARY-033",
+    "BOUNDARY-034",
+    "PURITY-001",
+    "PURITY-002"
+  ],
+  "ARCH-034": [
+    "PLACEMENT-002"
+  ],
+  "DEPS-006": [
+    "DEPS-008",
+    "DEPS-009",
+    "DEPS-010",
+    "DEPS-011",
+    "DEPS-012"
+  ],
+  "DEPS-007": [
+    "DEPS-008",
+    "DEPS-009",
+    "DEPS-010",
+    "DEPS-011",
+    "DEPS-012",
+    "DEPS-013"
+  ],
+  "REACT-001": [
+    "REACT-017",
+    "REACT-018",
+    "REACT-019",
+    "REACT-020",
+    "REACT-021"
+  ],
+  "REACT-002": [
+    "REACT-022",
+    "REACT-023",
+    "REACT-024",
+    "REACT-025",
+    "REACT-026",
+    "REACT-027",
+    "REACT-028",
+    "REACT-029",
+    "REACT-030",
+    "REACT-031"
+  ],
+  "REACT-004": [
+    "REACT-032",
+    "REACT-033",
+    "REACT-034",
+    "REACT-035",
+    "REACT-036"
+  ],
+  "REACT-009": [
+    "REACT-037",
+    "REACT-038"
+  ],
+  "STRUCTURE-002": [
+    "PLACEMENT-003",
+    "STRUCTURE-003",
+    "STRUCTURE-004",
+    "STRUCTURE-005",
+    "STRUCTURE-006",
+    "STRUCTURE-007"
+  ],
+  "TEST-003": [
+    "STRUCTURE-003",
+    "TEST-005",
+    "TEST-006"
+  ],
+  "TEST-004": [
+    "DEPS-008",
+    "DEPS-009",
+    "DEPS-010",
+    "DEPS-011",
+    "DEPS-012",
+    "DEPS-014",
+    "STRUCTURE-003",
+    "TEST-007"
+  ],
+  "TYPESCRIPT-002": [
+    "TYPESCRIPT-004",
+    "TYPESCRIPT-005",
+    "TYPESCRIPT-006",
+    "TYPESCRIPT-007"
+  ],
+  "VITEST-004": [
+    "VITEST-018",
+    "VITEST-019"
+  ],
+  "VITEST-014": [
+    "VITEST-020",
+    "VITEST-021",
+    "VITEST-022"
+  ],
+  "VITEST-015": [
+    "VITEST-016",
+    "VITEST-023",
+    "VITEST-024",
+    "VITEST-025"
+  ],
+  "VITEST-017": [
+    "VITEST-026",
+    "VITEST-027",
+    "VITEST-028",
+    "VITEST-029",
+    "VITEST-030",
+    "VITEST-031"
+  ],
+  "XSTATE-004": [
+    "XSTATE-009",
+    "XSTATE-010"
+  ],
+  "XSTATE-006": [
+    "XSTATE-011",
+    "XSTATE-012",
+    "XSTATE-013",
+    "XSTATE-014",
+    "XSTATE-015"
+  ]
+}

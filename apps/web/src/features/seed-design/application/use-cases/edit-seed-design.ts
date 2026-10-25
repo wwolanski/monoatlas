@@ -55,7 +55,7 @@ export function editSeedDesign(document: SeedDocument, edit: SeedEdit): SeedDocu
         selection: { ...document.selection, excluded: document.selection.excluded.map((item) => item.owner === edit.oldName ? { ...item, owner: name } : item), examples: document.selection.examples.map((item) => item.owner === edit.oldName ? { ...item, owner: name } : item) },
       };
     }
-    case "decision": return configure(document, setSeedDecision(document.configuration, document.activeFeatureName, edit.id, edit.value));
+    case "decision": return configure(document, setSeedDecision(document.configuration, document.activeFeatureName, edit.id, edit.value, document.featureNames));
     case "extension": return configure(document, setSeedExtension(document.configuration, edit.id, edit.enabled));
     case "preset": {
       const current = document.configuration.featureConfigurations[document.activeFeatureName] ?? { presets: {}, decisions: {} };

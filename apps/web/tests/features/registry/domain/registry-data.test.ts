@@ -50,6 +50,18 @@ describe("registry web data", () => {
     ]);
   });
 
+  it("preserves declared entry kinds, families and subjects independently of ID and category", () => {
+    const [row] = getRegistryRows({ architecture: { example: {
+      code: "ARCH-100", kind: "rule", family: "API", subject: "export-declaration",
+    } } });
+    expect(row).toMatchObject({ kind: "rule", family: "API", subject: "export-declaration" });
+    const rows = getRegistryRows();
+    expect(rows.filter((entry) => entry.kind === "project-validation").map((entry) => entry.code))
+      .toEqual(["TYPECHECK-001"]);
+    expect(rows.find((entry) => entry.code === "TYPECHECK-001"))
+      .toMatchObject({ family: "TYPECHECK", subject: "project" });
+  });
+
   it("exposes package rules and their effective configuration inputs", () => {
     const rows = getRegistryRows();
     expect(rows.filter((row) => row.packageRule).map((row) => row.code).sort())

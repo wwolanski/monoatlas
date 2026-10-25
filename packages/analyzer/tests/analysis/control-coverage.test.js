@@ -28,10 +28,10 @@ describe("runtime control coverage facts", () => {
     expect(status("TYPECHECK-001")).toBe("not-run");
   });
 
-  it("keeps unconfirmed implementations unknown and supported ESLint control aliases", () => {
+  it("keeps unconfirmed implementations unknown and uses public rule controls", () => {
     const registry = { custom: { absent: { code: "CUSTOM-001", executors: [{ provider: "absent", integration: "native", rule: "missing-check" }] } } };
     expect(repositoryControlCoverage({ config, registry }).rules[0]).toMatchObject({ status: "not-run", executors: [{ availability: "unknown" }] });
-    const result = repositoryControlCoverage({ config: { ...config, rules: { "local/public-entrypoint-only": false } } });
+    const result = repositoryControlCoverage({ config: { ...config, rules: { "ARCH-007": false } } });
     expect(result.rules.find((rule) => rule.ruleId === "ARCH-007").status).toBe("disabled");
   });
 });

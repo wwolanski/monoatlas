@@ -140,7 +140,7 @@ describe("public repository path inspection", () => {
 
     const result = inspectRepositoryPath({ root, target });
 
-    expect(result).toMatchObject({ apiVersion: "repoatlas.path-inspection/v2", root, path: target,
+    expect(result).toMatchObject({ apiVersion: "repoatlas.path-inspection/v3", root, path: target,
       status: "declared", existence: { exists: true, kind: "directory" }, architecture: { profile: "feature-layered", version: 2 },
       feature: { name: "orders", path: "client/src/modules/orders" },
       module: { id: "backend-integration", scope: "feature", owner: "orders" },

@@ -224,6 +224,17 @@ describe("RepoAtlas rule controls", () => {
   it("rejects unknown rule identifiers", () => {
     expect(() =>
       createConfig({ config: { rules: { "UNKNOWN-999": false } } }),
-    ).toThrow(/Unknown RepoAtlas rule identifier "UNKNOWN-999"/);
+    ).toThrow(/Unknown.*RepoAtlas rule.*"UNKNOWN-999"/);
+  });
+
+  it.each([
+    ["local/public-entrypoint-only", "ARCH-007"],
+    ["boundaries/dependencies", "ARCH-001"],
+    ["repoatlas-boundaries/dependencies", "ARCH-001"],
+    ["repoatlas-boundaries/dependencies-warning", "ARCH-001"],
+    ["internal-import-alias/no-relative-imports", "IMPORT-002"],
+  ])("rejects executor %s with its public replacement", (executor, replacement) => {
+    expect(() => createConfig({ config: { rules: { [executor]: false } } }))
+      .toThrow(new RegExp(replacement));
   });
 });

@@ -1,6 +1,8 @@
 import Ajv2020 from "ajv/dist/2020.js";
+import { normalizeRuleContract } from "#src/domain/rules/registry/rule-contract.js";
+import ruleIdMigration from "#src/domain/rules/rule-id-migration.json" with { type: "json" };
 
-const INSPECTION_API_VERSION = "repoatlas.rule-inspection/v2";
+const INSPECTION_API_VERSION = "repoatlas.rule-inspection/v3";
 const JSON_SCHEMA_DIALECT = "https://json-schema.org/draft/2020-12/schema";
 
 export function collectRuleDefinitions(registry) {
@@ -80,6 +82,7 @@ export function inspectRule(registry, ruleId) {
     ({ definition }) => definition.code?.toUpperCase() === requestedId,
   );
   if (!match) {
+    if (ruleIdMigration[requestedId]) throw new TypeError(`Retired RepoAtlas rule ID "${requestedId}". Migrate its controls to: ${ruleIdMigration[requestedId].join(", ")}. See the atomic rule ID migration map.`);
     const available = collectRuleDefinitions(registry)
       .map(({ definition }) => definition.code)
       .filter(Boolean)
@@ -94,6 +97,11 @@ export function inspectRule(registry, ruleId) {
     apiVersion: INSPECTION_API_VERSION,
     rule: {
       id: definition.code,
+      kind: definition.kind,
+      family: definition.family,
+      subject: definition.subject,
+      templateDataSchema: definition.templateDataSchema,
+      parametersSchema: definition.parametersSchema,
       name,
       category,
       summary: definition.summary,
@@ -128,11 +136,14 @@ export function inspectRule(registry, ruleId) {
 }
 
 function definitionForControl(registry, identifier) {
-  return collectRuleDefinitions(registry).find(
-    ({ definition }) =>
-      definition.code === identifier ||
-      definition.executors.some((executor) => executor.rule === identifier),
-  )?.definition;
+  const definitions = collectRuleDefinitions(registry).map(({ definition }) => definition);
+  const definition = definitions.find(({ code }) => code === identifier);
+  if (definition) return definition;
+  const executorName = ["repoatlas-boundaries/dependencies", "repoatlas-boundaries/dependencies-warning"].includes(identifier) ? "boundaries/dependencies" : identifier;
+  const replacements = definitions.filter(({ executors }) => executors.some(({ rule }) => rule === executorName || identifier.startsWith("boundaries/") && rule.startsWith("boundaries/"))).map(({ code }) => code).sort();
+  if (replacements.length) throw new TypeError(`rules.${identifier} is an executor name. Use public RepoAtlas IDs: ${replacements.join(", ")}. Configure native provider options in the provider configuration.`);
+  if (ruleIdMigration[identifier]) throw new TypeError(`Retired RepoAtlas rule ID "${identifier}". Migrate its controls to: ${ruleIdMigration[identifier].join(", ")}. See the atomic rule ID migration map.`);
+  throw new TypeError(`Unknown or retired RepoAtlas rule ID "${identifier}". Use an active public ID from repoatlas rules; consult the rule migration map for retired IDs.`);
 }
 
 function assertDefinition(definition, location) {
@@ -166,6 +177,9 @@ export function validateRuleRegistry(registry) {
   for (const { category, name, definition } of collectRuleDefinitions(registry)) {
     const location = `registry.${category}.${name}`;
     assertDefinition(definition, location);
+    normalizeRuleContract(definition, [definition.summary, definition.reason, ...(definition.details ?? []), definition.fix]);
+    ajv.compile(definition.parametersSchema);
+    ajv.compile(definition.templateDataSchema);
     const previous = ids.get(definition.code);
     if (previous) {
       throw new TypeError(
@@ -228,10 +242,6 @@ function validationMessage(ruleId, errors) {
 export function validateRuleConfiguration(registry, ruleControls = {}) {
   for (const [identifier, value] of Object.entries(ruleControls)) {
     const definition = definitionForControl(registry, identifier);
-    // Direct ESLint provider names configured by advanced users may not have a
-    // public RepoAtlas definition. Public IDs and executor aliases always use
-    // the published contract when a definition exists.
-    if (!definition) continue;
 
     const candidate =
       value && typeof value === "object" && !Array.isArray(value)
@@ -268,6 +278,7 @@ export function formatRuleInspection(inspection) {
   const lines = [
     `${rule.id} — ${rule.summary}`,
     `Category: ${rule.category}`,
+    `Kind: ${rule.kind}; family: ${rule.family}; subject: ${rule.subject}`,
     `Capability: ${rule.capability ?? "not specified"}`,
     `Certainty: ${rule.certainty}`,
     `Provider: ${rule.provider ?? "multiple"}`,
@@ -299,6 +310,14 @@ export function formatRuleInspection(inspection) {
   );
   lines.push(`Machine-readable schema: repoatlas inspect-rule ${rule.id} --format json`);
   return lines.join("\n");
+}
+
+/** Adapter boundaries validate resolved parameters and interpolation data separately. */
+export function validateRuleData(definition, value, field = "parametersSchema") {
+  if (!["parametersSchema", "templateDataSchema"].includes(field)) throw new TypeError("Unknown rule data schema");
+  const validate = ajv.compile(definition[field]);
+  if (!validate(value)) throw new TypeError(`${definition.code}.${field}: ${ajv.errorsText(validate.errors)}`);
+  return value;
 }
 
 export { INSPECTION_API_VERSION };

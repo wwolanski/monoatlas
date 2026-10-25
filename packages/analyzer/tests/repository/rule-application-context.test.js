@@ -1,0 +1,75 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+import { afterEach, describe, expect, it } from "vitest";
+
+import { analyzeRepository } from "@repoatlas/analyzer";
+import { loadConfig } from "@repoatlas/analyzer/config";
+import { seedWorkspace } from "@repoatlas/analyzer/workspace";
+import { ruleApplicationReferences } from "@/infrastructure/repository/rule-application-context.js";
+import { linkWorkspaceNodeModules } from "@tests/helpers/link-workspace-node-modules.js";
+
+const roots = [];
+afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
+
+function fixture() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-application-owners-"));
+  roots.push(root);
+  seedWorkspace(root, { featureName: "orders", applications: { client: { kind: "react-client", root: "client" } } });
+  linkWorkspaceNodeModules(root);
+  return root;
+}
+
+describe("rule application owner discovery", () => {
+  it.each(["2-orders", "invalid.name", "repository"])("reports owner %s created by an extension after preflight as a structure finding", async (name) => {
+    const root = fixture();
+    const relative = `client/src/features/${name}`;
+    fs.writeFileSync(path.join(root, ".repoatlas/index.js"), [
+      'import fs from "node:fs";',
+      `const directory = new URL(${JSON.stringify(`../${relative}/`)}, import.meta.url);`,
+      "fs.mkdirSync(directory);",
+      'fs.writeFileSync(new URL("README.md", directory), "Feature notes.\\n");',
+      "export default {};",
+    ].join("\n"));
+
+    const result = await analyzeRepository({ root, command: "repo" });
+
+    expect(result.ok).toBe(false);
+    expect(result.errors).toEqual([]);
+    expect(result.configuration.status).toBe("explicit");
+    expect(result.diagnostics).toContainEqual(expect.objectContaining({
+      ruleId: "STRUCTURE-002",
+      location: expect.objectContaining({ file: relative }),
+      message: expect.stringContaining("cannot be represented by the configured reference profile"),
+    }));
+  });
+
+  it("preserves the existing undeclared-feature preflight for directories already present", async () => {
+    const root = fixture();
+    fs.mkdirSync(path.join(root, "client/src/features/invalid.name"));
+    const result = await analyzeRepository({ root, command: "repo" });
+    expect(result.errors).toContainEqual(expect.objectContaining({ stage: "configuration", code: "undeclared-feature" }));
+    expect(result.diagnostics).toEqual([]);
+  });
+
+  it("retains valid configured and physical owners while excluding unrepresentable filesystem names", () => {
+    const root = fixture();
+    fs.mkdirSync(path.join(root, "client/src/features/returns"));
+    fs.mkdirSync(path.join(root, "client/src/features/invalid.name"));
+    const config = loadConfig(root);
+    config.architecture.features.billing = {};
+
+    const references = ruleApplicationReferences(config);
+    const owners = new Set(references.flatMap((reference) => reference.nodes.filter((node) => node.owner !== "repository").map((node) => node.owner)));
+
+    expect([...owners].sort()).toEqual(["billing", "orders", "returns"]);
+  });
+
+  it("continues rejecting invalid owner names declared in configuration", () => {
+    const root = fixture();
+    const config = loadConfig(root);
+    config.architecture.features["invalid.name"] = {};
+    expect(() => ruleApplicationReferences(config)).toThrow(/feature/i);
+  });
+});

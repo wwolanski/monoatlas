@@ -111,6 +111,18 @@ import type {
   LibraryIntegrationCatalog,
   ResolvedLibraryIntegration,
 } from "#src/domain/architecture/model.js";
+import type { DecisionPreviewInput, ArchitectureDecisionCandidate, ArchitectureDecisionPreview } from "#src/composition/decision-preview.js";
+import type { RuleApplicationModel } from "#src/domain/rules/rule-applications.js";
+export type { DecisionPreviewInput, ArchitectureDecisionCandidate, ArchitectureDecisionPreview, DecisionPreviewConflict, DecisionConfigurationChange } from "#src/composition/decision-preview.js";
+export type { RuleApplication, RuleApplicationModel, RuleApplicationComparison } from "#src/domain/rules/rule-applications.js";
+export function previewArchitectureDecision(input: DecisionPreviewInput): ArchitectureDecisionPreview;
+export function reconcileArchitectureDecision(input: DecisionPreviewInput): ArchitectureDecisionCandidate;
+export function resolveRuleApplications(input?: {
+  readonly references?: readonly DecisionReferenceArchitecture[];
+  readonly rules?: Readonly<Record<string, unknown>>;
+  readonly registry?: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+}): RuleApplicationModel;
+export function compareRuleApplications(before: RuleApplicationModel, after: RuleApplicationModel): import("#src/domain/rules/rule-applications.js").RuleApplicationComparison;
 export type {
   PolicyEffectKind,
   PolicyEffectPurpose,

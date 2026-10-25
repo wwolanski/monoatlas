@@ -2,6 +2,9 @@ export type RuleSeverity = "error" | "warning" | "info";
 export interface RegistryRow {
   id: string;
   code: string;
+  kind: "rule" | "project-validation";
+  family: string;
+  subject: string;
   name: string;
   displayName: string;
   prefix: string;

@@ -1,0 +1,149 @@
+import { describe, expect, it } from "vitest";
+import { defineMessage } from "@/domain/rules/registry/define-message.js";
+import { composeRuleApplications, compareRuleApplications } from "@/domain/rules/rule-applications.js";
+import { resolveRuleApplications } from "@/composition/rule-applications.js";
+import { createReferenceArchitecture } from "@/domain/architecture/reference.js";
+import { inspectRule, validateRuleRegistry } from "@/domain/rules/registry/inspect-rule.js";
+import { lintMessageRegistry } from "@/domain/rules/registry/message-registry.js";
+
+const definition = defineMessage({ code: "PURITY-002", family: "PURITY", subject: "input-write", summary: "A transformation does not mutate its input.",
+  parametersSchema: { type: "object", properties: { path: { type: "string" } }, required: ["path"], additionalProperties: false } });
+const source = (overrides = {}) => ({ ruleId: "PURITY-002", scope: "feature", owner: "orders",
+  target: { id: "selectors", owner: "orders", module: "client-state", paths: ["src/orders/selectors"] },
+  parameters: { path: "src/orders/selectors" }, conditions: [], origins: [{ policy: "selectors" }], applicability: "applicable", unresolvedInputs: [], ...overrides });
+const resolve = (sources, rules) => composeRuleApplications({ definitions: [definition], sources, rules });
+
+describe("rule applications", () => {
+  it("keeps two activation origins and evaluates one application", () => {
+    const model = resolve([source(), source({ origins: [{ policy: "purity" }] }), source()]);
+    expect(model.applications).toHaveLength(1);
+    expect(model.applications[0].origins).toEqual([{ policy: "purity" }, { policy: "selectors" }]);
+    expect(model.applications[0].execution).toEqual({ status: "not-run" });
+    const comparison = compareRuleApplications(model, resolve([source()]));
+    expect(comparison.disable).toEqual([]);
+    expect(comparison.originsOnly).toHaveLength(1);
+  });
+
+  it("ignores an inactive source without disabling the active obligation", () => {
+    const model = resolve([source(), source({ applicability: "out-of-scope", parameters: {} })]);
+    expect(model.applications[0].applicability).toBe("applicable");
+  });
+
+  it("retains known activation and unresolved influence", () => {
+    const model = resolve([source(), source({ applicability: "unknown", origins: [{ policy: "unresolved-source" }], unresolvedInputs: [{ field: "target" }] })]);
+    expect(model.applications[0]).toMatchObject({ applicability: "applicable", unresolvedInputs: expect.arrayContaining([{ field: "target" }]), origins: expect.arrayContaining([{ policy: "unresolved-source" }]) });
+  });
+
+  it("rejects contradictory active parameters irrespective of source order", () => {
+    const conflicting = source({ parameters: { path: "different" } });
+    for (const sources of [[source(), conflicting], [conflicting, source()]]) expect(() => resolve(sources)).toThrow(/Conflicting parameters/);
+  });
+
+  it("validates resolved parameters and activation references", () => {
+    expect(() => resolve([source({ parameters: {} })])).toThrow(/path.*required/);
+    expect(() => resolve([source({ parameters: { path: 42 } })])).toThrow(/path.*string/);
+    expect(() => resolve([source({ ruleId: "UNKNOWN-001" })])).toThrow(/Unknown activation rule/);
+    expect(() => composeRuleApplications({ definitions: [definition, definition], sources: [] })).toThrow(/Duplicate/);
+  });
+
+  it("distinguishes source and operation-target owners", () => {
+    const model = resolve([source(), source({ target: { ...source().target, owner: "billing" } }), source({ owner: "billing" })]);
+    expect(new Set(model.applications.map(({ id }) => id)).size).toBe(3);
+  });
+
+  it("reports path renames as change with stable application identity", () => {
+    const before = resolve([source()]);
+    const after = resolve([source({ target: { ...source().target, paths: ["src/state/queries"] }, parameters: { path: "src/state/queries" } })]);
+    const diff = compareRuleApplications(before, after);
+    expect(before.applications[0].id).toBe(after.applications[0].id);
+    expect(diff.change).toHaveLength(1);
+    expect(diff.enable).toEqual([]);
+    expect(diff.disable).toEqual([]);
+  });
+
+  it("does not let controls activate an out-of-scope obligation", () => {
+    const before = resolve([source({ applicability: "out-of-scope" })], { "PURITY-002": true });
+    const after = resolve([source()], { "PURITY-002": { enabled: false, severity: "warning", exceptions: ["src/legacy/**"] } });
+    const diff = compareRuleApplications(before, after);
+    expect(diff.enable[0]).toMatchObject({ applicability: "applicable", controls: { enabled: false, severity: "warning", exceptions: ["src/legacy/**"] }, execution: { status: "not-run" } });
+  });
+
+  it("never turns unknown into a false enable or empty success", () => {
+    const before = resolve([source()]);
+    const after = resolve([source({ applicability: "unknown" })]);
+    const diff = compareRuleApplications(before, after);
+    expect(diff.unresolved).toHaveLength(1);
+    expect(diff.disable).toEqual([]);
+    expect(compareRuleApplications(after, after).unresolved).toEqual([]);
+  });
+
+  it("normalizes list order and duplicate origins", () => {
+    const before = resolve([source({ conditions: [{ id: "b" }, { id: "a" }], origins: [{ id: "b" }, { id: "a" }] })]);
+    const after = resolve([source({ conditions: [{ id: "a" }, { id: "b" }], origins: [{ id: "a" }, { id: "b" }, { id: "b" }] })]);
+    expect(compareRuleApplications(before, after).unchanged).toHaveLength(1);
+  });
+  it("distinguishes unknown-source provenance changes from unknown semantic changes", () => {
+    const before = resolve([source({ applicability: "unknown", origins: [{ policy: "before" }] })]);
+    const after = resolve([source({ applicability: "unknown", origins: [{ policy: "after" }] })]);
+    const comparison = compareRuleApplications(before, after);
+    expect(comparison.originsOnly).toHaveLength(1);
+    expect(comparison.unresolved).toEqual([]);
+    expect(comparison.enable).toEqual([]);
+    expect(comparison.disable).toEqual([]);
+  });
+});
+
+describe("resolved architecture application contract", () => {
+  const reference = (featureName, decisions = {}, layers) => createReferenceArchitecture({ featureName, architecture: { decisions, ...(layers ? { layers } : {}) } });
+  const hook = (model, owner) => model.applications.find((entry) => entry.ruleId === "ARCH-031" && entry.owner === owner);
+
+  it("keeps the static requirement unchanged across scope and unrelated choices", () => {
+    const description = inspectRule(lintMessageRegistry, "ARCH-031");
+    const before = resolveRuleApplications({ references: [reference("orders"), reference("billing")] });
+    const after = resolveRuleApplications({ references: [reference("orders", { "ui-hooks": "directory" }), reference("billing")] });
+    expect(hook(before, "orders").applicability).toBe("applicable");
+    expect(hook(after, "orders").applicability).toBe("applicable");
+    expect(hook(before, "billing")).toEqual(hook(after, "billing"));
+    expect(inspectRule(lintMessageRegistry, "ARCH-031")).toEqual(description);
+    const unrelated = resolveRuleApplications({ references: [reference("orders", { "ui-hooks": "directory", "use-case-organization": "read-write" }), reference("billing")] });
+    expect(hook(unrelated, "orders")).toEqual(hook(after, "orders"));
+  });
+
+  it("resolves conditional selectors separately from controls", () => {
+    const selectors = (value) => resolveRuleApplications({ references: [createReferenceArchitecture({ featureName: "orders", architecture: { extensions: { "client-state": true }, decisions: { "state-selectors": value } } })], rules: { "ARCH-029": false } });
+    const before = selectors("colocated"), after = selectors("directory");
+    const application = after.applications.find((entry) => entry.ruleId === "ARCH-029" && entry.target.id === "client-state-selectors");
+    expect(application).toMatchObject({ applicability: "applicable", controls: { enabled: false } });
+    expect(compareRuleApplications(before, after).enable.some((entry) => entry.id === application.id)).toBe(true);
+  });
+
+  it("changes a location without disabling the same requirement", () => {
+    const before = resolveRuleApplications({ references: [reference("orders", { "ui-hooks": "directory" })] });
+    const after = resolveRuleApplications({ references: [reference("orders", { "ui-hooks": "directory" }, { ui: "presentation" })] });
+    expect(hook(after, "orders").id).toBe(hook(before, "orders").id);
+    expect(hook(after, "orders").target.paths).toContain("src/features/orders/presentation/hooks");
+    expect(compareRuleApplications(before, after).change.some(({ ruleId }) => ruleId === "ARCH-031")).toBe(true);
+  });
+
+  it("allows only the compiler's reserved project validation kind", () => {
+    expect(() => defineMessage({ code: "TEST-901", summary: "Test", kind: "project-validation" })).toThrow(/Only TYPECHECK/);
+    expect(inspectRule(lintMessageRegistry, "TYPECHECK-001").rule.kind).toBe("project-validation");
+    expect(() => validateRuleRegistry({ one: { a: definition }, two: { b: definition } })).toThrow(/Duplicate rule ID/);
+  });
+  it("resolves declared rule option parameters without architecture choices in rule controls", () => {
+    const parameterized = defineMessage({ code: "QUALITY-901", summary: "Review files beyond the configured threshold.",
+      configuration: { optionsSchema: { type: "object", properties: { threshold: { type: "integer", default: 100 } }, additionalProperties: false } } });
+    const registry = { quality: { parameterized } };
+    const before = resolveRuleApplications({ registry });
+    const after = resolveRuleApplications({ registry, rules: { "QUALITY-901": { options: { threshold: 200 } } } });
+    expect(before.applications[0].parameters).toEqual({ threshold: 100 });
+    expect(after.applications[0].parameters).toEqual({ threshold: 200 });
+    expect(compareRuleApplications(before, after).change).toHaveLength(1);
+  });
+  it("does not expose an illustrative feature owner in a repository-only reference", () => {
+    const input = reference("reference");
+    const model = resolveRuleApplications({ references: [{ ...input, nodes: input.nodes.filter(({ owner }) => owner === "repository") }] });
+    expect(model.applications.every(({ owner }) => owner === "repository")).toBe(true);
+    expect(model.applications.some(({ ruleId }) => ruleId === "TYPECHECK-001")).toBe(true);
+  });
+});

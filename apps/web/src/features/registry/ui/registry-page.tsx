@@ -12,9 +12,9 @@ import { type ReactElement } from "react";
 import { EmptyState, FieldSelect, PanelHeading } from "@web/shared/ui/fields.js";
 
 import { useRegistryCatalog } from "@web/features/registry/ui/hooks/use-registry-catalog.js";
-import { categoriesFromRows, categoryCountsFromRows } from "@web/features/registry/ui/model/registry-catalog.js";
+import { catalogCountLabel, categoriesFromRows, categoryCountsFromRows } from "@web/features/registry/ui/model/registry-catalog.js";
 import { CATEGORY_COLORS, ruleColor } from "@web/features/registry/ui/model/registry-colors.js";
-import { CategoryBadge, SeverityBadge } from "@web/features/registry/ui/registry-badges.js";
+import { CategoryBadge, EntryKindBadge, SeverityBadge } from "@web/features/registry/ui/registry-badges.js";
 import { RuleInspector } from "@web/features/registry/ui/rule-inspector.js";
 
 import type { WorkspaceSlots } from "@web/shared/ui/workspace-slots.types.js";
@@ -81,7 +81,7 @@ export function RegistryFeature({ renderWorkspace }: { renderWorkspace: (slots: 
   const inspector = <RuleInspector row={selectedRow} />;
   const footer = (
     <div className="registry-result-count">
-      <Text size="1" color="gray" aria-live="polite">{filteredRows.length} {filteredRows.length === 1 ? "rule" : "rules"}{query ? " matching search" : ""}</Text>
+      <Text size="1" color="gray" aria-live="polite">{catalogCountLabel(filteredRows)}{query ? " matching search" : ""}</Text>
     </div>
   );
 
@@ -92,13 +92,13 @@ export function RegistryFeature({ renderWorkspace }: { renderWorkspace: (slots: 
     footer,
     children: (
       <div className="registry-page">
-        <div className="registry-list-heading"><span className="section-label">Rules</span><span>{filteredRows.length} {filteredRows.length === 1 ? "rule" : "rules"}</span></div>
+        <div className="registry-list-heading"><span className="section-label">Rules and validations</span><span>{catalogCountLabel(filteredRows)}</span></div>
         {linkedRow && query === linkedRow.code ? <div className="registry-linked-filter"><span>Opened from repository structure</span><Code size="1">{linkedRow.code}</Code><Button size="1" variant="ghost" onClick={resetFilters}>Clear search</Button></div> : null}
         <div className="registry-list" role="list" aria-label="Rules catalog">
           {filteredRows.map((row) => (
             <article className={`registry-card${effectiveSelectedId === row.id ? " is-selected" : ""}`} role="listitem" key={row.id}>
               <button type="button" className="registry-card-button" aria-pressed={effectiveSelectedId === row.id} onClick={() => setSelectedId(row.id)}>
-                <div className="registry-card-topline"><Code size="1" color={ruleColor(row)} className="registry-rule-code">{row.code}</Code><CategoryBadge row={row} /><SeverityBadge severity={row.configuration.defaults.severity} /></div>
+                <div className="registry-card-topline"><Code size="1" color={ruleColor(row)} className="registry-rule-code">{row.code}</Code><CategoryBadge row={row} /><EntryKindBadge row={row} /><SeverityBadge severity={row.configuration.defaults.severity} /></div>
                 <div className="registry-card-title"><strong>{row.displayName}</strong><span aria-hidden="true">·</span><p>{row.summary}</p></div>
               </button>
             </article>

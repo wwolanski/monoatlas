@@ -1,0 +1,35 @@
+import { describe, expect, it } from "vitest";
+
+import { comparePolicyControls } from "@/domain/rules/change-policy.js";
+
+const config = {
+  rules: {},
+  ignores: [],
+  tools: { eslint: { enabled: true }, typecheck: { enabled: true }, knip: { enabled: true } },
+};
+
+describe("static policy control comparison", () => {
+  it("preserves custom public IDs for execution-time merged registry validation", () => {
+    expect(comparePolicyControls(config, { ...config, rules: { "WEB-001": false } }))
+      .toEqual([expect.objectContaining({ field: "rules.WEB-001", weakening: "yes", reasons: ["rule-disabled"] })]);
+  });
+
+  it("rejects executor aliases with their public replacement before comparison", () => {
+    expect(() => comparePolicyControls(config, { ...config, rules: { "boundaries/dependencies": false } }))
+      .toThrow(/boundaries\/dependencies.*ARCH-001/);
+  });
+
+  it("rejects unknown IDs in built-in families and malformed custom IDs", () => {
+    for (const id of ["ARCH-999", "custom", "repoatlas-custom/check"]) {
+      expect(() => comparePolicyControls(config, { ...config, rules: { [id]: false } }))
+        .toThrow(/RepoAtlas rule/);
+    }
+  });
+
+  it("validates parameter schemas and uses public severity defaults", () => {
+    expect(() => comparePolicyControls(config, { ...config, rules: { "QUALITY-001": { options: { maxLines: "many" } } } }))
+      .toThrow(/maxLines/);
+    expect(comparePolicyControls(config, { ...config, rules: { "ARCH-001": { severity: "warning" } } }))
+      .toEqual([expect.objectContaining({ field: "rules.ARCH-001", reasons: ["severity-lowered"] })]);
+  });
+});

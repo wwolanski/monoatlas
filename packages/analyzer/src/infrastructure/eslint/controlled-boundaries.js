@@ -38,12 +38,6 @@ function filteredPolicies(
   policies,
   { ruleControls, filePath, root, severity },
 ) {
-  const boundaryRuleEnabled =
-    ruleIsAllowed(ruleControls, BOUNDARIES_RULE_NAME, filePath, root) &&
-    ruleIsAllowed(ruleControls, CONTROLLED_BOUNDARIES_RULE_NAME, filePath, root);
-
-  if (!boundaryRuleEnabled) return [];
-
   return policies.filter((policy) => {
     const code = policyCode(policy);
     return (

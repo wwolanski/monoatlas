@@ -10,7 +10,8 @@ import { loadConfig, readRepositoryConfig, resolveRepositoryConfig, validateExpl
   validateRepositoryConfigValues, validateRepositoryLayout } from "@repoatlas/analyzer/config";
 import { comparePolicyEffects, createReferenceArchitecture, createSeedDesign, createSeedProject,
   explainArchitectureControl, getArchitecturePolicyInspection, getArchitecturePolicyProjection,
-  getRuleArchitectureMetadata, resolveArchitecturePolicyModel } from "@repoatlas/analyzer/architecture";
+  getRuleArchitectureMetadata, resolveArchitecturePolicyModel, previewArchitectureDecision,
+  reconcileArchitectureDecision, resolveRuleApplications, compareRuleApplications } from "@repoatlas/analyzer/architecture";
 import { loadWorkspaceCustomization, planRepositoryChange, recoverRepositoryChangePlan, saveRepositoryChangePlan,
   seedWorkspace, syncWorkspace, validateRepositoryChangePlan } from "@repoatlas/analyzer/workspace";
 
@@ -71,12 +72,17 @@ describe("public API contracts", () => {
     expect(synchronous(validateRepositoryLayout(config))).toEqual([]);
     expect(Array.isArray(synchronous(createConfig({ config })))).toBe(true);
     expect(synchronous(inspectRepositoryPath({ root, target: "client/src/features/example" })).apiVersion)
-      .toBe("repoatlas.path-inspection/v2");
+      .toBe("repoatlas.path-inspection/v3");
 
     const design = synchronous(createSeedDesign({ selection: { starters: false } }));
     expect(synchronous(createSeedProject(design)).apiVersion).toBe("repoatlas.seed-project/v1");
     const reference = synchronous(createReferenceArchitecture());
     expect(reference.nodes.length).toBeGreaterThan(0);
+    const applications = synchronous(resolveRuleApplications({ references: [reference] }));
+    expect(synchronous(compareRuleApplications(applications, applications)).enable).toEqual([]);
+    expect(synchronous(previewArchitectureDecision({ architecture: {}, featureName: "example", decision: "ui-model", value: "directory" })))
+      .toMatchObject({ apiVersion: "repoatlas.decision-preview/v1", execution: { status: "not-run" } });
+    expect(synchronous(reconcileArchitectureDecision({ architecture: {}, featureName: "example", decision: "ui-model", value: "directory" })).status).toBe("ready");
     const policyModel = synchronous(resolveArchitecturePolicyModel({ references: [reference], nodes: reference.nodes }));
     expect(policyModel).toMatchObject({ apiVersion: "repoatlas.policy-model/v1", status: "ready" });
     const effect = policyModel.effects.find(({ definitionId }) => definitionId === "ui-local-state");

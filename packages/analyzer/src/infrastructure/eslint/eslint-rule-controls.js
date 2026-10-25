@@ -70,9 +70,7 @@ function addRuleBindingAliases(bindings, configuredRuleNames) {
     const names = new Set();
     for (const ruleName of ruleNames) {
       names.add(actualRuleName(ruleName));
-      // Keep the executor's original name as an accepted control identifier.
-      // It is useful to users who read the registry before inspecting the
-      // generated flat config.
+      // A provider can configure either name; only the public code is a control.
       if (configuredRuleNames.has(ruleName)) names.add(ruleName);
     }
     actualBindings.set(code, names);
@@ -94,21 +92,24 @@ function mergeRuleBindings(registryBindings, extensionBindings) {
 }
 
 function validateRuleControlIds(ruleControls, configuredRuleNames, bindings) {
-  const known = new Set(configuredRuleNames);
-  // The source executor name remains a supported public control alias even
-  // after the final flat config swaps it for the per-policy wrapper rule.
-  known.add(BOUNDARIES_RULE_NAME);
-  known.add(CONTROLLED_BOUNDARIES_RULE_NAME);
-  known.add(CONTROLLED_BOUNDARIES_WARNING_RULE_NAME);
-  for (const ruleNames of bindings.values()) {
-    for (const ruleName of ruleNames) known.add(ruleName);
-  }
-
   for (const ruleId of Object.keys(ruleControls)) {
-    if (known.has(ruleId) || bindings.has(ruleId)) continue;
+    if (bindings.has(ruleId)) continue;
+    const replacements = [...bindings]
+      .filter(([, ruleNames]) => ruleNames.has(actualRuleName(ruleId)) ||
+        ruleId === CONTROLLED_BOUNDARIES_WARNING_RULE_NAME && ruleNames.has(CONTROLLED_BOUNDARIES_RULE_NAME))
+      .map(([code]) => code)
+      .sort();
+    if (replacements.length > 0 || configuredRuleNames.has(ruleId)) {
+      throw new TypeError(
+        `Executor identifier "${ruleId}" is not accepted in config.rules. ` +
+          (replacements.length > 0
+            ? `Use public RepoAtlas rule IDs: ${replacements.join(", ")}.`
+            : "Register a public RepoAtlas rule ID for this executor; configure native provider options in its own configuration."),
+      );
+    }
     throw new Error(
       `Unknown RepoAtlas rule identifier "${ruleId}" in config.rules. ` +
-        "Use a registered rule code or an ESLint rule name present in the generated config.",
+        "Use a registered public RepoAtlas rule ID.",
     );
   }
 }
@@ -166,7 +167,7 @@ function addRuleOverrides(config, ruleControls, ruleBindings) {
     const control = getRuleControl(ruleControls, ruleId);
     if (!control.enabled || control.exceptions.length === 0) continue;
 
-    const ruleNames = ruleBindings.get(ruleId) ?? new Set([ruleId]);
+    const ruleNames = ruleBindings.get(ruleId);
     // boundaries/dependencies is controlled inside the wrapper because one
     // invocation contains policies belonging to many independent rule codes.
     const effectiveRuleNames = [...ruleNames].filter(
@@ -199,7 +200,7 @@ function applyConfiguredSeverities(config, ruleControls, ruleBindings) {
   for (const ruleId of Object.keys(ruleControls)) {
     const control = getRuleControl(ruleControls, ruleId);
     if (!control.enabled || control.severity === null) continue;
-    const ruleNames = ruleBindings.get(ruleId) ?? new Set([ruleId]);
+    const ruleNames = ruleBindings.get(ruleId);
     for (const ruleName of ruleNames) {
       if (
         configuredRuleNames.has(ruleName) &&
@@ -250,7 +251,7 @@ export function applyRuleControls(
   const disabledRuleNames = new Set();
   for (const [ruleId, control] of Object.entries(ruleControls)) {
     if (control.enabled) continue;
-    const ruleNames = ruleBindings.get(ruleId) ?? new Set([ruleId]);
+    const ruleNames = ruleBindings.get(ruleId);
     for (const ruleName of ruleNames) {
       if (
         ruleName === BOUNDARIES_RULE_NAME ||

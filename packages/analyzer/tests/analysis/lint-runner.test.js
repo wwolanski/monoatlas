@@ -27,9 +27,11 @@ describe("structured lint runner", () => {
     const { result } = run([eslintResult([lintMessage]), checkResult()], { ruleControls: { "ARCH-007": { severity: "info" } } });
     expect(result).toMatchObject({ ok: true, combinedSummary: { errors: 0, warnings: 0, info: 1 } });
   });
-  it("preserves info configured through an ESLint executor alias", () => {
-    const { result } = run([eslintResult([lintMessage]), checkResult()], { ruleControls: { "local/public-entrypoint-only": { severity: "info" } } });
-    expect(result).toMatchObject({ ok: true, combinedSummary: { errors: 0, warnings: 0, info: 1 } });
+  it("rejects an ESLint executor alias before starting a provider", () => {
+    const execute = vi.fn();
+    expect(() => runLint({ execute, ruleControls: { "local/public-entrypoint-only": { severity: "info" } } }))
+      .toThrow(/local\/public-entrypoint-only.*ARCH-007/);
+    expect(execute).not.toHaveBeenCalled();
   });
   it("preserves a registered info default when ESLint emits warn", () => {
     const definition = defineMessage({ code: "CUSTOM-002", summary: "Suggestion", defaultSeverity: "info", executors: [{ provider: "eslint", integration: "custom-eslint-rule", rule: "example/suggestion" }] });
@@ -118,7 +120,8 @@ describe("structured lint runner", () => {
     expect(result.ok).toBe(true);
     expect(execute.mock.calls[0][1][0]).toBe(resolveEslintBin());
     expect(execute).toHaveBeenCalledTimes(1);
-    const checks = run([checkResult()], { eslintArgs: ["--checks-only"], extensionChecks: [{ name: "disabled", ruleId: "CUSTOM-001", run() {} }], ruleControls: { "CUSTOM-001": false } });
+    const disabledDefinition = defineMessage({ code: "CUSTOM-001", summary: "Custom check", executors: [{ provider: "custom", integration: "repository-check", rule: "disabled" }] });
+    const checks = run([checkResult()], { eslintArgs: ["--checks-only"], extensionChecks: [{ name: "disabled", ruleId: "CUSTOM-001", run() {} }], ruleControls: { "CUSTOM-001": false }, registry: { ...lintMessageRegistry, custom: { disabled: disabledDefinition } } });
     expect(checks.result.results.map(({ name }) => name)).toEqual(["type-locality"]);
   });
 });

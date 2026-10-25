@@ -79,7 +79,7 @@ describe("inspect command", () => {
     const result = await runRepoAtlas({ root, argv: ["inspect-rule", "ARCH-032"], write: (line) => output.push(line) });
     expect(result.ok).toBe(true);
     const inspection = JSON.parse(output[0]);
-    expect(inspection).toMatchObject({ apiVersion: "repoatlas.rule-inspection/v3", rule: { id: "ARCH-032" } });
+    expect(inspection).toMatchObject({ apiVersion: "repoatlas.rule-inspection/v4", rule: { id: "ARCH-032" } });
     const mode = inspection.architecture.effects[0].inputs.find(({ parameter }) => parameter === "mode");
     expect(mode.decision.options.map(({ value }) => value)).toEqual(["components", "components-and-hooks"]);
     expect(mode.decision).not.toHaveProperty("value");
@@ -138,7 +138,7 @@ describe("inspect command", () => {
     expect(output).toHaveLength(1);
     const json = JSON.parse(output[0]);
     expect(json).toEqual(inspectRepositoryPath({ root, target }));
-    expect(json).toMatchObject({ apiVersion: "repoatlas.path-inspection/v2", status: "declared", node: { role: "infrastructure", module: "backend-integration" }, analysis: { status: "not-run" } });
+    expect(json).toMatchObject({ apiVersion: "repoatlas.path-inspection/v3", status: "declared", node: { role: "infrastructure", module: "backend-integration" }, analysis: { status: "not-run" } });
     expect(json.context.decisions).toContainEqual(expect.objectContaining({ id: "api-operations", value: "read-write", source: "feature", owner: "orders" }));
     expect(writeOutput).not.toHaveBeenCalled();
     expect(snapshot(root)).toEqual(before);
@@ -241,7 +241,7 @@ describe("inspect command", () => {
     const result = spawnSync(process.execPath, [cliPath, "inspect", "src/features/orders/adapters/api"], { cwd: root, encoding: "utf8" });
     expect(result.status).toBe(0);
     expect(result.stderr).toBe("");
-    expect(JSON.parse(result.stdout)).toMatchObject({ apiVersion: "repoatlas.path-inspection/v2", status: "declared" });
+    expect(JSON.parse(result.stdout)).toMatchObject({ apiVersion: "repoatlas.path-inspection/v3", status: "declared" });
     expect(snapshot(root)).toEqual(before);
   });
 });

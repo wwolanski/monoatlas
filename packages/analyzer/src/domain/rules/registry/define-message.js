@@ -1,3 +1,5 @@
+import { normalizeRuleContract } from "#src/domain/rules/registry/rule-contract.js";
+
 export const CHECKER_CERTAINTIES = Object.freeze([
   "deterministic",
   "static-approximation",
@@ -231,6 +233,11 @@ export function defineMessage({
   tags,
   defaultSeverity = "error",
   configuration,
+  kind,
+  family,
+  subject,
+  templateDataSchema,
+  parametersSchema,
 }) {
   const normalizedExecutors = normalizeExecutors(executors);
   const normalizedConfiguration = normalizeConfiguration(configuration);
@@ -287,6 +294,7 @@ export function defineMessage({
   if (fix) lines.push(`Fix: ${fix}`);
 
   return {
+    ...normalizeRuleContract({ code, kind, family, subject, templateDataSchema, parametersSchema }, [summary, reason, ...normalizedDetails, fix]),
     code: code ?? null,
     summary,
     reason: reason ?? null,

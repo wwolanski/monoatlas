@@ -114,6 +114,11 @@ export function RuleInspector({ row, showHeading = true }: { row: RegistryRow | 
           <Tabs.Trigger value="technical">Technical details</Tabs.Trigger>
         </Tabs.List>
         <RuleTab value="overview">
+          <div className="registry-meta-grid">
+            <div><Text as="div" size="1" weight="bold" className="section-label">Entry kind</Text><Text size="2">{row.kind === "project-validation" ? "Project validation" : "Rule"}</Text></div>
+            <div><Text as="div" size="1" weight="bold" className="section-label">Family</Text><Code size="2">{row.family}</Code></div>
+            <div><Text as="div" size="1" weight="bold" className="section-label">Subject</Text><Text size="2">{row.subject}</Text></div>
+          </div>
           {row.reason ? <section className="registry-detail-block"><Text as="div" size="1" weight="bold" className="section-label">Why this rule exists</Text><Text as="p" size="2">{row.reason}</Text></section> : null}
           {row.details.length ? <ValueList label="Guidance" values={row.details} /> : null}
           {row.fix ? <section className="registry-detail-block"><Text as="div" size="1" weight="bold" className="section-label">Suggested fix</Text><Text as="p" size="2">{row.fix}</Text></section> : null}

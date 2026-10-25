@@ -63,7 +63,7 @@ describe("repoatlas CLI", () => {
 
     expect(jsonResult).toMatchObject({ ok: true, command: "inspect-rule" });
     expect(inspection).toMatchObject({
-      apiVersion: "repoatlas.rule-inspection/v3",
+      apiVersion: "repoatlas.rule-inspection/v4",
       rule: { id: "IMPORT-002" },
       configuration: {
         path: "rules.IMPORT-002",

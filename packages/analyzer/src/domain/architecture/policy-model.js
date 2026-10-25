@@ -1,5 +1,6 @@
 import { resolvePolicyEffectMetadata } from "#src/domain/architecture/policy-effect-metadata.js";
 import { evaluatePolicyEffect, getPolicyEffectProjection } from "#src/domain/architecture/policy-contract.js";
+import { canonicalJson } from "#src/domain/architecture/canonical-json.js";
 
 export const policyPathIsValid = (path) => path === "." || typeof path === "string" && path.length > 0 &&
   !path.startsWith("/") && !/^[A-Za-z]:/.test(path) && !path.includes("\\") &&
@@ -12,6 +13,35 @@ function boundaryRecord(node) {
     .map((key) => [key, structuredClone(node[key])]));
 }
 
+function mergedProvenance(left = [], right = []) {
+  const origins = new Map();
+  for (const origin of [...left, ...right]) {
+    const { affectedModules, ...identity } = origin;
+    const id = canonicalJson(identity);
+    const previous = origins.get(id);
+    origins.set(id, { ...identity,
+      ...(affectedModules || previous?.affectedModules ? {
+        affectedModules: [...new Set([...(previous?.affectedModules ?? []), ...(affectedModules ?? [])])].sort(),
+      } : {}),
+    });
+  }
+  return [...origins.values()].sort((a, b) => canonicalJson(a).localeCompare(canonicalJson(b)));
+}
+
+/** Feature consumers can require the same repository boundary independently. */
+function mergeRepositoryBoundary(previous, value) {
+  if (previous.owner !== "repository" || value.owner !== "repository") return null;
+  const structure = (node) => Object.fromEntries(Object.entries(node)
+    .filter(([field]) => field !== "presence" && field !== "provenance"));
+  if (canonicalJson(structure(previous)) !== canonicalJson(structure(value))) return null;
+  if (previous.presence !== value.presence &&
+      ![previous.presence, value.presence].every((presence) => ["required", "optional"].includes(presence))) return null;
+  return { ...previous,
+    presence: [previous.presence, value.presence].includes("required") ? "required" : previous.presence,
+    provenance: mergedProvenance(previous.provenance, value.provenance),
+  };
+}
+
 /** Resolve the full contract before choosing which seed/reference rows to display. */
 export function resolvePolicyModel(catalog, { references = [], nodes } = {}) {
   const metadata = resolvePolicyEffectMetadata(catalog, references);
@@ -19,8 +49,11 @@ export function resolvePolicyModel(catalog, { references = [], nodes } = {}) {
   for (const reference of references) for (const node of reference.nodes) {
     const value = boundaryRecord(node);
     const previous = boundaries.get(node.path);
-    if (previous && JSON.stringify(previous) !== JSON.stringify(value)) {
-      throw new TypeError(`Conflicting policy boundaries at "${node.path}".`);
+    if (previous && canonicalJson(previous) !== canonicalJson(value)) {
+      const merged = mergeRepositoryBoundary(previous, value);
+      if (!merged) throw new TypeError(`Conflicting policy boundaries at "${node.path}".`);
+      boundaries.set(node.path, merged);
+      continue;
     }
     boundaries.set(node.path, value);
   }

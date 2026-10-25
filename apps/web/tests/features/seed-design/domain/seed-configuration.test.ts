@@ -33,6 +33,14 @@ describe("structure capability transitions", () => {
 
   it.each(cases)("removes $extension after selecting $decision=$value in every feature", ({ extension, decision, value }) => {
     let configuration = configured();
+    // Direct binding/access permit several engines. Supply the engine explicitly;
+    // reconciliation now returns an ambiguity instead of choosing by array order.
+    if (["ui-state-binding", "ui-state-access"].includes(decision) && value === "direct") {
+      for (const feature of Object.values(configuration.featureConfigurations)) feature.decisions["ui-state-engine"] = "zustand";
+    }
+    if (["global-state-binding", "global-state-access"].includes(decision) && value === "direct") {
+      configuration.options = { ...configuration.options, decisions: { ...configuration.options.decisions, "global-state-engine": "zustand" } };
+    }
     for (const featureName of Object.keys(configuration.featureConfigurations)) {
       configuration = setSeedDecision(configuration, featureName, decision, value);
     }

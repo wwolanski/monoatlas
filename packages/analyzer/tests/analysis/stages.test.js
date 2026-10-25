@@ -147,6 +147,8 @@ describe("analysis stages", () => {
       registry: { custom: { audit: { code: "CUSTOM-001", executors: [executor] } } },
     }).rules[0].executors[0].availability).toBe("unknown");
 
+    const ruleApplications = { apiVersion: "repoatlas.rule-applications/v1", applications: [] };
+    const resolveRuleApplications = vi.fn(() => ruleApplications);
     const result = await analyzeRepository({
       createResolverContext: () => ({}),
       resolveRepositoryRoot: (root) => root,
@@ -154,10 +156,13 @@ describe("analysis stages", () => {
       validateRepositoryLayout: () => [],
       loadWorkspaceCustomization: async () => ({ extension: { registry: {}, checks: [] } }),
       repositoryControlCoverage: () => ({ status: "recorded" }),
+      resolveRuleApplications,
       stages,
     }, { root: "/repo", command: "repo" });
 
     expect(customStage.run).toHaveBeenCalledTimes(1);
+    expect(resolveRuleApplications).toHaveBeenCalledTimes(1);
+    expect(customStage.run.mock.calls[0][0].ruleApplications).toBe(ruleApplications);
     expect(result.diagnostics).toEqual([diagnostic]);
     expect(result.execution.records).toHaveLength(1);
     expect(result.execution.records[0].executor).toEqual(executor);

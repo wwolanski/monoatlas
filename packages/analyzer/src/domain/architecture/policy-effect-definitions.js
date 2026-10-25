@@ -26,7 +26,7 @@ function selector(value, field) {
 
 function binding(value, field, effect, catalog) {
   object(value, field, ["source", "id", "field", "influence", "purposes"]);
-  if (!["availability", "scope", "behavior", "context"].includes(value.influence)) fail(field, "unknown influence");
+  if (!["availability", "scope", "context"].includes(value.influence)) fail(field, "unknown influence");
   strings(value.purposes, `${field}.purposes`, ["establishment", "parameterization", "target"]);
   if (value.source === "decision") {
     const decision = Object.hasOwn(catalog.decisions, value.id) ? catalog.decisions[value.id] : null;

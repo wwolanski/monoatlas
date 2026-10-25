@@ -254,4 +254,23 @@ describe("structural import policy catalog", () => {
     });
     expect(result.messages.filter(({ message }) => message.startsWith("ARCH-026:"))).toEqual([]);
   });
+
+  it.each([
+    { control: false, expected: [] },
+    { control: { exceptions: [`${source}/features/orders/business/**`] }, expected: [] },
+    { control: { severity: "warning" }, expected: [1] },
+  ])("isolates public controls within the shared boundaries executor: $control", async ({ control, expected }) => {
+    const eslint = eslintFor({
+      ...baseConfig,
+      rules: { ...baseConfig.rules, "ARCH-001": control },
+    });
+    const from = path.join(root, source, paths["feature-domain"]("orders"));
+    const code = "import '@/features/orders/usecases/value.js';\n" +
+      "import '@/features/orders/adapters/value.js';\n";
+    const [result] = await eslint.lintText(code, { filePath: from });
+    expect(result.messages.filter(({ message }) => message.startsWith("ARCH-001:"))
+      .map(({ severity }) => severity)).toEqual(expected);
+    expect(result.messages.filter(({ message }) => message.startsWith("ARCH-002:"))
+      .map(({ severity }) => severity)).toEqual([2]);
+  });
 });

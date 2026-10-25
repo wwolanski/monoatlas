@@ -22,6 +22,12 @@ export function categoryCountsFromRows(rows: readonly RegistryRow[]): Map<string
   return counts;
 }
 
+export function catalogCountLabel(rows: readonly RegistryRow[]): string {
+  const validations = rows.filter((row) => row.kind === "project-validation").length;
+  const rules = rows.length - validations;
+  return `${rules} ${rules === 1 ? "rule" : "rules"} · ${validations} ${validations === 1 ? "project validation" : "project validations"}`;
+}
+
 export function sortRows(source: readonly RegistryRow[], sortBy: RegistrySort): RegistryRow[] {
   return [...source].sort((a, b) => {
     if (sortBy === "name") return a.displayName.localeCompare(b.displayName) || a.code.localeCompare(b.code);
@@ -40,7 +46,7 @@ export function filterRows(rows: readonly RegistryRow[], query: string, category
     if (category && row.directory !== category) return false;
     if (packagesOnly && !row.packageRule) return false;
     if (!needle) return true;
-    return [row.code, row.name, row.displayName, row.summary, row.category, row.capability,
+    return [row.code, row.name, row.displayName, row.summary, row.category, row.kind, row.family, row.subject, row.capability,
       row.certainty, ...row.tags, ...row.rules, ...row.files, ...row.executors.map((executor) => executor.provider)]
       .some((value) => String(value).toLocaleLowerCase().includes(needle));
   }), sortBy);

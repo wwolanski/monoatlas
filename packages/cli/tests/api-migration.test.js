@@ -189,7 +189,7 @@ describe("CLI API migration", () => {
 
     const inspected = run(root, "inspect", "client/src/features/orders/infrastructure/api/read", "--format", "json");
     expect(inspected.status).toBe(0);
-    expect(JSON.parse(inspected.stdout)).toMatchObject({ apiVersion: "repoatlas.path-inspection/v2", status: "declared" });
+    expect(JSON.parse(inspected.stdout)).toMatchObject({ apiVersion: "repoatlas.path-inspection/v3", status: "declared" });
     const checked = run(root, "check", "--format", "json");
     expect(checked.status).toBe(0);
     expect(JSON.parse(checked.stdout)).toMatchObject({ apiVersion: "repoatlas.analysis/v1", command: "check" });

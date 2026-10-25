@@ -95,12 +95,9 @@ describe("extension.rules", () => {
     ).toHaveLength(0);
   });
 
-  it("accepts controls by the generated plugin rule name", async () => {
-    expect(
-      customMessages(
-        await lintWithRules({ "repoatlas-custom/no-forbidden": false }),
-      ),
-    ).toHaveLength(0);
+  it("rejects the generated plugin rule name and identifies its public replacement", async () => {
+    await expect(lintWithRules({ "repoatlas-custom/no-forbidden": false }))
+      .rejects.toThrow(/repoatlas-custom\/no-forbidden.*CUSTOM-001/);
   });
 
   it("passes extension rule config to extendConfig before final controls", () => {

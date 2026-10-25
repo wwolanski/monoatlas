@@ -29,7 +29,6 @@ export function lintDiagnostics(payload, { kind, root, registry, ruleControls })
         const definition = byCode.get(code) ?? (candidates.length === 1 ? candidates[0] : undefined);
         const ruleId = definition?.code ?? message.ruleId ?? "eslint/parsing-error";
         const configured = getRuleControl(ruleControls, ruleId).severity
-          ?? (message.ruleId ? getRuleControl(ruleControls, message.ruleId).severity : null)
           ?? definition?.defaultSeverity;
         return createDiagnostic({
           ruleId,

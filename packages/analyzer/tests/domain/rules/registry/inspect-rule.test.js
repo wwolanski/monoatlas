@@ -8,6 +8,7 @@ import {
   mergeRuleRegistries,
   validateRuleConfiguration,
   validateRuleRegistry,
+  validateRuleData,
 } from "@/domain/rules/registry/inspect-rule.js";
 import { defineMessage } from "@/domain/rules/registry/define-message.js";
 import { lintMessageRegistry } from "@/domain/rules/registry/index.js";
@@ -18,11 +19,14 @@ describe("rule inspection API", () => {
     const objectControl = inspection.configuration.schema.oneOf[1];
 
     expect(inspection).toMatchObject({
-      apiVersion: "repoatlas.rule-inspection/v2",
+      apiVersion: "repoatlas.rule-inspection/v3",
       rule: {
         id: "IMPORT-002",
         name: "noRelativeInternalImports",
         category: "relativeImports",
+        kind: "rule",
+        family: "IMPORT",
+        subject: "import-specifier",
       },
       configuration: {
         path: "rules.IMPORT-002",
@@ -34,7 +38,7 @@ describe("rule inspection API", () => {
         },
       },
     });
-    expect(INSPECTION_API_VERSION).toBe("repoatlas.rule-inspection/v2");
+    expect(INSPECTION_API_VERSION).toBe("repoatlas.rule-inspection/v3");
     expect(objectControl.additionalProperties).toBe(false);
     expect(Object.keys(objectControl.properties)).toEqual([
       "enabled",
@@ -87,6 +91,8 @@ describe("rule inspection API", () => {
       additionalProperties: false,
     });
     expect(inspection.configuration.options.supported).toBe(false);
+    expect(inspection.rule).toMatchObject({ kind: "project-validation", family: "TYPECHECK" });
+    expect(formatRuleInspection(inspection)).toContain("Kind: project-validation; family: TYPECHECK");
   });
 
   it("gives every public rule an explicit and valid configuration contract", () => {
@@ -216,5 +222,25 @@ describe("rule inspection API", () => {
       /Unknown RepoAtlas rule ID.*Available IDs/,
     );
     expect(() => inspectRule(lintMessageRegistry, "")).toThrow(/non-empty/);
+  });
+
+  it("rejects executor names and unknown public IDs in runtime rule controls", () => {
+    expect(() => validateRuleConfiguration(lintMessageRegistry, { "boundaries/dependencies": false }))
+      .toThrow(/boundaries\/dependencies.*ARCH-001.*ARCH-002/);
+    expect(() => validateRuleConfiguration(lintMessageRegistry, { "ARCH-999": false }))
+      .toThrow(/Unknown or retired.*ARCH-999/);
+  });
+
+  it("validates resolved parameters separately from diagnostic template data", () => {
+    const definition = defineMessage({
+      code: "CUSTOM-003",
+      summary: "Value {{name}} must stay below the configured limit.",
+      parametersSchema: { type: "object", additionalProperties: false, required: ["limit"], properties: { limit: { type: "integer", minimum: 1 } } },
+    });
+    expect(validateRuleData(definition, { limit: 2 })).toEqual({ limit: 2 });
+    expect(() => validateRuleData(definition, { limit: 0 })).toThrow(/parametersSchema/);
+    expect(() => validateRuleData(definition, {}, "templateDataSchema")).toThrow(/name/);
+    expect(() => validateRuleData(definition, { name: undefined }, "templateDataSchema")).toThrow(/name/);
+    expect(validateRuleData(definition, { name: "output" }, "templateDataSchema")).toEqual({ name: "output" });
   });
 });

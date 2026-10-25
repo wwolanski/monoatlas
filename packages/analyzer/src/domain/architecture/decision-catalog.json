@@ -67,7 +67,7 @@
         "area": { "role": ["ui"] },
         "targets": { "role": ["ui"], "uiRole": ["components", "hooks"] },
         "parameters": {
-          "mode": { "source": "decision", "id": "ui-local-state", "influence": "behavior", "purposes": ["establishment", "parameterization"] },
+          "mode": { "source": "decision", "id": "ui-local-state", "influence": "context", "purposes": ["establishment", "parameterization"] },
           "hooks": { "source": "decision", "id": "ui-hooks", "influence": "scope", "purposes": ["target"] },
           "model": { "source": "decision", "id": "ui-model", "influence": "scope", "purposes": ["target"] },
           "uiRole": { "source": "role", "field": "uiRole", "influence": "scope", "purposes": ["target"] },
@@ -166,7 +166,7 @@
         "area": {"role": ["domain", "application", "infrastructure", "ui", "composition"]},
         "targets": {"stateRole": ["store", "action", "runtime", "binding", "selector", "workflow"]},
         "parameters": {
-          "engine": {"source": "decision", "id": "state-engine", "influence": "behavior", "purposes": ["establishment", "parameterization"]},
+          "engine": {"source": "decision", "id": "state-engine", "influence": "context", "purposes": ["establishment", "parameterization"]},
           "state": {"source": "state-contract", "field": "statePolicy", "influence": "context", "purposes": ["target"]},
           "owner": {"source": "role", "field": "owner", "influence": "scope", "purposes": ["target"]}
         },
@@ -233,7 +233,7 @@
         "area": {"role": ["domain", "application", "infrastructure", "ui", "composition"]},
         "targets": {"stateRole": ["store", "action", "runtime", "binding", "selector", "workflow"]},
         "parameters": {
-          "mode": {"source": "decision", "id": "state-access", "influence": "behavior", "purposes": ["establishment", "parameterization"]},
+          "mode": {"source": "decision", "id": "state-access", "influence": "context", "purposes": ["establishment", "parameterization"]},
           "engine": {"source": "decision", "id": "state-engine", "influence": "availability", "purposes": ["parameterization"]},
           "binding": {"source": "decision", "id": "state-binding", "influence": "scope", "purposes": ["parameterization"]},
           "state": {"source": "state-contract", "field": "statePolicy", "influence": "context", "purposes": ["target"]},
@@ -303,7 +303,7 @@
         "area": {"role": ["domain", "application", "infrastructure", "ui", "composition"]},
         "targets": {"stateRole": ["store", "action", "runtime", "binding", "selector", "workflow"]},
         "parameters": {
-          "strategy": {"source": "decision", "id": "state-subscriptions", "influence": "behavior", "purposes": ["establishment", "parameterization"]},
+          "strategy": {"source": "decision", "id": "state-subscriptions", "influence": "context", "purposes": ["establishment", "parameterization"]},
           "engine": {"source": "decision", "id": "state-engine", "influence": "availability", "purposes": ["parameterization"]},
           "state": {"source": "state-contract", "field": "statePolicy", "influence": "context", "purposes": ["target"]},
           "owner": {"source": "role", "field": "owner", "influence": "scope", "purposes": ["target"]}
@@ -343,7 +343,7 @@
         "area": {"role": ["domain", "application", "infrastructure", "ui", "composition"]},
         "targets": {"stateRole": ["store", "action", "runtime", "binding", "selector", "workflow"]},
         "parameters": {
-          "engine": {"source": "decision", "id": "ui-state-engine", "influence": "behavior", "purposes": ["establishment", "parameterization"]},
+          "engine": {"source": "decision", "id": "ui-state-engine", "influence": "context", "purposes": ["establishment", "parameterization"]},
           "state": {"source": "state-contract", "field": "statePolicy", "influence": "context", "purposes": ["target"]},
           "owner": {"source": "role", "field": "owner", "influence": "scope", "purposes": ["target"]}
         },
@@ -410,7 +410,7 @@
         "area": {"role": ["domain", "application", "infrastructure", "ui", "composition"]},
         "targets": {"stateRole": ["store", "action", "runtime", "binding", "selector", "workflow"]},
         "parameters": {
-          "mode": {"source": "decision", "id": "ui-state-access", "influence": "behavior", "purposes": ["establishment", "parameterization"]},
+          "mode": {"source": "decision", "id": "ui-state-access", "influence": "context", "purposes": ["establishment", "parameterization"]},
           "engine": {"source": "decision", "id": "ui-state-engine", "influence": "availability", "purposes": ["parameterization"]},
           "binding": {"source": "decision", "id": "ui-state-binding", "influence": "scope", "purposes": ["parameterization"]},
           "state": {"source": "state-contract", "field": "statePolicy", "influence": "context", "purposes": ["target"]},
@@ -480,7 +480,7 @@
         "area": {"role": ["domain", "application", "infrastructure", "ui", "composition"]},
         "targets": {"stateRole": ["store", "action", "runtime", "binding", "selector", "workflow"]},
         "parameters": {
-          "strategy": {"source": "decision", "id": "ui-state-subscriptions", "influence": "behavior", "purposes": ["establishment", "parameterization"]},
+          "strategy": {"source": "decision", "id": "ui-state-subscriptions", "influence": "context", "purposes": ["establishment", "parameterization"]},
           "engine": {"source": "decision", "id": "ui-state-engine", "influence": "availability", "purposes": ["parameterization"]},
           "state": {"source": "state-contract", "field": "statePolicy", "influence": "context", "purposes": ["target"]},
           "owner": {"source": "role", "field": "owner", "influence": "scope", "purposes": ["target"]}
@@ -520,7 +520,7 @@
         "area": {"role": ["domain", "application", "infrastructure", "ui", "composition"]},
         "targets": {"stateRole": ["store", "action", "runtime", "binding", "selector", "workflow"]},
         "parameters": {
-          "engine": {"source": "decision", "id": "workflow-engine", "influence": "behavior", "purposes": ["establishment", "parameterization"]},
+          "engine": {"source": "decision", "id": "workflow-engine", "influence": "context", "purposes": ["establishment", "parameterization"]},
           "state": {"source": "state-contract", "field": "statePolicy", "influence": "context", "purposes": ["target"]},
           "owner": {"source": "role", "field": "owner", "influence": "scope", "purposes": ["target"]}
         },
@@ -553,7 +553,7 @@
         "area": {"role": ["domain", "application", "infrastructure", "ui", "composition"]},
         "targets": {"stateRole": ["store", "action", "runtime", "binding", "selector", "workflow"]},
         "parameters": {
-          "engine": {"source": "decision", "id": "global-state-engine", "influence": "behavior", "purposes": ["establishment", "parameterization"]},
+          "engine": {"source": "decision", "id": "global-state-engine", "influence": "context", "purposes": ["establishment", "parameterization"]},
           "state": {"source": "state-contract", "field": "statePolicy", "influence": "context", "purposes": ["target"]},
           "owner": {"source": "role", "field": "owner", "influence": "scope", "purposes": ["target"]}
         },
@@ -620,7 +620,7 @@
         "area": {"role": ["domain", "application", "infrastructure", "ui", "composition"]},
         "targets": {"stateRole": ["store", "action", "runtime", "binding", "selector", "workflow"]},
         "parameters": {
-          "mode": {"source": "decision", "id": "global-state-access", "influence": "behavior", "purposes": ["establishment", "parameterization"]},
+          "mode": {"source": "decision", "id": "global-state-access", "influence": "context", "purposes": ["establishment", "parameterization"]},
           "engine": {"source": "decision", "id": "global-state-engine", "influence": "availability", "purposes": ["parameterization"]},
           "binding": {"source": "decision", "id": "global-state-binding", "influence": "scope", "purposes": ["parameterization"]},
           "state": {"source": "state-contract", "field": "statePolicy", "influence": "context", "purposes": ["target"]},
@@ -690,7 +690,7 @@
         "area": {"role": ["domain", "application", "infrastructure", "ui", "composition"]},
         "targets": {"stateRole": ["store", "action", "runtime", "binding", "selector", "workflow"]},
         "parameters": {
-          "strategy": {"source": "decision", "id": "global-state-subscriptions", "influence": "behavior", "purposes": ["establishment", "parameterization"]},
+          "strategy": {"source": "decision", "id": "global-state-subscriptions", "influence": "context", "purposes": ["establishment", "parameterization"]},
           "engine": {"source": "decision", "id": "global-state-engine", "influence": "availability", "purposes": ["parameterization"]},
           "state": {"source": "state-contract", "field": "statePolicy", "influence": "context", "purposes": ["target"]},
           "owner": {"source": "role", "field": "owner", "influence": "scope", "purposes": ["target"]}

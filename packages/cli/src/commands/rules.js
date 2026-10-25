@@ -92,7 +92,7 @@ export async function runRulesCommand({
     // Static inspection must be safe even when repository extension code throws
     // or mutates the workspace. Executable extension discovery belongs to rules.
     const base = inspectRule(lintMessageRegistry, forwarded[0]);
-    const inspection = { ...base, apiVersion: "repoatlas.rule-inspection/v3",
+    const inspection = { ...base, apiVersion: "repoatlas.rule-inspection/v4",
       architecture: getRuleArchitectureMetadata(base.rule.id) };
     const format = requestedFormat ?? "json";
     write(

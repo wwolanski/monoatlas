@@ -10,6 +10,9 @@ export { importBoundaryPolicyCatalog, validateImportBoundaryCatalog, evaluateImp
 export { resolveArchitectureImportModel } from "#src/domain/architecture/import-model.js";
 export { getArchitectureImportProjection } from "#src/domain/architecture/import-projection.js";
 export { getArchitectureOptions } from "#src/domain/architecture/decision-options.js";
+export { previewArchitectureDecision } from "#src/composition/decision-preview.js";
+export { reconcileArchitectureDecision } from "#src/domain/architecture/decision-preview.js";
+export { resolveRuleApplications, compareRuleApplications } from "#src/composition/rule-applications.js";
 export { getPolicyEffectMetadata, getRuleArchitectureMetadata, validatePolicyEffectRegistry } from "#src/composition/policy-effects.js";
 export { resolveArchitecturePolicyModel, getArchitecturePolicyProjection, getArchitecturePolicyInspection, explainArchitectureControl, comparePolicyEffects } from "#src/composition/policy-effects.js";
 export { validatePolicyEffectDefinitions, validatePolicyEffectInstances } from "#src/domain/architecture/policy-effect-definitions.js";

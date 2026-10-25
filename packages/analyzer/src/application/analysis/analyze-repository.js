@@ -93,12 +93,14 @@ export async function analyzeRepository(operations, {
     });
   }
   let registry;
+  let ruleApplications;
   try {
     registry = mergeRuleRegistries(
       lintMessageRegistry,
       workspace.extension.registry,
     );
     validateRuleConfiguration(registry, config.rules);
+    ruleApplications = operations.resolveRuleApplications?.({ config, registry }) ?? null;
   } catch (error) {
     return configurationFailure({
       command,
@@ -119,7 +121,7 @@ export async function analyzeRepository(operations, {
   const execution = createExecutionEvidence();
   const lintResults = [];
   const providerDiagnostics = [];
-  const context = { root: repositoryRoot, config, command, eslintArgs, registry, workspace, resolverContext };
+  const context = { root: repositoryRoot, config, command, eslintArgs, registry, workspace, resolverContext, ruleApplications };
   for (const stage of stages) {
     if (!stageSelected(stage, context)) continue;
     const result = await stage.run(context, { write, writeOutput });

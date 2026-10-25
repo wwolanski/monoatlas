@@ -3,13 +3,24 @@ import { getRuleControl } from "#src/domain/rules/rule-controls.js";
 import { collectRuleDefinitions, validateRuleConfiguration } from "#src/domain/rules/registry/inspect-rule.js";
 import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
 
+// Static change planning cannot execute extensions to discover their registry.
+// Validate built-ins fully and leave syntactically public custom IDs to the
+// merged registry validation performed before execution.
+function validateStaticControls(rules) {
+  const definitions = collectRuleDefinitions(lintMessageRegistry);
+  const builtinPrefixes = new Set(definitions.map(({ definition }) => definition.code.replace(/-\d+$/, "")));
+  const knownControls = Object.fromEntries(Object.entries(rules).filter(([id]) =>
+    !/^[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*-\d{3}$/.test(id) ||
+    builtinPrefixes.has(id.replace(/-\d+$/, ""))));
+  validateRuleConfiguration(lintMessageRegistry, knownControls);
+}
+
 export function comparePolicyControls(before, after) {
-  validateRuleConfiguration(lintMessageRegistry, before.rules);
-  validateRuleConfiguration(lintMessageRegistry, after.rules);
+  validateStaticControls(before.rules);
+  validateStaticControls(after.rules);
   const changes = [];
-  const defaults = new Map(collectRuleDefinitions(lintMessageRegistry).flatMap(({ definition }) =>
-    [definition.code, ...definition.executors.map((executor) => executor.rule)].filter(Boolean)
-      .map((id) => [id, definition.defaultSeverity])));
+  const defaults = new Map(collectRuleDefinitions(lintMessageRegistry).map(({ definition }) =>
+    [definition.code, definition.defaultSeverity]));
   const rank = { info: 0, warning: 1, error: 2 };
   for (const id of [...new Set([...Object.keys(before.rules), ...Object.keys(after.rules)])].sort()) {
     const left = getRuleControl(before.rules, id);

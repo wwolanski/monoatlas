@@ -179,10 +179,16 @@ export function getRegistryRows(registry: unknown = lintMessageRegistry): Regist
       const summary = asString(definition.summary, rawMessage.split("\n")[0] ?? "");
       const capability = asString(definition.capability);
       const certainty = getCertainty(definition.certainty);
+      const kind = definition.kind === "project-validation" ? "project-validation" : "rule";
+      const family = asString(definition.family, "Unspecified");
+      const subject = asString(definition.subject, "Unspecified");
 
       return {
         id: rawCode || `${prefix}-${name}`,
         code,
+        kind,
+        family,
+        subject,
         name,
         displayName: humanizeIdentifier(name),
         prefix,
@@ -197,7 +203,7 @@ export function getRegistryRows(registry: unknown = lintMessageRegistry): Regist
         certainty,
         tags,
         packageRule: tags.includes("packages"),
-        metadataText: [capability, certainty, ...tags].filter(Boolean).join(" | "),
+        metadataText: [kind, family, subject, capability, certainty, ...tags].filter(Boolean).join(" | "),
         reason: asString(definition.reason),
         details: stringArray(definition.details),
         fix: asString(definition.fix),

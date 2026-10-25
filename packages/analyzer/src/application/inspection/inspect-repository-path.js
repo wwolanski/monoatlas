@@ -22,7 +22,7 @@ export function inspectRepositoryPath({ root, target }, { observeInspectionTarge
   const { repositoryRoot, absoluteTarget, existence, directory, parsed, relativePath } = observeInspectionTarget({ root, target });
   const unsupported = unsupportedArchitecture(parsed?.architecture);
   const result = {
-    apiVersion: "repoatlas.path-inspection/v2",
+    apiVersion: "repoatlas.path-inspection/v3",
     root: repositoryRoot,
     path: relativePath,
     status: unsupported,
@@ -36,6 +36,7 @@ export function inspectRepositoryPath({ root, target }, { observeInspectionTarge
     options: null,
     coverage: null,
     policy: null,
+    applications: null,
   };
   if (unsupported && unsupported !== "no-profile") return result;
   const config = resolveRepositoryConfig(parsed, directory);
@@ -70,6 +71,8 @@ export function inspectRepositoryPath({ root, target }, { observeInspectionTarge
   }
   result.policy = inspectArchitecturePolicies({ reference, path: result.path,
     kind: ["file", "directory"].includes(existence.kind) ? existence.kind : "unknown", coverage: result.coverage,
-    feature: Boolean(validFeature) });
+    feature: Boolean(validFeature), rules: config.rules });
+  result.applications = result.policy.applications;
+  delete result.policy.applications;
   return result;
 }

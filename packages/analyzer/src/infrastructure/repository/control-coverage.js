@@ -27,12 +27,8 @@ export function repositoryControlCoverage({ config, rules, reviews = [], path = 
   const providerStates = {};
   for (const definition of definitions) {
     const control = getRuleControl(config.rules, definition.code);
-    const eslintExecutors = definition.executors.filter((executor) => eslintIntegrations.has(executor.integration));
-    const aliases = eslintExecutors.map((executor) => getRuleControl(config.rules, executor.rule));
-    controls[definition.code] = { ...control, enabled: control.enabled && aliases.every((alias) => alias.enabled),
-      exceptions: [...new Set([...control.exceptions, ...aliases.flatMap((alias) => alias.exceptions)])] };
-    if (path !== null && (isRuleExcepted(config.rules, definition.code, path, { root: config.root }) ||
-      eslintExecutors.some((executor) => isRuleExcepted(config.rules, executor.rule, path, { root: config.root })))) exceptedRules.push(definition.code);
+    controls[definition.code] = control;
+    if (path !== null && isRuleExcepted(config.rules, definition.code, path, { root: config.root })) exceptedRules.push(definition.code);
     for (const executor of definition.executors) {
       const extensionAvailable = executor.integration === "repository-check" && extension?.checks?.some((check) => check.name === executor.rule && check.ruleId === definition.code) ||
         executor.integration === "custom-eslint-rule" && Object.entries(extension?.rules ?? {}).some(([name, rule]) =>

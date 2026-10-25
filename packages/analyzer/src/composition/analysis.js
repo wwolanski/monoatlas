@@ -17,6 +17,8 @@ import { checkReferenceStructure } from "#src/infrastructure/repository/checks/r
 import { checkClientTesting } from "#src/infrastructure/repository/checks/client-testing.js";
 import { runTypecheck } from "#src/infrastructure/typescript/typecheck.js";
 import { runKnip } from "#src/infrastructure/knip/knip.js";
+import { ruleApplicationReferences } from "#src/infrastructure/repository/rule-application-context.js";
+import { resolveRuleApplications } from "#src/composition/rule-applications.js";
 
 const providers = {
   "client-testing": ({ config }, evidence) => checkClientTesting(config, { onEvidence: (name, value) => { evidence[name] = value; } }),
@@ -41,5 +43,7 @@ const stages = analysisStages.map((stage) => ({ ...stage,
 /** Node composition; imported lazily by the public async entrypoint. */
 export function analyzeRepository(options = {}) {
   return analyze({ createResolverContext, resolveRepositoryRoot, loadConfig, validateRepositoryLayout,
-    loadWorkspaceCustomization, repositoryControlCoverage, stages }, { root: process.cwd(), ...options });
+    loadWorkspaceCustomization, repositoryControlCoverage, stages,
+    resolveRuleApplications: ({ config, registry }) => resolveRuleApplications({ references: ruleApplicationReferences(config), rules: config.rules, registry }),
+  }, { root: process.cwd(), ...options });
 }

@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { analysisStages } from "#src/application/analysis/stages.js";
 
 import { diagnosticsSummary } from "#src/domain/diagnostics/diagnostic.js";
-import { lintMessageRegistry } from "#src/domain/rules/registry/index.js";
+import { lintMessageRegistry, validateRuleConfiguration } from "#src/domain/rules/registry/index.js";
 import { lintDiagnostics } from "#src/infrastructure/eslint/lint-diagnostics.js";
 import {
   createExecutionRecord,
@@ -50,6 +50,7 @@ export function runLint({
   includeOutput = false,
   executors = analysisStages.find((stage) => stage.id === "lint").executors,
 } = {}) {
+  validateRuleConfiguration(registry, ruleControls);
   const repositoryRoot = resolveRepositoryRoot(root);
   const checksOnly = eslintArgs.includes("--checks-only");
   const eslintOnly = eslintArgs.includes("--eslint-only");
