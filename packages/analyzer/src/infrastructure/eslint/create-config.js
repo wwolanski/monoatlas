@@ -13,6 +13,7 @@ import { normalizeRuleControls } from "#src/domain/rules/rule-controls.js";
 import { applyRuleControls } from "#src/infrastructure/eslint/eslint-rule-controls.js";
 import { createBaseEslintConfig } from "#src/infrastructure/eslint/base-eslint-config.js";
 import { resolveClientApplication, resolveApplicationPaths } from "#src/domain/architecture/applications.js";
+import { defineRepoExtension } from "#src/domain/rules/extensions.js";
 
 // The provider adapter supplies its registry; the architecture domain stays
 // independent of ESLint and cannot claim checks the adapter does not expose.
@@ -40,6 +41,7 @@ function resolveExplicitConfig(config) {
 }
 
 export function createConfig({ config = {}, extension = null } = {}) {
+  if (extension !== null) extension = defineRepoExtension(extension);
   const resolverContext = createResolverContext();
   const effectiveConfig = resolveExplicitConfig(config);
   const { baseConfig, extensionContext } = createBaseEslintConfig({

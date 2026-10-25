@@ -3,10 +3,10 @@ import { describe, it } from "vitest";
 import { privatePackageImport } from "@/domain/rules/registry/architecture/private-package-import.js";
 import { expectRegistryRule } from "@tests/support/registry-rule.js";
 
-describe("ARCH-021 privatePackageImport", () => {
+describe("BOUNDARY-017 privatePackageImport", () => {
   it("keeps the registry and executor contract", () => {
     expectRegistryRule(privatePackageImport, {
-      code: "ARCH-021",
+      code: "BOUNDARY-017",
       provider: "repoatlas",
       certainty: "deterministic",
       defaultSeverity: "error",

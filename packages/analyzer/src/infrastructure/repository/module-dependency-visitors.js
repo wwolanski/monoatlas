@@ -1,5 +1,5 @@
 /** A locally declared function named require is not a CommonJS dependency. */
-export function isUnshadowedRequire(node, context) {
+function isUnshadowedRequire(node, context) {
   if (node?.type !== "CallExpression" || node.callee.type !== "Identifier" ||
     node.callee.name !== "require" || node.arguments.length !== 1) return false;
   let scope = context.sourceCode.getScope(node);

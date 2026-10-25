@@ -13,6 +13,15 @@ const configuration = {
     { path: "recognized imports and direct writes", role: "checker-facts", description: "The checker evaluates only recognized imports and statically visible selector mutations." },
   ],
 };
+const transformationPurityConfiguration = {
+  ...configuration,
+  inputs: [
+    ...configuration.inputs,
+    { path: "architecture.features.<feature>.decisions.ui-model", role: "ui-model-decision", description: "Selects the feature presentation model location and its structural boundaries." },
+    { path: "resolved node.uiRole", role: "resolved-role", description: "Identifies selector, model, mapper and formatter responsibilities independently of folder spelling." },
+    { path: "recognized imports, calls and input writes", role: "checker-facts", description: "The checker evaluates recognized runtime dependencies, effect calls and statically visible input mutations." },
+  ],
+};
 
 export const selectorRuntimeDependencies = defineMessage({
   code: "BOUNDARY-031",
@@ -33,22 +42,34 @@ export const selectorExternalEffects = defineMessage({
   summary: "Recognized transformations must not perform recognized external effects.",
   reason: "A transformation derives a result from its input; external effects make that result depend on execution timing and the environment.",
   fix: "Return derived values and perform effects through application operations and infrastructure adapters.",
-  configuration,
-  capability: "architecture.state.selectors.effect",
+  configuration: {
+    ...transformationPurityConfiguration,
+    architecture: { ...configuration.architecture, effects: [...configuration.architecture.effects, "ui-model-effect-purity"] },
+  },
+  capability: "architecture.transformations.external-effects",
   certainty: "deterministic",
   tags: ["architecture", "state", "selectors"],
-  executors: [{ provider: "repoatlas", integration: "custom-eslint-rule", rule: "local/selector-external-effects", messageIds: ["effect"], file: "src/infrastructure/eslint/rules/architecture/state-selectors.js" }],
+  executors: [
+    { provider: "repoatlas", integration: "custom-eslint-rule", rule: "local/selector-external-effects", messageIds: ["effect"], file: "src/infrastructure/eslint/rules/architecture/state-selectors.js" },
+    { provider: "repoatlas", integration: "custom-eslint-rule", rule: "local/ui-model-external-effects", messageIds: ["effect"], file: "src/infrastructure/eslint/rules/architecture/ui-model-purity.js" },
+  ],
 });
 
 export const selectorInputMutation = defineMessage({
   code: "PURITY-002",
   subject: "input-write",
   summary: "Recognized transformations must not mutate their input.",
-  reason: "Input mutation changes the snapshot owned by the caller and makes repeated transformations unpredictable.",
+  reason: "Input mutation changes caller-owned snapshots and makes repeated transformations unpredictable.",
   fix: "Return a derived value without changing the input. Put state transitions in named actions of the owning store.",
-  configuration,
-  capability: "architecture.state.selectors.mutation",
+  configuration: {
+    ...transformationPurityConfiguration,
+    architecture: { ...configuration.architecture, effects: [...configuration.architecture.effects, "ui-model-input-purity"] },
+  },
+  capability: "architecture.transformations.input-mutation",
   certainty: "deterministic",
   tags: ["architecture", "state", "selectors"],
-  executors: [{ provider: "repoatlas", integration: "custom-eslint-rule", rule: "local/selector-input-mutation", messageIds: ["mutation"], file: "src/infrastructure/eslint/rules/architecture/state-selectors.js" }],
+  executors: [
+    { provider: "repoatlas", integration: "custom-eslint-rule", rule: "local/selector-input-mutation", messageIds: ["mutation"], file: "src/infrastructure/eslint/rules/architecture/state-selectors.js" },
+    { provider: "repoatlas", integration: "custom-eslint-rule", rule: "local/ui-model-input-mutation", messageIds: ["mutation"], file: "src/infrastructure/eslint/rules/architecture/ui-model-purity.js" },
+  ],
 });

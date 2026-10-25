@@ -25,31 +25,29 @@ export function lintDiagnostics(payload, { kind, root, registry, ruleControls })
       if (typeof file.filePath !== "string" || !Array.isArray(file.messages)) throw new TypeError("Invalid ESLint file result");
       return file.messages.map((message) => {
         if (typeof message.message !== "string" || ![1, 2].includes(message.severity)) throw new TypeError("Invalid ESLint message");
+        const executorRule = ["repoatlas-boundaries/dependencies", "repoatlas-boundaries/dependencies-warning"].includes(message.ruleId)
+          ? "boundaries/dependencies" : message.ruleId?.replace(/--repoatlas-(?:error|warning)$/, "");
         const candidates = definitions.filter((definition) => definition.executors.some((executor) =>
-          executor.rule === message.ruleId && (!executor.messageIds || executor.messageIds.includes(message.messageId))));
-        if (candidates.length === 0 && definitions.some((definition) => definition.executors.some((executor) => executor.rule === message.ruleId))) {
+          executor.rule === executorRule && (!executor.messageIds || executor.messageIds.includes(message.messageId))));
+        if (candidates.length === 0 && definitions.some((definition) => definition.executors.some((executor) => executor.rule === executorRule))) {
           throw new TypeError(`Unmapped ESLint messageId for ${message.ruleId}/${message.messageId ?? "missing messageId"}`);
         }
-        if (candidates.length > 1 && message.ruleId !== "boundaries/dependencies") throw new TypeError(`Ambiguous ESLint diagnostic mapping for ${message.ruleId}/${message.messageId ?? "missing messageId"}`);
-        // Legacy boundaries emits prose only. Its migration adapter remains in
-        // M4; this fallback is restricted to registered boundary definitions.
-        const boundary = ["boundaries/dependencies", "repoatlas-boundaries/dependencies", "repoatlas-boundaries/dependencies-warning"].includes(message.ruleId);
-        const legacyCode = boundary ? message.message.match(/^([A-Za-z][A-Za-z0-9-]*-\d+)\s*:/)?.[1] : undefined;
-        const legacy = byCode.get(legacyCode);
-        const definition = boundary && legacy?.executors.some(({ rule }) => rule === "boundaries/dependencies")
-          ? legacy : boundary ? undefined : candidates[0];
+        if (candidates.length > 1) throw new TypeError(`Ambiguous ESLint diagnostic mapping for ${message.ruleId}/${message.messageId ?? "missing messageId"}`);
+        const definition = candidates[0];
         const ruleId = definition?.code ?? message.ruleId ?? "eslint/parsing-error";
+        const providerMessageId = message.messageId?.startsWith(`${ruleId}::`)
+          ? message.messageId.slice(ruleId.length + 2) : undefined;
         const configured = getRuleControl(ruleControls, ruleId).severity
-          ?? definition?.defaultSeverity;
+          ?? (definition?.defaultSeverity === "info" ? "info" : null);
         return createDiagnostic({
           ruleId,
           capability: definition?.capability ?? `eslint.${message.ruleId ?? "parsing"}`,
           provider: { id: definition?.provider ?? "eslint", rule: message.ruleId ?? "parsing" },
-          severity: message.severity === 2 ? "error" : configured === "info" ? "info" : "warning",
+          severity: configured ?? (message.severity === 2 ? "error" : "warning"),
           certainty: definition?.certainty ?? "deterministic",
           location: location(root, file.filePath, message),
           message: message.message,
-          evidence: { fatal: message.fatal === true, ...(message.messageId ? { messageId: message.messageId } : {}), ...(message.fix ? { fix: message.fix } : {}), ...(message.suggestions ? { suggestions: message.suggestions } : {}) },
+          evidence: { fatal: message.fatal === true, ...(message.messageId ? { messageId: message.messageId } : {}), ...(providerMessageId ? { providerMessageId } : {}), ...(message.fix ? { fix: message.fix } : {}), ...(message.suggestions ? { suggestions: message.suggestions } : {}) },
           fix: { available: Boolean(message.fix || message.suggestions?.length), automatic: Boolean(message.fix) },
         });
       });

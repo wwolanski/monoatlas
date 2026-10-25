@@ -2,15 +2,20 @@ import { defineMessage } from "#src/domain/rules/registry/define-message.js";
 
 export const fileLines = defineMessage({
   code: "QUALITY-001",
-  summary: "Assess whether the file should be split or explicitly excepted.",
+  summary: "Review the responsibilities in this file because it exceeds the configured line threshold.",
   reason:
-    "A large file may contain multiple responsibilities; if it is cohesive, document a QUALITY-001 exception instead of splitting it artificially.",
+    "The configured threshold is a review trigger, not proof that the file has multiple responsibilities. A file with unrelated concerns may be harder to navigate and change safely.",
+  fix: "Review the file's responsibilities. Extract independent responsibilities into their owning modules; keep cohesive code together and document a narrow exception when the size is justified.",
   capability: "code.file.lines",
   certainty: "heuristic",
   provider: "repoatlas",
   tags: ["quality"],
   defaultSeverity: "warning",
   configuration: {
+    architecture: {
+      status: "unmapped", effects: [],
+      reason: "This heuristic reviews file size using the configured line threshold and traversal exclusions; it does not depend on an architecture decision or spatial policy effect.",
+    },
     optionsSchema: {
       type: "object",
       additionalProperties: false,
@@ -19,7 +24,7 @@ export const fileLines = defineMessage({
           type: "integer",
           minimum: 1,
           default: 999,
-          description: "Maximum allowed number of physical lines in a code file.",
+          description: "Physical line count above which a code file is reported for responsibility review.",
         },
       },
     },

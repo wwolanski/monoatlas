@@ -2,11 +2,11 @@ import { defineMessage } from "#src/domain/rules/registry/define-message.js";
 
 export const missingExtension = defineMessage({
   code: "IMPORT-001",
-  summary: "Local module specifier must include its emitted file extension.",
+  summary: "A local code specifier must include the emitted file extension.",
   reason:
-    "Explicit local module addresses make runtime resolution and dependency graphs predictable.",
+    "The source extension can differ from the emitted runtime extension. Naming the emitted extension lets runtime module resolution follow the actual output file, including explicit index entrypoints.",
   fix:
-    "Use the configured runtime extension for the resolved local source file and name an index entrypoint explicitly.",
+    "Use the configured emitted extension for the resolved local source file; if the target is an index file, include its index path explicitly. Keep an explicit extension on an unresolved local specifier while correcting its target.",
   capability: "code.imports.explicit-local-module-extension",
   certainty: "deterministic",
   provider: "repoatlas",

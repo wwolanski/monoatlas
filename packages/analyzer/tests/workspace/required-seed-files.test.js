@@ -47,6 +47,6 @@ it("generates exact required files only within selected parents and the checker 
   expect(checkReferenceStructure(config)).toEqual([]);
   fs.rmSync(path.join(root, "client/src/app/contract.ts"));
   expect(checkReferenceStructure(config)).toContainEqual(expect.objectContaining({
-    ruleId: "STRUCTURE-002", location: { file: "client/src/app/contract.ts" }, evidence: expect.objectContaining({ expected: "file" }),
+    ruleId: "STRUCTURE-004", location: { file: "client/src/app/contract.ts" }, evidence: expect.objectContaining({ expected: "file" }),
   }));
 });

@@ -1,44 +1,106 @@
-import { isPresentationModel, modelDependencyForbidden } from "#src/domain/architecture/ui-model-contract.js";
+import {
+  formatterMapperDependencyForbidden,
+  isPresentationModel,
+  modelRuntimeDependencyForbidden,
+} from "#src/domain/architecture/ui-model-contract.js";
 import { presentationPurityVisitors } from "#src/infrastructure/eslint/rules/architecture/presentation-purity-visitors.js";
 import { stateContext } from "#src/infrastructure/eslint/rules/architecture/state-context.js";
 import { stateImports } from "#src/infrastructure/eslint/rules/architecture/state-imports.js";
 import { evaluateUiPolicyEffect, resolveUiPolicyEffect } from "#src/domain/architecture/ui-policy-contract.js";
 
-export default {
-  meta: {
-    type: "problem", schema: [],
-    docs: { description: "Keep declared presentation models independent of React and state runtimes." },
-    messages: {
-      mutation: "This presentation transformation mutates its input. Return derived values from the supplied snapshot; keep state transitions in the owning actions.",
-      effect: "This presentation transformation invokes a recognized external effect. Perform I/O in application operations and infrastructure adapters; pass the resulting data into the model, mapper or formatter.",
-      runtime: "This presentation transformation depends on a runtime outside its responsibility (React, state, a UI consumer, application operation or mapper imported by a formatter). Accept presentation data as arguments and keep transformations here; put React hooks in their selected presentation boundary and shared state access in its binding. Type-only imports are allowed.",
+const messages = Object.freeze({
+  mutation: "This presentation transformation mutates its input. Return a derived value without changing the caller's snapshot.",
+  effect: "This presentation transformation performs a recognized external effect. Move I/O to an application operation or infrastructure adapter and pass the result in as data.",
+  runtime: "This presentation transformation depends on React, state runtime, a UI consumer, or an application operation. Accept presentation data as input; use type-only imports for shared contracts.",
+  formatterMapper: "A formatter cannot depend on a mapper. Pass the mapped value to the formatter, or move the composition into the mapper.",
+});
+
+function rule({ effectId, messageId, describe, visit }) {
+  return {
+    meta: {
+      type: "problem",
+      schema: [],
+      docs: { description: describe },
+      messages: { [messageId]: messages[messageId] },
     },
-  },
-  create(context) {
-    const state = stateContext(context);
-    if (!isPresentationModel(state?.node)) return {};
-    const effect = resolveUiPolicyEffect(state.reference, "ui-model-purity");
-    const imports = stateImports(context, state).visitors((origins, node) => {
-      const runtimeDependency = origins.some((origin) => origin.package
-        ? ["react", "react-dom"].some((name) => origin.package === name || origin.package.startsWith(`${name}/`)) || state.apis.some((api) => origin.package === api.package || origin.package.startsWith(`${api.package}/`))
-        : modelDependencyForbidden(state.node, state.nodeFor(origin.file)));
-      const evaluation = evaluateUiPolicyEffect(effect, {
-        reference: state.reference, node: state.node,
-        facts: { runtimeDependency, dependencyKind: "value" },
-      });
-      if (evaluation.permission === "forbidden") context.report({ node, messageId: "runtime" });
+    create(context) {
+      const state = stateContext(context);
+      if (!isPresentationModel(state?.node)) return {};
+      const effect = resolveUiPolicyEffect(state.reference, effectId);
+      const reportIfForbidden = (node, facts) => {
+        if (evaluateUiPolicyEffect(effect, { reference: state.reference, node: state.node, facts }).permission === "forbidden") {
+          context.report({ node, messageId });
+        }
+      };
+      return visit({ state, reportIfForbidden, context });
+    },
+  };
+}
+
+export const uiModelInputMutation = rule({
+  effectId: "ui-model-input-purity",
+  messageId: "mutation",
+  describe: "Presentation models, mappers and formatters must not mutate their inputs.",
+  visit: ({ context, reportIfForbidden }) => {
+    const visitors = presentationPurityVisitors(context, (node, kind) => {
+      if (kind === "mutation") reportIfForbidden(node, { inputMutation: true });
     });
-    const purity = presentationPurityVisitors(context, (node, messageId) => {
-      const facts = { [messageId === "mutation" ? "inputMutation" : "externalEffect"]: true };
-      if (evaluateUiPolicyEffect(effect, { reference: state.reference, node: state.node, facts }).permission === "forbidden") {
-        context.report({ node, messageId });
-      }
+    return visitors;
+  },
+});
+
+export const uiModelExternalEffects = rule({
+  effectId: "ui-model-effect-purity",
+  messageId: "effect",
+  describe: "Presentation models, mappers and formatters must not perform recognized external effects.",
+  visit: ({ context, reportIfForbidden }) => {
+    const visitors = presentationPurityVisitors(context, (node, kind) => {
+      if (kind === "effect") reportIfForbidden(node, { externalEffect: true });
+    });
+    return visitors;
+  },
+});
+
+export const uiModelRuntimeBoundary = rule({
+  effectId: "ui-model-runtime-boundary",
+  messageId: "runtime",
+  describe: "Presentation models, mappers and formatters must not depend on UI or application runtimes.",
+  visit: ({ context, state, reportIfForbidden }) => {
+    const imports = stateImportsFrom(context, state, (origins, node) => {
+      const runtimeDependency = origins.some((origin) => origin.package
+        ? ["react", "react-dom"].some((name) => origin.package === name || origin.package.startsWith(`${name}/`)) ||
+          state.apis.some((api) => origin.package === api.package || origin.package.startsWith(`${api.package}/`))
+        : modelRuntimeDependencyForbidden(state.node, origin.file ? state.nodeFor(origin.file) : null));
+      if (runtimeDependency) reportIfForbidden(node, { runtimeDependency: true, dependencyKind: "value" });
     });
     function jsx(node) {
       // JSX uses the React runtime even when the compiler supplies its import.
-      if (!["JSXElement", "JSXFragment"].includes(node.parent?.type)) context.report({ node, messageId: "runtime" });
+      if (!["JSXElement", "JSXFragment"].includes(node.parent?.type)) {
+        reportIfForbidden(node, { runtimeDependency: true, dependencyKind: "value" });
+      }
     }
-    return { ...imports, ...purity, JSXElement: jsx, JSXFragment: jsx,
-      CallExpression(node) { imports.CallExpression(node); purity.CallExpression(node); } };
+    return { ...imports, JSXElement: jsx, JSXFragment: jsx };
   },
-};
+});
+
+export const uiFormatterMapperBoundary = rule({
+  effectId: "ui-formatter-mapper-boundary",
+  messageId: "formatterMapper",
+  describe: "Formatters must not depend on mappers.",
+  visit: ({ context, state, reportIfForbidden }) => stateImportsFrom(context, state, (origins, node) => {
+    const forbidden = origins.some((origin) =>
+      formatterMapperDependencyForbidden(state.node, origin.file ? state.nodeFor(origin.file) : null));
+    if (forbidden) reportIfForbidden(node, { formatterMapperDependency: true, dependencyKind: "value" });
+  }),
+});
+
+function stateImportsFrom(context, state, onImport) {
+  return stateImports(context, state).visitors(onImport);
+}
+
+export const uiModelPurityRules = Object.freeze({
+  "ui-model-input-mutation": uiModelInputMutation,
+  "ui-model-external-effects": uiModelExternalEffects,
+  "ui-model-runtime-boundary": uiModelRuntimeBoundary,
+  "ui-formatter-mapper-boundary": uiFormatterMapperBoundary,
+});

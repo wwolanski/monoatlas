@@ -42,7 +42,14 @@ export function composeReferenceArchitecture({ architecture, source, features, p
       ...(kind === "file" ? { requirement: fields.requirement ?? "exact" } : {}),
       ...(fields.module || provenance.module ? { module: fields.module ?? provenance.module } : {}),
       required: presence === "required", coverage: fields.coverage ?? "enforced",
-      rules: [...new Set(["STRUCTURE-002", ...(fields.rules ?? [])])], provenance: [provenance] });
+      rules: [...new Set([
+        "STRUCTURE-003",
+        ...(fields.requirement === "feature-entrypoint" ? ["STRUCTURE-005"] : presence === "required" ? ["STRUCTURE-004"] : []),
+        ...(kind === "directory" && !open ? ["STRUCTURE-006"] : []),
+        ...(fields.role === "feature" ? ["STRUCTURE-005", "STRUCTURE-007"] : []),
+        ...(fields.role === "assets" ? ["PLACEMENT-003"] : []),
+        ...(fields.rules ?? []),
+      ])], provenance: [provenance] });
   }
   const blueprintOrigin = { kind: "blueprint", id: architecture.blueprint, scope: "repository", owner: "repository", source: "blueprint" };
   for (const node of skeleton) contribute(node, blueprintOrigin);

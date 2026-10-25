@@ -3,10 +3,10 @@ import { describe, it } from "vitest";
 import { passThrough } from "@/domain/rules/registry/architecture/pass-through.js";
 import { expectRegistryRule } from "@tests/support/registry-rule.js";
 
-describe("ARCH-014 passThrough", () => {
+describe("API-002 passThrough", () => {
   it("keeps the stable registry identity and executor contract", () => {
     expectRegistryRule(passThrough, {
-      code: "ARCH-014",
+      code: "API-002",
       provider: "repoatlas",
       certainty: "deterministic",
       defaultSeverity: "error",

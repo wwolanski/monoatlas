@@ -39,7 +39,7 @@ describe("rule application owner discovery", () => {
     expect(result.errors).toEqual([]);
     expect(result.configuration.status).toBe("explicit");
     expect(result.diagnostics).toContainEqual(expect.objectContaining({
-      ruleId: "STRUCTURE-002",
+      ruleId: "STRUCTURE-007",
       location: expect.objectContaining({ file: relative }),
       message: expect.stringContaining("cannot be represented by the configured reference profile"),
     }));

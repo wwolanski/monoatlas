@@ -15,6 +15,8 @@ const archInventory = readJson("arch-inventory.json");
 const otherInventory = readJson("other-inventory.json");
 const activeIds = new Set(Object.values(lintMessageRegistry).flatMap((category) =>
   Object.values(category).map((definition) => definition.code)));
+const definitionsById = new Map(Object.values(lintMessageRegistry).flatMap((category) =>
+  Object.values(category).map((definition) => [definition.code, definition])));
 const sourceEntries = new Map([
   ...archInventory.entries.map((entry) => [entry.id, entry]),
   ...otherInventory.entries.map((entry) => [entry.id, entry]),
@@ -65,19 +67,12 @@ describe("M1 reserved public rule ID map", () => {
     expect(idMap.counts).toMatchObject({ archAuditRequirements: 66, otherAuditRequirements: 143, distinctMappedRequirements: 186 });
   });
 
-  it("activates the M2 selector and M3 state successors while keeping later families reserved", () => {
-    const implementedIds = new Set([
-      "BOUNDARY-026", "BOUNDARY-027", "BOUNDARY-028", "BOUNDARY-029", "BOUNDARY-030", "BOUNDARY-031", "BOUNDARY-032",
-      "PURITY-001", "PURITY-002",
-      "STATE-001", "STATE-002", "STATE-003", "STATE-004", "STATE-005", "STATE-006", "STATE-007",
-      "STATE-008", "STATE-009", "STATE-010", "STATE-011", "STATE-012", "STATE-013",
-    ]);
-    const retiredIds = new Set(["ARCH-028", "ARCH-029", "ARCH-030", "ARCH-032"]);
+  it("activates allocated successors while keeping retired ARCH IDs inactive", () => {
     const archIds = archInventory.entries.map((entry) => entry.id);
     expect(idMap.mappings.every((mapping) => !mapping.id.startsWith("ARCH-"))).toBe(true);
-    for (const id of archIds) expect(activeIds.has(id), id).toBe(!retiredIds.has(id));
+    for (const id of archIds) expect(activeIds.has(id), id).toBe(false);
     for (const mapping of idMap.mappings.filter((entry) => entry.status !== "preserved")) {
-      expect(activeIds.has(mapping.id), mapping.id).toBe(implementedIds.has(mapping.id));
+      expect(activeIds.has(mapping.id), mapping.id).toBe(true);
     }
     expect(idMap.rules.reservedTargetStatus).toMatch(/reserved for subsequent implementation/);
   });
@@ -127,5 +122,20 @@ describe("M1 reserved public rule ID map", () => {
         expect(source.subjectDescription, source.auditKey).toBe(requirement.subject);
       }
     }
+  });
+
+  it("keeps registered target family and subject aligned with the detailed map", () => {
+    for (const mapping of idMap.mappings) {
+      const definition = definitionsById.get(mapping.id);
+      if (!definition) continue;
+      expect(definition.family, mapping.id).toBe(mapping.family);
+      expect(definition.subject, mapping.id).toBe(mapping.subject);
+      expect(definition.kind, mapping.id).toBe(mapping.id === "TYPECHECK-001" ? "project-validation" : "rule");
+    }
+    expect(definitionsById.size).toBe(185);
+    expect(idMap.mappings.find(({ id }) => id === "WEB-001")).toMatchObject({
+      family: "BOUNDARY",
+      subject: "dependency-edge",
+    });
   });
 });

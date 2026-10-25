@@ -7,9 +7,9 @@ test("keeps check status inside the right-hand icon tooltip on hover and focus",
   const checks = inspector.getByRole("region", { name: "Automated checks" });
   await expect(checks.getByText("Not run", { exact: true })).toHaveCount(0);
   await expect(checks.getByText("Control status", { exact: true })).toHaveCount(0);
-  const row = checks.locator(".node-rule-row").filter({ has: page.getByRole("button", { name: /^Read ARCH-003:/ }) });
-  const rule = row.getByRole("button", { name: /^Read ARCH-003:/ });
-  const status = row.getByRole("button", { name: "Control status for ARCH-003: Not run", exact: true });
+  const row = checks.locator(".node-rule-row").filter({ has: page.getByRole("button", { name: /^Read BOUNDARY-003:/ }) });
+  const rule = row.getByRole("button", { name: /^Read BOUNDARY-003:/ });
+  const status = row.getByRole("button", { name: "Control status for BOUNDARY-003: Not run", exact: true });
   await expect(status).toHaveAttribute("data-status", "not-run");
   await expect(status.locator("svg")).toHaveClass(/lucide-clock-3/);
   const ruleBox = await rule.boundingBox();
@@ -17,7 +17,7 @@ test("keeps check status inside the right-hand icon tooltip on hover and focus",
   expect(statusBox!.x).toBeGreaterThanOrEqual(ruleBox!.x + ruleBox!.width);
   await status.hover();
   const tooltip = page.getByRole("tooltip");
-  await expect(tooltip).toContainText("ARCH-003 · Not run");
+  await expect(tooltip).toContainText("BOUNDARY-003 · Not run");
   await expect(tooltip).toContainText("This check has not been run for this location.");
   await expect(tooltip).toContainText("Runtime configuration: unknown; path exception: unknown.");
   await page.screenshot({ path: testInfo.outputPath("check-status-tooltip.png"), animations: "disabled" });
@@ -25,7 +25,7 @@ test("keeps check status inside the right-hand icon tooltip on hover and focus",
   await expect(tooltip).toHaveCount(0);
   await page.mouse.move(0, 0);
   await status.focus();
-  await expect(tooltip).toContainText("ARCH-003 · Not run");
+  await expect(tooltip).toContainText("BOUNDARY-003 · Not run");
   await page.keyboard.press("Escape");
   await rule.click();
   await expect(page.getByRole("dialog")).toBeVisible();

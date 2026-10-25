@@ -31,12 +31,29 @@ function toSelector(policy) {
 
 function compilePolicy(policy, message, entrypoint) {
   const from = fromSelector(policy, entrypoint);
-  return {
+  const compiled = {
     ...(from ? { from } : {}),
     ...(policy.dependencyKind === "export" ? { dependency: { nodeKind: "export" } } : {}),
     disallow: { to: toSelector(policy) },
     message,
+    repoatlasRuleId: policy.ruleId,
   };
+  return compiled;
+}
+
+/** Read the compiled policy identity as structured metadata, before formatting. */
+export function getImportBoundaryPolicyRuleId(policy) {
+  return policy && typeof policy === "object" && typeof policy.repoatlasRuleId === "string"
+    ? policy.repoatlasRuleId : null;
+}
+
+/** Attach a public identity to a provider policy created outside the catalog compiler. */
+export function identifyImportBoundaryPolicy(policy, ruleId) {
+  if (!policy || typeof policy !== "object" || typeof ruleId !== "string" || ruleId.trim() === "") {
+    throw new TypeError("An import-boundary policy and public rule ID are required.");
+  }
+  policy.repoatlasRuleId = ruleId;
+  return policy;
 }
 
 /** Compile canonical role policies to eslint-plugin-boundaries selectors. */

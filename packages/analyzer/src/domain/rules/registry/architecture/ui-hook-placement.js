@@ -1,7 +1,8 @@
 import { defineMessage } from "#src/domain/rules/registry/define-message.js";
 
 export const uiHookPlacement = defineMessage({
-  code: "ARCH-031",
+  code: "PLACEMENT-001",
+  subject: "responsibility-location",
   summary: "Recognized presentation hooks belong in the feature's ui/hooks directory.",
   reason: "A dedicated hook directory gives presentation hooks a predictable home while keeping state bindings in their named state folders.",
   configuration: { architecture: { status: "declared", effects: ["ui-hook-placement"], reason: "This rule enforces the feature UI hooks directory for presentation hooks." } },

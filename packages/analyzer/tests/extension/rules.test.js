@@ -145,4 +145,44 @@ describe("extension.rules", () => {
       }),
     ).toThrow(/defineMessage.*extension\.registry/);
   });
+
+  it("rejects metadata naming a different ESLint executor", () => {
+    expect(() => defineRepoExtension({
+      registry: customRegistry,
+      rules: { "different-name": { ruleId: "CUSTOM-001", rule: noForbiddenIdentifier } },
+    })).toThrow(/CUSTOM-001.*custom-eslint-rule.*repoatlas-custom\/different-name/);
+  });
+
+  it("rejects metadata naming a different repository check", () => {
+    expect(() => defineRepoExtension({
+      registry: customRegistry,
+      checks: [{ name: "stale-generated", ruleId: "CUSTOM-001", run: () => false }],
+    })).toThrow(/CUSTOM-001.*repository-check.*stale-generated/);
+  });
+
+  it("rejects two public requirements claiming the same executable", () => {
+    const duplicate = defineMessage({
+      code: "CUSTOM-002", summary: "A different requirement.",
+      executors: customRegistry.custom.noForbidden.executors,
+    });
+    expect(() => defineRepoExtension({
+      registry: { custom: { ...customRegistry.custom, duplicate } },
+      rules: { "no-forbidden": { ruleId: "CUSTOM-001", rule: noForbiddenIdentifier } },
+    })).toThrow(/executor.*CUSTOM-001.*CUSTOM-002/);
+  });
+
+  it("accepts a repository check that identifies the registered requirement", () => {
+    const definition = defineMessage({
+      code: "CUSTOM-003", family: "QUALITY", subject: "source-code",
+      summary: "Generated contracts match their source.",
+      reason: "Consumers need current generated contracts.",
+      fix: "Regenerate contracts from their owning source.",
+      executors: [{ provider: "workspace", integration: "repository-check", rule: "generated-contract" }],
+    });
+    const configured = defineRepoExtension({
+      registry: { custom: { generated: definition } },
+      checks: [{ name: "generated-contract", ruleId: "CUSTOM-003", run: () => true }],
+    });
+    expect(configured.checks[0].ruleId).toBe(definition.code);
+  });
 });

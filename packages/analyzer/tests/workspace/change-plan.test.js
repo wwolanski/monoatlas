@@ -148,7 +148,7 @@ describe("repository change planning public API", () => {
   it("plans the requested nested public entrypoint and all its missing parents", () => {
     const root = rootWithOrders();
     const plan = planRepositoryChange({ root, change: { kind: "add-feature", feature: "returns", policy: {
-      rules: { "ARCH-007": { enabled: true, severity: null, options: { entrypoints: ["public/api.ts"] }, exceptions: [] } },
+      rules: { "BOUNDARY-007": { enabled: true, severity: null, options: { entrypoints: ["public/api.ts"] }, exceptions: [] } },
     } } });
     expect(plan.operations).toContainEqual(expect.objectContaining({ kind: "create-directory", path: "client/src/features/returns/public" }));
     expect(plan.operations).toContainEqual(expect.objectContaining({ kind: "create-file", path: "client/src/features/returns/public/api.ts" }));
@@ -207,9 +207,9 @@ describe("repository change planning public API", () => {
     expect(plan.impact.imports.every((entry) => entry.automatic === false)).toBe(true);
   });
 
-  it("uses configured ARCH-007 entrypoints when reporting public API impact", () => {
+  it("uses configured BOUNDARY-007 entrypoints when reporting public API impact", () => {
     const root = rootWithOrders();
-    editConfig(root, (config) => { config.rules["ARCH-007"] = { enabled: true, severity: null, options: { entrypoints: ["feature.ts"] }, exceptions: [] }; });
+    editConfig(root, (config) => { config.rules["BOUNDARY-007"] = { enabled: true, severity: null, options: { entrypoints: ["feature.ts"] }, exceptions: [] }; });
     fs.rmSync(path.join(root, "client/src/features/orders/index.ts"));
     write(root, "client/src/features/orders/feature.ts", "export {};\n");
     write(root, "client/src/features/orders/infrastructure/api/orders.ts", "export const loadOrders = () => [];\n");
@@ -272,9 +272,9 @@ describe("repository change planning public API", () => {
       kind: "add-feature", feature: "returns",
       policy: {
         rules: {
-          "ARCH-004": { enabled: true, severity: "warning", options: {}, exceptions: [] },
-          "ARCH-007": false,
-          "ARCH-008": { enabled: true, severity: null, options: {}, exceptions: ["client/src/features/orders/**"] },
+          "BOUNDARY-004": { enabled: true, severity: "warning", options: {}, exceptions: [] },
+          "BOUNDARY-007": false,
+          "API-001": { enabled: true, severity: null, options: {}, exceptions: ["client/src/features/orders/**"] },
         },
         ignores: ["client/src/features/orders/generated/**"],
         tools: { eslint: { enabled: false } },
@@ -282,9 +282,9 @@ describe("repository change planning public API", () => {
     } });
     const controls = plan.policies.controls;
     expect(controls).toEqual(expect.arrayContaining([
-      expect.objectContaining({ field: "rules.ARCH-004", reasons: expect.arrayContaining(["severity-lowered"]) }),
-      expect.objectContaining({ field: "rules.ARCH-007", reasons: expect.arrayContaining(["rule-disabled"]) }),
-      expect.objectContaining({ field: "rules.ARCH-008", reasons: expect.arrayContaining(["exceptions-expanded"]) }),
+      expect.objectContaining({ field: "rules.BOUNDARY-004", reasons: expect.arrayContaining(["severity-lowered"]) }),
+      expect.objectContaining({ field: "rules.BOUNDARY-007", reasons: expect.arrayContaining(["rule-disabled"]) }),
+      expect.objectContaining({ field: "rules.API-001", reasons: expect.arrayContaining(["exceptions-expanded"]) }),
       expect.objectContaining({ field: "ignores", reasons: expect.arrayContaining(["ignored-scope-expanded"]) }),
       expect.objectContaining({ field: "tools.eslint.enabled", reasons: expect.arrayContaining(["provider-disabled"]) }),
     ]));

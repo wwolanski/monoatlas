@@ -69,7 +69,7 @@ describe("rule inspection API", () => {
   });
 
   it("serializes declared architecture effects and includes them in text output", () => {
-    const inspection = inspectRule(lintMessageRegistry, "ARCH-031");
+    const inspection = inspectRule(lintMessageRegistry, "PLACEMENT-001");
     expect(inspection.configuration.architecture).toEqual({
       status: "declared",
       effects: ["ui-hook-placement"],
@@ -98,7 +98,7 @@ describe("rule inspection API", () => {
   it("gives every public rule an explicit and valid configuration contract", () => {
     expect(() => validateRuleRegistry(lintMessageRegistry)).not.toThrow();
     const definitions = collectRuleDefinitions(lintMessageRegistry);
-    expect(definitions).toHaveLength(134);
+    expect(definitions).toHaveLength(185);
     for (const { definition } of definitions) {
       expect(definition.configuration).toMatchObject({
         optionsSchema: {
@@ -226,7 +226,7 @@ describe("rule inspection API", () => {
 
   it("rejects executor names and unknown public IDs in runtime rule controls", () => {
     expect(() => validateRuleConfiguration(lintMessageRegistry, { "boundaries/dependencies": false }))
-      .toThrow(/boundaries\/dependencies.*ARCH-001.*ARCH-002/);
+      .toThrow(/boundaries\/dependencies.*BOUNDARY-001.*BOUNDARY-002/);
     expect(() => validateRuleConfiguration(lintMessageRegistry, { "local/state-engine": false }))
       .toThrow(/Retired executor local\/state-engine.*BOUNDARY-026.*STATE-005/);
     expect(() => validateRuleConfiguration(lintMessageRegistry, { "local/state-access": false }))

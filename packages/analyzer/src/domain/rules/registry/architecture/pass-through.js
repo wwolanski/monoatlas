@@ -1,7 +1,8 @@
 import { defineMessage } from "#src/domain/rules/registry/define-message.js";
 
 export const passThrough = defineMessage({
-  code: "ARCH-014",
+  code: "API-002",
+  subject: "export-declaration",
   summary:
     'Public API symbol "{{symbol}}" is exposed through a pass-through forwarding layer.',
   reason:

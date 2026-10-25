@@ -59,7 +59,7 @@ const layersComponent = fixture(
 );
 const appFile = fixture("src", "app", "AppShell.tsx");
 
-const error = { message: /ARCH-020: Module code must not import through its own public entrypoint/ };
+const error = { message: /BOUNDARY-016: Module code must not import through its own public entrypoint/ };
 
 const ruleTester = new RuleTester({
   languageOptions: {
@@ -155,7 +155,7 @@ ruleTester.run(
         filename: canvasComponent,
         settings,
         options: [{ entrypoints: ["index.ts", "testing.ts"] }],
-        errors: [{ message: /ARCH-020:/ }],
+        errors: [{ message: /BOUNDARY-016:/ }],
       },
       {
         name: "rejects an ordinary colocated test self-import",

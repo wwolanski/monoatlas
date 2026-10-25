@@ -100,7 +100,11 @@ describe("public repository path inspection", () => {
   it("exposes local options and honest configuration states without running checks", () => {
     const { root, config } = fixture();
     const target = "client/src/modules/orders/adapters/api";
-    config.rules = { "STRUCTURE-002": false, "ARCH-010": { exceptions: [target] } };
+    config.rules = {
+      "STRUCTURE-003": false, "STRUCTURE-004": false, "STRUCTURE-005": false,
+      "STRUCTURE-006": false, "STRUCTURE-007": false, "PLACEMENT-003": false,
+      "BOUNDARY-007": false, "BOUNDARY-009": { exceptions: [target] },
+    };
     config.tools = { eslint: { enabled: false } };
     fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(explicitFixtureConfig(config, { featureNames: ["orders", "billing"] })));
     const result = inspectRepositoryPath({ root, target });
@@ -108,10 +112,10 @@ describe("public repository path inspection", () => {
     expect(result.options.decisions.find((decision) => decision.id === "http-client").options.every((option) => !option.available && option.reasons.some((reason) => reason.code === "repository-scope"))).toBe(true);
     expect(result.options.decisions.find((decision) => decision.id === "api-operations").options.every((option) => option.available)).toBe(true);
     expect(result.coverage).toMatchObject({ analysis: { status: "not-run" }, scope: { kind: "path", path: target } });
-    expect(result.coverage.rules.find((rule) => rule.ruleId === "STRUCTURE-002").status).toBe("disabled");
-    expect(result.coverage.rules.find((rule) => rule.ruleId === "ARCH-010").status).toBe("excepted");
-    expect(result.coverage.rules.map((rule) => rule.ruleId)).not.toContain("ARCH-001");
-    expect(result.coverage.rules.map((rule) => rule.ruleId)).not.toContain("ARCH-008");
+    expect(result.coverage.rules.find((rule) => rule.ruleId === "STRUCTURE-004").status).toBe("disabled");
+    expect(result.coverage.rules.find((rule) => rule.ruleId === "BOUNDARY-009").status).toBe("excepted");
+    expect(result.coverage.rules.map((rule) => rule.ruleId)).not.toContain("BOUNDARY-001");
+    expect(result.coverage.rules.map((rule) => rule.ruleId)).not.toContain("API-001");
     expect(result.coverage.rules.some((rule) => rule.status === "provider-disabled")).toBe(true);
     expect(result.coverage.rules.some((rule) => rule.status === "passed")).toBe(false);
   });

@@ -4,7 +4,8 @@ export const unusedExports = defineMessage({
   code: "DEAD-002",
   summary: "Knip reports an unused export.",
   reason:
-    "The export is not reached from the configured project entry points in Knip's static project graph.",
+    "Knip found no path from the configured project entry points to this export in its static project graph. Dynamic access or consumers outside that graph may not be visible.",
+  fix: "If consumers need this export, connect it through a configured entry point or statically visible import; otherwise remove the export.",
   capability: "project.dead-code.exports",
   certainty: "static-approximation",
   provider: "knip",

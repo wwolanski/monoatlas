@@ -19,10 +19,12 @@ function evaluatePair(from, to, evaluate) {
   const exports = from.publicApi ? evaluate({ from, to, profile: true, dependencyKind: "export" }) : [];
   const modelRestricted = modelDependencyForbidden(from, to) ||
     ["model", "mapper", "formatter"].includes(from.uiRole) && ["shared-transport", "app-composition"].includes(to.type);
+  const formatterMapper = from.uiRole === "formatter" && to.uiRole === "mapper";
   const sourceResponsibility = from.statePolicy?.responsibility;
   const targetResponsibility = to.statePolicy?.responsibility;
   const stateRules = [
-    ...(modelRestricted ? ["ARCH-033"] : []),
+    ...(modelRestricted ? ["BOUNDARY-033"] : []),
+    ...(formatterMapper ? ["BOUNDARY-034"] : []),
     ...(["store", "action"].includes(sourceResponsibility) ? ["STATE-001", "STATE-003", "BOUNDARY-027"] : []),
     ...(sourceResponsibility === "workflow" ? ["STATE-001", "STATE-003", "BOUNDARY-032"] : []),
     ...(sourceResponsibility === "runtime" ? ["STATE-001", "STATE-005", "BOUNDARY-028", "BOUNDARY-029", "BOUNDARY-030"] : []),

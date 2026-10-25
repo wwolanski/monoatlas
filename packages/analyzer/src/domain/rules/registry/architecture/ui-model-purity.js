@@ -1,13 +1,47 @@
 import { defineMessage } from "#src/domain/rules/registry/define-message.js";
 
-export const uiModelPurity = defineMessage({
-  code: "ARCH-033",
-  summary: "Presentation transformations must avoid recognized React, state and consumer runtime dependencies, external effects and direct input mutations.",
-  reason: "Models transform input data without owning React state or store lifecycle. The check covers model, mapper and formatter directories and conventional files, including JSX rendering, static ESM re-exports, recognized effects and direct input mutations. Formatters do not depend on mappers. It cannot prove arbitrary helper purity or infer the responsibility of every colocated file.",
-  configuration: { architecture: { status: "declared", effects: ["ui-model-purity"], reason: "This rule enforces the selected boundary for presentation model code." } },
-  fix: "Pass snapshots and presentation data into model functions. Keep React hooks and state access in their selected UI boundaries; use type-only imports for shared contracts.",
-  capability: "architecture.ui.model-purity",
-  certainty: "static-approximation",
-  tags: ["architecture", "ui", "state"],
-  executors: [{ provider: "repoatlas", integration: "custom-eslint-rule", rule: "local/ui-model-purity", file: "src/infrastructure/eslint/rules/architecture/ui-model-purity.js" }],
+const inputs = [
+  { path: "architecture.features.<feature>.decisions.ui-model", role: "ui-model-decision", description: "Selects the feature presentation model location and its structural boundaries." },
+  { path: "resolved node.uiRole", role: "resolved-role", description: "Identifies model, mapper, formatter and presentation responsibilities independently of folder spelling." },
+  { path: "recognized imports, calls and input writes", role: "checker-facts", description: "The checker evaluates recognized runtime dependencies, effect calls and statically visible input mutations." },
+];
+
+const definition = ({ code, subject, summary, reason, fix, capability, certainty = "static-approximation", effect, rule, messageId }) => defineMessage({
+  code,
+  subject,
+  summary,
+  reason,
+  fix,
+  configuration: {
+    architecture: { status: "declared", effects: [effect], reason: "This rule enforces one independently addressable UI model contract." },
+    inputs,
+  },
+  capability,
+  certainty,
+  tags: ["architecture", "ui", "model"],
+  executors: [{ provider: "repoatlas", integration: "custom-eslint-rule", rule, messageIds: [messageId], file: "src/infrastructure/eslint/rules/architecture/ui-model-purity.js" }],
+});
+
+export const uiModelRuntimeBoundary = definition({
+  code: "BOUNDARY-033",
+  subject: "dependency-edge",
+  summary: "UI presentation models must not depend on React, state runtimes or consumer runtime modules.",
+  reason: "Presentation models should transform supplied data without owning rendering, state lifecycle or consumer behavior.",
+  fix: "Pass values into the model and keep runtime dependencies in their selected component, hook or state boundary. Use type-only imports for shared contracts.",
+  capability: "architecture.ui.model.runtime-boundary",
+  effect: "ui-model-runtime-boundary",
+  rule: "local/ui-model-runtime-boundary",
+  messageId: "runtime",
+});
+
+export const uiFormatterMapperBoundary = definition({
+  code: "BOUNDARY-034",
+  subject: "dependency-edge",
+  summary: "UI formatters must not depend on UI mappers.",
+  reason: "Mappers can depend on formatter output, so the reverse dependency creates a cycle between presentation responsibilities.",
+  fix: "Move shared formatting behavior into a lower-level pure helper, then let both responsibilities depend on that helper.",
+  capability: "architecture.ui.formatter-mapper-boundary",
+  effect: "ui-formatter-mapper-boundary",
+  rule: "local/ui-formatter-mapper-boundary",
+  messageId: "formatterMapper",
 });

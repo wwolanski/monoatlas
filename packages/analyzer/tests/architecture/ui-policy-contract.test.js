@@ -35,9 +35,14 @@ describe("shared UI responsibility evaluation", () => {
     expect(evaluate(ref, "ui-local-state", "hooks/ui-state/use-state.ts", { api: "useState", functionKind: "hook" }).permission).toBe("out-of-scope");
     expect(evaluate(ref, "ui-hook-local-state", "hooks/ui-state/use-state.ts", { api: "useState", functionKind: "hook" }).permission).toBe("out-of-scope");
     expect(evaluate(ref, "ui-hook-placement", "hooks/ui-state/use-state.ts", { recognizedHook: true }).permission).toBe("out-of-scope");
-    expect(evaluate(ref, "ui-model-purity", "components/view-model.ts", { runtimeDependency: true, dependencyKind: "value" }).permission).toBe("forbidden");
-    expect(evaluate(ref, "ui-model-purity", "components/view-model.ts", { runtimeDependency: true, dependencyKind: "type" }).permission).toBe("allowed");
-    expect(evaluate(ref, "ui-model-purity", "components/helper.ts", { runtimeDependency: true }).permission).toBe("out-of-scope");
+    expect(evaluate(ref, "ui-model-runtime-boundary", "components/view-model.ts", { runtimeDependency: true, dependencyKind: "value" }).permission).toBe("forbidden");
+    expect(evaluate(ref, "ui-model-runtime-boundary", "components/view-model.ts", { runtimeDependency: true, dependencyKind: "type" }).permission).toBe("allowed");
+    expect(evaluate(ref, "ui-model-runtime-boundary", "components/helper.ts", { runtimeDependency: true }).permission).toBe("out-of-scope");
+    expect(evaluate(ref, "ui-model-input-purity", "components/view-model.ts", { inputMutation: true }).permission).toBe("forbidden");
+    expect(evaluate(ref, "ui-model-input-purity", "components/view-model.ts", { externalEffect: true }).permission).toBe("conditional");
+    expect(evaluate(ref, "ui-model-effect-purity", "components/view-model.ts", { externalEffect: true }).permission).toBe("forbidden");
+    expect(evaluate(ref, "ui-model-effect-purity", "components/view-model.ts", { inputMutation: true }).permission).toBe("conditional");
+    expect(evaluate(ref, "ui-formatter-mapper-boundary", "components/view-model.ts", { formatterMapperDependency: true }).permission).toBe("out-of-scope");
   });
 
   it("places recognized hooks in the fixed ui/hooks directory", () => {
@@ -64,7 +69,7 @@ describe("shared UI responsibility evaluation", () => {
   it("keeps structural presence separate from permission and seed existence", () => {
     const ref = reference({ "ui-model": "colocated" });
     expect(evaluate(ref, "ui-model-structure", "components/view-model.ts")).toMatchObject({ permission: "out-of-scope", presence: "optional" });
-    expect(evaluate(ref, "ui-model-purity", "components/view-model.ts")).toMatchObject({ permission: "conditional", presence: "out-of-scope" });
+    expect(evaluate(ref, "ui-model-runtime-boundary", "components/view-model.ts")).toMatchObject({ permission: "conditional", presence: "out-of-scope" });
     const directory = reference({ "ui-model": "directory", "ui-hooks": "directory" });
     expect(evaluate(directory, "ui-model-structure", "model/arbitrary-helper.ts")).toMatchObject({ permission: "out-of-scope", presence: "out-of-scope" });
     expect(evaluate(directory, "ui-hook-structure", "hooks/use-filter.ts")).toMatchObject({ permission: "out-of-scope", presence: "out-of-scope" });
@@ -76,7 +81,7 @@ describe("shared UI responsibility evaluation", () => {
   it("reports projection support from the actual evaluator dispatch", () => {
     const ref = reference();
     const node = ref.nodes.find(({ uiRole }) => uiRole === "components");
-    for (const id of ["ui-hook-placement", "ui-local-state", "ui-hook-local-state", "ui-zustand-runtime-state", "ui-model-purity", "ui-hook-structure", "ui-model-structure"]) {
+    for (const id of ["ui-hook-placement", "ui-local-state", "ui-hook-local-state", "ui-zustand-runtime-state", "ui-model-input-purity", "ui-model-effect-purity", "ui-model-runtime-boundary", "ui-formatter-mapper-boundary", "ui-hook-structure", "ui-model-structure"]) {
       expect(getUiPolicyEffectProjection(id)).toMatchObject({ support: "spatial", reason: expect.any(String) });
     }
     expect(getUiPolicyEffectProjection("future-effect")).toMatchObject({ support: "unsupported", reason: expect.any(String) });
@@ -113,7 +118,7 @@ describe("shared UI responsibility evaluation", () => {
     expect(sourceContext.inputs.find(({ source }) => source === "role"))
       .toMatchObject({ status: "resolved", value: "components" });
     const model = ref.nodes.find(({ uiRole }) => uiRole === "model");
-    const targetContext = getUiPolicyEffectContext(resolveUiPolicyEffect(ref, "ui-model-purity"), model);
+    const targetContext = getUiPolicyEffectContext(resolveUiPolicyEffect(ref, "ui-model-runtime-boundary"), model);
     expect(targetContext.inputs.find(({ source }) => source === "role"))
       .toMatchObject({ status: "resolved", value: "model" });
     expect(targetContext.inputs.find(({ source }) => source === "state-contract"))

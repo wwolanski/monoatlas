@@ -8,7 +8,7 @@ import { createDiagnostic } from "#src/domain/diagnostics/diagnostic.js";
 import { getRuleControl } from "#src/domain/rules/rule-controls.js";
 import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";
 
-export const REACT_PLATFORM_RULE_ID = "DEPS-007";
+const RULE_IDS = ["DEPS-008", "DEPS-009", "DEPS-010", "DEPS-011", "DEPS-012", "DEPS-013"];
 const RUNTIME = runtimeCatalog["react-vite"];
 const DECLARATION_FIELDS = ["devDependencies", "optionalDependencies", "peerDependencies"];
 
@@ -104,34 +104,34 @@ function rangeSupportsOnlyMajor(range, major) {
   return semver.subset(range, `>=${major}.0.0 <${major + 1}.0.0`, { includePrerelease: false });
 }
 
-function packageProblem(packageName, supportedVersion, manifest, installedVersion) {
+function packageProblems(packageName, supportedVersion, manifest, installedVersion) {
   const range = manifest.dependencies?.[packageName];
   const supportedMajor = semver.major(supportedVersion);
-  const problems = [];
+  const problems = new Map(RULE_IDS.slice(0, 5).map((ruleId) => [ruleId, []]));
   const additionalFields = DECLARATION_FIELDS.filter((field) =>
     typeof manifest[field]?.[packageName] === "string",
   );
   if (typeof range !== "string" || range.trim() === "") {
-    problems.push(additionalFields.length
+    problems.get("DEPS-008").push({ kind: "missing-runtime-declaration", reason: additionalFields.length
       ? `${packageName} is declared in ${additionalFields.join(" and ")}; the application runtime must declare it in dependencies`
-      : `package.json does not declare ${packageName} in dependencies`);
+      : `package.json does not declare ${packageName} in dependencies` });
   } else if (!rangeSupportsOnlyMajor(range, supportedMajor)) {
-    problems.push(`dependencies.${packageName} must be restricted to supported v${supportedMajor}`);
+    problems.get("DEPS-010").push({ kind: "unsupported-declaration-range", field: "dependencies", range, reason: `dependencies.${packageName} must be restricted to supported v${supportedMajor}` });
   }
   if (typeof range === "string" && additionalFields.length) {
-    problems.push(`${packageName} is also declared in ${additionalFields.join(" and ")}; keep one runtime declaration in dependencies`);
+    problems.get("DEPS-008").push({ kind: "duplicate-runtime-declaration", fields: additionalFields, reason: `${packageName} is also declared in ${additionalFields.join(" and ")}; keep one runtime declaration in dependencies` });
   }
   if (!installedVersion || semver.valid(installedVersion) === null) {
-    problems.push(`${packageName} is not installed or has no valid version`);
+    problems.get("DEPS-012").push({ kind: "unresolved-or-invalid-installed-version", reason: `${packageName} is not installed or has no valid version` });
   } else {
     if (semver.major(installedVersion) !== supportedMajor) {
-      problems.push(`installed version is ${installedVersion}; supported major is v${supportedMajor}`);
+      problems.get("DEPS-009").push({ kind: "unsupported-installed-major", version: installedVersion, reason: `installed version is ${installedVersion}; supported major is v${supportedMajor}` });
     }
     if (semver.prerelease(installedVersion)?.length > 0) {
-      problems.push(`installed version ${installedVersion} is a prerelease; only stable v${supportedMajor} releases are supported`);
+      problems.get("DEPS-009").push({ kind: "prerelease-installed-version", version: installedVersion, reason: `installed version ${installedVersion} is a prerelease; only stable v${supportedMajor} releases are supported` });
     }
     if (typeof range === "string" && semver.validRange(range) !== null && !semver.satisfies(installedVersion, range)) {
-      problems.push(`dependencies.${packageName} does not include installed version ${installedVersion}`);
+      problems.get("DEPS-011").push({ kind: "installed-outside-declared-range", field: "dependencies", range, version: installedVersion, reason: `dependencies.${packageName} does not include installed version ${installedVersion}` });
     }
   }
   return problems;
@@ -140,18 +140,18 @@ function packageProblem(packageName, supportedVersion, manifest, installedVersio
 /** Require React and React DOM in the package that owns the configured source root. */
 export function checkReactPlatform({ root = process.cwd(), paths = {}, ruleControls = {} } = {}) {
   const absoluteRoot = fs.realpathSync(path.resolve(root));
-  const control = getRuleControl(ruleControls, REACT_PLATFORM_RULE_ID);
-  if (!control.enabled) return [];
-  if (Object.keys(control.options).length > 0) {
-    throw new TypeError(`rules.${REACT_PLATFORM_RULE_ID}.options does not accept options`);
+  const controls = Object.fromEntries(RULE_IDS.map((ruleId) => [ruleId, getRuleControl(ruleControls, ruleId)]));
+  for (const [ruleId, control] of Object.entries(controls)) {
+    if (Object.keys(control.options).length > 0) throw new TypeError(`rules.${ruleId}.options does not accept options`);
   }
+  if (RULE_IDS.every((ruleId) => !controls[ruleId].enabled)) return [];
 
   const source = typeof paths.source === "string" && paths.source !== ""
     ? path.resolve(absoluteRoot, paths.source)
     : absoluteRoot;
   const manifestPath = packageManifestPath(absoluteRoot, source);
   const relativeManifest = path.relative(absoluteRoot, manifestPath).split(path.sep).join("/") || "package.json";
-  if (!isRuleEnabled(ruleControls, REACT_PLATFORM_RULE_ID, relativeManifest, { root: absoluteRoot })) return [];
+  if (RULE_IDS.every((ruleId) => !controls[ruleId].enabled || !isRuleEnabled(ruleControls, ruleId, relativeManifest, { root: absoluteRoot }))) return [];
 
   const manifest = readManifest(manifestPath);
   const installedVersions = Object.fromEntries(Object.keys(RUNTIME.dependencies).map((packageName) => [
@@ -159,26 +159,39 @@ export function checkReactPlatform({ root = process.cwd(), paths = {}, ruleContr
     resolveInstalledVersion(absoluteRoot, manifestPath, packageName),
   ]));
   const diagnostics = [];
+  const problemsByPackage = new Map();
   for (const [packageName, supportedVersion] of Object.entries(RUNTIME.dependencies)) {
     const installedVersion = installedVersions[packageName];
-    const problems = packageProblem(packageName, supportedVersion, manifest, installedVersion);
-    if (packageName === "react-dom" &&
-        semver.valid(installedVersions.react) !== null &&
-        semver.valid(installedVersions["react-dom"]) !== null &&
-        installedVersions.react !== installedVersions["react-dom"]) {
-      problems.push(`installed react-dom version ${installedVersions["react-dom"]} must exactly match installed react version ${installedVersions.react}`);
-    }
-    if (problems.length === 0) continue;
+    problemsByPackage.set(packageName, packageProblems(packageName, supportedVersion, manifest, installedVersion));
+  }
+  for (const [packageName, packageProblemsById] of problemsByPackage) {
+    const supportedVersion = RUNTIME.dependencies[packageName];
+    const installedVersion = installedVersions[packageName];
     const supportedMajor = semver.major(supportedVersion);
+    for (const [ruleId, findings] of packageProblemsById) {
+      const control = controls[ruleId];
+      if (!findings.length || !control.enabled || !isRuleEnabled(ruleControls, ruleId, relativeManifest, { root: absoluteRoot })) continue;
+      diagnostics.push(createDiagnostic({
+        ruleId, capability: "project.dependencies.required-packages",
+        provider: { id: "repoatlas", rule: "react-platform", version: "2" },
+        severity: control.severity ?? "error", certainty: "deterministic", location: { file: relativeManifest },
+        message: `The package owning paths.source must use React as its UI runtime. ${findings.map(({ reason }) => reason).join("; ")}. Resolve ${packageName} in ${relativeManifest} for the supported v${supportedMajor} runtime.`,
+        evidence: { package: packageName, manifest: relativeManifest, declaredRange: manifest.dependencies?.[packageName] ?? null, installedVersion, supportedMajor, findings, kind: findings[0].kind },
+        fix: { available: false, automatic: false },
+      }));
+    }
+  }
+  const react = installedVersions.react;
+  const reactDom = installedVersions["react-dom"];
+  if (semver.valid(react) !== null && semver.valid(reactDom) !== null && react !== reactDom && controls["DEPS-013"].enabled &&
+      isRuleEnabled(ruleControls, "DEPS-013", relativeManifest, { root: absoluteRoot })) {
+    const control = controls["DEPS-013"];
     diagnostics.push(createDiagnostic({
-      ruleId: REACT_PLATFORM_RULE_ID,
-      capability: "project.ui.react-runtime",
-      provider: { id: "repoatlas", rule: "react-platform", version: "1" },
-      severity: control.severity ?? "error",
-      certainty: "deterministic",
-      location: { file: relativeManifest },
-      message: `The package owning paths.source must use React as its UI runtime. ${problems.join("; ")}. Declare ${packageName} in ${relativeManifest} with a range restricted to supported v${supportedMajor}, then install dependencies for that package.`,
-      evidence: { package: packageName, manifest: relativeManifest, declaredRange: manifest.dependencies?.[packageName] ?? null, installedVersion, supportedMajor },
+      ruleId: "DEPS-013", capability: "project.ui.react-runtime",
+      provider: { id: "repoatlas", rule: "react-platform", version: "2" }, severity: control.severity ?? "error",
+      certainty: "deterministic", location: { file: relativeManifest },
+      message: `Installed React version ${react} and React DOM version ${reactDom} must match exactly. Install the same exact version of both packages in ${relativeManifest}.`,
+      evidence: { kind: "react-runtime-version-mismatch", manifest: relativeManifest, reactVersion: react, reactDomVersion: reactDom },
       fix: { available: false, automatic: false },
     }));
   }

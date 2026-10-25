@@ -147,4 +147,50 @@ describe("typecheck provider", () => {
       },
     ]);
   });
+
+  it("keeps compiler diagnostics separate from CLI execution failures", () => {
+    const root = createRoot("repoatlas-typecheck-failure-");
+    fs.mkdirSync(path.join(root, "node_modules/typescript/bin"), { recursive: true });
+    fs.mkdirSync(path.join(root, "node_modules/typescript/lib"), { recursive: true });
+    fs.writeFileSync(
+      path.join(root, "node_modules/typescript/package.json"),
+      JSON.stringify({
+        name: "typescript",
+        version: "7.0.2",
+        main: "./lib/version.cjs",
+        bin: { tsc: "./bin/tsc" },
+      }),
+    );
+    fs.writeFileSync(
+      path.join(root, "node_modules/typescript/lib/version.cjs"),
+      'module.exports = { version: "7.0.2" };\n',
+    );
+    fs.writeFileSync(path.join(root, "node_modules/typescript/bin/tsc"), "\n");
+    fs.writeFileSync(path.join(root, "tsconfig.json"), "{}\n");
+
+    expect(() => runTypecheck({
+      root,
+      project: "tsconfig.json",
+      execute() {
+        return {
+          status: 1,
+          stdout: "",
+          stderr: "TypeScript process failed before reporting diagnostics",
+        };
+      },
+    })).toThrow(/failed for "tsconfig.json"/);
+
+    expect(() => runTypecheck({
+      root,
+      project: "tsconfig.json",
+      execute() {
+        return {
+          error: new Error("spawn failed"),
+          status: null,
+          stdout: "",
+          stderr: "",
+        };
+      },
+    })).toThrow("spawn failed");
+  });
 });

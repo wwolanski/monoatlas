@@ -1,7 +1,8 @@
 import { defineMessage } from "#src/domain/rules/registry/define-message.js";
 
 export const privateInfrastructure = defineMessage({
-  code: "ARCH-009",
+  code: "BOUNDARY-008",
+  subject: "dependency-edge",
   summary: "Infrastructure is private to its owning module.",
   reason:
     "Other modules must not depend on another module's technical implementation.",

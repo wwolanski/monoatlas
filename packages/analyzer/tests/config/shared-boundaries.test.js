@@ -53,7 +53,7 @@ function project(source = "src", features = `${source}/features`, alias = "@") {
       file = "shared/consumer.js",
       rules = {},
       paths = {},
-      codes = ["ARCH-024", "ARCH-025"],
+      codes = ["BOUNDARY-019", "BOUNDARY-020"],
     } = {},
   ) => {
     const eslint = new ESLint({
@@ -102,14 +102,14 @@ describe("shared dependency direction", () => {
     "const feature = require('@/features/canvas/index.js');",
   ])("rejects feature dependency: %s", async (code) => {
     expect(await lint(code)).toEqual([
-      expect.objectContaining({ message: expect.stringContaining("ARCH-024:"), severity: 2 }),
+      expect.objectContaining({ message: expect.stringContaining("BOUNDARY-019:"), severity: 2 }),
     ]);
   });
 
   it.each(["domain", "application", "infrastructure", "components", "overlays", "composition"])(
     "rejects feature internals in %s", async (layer) => {
       expect(await lint(`import '@/features/canvas/${layer}/value.js';`)).toEqual([
-        expect.objectContaining({ message: expect.stringContaining("ARCH-024:") }),
+        expect.objectContaining({ message: expect.stringContaining("BOUNDARY-019:") }),
       ]);
     },
   );
@@ -130,7 +130,7 @@ describe("shared dependency direction", () => {
     "import type { App } from '@/app/bootstrap.js';",
   ])("rejects application dependency: %s", async (code) => {
     expect(await lint(code)).toEqual([
-      expect.objectContaining({ message: expect.stringContaining("ARCH-025:"), severity: 2 }),
+      expect.objectContaining({ message: expect.stringContaining("BOUNDARY-020:"), severity: 2 }),
     ]);
   });
 
@@ -151,8 +151,8 @@ describe("shared dependency direction", () => {
   });
 
   it.each([
-    ["ARCH-024", "@/features/canvas/index.js", "ARCH-025", "@/app/bootstrap.js"],
-    ["ARCH-025", "@/app/bootstrap.js", "ARCH-024", "@/features/canvas/index.js"],
+    ["BOUNDARY-019", "@/features/canvas/index.js", "BOUNDARY-020", "@/app/bootstrap.js"],
+    ["BOUNDARY-020", "@/app/bootstrap.js", "BOUNDARY-019", "@/features/canvas/index.js"],
   ])("controls %s independently", async (code, target, otherCode, otherTarget) => {
     const source = `import '${target}';`;
     expect(await lint(source, { rules: { [code]: false } })).toEqual([]);
@@ -183,20 +183,20 @@ describe("shared dependency direction", () => {
     })).toEqual([]);
   });
 
-  it("preserves private infrastructure protection when ARCH-024 is disabled", async () => {
+  it("preserves private infrastructure protection when BOUNDARY-019 is disabled", async () => {
     expect(await lint("import '@/features/canvas/infrastructure/value.js';", {
-      rules: { "ARCH-024": false },
-      codes: ["ARCH-009"],
+      rules: { "BOUNDARY-019": false },
+      codes: ["BOUNDARY-008"],
     })).toEqual([
-      expect.objectContaining({ message: expect.stringContaining("ARCH-009:") }),
+      expect.objectContaining({ message: expect.stringContaining("BOUNDARY-008:") }),
     ]);
   });
 
   it("preserves the production-to-tests prohibition within shared", async () => {
     expect(await lint("import '@/shared/lib/value.test.js';", {
-      codes: ["ARCH-011"],
+      codes: ["BOUNDARY-010"],
     })).toEqual([
-      expect.objectContaining({ message: expect.stringContaining("ARCH-011:") }),
+      expect.objectContaining({ message: expect.stringContaining("BOUNDARY-010:") }),
     ]);
   });
 });
@@ -205,10 +205,10 @@ describe.each(["client/src", "."])("shared boundaries with source %s", (source) 
   it("resolves custom aliases and feature directories", async () => {
     const { lint } = project(source, `${source}/modules`, "~app");
     expect(await lint("import '~app/modules/canvas/index.js';")).toEqual([
-      expect.objectContaining({ message: expect.stringContaining("ARCH-024:") }),
+      expect.objectContaining({ message: expect.stringContaining("BOUNDARY-019:") }),
     ]);
     expect(await lint("import '~app/app/bootstrap.js';")).toEqual([
-      expect.objectContaining({ message: expect.stringContaining("ARCH-025:") }),
+      expect.objectContaining({ message: expect.stringContaining("BOUNDARY-020:") }),
     ]);
   });
 });

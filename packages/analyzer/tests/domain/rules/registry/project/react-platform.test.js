@@ -1,21 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { reactPlatform } from "@/domain/rules/registry/project/react-platform.js";
+import { reactPlatformRules } from "@/domain/rules/registry/project/react-platform.js";
 
-describe("DEPS-007 React platform", () => {
-  it("publishes deterministic native-provider metadata", () => {
-    expect(reactPlatform).toMatchObject({
-      code: "DEPS-007",
-      capability: "project.ui.react-runtime",
-      certainty: "deterministic",
-      defaultSeverity: "error",
-      executors: [
-        {
-          provider: "repoatlas",
-          integration: "native",
-          rule: "react-platform",
-        },
-      ],
+describe("DEPS-013 React runtime version rule", () => {
+  it("declares exact React and React DOM version equality as a native manifest check", () => {
+    expect(reactPlatformRules.matchingRuntimeVersions).toMatchObject({
+      code: "DEPS-013", family: "DEPS", subject: "package-manifest",
+      capability: "project.ui.react-runtime", certainty: "deterministic", defaultSeverity: "error",
+      executors: [{ provider: "repoatlas", integration: "native", rule: "react-platform" }],
     });
   });
 });

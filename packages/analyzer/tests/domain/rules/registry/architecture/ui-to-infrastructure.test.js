@@ -3,10 +3,10 @@ import { describe, it } from "vitest";
 import { uiToInfrastructure } from "@/domain/rules/registry/architecture/ui-to-infrastructure.js";
 import { expectRegistryRule } from "@tests/support/registry-rule.js";
 
-describe("ARCH-006 uiToInfrastructure", () => {
+describe("BOUNDARY-006 uiToInfrastructure", () => {
   it("keeps the stable registry identity and executor contract", () => {
     expectRegistryRule(uiToInfrastructure, {
-      code: "ARCH-006",
+      code: "BOUNDARY-006",
       provider: "eslint-plugin-boundaries",
       certainty: "deterministic",
       defaultSeverity: "error",

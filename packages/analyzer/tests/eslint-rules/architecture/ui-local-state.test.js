@@ -5,7 +5,7 @@ import { Linter } from "eslint";
 import tseslint from "typescript-eslint";
 import { afterAll, describe, expect, it } from "vitest";
 import { localStateRules } from "@/infrastructure/eslint/rules/architecture/ui-local-state.js";
-import modelPurity from "@/infrastructure/eslint/rules/architecture/ui-model-purity.js";
+import { uiModelPurityRules as modelPurityRules } from "@/infrastructure/eslint/rules/architecture/ui-model-purity.js";
 import { engineRules } from "@/infrastructure/eslint/rules/architecture/state-engine.js";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-ui-local-state-"));
@@ -32,8 +32,8 @@ function lint(code, location, changes = {}) {
   const filename = file(`client/modules/orders/${location}`, code);
   return new Linter({ cwd: root }).verify(code, [{
     files: ["**/*.{ts,tsx}"], languageOptions: { parser: tseslint.parser, ecmaVersion: "latest", sourceType: "module" },
-    plugins: { ui: { rules: { ...localStateRules, ...engineRules, "model-purity": modelPurity } } },
-    rules: Object.fromEntries([...Object.keys(localStateRules), ...Object.keys(engineRules), "model-purity"].map((name) => [`ui/${name}`, "error"])),
+    plugins: { ui: { rules: { ...localStateRules, ...engineRules, ...modelPurityRules } } },
+    rules: Object.fromEntries([...Object.keys(localStateRules), ...Object.keys(engineRules), ...Object.keys(modelPurityRules)].map((name) => [`ui/${name}`, "error"])),
     settings: { repoatlas: { root, alias: "@", paths, architecture, resolverCacheKey: filename + code + JSON.stringify(architecture) } },
   }], { filename });
 }
@@ -155,13 +155,13 @@ describe("declared presentation model purity", () => {
     const location = "presentation/model/view-model.ts";
     for (const api of ["useState", "useReducer", "useMemo", "useContext", "useEffect"]) {
       expect(codes(`import { ${api} } from "react"; export const model = ${api};`, location,
-        { decisions: { "ui-local-state": "components-and-hooks" } })).toEqual(["ui/model-purity:runtime"]);
+        { decisions: { "ui-local-state": "components-and-hooks" } })).toEqual(["ui/ui-model-runtime-boundary:runtime"]);
     }
     expect(lint('import type { ReactNode } from "react"; export const label = (value: string): string => value;', location)).toEqual([]);
   });
   it("rejects store runtime values in the selected presentation model directory and their re-exports", () => {
-    expect(codes('import { createStore } from "zustand/vanilla"; export const model = createStore;', "presentation/model/format.ts")).toEqual(["ui/model-purity:runtime"]);
-    expect(codes('export { useMemo } from "@/shared/react.js";', "presentation/model/format.ts")).toEqual(["ui/model-purity:runtime"]);
+    expect(codes('import { createStore } from "zustand/vanilla"; export const model = createStore;', "presentation/model/format.ts")).toEqual(["ui/ui-model-runtime-boundary:runtime"]);
+    expect(codes('export { useMemo } from "@/shared/react.js";', "presentation/model/format.ts")).toEqual(["ui/ui-model-runtime-boundary:runtime"]);
     expect(lint('import type { StoreApi } from "zustand/vanilla"; export const label = (snapshot) => snapshot.name;', "presentation/model/format.ts")).toEqual([]);
   });
 });

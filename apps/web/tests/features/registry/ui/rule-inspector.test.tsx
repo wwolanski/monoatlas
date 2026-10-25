@@ -17,10 +17,10 @@ describe("rule catalog contract presentation", () => {
 
   it("searches declared family and subject even when they differ from the old ID family", () => {
     const rows = getRegistryRows({ architecture: { placement: {
-      code: "ARCH-100", family: "PLACEMENT", subject: "responsibility-location",
+      code: "PLACEMENT-100", family: "PLACEMENT", subject: "responsibility-location",
     } } });
-    expect(filterRows(rows, "PLACEMENT", "", false, "code").map((row) => row.code)).toEqual(["ARCH-100"]);
-    expect(filterRows(rows, "responsibility-location", "", false, "code").map((row) => row.code)).toEqual(["ARCH-100"]);
+    expect(filterRows(rows, "PLACEMENT", "", false, "code").map((row) => row.code)).toEqual(["PLACEMENT-100"]);
+    expect(filterRows(rows, "responsibility-location", "", false, "code").map((row) => row.code)).toEqual(["PLACEMENT-100"]);
   });
 
   it("shows the project validation kind, family and subject in the inspector", () => {

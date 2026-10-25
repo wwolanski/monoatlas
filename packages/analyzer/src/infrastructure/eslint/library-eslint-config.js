@@ -6,7 +6,7 @@ import { createXstateEslintConfigs, xstatePlugin } from "#src/infrastructure/esl
 const adapters = { "tanstack-query": createQueryEslintConfigs, zustand: createZustandEslintConfigs, xstate: createXstateEslintConfigs };
 export const libraryEslintPlugins = { "@tanstack/query": queryEslintPlugin, "granular-selectors": granularSelectorsPlugin, "repoatlas-xstate": xstatePlugin };
 
-export function createLibraryEslintConfigs(integrations, { manifest = [], ignores = [] } = {}) {
+export function createLibraryEslintConfigs(integrations, { manifest = [], ignores = [], ruleControls = {}, root = process.cwd() } = {}) {
   return integrations.flatMap((state) => {
     if (!state.integration.eslintAdapter || (!state.repositoryActive && !state.activeFeatures.length)) return [];
     const adapter = adapters[state.integration.eslintAdapter];
@@ -17,7 +17,7 @@ export function createLibraryEslintConfigs(integrations, { manifest = [], ignore
       ...state.repositoryNodes.filter((node) => repositoryIds.has(node.nodeId)),
     ].filter(Boolean);
     const files = [...new Set(roots.map((node) => node.kind === "file" ? node.path : `${node.path}/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}`))];
-    return adapter({ files, typedFiles: files.flatMap((file) => manifest.map((pattern) => [file, pattern])) })
+    return adapter({ files, typedFiles: files.flatMap((file) => manifest.map((pattern) => [file, pattern])), ruleControls, root })
       .map((config) => ({ ...config, ignores }));
   });
 }

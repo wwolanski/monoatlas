@@ -1,7 +1,8 @@
 import { defineMessage } from "#src/domain/rules/registry/define-message.js";
 
 export const uiModelPlacement = defineMessage({
-  code: "ARCH-034",
+  code: "PLACEMENT-002",
+  subject: "responsibility-location",
   summary: "Presentation models, mappers and formatters must follow their selected locations.",
   reason: "Dedicated directories and conventional .model, .mapper and .formatter files identify presentation responsibilities independently of seed examples. Arbitrary helper semantics require review.",
   configuration: { architecture: { status: "declared", effects: ["ui-model-placement"], reason: "Resolved model, mapper and formatter decisions select the owning presentation boundaries." } },

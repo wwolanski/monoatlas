@@ -142,7 +142,7 @@ test("keeps state bindings outside ordinary hook permissions and explains mixed 
   await page.screenshot({ path: testInfo.outputPath("mixed-parent-and-binding.png"), animations: "disabled" });
 });
 
-test("links ARCH-033 to the actual model choice and preserves optional hidden targets across seed and contract views", async ({ page }, testInfo) => {
+test("links BOUNDARY-033 to the actual model choice and preserves optional hidden targets across seed and contract views", async ({ page }, testInfo) => {
   await page.goto("/structure.html");
   await category(page, "UI");
   await choose(page, "Presentation model placement", "Model directory");
@@ -159,8 +159,8 @@ test("links ARCH-033 to the actual model choice and preserves optional hidden ta
   await expect(inspectionHeading).toHaveCSS("justify-content", "center");
   await expect(inspector).toContainText("Optional location");
   await inspector.getByRole("tab", { name: /^Checks/ }).click();
-  const explanation = await openRuleExplanation(inspector, "ARCH-033");
-  await expect(explanation).toContainText("Presentation model runtime dependencies");
+  const explanation = await openRuleExplanation(inspector, "BOUNDARY-033");
+  await expect(explanation).toContainText("Presentation model runtime boundary");
   await expect(explanation.getByRole("button", { name: "Configure Presentation hooks placement", exact: true })).toHaveCount(0);
   await expect(explanation.getByRole("button", { name: `Configure ${localState}`, exact: true })).toHaveCount(0);
   const configure = explanation.getByRole("button", { name: "Configure Presentation model placement", exact: true });
@@ -295,7 +295,7 @@ test("keeps unsupported rule explanations disabled and explains the limitation o
   const inspector = page.getByRole("complementary", { name: "Inspector" });
   await inspector.getByRole("tab", { name: /^Checks/ }).click();
   const checks = inspector.getByRole("tabpanel", { name: "Checks" });
-  const unsupported = checks.getByRole("button", { name: "Why ARCH-001 applies", exact: true });
+  const unsupported = checks.getByRole("button", { name: "Why BOUNDARY-001 applies", exact: true });
   await expect(unsupported).toBeDisabled();
   await expect(unsupported).toHaveAttribute("data-accent-color", "gray");
   await unsupported.locator("xpath=ancestor::*[contains(concat(' ', normalize-space(@class), ' '), ' rule-inspection-trigger ')]").hover();

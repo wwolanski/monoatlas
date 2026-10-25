@@ -116,7 +116,7 @@ rules:
     enabled: true
     severity: null
   # A feature consumer may use only these module-relative public entrypoints.
-  ARCH-007:
+  BOUNDARY-007:
     options:
       entrypoints: [ index.ts, index.tsx, index.js, index.jsx ]
     enabled: true
@@ -124,7 +124,7 @@ rules:
     exceptions: []
   # Internal code cannot import its own public entrypoint. Keep contract-test
   # exceptions narrow and scoped to this rule.
-  ARCH-020:
+  BOUNDARY-016:
     options:
       entrypoints: [ index.ts, index.tsx, index.js, index.jsx ]
     exceptions:
@@ -133,14 +133,14 @@ rules:
     severity: null
   # Shared code must remain independent of features, including their public
   # APIs and types. Pass feature-specific data or callbacks into shared.
-  ARCH-024:
+  BOUNDARY-019:
     enabled: true
     severity: null
     options: {}
     exceptions: []
   # Keep application wiring in <paths.source>/app; inject implementations
   # into shared through contracts owned by shared.
-  ARCH-025:
+  BOUNDARY-020:
     enabled: true
     severity: null
     options: {}

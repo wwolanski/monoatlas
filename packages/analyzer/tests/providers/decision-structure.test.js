@@ -43,7 +43,7 @@ afterEach(() => {
   for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
 });
 
-describe("STRUCTURE-002 decision-composed reference provider", () => {
+describe("STRUCTURE-004 decision-composed reference provider", () => {
   it.each(["directory", "colocated"])("does not require optional %s presentation model or starter files", (placement) => {
     const root = createRoot();
     expect(check(root, { version: 2, decisions: { "ui-model": placement, "ui-hooks": "directory" } })).toEqual([]);
@@ -84,7 +84,7 @@ describe("STRUCTURE-002 decision-composed reference provider", () => {
     });
     const missing = diagnostics.find(({ location }) => location.file === "src/features/orders/infrastructure/api");
     expect(missing).toMatchObject({
-      ruleId: "STRUCTURE-002",
+      ruleId: "STRUCTURE-004",
       severity: "error",
       certainty: "deterministic",
       evidence: {

@@ -49,7 +49,7 @@ function fixture() {
   // It uses generic test ownership, rather than opting into the mirrored contract.
   config.applications.client.testing = null;
   config.testing.roots = [{ path: "client/tests/features", ownership: "mirrored" }];
-  config.rules["ARCH-007"] = { enabled: true, severity: null, options: { entrypoints: ["index.mjs", "index.ts"] }, exceptions: [] };
+  config.rules["BOUNDARY-007"] = { enabled: true, severity: null, options: { entrypoints: ["index.mjs", "index.ts"] }, exceptions: [] };
   config.alias = "@migration/source";
   fs.writeFileSync(configPath, `${JSON.stringify(config, null, 2)}\n`);
 

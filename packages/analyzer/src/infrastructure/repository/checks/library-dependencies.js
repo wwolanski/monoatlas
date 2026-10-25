@@ -9,7 +9,7 @@ import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";
 import { createDiagnostic } from "#src/domain/diagnostics/diagnostic.js";
 import { libraryIntegrationManifestScopes } from "#src/infrastructure/repository/checks/library-integration-manifests.js";
 
-export const LIBRARY_DEPENDENCIES_RULE_ID = "DEPS-006";
+const RULE_IDS = ["DEPS-008", "DEPS-009", "DEPS-010", "DEPS-011", "DEPS-012"];
 
 function relativePath(root, absolute) {
   return path.relative(root, absolute).split(path.sep).join("/") || ".";
@@ -71,32 +71,38 @@ function rangeSupportsOnlyMajor(range, supportedMajor) {
 
 function packageProblems(packageDefinition, manifest, installed) {
   const declarations = declaredVersions(manifest, packageDefinition);
-  const problems = [];
+  const problems = new Map(RULE_IDS.map((ruleId) => [ruleId, []]));
   if (declarations.length === 0) {
-    problems.push(`package.json does not declare ${packageDefinition.name} in ${packageDefinition.manifestFields.join(", ")}`);
+    problems.get("DEPS-008").push({
+      kind: "missing-declaration",
+      reason: `package.json does not declare ${packageDefinition.name} in ${packageDefinition.manifestFields.join(", ")}`,
+    });
   }
 
   for (const { field, range } of declarations) {
     if (!rangeSupportsOnlyMajor(range, packageDefinition.supportedMajor)) {
-      problems.push(`${field} declares unsupported range ${JSON.stringify(range)}; use a range restricted to v${packageDefinition.supportedMajor}`);
+      problems.get("DEPS-010").push({
+        kind: "unsupported-declaration-range", field, range,
+        reason: `${field} declares unsupported range ${JSON.stringify(range)}; use a range restricted to v${packageDefinition.supportedMajor}`,
+      });
     }
   }
 
   if (!installed) {
-    problems.push(`the package resolver could not find an installed ${packageDefinition.name}`);
+    problems.get("DEPS-012").push({ kind: "not-installed", reason: `the package resolver could not find an installed ${packageDefinition.name}` });
   } else if (!installed.version || semver.valid(installed.version) === null) {
-    problems.push(`${installed.path} has no valid installed version`);
+    problems.get("DEPS-012").push({ kind: "invalid-installed-version", reason: `${installed.path} has no valid installed version` });
   } else {
     const actual = semver.parse(installed.version);
     if (actual.major !== packageDefinition.supportedMajor) {
-      problems.push(`the resolved installed version is ${actual.version}; only v${packageDefinition.supportedMajor} is supported`);
+      problems.get("DEPS-009").push({ kind: "unsupported-installed-major", version: actual.version, reason: `the resolved installed version is ${actual.version}; only v${packageDefinition.supportedMajor} is supported` });
     }
     if (actual.prerelease.length > 0) {
-      problems.push(`the resolved installed version is prerelease ${actual.version}; only stable v${packageDefinition.supportedMajor} releases are supported`);
+      problems.get("DEPS-009").push({ kind: "prerelease-installed-version", version: actual.version, reason: `the resolved installed version is prerelease ${actual.version}; only stable v${packageDefinition.supportedMajor} releases are supported` });
     }
     for (const { field, range } of declarations) {
       if (semver.validRange(range) !== null && !semver.satisfies(actual, range)) {
-        problems.push(`${field} range ${JSON.stringify(range)} does not include the resolved installed version ${actual.version}`);
+        problems.get("DEPS-011").push({ kind: "installed-outside-declared-range", field, range, version: actual.version, reason: `${field} range ${JSON.stringify(range)} does not include the resolved installed version ${actual.version}` });
       }
     }
   }
@@ -115,44 +121,41 @@ export function checkLibraryDependencies(config = {}) {
   if (!architecture) return [];
 
   const absoluteRoot = path.resolve(root);
-  const control = getRuleControl(rules, LIBRARY_DEPENDENCIES_RULE_ID);
-  if (!control.enabled) return [];
-  if (Object.keys(control.options).length > 0) {
-    throw new TypeError(`rules.${LIBRARY_DEPENDENCIES_RULE_ID}.options does not accept options`);
+  const controls = Object.fromEntries(RULE_IDS.map((ruleId) => [ruleId, getRuleControl(rules, ruleId)]));
+  for (const [ruleId, control] of Object.entries(controls)) {
+    if (Object.keys(control.options).length > 0) throw new TypeError(`rules.${ruleId}.options does not accept options`);
   }
+  if (RULE_IDS.every((ruleId) => !controls[ruleId].enabled)) return [];
 
   const diagnostics = [];
   for (const { manifestPath, features, integration } of libraryIntegrationManifestScopes({ root: absoluteRoot, architecture, paths })) {
     const manifestRelative = relativePath(absoluteRoot, manifestPath);
-    if (isIgnoredPath(manifestRelative, ignores) ||
-        !isRuleEnabled(rules, LIBRARY_DEPENDENCIES_RULE_ID, manifestRelative, { root: absoluteRoot })) continue;
+    if (isIgnoredPath(manifestRelative, ignores) || !RULE_IDS.some((ruleId) =>
+      controls[ruleId].enabled && isRuleEnabled(rules, ruleId, manifestRelative, { root: absoluteRoot }))) continue;
     const manifest = readManifest(manifestPath);
     for (const packageDefinition of integration.packages) {
       const installed = resolveInstalledPackage(absoluteRoot, path.dirname(manifestPath), packageDefinition.name);
       const problems = packageProblems(packageDefinition, manifest, installed);
-      if (problems.length === 0) continue;
       const scopeLabel = features.length > 0
         ? `Active feature${features.length === 1 ? "" : "s"} ${features.map((name) => `"${name}"`).join(", ")}`
         : "The application package";
-      diagnostics.push(createDiagnostic({
-        ruleId: LIBRARY_DEPENDENCIES_RULE_ID,
-        capability: "project.dependencies.runtime-integration",
-        provider: { id: "repoatlas", rule: "library-dependencies", version: "1" },
-        severity: control.severity ?? "error",
-        certainty: "deterministic",
-        location: { file: manifestRelative },
-        message: `${scopeLabel} select ${integration.label}, but ${packageDefinition.name} is not valid for the active integration: ${problems.join("; ")}. Declare ${packageDefinition.name} in ${manifestRelative} with a range restricted to supported v${packageDefinition.supportedMajor}, then install dependencies from that workspace.`,
-        evidence: {
-          integration: integration.id,
-          package: packageDefinition.name,
-          manifest: manifestRelative,
-          declarations: declaredVersions(manifest, packageDefinition),
-          installed,
-          supportedMajor: packageDefinition.supportedMajor,
-          problems,
-        },
-        fix: { available: false, automatic: false },
-      }));
+      for (const [ruleId, findings] of problems) {
+        const control = controls[ruleId];
+        if (!findings.length || !control.enabled || !isRuleEnabled(rules, ruleId, manifestRelative, { root: absoluteRoot })) continue;
+        diagnostics.push(createDiagnostic({
+          ruleId,
+          capability: "project.dependencies.required-packages",
+          provider: { id: "repoatlas", rule: "library-dependencies", version: "2" },
+          severity: control.severity ?? "error",
+          certainty: "deterministic",
+          location: { file: manifestRelative },
+          message: `${scopeLabel} select ${integration.label}, but ${findings.map(({ reason }) => reason).join("; ")}. Resolve ${packageDefinition.name} in ${manifestRelative} for the supported v${packageDefinition.supportedMajor} integration contract.`,
+          evidence: { integration: integration.id, package: packageDefinition.name, manifest: manifestRelative,
+            declarations: declaredVersions(manifest, packageDefinition), installed, supportedMajor: packageDefinition.supportedMajor,
+            findings, kind: findings[0]?.kind },
+          fix: { available: false, automatic: false },
+        }));
+      }
     }
   }
   return diagnostics;

@@ -82,7 +82,7 @@ ruleTester.run("no-public-api-export-alias", rule, {
   ],
 });
 
-describe("ARCH-018 scope", () => {
+describe("API-004 scope", () => {
   it("keeps aliases outside the module root public API unreported", () => {
     expect(path.basename(internalIndex)).toBe("index.ts");
   });

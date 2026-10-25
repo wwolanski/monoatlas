@@ -3,10 +3,10 @@ import { describe, it } from "vitest";
 import { publicInfrastructureExport } from "@/domain/rules/registry/architecture/public-infrastructure-export.js";
 import { expectRegistryRule } from "@tests/support/registry-rule.js";
 
-describe("ARCH-008 publicInfrastructureExport", () => {
+describe("API-001 publicInfrastructureExport", () => {
   it("keeps the stable registry identity and executor contract", () => {
     expectRegistryRule(publicInfrastructureExport, {
-      code: "ARCH-008",
+      code: "API-001",
       provider: "eslint-plugin-boundaries",
       certainty: "deterministic",
       defaultSeverity: "error",

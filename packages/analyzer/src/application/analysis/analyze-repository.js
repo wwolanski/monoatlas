@@ -1,4 +1,5 @@
 import { diagnosticsSummary } from "#src/domain/diagnostics/diagnostic.js";
+import { deduplicateDiagnostics } from "#src/domain/diagnostics/deduplicate.js";
 import { lintMessageRegistry, mergeRuleRegistries, validateRuleConfiguration } from "#src/domain/rules/registry/index.js";
 import { createExecutionEvidence } from "#src/application/analysis/execution-evidence.js";
 import { repositoryConfigurationScope, unavailableConfigurationScope } from "#src/application/analysis/configuration-scope.js";
@@ -132,15 +133,16 @@ export async function analyzeRepository(operations, {
     lintResults.push(...(result.results ?? []));
     if (stage.id !== "lint") providerDiagnostics.push(...result.diagnostics);
   }
-  const providerSummary = diagnosticsSummary(providerDiagnostics);
-  const summary = diagnosticsSummary(diagnostics);
+  const uniqueDiagnostics = deduplicateDiagnostics(diagnostics);
+  const providerSummary = diagnosticsSummary(deduplicateDiagnostics(providerDiagnostics));
+  const summary = diagnosticsSummary(uniqueDiagnostics);
   return {
     apiVersion: "repoatlas.analysis/v1",
     ok: summary.errors === 0 && errors.length === 0 && lintResults.every((result) => result.status === 0),
-    command, root: repositoryRoot, format, diagnostics, errors, lintResults, summary, providerSummary,
+    command, root: repositoryRoot, format, diagnostics: uniqueDiagnostics, errors, lintResults, summary, providerSummary,
     execution,
     configuration: repositoryConfigurationScope(config, { command, eslintArgs }),
     scaffoldFiles,
-    coverage: repositoryControlCoverage({ config, registry, execution, ruleApplications, diagnostics, command, extension: workspace.extension, stages }),
+    coverage: repositoryControlCoverage({ config, registry, execution, ruleApplications, diagnostics: uniqueDiagnostics, command, extension: workspace.extension, stages }),
   };
 }

@@ -4,7 +4,8 @@ export const unusedTypes = defineMessage({
   code: "DEAD-003",
   summary: "Knip reports an unused exported type.",
   reason:
-    "The exported type is not reached from the configured project entry points in Knip's static project graph.",
+    "Knip found no type reference from the configured project entry points to this exported type in its static project graph. Type use by generated declarations or external consumers may not be visible.",
+  fix: "If consumers need this type, expose it through a configured entry point and a statically visible type reference; otherwise remove the export.",
   capability: "project.dead-code.types",
   certainty: "static-approximation",
   provider: "knip",

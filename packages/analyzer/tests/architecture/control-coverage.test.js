@@ -3,7 +3,7 @@ import { getControlCoverage } from "@repoatlas/analyzer/architecture";
 
 const executor = { provider: "repoatlas", integration: "native", rule: "reference-structure" };
 const target = "src/features/orders";
-const definition = { code: "STRUCTURE-002", certainty: "deterministic", capability: "repository.structure.reference", executors: [executor] };
+const definition = { code: "STRUCTURE-004", certainty: "deterministic", capability: "repository.structure.reference", executors: [executor] };
 const base = { rules: [definition.code], path: target, definitions: [definition], controls: { [definition.code]: { enabled: true } }, availableExecutors: [executor] };
 function coverage(options = {}) { return getControlCoverage({ ...base, ...options }); }
 function evidence({ status = "completed", paths = [target], observed = true } = {}) {

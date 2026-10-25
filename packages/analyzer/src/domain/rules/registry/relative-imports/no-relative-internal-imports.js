@@ -3,9 +3,9 @@ import { defineMessage } from "#src/domain/rules/registry/define-message.js";
 export const noRelativeInternalImports = defineMessage({
   code: "IMPORT-002",
   summary:
-    "Internal imports in the configured source scope must not use relative module specifiers.",
+    "Internal imports in the configured scope must use the canonical alias, except where same-module relative imports are allowed.",
   reason:
-    'Specifier "{{specifier}}" must use the canonical "{{canonicalAlias}}" alias.',
+    'Specifier "{{specifier}}" addresses a configured internal source file relatively; the canonical "{{canonicalAlias}}" alias keeps internal paths stable across file moves.',
   fix:
     'Replace the relative specifier with the equivalent "{{canonicalAlias}}..." path.',
   capability: "code.imports.canonical-internal-alias",
@@ -45,7 +45,7 @@ export const noRelativeInternalImports = defineMessage({
           enum: ["forbid-all", "allow-within-module"],
           default: "forbid-all",
           description:
-            "Whether relative imports are forbidden everywhere in scope or allowed inside one configured feature module.",
+            "Whether relative imports are forbidden throughout the configured scope or allowed when source and target belong to the same configured module.",
         },
       },
     },

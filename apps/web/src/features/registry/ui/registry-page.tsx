@@ -55,7 +55,7 @@ export function RegistryFeature({ renderWorkspace }: { renderWorkspace: (slots: 
           <p>Package checks use a <code>flat</code> layout by default. Layer rules apply when a package opts into <code>layered</code>; dependency allowlists can restrict imports between packages. Cross-file type locality is off by default, while local type-file checks still apply.</p>
           <p>Public entrypoints come from <code>package.json#exports</code>. Build outputs map back to source through TypeScript <code>rootDir</code> and <code>outDir</code>; set <code>sourceEntrypoints</code> when that mapping is ambiguous.</p>
           <p>For workspaces, <code>tools.knip.project: auto</code> uses each workspace TypeScript project. Knip entry and project patterns live in <code>.repoatlas/knip.json#workspaces</code>.</p>
-          <p>Package rules: <code>ARCH-021–023</code>. Related rules: <code>ARCH-019</code>, <code>TYPE-001</code>, and <code>DEAD-001–003</code>.</p>
+          <p>Package policy rules: <code>BOUNDARY-017–018</code>. Layered packages also use the applicable <code>BOUNDARY</code> checks. Related rules: <code>API-005</code>, <code>TYPE-001</code>, and <code>DEAD-001–003</code>.</p>
         </div>
       </details>
       <Button variant="soft" color="gray" size="2" onClick={resetFilters} className="registry-reset-button"><ResetIcon />Reset filters</Button>

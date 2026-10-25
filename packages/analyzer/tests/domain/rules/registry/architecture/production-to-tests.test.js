@@ -3,10 +3,10 @@ import { describe, it } from "vitest";
 import { productionToTests } from "@/domain/rules/registry/architecture/production-to-tests.js";
 import { expectRegistryRule } from "@tests/support/registry-rule.js";
 
-describe("ARCH-011 productionToTests", () => {
+describe("BOUNDARY-010 productionToTests", () => {
   it("keeps the stable registry identity and executor contract", () => {
     expectRegistryRule(productionToTests, {
-      code: "ARCH-011",
+      code: "BOUNDARY-010",
       provider: "eslint-plugin-boundaries",
       certainty: "deterministic",
       defaultSeverity: "error",

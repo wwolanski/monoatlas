@@ -6,19 +6,24 @@ const expected = [
   ["XSTATE-001", "initialState", "initial-state"],
   ["XSTATE-002", "transitionTarget", "transition-target"],
   ["XSTATE-003", "uniqueStateId", "unique-state-id"],
-  ["XSTATE-004", "validStateConfig", "valid-state-config"],
   ["XSTATE-005", "synchronousGuard", "synchronous-guard"],
-  ["XSTATE-006", "v5Config", "v5-config"],
   ["XSTATE-007", "noDiscardedAction", "no-discarded-action"],
   ["XSTATE-008", "noEventlessLoop", "no-eventless-loop"],
+  ["XSTATE-009", "finalStateTransitions", "valid-state-config", ["XSTATE-009::final"]],
+  ["XSTATE-010", "completionHandlerOwner", "valid-state-config", ["XSTATE-010::onDone"]],
+  ["XSTATE-011", "actionOrderFlags", "v5-config", ["XSTATE-011::obsolete.predictableActionArguments", "XSTATE-011::obsolete.preserveActionOrder"]],
+  ["XSTATE-012", "transitionGuardField", "v5-config", ["XSTATE-012::obsolete.cond"]],
+  ["XSTATE-013", "transitionReentryField", "v5-config", ["XSTATE-013::obsolete.internal"]],
+  ["XSTATE-014", "eventlessTransitionField", "v5-config", ["XSTATE-014::eventless"]],
+  ["XSTATE-015", "actorEventForwarding", "v5-config", ["XSTATE-015::obsolete.autoForward"]],
 ];
 
 describe("XState rule catalog", () => {
-  it.each(expected)("publishes %s with a local executor and actionable guidance", (code, name, rule) => {
+  it.each(expected)("publishes %s with a local executor and actionable guidance", (code, name, rule, messageIds) => {
     const definition = xstateMessages[name];
     expectRegistryRule(definition, {
       code, provider: "repoatlas", certainty: "static-approximation", defaultSeverity: "error",
-      executors: [{ provider: "repoatlas", integration: "custom-eslint-rule", rule: `repoatlas-xstate/${rule}`, file: "src/infrastructure/eslint/rules/xstate/index.js" }],
+      executors: [{ provider: "repoatlas", integration: "custom-eslint-rule", rule: `repoatlas-xstate/${rule}`, ...(messageIds ? { messageIds } : {}), file: "src/infrastructure/eslint/rules/xstate/index.js" }],
     });
     expect(definition.fix.length).toBeGreaterThan(30);
     expect(definition.reason.length).toBeGreaterThan(30);

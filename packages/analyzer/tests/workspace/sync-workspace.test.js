@@ -129,7 +129,7 @@ describe("workspace synchronization", () => {
       config.alias = "~";
       config.ignores.push("custom/**");
       config.rules["QUALITY-001"].options.maxLines = 500;
-      config.rules["ARCH-001"] = false;
+      config.rules["BOUNDARY-001"] = false;
       config.packagePolicy.defaultLayout = "layered";
       config.tools.typecheck.enabled = false;
       config.tools.eslint.maxOldSpaceSizeMb = 8192;

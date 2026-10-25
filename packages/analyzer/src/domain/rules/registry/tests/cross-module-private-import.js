@@ -2,6 +2,8 @@ import { defineMessage } from "#src/domain/rules/registry/define-message.js";
 
 export const crossModulePrivateImport = defineMessage({
   code: "TEST-001",
+  family: "TEST",
+  subject: "dependency-edge",
   summary: "A module-owned test must not deep-import another module's private implementation.",
   reason:
     "Tests may use private implementation details of their owning module, but cross-module private imports bypass the target module's contract and couple tests to internals.",

@@ -45,7 +45,7 @@ const appFile = fixture("src", "app", "AppShell.tsx");
 const canvasIndex = fixture("src", "features", "canvas", "index.ts");
 const mirroredCanvasTest = fixture("tests", "canvas", "canvasFrame.test.ts");
 
-const error = { message: /ARCH-007: Cross-module deep import is forbidden/ };
+const error = { message: /BOUNDARY-007: Cross-module deep import is forbidden/ };
 
 const ruleTester = new RuleTester({
   languageOptions: {

@@ -51,7 +51,7 @@ it.each([
   expect(inspected.context.decisions.filter((entry) => entry.module === "backend-integration").every((entry) => entry.source === "feature")).toBe(true);
   fs.rmSync(path.join(root, target), { recursive: true });
   const violations = checkReferenceStructure(config);
-  expect(violations).toContainEqual(expect.objectContaining({ ruleId: "STRUCTURE-002", location: { file: target } }));
+  expect(violations).toContainEqual(expect.objectContaining({ ruleId: "STRUCTURE-004", location: { file: target } }));
   expect(inspectRepositoryPath({ root, target }).status).toBe("missing-declared");
 }, 30000);
 

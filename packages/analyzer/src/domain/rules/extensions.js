@@ -105,18 +105,33 @@ function validateChecks(checks) {
 
 function validateExecutableMetadata(registry, rules, checks) {
   validateRuleRegistry(registry);
-  const ruleIds = new Set(
-    collectRuleDefinitions(registry).map(({ definition }) => definition.code),
+  const definitions = new Map(
+    collectRuleDefinitions(registry).map(({ definition }) => [definition.code, definition]),
   );
   const executableIds = [
     ...Object.values(rules).map(({ ruleId }) => ruleId),
     ...checks.map(({ ruleId }) => ruleId),
   ];
   for (const ruleId of executableIds) {
-    if (!ruleIds.has(ruleId)) {
+    if (!definitions.has(ruleId)) {
       throw new TypeError(
         `RepoAtlas extension rule "${ruleId}" must have a defineMessage() entry in extension.registry`,
       );
+    }
+  }
+  const executables = [
+    ...Object.entries(rules).map(([name, { ruleId }]) => ({ ruleId, integration: "custom-eslint-rule", rule: `repoatlas-custom/${name}` })),
+    ...checks.map(({ name, ruleId }) => ({ ruleId, integration: "repository-check", rule: name })),
+  ];
+  for (const executable of executables) {
+    const { ruleId, integration, rule } = executable;
+    if (!definitions.get(ruleId).executors.some((executor) => executor.integration === integration && executor.rule === rule)) {
+      throw new TypeError(`RepoAtlas extension rule "${ruleId}" must declare executor ${integration} "${rule}" in extension.registry.`);
+    }
+    for (const [otherId, definition] of definitions) {
+      if (otherId !== ruleId && definition.executors.some((executor) => executor.integration === integration && executor.rule === rule)) {
+        throw new TypeError(`RepoAtlas extension executor "${rule}" identifies "${ruleId}" but is also declared by "${otherId}". Give each executable one public requirement ID.`);
+      }
     }
   }
 }

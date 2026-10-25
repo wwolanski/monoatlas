@@ -338,7 +338,7 @@ describe("Knip provider", () => {
     };
 
     const { diagnostics } = normalizeKnipReport(report, {
-      root, scaffoldSettings: scaffold, ruleControls: { "DEPS-006": false },
+      root, scaffoldSettings: scaffold, ruleControls: { "DEPS-008": false },
     });
     expect(diagnostics.map(({ ruleId, evidence }) => [ruleId, evidence.item.name])).toEqual([
       ["DEPS-001", "unrelated-unused-package"],

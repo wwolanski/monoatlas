@@ -1,32 +1,29 @@
 import { describe, expect, it } from "vitest";
 
-import { referenceStructure } from "@/domain/rules/registry/project/reference-structure.js";
+import { referenceStructureRules } from "@/domain/rules/registry/project/reference-structure.js";
 
-describe("STRUCTURE-002 reference structure", () => {
-  it("publishes deterministic native-provider metadata and configuration inputs", () => {
-    expect(referenceStructure).toMatchObject({
-      code: "STRUCTURE-002",
-      capability: "repository.structure.reference",
-      certainty: "deterministic",
-      provider: "repoatlas",
-      defaultSeverity: "error",
-      executors: [
-        {
-          provider: "repoatlas",
-          integration: "native",
-          rule: "reference-structure",
-          file: "src/infrastructure/repository/checks/reference-structure.js",
-        },
-      ],
-      configuration: {
-        optionsSchema: { type: "object", additionalProperties: false },
-        inputs: expect.arrayContaining([
-          { path: "architecture", role: "architecture-profile", description: expect.any(String) },
-          { path: "paths.features", role: "feature-root", description: expect.any(String) },
-          { path: "rules.ARCH-007.options.entrypoints", role: "public-api", description: expect.any(String) },
-        ]),
-      },
+describe("atomic reference structure rules", () => {
+  it.each([
+    ["realEntries", "STRUCTURE-003", "STRUCTURE", "file-presence"],
+    ["requiredNodeKind", "STRUCTURE-004", "STRUCTURE", "directory-layout"],
+    ["featureEntrypoint", "STRUCTURE-005", "STRUCTURE", "file-presence"],
+    ["closedChildren", "STRUCTURE-006", "STRUCTURE", "directory-layout"],
+    ["representableFeatureName", "STRUCTURE-007", "STRUCTURE", "directory-layout"],
+    ["executableOutsideAssets", "PLACEMENT-003", "PLACEMENT", "responsibility-location"],
+  ])("declares %s with a fixed subject and native adapter", (name, code, family, subject) => {
+    const expectedExecutors = [expect.objectContaining({ provider: "repoatlas", integration: "native", rule: "reference-structure", file: "src/infrastructure/repository/checks/reference-structure.js" })];
+    if (code === "STRUCTURE-003") expectedExecutors.push(expect.objectContaining({ provider: "repoatlas", integration: "native", rule: "repository-symlink", file: "src/infrastructure/repository/checks/client-testing.js" }));
+    expect(referenceStructureRules[name]).toMatchObject({
+      code, family, subject, capability: code === "PLACEMENT-003" ? "repository.placement.assets" : "repository.structure.reference",
+      certainty: "deterministic", defaultSeverity: "error",
+      executors: expectedExecutors,
     });
-    expect(referenceStructure.configuration.examples).toEqual([]);
+  });
+
+  it("routes symbolic-link findings from both source and test scanners through the same native requirement", () => {
+    expect(referenceStructureRules.realEntries.executors).toContainEqual({
+      provider: "repoatlas", integration: "native", rule: "repository-symlink",
+      file: "src/infrastructure/repository/checks/client-testing.js",
+    });
   });
 });

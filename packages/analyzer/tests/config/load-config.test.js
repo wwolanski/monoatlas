@@ -77,7 +77,7 @@ packagePolicy:
   it("loads normalized rule controls from .repoatlas/config.yaml", () => {
     const root = writeConfig(`
 rules:
-  ARCH-001:
+  BOUNDARY-001:
     enabled: false
     severity: warn
     options:
@@ -85,17 +85,17 @@ rules:
     exceptions:
       - ./src/legacy/**
       - src\\legacy\\**
-  ARCH-002: false
+  BOUNDARY-002: false
 `);
 
     expect(loadConfig(root).rules).toEqual({
-      "ARCH-001": {
+      "BOUNDARY-001": {
         enabled: false,
         exceptions: ["src/legacy/**"],
         severity: "warning",
         options: { mode: "strict" },
       },
-      "ARCH-002": {
+      "BOUNDARY-002": {
         enabled: false,
         exceptions: [],
         severity: null,
@@ -185,7 +185,7 @@ tools:
   it("reports malformed rule controls through the config loader", () => {
     const root = writeConfig(`
 rules:
-  ARCH-001:
+  BOUNDARY-001:
     exceptions:
       - ../outside/**
 `);

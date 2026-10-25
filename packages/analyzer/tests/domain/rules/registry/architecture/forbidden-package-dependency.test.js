@@ -3,10 +3,10 @@ import { describe, it } from "vitest";
 import { forbiddenPackageDependency } from "@/domain/rules/registry/architecture/forbidden-package-dependency.js";
 import { expectRegistryRule } from "@tests/support/registry-rule.js";
 
-describe("ARCH-022 forbiddenPackageDependency", () => {
+describe("BOUNDARY-018 forbiddenPackageDependency", () => {
   it("keeps the registry and executor contract", () => {
     expectRegistryRule(forbiddenPackageDependency, {
-      code: "ARCH-022",
+      code: "BOUNDARY-018",
       provider: "repoatlas",
       certainty: "deterministic",
       defaultSeverity: "error",

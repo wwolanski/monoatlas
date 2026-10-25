@@ -68,11 +68,11 @@ describe("M3 public policy projections and explanations", () => {
       contentKind: "example", uiRole: undefined, open: false, allowFiles: false });
     const withExample = resolveArchitecturePolicyModel({ references: [ordinary] });
     expect(comparePolicyEffects(full, withExample)).toMatchObject({ status: "unchanged", semanticChange: false });
-    expect(getArchitecturePolicyProjection(full, { effectId: "ui-model-purity" }).nodes.some(({ path }) => path === modelPath)).toBe(true);
+    expect(getArchitecturePolicyProjection(full, { effectId: "ui-model-runtime-boundary" }).nodes.some(({ path }) => path === modelPath)).toBe(true);
     const withoutModel = structuredClone(ref);
     withoutModel.nodes = withoutModel.nodes.filter(({ uiRole }) => uiRole !== "model");
     const change = comparePolicyEffects(full, resolveArchitecturePolicyModel({ references: [withoutModel] }));
-    expect(change.changes.find(({ definitionId }) => definitionId === "ui-model-purity"))
+    expect(change.changes.find(({ definitionId }) => definitionId === "ui-model-runtime-boundary"))
       .toMatchObject({ status: "changed", changed: expect.arrayContaining(["scope"]), semanticChange: true });
   });
 
@@ -175,9 +175,9 @@ describe("M3 public policy projections and explanations", () => {
     expect(state(filtered)).toEqual(state(full));
     expect(state(collapsed)).toEqual(state(full));
     expect(filtered.nodes.some(({ path }) => path === modelPath)).toBe(false);
-    expect(getArchitecturePolicyProjection(filtered, { effectId: "ui-model-purity" }).hiddenTargets)
-      .toContainEqual({ instanceId: full.effects.find(({ definitionId }) => definitionId === "ui-model-purity").instanceId, path: modelPath });
-    expect(evaluation(inspect(filtered, modelPath), "ui-model-purity")).toMatchObject({ permission: "conditional" });
+    expect(getArchitecturePolicyProjection(filtered, { effectId: "ui-model-runtime-boundary" }).hiddenTargets)
+      .toContainEqual({ instanceId: full.effects.find(({ definitionId }) => definitionId === "ui-model-runtime-boundary").instanceId, path: modelPath });
+    expect(evaluation(inspect(filtered, modelPath), "ui-model-runtime-boundary")).toMatchObject({ permission: "conditional" });
     expect(evaluation(inspect(filtered, modelPath))).toBeUndefined();
   });
 
@@ -209,15 +209,17 @@ describe("M3 public policy projections and explanations", () => {
   it("explains model purity using its actual ui-model cause and optional structure", () => {
     const value = model({ "ui-model": "directory" });
     const path = "src/features/orders/ui/model/view-model.ts";
-    const explanation = explainArchitectureControl(value, { path, kind: "file", ruleId: "ARCH-033" });
-    const purityExplanation = explanation.effects.find(({ effect }) => effect.definitionId === "ui-model-purity");
+    const explanation = explainArchitectureControl(value, { path, kind: "file", ruleId: "BOUNDARY-033" });
+    const purityExplanation = explanation.effects.find(({ effect }) => effect.definitionId === "ui-model-runtime-boundary");
     expect(explanation).toMatchObject({ status: "available", execution: null });
-    expect(purityExplanation.effect).toMatchObject({ definitionId: "ui-model-purity", parameters: { placement: "directory" } });
+    expect(purityExplanation.effect).toMatchObject({ definitionId: "ui-model-runtime-boundary", parameters: { placement: "directory" } });
     expect(purityExplanation.effect.origins.map(({ decision }) => decision.id)).toEqual(expect.arrayContaining(["ui-model", "ui-model-mappers", "ui-model-formatters"]));
-    expect(evaluation(inspect(value, path), "ui-model-purity")).toMatchObject({ permission: "conditional" });
+    expect(evaluation(inspect(value, path), "ui-model-runtime-boundary")).toMatchObject({ permission: "conditional" });
+    expect(evaluation(inspect(value, path), "ui-model-input-purity")).toMatchObject({ permission: "conditional" });
+    expect(evaluation(inspect(value, path), "ui-model-effect-purity")).toMatchObject({ permission: "conditional" });
     expect(value.boundaries.find(({ uiRole }) => uiRole === "model")).toMatchObject({ presence: "optional", kind: "directory" });
     expect(getArchitecturePolicyProjection(value, { policyId: "ui-ownership" }).effects.map(({ definitionId }) => definitionId))
-      .toContain("ui-model-purity");
+      .toEqual(expect.arrayContaining(["ui-model-input-purity", "ui-model-effect-purity", "ui-model-runtime-boundary"]));
   });
 
   it("keeps disabled/excluded checker coverage and rule evidence separate from effect execution", () => {
@@ -251,8 +253,8 @@ describe("M3 public policy projections and explanations", () => {
     expect(inspect(value, "src/features/orders/misc/api")).toMatchObject({ status: "unrecognized", effects: [] });
     expect(inspect(value, "src/features/orders/domain/Value.ts").effects).toEqual([]);
     expect(getArchitecturePolicyProjection(value, { effectId: "unmapped" })).toMatchObject({ status: "unsupported", effects: [] });
-    expect(getRuleArchitectureMetadata("ARCH-001").projection.support).toBe("unsupported");
-    expect(getRuleArchitectureMetadata("ARCH-033").effects[0].inputs.find(({ source }) => source === "decision").decision).not.toHaveProperty("value");
+    expect(getRuleArchitectureMetadata("BOUNDARY-001").projection.support).toBe("unsupported");
+    expect(getRuleArchitectureMetadata("BOUNDARY-033").effects[0].inputs.find(({ source }) => source === "decision").decision).not.toHaveProperty("value");
   });
 
   it("reports an unevaluated mapped effect as unsupported without turning it into a prohibition", () => {

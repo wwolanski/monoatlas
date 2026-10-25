@@ -13,11 +13,11 @@ function inspect(path: string) {
 
 describe("node inspection context", () => {
   it("keeps feature decisions, flows and reviews out of unrelated repository locations", () => {
-    expect(inspect("src")).toEqual({ rules: ["STRUCTURE-002"], reviews: [], decisions: [], presets: [], flows: [], policies: [] });
+    expect(inspect("src")).toEqual({ rules: ["STRUCTURE-003", "STRUCTURE-004", "STRUCTURE-006"], reviews: [], decisions: [], presets: [], flows: [], policies: [] });
   });
   it("lists each automated rule once and separates review guidance", () => {
     const result = inspect("src/features/orders/infrastructure/api/cache/invalidation");
-    expect(result.rules.filter((id) => id === "STRUCTURE-002")).toHaveLength(1);
+    expect(result.rules.filter((id) => id === "STRUCTURE-005")).toHaveLength(1);
     expect(new Set(result.rules).size).toBe(result.rules.length);
     expect(result.reviews).toEqual(expect.arrayContaining([expect.objectContaining({ label: "Event-driven cache invalidation" })]));
     expect(result.decisions.map((decision) => decision.id)).toEqual(["cache-invalidation", "server-cache-library"]);

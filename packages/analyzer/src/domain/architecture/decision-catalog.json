@@ -74,7 +74,7 @@
         ],
         "checks": [
           {
-            "rule": "ARCH-031",
+            "rule": "PLACEMENT-001",
             "evidence": "recognized-hook-declaration",
             "limitations": "Arbitrary wrapper semantics and hook responsibility require review."
           }
@@ -157,7 +157,7 @@
         ],
         "checks": [
           {
-            "rule": "ARCH-034",
+            "rule": "PLACEMENT-002",
             "evidence": "recognized-presentation-file-location",
             "limitations": "Filename and directory classification is a static convention; it does not establish that every operation is a presentation concern."
           }
@@ -258,14 +258,198 @@
         }
       },
       {
-        "id": "ui-model-purity",
-        "label": "Presentation model runtime dependencies",
-        "description": "Declared presentation models, mappers and formatters reject recognized React and state runtime values; recognized direct input mutation and side effects are also checked.",
+        "id": "ui-model-input-purity",
+        "label": "Presentation model input immutability",
+        "description": "Recognized presentation transformations do not mutate their input values.",
+        "policy": "ui-ownership",
+        "kind": "mechanism-use",
+        "scope": "feature",
+        "module": "ui",
+        "subject": "input-write",
+        "area": {
+          "role": [
+            "ui"
+          ],
+          "uiRole": [
+            "model",
+            "mapper",
+            "formatter"
+          ]
+        },
+        "targets": {
+          "role": [
+            "ui"
+          ],
+          "uiRole": [
+            "model",
+            "mapper",
+            "formatter"
+          ]
+        },
+        "parameters": {
+          "placement": {
+            "source": "decision",
+            "id": "ui-model",
+            "influence": "scope",
+            "purposes": [
+              "establishment",
+              "target"
+            ]
+          },
+          "mappers": {
+            "source": "decision",
+            "id": "ui-model-mappers",
+            "influence": "scope",
+            "purposes": [
+              "target"
+            ]
+          },
+          "formatters": {
+            "source": "decision",
+            "id": "ui-model-formatters",
+            "influence": "scope",
+            "purposes": [
+              "target"
+            ]
+          },
+          "uiRole": {
+            "source": "role",
+            "field": "uiRole",
+            "influence": "scope",
+            "purposes": [
+              "target"
+            ]
+          },
+          "state": {
+            "source": "state-contract",
+            "field": "statePolicy",
+            "influence": "context",
+            "purposes": [
+              "parameterization"
+            ]
+          }
+        },
+        "establishedBy": "placement",
+        "conditions": [
+          {
+            "id": "direct-input-mutation",
+            "description": "Recognizes direct writes to an input or its statically visible nested values."
+          }
+        ],
+        "checks": [
+          {
+            "rule": "PURITY-002",
+            "evidence": "recognized-direct-input-mutation",
+            "limitations": "Static analysis covers recognized direct mutation patterns; it does not prove arbitrary helper purity."
+          }
+        ],
+        "combination": "all-constraints",
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The catalog records activation and scope; per-operation adapter evidence remains separate from policy metadata."
+        }
+      },
+      {
+        "id": "ui-model-effect-purity",
+        "label": "Presentation model effect purity",
+        "description": "Recognized presentation transformations do not perform recognized external effects.",
+        "policy": "ui-ownership",
+        "kind": "mechanism-use",
+        "scope": "feature",
+        "module": "ui",
+        "subject": "external-effect",
+        "area": {
+          "role": [
+            "ui"
+          ],
+          "uiRole": [
+            "model",
+            "mapper",
+            "formatter"
+          ]
+        },
+        "targets": {
+          "role": [
+            "ui"
+          ],
+          "uiRole": [
+            "model",
+            "mapper",
+            "formatter"
+          ]
+        },
+        "parameters": {
+          "placement": {
+            "source": "decision",
+            "id": "ui-model",
+            "influence": "scope",
+            "purposes": [
+              "establishment",
+              "target"
+            ]
+          },
+          "mappers": {
+            "source": "decision",
+            "id": "ui-model-mappers",
+            "influence": "scope",
+            "purposes": [
+              "target"
+            ]
+          },
+          "formatters": {
+            "source": "decision",
+            "id": "ui-model-formatters",
+            "influence": "scope",
+            "purposes": [
+              "target"
+            ]
+          },
+          "uiRole": {
+            "source": "role",
+            "field": "uiRole",
+            "influence": "scope",
+            "purposes": [
+              "target"
+            ]
+          },
+          "state": {
+            "source": "state-contract",
+            "field": "statePolicy",
+            "influence": "context",
+            "purposes": [
+              "parameterization"
+            ]
+          }
+        },
+        "establishedBy": "placement",
+        "conditions": [
+          {
+            "id": "recognized-effects",
+            "description": "Recognizes supported external effect patterns in classified presentation files; arbitrary helper behavior still requires review."
+          }
+        ],
+        "checks": [
+          {
+            "rule": "PURITY-001",
+            "evidence": "recognized-external-effect",
+            "limitations": "Static analysis covers supported effect patterns; it does not prove arbitrary helper purity."
+          }
+        ],
+        "combination": "all-constraints",
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The catalog records activation and scope; per-operation adapter evidence remains separate from policy metadata."
+        }
+      },
+      {
+        "id": "ui-model-runtime-boundary",
+        "label": "Presentation model runtime boundary",
+        "description": "Presentation models, mappers and formatters remain independent of React, state, UI consumers and application or infrastructure operations.",
         "policy": "ui-ownership",
         "kind": "dependency-access",
         "scope": "feature",
         "module": "ui",
-        "subject": "presentation-model-runtime",
+        "subject": "dependency-edge",
         "area": {
           "role": [
             "ui"
@@ -333,18 +517,106 @@
         "conditions": [
           {
             "id": "runtime-value",
-            "description": "Recognizes React and state runtime values imported, used or re-exported by classified presentation files; type-only dependencies remain independent."
-          },
-          {
-            "id": "recognized-effects",
-            "description": "Recognizes direct input mutation and supported side-effect patterns; arbitrary helper behavior still requires review."
+            "description": "Recognizes React, state and UI consumer runtime values, JSX runtime use, and application or infrastructure operation dependencies; type-only dependencies remain independent."
           }
         ],
         "checks": [
           {
-            "rule": "ARCH-033",
+            "rule": "BOUNDARY-033",
             "evidence": "recognized-model-runtime-dependency",
-            "limitations": "Static analysis covers recognized imports, mutations and effects in classified presentation files; it does not prove arbitrary helper purity."
+            "limitations": "Static analysis covers recognized runtime imports, re-exports, JSX and dependency edges; broader semantic responsibility requires review."
+          }
+        ],
+        "combination": "all-constraints",
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The catalog records activation and scope; per-operation adapter evidence remains separate from policy metadata."
+        }
+      },
+      {
+        "id": "ui-formatter-mapper-boundary",
+        "label": "Formatter and mapper boundary",
+        "description": "Presentation formatters do not depend on presentation mappers.",
+        "policy": "ui-ownership",
+        "kind": "dependency-access",
+        "scope": "feature",
+        "module": "ui",
+        "subject": "dependency-edge",
+        "area": {
+          "role": [
+            "ui"
+          ],
+          "uiRole": [
+            "model",
+            "mapper",
+            "formatter"
+          ]
+        },
+        "targets": {
+          "role": [
+            "ui"
+          ],
+          "uiRole": [
+            "model",
+            "mapper",
+            "formatter"
+          ]
+        },
+        "parameters": {
+          "placement": {
+            "source": "decision",
+            "id": "ui-model",
+            "influence": "scope",
+            "purposes": [
+              "establishment",
+              "target"
+            ]
+          },
+          "mappers": {
+            "source": "decision",
+            "id": "ui-model-mappers",
+            "influence": "scope",
+            "purposes": [
+              "target"
+            ]
+          },
+          "formatters": {
+            "source": "decision",
+            "id": "ui-model-formatters",
+            "influence": "scope",
+            "purposes": [
+              "target"
+            ]
+          },
+          "uiRole": {
+            "source": "role",
+            "field": "uiRole",
+            "influence": "scope",
+            "purposes": [
+              "target"
+            ]
+          },
+          "state": {
+            "source": "state-contract",
+            "field": "statePolicy",
+            "influence": "context",
+            "purposes": [
+              "parameterization"
+            ]
+          }
+        },
+        "establishedBy": "placement",
+        "conditions": [
+          {
+            "id": "formatter-mapper-edge",
+            "description": "Applies when a recognized formatter imports or re-exports a recognized mapper at runtime."
+          }
+        ],
+        "checks": [
+          {
+            "rule": "BOUNDARY-034",
+            "evidence": "formatter-to-mapper-dependency",
+            "limitations": "Static analysis covers recognized formatter-to-mapper dependency edges."
           }
         ],
         "combination": "all-constraints",
@@ -404,7 +676,7 @@
         ],
         "checks": [
           {
-            "rule": "STRUCTURE-002",
+            "rule": "STRUCTURE-004",
             "evidence": "filesystem-structure",
             "limitations": "Rule-level execution is not evidence for each optional node or effect."
           }
@@ -483,7 +755,7 @@
         ],
         "checks": [
           {
-            "rule": "STRUCTURE-002",
+            "rule": "STRUCTURE-004",
             "evidence": "filesystem-structure",
             "limitations": "This reference does not claim that the rule ran or each effect passed."
           }
@@ -1012,27 +1284,96 @@
         "scope": "feature",
         "module": "client-state",
         "subject": "client-state-atomic-subscriptions",
-        "area": { "role": ["domain", "application", "infrastructure", "ui", "composition"] },
-        "targets": { "stateRole": ["store", "action", "runtime", "binding", "selector", "workflow"] },
+        "area": {
+          "role": [
+            "domain",
+            "application",
+            "infrastructure",
+            "ui",
+            "composition"
+          ]
+        },
+        "targets": {
+          "stateRole": [
+            "store",
+            "action",
+            "runtime",
+            "binding",
+            "selector",
+            "workflow"
+          ]
+        },
         "parameters": {
-          "strategy": { "source": "decision", "id": "state-subscriptions", "influence": "context", "purposes": ["establishment", "parameterization"] },
-          "engine": { "source": "decision", "id": "state-engine", "influence": "availability", "purposes": ["parameterization"] },
-          "state": { "source": "state-contract", "field": "statePolicy", "influence": "context", "purposes": ["target"] },
-          "owner": { "source": "role", "field": "owner", "influence": "scope", "purposes": ["target"] }
+          "strategy": {
+            "source": "decision",
+            "id": "state-subscriptions",
+            "influence": "context",
+            "purposes": [
+              "establishment",
+              "parameterization"
+            ]
+          },
+          "engine": {
+            "source": "decision",
+            "id": "state-engine",
+            "influence": "availability",
+            "purposes": [
+              "parameterization"
+            ]
+          },
+          "state": {
+            "source": "state-contract",
+            "field": "statePolicy",
+            "influence": "context",
+            "purposes": [
+              "target"
+            ]
+          },
+          "owner": {
+            "source": "role",
+            "field": "owner",
+            "influence": "scope",
+            "purposes": [
+              "target"
+            ]
+          }
         },
         "establishedBy": "strategy",
         "conditions": [
-          { "id": "actual-state-owner", "description": "The actual Zustand store uses atomic subscriptions." },
-          { "id": "atomic-destructuring", "description": "Destructured selections are split into individual selector calls." }
+          {
+            "id": "actual-state-owner",
+            "description": "The actual Zustand store uses atomic subscriptions."
+          },
+          {
+            "id": "atomic-destructuring",
+            "description": "Destructured selections are split into individual selector calls."
+          }
         ],
         "checks": [
-          { "rule": "ZUSTAND-003", "evidence": "recognized-atomic-zustand-destructuring", "limitations": "Requires the actual store target and a recognized destructured subscription." }
+          {
+            "rule": "ZUSTAND-003",
+            "evidence": "recognized-atomic-zustand-destructuring",
+            "limitations": "Requires the actual store target and a recognized destructured subscription."
+          }
         ],
         "combination": "all-constraints",
-        "projection": { "support": "metadata-only", "reason": "The catalog records activation and scope; per-operation adapter evidence remains separate from policy metadata." },
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The catalog records activation and scope; per-operation adapter evidence remains separate from policy metadata."
+        },
         "when": [
-          { "decision": "state-engine", "values": ["zustand"] },
-          { "decision": "state-subscriptions", "values": ["atomic"] }
+          {
+            "decision": "state-engine",
+            "values": [
+              "zustand"
+            ]
+          },
+          {
+            "decision": "state-subscriptions",
+            "values": [
+              "atomic"
+            ]
+          }
         ]
       },
       {
@@ -1548,27 +1889,96 @@
         "scope": "feature",
         "module": "ui-state",
         "subject": "ui-state-atomic-subscriptions",
-        "area": { "role": ["domain", "application", "infrastructure", "ui", "composition"] },
-        "targets": { "stateRole": ["store", "action", "runtime", "binding", "selector", "workflow"] },
+        "area": {
+          "role": [
+            "domain",
+            "application",
+            "infrastructure",
+            "ui",
+            "composition"
+          ]
+        },
+        "targets": {
+          "stateRole": [
+            "store",
+            "action",
+            "runtime",
+            "binding",
+            "selector",
+            "workflow"
+          ]
+        },
         "parameters": {
-          "strategy": { "source": "decision", "id": "ui-state-subscriptions", "influence": "context", "purposes": ["establishment", "parameterization"] },
-          "engine": { "source": "decision", "id": "ui-state-engine", "influence": "availability", "purposes": ["parameterization"] },
-          "state": { "source": "state-contract", "field": "statePolicy", "influence": "context", "purposes": ["target"] },
-          "owner": { "source": "role", "field": "owner", "influence": "scope", "purposes": ["target"] }
+          "strategy": {
+            "source": "decision",
+            "id": "ui-state-subscriptions",
+            "influence": "context",
+            "purposes": [
+              "establishment",
+              "parameterization"
+            ]
+          },
+          "engine": {
+            "source": "decision",
+            "id": "ui-state-engine",
+            "influence": "availability",
+            "purposes": [
+              "parameterization"
+            ]
+          },
+          "state": {
+            "source": "state-contract",
+            "field": "statePolicy",
+            "influence": "context",
+            "purposes": [
+              "target"
+            ]
+          },
+          "owner": {
+            "source": "role",
+            "field": "owner",
+            "influence": "scope",
+            "purposes": [
+              "target"
+            ]
+          }
         },
         "establishedBy": "strategy",
         "conditions": [
-          { "id": "actual-state-owner", "description": "The actual Zustand store uses atomic subscriptions." },
-          { "id": "atomic-destructuring", "description": "Destructured selections are split into individual selector calls." }
+          {
+            "id": "actual-state-owner",
+            "description": "The actual Zustand store uses atomic subscriptions."
+          },
+          {
+            "id": "atomic-destructuring",
+            "description": "Destructured selections are split into individual selector calls."
+          }
         ],
         "checks": [
-          { "rule": "ZUSTAND-003", "evidence": "recognized-atomic-zustand-destructuring", "limitations": "Requires the actual store target and a recognized destructured subscription." }
+          {
+            "rule": "ZUSTAND-003",
+            "evidence": "recognized-atomic-zustand-destructuring",
+            "limitations": "Requires the actual store target and a recognized destructured subscription."
+          }
         ],
         "combination": "all-constraints",
-        "projection": { "support": "metadata-only", "reason": "The catalog records activation and scope; per-operation adapter evidence remains separate from policy metadata." },
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The catalog records activation and scope; per-operation adapter evidence remains separate from policy metadata."
+        },
         "when": [
-          { "decision": "ui-state-engine", "values": ["zustand"] },
-          { "decision": "ui-state-subscriptions", "values": ["atomic"] }
+          {
+            "decision": "ui-state-engine",
+            "values": [
+              "zustand"
+            ]
+          },
+          {
+            "decision": "ui-state-subscriptions",
+            "values": [
+              "atomic"
+            ]
+          }
         ]
       },
       {
@@ -2194,27 +2604,96 @@
         "scope": "repository",
         "module": "global-state",
         "subject": "global-state-atomic-subscriptions",
-        "area": { "role": ["domain", "application", "infrastructure", "ui", "composition"] },
-        "targets": { "stateRole": ["store", "action", "runtime", "binding", "selector", "workflow"] },
+        "area": {
+          "role": [
+            "domain",
+            "application",
+            "infrastructure",
+            "ui",
+            "composition"
+          ]
+        },
+        "targets": {
+          "stateRole": [
+            "store",
+            "action",
+            "runtime",
+            "binding",
+            "selector",
+            "workflow"
+          ]
+        },
         "parameters": {
-          "strategy": { "source": "decision", "id": "global-state-subscriptions", "influence": "context", "purposes": ["establishment", "parameterization"] },
-          "engine": { "source": "decision", "id": "global-state-engine", "influence": "availability", "purposes": ["parameterization"] },
-          "state": { "source": "state-contract", "field": "statePolicy", "influence": "context", "purposes": ["target"] },
-          "owner": { "source": "role", "field": "owner", "influence": "scope", "purposes": ["target"] }
+          "strategy": {
+            "source": "decision",
+            "id": "global-state-subscriptions",
+            "influence": "context",
+            "purposes": [
+              "establishment",
+              "parameterization"
+            ]
+          },
+          "engine": {
+            "source": "decision",
+            "id": "global-state-engine",
+            "influence": "availability",
+            "purposes": [
+              "parameterization"
+            ]
+          },
+          "state": {
+            "source": "state-contract",
+            "field": "statePolicy",
+            "influence": "context",
+            "purposes": [
+              "target"
+            ]
+          },
+          "owner": {
+            "source": "role",
+            "field": "owner",
+            "influence": "scope",
+            "purposes": [
+              "target"
+            ]
+          }
         },
         "establishedBy": "strategy",
         "conditions": [
-          { "id": "actual-state-owner", "description": "The actual Zustand store uses atomic subscriptions." },
-          { "id": "atomic-destructuring", "description": "Destructured selections are split into individual selector calls." }
+          {
+            "id": "actual-state-owner",
+            "description": "The actual Zustand store uses atomic subscriptions."
+          },
+          {
+            "id": "atomic-destructuring",
+            "description": "Destructured selections are split into individual selector calls."
+          }
         ],
         "checks": [
-          { "rule": "ZUSTAND-003", "evidence": "recognized-atomic-zustand-destructuring", "limitations": "Requires the actual store target and a recognized destructured subscription." }
+          {
+            "rule": "ZUSTAND-003",
+            "evidence": "recognized-atomic-zustand-destructuring",
+            "limitations": "Requires the actual store target and a recognized destructured subscription."
+          }
         ],
         "combination": "all-constraints",
-        "projection": { "support": "metadata-only", "reason": "The catalog records activation and scope; per-operation adapter evidence remains separate from policy metadata." },
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The catalog records activation and scope; per-operation adapter evidence remains separate from policy metadata."
+        },
         "when": [
-          { "decision": "global-state-engine", "values": ["zustand"] },
-          { "decision": "global-state-subscriptions", "values": ["atomic"] }
+          {
+            "decision": "global-state-engine",
+            "values": [
+              "zustand"
+            ]
+          },
+          {
+            "decision": "global-state-subscriptions",
+            "values": [
+              "atomic"
+            ]
+          }
         ]
       },
       {
@@ -3236,8 +3715,8 @@
               "role": "infrastructure",
               "description": "Generic transport configuration only. Feature endpoints and DTO mapping remain private to features.",
               "rules": [
-                "ARCH-024",
-                "ARCH-025"
+                "BOUNDARY-019",
+                "BOUNDARY-020"
               ],
               "nodeId": "transport.shared-http",
               "inheritRules": false,
@@ -4445,8 +4924,11 @@
               "seedSelection": "file",
               "uiRole": "model",
               "rules": [
-                "ARCH-033",
-                "ARCH-034"
+                "PURITY-001",
+                "PURITY-002",
+                "BOUNDARY-033",
+                "BOUNDARY-034",
+                "PLACEMENT-002"
               ]
             }
           ]
@@ -4471,8 +4953,11 @@
               "open": true,
               "description": "Pure presentation helpers; shared-state projections belong to their owner’s selectors.",
               "rules": [
-                "ARCH-033",
-                "ARCH-034"
+                "PURITY-001",
+                "PURITY-002",
+                "BOUNDARY-033",
+                "BOUNDARY-034",
+                "PLACEMENT-002"
               ],
               "uiRole": "model"
             },
@@ -4491,8 +4976,11 @@
               "seedSelection": "file",
               "uiRole": "model",
               "rules": [
-                "ARCH-033",
-                "ARCH-034"
+                "PURITY-001",
+                "PURITY-002",
+                "BOUNDARY-033",
+                "BOUNDARY-034",
+                "PLACEMENT-002"
               ]
             }
           ]
@@ -4551,8 +5039,11 @@
               "open": true,
               "uiRole": "mapper",
               "rules": [
-                "ARCH-033",
-                "ARCH-034"
+                "PURITY-001",
+                "PURITY-002",
+                "BOUNDARY-033",
+                "BOUNDARY-034",
+                "PLACEMENT-002"
               ]
             },
             {
@@ -4570,8 +5061,11 @@
               "seedSelection": "file",
               "uiRole": "mapper",
               "rules": [
-                "ARCH-033",
-                "ARCH-034"
+                "PURITY-001",
+                "PURITY-002",
+                "BOUNDARY-033",
+                "BOUNDARY-034",
+                "PLACEMENT-002"
               ]
             }
           ]
@@ -4630,8 +5124,11 @@
               "open": true,
               "uiRole": "formatter",
               "rules": [
-                "ARCH-033",
-                "ARCH-034"
+                "PURITY-001",
+                "PURITY-002",
+                "BOUNDARY-033",
+                "BOUNDARY-034",
+                "PLACEMENT-002"
               ]
             },
             {
@@ -4649,8 +5146,11 @@
               "seedSelection": "file",
               "uiRole": "formatter",
               "rules": [
-                "ARCH-033",
-                "ARCH-034"
+                "PURITY-001",
+                "PURITY-002",
+                "BOUNDARY-033",
+                "BOUNDARY-034",
+                "PLACEMENT-002"
               ]
             }
           ]
@@ -5226,14 +5726,14 @@
         {
           "kind": "imports",
           "rules": [
-            "ARCH-001",
-            "ARCH-002",
-            "ARCH-003",
-            "ARCH-004",
-            "ARCH-005",
-            "ARCH-006",
-            "ARCH-010",
-            "ARCH-015"
+            "BOUNDARY-001",
+            "BOUNDARY-002",
+            "BOUNDARY-003",
+            "BOUNDARY-004",
+            "BOUNDARY-005",
+            "BOUNDARY-006",
+            "BOUNDARY-009",
+            "BOUNDARY-013"
           ],
           "description": "Keep dependency direction based on architectural roles, regardless of directory granularity."
         }
@@ -5251,16 +5751,16 @@
         {
           "kind": "structure",
           "rules": [
-            "STRUCTURE-002"
+            "STRUCTURE-004"
           ],
           "description": "Keep endpoints in the declared feature infrastructure."
         },
         {
           "kind": "imports",
           "rules": [
-            "ARCH-004",
-            "ARCH-006",
-            "ARCH-008"
+            "BOUNDARY-004",
+            "BOUNDARY-006",
+            "API-001"
           ],
           "description": "Application and UI depend on contracts; infrastructure remains private."
         },
@@ -5284,16 +5784,18 @@
         {
           "kind": "structure",
           "rules": [
-            "STRUCTURE-002"
+            "STRUCTURE-004"
           ],
           "description": "Use the selected shared or feature-local transport boundary."
         },
         {
           "kind": "imports",
           "rules": [
-            "ARCH-026",
-            "ARCH-004",
-            "ARCH-006"
+            "BOUNDARY-021",
+            "BOUNDARY-022",
+            "BOUNDARY-023",
+            "BOUNDARY-004",
+            "BOUNDARY-006"
           ],
           "description": "Do not import concrete HTTP transport from application or UI."
         }
@@ -5309,7 +5811,7 @@
         {
           "kind": "structure",
           "rules": [
-            "STRUCTURE-002"
+            "STRUCTURE-004"
           ],
           "description": "Keep transport contracts and mappings in the selected directories."
         },
@@ -5331,14 +5833,14 @@
         {
           "kind": "structure",
           "rules": [
-            "STRUCTURE-002"
+            "STRUCTURE-004"
           ],
           "description": "Keep state and selectors in their selected feature-owned locations."
         },
         {
           "kind": "imports",
           "rules": [
-            "ARCH-005"
+            "BOUNDARY-005"
           ],
           "description": "Application state remains independent of presentation. UI-owned state has its own optional boundary."
         },
@@ -5359,15 +5861,17 @@
         {
           "kind": "structure",
           "rules": [
-            "STRUCTURE-002"
+            "STRUCTURE-004"
           ],
           "description": "Place UI logic in its chosen component, logic or hooks location."
         },
         {
           "kind": "imports",
           "rules": [
-            "ARCH-006",
-            "ARCH-026"
+            "BOUNDARY-006",
+            "BOUNDARY-021",
+            "BOUNDARY-022",
+            "BOUNDARY-023"
           ],
           "description": "UI consumes application contracts and does not import transport."
         },
@@ -5379,29 +5883,47 @@
         {
           "kind": "responsibility",
           "rules": [
-            "ARCH-031"
+            "PLACEMENT-001"
           ],
           "description": "Recognized custom hook declarations follow the fixed ui/hooks boundary."
         },
         {
           "kind": "responsibility",
           "rules": [
-            "ARCH-034"
+            "PLACEMENT-002"
           ],
           "description": "Recognized model, mapper and formatter files follow their selected UI placement decisions. Naming and placement do not prove semantic ownership."
         },
         {
           "kind": "structure",
           "rules": [
-            "REACT-001",
-            "REACT-002",
+            "REACT-017",
+            "REACT-018",
+            "REACT-019",
+            "REACT-020",
+            "REACT-021",
+            "REACT-022",
+            "REACT-023",
+            "REACT-024",
+            "REACT-025",
+            "REACT-026",
+            "REACT-027",
+            "REACT-028",
+            "REACT-029",
+            "REACT-030",
+            "REACT-031",
             "REACT-003",
-            "REACT-004",
+            "REACT-032",
+            "REACT-033",
+            "REACT-034",
+            "REACT-035",
+            "REACT-036",
             "REACT-005",
             "REACT-006",
             "REACT-007",
             "REACT-008",
-            "REACT-009",
+            "REACT-037",
+            "REACT-038",
             "REACT-010",
             "REACT-011",
             "REACT-012",
@@ -5415,7 +5937,10 @@
         {
           "kind": "imports",
           "rules": [
-            "ARCH-033"
+            "PURITY-001",
+            "PURITY-002",
+            "BOUNDARY-033",
+            "BOUNDARY-034"
           ],
           "description": "Recognized presentation models, mappers and formatters reject React and state runtime values, direct input mutation and supported side effects. Static recognition does not prove arbitrary helper purity."
         }
@@ -5434,16 +5959,16 @@
         {
           "kind": "structure",
           "rules": [
-            "STRUCTURE-002"
+            "STRUCTURE-004"
           ],
           "description": "Keep the remote cache under feature infrastructure."
         },
         {
           "kind": "imports",
           "rules": [
-            "ARCH-004",
-            "ARCH-006",
-            "ARCH-008"
+            "BOUNDARY-004",
+            "BOUNDARY-006",
+            "API-001"
           ],
           "description": "Application and UI cannot import cache adapters directly; composition injects contracts."
         },
@@ -5466,15 +5991,15 @@
         {
           "kind": "structure",
           "rules": [
-            "STRUCTURE-002"
+            "STRUCTURE-004"
           ],
           "description": "Declare application events, cache invalidation adapters and composition wiring."
         },
         {
           "kind": "imports",
           "rules": [
-            "ARCH-004",
-            "ARCH-015"
+            "BOUNDARY-004",
+            "BOUNDARY-013"
           ],
           "description": "Events cross through injected contracts; application cannot import cache infrastructure or composition."
         },
@@ -5497,17 +6022,22 @@
         {
           "kind": "imports",
           "rules": [
-            "ARCH-027",
-            "ARCH-004",
-            "ARCH-006",
-            "ARCH-015"
+            "BOUNDARY-024",
+            "BOUNDARY-025",
+            "BOUNDARY-004",
+            "BOUNDARY-006",
+            "BOUNDARY-013"
           ],
           "description": "Check explicit Query activation and allowed package roles; application and UI cannot import infrastructure or composition internals."
         },
         {
           "kind": "structure",
           "rules": [
-            "DEPS-006"
+            "DEPS-008",
+            "DEPS-009",
+            "DEPS-010",
+            "DEPS-011",
+            "DEPS-012"
           ],
           "description": "Check the owning package manifest and resolved installed versions for the active Query integration."
         },
@@ -5544,7 +6074,7 @@
         {
           "kind": "structure",
           "rules": [
-            "STRUCTURE-002"
+            "STRUCTURE-004"
           ],
           "description": "Require selected state boundaries, never example store implementations."
         },
@@ -5592,7 +6122,8 @@
         {
           "kind": "imports",
           "rules": [
-            "ARCH-027",
+            "BOUNDARY-024",
+            "BOUNDARY-025",
             "BOUNDARY-026",
             "STATE-001",
             "STATE-003",
@@ -5616,7 +6147,11 @@
         {
           "kind": "structure",
           "rules": [
-            "DEPS-006"
+            "DEPS-008",
+            "DEPS-009",
+            "DEPS-010",
+            "DEPS-011",
+            "DEPS-012"
           ],
           "description": "Verify supported declared and installed Zustand versions in the owning package."
         },
@@ -5666,7 +6201,8 @@
         {
           "kind": "imports",
           "rules": [
-            "ARCH-027",
+            "BOUNDARY-024",
+            "BOUNDARY-025",
             "BOUNDARY-026",
             "STATE-001",
             "STATE-003",
@@ -5687,7 +6223,11 @@
         {
           "kind": "structure",
           "rules": [
-            "DEPS-006"
+            "DEPS-008",
+            "DEPS-009",
+            "DEPS-010",
+            "DEPS-011",
+            "DEPS-012"
           ],
           "description": "Verify declared and installed supported XState and React adapter versions."
         },
@@ -5697,9 +6237,14 @@
             "XSTATE-001",
             "XSTATE-002",
             "XSTATE-003",
-            "XSTATE-004",
+            "XSTATE-009",
+            "XSTATE-010",
             "XSTATE-005",
-            "XSTATE-006",
+            "XSTATE-011",
+            "XSTATE-012",
+            "XSTATE-013",
+            "XSTATE-014",
+            "XSTATE-015",
             "XSTATE-007",
             "XSTATE-008"
           ],
@@ -6118,7 +6663,7 @@
       "open": true,
       "description": "React presentation hooks and separately owned state bindings. General hook placement follows the UI hooks choice; child bindings retain their state owner.",
       "rules": [
-        "ARCH-031"
+        "PLACEMENT-001"
       ],
       "responsibility": "Łączy mechanizmy Reacta ze store’em i udostępnia wygodne API komponentom",
       "uiRole": "hooks"

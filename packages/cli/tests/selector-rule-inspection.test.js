@@ -41,7 +41,13 @@ describe("selector pilot CLI rule inspection", () => {
       await runRepoAtlas({ root, argv: ["inspect-rule", ruleId, "--format=text"], write: (line) => text.push(line), writeOutput });
       expect(text.join("\n")).toContain(`Configuration path: rules.${ruleId}`);
     }
-    expect(executorNames.size).toBe(3);
+    expect(executorNames).toEqual(new Set([
+      "local/selector-runtime-dependencies",
+      "local/selector-external-effects",
+      "local/ui-model-external-effects",
+      "local/selector-input-mutation",
+      "local/ui-model-input-mutation",
+    ]));
     await expect(runRepoAtlas({ root, argv: ["inspect-rule", "ARCH-029"], write() {}, writeOutput }))
       .rejects.toThrow(/Retired.*BOUNDARY-031.*PURITY-001.*PURITY-002/);
     expect(writeOutput).not.toHaveBeenCalled();

@@ -1,12 +1,24 @@
-import { describe, it } from "vitest";
-import { uiModelPurity } from "@/domain/rules/registry/architecture/ui-model-purity.js";
+import { describe, expect, it } from "vitest";
+import { architectureMessages } from "@/domain/rules/registry/architecture/index.js";
 import { expectRegistryRule } from "@tests/support/registry-rule.js";
 
-describe("ARCH-033 presentation model purity", () => {
-  it("publishes the runtime import check without claiming complete purity", () => {
-    expectRegistryRule(uiModelPurity, {
-      code: "ARCH-033", provider: "repoatlas", certainty: "static-approximation", defaultSeverity: "error",
-      executors: [{ provider: "repoatlas", integration: "custom-eslint-rule", rule: "local/ui-model-purity", file: "src/infrastructure/eslint/rules/architecture/ui-model-purity.js" }],
+describe("UI model policy successors", () => {
+  it("publishes split purity and structural boundary requirements", () => {
+    expectRegistryRule(architectureMessages.selectorInputMutation, {
+      code: "PURITY-002", provider: "repoatlas", certainty: "deterministic", defaultSeverity: "error",
+      executors: [
+        { provider: "repoatlas", integration: "custom-eslint-rule", rule: "local/selector-input-mutation", messageIds: ["mutation"], file: "src/infrastructure/eslint/rules/architecture/state-selectors.js" },
+        { provider: "repoatlas", integration: "custom-eslint-rule", rule: "local/ui-model-input-mutation", messageIds: ["mutation"], file: "src/infrastructure/eslint/rules/architecture/ui-model-purity.js" },
+      ],
     });
+    expectRegistryRule(architectureMessages.selectorExternalEffects, {
+      code: "PURITY-001", provider: "repoatlas", certainty: "deterministic", defaultSeverity: "error",
+      executors: [
+        { provider: "repoatlas", integration: "custom-eslint-rule", rule: "local/selector-external-effects", messageIds: ["effect"], file: "src/infrastructure/eslint/rules/architecture/state-selectors.js" },
+        { provider: "repoatlas", integration: "custom-eslint-rule", rule: "local/ui-model-external-effects", messageIds: ["effect"], file: "src/infrastructure/eslint/rules/architecture/ui-model-purity.js" },
+      ],
+    });
+    expect(architectureMessages.uiModelRuntimeBoundary).toMatchObject({ code: "BOUNDARY-033", subject: "dependency-edge" });
+    expect(architectureMessages.uiFormatterMapperBoundary).toMatchObject({ code: "BOUNDARY-034", subject: "dependency-edge" });
   });
 });

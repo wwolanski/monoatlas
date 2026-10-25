@@ -1,122 +1,122 @@
+import path from "node:path";
+import { createRequire } from "node:module";
 import boundaries from "eslint-plugin-boundaries";
-
+import { getImportBoundaryPolicyRuleId } from "#src/infrastructure/eslint/import-boundary-policies.js";
 import { getRuleControl } from "#src/domain/rules/rule-controls.js";
 import { isRuleExcepted } from "#src/infrastructure/repository/rule-controls.js";
-import { isUnshadowedRequire } from "#src/infrastructure/repository/module-dependency-visitors.js";
 
-/**
- * The portable registry describes boundary diagnostics by their stable code
- * (for example ARCH-007), while eslint-plugin-boundaries executes all of them
- * through one rule.  Keep the public boundaries options intact and filter
- * only the policies that are disabled for the current file.
- */
+const require = createRequire(import.meta.url);
+const providerRoot = path.dirname(require.resolve("eslint-plugin-boundaries"));
+// The upstream rule exposes policy evaluation only inside its build. Use that
+// evaluator's structured matched-policy index and keep its parsing behavior.
+const { evaluatePolicies } = require(path.join(providerRoot, "Rules/Dependencies.js"));
+const { dependencyRule } = require(path.join(providerRoot, "Rules/Support/DependencyRule.js"));
+const { getElementsMatcher } = require(path.join(providerRoot, "Elements/Elements.js"));
+const { ORIGINS_MAP, DEPENDENCY_RELATIONSHIPS_MAP } = require("@boundaries/elements");
+
 export const CONTROLLED_BOUNDARIES_PLUGIN_NAME = "repoatlas-boundaries";
 export const CONTROLLED_BOUNDARIES_RULE_NAME = `${CONTROLLED_BOUNDARIES_PLUGIN_NAME}/dependencies`;
 export const CONTROLLED_BOUNDARIES_WARNING_RULE_NAME = `${CONTROLLED_BOUNDARIES_PLUGIN_NAME}/dependencies-warning`;
 export const BOUNDARIES_RULE_NAME = "boundaries/dependencies";
 
-const POLICY_CODE_PATTERN = /^([A-Za-z][A-Za-z0-9-]*-\d+)\s*:/;
-
-function policyCode(policy) {
-  if (typeof policy?.message !== "string") return null;
-  return policy.message.match(POLICY_CODE_PATTERN)?.[1] ?? null;
-}
-
-function ruleIsAllowed(ruleControls, ruleId, filePath, root) {
+function allowed(ruleControls, ruleId, filePath, root) {
   const control = getRuleControl(ruleControls, ruleId);
-  if (!control.enabled) return false;
-  return !isRuleExcepted(ruleControls, ruleId, filePath, { root });
+  return control.enabled && !isRuleExcepted(ruleControls, ruleId, filePath, { root });
 }
 
-function policySeverity(ruleControls, code) {
-  if (!code) return "error";
-  const severity = getRuleControl(ruleControls, code).severity ?? "error";
-  return severity === "error" ? "error" : "warning";
+function matchesSeverity(ruleControls, ruleId, severity) {
+  const configured = getRuleControl(ruleControls, ruleId).severity ?? "error";
+  return (configured === "error" ? "error" : "warning") === severity;
 }
 
-function filteredPolicies(
-  policies,
-  { ruleControls, filePath, root, severity },
-) {
-  return policies.filter((policy) => {
-    const code = policyCode(policy);
-    return (
-      (!code || ruleIsAllowed(ruleControls, code, filePath, root)) &&
-      policySeverity(ruleControls, code) === severity
-    );
-  });
+function collectMessages(value, result = {}, seen = new Set()) {
+  if (!value || typeof value !== "object" || seen.has(value)) return result;
+  seen.add(value);
+  if (typeof value.code === "string" && typeof value.message === "string") {
+    result[value.code] = value.message;
+    return result;
+  }
+  for (const child of Object.values(value)) collectMessages(child, result, seen);
+  return result;
+}
+
+function providerRuleMeta(messages) {
+  const original = boundaries.rules.dependencies.meta;
+  const schema = structuredClone(original.schema);
+  for (const optionSchema of schema) {
+    const policySchema = optionSchema.properties?.policies?.items;
+    if (policySchema?.properties) policySchema.properties.repoatlasRuleId = { type: "string" };
+  }
+  return { ...original, schema, messages: { ...original.messages, ...messages } };
 }
 
 function contextWithOptions(context, options) {
   const wrapped = Object.create(context);
-  Object.defineProperty(wrapped, "options", {
-    configurable: true,
-    enumerable: true,
-    value: options,
-    writable: false,
-  });
+  Object.defineProperty(wrapped, "options", { configurable: true, enumerable: true, value: [options] });
   return wrapped;
 }
 
-/**
- * Wrap eslint-plugin-boundaries' dependencies rule without changing its
- * schema or its option shape.  The wrapper is deliberately a plugin rule
- * instead of an ESLint `off` override: one boundaries invocation contains
- * multiple RepoAtlas policies and each policy needs an independent control.
- */
+function isShadowedRequire(node, sourceCode) {
+  let call = node?.parent;
+  while (call && call.type !== "CallExpression") call = call.parent;
+  if (call?.callee?.type !== "Identifier" || call.callee.name !== "require") return false;
+  let scope = sourceCode.getScope?.(call) ?? sourceCode.scopeManager?.acquire(call);
+  while (scope) {
+    const variable = scope.set?.get("require");
+    if (variable) return variable.defs.length > 0;
+    scope = scope.upper;
+  }
+  return false;
+}
+
+/** Wrap the provider's dependency visitor while retaining the matched policy index as data. */
 export function createControlledBoundariesRule({
   ruleControls = {},
   root = process.cwd(),
   severity = "error",
+  registry,
 } = {}) {
-  const originalRule = boundaries.rules.dependencies;
-
+  const messages = collectMessages(registry);
   return {
-    meta: originalRule.meta,
+    meta: providerRuleMeta(messages),
     create(context) {
-      const options = context.options ?? [];
-      const [ruleOptions, ...restOptions] = options;
-      const policies = ruleOptions?.policies;
-
-      if (!ruleOptions || !Array.isArray(policies)) {
-        return originalRule.create(context);
-      }
-
-      const filtered = filteredPolicies(policies, {
-        ruleControls,
-        filePath: context.filename,
-        root,
-        severity,
+      const [options] = context.options ?? [];
+      if (!options || !Array.isArray(options.policies)) return boundaries.rules.dependencies.create(context);
+      const filePath = context.physicalFilename ?? context.filename;
+      const policies = options.policies.filter((policy) => {
+        const ruleId = getImportBoundaryPolicyRuleId(policy);
+        return ruleId && allowed(ruleControls, ruleId, filePath, root) && matchesSeverity(ruleControls, ruleId, severity);
       });
+      if (!policies.length && options.default === "allow") return {};
+      const optionsForEvaluation = { ...options, policies };
 
-      // The boundaries rule treats every default other than "allow" as a
-      // default deny.  Keep delegating in that case even when all explicit
-      // policies were filtered out, because the delegate still has work to
-      // do for dependencies which did not match a policy.  With an allowing
-      // default and no remaining policies, the rule is a guaranteed no-op;
-      // avoid constructing the expensive plugin visitor for this file.
-      if (filtered.length === 0 && ruleOptions.default === "allow") {
-        return {};
-      }
+      return dependencyRule({
+        ruleName: severity === "error" ? CONTROLLED_BOUNDARIES_RULE_NAME : CONTROLLED_BOUNDARIES_WARNING_RULE_NAME,
+        description: "Check architecture dependencies with public RepoAtlas rule IDs",
+      }, ({ dependency, node, context: currentContext, settings }) => {
+        const checkAllOrigins = optionsForEvaluation.checkAllOrigins ?? false;
+        const checkUnknownLocals = optionsForEvaluation.checkUnknownLocals ?? false;
+        const checkInternals = optionsForEvaluation.checkInternals ?? false;
+        if (isShadowedRequire(node, currentContext.sourceCode)) return;
+        const isLocalDependency = dependency.to.module.origin === ORIGINS_MAP.LOCAL;
+        const isUnknownLocalDependency = isLocalDependency && dependency.to.file.isUnknown && dependency.to.element.isUnknown;
+        const isInternalDependency = dependency.dependency.relationship.to === DEPENDENCY_RELATIONSHIPS_MAP.INTERNAL;
+        if (dependency.to.file.isIgnored && isLocalDependency || dependency.from.file.isIgnored ||
+            !(checkAllOrigins || isLocalDependency) || !(checkUnknownLocals || !isUnknownLocalDependency) ||
+            !(checkInternals || !isInternalDependency)) return;
 
-      const optionsForFile = [
-        {
-          ...ruleOptions,
-          policies: filtered,
-        },
-        ...restOptions,
-      ];
-
-      const visitors = originalRule.create(contextWithOptions(context, optionsForFile));
-      return Object.fromEntries(Object.entries(visitors).map(([selector, visit]) => [
-        selector,
-        (node, ...args) => {
-          const parent = node.parent;
-          if (parent?.type === "CallExpression" && parent.callee.type === "Identifier" &&
-            parent.callee.name === "require" && !isUnshadowedRequire(parent, context)) return;
-          return visit(node, ...args);
-        },
-      ]));
+        const match = evaluatePolicies(policies, dependency, getElementsMatcher(settings), settings);
+        if (match.allowed || match.ruleIndex === null) {
+          if (match.ruleIndex === null && optionsForEvaluation.default !== "allow") {
+            currentContext.report({ node, message: "This dependency does not match an allowed architecture policy." });
+          }
+          return;
+        }
+        const policy = policies[match.ruleIndex];
+        const ruleId = getImportBoundaryPolicyRuleId(policy);
+        if (!ruleId) throw new TypeError("A matched architecture dependency policy has no public rule ID.");
+        currentContext.report({ node, messageId: ruleId });
+      }, { validate: false }).create(contextWithOptions(context, optionsForEvaluation));
     },
   };
 }
@@ -124,14 +124,8 @@ export function createControlledBoundariesRule({
 export function createControlledBoundariesPlugin(options) {
   return {
     rules: {
-      dependencies: createControlledBoundariesRule({
-        ...options,
-        severity: "error",
-      }),
-      "dependencies-warning": createControlledBoundariesRule({
-        ...options,
-        severity: "warning",
-      }),
+      dependencies: createControlledBoundariesRule({ ...options, severity: "error" }),
+      "dependencies-warning": createControlledBoundariesRule({ ...options, severity: "warning" }),
     },
   };
 }

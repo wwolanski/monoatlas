@@ -2,13 +2,15 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
+import { ESLint } from "eslint";
 import { analyzeRepository } from "@repoatlas/analyzer";
 import { explicitFixtureConfig } from "../support/explicit-fixture-config.js";
+import { createXstateEslintConfigs } from "@/infrastructure/eslint/xstate-eslint-config.js";
 
 const projectRoot = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-xstate-public-config-"));
 afterAll(() => fs.rmSync(projectRoot, { recursive: true, force: true }));
 
-async function diagnostics(enabled, rules = {}) {
+async function diagnostics(enabled, rules = {}, source = null) {
   const root = path.join(projectRoot, enabled ? "active" : "inactive");
   const write = (relative, contents) => {
     const file = path.join(root, relative);
@@ -16,10 +18,10 @@ async function diagnostics(enabled, rules = {}) {
     fs.writeFileSync(file, contents);
   };
   write("package.json", JSON.stringify({ name: "workflow-fixture", dependencies: { xstate: "^5.33.3" } }));
-  const source = 'import { createMachine } from "xstate"; export const workflow = createMachine({ states: { idle: {} } });';
-  write("src/features/orders/application/state/workflows/broken.js", source);
-  write("src/features/orders/application/state/workflows/excepted.js", source);
-  write("src/features/plain/application/broken.js", source);
+  const code = source ?? 'import { createMachine } from "xstate"; export const workflow = createMachine({ states: { idle: {} } });';
+  write("src/features/orders/application/state/workflows/broken.js", code);
+  write("src/features/orders/application/state/workflows/excepted.js", code);
+  write("src/features/plain/application/broken.js", code);
   write(".repoatlas/config.yaml", JSON.stringify(explicitFixtureConfig({
     paths: { source: "src", features: "src/features", packages: null, tests: null, tsconfig: null },
     typescript: { manifest: [], projects: [], lintProject: null },
@@ -30,6 +32,20 @@ async function diagnostics(enabled, rules = {}) {
   const result = await analyzeRepository({ root, command: "lint", eslintArgs: ["--eslint-only"] });
   expect(result.errors).toEqual([]);
   return result.diagnostics.filter(({ ruleId }) => ruleId.startsWith("XSTATE-"));
+}
+
+async function mappedDiagnostics(source, ruleControls = {}) {
+  const eslint = new ESLint({
+    cwd: process.cwd(),
+    overrideConfigFile: true,
+    overrideConfig: createXstateEslintConfigs({
+      files: ["**/*.js"],
+      ruleControls,
+      root: process.cwd(),
+    }),
+  });
+  const [result] = await eslint.lintText(source, { filePath: `${process.cwd()}/xstate-fixture.js` });
+  return result.messages;
 }
 
 describe("XState public configuration", () => {
@@ -43,5 +59,21 @@ describe("XState public configuration", () => {
 
   it("keeps inactive integration scopes free of XState diagnostics", async () => {
     expect(await diagnostics(false)).toEqual([]);
+  });
+
+  it("routes final-state and onDone findings to separate public controls", async () => {
+    const source = 'import { createMachine } from "xstate"; createMachine({ states: { done: { type: "final", on: { RETRY: "done" }, onDone: "done" } } });';
+    const result = await mappedDiagnostics(source, { "XSTATE-009": { enabled: false } });
+    expect(result.filter(({ ruleId }) => ruleId === "repoatlas-xstate/valid-state-config").map(({ messageId }) => messageId)).toEqual(["XSTATE-010::onDone"]);
+  });
+
+  it("routes removed XState options by their structured field before formatting", async () => {
+    const source = 'import { createMachine } from "xstate"; createMachine({ preserveActionOrder: true, states: { idle: { on: { GO: { cond: "ready", internal: false } }, invoke: { src: "job", autoForward: true } } } });';
+    const result = await mappedDiagnostics(source, { "XSTATE-011": { enabled: false } });
+    expect(result.filter(({ ruleId }) => ruleId === "repoatlas-xstate/v5-config").map(({ messageId }) => messageId).sort()).toEqual([
+      "XSTATE-012::obsolete.cond",
+      "XSTATE-013::obsolete.internal",
+      "XSTATE-015::obsolete.autoForward",
+    ]);
   });
 });

@@ -6,11 +6,11 @@ import { lintMessageRegistry } from "@/domain/rules/registry/index.js";
 import { inspectRule } from "@/domain/rules/registry/inspect-rule.js";
 
 describe("Vitest rule registry", () => {
-  it("publishes one actionable RepoAtlas rule for every recommended plugin rule", () => {
+  it("publishes actionable RepoAtlas requirements for every recommended plugin rule", () => {
     const definitions = Object.values(lintMessageRegistry.vitest);
-    const registered = definitions
+    const registered = [...new Set(definitions
       .map((definition) => definition.executors[0].rule)
-      .sort();
+      .sort())];
     const recommended = Object.keys(vitest.configs.recommended.rules).sort();
 
     expect(registered).toEqual(recommended);
@@ -29,13 +29,20 @@ describe("Vitest rule registry", () => {
     }
   });
 
-  it("assigns stable VITEST IDs in the recommended preset's rule order", () => {
+  it("maps every message emitted by split upstream rules to exactly one public requirement", () => {
     const definitions = Object.values(lintMessageRegistry.vitest);
-    expect(definitions.map(({ code }) => code)).toEqual(
-      definitions.map((_definition, index) => `VITEST-${String(index + 1).padStart(3, "0")}`),
-    );
-    expect(definitions.map(({ executors }) => executors[0].rule)).toEqual(
-      Object.keys(vitest.configs.recommended.rules),
-    );
+    const splitRules = new Set(definitions.flatMap(({ executors }) =>
+      executors.filter(({ messageIds }) => messageIds).map(({ rule }) => rule)));
+
+    for (const rule of splitRules) {
+      const mapped = definitions.flatMap(({ code, executors }) => executors
+        .filter((executor) => executor.rule === rule)
+        .flatMap((executor) => executor.messageIds.map((messageId) => {
+          expect(messageId.startsWith(`${code}::`)).toBe(true);
+          return messageId.slice(messageId.indexOf("::") + 2);
+        })));
+      expect(mapped.sort()).toEqual(Object.keys(vitest.rules[rule.slice("vitest/".length)].meta.messages).sort());
+      expect(new Set(mapped).size).toBe(mapped.length);
+    }
   });
 });

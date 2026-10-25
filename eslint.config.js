@@ -1,7 +1,7 @@
 import js from "@eslint/js";
 import globals from "globals";
 import { fileURLToPath } from "node:url";
-import { packageLayerBoundaries } from "./packages/analyzer/src/infrastructure/eslint/rules/architecture/package-boundaries.js";
+import { packageLayerBoundaryRules } from "./packages/analyzer/src/infrastructure/eslint/rules/architecture/package-boundaries.js";
 
 // The Node package has no UI layer. Use the standard package import policy here;
 // check:architecture validates its actual directories, owners and public facades.
@@ -20,8 +20,8 @@ export default [
   },
   {
     files: ["packages/analyzer/src/**/*.{js,mjs}"],
-    plugins: { local: { rules: { "package-layer-boundaries": packageLayerBoundaries } } },
+    plugins: { local: { rules: packageLayerBoundaryRules } },
     settings: { repoatlas: analyzerSettings },
-    rules: { "local/package-layer-boundaries": "error" },
+    rules: Object.fromEntries(Object.keys(packageLayerBoundaryRules).map((rule) => [`local/${rule}`, "error"])),
   },
 ];

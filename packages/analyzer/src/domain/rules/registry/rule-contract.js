@@ -35,6 +35,8 @@ const subjects = {
   STATE: "state-operation", PURITY: "input-write", STRUCTURE: "directory-layout",
   IMPORT: "import-specifier", DEPS: "package-manifest", TYPE: "type-declaration",
   TYPECHECK: "project",
+  QUERY: "api-call", REACT: "api-call", VITEST: "api-call",
+  ZUSTAND: "state-operation", XSTATE: "state-operation",
 };
 
 function validateContextSchema(schema) {
@@ -45,13 +47,7 @@ function validateContextSchema(schema) {
 }
 
 function defaultFamily(code) {
-  if (!code?.startsWith("ARCH-")) return code?.split("-")[0] ?? "CUSTOM";
-  const number = Number(code.slice(5));
-  if ([8, 14, 17, 18, 19].includes(number)) return "API";
-  if ([31, 34].includes(number)) return "PLACEMENT";
-  if ([28, 30, 32].includes(number)) return "STATE";
-  if ([29, 33].includes(number)) return "PURITY";
-  return "BOUNDARY";
+  return code?.split("-")[0] ?? "CUSTOM";
 }
 
 export function normalizeRuleContract({ code, kind = code === "TYPECHECK-001" ? "project-validation" : "rule", family = defaultFamily(code), subject = subjects[family] ?? "source-code", templateDataSchema, parametersSchema } = {}, templates = []) {

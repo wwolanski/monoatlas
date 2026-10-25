@@ -40,7 +40,7 @@ describe("lint message registry", () => {
 
   it("registers the module public API architecture diagnostics", () => {
     expect(lintMessageRegistry.architecture.passThrough).toMatchObject({
-      code: "ARCH-014",
+      code: "API-002",
       message: expect.stringContaining(
         'Public API symbol "{{symbol}}" is exposed through a pass-through forwarding layer.',
       ),
@@ -48,21 +48,21 @@ describe("lint message registry", () => {
     expect(
       lintMessageRegistry.architecture.publicApiWildcardExport,
     ).toMatchObject({
-      code: "ARCH-017",
+      code: "API-003",
       message: expect.stringContaining(
         "Module public API must not use wildcard re-exports.",
       ),
     });
     expect(lintMessageRegistry.architecture.publicApiExportAlias).toMatchObject(
       {
-        code: "ARCH-018",
+        code: "API-004",
         message: expect.stringContaining(
           'Module public API must not rename "{{localName}}" to "{{exportedName}}".',
         ),
       },
     );
     expect(lintMessageRegistry.architecture.internalReExport).toMatchObject({
-      code: "ARCH-019",
+      code: "API-005",
       message: expect.stringContaining(
         'Non-public-API file re-exports "{{symbol}}" from another module.',
       ),
@@ -70,7 +70,7 @@ describe("lint message registry", () => {
     expect(
       lintMessageRegistry.architecture.selfPublicEntrypointImport,
     ).toMatchObject({
-      code: "ARCH-020",
+      code: "BOUNDARY-016",
       message: expect.stringContaining(
         "Module code must not import through its own public entrypoint.",
       ),
@@ -92,13 +92,16 @@ describe("lint message registry", () => {
       selectorExternalEffects: "PURITY-001",
       selectorInputMutation: "PURITY-002",
     };
+    const publicFamilies = new Set(["API", "BOUNDARY", "PLACEMENT", "PURITY", "STATE"]);
     for (const [name, definition] of Object.entries(lintMessageRegistry.architecture)) {
-      if (["STATE-001", "STATE-002", "STATE-003", "STATE-004", "STATE-005", "STATE-006", "STATE-007", "STATE-008", "STATE-009", "STATE-010", "STATE-011", "STATE-012", "STATE-013", "BOUNDARY-026", "BOUNDARY-027", "BOUNDARY-028", "BOUNDARY-029", "BOUNDARY-030", "BOUNDARY-032"].includes(definition.code)) {
-        expect(definition.family).toBe(definition.code.split("-")[0]);
-      } else if (Object.hasOwn(selectorCodes, name)) {
+      if (Object.hasOwn(selectorCodes, name)) {
         expect(definition.code).toBe(selectorCodes[name]);
         expect(definition.family).toBe(selectorCodes[name].split("-")[0]);
-      } else expect(definition.code).toMatch(/^ARCH-\d+$/);
+      } else {
+        const family = definition.code.split("-")[0];
+        expect(publicFamilies.has(family), name).toBe(true);
+        expect(definition.family).toBe(family);
+      }
     }
     for (const [name, code] of Object.entries(selectorCodes)) expect(lintMessageRegistry.architecture[name].code).toBe(code);
     expect(Object.values(lintMessageRegistry.architecture).some(({ code }) => code === "ARCH-029")).toBe(false);
@@ -165,66 +168,30 @@ describe("lint message registry", () => {
 
   it("keeps deterministic metadata for deterministic registry rules", () => {
     const exceptions = new Set([
+      "BOUNDARY-033",
+      "BOUNDARY-034",
+      "DEAD-001", "DEAD-002", "DEAD-003", "DEAD-004", "DEAD-005",
+      "DEPS-001", "DEPS-002", "DEPS-003", "DEPS-004", "DEPS-005",
+      "PLACEMENT-002",
       "QUALITY-001",
       "TYPESCRIPT-001",
-      "TYPESCRIPT-002",
-      "DEAD-001",
-      "DEAD-002",
-      "DEAD-003",
-      "DEAD-004",
-      "DEAD-005",
-      "DEPS-001",
-      "DEPS-002",
-      "DEPS-003",
-      "DEPS-004",
-      "DEPS-005",
+      "TYPESCRIPT-004", "TYPESCRIPT-005", "TYPESCRIPT-006", "TYPESCRIPT-007",
       "TEST-002",
-      "REACT-003",
-      "REACT-004",
-      "REACT-005",
-      "REACT-006",
-      "REACT-007",
-      "REACT-008",
-      "REACT-009",
-      "REACT-010",
-      "REACT-011",
-      "REACT-012",
-      "REACT-013",
-      "REACT-014",
-      "ZUSTAND-001",
-      "ZUSTAND-002",
-      "ZUSTAND-003",
-      "VITEST-001",
-      "VITEST-002",
-      "VITEST-003",
-      "VITEST-004",
-      "VITEST-005",
-      "VITEST-006",
-      "VITEST-007",
-      "VITEST-008",
-      "VITEST-009",
-      "VITEST-010",
-      "VITEST-011",
-      "VITEST-012",
-      "VITEST-013",
-      "VITEST-014",
-      "VITEST-015",
-      "VITEST-016",
-      "VITEST-017",
-      "XSTATE-001",
-      "XSTATE-002",
-      "XSTATE-003",
-      "XSTATE-004",
-      "XSTATE-005",
-      "XSTATE-006",
-      "XSTATE-007",
-      "XSTATE-008",
-      "STATE-011",
-      "STATE-012",
-      "STATE-013",
-      "ARCH-033",
-      "ARCH-034",
+      "REACT-003", "REACT-005", "REACT-006", "REACT-007", "REACT-008",
+      "REACT-010", "REACT-011", "REACT-012", "REACT-013", "REACT-014",
+      "REACT-032", "REACT-033", "REACT-034", "REACT-035", "REACT-036", "REACT-037", "REACT-038",
+      "STATE-011", "STATE-012", "STATE-013",
+      "VITEST-001", "VITEST-002", "VITEST-003", "VITEST-005", "VITEST-006", "VITEST-007",
+      "VITEST-008", "VITEST-009", "VITEST-010", "VITEST-011", "VITEST-012", "VITEST-013",
+      "VITEST-016", "VITEST-018", "VITEST-019", "VITEST-020", "VITEST-021", "VITEST-022",
+      "VITEST-023", "VITEST-024", "VITEST-025", "VITEST-026", "VITEST-027", "VITEST-028",
+      "VITEST-029", "VITEST-030", "VITEST-031",
+      "XSTATE-001", "XSTATE-002", "XSTATE-003", "XSTATE-005", "XSTATE-007", "XSTATE-008",
+      "XSTATE-009", "XSTATE-010", "XSTATE-011", "XSTATE-012", "XSTATE-013", "XSTATE-014", "XSTATE-015",
+      "ZUSTAND-001", "ZUSTAND-002", "ZUSTAND-003",
     ]);
+    expect(new Set(entries.filter(({ definition }) => definition.certainty !== "deterministic")
+      .map(({ definition }) => definition.code))).toEqual(exceptions);
 
     for (const { category, name, definition } of entries) {
       if (exceptions.has(definition.code)) continue;

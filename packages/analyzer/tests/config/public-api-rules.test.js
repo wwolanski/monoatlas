@@ -8,7 +8,7 @@ import { fixturePath } from "@tests/support/fixture-path.js";
 
 const projectRoot = fixturePath("shared", "eslint-project");
 
-describe("ARCH-014 flat config integration", () => {
+describe("API-002 flat config integration", () => {
   it("enables all public API rules only on feature root public APIs", async () => {
     const eslint = new ESLint({
       cwd: projectRoot,

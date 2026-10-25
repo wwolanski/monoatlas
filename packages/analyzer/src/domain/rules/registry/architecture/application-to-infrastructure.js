@@ -1,7 +1,8 @@
 import { defineMessage } from "#src/domain/rules/registry/define-message.js";
 
 export const applicationToInfrastructure = defineMessage({
-  code: "ARCH-004",
+  code: "BOUNDARY-004",
+  subject: "dependency-edge",
   summary: "Application must not depend on Infrastructure.",
   reason:
     "Application should orchestrate use cases through abstractions, not concrete technical implementations.",

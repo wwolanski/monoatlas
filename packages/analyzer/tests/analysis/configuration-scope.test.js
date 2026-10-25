@@ -12,7 +12,7 @@ describe("repository configuration scope", () => {
       packagePolicy: { enabled: false },
       rules: {
         "QUALITY-001": { enabled: false },
-        "ARCH-010": { exceptions: ["src/generated", "src/generated/**"] },
+        "BOUNDARY-009": { exceptions: ["src/generated", "src/generated/**"] },
       },
       ignores: ["**/dist/**", "**/node_modules/**"],
     }, { command: "lint", eslintArgs: ["--checks-only"] });
@@ -36,7 +36,7 @@ describe("repository configuration scope", () => {
       { field: "tools.eslint.enabled", reason: expect.stringContaining("explicitly disabled") },
       { field: "packagePolicy.enabled", reason: expect.stringContaining("explicitly disabled") },
       { field: "rules.QUALITY-001.enabled", reason: expect.stringContaining("explicitly disabled") },
-      { field: "rules.ARCH-010.exceptions", values: ["src/generated", "src/generated/**"], reason: expect.stringContaining("excepted") },
+      { field: "rules.BOUNDARY-009.exceptions", values: ["src/generated", "src/generated/**"], reason: expect.stringContaining("excepted") },
       { field: "ignores", values: ["**/dist/**", "**/node_modules/**"], reason: expect.stringContaining("providers that honor") },
     ]));
     expect(scope).not.toHaveProperty("execution");

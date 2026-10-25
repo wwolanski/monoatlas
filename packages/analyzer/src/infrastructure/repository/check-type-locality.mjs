@@ -34,7 +34,7 @@ try {
       ignoredPrefixes: config.typeLocality?.ignoredPrefixes,
       ruleControls: config.rules,
       featuresRoot: config.paths.features,
-      entrypoints: config.rules?.["ARCH-007"]?.options?.entrypoints,
+      entrypoints: config.rules?.["BOUNDARY-007"]?.options?.entrypoints,
       packagesRoot: config.paths.packages,
       packagePolicy: config.packagePolicy,
     });

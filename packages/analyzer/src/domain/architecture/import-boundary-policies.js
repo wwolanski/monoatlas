@@ -121,7 +121,7 @@ export function validateImportBoundaryCatalog(value = catalog) {
     requireText(policy.id, `${label}.id`, /^[a-z][a-z0-9-]*$/);
     if (ids.has(policy.id)) throw new TypeError(`Import boundary catalog has duplicate policy id "${policy.id}".`);
     ids.add(policy.id);
-    requireText(policy.ruleId, `${label}.ruleId`, /^ARCH-\d{3}$/);
+    requireText(policy.ruleId, `${label}.ruleId`, /^[A-Z]+-\d{3}$/);
     requireText(policy.description, `${label}.description`);
     requireTypeList(policy.from, `${label}.from`, { wildcard: true });
     requireTypeList(policy.to, `${label}.to`);

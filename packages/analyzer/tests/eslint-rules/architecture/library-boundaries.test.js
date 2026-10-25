@@ -111,7 +111,7 @@ function sharedPackageSettings() {
   return config;
 }
 
-tester.run("ARCH-027 library-boundaries", rule, {
+tester.run("BOUNDARY-024/025 library-boundaries", rule, {
   valid: [
     {
       name: "does not demand an inactive alternative integration for a shared package",
@@ -174,63 +174,63 @@ tester.run("ARCH-027 library-boundaries", rule, {
       code: 'import { parse } from "@fixture/library";',
       filename: featureFile(settings(), "orders", "ui"),
       settings: compositeSettings(),
-      errors: [{ messageId: "featureRole" }],
+      errors: [{ messageId: "BOUNDARY-025" }],
     },
     {
       name: "requires the feature decision before package imports",
       code: 'import { useQuery } from "@tanstack/react-query";',
       filename: path.join(root, "src/features/billing/composition/module.ts"),
       settings: settings({ active: ["orders"] }),
-      errors: [{ messageId: "featureNotSelected" }],
+      errors: [{ messageId: "BOUNDARY-024" }],
     },
     {
       name: "keeps React Query out of feature UI",
       code: 'import { useQuery } from "@tanstack/react-query";',
       filename: path.join(root, "src/features/orders/ui/view.tsx"),
       settings: settings(),
-      errors: [{ messageId: "featureRole" }],
+      errors: [{ messageId: "BOUNDARY-025" }],
     },
     {
       name: "does not allow shared utilities to bypass feature ownership",
       code: 'import { QueryClient } from "@tanstack/query-core";',
       filename: path.join(root, "src/shared/lib/query-client.ts"),
       settings: settings(),
-      errors: [{ messageId: "applicationRole" }],
+      errors: [{ messageId: "BOUNDARY-025" }],
     },
     {
       name: "does not allow repository packages to bypass feature ownership",
       code: 'import { useQuery } from "@tanstack/react-query";',
       filename: path.join(root, "packages/example/index.ts"),
       settings: settings({ packages: "packages" }),
-      errors: [{ messageId: "applicationRole" }],
+      errors: [{ messageId: "BOUNDARY-025" }],
     },
     {
       name: "limits query-core infrastructure imports to the server-cache module",
       code: 'import { QueryClient } from "@tanstack/query-core";',
       filename: path.join(root, "src/features/orders/infrastructure/api/gateway.ts"),
       settings: settings(),
-      errors: [{ messageId: "featureRole" }],
+      errors: [{ messageId: "BOUNDARY-025" }],
     },
     {
       name: "requires an active feature for app provider wiring",
       code: 'import { QueryClientProvider } from "@tanstack/react-query";',
       filename: appFile(settings({ active: [] })),
       settings: settings({ active: [] }),
-      errors: [{ messageId: "applicationNotSelected" }],
+      errors: [{ messageId: "BOUNDARY-024" }],
     },
     {
       name: "checks literal dynamic imports",
       code: 'const query = import("@tanstack/react-query");',
       filename: path.join(root, "src/features/orders/application/ports/useQuery.ts"),
       settings: settings(),
-      errors: [{ messageId: "featureRole" }],
+      errors: [{ messageId: "BOUNDARY-025" }],
     },
     {
       name: "checks package re-exports",
       code: 'export { useQuery } from "@tanstack/react-query/useQuery";',
       filename: path.join(root, "src/features/orders/ui/index.ts"),
       settings: settings(),
-      errors: [{ messageId: "featureRole" }],
+      errors: [{ messageId: "BOUNDARY-025" }],
     },
     {
       name: "checks the configured role after a custom layer rename",
@@ -241,7 +241,7 @@ tester.run("ARCH-027 library-boundaries", rule, {
         "ui",
       ),
       settings: settings({ layers: { composition: "wiring", infrastructure: "adapters", ui: "views" } }),
-      errors: [{ messageId: "featureRole" }],
+      errors: [{ messageId: "BOUNDARY-025" }],
     },
   ],
 });

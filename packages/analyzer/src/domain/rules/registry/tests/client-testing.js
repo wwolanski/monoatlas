@@ -1,29 +1,28 @@
 import { defineMessage } from "#src/domain/rules/registry/define-message.js";
 
-export const clientTestLayout = defineMessage({
-  code: "TEST-003",
-  summary: "Client tests must live outside source and mirror application responsibilities.",
-  reason: "Separating tests from production source keeps shipped modules focused and gives every client test a clear architectural owner.",
-  fix: "Move colocated tests to the mirrored path under paths.tests. Put browser journeys under paths.tests/e2e and reusable helpers under paths.tests/support.",
-  capability: "tests.client.layout",
+const make = (code, family, subject, summary, reason, fix, rule) => defineMessage({
+  code, family, subject, summary, reason, fix,
+  capability: code.startsWith("DEPS-") ? "project.dependencies.testing" : "tests.client.layout",
   certainty: "deterministic",
-  provider: "repoatlas",
-  tags: ["tests", "repository-structure", "client"],
-  defaultSeverity: "error",
-  configuration: { optionsSchema: { type: "object", additionalProperties: false, properties: {} } },
-  executors: [{ provider: "repoatlas", integration: "native", rule: "client-test-layout", file: "src/infrastructure/repository/checks/client-testing.js" }],
+  tags: code.startsWith("DEPS-") ? ["dependencies", "tests", "client"] : ["tests", "repository-structure", "client"],
+  executors: [{ provider: "repoatlas", integration: "native", rule, file: "src/infrastructure/repository/checks/client-testing.js" }],
 });
 
-export const clientTestTooling = defineMessage({
-  code: "TEST-004",
-  summary: "Client test tooling and setup must be declared and installed consistently.",
-  reason: "A reproducible test command needs the supported runner, environment, test libraries, setup file, and coverage provider when coverage is selected.",
-  fix: "Add the missing vitest.config.js or client test setup file, and declare and install the supported client testing packages in the package that owns paths.source. RepoAtlas checks presence and versions; it does not execute configuration files or tests.",
-  capability: "tests.client.tooling",
-  certainty: "deterministic",
-  provider: "repoatlas",
-  tags: ["tests", "dependencies", "client"],
-  defaultSeverity: "error",
-  configuration: { optionsSchema: { type: "object", additionalProperties: false, properties: {} } },
-  executors: [{ provider: "repoatlas", integration: "native", rule: "client-test-tooling", file: "src/infrastructure/repository/checks/client-testing.js" }],
-});
+export const clientTestRules = {
+  testsOutsideSource: make("TEST-005", "TEST", "file-presence",
+    "Client tests must live outside production source.",
+    "Keeping tests outside production source preserves a clear boundary between shipped code and its tests.",
+    "Move each test file to the configured client test root, preserving its relative path.", "client-test-layout"),
+  mirroredTestDirectories: make("TEST-006", "TEST", "directory-layout",
+    "Non-E2E client test directories must mirror existing production responsibilities.",
+    "A mirrored directory connects each client test to the source responsibility it tests.",
+    "Move the test beneath the test directory that mirrors its existing source responsibility; keep browser journeys in the E2E subtree.", "client-test-layout"),
+  requiredTestFiles: make("TEST-007", "TEST", "file-presence",
+    "Files required by the selected testing plan must exist as regular files.",
+    "The selected plan depends on its configuration and setup files being available to the test runner.",
+    "Create each missing required file at the path reported by RepoAtlas.", "client-test-required-files"),
+  exactRunnerCoverageVersion: make("DEPS-014", "DEPS", "package-manifest",
+    "Installed Vitest and its selected V8 coverage provider must have the same exact version.",
+    "Vitest and its selected coverage provider need matching releases to work as one test toolchain.",
+    "Install the same exact version of Vitest and @vitest/coverage-v8 in the owning package.", "client-test-tooling"),
+};

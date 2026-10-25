@@ -61,6 +61,15 @@ function codeMessage(messages, code) {
 }
 
 describe("createConfig integration for new import and boundary rules", () => {
+  it("separates state-library and application-store dependencies with independent controls", async () => {
+    const file = "src/features/layers/domain/atomic-state-probe.js";
+    const source = 'import "zustand"; import "@/store/snapshot.js";';
+    const rules = (messages) => messages.map(({ messageId }) => messageId).filter((id) => ["BOUNDARY-014", "BOUNDARY-015"].includes(id));
+    expect(rules(await lint(sharedRoot, file, source))).toEqual(["BOUNDARY-014", "BOUNDARY-015"]);
+    expect(rules(await lint(sharedRoot, file, source, { "BOUNDARY-014": false }))).toEqual(["BOUNDARY-015"]);
+    expect(rules(await lint(sharedRoot, file, source, { "BOUNDARY-015": false }))).toEqual(["BOUNDARY-014"]);
+  });
+
   it("passes IMPORT-001 options through and preserves asset extensions", async () => {
     const rules = {
       "IMPORT-001": {
@@ -191,37 +200,37 @@ describe("createConfig integration for new import and boundary rules", () => {
     ).toThrow(/IMPORT-002/);
   });
 
-  it("enforces ARCH-007 with local/public-entrypoint-only and its controls", async () => {
+  it("enforces BOUNDARY-007 with local/public-entrypoint-only and its controls", async () => {
     const file = "src/features/layers/components/__arch007-controls.jsx";
     const source = 'import "@/features/canvas/domain/canvasFrame.js";\n';
     expect(
-      codeMessage(await lint(sharedRoot, file, source), "ARCH-007"),
+      codeMessage(await lint(sharedRoot, file, source), "BOUNDARY-007"),
     ).toMatchObject({
       severity: 2,
       ruleId: "local/public-entrypoint-only",
     });
     expect(
       hasCode(
-        await lint(sharedRoot, file, source, { "ARCH-007": false }),
-        "ARCH-007",
+        await lint(sharedRoot, file, source, { "BOUNDARY-007": false }),
+        "BOUNDARY-007",
       ),
     ).toBe(false);
     expect(
       hasCode(
         await lint(sharedRoot, file, source, {
-          "ARCH-007": {
+          "BOUNDARY-007": {
             exceptions: ["src/features/layers/components/**"],
           },
         }),
-        "ARCH-007",
+        "BOUNDARY-007",
       ),
     ).toBe(false);
     expect(
       codeMessage(
         await lint(sharedRoot, file, source, {
-          "ARCH-007": { severity: "warning" },
+          "BOUNDARY-007": { severity: "warning" },
         }),
-        "ARCH-007",
+        "BOUNDARY-007",
       ),
     ).toMatchObject({
       severity: 1,
@@ -229,7 +238,7 @@ describe("createConfig integration for new import and boundary rules", () => {
     });
   });
 
-  it("accepts ARCH-007 custom testing.ts entrypoints", async () => {
+  it("accepts BOUNDARY-007 custom testing.ts entrypoints", async () => {
     const source = 'import "@/features/canvas/testing.js";\n';
     expect(
       hasCode(
@@ -237,15 +246,15 @@ describe("createConfig integration for new import and boundary rules", () => {
           referenceRoot,
           "src/app/__arch007-testing.jsx",
           source,
-          { "ARCH-007": { options: { entrypoints: ["testing.ts"] } } },
+          { "BOUNDARY-007": { options: { entrypoints: ["testing.ts"] } } },
         ),
-        "ARCH-007",
+        "BOUNDARY-007",
       ),
     ).toBe(false);
   });
 
-  it("uses ARCH-007 entrypoints for public API rules and ARCH-008", async () => {
-    const rules = { "ARCH-007": { options: { entrypoints: ["api.ts"] } } };
+  it("uses BOUNDARY-007 entrypoints for public API rules and API-001", async () => {
+    const rules = { "BOUNDARY-007": { options: { entrypoints: ["api.ts"] } } };
     // This fixture exercises file-scoped rules, not typed linting, and has no tsconfig.
     const noTsProject = { tsconfig: null };
 
@@ -256,8 +265,8 @@ describe("createConfig integration for new import and boundary rules", () => {
       {},
       noTsProject,
     );
-    expect(hasCode(defaultIndexJs, "ARCH-014")).toBe(true);
-    expect(hasCode(defaultIndexJs, "ARCH-019")).toBe(false);
+    expect(hasCode(defaultIndexJs, "API-002")).toBe(true);
+    expect(hasCode(defaultIndexJs, "API-005")).toBe(false);
 
     const defaultWildcardJs = await lint(
       publicApiRoot,
@@ -266,7 +275,7 @@ describe("createConfig integration for new import and boundary rules", () => {
       {},
       noTsProject,
     );
-    expect(hasCode(defaultWildcardJs, "ARCH-017")).toBe(true);
+    expect(hasCode(defaultWildcardJs, "API-003")).toBe(true);
 
     const forwarded = await lint(
       publicApiRoot,
@@ -275,8 +284,8 @@ describe("createConfig integration for new import and boundary rules", () => {
       rules,
       noTsProject,
     );
-    expect(hasCode(forwarded, "ARCH-014")).toBe(true);
-    expect(hasCode(forwarded, "ARCH-019")).toBe(false);
+    expect(hasCode(forwarded, "API-002")).toBe(true);
+    expect(hasCode(forwarded, "API-005")).toBe(false);
 
     const exportShape = await lint(
       publicApiRoot,
@@ -286,12 +295,12 @@ describe("createConfig integration for new import and boundary rules", () => {
       rules,
       noTsProject,
     );
-    expect(hasCode(exportShape, "ARCH-018")).toBe(true);
-    expect(hasCode(exportShape, "ARCH-017")).toBe(true);
-    expect(hasCode(exportShape, "ARCH-019")).toBe(false);
+    expect(hasCode(exportShape, "API-004")).toBe(true);
+    expect(hasCode(exportShape, "API-003")).toBe(true);
+    expect(hasCode(exportShape, "API-005")).toBe(false);
 
     const nestedRules = {
-      "ARCH-007": { options: { entrypoints: ["api.ts", "public/api.ts"] } },
+      "BOUNDARY-007": { options: { entrypoints: ["api.ts", "public/api.ts"] } },
     };
     const nestedApi = await lint(
       publicApiRoot,
@@ -300,8 +309,8 @@ describe("createConfig integration for new import and boundary rules", () => {
       nestedRules,
       noTsProject,
     );
-    expect(hasCode(nestedApi, "ARCH-018")).toBe(true);
-    expect(hasCode(nestedApi, "ARCH-019")).toBe(false);
+    expect(hasCode(nestedApi, "API-004")).toBe(true);
+    expect(hasCode(nestedApi, "API-005")).toBe(false);
 
     const internalReexport = await lint(
       publicApiRoot,
@@ -310,7 +319,7 @@ describe("createConfig integration for new import and boundary rules", () => {
       nestedRules,
       noTsProject,
     );
-    expect(hasCode(internalReexport, "ARCH-019")).toBe(true);
+    expect(hasCode(internalReexport, "API-005")).toBe(true);
 
     const infrastructure = await lint(
       publicApiRoot,
@@ -319,22 +328,22 @@ describe("createConfig integration for new import and boundary rules", () => {
       nestedRules,
       noTsProject,
     );
-    expect(hasCode(infrastructure, "ARCH-008")).toBe(true);
+    expect(hasCode(infrastructure, "API-001")).toBe(true);
   });
 
-  it("suggests the configured target entrypoint in ARCH-007", async () => {
+  it("suggests the configured target entrypoint in BOUNDARY-007", async () => {
     const message = codeMessage(
       await lint(
         referenceRoot,
         "src/app/__arch007-custom-fix.jsx",
         'import "@/features/canvas/domain/canvasFrame.js";\n',
         {
-          "ARCH-007": {
+          "BOUNDARY-007": {
             options: { entrypoints: ["server.ts", "testing.ts"] },
           },
         },
       ),
-      "ARCH-007",
+      "BOUNDARY-007",
     );
     expect(message?.message).toContain("(testing.ts)");
   });
@@ -347,19 +356,19 @@ describe("createConfig integration for new import and boundary rules", () => {
     ]) {
       expect(() =>
         configFor(referenceRoot, {
-          "ARCH-007": { options: { entrypoints } },
+          "BOUNDARY-007": { options: { entrypoints } },
         }),
-      ).toThrow(/ARCH-007/);
+      ).toThrow(/BOUNDARY-007/);
     }
   });
 
-  it("checks external dedicated tests and shared fixtures with ARCH-007", async () => {
+  it("checks external dedicated tests and shared fixtures with BOUNDARY-007", async () => {
     const source = 'import "@/features/canvas/domain/canvasFrame.js";\n';
     const paths = { tests: "tests" };
     expect(
       hasCode(
         await lint(sharedRoot, "tests/consumer.jsx", source, {}, paths),
-        "ARCH-007",
+        "BOUNDARY-007",
       ),
     ).toBe(true);
     expect(
@@ -371,12 +380,12 @@ describe("createConfig integration for new import and boundary rules", () => {
           {},
           paths,
         ),
-        "ARCH-007",
+        "BOUNDARY-007",
       ),
     ).toBe(true);
   });
 
-  it("splits mirrored test ownership between ARCH-007 and TEST-001", async () => {
+  it("splits mirrored test ownership between BOUNDARY-007 and TEST-001", async () => {
     const paths = { tests: "tests" };
     const testing = {
       roots: [{ path: "tests", ownership: "mirrored" }],
@@ -391,7 +400,7 @@ describe("createConfig integration for new import and boundary rules", () => {
           paths,
           testing,
         ),
-        "ARCH-007",
+        "BOUNDARY-007",
       ),
     ).toBe(false);
     const crossOwner = await lint(
@@ -402,7 +411,7 @@ describe("createConfig integration for new import and boundary rules", () => {
       paths,
       testing,
     );
-    expect(hasCode(crossOwner, "ARCH-007")).toBe(false);
+    expect(hasCode(crossOwner, "BOUNDARY-007")).toBe(false);
     expect(hasCode(crossOwner, "TEST-001")).toBe(true);
     expect(
       hasCode(
@@ -427,12 +436,12 @@ describe("createConfig integration for new import and boundary rules", () => {
           paths,
           testing,
         ),
-        "ARCH-007",
+        "BOUNDARY-007",
       ),
     ).toBe(true);
   });
 
-  it("enforces ARCH-020 through local/no-self-public-entrypoint-import", async () => {
+  it("enforces BOUNDARY-016 through local/no-self-public-entrypoint-import", async () => {
     const file = "src/features/canvas/components/__arch020-self.jsx";
     expect(
       codeMessage(
@@ -441,7 +450,7 @@ describe("createConfig integration for new import and boundary rules", () => {
           file,
           'import "@/features/canvas/index.js";\n',
         ),
-        "ARCH-020",
+        "BOUNDARY-016",
       ),
     ).toMatchObject({
       severity: 2,
@@ -454,7 +463,7 @@ describe("createConfig integration for new import and boundary rules", () => {
           file,
           'import "@/features/canvas/domain/canvasFrame.js";\n',
         ),
-        "ARCH-020",
+        "BOUNDARY-016",
       ),
     ).toBe(false);
   });
@@ -465,58 +474,58 @@ describe("createConfig integration for new import and boundary rules", () => {
       "src/features/canvas/contract/public-api.test.jsx",
       'import "@/features/canvas/index.js";\n',
     );
-    expect(hasCode(publicImport, "ARCH-020")).toBe(false);
-    expect(hasCode(publicImport, "ARCH-007")).toBe(false);
+    expect(hasCode(publicImport, "BOUNDARY-016")).toBe(false);
+    expect(hasCode(publicImport, "BOUNDARY-007")).toBe(false);
 
     const privateImport = await lint(
       referenceRoot,
       "src/features/canvas/contract/private-api.test.jsx",
       'import "@/features/canvas/domain/canvasFrame.js";\n',
     );
-    expect(hasCode(privateImport, "ARCH-007")).toBe(true);
+    expect(hasCode(privateImport, "BOUNDARY-007")).toBe(true);
     expect(hasCode(privateImport, "TEST-001")).toBe(false);
   });
 
-  it("recognizes custom ARCH-020 testing.ts and controls default self entrypoint", async () => {
+  it("recognizes custom BOUNDARY-016 testing.ts and controls default self entrypoint", async () => {
     const custom = await lint(
       referenceRoot,
       "src/features/canvas/components/__arch020-testing.jsx",
       'import "@/features/canvas/testing.js";\n',
       {
-        "ARCH-007": {
+        "BOUNDARY-007": {
           options: { entrypoints: ["index.ts", "testing.ts"] },
         },
       },
     );
-    expect(hasCode(custom, "ARCH-020")).toBe(true);
+    expect(hasCode(custom, "BOUNDARY-016")).toBe(true);
 
     expect(() =>
       configFor(referenceRoot, {
-        "ARCH-020": { options: { entrypoints: ["testing.ts"] } },
+        "BOUNDARY-016": { options: { entrypoints: ["testing.ts"] } },
       }),
-    ).toThrow(/ARCH-020/);
+    ).toThrow(/BOUNDARY-016/);
 
     const file = "src/features/canvas/components/__arch020-controls.jsx";
     const source = 'import "@/features/canvas/index.js";\n';
     expect(
-      hasCode(await lint(sharedRoot, file, source, { "ARCH-020": false }), "ARCH-020"),
+      hasCode(await lint(sharedRoot, file, source, { "BOUNDARY-016": false }), "BOUNDARY-016"),
     ).toBe(false);
     expect(
       hasCode(
         await lint(sharedRoot, file, source, {
-          "ARCH-020": {
+          "BOUNDARY-016": {
             exceptions: ["src/features/canvas/components/**"],
           },
         }),
-        "ARCH-020",
+        "BOUNDARY-016",
       ),
     ).toBe(false);
     expect(
       codeMessage(
         await lint(sharedRoot, file, source, {
-          "ARCH-020": { severity: "warning" },
+          "BOUNDARY-016": { severity: "warning" },
         }),
-        "ARCH-020",
+        "BOUNDARY-016",
       ),
     ).toMatchObject({
       severity: 1,

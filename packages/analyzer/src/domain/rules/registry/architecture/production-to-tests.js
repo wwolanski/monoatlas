@@ -1,7 +1,8 @@
 import { defineMessage } from "#src/domain/rules/registry/define-message.js";
 
 export const productionToTests = defineMessage({
-  code: "ARCH-011",
+  code: "BOUNDARY-010",
+  subject: "dependency-edge",
   summary: "Production code must not depend on test-only code.",
   reason:
     "Tests, fixtures and mocks are not part of the production dependency graph.",

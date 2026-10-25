@@ -1,7 +1,8 @@
 import { defineMessage } from "#src/domain/rules/registry/define-message.js";
 
 export const domainToInfrastructureFramework = defineMessage({
-  code: "ARCH-013",
+  code: "BOUNDARY-012",
+  subject: "dependency-edge",
   summary:
     "Domain must not depend on infrastructure frameworks or concrete adapters.",
   reason:

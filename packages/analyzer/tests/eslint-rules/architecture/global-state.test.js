@@ -64,7 +64,7 @@ describe("global state contracts in repository code", () => {
   });
   it("does not activate Zustand for a feature merely because global state uses it", () => {
     expect(lint('import { useStore } from "zustand"; export const useValue = useStore;',
-      "client/features/orders/ui/panel.ts")).toContain("state/library:featureNotSelected");
+      "client/features/orders/ui/panel.ts")).toContain("state/library:BOUNDARY-024");
   });
   it("allows the application entrypoint to mount the provider directly", () => {
     expect(lint('import { context } from "@/app/providers/global-state/context"; export const app = context;',

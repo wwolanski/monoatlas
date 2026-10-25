@@ -72,7 +72,7 @@ describe("defineMessage", () => {
 
   it("publishes and validates a machine-readable options schema", () => {
     const definition = defineMessage({
-      code: "TEST-003",
+      code: "TEST-007",
       summary: "Configurable rule.",
       executors: [],
       configuration: {
@@ -94,7 +94,7 @@ describe("defineMessage", () => {
     });
     expect(() =>
       defineMessage({
-        code: "TEST-004",
+        code: "TEST-006",
         summary: "Invalid schema.",
         executors: [],
         configuration: { optionsSchema: [] },

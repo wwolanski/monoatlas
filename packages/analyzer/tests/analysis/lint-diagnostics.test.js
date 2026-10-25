@@ -50,6 +50,17 @@ describe("structured lint diagnostic mapping", () => {
     expect(normalize([message({ suggestions })])[0].fix).toEqual({ available: true, automatic: false });
   });
 
+  it("applies severity to each public requirement sharing an ESLint executor", () => {
+    const diagnostics = lintDiagnostics([{ filePath: "/repo/src/selector.js", messages: [
+      message(), message({ messageId: "mutation", severity: 1 }),
+    ] }], {
+      kind: "eslint", root: "/repo", registry,
+      ruleControls: { "PURITY-901": { severity: "info" }, "PURITY-902": { severity: "error" } },
+    });
+    expect(diagnostics.map(({ ruleId, severity }) => [ruleId, severity]))
+      .toEqual([["PURITY-901", "info"], ["PURITY-902", "error"]]);
+  });
+
   it("rejects native diagnostics missing required template data", () => {
     const definition = defineMessage({
       code: "PURITY-903", summary: "Input {{name}} must stay unchanged.",

@@ -1,7 +1,8 @@
 import { defineMessage } from "#src/domain/rules/registry/define-message.js";
 
 export const sharedToFeature = defineMessage({
-  code: "ARCH-024",
+  code: "BOUNDARY-019",
+  subject: "dependency-edge",
   summary: "Shared code must not depend on feature modules.",
   reason:
     "The shared directory contains reusable code that features may depend on; importing a feature, including its public API or types, reverses that dependency direction.",

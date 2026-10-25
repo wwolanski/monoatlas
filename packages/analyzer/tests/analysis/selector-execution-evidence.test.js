@@ -79,7 +79,7 @@ describe("atomic selector execution evidence", () => {
   it.each([
     ["directory", {}, ["PURITY-001"], ["unknown", "violations", "unknown"]],
     ["directory", { "PURITY-001": false }, [], ["unknown", "disabled", "unknown"]],
-    ["colocated", {}, [], ["out-of-scope", "out-of-scope", "out-of-scope"]],
+    ["colocated", {}, [], ["out-of-scope", "unknown", "unknown"]],
   ])("keeps public lint evidence scoped for %s selectors with %j controls", async (layout, rules, findings, statuses) => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-selector-evidence-"));
     try {

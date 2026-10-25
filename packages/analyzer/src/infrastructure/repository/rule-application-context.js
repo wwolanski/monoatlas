@@ -13,7 +13,7 @@ export function ruleApplicationReferences(config) {
     const directory = path.resolve(config.root, root);
     if (fs.existsSync(directory)) for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
       if (!entry.isDirectory()) continue;
-      // Invalid filesystem names remain findings of STRUCTURE-002. They cannot
+      // Invalid filesystem names remain findings of STRUCTURE-007. They cannot
       // contribute a representable owner to the resolved application contract.
       try { assertFeatureName(entry.name); } catch { continue; }
       owners.add(entry.name);

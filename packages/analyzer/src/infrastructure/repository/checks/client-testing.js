@@ -9,8 +9,12 @@ import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";
 import { createDiagnostic } from "#src/domain/diagnostics/diagnostic.js";
 import { isIgnoredPath } from "#src/infrastructure/repository/ignored-path.js";
 
-export const CLIENT_TEST_LAYOUT_RULE_ID = "TEST-003";
-export const CLIENT_TEST_TOOLING_RULE_ID = "TEST-004";
+export const CLIENT_TEST_LAYOUT_RULE_ID = "TEST-005";
+export const CLIENT_TEST_MIRROR_RULE_ID = "TEST-006";
+export const CLIENT_TEST_FILES_RULE_ID = "TEST-007";
+export const CLIENT_TEST_SYMLINK_RULE_ID = "STRUCTURE-003";
+const TEST_DEPENDENCY_RULE_IDS = ["DEPS-008", "DEPS-009", "DEPS-010", "DEPS-011", "DEPS-012", "DEPS-014"];
+const RULE_IDS = [CLIENT_TEST_LAYOUT_RULE_ID, CLIENT_TEST_MIRROR_RULE_ID, CLIENT_TEST_FILES_RULE_ID, CLIENT_TEST_SYMLINK_RULE_ID, ...TEST_DEPENDENCY_RULE_IDS];
 
 const TEST_FILE = /\.(?:test|spec)\.[cm]?[jt]sx?$/i;
 const SOURCE_FILE = /\.[cm]?[jt]sx?$/i;
@@ -71,8 +75,8 @@ function diagnostic({ ruleId, control, root, rules, ignores, file, message, evid
   if (isIgnoredPath(file, ignores) || !isRuleEnabled(rules, ruleId, file, { root })) return null;
   return createDiagnostic({
     ruleId,
-    capability: ruleId === CLIENT_TEST_LAYOUT_RULE_ID ? "tests.client.layout" : "tests.client.tooling",
-    provider: { id: "repoatlas", rule: ruleId === CLIENT_TEST_LAYOUT_RULE_ID ? "client-test-layout" : "client-test-tooling", version: "1" },
+    capability: TEST_DEPENDENCY_RULE_IDS.includes(ruleId) && ruleId !== "DEPS-014" ? "project.dependencies.required-packages" : ruleId.startsWith("DEPS-") ? "project.dependencies.testing" : ruleId === CLIENT_TEST_SYMLINK_RULE_ID ? "repository.structure.reference" : "tests.client.layout",
+    provider: { id: "repoatlas", rule: ruleId === CLIENT_TEST_LAYOUT_RULE_ID || ruleId === CLIENT_TEST_MIRROR_RULE_ID ? "client-test-layout" : ruleId === CLIENT_TEST_FILES_RULE_ID ? "client-test-required-files" : ruleId === CLIENT_TEST_SYMLINK_RULE_ID ? "repository-symlink" : "client-test-tooling", version: "2" },
     severity: control.severity ?? "error",
     certainty: "deterministic",
     location: { file },
@@ -82,7 +86,7 @@ function diagnostic({ ruleId, control, root, rules, ignores, file, message, evid
   });
 }
 
-function reportVersionProblems({ root, manifestDirectory, manifest, dependencies, file, rule, control, rules, ignores, diagnostics, observed, owner }) {
+function reportVersionProblems({ root, manifestDirectory, manifest, dependencies, file, controls, rules, ignores, diagnostics, observed, owner }) {
   const installedPackages = {};
   for (const [name, requested] of Object.entries(dependencies)) {
     const declarations = ["devDependencies", "dependencies", "optionalDependencies"]
@@ -106,31 +110,33 @@ function reportVersionProblems({ root, manifestDirectory, manifest, dependencies
       current = parent;
     }
     const requiredMajor = semver.parse(requested)?.major;
-    const problems = [];
-    if (declarations.length === 0) problems.push(`package.json does not declare ${name}`);
+    const problems = new Map(TEST_DEPENDENCY_RULE_IDS.slice(0, 5).map((ruleId) => [ruleId, []]));
+    if (declarations.length === 0) problems.get("DEPS-008").push({ kind: "missing-declaration", reason: `package.json does not declare ${name}` });
     for (const { field, range } of declarations) {
       if (semver.validRange(range) === null || !semver.subset(range, `>=${requiredMajor}.0.0 <${requiredMajor + 1}.0.0`)) {
-        problems.push(`${field} declares ${JSON.stringify(range)}, outside supported v${requiredMajor}`);
+        problems.get("DEPS-010").push({ kind: "unsupported-declaration-range", field, range, reason: `${field} declares ${JSON.stringify(range)}, outside supported v${requiredMajor}` });
       }
     }
-    if (!installed) problems.push(`no installed ${name} package could be resolved`);
-    else if (!semver.valid(installed.version) || semver.parse(installed.version).major !== requiredMajor) {
-      problems.push(`${installed.path} has version ${JSON.stringify(installed.version)}; expected v${requiredMajor}`);
-    } else if (declarations.some(({ range }) => semver.validRange(range) !== null && !semver.satisfies(installed.version, range))) {
-      problems.push(`${installed.path} is outside its declared dependency range`);
+    if (!installed) problems.get("DEPS-012").push({ kind: "not-installed", reason: `no installed ${name} package could be resolved` });
+    else if (!semver.valid(installed.version)) problems.get("DEPS-012").push({ kind: "invalid-installed-version", version: installed.version, reason: `${installed.path} has no valid installed version` });
+    else {
+      const parsed = semver.parse(installed.version);
+      if (parsed.major !== requiredMajor || parsed.prerelease.length > 0) {
+        problems.get("DEPS-009").push({ kind: parsed.prerelease.length ? "prerelease-installed-version" : "unsupported-installed-major", version: installed.version,
+          reason: `${installed.path} has version ${JSON.stringify(installed.version)}; expected a stable v${requiredMajor} release` });
+      }
+      if (declarations.some(({ range }) => semver.validRange(range) !== null && !semver.satisfies(installed.version, range))) {
+        problems.get("DEPS-011").push({ kind: "installed-outside-declared-range", version: installed.version, reason: `${installed.path} is outside its declared dependency range` });
+      }
     }
-    if (!problems.length) continue;
-    const finding = diagnostic({
-      ruleId: rule,
-      control,
-      root,
-      rules,
-      ignores,
-      file,
-      message: `The test plan for "${owner}" requires ${name}, but ${problems.join("; ")}. Add a supported v${requiredMajor} development dependency to "${file}" and install that package's dependencies.`,
-      evidence: { package: name, requiredMajor, declarations, installed, problems },
-    });
-    if (finding) diagnostics.push(finding);
+    for (const [ruleId, findings] of problems) {
+      if (!findings.length) continue;
+      const finding = diagnostic({ ruleId, control: controls[ruleId], root, rules, ignores, file,
+        message: `The test plan for "${owner}" requires ${name}, but ${findings.map(({ reason }) => reason).join("; ")}. Resolve the package declaration or installation for the supported v${requiredMajor} test toolchain.`,
+        evidence: { package: name, requiredMajor, declarations, installed, findings, kind: findings[0].kind },
+      });
+      if (finding) diagnostics.push(finding);
+    }
   }
   return installedPackages;
 }
@@ -159,15 +165,14 @@ export function checkClientTesting(config = {}, options = {}) {
   const absoluteRoot = path.resolve(root);
   const plan = options.plan;
   const kind = options.kind ?? "application";
-  const controls = {
-    layout: getRuleControl(rules, CLIENT_TEST_LAYOUT_RULE_ID),
-    tooling: getRuleControl(rules, CLIENT_TEST_TOOLING_RULE_ID),
-  };
-  for (const [name, id] of [["layout", CLIENT_TEST_LAYOUT_RULE_ID], ["tooling", CLIENT_TEST_TOOLING_RULE_ID]]) {
-    if (Object.keys(controls[name].options).length) throw new TypeError(`rules.${id}.options does not accept options`);
+  const controls = Object.fromEntries(RULE_IDS.map((ruleId) => [ruleId, getRuleControl(rules, ruleId)]));
+  for (const [ruleId, control] of Object.entries(controls)) {
+    if (Object.keys(control.options).length) throw new TypeError(`rules.${ruleId}.options does not accept options`);
   }
-  const enabled = { layout: controls.layout.enabled, tooling: controls.tooling.enabled };
-  if (!enabled.layout && !enabled.tooling) return [];
+  const enabled = Object.fromEntries(RULE_IDS.map((ruleId) => [ruleId, controls[ruleId].enabled]));
+  if (RULE_IDS.every((ruleId) => !enabled[ruleId])) return [];
+  const layoutScanEnabled = enabled[CLIENT_TEST_LAYOUT_RULE_ID] || enabled[CLIENT_TEST_MIRROR_RULE_ID] || enabled[CLIENT_TEST_SYMLINK_RULE_ID];
+  const toolingEnabled = enabled[CLIENT_TEST_FILES_RULE_ID] || TEST_DEPENDENCY_RULE_IDS.some((ruleId) => enabled[ruleId]) || enabled[CLIENT_TEST_SYMLINK_RULE_ID];
 
   const diagnostics = [];
   const observed = { layout: new Set(), tooling: new Set() };
@@ -175,11 +180,11 @@ export function checkClientTesting(config = {}, options = {}) {
     paths: [...observed[name]].sort(),
     coverage: observed[name].size ? "observed" : "unknown",
   });
-  const symlink = (rule, control, name) => (file) => {
+  const symlink = (name) => (file) => {
     observed[name].add(file);
     const finding = diagnostic({
-      ruleId: rule, control, root: absoluteRoot, rules, ignores, file,
-      message: `Path "${file}" is a symbolic link. RepoAtlas does not follow links while checking tests; replace it with a real file or directory inside the repository.`,
+      ruleId: CLIENT_TEST_SYMLINK_RULE_ID, control: controls[CLIENT_TEST_SYMLINK_RULE_ID], root: absoluteRoot, rules, ignores, file,
+      message: `Path "${file}" is a symbolic link. RepoAtlas checks the entry itself and does not follow links; replace it with a real file or directory inside this repository.`,
       evidence: { path: file, kind: "symbolic-link" },
     });
     if (finding) diagnostics.push(finding);
@@ -188,9 +193,9 @@ export function checkClientTesting(config = {}, options = {}) {
   let sourceFiles = [];
   let clientFiles = [];
   const sourceDirectories = new Set();
-  if (enabled.layout) {
-    sourceFiles = walkScope(absoluteRoot, plan.source, ignores, symlink(CLIENT_TEST_LAYOUT_RULE_ID, controls.layout, "layout"), observed.layout, sourceDirectories);
-    clientFiles = walkScope(absoluteRoot, plan.root, ignores, symlink(CLIENT_TEST_LAYOUT_RULE_ID, controls.layout, "layout"), observed.layout);
+  if (layoutScanEnabled) {
+    sourceFiles = walkScope(absoluteRoot, plan.source, ignores, symlink("layout"), observed.layout, sourceDirectories);
+    clientFiles = walkScope(absoluteRoot, plan.root, ignores, symlink("layout"), observed.layout);
   }
 
   for (const file of sourceFiles) {
@@ -203,12 +208,12 @@ export function checkClientTesting(config = {}, options = {}) {
     }
   }
   const sourceTests = sourceFiles.filter((file) => TEST_FILE.test(file));
-  for (const file of sourceTests) {
+  for (const file of enabled[CLIENT_TEST_LAYOUT_RULE_ID] ? sourceTests : []) {
     const relativeSource = path.posix.relative(plan.source, file);
     const destination = `${plan.root}/${relativeSource}`;
     const finding = diagnostic({
       ruleId: CLIENT_TEST_LAYOUT_RULE_ID,
-      control: controls.layout,
+      control: controls[CLIENT_TEST_LAYOUT_RULE_ID],
       root: absoluteRoot,
       rules,
       ignores,
@@ -222,7 +227,7 @@ export function checkClientTesting(config = {}, options = {}) {
   const setup = plan.setupFile;
   const support = `${plan.supportRoot}/`;
   const e2e = `${plan.e2eRoot}/`;
-  for (const file of clientFiles.filter((candidate) => TEST_FILE.test(candidate) && !candidate.startsWith(e2e))) {
+  for (const file of enabled[CLIENT_TEST_MIRROR_RULE_ID] ? clientFiles.filter((candidate) => TEST_FILE.test(candidate) && !candidate.startsWith(e2e)) : []) {
     if (file === setup || file.startsWith(support)) continue;
     const parent = path.posix.dirname(file);
     const mirroredParent = parent === plan.root
@@ -233,8 +238,8 @@ export function checkClientTesting(config = {}, options = {}) {
     if (!sourceDirectories.has(mirroredParent)) {
       const expected = `${plan.root}/${path.posix.relative(plan.root, parent)}`;
       const finding = diagnostic({
-        ruleId: CLIENT_TEST_LAYOUT_RULE_ID,
-        control: controls.layout,
+        ruleId: CLIENT_TEST_MIRROR_RULE_ID,
+        control: controls[CLIENT_TEST_MIRROR_RULE_ID],
         root: absoluteRoot,
         rules,
         ignores,
@@ -247,7 +252,7 @@ export function checkClientTesting(config = {}, options = {}) {
   }
   // E2E files are kept in their dedicated subtree; they are not mirrored with component sources.
 
-  if (enabled.tooling) {
+  if (toolingEnabled) {
     const manifestPath = kind !== "application" && plan.manifest ? path.resolve(absoluteRoot, plan.manifest) : (() => {
       let directory = path.dirname(path.resolve(absoluteRoot, plan.source));
       while (true) {
@@ -268,7 +273,7 @@ export function checkClientTesting(config = {}, options = {}) {
     let manifest = {};
     try {
       const stat = fs.lstatSync(manifestPath);
-      if (stat.isSymbolicLink()) symlink(CLIENT_TEST_TOOLING_RULE_ID, controls.tooling, "tooling")(manifestRelative);
+      if (stat.isSymbolicLink()) symlink("tooling")(manifestRelative);
       else {
         if (!stat.isFile()) throw new TypeError("expected a regular file");
         manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
@@ -279,19 +284,20 @@ export function checkClientTesting(config = {}, options = {}) {
     }
     const configFile = plan.configFile ?? "vitest.config.js";
     const requiredFiles = [[configFile, "Vitest configuration"], ...(setup ? [[setup, "test setup file"]] : [])];
-    for (const [file, description] of requiredFiles) {
+    for (const [file, description] of enabled[CLIENT_TEST_FILES_RULE_ID] || enabled[CLIENT_TEST_SYMLINK_RULE_ID] ? requiredFiles : []) {
       observed.tooling.add(file);
       let exists = false;
+      let symbolicLink = false;
       try {
         const stat = fs.lstatSync(path.resolve(absoluteRoot, file));
-        if (stat.isSymbolicLink()) symlink(CLIENT_TEST_TOOLING_RULE_ID, controls.tooling, "tooling")(file);
+        if (stat.isSymbolicLink()) { symbolicLink = true; symlink("tooling")(file); }
         else exists = stat.isFile();
       } catch (error) {
         if (error?.code !== "ENOENT") throw error;
       }
-      if (!exists) {
+      if (!exists && !symbolicLink && enabled[CLIENT_TEST_FILES_RULE_ID]) {
         const finding = diagnostic({
-          ruleId: CLIENT_TEST_TOOLING_RULE_ID, control: controls.tooling, root: absoluteRoot, rules, ignores, file,
+          ruleId: CLIENT_TEST_FILES_RULE_ID, control: controls[CLIENT_TEST_FILES_RULE_ID], root: absoluteRoot, rules, ignores, file,
           message: `${description} "${file}" is missing. Add the native client testing setup before relying on client test results.`,
           evidence: { path: file, kind: "missing-required-file" },
         });
@@ -300,13 +306,13 @@ export function checkClientTesting(config = {}, options = {}) {
     }
     const dependencies = plan.dependencies ?? { vitest: clientTestingCatalog.devDependencies.vitest };
     const installed = reportVersionProblems({ root: absoluteRoot, manifestDirectory: path.dirname(manifestPath), manifest, dependencies,
-      file: manifestRelative, rule: CLIENT_TEST_TOOLING_RULE_ID, control: controls.tooling, rules, ignores, diagnostics,
+      file: manifestRelative, controls, rules, ignores, diagnostics,
       observed: observed.tooling, owner: kind });
     if (dependencies.vitest && dependencies["@vitest/coverage-v8"] && installed.vitest?.version && installed["@vitest/coverage-v8"]?.version &&
         semver.valid(installed.vitest.version) && semver.valid(installed["@vitest/coverage-v8"].version) &&
         !semver.eq(installed.vitest.version, installed["@vitest/coverage-v8"].version)) {
       const finding = diagnostic({
-        ruleId: CLIENT_TEST_TOOLING_RULE_ID, control: controls.tooling, root: absoluteRoot, rules, ignores, file: manifestRelative,
+        ruleId: "DEPS-014", control: controls["DEPS-014"], root: absoluteRoot, rules, ignores, file: manifestRelative,
         message: `The test plan for "${kind}" resolves Vitest ${installed.vitest.version} and @vitest/coverage-v8 ${installed["@vitest/coverage-v8"].version}. Keep the installed Vitest and coverage provider on the same exact version so coverage uses the matching runtime.`,
         evidence: { kind: "incompatible-installed-pair", vitest: installed.vitest, coverage: installed["@vitest/coverage-v8"] },
       });
@@ -314,7 +320,7 @@ export function checkClientTesting(config = {}, options = {}) {
     }
   }
 
-  if (enabled.layout) emit("layout");
-  if (enabled.tooling) emit("tooling");
+  if (layoutScanEnabled) emit("layout");
+  if (toolingEnabled) emit("tooling");
   return diagnostics;
 }

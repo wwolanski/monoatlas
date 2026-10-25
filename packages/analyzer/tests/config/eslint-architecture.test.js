@@ -32,11 +32,11 @@ async function lintFixture(filePath, code) {
 }
 
 function architectureMessages(messages) {
-  return messages.filter((message) => message.message.includes("ARCH-"));
+  return messages.filter((message) => /^(?:BOUNDARY|API|PURITY|PLACEMENT)-/.test(message.message));
 }
 
 describe("ESLint feature boundaries", () => {
-  it("rejects internal forwarding exports with ARCH-019", async () => {
+  it("rejects internal forwarding exports with API-005", async () => {
     const messages = await lintFixture(
       "src/features/layers/domain/__eslintArchitectureFixture.jsx",
       "export { Button } from '@/components/ui/button'\n",
@@ -46,12 +46,12 @@ describe("ESLint feature boundaries", () => {
       architectureMessages(messages).map((message) => message.message),
     ).toContainEqual(
       expect.stringContaining(
-        'ARCH-019: Non-public-API file re-exports "Button" from another module.',
+        'API-005: Non-public-API file re-exports "Button" from another module.',
       ),
     );
   });
 
-  it("fails a cross-feature internal import with an actionable ARCH-007 message", async () => {
+  it("fails a cross-feature internal import with an actionable BOUNDARY-007 message", async () => {
     const messages = await lintFixture(
       "src/features/layers/components/__eslintArchitectureFixture.jsx",
       "import '@/features/canvas/domain/canvasFrame'\n",
@@ -61,7 +61,7 @@ describe("ESLint feature boundaries", () => {
       architectureMessages(messages).map((message) => message.message),
     ).toContainEqual(
       expect.stringContaining(
-        "ARCH-007: Cross-module deep import is forbidden.",
+        "BOUNDARY-007: Cross-module deep import is forbidden.",
       ),
     );
   });
@@ -76,7 +76,7 @@ describe("ESLint feature boundaries", () => {
       architectureMessages(messages).map((message) => message.message),
     ).toContainEqual(
       expect.stringContaining(
-        "ARCH-007: Cross-module deep import is forbidden.",
+        "BOUNDARY-007: Cross-module deep import is forbidden.",
       ),
     );
   });
@@ -100,26 +100,26 @@ describe("ESLint domain purity", () => {
   const domainFixture =
     "src/features/layers/domain/__eslintArchitectureFixture.js";
 
-  it("rejects presentation frameworks with ARCH-012", async () => {
+  it("rejects presentation frameworks with BOUNDARY-011", async () => {
     const messages = await lintFixture(domainFixture, "import 'react'\n");
 
     expect(
       architectureMessages(messages).map((message) => message.message),
     ).toContainEqual(
       expect.stringContaining(
-        "ARCH-012: Domain must not depend on presentation frameworks.",
+        "BOUNDARY-011: Domain must not depend on presentation frameworks.",
       ),
     );
   });
 
-  it("rejects application state frameworks with ARCH-016", async () => {
+  it("rejects application state frameworks with BOUNDARY-014", async () => {
     const messages = await lintFixture(domainFixture, "import 'xstate'\n");
 
     expect(
       architectureMessages(messages).map((message) => message.message),
     ).toContainEqual(
       expect.stringContaining(
-        "ARCH-016: Domain must not depend on application state frameworks or stores.",
+        "BOUNDARY-014: Domain and pure shared code must not depend on state or workflow libraries.",
       ),
     );
   });

@@ -140,13 +140,13 @@ export function observeArchitectureChange(root, config, comparison, proposed = c
   for (const relative of [...new Set([config.paths.source, config.paths.packages, config.paths.tests,
     ...(config.testing?.roots ?? []).map((entry) => entry.path)].filter(Boolean))].sort()) walk(relative);
   // Include absent targets and parent kinds as collision/foundation preconditions.
-  const candidates = (settings) => publicEntrypointsForSettings({ publicEntrypoints: getRuleControl(settings.rules, "ARCH-007").options.entrypoints })
+  const candidates = (settings) => publicEntrypointsForSettings({ publicEntrypoints: getRuleControl(settings.rules, "BOUNDARY-007").options.entrypoints })
     .map((entry) => path.posix.join(featurePath, entry));
   const beforeEntrypoints = candidates(config);
   const afterEntrypoints = candidates(proposed);
   const publicEntrypoints = [...new Set([...beforeEntrypoints, ...afterEntrypoints])].sort();
   if (!publicEntrypoints.length || publicEntrypoints.some((entry) => !inside(featurePath, entry) || entry === featurePath)) {
-    throw new TypeError("ARCH-007 publicEntrypoints must identify files inside the feature boundary.");
+    throw new TypeError("BOUNDARY-007 publicEntrypoints must identify files inside the feature boundary.");
   }
   const targets = [...comparison.requirements.map((entry) => entry.path), ...comparison.boundaries.map((entry) => entry.path), ...publicEntrypoints, featurePath];
   for (const target of targets) {

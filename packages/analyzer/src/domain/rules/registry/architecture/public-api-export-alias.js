@@ -1,7 +1,8 @@
 import { defineMessage } from "#src/domain/rules/registry/define-message.js";
 
 export const publicApiExportAlias = defineMessage({
-  code: "ARCH-018",
+  code: "API-004",
+  subject: "export-declaration",
   summary:
     'Module public API must not rename "{{localName}}" to "{{exportedName}}".',
   reason:

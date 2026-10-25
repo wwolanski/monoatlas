@@ -52,7 +52,7 @@ async function diagnostics(from, target, statement = "import") {
   };
   const [result] = await eslint.lintText(statements[statement], { filePath: path.join(root, from) });
   expect(result.messages.filter((message) => message.fatal)).toEqual([]);
-  return result.messages.filter((message) => /^(ARCH|TEST)-\d+:/.test(message.message));
+  return result.messages.filter((message) => /^(BOUNDARY|API|PLACEMENT|PURITY|STATE|TEST)-\d+:/.test(message.message));
 }
 
 describe("module boundaries through additional TypeScript path aliases", () => {
@@ -60,8 +60,8 @@ describe("module boundaries through additional TypeScript path aliases", () => {
     "checks %s dependencies using the configured resolver",
     async (statement) => {
       for (const [from, target, rule] of [
-        ["src/features/billing/composition/consume.ts", "~orders/domain/value.js", "ARCH-007"],
-        ["src/features/orders/application/use-cases/consume.ts", "~orders/index.js", "ARCH-020"],
+        ["src/features/billing/composition/consume.ts", "~orders/domain/value.js", "BOUNDARY-007"],
+        ["src/features/orders/application/use-cases/consume.ts", "~orders/index.js", "BOUNDARY-016"],
         ["src/features/billing/domain/value.test.ts", "~orders/domain/value.js", "TEST-001"],
       ]) {
         expect(await diagnostics(from, target, statement)).toContainEqual(

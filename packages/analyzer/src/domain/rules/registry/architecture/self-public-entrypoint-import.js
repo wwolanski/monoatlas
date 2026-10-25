@@ -1,7 +1,8 @@
 import { defineMessage } from "#src/domain/rules/registry/define-message.js";
 
 export const selfPublicEntrypointImport = defineMessage({
-  code: "ARCH-020",
+  code: "BOUNDARY-016",
+  subject: "dependency-edge",
   summary: "Module code must not import through its own public entrypoint.",
   reason:
     "Public entrypoints are boundaries for external consumers; internal self-imports add indirection and increase cycle risk.",

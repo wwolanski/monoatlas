@@ -1,0 +1,40 @@
+import tseslint from "typescript-eslint";
+import { misusedPromiseMessages } from "#src/domain/rules/registry/typescript/no-misused-promises.js";
+import { createUpstreamRuleAdapter } from "#src/infrastructure/eslint/upstream-rule-adapter.js";
+
+function misusedPromiseMapping() {
+  const mapping = { messageIds: {}, publicIds: [] };
+  for (const definition of Object.values(misusedPromiseMessages)) {
+    const executor = definition.executors[0];
+    if (!mapping.publicIds.includes(definition.code)) mapping.publicIds.push(definition.code);
+    for (const outputMessageId of executor.messageIds) {
+      const separator = outputMessageId.indexOf("::");
+      if (separator < 0 || outputMessageId.slice(0, separator) !== definition.code) {
+        throw new TypeError(`Invalid TypeScript adapter message ID: ${outputMessageId}`);
+      }
+      mapping.messageIds[outputMessageId.slice(separator + 2)] = definition.code;
+    }
+  }
+  return { "no-misused-promises": mapping };
+}
+
+export function adaptTypeScriptRuleConfig(config, { ruleControls = {}, root = process.cwd() } = {}) {
+  const adapter = createUpstreamRuleAdapter({
+    plugin: tseslint.plugin,
+    namespace: "@typescript-eslint",
+    mappings: misusedPromiseMapping(),
+    ruleControls,
+    root,
+  });
+  const plugin = { ...tseslint.plugin, rules: { ...tseslint.plugin.rules, ...adapter.rules } };
+  return {
+    plugin,
+    config: config.map((entry) => {
+      if (!entry.plugins?.["@typescript-eslint"]) return entry;
+      return {
+        ...entry,
+        plugins: { ...entry.plugins, "@typescript-eslint": plugin },
+      };
+    }),
+  };
+}

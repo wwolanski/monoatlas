@@ -1,15 +1,23 @@
 import { stateRequirementMessages } from "#src/domain/rules/registry/architecture/state-requirements.js";
 import { selectorRuntimeDependencies, selectorExternalEffects, selectorInputMutation } from "#src/domain/rules/registry/architecture/state-selectors.js";
+import {
+  domainStateFramework,
+  domainApplicationStore,
+  featureAppComposition,
+  pureCodeSharedUi,
+  uiTransport,
+  selectedIntegration,
+  integrationRole,
+} from "#src/domain/rules/registry/architecture/boundary-successors.js";
 import { uiHookPlacement } from "#src/domain/rules/registry/architecture/ui-hook-placement.js";
 import { uiModelPlacement } from "#src/domain/rules/registry/architecture/ui-model-placement.js";
-import { uiModelPurity } from "#src/domain/rules/registry/architecture/ui-model-purity.js";
+import { uiModelRuntimeBoundary, uiFormatterMapperBoundary } from "#src/domain/rules/registry/architecture/ui-model-purity.js";
 import { applicationToInfrastructure } from "#src/domain/rules/registry/architecture/application-to-infrastructure.js";
 import { applicationToUi } from "#src/domain/rules/registry/architecture/application-to-ui.js";
 import { crossModuleDeepImport } from "#src/domain/rules/registry/architecture/cross-module-deep-import.js";
 import { domainToApplication } from "#src/domain/rules/registry/architecture/domain-to-application.js";
 import { domainToInfrastructure } from "#src/domain/rules/registry/architecture/domain-to-infrastructure.js";
 import { domainToInfrastructureFramework } from "#src/domain/rules/registry/architecture/domain-to-infrastructure-framework.js";
-import { domainToStateFramework } from "#src/domain/rules/registry/architecture/domain-to-state-framework.js";
 import { domainToUi } from "#src/domain/rules/registry/architecture/domain-to-ui.js";
 import { domainToUiFramework } from "#src/domain/rules/registry/architecture/domain-to-ui-framework.js";
 import { infrastructureToUi } from "#src/domain/rules/registry/architecture/infrastructure-to-ui.js";
@@ -17,11 +25,9 @@ import { innerLayerToComposition } from "#src/domain/rules/registry/architecture
 import { internalReExport } from "#src/domain/rules/registry/architecture/internal-re-export.js";
 import { privatePackageImport } from "#src/domain/rules/registry/architecture/private-package-import.js";
 import { forbiddenPackageDependency } from "#src/domain/rules/registry/architecture/forbidden-package-dependency.js";
-import { packageLayerDependency } from "#src/domain/rules/registry/architecture/package-layer-dependency.js";
 import { passThrough } from "#src/domain/rules/registry/architecture/pass-through.js";
 import { privateInfrastructure } from "#src/domain/rules/registry/architecture/private-infrastructure.js";
 import { productionToTests } from "#src/domain/rules/registry/architecture/production-to-tests.js";
-import { profileDependency } from "#src/domain/rules/registry/architecture/profile-dependency.js";
 import { publicApiExportAlias } from "#src/domain/rules/registry/architecture/public-api-export-alias.js";
 import { publicApiWildcardExport } from "#src/domain/rules/registry/architecture/public-api-wildcard-export.js";
 import { publicInfrastructureExport } from "#src/domain/rules/registry/architecture/public-infrastructure-export.js";
@@ -29,7 +35,6 @@ import { selfPublicEntrypointImport } from "#src/domain/rules/registry/architect
 import { sharedToApp } from "#src/domain/rules/registry/architecture/shared-to-app.js";
 import { sharedToFeature } from "#src/domain/rules/registry/architecture/shared-to-feature.js";
 import { uiToInfrastructure } from "#src/domain/rules/registry/architecture/ui-to-infrastructure.js";
-import { libraryImport } from "#src/domain/rules/registry/architecture/library-import.js";
 import { withConfigurationInputs } from "#src/domain/rules/registry/define-message.js";
 import { withProjectionLimitation } from "#src/domain/rules/registry/architecture-metadata.js";
 
@@ -92,7 +97,6 @@ const packageInputs = [
 ];
 
 export const architectureMessages = {
-  profileDependency,
   domainToApplication: configured(domainToApplication),
   domainToInfrastructure: configured(domainToInfrastructure),
   domainToUi: configured(domainToUi),
@@ -138,30 +142,17 @@ export const architectureMessages = {
       description: "Optional allowlist of workspace package names; omitted means unrestricted, [] allows none.",
     },
   ]),
-  packageLayerDependency: withConfigurationInputs(packageLayerDependency, [
-    ...packageInputs,
-    {
-      path: "packagePolicy.defaultLayout",
-      role: "default-layout",
-      description: "Default package layout: flat (no layer checks), layered, or auto; defaults to flat.",
-    },
-    {
-      path: "packagePolicy.packages.<path>.layout",
-      role: "package-layout",
-      description: "Overrides the layout for one package. Layer checks run only for layered or detected auto layouts.",
-    },
-    {
-      path: "packagePolicy.packages.<path>.layers",
-      role: "layer-paths",
-      description: "Optional package-relative domain, application, infrastructure, UI, and composition directories.",
-    },
-  ]),
+  domainStateFramework: configured(domainStateFramework),
+  domainApplicationStore: configured(domainApplicationStore),
+  featureAppComposition: configured(featureAppComposition),
+  pureCodeSharedUi: configured(pureCodeSharedUi),
+  uiTransport: configured(uiTransport),
+  selectedIntegration: configured(selectedIntegration),
+  integrationRole: configured(integrationRole),
   innerLayerToComposition: configured(innerLayerToComposition),
-  domainToStateFramework: configured(domainToStateFramework),
   selfPublicEntrypointImport: configured(selfPublicEntrypointImport),
   sharedToFeature: configured(sharedToFeature),
   sharedToApp: configured(sharedToApp),
-  libraryImport: configured(libraryImport),
   ...stateRequirementMessages,
   selectorRuntimeDependencies: configured(selectorRuntimeDependencies),
   selectorExternalEffects: configured(selectorExternalEffects),
@@ -171,27 +162,47 @@ export const architectureMessages = {
     { path: "resolved node.uiRole", role: "resolved-role", description: "The resolved UI role identifies component, hook, or model locations independently of folder spelling." },
   ]),
   uiModelPlacement: configured(uiModelPlacement),
-  uiModelPurity: configuredWithInputs(uiModelPurity, [
-    { path: "architecture.features.<feature>.decisions.ui-model", role: "model-layout", description: "Selects whether presentation models are colocated with components or grouped in ui/model." },
-    { path: "resolved node.uiRole", role: "resolved-role", description: "The resolved model, mapper or formatter role follows directory and file naming conventions independently of starters." },
-    { path: "recognized React and state imports", role: "checker-facts", description: "The checker evaluates recognized runtime dependencies; unrecognized wrappers and broader semantic purity require review." },
-  ]),
-
+  uiModelRuntimeBoundary: configured(uiModelRuntimeBoundary),
+  uiFormatterMapperBoundary: configured(uiFormatterMapperBoundary),
 };
 
+const packageLayerSuccessors = new Set([
+  "BOUNDARY-001", "BOUNDARY-002", "BOUNDARY-003", "BOUNDARY-004",
+  "BOUNDARY-005", "BOUNDARY-006", "BOUNDARY-009", "BOUNDARY-013",
+]);
 for (const [name, definition] of Object.entries(architectureMessages)) {
-  if (/^ARCH-00[1-9]$|^ARCH-0(1\d|2[0-7])$/.test(definition.code)) {
-    architectureMessages[name] = withProjectionLimitation(definition,
-      definition.code === "ARCH-027"
-        ? "This checker validates recognized integration imports against the selected library contract. The shared policy projection has no evaluator for integration specifiers or package activation, so the rule remains explicitly unmapped."
-        : "This checker evaluates import or export relationships using resolved roles, owners, and paths. The shared policy projection does not yet render import-edge constraints, so this rule remains explicitly unmapped; its existing import analysis is unchanged.",
-      definition.code === "ARCH-027" ? [
-        { path: "architecture.features.<feature>.decisions.server-cache-library", role: "integration-selection", description: "Selects the supported library integration whose import contract is checked for this feature." },
-        { path: "architecture.features.<feature>.decisions.state-engine", role: "integration-selection", description: "Selects the feature state engine whose import contract may be enabled." },
-        { path: "architecture.features.<feature>.decisions.ui-state-engine", role: "integration-selection", description: "Selects the UI state engine whose import contract may be enabled." },
-        { path: "architecture.decisions.global-state-engine", role: "integration-selection", description: "Selects the repository global state engine whose import contract may be enabled." },
-        { path: "architecture.features.<feature>.decisions.workflow-engine", role: "integration-selection", description: "Selects the workflow integration whose import contract may be enabled for this feature." },
-        { path: "package.json#dependencies", role: "integration-package", description: "Declares the integration package resolved by the import checker." },
-      ] : []);
+  const executors = definition.executors.map((executor) => executor.rule === "boundaries/dependencies"
+    ? { ...executor, messageIds: [definition.code] }
+    : executor);
+  if (!packageLayerSuccessors.has(definition.code)) {
+    architectureMessages[name] = { ...definition, executors };
+    continue;
   }
+  architectureMessages[name] = {
+    ...definition,
+    executors: [...executors, {
+      provider: "repoatlas",
+      integration: "custom-eslint-rule",
+      rule: `local/${definition.code.toLowerCase()}`,
+      messageIds: [definition.code],
+      file: "src/infrastructure/eslint/rules/architecture/package-boundaries.js",
+    }],
+  };
+}
+
+const rulesWithoutSpatialProjection = new Set([
+  "BOUNDARY-014", "BOUNDARY-015",
+  ...Array.from({ length: 13 }, (_, index) => `BOUNDARY-${String(index + 1).padStart(3, "0")}`),
+  ...Array.from({ length: 5 }, (_, index) => `API-${String(index + 1).padStart(3, "0")}`),
+  ...Array.from({ length: 10 }, (_, index) => `BOUNDARY-${String(index + 16).padStart(3, "0")}`),
+]);
+for (const [name, definition] of Object.entries(architectureMessages)) {
+  if (!rulesWithoutSpatialProjection.has(definition.code)) continue;
+  const inputs = definition.code === "BOUNDARY-024" ? [
+    { path: "architecture.features.<feature>.decisions.workflow-engine", role: "integration-selection", description: "Selects the workflow integration whose import contract may be enabled for this feature." },
+    { path: "architecture.features.<feature>.decisions.server-cache-library", role: "integration-selection", description: "Selects the server-cache integration whose import contract may be enabled for this feature." },
+    { path: "package.json#dependencies", role: "integration-package", description: "Declares the integration package resolved by the import checker." },
+  ] : [];
+  architectureMessages[name] = withProjectionLimitation(definition,
+    "The checker enforces resolved import relationships, but no shared spatial policy evaluator represents this constraint.", inputs);
 }

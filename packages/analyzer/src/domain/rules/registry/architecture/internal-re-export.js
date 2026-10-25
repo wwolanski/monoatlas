@@ -1,7 +1,8 @@
 import { defineMessage } from "#src/domain/rules/registry/define-message.js";
 
 export const internalReExport = defineMessage({
-  code: "ARCH-019",
+  code: "API-005",
+  subject: "export-declaration",
   summary: 'Non-public-API file re-exports "{{symbol}}" from another module.',
   reason:
     "Re-exports are reserved for designated public API boundaries. Internal code should import symbols directly from their owner.",

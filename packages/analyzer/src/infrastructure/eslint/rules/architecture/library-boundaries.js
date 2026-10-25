@@ -3,6 +3,7 @@ import { featureForFile, staticModuleSpecifier } from "#src/infrastructure/repos
 import { moduleDependencyVisitors } from "#src/infrastructure/repository/module-dependency-visitors.js";
 import { classifyTestFile } from "#src/infrastructure/repository/test-policy.js";
 import { resolveLibraryIntegrationNode } from "#src/infrastructure/eslint/library-integration-settings.js";
+import { sharedRulePass } from "#src/infrastructure/eslint/rules/architecture/shared-rule-pass.js";
 
 function inside(parent, candidate) {
   const relative = path.relative(parent, candidate);
@@ -11,10 +12,8 @@ function inside(parent, candidate) {
 
 function allowedFor(definition, feature, node, integrationSettings) {
   if (!node) return false;
-  if (feature) {
-    return definition.featureRoles.includes(node.role) &&
-      (!definition.featureModuleRoles?.[node.role] || definition.featureModuleRoles[node.role].includes(node.module));
-  }
+  if (feature) return definition.featureRoles.includes(node.role) &&
+    (!definition.featureModuleRoles?.[node.role] || definition.featureModuleRoles[node.role].includes(node.module));
   return definition.repositoryRoles.includes(node.role) && integrationSettings.repositoryNodes.some((boundary) =>
     definition.repositoryNodes.includes(boundary.nodeId) && (node.path === boundary.path || node.path.startsWith(`${boundary.path}/`)));
 }
@@ -29,60 +28,76 @@ function allowedLocations(definition, state) {
   return [...feature, ...repository].join("; ");
 }
 
-export default {
-  meta: {
-    type: "problem",
-    docs: { description: "Enforce explicitly selected library integrations and their resolved architectural roles." },
-    schema: [],
-    messages: {
-      featureNotSelected: 'Feature "{{featureName}}" imports "{{packageName}}", but its "{{decision}}" decision is "{{value}}". Select "{{decision}}: {{option}}" when this feature owns this integration; otherwise remove the library dependency from this feature.',
-      applicationNotSelected: 'Repository code imports "{{packageName}}", but no active architectural scope selects "{{decision}}: {{option}}". Declare the integration in its owning scope before wiring repository providers.',
-      featureRole: 'Feature "{{featureName}}" imports "{{packageName}}" from "{{file}}", whose resolved role is "{{role}}". Place the integration implementation in its permitted responsibilities: {{allowed}}. Pass library-independent values and operations to other roles through their contracts.',
-      applicationRole: 'Repository code imports "{{packageName}}" from "{{file}}", whose resolved role is "{{role}}". Place the integration wiring in its declared repository responsibilities: {{allowed}}.',
-      unresolvedRole: 'Library package "{{packageName}}" is imported from "{{file}}", outside a declared architecture role. Place this implementation in its integration responsibilities: {{allowed}}.',
-    },
-  },
-  create(context) {
-    const settings = context.settings?.repoatlas ?? {};
-    if (!settings.libraryIntegrations?.length || !settings.paths?.features) return {};
-    const cwd = context.cwd ?? process.cwd();
-    const raw = context.physicalFilename ?? context.filename;
-    if (typeof raw !== "string" || raw === "<input>" || raw === "<text>") return {};
-    const filename = path.resolve(cwd, raw);
-    if (classifyTestFile(filename, settings, cwd)) return {};
-    const root = path.resolve(settings.root ?? cwd);
-    const feature = featureForFile(filename, settings, cwd);
-    if (!feature && !inside(path.resolve(root, settings.paths.source ?? "src"), filename) &&
-        !(settings.paths.packages && inside(path.resolve(root, settings.paths.packages), filename))) return {};
-    const relative = path.relative(root, filename).split(path.sep).join("/");
-    const check = (source) => {
-      const specifier = staticModuleSpecifier(source);
-      if (specifier === null) return;
-      const matches = settings.libraryIntegrations.flatMap((state) => {
-        const integration = state.integration;
-        const definition = integration.packages.find(({ name }) => specifier === name || specifier.startsWith(`${name}/`));
-        if (!definition) return [];
-        const featureState = feature ? state.features[feature.name] : null;
-        const node = resolveLibraryIntegrationNode(feature ? featureState?.nodes ?? [] : state.repositoryNodes, relative);
-        const active = feature ? featureState?.active : state.repositoryActive || state.activeFeatures.length > 0;
-        return [{ state, integration, definition, featureState, node, active }];
-      });
-      if (!matches.length) return;
-      const activeMatches = matches.filter((entry) => entry.active);
-      // A shared package can serve several selected integrations. Its import
-      // must satisfy at least one active owner's declared responsibilities.
-      if (activeMatches.some(({ definition, node, state }) => allowedFor(definition, feature, node, state))) return;
-      const { integration, definition, state, featureState, node } = activeMatches[0] ?? matches[0];
-      const data = {
-        featureName: feature?.name ?? "", packageName: specifier, file: relative, role: node?.role ?? "unrecognized",
-        decision: integration.decision, value: featureState?.value ?? "none", option: integration.value,
-        allowed: (activeMatches.length ? activeMatches : [{ definition, state }])
-          .map((entry) => allowedLocations(entry.definition, entry.state)).join("; "),
-      };
-      const messageId = !activeMatches.length ? feature ? "featureNotSelected" : "applicationNotSelected"
-        : !node ? "unresolvedRole" : feature ? "featureRole" : "applicationRole";
-      context.report({ node: source, messageId, data });
+function createListeners(context, dispatch) {
+  const settings = context.settings?.repoatlas ?? {};
+  if (!settings.libraryIntegrations?.length || !settings.paths?.features) return {};
+  const cwd = context.cwd ?? process.cwd();
+  const raw = context.physicalFilename ?? context.filename;
+  if (typeof raw !== "string" || raw === "<input>" || raw === "<text>") return {};
+  const filename = path.resolve(cwd, raw);
+  if (classifyTestFile(filename, settings, cwd)) return {};
+  const root = path.resolve(settings.root ?? cwd);
+  const feature = featureForFile(filename, settings, cwd);
+  if (!feature && !inside(path.resolve(root, settings.paths.source ?? "src"), filename) &&
+      !(settings.paths.packages && inside(path.resolve(root, settings.paths.packages), filename))) return {};
+  const relative = path.relative(root, filename).split(path.sep).join("/");
+  return moduleDependencyVisitors((source) => {
+    const specifier = staticModuleSpecifier(source);
+    if (specifier === null) return;
+    const matches = settings.libraryIntegrations.flatMap((state) => {
+      const integration = state.integration;
+      const definition = integration.packages.find(({ name }) => specifier === name || specifier.startsWith(`${name}/`));
+      if (!definition) return [];
+      const featureState = feature ? state.features[feature.name] : null;
+      const node = resolveLibraryIntegrationNode(feature ? featureState?.nodes ?? [] : state.repositoryNodes, relative);
+      const active = feature ? featureState?.active : state.repositoryActive || state.activeFeatures.length > 0;
+      return [{ state, integration, definition, featureState, node, active }];
+    });
+    if (!matches.length) return;
+    const activeMatches = matches.filter((entry) => entry.active);
+    // Shared packages can serve several selected integrations. A valid active
+    // owner is sufficient; otherwise report the precise failed requirement.
+    if (activeMatches.some(({ definition, node, state }) => allowedFor(definition, feature, node, state))) return;
+    const { integration, featureState, node } = activeMatches[0] ?? matches[0];
+    const locations = (activeMatches.length ? activeMatches : matches)
+      .map((entry) => allowedLocations(entry.definition, entry.state)).filter(Boolean);
+    const data = {
+      featureName: feature?.name ?? "", packageName: specifier, file: relative,
+      role: node?.role ?? "unrecognized", decision: integration.decision,
+      value: featureState?.value ?? "none", option: integration.value,
+      allowed: [...new Set(locations)].join("; "),
     };
-    return moduleDependencyVisitors(check, context);
-  },
-};
+    dispatch(activeMatches.length ? "BOUNDARY-025" : "BOUNDARY-024", source, data);
+  }, context);
+}
+
+function rule(ruleId = null) {
+  return {
+    meta: {
+      type: "problem",
+      docs: { description: ruleId === "BOUNDARY-024"
+        ? "Require the imported library integration to be selected for the actual owner."
+        : ruleId === "BOUNDARY-025"
+          ? "Require active library integrations to be imported from an allowed architecture role."
+          : "Check integration selection and role constraints for recognized library imports." },
+      schema: [],
+      messages: {
+        "BOUNDARY-024": 'Code imports "{{packageName}}", but this integration is not selected for its actual owner. Select "{{decision}}: {{option}}" in that owner or remove the import.',
+        "BOUNDARY-025": 'Code imports "{{packageName}}" from "{{file}}" in the "{{role}}" role, which is not allowed for this integration. Move it to {{allowed}} and pass a library-independent capability through the owner contract.',
+      },
+    },
+    create(context) {
+      return sharedRulePass(context, "library-integration-imports", (dispatch) => createListeners(context, dispatch),
+        (id, node, data) => {
+          if (ruleId === null || id === ruleId) context.report({ node, messageId: id, data });
+        });
+    },
+  };
+}
+
+export const libraryBoundaryRules = Object.freeze({
+  "library-integration-selected": rule("BOUNDARY-024"),
+  "library-integration-role": rule("BOUNDARY-025"),
+});
+
+export default rule();

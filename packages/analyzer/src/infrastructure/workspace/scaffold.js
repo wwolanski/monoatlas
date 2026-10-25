@@ -32,7 +32,11 @@ config.yaml; use extendConfig below only for repository-owned additions.
 - Use \`defineRepoExtension\` and \`defineMessage\` from
   \`@repoatlas/analyzer/extension\`.
 - Give every executable rule/check a matching \`defineMessage\` entry in the
-  extension registry so \`repoatlas inspect-rule <ID>\` can expose its API.
+  extension registry so \`repoatlas rules\` can discover its requirement.
+  Each public ID describes one stable requirement, its reason and repair.
+  Its executor integration and name must match the descriptor: ESLint rules
+  use \`custom-eslint-rule\` / \`repoatlas-custom/<name>\`; repository checks
+  use \`repository-check\` / the check name.
 - Put repository-root-relative paths and TypeScript scope in \`config.yaml\`.
 - Run \`repoatlas sync --dry-run\` to preview changes after adding packages or
   TypeScript projects, then \`repoatlas sync\` to apply them. Keep
@@ -94,7 +98,8 @@ An extension ESLint rule is a descriptor with \`ruleId\`, \`rule\`, and optional
 filtering its diagnostics.
 
 Rule controls are configured in \`config.yaml\` under \`rules\`. An omitted
-entry is enabled everywhere. Use \`enabled: false\` to disable a rule for the
+entry leaves its control enabled within the rule's applicable scope and
+provider configuration. Use \`enabled: false\` to disable a rule for the
 whole repository, or \`exceptions\` to skip only matching paths for that rule.
 Exception globs are relative to the repository root and use forward slashes;
 they apply only to the rule that contains them. A boolean shorthand such as
@@ -106,7 +111,7 @@ installed. This does not remove a globally linked package.
 
 \`\`\`yaml
 rules:
-  ARCH-007:
+  BOUNDARY-007:
     enabled: true
     exceptions:
       - src/legacy/domain/**

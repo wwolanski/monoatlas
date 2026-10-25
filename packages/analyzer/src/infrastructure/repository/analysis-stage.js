@@ -4,9 +4,11 @@ import { getRuleControl } from "#src/domain/rules/rule-controls.js";
 import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";
 
 const descriptions = {
-  "client-test-layout": "Client and package test placement and mirrored source directories inspected; this proves file layout only and does not indicate that tests ran.",
-  "client-test-tooling": "Client and package test config, setup-file presence, and dependency declarations and installed versions inspected; configuration was not executed and tests were not run.",
-  "reference-structure": "Only required directories, closed boundaries, and configured feature entrypoints actually checked by STRUCTURE-002; this does not establish semantic correctness or general required-file coverage.",
+  "client-test-layout": "Client and package test files were checked for separation from source or for matching an existing source responsibility; this does not indicate that tests ran.",
+  "client-test-required-files": "Required client test configuration and setup paths were checked for regular-file presence; configuration was not executed and tests were not run.",
+  "client-test-tooling": "Test package declarations and installed versions were inspected; configuration was not executed and tests were not run.",
+  "repository-symlink": "Inspected architecture and test paths were checked for symbolic links; RepoAtlas did not follow links.",
+  "reference-structure": "Resolved required architecture paths, feature entrypoints, closed boundaries, feature names, and asset placement were checked independently; this does not establish semantic correctness.",
   "source-directory": "Checks only the configured source directory path.",
   "file-lines": "Per-file traversal scope is not reported by this provider.",
   "test-only-public-export": "Entrypoint and consumer traversal scope is not reported by this provider.",
@@ -23,15 +25,15 @@ function executorsFor(stage, { config, root }) {
   return stageExecutors(stage, config);
 }
 
-const pathEvidence = {
-  "client-test-layout": "layout", "client-test-tooling": "tooling", "reference-structure": "reference",
-};
+const pathScopedExecutors = new Set([
+  "client-test-layout", "client-test-required-files", "client-test-tooling", "repository-symlink", "reference-structure",
+]);
 
-function scopeFor(executor, context, evidence) {
+function scopeFor(executor, context) {
   const { config } = context;
   const description = descriptions[executor.rule];
-  if (pathEvidence[executor.rule]) {
-    return { kind: "paths", paths: [], coverage: "unknown", description, ...evidence[pathEvidence[executor.rule]] };
+  if (pathScopedExecutors.has(executor.rule)) {
+    return { kind: "paths", paths: [], coverage: "unknown", description };
   }
   if (executor.rule === "react-platform") return context.reactPlatformScope();
   if (executor.rule === "tsc") return { kind: "projects", paths: config.tools.typecheck.projects ?? [config.tools.typecheck.project].filter(Boolean), coverage: "unknown", description };
@@ -49,19 +51,28 @@ export function runProviderStage(stage, context, run, { write = () => {} } = {})
   let scopes = [];
   try {
     executors = executorsFor(stage, context);
-    scopes = executors.map((executor) => scopeFor(executor, context, evidence));
+    scopes = executors.map((executor) => scopeFor(executor, context));
     const value = run(evidence);
     const result = Array.isArray(value) ? { diagnostics: value } : value;
     if (!Array.isArray(result?.diagnostics)) throw new TypeError(`Provider ${stage.id} did not return diagnostics.`);
-    const execution = executors.map((executor, index) => createExecutionRecord({ executor, status: "completed", scope: pathEvidence[executor.rule] ? scopeFor(executor, context, evidence) : scopes[index] }));
+    const execution = executors.map((executor, index) => {
+      const { ruleId, ...identity } = executor;
+      // These providers currently report aggregate paths for a shared scanner,
+      // not the paths each atomic rule actually evaluated. Keep their execution
+      // scope unknown until the provider returns per-rule observations.
+      return createExecutionRecord({ executor: identity, ruleId, status: "completed", scope: scopes[index] });
+    });
     if (result.scaffoldFiles?.length) write(`\n${result.scaffoldFiles.length} base files await implementation; these contain comments only.`);
     return { ...result, errors: [], execution };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return {
       diagnostics: [], errors: [{ stage: stage.id, message }],
-      execution: executors.map((executor, index) => createExecutionRecord({ executor, status: "failed",
-        scope: { ...(scopes[index] ?? repositoryScope("Provider execution failed; analyzed scope is unknown.")), paths: [], coverage: "unknown" }, error: message })),
+      execution: executors.map((executor, index) => {
+        const { ruleId, ...identity } = executor;
+        return createExecutionRecord({ executor: identity, ruleId, status: "failed",
+          scope: { ...(scopes[index] ?? repositoryScope("Provider execution failed; analyzed scope is unknown.")), paths: [], coverage: "unknown" }, error: message });
+      }),
     };
   }
 }

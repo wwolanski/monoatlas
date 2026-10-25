@@ -25,20 +25,36 @@ describe("registry web data", () => {
   it("labels the tests category explicitly", () => {
     expect(getRegistryRows({ tests: testsMessages })).toMatchObject([
       {
-        code: "TEST-003",
+        code: "TEST-005",
         category: "Tests",
         registryCategory: "tests",
         directory: "tests",
         prefix: "TEST",
-        displayName: "Client Test Layout",
+        displayName: "Tests Outside Source",
       },
       {
-        code: "TEST-004",
+        code: "TEST-006",
         category: "Tests",
         registryCategory: "tests",
         directory: "tests",
         prefix: "TEST",
-        displayName: "Client Test Tooling",
+        displayName: "Mirrored Test Directories",
+      },
+      {
+        code: "TEST-007",
+        category: "Tests",
+        registryCategory: "tests",
+        directory: "tests",
+        prefix: "TEST",
+        displayName: "Required Test Files",
+      },
+      {
+        code: "DEPS-014",
+        category: "Tests",
+        registryCategory: "tests",
+        directory: "tests",
+        prefix: "DEPS",
+        displayName: "Exact Runner Coverage Version",
       },
       {
         code: "TEST-001",
@@ -61,7 +77,7 @@ describe("registry web data", () => {
 
   it("preserves declared entry kinds, families and subjects independently of ID and category", () => {
     const [row] = getRegistryRows({ architecture: { example: {
-      code: "ARCH-100", kind: "rule", family: "API", subject: "export-declaration",
+      code: "API-100", kind: "rule", family: "API", subject: "export-declaration",
     } } });
     expect(row).toMatchObject({ kind: "rule", family: "API", subject: "export-declaration" });
     const rows = getRegistryRows();
@@ -74,20 +90,19 @@ describe("registry web data", () => {
   it("exposes package rules and their effective configuration inputs", () => {
     const rows = getRegistryRows();
     expect(rows.filter((row) => row.packageRule).map((row) => row.code).sort())
-      .toEqual(["ARCH-021", "ARCH-022", "ARCH-023"]);
+      .toEqual(["BOUNDARY-017", "BOUNDARY-018"]);
     const inputs = (code: string): string[] => {
       const row = rows.find((candidate) => candidate.code === code);
       if (!row) throw new Error(`Missing registry rule ${code}`);
       return row.configuration.inputs.map((input) => input.path);
     };
-    expect(inputs("ARCH-019")).toContain("packagePolicy.packages.<path>.sourceEntrypoints");
-    expect(inputs("ARCH-021")).toContain("packagePolicy.packages.<path>.enforcePublicImports");
-    expect(inputs("ARCH-022")).toContain("packagePolicy.packages.<path>.allowedDependencies");
-    expect(inputs("ARCH-023")).toContain("packagePolicy.packages.<path>.layers");
+    expect(inputs("API-005")).toContain("packagePolicy.packages.<path>.sourceEntrypoints");
+    expect(inputs("BOUNDARY-017")).toContain("packagePolicy.packages.<path>.enforcePublicImports");
+    expect(inputs("BOUNDARY-018")).toContain("packagePolicy.packages.<path>.allowedDependencies");
     expect(inputs("TYPE-001")).toContain("packagePolicy.typeLocality");
     expect(inputs("DEAD-002")).toContain(".repoatlas/knip.json#workspaces");
-    expect(rows.find((row) => row.code === "ARCH-023")?.configuration).toMatchObject({
-      path: "rules.ARCH-023",
+    expect(rows.find((row) => row.code === "BOUNDARY-017")?.configuration).toMatchObject({
+      path: "rules.BOUNDARY-017",
       defaults: { enabled: true, severity: "error", exceptions: [] },
     });
   });

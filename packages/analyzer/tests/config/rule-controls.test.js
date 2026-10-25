@@ -89,43 +89,43 @@ describe("RepoAtlas rule controls", () => {
     );
   });
 
-  it("disables ARCH-019 globally and for an exception path", async () => {
+  it("disables API-005 globally and for an exception path", async () => {
     const source = "export { Button } from '@/components/ui/button'\n";
     const file = "src/features/layers/domain/__eslintArchitectureFixture.jsx";
 
     expect(
-      hasCode(await lintWithRules(file, source, { "ARCH-019": false }), "ARCH-019"),
+      hasCode(await lintWithRules(file, source, { "API-005": false }), "API-005"),
     ).toBe(false);
     expect(
       hasCode(
         await lintWithRules(file, source, {
-          "ARCH-019": {
+          "API-005": {
             enabled: true,
             exceptions: ["src/features/layers/domain/**"],
           },
         }),
-        "ARCH-019",
+        "API-005",
       ),
     ).toBe(false);
   });
 
-  it("disables ARCH-007 globally and for an exception path", async () => {
+  it("disables BOUNDARY-007 globally and for an exception path", async () => {
     const source = "import '@/features/canvas/domain/canvasFrame'\n";
     const file = "src/features/layers/components/__eslintArchitectureFixture.jsx";
 
-    expect(hasCode(await lintWithRules(file, source), "ARCH-007")).toBe(true);
+    expect(hasCode(await lintWithRules(file, source), "BOUNDARY-007")).toBe(true);
     expect(
-      hasCode(await lintWithRules(file, source, { "ARCH-007": false }), "ARCH-007"),
+      hasCode(await lintWithRules(file, source, { "BOUNDARY-007": false }), "BOUNDARY-007"),
     ).toBe(false);
     expect(
       hasCode(
         await lintWithRules(file, source, {
-          "ARCH-007": {
+          "BOUNDARY-007": {
             enabled: true,
             exceptions: ["src/features/layers/components/**"],
           },
         }),
-        "ARCH-007",
+        "BOUNDARY-007",
       ),
     ).toBe(false);
   });
@@ -134,10 +134,10 @@ describe("RepoAtlas rule controls", () => {
     const messages = await lintWithRules(
       "src/features/layers/components/__eslintArchitectureFixture.jsx",
       "import '@/features/canvas/domain/canvasFrame'\n",
-      { "ARCH-007": { severity: "warning" } },
+      { "BOUNDARY-007": { severity: "warning" } },
     );
     const diagnostic = messages.find((message) =>
-      message.message.startsWith("ARCH-007:"),
+      message.message.startsWith("BOUNDARY-007:"),
     );
 
     expect(diagnostic?.severity).toBe(1);
@@ -228,10 +228,10 @@ describe("RepoAtlas rule controls", () => {
   });
 
   it.each([
-    ["local/public-entrypoint-only", "ARCH-007"],
-    ["boundaries/dependencies", "ARCH-001"],
-    ["repoatlas-boundaries/dependencies", "ARCH-001"],
-    ["repoatlas-boundaries/dependencies-warning", "ARCH-001"],
+    ["local/public-entrypoint-only", "BOUNDARY-007"],
+    ["boundaries/dependencies", "BOUNDARY-001"],
+    ["repoatlas-boundaries/dependencies", "BOUNDARY-001"],
+    ["repoatlas-boundaries/dependencies-warning", "BOUNDARY-001"],
     ["internal-import-alias/no-relative-imports", "IMPORT-002"],
   ])("rejects executor %s with its public replacement", (executor, replacement) => {
     expect(() => createConfig({ config: { rules: { [executor]: false } } }))

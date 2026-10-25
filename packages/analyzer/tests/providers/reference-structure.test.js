@@ -62,7 +62,7 @@ async function checkWithFeatureFileNode(root, requiredPath, config = {}, nodeOve
             presence: "required",
             required: true,
             requirement: "exact",
-            rules: ["STRUCTURE-002"],
+            rules: ["STRUCTURE-004"],
             coverage: "enforced",
             provenance: [{ kind: "decision", id: "test-required-file", scope: "feature", owner: "orders", source: "configuration" }],
             policyIds: ["test-file-policy"],
@@ -93,7 +93,7 @@ afterEach(() => {
   for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
 });
 
-describe("STRUCTURE-002 reference structure provider", () => {
+describe("atomic reference structure providers", () => {
   it("reports a missing base bootstrap independently of starter preferences", () => {
     const root = createRoot();
     fs.rmSync(path.join(root, "src/app/main.ts"));
@@ -130,7 +130,7 @@ describe("STRUCTURE-002 reference structure provider", () => {
     const diagnostics = check(root);
     expect(diagnostics).toMatchObject([
       {
-        ruleId: "STRUCTURE-002",
+        ruleId: "STRUCTURE-004",
         severity: "error",
         certainty: "deterministic",
         location: { file: "src/shared" },
@@ -147,7 +147,7 @@ describe("STRUCTURE-002 reference structure provider", () => {
     const diagnostics = check(root);
     expect(diagnostics).toHaveLength(1);
     expect(diagnostics[0]).toMatchObject({
-      ruleId: "STRUCTURE-002",
+      ruleId: "STRUCTURE-006",
       location: { file: "src/features/orders/hooks" },
       evidence: { ownerRole: "feature", declaredChildren: expect.arrayContaining(["application", "domain", "infrastructure", "ui"]) },
     });
@@ -222,17 +222,17 @@ describe("STRUCTURE-002 reference structure provider", () => {
     expect(diagnostics[0].message).toContain("inside the static assets tree");
   });
 
-  it("accepts a configured ARCH-007 entrypoint without requiring index.ts", () => {
+  it("accepts a configured BOUNDARY-007 entrypoint without requiring index.ts", () => {
     const root = createRoot({ entrypoint: "feature.ts" });
     const diagnostics = check(root, {
-      rules: { "ARCH-007": { options: { entrypoints: ["feature.ts"] } } },
+      rules: { "BOUNDARY-007": { options: { entrypoints: ["feature.ts"] } } },
     });
 
     expect(diagnostics).toEqual([]);
   });
 
   it.each(["index.tsx", "public.ts", "api/index.ts"])(
-    "accepts %s as one of the configured ARCH-007 public entrypoints",
+    "accepts %s as one of the configured BOUNDARY-007 public entrypoints",
     (entrypoint) => {
       const root = createRoot({ entrypoint: null });
       const target = path.join(root, "src/features/orders", entrypoint);
@@ -240,7 +240,7 @@ describe("STRUCTURE-002 reference structure provider", () => {
       fs.writeFileSync(target, "export {};\n");
 
       const result = check(root, {
-        rules: { "ARCH-007": { options: { entrypoints: [entrypoint, "alternate.ts"] } } },
+        rules: { "BOUNDARY-007": { options: { entrypoints: [entrypoint, "alternate.ts"] } } },
       });
 
       expect(result).toEqual([]);
@@ -376,7 +376,7 @@ describe("STRUCTURE-002 reference structure provider", () => {
     expect(ignoredFile.evidence.paths).not.toContain(required);
 
     const exceptedFile = await checkWithFeatureFileNode(root, required, {
-      rules: { "STRUCTURE-002": { exceptions: [required] } },
+      rules: { "STRUCTURE-004": { exceptions: [required] } },
     });
     expect(exceptedFile.diagnostics).toEqual([]);
     expect(exceptedFile.evidence.paths).not.toContain(required);
@@ -393,11 +393,11 @@ describe("STRUCTURE-002 reference structure provider", () => {
     expect(symlink.evidence.paths).toContain(required);
   });
 
-  it("enforces exact required files even when another configured entrypoint satisfies ARCH-007", async () => {
+  it("enforces exact required files even when another configured entrypoint satisfies BOUNDARY-007", async () => {
     const root = createRoot({ entrypoint: "index.tsx" });
     const required = "src/features/orders/public.ts";
     const result = await checkWithFeatureFileNode(root, required, {
-      rules: { "ARCH-007": { options: { entrypoints: ["index.tsx", "public.ts"] } } },
+      rules: { "BOUNDARY-007": { options: { entrypoints: ["index.tsx", "public.ts"] } } },
     });
 
     expect(result.diagnostics).toHaveLength(1);
@@ -446,11 +446,11 @@ describe("STRUCTURE-002 reference structure provider", () => {
     fs.writeFileSync(path.join(root, "src/features/orders/hooks/use-orders.ts"), "export {};\n");
 
     expect(check(root, {
-      rules: { "STRUCTURE-002": { severity: "warning", exceptions: ["src/features/orders/hooks"] } },
+      rules: { "STRUCTURE-006": { severity: "warning", exceptions: ["src/features/orders/hooks"] } },
     })).toEqual([]);
     expect(check(root, { ignores: ["src/features/orders/hooks/**"] })).toEqual([]);
-    expect(check(root, { rules: { "STRUCTURE-002": false } })).toEqual([]);
-    expect(check(root, { rules: { "STRUCTURE-002": { severity: "warning" } } })[0].severity)
+    expect(check(root, { rules: { "STRUCTURE-006": false } })).toEqual([]);
+    expect(check(root, { rules: { "STRUCTURE-006": { severity: "warning" } } })[0].severity)
       .toBe("warning");
   });
 

@@ -9,13 +9,22 @@ export function classifyUiModelFile(node, path, kind) {
   return role ? { ...node, uiRole: role } : node;
 }
 
-/** Type dependencies are independent of runtime direction; layer policies still apply. */
-export function modelDependencyForbidden(source, target) {
+/** Runtime dependencies are independent of type direction; layer policies still apply. */
+export function modelRuntimeDependencyForbidden(source, target) {
   if (!isPresentationModel(source) || !target) return false;
   return Boolean(target.statePolicy || target.module === "transport" ||
     ["components", "hooks"].includes(target.uiRole) ||
-    ["application", "infrastructure", "composition"].includes(target.role) ||
-    source.uiRole === "formatter" && target.uiRole === "mapper");
+    ["application", "infrastructure", "composition"].includes(target.role));
+}
+
+/** Formatters consume mapper results; mapper-to-formatter composition stays valid. */
+export function formatterMapperDependencyForbidden(source, target) {
+  return isPresentationModel(source) && source.uiRole === "formatter" && target?.uiRole === "mapper";
+}
+
+/** Combined import projection used by callers that describe the whole former boundary. */
+export function modelDependencyForbidden(source, target) {
+  return modelRuntimeDependencyForbidden(source, target) || formatterMapperDependencyForbidden(source, target);
 }
 
 export function modelPlacementTarget(reference, parameters, node) {

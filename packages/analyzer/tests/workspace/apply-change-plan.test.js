@@ -115,7 +115,7 @@ describe("applying a reviewed repository change plan", () => {
 
   it("respects nested configured public entrypoints", async () => {
     const root = fixture();
-    editConfig(root, (config) => { config.rules["ARCH-007"] = { enabled: true, severity: null, options: { entrypoints: ["public/feature.ts"] }, exceptions: [] }; });
+    editConfig(root, (config) => { config.rules["BOUNDARY-007"] = { enabled: true, severity: null, options: { entrypoints: ["public/feature.ts"] }, exceptions: [] }; });
     fs.mkdirSync(path.join(root, "client/src/features/orders/public"));
     fs.renameSync(path.join(root, "client/src/features/orders/index.ts"), path.join(root, "client/src/features/orders/public/feature.ts"));
     const main = path.join(root, "client/src/app/main.ts");

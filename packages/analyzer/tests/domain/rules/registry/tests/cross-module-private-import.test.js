@@ -39,7 +39,7 @@ describe("TEST-001 crossModulePrivateImport", () => {
       "paths.features",
       "testing.roots",
       "testing.externalPatterns",
-      "rules.ARCH-007.options.entrypoints",
+      "rules.BOUNDARY-007.options.entrypoints",
     ]);
   });
 });

@@ -57,7 +57,7 @@ describe("policy inspection contextual inputs", () => {
 
   it("keeps the imported runtime target unresolved for a declared presentation model", () => {
     const result = inspection(model({ decisions: { "ui-model": "directory" } }), "src/features/orders/ui/model/view-model.ts");
-    const purity = effect(result, "ui-model-purity");
+    const purity = effect(result, "ui-model-runtime-boundary");
     expect(purity.context.boundary).toMatchObject({ uiRole: "model" });
     expect(input(purity.context, "uiRole")).toMatchObject({ status: "resolved", value: "model" });
     expect(input(purity.context, "state").status).toBe("context-required");

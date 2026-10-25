@@ -5,9 +5,12 @@ import { typescriptMessages } from "@/domain/rules/registry/typescript/index.js"
 describe("typescriptMessages", () => {
   it("exports exactly the category rules", () => {
     expect(Object.keys(typescriptMessages).sort()).toEqual([
+      "conditional",
       "doubleAssertion",
       "noFloatingPromises",
-      "noMisusedPromises",
+      "predicate",
+      "spread",
+      "voidReturn",
     ]);
   });
 });

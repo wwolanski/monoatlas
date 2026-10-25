@@ -8,7 +8,7 @@ describe("controlled boundaries no-op fast path", () => {
   it("returns an empty visitor when all policies are filtered from an allowing rule", () => {
     const rule = createControlledBoundariesRule({
       root: process.cwd(),
-      ruleControls: { "ARCH-007": false },
+      ruleControls: { "BOUNDARY-007": false },
     });
 
     const visitor = rule.create({
@@ -18,7 +18,7 @@ describe("controlled boundaries no-op fast path", () => {
           default: "allow",
           policies: [
             {
-              message: "ARCH-007: Cross-module deep import is forbidden.",
+              message: "BOUNDARY-007: Cross-module deep import is forbidden.",
             },
           ],
         },

@@ -25,7 +25,7 @@ describe("consistent public analysis outcomes", () => {
     fs.writeFileSync(knipPath, JSON.stringify(knip));
     const file = path.join(root, ".repoatlas/config.yaml");
     const config = JSON.parse(fs.readFileSync(file, "utf8"));
-    config.rules = Object.fromEntries(["ARCH-007", "STRUCTURE-002"].map((ruleId) => [ruleId, {
+    config.rules = Object.fromEntries(["BOUNDARY-007", "STRUCTURE-006"].map((ruleId) => [ruleId, {
       enabled: true,
       severity,
       options: {},
@@ -38,7 +38,7 @@ describe("consistent public analysis outcomes", () => {
     expect(result.errors).toEqual([]);
     expect(result.ok).toBe(severity !== "error");
     expect(json.diagnostics).toHaveLength(2);
-    expect(json.diagnostics.map(({ ruleId }) => ruleId).sort()).toEqual(["ARCH-007", "STRUCTURE-002"]);
+    expect(json.diagnostics.map(({ ruleId }) => ruleId).sort()).toEqual(["BOUNDARY-007", "STRUCTURE-006"]);
     expect(json.diagnostics.every((diagnostic) => diagnostic.severity === severity && diagnostic.location.file && diagnostic.capability && diagnostic.provider.id)).toBe(true);
     expect(json.summary).toEqual({ problems: 2, errors: severity === "error" ? 2 : 0, warnings: severity === "warning" ? 2 : 0, info: severity === "info" ? 2 : 0 });
   }, 30000);

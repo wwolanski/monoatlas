@@ -4,7 +4,8 @@ export const unusedDependencies = defineMessage({
   code: "DEPS-001",
   summary: "Knip reports an unused dependency.",
   reason:
-    "The dependency is declared in the project manifest but is not reached from the configured project graph.",
+    "Knip found no use of this production dependency in the configured project graph. Dynamic loading or generated code may not be represented in that graph.",
+  fix: "If project code needs the package, add a statically visible use or correct Knip's project entry points; otherwise remove it from dependencies.",
   capability: "project.dependencies.unused",
   certainty: "static-approximation",
   provider: "knip",

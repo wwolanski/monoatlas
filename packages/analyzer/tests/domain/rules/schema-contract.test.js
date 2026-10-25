@@ -15,7 +15,7 @@ const contractSchema = JSON.parse(fs.readFileSync(schemaPath, "utf8"));
 const ajv = new Ajv2020({ allErrors: true, strict: false });
 const validator = (name) => ajv.compile({ $ref: `#/$defs/${name}`, $defs: contractSchema.$defs });
 const definitions = Object.values(lintMessageRegistry).flatMap(Object.values);
-const sampleDefinition = definitions.find(({ code }) => code === "ARCH-001");
+const sampleDefinition = definitions.find(({ code }) => code === "BOUNDARY-001");
 const projectValidationDefinition = definitions.find(({ code }) => code === "TYPECHECK-001");
 const applicationModel = resolveRuleApplications({});
 const preview = previewArchitectureDecision({
@@ -79,7 +79,7 @@ describe("M1 contract schema", () => {
     expect(definitionValidator({ ...sampleDefinition, code: "CUSTOM-VALIDATION", kind: "project-validation" })).toBe(false);
     expect(definitionValidator({ ...projectValidationDefinition, kind: "rule" })).toBe(false);
     expect(definitionValidator({ ...sampleDefinition, subject: "Dependency-Edge" })).toBe(false);
-    expect(activationValidator({ ruleId: "ARCH-001", scope: "repository", owner: "repository",
+    expect(activationValidator({ ruleId: "BOUNDARY-001", scope: "repository", owner: "repository",
       target: { id: "test-effect", owner: "repository" }, applicability: "Applicable" })).toBe(false);
   });
 });

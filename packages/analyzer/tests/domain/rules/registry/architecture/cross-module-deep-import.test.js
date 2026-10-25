@@ -3,10 +3,10 @@ import { describe, it } from "vitest";
 import { crossModuleDeepImport } from "@/domain/rules/registry/architecture/cross-module-deep-import.js";
 import { expectRegistryRule } from "@tests/support/registry-rule.js";
 
-describe("ARCH-007 crossModuleDeepImport", () => {
+describe("BOUNDARY-007 crossModuleDeepImport", () => {
   it("keeps the stable registry identity and executor contract", () => {
     expectRegistryRule(crossModuleDeepImport, {
-      code: "ARCH-007",
+      code: "BOUNDARY-007",
       provider: "repoatlas",
       certainty: "deterministic",
       defaultSeverity: "error",

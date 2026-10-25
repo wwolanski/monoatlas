@@ -1,7 +1,8 @@
 import { defineMessage } from "#src/domain/rules/registry/define-message.js";
 
 export const sharedToApp = defineMessage({
-  code: "ARCH-025",
+  code: "BOUNDARY-020",
+  subject: "dependency-edge",
   summary: "Shared code must not depend on application composition.",
   reason:
     "The app directory wires application-specific services, providers, and routes. Shared code must remain reusable without depending on this wiring.",

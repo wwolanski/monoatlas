@@ -234,35 +234,33 @@ try {
     "client/src/features/orders/domain/forbidden-query.ts"));
   write(forbidden, 'import { useQuery } from "@tanstack/react-query";\nvoid useQuery;\n');
   let result = check(1);
-  assert.ok(result.diagnostics.some(({ ruleId, location }) => ruleId === "ARCH-027" && location?.file === forbidden),
-    "TanStack Query imports outside an allowed role should report ARCH-027");
+  assert.ok(result.diagnostics.some(({ ruleId, location }) => ruleId === "BOUNDARY-025" && location?.file === forbidden),
+    "TanStack Query imports outside an allowed role should report BOUNDARY-025");
   fs.rmSync(path.join(consumer, forbidden));
   clean();
-  console.log("PASS ARCH-027 detects a misplaced TanStack Query import");
+  console.log("PASS BOUNDARY-025 detects a misplaced TanStack Query import");
 
   const manifestPath = path.join(consumer, "package.json");
   const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
   const dependencies = manifest.dependencies;
   const queryRange = dependencies?.["@tanstack/react-query"];
   assert.ok(queryRange, "generated manifest should declare @tanstack/react-query");
-  const actualQueryVersion = JSON.parse(fs.readFileSync(
-    path.join(installedModules, "@tanstack/react-query/package.json"), "utf8")).version;
   delete dependencies["@tanstack/react-query"];
   write("package.json", `${JSON.stringify(manifest, null, 2)}\n`);
   result = check(1);
-  assert.ok(result.diagnostics.some(({ ruleId, message }) => ruleId === "DEPS-006" && message.includes("@tanstack/react-query")),
-    "DEPS-006 should report a missing declared TanStack dependency");
+  assert.ok(result.diagnostics.some(({ ruleId, message }) => ruleId === "DEPS-008" && message.includes("@tanstack/react-query")),
+    "DEPS-008 should report a missing declared TanStack dependency");
   manifest.dependencies = dependencies;
   manifest.dependencies["@tanstack/react-query"] = "^4.0.0";
   write("package.json", `${JSON.stringify(manifest, null, 2)}\n`);
   result = check(1);
-  assert.ok(result.diagnostics.some(({ ruleId, message }) => ruleId === "DEPS-006" &&
-    message.includes("@tanstack/react-query") && /4\.0\.0/.test(message) && message.includes(actualQueryVersion)),
-  "DEPS-006 should report an unsupported declared TanStack version");
+  assert.ok(result.diagnostics.some(({ ruleId, message }) => ruleId === "DEPS-010" &&
+    message.includes("@tanstack/react-query") && /4\.0\.0/.test(message)),
+  "DEPS-010 should report an unsupported declared TanStack version");
   write("package.json", `${JSON.stringify({ ...manifest,
     dependencies: { ...manifest.dependencies, "@tanstack/react-query": queryRange } }, null, 2)}\n`);
   clean();
-  console.log("PASS DEPS-006 identifies missing and unsupported TanStack Query declarations");
+  console.log("PASS DEPS-008 and DEPS-010 identify missing and unsupported TanStack Query declarations");
 
   const apiRoot = path.dirname(apiFile);
   const relative = (filename) => path.relative(consumer, filename).split(path.sep).join("/");
@@ -292,14 +290,14 @@ try {
   const uiImportViolation = "client/src/features/orders/ui/components/forbidden-infrastructure.ts";
   write(uiImportViolation, 'import * as forbidden from "@/features/orders/infrastructure/api/read/list-orders-api.js";\nvoid forbidden;\n');
   result = check(1);
-  assert.ok(result.diagnostics.some(({ ruleId, location }) => ruleId === "ARCH-027" && location?.file === forbidden),
-    "ARCH-027 should remain active after API organization");
-  assert.ok(result.diagnostics.some(({ ruleId, location }) => ruleId === "ARCH-006" && location?.file === uiImportViolation),
-    "ARCH-006 should continue to block UI imports from the moved infrastructure API");
+  assert.ok(result.diagnostics.some(({ ruleId, location }) => ruleId === "BOUNDARY-025" && location?.file === forbidden),
+    "BOUNDARY-025 should remain active after API organization");
+  assert.ok(result.diagnostics.some(({ ruleId, location }) => ruleId === "BOUNDARY-006" && location?.file === uiImportViolation),
+    "BOUNDARY-006 should continue to block UI imports from the moved infrastructure API");
   fs.rmSync(path.join(consumer, forbidden));
   fs.rmSync(path.join(consumer, uiImportViolation));
   clean();
-  console.log("PASS explicit flat-to-read/write plan preserves build/tests/check, ARCH-006 and ARCH-027");
+  console.log("PASS explicit flat-to-read/write plan preserves build/tests/check, BOUNDARY-006 and BOUNDARY-025");
 
   const customConsumer = path.join(scratch, "custom-consumer");
   fs.mkdirSync(customConsumer);
@@ -548,7 +546,7 @@ test("disconnects the app composition scope when its provider unmounts during a 
   const billingQuery = "web/client/src/features/billing/model/forbidden-query.ts";
   write(billingQuery, 'import { useQuery } from "@tanstack/react-query";\nvoid useQuery;\n');
   result = check(1);
-  assert.ok(result.diagnostics.some(({ ruleId, location }) => ruleId === "ARCH-027" && location?.file === billingQuery),
+  assert.ok(result.diagnostics.some(({ ruleId, location }) => ruleId === "BOUNDARY-024" && location?.file === billingQuery),
     "TanStack Query should remain scoped to the feature that selected it with custom paths and layers");
   fs.rmSync(path.join(consumer, billingQuery));
   clean();

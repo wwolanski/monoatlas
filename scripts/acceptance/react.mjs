@@ -67,21 +67,25 @@ try {
   const originalExtension = hadExtension ? fs.readFileSync(extensionPath) : null;
   const originalExtensionStat = hadExtension ? fs.statSync(extensionPath) : null;
   try {
-    write(".repoatlas/index.js", `import { defineMessage } from "@repoatlas/analyzer/extension";
+    write(".repoatlas/index.js", `import { defineMessage, defineRepoExtension } from "@repoatlas/analyzer/extension";
 
 const probe = defineMessage({
   code: "CUSTOM-ACCEPTANCE-001",
+  family: "QUALITY",
+  subject: "source-code",
   summary: "The packed extension worker must run the installed check.",
+  reason: "The installed consumer must discover its repository requirement.",
+  fix: "Refresh the generated contract from its source.",
   defaultSeverity: "warning",
   executors: [{ provider: "workspace", integration: "repository-check", rule: "packed-extension-probe" }],
 });
 
-export default {
+export default defineRepoExtension({
   name: "packed-worker-acceptance",
   registry: { custom: { packedExtensionProbe: probe } },
   checks: [{ name: "packed-extension-probe", ruleId: "CUSTOM-ACCEPTANCE-001",
     run: () => ({ ok: false, output: "installed extension executed" }) }],
-};
+});
 `);
     const extensionResult = JSON.parse(run(process.execPath,
       [extensionWorker, "packed-extension-probe", "--format=json"], consumer));
@@ -90,6 +94,17 @@ export default {
       code: "CUSTOM-ACCEPTANCE-001",
       message: 'Extension check "packed-extension-probe" failed: installed extension executed',
     }]);
+    write(".repoatlas/index.js", `import { defineMessage, defineRepoExtension } from "@repoatlas/analyzer/extension";
+export default defineRepoExtension({
+  registry: { custom: { mismatch: defineMessage({
+    code: "CUSTOM-ACCEPTANCE-002", summary: "Generated contracts match their source.",
+    executors: [{ provider: "workspace", integration: "repository-check", rule: "different-check" }],
+  }) } },
+  checks: [{ name: "packed-extension-probe", ruleId: "CUSTOM-ACCEPTANCE-002", run: () => true }],
+});
+`);
+    const mismatch = command(["check"], 1);
+    assert.ok(mismatch.errors.some(({ message }) => /CUSTOM-ACCEPTANCE-002.*packed-extension-probe/.test(message)));
   } finally {
     if (hadExtension) {
       fs.writeFileSync(extensionPath, originalExtension);
@@ -107,7 +122,7 @@ export default {
   const domain = "client/src/features/orders/domain/forbidden-react.ts";
   write(domain, 'import { useState } from "react";\nvoid useState;\n');
   let result = analyze(["lint", "--eslint-only"], 1);
-  assert.deepEqual(result.diagnostics.map(({ ruleId, location }) => [ruleId, location.file]), [["ARCH-012", domain]]);
+  assert.deepEqual(result.diagnostics.map(({ ruleId, location }) => [ruleId, location.file]), [["BOUNDARY-011", domain]]);
   fs.rmSync(path.join(consumer, domain));
   const component = "client/src/features/orders/ui/components/greeting-form.tsx";
   const original = fs.readFileSync(path.join(consumer, component), "utf8");
@@ -115,7 +130,7 @@ export default {
     'if (inputId) { useState(""); }\n  const [name, setName] = useState("");'));
   result = analyze(["lint", "--eslint-only"], 1);
   assert.deepEqual(result.diagnostics.map(({ ruleId, location }) => [ruleId, location.file]),
-    [["REACT-001", component]]);
+    [["REACT-017", component]]);
   write(component, original);
   const unsafeRender = "client/src/features/orders/ui/components/unsafe-render.tsx";
   write(unsafeRender, `import type { ReactElement } from "react";

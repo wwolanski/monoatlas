@@ -14,7 +14,7 @@ import { extensionRequirements } from "#src/domain/architecture/validate-catalog
 import { DEFAULT_PUBLIC_ENTRYPOINTS } from "#src/infrastructure/repository/module-specifier-resolver.js";
 import { classifyTestFile } from "#src/infrastructure/repository/test-policy.js";
 
-export const REFERENCE_STRUCTURE_RULE_ID = "STRUCTURE-002";
+const RULE_IDS = ["STRUCTURE-003", "STRUCTURE-004", "STRUCTURE-005", "STRUCTURE-006", "STRUCTURE-007", "PLACEMENT-003"];
 const CODE_EXTENSIONS = new Set([
   ".cjs", ".cts", ".css", ".go", ".html", ".java", ".js", ".jsx", ".kt",
   ".mjs", ".mts", ".php", ".py", ".rb", ".rs", ".sass", ".scss", ".sh",
@@ -47,7 +47,7 @@ function isCodeFile(filename) {
 }
 
 function configuredEntrypoints(rules) {
-  const configured = getRuleControl(rules, "ARCH-007").options.entrypoints;
+  const configured = getRuleControl(rules, "BOUNDARY-007").options.entrypoints;
   return Array.isArray(configured) && configured.length > 0
     ? configured
     : DEFAULT_PUBLIC_ENTRYPOINTS;
@@ -173,16 +173,16 @@ function hasSymlinkAncestor(relative, entries) {
 function checkRequiredNodes(nodes, {
   entries,
   ignores,
-  rules,
   root,
   source,
   observe,
   report,
   reportSymlink,
+  isEnabled,
 }) {
   for (const node of nodes) {
     if (!requiredNode(node) || ignored(node.path, ignores)) continue;
-    if (!isRuleEnabled(rules, REFERENCE_STRUCTURE_RULE_ID, node.path, { root })) continue;
+    if (!isEnabled("STRUCTURE-004", node.path) && !isEnabled("STRUCTURE-003", node.path)) continue;
 
     const parent = path.posix.dirname(node.path);
     const parentIsReal = hasRealDirectory(root, parent, entries);
@@ -200,6 +200,7 @@ function checkRequiredNodes(nodes, {
       }
       if (current && current.kind !== "directory") {
         report({
+          ruleId: "STRUCTURE-004",
           relative: node.path,
           message: current.kind === "file"
             ? 'Required architecture folder "' + node.path + '" exists as a file. Replace it with a directory so this owned boundary can contain its code.'
@@ -215,6 +216,7 @@ function checkRequiredNodes(nodes, {
         : "";
       const detail = node.description ? ` Responsibility: ${node.description}` : "";
       report({
+        ruleId: "STRUCTURE-004",
         relative: node.path,
         message: `Required architecture folder "${node.path}" is missing.${reason} Create the declared directory and place the code it owns there.${detail}`,
         evidence: { path: node.path, expected: "directory", provenance: node.provenance ?? [],
@@ -241,6 +243,7 @@ function checkRequiredNodes(nodes, {
 
     const actual = current?.kind;
     report({
+      ruleId: "STRUCTURE-004",
       relative: node.path,
       message: actual
         ? `Required architecture file "${node.path}" exists as a ${actual === "directory" ? "directory" : "non-file filesystem entry"}. Replace it with a file so this declared ${node.role} module occupies its configured path.`
@@ -331,20 +334,17 @@ export function checkReferenceStructure(config = {}, { onEvidence } = {}) {
   if (architecture === null || architecture === undefined) return [];
 
   const absoluteRoot = path.resolve(root);
-  const control = getRuleControl(rules, REFERENCE_STRUCTURE_RULE_ID);
-  if (!control.enabled) return [];
-  if (Object.keys(control.options).length > 0) {
-    throw new TypeError("rules." + REFERENCE_STRUCTURE_RULE_ID + ".options does not accept options");
+  const controls = Object.fromEntries(RULE_IDS.map((ruleId) => [ruleId, getRuleControl(rules, ruleId)]));
+  for (const [ruleId, control] of Object.entries(controls)) {
+    if (Object.keys(control.options).length > 0) throw new TypeError(`rules.${ruleId}.options does not accept options`);
   }
+  if (RULE_IDS.every((ruleId) => !controls[ruleId].enabled)) return [];
 
   const diagnostics = [];
   const observedPaths = new Set();
+  const isEnabled = (ruleId, relative) => controls[ruleId]?.enabled && isRuleEnabled(rules, ruleId, relative, { root: absoluteRoot });
   const observe = (relative) => {
-    if (
-      typeof relative === "string" &&
-      !ignored(relative, ignores) &&
-      isRuleEnabled(rules, REFERENCE_STRUCTURE_RULE_ID, relative, { root: absoluteRoot })
-    ) {
+    if (typeof relative === "string" && !ignored(relative, ignores) && RULE_IDS.some((ruleId) => isEnabled(ruleId, relative))) {
       observedPaths.add(relative);
     }
   };
@@ -355,15 +355,14 @@ export function checkReferenceStructure(config = {}, { onEvidence } = {}) {
     }
   };
   const reportedSymlinks = new Set();
-  const report = ({ relative, message, evidence }) => {
-    if (ignored(relative, ignores)) return;
-    if (!isRuleEnabled(rules, REFERENCE_STRUCTURE_RULE_ID, relative, { root: absoluteRoot })) return;
+  const report = ({ ruleId, relative, message, evidence }) => {
+    if (!ruleId || ignored(relative, ignores) || !isEnabled(ruleId, relative)) return;
     observe(relative);
     diagnostics.push(createDiagnostic({
-      ruleId: REFERENCE_STRUCTURE_RULE_ID,
-      capability: "repository.structure.reference",
-      provider: { id: "repoatlas", rule: "reference-structure", version: "1" },
-      severity: control.severity ?? "error",
+      ruleId,
+      capability: ruleId === "PLACEMENT-003" ? "repository.placement.assets" : "repository.structure.reference",
+      provider: { id: "repoatlas", rule: ruleId === "STRUCTURE-003" ? "repository-symlink" : "reference-structure", version: "2" },
+      severity: controls[ruleId].severity ?? "error",
       certainty: "deterministic",
       location: { file: relative },
       message,
@@ -375,6 +374,7 @@ export function checkReferenceStructure(config = {}, { onEvidence } = {}) {
     if (reportedSymlinks.has(relative)) return;
     reportedSymlinks.add(relative);
     report({
+      ruleId: "STRUCTURE-003",
       relative,
       message: 'Path "' + relative + '" is a symbolic link. RepoAtlas checks the entry itself and does not follow links; replace it with a real file or directory inside this repository.',
       evidence: { path: relative, kind: "symbolic-link" },
@@ -396,7 +396,7 @@ export function checkReferenceStructure(config = {}, { onEvidence } = {}) {
   }
 
   checkRequiredNodes(baseNodes, {
-    entries, ignores, rules, root: absoluteRoot, source, observe, report, reportSymlink,
+    entries, ignores, root: absoluteRoot, source, observe, report, reportSymlink, isEnabled,
   });
 
   if (!sourceSnapshot.exists) {
@@ -416,6 +416,7 @@ export function checkReferenceStructure(config = {}, { onEvidence } = {}) {
       ) continue;
       observe(relative);
       report({
+        ruleId: "PLACEMENT-003",
         relative,
         message: 'Executable source file "' + relative + '" is inside the static assets tree. Keep assets limited to media and presentation resources; place application behavior in app or in the feature layer that owns it.',
         evidence: { path: relative, owner: assetsNode.path, extensions: [...EXECUTABLE_EXTENSIONS] },
@@ -443,6 +444,7 @@ export function checkReferenceStructure(config = {}, { onEvidence } = {}) {
       featureReference = createReferenceArchitecture({ architecture, paths, featureName });
     } catch (error) {
       report({
+        ruleId: "STRUCTURE-007",
         relative: featureRoot.relative,
         message: 'Feature directory "' + featureName + '" cannot be represented by the configured reference profile: ' +
           error.message + ". Use a clear single folder name beginning with a letter so the feature can be named consistently in configuration and diagnostics.",
@@ -462,10 +464,10 @@ export function checkReferenceStructure(config = {}, { onEvidence } = {}) {
       if (!allNodes.has(node.path) || requiredNode(node)) allNodes.set(node.path, node);
     }
     for (const node of addedRequirements) checkedRepositoryRequirements.add(node.path);
-    checkRequiredNodes(addedRequirements, { entries, ignores, rules, root: absoluteRoot, source, observe, report, reportSymlink });
+    checkRequiredNodes(addedRequirements, { entries, ignores, root: absoluteRoot, source, observe, report, reportSymlink, isEnabled });
     for (const node of featureNodes) allNodes.set(node.path, node);
 
-    checkRequiredNodes(featureNodes, { entries, ignores, rules, root: absoluteRoot, source, observe, report, reportSymlink });
+    checkRequiredNodes(featureNodes, { entries, ignores, root: absoluteRoot, source, observe, report, reportSymlink, isEnabled });
 
     const entrypointPaths = entrypoints.map((name) => featureRoot.relative + "/" + name);
     const foundEntrypoints = entrypointPaths
@@ -477,8 +479,9 @@ export function checkReferenceStructure(config = {}, { onEvidence } = {}) {
     }
     if (foundEntrypoints.length === 0) {
       report({
+        ruleId: "STRUCTURE-005",
         relative: featureRoot.relative,
-        message: 'Feature "' + featureName + '" has no public entrypoint. Add one of the configured ARCH-007 entrypoints (' +
+        message: 'Feature "' + featureName + '" has no public entrypoint. Add one of the configured BOUNDARY-007 entrypoints (' +
           entrypoints.join(", ") + ") so other modules can depend on this feature through an intentional API.",
         evidence: { feature: featureName, expectedEntrypoints: entrypoints },
       });
@@ -509,7 +512,7 @@ export function checkReferenceStructure(config = {}, { onEvidence } = {}) {
 
     for (const child of directChildren(entries, node.path)) {
       if (child.kind === "symlink" || ignored(child.relative, ignores)) continue;
-      if (!isRuleEnabled(rules, REFERENCE_STRUCTURE_RULE_ID, child.relative, { root: absoluteRoot })) continue;
+      if (!isEnabled("STRUCTURE-006", child.relative) && !isEnabled("STRUCTURE-004", child.relative)) continue;
       observe(child.relative);
       const name = path.posix.basename(child.relative);
       const expectedNode = expectedByName.get(name);
@@ -518,6 +521,7 @@ export function checkReferenceStructure(config = {}, { onEvidence } = {}) {
           !featureEntrypointRequirement(expectedNode);
         if (child.kind !== expectedNode.kind && !requiredKindAlreadyChecked) {
           report({
+            ruleId: "STRUCTURE-004",
             relative: child.relative,
             message: '"' + child.relative + '" is a ' + child.kind + ', but this path is declared as the ' +
               expectedNode.role + " " + expectedNode.kind + ". Use the declared kind so the boundary remains predictable.",
@@ -533,6 +537,7 @@ export function checkReferenceStructure(config = {}, { onEvidence } = {}) {
       if (child.kind === "file" && !isCodeFile(name)) continue;
 
       report({
+        ruleId: "STRUCTURE-006",
         relative: child.relative,
         message: structureMessage(node, child, expectedNames, path.posix.basename(node.path),
           extensionGuidance(child.relative, reference.architecture, features, source)),

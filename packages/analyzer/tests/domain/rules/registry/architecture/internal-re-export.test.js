@@ -3,10 +3,10 @@ import { describe, it } from "vitest";
 import { internalReExport } from "@/domain/rules/registry/architecture/internal-re-export.js";
 import { expectRegistryRule } from "@tests/support/registry-rule.js";
 
-describe("ARCH-019 internalReExport", () => {
+describe("API-005 internalReExport", () => {
   it("keeps the stable registry identity and executor contract", () => {
     expectRegistryRule(internalReExport, {
-      code: "ARCH-019",
+      code: "API-005",
       provider: "repoatlas",
       certainty: "deterministic",
       defaultSeverity: "error",

@@ -8,7 +8,8 @@ import { createReferenceArchitecture, resolveArchitecturePath } from "@repoatlas
 import { evaluateUiPolicyEffect, resolveUiPolicyEffect } from "@/domain/architecture/ui-policy-contract.js";
 import hookPlacement from "@/infrastructure/eslint/rules/architecture/ui-hook-placement.js";
 import { localStateRules } from "@/infrastructure/eslint/rules/architecture/ui-local-state.js";
-import modelPurity from "@/infrastructure/eslint/rules/architecture/ui-model-purity.js";
+import { uiModelRuntimeBoundary, uiFormatterMapperBoundary } from "@/infrastructure/eslint/rules/architecture/ui-model-purity.js";
+import { uiModelExternalEffects, uiModelInputMutation } from "@/infrastructure/eslint/rules/architecture/ui-model-purity.js";
 import { engineRules } from "@/infrastructure/eslint/rules/architecture/state-engine.js";
 import { accessRules } from "@/infrastructure/eslint/rules/architecture/state-access.js";
 import { selectorRuntimeDependencies } from "@/infrastructure/eslint/rules/architecture/state-selectors.js";
@@ -16,11 +17,13 @@ import { selectorRuntimeDependencies } from "@/infrastructure/eslint/rules/archi
 const roots = [];
 afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }); });
 const paths = { source: "client/src", features: "client/src/modules", packages: null, tests: null };
-const checks = { "ARCH-031": hookPlacement,
+const checks = { "PLACEMENT-001": hookPlacement,
   ...Object.fromEntries(Object.entries(engineRules).map(([id, rule]) => [id.toUpperCase(), rule])),
   ...Object.fromEntries(Object.entries(accessRules).map(([id, rule]) => [id.toUpperCase(), rule])),
   ...Object.fromEntries(Object.entries(localStateRules).map(([id, rule]) => [id.toUpperCase(), rule])),
-  "ARCH-033": modelPurity, "BOUNDARY-031": selectorRuntimeDependencies };
+  "BOUNDARY-033": uiModelRuntimeBoundary, "BOUNDARY-034": uiFormatterMapperBoundary,
+  "PURITY-001": uiModelExternalEffects, "PURITY-002": uiModelInputMutation,
+  "BOUNDARY-031": selectorRuntimeDependencies };
 const hook = 'import { local } from "@/shared/react.js"; export function useFilter() { return local(0); }';
 const component = 'import { local } from "@/shared/react.js"; export function Panel() { return local(0); }';
 
@@ -82,7 +85,7 @@ describe("M2 checker and shared-contract acceptance matrix", () => {
       .toBe(mode === "components" ? "forbidden" : "out-of-scope");
     expect(fixture.evaluate(ref, "ui-hook-local-state", selectedHook, componentFacts).permission).toBe("out-of-scope");
     expect(fixture.evaluate(ref, "ui-hook-placement", selectedHook, { recognizedHook: true }).permission).toBe("allowed");
-    expect(fixture.lint(wrongHook, hook)).toEqual(["matrix/ARCH-031", "matrix/STATE-011",
+    expect(fixture.lint(wrongHook, hook)).toEqual(["matrix/PLACEMENT-001", "matrix/STATE-011",
       ...(mode === "components" ? ["matrix/STATE-012"] : [])]);
     expect(fixture.evaluate(ref, "ui-hook-placement", wrongHook, { recognizedHook: true }).permission).toBe("forbidden");
     expect(fixture.evaluate(ref, "ui-local-state", wrongHook, hookFacts).permission).toBe("forbidden");
@@ -90,10 +93,10 @@ describe("M2 checker and shared-contract acceptance matrix", () => {
     // The declared starter remains optional even before a model file exists.
     expect(fs.existsSync(path.join(fixture.root, modelPath))).toBe(false);
     expect(fixture.evaluate(ref, "ui-model-structure", modelPath)).toMatchObject({ permission: "out-of-scope", presence: "optional" });
-    expect(fixture.lint(modelPath, 'export { useMemo as model } from "@/shared/react.js";')).toEqual(["matrix/ARCH-033"]);
-    expect(fixture.evaluate(ref, "ui-model-purity", modelPath, { runtimeDependency: true, dependencyKind: "value" }).permission).toBe("forbidden");
+    expect(fixture.lint(modelPath, 'export { useMemo as model } from "@/shared/react.js";')).toEqual(["matrix/BOUNDARY-033"]);
+    expect(fixture.evaluate(ref, "ui-model-runtime-boundary", modelPath, { runtimeDependency: true, dependencyKind: "value" }).permission).toBe("forbidden");
     expect(fixture.lint(modelPath, 'import type { ReactNode } from "react"; export const label = (value: string): string => value;')).toEqual([]);
-    expect(fixture.evaluate(ref, "ui-model-purity", modelPath, { runtimeDependency: true, dependencyKind: "type" }).permission).toBe("allowed");
+    expect(fixture.evaluate(ref, "ui-model-runtime-boundary", modelPath, { runtimeDependency: true, dependencyKind: "type" }).permission).toBe("allowed");
     expect(fixture.evaluate(ref, "ui-local-state", modelPath, hookFacts).permission).toBe("out-of-scope");
 
     const composition = "client/src/modules/orders/composition/use-filter.ts";

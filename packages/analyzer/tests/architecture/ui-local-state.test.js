@@ -6,7 +6,7 @@ import tseslint from "typescript-eslint";
 import { describe, expect, it } from "vitest";
 import { createReferenceArchitecture, createSeedDesign, createSeedProject, getArchitectureOptions, resolveArchitecturePath, validateArchitectureCatalog, architectureDecisionCatalog } from "@/public/architecture.js";
 import { localStateRules } from "@/infrastructure/eslint/rules/architecture/ui-local-state.js";
-import modelPurity from "@/infrastructure/eslint/rules/architecture/ui-model-purity.js";
+import { uiModelPurityRules as modelPurityRules } from "@/infrastructure/eslint/rules/architecture/ui-model-purity.js";
 import { engineRules } from "@/infrastructure/eslint/rules/architecture/state-engine.js";
 import pilot from "../fixtures/policy-projection.json" with { type: "json" };
 
@@ -109,8 +109,8 @@ describe("generated React UI under local state policy", () => {
       const linter = new Linter({ cwd: root });
       const lintConfig = [{
         files: ["**/*.{ts,tsx}"], languageOptions: { parser: tseslint.parser, ecmaVersion: "latest", sourceType: "module" },
-        plugins: { ui: { rules: { ...localStateRules, ...engineRules, modelPurity } } },
-        rules: Object.fromEntries([...Object.keys(localStateRules), ...Object.keys(engineRules), "modelPurity"].map((id) => [`ui/${id}`, "error"])),
+        plugins: { ui: { rules: { ...localStateRules, ...engineRules, ...modelPurityRules } } },
+        rules: Object.fromEntries([...Object.keys(localStateRules), ...Object.keys(engineRules), ...Object.keys(modelPurityRules)].map((id) => [`ui/${id}`, "error"])),
         settings: { repoatlas: { ...config, root } },
       }];
       const findings = project.entries.filter(({ kind, path }) => kind === "file" && path.includes("/features/orders/") && /\.tsx?$/.test(path))

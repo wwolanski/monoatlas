@@ -61,9 +61,9 @@ describe("CLI change plans", () => {
   });
 
   it("shows manual work, policy changes, impact and preconditions in text", async () => {
-    const root = fixture({ kind: "add-feature", feature: "billing", policy: { rules: { "ARCH-004": false } } });
+    const root = fixture({ kind: "add-feature", feature: "billing", policy: { rules: { "BOUNDARY-004": false } } });
     const { output } = await run(root, ["plan", "request.json", "--format", "text"]);
-    for (const label of ["Execution: unavailable", "Operation:", "Policy change: rules.ARCH-004", "rule-disabled", "Manual task: policy-change", "Fingerprint configuration:", "Precondition:", "Limitation:"]) expect(output).toContain(label);
+    for (const label of ["Execution: unavailable", "Operation:", "Policy change: rules.BOUNDARY-004", "rule-disabled", "Manual task: policy-change", "Fingerprint configuration:", "Precondition:", "Limitation:"]) expect(output).toContain(label);
   });
 
   it("shows unresolved specifiers and their limited resolution scope in text plans", async () => {

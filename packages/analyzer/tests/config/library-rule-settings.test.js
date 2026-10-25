@@ -52,7 +52,7 @@ describe("TanStack Query ESLint settings", () => {
   it("injects resolved feature and repository roles while skipping invalid inventory names", () => {
     const root = createRoot();
     const config = createRepoConfig(root);
-    const sourceConfig = config.find((entry) => entry.rules?.["local/library-boundaries"]);
+    const sourceConfig = config.find((entry) => entry.rules?.["local/library-integration-selected"]);
     const settings = sourceConfig.settings.repoatlas.libraryIntegrations[0];
 
     expect(settings.activeFeatures).toEqual(["orders"]);
@@ -72,7 +72,7 @@ describe("TanStack Query ESLint settings", () => {
     settings.integration.packages[0].manifestFields[0] = "mutated";
 
     const nextConfig = createRepoConfig(root);
-    const nextSettings = nextConfig.find((entry) => entry.rules?.["local/library-boundaries"])
+    const nextSettings = nextConfig.find((entry) => entry.rules?.["local/library-integration-selected"])
       .settings.repoatlas.libraryIntegrations[0];
     expect(libraryIntegrationCatalog.integrations["tanstack-query"].packages[0]).toMatchObject({
       name: "@tanstack/query-core",

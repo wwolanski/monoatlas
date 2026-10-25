@@ -37,14 +37,14 @@ async function lint(from, target, statement = "import") {
   } }) });
   const [result] = await eslint.lintText(`${statement} '${`@/${target}`}';\n`, { filePath: path.join(root, source, from) });
   expect(result.messages.filter(({ fatal }) => fatal)).toEqual([]);
-  return result.messages.filter(({ message }) => /^ARCH-\d+:/.test(message));
+  return result.messages.filter(({ message }) => /^(BOUNDARY|API|PLACEMENT|PURITY|STATE)-\d+:/.test(message));
 }
 
 describe("module policy bindings preserve import boundaries", () => {
   it("blocks UI and application imports into server cache while allowing composition imports", async () => {
     const cache = "features/orders/infrastructure/api/cache/invalidation.js";
-    expect(await lint("features/orders/ui/view.js", cache)).toContainEqual(expect.objectContaining({ message: expect.stringContaining("ARCH-006:") }));
-    expect(await lint("features/orders/application/handler.js", cache)).toContainEqual(expect.objectContaining({ message: expect.stringContaining("ARCH-004:") }));
+    expect(await lint("features/orders/ui/view.js", cache)).toContainEqual(expect.objectContaining({ message: expect.stringContaining("BOUNDARY-006:") }));
+    expect(await lint("features/orders/application/handler.js", cache)).toContainEqual(expect.objectContaining({ message: expect.stringContaining("BOUNDARY-004:") }));
     expect(await lint("features/orders/composition/wiring.js", cache)).toEqual([]);
   });
 });

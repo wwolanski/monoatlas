@@ -114,10 +114,11 @@ function validateRuleControlIds(ruleControls, configuredRuleNames, bindings) {
   }
 }
 
-function controlledBoundariesConfig(config, { ruleControls, repositoryRoot }) {
+function controlledBoundariesConfig(config, { ruleControls, repositoryRoot, registry }) {
   const plugin = createControlledBoundariesPlugin({
     ruleControls,
     root: repositoryRoot,
+    registry,
   });
 
   return config.map((entry) => {
@@ -155,6 +156,27 @@ function removeUndefinedRuleEntries(config) {
     const rules = Object.fromEntries(
       Object.entries(entry.rules).filter(([, value]) => value !== undefined),
     );
+    return { ...entry, rules };
+  });
+}
+
+function upstreamSeverityConfig(config) {
+  const plugins = Object.assign({}, ...config.map((entry) => entry.plugins ?? {}));
+  return config.map((entry) => {
+    if (!isRecord(entry.rules)) return entry;
+    const rules = { ...entry.rules };
+    for (const [name, value] of Object.entries(entry.rules)) {
+      const separator = name.lastIndexOf("/");
+      const namespace = name.slice(0, separator);
+      const localName = name.slice(separator + 1);
+      const metadata = plugins[namespace]?.rules?.[localName]?.meta;
+      if (metadata?.repoatlasControls !== true || metadata.repoatlasUpstreamRule !== localName) continue;
+      const severity = Array.isArray(value) ? value[0] : value;
+      const options = Array.isArray(value) ? value.slice(1) : [];
+      const disabled = severity === "off" || severity === 0;
+      rules[`${name}--repoatlas-error`] = [disabled ? "off" : "error", ...options];
+      rules[`${name}--repoatlas-warning`] = [disabled ? "off" : "warn", ...options];
+    }
     return { ...entry, rules };
   });
 }
@@ -235,9 +257,9 @@ export function applyRuleControls(
   repositoryRoot,
   extensionBindings = new Map(),
 ) {
-  const withControlledBoundaries = removeUndefinedRuleEntries(
-    controlledBoundariesConfig(config, { ruleControls, repositoryRoot }),
-  );
+  const withControlledBoundaries = upstreamSeverityConfig(removeUndefinedRuleEntries(
+    controlledBoundariesConfig(config, { ruleControls, repositoryRoot, registry }),
+  ));
   const configuredRuleNames = collectConfiguredRuleNames(
     withControlledBoundaries,
   );
@@ -248,10 +270,19 @@ export function applyRuleControls(
 
   validateRuleControlIds(ruleControls, configuredRuleNames, ruleBindings);
 
+  // These adapters identify the public requirement before reporting or fixing.
+  // Changing their shared ESLint switch would also change sibling requirements.
+  const adaptedRules = new Set(withControlledBoundaries.flatMap((entry) =>
+    Object.entries(entry.plugins ?? {}).flatMap(([namespace, plugin]) =>
+      Object.entries(plugin.rules ?? {}).filter(([, rule]) => rule.meta?.repoatlasControls === true)
+        .map(([name]) => `${namespace}/${name}`))));
+  const executorBindings = new Map([...ruleBindings].map(([code, names]) =>
+    [code, new Set([...names].filter((name) => !adaptedRules.has(name)))]));
+
   const disabledRuleNames = new Set();
   for (const [ruleId, control] of Object.entries(ruleControls)) {
     if (control.enabled) continue;
-    const ruleNames = ruleBindings.get(ruleId);
+    const ruleNames = executorBindings.get(ruleId);
     for (const ruleName of ruleNames) {
       if (
         ruleName === BOUNDARIES_RULE_NAME ||
@@ -266,7 +297,7 @@ export function applyRuleControls(
   const severityConfig = applyConfiguredSeverities(
     withControlledBoundaries,
     ruleControls,
-    ruleBindings,
+    executorBindings,
   );
   const disabledConfig = severityConfig.map((entry) => {
     if (!isRecord(entry?.rules)) return entry;
@@ -280,6 +311,6 @@ export function applyRuleControls(
   return addRuleOverrides(
     disabledConfig,
     ruleControls,
-    ruleBindings,
+    executorBindings,
   );
 }

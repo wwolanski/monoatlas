@@ -8,7 +8,7 @@ function selectedReason(node) {
   if (node.contentKind === "starter") return { code: "selected-starter", message: `Optional neutral implementation. Its filename and content can be replaced while preserving the ${node.module ?? node.role} contract. ${node.description}` };
   if (node.role === "feature") return { code: "selected-feature", message: "The explicitly selected feature needs its public boundary." };
   if (["packages", "tests"].includes(node.role)) return { code: "selected-root", message: `Explicitly selected ${node.role} root for this new repository.` };
-  if (node.requirement === "feature-entrypoint") return { code: "feature-entrypoint", message: "Default public entrypoint for the ARCH-007 alternatives." };
+  if (node.requirement === "feature-entrypoint") return { code: "feature-entrypoint", message: "Default public entrypoint for the BOUNDARY-007 alternatives." };
   const origin = node.provenance?.findLast((entry) => entry.kind !== "blueprint");
   if (origin) return { code: "active-responsibility", message: `Selected ${origin.kind} "${origin.id}"${origin.value === undefined ? "" : ` = ${origin.value}`} contributes this ${node.kind}. ${node.description}` };
   if (node.required) return { code: node.kind === "file" ? "required-file" : "required-boundary", message: `Required by the architecture inside its active parent. ${node.description}` };

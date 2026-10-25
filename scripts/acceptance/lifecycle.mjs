@@ -191,28 +191,28 @@ try {
   const negativeCheck = readJsonOutput(["check", "--format", "json"], { expectedStatus: 1 });
   assertNoAnalysisErrors(negativeCheck);
   const boundaryDiagnostic = negativeCheck.diagnostics.find((item) =>
-    item.ruleId === "ARCH-003" && item.location?.file === violationPath,
+    item.ruleId === "BOUNDARY-003" && item.location?.file === violationPath,
   );
-  assert.deepEqual(diagnosticKeys(negativeCheck), [`${violationPath}:ARCH-003`]);
-  assert.ok(boundaryDiagnostic, "expected ARCH-003 for a domain-to-UI import through tsconfig alias");
+  assert.deepEqual(diagnosticKeys(negativeCheck), [`${violationPath}:BOUNDARY-003`]);
+  assert.ok(boundaryDiagnostic, "expected BOUNDARY-003 for a domain-to-UI import through tsconfig alias");
   assert.equal(boundaryDiagnostic.message, [
-    "ARCH-003: Domain must not depend on UI.",
+    "BOUNDARY-003: Domain must not depend on UI.",
     "Reason: Domain logic must remain independent of presentation frameworks and components.",
     "Fix: Move shared domain concepts into Domain and let UI depend on them, not the other way around.",
   ].join("\n"));
   assert.equal(boundaryDiagnostic.severity, "error");
-  console.log("PASS aliased domain-to-UI import reports the expected ARCH-003 diagnostic");
+  console.log("PASS aliased domain-to-UI import reports the expected BOUNDARY-003 diagnostic");
 
-  const restoreConfig = appendRuleControl("ARCH-003", { severity: "warning" });
+  const restoreConfig = appendRuleControl("BOUNDARY-003", { severity: "warning" });
   try {
     const controlledCheck = readJsonOutput(["check", "--format", "json"]);
     assertNoAnalysisErrors(controlledCheck);
-    assert.deepEqual(diagnosticKeys(controlledCheck), [`${violationPath}:ARCH-003`]);
+    assert.deepEqual(diagnosticKeys(controlledCheck), [`${violationPath}:BOUNDARY-003`]);
     assert.equal(controlledCheck.diagnostics[0].severity, "warning");
   } finally {
     restoreConfig();
   }
-  console.log("PASS configured ARCH-003 warning severity is reflected in check output");
+  console.log("PASS configured BOUNDARY-003 warning severity is reflected in check output");
 
   fs.writeFileSync(modelFile, cleanModel);
   fs.rmSync(path.join(temporaryRoot, componentPath));

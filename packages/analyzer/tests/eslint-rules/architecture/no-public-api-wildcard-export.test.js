@@ -74,7 +74,7 @@ ruleTester.run("no-public-api-wildcard-export", rule, {
   ],
 });
 
-describe("ARCH-017 scope", () => {
+describe("API-003 scope", () => {
   it("keeps the internal index boundary outside the public API rule", () => {
     expect(path.basename(internalIndex)).toBe("index.ts");
   });

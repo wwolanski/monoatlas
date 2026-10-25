@@ -57,7 +57,7 @@ export default {
 
     const testClassification = classifyTestFile(filename, settings, cwd);
     // TEST-001 owns module-test to foreign-module diagnostics. Skipping owned
-    // tests here prevents duplicate ARCH-007 + TEST-001 reports.
+    // tests here prevents duplicate BOUNDARY-007 + TEST-001 reports.
     if (testClassification?.kind === "module") return {};
     const sourceFeature = testClassification
       ? null
@@ -87,7 +87,7 @@ export default {
         targetFeature,
         sourcePublicApi,
         targetPublicApi,
-      }).some(({ ruleId }) => ruleId === "ARCH-007");
+      }).some(({ ruleId }) => ruleId === "BOUNDARY-007");
       if (!applies) return;
 
       context.report({

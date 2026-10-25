@@ -3,10 +3,10 @@ import { defineMessage } from "#src/domain/rules/registry/define-message.js";
 export const runtimeConstruct = defineMessage({
   code: "TYPE-002",
   summary:
-    'Runtime construct "{{construct}}" is not allowed in a dedicated type file.',
+    'Top-level declaration or statement "{{construct}}" is not supported in a dedicated type-contract file.',
   reason:
-    "*.types.ts, *.types.example.ts and types/** are reserved exclusively for compile-time type contracts.",
-  fix: "Move runtime values, functions, classes, enums, imports, re-exports or side effects to an implementation file.",
+    "Dedicated type files accept type declarations and explicit type-only imports or re-exports. Other top-level forms, including ambient function declarations, are outside the supported contract syntax.",
+  fix: "Express the contract with a supported type declaration such as a type alias or interface, and use import type or export type for referenced contracts; move implementation statements to an implementation file.",
   executors: [
     {
       provider: "repoatlas",

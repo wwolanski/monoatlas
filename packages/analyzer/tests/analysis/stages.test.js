@@ -99,16 +99,19 @@ describe("analysis stages", () => {
 
   it("records each enabled native executor once without mutating an external ledger", () => {
     const stage = analysisStages.find(({ id }) => id === "client-testing");
-    const config = configFor({ rules: { "TEST-003": true, "TEST-004": true } });
+    const config = configFor({ rules: Object.fromEntries([
+      ["TEST-005", true], ["TEST-006", true], ["TEST-007", false], ["STRUCTURE-003", false],
+      ["DEPS-008", false], ["DEPS-009", false], ["DEPS-010", false], ["DEPS-011", false], ["DEPS-012", false], ["DEPS-014", false],
+    ]) });
     const ledger = { records: [] };
-    const diagnostic = { ruleId: "TEST-003", severity: "warning", message: "fixture finding" };
+    const diagnostic = { ruleId: "TEST-005", severity: "warning", message: "fixture finding" };
     const context = { root: "/repo", config, ledger };
     const result = runProviderStage(stage, context, () => [diagnostic]);
 
     expect(result.diagnostics).toEqual([diagnostic]);
-    expect(result.execution.map(({ executor, status }) => ({ executor, status }))).toEqual([
-      { executor: { provider: "repoatlas", integration: "native", rule: "client-test-layout" }, status: "completed" },
-      { executor: { provider: "repoatlas", integration: "native", rule: "client-test-tooling" }, status: "completed" },
+    expect(result.execution.map(({ executor, ruleId, status }) => ({ executor, ruleId, status }))).toEqual([
+      { executor: { provider: "repoatlas", integration: "native", rule: "client-test-layout" }, ruleId: "TEST-005", status: "completed" },
+      { executor: { provider: "repoatlas", integration: "native", rule: "client-test-layout" }, ruleId: "TEST-006", status: "completed" },
     ]);
     expect(ledger.records).toEqual([]);
 

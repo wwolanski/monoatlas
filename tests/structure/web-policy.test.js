@@ -148,16 +148,16 @@ describe("RepoAtlas web policy dogfooding", () => {
     expectControl(messages, "local/state-009", "STATE-009", "exposes writes through named actions");
   });
 
-  it("rejects a custom UI hook outside the selected hooks directory with ARCH-031", async () => {
+  it("rejects a custom UI hook outside the selected hooks directory with PLACEMENT-001", async () => {
     const messages = await lintWeb(
       "apps/web/src/features/architecture-explorer/ui/model/tree-animation.ts",
       "export function useSelection() { return null; }\n",
     );
 
-    expectControl(messages, "local/ui-hook-placement", "ARCH-031", "outside the feature's ui/hooks directory");
+    expectControl(messages, "local/ui-hook-placement", "PLACEMENT-001", "outside the feature's ui/hooks directory");
   });
 
-  it("rejects a conventional presentation model placed in the hooks directory with ARCH-034", async () => {
+  it("rejects a conventional presentation model placed in the hooks directory with PLACEMENT-002", async () => {
     const file = "apps/web/src/features/architecture-explorer/ui/hooks/tree-animation.model.ts";
     const absolute = path.join(repositoryRoot, file);
     fs.writeFileSync(absolute, "export const animation = (value: number) => value;\n");
@@ -168,7 +168,7 @@ describe("RepoAtlas web policy dogfooding", () => {
       fs.rmSync(absolute, { force: true });
     }
 
-    expectControl(messages, "local/ui-model-placement", "ARCH-034", "Place model code in");
+    expectControl(messages, "local/ui-model-placement", "PLACEMENT-002", "Place model code in");
   });
 
   it("keeps stateful presentation hooks in their selected responsibility with STATE-011", async () => {
@@ -179,11 +179,11 @@ describe("RepoAtlas web policy dogfooding", () => {
     expectControl(messages, "local/state-011", "STATE-011", "recognized component");
   });
 
-  it("rejects React runtime values in presentation models with ARCH-033", async () => {
+  it("rejects React runtime values in presentation models with BOUNDARY-033", async () => {
     const messages = await lintWeb(
       "apps/web/src/features/architecture-explorer/ui/model/tree-animation.ts",
       'import { useMemo } from "react"; export const format = useMemo;',
     );
-    expectControl(messages, "local/ui-model-purity", "ARCH-033", "presentation transformation depends on a runtime outside its responsibility");
+    expectControl(messages, "local/ui-model-runtime-boundary", "BOUNDARY-033", "presentation transformation depends on React, state runtime");
   });
 });

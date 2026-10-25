@@ -1,7 +1,8 @@
 import { defineMessage } from "#src/domain/rules/registry/define-message.js";
 
 export const crossModuleDeepImport = defineMessage({
-  code: "ARCH-007",
+  code: "BOUNDARY-007",
+  subject: "dependency-edge",
   summary: "Cross-module deep import is forbidden.",
   reason: "Other modules may access this module only through its public API.",
   fix: "Import the required symbol from the target module's configured public entrypoint ({{entrypoint}}). If it is not exported there, decide whether it should become part of the module's public API.",

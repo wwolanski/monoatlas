@@ -1,63 +1,46 @@
 import { describe, expect, it } from "vitest";
 import reactHooks from "eslint-plugin-react-hooks";
+
 import { lintMessageRegistry } from "@/domain/rules/registry/index.js";
 import { inspectRule } from "@/domain/rules/registry/inspect-rule.js";
+import { reactProviderMappings } from "@/infrastructure/eslint/react-provider-adapter.js";
 
-describe("React hook rule registry", () => {
-  const expectations = [
-    ["REACT-001", "rulesOfHooks", "rules-of-hooks", "error", "deterministic"],
-    ["REACT-002", "exhaustiveDeps", "exhaustive-deps", "error", "deterministic"],
-    ["REACT-003", "staticComponents", "static-components", "error", "static-approximation"],
-    ["REACT-004", "useMemo", "use-memo", "error", "static-approximation"],
-    ["REACT-005", "preserveManualMemoization", "preserve-manual-memoization", "error", "static-approximation"],
-    ["REACT-006", "incompatibleLibrary", "incompatible-library", "warning", "static-approximation"],
-    ["REACT-007", "immutability", "immutability", "error", "static-approximation"],
-    ["REACT-008", "globals", "globals", "error", "static-approximation"],
-    ["REACT-009", "refs", "refs", "error", "static-approximation"],
-    ["REACT-010", "setStateInEffect", "set-state-in-effect", "error", "static-approximation"],
-    ["REACT-011", "errorBoundaries", "error-boundaries", "error", "static-approximation"],
-    ["REACT-012", "purity", "purity", "error", "static-approximation"],
-    ["REACT-013", "setStateInRender", "set-state-in-render", "error", "static-approximation"],
-    ["REACT-014", "unsupportedSyntax", "unsupported-syntax", "warning", "static-approximation"],
-    ["REACT-015", "config", "config", "error", "deterministic"],
-    ["REACT-016", "gating", "gating", "error", "deterministic"],
+describe("atomic React hook rules", () => {
+  const splitRuleIds = [
+    "REACT-017", "REACT-018", "REACT-019", "REACT-020", "REACT-021",
+    "REACT-022", "REACT-023", "REACT-024", "REACT-025", "REACT-026",
+    "REACT-027", "REACT-028", "REACT-029", "REACT-030", "REACT-031",
+    "REACT-032", "REACT-033", "REACT-034", "REACT-035", "REACT-036",
+    "REACT-037", "REACT-038",
   ];
 
-  it.each(expectations)("publishes %s with its active plugin executor and usable guidance", (code, name, executorName, severity, certainty) => {
+  it.each(splitRuleIds)("publishes %s as an independently controlled requirement", (code) => {
     const inspection = inspectRule(lintMessageRegistry, code);
-    expect(inspection.rule).toMatchObject({
-      id: code,
-      name,
-      provider: "eslint-plugin-react-hooks",
-      certainty,
-    });
+    expect(inspection.rule).toMatchObject({ id: code, provider: "eslint-plugin-react-hooks" });
     expect(inspection.rule.summary).toMatch(/\S/);
     expect(inspection.rule.reason).toMatch(/\S/);
     expect(inspection.rule.fix).toMatch(/\S/);
-    expect(inspection.rule.executors).toContainEqual(expect.objectContaining({
-      provider: "eslint-plugin-react-hooks",
-      integration: "eslint-plugin",
-      rule: `react-hooks/${executorName}`,
-    }));
-    expect(inspection.configuration.defaults).toMatchObject({ enabled: true, severity, exceptions: [] });
+    expect(inspection.rule.executors[0].rule).toMatch(/^repoatlas-react-hooks\//);
+    expect(inspection.rule.executors[0].messageIds.some((messageId) => messageId === code || messageId.startsWith(`${code}::`))).toBe(true);
+    expect(inspection.configuration.defaults.enabled).toBe(true);
   });
 
-  it("declares exactly the stable recommended hook executors, with no retired or experimental rules", () => {
-    const registered = Object.values(lintMessageRegistry.react).flatMap((definition) =>
-      definition.executors
-        .filter(({ provider, integration }) => provider === "eslint-plugin-react-hooks" && integration === "eslint-plugin")
-        .map(({ rule }) => rule),
-    ).sort();
+  it("retires the former multi-requirement IDs and only wraps the recommended upstream rules", () => {
+    expect(() => inspectRule(lintMessageRegistry, "REACT-001")).toThrow();
+    expect(() => inspectRule(lintMessageRegistry, "REACT-002")).toThrow();
+    expect(() => inspectRule(lintMessageRegistry, "REACT-004")).toThrow();
+    expect(() => inspectRule(lintMessageRegistry, "REACT-009")).toThrow();
+    const wrapped = Object.keys(reactProviderMappings).map((name) => `react-hooks/${name}`).sort();
     const recommended = Object.keys(reactHooks.configs.flat.recommended.rules)
-      .filter((rule) => rule.startsWith("react-hooks/"))
+      .filter((name) => name.startsWith("react-hooks/"))
       .sort();
+    expect(wrapped).toEqual(recommended);
+  });
 
-    expect(registered).toEqual(recommended);
-    expect(registered).not.toContain("react-hooks/component-hook-factories");
-    expect(registered).not.toContain("react-hooks/void-use-memo");
-    expect(registered).not.toContain("react-hooks/memo-dependencies");
-    expect(registered).not.toContain("react-hooks/memoized-effect-dependencies");
-    expect(registered).not.toContain("react-hooks/exhaustive-effect-dependencies");
-    expect(registered).not.toContain("react-hooks/rule-suppression");
+  it("keeps one public requirement on each unsplit React provider rule", () => {
+    for (const code of ["REACT-003", "REACT-005", "REACT-006", "REACT-007", "REACT-008", "REACT-010", "REACT-011", "REACT-012", "REACT-013", "REACT-014", "REACT-015", "REACT-016"]) {
+      const definition = Object.values(lintMessageRegistry.react).find((entry) => entry.code === code);
+      expect(definition.executors[0].messageIds).toEqual([code]);
+    }
   });
 });

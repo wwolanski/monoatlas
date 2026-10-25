@@ -257,9 +257,9 @@ export const commandCatalog = {
   "inspect-rule": {
     group: "Explore rules",
     summary: "Show a registered RepoAtlas rule's configuration API and guidance.",
-    arguments: [{ name: "<ID>", description: "Rule ID, e.g. ARCH-020. Use repoatlas rules to list IDs." }],
+    arguments: [{ name: "<ID>", description: "Rule ID, e.g. BOUNDARY-016. Use repoatlas rules to list IDs." }],
     options: { "--format": jsonFormat },
-    examples: ["repoatlas inspect-rule ARCH-020", "repoatlas inspect-rule ARCH-020 --format text"],
+    examples: ["repoatlas inspect-rule BOUNDARY-016", "repoatlas inspect-rule BOUNDARY-016 --format text"],
     notes: ["Does not require configuration; loads repository extensions when present. Does not run checks."],
   },
   help: {

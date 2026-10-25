@@ -1,7 +1,8 @@
 import { defineMessage } from "#src/domain/rules/registry/define-message.js";
 
 export const applicationToUi = defineMessage({
-  code: "ARCH-005",
+  code: "BOUNDARY-005",
+  subject: "dependency-edge",
   summary: "Application must not depend on UI.",
   reason:
     "Application use cases must remain independent of presentation code.",

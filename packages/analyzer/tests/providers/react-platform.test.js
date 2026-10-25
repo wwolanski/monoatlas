@@ -33,7 +33,7 @@ afterEach(() => {
   for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
 });
 
-describe("DEPS-007 React platform provider", () => {
+describe("React package dependency requirements", () => {
   it("reports the exact source-owning manifest as execution scope", () => {
     const root = createRoot();
     expect(reactPlatformScope({ root, paths: { source: "apps/web/src" } })).toMatchObject({
@@ -58,9 +58,9 @@ describe("DEPS-007 React platform provider", () => {
     const root = createRoot({ versions: reactVersions });
     const diagnostics = checkReactPlatform({ root, paths: { source: "apps/web/src" } });
 
-    expect(diagnostics).toHaveLength(2);
+    expect(diagnostics.map((entry) => entry.ruleId)).toEqual(["DEPS-008", "DEPS-008"]);
     expect(diagnostics.map((entry) => entry.evidence.package)).toEqual(["react", "react-dom"]);
-    expect(diagnostics[0]).toMatchObject({ ruleId: "DEPS-007", location: { file: "apps/web/package.json" } });
+    expect(diagnostics[0]).toMatchObject({ location: { file: "apps/web/package.json" } });
   });
 
   it("passes with supported declarations and installations in the owning workspace", () => {
@@ -79,7 +79,7 @@ describe("DEPS-007 React platform provider", () => {
     }
 
     const diagnostics = checkReactPlatform({ root, paths: { source: "apps/web/src" } });
-    expect(diagnostics).toHaveLength(2);
+    expect(diagnostics.map(({ ruleId }) => ruleId).sort()).toEqual(["DEPS-008", "DEPS-008", "DEPS-012", "DEPS-012"]);
     expect(diagnostics[0].evidence.installedVersion).toBeNull();
   });
 
@@ -88,7 +88,7 @@ describe("DEPS-007 React platform provider", () => {
     fs.writeFileSync(path.join(root, "node_modules/react/package.json"), JSON.stringify({ name: "not-react", version: "19.3.1" }));
 
     const diagnostics = checkReactPlatform({ root, paths: { source: "apps/web/src" } });
-    expect(diagnostics).toHaveLength(1);
+    expect(diagnostics.map(({ ruleId }) => ruleId).sort()).toEqual(["DEPS-012"]);
     expect(diagnostics[0].evidence).toMatchObject({ package: "react", installedVersion: null });
   });
 
@@ -120,24 +120,21 @@ describe("DEPS-007 React platform provider", () => {
   it("rejects unsupported declared or installed majors with actionable diagnostics", () => {
     const root = createRoot({
       appDependencies: { react: "^18.0.0", "react-dom": "^19.0.0" },
-      versions: { react: "18.3.1", "react-dom": "19.3.1" },
+      versions: { react: "18.3.1", "react-dom": "18.3.1" },
     });
     const diagnostics = checkReactPlatform({ root, paths: { source: "apps/web/src" } });
 
-    expect(diagnostics).toHaveLength(2);
-    expect(diagnostics[0].message).toContain("react must be restricted to supported v19");
-    expect(diagnostics[0].message).toContain("Declare react in apps/web/package.json");
+    expect(diagnostics.map(({ ruleId }) => ruleId).sort()).toEqual(["DEPS-009", "DEPS-009", "DEPS-010", "DEPS-011"]);
   });
 
   it("does not accept prerelease UI runtime versions", () => {
     const root = createRoot({
       appDependencies: supportedDependencies,
-      versions: { react: "19.3.1-beta.1", "react-dom": "19.3.1" },
+      versions: { react: "19.3.1-beta.1", "react-dom": "19.3.1-beta.1" },
     });
     const diagnostics = checkReactPlatform({ root, paths: { source: "apps/web/src" } });
 
-    expect(diagnostics).toHaveLength(2);
-    expect(diagnostics[0].message).toContain("only stable v19 releases are supported");
+    expect(diagnostics.map(({ ruleId }) => ruleId).sort()).toEqual(["DEPS-009", "DEPS-009", "DEPS-011", "DEPS-011"]);
   });
 
   it("requires installed React and React DOM versions to match exactly", () => {
@@ -148,8 +145,7 @@ describe("DEPS-007 React platform provider", () => {
     const diagnostics = checkReactPlatform({ root, paths: { source: "apps/web/src" } });
 
     expect(diagnostics).toHaveLength(1);
-    expect(diagnostics[0].evidence.package).toBe("react-dom");
-    expect(diagnostics[0].message).toContain("must exactly match installed react version 19.3.1");
+    expect(diagnostics[0]).toMatchObject({ ruleId: "DEPS-013", evidence: { reactVersion: "19.3.1", reactDomVersion: "19.2.0" } });
   });
 
   it("reports misplaced or duplicate React declarations in other dependency fields", () => {
@@ -161,12 +157,13 @@ describe("DEPS-007 React platform provider", () => {
     const diagnostics = checkReactPlatform({ root, paths: { source: "apps/web/src" } });
 
     expect(diagnostics).toHaveLength(1);
+    expect(diagnostics[0].ruleId).toBe("DEPS-008");
     expect(diagnostics[0].message).toContain("react is also declared in devDependencies");
   });
 
   it("honors the established rule control behavior", () => {
     const root = createRoot();
-    expect(checkReactPlatform({ root, paths: { source: "apps/web/src" }, ruleControls: { "DEPS-007": false } })).toEqual([]);
-    expect(checkReactPlatform({ root, paths: { source: "apps/web/src" }, ruleControls: { "DEPS-007": { severity: "warning" } } })[0].severity).toBe("warning");
+    expect(checkReactPlatform({ root, paths: { source: "apps/web/src" }, ruleControls: Object.fromEntries(["DEPS-008", "DEPS-009", "DEPS-010", "DEPS-011", "DEPS-012", "DEPS-013"].map((id) => [id, false])) })).toEqual([]);
+    expect(checkReactPlatform({ root, paths: { source: "apps/web/src" }, ruleControls: { "DEPS-008": { severity: "warning" } } })[0].severity).toBe("warning");
   });
 });

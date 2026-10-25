@@ -10,7 +10,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import {
   allowedPackageDependencies,
   noPrivatePackageImports,
-  packageLayerBoundaries,
+  packageLayerBoundaryRules,
 } from "@/infrastructure/eslint/rules/architecture/package-boundaries.js";
 import { packageForSpecifier } from "@/infrastructure/repository/package-context.js";
 import { scanPackageInventory } from "@/infrastructure/repository/package-inventory.js";
@@ -234,7 +234,7 @@ tester.run("allowed-package-dependencies", allowedPackageDependencies, {
   }],
 });
 
-tester.run("package-layer-boundaries", packageLayerBoundaries, {
+tester.run("BOUNDARY-002 package-layer-boundary", packageLayerBoundaryRules["boundary-002"], {
   valid: [
     { code: 'import { value } from "@example/beta";', filename: alphaFile, settings },
     { code: 'import { model } from "@alpha/domain/model";', filename: alphaFile, settings: typescriptAliasSettings },
@@ -246,19 +246,19 @@ tester.run("package-layer-boundaries", packageLayerBoundaries, {
       code: 'import { db } from "../infrastructure/db.js";',
       filename: alphaFile,
       settings,
-      errors: [{ messageId: "packageLayerDependency" }],
+      errors: [{ messageId: "BOUNDARY-002" }],
     },
     {
       code: 'import { db } from "@alpha/infrastructure/db";',
       filename: alphaFile,
       settings: typescriptAliasSettings,
-      errors: [{ messageId: "packageLayerDependency" }],
+      errors: [{ messageId: "BOUNDARY-002" }],
     },
     {
       code: 'import { db } from "#src/infrastructure/db.js";',
       filename: alphaFile,
       settings,
-      errors: [{ messageId: "packageLayerDependency" }],
+      errors: [{ messageId: "BOUNDARY-002" }],
     },
     {
       code: 'import { db } from "../infrastructure/db.js";',
@@ -274,7 +274,7 @@ tester.run("package-layer-boundaries", packageLayerBoundaries, {
           },
         },
       },
-      errors: [{ messageId: "packageLayerDependency" }],
+      errors: [{ messageId: "BOUNDARY-002" }],
     },
   ],
 });

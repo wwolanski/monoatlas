@@ -37,13 +37,13 @@ describe("repository structure", () => {
     expect(getArchitectureIssues(root)).toEqual([]);
   });
 
-  it("runs ARCH-023 against the analyzer through its configured package aliases", async () => {
+  it("runs the domain dependency requirement against the analyzer through its configured package aliases", async () => {
     const eslint = new ESLint({ cwd: root });
     const filePath = "packages/analyzer/src/domain/architecture/boundary-probe.js";
     const [allowed] = await eslint.lintText('import "#src/domain/architecture/reference.js";', { filePath });
     expect(allowed.messages).toEqual([]);
     const [forbidden] = await eslint.lintText('import "#src/infrastructure/workspace/safe-write.js";', { filePath });
-    expect(forbidden.messages).toEqual([expect.objectContaining({ ruleId: "local/package-layer-boundaries", severity: 2 })]);
+    expect(forbidden.messages).toEqual([expect.objectContaining({ ruleId: "local/boundary-002", messageId: "BOUNDARY-002", severity: 2 })]);
   });
 
   it("publishes explicit existing entrypoints without exposing tests", () => {

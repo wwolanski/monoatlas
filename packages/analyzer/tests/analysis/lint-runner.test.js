@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { runLint, resolveEslintBin } from "@/infrastructure/eslint/lint-runner.js";
 import { defineMessage, lintMessageRegistry } from "@/domain/rules/registry/index.js";
 
-const lintMessage = { ruleId: "local/public-entrypoint-only", message: "ARCH-007: Private import", severity: 1, line: 3, column: 8 };
+const lintMessage = { ruleId: "local/public-entrypoint-only", message: "BOUNDARY-007: Private import", severity: 1, line: 3, column: 8 };
 const eslintResult = (messages = [], status = 0) => ({ status, stdout: JSON.stringify([{ filePath: "/repo/src/app/main.ts", messages }]), stderr: "" });
 const checkResult = (diagnostics = [], errors = []) => ({ status: 0, stdout: JSON.stringify({ diagnostics, errors }), stderr: "" });
 function run(responses = [eslintResult(), checkResult()], options = {}) {
@@ -16,21 +16,28 @@ describe("structured lint runner", () => {
   it("normalizes ESLint warnings without blocking and preserves evidence", () => {
     const { result } = run([eslintResult([lintMessage]), checkResult()]);
     expect(result).toMatchObject({ ok: true, errors: [], combinedSummary: { problems: 1, errors: 0, warnings: 1, info: 0 } });
-    expect(result.diagnostics[0]).toMatchObject({ ruleId: "ARCH-007", severity: "warning", location: { file: "src/app/main.ts", line: 3, column: 8 } });
-    expect(result.results[0].stdout).toContain("ARCH-007");
+    expect(result.diagnostics[0]).toMatchObject({ ruleId: "BOUNDARY-007", severity: "warning", location: { file: "src/app/main.ts", line: 3, column: 8 } });
+    expect(result.results[0].stdout).toContain("BOUNDARY-007");
     expect(result.execution.map(({ executor }) => executor)).toEqual([
       { provider: "eslint", integration: "command", rule: "eslint" },
       { provider: "repoatlas", integration: "repository-check", rule: "type-locality" },
     ]);
   });
   it("preserves configured info severity", () => {
-    const { result } = run([eslintResult([lintMessage]), checkResult()], { ruleControls: { "ARCH-007": { severity: "info" } } });
+    const { result } = run([eslintResult([lintMessage]), checkResult()], { ruleControls: { "BOUNDARY-007": { severity: "info" } } });
     expect(result).toMatchObject({ ok: true, combinedSummary: { errors: 0, warnings: 0, info: 1 } });
+  });
+  it("does not turn a public warning from a shared ESLint executor into an operational error", () => {
+    const { result } = run([eslintResult([{ ...lintMessage, severity: 2 }], 1), checkResult()], {
+      ruleControls: { "BOUNDARY-007": { severity: "warning" } },
+    });
+    expect(result).toMatchObject({ ok: true, errors: [], combinedSummary: { problems: 1, errors: 0, warnings: 1 } });
+    expect(result.execution[0].status).toBe("completed");
   });
   it("rejects an ESLint executor alias before starting a provider", () => {
     const execute = vi.fn();
     expect(() => runLint({ execute, ruleControls: { "local/public-entrypoint-only": { severity: "info" } } }))
-      .toThrow(/local\/public-entrypoint-only.*ARCH-007/);
+      .toThrow(/local\/public-entrypoint-only.*BOUNDARY-007/);
     expect(execute).not.toHaveBeenCalled();
   });
   it("preserves a registered info default when ESLint emits warn", () => {

@@ -3,10 +3,10 @@ import { describe, it } from "vitest";
 import { publicApiWildcardExport } from "@/domain/rules/registry/architecture/public-api-wildcard-export.js";
 import { expectRegistryRule } from "@tests/support/registry-rule.js";
 
-describe("ARCH-017 publicApiWildcardExport", () => {
+describe("API-003 publicApiWildcardExport", () => {
   it("keeps the stable registry identity and executor contract", () => {
     expectRegistryRule(publicApiWildcardExport, {
-      code: "ARCH-017",
+      code: "API-003",
       provider: "repoatlas",
       certainty: "deterministic",
       defaultSeverity: "error",

@@ -47,7 +47,7 @@ describe("M1 policy effect metadata contract", () => {
     const freshReact = getRuleArchitectureMetadata("STATE-011").effects[0].inputs.find(({ source }) => source === "state-contract")
       .contracts.find(({ module }) => module === "ui-state").decisions.engineDecision.options.find(({ value }) => value === "react");
     expect(freshReact.requiresDecisions["ui-state-binding"]).toEqual(["hooks"]);
-    expect(getRuleArchitectureMetadata("ARCH-001").projection).toMatchObject({ support: "unsupported", reason: expect.any(String) });
+    expect(getRuleArchitectureMetadata("BOUNDARY-001").projection).toMatchObject({ support: "unsupported", reason: expect.any(String) });
     expect(effect(getPolicyEffectMetadata([reference()])).projection.support).toBe("metadata-only");
   });
 
@@ -59,7 +59,7 @@ describe("M1 policy effect metadata contract", () => {
     expect(local.inputs.filter(({ source }) => source === "decision").map(({ id }) => id))
       .toEqual(["ui-hooks", "ui-model"]);
     expect(local.inputs.some(({ parameter }) => parameter === "mode")).toBe(false);
-    expect(getRuleArchitectureMetadata("STRUCTURE-002").effects.map(({ id }) => id))
+    expect(getRuleArchitectureMetadata("STRUCTURE-004").effects.map(({ id }) => id))
       .toEqual(["ui-hook-structure", "ui-model-structure"]);
     expect(local.inputs.find(({ source }) => source === "state-contract").contracts)
       .toEqual(expect.arrayContaining([expect.objectContaining({ module: "ui-state", decisions: expect.objectContaining({
@@ -152,7 +152,7 @@ describe("M1 policy effect metadata contract", () => {
 
   it("states missing support and missing profile explicitly, without permission or passed evidence", () => {
     expect(getPolicyEffectMetadata()).toEqual({ apiVersion: "repoatlas.policy-effect-metadata/v1", status: "no-profile", effects: [] });
-    expect(getRuleArchitectureMetadata("ARCH-001")).toMatchObject({ status: "unmapped", effects: [], reason: expect.any(String) });
+    expect(getRuleArchitectureMetadata("BOUNDARY-001")).toMatchObject({ status: "unmapped", effects: [], reason: expect.any(String) });
     const incomplete = structuredClone(reference());
     incomplete.decisionRecord = incomplete.decisionRecord.filter(({ id }) => id !== "ui-local-state");
     expect(effect(getPolicyEffectMetadata([incomplete])).applicability).toBe("applicable");
@@ -191,7 +191,7 @@ describe("M1 policy effect metadata contract", () => {
     const registry = structuredClone(lintMessageRegistry);
     registry.architecture["STATE-011"].configuration.architecture.effects = ["unknown"];
     expect(() => validatePolicyEffectRegistry(catalog, registry)).toThrow(/unknown effect/);
-    registry.architecture["STATE-011"].configuration.architecture.effects = ["ui-model-purity"];
+    registry.architecture["STATE-011"].configuration.architecture.effects = ["ui-model-runtime-boundary"];
     expect(() => validatePolicyEffectRegistry(catalog, registry)).toThrow(/does not reference rule/);
     registry.architecture["STATE-011"].configuration.architecture = { status: "unmapped", effects: [], reason: "Not integrated" };
     expect(() => validatePolicyEffectRegistry(catalog, registry)).toThrow(/does not declare effect/);
@@ -220,7 +220,7 @@ describe("M1 policy effect metadata contract", () => {
 
   it("rejects unresolved conflicts and conjoins overlapping permission/denial independently of order", () => {
     const local = effect(getPolicyEffectMetadata([reference()]));
-    const model = effect(getPolicyEffectMetadata([reference()]), "orders", "ui-model-purity");
+    const model = effect(getPolicyEffectMetadata([reference()]), "orders", "ui-model-runtime-boundary");
     const conflicting = [
       { instanceId: local.instanceId, combination: local.combination, permission: "allowed" },
       { instanceId: model.instanceId, combination: model.combination, permission: "forbidden" },

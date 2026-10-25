@@ -187,6 +187,10 @@ export function validateRuleRegistry(registry) {
   for (const { category, name, definition } of collectRuleDefinitions(registry)) {
     const location = `registry.${category}.${name}`;
     assertDefinition(definition, location);
+    if (ruleIdMigration[definition.code] || definition.code.startsWith("ARCH-")) {
+      const successors = ruleIdMigration[definition.code];
+      throw new TypeError(`${location} declares retired RepoAtlas rule ID "${definition.code}". ${successors ? `Use: ${successors.join(", ")}. ` : ""}See the atomic rule ID migration map.`);
+    }
     normalizeRuleContract(definition, [definition.summary, definition.reason, ...(definition.details ?? []), definition.fix]);
     ajv.compile(definition.parametersSchema);
     ajv.compile(definition.templateDataSchema);

@@ -3,10 +3,10 @@ import { describe, it } from "vitest";
 import { selfPublicEntrypointImport } from "@/domain/rules/registry/architecture/self-public-entrypoint-import.js";
 import { expectRegistryRule } from "@tests/support/registry-rule.js";
 
-describe("ARCH-020 selfPublicEntrypointImport", () => {
+describe("BOUNDARY-016 selfPublicEntrypointImport", () => {
   it("keeps the stable registry identity and executor contract", () => {
     expectRegistryRule(selfPublicEntrypointImport, {
-      code: "ARCH-020",
+      code: "BOUNDARY-016",
       provider: "repoatlas",
       certainty: "deterministic",
       defaultSeverity: "error",

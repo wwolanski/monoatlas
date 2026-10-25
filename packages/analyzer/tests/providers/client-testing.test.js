@@ -53,7 +53,7 @@ afterEach(() => {
   for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
 });
 
-describe("TEST-003 and TEST-004 native client testing checks", () => {
+describe("atomic native client testing checks", () => {
   it("accepts mirrored client tests, helpers, setup, and the separate E2E tree", () => {
     const root = createRoot();
     touch(root, "client/src/features/orders/ui/table.tsx");
@@ -81,12 +81,12 @@ describe("TEST-003 and TEST-004 native client testing checks", () => {
     const diagnostics = checkClientTesting(config(root));
     expect(diagnostics).toHaveLength(2);
     expect(diagnostics[0]).toMatchObject({
-      ruleId: "TEST-003",
+      ruleId: "TEST-005",
       location: { file: "client/src/features/orders/refund.test.ts" },
       evidence: { destination: "client/tests/features/orders/refund.test.ts", kind: "colocated-test" },
     });
     expect(diagnostics[1]).toMatchObject({
-      ruleId: "TEST-003",
+      ruleId: "TEST-006",
       location: { file: "client/tests/features/unknown/refund.integration.test.ts" },
       evidence: { kind: "orphan-test-directory" },
     });
@@ -98,7 +98,9 @@ describe("TEST-003 and TEST-004 native client testing checks", () => {
     fs.rmSync(path.join(root, "client/tests/setup.ts"));
 
     const diagnostics = checkClientTesting(config(root));
-    expect(diagnostics.filter(({ ruleId }) => ruleId === "TEST-004")).toHaveLength(Object.keys(clientTestingCatalog.devDependencies).length + 2);
+    expect(diagnostics.filter(({ ruleId }) => ruleId === "TEST-007")).toHaveLength(2);
+    expect(diagnostics.filter(({ ruleId }) => ruleId === "DEPS-008")).toHaveLength(Object.keys(clientTestingCatalog.devDependencies).length);
+    expect(diagnostics.filter(({ ruleId }) => ruleId === "DEPS-012")).toHaveLength(Object.keys(clientTestingCatalog.devDependencies).length);
     expect(diagnostics.some(({ location, evidence }) => location.file === "vitest.config.js" && evidence.kind === "missing-required-file")).toBe(true);
     expect(diagnostics.some(({ location, evidence }) => location.file === "client/tests/setup.ts" && evidence.kind === "missing-required-file")).toBe(true);
     expect(diagnostics.some(({ message }) => message.includes("does not declare vitest"))).toBe(true);
@@ -112,17 +114,17 @@ describe("TEST-003 and TEST-004 native client testing checks", () => {
     fs.writeFileSync(path.join(root, "package.json"), JSON.stringify(manifest, null, 2));
     fs.writeFileSync(path.join(root, "node_modules/@vitest/coverage-v8/package.json"), JSON.stringify({ name: "@vitest/coverage-v8", version: "4.1.10" }));
 
-    expect(checkClientTesting(config(root)).some(({ ruleId, evidence }) => ruleId === "TEST-004" && evidence.kind === "incompatible-installed-pair")).toBe(true);
+    expect(checkClientTesting(config(root)).some(({ ruleId, evidence }) => ruleId === "DEPS-014" && evidence.kind === "incompatible-installed-pair")).toBe(true);
   });
 
   it("honors disabled controls, severity overrides, exceptions, and disabled coverage tooling", () => {
     const root = createRoot();
     touch(root, "client/src/app/illegal.test.ts");
-    expect(checkClientTesting(config(root, { rules: { "TEST-003": false } }))).toEqual([]);
-    expect(checkClientTesting(config(root, { rules: { "TEST-003": { severity: "warning" } } }))[0].severity).toBe("warning");
-    expect(checkClientTesting(config(root, { rules: { "TEST-003": { exceptions: ["client/src/app/illegal.test.ts"] } } }))).toEqual([]);
+    expect(checkClientTesting(config(root, { rules: { "TEST-005": false } }))).toEqual([]);
+    expect(checkClientTesting(config(root, { rules: { "TEST-005": { severity: "warning" } } })).find(({ ruleId }) => ruleId === "TEST-005").severity).toBe("warning");
+    expect(checkClientTesting(config(root, { rules: { "TEST-005": { exceptions: ["client/src/app/illegal.test.ts"] } } })).some(({ ruleId }) => ruleId === "TEST-005")).toBe(false);
     const noCoverage = checkClientTesting(config(root, { testing: { client: { coverage: "none" } } }));
-    expect(noCoverage.some(({ ruleId, evidence }) => ruleId === "TEST-004" && evidence.package === "@vitest/coverage-v8")).toBe(false);
+    expect(noCoverage.some(({ ruleId, evidence }) => ruleId.startsWith("DEPS-") && evidence.package === "@vitest/coverage-v8")).toBe(false);
   });
 
   it("uses custom roots and reports source-root symlinks without traversing them", () => {
@@ -134,7 +136,7 @@ describe("TEST-003 and TEST-004 native client testing checks", () => {
     const result = checkClientTesting(config(root, {
       paths: { source: "client/src", features: null, tests: "custom/client-tests" },
     }));
-    expect(result.some(({ ruleId, location, evidence }) => ruleId === "TEST-003" && location.file === "client/src" && evidence.kind === "symbolic-link")).toBe(true);
+    expect(result.some(({ ruleId, location, evidence }) => ruleId === "STRUCTURE-003" && location.file === "client/src" && evidence.kind === "symbolic-link")).toBe(true);
   });
 
   it("requires an explicit paths.tests root when client testing is selected", () => {

@@ -62,7 +62,7 @@ const baseConfig = {
   architecture: { profile: "feature-layered", version: 2, layers },
   paths: { source, features: `${source}/features`, packages: null, tests: "tests", tsconfig: "tsconfig.json" },
   typescript: { manifest: [] },
-  rules: { "ARCH-007": { options: { entrypoints: ["index.js"] } } },
+  rules: { "BOUNDARY-007": { options: { entrypoints: ["index.js"] } } },
 };
 
 function eslintFor(config = baseConfig) {
@@ -104,7 +104,7 @@ const policyCases = importBoundaryPolicyCatalog.policies.flatMap((policy) =>
   ),
 );
 const genericRolePolicy = importBoundaryPolicyCatalog.policies.find((policy) =>
-  policy.ruleId === "ARCH-001" && policy.dependencyKind === undefined,
+  policy.ruleId === "BOUNDARY-001" && policy.dependencyKind === undefined,
 );
 policyCases.push({
   ...caseFor(genericRolePolicy, genericRolePolicy.from[0], genericRolePolicy.to[0]),
@@ -125,7 +125,7 @@ async function lintCase(eslint, entry) {
     ? `export { value } from '${specifier}';\n`
     : `import '${specifier}';\n`;
   const [result] = await eslint.lintText(code, { filePath: sourceFilename });
-  return result.messages.filter(({ message }) => /^ARCH-\d{3}:/.test(message));
+  return result.messages.filter(({ messageId }) => /^(?:BOUNDARY|API)-\d{3}$/.test(messageId ?? ""));
 }
 
 describe("structural import policy catalog", () => {
@@ -136,17 +136,17 @@ describe("structural import policy catalog", () => {
     expect(() => validateImportBoundaryCatalog({
       version: 1,
       policies: [
-        { id: "duplicate", ruleId: "ARCH-001", description: "One.", from: ["feature-domain"], to: ["feature-ui"] },
-        { id: "duplicate", ruleId: "ARCH-002", description: "Two.", from: ["feature-domain"], to: ["feature-ui"] },
+        { id: "duplicate", ruleId: "BOUNDARY-001", description: "One.", from: ["feature-domain"], to: ["feature-ui"] },
+        { id: "duplicate", ruleId: "BOUNDARY-002", description: "Two.", from: ["feature-domain"], to: ["feature-ui"] },
       ],
     })).toThrow(/duplicate policy id/);
     expect(() => validateImportBoundaryCatalog({
       version: 1,
-      policies: [{ id: "unknown-role", ruleId: "ARCH-001", description: "One.", from: ["unknown"], to: ["feature-ui"] }],
+      policies: [{ id: "unknown-role", ruleId: "BOUNDARY-001", description: "One.", from: ["unknown"], to: ["feature-ui"] }],
     })).toThrow(/unknown element type/);
     expect(() => validateImportBoundaryCatalog({
       version: 1,
-      policies: [{ id: "extra-property", ruleId: "ARCH-001", description: "One.", from: ["feature-domain"], to: ["feature-ui"], note: "extra" }],
+      policies: [{ id: "extra-property", ruleId: "BOUNDARY-001", description: "One.", from: ["feature-domain"], to: ["feature-ui"], note: "extra" }],
     })).toThrow(/unknown property/);
   });
 
@@ -156,27 +156,27 @@ describe("structural import policy catalog", () => {
       to: { type: "app-composition", owner: "repository" },
       profile,
     });
-    expect(edge("orders", "repository").map(({ ruleId }) => ruleId)).toContain("ARCH-026");
-    expect(edge("orders", "repository", false).map(({ ruleId }) => ruleId)).not.toContain("ARCH-026");
+    expect(edge("orders", "repository").map(({ ruleId }) => ruleId)).toContain("BOUNDARY-021");
+    expect(edge("orders", "repository", false).map(({ ruleId }) => ruleId)).not.toContain("BOUNDARY-021");
     expect(evaluateImportBoundaryPolicies({
       from: { type: "feature-domain", owner: "orders" },
       to: { type: "feature-infrastructure", owner: "orders" },
       dependencyKind: "export",
-    }).map(({ ruleId }) => ruleId)).toContain("ARCH-002");
+    }).map(({ ruleId }) => ruleId)).toContain("BOUNDARY-002");
     expect(evaluateImportBoundaryPolicies({
       from: { type: "feature-domain", owner: "orders" },
       to: { type: "feature-infrastructure", owner: "billing" },
-    }).map(({ ruleId }) => ruleId)).toContain("ARCH-009");
+    }).map(({ ruleId }) => ruleId)).toContain("BOUNDARY-008");
     expect(evaluateImportBoundaryPolicies({
       from: { type: "feature-module", owner: "orders", publicApi: true },
       to: { type: "feature-infrastructure", owner: "orders" },
       dependencyKind: "export",
-    }).map(({ ruleId }) => ruleId)).toContain("ARCH-008");
+    }).map(({ ruleId }) => ruleId)).toContain("API-001");
     expect(evaluateImportBoundaryPolicies({
       from: { type: "feature-module", owner: "orders", publicApi: false },
       to: { type: "feature-infrastructure", owner: "orders" },
       dependencyKind: "export",
-    }).map(({ ruleId }) => ruleId)).not.toContain("ARCH-008");
+    }).map(({ ruleId }) => ruleId)).not.toContain("API-001");
   });
 
   it("compiles registry messages and expands public API exports by entrypoint", () => {
@@ -192,7 +192,7 @@ describe("structural import policy catalog", () => {
     const productionToTests = policies.find((policy) => policy.disallow.to.file?.categories === "test-only");
     expect(productionToTests).toMatchObject({ message: messages.productionToTests.message });
     expect(productionToTests).not.toHaveProperty("from");
-    expect(policies.some((policy) => policy.message === messages.profileDependency.message)).toBe(true);
+    expect(policies.some((policy) => policy.repoatlasRuleId === "BOUNDARY-021")).toBe(true);
   });
 
   it.each(policyCases)("keeps ESLint aligned with the pure evaluator: $name", async (entry) => {
@@ -205,7 +205,7 @@ describe("structural import policy catalog", () => {
     }).map(({ ruleId }) => ruleId);
     const actual = messages
       .filter(({ ruleId }) => ruleId === "repoatlas-boundaries/dependencies")
-      .map(({ message }) => message.match(/^ARCH-\d{3}/)?.[0])
+      .map(({ messageId }) => messageId)
       .filter(Boolean);
     for (const ruleId of actual) {
       expect(evaluated, `${entry.name} checker policy should be explained by the pure evaluator`).toContain(ruleId);
@@ -218,7 +218,7 @@ describe("structural import policy catalog", () => {
       version: 1,
       policies: [{
         id: "domain-to-application",
-        ruleId: "ARCH-001",
+        ruleId: "BOUNDARY-001",
         description: "Domain code does not depend on application code.",
         from: ["feature-domain"],
         to: ["feature-application"],
@@ -234,14 +234,14 @@ describe("structural import policy catalog", () => {
   it("respects profile selection, custom layers, and rule controls in actual lint", async () => {
     const eslint = eslintFor({
       ...baseConfig,
-      rules: { "ARCH-002": false, "ARCH-007": { options: { entrypoints: ["index.js"] } } },
+      rules: { "BOUNDARY-002": false, "BOUNDARY-007": { options: { entrypoints: ["index.js"] } } },
     });
     const disabled = await lintCase(eslint, caseFor(
-      importBoundaryPolicyCatalog.policies.find(({ ruleId }) => ruleId === "ARCH-002"),
+      importBoundaryPolicyCatalog.policies.find(({ ruleId }) => ruleId === "BOUNDARY-002"),
       "feature-domain",
       "feature-infrastructure",
     ));
-    expect(disabled.map(({ message }) => message.match(/^ARCH-\d{3}/)?.[0])).not.toContain("ARCH-002");
+    expect(disabled.map(({ message }) => message.match(/^ARCH-\d{3}/)?.[0])).not.toContain("BOUNDARY-002");
 
     const noProfile = eslintFor({ ...baseConfig, architecture: undefined, rules: {} });
     const profileOnly = caseFor(
@@ -252,7 +252,7 @@ describe("structural import policy catalog", () => {
     const [result] = await noProfile.lintText(`import '@/${profileOnly.to}';\n`, {
       filePath: path.join(root, source, "features/orders/domain/value.js"),
     });
-    expect(result.messages.filter(({ message }) => message.startsWith("ARCH-026:"))).toEqual([]);
+    expect(result.messages.filter(({ message }) => message.startsWith("BOUNDARY-021:"))).toEqual([]);
   });
 
   it.each([
@@ -262,15 +262,15 @@ describe("structural import policy catalog", () => {
   ])("isolates public controls within the shared boundaries executor: $control", async ({ control, expected }) => {
     const eslint = eslintFor({
       ...baseConfig,
-      rules: { ...baseConfig.rules, "ARCH-001": control },
+      rules: { ...baseConfig.rules, "BOUNDARY-001": control },
     });
     const from = path.join(root, source, paths["feature-domain"]("orders"));
     const code = "import '@/features/orders/usecases/value.js';\n" +
       "import '@/features/orders/adapters/value.js';\n";
     const [result] = await eslint.lintText(code, { filePath: from });
-    expect(result.messages.filter(({ message }) => message.startsWith("ARCH-001:"))
+    expect(result.messages.filter(({ message }) => message.startsWith("BOUNDARY-001:"))
       .map(({ severity }) => severity)).toEqual(expected);
-    expect(result.messages.filter(({ message }) => message.startsWith("ARCH-002:"))
+    expect(result.messages.filter(({ message }) => message.startsWith("BOUNDARY-002:"))
       .map(({ severity }) => severity)).toEqual([2]);
   });
 });

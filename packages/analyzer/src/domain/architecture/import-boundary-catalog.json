@@ -3,58 +3,86 @@
   "policies": [
     {
       "id": "domain-depends-on-application",
-      "ruleId": "ARCH-001",
+      "ruleId": "BOUNDARY-001",
       "description": "Feature Domain must not depend on Feature Application.",
-      "from": ["feature-domain"],
-      "to": ["feature-application"]
+      "from": [
+        "feature-domain"
+      ],
+      "to": [
+        "feature-application"
+      ]
     },
     {
       "id": "domain-depends-on-infrastructure",
-      "ruleId": "ARCH-002",
+      "ruleId": "BOUNDARY-002",
       "description": "Feature Domain must not depend on Feature Infrastructure.",
-      "from": ["feature-domain"],
-      "to": ["feature-infrastructure"]
+      "from": [
+        "feature-domain"
+      ],
+      "to": [
+        "feature-infrastructure"
+      ]
     },
     {
       "id": "domain-depends-on-ui",
-      "ruleId": "ARCH-003",
+      "ruleId": "BOUNDARY-003",
       "description": "Feature Domain must not depend on Feature UI.",
-      "from": ["feature-domain"],
-      "to": ["feature-ui"]
+      "from": [
+        "feature-domain"
+      ],
+      "to": [
+        "feature-ui"
+      ]
     },
     {
       "id": "application-depends-on-infrastructure",
-      "ruleId": "ARCH-004",
+      "ruleId": "BOUNDARY-004",
       "description": "Feature Application must not depend on Feature Infrastructure.",
-      "from": ["feature-application"],
-      "to": ["feature-infrastructure"]
+      "from": [
+        "feature-application"
+      ],
+      "to": [
+        "feature-infrastructure"
+      ]
     },
     {
       "id": "application-depends-on-ui",
-      "ruleId": "ARCH-005",
+      "ruleId": "BOUNDARY-005",
       "description": "Feature Application must not depend on Feature UI.",
-      "from": ["feature-application"],
-      "to": ["feature-ui"]
+      "from": [
+        "feature-application"
+      ],
+      "to": [
+        "feature-ui"
+      ]
     },
     {
       "id": "ui-depends-on-infrastructure",
-      "ruleId": "ARCH-006",
+      "ruleId": "BOUNDARY-006",
       "description": "Feature UI must not depend on Feature Infrastructure.",
-      "from": ["feature-ui"],
-      "to": ["feature-infrastructure"]
+      "from": [
+        "feature-ui"
+      ],
+      "to": [
+        "feature-infrastructure"
+      ]
     },
     {
       "id": "public-api-exports-infrastructure",
-      "ruleId": "ARCH-008",
+      "ruleId": "API-001",
       "description": "A feature module public API must not export its Infrastructure implementation.",
-      "from": ["feature-module"],
-      "to": ["feature-infrastructure"],
+      "from": [
+        "feature-module"
+      ],
+      "to": [
+        "feature-infrastructure"
+      ],
       "dependencyKind": "export",
       "fromPublicApi": true
     },
     {
       "id": "feature-depends-on-foreign-infrastructure",
-      "ruleId": "ARCH-009",
+      "ruleId": "BOUNDARY-008",
       "description": "A feature may depend only on its own Infrastructure implementation.",
       "from": [
         "feature-domain",
@@ -64,74 +92,155 @@
         "feature-composition",
         "feature-module"
       ],
-      "to": ["feature-infrastructure"],
+      "to": [
+        "feature-infrastructure"
+      ],
       "owner": "other-feature"
     },
     {
       "id": "shared-or-support-depends-on-infrastructure",
-      "ruleId": "ARCH-009",
+      "ruleId": "BOUNDARY-008",
       "description": "Shared and source support code must not depend on feature Infrastructure.",
-      "from": ["src-support", "shared", "shared-domain", "shared-ui"],
-      "to": ["feature-infrastructure"]
+      "from": [
+        "src-support",
+        "shared",
+        "shared-domain",
+        "shared-ui"
+      ],
+      "to": [
+        "feature-infrastructure"
+      ]
     },
     {
       "id": "infrastructure-depends-on-ui",
-      "ruleId": "ARCH-010",
+      "ruleId": "BOUNDARY-009",
       "description": "Feature Infrastructure must not depend on Feature UI.",
-      "from": ["feature-infrastructure"],
-      "to": ["feature-ui"]
+      "from": [
+        "feature-infrastructure"
+      ],
+      "to": [
+        "feature-ui"
+      ]
     },
     {
       "id": "inner-layer-depends-on-composition",
-      "ruleId": "ARCH-015",
+      "ruleId": "BOUNDARY-013",
       "description": "An inner feature layer must not depend on its feature Composition layer.",
-      "from": ["feature-domain", "feature-application", "feature-infrastructure", "feature-ui"],
-      "to": ["feature-composition"],
+      "from": [
+        "feature-domain",
+        "feature-application",
+        "feature-infrastructure",
+        "feature-ui"
+      ],
+      "to": [
+        "feature-composition"
+      ],
       "owner": "same-feature"
     },
     {
       "id": "production-depends-on-tests",
-      "ruleId": "ARCH-011",
+      "ruleId": "BOUNDARY-010",
       "description": "Production code must not depend on test-only files.",
-      "from": ["*"],
-      "to": ["test-only"]
+      "from": [
+        "*"
+      ],
+      "to": [
+        "test-only"
+      ]
     },
     {
       "id": "shared-depends-on-features",
-      "ruleId": "ARCH-024",
+      "ruleId": "BOUNDARY-019",
       "description": "Shared code must not depend on feature modules.",
-      "from": ["shared", "shared-domain", "shared-pure", "shared-ui", "shared-transport"],
-      "to": ["feature-domain", "feature-application", "feature-infrastructure", "feature-ui", "feature-composition", "feature-module"]
+      "from": [
+        "shared",
+        "shared-domain",
+        "shared-pure",
+        "shared-ui",
+        "shared-transport"
+      ],
+      "to": [
+        "feature-domain",
+        "feature-application",
+        "feature-infrastructure",
+        "feature-ui",
+        "feature-composition",
+        "feature-module"
+      ]
     },
     {
       "id": "shared-depends-on-app-composition",
-      "ruleId": "ARCH-025",
+      "ruleId": "BOUNDARY-020",
       "description": "Shared code must not depend on application composition.",
-      "from": ["shared", "shared-domain", "shared-pure", "shared-ui", "shared-transport"],
-      "to": ["app-composition"]
+      "from": [
+        "shared",
+        "shared-domain",
+        "shared-pure",
+        "shared-ui",
+        "shared-transport"
+      ],
+      "to": [
+        "app-composition"
+      ]
     },
     {
       "id": "profile-feature-depends-on-app",
-      "ruleId": "ARCH-026",
+      "ruleId": "BOUNDARY-021",
       "description": "Feature code must not depend on application composition.",
-      "from": ["feature-domain", "feature-application", "feature-infrastructure", "feature-ui", "feature-composition", "feature-module"],
-      "to": ["app-composition"],
+      "from": [
+        "feature-domain",
+        "feature-application",
+        "feature-infrastructure",
+        "feature-ui",
+        "feature-composition",
+        "feature-module"
+      ],
+      "to": [
+        "app-composition"
+      ],
       "profileOnly": true
     },
     {
-      "id": "profile-domain-or-pure-shared-depends-on-shared-ui-or-transport",
-      "ruleId": "ARCH-026",
-      "description": "Feature Domain, Feature Application, and pure shared code must not depend on shared UI or transport.",
-      "from": ["feature-domain", "feature-application", "shared-domain", "shared-pure"],
-      "to": ["shared-ui", "shared-transport"],
+      "id": "profile-domain-or-pure-shared-depends-on-shared-ui",
+      "ruleId": "BOUNDARY-022",
+      "description": "Feature Domain, Feature Application and pure shared code must not depend on shared UI.",
+      "from": [
+        "feature-domain",
+        "feature-application",
+        "shared-domain",
+        "shared-pure"
+      ],
+      "to": [
+        "shared-ui"
+      ],
+      "profileOnly": true
+    },
+    {
+      "id": "profile-domain-or-pure-shared-depends-on-shared-transport",
+      "ruleId": "BOUNDARY-023",
+      "description": "Feature Domain, Feature Application and pure shared code must not depend on shared transport.",
+      "from": [
+        "feature-domain",
+        "feature-application",
+        "shared-domain",
+        "shared-pure"
+      ],
+      "to": [
+        "shared-transport"
+      ],
       "profileOnly": true
     },
     {
       "id": "profile-ui-depends-on-shared-transport",
-      "ruleId": "ARCH-026",
+      "ruleId": "BOUNDARY-023",
       "description": "Feature UI and shared UI must not depend on shared transport.",
-      "from": ["feature-ui", "shared-ui"],
-      "to": ["shared-transport"],
+      "from": [
+        "feature-ui",
+        "shared-ui"
+      ],
+      "to": [
+        "shared-transport"
+      ],
       "profileOnly": true
     }
   ]

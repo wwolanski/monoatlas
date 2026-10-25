@@ -1,7 +1,8 @@
 import { defineMessage } from "#src/domain/rules/registry/define-message.js";
 
 export const uiToInfrastructure = defineMessage({
-  code: "ARCH-006",
+  code: "BOUNDARY-006",
+  subject: "dependency-edge",
   summary: "UI must not depend directly on Infrastructure.",
   reason:
     "Presentation code should use application/domain APIs instead of concrete technical implementations.",

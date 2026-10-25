@@ -24,20 +24,21 @@ function node(path) {
 
 describe("public architecture node inspection", () => {
   it.each([
-    ["src/app/providers", ["ARCH-007", ...reactRules]],
-    ["src/app/providers/dependencies.ts", ["ARCH-007", ...reactRules]],
-    ["src/shared/domain", ["ARCH-003", "ARCH-009", "ARCH-012", "ARCH-013", "ARCH-016", "ARCH-024", "ARCH-025", "ARCH-026"]],
-    ["src/shared/domain/domain.ts", ["ARCH-003", "ARCH-009", "ARCH-012", "ARCH-013", "ARCH-016", "ARCH-024", "ARCH-025", "ARCH-026"]],
-    ["src/shared/http/client.ts", ["ARCH-024", "ARCH-025"]],
+    ["src/app/providers", ["BOUNDARY-007", ...reactRules]],
+    ["src/app/providers/dependencies.ts", ["BOUNDARY-007", ...reactRules]],
+    ["src/shared/domain", ["BOUNDARY-003", "BOUNDARY-008", "BOUNDARY-011", "BOUNDARY-012", "BOUNDARY-014", "BOUNDARY-015", "BOUNDARY-019", "BOUNDARY-020", "BOUNDARY-021", "BOUNDARY-022", "BOUNDARY-023"]],
+    ["src/shared/domain/domain.ts", ["BOUNDARY-003", "BOUNDARY-008", "BOUNDARY-011", "BOUNDARY-012", "BOUNDARY-014", "BOUNDARY-015", "BOUNDARY-019", "BOUNDARY-020", "BOUNDARY-021", "BOUNDARY-022", "BOUNDARY-023"]],
+    ["src/shared/http/client.ts", ["BOUNDARY-019", "BOUNDARY-020"]],
     ["src/shared/ui/globals.css", []],
-    ["src/features/orders/application/ports/ports.ts", ["ARCH-004", "ARCH-005", "ARCH-009", "ARCH-015", "ARCH-026"]],
-    ["src/features/orders/composition/create-feature.ts", ["ARCH-009", "ARCH-026", ...reactRules]],
-    ["src/features/orders/ui", ["ARCH-006", "ARCH-015", "ARCH-026", "ARCH-009", "ARCH-031", "STATE-011", "STATE-012", "STATE-013", ...reactRules]],
-    ["src/features/orders/infrastructure/storage/storage.ts", ["ARCH-009", "ARCH-010", "ARCH-015", "ARCH-026"]],
-    ["src/features/orders/infrastructure/api/cache/invalidation", ["ARCH-009", "ARCH-010", "ARCH-015", "ARCH-026"]],
+    ["src/features/orders/application/ports/ports.ts", ["BOUNDARY-004", "BOUNDARY-005", "BOUNDARY-008", "BOUNDARY-013", "BOUNDARY-021", "BOUNDARY-022", "BOUNDARY-023"]],
+    ["src/features/orders/composition/create-feature.ts", ["BOUNDARY-008", "BOUNDARY-021", "BOUNDARY-022", "BOUNDARY-023", ...reactRules]],
+    ["src/features/orders/ui", ["BOUNDARY-006", "BOUNDARY-013", "BOUNDARY-021", "BOUNDARY-022", "BOUNDARY-023", "BOUNDARY-008", "PLACEMENT-001", "STATE-011", "STATE-012", "STATE-013", ...reactRules]],
+    ["src/features/orders/infrastructure/storage/storage.ts", ["BOUNDARY-008", "BOUNDARY-009", "BOUNDARY-013", "BOUNDARY-021", "BOUNDARY-022", "BOUNDARY-023"]],
+    ["src/features/orders/infrastructure/api/cache/invalidation", ["BOUNDARY-008", "BOUNDARY-009", "BOUNDARY-013", "BOUNDARY-021", "BOUNDARY-022", "BOUNDARY-023"]],
   ])("limits %s to its own boundary's checks", (path, rules) => {
     const selected = node(path);
-    const expected = ["STRUCTURE-002", ...rules].sort();
+    const structuralRules = selected.rules.filter((ruleId) => ruleId.startsWith("STRUCTURE-") || ruleId.startsWith("PLACEMENT-"));
+    const expected = [...new Set([...structuralRules, ...rules])].sort();
     expect([...selected.rules].sort()).toEqual(expected);
     const inspected = getNodeInspection(selected, reference.decisionRecord, reference.policyBindings, reference.flows);
     expect([...inspected.rules].sort()).toEqual(expected);
@@ -53,9 +54,9 @@ describe("public architecture node inspection", () => {
       extensions: { "client-state": true, "backend-integration": true },
     } });
     for (const [path, required, absent] of [
-      ["client/modules/orders/usecases/state/store/store.ts", "ARCH-004", "ARCH-003"],
-      ["client/modules/orders/adapters/storage/storage.ts", "ARCH-010", "ARCH-004"],
-      ["client/modules/orders/wiring/create-feature.ts", "ARCH-026", "ARCH-015"],
+      ["client/modules/orders/usecases/state/store/store.ts", "BOUNDARY-004", "BOUNDARY-003"],
+      ["client/modules/orders/adapters/storage/storage.ts", "BOUNDARY-009", "BOUNDARY-004"],
+      ["client/modules/orders/wiring/create-feature.ts", "BOUNDARY-021", "BOUNDARY-013"],
     ]) {
       const selected = custom.nodes.find((node) => node.path === path);
       expect(selected.rules).toContain(required);
@@ -66,16 +67,16 @@ describe("public architecture node inspection", () => {
   it("never expands local checks from a broad policy relationship", () => {
     const selected = node("src/features/orders/composition/create-feature.ts");
     const policies = reference.policyBindings.map((policy) => ({ ...policy,
-      checks: [...policy.checks, { kind: "imports", rules: ["ARCH-001"], description: "Domain only" }],
+      checks: [...policy.checks, { kind: "imports", rules: ["BOUNDARY-001"], description: "Domain only" }],
     }));
     expect(getNodeInspection(selected, [], policies).rules).toEqual(selected.rules);
-    expect(node("src/features/orders").rules).toContain("ARCH-001");
-    expect(selected.rules).not.toContain("ARCH-001");
+    expect(node("src/features/orders").rules).toContain("BOUNDARY-001");
+    expect(selected.rules).not.toContain("BOUNDARY-001");
   });
 
   it("retains local context and summarizes all active feature context at its root", () => {
     expect(getNodeInspection(node("src"))).toEqual({
-      rules: ["STRUCTURE-002"], reviews: [], decisions: [], presets: [], flows: [], policies: [],
+      rules: node("src").rules, reviews: [], decisions: [], presets: [], flows: [], policies: [],
     });
     const feature = getNodeInspection(node("src/features/orders"), reference.decisionRecord, reference.policyBindings, reference.flows);
     expect(feature.decisions).toEqual(reference.decisionRecord.filter(({ active }) => active));

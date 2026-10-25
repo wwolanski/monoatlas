@@ -4,7 +4,8 @@ export const unusedFiles = defineMessage({
   code: "DEAD-001",
   summary: "Knip reports an unused file.",
   reason:
-    "Project-level static analysis did not find a configured entry point or consumer for this file.",
+    "Knip could not reach this file from the configured project entry points using its static analysis. Runtime loading, generated entry points or external consumers may not be represented in that graph.",
+  fix: "If the file is required, add its real entry point or consumer to the project configuration Knip uses; otherwise remove the file.",
   capability: "project.dead-code.files",
   certainty: "static-approximation",
   provider: "knip",

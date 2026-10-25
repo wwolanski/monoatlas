@@ -117,7 +117,7 @@ export function createSeedRuntime(design, references, sourceEntries, tooling, se
   const testEntries = Object.entries(testing?.owners ?? {}).map(([name, owner]) => ({
     path: name, nodeId: `testing.${name}`, owner, module: "tests", role: "tests", kind: "file", technical: false,
     content: testing.files[name], ...starterSourceMetadata(), open: false, allowFiles: false,
-    templateId: "seed.testing.vitest", templateVersion: 1, rules: ["TEST-001", "TEST-003"], provenance: [],
+    templateId: "seed.testing.vitest", templateVersion: 1, rules: ["TEST-001", "TEST-005", "TEST-006", "STRUCTURE-003"], provenance: [],
     description: "Optional behavioral test starter owned by the mirrored feature.",
   }));
   for (const entry of testEntries) delete testing.files[entry.path];
@@ -134,7 +134,7 @@ test("renders the React application", async ({ page }) => {
 });
 `,
     ...starterSourceMetadata(), open: false, allowFiles: false,
-    templateId: "seed.testing.application-smoke", templateVersion: 1, rules: ["TEST-001", "TEST-003"], provenance: [],
+    templateId: "seed.testing.application-smoke", templateVersion: 1, rules: ["TEST-001", "TEST-005", "TEST-006", "STRUCTURE-003"], provenance: [],
     description: "Optional browser smoke test for the generated application shell.",
   } : null;
   const runtimeTooling = mergeRuntimeTooling([...contributions, repositoryState]);

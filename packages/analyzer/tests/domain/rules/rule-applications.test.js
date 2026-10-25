@@ -95,16 +95,16 @@ describe("rule applications", () => {
 
 describe("resolved architecture application contract", () => {
   const reference = (featureName, decisions = {}, layers) => createReferenceArchitecture({ featureName, architecture: { decisions, ...(layers ? { layers } : {}) } });
-  const hook = (model, owner) => model.applications.find((entry) => entry.ruleId === "ARCH-031" && entry.owner === owner);
+  const hook = (model, owner) => model.applications.find((entry) => entry.ruleId === "PLACEMENT-001" && entry.owner === owner);
 
   it("keeps the static requirement unchanged across scope and unrelated choices", () => {
-    const description = inspectRule(lintMessageRegistry, "ARCH-031");
+    const description = inspectRule(lintMessageRegistry, "PLACEMENT-001");
     const before = resolveRuleApplications({ references: [reference("orders"), reference("billing")] });
     const after = resolveRuleApplications({ references: [reference("orders", { "ui-hooks": "directory" }), reference("billing")] });
     expect(hook(before, "orders").applicability).toBe("applicable");
     expect(hook(after, "orders").applicability).toBe("applicable");
     expect(hook(before, "billing")).toEqual(hook(after, "billing"));
-    expect(inspectRule(lintMessageRegistry, "ARCH-031")).toEqual(description);
+    expect(inspectRule(lintMessageRegistry, "PLACEMENT-001")).toEqual(description);
     const unrelated = resolveRuleApplications({ references: [reference("orders", { "ui-hooks": "directory", "use-case-organization": "read-write" }), reference("billing")] });
     expect(hook(unrelated, "orders")).toEqual(hook(after, "orders"));
   });
@@ -129,7 +129,8 @@ describe("resolved architecture application contract", () => {
       ["global-state", "repository", "src/app/state/selectors"],
     ];
     for (const ruleId of ["BOUNDARY-031", "PURITY-001", "PURITY-002"]) {
-      const applications = model.applications.filter((entry) => entry.ruleId === ruleId);
+      const applications = model.applications.filter((entry) => entry.ruleId === ruleId &&
+        ["client-state-selectors", "ui-state-selectors", "global-state-selectors"].includes(entry.target.id));
       expect(applications).toHaveLength(3);
       for (const [module, owner, directory] of targets) {
         const application = applications.find((entry) => entry.target.module === module);
@@ -157,7 +158,7 @@ describe("resolved architecture application contract", () => {
     const after = resolveRuleApplications({ references: [reference("orders", { "ui-hooks": "directory" }, { ui: "presentation" })] });
     expect(hook(after, "orders").id).toBe(hook(before, "orders").id);
     expect(hook(after, "orders").target.paths).toContain("src/features/orders/presentation/hooks");
-    expect(compareRuleApplications(before, after).change.some(({ ruleId }) => ruleId === "ARCH-031")).toBe(true);
+    expect(compareRuleApplications(before, after).change.some(({ ruleId }) => ruleId === "PLACEMENT-001")).toBe(true);
   });
 
   it("allows only the compiler's reserved project validation kind", () => {

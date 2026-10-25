@@ -36,40 +36,40 @@ async function diagnostics(rules = {}) {
   const results = await eslint.lintFiles(Object.keys(sources));
   expect(results.every((result) => result.fatalErrorCount === 0)).toBe(true);
   return lintDiagnostics(results, { kind: "eslint", root, registry: lintMessageRegistry, ruleControls: rules })
-    .filter((diagnostic) => ["STATE-001", "PURITY-002", "STATE-009", "ARCH-031", "STATE-012", "ARCH-033"].includes(diagnostic.ruleId));
+    .filter((diagnostic) => ["STATE-001", "PURITY-002", "STATE-009", "PLACEMENT-001", "STATE-012", "BOUNDARY-033"].includes(diagnostic.ruleId));
 }
 
 describe("state controls through the shipped lint configuration", () => {
   it("runs the state and presentation executors and normalizes stable diagnostic IDs", async () => {
     const result = await diagnostics();
-    expect(new Set(result.map(({ ruleId }) => ruleId))).toEqual(new Set(["STATE-001", "PURITY-002", "STATE-009", "ARCH-031", "STATE-012", "ARCH-033"]));
+    expect(new Set(result.map(({ ruleId }) => ruleId))).toEqual(new Set(["STATE-001", "PURITY-002", "STATE-009", "PLACEMENT-001", "STATE-012", "BOUNDARY-033"]));
     expect(result).toEqual(expect.arrayContaining([
       expect.objectContaining({ ruleId: "STATE-001", location: expect.objectContaining({ file: "src/features/orders/ui/state/store/model.js" }) }),
       expect.objectContaining({ ruleId: "PURITY-002", location: expect.objectContaining({ file: "src/features/orders/ui/state/selectors/read.js" }) }),
       expect.objectContaining({ ruleId: "STATE-009", location: expect.objectContaining({ file: "src/features/orders/ui/components/view.js" }) }),
-      expect.objectContaining({ ruleId: "ARCH-031", location: expect.objectContaining({ file: "src/features/orders/ui/components/use-filter.js" }) }),
+      expect.objectContaining({ ruleId: "PLACEMENT-001", location: expect.objectContaining({ file: "src/features/orders/ui/components/use-filter.js" }) }),
       expect.objectContaining({ ruleId: "STATE-012", location: expect.objectContaining({ file: "src/features/orders/ui/hooks/use-input.js" }) }),
-      expect.objectContaining({ ruleId: "ARCH-033", location: expect.objectContaining({ file: "src/features/orders/ui/model/format.js" }) }),
+      expect.objectContaining({ ruleId: "BOUNDARY-033", location: expect.objectContaining({ file: "src/features/orders/ui/model/format.js" }) }),
     ]));
   });
   it("honors severity, disabled rules and scoped exceptions", async () => {
     const result = await diagnostics({
       "STATE-001": { severity: "warning" }, "PURITY-002": false,
       "STATE-009": { exceptions: ["src/features/orders/ui/components/**"] },
-      "ARCH-031": { severity: "warning" },
-      "STATE-012": { exceptions: ["src/features/orders/ui/hooks/**"] }, "ARCH-033": false,
+      "PLACEMENT-001": { severity: "warning" },
+      "STATE-012": { exceptions: ["src/features/orders/ui/hooks/**"] }, "BOUNDARY-033": false,
     });
     expect(result).toHaveLength(2);
     expect(result).toEqual(expect.arrayContaining([
       expect.objectContaining({ ruleId: "STATE-001", severity: "warning" }),
-      expect.objectContaining({ ruleId: "ARCH-031", severity: "warning" }),
+      expect.objectContaining({ ruleId: "PLACEMENT-001", severity: "warning" }),
     ]));
   });
   it("applies presentation severity independently of shared state controls", async () => {
-    const result = await diagnostics({ "STATE-012": { severity: "warning" }, "ARCH-033": { severity: "warning" } });
+    const result = await diagnostics({ "STATE-012": { severity: "warning" }, "BOUNDARY-033": { severity: "warning" } });
     expect(result).toEqual(expect.arrayContaining([
       expect.objectContaining({ ruleId: "STATE-012", severity: "warning" }),
-      expect.objectContaining({ ruleId: "ARCH-033", severity: "warning" }),
+      expect.objectContaining({ ruleId: "BOUNDARY-033", severity: "warning" }),
     ]));
   });
 });

@@ -57,7 +57,7 @@ afterEach(() => {
   for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
 });
 
-describe("DEPS-006 TanStack Query dependency provider", () => {
+describe("atomic library dependency providers", () => {
   it("passes when both declared runtime ranges and installed versions support v5", () => {
     const root = createRoot({
       packageVersions: {
@@ -80,16 +80,11 @@ describe("DEPS-006 TanStack Query dependency provider", () => {
     });
 
     const diagnostics = checkLibraryDependencies(config(root));
-    expect(diagnostics).toHaveLength(1);
-    expect(diagnostics[0]).toMatchObject({
-      ruleId: "DEPS-006",
-      location: { file: "package.json" },
-      evidence: {
-        package: "@tanstack/query-core",
-        installed: null,
-      },
-      message: expect.stringContaining("does not declare @tanstack/query-core"),
-    });
+    expect(diagnostics.map(({ ruleId }) => ruleId).sort()).toEqual(["DEPS-008", "DEPS-012"]);
+    expect(diagnostics).toEqual(expect.arrayContaining([
+      expect.objectContaining({ ruleId: "DEPS-008", location: { file: "package.json" }, evidence: expect.objectContaining({ package: "@tanstack/query-core", kind: "missing-declaration" }) }),
+      expect.objectContaining({ ruleId: "DEPS-012", location: { file: "package.json" }, evidence: expect.objectContaining({ package: "@tanstack/query-core", kind: "not-installed" }) }),
+    ]));
   });
 
   it("reports unsupported declarations and installed major versions", () => {
@@ -105,11 +100,11 @@ describe("DEPS-006 TanStack Query dependency provider", () => {
     });
 
     const diagnostics = checkLibraryDependencies(config(root));
-    expect(diagnostics).toHaveLength(2);
-    expect(diagnostics[0].message).toContain("unsupported range \"^4.0.0\"");
-    expect(diagnostics[0].message).toContain("installed version is 4.99.0");
-    expect(diagnostics[1].message).toContain("installed version is 6.0.0");
-    expect(diagnostics[1].message).toContain("does not include the resolved installed version 6.0.0");
+    expect(diagnostics.map(({ ruleId }) => ruleId).sort()).toEqual(["DEPS-009", "DEPS-009", "DEPS-010", "DEPS-011"]);
+    expect(diagnostics.find(({ ruleId, evidence }) => ruleId === "DEPS-010" && evidence.package === "@tanstack/query-core").message).toContain("unsupported range \"^4.0.0\"");
+    expect(diagnostics.find(({ ruleId, evidence }) => ruleId === "DEPS-009" && evidence.package === "@tanstack/query-core").message).toContain("installed version is 4.99.0");
+    expect(diagnostics.find(({ ruleId, evidence }) => ruleId === "DEPS-009" && evidence.package === "@tanstack/react-query").message).toContain("installed version is 6.0.0");
+    expect(diagnostics.find(({ ruleId, evidence }) => ruleId === "DEPS-011" && evidence.package === "@tanstack/react-query").message).toContain("does not include the resolved installed version 6.0.0");
   });
 
   it("reports a declared range that does not include the installed v5 version", () => {
@@ -142,7 +137,7 @@ describe("DEPS-006 TanStack Query dependency provider", () => {
     });
 
     const diagnostics = checkLibraryDependencies(config(root));
-    expect(diagnostics).toHaveLength(2);
+    expect(diagnostics.map(({ ruleId }) => ruleId)).toEqual(["DEPS-010", "DEPS-010", "DEPS-011"]);
     expect(diagnostics[0].message).toContain('unsupported range "^5.0.0 || ^7.0.0"');
     expect(diagnostics[1].message).toContain('unsupported range ">=5.0.0 <5.2.0 || >=6.1.0 <6.2.0"');
   });
@@ -160,8 +155,8 @@ describe("DEPS-006 TanStack Query dependency provider", () => {
     });
 
     const diagnostics = checkLibraryDependencies(config(root));
-    expect(diagnostics).toHaveLength(1);
-    expect(diagnostics[0].message).toContain("only stable v5 releases are supported");
+    expect(diagnostics.map(({ ruleId }) => ruleId).sort()).toEqual(["DEPS-009", "DEPS-010"]);
+    expect(diagnostics.find(({ ruleId }) => ruleId === "DEPS-009").message).toContain("only stable v5 releases are supported");
   });
 
   it("uses the nearest workspace manifest and resolves installed packages from its ancestors", () => {
@@ -209,13 +204,13 @@ describe("DEPS-006 TanStack Query dependency provider", () => {
   it("honors disabled controls, severity, and exceptions", () => {
     const root = createRoot();
     expect(checkLibraryDependencies(config(root, {
-      rules: { "DEPS-006": false },
+      rules: { "DEPS-008": false, "DEPS-009": false, "DEPS-010": false, "DEPS-011": false, "DEPS-012": false },
     }))).toEqual([]);
     expect(checkLibraryDependencies(config(root, {
-      rules: { "DEPS-006": { severity: "warning" } },
+      rules: { "DEPS-008": { severity: "warning" } },
     }))[0].severity).toBe("warning");
     expect(checkLibraryDependencies(config(root, {
-      rules: { "DEPS-006": { exceptions: ["package.json"] } },
-    }))).toEqual([]);
+      rules: { "DEPS-008": { exceptions: ["package.json"] } },
+    })).every(({ ruleId }) => ruleId !== "DEPS-008")).toBe(true);
   });
 });

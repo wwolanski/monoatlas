@@ -1,11 +1,11 @@
 import { circularDependencies } from "#src/domain/rules/registry/project/circular-dependencies.js";
 import { duplicateExports } from "#src/domain/rules/registry/project/duplicate-exports.js";
 import { typeCheck } from "#src/domain/rules/registry/project/typecheck.js";
-import { libraryDependencies } from "#src/domain/rules/registry/project/library-dependencies.js";
-import { reactPlatform } from "#src/domain/rules/registry/project/react-platform.js";
+import { libraryDependencyRules } from "#src/domain/rules/registry/project/library-dependencies.js";
+import { reactPlatformRules } from "#src/domain/rules/registry/project/react-platform.js";
 import { unresolvedImports } from "#src/domain/rules/registry/project/unresolved-imports.js";
 import { sourceDirectory } from "#src/domain/rules/registry/project/source-directory.js";
-import { referenceStructure } from "#src/domain/rules/registry/project/reference-structure.js";
+import { referenceStructureRules } from "#src/domain/rules/registry/project/reference-structure.js";
 import { unlistedDependencies } from "#src/domain/rules/registry/project/unlisted-dependencies.js";
 import { unusedDependencies } from "#src/domain/rules/registry/project/unused-dependencies.js";
 import { unusedDevDependencies } from "#src/domain/rules/registry/project/unused-dev-dependencies.js";
@@ -63,54 +63,51 @@ const sourceDirectoryInputs = [
   },
 ];
 const knipConfigured = (definition) =>
-  withConfigurationInputs(definition, knipInputs);
+  withProjectionLimitation(withConfigurationInputs(definition, knipInputs),
+    "This rule reports one Knip issue type from the configured dependency and export graph. Its scope comes from Knip inputs and repository exclusions; it has no spatial architecture projection.");
+
+const libraryDependencyInputs = [
+  { path: "architecture.features.<feature>.decisions.server-cache-library", role: "integration-toggle", description: "Activates the TanStack Query package requirement for a feature." },
+  { path: "architecture.features.<feature>.decisions.state-engine", role: "integration-selection", description: "Selects the feature state engine and its required package set." },
+  { path: "architecture.features.<feature>.decisions.ui-state-engine", role: "integration-selection", description: "Selects the UI state engine and its required package set." },
+  { path: "architecture.decisions.global-state-engine", role: "integration-selection", description: "Selects the repository global state engine and its required package set." },
+  { path: "architecture.features.<feature>.decisions.workflow-engine", role: "integration-selection", description: "Selects the workflow engine and its required package set for the owning feature." },
+  { path: "package.json", role: "package-declarations", description: "Declares required runtime or selected test packages in the owning workspace manifest." },
+  { path: "node_modules", role: "installed-package-resolution", description: "Resolves actual installed package versions from the owning workspace." },
+  { path: "paths.source", role: "application-package", description: "Locates the package that owns the configured client source tree." },
+  { path: "applications.client.testing", role: "client-test-plan", description: "Selects required client test tooling and its package versions." },
+  { path: "testing.packages", role: "package-test-plans", description: "Selects package test tooling and its required package versions." },
+];
+
+const reactPlatformInputs = [
+  { path: "paths.source", role: "application-source", description: "The package owning this source root must declare the supported React runtime." },
+  { path: "package.json#dependencies.react", role: "runtime-dependency", description: "Declares the supported React version in the application package." },
+  { path: "package.json#dependencies.react-dom", role: "runtime-dependency", description: "Declares the supported React DOM version in the application package." },
+  { path: "node_modules", role: "installed-dependencies", description: "Resolves actual installed versions from the application package." },
+];
+
+const referenceInputs = [
+  { path: "architecture", role: "architecture-profile", description: "Resolves required nodes, roles, boundaries, and feature identities." },
+  { path: "paths.source", role: "source-root", description: "Repository-relative production source root used by the structural model." },
+  { path: "paths.features", role: "feature-root", description: "Immediate child of the source root whose directories are feature modules." },
+  { path: "paths.packages", role: "package-root", description: "Optional package tree scanned for symbolic links." },
+  { path: "paths.tests", role: "test-root", description: "Optional test tree scanned for symbolic links." },
+  { path: "testing", role: "test-classification", description: "Existing test patterns exclude test files from production placement checks." },
+  { path: "ignores", role: "scan-scope", description: "Repository-relative ignore patterns skip matching structural paths." },
+];
+
+const attachInputs = (definitions, inputs) => Object.fromEntries(Object.entries(definitions).map(([name, definition]) => [
+  name, definition.configuration?.architecture?.status === "declared"
+    ? withConfigurationInputs(definition, inputs)
+    : withProjectionLimitation(withConfigurationInputs(definition, inputs), "This native repository check has no spatial policy projection; its declared inputs describe the checked scope."),
+]));
 
 export const projectMessages = {
-  referenceStructure,
-  typeCheck: withConfigurationInputs(typeCheck, typecheckInputs),
-  libraryDependencies: withProjectionLimitation(withConfigurationInputs(libraryDependencies, [
-    {
-      path: "architecture.features.<feature>.decisions.server-cache-library",
-      role: "integration-toggle",
-      description: "Activates the TanStack Query v5 package requirement for a feature.",
-    },
-    { path: "architecture.features.<feature>.decisions.state-engine", role: "integration-selection", description: "Selects the feature state engine and its required package set." },
-    { path: "architecture.features.<feature>.decisions.ui-state-engine", role: "integration-selection", description: "Selects the UI state engine and its required package set." },
-    { path: "architecture.decisions.global-state-engine", role: "integration-selection", description: "Selects the repository global state engine and its required package set." },
-    { path: "architecture.features.<feature>.decisions.workflow-engine", role: "integration-selection", description: "Selects the workflow engine and its required package set for the owning feature." },
-    {
-      path: "package.json",
-      role: "runtime-dependencies",
-      description: "Declares the supported integration packages in the owning workspace manifest.",
-    },
-    {
-      path: "node_modules",
-      role: "installed-dependencies",
-      description: "Resolves the actual installed package versions from the owning workspace.",
-    },
-  ]), "This provider verifies declared and installed packages for selected architecture integrations. It has no spatial effect evaluator; package availability is explained through these inputs and remains explicitly unmapped."),
-  reactPlatform: withProjectionLimitation(withConfigurationInputs(reactPlatform, [
-    {
-      path: "paths.source",
-      role: "application-source",
-      description: "The package owning this source root must declare the supported React runtime.",
-    },
-    {
-      path: "package.json#dependencies.react",
-      role: "runtime-dependency",
-      description: "Declares the supported React version in the application package.",
-    },
-    {
-      path: "package.json#dependencies.react-dom",
-      role: "runtime-dependency",
-      description: "Declares the supported React DOM version in the application package.",
-    },
-    {
-      path: "node_modules",
-      role: "installed-dependencies",
-      description: "Resolves the actual installed versions from the application package.",
-    },
-  ]), "React is the required UI baseline. This provider checks the owning package for that fixed requirement; it is not activated by an optional architecture choice and has no spatial effect projection."),
+  ...attachInputs(referenceStructureRules, referenceInputs),
+  typeCheck: withProjectionLimitation(withConfigurationInputs(typeCheck, typecheckInputs),
+    "This entry validates complete configured TypeScript projects through the compiler. It is project validation rather than an atomic code requirement or a spatial architecture effect."),
+  ...attachInputs(libraryDependencyRules, libraryDependencyInputs),
+  ...attachInputs(reactPlatformRules, reactPlatformInputs),
   unusedFiles: knipConfigured(unusedFiles),
   unusedExports: knipConfigured(unusedExports),
   unusedTypes: knipConfigured(unusedTypes),

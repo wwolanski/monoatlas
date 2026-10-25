@@ -174,6 +174,6 @@ describe("architecture commands", () => {
     fs.writeFileSync(path.join(root, "client/src/misc/value.ts"), "export const value = 1;\n");
     const result = await runRepoAtlas({ root, argv: ["repo", "--format=json"], write() {} });
     expect(result.ok).toBe(false);
-    expect(result.diagnostics).toContainEqual(expect.objectContaining({ ruleId: "STRUCTURE-002", location: { file: "client/src/misc" } }));
+    expect(result.diagnostics).toContainEqual(expect.objectContaining({ ruleId: "STRUCTURE-006", location: { file: "client/src/misc" } }));
   });
 });

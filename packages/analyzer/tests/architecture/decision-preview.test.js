@@ -70,7 +70,7 @@ describe("decision preview", () => {
       { path: "architecture.features.orders.decisions.ui-model-mappers", before: "directory", after: "colocated", requested: false },
     ]);
     expect(reconcileArchitectureDecision(input).candidate).toEqual(preview.candidate);
-    expect(preview.applications.change).toContainEqual(expect.objectContaining({ ruleId: "ARCH-034" }));
+    expect(preview.applications.change).toContainEqual(expect.objectContaining({ ruleId: "PLACEMENT-002" }));
   });
 
   it("reports origins-only when an explicit choice repeats the inherited value", () => {
@@ -106,7 +106,7 @@ describe("decision preview", () => {
   it("includes a catalog/config fingerprint and rejects a stale proposal", () => {
     const input = { architecture: {}, featureName: "orders", decision: "ui-model", value: "directory" };
     const preview = previewArchitectureDecision(input);
-    const stale = previewArchitectureDecision({ ...input, rules: { "ARCH-034": { enabled: false } }, expectedFingerprint: preview.request.fingerprint });
+    const stale = previewArchitectureDecision({ ...input, rules: { "PLACEMENT-002": { enabled: false } }, expectedFingerprint: preview.request.fingerprint });
     expect(stale).toMatchObject({ status: "unresolved", candidate: null, conflicts: [{ code: "stale-preview", message: expect.any(String) }] });
   });
 

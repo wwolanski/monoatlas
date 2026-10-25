@@ -10,6 +10,7 @@ import {
 import { architectureMessages } from "#src/domain/rules/registry/index.js";
 import { moduleDependencyVisitors } from "#src/infrastructure/repository/module-dependency-visitors.js";
 import { resolveEslintModule } from "#src/infrastructure/repository/eslint-module-resolver.js";
+import { sharedRulePass } from "#src/infrastructure/eslint/rules/architecture/shared-rule-pass.js";
 
 function inspect(context, check) {
   const settings = context.settings?.repoatlas ?? {};
@@ -33,13 +34,6 @@ function inspect(context, check) {
 
   return moduleDependencyVisitors(visit, context);
 }
-
-const FORBIDDEN_LAYERS = Object.freeze({
-  domain: new Set(["application", "infrastructure", "ui", "composition"]),
-  application: new Set(["infrastructure", "ui", "composition"]),
-  infrastructure: new Set(["ui", "composition"]),
-  ui: new Set(["infrastructure", "composition"]),
-});
 
 export const noPrivatePackageImports = {
   meta: {
@@ -82,23 +76,49 @@ export const allowedPackageDependencies = {
   },
 };
 
-export const packageLayerBoundaries = {
-  meta: {
-    type: "problem",
-    schema: [],
-    messages: { packageLayerDependency: architectureMessages.packageLayerDependency.message },
-  },
-  create(context) {
-    return inspect(context, ({ node, sourcePackage, targetPackage, target, filename }) => {
-      if (!sourcePackage || sourcePackage.root !== targetPackage.root || !target) return;
-      const fromLayer = packageLayerForFile(filename, sourcePackage);
-      const toLayer = packageLayerForFile(target, targetPackage);
-      if (!fromLayer || !toLayer || !FORBIDDEN_LAYERS[fromLayer]?.has(toLayer)) return;
-      context.report({
-        node,
-        messageId: "packageLayerDependency",
-        data: { packageName: sourcePackage.name, fromLayer, toLayer },
-      });
-    });
-  },
+const packageLayerRuleIds = Object.freeze([
+  "BOUNDARY-001", "BOUNDARY-002", "BOUNDARY-003", "BOUNDARY-004",
+  "BOUNDARY-005", "BOUNDARY-006", "BOUNDARY-009", "BOUNDARY-013",
+]);
+const messageFor = (ruleId) => Object.values(architectureMessages).find((definition) => definition.code === ruleId)?.message;
+
+const layerRule = (from, to) => {
+  if (from === "domain") return { application: "BOUNDARY-001", infrastructure: "BOUNDARY-002", ui: "BOUNDARY-003" }[to];
+  if (from === "application") return { infrastructure: "BOUNDARY-004", ui: "BOUNDARY-005" }[to];
+  if (from === "ui" && to === "infrastructure") return "BOUNDARY-006";
+  if (from === "infrastructure" && to === "ui") return "BOUNDARY-009";
+  if (to === "composition" && ["domain", "application", "infrastructure", "ui"].includes(from)) return "BOUNDARY-013";
+  return null;
 };
+
+function createLayerListeners(context, dispatch) {
+  return inspect(context, ({ node, sourcePackage, targetPackage, target, filename }) => {
+    if (!sourcePackage || sourcePackage.root !== targetPackage.root || !target) return;
+    const fromLayer = packageLayerForFile(filename, sourcePackage);
+    const toLayer = packageLayerForFile(target, targetPackage);
+    const ruleId = fromLayer && toLayer ? layerRule(fromLayer, toLayer) : null;
+    if (ruleId) dispatch(ruleId, node);
+  });
+}
+
+function packageLayerRule(ruleId) {
+  return {
+    meta: {
+      type: "problem",
+      schema: [],
+      messages: { [ruleId]: messageFor(ruleId) },
+    },
+    create(context) {
+      return sharedRulePass(context, "package-layer-boundaries", (dispatch) => createLayerListeners(context, dispatch),
+        (id, node) => {
+          if (id === ruleId) context.report({ node, messageId: ruleId });
+        });
+    },
+  };
+}
+
+export const packageLayerBoundaryRules = Object.freeze(Object.fromEntries(
+  packageLayerRuleIds.map((id) => [
+    id.toLowerCase(), packageLayerRule(id),
+  ]),
+));

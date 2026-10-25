@@ -1,7 +1,8 @@
 import { defineMessage } from "#src/domain/rules/registry/define-message.js";
 
 export const innerLayerToComposition = defineMessage({
-  code: "ARCH-015",
+  code: "BOUNDARY-013",
+  subject: "dependency-edge",
   summary: "Inner feature layers must not depend on Composition.",
   reason:
     "Composition is the outermost wiring layer and may depend inward; reversing that direction couples business code to bootstrap details.",

@@ -78,7 +78,7 @@ describe("config paths", () => {
       config: {
         root: "/repo",
         paths: { source: "client/src", packages: "packages" },
-        rules: { "ARCH-021": { exceptions: ["packages/legacy/**"] } },
+        rules: { "BOUNDARY-017": { exceptions: ["packages/legacy/**"] } },
       },
     });
     const packageRules = config.find((entry) => entry.rules?.["local/no-private-package-imports"]);
@@ -86,7 +86,14 @@ describe("config paths", () => {
     expect(packageRules.rules).toMatchObject({
       "local/no-private-package-imports": "error",
       "local/allowed-package-dependencies": "error",
-      "local/package-layer-boundaries": "error",
+      "local/boundary-001": "error",
+      "local/boundary-002": "error",
+      "local/boundary-003": "error",
+      "local/boundary-004": "error",
+      "local/boundary-005": "error",
+      "local/boundary-006": "error",
+      "local/boundary-009": "error",
+      "local/boundary-013": "error",
     });
     expect(config).toContainEqual({
       files: ["packages/legacy/**"],

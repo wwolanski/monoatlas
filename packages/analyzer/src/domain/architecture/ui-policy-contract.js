@@ -71,16 +71,48 @@ function zustandRuntimeState(_effect, { node, facts }) {
     : "Retain only this runtime's own store and do not use the React setter for state transitions.", conditions);
 }
 
-function modelPurity(_effect, { node, facts }) {
-  if (!isPresentationModel(node)) return result("out-of-scope", "Only recognized presentation models, mappers and formatters use this contract.");
-  if (facts.inputMutation || facts.externalEffect) return result("forbidden", "Presentation transformations must not mutate their inputs or invoke recognized external effects.");
-  if (facts.dependencyKind === "type" || facts.runtimeDependency === false) {
-    return result("allowed", "This dependency does not violate the presentation runtime boundary; layer import policies still apply.");
+function modelRequirement(_effect, { node, facts }, kind) {
+  if (!isPresentationModel(node)) return result("out-of-scope", "Only recognized presentation models, mappers and formatters use this requirement.");
+  if (kind === "formatterMapperDependency" && node.uiRole !== "formatter") {
+    return result("out-of-scope", "Only recognized formatter responsibilities may depend on mapper modules.");
   }
-  const conditions = [condition("runtime-value", "Requires recognized runtime import or re-export evidence; arbitrary helper purity needs review.")];
-  return result(facts.runtimeDependency === true ? "forbidden" : "conditional",
-    "Presentation models, mappers and formatters must remain independent of React, state, UI consumers and application operations.", conditions);
+  const requirements = {
+    inputMutation: {
+      fact: "inputMutation",
+      subject: "mutate their inputs",
+      evidence: "Recognizes writes through input parameters and immutable aliases; arbitrary helper behavior needs review.",
+    },
+    externalEffect: {
+      fact: "externalEffect",
+      subject: "perform recognized external effects",
+      evidence: "Recognizes supported direct effects; behavior hidden inside arbitrary helpers needs review.",
+    },
+    runtimeDependency: {
+      fact: "runtimeDependency",
+      subject: "depend on React, state, UI consumers or application operations",
+      evidence: "Requires recognized runtime import or re-export evidence; type-only imports remain independent.",
+    },
+    formatterMapperDependency: {
+      fact: "formatterMapperDependency",
+      subject: "depend on mappers",
+      evidence: "Requires a resolved value dependency from a formatter to a mapper.",
+    },
+  }[kind];
+  if (kind === "runtimeDependency" && facts.dependencyKind === "type" ||
+      facts[requirements.fact] === false) {
+    return result("allowed", "This operation does not violate the selected presentation requirement; other import policies still apply.");
+  }
+  const conditions = [condition(kind, requirements.evidence)];
+  const violated = facts[requirements.fact] === true ||
+    kind === "runtimeDependency" && facts.runtimeDependency === true;
+  return result(violated ? "forbidden" : "conditional",
+    `Presentation models, mappers and formatters must not ${requirements.subject}.`, conditions);
 }
+
+const modelInputPurity = (effect, input) => modelRequirement(effect, input, "inputMutation");
+const modelEffectPurity = (effect, input) => modelRequirement(effect, input, "externalEffect");
+const modelRuntimeBoundary = (effect, input) => modelRequirement(effect, input, "runtimeDependency");
+const formatterMapperBoundary = (effect, input) => modelRequirement(effect, input, "formatterMapperDependency");
 
 function modelPlacement(effect, { reference, node, path }) {
   if (!isPresentationModel(node)) return result("out-of-scope", "Only recognized presentation model roles use this placement contract.");
@@ -108,7 +140,10 @@ const evaluators = Object.freeze({
   "ui-local-state": localState,
   "ui-hook-local-state": presentationHookLocalState,
   "ui-zustand-runtime-state": zustandRuntimeState,
-  "ui-model-purity": modelPurity,
+  "ui-model-input-purity": modelInputPurity,
+  "ui-model-effect-purity": modelEffectPurity,
+  "ui-model-runtime-boundary": modelRuntimeBoundary,
+  "ui-formatter-mapper-boundary": formatterMapperBoundary,
   "ui-model-placement": modelPlacement,
   "ui-hook-structure": structure,
   "ui-model-structure": structure,

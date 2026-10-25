@@ -1,7 +1,8 @@
 import { defineMessage } from "#src/domain/rules/registry/define-message.js";
 
 export const domainToApplication = defineMessage({
-  code: "ARCH-001",
+  code: "BOUNDARY-001",
+  subject: "dependency-edge",
   summary: "Domain must not depend on Application.",
   reason:
     "Domain is the innermost layer and must remain independent of application workflows.",

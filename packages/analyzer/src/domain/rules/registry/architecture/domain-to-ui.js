@@ -1,7 +1,8 @@
 import { defineMessage } from "#src/domain/rules/registry/define-message.js";
 
 export const domainToUi = defineMessage({
-  code: "ARCH-003",
+  code: "BOUNDARY-003",
+  subject: "dependency-edge",
   summary: "Domain must not depend on UI.",
   reason:
     "Domain logic must remain independent of presentation frameworks and components.",

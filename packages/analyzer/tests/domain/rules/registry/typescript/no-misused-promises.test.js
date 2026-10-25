@@ -1,23 +1,26 @@
 import { describe, it } from "vitest";
 
-import { noMisusedPromises } from "@/domain/rules/registry/typescript/no-misused-promises.js";
+import { misusedPromiseMessages } from "@/domain/rules/registry/typescript/no-misused-promises.js";
 import { expectRegistryRule } from "@tests/support/registry-rule.js";
 
-describe("TYPESCRIPT-002 noMisusedPromises", () => {
-  it("keeps the stable registry identity and executor contract", () => {
-    expectRegistryRule(noMisusedPromises, {
-      code: "TYPESCRIPT-002",
+describe("split noMisusedPromises registry requirements", () => {
+  it.each([
+    ["conditional", "TYPESCRIPT-004", ["conditional"]],
+    ["predicate", "TYPESCRIPT-005", ["predicate"]],
+    ["spread", "TYPESCRIPT-006", ["spread"]],
+    ["voidReturn", "TYPESCRIPT-007", ["voidReturnArgument", "voidReturnAttribute", "voidReturnInheritedMethod", "voidReturnProperty", "voidReturnReturnValue", "voidReturnVariable"]],
+  ])("maps %s diagnostics to %s structurally", (key, code, providerMessageIds) => {
+    expectRegistryRule(misusedPromiseMessages[key], {
+      code,
       provider: "typescript-eslint",
       certainty: "static-approximation",
       defaultSeverity: "error",
-      executors: [
-        {
-          provider: "typescript-eslint",
-          integration: "eslint-plugin",
-          rule: "@typescript-eslint/no-misused-promises",
-        },
-      ],
+      executors: [{
+        provider: "typescript-eslint",
+        integration: "eslint-plugin",
+        rule: "@typescript-eslint/no-misused-promises",
+        messageIds: providerMessageIds.map((messageId) => `${code}::${messageId}`),
+      }],
     });
   });
 });
-

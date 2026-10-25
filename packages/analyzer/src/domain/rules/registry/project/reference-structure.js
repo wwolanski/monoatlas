@@ -1,37 +1,48 @@
 import { defineMessage } from "#src/domain/rules/registry/define-message.js";
 
-export const referenceStructure = defineMessage({
-  code: "STRUCTURE-002",
-  summary: "Feature-layered source folders must follow their declared ownership.",
-  reason:
-    "A stable feature template keeps application composition, reusable code, feature behavior, and public entrypoints easy to find. Unlisted folders in closed boundaries make ownership unclear and weaken predictable checks.",
-  fix:
-    "Move production code into the declared folder that owns its responsibility. Add one configured ARCH-007 public entrypoint to each feature; keep optional layers absent until their responsibilities exist.",
-  capability: "repository.structure.reference",
+const make = (code, family, subject, summary, reason, fix, rule = "reference-structure", extraExecutors = [], configuration = {}) => defineMessage({
+  code, family, subject, summary, reason, fix,
+  capability: family === "PLACEMENT" ? "repository.placement.assets" : "repository.structure.reference",
   certainty: "deterministic",
-  provider: "repoatlas",
-  tags: ["repository-structure", "architecture", "feature-boundaries"],
-  defaultSeverity: "error",
-  configuration: {
-    architecture: { status: "declared", effects: ["ui-hook-structure", "ui-model-structure"], reason: "This rule enforces the declared feature structure, including UI hook and model boundaries." },
-    optionsSchema: { type: "object", additionalProperties: false },
-    inputs: [
-      { path: "architecture", role: "architecture-profile", description: "Enables feature-layered: v1 variants or v2 scoped decisions, optional capabilities and feature overrides; layer names retain their architectural roles." },
-      { path: "paths.source", role: "source-root", description: "Repository-relative production source root used by the structural model." },
-      { path: "paths.features", role: "feature-root", description: "Immediate child of the source root whose directories are feature modules." },
-      { path: "paths.packages", role: "package-root", description: "Optional package tree scanned for symlinks and honored ignores." },
-      { path: "paths.tests", role: "test-root", description: "Optional test tree scanned for symlinks and honored ignores." },
-      { path: "testing", role: "test-classification", description: "Existing test file patterns determine which files are exempt from production placement checks." },
-      { path: "ignores", role: "scan-scope", description: "Repository-relative ignore patterns skip matching structural paths." },
-      { path: "rules.ARCH-007.options.entrypoints", role: "public-api", description: "Configured feature entrypoint paths; defaults to the supported index source files." },
-    ],
-  },
+  tags: ["repository-structure", "architecture"],
+  configuration,
   executors: [
-    {
-      provider: "repoatlas",
-      integration: "native",
-      rule: "reference-structure",
-      file: "src/infrastructure/repository/checks/reference-structure.js",
-    },
+    { provider: "repoatlas", integration: "native", rule, file: "src/infrastructure/repository/checks/reference-structure.js" },
+    ...extraExecutors,
   ],
 });
+
+export const referenceStructureRules = {
+  realEntries: make("STRUCTURE-003", "STRUCTURE", "file-presence",
+    "Inspected architecture and testing entries must be real repository entries, not symbolic links.",
+    "RepoAtlas checks repository entries without following symbolic links, which can point outside the inspected workspace.",
+    "Replace the symbolic link with a regular file or directory inside the repository.", "reference-structure", [
+      { provider: "repoatlas", integration: "native", rule: "repository-symlink", file: "src/infrastructure/repository/checks/client-testing.js" },
+    ]),
+  requiredNodeKind: make("STRUCTURE-004", "STRUCTURE", "directory-layout",
+    "Required architecture paths must exist with their declared file or directory kind.",
+    "The resolved architecture declares which repository paths are required and what kind of entry each path must contain.",
+    "Create the required path with the declared kind, or correct the architecture configuration to match the intended responsibility.", "reference-structure", [], {
+      architecture: {
+        status: "declared",
+        effects: ["ui-hook-structure", "ui-model-structure"],
+        reason: "This rule checks required paths resolved from feature UI hook and model decisions.",
+      },
+    }),
+  featureEntrypoint: make("STRUCTURE-005", "STRUCTURE", "file-presence",
+    "Each concrete feature must have one configured public entrypoint.",
+    "A public entrypoint gives other modules one supported way to access a feature.",
+    "Create the configured entrypoint for the feature and export its intended public API there."),
+  closedChildren: make("STRUCTURE-006", "STRUCTURE", "directory-layout",
+    "Executable children of a closed architecture node must belong to declared responsibilities.",
+    "Undeclared executable children have no resolved owner in a closed structural boundary.",
+    "Move executable files into a declared child responsibility, or declare the intended child in the architecture."),
+  representableFeatureName: make("STRUCTURE-007", "STRUCTURE", "directory-layout",
+    "Feature directory names must be representable by the configured architecture profile.",
+    "RepoAtlas uses feature directory names as stable identities in resolved architecture and diagnostics.",
+    "Rename the directory to a clear single name beginning with a letter, then update references to that feature."),
+  executableOutsideAssets: make("PLACEMENT-003", "PLACEMENT", "responsibility-location",
+    "Executable application behavior must live outside the static assets tree.",
+    "The assets tree owns static media and presentation resources, while executable behavior belongs to application or feature responsibilities.",
+    "Move the executable file into the application or feature responsibility that owns its behavior."),
+};

@@ -32,7 +32,7 @@ test("opens the exact decision as a sidebar page and reveals checks and limits o
   await expect(checks).toBeVisible();
   await expect(checks.locator(".configuration-policy-check")).toHaveCount(4);
   await expect(checks.locator(".configuration-policy-check").filter({ hasText: "STATE-012" })).toContainText("Presentation hook local state");
-  const hookCheck = checks.locator(".configuration-policy-check").filter({ hasText: "ARCH-031" });
+  const hookCheck = checks.locator(".configuration-policy-check").filter({ hasText: "PLACEMENT-001" });
   await expect(hookCheck).toContainText("Presentation hook responsibility");
   const limit = hookCheck.getByText("Arbitrary wrapper semantics and hook responsibility require review.", { exact: true });
   await expect(limit).toBeHidden();

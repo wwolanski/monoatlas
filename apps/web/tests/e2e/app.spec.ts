@@ -508,11 +508,11 @@ test.describe("repository structure explorer", () => {
     const tree = page.getByRole("main", { name: "Repository explorer" });
     const inspector = page.getByRole("complementary", { name: "Inspector" });
     for (const [path, present, absent] of [
-      ["client/src/app/providers", "ARCH-007", "ARCH-001"],
-      ["client/src/shared/domain", "ARCH-026", "ARCH-004"],
-      ["client/src/features/orders/application/ports/ports.ts", "ARCH-004", "ARCH-003"],
-      ["client/src/features/orders/composition/create-feature.ts", "ARCH-026", "ARCH-015"],
-      ["client/src/features/orders/infrastructure/storage/storage.ts", "ARCH-010", "ARCH-004"],
+      ["client/src/app/providers", "BOUNDARY-007", "BOUNDARY-001"],
+      ["client/src/shared/domain", "BOUNDARY-022", "BOUNDARY-004"],
+      ["client/src/features/orders/application/ports/ports.ts", "BOUNDARY-004", "BOUNDARY-003"],
+      ["client/src/features/orders/composition/create-feature.ts", "BOUNDARY-021", "BOUNDARY-013"],
+      ["client/src/features/orders/infrastructure/storage/storage.ts", "BOUNDARY-009", "BOUNDARY-004"],
     ]) {
       await page.getByRole("textbox", { name: "Search structure" }).fill(path);
       await inspectButton(tree, path).click();
@@ -738,18 +738,19 @@ test.describe("repository structure explorer", () => {
       const ruleButtons = inspector.getByRole("button", { name: /^Read / });
       const names = await ruleButtons.evaluateAll((buttons) => buttons.map((button) => button.getAttribute("aria-label")));
       expect(new Set(names).size).toBe(names.length);
-      const trigger = inspector.getByRole("button", { name: /^Read STRUCTURE-002:/ });
+      const trigger = inspector.getByRole("button", { name: /^Read STRUCTURE-006:/ });
       await trigger.hover();
       await expect(page.getByRole("tooltip")).toContainText("Click for the full explanation");
       await capturePage(page, testInfo, "rule-tooltip");
       await trigger.focus();
       await page.keyboard.press("Enter");
-      const dialog = page.getByRole("dialog", { name: /^STRUCTURE-002/ });
+      const dialog = page.getByRole("dialog", { name: /^STRUCTURE-006/ });
       await expect(dialog).toBeVisible();
       await expect(dialog.getByText("Why this rule exists", { exact: true })).toBeVisible();
       await expect(dialog.getByText("Suggested fix", { exact: true })).toBeVisible();
-      const message = dialog.getByText("Feature-layered source folders must follow their declared ownership.", { exact: true });
+      const message = dialog.getByText("Executable children of a closed architecture node must belong to declared responsibilities.", { exact: true });
       await expect(message).toBeVisible();
+      await expect(dialog.getByText("Undeclared executable children have no resolved owner in a closed structural boundary.", { exact: true })).toBeVisible();
       await expect(dialog.locator(".dialog-heading .rule-identity-icon")).toHaveAttribute("data-color", "blue");
       await expect(page).toHaveURL(/structure\.html$/);
       await capturePage(page, testInfo, "rule-dialog-overview");
@@ -760,7 +761,7 @@ test.describe("repository structure explorer", () => {
       expect(box.y).toBeGreaterThanOrEqual(0);
       expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
       await dialog.getByRole("tab", { name: "Configuration", exact: true }).click();
-      await expect(dialog).toContainText("rules.STRUCTURE-002");
+      await expect(dialog).toContainText("rules.STRUCTURE-006");
       expect(await dialog.boundingBox()).toEqual(box);
       await expect(message).toBeVisible();
       const scrollViewport = dialog.getByRole("tabpanel").locator("[data-radix-scroll-area-viewport]");
@@ -773,7 +774,7 @@ test.describe("repository structure explorer", () => {
       await dialog.getByRole("tab", { name: "Technical details", exact: true }).click();
       await expect(dialog.getByText("Certainty", { exact: true })).toBeVisible();
       await expect(dialog.getByText("Diagnostic message template", { exact: true })).toBeVisible();
-      await expect(dialog.locator("pre")).toContainText("STRUCTURE-002: Feature-layered source folders must follow their declared ownership.");
+      await expect(dialog.locator("pre")).toContainText("STRUCTURE-006: Executable children of a closed architecture node must belong to declared responsibilities.");
       await expect(message).toBeVisible();
       expect(await dialog.boundingBox()).toEqual(box);
       await capturePage(page, testInfo, "rule-dialog-technical");
@@ -783,9 +784,9 @@ test.describe("repository structure explorer", () => {
       await expect(checks).toHaveAttribute("aria-selected", "true");
       await expect(inspector.locator(".node-path")).toHaveText(initialPath);
 
-      const anotherRule = inspector.getByRole("button", { name: /^Read ARCH-001:/ });
+      const anotherRule = inspector.getByRole("button", { name: /^Read BOUNDARY-001:/ });
       await anotherRule.click();
-      const secondDialog = page.getByRole("dialog", { name: /^ARCH-001/ });
+      const secondDialog = page.getByRole("dialog", { name: /^BOUNDARY-001/ });
       await expect(secondDialog.getByRole("tab", { name: "Overview", exact: true })).toHaveAttribute("aria-selected", "true");
       await expect(secondDialog.locator(".dialog-heading .rule-identity-icon")).toHaveAttribute("data-color", "orange");
       await secondDialog.getByRole("button", { name: "Close rule details" }).click();
@@ -1185,8 +1186,8 @@ test.describe("rule catalog", () => {
     await expect(inspector).toBeVisible();
 
     const search = page.getByRole("searchbox", { name: /search rules/i });
-    await search.fill("ARCH-007");
-    await expect(catalog.getByText("ARCH-007", { exact: true }).first()).toBeVisible();
+    await search.fill("BOUNDARY-007");
+    await expect(catalog.getByText("BOUNDARY-007", { exact: true }).first()).toBeVisible();
 
     const categories = filters.getByRole("navigation", {
       name: "Filter rules by category",
@@ -1202,12 +1203,12 @@ test.describe("rule catalog", () => {
       "true",
     );
 
-    await catalog.getByRole("button", { name: /ARCH-007/ }).click();
-    await expect(inspector).toContainText("ARCH-007");
+    await catalog.getByRole("button", { name: /BOUNDARY-007/ }).click();
+    await expect(inspector).toContainText("BOUNDARY-007");
 
-    await page.goto(`${RULES_URL}?rule=ARCH-007`);
+    await page.goto(`${RULES_URL}?rule=BOUNDARY-007`);
     await expect(page.getByRole("complementary", { name: "Inspector" })).toContainText(
-      "ARCH-007",
+      "BOUNDARY-007",
     );
     await expect(page.getByRole("link", { name: "Rules" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Structure" })).toBeVisible();

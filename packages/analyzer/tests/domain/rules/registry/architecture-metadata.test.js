@@ -7,22 +7,7 @@ import { getRuleArchitectureMetadata } from "@/composition/policy-effects.js";
 import { architectureDecisionCatalog } from "@/domain/architecture/decisions.js";
 
 const inspection = (id) => inspectRule(lintMessageRegistry, id);
-const inventoryRuleIds = [
-  ...Array.from({ length: 27 }, (_, index) => `ARCH-${String(index + 1).padStart(3, "0")}`),
-  "BOUNDARY-026", "STATE-001", "STATE-002", "STATE-003", "STATE-004", "STATE-005",
-  "BOUNDARY-027", "BOUNDARY-028", "BOUNDARY-029", "BOUNDARY-030", "STATE-006", "BOUNDARY-032",
-  "STATE-007", "STATE-008", "STATE-009", "STATE-010", "ARCH-031", "STATE-011", "STATE-012", "STATE-013", "ARCH-033",
-  "BOUNDARY-031", "PURITY-001", "PURITY-002",
-  "STRUCTURE-001", "STRUCTURE-002", "IMPORT-001", "IMPORT-002",
-  "TEST-001", "TEST-002", "TEST-003", "TEST-004",
-  "TYPE-001", "TYPE-002", "TYPE-003", "TYPE-004", "TYPE-006", "TYPE-007",
-  "DEPS-006", "DEPS-007",
-  ...Array.from({ length: 7 }, (_, index) => `QUERY-${String(index + 1).padStart(3, "0")}`),
-  "ZUSTAND-001", "ZUSTAND-002", "ZUSTAND-003",
-  ...Array.from({ length: 8 }, (_, index) => `XSTATE-${String(index + 1).padStart(3, "0")}`),
-  ...Array.from({ length: 16 }, (_, index) => `REACT-${String(index + 1).padStart(3, "0")}`),
-  ...Array.from({ length: 17 }, (_, index) => `VITEST-${String(index + 1).padStart(3, "0")}`),
-];
+const inventoryRuleIds = Object.values(lintMessageRegistry).flatMap((category) => Object.values(category).map(({ code }) => code));
 
 describe("M5 architecture inventory declarations", () => {
   it("adds an explicit unmapped reason while retaining and extending rule inputs", () => {
@@ -62,24 +47,26 @@ describe("M5 architecture inventory declarations", () => {
 
   it("exposes concrete integration and analysis-scope inputs through inspect-rule", () => {
     const cases = [
-      ["ARCH-027", "architecture.features.<feature>.decisions.workflow-engine"],
+      ["BOUNDARY-024", "architecture.features.<feature>.decisions.workflow-engine"],
       ["STATE-001", "architecture.features.<feature>.decisions.state-engine"],
       ["BOUNDARY-031", "architecture.features.<feature>.decisions.state-selectors"],
       ["PURITY-001", "architecture.features.<feature>.decisions.ui-state-selectors"],
+      ["PURITY-001", "architecture.features.<feature>.decisions.ui-model"],
       ["PURITY-002", "architecture.features.<feature>.decisions.ui-state-selectors"],
+      ["PURITY-002", "architecture.features.<feature>.decisions.ui-model"],
       ["STATE-009", "architecture.features.<feature>.decisions.state-access"],
       ["STATE-009", "architecture.features.<feature>.decisions.ui-state-access"],
-      ["ARCH-031", "architecture.features.<feature>.decisions.ui-hooks"],
+      ["PLACEMENT-001", "architecture.features.<feature>.decisions.ui-hooks"],
       ["STATE-012", "architecture.features.<feature>.decisions.ui-local-state"],
-      ["ARCH-033", "architecture.features.<feature>.decisions.ui-model"],
+      ["BOUNDARY-033", "architecture.features.<feature>.decisions.ui-model"],
       ["QUERY-001", "architecture.features.<feature>.decisions.server-cache-library"],
       ["ZUSTAND-001", "architecture.features.<feature>.decisions.state-subscriptions"],
       ["ZUSTAND-003", "paths.features"],
       ["ZUSTAND-003", "resolved store target and statePolicy.subscriptions"],
       ["XSTATE-001", "architecture.features.<feature>.decisions.workflow-engine"],
-      ["DEPS-006", "architecture.features.<feature>.decisions.server-cache-library"],
+      ["DEPS-008", "architecture.features.<feature>.decisions.server-cache-library"],
       ["IMPORT-001", "paths.source"],
-      ["TEST-003", "testing.client"],
+      ["TEST-005", "testing"],
       ["TYPE-001", "typeLocality.ignoredPrefixes"],
       ["VITEST-001", "testing.client.runner"],
     ];
@@ -90,7 +77,7 @@ describe("M5 architecture inventory declarations", () => {
   });
 
   it("keeps import and integration rules explicitly outside spatial projection", () => {
-    for (const id of ["ARCH-001", "ARCH-027", "QUERY-001", "XSTATE-001", "DEPS-006"]) {
+    for (const id of ["BOUNDARY-001", "BOUNDARY-024", "QUERY-001", "XSTATE-001", "DEPS-008"]) {
       const metadata = getRuleArchitectureMetadata(id);
       expect(metadata.status, id).toBe("unmapped");
       expect(metadata.effects, id).toEqual([]);

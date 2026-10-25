@@ -82,7 +82,7 @@ export default {
         targetFeature,
         sourcePublicApi,
         targetPublicApi,
-      }).some(({ ruleId }) => ruleId === "ARCH-020");
+      }).some(({ ruleId }) => ruleId === "BOUNDARY-016");
       if (!applies) return;
 
       context.report({ node: source, messageId: "selfPublicEntrypointImport" });

@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 
 import { createConfig } from "../support/create-config.js";
 import { createVitestEslintConfigs, vitestEslintPlugin } from "@/infrastructure/eslint/vitest-eslint-config.js";
+import { lintMessageRegistry } from "@/domain/rules/registry/index.js";
+import { lintDiagnostics } from "@/infrastructure/eslint/lint-diagnostics.js";
 
 const paths = {
   source: "client/src",
@@ -27,6 +29,15 @@ function vitestConfig(overrides = {}) {
   });
 }
 
+function mappedVitestConfig(ruleControls = {}) {
+  return createVitestEslintConfigs({
+    paths,
+    testing: { client: { runner: "vitest" } },
+    ruleControls,
+    root: process.cwd(),
+  });
+}
+
 async function lint(filePath, source, config) {
   const eslint = new ESLint({
     cwd: process.cwd(),
@@ -38,6 +49,16 @@ async function lint(filePath, source, config) {
 }
 
 describe("createVitestEslintConfigs", () => {
+  it("reports independent public severities through the real ESLint API", async () => {
+    const messages = await lint("client/tests/features/orders/severity.test.ts",
+      'import { test } from "vitest"; test("missing callback"); test.skip("disabled", () => {});',
+      vitestConfig({ rules: { "VITEST-018": { severity: "error" }, "VITEST-019": { severity: "warning" } } }));
+    expect(messages).toContainEqual(expect.objectContaining({ messageId: "VITEST-018::missingFunction", severity: 2 }));
+    expect(messages).toContainEqual(expect.objectContaining({ messageId: "VITEST-019::disabledTest", severity: 1 }));
+    expect(messages.filter(({ messageId }) => messageId === "VITEST-018::missingFunction")).toHaveLength(1);
+    expect(messages.filter(({ messageId }) => messageId === "VITEST-019::disabledTest")).toHaveLength(1);
+  });
+
   it("derives ownership for direct createConfig consumers and package test helpers", () => {
     const configs = vitestConfig({
       paths: { ...paths, packages: "packages" },
@@ -66,7 +87,8 @@ describe("createVitestEslintConfigs", () => {
       files: ["client/tests/**/*.{test,spec}.{js,jsx,ts,tsx,mjs,mts,cjs,cts}"],
       ignores: ["client/tests/e2e/**", "**/node_modules/**", "**/dist/**"],
     });
-    expect(configs[0].plugins.vitest).toBe(vitestEslintPlugin);
+    expect(configs[0].plugins.vitest).not.toBe(vitestEslintPlugin);
+    expect(configs[0].plugins.vitest.rules["valid-title"].meta.messages["VITEST-027::emptyTitle"]).toBe("{{repoatlasMessage}}");
     expect(configs[0].languageOptions).toBeUndefined();
   });
 
@@ -124,6 +146,67 @@ describe("createVitestEslintConfigs", () => {
     expect(excepted).not.toContainEqual(expect.objectContaining({
       ruleId: "vitest/no-focused-tests",
     }));
+  });
+
+  it("controls missing callbacks and disabled tests independently on their shared provider rule", async () => {
+    const configured = mappedVitestConfig({
+      "VITEST-018": { enabled: false },
+      "VITEST-019": { severity: "warning", exceptions: ["client/tests/features/orders/excepted.test.ts"] },
+    });
+    const source = 'import { test } from "vitest"; test.skip("missing"); test.skip("pending", () => {});';
+    const ordinary = await lint("client/tests/features/orders/ordinary.test.ts", source, configured);
+    const excepted = await lint("client/tests/features/orders/excepted.test.ts", source, configured);
+
+    expect(ordinary).toContainEqual(expect.objectContaining({
+      ruleId: "vitest/no-disabled-tests",
+      messageId: "VITEST-019::disabledTest",
+      severity: 1,
+    }));
+    expect(ordinary).not.toContainEqual(expect.objectContaining({ messageId: "VITEST-018::missingFunction" }));
+    expect(excepted).not.toContainEqual(expect.objectContaining({ messageId: "VITEST-019::disabledTest" }));
+  });
+
+  it("applies configured severity after routing a provider message to its public ID", () => {
+    const diagnostics = lintDiagnostics([{
+      filePath: `${process.cwd()}/client/tests/features/orders/example.test.ts`,
+      messages: [{
+        ruleId: "vitest/no-disabled-tests",
+        messageId: "VITEST-019::disabledTest",
+        severity: 1,
+        message: "Disabled test",
+        line: 1,
+        column: 1,
+      }],
+    }], {
+      kind: "eslint",
+      root: process.cwd(),
+      registry: lintMessageRegistry,
+      ruleControls: { "VITEST-019": { severity: "error" } },
+    });
+
+    expect(diagnostics).toEqual([expect.objectContaining({
+      ruleId: "VITEST-019",
+      severity: "error",
+      evidence: expect.objectContaining({ messageId: "VITEST-019::disabledTest" }),
+    })]);
+  });
+
+  it("keeps autofixes owned by other title requirements when one mapped requirement is disabled", async () => {
+    const config = mappedVitestConfig({ "VITEST-028": { enabled: false } });
+    const eslint = new ESLint({
+      cwd: process.cwd(),
+      overrideConfigFile: true,
+      overrideConfig: config,
+      fix: true,
+    });
+    const [result] = await eslint.lintText(
+      'import { expect, test } from "vitest"; test("it still works ", () => { expect(true).toBe(true); });',
+      { filePath: `${process.cwd()}/client/tests/features/orders/title.test.ts` },
+    );
+
+    expect(result.output).toContain('test("it still works"');
+    expect(result.output).not.toContain('test("still works"');
+    expect(result.messages).toEqual([]);
   });
 
   it("does not enable Vitest rules when the client runner is absent", async () => {

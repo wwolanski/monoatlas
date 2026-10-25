@@ -4,6 +4,8 @@ import webFeatureIsolation from "./rules/web-feature-isolation.js";
 
 const webFeatureIsolationMessage = defineMessage({
   code: "WEB-001",
+  family: "BOUNDARY",
+  subject: "dependency-edge",
   summary: "Web features must not depend directly on other web features.",
   reason:
     "Direct feature dependencies couple independently owned behavior and make route composition harder to change. Public indexes do not remove that dependency.",

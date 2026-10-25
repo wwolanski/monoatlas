@@ -6,7 +6,7 @@ import tseslint from "typescript-eslint";
 import { afterEach, describe, expect, it } from "vitest";
 import { createReferenceArchitecture, resolveArchitecturePath, resolveArchitectureImportModel, getArchitectureImportProjection,
   resolveArchitecturePolicyModel, getArchitecturePolicyInspection } from "@repoatlas/analyzer/architecture";
-import modelPurity from "@/infrastructure/eslint/rules/architecture/ui-model-purity.js";
+import { uiModelPurityRules as modelPurityRules } from "@/infrastructure/eslint/rules/architecture/ui-model-purity.js";
 import modelPlacement from "@/infrastructure/eslint/rules/architecture/ui-model-placement.js";
 import hookPlacement from "@/infrastructure/eslint/rules/architecture/ui-hook-placement.js";
 import { evaluateUiPolicyEffect, resolveUiPolicyEffect } from "@/domain/architecture/ui-policy-contract.js";
@@ -30,8 +30,10 @@ function fixture(decisions = {}, extras = {}) {
     const filename = write(`${base}/${location}`, code);
     return new Linter({ cwd: root }).verify(code, [{
       files: ["**/*.{ts,tsx}"], languageOptions: { parser: tseslint.parser },
-      plugins: { ui: { rules: { modelPurity, modelPlacement, hookPlacement } } },
-      rules: { "ui/modelPurity": "error", "ui/modelPlacement": "error", "ui/hookPlacement": "error" },
+      plugins: { ui: { rules: { ...modelPurityRules, modelPlacement, hookPlacement } } },
+      rules: { "ui/ui-model-input-mutation": "error", "ui/ui-model-external-effects": "error",
+        "ui/ui-model-runtime-boundary": "error", "ui/ui-formatter-mapper-boundary": "error",
+        "ui/modelPlacement": "error", "ui/hookPlacement": "error" },
       settings: { repoatlas: { root, alias: "@", paths, architecture } },
     }], { filename }).map(({ ruleId, messageId, message }) => ({ ruleId, messageId, message }));
   };
@@ -54,11 +56,11 @@ describe("presentation model end-to-end contracts", () => {
       expect(node.uiRole).toBe(role);
       expect(f.lint(location, "export const label = (value: string): string => value.trim();")).toEqual([]);
       expect(f.lint(location, 'import { useMemo } from "react"; export const helper = useMemo;'))
-        .toEqual([expect.objectContaining({ ruleId: "ui/modelPurity", messageId: "runtime" })]);
+        .toEqual([expect.objectContaining({ ruleId: "ui/ui-model-runtime-boundary", messageId: "runtime" })]);
       expect(f.lint(location, "export function transform(input) { input.items.push(1); return input; }"))
-        .toEqual([expect.objectContaining({ messageId: "mutation" })]);
+        .toEqual([expect.objectContaining({ ruleId: "ui/ui-model-input-mutation", messageId: "mutation" })]);
       expect(f.lint(location, 'export const load = () => fetch("/orders");'))
-        .toEqual([expect.objectContaining({ messageId: "effect" })]);
+        .toEqual([expect.objectContaining({ ruleId: "ui/ui-model-external-effects", messageId: "effect" })]);
       const wrong = `hooks/wrong.${role}.ts`;
       expect(f.lint(wrong, "export const label = (x) => x;"))
         .toEqual([expect.objectContaining({ ruleId: "ui/modelPlacement" })]);
@@ -80,7 +82,7 @@ describe("presentation model end-to-end contracts", () => {
     f.write(`${base}/model/mappers/order.ts`, "export const order = (x) => x;");
     expect(f.lint("model/mappers/order.ts", 'import { price } from "@/modules/orders/presentation/model/formatters/price.js"; export const order = (x) => price(x);')).toEqual([]);
     expect(f.lint("model/formatters/price.ts", 'import { order } from "@/modules/orders/presentation/model/mappers/order.js"; export const price = order;'))
-      .toEqual([expect.objectContaining({ messageId: "runtime" })]);
+      .toEqual([expect.objectContaining({ ruleId: "ui/ui-formatter-mapper-boundary", messageId: "formatterMapper" })]);
     expect(f.lint("model/mappers/wrong.formatter.ts", "export const price = (x) => String(x);"))
       .toEqual([expect.objectContaining({ ruleId: "ui/modelPlacement" })]);
     expect(f.lint("model/order.mapper.ts", "export const order = (x) => x;"))
@@ -92,8 +94,8 @@ describe("presentation model end-to-end contracts", () => {
     const relative = path.posix.normalize(`${base}/${target}`);
     f.write(relative, "export const value = 1; export interface Snapshot { value: number }");
     const specifier = `@/${relative.slice("client/".length).replace(/\.ts$/, ".js")}`;
-    expect(f.lint("model/order.mapper.ts", `import { value } from "${specifier}"; export const order = value;`))
-      .toEqual([expect.objectContaining({ messageId: "runtime" })]);
+      expect(f.lint("model/order.mapper.ts", `import { value } from "${specifier}"; export const order = value;`))
+      .toEqual([expect.objectContaining({ ruleId: "ui/ui-model-runtime-boundary", messageId: "runtime" })]);
     expect(f.lint("model/order.mapper.ts", `import type { Snapshot } from "${specifier}"; export const order = (x: Snapshot) => x.value;`)).toEqual([]);
   });
 
@@ -101,11 +103,11 @@ describe("presentation model end-to-end contracts", () => {
     const f = fixture();
     f.write("client/shared/runtime.ts", 'export { useMemo as memo } from "react";');
     for (const code of ['export { memo } from "@/shared/runtime.js";', 'const runtime = import("@/shared/runtime.js");', 'const runtime = require("react-dom/client");']) {
-      expect(f.lint("model/order.mapper.ts", code)).toEqual([expect.objectContaining({ messageId: "runtime" })]);
+      expect(f.lint("model/order.mapper.ts", code)).toEqual([expect.objectContaining({ ruleId: "ui/ui-model-runtime-boundary", messageId: "runtime" })]);
     }
     expect(f.lint("model/order.mapper.ts", 'export type { ReactNode } from "react";')).toEqual([]);
     expect(f.lint("model/order.mapper.tsx", "export const card = () => <><div /></>;"))
-      .toEqual([expect.objectContaining({ messageId: "runtime" })]);
+      .toEqual([expect.objectContaining({ ruleId: "ui/ui-model-runtime-boundary", messageId: "runtime" })]);
   });
 
   it("allows pure shared utilities and domain data without exempting recognized React re-exports", () => {
@@ -129,12 +131,12 @@ describe("presentation model end-to-end contracts", () => {
     const model = resolveArchitectureImportModel({ references: [f.reference] });
     const projection = getArchitectureImportProjection(model, `${base}/model/formatters`);
     const target = (suffix) => projection.targets.find(({ path }) => path === `${base}/${suffix}`);
-    expect(target("model/mappers")).toMatchObject({ status: "conditional", ruleIds: expect.arrayContaining(["ARCH-033"]) });
-    expect(target("hooks")).toMatchObject({ status: "conditional", ruleIds: expect.arrayContaining(["ARCH-033"]) });
+    expect(target("model/mappers")).toMatchObject({ status: "conditional", ruleIds: expect.arrayContaining(["BOUNDARY-033", "BOUNDARY-034"]) });
+    expect(target("hooks")).toMatchObject({ status: "conditional", ruleIds: expect.arrayContaining(["BOUNDARY-033"]) });
     const colocated = fixture({ "ui-model": "colocated" });
     const policies = resolveArchitecturePolicyModel({ references: [colocated.reference] });
-    const inspection = getArchitecturePolicyInspection(policies, { path: `${base}/components/order.mapper.ts`, kind: "file" });
-    expect(inspection.controls.map(({ ruleId }) => ruleId)).toEqual(expect.arrayContaining(["ARCH-033", "ARCH-034"]));
+    const inspection = getArchitecturePolicyInspection(policies, { path: `${base}/components/price.formatter.ts`, kind: "file" });
+    expect(inspection.controls.map(({ ruleId }) => ruleId)).toEqual(expect.arrayContaining(["BOUNDARY-033", "BOUNDARY-034", "PURITY-001", "PURITY-002", "PLACEMENT-002"]));
     expect(colocated.reference.nodes.some(({ path }) => path === `${base}/components/order.mapper.ts`)).toBe(false);
   });
 });

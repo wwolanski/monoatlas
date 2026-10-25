@@ -26,7 +26,7 @@ describe("React rules for TypeScript", () => {
     });
     const config = await eslint.calculateConfigForFile(typedFile);
 
-    expect(config.rules["react-hooks/rules-of-hooks"]).toEqual([2]);
+    expect(config.rules["repoatlas-react-hooks/rules-of-hooks"]).toEqual([2]);
     expect(config.rules["react-refresh/only-export-components"]).toEqual([
       2,
       { allowConstantExport: true },
@@ -37,7 +37,7 @@ describe("React rules for TypeScript", () => {
 
     const [result] = await eslint.lintFiles([typedFile]);
     expect(result.messages.map(({ ruleId }) => ruleId)).toContain(
-      "react-hooks/rules-of-hooks",
+      "repoatlas-react-hooks/rules-of-hooks",
     );
     expect(result.messages.map(({ ruleId }) => ruleId)).not.toContain(
       "react/prop-types",

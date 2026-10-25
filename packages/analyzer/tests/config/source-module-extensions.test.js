@@ -103,7 +103,7 @@ describe("source module extensions receive matching ESLint contracts", () => {
     const config = await eslint.calculateConfigForFile(`src/module.${extension}`);
     expect(config.rules["@typescript-eslint/no-explicit-any"][0]).toBe(2);
     expect(config.rules["local/type-files-only"][0]).toBe(2);
-    expect(config.rules["react-hooks/rules-of-hooks"][0]).toBe(2);
+    expect(config.rules["repoatlas-react-hooks/rules-of-hooks"][0]).toBe(2);
     expect(config.rules["react/prop-types"][0]).toBe(0);
 
     const messages = await lint(
@@ -111,14 +111,14 @@ describe("source module extensions receive matching ESLint contracts", () => {
       'import { useEffect } from "react"; export function Component({ enabled }: { enabled: boolean }): null { const value: any = 1; if (enabled) useEffect(() => {}, []); return null; } export { value };',
     );
     expect(messages.map(({ ruleId }) => ruleId)).toContain("@typescript-eslint/no-explicit-any");
-    expect(messages.map(({ ruleId }) => ruleId)).toContain("react-hooks/rules-of-hooks");
+    expect(messages.map(({ ruleId }) => ruleId)).toContain("repoatlas-react-hooks/rules-of-hooks");
     expect(messages.map(({ ruleId }) => ruleId)).not.toContain("react/prop-types");
     expect(messages.some(({ fatal }) => fatal)).toBe(false);
     const validMessages = await lint(
       extension,
       'import { useEffect } from "react"; export function Component({ enabled }: { enabled: boolean }): null { useEffect(() => {}, [enabled]); return null; }',
     );
-    expect(validMessages.map(({ ruleId }) => ruleId)).not.toContain("react-hooks/rules-of-hooks");
+    expect(validMessages.map(({ ruleId }) => ruleId)).not.toContain("repoatlas-react-hooks/rules-of-hooks");
     expect(validMessages.map(({ ruleId }) => ruleId)).not.toContain("react/prop-types");
   });
 });

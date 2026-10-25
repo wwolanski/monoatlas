@@ -132,7 +132,10 @@ export function runLint({
         throw new Error(payload.errors.map((error) => error.message).join("\n"));
       }
       found = lintDiagnostics(payload, { kind: command.kind === "eslint" ? "eslint" : command.name, root: repositoryRoot, registry, ruleControls });
-      if (result.status !== 0 && !found.some((diagnostic) => diagnostic.severity === "error")) {
+      const reportedError = command.kind === "eslint"
+        ? payload.some((file) => file.messages.some((message) => message.severity === 2))
+        : found.some((diagnostic) => diagnostic.severity === "error");
+      if (result.status !== 0 && !reportedError) {
         throw new Error(result.stderr?.trim() || `${command.name} failed without error diagnostics (exit ${result.status})`);
       }
     } catch (error) {

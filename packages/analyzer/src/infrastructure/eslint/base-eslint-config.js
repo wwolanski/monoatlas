@@ -7,31 +7,32 @@ import zustandAtomicSelector from "#src/infrastructure/eslint/rules/architecture
 import uiHookPlacement from "#src/infrastructure/eslint/rules/architecture/ui-hook-placement.js";
 import { localStateRules } from "#src/infrastructure/eslint/rules/architecture/ui-local-state.js";
 import uiModelPlacement from "#src/infrastructure/eslint/rules/architecture/ui-model-placement.js";
-import uiModelPurity from "#src/infrastructure/eslint/rules/architecture/ui-model-purity.js";
+import { uiModelPurityRules } from "#src/infrastructure/eslint/rules/architecture/ui-model-purity.js";
 import path from "node:path";
 
 import js from "@eslint/js";
 import boundaries from "eslint-plugin-boundaries";
 import globals from "globals";
 import react from "eslint-plugin-react";
-import reactHooks from "eslint-plugin-react-hooks";
 import reactRefresh from "eslint-plugin-react-refresh";
+import { createReactProviderAdapter, reactProviderRecommendedRules } from "#src/infrastructure/eslint/react-provider-adapter.js";
 import { createTypeScriptImportResolver } from "eslint-import-resolver-typescript";
 import { importX } from "eslint-plugin-import-x";
 import tseslint from "typescript-eslint";
 import { createVitestEslintConfigs, vitestEslintPlugin } from "#src/infrastructure/eslint/vitest-eslint-config.js";
+import { identifyImportBoundaryPolicy } from "#src/infrastructure/eslint/import-boundary-policies.js";
 
 import noPassThroughPublicApi from "#src/infrastructure/eslint/rules/architecture/no-pass-through-public-api.js";
 import noInternalReExports from "#src/infrastructure/eslint/rules/architecture/no-internal-reexports.js";
 import {
   allowedPackageDependencies,
   noPrivatePackageImports,
-  packageLayerBoundaries,
+  packageLayerBoundaryRules,
 } from "#src/infrastructure/eslint/rules/architecture/package-boundaries.js";
 import noSelfPublicEntrypointImport from "#src/infrastructure/eslint/rules/architecture/no-self-public-entrypoint-import.js";
 import noPublicApiExportAlias from "#src/infrastructure/eslint/rules/architecture/no-public-api-export-alias.js";
 import noPublicApiWildcardExport from "#src/infrastructure/eslint/rules/architecture/no-public-api-wildcard-export.js";
-import libraryBoundaries from "#src/infrastructure/eslint/rules/architecture/library-boundaries.js";
+import { libraryBoundaryRules } from "#src/infrastructure/eslint/rules/architecture/library-boundaries.js";
 import noTypesTypesFile from "#src/infrastructure/eslint/rules/types/no-types-types-file.js";
 import relativeImportExtensionRule from "#src/infrastructure/eslint/rules/relative-imports/relative-import-extension.js";
 import noRelativeInternalImportsRule from "#src/infrastructure/eslint/rules/relative-imports/no-relative-internal-imports.js";
@@ -52,6 +53,8 @@ import {
   publicEntrypointOptions,
 } from "#src/infrastructure/eslint/eslint-rule-options.js";
 import { testFilePatterns } from "#src/infrastructure/repository/test-policy.js";
+import { normalizeRuleControls } from "#src/domain/rules/rule-controls.js";
+import { adaptTypeScriptRuleConfig } from "#src/infrastructure/eslint/typescript-rule-adapter.js";
 
 const { architecture: architectureMessages, typescript: typescriptMessages } = lintMessageRegistry;
 
@@ -96,12 +99,12 @@ const localArchitectureRules = {
     "no-internal-reexports": noInternalReExports,
     "no-private-package-imports": noPrivatePackageImports,
     "allowed-package-dependencies": allowedPackageDependencies,
-    "package-layer-boundaries": packageLayerBoundaries,
+    ...packageLayerBoundaryRules,
     "no-self-public-entrypoint-import": noSelfPublicEntrypointImport,
     "no-pass-through-public-api": noPassThroughPublicApi,
     "no-public-api-export-alias": noPublicApiExportAlias,
     "no-public-api-wildcard-export": noPublicApiWildcardExport,
-    "library-boundaries": libraryBoundaries,
+    ...libraryBoundaryRules,
     ...engineRules,
     "selector-runtime-dependencies": selectorRuntimeDependencies,
     "selector-external-effects": selectorExternalEffects,
@@ -112,7 +115,7 @@ const localArchitectureRules = {
     "zustand-atomic-selector": zustandAtomicSelector,
     "ui-hook-placement": uiHookPlacement,
     ...localStateRules,
-    "ui-model-purity": uiModelPurity,
+    ...uiModelPurityRules,
     "ui-model-placement": uiModelPlacement,
 
     "public-entrypoint-only": publicEntrypointOnly,
@@ -129,7 +132,7 @@ export function hasBuiltinEslintExecutor(executor) {
   const plugins = {
     ...libraryEslintPlugins,
     local: localArchitectureRules,
-    "react-hooks": reactHooks,
+    "repoatlas-react-hooks": createReactProviderAdapter({ ruleControls: {}, root: process.cwd() }),
     vitest: vitestEslintPlugin,
     boundaries,
     "@typescript-eslint": tseslint.plugin,
@@ -143,7 +146,7 @@ export function hasBuiltinEslintExecutor(executor) {
     "repoatlas-xstate": "repoatlas",
     "relative-import-extension": "repoatlas",
     "internal-import-alias": "repoatlas",
-    "react-hooks": "eslint-plugin-react-hooks",
+    "repoatlas-react-hooks": "eslint-plugin-react-hooks",
     vitest: "@vitest/eslint-plugin",
     boundaries: "eslint-plugin-boundaries",
     "@typescript-eslint": "typescript-eslint",
@@ -166,10 +169,14 @@ export function createBaseEslintConfig({ effectiveConfig, resolverContext }) {
   const testing = effectiveConfig.testing;
   const alias = normalizePath(effectiveConfig.alias);
   const repositoryRoot = effectiveConfig.root ?? process.cwd();
+  const reactHooksAdapter = createReactProviderAdapter({
+    ruleControls: normalizeRuleControls(effectiveConfig.rules ?? {}),
+    root: repositoryRoot,
+  });
   const libraryIntegrations = repositoryLibraryIntegrations({ architecture, paths, root: repositoryRoot });
   const configuredPublicEntrypointOptions = publicEntrypointOptions(
     effectiveConfig.rules,
-    "ARCH-007",
+    "BOUNDARY-007",
   );
   const publicEntrypoints =
     configuredPublicEntrypointOptions.entrypoints ?? DEFAULT_PUBLIC_ENTRYPOINTS;
@@ -309,6 +316,10 @@ export function createBaseEslintConfig({ effectiveConfig, resolverContext }) {
             files: tsManifest,
             extends: [...tseslint.configs.recommended],
           });
+  const { config: adaptedTypeScriptConfig, plugin: adaptedTypeScriptPlugin } = adaptTypeScriptRuleConfig(typeScriptConfig, {
+    ruleControls: normalizeRuleControls(effectiveConfig.rules ?? {}),
+    root: repositoryRoot,
+  });
 
   const typeScriptResolver = parserProject
     ? {
@@ -363,8 +374,8 @@ export function createBaseEslintConfig({ effectiveConfig, resolverContext }) {
       "local/no-internal-reexports": "error",
       "local/no-private-package-imports": "error",
       "local/allowed-package-dependencies": "error",
-      "local/package-layer-boundaries": "error",
-      "local/library-boundaries": "error",
+      ...Object.fromEntries(Object.keys(packageLayerBoundaryRules).map((name) => [`local/${name}`, "error"])),
+      ...Object.fromEntries(Object.keys(libraryBoundaryRules).map((name) => [`local/${name}`, "error"])),
       ...Object.fromEntries(Object.keys(engineRules).map((name) => [`local/${name}`, "error"])),
       "local/selector-runtime-dependencies": "error",
       "local/selector-external-effects": "error",
@@ -375,7 +386,7 @@ export function createBaseEslintConfig({ effectiveConfig, resolverContext }) {
       "local/zustand-atomic-selector": "error",
       "local/ui-hook-placement": "error",
       ...Object.fromEntries(Object.keys(localStateRules).map((name) => [`local/${name}`, "error"])),
-      "local/ui-model-purity": "error",
+      ...Object.fromEntries(Object.keys(uiModelPurityRules).map((name) => [`local/${name}`, "error"])),
       "local/ui-model-placement": "error",
 
       "local/no-self-public-entrypoint-import": [
@@ -547,12 +558,12 @@ export function createBaseEslintConfig({ effectiveConfig, resolverContext }) {
           checkUnknownLocals: true,
           policies: [
             ...importBoundaryPolicies,
-            ...(architecture ? [{
+            ...(architecture ? [identifyImportBoundaryPolicy({
               from: { element: { type: ["feature-domain", "shared-domain", "shared-pure"] } },
               disallow: { dependency: { source: ["axios", "axios/**", "ky", "ky/**", "@tanstack/*query*", "@tanstack/*query*/**", "firebase", "firebase/**", "@supabase/**", "localforage", "idb", "idb/**"] } },
               message: architectureMessages.domainToInfrastructureFramework.message,
-            }] : []),
-            {
+            }, "BOUNDARY-012")] : []),
+            identifyImportBoundaryPolicy({
               from: { element: { type: ["feature-domain", "shared-domain", ...(architecture ? ["shared-pure"] : [])] } },
               disallow: {
                 to: {
@@ -572,8 +583,8 @@ export function createBaseEslintConfig({ effectiveConfig, resolverContext }) {
                 },
               },
               message: architectureMessages.domainToUiFramework.message,
-            },
-            {
+            }, "BOUNDARY-011"),
+            identifyImportBoundaryPolicy({
               from: { element: { type: ["feature-domain", "shared-domain", ...(architecture ? ["shared-pure"] : [])] } },
               disallow: {
                 dependency: {
@@ -583,13 +594,17 @@ export function createBaseEslintConfig({ effectiveConfig, resolverContext }) {
                       "xstate",
                       "xstate/**",
                       "@xstate/**",
-                      aliasPath("store/**"),
                     ],
                 },
               },
-              message: architectureMessages.domainToStateFramework.message,
-            },
-            {
+              message: architectureMessages.domainStateFramework.message,
+            }, "BOUNDARY-014"),
+            identifyImportBoundaryPolicy({
+              from: { element: { type: ["feature-domain", "shared-domain", ...(architecture ? ["shared-pure"] : [])] } },
+              disallow: { dependency: { source: [aliasPath("store/**")] } },
+              message: architectureMessages.domainApplicationStore.message,
+            }, "BOUNDARY-015"),
+            identifyImportBoundaryPolicy({
               from: { element: { type: ["feature-domain", "shared-domain"] } },
               disallow: {
                 dependency: {
@@ -597,7 +612,7 @@ export function createBaseEslintConfig({ effectiveConfig, resolverContext }) {
                 },
               },
               message: architectureMessages.domainToUi.message,
-            },
+            }, "BOUNDARY-003"),
           ],
         },
       ],
@@ -610,7 +625,7 @@ export function createBaseEslintConfig({ effectiveConfig, resolverContext }) {
     // of this production-only policy block.
     files: compact([sourceTypeScriptFiles, packageTypeScriptFiles]),
     plugins: {
-      "@typescript-eslint": tseslint.plugin,
+      "@typescript-eslint": adaptedTypeScriptPlugin,
       local: localArchitectureRules,
     },
     rules: {
@@ -663,15 +678,16 @@ export function createBaseEslintConfig({ effectiveConfig, resolverContext }) {
     settings: { react: { version: "detect" } },
     plugins: {
       react,
-      "react-hooks": reactHooks,
+      "repoatlas-react-hooks": reactHooksAdapter,
       "react-refresh": reactRefresh,
     },
     rules: {
       ...react.configs.recommended.rules,
       ...react.configs["jsx-runtime"].rules,
-      ...reactHooks.configs.flat.recommended.rules,
+      ...Object.fromEntries(Object.entries(reactProviderRecommendedRules)
+        .map(([name, severity]) => [`repoatlas-react-hooks/${name.slice("react-hooks/".length)}`, severity])),
       // RepoAtlas treats stale reactive dependencies as correctness errors.
-      "react-hooks/exhaustive-deps": "error",
+      "repoatlas-react-hooks/exhaustive-deps": "error",
       "react/jsx-no-target-blank": "off",
       "react-refresh/only-export-components": [
         "error",
@@ -707,9 +723,19 @@ export function createBaseEslintConfig({ effectiveConfig, resolverContext }) {
       globals: globals.node,
     },
   },
-  ...typeScriptConfig,
-  ...createVitestEslintConfigs({ paths, testing }),
-  ...createLibraryEslintConfigs(libraryIntegrations, { manifest: tsManifest, ignores: testOnlyFilePatterns }),
+  ...adaptedTypeScriptConfig,
+  ...createVitestEslintConfigs({
+    paths,
+    testing,
+    ruleControls: normalizeRuleControls(effectiveConfig.rules ?? {}),
+    root: repositoryRoot,
+  }),
+  ...createLibraryEslintConfigs(libraryIntegrations, {
+    manifest: tsManifest,
+    ignores: testOnlyFilePatterns,
+    ruleControls: normalizeRuleControls(effectiveConfig.rules ?? {}),
+    root: repositoryRoot,
+  }),
   ];
   const extensionContext = {
     alias,

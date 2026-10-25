@@ -173,7 +173,7 @@ function collectEntrypointExports(filename, settings, visited = new Set()) {
 }
 
 function configuredEntrypoints(ruleControls) {
-  const value = getRuleControl(ruleControls, "ARCH-007").options.entrypoints;
+  const value = getRuleControl(ruleControls, "BOUNDARY-007").options.entrypoints;
   return Array.isArray(value) && value.length > 0
     ? value
     : DEFAULT_PUBLIC_ENTRYPOINTS;

@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { architectureMessages } from "@/domain/rules/registry/architecture/index.js";
 
 describe("UI hook placement registry entry", () => {
-  it("publishes ARCH-031 with its registered executor and actionable guidance", () => {
+  it("publishes PLACEMENT-001 with its registered executor and actionable guidance", () => {
     expect(architectureMessages.uiHookPlacement).toMatchObject({
-      code: "ARCH-031",
+      code: "PLACEMENT-001",
       certainty: "deterministic",
       executors: [{
         provider: "repoatlas",

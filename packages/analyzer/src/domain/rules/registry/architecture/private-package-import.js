@@ -1,7 +1,8 @@
 import { defineMessage } from "#src/domain/rules/registry/define-message.js";
 
 export const privatePackageImport = defineMessage({
-  code: "ARCH-021",
+  code: "BOUNDARY-017",
+  subject: "dependency-edge",
   summary: 'Import "{{specifier}}" crosses into private source of {{packageName}}.',
   reason: "Consumers of a workspace package should use its declared package exports so the import follows the same public contract as the build.",
   fix: "Import from a subpath declared in the target package.json#exports. If this module is intended as a new public API, add a deliberate export and its source entrypoint.",

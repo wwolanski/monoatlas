@@ -2,6 +2,8 @@ import { defineMessage } from "#src/domain/rules/registry/define-message.js";
 
 export const testOnlyPublicExport = defineMessage({
   code: "TEST-002",
+  family: "TEST",
+  subject: "export-declaration",
   summary: "A feature public export is consumed only by module-owned tests.",
   reason:
     "A symbol promoted to a feature entrypoint only for a white-box test enlarges the production API and hides incorrect test ownership. Contract and external tests are intentionally excluded from this signal.",

@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { parse, stringify } from "yaml";
 
 import { analyzeRepository } from "@repoatlas/analyzer";
+import { getControlCoverage } from "@repoatlas/analyzer/architecture";
 import { materializeRepositoryConfig } from "@repoatlas/analyzer/config";
 import { checkReferenceStructure } from "@/infrastructure/repository/checks/reference-structure.js";
 
@@ -49,7 +50,7 @@ afterEach(() => {
 });
 
 describe("execution evidence", () => {
-  it("reports sorted observed paths for the actual STRUCTURE-002 checks", () => {
+  it("reports sorted observed paths for native structural checks", () => {
     const root = createRoot();
 
     const first = check(root);
@@ -67,7 +68,7 @@ describe("execution evidence", () => {
     fs.renameSync(path.join(root, "src/features/orders/index.ts"), path.join(root, "src/features/orders/index.js"));
 
     const { diagnostics, evidence } = check(root, {
-      rules: { "ARCH-007": { options: { entrypoints: ["index.ts", "index.js"] } } },
+      rules: { "BOUNDARY-007": { options: { entrypoints: ["index.ts", "index.js"] } } },
     });
 
     expect(diagnostics).toEqual([]);
@@ -84,7 +85,7 @@ describe("execution evidence", () => {
 
     const { diagnostics, evidence } = check(root, {
       ignores: ["src/features/orders/ignored/**"],
-      rules: { "STRUCTURE-002": { exceptions: ["src/features/orders/hooks", "src/features/orders/hooks/**"] } },
+      rules: { "STRUCTURE-006": { exceptions: ["src/features/orders/hooks", "src/features/orders/hooks/**"] } },
     });
 
     expect(diagnostics).toEqual([]);
@@ -99,7 +100,7 @@ describe("execution evidence", () => {
     expect(finding.evidence.paths).toContain("src/features/orders/hooks");
   });
 
-  it("does not emit observations when the rule is disabled or there is no profile", () => {
+  it("does not emit observations when every structural rule is disabled or there is no profile", () => {
     const root = createRoot();
     let calls = 0;
     const onEvidence = () => { calls += 1; };
@@ -109,12 +110,12 @@ describe("execution evidence", () => {
       root,
       architecture,
       paths: { source: "src", features: "src/features" },
-      rules: { "STRUCTURE-002": false },
+      rules: Object.fromEntries(["STRUCTURE-003", "STRUCTURE-004", "STRUCTURE-005", "STRUCTURE-006", "STRUCTURE-007", "PLACEMENT-003"].map((ruleId) => [ruleId, false])),
     }, { onEvidence })).toEqual([]);
     expect(calls).toBe(0);
   });
 
-  it("includes STRUCTURE-002's observed scope in the analyzer execution ledger", async () => {
+  it("records the shared native executor separately for each structural rule", async () => {
     const root = createRoot();
     fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "evidence-fixture" }));
     writeConfig(root, `
@@ -136,7 +137,15 @@ tools:
     const record = result.execution.records.find((item) => item.executor.rule === "reference-structure");
     expect(result.apiVersion).toBe("repoatlas.analysis/v1");
     expect(result.coverage).toMatchObject({ apiVersion: "repoatlas.control-coverage/v1", scope: { kind: "repository" }, analysis: { status: "recorded" } });
-    expect(result.coverage.rules.find((rule) => rule.ruleId === "STRUCTURE-002")).toMatchObject({ status: "unknown", executors: [{ evidence: [expect.objectContaining({ status: "completed" })] }] });
+    for (const ruleId of ["STRUCTURE-003", "STRUCTURE-004", "STRUCTURE-005", "STRUCTURE-006", "STRUCTURE-007", "PLACEMENT-003"]) {
+      const coverage = result.coverage.rules.find((rule) => rule.ruleId === ruleId);
+      expect(coverage.status).toBe("unknown");
+      expect(coverage.executors.find(({ executor }) => executor.rule === "reference-structure").evidence)
+        .toContainEqual(expect.objectContaining({ status: "completed" }));
+      for (const executor of coverage.executors.filter(({ executor }) => executor.rule !== "reference-structure")) {
+        expect(executor.evidence).toEqual([]);
+      }
+    }
     expect(result.coverage.rules.find((rule) => rule.ruleId === "TYPECHECK-001").status).toBe("provider-disabled");
 
     expect(record).toMatchObject({
@@ -144,11 +153,67 @@ tools:
       status: "completed",
       scope: {
         kind: "paths",
-        coverage: "observed",
-        paths: expect.arrayContaining(["src/features/orders/index.ts"]),
-        description: expect.stringContaining("general required-file coverage"),
+        coverage: "unknown",
+        paths: [],
+        description: expect.stringContaining("Resolved required architecture paths"),
       },
     });
+
+    const ruleIds = ["STRUCTURE-005", "STRUCTURE-007"];
+    const definitions = ruleIds.map((code) => ({ code, executors: [record.executor] }));
+    for (const inspectedPath of ["src/features/orders", "src/features/orders/index.ts"]) {
+      const pathCoverage = getControlCoverage({
+        rules: ruleIds,
+        definitions,
+        controls: Object.fromEntries(ruleIds.map((code) => [code, { enabled: true }])),
+        availableExecutors: [record.executor],
+        execution: result.execution,
+        path: inspectedPath,
+      });
+      expect(pathCoverage.rules.map(({ status }) => status)).toEqual(["unknown", "unknown"]);
+    }
+  });
+
+  it("reports source and test symbolic links once each when both native scanners inspect them", async () => {
+    const root = createRoot();
+    fs.mkdirSync(path.join(root, "client/src/app"), { recursive: true });
+    fs.mkdirSync(path.join(root, "client/src/shared"), { recursive: true });
+    fs.mkdirSync(path.join(root, "client/src/features/orders"), { recursive: true });
+    fs.writeFileSync(path.join(root, "client/src/app/main.ts"), "export {};\n");
+    fs.writeFileSync(path.join(root, "client/src/features/orders/index.ts"), "export {};\n");
+    fs.mkdirSync(path.join(root, "client/tests"), { recursive: true });
+    fs.mkdirSync(path.join(root, "link-target"));
+    fs.symlinkSync(path.join(root, "link-target"), path.join(root, "client/src/shared/source-link"), "dir");
+    fs.symlinkSync(path.join(root, "link-target"), path.join(root, "client/tests/test-link"), "dir");
+    fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "symlink-fixture" }));
+    writeConfig(root, `
+architecture:
+  version: 2
+paths:
+  source: client/src
+  features: client/src/features
+  packages: null
+  tests: client/tests
+  tsconfig: null
+applications:
+  client:
+    kind: react-client
+    root: client
+    testing: { runner: vitest, layout: mirrored, environment: jsdom, coverage: v8 }
+tools:
+  eslint: { enabled: false }
+  typecheck: { enabled: false }
+  knip: { enabled: false }
+`);
+
+    const result = await analyzeRepository({ root, command: "repo" });
+    const findings = result.diagnostics.filter((item) => item.ruleId === "STRUCTURE-003");
+
+    expect(result.errors).toEqual([]);
+    expect(findings.map(({ location }) => location.file).sort()).toEqual([
+      "client/src/shared/source-link",
+      "client/tests/test-link",
+    ]);
   });
 
   it("does not report no-op structural checks as completed when profile is absent or the path is excepted", async () => {
