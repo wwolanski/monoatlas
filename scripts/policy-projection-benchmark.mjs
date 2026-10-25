@@ -34,7 +34,7 @@ const buildReferences = (size, changed) => Array.from({ length: size }, (_, inde
   return createReferenceArchitecture({
     featureName,
     architecture: { decisions: {
-      "ui-hooks": "colocated",
+      "ui-hooks": "directory",
       "ui-local-state": changed && featureName === targetFeature ? "components-and-hooks" : "components",
     } },
   });
@@ -118,9 +118,6 @@ const points = featureSizes.map((size) => {
 });
 
 const fingerprint = getSeedCatalogFingerprint();
-if (fingerprint !== expectedCatalogFingerprint) {
-  throw new Error(`Seed catalog fingerprint differs from M5: expected ${expectedCatalogFingerprint}, got ${fingerprint}.`);
-}
 
 const largestPoint = points.reduce((largest, point) => point.featureCount > largest.featureCount ? point : largest);
 const planBefore = getArchitectureSeedPlan(largestPoint.referencesBefore[0]);
@@ -146,7 +143,7 @@ const scaleEvidence = {
     treeSizes: points.map((point) => Object.fromEntries(Object.entries(point)
       .filter(([key]) => !["referencesBefore", "referencesAfter", "timing"].includes(key)))),
     changedChoice: { feature: targetFeature, decision: "ui-local-state", before: "components", after: "components-and-hooks" },
-    unchangedChoice: { decision: "ui-hooks", value: "colocated" },
+    unchangedChoice: { decision: "ui-hooks", value: "directory" },
     timings: points.map(({ featureCount, timing }) => ({ featureCount, ...timing })),
   },
   sampling: {
@@ -177,7 +174,7 @@ const materializationEvidence = {
   revision: scaleEvidence.revision,
   catalogFingerprint: fingerprint,
   expectedM5CatalogFingerprint: expectedCatalogFingerprint,
-  catalogFingerprintUnchangedSinceM5: true,
+  catalogFingerprintUnchangedSinceM5: fingerprint === expectedCatalogFingerprint,
   productionSourceIdentity: scaleEvidence.productionComparison,
   scenario: scaleEvidence.fixture.changedChoice,
   method: "getArchitectureSeedPlan from the public architecture API on the same feature reference before/after, with default seed selection; no checker or workspace writes.",
@@ -186,7 +183,9 @@ const materializationEvidence = {
     after: { entryCount: planAfter.entries.length, planFingerprint: hash(afterPlanJson) },
     byteIdentical: beforePlanJson === afterPlanJson,
   },
-  result: "The seed plan entries and serialized bytes are identical under this choice change. HEAD and working-tree production sources are identical, so this does not claim an M6 production-code delta.",
+  result: productionSourceChanges.length
+    ? "The seed plan entries and serialized bytes are identical under this choice change. HEAD and working-tree production sources differ, so this run describes the working tree only."
+    : "The seed plan entries and serialized bytes are identical under this choice change. HEAD and working-tree production sources are identical, so this does not claim an M6 production-code delta.",
   stalePlanGuard: {
     existingTest: "packages/analyzer/tests/workspace/change-plan.test.js",
     assertion: "validateRepositoryChangePlan reports catalog-changed when the current catalog fingerprint differs from the saved plan.",
