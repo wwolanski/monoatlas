@@ -33,11 +33,13 @@ async function expandLatestEdit(history: Locator): Promise<Locator> {
 
 async function showLocalState(page: Page): Promise<void> {
   const decision = page.locator('[data-decision-id="ui-local-state"]');
-  await decision.getByText(`Policy effects for ${localState}`, { exact: true }).click();
-  const show = decision.getByRole("button", { name: `Show ${localStateEffect} in structure`, exact: true });
+  await decision.getByRole("button", { name: `Policy effects for ${localState}`, exact: true }).click();
+  const effects = page.getByRole("region", { name: `Policy effects for ${localState}`, exact: true });
+  const show = effects.getByRole("button", { name: `Show ${localStateEffect} in structure`, exact: true });
   await show.focus();
   await page.keyboard.press("Enter");
   await expect(projection(page)).toContainText(localStateEffect);
+  await page.getByRole("complementary", { name: "Configuration" }).getByRole("button", { name: "Back to configuration", exact: true }).click();
 }
 
 async function inspect(page: Page, path: string): Promise<void> {
@@ -142,10 +144,10 @@ test("links ARCH-033 to the actual model choice and preserves optional hidden ta
   await choose(page, "Presentation model placement", "Model directory");
   await page.getByRole("button", { name: "Architecture contract", exact: true }).click();
   const decision = page.locator('[data-decision-id="ui-model"]');
-  const disclosure = decision.getByText("Policy effects for Presentation model placement", { exact: true });
-  await disclosure.click();
-  await decision.getByRole("button", { name: "Show Presentation model structure in structure", exact: true }).click();
-  await disclosure.click();
+  await decision.getByRole("button", { name: "Policy effects for Presentation model placement", exact: true }).click();
+  let effects = page.getByRole("region", { name: "Policy effects for Presentation model placement", exact: true });
+  await effects.getByRole("button", { name: "Show Presentation model structure in structure", exact: true }).click();
+  await page.getByRole("complementary", { name: "Configuration" }).getByRole("button", { name: "Back to configuration", exact: true }).click();
   await inspect(page, `${ui}/model`);
   const inspector = page.getByRole("complementary", { name: "Inspector" });
   const inspectionHeading = page.locator(".inspection-heading");
@@ -161,8 +163,10 @@ test("links ARCH-033 to the actual model choice and preserves optional hidden ta
   await configure.focus();
   await page.keyboard.press("Enter");
   await expect(decision.getByRole("combobox", { name: "Presentation model placement", exact: true })).toBeFocused();
-  await disclosure.click();
-  await decision.getByRole("button", { name: "Show Presentation model structure in structure", exact: true }).click();
+  await decision.getByRole("button", { name: "Policy effects for Presentation model placement", exact: true }).click();
+  effects = page.getByRole("region", { name: "Policy effects for Presentation model placement", exact: true });
+  await effects.getByRole("button", { name: "Show Presentation model structure in structure", exact: true }).click();
+  await page.getByRole("complementary", { name: "Configuration" }).getByRole("button", { name: "Back to configuration", exact: true }).click();
   await expect(row(page, `${ui}/model`)).toHaveAttribute("data-policy-presence", "optional");
   await inspect(page, `${ui}/model`);
   await inspector.getByRole("tab", { name: "Overview", exact: true }).click();
@@ -192,7 +196,7 @@ test("replaces import arrows with a policy projection and replaces the policy wh
   await page.getByRole("button", { name: "Clear policy projection", exact: true }).click();
   await expect(projection(page)).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Import direction highlights", exact: true })).toHaveCount(0);
-  await page.locator('[data-decision-id="ui-local-state"]').getByRole("button", { name: `Show ${localStateEffect} in structure`, exact: true }).click();
+  await showLocalState(page);
   await page.getByRole("button", { name: `Show allowed imports from ${ui}`, exact: true }).click();
   await expect(page.getByRole("region", { name: "Import direction highlights", exact: true })).toBeVisible();
   await expect(projection(page)).toHaveCount(0);

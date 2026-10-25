@@ -46,8 +46,9 @@ test("shows policy projection help in an information tooltip", async ({ page }) 
   await page.goto("/structure.html");
   await page.getByRole("tablist", { name: "Configuration categories" }).getByRole("tab", { name: "UI", exact: true }).click();
   const decision = page.locator('[data-decision-id="ui-local-state"]');
-  await decision.getByText("Policy effects for React local state policy", { exact: true }).click();
-  await decision.getByRole("button", { name: "Show React local state ownership in structure", exact: true }).click();
+  await decision.getByRole("button", { name: "Policy effects for React local state policy", exact: true }).click();
+  const effects = page.getByRole("region", { name: "Policy effects for React local state policy", exact: true });
+  await effects.getByRole("button", { name: "Show React local state ownership in structure", exact: true }).click();
   const explorer = page.getByRole("main", { name: "Repository explorer" });
   await expect(explorer.locator(".workspace-toolbar .inspection-heading")).toContainText("React local state ownership");
   const legend = explorer.getByRole("region", { name: "Policy projection", exact: true });

@@ -176,7 +176,7 @@ test.describe("repository structure explorer", () => {
 
     await selectConfigurationCategory(page, "UI");
     await expect(page.getByRole("combobox", { name: "Presentation hooks placement" })).toHaveCount(0);
-    await expect(configuration.getByLabel("Presentation hooks placement")).toContainText("UI hooks boundary");
+    await expect(configuration.getByLabel("Presentation hooks placement", { exact: true })).toContainText("UI hooks boundary");
     await page.getByRole("textbox", { name: "Search structure" }).fill(hooks);
     await tree.getByRole("button", { name: "Architecture contract", exact: true }).click();
     await expect(inspectButton(tree, stateHooks)).toBeVisible();
@@ -192,7 +192,7 @@ test.describe("repository structure explorer", () => {
     await expect(inspectButton(tree, hooks)).toBeVisible();
     await selectConfigurationCategory(page, "UI");
     await expect(page.getByRole("combobox", { name: "Presentation hooks placement" })).toHaveCount(0);
-    await expect(configuration.getByLabel("Presentation hooks placement")).toContainText("UI hooks boundary");
+    await expect(configuration.getByLabel("Presentation hooks placement", { exact: true })).toContainText("UI hooks boundary");
     await expect(inspectButton(tree, hooks)).toBeVisible();
   });
 
@@ -325,7 +325,7 @@ test.describe("repository structure explorer", () => {
     await page.goto(STRUCTURE_URL);
     await selectConfigurationCategory(page, "UI");
     await expect(page.getByRole("combobox", { name: "Presentation hooks placement" })).toHaveCount(0);
-    await expect(page.getByLabel("Presentation hooks placement")).toContainText("UI hooks boundary");
+    await expect(page.getByLabel("Presentation hooks placement", { exact: true })).toContainText("UI hooks boundary");
     await chooseRadixOption(page, "Presentation model placement", "Model directory");
     const tree = page.getByRole("main", { name: "Repository explorer" });
     const modelPath = "client/src/features/orders/ui/model";
@@ -398,7 +398,7 @@ test.describe("repository structure explorer", () => {
     await expect(localState).toContainText("Components only");
     await chooseRadixOption(page, "React local state policy", "Components + presentation hooks");
     await expect(page.getByRole("combobox", { name: "Presentation hooks placement" })).toHaveCount(0);
-    await expect(page.getByLabel("Presentation hooks placement")).toContainText("UI hooks boundary");
+    await expect(page.getByLabel("Presentation hooks placement", { exact: true })).toContainText("UI hooks boundary");
 
     await selectConfigurationCategory(page, "State");
     await setSwitchState(page, "Feature UI state", true);

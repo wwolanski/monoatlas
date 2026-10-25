@@ -3,6 +3,7 @@ import { catalog } from "@web/shared/ui/architecture/model/catalog-presentation.
 const PARAMETER_LABELS: Record<string, string> = {
   mode: "Write access", engine: "State engine", binding: "UI state binding", state: "State contract",
   owner: "Owner", placement: "Selector placement", hooks: "Hook placement", module: "Module",
+  role: "Architecture role", uiRole: "UI responsibility", stateRole: "State responsibility",
 };
 
 export function readableValue(parameter: string, value: string | null, decisionId?: string): string {

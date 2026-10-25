@@ -1,3 +1,4 @@
+import { ArrowRightIcon } from "@radix-ui/react-icons";
 import { getArchitectureOptions } from "@repoatlas/analyzer/architecture";
 
 import { architectureRequirementIds, architectureRequirementsEnabled } from "@web/shared/lib/architecture-requirements.js";
@@ -7,7 +8,6 @@ import { ChoiceInfo } from "@web/shared/ui/architecture/choice-explanation-dialo
 import { baseline, catalog, decisions, extensions } from "@web/shared/ui/architecture/model/catalog-presentation.js";
 import { explainArchitectureChoice } from "@web/shared/ui/architecture/model/choice-explanation.js";
 import { isArchitectureDecisionRelevant } from "@web/shared/ui/architecture/model/decision-visibility.js";
-import { PolicyEffectDetails } from "@web/shared/ui/architecture/policy-effect-details.js";
 
 import { getSeedDecisionAvailability } from "@web/features/seed-design/domain/seed-configuration.js";
 import type { ConfigurationProps } from "@web/features/seed-design/ui/components/configuration/configuration-panel.types.js";
@@ -17,7 +17,7 @@ import type { ReactElement } from "react";
 
 import "@web/features/seed-design/ui/components/configuration/configuration-policy-effects.css";
 
-export function ConfigurationModules({ moduleIds, options, reference, featureName, updatePreset, updateDecision, updateExtension, policyModel, onPolicySelectionChange, renderRuleReference, attentionTarget, onAttentionAcknowledged, decisionRecord = [] }: ConfigurationProps & { moduleIds: readonly string[]; attentionTarget?: ConfigurationProps["configurationTarget"]; onAttentionAcknowledged?: () => void }): ReactElement {
+export function ConfigurationModules({ moduleIds, options, reference, featureName, updatePreset, updateDecision, updateExtension, policyModel, onOpenPolicyEffects, attentionTarget, onAttentionAcknowledged, decisionRecord = [] }: ConfigurationProps & { moduleIds: readonly string[]; attentionTarget?: ConfigurationProps["configurationTarget"]; onAttentionAcknowledged?: () => void; onOpenPolicyEffects?: (decisionId: string, owner: string, trigger: HTMLButtonElement) => void }): ReactElement {
   const activeExtensionIds = new Set(extensions.filter(([id]) => options.extensions[id]).map(([id]) => id));
   const moduleCards = moduleIds.map((id) => ({
     id,
@@ -80,12 +80,9 @@ export function ConfigurationModules({ moduleIds, options, reference, featureNam
               {decisionControl}
               <p className="field-hint">{selectedOption?.description ?? definition.description}</p>
               {currentDecision && <p className="field-hint">Effective value: {currentDecision.value} · {currentDecision.scope}: {currentDecision.owner} · source: {currentDecision.source}{currentDecision.preset ? ` (${currentDecision.preset.preset}@${currentDecision.preset.version})` : ""}</p>}
-              {effects.length > 0 && <details className="configuration-policy-effects"><summary>Policy effects for {definition.label}</summary>
-                <p className="configuration-policy-effects-intro">These effects describe architecture constraints selected by this choice. Linked checks show which rules provide evidence for those constraints.</p>
-                {effects.map((effect) => <div className="configuration-policy-effect-card" key={effect.instanceId}><PolicyEffectDetails effect={effect} renderRuleReference={renderRuleReference} />
-                  {effect.projection.support === "spatial" && onPolicySelectionChange && <button type="button" onClick={() => onPolicySelectionChange({ effectId: effect.definitionId, owner: effect.owner })}>Show {effect.label} in structure</button>}
-                </div>)}
-              </details>}
+              {effects.length > 0 && onOpenPolicyEffects && <button className="configuration-policy-link" type="button" aria-label={`Policy effects for ${definition.label}`} onClick={(event) => onOpenPolicyEffects(decisionId, effects[0].owner, event.currentTarget)}>
+                <span>Policy effects <span className="configuration-policy-count">{effects.length}</span></span><ArrowRightIcon aria-hidden="true" />
+              </button>}
               {crossModuleEffects.length > 0 && <div className="influence-chips" role="list" aria-label={`Modules affected by ${definition.label}`}>
                 {crossModuleEffects.map((affectedId) => <span className="influence-chip" key={affectedId} role="listitem">{catalog.modules[affectedId] && <SemanticMark identity={catalog.modules[affectedId].identity} className="chip-identity" />}<span>{catalog.modules[affectedId]?.label ?? affectedId}</span></span>)}
               </div>}
