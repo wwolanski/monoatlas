@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { architectureDecisionCatalog as catalog, createSeedDesign, createSeedProject, getArchitectureOptions } from "@repoatlas/analyzer/architecture";
+import { architectureDecisionCatalog as catalog, createReferenceArchitecture, createSeedDesign, createSeedProject, getArchitectureOptions } from "@repoatlas/analyzer/architecture";
 import { architectureRequirementIds } from "@web/shared/lib/architecture-requirements.js";
 import { getSeedDecisionAvailability, setSeedDecision, setSeedExtension } from "@web/features/seed-design/domain/seed-configuration.js";
 import type { SeedConfiguration } from "@web/features/seed-design/domain/seed-configuration.types.js";
@@ -191,5 +191,23 @@ describe("structure capability transitions", () => {
     const resolved = project(next);
     expect(resolved.entries.some((entry) => /\/api(?:\/|$)|\/events(?:\/|$)|\/composition\/cache(?:\/|$)/.test(entry.path))).toBe(false);
     expect(resolved.references.every((reference) => reference.presetRecord.length === 0 && reference.flows.length === 0)).toBe(true);
+  });
+});
+
+
+describe("presentation model layout transitions", () => {
+  it("selects independent mapper and formatter directories and resets them when colocating models", () => {
+    let configuration = configured();
+    configuration = setSeedDecision(configuration, "orders", "ui-model", "directory");
+    configuration = setSeedDecision(configuration, "orders", "ui-model-mappers", "directory");
+    expect(configuration.featureConfigurations.orders.decisions["ui-model-formatters"]).toBe("colocated");
+    configuration = setSeedDecision(configuration, "orders", "ui-model-formatters", "directory");
+    const reference = createReferenceArchitecture({ architecture: { ...configuration.options, features: configuration.featureConfigurations }, featureName: "orders" });
+    const choices = getArchitectureOptions(reference, reference.nodes.find((node) => node.role === "feature")!, { featureName: "orders" }).decisions.find((decision) => decision.id === "ui-model")!;
+    expect(getSeedDecisionAvailability(reference, "orders", "ui-model", choices.options).find((option) => option.value === "colocated")?.available).toBe(true);
+    configuration = setSeedDecision(configuration, "orders", "ui-model", "colocated");
+    expect(configuration.featureConfigurations.orders.decisions).toMatchObject({ "ui-model": "colocated", "ui-model-mappers": "colocated", "ui-model-formatters": "colocated" });
+    expect(configuration.featureConfigurations.billing.decisions["ui-model"]).toBe("colocated");
+    expect(project(configuration).entries.some((entry) => entry.path.includes("/orders/ui/model"))).toBe(false);
   });
 });

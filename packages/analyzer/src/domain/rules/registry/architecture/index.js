@@ -3,6 +3,7 @@ import { stateSelectors } from "#src/domain/rules/registry/architecture/state-se
 import { stateAccess } from "#src/domain/rules/registry/architecture/state-access.js";
 import { uiHookPlacement } from "#src/domain/rules/registry/architecture/ui-hook-placement.js";
 import { uiLocalState } from "#src/domain/rules/registry/architecture/ui-local-state.js";
+import { uiModelPlacement } from "#src/domain/rules/registry/architecture/ui-model-placement.js";
 import { uiModelPurity } from "#src/domain/rules/registry/architecture/ui-model-purity.js";
 import { applicationToInfrastructure } from "#src/domain/rules/registry/architecture/application-to-infrastructure.js";
 import { applicationToUi } from "#src/domain/rules/registry/architecture/application-to-ui.js";
@@ -167,7 +168,7 @@ export const architectureMessages = {
   stateSelectors: configured(stateSelectors),
   stateAccess: configured(stateAccess),
   uiHookPlacement: configuredWithInputs(uiHookPlacement, [
-    { path: "architecture.features.<feature>.decisions.ui-hooks", role: "hook-placement", description: "Selects whether feature hooks are colocated with components or placed in the hooks layer." },
+    { path: "architecture.features.<feature>.decisions.ui-hooks", role: "hook-placement", description: "Declares the fixed feature ui/hooks boundary, independently of state binding choices." },
     { path: "resolved node.uiRole", role: "resolved-role", description: "The resolved UI role identifies component, hook, or model locations independently of folder spelling." },
   ]),
   uiLocalState: configuredWithInputs(uiLocalState, [
@@ -175,9 +176,10 @@ export const architectureMessages = {
     { path: "resolved node.uiRole", role: "resolved-role", description: "The resolved UI role distinguishes component, hook, and model functions from their paths." },
     { path: "recognized React imports and runtime facts", role: "checker-facts", description: "The checker evaluates recognized React state APIs and runtime binding facts; unknown wrappers remain unresolved." },
   ]),
+  uiModelPlacement: configured(uiModelPlacement),
   uiModelPurity: configuredWithInputs(uiModelPurity, [
-    { path: "architecture.features.<feature>.decisions.ui-model", role: "model-layout", description: "Selects whether a presentation model has a directory or a colocated file." },
-    { path: "resolved node.uiRole", role: "resolved-role", description: "The resolved model role identifies only the declared model target, including a colocated model file." },
+    { path: "architecture.features.<feature>.decisions.ui-model", role: "model-layout", description: "Selects whether presentation models are colocated with components or grouped in ui/model." },
+    { path: "resolved node.uiRole", role: "resolved-role", description: "The resolved model, mapper or formatter role follows directory and file naming conventions independently of starters." },
     { path: "recognized React and state imports", role: "checker-facts", description: "The checker evaluates recognized runtime dependencies; unrecognized wrappers and broader semantic purity require review." },
   ]),
 

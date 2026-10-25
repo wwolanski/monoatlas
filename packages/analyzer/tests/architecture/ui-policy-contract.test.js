@@ -13,10 +13,10 @@ function evaluate(ref, id, suffix, facts = {}) {
 }
 
 describe("shared UI responsibility evaluation", () => {
-  it.each(["colocated", "directory"])("retains function conditions in the %s hook layout", (placement) => {
-    const components = reference({ "ui-local-state": "components", "ui-hooks": placement });
-    const hooks = reference({ "ui-local-state": "components-and-hooks", "ui-hooks": placement });
-    const location = placement === "colocated" ? "components/use-input.ts" : "hooks/use-input.ts";
+  it("retains function conditions for hooks in the fixed ui/hooks boundary", () => {
+    const components = reference({ "ui-local-state": "components", "ui-hooks": "directory" });
+    const hooks = reference({ "ui-local-state": "components-and-hooks", "ui-hooks": "directory" });
+    const location = "hooks/use-input.ts";
     const facts = { api: "useState", functionKind: "hook" };
     expect(evaluate(components, "ui-local-state", location, facts).permission).toBe("forbidden");
     expect(evaluate(hooks, "ui-local-state", location, facts).permission).toBe("allowed");
@@ -24,8 +24,7 @@ describe("shared UI responsibility evaluation", () => {
       expect.objectContaining({ id: "component-or-presentation-hook-function" }),
     ]) });
     expect(evaluate(components, "ui-local-state", "components/panel.tsx", { api: "useReducer", functionKind: "component" }).permission).toBe("allowed");
-    expect(evaluate(hooks, "ui-local-state", "components/use-input.ts", facts).permission)
-      .toBe(placement === "colocated" ? "allowed" : "forbidden");
+    expect(evaluate(hooks, "ui-local-state", "components/use-input.ts", facts).permission).toBe("forbidden");
   });
 
   it("preserves declared model and binding children inside otherwise permitted boundaries", () => {
@@ -38,11 +37,11 @@ describe("shared UI responsibility evaluation", () => {
     expect(evaluate(ref, "ui-model-purity", "components/helper.ts", { runtimeDependency: true }).permission).toBe("out-of-scope");
   });
 
-  it.each(["colocated", "directory"])("preserves recognized hook placement in %s mode", (placement) => {
-    const ref = reference({ "ui-hooks": placement });
+  it("places recognized hooks in the fixed ui/hooks directory", () => {
+    const ref = reference({ "ui-hooks": "directory" });
     const facts = { recognizedHook: true };
-    expect(evaluate(ref, "ui-hook-placement", "components/use-input.ts", facts).permission).toBe(placement === "colocated" ? "allowed" : "forbidden");
-    if (placement === "directory") expect(evaluate(ref, "ui-hook-placement", "hooks/use-input.ts", facts).permission).toBe("allowed");
+    expect(evaluate(ref, "ui-hook-placement", "components/use-input.ts", facts).permission).toBe("forbidden");
+    expect(evaluate(ref, "ui-hook-placement", "hooks/use-input.ts", facts).permission).toBe("allowed");
     expect(evaluate(ref, "ui-hook-placement", "components/use-input.ts", { recognizedHook: false }).permission).toBe("out-of-scope");
   });
 

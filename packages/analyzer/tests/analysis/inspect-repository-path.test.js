@@ -48,7 +48,7 @@ afterEach(() => {
 describe("public repository path inspection", () => {
   it("returns effective parameters and their real feature origins independently of execution coverage", () => {
     const { root, config } = fixture();
-    config.architecture.features.orders.decisions["ui-hooks"] = "colocated";
+    config.architecture.features.orders.decisions["ui-hooks"] = "directory";
     config.architecture.features.orders.decisions["ui-local-state"] = "components-and-hooks";
     config.rules = { "ARCH-032": false };
     fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(config));
@@ -58,7 +58,7 @@ describe("public repository path inspection", () => {
     const before = snapshot(root);
     const result = inspectRepositoryPath({ root, target });
     const local = result.policy.effects.find(({ effect }) => effect.definitionId === "ui-local-state");
-    expect(local).toMatchObject({ effect: { parameters: { mode: "components-and-hooks", hooks: "colocated" }, owner: "orders" },
+    expect(local).toMatchObject({ effect: { parameters: { mode: "components-and-hooks", hooks: "directory" }, owner: "orders" },
       evaluation: { permission: "conditional" }, execution: null });
     expect(local.effect.origins).toContainEqual(expect.objectContaining({ parameter: "mode", purpose: "parameterization",
       decision: expect.objectContaining({ id: "ui-local-state", source: "feature", owner: "orders" }) }));

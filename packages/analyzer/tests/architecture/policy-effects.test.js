@@ -132,7 +132,7 @@ describe("M1 policy effect metadata contract", () => {
     ["invalid decision value", (c) => { c.policyEffects.definitions[0].when = [{ decision: "ui-hooks", values: ["invalid"] }]; }, /unknown reference/],
     ["unbound condition", (c) => { c.policyEffects.definitions[0].when = [{ decision: "state-engine", values: ["custom"] }]; }, /bound decision/],
     ["contradictory conditions", (c) => { c.policyEffects.definitions[0].when = [
-      { decision: "ui-hooks", values: ["colocated"] }, { decision: "ui-hooks", values: ["directory"] },
+      { decision: "ui-hooks", values: ["directory"] }, { decision: "ui-hooks", values: ["directory"] },
     ]; }, /conflicting conditions/],
     ["identity collision", (c) => { c.policyEffects.definitions.push(structuredClone(c.policyEffects.definitions[0])); }, /identity collision/],
     ["overlap without resolution", (c) => { delete c.policyEffects.definitions[0].combination; }, /overlapping constraints/],

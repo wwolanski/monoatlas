@@ -52,14 +52,19 @@ describe("local state decisions and presentation responsibilities", () => {
     expect(orders.policyBindings.find(({ id }) => id === "ui-local-state").checks.some(({ kind }) => kind === "review")).toBe(true);
   });
 
-  it("classifies declared model responsibilities without requiring starter files", () => {
+  it("infers presentation model roles from their path without model starter nodes", () => {
     for (const placement of ["directory", "colocated"]) {
-      const reference = createReferenceArchitecture({ architecture: { decisions: { "ui-model": placement } }, featureName: "orders" });
-      const location = placement === "directory" ? "model/helper.ts" : "components/view-model.ts";
-      expect(resolveArchitecturePath(reference, `src/features/orders/ui/${location}`, "file").node.uiRole).toBe("model");
-      const modelFile = reference.nodes.find(({ uiRole, kind }) => uiRole === "model" && kind === "file");
-      expect(modelFile).toMatchObject({ presence: "optional", required: false });
-      expect(modelFile.rules).toContain("ARCH-033");
+      const seededReference = createReferenceArchitecture({
+        featureName: "orders", architecture: { layers: { ui: "presentation" }, decisions: { "ui-model": placement } },
+      });
+      const reference = { ...seededReference, nodes: seededReference.nodes.filter(({ contentKind }) => contentKind !== "starter") };
+      const files = placement === "directory"
+        ? [["model/format.ts", "model"], ["model/order.model.ts", "model"], ["model/order.mapper.ts", "mapper"], ["model/order.formatter.ts", "formatter"]]
+        : [["components/view-model.ts", "model"], ["components/order.model.ts", "model"], ["components/order.mapper.ts", "mapper"], ["components/order.formatter.ts", "formatter"]];
+      for (const [location, role] of files) {
+        expect(resolveArchitecturePath(reference, `src/features/orders/presentation/${location}`, "file").node.uiRole).toBe(role);
+      }
+      expect(reference.nodes.some(({ uiRole, kind }) => uiRole === "model" && kind === "file")).toBe(false);
     }
   });
 
@@ -75,10 +80,10 @@ describe("local state decisions and presentation responsibilities", () => {
 
 const scenarios = [false, "react", "zustand", "custom"].flatMap((stateEngine) =>
   ["components", "components-and-hooks"].flatMap((policy) =>
-    ["directory", "colocated"].flatMap((hooks) => ["directory", "colocated"].map((model) => ({ stateEngine, policy, hooks, model })))));
+    ["directory", "colocated"].map((model) => ({ stateEngine, policy, model }))));
 
 describe("generated React UI under local state policy", () => {
-  it.each(scenarios)("accepts $stateEngine state, $policy, $hooks hooks and $model model", ({ stateEngine, policy, hooks, model }) => {
+  it.each(scenarios)("accepts $stateEngine state, $policy local state and $model model placement", ({ stateEngine, policy, model }) => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-local-state-seed-"));
     try {
       const design = createSeedDesign({
@@ -86,13 +91,15 @@ describe("generated React UI under local state policy", () => {
         architecture: {
           layers: { ui: "presentation" },
           extensions: { "ui-state": Boolean(stateEngine), "client-state": true },
-          decisions: { "state-engine": "zustand", "state-binding": "hooks", "ui-hooks": hooks, "ui-model": model, "ui-local-state": policy,
+          decisions: { "state-engine": "zustand", "state-binding": "hooks", "ui-hooks": "directory", "ui-model": model, "ui-local-state": policy,
             ...(stateEngine ? { "ui-state-engine": stateEngine } : {}) },
         },
         selection: { examples: stateEngine === "react" ? [{ id: "product-filters", owner: "orders" }]
           : stateEngine === "zustand" ? [{ id: "order-draft", owner: "orders" }] : [] },
       });
       const project = createSeedProject(design);
+      expect(project.entries.find(({ path }) => path === `client/src/features/orders/presentation/${model === "directory" ? "model" : "components"}/view-model.ts`))
+        .toMatchObject({ kind: "file", contentKind: "starter", required: false, uiRole: "model" });
       for (const entry of project.entries.filter(({ kind }) => kind === "file")) {
         fs.mkdirSync(path.dirname(path.join(root, entry.path)), { recursive: true });
         fs.writeFileSync(path.join(root, entry.path), entry.content);

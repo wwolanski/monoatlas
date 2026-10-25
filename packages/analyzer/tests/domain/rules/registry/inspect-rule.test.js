@@ -69,10 +69,10 @@ describe("rule inspection API", () => {
     expect(inspection.configuration.architecture).toEqual({
       status: "declared",
       effects: ["ui-hook-placement"],
-      reason: "This rule enforces the selected location for presentation hooks.",
+      reason: "This rule enforces the feature UI hooks directory for presentation hooks.",
     });
     expect(formatRuleInspection(inspection)).toContain(
-      "Architecture mapping: declared; effects: ui-hook-placement — This rule enforces the selected location for presentation hooks.",
+      "Architecture mapping: declared; effects: ui-hook-placement — This rule enforces the feature UI hooks directory for presentation hooks.",
     );
   });
 
@@ -92,7 +92,7 @@ describe("rule inspection API", () => {
   it("gives every public rule an explicit and valid configuration contract", () => {
     expect(() => validateRuleRegistry(lintMessageRegistry)).not.toThrow();
     const definitions = collectRuleDefinitions(lintMessageRegistry);
-    expect(definitions).toHaveLength(115);
+    expect(definitions).toHaveLength(116);
     for (const { definition } of definitions) {
       expect(definition.configuration).toMatchObject({
         optionsSchema: {

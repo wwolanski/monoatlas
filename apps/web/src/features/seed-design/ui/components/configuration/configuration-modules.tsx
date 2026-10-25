@@ -64,7 +64,9 @@ export function ConfigurationModules({ moduleIds, options, reference, featureNam
             const resolvedDecision = moduleOptions.decisions.find((decision) => decision.id === decisionId);
             const availability = getSeedDecisionAvailability(reference, normalizedFeatureName, decisionId, resolvedDecision?.options ?? []);
             const isAttentionTarget = attentionTarget?.decisionId === decisionId && attentionTarget.owner === (definition.scope === "repository" ? "repository" : normalizedFeatureName);
-            const decisionControl = <ArchitectureChoiceSelect label={definition.label} value={selectedValue} attention={isAttentionTarget && onAttentionAcknowledged ? { revision: attentionTarget.revision, onAcknowledge: onAttentionAcknowledged } : undefined} choices={Object.entries(definition.options).map(([value, option]) => {
+            const decisionControl = Object.keys(definition.options).length === 1
+              ? <div className="field"><span className="field-select" aria-label={definition.label}>{selectedOption.label}</span></div>
+              : <ArchitectureChoiceSelect label={definition.label} value={selectedValue} attention={isAttentionTarget && onAttentionAcknowledged ? { revision: attentionTarget.revision, onAcknowledge: onAttentionAcknowledged } : undefined} choices={Object.entries(definition.options).map(([value, option]) => {
               const status = availability.find((entry) => entry.value === value);
               return { value, label: option.label, identity: option.identity,
                 explain: status?.available === false ? () => explainArchitectureChoice(reference, definition.scope === "repository" ? undefined : normalizedFeatureName, { kind: "decision", id: decisionId, value }, status) : undefined };

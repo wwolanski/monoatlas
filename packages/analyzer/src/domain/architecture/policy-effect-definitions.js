@@ -1,7 +1,7 @@
 const KINDS = ["responsibility-location", "mechanism-use", "dependency-access", "structural-requirement"];
 const ROLE_VALUES = {
   role: ["domain", "application", "infrastructure", "ui", "composition"],
-  uiRole: ["components", "hooks", "model"],
+  uiRole: ["components", "hooks", "model", "mapper", "formatter"],
   stateRole: ["store", "selector", "action", "binding", "runtime", "workflow"],
 };
 const fail = (field, reason) => { throw new TypeError(`Policy effects ${field}: ${reason}`); };

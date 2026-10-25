@@ -60,7 +60,7 @@ test("changes the local-state condition with unchanged folders and ARCH-032, usi
   await page.getByRole("checkbox", { name: "Include Product filters example for orders", exact: true }).check();
   await category(page, "UI");
   await choose(page, localState, "Components only");
-  await choose(page, "Presentation hooks placement", "Beside components");
+  await expect(page.getByRole("combobox", { name: "Presentation hooks placement", exact: true })).toHaveCount(0);
   await showLocalState(page);
   await inspect(page, `${ui}/components/_product-list.example.tsx`);
   const inspector = page.getByRole("complementary", { name: "Inspector" });
@@ -107,13 +107,12 @@ test("changes the local-state condition with unchanged folders and ARCH-032, usi
   await expect(projection(page)).toHaveCount(0);
 });
 
-test("keeps state bindings outside ordinary hook permissions and explains mixed parents in both hook layouts", async ({ page }, testInfo) => {
+test("keeps state bindings outside ordinary hook permissions and explains mixed parents with ordinary hooks in ui/hooks", async ({ page }, testInfo) => {
   await page.goto("/structure.html");
   await category(page, "UI");
   await choose(page, localState, "Components + presentation hooks");
   await showLocalState(page);
-  for (const layout of ["Beside components", "Hooks directory"]) {
-    await choose(page, "Presentation hooks placement", layout);
+  {
     await page.getByRole("textbox", { name: "Search structure" }).fill(`${ui}/hooks`);
     await expect(row(page, `${ui}/hooks/ui-state`)).toHaveAttribute("data-policy-permission", "out-of-scope");
     await expect(row(page, `${ui}/hooks/ui-state/use-ui-state.ts`)).toHaveAttribute("data-policy-permission", "out-of-scope");
@@ -132,7 +131,7 @@ test("keeps state bindings outside ordinary hook permissions and explains mixed 
   await expect(mixedTooltip).toContainText(localStateEffect);
   await expect(mixedTooltip).toContainText("This folder summarizes different permissions in its child responsibilities.");
   await expect(mixedTooltip).toContainText("Conditional: components");
-  await expect(mixedTooltip).toContainText("Out of scope: components/view-model.ts");
+  await expect(mixedTooltip).toContainText("Out of scope: components/view-model.ts, hooks/application-state, hooks/ui-state");
   await expect(mixedTooltip).toContainText("narrower responsibilities with different constraints");
   await page.screenshot({ path: testInfo.outputPath("mixed-parent-and-binding.png"), animations: "disabled" });
 });
@@ -141,6 +140,7 @@ test("links ARCH-033 to the actual model choice and preserves optional hidden ta
   await page.goto("/structure.html");
   await category(page, "UI");
   await choose(page, "Presentation model placement", "Model directory");
+  await page.getByRole("button", { name: "Architecture contract", exact: true }).click();
   const decision = page.locator('[data-decision-id="ui-model"]');
   const disclosure = decision.getByText("Policy effects for Presentation model placement", { exact: true });
   await disclosure.click();
@@ -170,6 +170,7 @@ test("links ARCH-033 to the actual model choice and preserves optional hidden ta
 
   await category(page, "Project");
   await page.getByRole("checkbox", { name: "Include neutral starter files", exact: true }).uncheck();
+  await page.getByRole("button", { name: "Seed output", exact: true }).click();
   await expect(page.getByRole("button", { name: `Inspect ${ui}/model/view-model.ts`, exact: true })).toHaveCount(0);
   await expect(projection(page)).toContainText(`${ui}/model`);
   await expect(projection(page).getByText(/^Contract locations outside this tree/)).toBeVisible();

@@ -20,7 +20,7 @@ describe("inspection policy projection", () => {
 
   it("explains a model-derived mixed target with its conditions and permission differences", () => {
     const reference = createReferenceArchitecture({ featureName: "orders", architecture: {
-      decisions: { "ui-hooks": "colocated", "ui-local-state": "components-and-hooks" },
+      decisions: { "ui-hooks": "directory", "ui-model": "directory", "ui-local-state": "components-and-hooks" },
     } });
     const model = resolveArchitecturePolicyModel({ references: [reference] });
     const projection = getArchitecturePolicyProjection(model, { effectId: "ui-local-state" });
@@ -33,7 +33,7 @@ describe("inspection policy projection", () => {
     const explanation = policyTargetExplanation(target, projection.effects);
     expect(explanation.conditions).toContain("Applies only to recognized React useState/useReducer calls and supported aliases or static re-exports.");
     expect(explanation.differences).toContain("Forbidden: This folder.");
-    expect(explanation.differences).toContain("Conditional: components.");
-    expect(explanation.differences).toContain("Out of scope: components/view-model.ts.");
+    expect(explanation.differences.join(" ")).toContain("components");
+    expect(explanation.differences).toContain("Out of scope: model, model/view-model.ts.");
   });
 });

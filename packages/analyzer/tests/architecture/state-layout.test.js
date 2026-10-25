@@ -21,7 +21,7 @@ describe("predictable state containers", () => {
         applications: { shop: { kind: "react-client", root: "apps/shop" } }, selection: { starters }, architecture: {
           layers: { ui: "presentation" },
           extensions: { [module]: true },
-          decisions: { [`${prefix}-engine`]: "custom", [`${prefix}-binding`]: binding, "ui-hooks": "colocated" },
+          decisions: { [`${prefix}-engine`]: "custom", [`${prefix}-binding`]: binding, "ui-hooks": "directory" },
         } }));
       const directory = `apps/shop/src/${path}`;
       const entries = project.entries.filter((entry) => entry.path === directory || entry.path.startsWith(`${directory}/`));

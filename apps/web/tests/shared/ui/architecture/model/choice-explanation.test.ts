@@ -40,14 +40,15 @@ describe("architecture choice explanations", () => {
     expect(catalog.decisions["ui-state-access"].options.direct.description).toContain("Available for Zustand or custom state");
   });
 
-  it("keeps the colocated view-model starter out of architecture dependency explanations", () => {
+  it("does not invent a starter requirement for colocated presentation models", () => {
     const reference = createReferenceArchitecture({ featureName: "orders" });
     const viewModel = reference.nodes.find((node) => node.nodeId === "feature.view-model-colocated")!;
-    expect(viewModel).toMatchObject({ contentKind: "starter", presence: "optional", seedSelection: "file" });
+    expect(viewModel).toMatchObject({ contentKind: "starter", required: false, presence: "optional" });
     const status = option(reference, "ui-model", "colocated");
     const explanation = explainArchitectureChoice(reference, "orders", { kind: "decision", id: "ui-model", value: "colocated" }, status);
     expect(explanation.relationships).toEqual([]);
-    expect(JSON.stringify(explanation)).not.toContain(viewModel.path);
+    expect(explanation.description).toContain("With neutral starters enabled");
+    expect(explanation.description).toContain("components/view-model.ts");
   });
 
   it.each([

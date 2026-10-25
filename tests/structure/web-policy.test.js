@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import { loadWorkspaceCustomization } from "@repoatlas/analyzer/workspace";
 import { createConfig } from "@repoatlas/analyzer/eslint";
 import path from "node:path";
@@ -153,7 +154,21 @@ describe("RepoAtlas web policy dogfooding", () => {
       "export function useSelection() { return null; }\n",
     );
 
-    expectControl(messages, "local/ui-hook-placement", "ARCH-031", "outside the feature's generic UI hooks directory");
+    expectControl(messages, "local/ui-hook-placement", "ARCH-031", "outside the feature's ui/hooks directory");
+  });
+
+  it("rejects a conventional presentation model placed in the hooks directory with ARCH-034", async () => {
+    const file = "apps/web/src/features/architecture-explorer/ui/hooks/tree-animation.model.ts";
+    const absolute = path.join(repositoryRoot, file);
+    fs.writeFileSync(absolute, "export const animation = (value: number) => value;\n");
+    let messages;
+    try {
+      messages = await lintWeb(file, fs.readFileSync(absolute, "utf8"));
+    } finally {
+      fs.rmSync(absolute, { force: true });
+    }
+
+    expectControl(messages, "local/ui-model-placement", "ARCH-034", "Place model code in");
   });
 
   it("keeps stateful presentation hooks in their selected responsibility with ARCH-032", async () => {
@@ -169,6 +184,6 @@ describe("RepoAtlas web policy dogfooding", () => {
       "apps/web/src/features/architecture-explorer/ui/model/tree-animation.ts",
       'import { useMemo } from "react"; export const format = useMemo;',
     );
-    expectControl(messages, "local/ui-model-purity", "ARCH-033", "presentation model depends on a React or state runtime value");
+    expectControl(messages, "local/ui-model-purity", "ARCH-033", "presentation transformation depends on a runtime outside its responsibility");
   });
 });

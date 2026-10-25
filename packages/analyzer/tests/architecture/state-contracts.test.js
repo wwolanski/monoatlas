@@ -98,11 +98,10 @@ describe("state responsibility contracts", () => {
 
   it("checks the complete supported shared-state choice product and shares one hooks parent", () => {
     for (const engine of ["react", "custom", "zustand"]) for (const selectors of ["colocated", "directory"])
-      for (const binding of ["direct", "hooks"]) for (const writes of ["direct", "actions"])
-        for (const hooks of ["colocated", "directory"]) {
+      for (const binding of ["direct", "hooks"]) for (const writes of ["direct", "actions"]) {
           const config = { extensions: { "ui-state": true, "client-state": true }, decisions: {
             "ui-state-engine": engine, "ui-state-selectors": selectors, "ui-state-binding": binding,
-            "ui-state-access": writes, "ui-hooks": hooks, "state-binding": "hooks",
+            "ui-state-access": writes, "ui-hooks": "directory", "state-binding": "hooks",
           } };
           if (engine === "react" && (binding !== "hooks" || writes !== "actions")) {
             expect(() => reference(config)).toThrow(/requires ui-state-(binding|access)/);
@@ -113,7 +112,7 @@ describe("state responsibility contracts", () => {
           const parents = result.nodes.filter(({ nodeId }) => nodeId === "feature.ui-hooks");
           expect(parents).toHaveLength(1);
           expect(parents[0].module).toBe("ui");
-          expect(parents[0].provenance).toHaveLength(1 + Number(binding === "hooks") + Number(hooks === "directory"));
+          expect(parents[0].provenance).toHaveLength(2 + Number(binding === "hooks"));
           expect(policyNode(result, "client-state", "binding").statePolicy.module).toBe("client-state");
           expect(Boolean(policyNode(result, "ui-state", "runtime"))).toBe(engine !== "custom");
         }

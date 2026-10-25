@@ -27,7 +27,7 @@ function lint(code, location, changes = {}) {
     version: 2, layers: { ui: "presentation" },
     extensions: { "ui-state": false, "client-state": false, "workflow-state": false },
     ...changes,
-    decisions: { "ui-hooks": "colocated", "ui-model": "directory", "ui-local-state": "components", ...changes.decisions },
+    decisions: { "ui-hooks": "directory", "ui-model": "directory", "ui-local-state": "components", ...changes.decisions },
   };
   const filename = file(`client/modules/orders/${location}`, code);
   return new Linter({ cwd: root }).verify(code, [{
@@ -48,12 +48,12 @@ describe("React local state ownership", () => {
     expect(lint('import { useReducer as reduce } from "react"; export default () => reduce((s) => s, 0);', "presentation/components/panel.tsx", { decisions: { "ui-local-state": choice } })).toEqual([]);
   });
 
-  it.each(["colocated", "directory"])("distinguishes custom hooks with %s placement from components", (placement) => {
-    const location = placement === "colocated" ? "presentation/components/input.ts" : "presentation/hooks/input.ts";
-    const decisions = { "ui-hooks": placement };
+  it("distinguishes hooks in ui/hooks from components", () => {
+    const location = "presentation/hooks/input.ts";
+    const decisions = { "ui-hooks": "directory" };
     expect(codes(hook, location, { decisions })).toEqual(["ui/local-state:boundary"]);
     expect(lint(hook, location, { decisions: { ...decisions, "ui-local-state": "components-and-hooks" } })).toEqual([]);
-    expect(codes(hook, placement === "colocated" ? "presentation/hooks/input.ts" : "presentation/components/input.ts",
+    expect(codes(hook, "presentation/components/input.ts",
       { decisions: { ...decisions, "ui-local-state": "components-and-hooks" } })).toEqual(["ui/local-state:boundary"]);
   });
 
@@ -91,7 +91,7 @@ describe("React local state ownership", () => {
   });
 
   it("resolves per-feature choices and does not extend feature policy to composition or tests", () => {
-    expect(lint(hook, "presentation/components/input.ts", { features: { orders: { decisions: { "ui-local-state": "components-and-hooks" } } } })).toEqual([]);
+    expect(lint(hook, "presentation/hooks/input.ts", { features: { orders: { decisions: { "ui-local-state": "components-and-hooks" } } } })).toEqual([]);
     expect(lint(hook, "composition/input.ts")).toEqual([]);
     expect(lint(hook, "presentation/hooks/input.test.ts")).toEqual([]);
     expect(lint(component, "presentation/components/panel.tsx", { features: { billing: { decisions: { "ui-local-state": "components-and-hooks" } } } })).toEqual([]);
@@ -138,15 +138,15 @@ describe("React local state ownership", () => {
 });
 
 describe("declared presentation model purity", () => {
-  it.each(["colocated", "directory"])("rejects React runtime APIs with %s models", (placement) => {
-    const location = placement === "colocated" ? "presentation/components/view-model.ts" : "presentation/model/view-model.ts";
+  it("rejects React runtime APIs in the selected presentation model directory", () => {
+    const location = "presentation/model/view-model.ts";
     for (const api of ["useState", "useReducer", "useMemo", "useContext", "useEffect"]) {
       expect(codes(`import { ${api} } from "react"; export const model = ${api};`, location,
-        { decisions: { "ui-model": placement, "ui-local-state": "components-and-hooks" } })).toEqual(["ui/model-purity:runtime"]);
+        { decisions: { "ui-local-state": "components-and-hooks" } })).toEqual(["ui/model-purity:runtime"]);
     }
-    expect(lint('import type { ReactNode } from "react"; export const label = (value: string): string => value;', location, { decisions: { "ui-model": placement } })).toEqual([]);
+    expect(lint('import type { ReactNode } from "react"; export const label = (value: string): string => value;', location)).toEqual([]);
   });
-  it("rejects store runtime values and their re-exports but accepts snapshot contracts", () => {
+  it("rejects store runtime values in the selected presentation model directory and their re-exports", () => {
     expect(codes('import { createStore } from "zustand/vanilla"; export const model = createStore;', "presentation/model/format.ts")).toEqual(["ui/model-purity:runtime"]);
     expect(codes('export { useMemo } from "@/shared/react.js";', "presentation/model/format.ts")).toEqual(["ui/model-purity:runtime"]);
     expect(lint('import type { StoreApi } from "zustand/vanilla"; export const label = (snapshot) => snapshot.name;', "presentation/model/format.ts")).toEqual([]);

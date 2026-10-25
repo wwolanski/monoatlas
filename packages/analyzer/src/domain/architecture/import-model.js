@@ -1,3 +1,4 @@
+import { classifyUiModelFile } from "#src/domain/architecture/ui-model-contract.js";
 import { importBoundaryPolicyCatalog } from "#src/domain/architecture/import-boundary-policies.js";
 
 const codeFile = /\.(?:[cm]?[jt]s|[jt]sx)$/;
@@ -15,8 +16,8 @@ function referenceNodes(references) {
     if (reference.profile !== "feature-layered" || reference.version !== 2) throw new TypeError("Import directions require a v2 feature-layered reference.");
     for (const node of reference.nodes) {
       const previous = byPath.get(node.path);
-      const contract = ({ nodeId, owner, kind, role, module, open, allowFiles, statePolicy }) =>
-        JSON.stringify({ nodeId, owner, kind, role, module, open, allowFiles, statePolicy });
+      const contract = ({ nodeId, owner, kind, role, module, open, allowFiles, statePolicy, uiRole }) =>
+        JSON.stringify({ nodeId, owner, kind, role, module, open, allowFiles, statePolicy, uiRole });
       if (previous && contract(previous) !== contract(node)) throw new TypeError(`Conflicting import boundaries at "${node.path}".`);
       byPath.set(node.path, node);
     }
@@ -70,7 +71,8 @@ function directContext(node, boundary, anchors) {
   const type = boundaryType(boundary, anchors);
   if (!type) return null;
   if (node.kind === "directory" && !(boundary.open || boundary.allowFiles)) return null;
-  return { type, owner: boundary.owner, publicApi: boundary.role === "public-api",
+  const uiRole = classifyUiModelFile(boundary, node.path, node.kind).uiRole;
+  return { type, role: boundary.role, ...(uiRole ? { uiRole } : {}), owner: boundary.owner, publicApi: boundary.role === "public-api",
     ...(boundary.statePolicy ? { statePolicy: { ...boundary.statePolicy } } : {}) };
 }
 

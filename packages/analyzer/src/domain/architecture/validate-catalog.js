@@ -19,8 +19,8 @@ function validateSeedSelection(node, field, fail, independent = false) {
 }
 
 function validateContentKind(node, field, fail) {
-  if (node.uiRole !== undefined && (node.role !== "ui" || !["components", "hooks", "model"].includes(node.uiRole))) {
-    fail(field, "uiRole requires a UI node and a components, hooks or model responsibility");
+  if (node.uiRole !== undefined && (node.role !== "ui" || !["components", "hooks", "model", "mapper", "formatter"].includes(node.uiRole))) {
+    fail(field, "uiRole requires a UI node and a components, hooks, model, mapper or formatter responsibility");
   }
   if (node.responsibility !== undefined && (typeof node.responsibility !== "string" || !node.responsibility.trim())) {
     fail(field, "responsibility must be a non-empty string");

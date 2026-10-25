@@ -37,9 +37,8 @@ describe("getArchitectureOptions", () => {
     expect(() => reference({ extensions: { "ui-state": true }, decisions: { "ui-state-selectors": "file" } })).toThrow();
   });
 
-  it.each(["react", "zustand", "custom"].flatMap((engine) =>
-    ["colocated", "directory"].map((layout) => [engine, layout])))("keeps %s state binding independent of %s presentation hooks", (engine, layout) => {
-    const ref = reference({ extensions: { "ui-state": true }, decisions: { "ui-state-engine": engine, "ui-hooks": layout } });
+  it.each(["react", "zustand", "custom"])("keeps %s state binding independent of the fixed presentation hooks boundary", (engine) => {
+    const ref = reference({ extensions: { "ui-state": true }, decisions: { "ui-state-engine": engine, "ui-hooks": "directory" } });
     const options = get(ref, "/features/orders").decisions;
     expect(ref.nodes.find(({ nodeId }) => nodeId === "feature.ui-state.bindings")?.path)
       .toBe("src/features/orders/ui/hooks/ui-state");
@@ -51,10 +50,10 @@ describe("getArchitectureOptions", () => {
       expect(direct.reasons[0].message).toContain('"UI state binding" to use "Separate hooks"');
     } else {
       const withoutBinding = reference({ extensions: { "ui-state": true }, decisions: {
-        "ui-state-engine": engine, "ui-state-binding": "direct", "ui-hooks": layout,
+        "ui-state-engine": engine, "ui-state-binding": "direct", "ui-hooks": "directory",
       } });
       expect(withoutBinding.nodes.some(({ nodeId }) => nodeId === "feature.ui-state.bindings")).toBe(false);
-      expect(withoutBinding.nodes.some(({ nodeId }) => nodeId === "feature.ui-hooks")).toBe(layout === "directory");
+      expect(withoutBinding.nodes.some(({ nodeId }) => nodeId === "feature.ui-hooks")).toBe(true);
     }
   });
 

@@ -45,6 +45,8 @@ architecture:
     workflow-engine: null
     ui-hooks: directory
     ui-model: directory
+    ui-model-mappers: colocated
+    ui-model-formatters: colocated
     ui-local-state: components-and-hooks
     state-subscriptions: null
     ui-state-subscriptions: null
@@ -80,6 +82,8 @@ architecture:
         workflow-engine: null
         ui-hooks: directory
         ui-model: directory
+        ui-model-mappers: colocated
+        ui-model-formatters: colocated
         ui-local-state: components-and-hooks
         state-subscriptions: null
         ui-state-subscriptions: selected
@@ -112,6 +116,8 @@ architecture:
         workflow-engine: null
         ui-hooks: directory
         ui-model: directory
+        ui-model-mappers: colocated
+        ui-model-formatters: colocated
         ui-local-state: components-and-hooks
         state-subscriptions: null
         ui-state-subscriptions: null
@@ -141,6 +147,8 @@ architecture:
         workflow-engine: null
         ui-hooks: directory
         ui-model: directory
+        ui-model-mappers: colocated
+        ui-model-formatters: colocated
         ui-local-state: components-and-hooks
         state-subscriptions: null
         ui-state-subscriptions: null
@@ -170,6 +178,8 @@ architecture:
         workflow-engine: null
         ui-hooks: directory
         ui-model: directory
+        ui-model-mappers: colocated
+        ui-model-formatters: colocated
         ui-local-state: components-and-hooks
         state-subscriptions: atomic
         ui-state-subscriptions: null

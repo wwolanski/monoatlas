@@ -68,10 +68,10 @@ export function setSeedDecision(configuration: SeedConfiguration, featureName: s
   throw new Error(`Architecture requirements did not converge for ${id}=${value}`);
 }
 
-/** Engine changes can reset dependent choices; other unavailable choices stay disabled. */
+/** Parent decisions can reset dependent choices; other unavailable choices stay disabled. */
 export function getSeedDecisionAvailability(reference: DecisionReferenceArchitecture, featureName: string, id: string,
   options: readonly ArchitectureChoiceOption<string>[]): readonly ArchitectureChoiceOption<string>[] {
-  if (!Object.values(catalog.modules).some((module) => module.state?.engineDecision === id)) return options;
+  if (id !== "ui-model" && !Object.values(catalog.modules).some((module) => module.state?.engineDecision === id)) return options;
   const architecture = reference.architecture;
   const configuration: SeedConfiguration = {
     options: { blueprint: architecture.blueprint, decisions: architecture.decisions, extensions: architecture.extensions },

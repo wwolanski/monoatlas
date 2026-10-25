@@ -41,7 +41,7 @@ describe("inspect command", () => {
     const root = fixture();
     const configPath = path.join(root, ".repoatlas/config.yaml");
     const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
-    config.architecture.features.orders.decisions["ui-hooks"] = "colocated";
+    config.architecture.features.orders.decisions["ui-hooks"] = "directory";
     config.architecture.features.orders.decisions["ui-local-state"] = "components-and-hooks";
     config.rules = { "ARCH-032": false };
     fs.writeFileSync(configPath, JSON.stringify(config));
@@ -56,7 +56,7 @@ describe("inspect command", () => {
     const inspection = JSON.parse(output[0]);
     const local = inspection.policy.effects.find(({ effect }) => effect.definitionId === "ui-local-state");
     expect(local).toMatchObject({
-      effect: { owner: "orders", parameters: { mode: "components-and-hooks", hooks: "colocated" } },
+      effect: { owner: "orders", parameters: { mode: "components-and-hooks", hooks: "directory" } },
       evaluation: { permission: "conditional" }, execution: null,
     });
     expect(local.coverage).toContainEqual(expect.objectContaining({ ruleId: "ARCH-032", status: "disabled" }));

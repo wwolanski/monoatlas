@@ -157,6 +157,34 @@
         "Run repoatlas inspect on this file to see its owner and active choices; use repoatlas options on the feature to review changes."
       ]
     },
+    "seed.starter.view-model": {
+      "version": 1,
+      "kind": "typescript-comment",
+      "sentences": [
+        "Define pure presentation values and transformations for this view here.",
+        "Keep colocated mappers and formatters beside this model; dedicated layouts provide their own starter files.",
+        "Keep exported interfaces in adjacent *.types.ts files. Do not use React hooks, JSX, state writes or external effects in presentation models.",
+        "This optional starter can be renamed or replaced while preserving the selected placement and purity policies."
+      ]
+    },
+    "seed.starter.presentation-mappers": {
+      "version": 1,
+      "kind": "typescript-comment",
+      "sentences": [
+        "Map domain or application values into presentation values using explicit inputs and outputs.",
+        "Use presentation formatters when needed. Do not mutate inputs, call React hooks, read or write stores, or perform external effects.",
+        "Import contracts as types where appropriate; runtime application services and infrastructure belong outside presentation models."
+      ]
+    },
+    "seed.starter.presentation-formatters": {
+      "version": 1,
+      "kind": "typescript-comment",
+      "sentences": [
+        "Format presentation values into display-ready output using explicit inputs.",
+        "Keep formatting pure: do not mutate inputs, import mappers, call React hooks, read or write stores, or perform external effects.",
+        "Pass locale and other formatting options as inputs when they affect the result."
+      ]
+    },
     "seed.starter.selectors": {
       "version": 1,
       "kind": "typescript-comment",
@@ -166,14 +194,6 @@
         "Return stable values where consumers subscribe by reference. Copy arrays before sorting; imported helper purity still needs review.",
         "The selected layout places selectors in state/selectors/; colocated selectors stay beside their store.",
         "Run repoatlas inspect on this file to identify the state owner and its selected policy."
-      ]
-    },
-    "seed.starter.view-model": {
-      "version": 1,
-      "kind": "typescript-comment",
-      "sentences": [
-        "Adapt application values and interactions for presentation here.",
-        "Keep business rules in domain/application and concrete data access in infrastructure."
       ]
     },
     "seed.base.cache": {

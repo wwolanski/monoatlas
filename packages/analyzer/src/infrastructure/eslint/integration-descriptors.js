@@ -24,6 +24,7 @@ export const shippedEslintIntegrations = Object.freeze([
       "local/ui-hook-placement",
       "local/ui-local-state",
       "local/ui-model-purity",
+      "local/ui-model-placement",
       "relative-import-extension/require-extension",
       "internal-import-alias/no-relative-imports",
       "local/test-module-boundary",

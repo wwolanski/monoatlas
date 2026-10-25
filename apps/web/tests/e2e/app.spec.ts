@@ -159,7 +159,7 @@ test.describe("repository structure explorer", () => {
       .toMatchObject({ value: "directory", active: true });
   });
 
-  test("explains ordinary hook placement separately from the shared state binding", async ({ page }) => {
+  test("keeps the fixed hook directory separate from the shared state binding", async ({ page }) => {
     await page.goto(STRUCTURE_URL);
     const configuration = page.getByRole("complementary", { name: "Configuration" });
     const tree = page.getByRole("main", { name: "Repository explorer" });
@@ -175,15 +175,12 @@ test.describe("repository structure explorer", () => {
     await page.keyboard.press("Escape");
 
     await selectConfigurationCategory(page, "UI");
-    await expect(page.getByRole("combobox", { name: "Presentation hooks placement" })).toContainText("Beside components");
-    await expect(configuration).toContainText("so ui/hooks may still appear in the tree");
+    await expect(page.getByRole("combobox", { name: "Presentation hooks placement" })).toHaveCount(0);
+    await expect(configuration.getByLabel("Presentation hooks placement")).toContainText("UI hooks boundary");
     await page.getByRole("textbox", { name: "Search structure" }).fill(hooks);
     await tree.getByRole("button", { name: "Architecture contract", exact: true }).click();
     await expect(inspectButton(tree, stateHooks)).toBeVisible();
     await tree.getByRole("button", { name: "Seed output", exact: true }).click();
-    await expect(inspectButton(tree, stateHooks)).toBeVisible();
-    await chooseRadixOption(page, "Presentation hooks placement", "Hooks directory");
-    await expect(configuration).toContainText("changes ordinary hook placement even when the tree already contains ui/hooks");
     await expect(inspectButton(tree, stateHooks)).toBeVisible();
 
     await selectConfigurationCategory(page, "State");
@@ -194,14 +191,14 @@ test.describe("repository structure explorer", () => {
     await tree.getByRole("button", { name: "Architecture contract", exact: true }).click();
     await expect(inspectButton(tree, hooks)).toBeVisible();
     await selectConfigurationCategory(page, "UI");
-    await chooseRadixOption(page, "Presentation hooks placement", "Beside components");
-    await expect(inspectButton(tree, hooks)).toHaveCount(0);
+    await expect(page.getByRole("combobox", { name: "Presentation hooks placement" })).toHaveCount(0);
+    await expect(configuration.getByLabel("Presentation hooks placement")).toContainText("UI hooks boundary");
+    await expect(inspectButton(tree, hooks)).toBeVisible();
   });
 
   test("removes an unavailable product-filter example when shared state choices change", async ({ page }) => {
     await page.goto(STRUCTURE_URL);
     await selectConfigurationCategory(page, "UI");
-    await chooseRadixOption(page, "Presentation hooks placement", "Hooks directory");
     await chooseRadixOption(page, "Presentation model placement", "Model directory");
     await selectConfigurationCategory(page, "State");
     await setSwitchState(page, "Feature UI state", true);
@@ -226,6 +223,11 @@ test.describe("repository structure explorer", () => {
     await chooseRadixOption(page, "Feature UI state", "Off");
     await expect(page.getByRole("status")).toContainText("Removed unavailable example: Product filters");
     const tree = page.getByRole("main", { name: "Repository explorer" });
+    await tree.getByRole("button", { name: "Seed output", exact: true }).click();
+    for (const path of ["client/src/features/orders/ui/hooks", "client/src/features/orders/ui/model"]) {
+      await expect(inspectButton(tree, path)).toHaveCount(0);
+    }
+    await tree.getByRole("button", { name: "Architecture contract", exact: true }).click();
     for (const path of ["client/src/features/orders/ui/hooks", "client/src/features/orders/ui/model"]) {
       await page.getByRole("textbox", { name: "Search structure" }).fill(path);
       await expect(inspectButton(tree, path)).toBeVisible();
@@ -319,43 +321,84 @@ test.describe("repository structure explorer", () => {
     await expect(page.getByRole("combobox", { name: "UI state selectors" })).toContainText("Selectors directory");
   });
 
-  test("keeps generic UI hooks, state bindings, and presentation models at their canonical paths", async ({ page }) => {
+  test("keeps hooks fixed and projects model, mapper, and formatter boundaries independently", async ({ page }) => {
     await page.goto(STRUCTURE_URL);
     await selectConfigurationCategory(page, "UI");
-    await chooseRadixOption(page, "Presentation hooks placement", "Hooks directory");
+    await expect(page.getByRole("combobox", { name: "Presentation hooks placement" })).toHaveCount(0);
+    await expect(page.getByLabel("Presentation hooks placement")).toContainText("UI hooks boundary");
     await chooseRadixOption(page, "Presentation model placement", "Model directory");
+    const tree = page.getByRole("main", { name: "Repository explorer" });
+    const modelPath = "client/src/features/orders/ui/model";
+    await page.getByRole("textbox", { name: "Search structure" }).fill(`${modelPath}/view-model.ts`);
+    await expect(inspectButton(tree, `${modelPath}/view-model.ts`)).toBeVisible();
+    await expect(inspectButton(tree, "client/src/features/orders/ui/components/view-model.ts")).toHaveCount(0);
+    await chooseRadixOption(page, "Presentation mapper placement", "Mapper directory");
+    await chooseRadixOption(page, "Presentation formatter placement", "Formatter directory");
     await selectConfigurationCategory(page, "State");
     await setSwitchState(page, "Feature UI state", true);
 
-    const tree = page.getByRole("main", { name: "Repository explorer" });
+    await tree.getByRole("button", { name: "Architecture contract", exact: true }).click();
     for (const path of [
       "client/src/features/orders/ui/hooks",
       "client/src/features/orders/ui/hooks/ui-state",
       "client/src/features/orders/ui/model",
+      "client/src/features/orders/ui/model/mappers",
+      "client/src/features/orders/ui/model/formatters",
       "client/src/features/orders/ui/state",
       "client/src/features/orders/ui/providers/ui-state",
     ]) {
       await page.getByRole("textbox", { name: "Search structure" }).fill(path);
       await expect(inspectButton(tree, path)).toBeVisible();
     }
+    await tree.getByRole("button", { name: "Seed output", exact: true }).click();
+    for (const path of [
+      `${modelPath}/view-model.ts`,
+      `${modelPath}/mappers/mappers.ts`,
+      `${modelPath}/formatters/formatters.ts`,
+    ]) {
+      await page.getByRole("textbox", { name: "Search structure" }).fill(path);
+      await expect(inspectButton(tree, path)).toBeVisible();
+    }
+
+    await selectConfigurationCategory(page, "Project");
+    await page.getByRole("checkbox", { name: "Include neutral starter files", exact: true }).uncheck();
+    await page.getByRole("textbox", { name: "Search structure" }).fill(modelPath);
+    await expect(inspectButton(tree, modelPath)).toHaveCount(0);
+    await page.getByRole("checkbox", { name: "Include neutral starter files", exact: true }).check();
+    await expect(inspectButton(tree, `${modelPath}/view-model.ts`)).toBeVisible();
+
+    await selectConfigurationCategory(page, "UI");
+    await chooseRadixOption(page, "Presentation model placement", "Beside components");
+    await expect(page.getByRole("combobox", { name: "Presentation mapper placement" })).toContainText("Beside models");
+    await expect(page.getByRole("combobox", { name: "Presentation formatter placement" })).toContainText("Beside models");
+    await page.getByRole("textbox", { name: "Search structure" }).fill("view-model.ts");
+    await expect(inspectButton(tree, "client/src/features/orders/ui/components/view-model.ts")).toBeVisible();
+    await expect(inspectButton(tree, `${modelPath}/view-model.ts`)).toHaveCount(0);
     await page.getByRole("button", { name: "Preview seed" }).click();
     const dialog = page.getByRole("dialog", { name: "Start with this structure" });
     const downloadPromise = page.waitForEvent("download");
     await dialog.getByRole("button", { name: "Download design JSON" }).click();
     const download = await downloadPromise;
     const design = JSON.parse(await readFile(await download.path(), "utf8")) as SeedDesign;
-    expect(design.architecture.features.orders.decisions["ui-hooks"]).toBe("directory");
-    expect(design.architecture.features.orders.decisions["ui-model"]).toBe("directory");
+    const reference = createReferenceArchitecture({ architecture: design.architecture, paths: design.paths, featureName: "orders" });
+    expect(design.architecture.features.orders.decisions).toMatchObject({
+      "ui-model": "colocated",
+      "ui-model-mappers": "colocated",
+      "ui-model-formatters": "colocated",
+    });
+    expect(reference.decisionRecord.find(({ id }) => id === "ui-hooks"))
+      .toMatchObject({ value: "directory", active: true, source: "blueprint" });
     expect(design.architecture.extensions["ui-state"]).toBe(true);
   });
 
-  test("exports local state policy independently of hook placement and shared state", async ({ page }) => {
+  test("exports local state policy independently of fixed hook location and shared state", async ({ page }) => {
     await page.goto(STRUCTURE_URL);
     await selectConfigurationCategory(page, "UI");
     const localState = page.getByRole("combobox", { name: "React local state policy", exact: true });
     await expect(localState).toContainText("Components only");
     await chooseRadixOption(page, "React local state policy", "Components + presentation hooks");
-    await chooseRadixOption(page, "Presentation hooks placement", "Hooks directory");
+    await expect(page.getByRole("combobox", { name: "Presentation hooks placement" })).toHaveCount(0);
+    await expect(page.getByLabel("Presentation hooks placement")).toContainText("UI hooks boundary");
 
     await selectConfigurationCategory(page, "State");
     await setSwitchState(page, "Feature UI state", true);
@@ -370,11 +413,13 @@ test.describe("repository structure explorer", () => {
     await dialog.getByRole("button", { name: "Download design JSON" }).click();
     const download = await downloadPromise;
     const design = JSON.parse(await readFile(await download.path(), "utf8")) as SeedDesign;
+    const reference = createReferenceArchitecture({ architecture: design.architecture, paths: design.paths, featureName: "orders" });
     expect(design.architecture.features.orders.decisions).toMatchObject({
       "ui-local-state": "components-and-hooks",
-      "ui-hooks": "directory",
       "ui-state-engine": "zustand",
     });
+    expect(reference.decisionRecord.find(({ id }) => id === "ui-hooks"))
+      .toMatchObject({ value: "directory", active: true, source: "blueprint" });
   });
 
   test("clears profiles and dependent cache settings in every feature when backend integration is disabled", async ({ page }) => {

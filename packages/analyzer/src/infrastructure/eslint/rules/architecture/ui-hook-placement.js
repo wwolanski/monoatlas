@@ -57,10 +57,9 @@ export default {
   meta: {
     type: "problem",
     schema: [],
-    docs: { description: "Place recognized feature UI hooks in the selected component or hooks boundary." },
+    docs: { description: "Place recognized feature presentation hooks in the feature's ui/hooks directory." },
     messages: {
-      colocated: "This custom hook is outside the feature's UI components. Keep presentation hooks beside the component that owns them.",
-      directory: "This custom hook is outside the feature's generic UI hooks directory. Move it into the selected feature UI hooks boundary; keep state bindings in their named state folders.",
+      directory: "This custom presentation hook is outside the feature's ui/hooks directory. Move it into that directory; keep state bindings in their named state folders.",
     },
   },
   create(context) {

@@ -1,3 +1,4 @@
+import { modelDependencyForbidden } from "#src/domain/architecture/ui-model-contract.js";
 import { createImportBoundaryEvaluator } from "#src/domain/architecture/import-boundary-policies.js";
 import { evaluateFeatureImportPolicy } from "#src/domain/architecture/feature-import-policy.js";
 
@@ -16,14 +17,17 @@ function evaluatePair(from, to, evaluate) {
   if (forbidden.length) return { status: "forbidden", ruleIds: unique(forbidden.map((policy) => policy.ruleId)),
     reasons: unique(forbidden.map((policy) => policy.description)) };
   const exports = from.publicApi ? evaluate({ from, to, profile: true, dependencyKind: "export" }) : [];
+  const modelRestricted = modelDependencyForbidden(from, to) ||
+    ["model", "mapper", "formatter"].includes(from.uiRole) && ["shared-transport", "app-composition"].includes(to.type);
   const stateRules = [
+    ...(modelRestricted ? ["ARCH-033"] : []),
     ...(["store", "action", "workflow", "binding", "runtime"].includes(from.statePolicy?.responsibility) ? ["ARCH-028"] : []),
     ...(from.statePolicy?.responsibility === "selector" ? ["ARCH-029"] : []),
     ...(from.statePolicy || to.statePolicy ? ["ARCH-030"] : []),
   ];
   if (stateRules.length || exports.length) return { status: "conditional",
     ruleIds: unique([...exports.map((policy) => policy.ruleId), ...stateRules]),
-    reasons: unique([...exports.map((policy) => policy.description), ...(from.statePolicy || to.statePolicy
+    reasons: unique([...exports.map((policy) => policy.description), ...(modelRestricted ? ["Presentation helpers may import these contracts as types only; runtime values violate their responsibility."] : []), ...(from.statePolicy || to.statePolicy
       ? ["State imports depend on the selected owner and responsibility, imported symbols and type/value usage."] : [])]) };
   return { status: "allowed", ruleIds: [], reasons: ["Permitted by the resolved architectural import direction policies."] };
 }

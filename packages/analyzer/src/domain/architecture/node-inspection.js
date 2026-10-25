@@ -1,3 +1,5 @@
+import { classifyUiModelFile } from "#src/domain/architecture/ui-model-contract.js";
+
 /** @import { ArchitectureReferenceNode, ArchitecturePolicyBinding, ArchitectureDecisionRecord, ArchitectureFlow, ArchitecturePresetRecord, DecisionReferenceArchitecture } from "#src/domain/architecture/model.js" */
 
 /**
@@ -60,7 +62,7 @@ export function resolveArchitecturePath(reference, path, kind = "unknown") {
 
   const byPath = new Map(reference.nodes.map((node) => [node.path, node]));
   const declared = byPath.get(path);
-  if (declared) return { kind: "declared", node: declared };
+  if (declared) return { kind: "declared", node: classifyUiModelFile(declared, path, kind) };
 
   const parts = path.split("/");
   for (let length = parts.length - 1; length > 0; length -= 1) {
@@ -75,10 +77,10 @@ export function resolveArchitecturePath(reference, path, kind = "unknown") {
     if (!ancestor.open) {
       const allowedDirectFile = directChild && kind === "file" && ancestor.allowFiles === true;
       return allowedDirectFile
-        ? { kind: "within-boundary", node: ancestor }
+        ? { kind: "within-boundary", node: classifyUiModelFile(ancestor, path, kind) }
         : { kind: "unrecognized", node: null };
     }
-    return { kind: "within-boundary", node: ancestor };
+    return { kind: "within-boundary", node: classifyUiModelFile(ancestor, path, kind) };
   }
 
   return { kind: "unrecognized", node: null };

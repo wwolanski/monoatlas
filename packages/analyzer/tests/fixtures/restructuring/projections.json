@@ -1,6 +1,6 @@
 {
   "apiVersion": "repoatlas.projection-baseline/v1",
-  "catalogFingerprint": "226148c0be0d2713aafa3dfb21802172022ff265efb69a519db9a8b0d6feb82b",
+  "catalogFingerprint": "a9c33f8ae87ba0f5edc166ec95e34b8301c82233406d0a854461453077247294",
   "seedEntryFields": [
     "path",
     "kind",
@@ -16,16 +16,16 @@
   ],
   "seeds": {
     "react-starters-off": {
-      "designSha256": "sha256:9825afb222a7cc617555c12639e97970a6e82db85dca0b1d2ab1b5a57ac1f150",
-      "referencesSha256": "sha256:2667e4bfbb76c6fd5118ef399b6c6ff27f6acd761c404c3495f17f5e3736d83d",
+      "designSha256": "sha256:3abbec9c47efa5a43bbdc10c4990808074cd5b0e4783bb6787dee8dcf9bfa592",
+      "referencesSha256": "sha256:fbcd3150aaa0f7faeb59b2499313809e67bfb2c92a07e533cc90fb440b3602b3",
       "references": [
         {
           "feature": "orders",
-          "nodes": 36
+          "nodes": 37
         }
       ],
-      "fingerprint": "94e38546c1828a8df83c92a7ed24753f5d0a4b195cdb6c40dd36d6cc2cf76535",
-      "projectionSha256": "sha256:3cb35154e6362745da20595dd5c71e30e7c42b4aae83425ca304fd4603bd3c79",
+      "fingerprint": "4dbc8a77a0f2551e6f5eb888aa1495bcc3da55a884029ae0b0fd3df885597d18",
+      "projectionSha256": "sha256:6f0ff2133aca615d908b6a2b69f227225d956491b6d528b4d3321f48010ddf2a",
       "entries": [
         [".gitignore","file","tooling..gitignore","repository","tooling","structural","optional",[],"c92061f5501e71d41d42d710b3f9e2cd049fee57c96f690cc6774305865ed4c8","sha256:c92061f5501e71d41d42d710b3f9e2cd049fee57c96f690cc6774305865ed4c8","sha256:348c66c9530f55968011e6fa40a7c9fe3ee2dde17a0cfcc97d77a4b0922c0bec"],
         [".repoatlas","directory","tooling..repoatlas","repository","directory","structural","optional",[],null,null,"sha256:dde150c356be8e7627e9f86ea5f4fc1fffa2edbfd687ba6c4e707c73471f3211"],
@@ -37,7 +37,7 @@
         ["vite.config.js","file","tooling.vite.config.js","repository","tooling","structural","optional",[],"27c472873a120dc5b75cc3f0e9c1dbd17d209827ddd8a8da233462063abf8231","sha256:27c472873a120dc5b75cc3f0e9c1dbd17d209827ddd8a8da233462063abf8231","sha256:5002117242d7ab998f9c8702489684597d48ea3c1bf321da7bc622f5c26585ad"],
         ["vitest.config.js","file","tooling.vitest.config.js","repository","tooling","structural","optional",[],"af1f41832841696c060b7794135e6bbdc7cef2db0668fb004d49f83375c16ef2","sha256:af1f41832841696c060b7794135e6bbdc7cef2db0668fb004d49f83375c16ef2","sha256:cd833900d2664a56a51629bb3c9540a27859ec510e6fb08ee9596b785bd314b3"],
         [".repoatlas/README.md","file","tooling..repoatlas/README.md","repository","tooling","structural","optional",[],"350b11fb521ba3f74f5155a02dc1f5287332efeb2177ee479a1e54fd26269efd","sha256:350b11fb521ba3f74f5155a02dc1f5287332efeb2177ee479a1e54fd26269efd","sha256:2359a10ed289380038d3d3e3f2783c0d1a72f0de1891ef8d6f3e506700d0840f"],
-        [".repoatlas/config.yaml","file","tooling..repoatlas/config.yaml","repository","tooling","structural","optional",[],"7667fc1bb4fbaf6026519ae7f695b01f9283dc1c0f3fa48d8c08c5b2dabb4e45","sha256:7667fc1bb4fbaf6026519ae7f695b01f9283dc1c0f3fa48d8c08c5b2dabb4e45","sha256:5946c8cd65b99b20242315cdef3950c83dfa9da02624b645b3c83dbf26bdac94"],
+        [".repoatlas/config.yaml","file","tooling..repoatlas/config.yaml","repository","tooling","structural","optional",[],"dd22836ea74738d12ac9e86afd15f7e13dadb595d44678feeef4825677b0c0a5","sha256:dd22836ea74738d12ac9e86afd15f7e13dadb595d44678feeef4825677b0c0a5","sha256:7fa47adb45c5283d56981bd73607a76850a972a7c63ddc24426d7ff73347e6bd"],
         [".repoatlas/index.js","file","tooling..repoatlas/index.js","repository","tooling","structural","optional",[],"fa3b035a55a7d8b3a4a61e5ceb6a022b6a9c729182f7c5be0063ef394e100a29","sha256:fa3b035a55a7d8b3a4a61e5ceb6a022b6a9c729182f7c5be0063ef394e100a29","sha256:3a319bd3f89e226f380f938acdcff025a39ef492382417fd9ca8e5b793a50716"],
         [".repoatlas/knip.json","file","tooling..repoatlas/knip.json","repository","tooling","structural","optional",[],"3cdbe136125cd0468113fdad35b576bd169921e476a24f304582fbd06fd8ec5a","sha256:3cdbe136125cd0468113fdad35b576bd169921e476a24f304582fbd06fd8ec5a","sha256:075a8532b360eda0751113a876cb770e3465636e9a58f6a01b98c0adacae6e38"],
         [".repoatlas/package.json","file","tooling..repoatlas/package.json","repository","tooling","structural","optional",[],"609158e6c5fbc237939fa3ddf7faab80ab690bdc0c8d584414a885130103c4e8","sha256:609158e6c5fbc237939fa3ddf7faab80ab690bdc0c8d584414a885130103c4e8","sha256:bb25930ad471046a05ad18e75767781a22fc775f802fbe1f8acf845a231f3096"],
@@ -54,7 +54,7 @@
         ["client/src/app/providers","directory","repository.app-providers","repository","composition","structural","optional",null,null,null,"sha256:c39ce0ba9e5f4713da25b8997ec01dbf434cb77738c43bd86ec63eed49d2fc56"],
         ["client/src/app/routes","directory","repository.app-routes","repository","composition","structural","optional",null,null,null,"sha256:c410eb7d3340eea9370ac4487cb372297519b2cf3e63d1ffb773b93b0f829629"],
         ["client/src/assets/.gitkeep","file","repository.assets.gitkeep","repository","assets","structural","optional",null,"b4c076ff94e5f85a39a7cd1d25e671a968b71f2ea87828a3a347469be7b9a8e5","sha256:b4c076ff94e5f85a39a7cd1d25e671a968b71f2ea87828a3a347469be7b9a8e5","sha256:63e87ebdc5fac076c8521c741a26258a06645027f0dd94b59ccf006d83b210b0"],
-        ["client/src/features/orders","directory","feature.boundary","orders","feature","structural","optional",null,null,null,"sha256:cbfa111002658246b9889c700b882ab6e8de182d428a45cb0c133c1814f38d34"],
+        ["client/src/features/orders","directory","feature.boundary","orders","feature","structural","optional",null,null,null,"sha256:7c23bf050ebd931f538b291d1b3d7839b214502093af5eb69d4b2080cb9f67f7"],
         ["client/src/shared/domain","directory","repository.shared-domain-dir","repository","domain","structural","optional",null,null,null,"sha256:b2a7456d6ebb02aca89ec392c351692bc339c0fece1bc189dfcffdd56b6418d7"],
         ["client/src/shared/lib","directory","repository.shared-lib","repository","shared","structural","optional",null,null,null,"sha256:761316b28bbd67d9ae00a08bbc83dc207822e5f12987f4607f569d4f25b95f5b"],
         ["client/src/shared/ui","directory","repository.shared-ui","repository","ui","structural","optional",null,null,null,"sha256:3caf506d831753e46287e0d8ce3dc51fdc54b44910a5478c1959ce43f6661f68"],
@@ -66,16 +66,16 @@
       ]
     },
     "react-starters-on": {
-      "designSha256": "sha256:9aa6a258f274137cb9f4d98c400ece4dd2a80c7b9fa7901590411d6a282f28ae",
-      "referencesSha256": "sha256:2667e4bfbb76c6fd5118ef399b6c6ff27f6acd761c404c3495f17f5e3736d83d",
+      "designSha256": "sha256:49be7b2b447d5b01209c8979b4edceaf42d2af2390264158157abf770f131b34",
+      "referencesSha256": "sha256:fbcd3150aaa0f7faeb59b2499313809e67bfb2c92a07e533cc90fb440b3602b3",
       "references": [
         {
           "feature": "orders",
-          "nodes": 36
+          "nodes": 37
         }
       ],
-      "fingerprint": "0161cdbc409bded7017884433ce36237404855843cbabf07391468cb73e009ea",
-      "projectionSha256": "sha256:2c1a3a6f36b3d4080ad3e5f9c28ebc7378a9a21395c54f527821d7d84f8ec791",
+      "fingerprint": "163cda01ed21152740b0b9b9eee962e95b9cebe5efa12c405572a1e705d49fb9",
+      "projectionSha256": "sha256:b76d83ed27b04c77efae68f52b75038cbfc6c669fda286d747c47d71dc186bb1",
       "entries": [
         [".gitignore","file","tooling..gitignore","repository","tooling","structural","optional",[],"c92061f5501e71d41d42d710b3f9e2cd049fee57c96f690cc6774305865ed4c8","sha256:c92061f5501e71d41d42d710b3f9e2cd049fee57c96f690cc6774305865ed4c8","sha256:348c66c9530f55968011e6fa40a7c9fe3ee2dde17a0cfcc97d77a4b0922c0bec"],
         [".repoatlas","directory","tooling..repoatlas","repository","directory","structural","optional",[],null,null,"sha256:dde150c356be8e7627e9f86ea5f4fc1fffa2edbfd687ba6c4e707c73471f3211"],
@@ -88,7 +88,7 @@
         ["vite.config.js","file","tooling.vite.config.js","repository","tooling","structural","optional",[],"27c472873a120dc5b75cc3f0e9c1dbd17d209827ddd8a8da233462063abf8231","sha256:27c472873a120dc5b75cc3f0e9c1dbd17d209827ddd8a8da233462063abf8231","sha256:5002117242d7ab998f9c8702489684597d48ea3c1bf321da7bc622f5c26585ad"],
         ["vitest.config.js","file","tooling.vitest.config.js","repository","tooling","structural","optional",[],"af1f41832841696c060b7794135e6bbdc7cef2db0668fb004d49f83375c16ef2","sha256:af1f41832841696c060b7794135e6bbdc7cef2db0668fb004d49f83375c16ef2","sha256:cd833900d2664a56a51629bb3c9540a27859ec510e6fb08ee9596b785bd314b3"],
         [".repoatlas/README.md","file","tooling..repoatlas/README.md","repository","tooling","structural","optional",[],"350b11fb521ba3f74f5155a02dc1f5287332efeb2177ee479a1e54fd26269efd","sha256:350b11fb521ba3f74f5155a02dc1f5287332efeb2177ee479a1e54fd26269efd","sha256:2359a10ed289380038d3d3e3f2783c0d1a72f0de1891ef8d6f3e506700d0840f"],
-        [".repoatlas/config.yaml","file","tooling..repoatlas/config.yaml","repository","tooling","structural","optional",[],"f7d2ac8589c33a48bad90caba036744146111ba98f51942bdc36315dd3de2b5c","sha256:f7d2ac8589c33a48bad90caba036744146111ba98f51942bdc36315dd3de2b5c","sha256:5febd1f96604488e3ad45e5335ac6f697f778a59c7de3721961a8a321a666b69"],
+        [".repoatlas/config.yaml","file","tooling..repoatlas/config.yaml","repository","tooling","structural","optional",[],"4083803ce3d9347b7f2c3a6fd058a86c7819e7352175c811921060905cb175c8","sha256:4083803ce3d9347b7f2c3a6fd058a86c7819e7352175c811921060905cb175c8","sha256:7dd9c1f7c6f7bdc8498a021be8cfc942f60a9578c2c1162e62a0bf1df6556511"],
         [".repoatlas/index.js","file","tooling..repoatlas/index.js","repository","tooling","structural","optional",[],"fa3b035a55a7d8b3a4a61e5ceb6a022b6a9c729182f7c5be0063ef394e100a29","sha256:fa3b035a55a7d8b3a4a61e5ceb6a022b6a9c729182f7c5be0063ef394e100a29","sha256:3a319bd3f89e226f380f938acdcff025a39ef492382417fd9ca8e5b793a50716"],
         [".repoatlas/knip.json","file","tooling..repoatlas/knip.json","repository","tooling","structural","optional",[],"3cdbe136125cd0468113fdad35b576bd169921e476a24f304582fbd06fd8ec5a","sha256:3cdbe136125cd0468113fdad35b576bd169921e476a24f304582fbd06fd8ec5a","sha256:075a8532b360eda0751113a876cb770e3465636e9a58f6a01b98c0adacae6e38"],
         [".repoatlas/package.json","file","tooling..repoatlas/package.json","repository","tooling","structural","optional",[],"609158e6c5fbc237939fa3ddf7faab80ab690bdc0c8d584414a885130103c4e8","sha256:609158e6c5fbc237939fa3ddf7faab80ab690bdc0c8d584414a885130103c4e8","sha256:bb25930ad471046a05ad18e75767781a22fc775f802fbe1f8acf845a231f3096"],
@@ -107,7 +107,7 @@
         ["client/src/app/providers","directory","repository.app-providers","repository","composition","structural","optional",null,null,null,"sha256:c39ce0ba9e5f4713da25b8997ec01dbf434cb77738c43bd86ec63eed49d2fc56"],
         ["client/src/app/routes","directory","repository.app-routes","repository","composition","structural","optional",null,null,null,"sha256:c410eb7d3340eea9370ac4487cb372297519b2cf3e63d1ffb773b93b0f829629"],
         ["client/src/assets/.gitkeep","file","repository.assets.gitkeep","repository","assets","structural","optional",null,"b4c076ff94e5f85a39a7cd1d25e671a968b71f2ea87828a3a347469be7b9a8e5","sha256:b4c076ff94e5f85a39a7cd1d25e671a968b71f2ea87828a3a347469be7b9a8e5","sha256:63e87ebdc5fac076c8521c741a26258a06645027f0dd94b59ccf006d83b210b0"],
-        ["client/src/features/orders","directory","feature.boundary","orders","feature","structural","optional",null,null,null,"sha256:cbfa111002658246b9889c700b882ab6e8de182d428a45cb0c133c1814f38d34"],
+        ["client/src/features/orders","directory","feature.boundary","orders","feature","structural","optional",null,null,null,"sha256:7c23bf050ebd931f538b291d1b3d7839b214502093af5eb69d4b2080cb9f67f7"],
         ["client/src/shared/domain","directory","repository.shared-domain-dir","repository","domain","structural","optional",null,null,null,"sha256:b2a7456d6ebb02aca89ec392c351692bc339c0fece1bc189dfcffdd56b6418d7"],
         ["client/src/shared/lib","directory","repository.shared-lib","repository","shared","structural","optional",null,null,null,"sha256:761316b28bbd67d9ae00a08bbc83dc207822e5f12987f4607f569d4f25b95f5b"],
         ["client/src/shared/ui","directory","repository.shared-ui","repository","ui","structural","optional",null,null,null,"sha256:3caf506d831753e46287e0d8ce3dc51fdc54b44910a5478c1959ce43f6661f68"],
@@ -141,21 +141,21 @@
         ["client/src/features/orders/application/use-cases/use-cases.ts","file","feature.use-cases","orders","application","starter","optional",null,"4ac53df5ac0901d15ac9c5d7b27f847aab77e30b763dc890b85492a8b4198e11","sha256:4ac53df5ac0901d15ac9c5d7b27f847aab77e30b763dc890b85492a8b4198e11","sha256:ef68521c8b38c2be395407a863a8c235348325ff951c360bcc924422c4d26162"],
         ["client/src/features/orders/infrastructure/storage/storage.ts","file","feature.storage-file","orders","infrastructure","starter","optional",null,"6a1450a5461d197179a619297713c7a2075c1fd1acb4d30b94cdaa5240f10088","sha256:6a1450a5461d197179a619297713c7a2075c1fd1acb4d30b94cdaa5240f10088","sha256:782f6d4d22c3ea65557da5d0d9814512fd26bcb52de75f671cebb528102a85d1"],
         ["client/src/features/orders/ui/components/greeting-form.tsx","file","feature.ui-components.react-greeting-form-tsx","orders","ui","starter","optional",null,"c0d624ec04b43b0486bc9b59cf0dee3a4089280166e49932d394e68872b4c8ab","sha256:c0d624ec04b43b0486bc9b59cf0dee3a4089280166e49932d394e68872b4c8ab","sha256:11b6e6f205565f71c0f50b0fc6ccb655f9d0ea4b283c4eeca5ec8235f8b15967"],
-        ["client/src/features/orders/ui/components/view-model.ts","file","feature.view-model-colocated","orders","ui","starter","optional",null,"1ae1d6353a69a8fde3b73f27c20cad889fd9ef3323976362b5fda90549796e02","sha256:1ae1d6353a69a8fde3b73f27c20cad889fd9ef3323976362b5fda90549796e02","sha256:62c3c52c3fe07c400f8837ebb7de3561d5b6dd3401b627ebed0e69f015ea5820"],
+        ["client/src/features/orders/ui/components/view-model.ts","file","feature.view-model-colocated","orders","ui","starter","optional",null,"0b967b346223b38bb01dad66900964e376a0d5f70dddb4ae7d451099b2b2d5b9","sha256:0b967b346223b38bb01dad66900964e376a0d5f70dddb4ae7d451099b2b2d5b9","sha256:49bfde9f269fcea0c4c122cfb50504154dd7b80a151054e057a5bf4e40508d8a"],
         ["client/tests/features/orders/ui/components/greeting-form.test.tsx","file","testing.client/tests/features/orders/ui/components/greeting-form.test.tsx","orders","tests","starter","optional",[],"11ff8b34513b78de6b3ee566b22a7b627b9824edb87cdbe9d9f2917163f509ff","sha256:11ff8b34513b78de6b3ee566b22a7b627b9824edb87cdbe9d9f2917163f509ff","sha256:fa8531e11458b7818891472782f8ef40957cd6cb00c6efe294cf421262e50e86"]
       ]
     },
     "react-state-example": {
-      "designSha256": "sha256:b7ca6dc231a45c1acea022e8681c61dee581ffa84bf4be4fbb02c19ee9edfd5c",
-      "referencesSha256": "sha256:fd6b28586ad8e2a7f8f67848d8128e30411a4f641a16dc8e7bd10edf1a65a9da",
+      "designSha256": "sha256:51f36ba8fc7caa13bb4190b0169e7538d49d3d6a9c1fc349d7d2bc1512ade4d1",
+      "referencesSha256": "sha256:0a095e5951de4898e28d0f0d40a8350637670f93d784299f8027d058e5a2f978",
       "references": [
         {
           "feature": "orders",
           "nodes": 50
         }
       ],
-      "fingerprint": "fc56a95dc1da1b4fd20fb6edc4b81beb2aa91f426e6465d1b1c83ce1a2e5ace8",
-      "projectionSha256": "sha256:f2b277eb71dc51e900478ccb22b76603580888b66b44dab757357345fc3652cf",
+      "fingerprint": "f67f5eac23b6c8bf7705bd8f966ebe3fdf75227c8538a395ee78d72c335bbba1",
+      "projectionSha256": "sha256:b5c005a9491ae250083310e0246e8200392ead8bad379efdf8f7f3e885ccdae8",
       "entries": [
         [".gitignore","file","tooling..gitignore","repository","tooling","structural","optional",[],"c92061f5501e71d41d42d710b3f9e2cd049fee57c96f690cc6774305865ed4c8","sha256:c92061f5501e71d41d42d710b3f9e2cd049fee57c96f690cc6774305865ed4c8","sha256:348c66c9530f55968011e6fa40a7c9fe3ee2dde17a0cfcc97d77a4b0922c0bec"],
         [".repoatlas","directory","tooling..repoatlas","repository","directory","structural","optional",[],null,null,"sha256:dde150c356be8e7627e9f86ea5f4fc1fffa2edbfd687ba6c4e707c73471f3211"],
@@ -168,7 +168,7 @@
         ["vite.config.js","file","tooling.vite.config.js","repository","tooling","structural","optional",[],"27c472873a120dc5b75cc3f0e9c1dbd17d209827ddd8a8da233462063abf8231","sha256:27c472873a120dc5b75cc3f0e9c1dbd17d209827ddd8a8da233462063abf8231","sha256:5002117242d7ab998f9c8702489684597d48ea3c1bf321da7bc622f5c26585ad"],
         ["vitest.config.js","file","tooling.vitest.config.js","repository","tooling","structural","optional",[],"af1f41832841696c060b7794135e6bbdc7cef2db0668fb004d49f83375c16ef2","sha256:af1f41832841696c060b7794135e6bbdc7cef2db0668fb004d49f83375c16ef2","sha256:cd833900d2664a56a51629bb3c9540a27859ec510e6fb08ee9596b785bd314b3"],
         [".repoatlas/README.md","file","tooling..repoatlas/README.md","repository","tooling","structural","optional",[],"350b11fb521ba3f74f5155a02dc1f5287332efeb2177ee479a1e54fd26269efd","sha256:350b11fb521ba3f74f5155a02dc1f5287332efeb2177ee479a1e54fd26269efd","sha256:2359a10ed289380038d3d3e3f2783c0d1a72f0de1891ef8d6f3e506700d0840f"],
-        [".repoatlas/config.yaml","file","tooling..repoatlas/config.yaml","repository","tooling","structural","optional",[],"64235e0cfa8ee10c68e5ee43af135de2deee0a9f8a88516c6930d569f145d75b","sha256:64235e0cfa8ee10c68e5ee43af135de2deee0a9f8a88516c6930d569f145d75b","sha256:6d36a070d12345900867b5eb3ba6d867c21fd22499ee92787926ba67cf47ca65"],
+        [".repoatlas/config.yaml","file","tooling..repoatlas/config.yaml","repository","tooling","structural","optional",[],"ee09a996c157d4164ebe1bbc3daa43cb73f4213adc078a128d677a43345dba90","sha256:ee09a996c157d4164ebe1bbc3daa43cb73f4213adc078a128d677a43345dba90","sha256:6bc99c61421aa32fe7a49b748a04f593c226ed1dca96e6e561609f3b79cc57b0"],
         [".repoatlas/index.js","file","tooling..repoatlas/index.js","repository","tooling","structural","optional",[],"fa3b035a55a7d8b3a4a61e5ceb6a022b6a9c729182f7c5be0063ef394e100a29","sha256:fa3b035a55a7d8b3a4a61e5ceb6a022b6a9c729182f7c5be0063ef394e100a29","sha256:3a319bd3f89e226f380f938acdcff025a39ef492382417fd9ca8e5b793a50716"],
         [".repoatlas/knip.json","file","tooling..repoatlas/knip.json","repository","tooling","structural","optional",[],"3cdbe136125cd0468113fdad35b576bd169921e476a24f304582fbd06fd8ec5a","sha256:3cdbe136125cd0468113fdad35b576bd169921e476a24f304582fbd06fd8ec5a","sha256:075a8532b360eda0751113a876cb770e3465636e9a58f6a01b98c0adacae6e38"],
         [".repoatlas/package.json","file","tooling..repoatlas/package.json","repository","tooling","structural","optional",[],"609158e6c5fbc237939fa3ddf7faab80ab690bdc0c8d584414a885130103c4e8","sha256:609158e6c5fbc237939fa3ddf7faab80ab690bdc0c8d584414a885130103c4e8","sha256:bb25930ad471046a05ad18e75767781a22fc775f802fbe1f8acf845a231f3096"],
@@ -187,7 +187,7 @@
         ["client/src/app/providers","directory","repository.app-providers","repository","composition","structural","optional",null,null,null,"sha256:e95fce962e32d94ecc26126465e265453d86bd805ae62100922b181a8d81da2a"],
         ["client/src/app/routes","directory","repository.app-routes","repository","composition","structural","optional",null,null,null,"sha256:c9e711fd9dcb33c543475db0d052cfd7aa778a51cfa2983fb289d445308ba5c5"],
         ["client/src/assets/.gitkeep","file","repository.assets.gitkeep","repository","assets","structural","optional",null,"b4c076ff94e5f85a39a7cd1d25e671a968b71f2ea87828a3a347469be7b9a8e5","sha256:b4c076ff94e5f85a39a7cd1d25e671a968b71f2ea87828a3a347469be7b9a8e5","sha256:0dfdd4ffb3142f3d3365313fe52ae5a1dc7f34a246954624a08f4203d5b23424"],
-        ["client/src/features/orders","directory","feature.boundary","orders","feature","structural","optional",null,null,null,"sha256:c6a28ddf5b9da94afafcf85d2326ca8d74ed5556fe9bb8e86593332d9235ce35"],
+        ["client/src/features/orders","directory","feature.boundary","orders","feature","structural","optional",null,null,null,"sha256:b9f0bfed07e77957baad1e6bbff672cc8e83185a46748b008919f10df3f5e021"],
         ["client/src/shared/domain","directory","repository.shared-domain-dir","repository","domain","structural","optional",null,null,null,"sha256:751564577f3d7ecce5135ad49af82921ea18fbac75f39eeb22a720375c0e1264"],
         ["client/src/shared/lib","directory","repository.shared-lib","repository","shared","structural","optional",null,null,null,"sha256:8b00a784e78b7cfdad75da3d23fcd9ed9fabdf8094139cf29b97fa2e80c2f05e"],
         ["client/src/shared/ui","directory","repository.shared-ui","repository","ui","structural","optional",null,null,null,"sha256:5830014106c59b48836b28730ed68c27849d45dd53f8bf29b0a3bebf0b200f72"],
@@ -216,7 +216,7 @@
         ["client/src/features/orders/domain/model.ts","file","feature.domain-model","orders","domain","starter","optional",null,"e03917ffc8fbb926837633985815c829057229b629f367093b32ae2acfb7e033","sha256:e03917ffc8fbb926837633985815c829057229b629f367093b32ae2acfb7e033","sha256:4b61a1b316ea3de2ef399797e4789d2a1fc337ec1a2e0558bffdd4bbeff00934"],
         ["client/src/features/orders/infrastructure/storage","directory","feature.storage-dir","orders","infrastructure","structural","optional",null,null,null,"sha256:21bdd2cdec4972efb7f3e08494becb8c31720bb2dabea122794d2e6f809c996f"],
         ["client/src/features/orders/ui/components","directory","feature.ui-components","orders","ui","structural","optional",null,null,null,"sha256:2f5ac032efdcd3db9277578e4ba90b9dc5afa43bfb65c46434a6cd744503f0d8"],
-        ["client/src/features/orders/ui/hooks","directory","feature.ui-hooks","orders","ui","structural","optional",null,null,null,"sha256:1aeec9102bf36c93060dab4512313d24cbf7501757abc0500428dd41ae859016"],
+        ["client/src/features/orders/ui/hooks","directory","feature.ui-hooks","orders","ui","structural","optional",null,null,null,"sha256:c72f429ed4bde4242a1b4f9e5ae4e290684de49d773de87da5e937b6fb7bd17e"],
         ["client/src/features/orders/ui/providers","directory","feature.ui-providers","orders","ui","structural","optional",null,null,null,"sha256:bf8b959975b2523d4a4314d70791cdaa9647ab654f004d7d0ec7534d0391922c"],
         ["client/src/features/orders/ui/state","directory","feature.ui-state-root","orders","ui","structural","required",null,null,null,"sha256:fefdce8e5ede12d7d93338e3b93b8ffd04bf5d9129f0ff3502d0475a85aa330d"],
         ["client/tests/features/orders/domain/greeting.test.ts","file","testing.client/tests/features/orders/domain/greeting.test.ts","orders","tests","starter","optional",[],"a4d70bbdfc6acc4194042533bd530d73a2cb37cc6db00f9e0fdb50bb37142c8d","sha256:a4d70bbdfc6acc4194042533bd530d73a2cb37cc6db00f9e0fdb50bb37142c8d","sha256:b49033205b2963e655055dbc45436192bea6b95826496b33f7c145d233b1a98c"],
@@ -228,7 +228,7 @@
         ["client/src/features/orders/ui/components/_product-list.example.tsx","file","feature.ui-state-demo.selection-panel","orders","ui","example","optional",null,"9509a8cedc050e0295b3a4fce65c7676a5c819c664a1d3718333ed29e63f92c5","sha256:9509a8cedc050e0295b3a4fce65c7676a5c819c664a1d3718333ed29e63f92c5","sha256:c30837a6ecd034f05ef67db1c4defe13884932f058f4abba7bc09f7aff52d69e"],
         ["client/src/features/orders/ui/components/_product-search.example.tsx","file","feature.ui-state-demo.draft-panel","orders","ui","example","optional",null,"a98efdfdd3412a5213fcad015b01596f18c5e002eb19e855c04f815dcf1d8d8f","sha256:a98efdfdd3412a5213fcad015b01596f18c5e002eb19e855c04f815dcf1d8d8f","sha256:0c5e4ac0a034ec018b48ecf17a6d6c9688f69f4aaf99ab07dc07668d45fb4694"],
         ["client/src/features/orders/ui/components/greeting-form.tsx","file","feature.ui-components.react-greeting-form-tsx","orders","ui","starter","optional",null,"c0d624ec04b43b0486bc9b59cf0dee3a4089280166e49932d394e68872b4c8ab","sha256:c0d624ec04b43b0486bc9b59cf0dee3a4089280166e49932d394e68872b4c8ab","sha256:8b27e449e86bd542b012512d7c2b074b7d129576153ace64c7494b977243d8c2"],
-        ["client/src/features/orders/ui/components/view-model.ts","file","feature.view-model-colocated","orders","ui","starter","optional",null,"1ae1d6353a69a8fde3b73f27c20cad889fd9ef3323976362b5fda90549796e02","sha256:1ae1d6353a69a8fde3b73f27c20cad889fd9ef3323976362b5fda90549796e02","sha256:484766ac9fa29a8133938953fab768223d09097f82ce738d327bcf2c3c63359a"],
+        ["client/src/features/orders/ui/components/view-model.ts","file","feature.view-model-colocated","orders","ui","starter","optional",null,"0b967b346223b38bb01dad66900964e376a0d5f70dddb4ae7d451099b2b2d5b9","sha256:0b967b346223b38bb01dad66900964e376a0d5f70dddb4ae7d451099b2b2d5b9","sha256:02ff2d6dc013ca3fec7fa2dbf539efb894af13120a0052462a3a4b32ad40c6f2"],
         ["client/src/features/orders/ui/hooks/ui-state","directory","feature.ui-state.bindings","orders","ui","structural","optional",null,null,null,"sha256:3151a2440df12b1195d27e3cb07b0353293e3740b0268e739e2c17508ab308a1"],
         ["client/src/features/orders/ui/providers/ui-state","directory","feature.ui-state.runtime","orders","ui","structural","optional",null,null,null,"sha256:5187351482a8345af53f13b46cce9c945a5e6fd6efa49374dfe880384186e42f"],
         ["client/src/features/orders/ui/state/actions","directory","feature.ui-state-actions.directory.state-actions","orders","ui","structural","optional",null,null,null,"sha256:89646f32c11c4ccec0f869d716287c09fb7778529b73232e6445fff8f78e68d4"],
@@ -248,20 +248,20 @@
       ]
     },
     "renamed-paths-and-feature-overrides": {
-      "designSha256": "sha256:e36c47de56233efbe8929cf7ca8d4e4cf5856ec2b4207f07eb0a20793f44d512",
-      "referencesSha256": "sha256:f0bf728ebfc59dc030036e776d0960ce3e46d88a22061311149b6a8ac7b179ec",
+      "designSha256": "sha256:302c5b596f612477445f9d9d08877df995f2238d9ba347543c7fbc113a14fe0f",
+      "referencesSha256": "sha256:4783e8988ec605868612d0376a38ff9ff1331ed87d7e01d5e0784ff89c7de29c",
       "references": [
         {
           "feature": "catalog",
-          "nodes": 41
+          "nodes": 42
         },
         {
           "feature": "orders",
-          "nodes": 41
+          "nodes": 42
         }
       ],
-      "fingerprint": "7c70e98b4c78438db138f1633a7cfe68360fdb7bb6aceba97f63eaaf3a84bff2",
-      "projectionSha256": "sha256:6cf3c89a5cde5910529e1b4c0e4b24ec20755418650fff20093f2e89291fdc4e",
+      "fingerprint": "0e6fe7490b81b8140085bc2672723af6776e608a5cf15dc3d912af4281a488f3",
+      "projectionSha256": "sha256:98c1423555d9ce13b74f997d535f04b4f1246c41831939b3d31e08af13c132ce",
       "entries": [
         [".gitignore","file","tooling..gitignore","repository","tooling","structural","optional",[],"c92061f5501e71d41d42d710b3f9e2cd049fee57c96f690cc6774305865ed4c8","sha256:c92061f5501e71d41d42d710b3f9e2cd049fee57c96f690cc6774305865ed4c8","sha256:348c66c9530f55968011e6fa40a7c9fe3ee2dde17a0cfcc97d77a4b0922c0bec"],
         [".repoatlas","directory","tooling..repoatlas","repository","directory","structural","optional",[],null,null,"sha256:dde150c356be8e7627e9f86ea5f4fc1fffa2edbfd687ba6c4e707c73471f3211"],
@@ -276,7 +276,7 @@
         ["vitest.config.js","file","tooling.vitest.config.js","repository","tooling","structural","optional",[],"fdf4c01e81bd846aec876873b382d2a81ddc8e3c4491236e86ca30e890491a7d","sha256:fdf4c01e81bd846aec876873b382d2a81ddc8e3c4491236e86ca30e890491a7d","sha256:52934f188c71ee265baa7f23f7a68e8bd362920b2f0cc79b9a7e9a612229aeee"],
         ["web","directory","tooling.web","repository","directory","structural","optional",[],null,null,"sha256:f32dd3b6294a406d8687900c38952383595bf171bf3227d716adf555c7922c93"],
         [".repoatlas/README.md","file","tooling..repoatlas/README.md","repository","tooling","structural","optional",[],"350b11fb521ba3f74f5155a02dc1f5287332efeb2177ee479a1e54fd26269efd","sha256:350b11fb521ba3f74f5155a02dc1f5287332efeb2177ee479a1e54fd26269efd","sha256:2359a10ed289380038d3d3e3f2783c0d1a72f0de1891ef8d6f3e506700d0840f"],
-        [".repoatlas/config.yaml","file","tooling..repoatlas/config.yaml","repository","tooling","structural","optional",[],"74b10374ef1128ce465a5844330935657b6a485698b0c6333f3b8d922773be9f","sha256:74b10374ef1128ce465a5844330935657b6a485698b0c6333f3b8d922773be9f","sha256:d2a73f3520a61a0665ee507580251ea58e4ffb7560092af1b1fa3475c893a6ba"],
+        [".repoatlas/config.yaml","file","tooling..repoatlas/config.yaml","repository","tooling","structural","optional",[],"a298ae1d08c1982d950a7b3da087807237a83a6d130d2e0a74ca9cfb0782960d","sha256:a298ae1d08c1982d950a7b3da087807237a83a6d130d2e0a74ca9cfb0782960d","sha256:6da6913feb6b03398b05c816e3dd8318dcf2b4dadd4a540f377a6268c2b52d89"],
         [".repoatlas/index.js","file","tooling..repoatlas/index.js","repository","tooling","structural","optional",[],"fa3b035a55a7d8b3a4a61e5ceb6a022b6a9c729182f7c5be0063ef394e100a29","sha256:fa3b035a55a7d8b3a4a61e5ceb6a022b6a9c729182f7c5be0063ef394e100a29","sha256:3a319bd3f89e226f380f938acdcff025a39ef492382417fd9ca8e5b793a50716"],
         [".repoatlas/knip.json","file","tooling..repoatlas/knip.json","repository","tooling","structural","optional",[],"8826f4982e2e010f69163f6071852dce54064ce4030cd9063bf7d53ef8d7f2f9","sha256:8826f4982e2e010f69163f6071852dce54064ce4030cd9063bf7d53ef8d7f2f9","sha256:e76621e5c6f94706c1cabfc93f2434a77faa8481f23013dcd7da649cb9078701"],
         [".repoatlas/package.json","file","tooling..repoatlas/package.json","repository","tooling","structural","optional",[],"609158e6c5fbc237939fa3ddf7faab80ab690bdc0c8d584414a885130103c4e8","sha256:609158e6c5fbc237939fa3ddf7faab80ab690bdc0c8d584414a885130103c4e8","sha256:bb25930ad471046a05ad18e75767781a22fc775f802fbe1f8acf845a231f3096"],
@@ -298,8 +298,8 @@
         ["web/storefront/src/app/providers","directory","repository.app-providers","repository","composition","structural","optional",null,null,null,"sha256:e2dd334e82024cd532b182337d685fea95cb266710276596223beb210c13eeac"],
         ["web/storefront/src/app/routes","directory","repository.app-routes","repository","composition","structural","optional",null,null,null,"sha256:54727ae20bedf90349225e8c310eec14023c3d9955976f03381cf5913dea9a33"],
         ["web/storefront/src/assets/.gitkeep","file","repository.assets.gitkeep","repository","assets","structural","optional",null,"b4c076ff94e5f85a39a7cd1d25e671a968b71f2ea87828a3a347469be7b9a8e5","sha256:b4c076ff94e5f85a39a7cd1d25e671a968b71f2ea87828a3a347469be7b9a8e5","sha256:c0c1d7f37f784a52552e8c5a232b623ebd37e39ff93e94763e0d2e860b11a6d7"],
-        ["web/storefront/src/features/catalog","directory","feature.boundary","catalog","feature","structural","optional",null,null,null,"sha256:d3ead35c5bd452c1362b855574c29cb1c6ea7e4cd5087a9e5d615877af62b4d9"],
-        ["web/storefront/src/features/orders","directory","feature.boundary","orders","feature","structural","optional",null,null,null,"sha256:0a499fffb83cd43b1549ad0271de0cdf8068ca3d814cd3f0c43a54b20d08062b"],
+        ["web/storefront/src/features/catalog","directory","feature.boundary","catalog","feature","structural","optional",null,null,null,"sha256:2bf640c152da602a7478a828788e26f1e6073c899b8e67c756cdab1755e793f6"],
+        ["web/storefront/src/features/orders","directory","feature.boundary","orders","feature","structural","optional",null,null,null,"sha256:ff70cb90907a644a0f556de0cd2607ec75c5fc94ea929dd23f2bb6bafead86dd"],
         ["web/storefront/src/shared/domain","directory","repository.shared-domain-dir","repository","domain","structural","optional",null,null,null,"sha256:41975602a24d89267c4f3b180a7062ba69b31ffac76ff07ab6130be2acf07074"],
         ["web/storefront/src/shared/http","directory","transport.shared-http","repository","infrastructure","structural","required",null,null,null,"sha256:bf830001892c6f6e533318de878d12f588d57315b6c20789c05bda9421952cf3"],
         ["web/storefront/src/shared/lib","directory","repository.shared-lib","repository","shared","structural","optional",null,null,null,"sha256:21da5e2a69ae779ec2842d532b4e15e5c7796f0f87a5585870d81ff5874912b5"],
@@ -361,7 +361,7 @@
         ["web/storefront/src/features/catalog/adapters/api/gateway.ts","file","feature.api-gateway","catalog","infrastructure","starter","optional",null,"fa11b7fd33a4bb0d27ba778d138c8ca84ab74bcd3c6d4c8488761adfb21ac479","sha256:fa11b7fd33a4bb0d27ba778d138c8ca84ab74bcd3c6d4c8488761adfb21ac479","sha256:48d990611b2215635b799637ab4112a2bd66ad13f26ac412a987fe9669c7e2b3"],
         ["web/storefront/src/features/catalog/adapters/storage/storage.ts","file","feature.storage-file","catalog","infrastructure","starter","optional",null,"6a1450a5461d197179a619297713c7a2075c1fd1acb4d30b94cdaa5240f10088","sha256:6a1450a5461d197179a619297713c7a2075c1fd1acb4d30b94cdaa5240f10088","sha256:2126b9e57c54056cf31351fefa42a0e0d8788578be96d2ad923c61359e32d015"],
         ["web/storefront/src/features/catalog/presentation/components/greeting-form.tsx","file","feature.ui-components.react-greeting-form-tsx","catalog","ui","starter","optional",null,"b4f06f37ec4f756dcf2eddaa483e968347b4e283b02cea1e1dad4a9b503b74c2","sha256:b4f06f37ec4f756dcf2eddaa483e968347b4e283b02cea1e1dad4a9b503b74c2","sha256:987d9f022e6734baee2bd7a1c1b52d39184505b4f090b7416fc1dc335c7207a0"],
-        ["web/storefront/src/features/catalog/presentation/components/view-model.ts","file","feature.view-model-colocated","catalog","ui","starter","optional",null,"1ae1d6353a69a8fde3b73f27c20cad889fd9ef3323976362b5fda90549796e02","sha256:1ae1d6353a69a8fde3b73f27c20cad889fd9ef3323976362b5fda90549796e02","sha256:76ab6d7d097ad12a7f3b3008b9dcad20e74d1004531cda678d9323450c09bda1"],
+        ["web/storefront/src/features/catalog/presentation/components/view-model.ts","file","feature.view-model-colocated","catalog","ui","starter","optional",null,"0b967b346223b38bb01dad66900964e376a0d5f70dddb4ae7d451099b2b2d5b9","sha256:0b967b346223b38bb01dad66900964e376a0d5f70dddb4ae7d451099b2b2d5b9","sha256:88ad379f46d887bfdece902f8274cd98b5248914ec5c7a247a12e556964ae394"],
         ["web/storefront/src/features/catalog/use-cases/ports/ports.ts","file","feature.ports","catalog","application","starter","optional",null,"c576d4a13d21ba0177bb73608a24de5d7ccd28dca85b812b27bfd78d27c703c6","sha256:c576d4a13d21ba0177bb73608a24de5d7ccd28dca85b812b27bfd78d27c703c6","sha256:38faac4d17df6ec75c4f23c312e746fb00c44a7f67b1d5032f333ff3fbdda53d"],
         ["web/storefront/src/features/catalog/use-cases/use-cases/greet.ts","file","feature.use-case-organization.flat.application-use-cases.react-greet-ts","catalog","application","starter","optional",null,"065c1fabb0e2206276d49d8d56843a76d6b34556d484811425dfd16c79d53077","sha256:065c1fabb0e2206276d49d8d56843a76d6b34556d484811425dfd16c79d53077","sha256:14c64f23adac4b6688475a97db1f1cc3fababd854c2e1a7b4a1d1173d6e24f29"],
         ["web/storefront/src/features/catalog/use-cases/use-cases/use-cases.ts","file","feature.use-cases","catalog","application","starter","optional",null,"4ac53df5ac0901d15ac9c5d7b27f847aab77e30b763dc890b85492a8b4198e11","sha256:4ac53df5ac0901d15ac9c5d7b27f847aab77e30b763dc890b85492a8b4198e11","sha256:0a02d7867a893c9a5f169a347bf722a940998efd7fe955a358b2b6b1fab7de9f"],
@@ -373,7 +373,7 @@
         ["web/storefront/src/features/orders/adapters/storage/storage.ts","file","feature.storage-file","orders","infrastructure","starter","optional",null,"6a1450a5461d197179a619297713c7a2075c1fd1acb4d30b94cdaa5240f10088","sha256:6a1450a5461d197179a619297713c7a2075c1fd1acb4d30b94cdaa5240f10088","sha256:484fb9b4e5daa6b0e9ffc312e73458f0b513834f01ee441f18278b3a2151e122"],
         ["web/storefront/src/features/orders/presentation/components/_order-list.example.tsx","file","feature.ui-components.example-tanstack-query-orders-order-list-tsx","orders","ui","example","optional",null,"43ec376ea87e585dc5b9d1334fb71d74336374a4d262f2a8c671edb6153874e4","sha256:43ec376ea87e585dc5b9d1334fb71d74336374a4d262f2a8c671edb6153874e4","sha256:6edbcc0f2cc6ab8e92dae6032481f57afe1b13e8654c3b57a8ee2b531636149f"],
         ["web/storefront/src/features/orders/presentation/components/greeting-form.tsx","file","feature.ui-components.react-greeting-form-tsx","orders","ui","starter","optional",null,"c0d624ec04b43b0486bc9b59cf0dee3a4089280166e49932d394e68872b4c8ab","sha256:c0d624ec04b43b0486bc9b59cf0dee3a4089280166e49932d394e68872b4c8ab","sha256:d0f06dceb22556559fee2a7ec9d4446c5cc536952fbae0e8b337764dedb67b7a"],
-        ["web/storefront/src/features/orders/presentation/components/view-model.ts","file","feature.view-model-colocated","orders","ui","starter","optional",null,"1ae1d6353a69a8fde3b73f27c20cad889fd9ef3323976362b5fda90549796e02","sha256:1ae1d6353a69a8fde3b73f27c20cad889fd9ef3323976362b5fda90549796e02","sha256:c2be46fbd90f635dcd4a4a0e9c951eabf65ebbcab2b29ba42e4db608d7c67938"],
+        ["web/storefront/src/features/orders/presentation/components/view-model.ts","file","feature.view-model-colocated","orders","ui","starter","optional",null,"0b967b346223b38bb01dad66900964e376a0d5f70dddb4ae7d451099b2b2d5b9","sha256:0b967b346223b38bb01dad66900964e376a0d5f70dddb4ae7d451099b2b2d5b9","sha256:818c005c4e76f05e201386dec4aafb91235b300a2f9b8269292f9b396f3e35aa"],
         ["web/storefront/src/features/orders/use-cases/ports/_orders.types.example.ts","file","feature.ports-dir.example-tanstack-query-orders-orders-types-ts","orders","application","example","optional",null,"a5b4bffe3dbc5a9b75b6d3c6ccbaae2960f5aa31ec43c0683b257acf07995b43","sha256:a5b4bffe3dbc5a9b75b6d3c6ccbaae2960f5aa31ec43c0683b257acf07995b43","sha256:242cb8c2a87e16e4ef62b6e4ced67e813ada279319198603b0a27f75aad9dd75"],
         ["web/storefront/src/features/orders/use-cases/ports/ports.ts","file","feature.ports","orders","application","starter","optional",null,"c576d4a13d21ba0177bb73608a24de5d7ccd28dca85b812b27bfd78d27c703c6","sha256:c576d4a13d21ba0177bb73608a24de5d7ccd28dca85b812b27bfd78d27c703c6","sha256:a302a12df92ef0c562680fca731ad75654a532afdcae9d4416fe50b33b98a59f"],
         ["web/storefront/src/features/orders/use-cases/use-cases/_change-order-status.example.ts","file","feature.use-case-organization.flat.application-use-cases.example-tanstack-query-orders-change-order-status-ts","orders","application","example","optional",null,"a918396f845db3f232f13674ca283a31100816ef66965c082feb1676170c0483","sha256:a918396f845db3f232f13674ca283a31100816ef66965c082feb1676170c0483","sha256:5e53b0ee573d137e64f831f113738860a182b7e6886bad84c3767d7b38692094"],
@@ -388,16 +388,16 @@
       ]
     },
     "zustand-state-examples": {
-      "designSha256": "sha256:059f73ee60af8e0912e3ffcda38cfa0eec1606fce84deb3570d10018bbd66a47",
-      "referencesSha256": "sha256:3147517e7947ebf20f4c54c51a6121f36a41427341f448272ee1d2a4d18d08a4",
+      "designSha256": "sha256:ca54c0f0f8a445f656882afb3a450fd2ea7c46cc15531ce774da1378261d375b",
+      "referencesSha256": "sha256:189a2cdc1be6e48d4b5a9e744036b42ea2292f398cfb248fd547a226ed949f1e",
       "references": [
         {
           "feature": "orders",
           "nodes": 50
         }
       ],
-      "fingerprint": "80b4e0214b705cea3270d8703685b4a387b50b6670aaf9bacdc34c512d46b1a2",
-      "projectionSha256": "sha256:9f513c64ed96e26f4a72ceb8e0d366b5234318a34bf180f05cade0c2e10237f9",
+      "fingerprint": "6e4ebd15ea7158fc91398cf4ea8d4f6e80c3cb80010f3e87b837c49dab83ab5c",
+      "projectionSha256": "sha256:39231ea54ab8b66cb0822bcbf6688cc77b911cbf84b5f81270df39cd5ab1efd8",
       "entries": [
         [".gitignore","file","tooling..gitignore","repository","tooling","structural","optional",[],"c92061f5501e71d41d42d710b3f9e2cd049fee57c96f690cc6774305865ed4c8","sha256:c92061f5501e71d41d42d710b3f9e2cd049fee57c96f690cc6774305865ed4c8","sha256:348c66c9530f55968011e6fa40a7c9fe3ee2dde17a0cfcc97d77a4b0922c0bec"],
         [".repoatlas","directory","tooling..repoatlas","repository","directory","structural","optional",[],null,null,"sha256:dde150c356be8e7627e9f86ea5f4fc1fffa2edbfd687ba6c4e707c73471f3211"],
@@ -410,7 +410,7 @@
         ["vite.config.js","file","tooling.vite.config.js","repository","tooling","structural","optional",[],"27c472873a120dc5b75cc3f0e9c1dbd17d209827ddd8a8da233462063abf8231","sha256:27c472873a120dc5b75cc3f0e9c1dbd17d209827ddd8a8da233462063abf8231","sha256:5002117242d7ab998f9c8702489684597d48ea3c1bf321da7bc622f5c26585ad"],
         ["vitest.config.js","file","tooling.vitest.config.js","repository","tooling","structural","optional",[],"af1f41832841696c060b7794135e6bbdc7cef2db0668fb004d49f83375c16ef2","sha256:af1f41832841696c060b7794135e6bbdc7cef2db0668fb004d49f83375c16ef2","sha256:cd833900d2664a56a51629bb3c9540a27859ec510e6fb08ee9596b785bd314b3"],
         [".repoatlas/README.md","file","tooling..repoatlas/README.md","repository","tooling","structural","optional",[],"350b11fb521ba3f74f5155a02dc1f5287332efeb2177ee479a1e54fd26269efd","sha256:350b11fb521ba3f74f5155a02dc1f5287332efeb2177ee479a1e54fd26269efd","sha256:2359a10ed289380038d3d3e3f2783c0d1a72f0de1891ef8d6f3e506700d0840f"],
-        [".repoatlas/config.yaml","file","tooling..repoatlas/config.yaml","repository","tooling","structural","optional",[],"ee7501cb52c852c088fe9d3000f66b6a6fea943f5c791ce76818f09d397f0814","sha256:ee7501cb52c852c088fe9d3000f66b6a6fea943f5c791ce76818f09d397f0814","sha256:878a2d25a246ca2b71ee66453db79088b7664d7223c9d3b20686abee2499f786"],
+        [".repoatlas/config.yaml","file","tooling..repoatlas/config.yaml","repository","tooling","structural","optional",[],"9cd5489a426404c4f69c8c8e928300470621caed49ea087e87966800fc13cb6b","sha256:9cd5489a426404c4f69c8c8e928300470621caed49ea087e87966800fc13cb6b","sha256:4c84c95f8e4b5dab6e8189f978b552201e5ac9f79cb2c94d5cacc823cf598383"],
         [".repoatlas/index.js","file","tooling..repoatlas/index.js","repository","tooling","structural","optional",[],"fa3b035a55a7d8b3a4a61e5ceb6a022b6a9c729182f7c5be0063ef394e100a29","sha256:fa3b035a55a7d8b3a4a61e5ceb6a022b6a9c729182f7c5be0063ef394e100a29","sha256:3a319bd3f89e226f380f938acdcff025a39ef492382417fd9ca8e5b793a50716"],
         [".repoatlas/knip.json","file","tooling..repoatlas/knip.json","repository","tooling","structural","optional",[],"5edee7726ed98eb141fdc2973b537d384756bd7a26c7e21e997724520dab4ff5","sha256:5edee7726ed98eb141fdc2973b537d384756bd7a26c7e21e997724520dab4ff5","sha256:ecb77ad8180aefb222d8587db64210e0c25687302f2a7d47c7afd7ac7dca5310"],
         [".repoatlas/package.json","file","tooling..repoatlas/package.json","repository","tooling","structural","optional",[],"609158e6c5fbc237939fa3ddf7faab80ab690bdc0c8d584414a885130103c4e8","sha256:609158e6c5fbc237939fa3ddf7faab80ab690bdc0c8d584414a885130103c4e8","sha256:bb25930ad471046a05ad18e75767781a22fc775f802fbe1f8acf845a231f3096"],
@@ -429,7 +429,7 @@
         ["client/src/app/providers","directory","repository.app-providers","repository","composition","structural","optional",null,null,null,"sha256:e95fce962e32d94ecc26126465e265453d86bd805ae62100922b181a8d81da2a"],
         ["client/src/app/routes","directory","repository.app-routes","repository","composition","structural","optional",null,null,null,"sha256:c9e711fd9dcb33c543475db0d052cfd7aa778a51cfa2983fb289d445308ba5c5"],
         ["client/src/assets/.gitkeep","file","repository.assets.gitkeep","repository","assets","structural","optional",null,"b4c076ff94e5f85a39a7cd1d25e671a968b71f2ea87828a3a347469be7b9a8e5","sha256:b4c076ff94e5f85a39a7cd1d25e671a968b71f2ea87828a3a347469be7b9a8e5","sha256:0dfdd4ffb3142f3d3365313fe52ae5a1dc7f34a246954624a08f4203d5b23424"],
-        ["client/src/features/orders","directory","feature.boundary","orders","feature","structural","optional",null,null,null,"sha256:7bd01da24819c0c765765075882804058f7200612efa1fda0e0f85dae9a959cb"],
+        ["client/src/features/orders","directory","feature.boundary","orders","feature","structural","optional",null,null,null,"sha256:6e5b9e545719fd4e7fbbca90f19398b0d23c211bcda6af182cc65371fb8ac925"],
         ["client/src/shared/domain","directory","repository.shared-domain-dir","repository","domain","structural","optional",null,null,null,"sha256:751564577f3d7ecce5135ad49af82921ea18fbac75f39eeb22a720375c0e1264"],
         ["client/src/shared/lib","directory","repository.shared-lib","repository","shared","structural","optional",null,null,null,"sha256:8b00a784e78b7cfdad75da3d23fcd9ed9fabdf8094139cf29b97fa2e80c2f05e"],
         ["client/src/shared/ui","directory","repository.shared-ui","repository","ui","structural","optional",null,null,null,"sha256:5830014106c59b48836b28730ed68c27849d45dd53f8bf29b0a3bebf0b200f72"],
@@ -459,7 +459,7 @@
         ["client/src/features/orders/domain/model.ts","file","feature.domain-model","orders","domain","starter","optional",null,"e03917ffc8fbb926837633985815c829057229b629f367093b32ae2acfb7e033","sha256:e03917ffc8fbb926837633985815c829057229b629f367093b32ae2acfb7e033","sha256:4b61a1b316ea3de2ef399797e4789d2a1fc337ec1a2e0558bffdd4bbeff00934"],
         ["client/src/features/orders/infrastructure/storage","directory","feature.storage-dir","orders","infrastructure","structural","optional",null,null,null,"sha256:21bdd2cdec4972efb7f3e08494becb8c31720bb2dabea122794d2e6f809c996f"],
         ["client/src/features/orders/ui/components","directory","feature.ui-components","orders","ui","structural","optional",null,null,null,"sha256:3d087829627cd6ece5b74ab901ae277706c04c2ac58c77d97a198f7d1ab207c8"],
-        ["client/src/features/orders/ui/hooks","directory","feature.ui-hooks","orders","ui","structural","optional",null,null,null,"sha256:27b69eb11daa584cca4a9675b68d7e8830905213943019edb23b7c2059eecf01"],
+        ["client/src/features/orders/ui/hooks","directory","feature.ui-hooks","orders","ui","structural","optional",null,null,null,"sha256:2e972026e68b9179e61ed430dd625dcbe84c053c0efd9c8497321d8795467f34"],
         ["client/src/features/orders/ui/providers","directory","feature.ui-providers","orders","ui","structural","optional",null,null,null,"sha256:cde54636d66540e0038f00cd375e1d675ff5d80819a8f99cadf8ef10135df6f9"],
         ["client/src/features/orders/ui/state","directory","feature.ui-state-root","orders","ui","structural","required",null,null,null,"sha256:048e77d0cfd647692b02a8f9f5751c87ed581152f26546f3ba64ba0389011057"],
         ["client/tests/features/orders/domain/greeting.test.ts","file","testing.client/tests/features/orders/domain/greeting.test.ts","orders","tests","starter","optional",[],"a4d70bbdfc6acc4194042533bd530d73a2cb37cc6db00f9e0fdb50bb37142c8d","sha256:a4d70bbdfc6acc4194042533bd530d73a2cb37cc6db00f9e0fdb50bb37142c8d","sha256:b49033205b2963e655055dbc45436192bea6b95826496b33f7c145d233b1a98c"],
@@ -472,7 +472,7 @@
         ["client/src/features/orders/ui/components/_shopping-cart.example.tsx","file","feature.ui-components.example-cart-state-shopping-cart-tsx","orders","ui","example","optional",null,"f56f21509b3831385808dd2f42ef4b08793c1ec0c7caba906fa214786ccce632","sha256:f56f21509b3831385808dd2f42ef4b08793c1ec0c7caba906fa214786ccce632","sha256:8c22622bcd040ad141acc502365745a1c825bd3b2dda878291280c717e980375"],
         ["client/src/features/orders/ui/components/greeting-form.tsx","file","feature.ui-components.react-greeting-form-tsx","orders","ui","starter","optional",null,"c0d624ec04b43b0486bc9b59cf0dee3a4089280166e49932d394e68872b4c8ab","sha256:c0d624ec04b43b0486bc9b59cf0dee3a4089280166e49932d394e68872b4c8ab","sha256:b2a5e450d03758f5a015ee352a68bf60cae86b12f019a8c58479eec319673d4b"],
         ["client/src/features/orders/ui/components/ui-state-panel.tsx","file","feature.ui-components.zustand-ui-state-panel-tsx","orders","ui","starter","optional",null,"9981f6a2a20c4543a9e356e5e016dbff20ca76653940ba02ba712bbb3d845351","sha256:9981f6a2a20c4543a9e356e5e016dbff20ca76653940ba02ba712bbb3d845351","sha256:470bc5cf299d552da34efbb4b3d310fbf58f77b668e3e51e404826656ccd5061"],
-        ["client/src/features/orders/ui/components/view-model.ts","file","feature.view-model-colocated","orders","ui","starter","optional",null,"1ae1d6353a69a8fde3b73f27c20cad889fd9ef3323976362b5fda90549796e02","sha256:1ae1d6353a69a8fde3b73f27c20cad889fd9ef3323976362b5fda90549796e02","sha256:bbe5fab2419771abeb596c3203901dc1978ec366f6dcbf5b0be4b98bd4b082ca"],
+        ["client/src/features/orders/ui/components/view-model.ts","file","feature.view-model-colocated","orders","ui","starter","optional",null,"0b967b346223b38bb01dad66900964e376a0d5f70dddb4ae7d451099b2b2d5b9","sha256:0b967b346223b38bb01dad66900964e376a0d5f70dddb4ae7d451099b2b2d5b9","sha256:e846325692ba8204f39a194b0cc8d9a3a292bc0bc09d4a6d0d9961ee22f6e3da"],
         ["client/src/features/orders/ui/hooks/application-state","directory","feature.client-state.bindings","orders","ui","structural","optional",null,null,null,"sha256:3b3fd2aa6f0046d7644b6e14e696b8e327bd17d6ea3ea93b5183752f9a149fc2"],
         ["client/src/features/orders/ui/hooks/ui-state","directory","feature.ui-state.bindings","orders","ui","structural","optional",null,null,null,"sha256:44a101e0faeccb96328b7febaf668ac998789d18a9a02c5f658c9c74d2a759bd"],
         ["client/src/features/orders/ui/providers/application-state","directory","feature.client-state.runtime","orders","ui","structural","optional",null,null,null,"sha256:58bd0a362a2ede2cde32af6fdf371ffd976a5433f2ea53010399f96d670504a9"],
@@ -495,16 +495,16 @@
       ]
     },
     "tanstack-query-example": {
-      "designSha256": "sha256:0cf1a0b8db47e97ed9e823a5afae90295b08e5ef56d58e06702f74b06663c2e2",
-      "referencesSha256": "sha256:3ba6a82d5c8e2e9157898e8e5350a96a1fb95db0b113e56d352479d190fbd2ab",
+      "designSha256": "sha256:7397a5212b1f03bbf99461c5c91ca6b6e8f628f462cc521e104fedd14487fb60",
+      "referencesSha256": "sha256:53958bbfe850e5e659a80f316673d7251a79c395889d4a45d90d9819482ad92b",
       "references": [
         {
           "feature": "orders",
-          "nodes": 40
+          "nodes": 41
         }
       ],
-      "fingerprint": "2e09c62c81d21935151d6491ce576f18f2c7636e19d1225f98fde96bf4309cfc",
-      "projectionSha256": "sha256:263c3924f1f7ee446ff1f00aff026a405067150a6230b43a0dd19c434e254111",
+      "fingerprint": "82a7d76c95beaf0752f67545caebb46b2eff7fb847ab85985cff7abde7a8da8e",
+      "projectionSha256": "sha256:f1630ec18369ba9fdd6888b2815e1893c6f0ff1c7c536f5db0417f94b5cac0b4",
       "entries": [
         [".gitignore","file","tooling..gitignore","repository","tooling","structural","optional",[],"c92061f5501e71d41d42d710b3f9e2cd049fee57c96f690cc6774305865ed4c8","sha256:c92061f5501e71d41d42d710b3f9e2cd049fee57c96f690cc6774305865ed4c8","sha256:348c66c9530f55968011e6fa40a7c9fe3ee2dde17a0cfcc97d77a4b0922c0bec"],
         [".repoatlas","directory","tooling..repoatlas","repository","directory","structural","optional",[],null,null,"sha256:dde150c356be8e7627e9f86ea5f4fc1fffa2edbfd687ba6c4e707c73471f3211"],
@@ -518,7 +518,7 @@
         ["vite.config.js","file","tooling.vite.config.js","repository","tooling","structural","optional",[],"ea04e400ec8bd8261dbae290547e6b00084e3269ef00a24053f5246159a893cc","sha256:ea04e400ec8bd8261dbae290547e6b00084e3269ef00a24053f5246159a893cc","sha256:d4ea436e461b0d806c0ca6cfff1e3ff6e622a517c534731db36a500455cb2779"],
         ["vitest.config.js","file","tooling.vitest.config.js","repository","tooling","structural","optional",[],"af1f41832841696c060b7794135e6bbdc7cef2db0668fb004d49f83375c16ef2","sha256:af1f41832841696c060b7794135e6bbdc7cef2db0668fb004d49f83375c16ef2","sha256:cd833900d2664a56a51629bb3c9540a27859ec510e6fb08ee9596b785bd314b3"],
         [".repoatlas/README.md","file","tooling..repoatlas/README.md","repository","tooling","structural","optional",[],"350b11fb521ba3f74f5155a02dc1f5287332efeb2177ee479a1e54fd26269efd","sha256:350b11fb521ba3f74f5155a02dc1f5287332efeb2177ee479a1e54fd26269efd","sha256:2359a10ed289380038d3d3e3f2783c0d1a72f0de1891ef8d6f3e506700d0840f"],
-        [".repoatlas/config.yaml","file","tooling..repoatlas/config.yaml","repository","tooling","structural","optional",[],"ea10e0d3f6f8e799c2ba7af4563d1613940985e86bea630ef575dd5142ab05c0","sha256:ea10e0d3f6f8e799c2ba7af4563d1613940985e86bea630ef575dd5142ab05c0","sha256:433d350c609546c28a4a92e217d77cb238df4a04eed41f2d1fabdaf68f1c21a7"],
+        [".repoatlas/config.yaml","file","tooling..repoatlas/config.yaml","repository","tooling","structural","optional",[],"db79a2ef9df9a7a3786c1780ede81d7b61d8226bb73caefa7e64f6f7f3da8bfa","sha256:db79a2ef9df9a7a3786c1780ede81d7b61d8226bb73caefa7e64f6f7f3da8bfa","sha256:b5148cb7387d40ccc1c6b371c0ea9538b713fe8a986f182787113e4f3c420822"],
         [".repoatlas/index.js","file","tooling..repoatlas/index.js","repository","tooling","structural","optional",[],"fa3b035a55a7d8b3a4a61e5ceb6a022b6a9c729182f7c5be0063ef394e100a29","sha256:fa3b035a55a7d8b3a4a61e5ceb6a022b6a9c729182f7c5be0063ef394e100a29","sha256:3a319bd3f89e226f380f938acdcff025a39ef492382417fd9ca8e5b793a50716"],
         [".repoatlas/knip.json","file","tooling..repoatlas/knip.json","repository","tooling","structural","optional",[],"3cdbe136125cd0468113fdad35b576bd169921e476a24f304582fbd06fd8ec5a","sha256:3cdbe136125cd0468113fdad35b576bd169921e476a24f304582fbd06fd8ec5a","sha256:075a8532b360eda0751113a876cb770e3465636e9a58f6a01b98c0adacae6e38"],
         [".repoatlas/package.json","file","tooling..repoatlas/package.json","repository","tooling","structural","optional",[],"609158e6c5fbc237939fa3ddf7faab80ab690bdc0c8d584414a885130103c4e8","sha256:609158e6c5fbc237939fa3ddf7faab80ab690bdc0c8d584414a885130103c4e8","sha256:bb25930ad471046a05ad18e75767781a22fc775f802fbe1f8acf845a231f3096"],
@@ -538,7 +538,7 @@
         ["client/src/app/providers","directory","repository.app-providers","repository","composition","structural","optional",null,null,null,"sha256:c39ce0ba9e5f4713da25b8997ec01dbf434cb77738c43bd86ec63eed49d2fc56"],
         ["client/src/app/routes","directory","repository.app-routes","repository","composition","structural","optional",null,null,null,"sha256:c410eb7d3340eea9370ac4487cb372297519b2cf3e63d1ffb773b93b0f829629"],
         ["client/src/assets/.gitkeep","file","repository.assets.gitkeep","repository","assets","structural","optional",null,"b4c076ff94e5f85a39a7cd1d25e671a968b71f2ea87828a3a347469be7b9a8e5","sha256:b4c076ff94e5f85a39a7cd1d25e671a968b71f2ea87828a3a347469be7b9a8e5","sha256:63e87ebdc5fac076c8521c741a26258a06645027f0dd94b59ccf006d83b210b0"],
-        ["client/src/features/orders","directory","feature.boundary","orders","feature","structural","optional",null,null,null,"sha256:cbfa111002658246b9889c700b882ab6e8de182d428a45cb0c133c1814f38d34"],
+        ["client/src/features/orders","directory","feature.boundary","orders","feature","structural","optional",null,null,null,"sha256:7c23bf050ebd931f538b291d1b3d7839b214502093af5eb69d4b2080cb9f67f7"],
         ["client/src/shared/domain","directory","repository.shared-domain-dir","repository","domain","structural","optional",null,null,null,"sha256:b2a7456d6ebb02aca89ec392c351692bc339c0fece1bc189dfcffdd56b6418d7"],
         ["client/src/shared/http","directory","transport.shared-http","repository","infrastructure","structural","required",null,null,null,"sha256:db4e0dcc85f4c75637927295134bb2ea6165dd83145932f1cbf6709ec39f9e37"],
         ["client/src/shared/lib","directory","repository.shared-lib","repository","shared","structural","optional",null,null,null,"sha256:761316b28bbd67d9ae00a08bbc83dc207822e5f12987f4607f569d4f25b95f5b"],
@@ -590,23 +590,23 @@
         ["client/src/features/orders/infrastructure/storage/storage.ts","file","feature.storage-file","orders","infrastructure","starter","optional",null,"6a1450a5461d197179a619297713c7a2075c1fd1acb4d30b94cdaa5240f10088","sha256:6a1450a5461d197179a619297713c7a2075c1fd1acb4d30b94cdaa5240f10088","sha256:782f6d4d22c3ea65557da5d0d9814512fd26bcb52de75f671cebb528102a85d1"],
         ["client/src/features/orders/ui/components/_order-list.example.tsx","file","feature.ui-components.example-tanstack-query-orders-order-list-tsx","orders","ui","example","optional",null,"5215f361eaf0ab8c9732a5cc4a85eb7c30566a80e2907561b40a3668cb027f98","sha256:5215f361eaf0ab8c9732a5cc4a85eb7c30566a80e2907561b40a3668cb027f98","sha256:d462809bb7ac34b1e2ca86172f696e7b64b9a993f9ef7b087e0bb37e05754047"],
         ["client/src/features/orders/ui/components/greeting-form.tsx","file","feature.ui-components.react-greeting-form-tsx","orders","ui","starter","optional",null,"c0d624ec04b43b0486bc9b59cf0dee3a4089280166e49932d394e68872b4c8ab","sha256:c0d624ec04b43b0486bc9b59cf0dee3a4089280166e49932d394e68872b4c8ab","sha256:d46c73b7b5e2bf7c33f370f3bd53f380681fb836176173319e435b95d97bc287"],
-        ["client/src/features/orders/ui/components/view-model.ts","file","feature.view-model-colocated","orders","ui","starter","optional",null,"1ae1d6353a69a8fde3b73f27c20cad889fd9ef3323976362b5fda90549796e02","sha256:1ae1d6353a69a8fde3b73f27c20cad889fd9ef3323976362b5fda90549796e02","sha256:22997e680351a6808cea0881ea1dd00761caa5a38f4af2f1deed6e9c14e19439"],
+        ["client/src/features/orders/ui/components/view-model.ts","file","feature.view-model-colocated","orders","ui","starter","optional",null,"0b967b346223b38bb01dad66900964e376a0d5f70dddb4ae7d451099b2b2d5b9","sha256:0b967b346223b38bb01dad66900964e376a0d5f70dddb4ae7d451099b2b2d5b9","sha256:85de9538066fd24edc777ed47384b1f2dec8c88124b6eff77859d5e3cc65001c"],
         ["client/tests/features/orders/ui/components/greeting-form.test.tsx","file","testing.client/tests/features/orders/ui/components/greeting-form.test.tsx","orders","tests","starter","optional",[],"11ff8b34513b78de6b3ee566b22a7b627b9824edb87cdbe9d9f2917163f509ff","sha256:11ff8b34513b78de6b3ee566b22a7b627b9824edb87cdbe9d9f2917163f509ff","sha256:fa8531e11458b7818891472782f8ef40957cd6cb00c6efe294cf421262e50e86"],
         ["client/src/features/orders/infrastructure/api/cache/_invalidate-orders.example.ts","file","feature.server-cache.infrastructure.api.cache.example-tanstack-query-orders-invalidate-orders-ts","orders","infrastructure","example","optional",null,"2f2082f72766166af4230cdc91131aae49b0874e7c1e1f9aee014a1aefdb820a","sha256:2f2082f72766166af4230cdc91131aae49b0874e7c1e1f9aee014a1aefdb820a","sha256:9ec492de9f90be66515bbc4a500fd8f9f094e2da6ecb2a42c51ca25c1a984d9d"],
         ["client/src/features/orders/infrastructure/api/cache/_orders-queries.example.ts","file","feature.server-cache.infrastructure.api.cache.example-tanstack-query-orders-orders-queries-ts","orders","infrastructure","example","optional",null,"b85c971b4d2a3a4a5af75ed620a8160f6d4bd434c38a631f85d168cdc12996b8","sha256:b85c971b4d2a3a4a5af75ed620a8160f6d4bd434c38a631f85d168cdc12996b8","sha256:b3386db1caa62e5df643f9cceefe3cfdba7e4984290c526042ebafd75fe08b95"]
       ]
     },
     "xstate-workflow-example": {
-      "designSha256": "sha256:9edfabaf95b3f81a23421e3c4296bf6043b859506a4b5a962f8e6c4fdbe9d72b",
-      "referencesSha256": "sha256:d6cee82a2fc638aa2726ca791fbbd3eedb7a3fbca2d3261387e2809ccbd49dd3",
+      "designSha256": "sha256:08d3fc42ef867bedacf921cf6361b0fd3471ab3474ae23af3995de102d2dd250",
+      "referencesSha256": "sha256:2f37daa7be8d3837ccf9e167aacac9eb0588ac83463fc036f64130cfecc6474c",
       "references": [
         {
           "feature": "orders",
           "nodes": 44
         }
       ],
-      "fingerprint": "ff6518d4c39c74ad50c739812a5c22b07e00cb32a3bec4d1e22801a0f15b1686",
-      "projectionSha256": "sha256:f033cd2a89dc94d5fbdfcaa7bf7473ba263087371a3190e4a13e4973e7735e24",
+      "fingerprint": "915adb9b246dc5234d777750b6a1ae6f514ee1e3cfe7ef07a58e50519e6710f5",
+      "projectionSha256": "sha256:e7c0604dac8cfacf58a4a7b9e4fed7050b4179941268101c745ee907d891f2bc",
       "entries": [
         [".gitignore","file","tooling..gitignore","repository","tooling","structural","optional",[],"c92061f5501e71d41d42d710b3f9e2cd049fee57c96f690cc6774305865ed4c8","sha256:c92061f5501e71d41d42d710b3f9e2cd049fee57c96f690cc6774305865ed4c8","sha256:348c66c9530f55968011e6fa40a7c9fe3ee2dde17a0cfcc97d77a4b0922c0bec"],
         [".repoatlas","directory","tooling..repoatlas","repository","directory","structural","optional",[],null,null,"sha256:dde150c356be8e7627e9f86ea5f4fc1fffa2edbfd687ba6c4e707c73471f3211"],
@@ -619,7 +619,7 @@
         ["vite.config.js","file","tooling.vite.config.js","repository","tooling","structural","optional",[],"27c472873a120dc5b75cc3f0e9c1dbd17d209827ddd8a8da233462063abf8231","sha256:27c472873a120dc5b75cc3f0e9c1dbd17d209827ddd8a8da233462063abf8231","sha256:5002117242d7ab998f9c8702489684597d48ea3c1bf321da7bc622f5c26585ad"],
         ["vitest.config.js","file","tooling.vitest.config.js","repository","tooling","structural","optional",[],"af1f41832841696c060b7794135e6bbdc7cef2db0668fb004d49f83375c16ef2","sha256:af1f41832841696c060b7794135e6bbdc7cef2db0668fb004d49f83375c16ef2","sha256:cd833900d2664a56a51629bb3c9540a27859ec510e6fb08ee9596b785bd314b3"],
         [".repoatlas/README.md","file","tooling..repoatlas/README.md","repository","tooling","structural","optional",[],"350b11fb521ba3f74f5155a02dc1f5287332efeb2177ee479a1e54fd26269efd","sha256:350b11fb521ba3f74f5155a02dc1f5287332efeb2177ee479a1e54fd26269efd","sha256:2359a10ed289380038d3d3e3f2783c0d1a72f0de1891ef8d6f3e506700d0840f"],
-        [".repoatlas/config.yaml","file","tooling..repoatlas/config.yaml","repository","tooling","structural","optional",[],"bcec91ab18004009d342ab76e1a2db676d4fc33ab4ff3dd2a44ffc8ecea783d8","sha256:bcec91ab18004009d342ab76e1a2db676d4fc33ab4ff3dd2a44ffc8ecea783d8","sha256:9dfa548cba4c8e882098c41f7a65dd2d5fc423631295bf317fd222b0d4133bd6"],
+        [".repoatlas/config.yaml","file","tooling..repoatlas/config.yaml","repository","tooling","structural","optional",[],"5a6ce47bee1bc721af6a95ffb518984086fd2d5e8da0c7ec979d9e214dea03ec","sha256:5a6ce47bee1bc721af6a95ffb518984086fd2d5e8da0c7ec979d9e214dea03ec","sha256:97c46b17e16d05915e20e90c36df7c533046d5185383f285929561cbdac2d966"],
         [".repoatlas/index.js","file","tooling..repoatlas/index.js","repository","tooling","structural","optional",[],"fa3b035a55a7d8b3a4a61e5ceb6a022b6a9c729182f7c5be0063ef394e100a29","sha256:fa3b035a55a7d8b3a4a61e5ceb6a022b6a9c729182f7c5be0063ef394e100a29","sha256:3a319bd3f89e226f380f938acdcff025a39ef492382417fd9ca8e5b793a50716"],
         [".repoatlas/knip.json","file","tooling..repoatlas/knip.json","repository","tooling","structural","optional",[],"39f77b7b7331bedd7e1ec26fc32272363583103b3ca3b7e6b0fb8ccf6d810965","sha256:39f77b7b7331bedd7e1ec26fc32272363583103b3ca3b7e6b0fb8ccf6d810965","sha256:bdd83bccdc563582f6637000ba80a69963632f74ebf2e546f2f5d75f7959c7a0"],
         [".repoatlas/package.json","file","tooling..repoatlas/package.json","repository","tooling","structural","optional",[],"609158e6c5fbc237939fa3ddf7faab80ab690bdc0c8d584414a885130103c4e8","sha256:609158e6c5fbc237939fa3ddf7faab80ab690bdc0c8d584414a885130103c4e8","sha256:bb25930ad471046a05ad18e75767781a22fc775f802fbe1f8acf845a231f3096"],
@@ -638,7 +638,7 @@
         ["client/src/app/providers","directory","repository.app-providers","repository","composition","structural","optional",null,null,null,"sha256:e95fce962e32d94ecc26126465e265453d86bd805ae62100922b181a8d81da2a"],
         ["client/src/app/routes","directory","repository.app-routes","repository","composition","structural","optional",null,null,null,"sha256:c9e711fd9dcb33c543475db0d052cfd7aa778a51cfa2983fb289d445308ba5c5"],
         ["client/src/assets/.gitkeep","file","repository.assets.gitkeep","repository","assets","structural","optional",null,"b4c076ff94e5f85a39a7cd1d25e671a968b71f2ea87828a3a347469be7b9a8e5","sha256:b4c076ff94e5f85a39a7cd1d25e671a968b71f2ea87828a3a347469be7b9a8e5","sha256:0dfdd4ffb3142f3d3365313fe52ae5a1dc7f34a246954624a08f4203d5b23424"],
-        ["client/src/features/orders","directory","feature.boundary","orders","feature","structural","optional",null,null,null,"sha256:7bd01da24819c0c765765075882804058f7200612efa1fda0e0f85dae9a959cb"],
+        ["client/src/features/orders","directory","feature.boundary","orders","feature","structural","optional",null,null,null,"sha256:6e5b9e545719fd4e7fbbca90f19398b0d23c211bcda6af182cc65371fb8ac925"],
         ["client/src/shared/domain","directory","repository.shared-domain-dir","repository","domain","structural","optional",null,null,null,"sha256:751564577f3d7ecce5135ad49af82921ea18fbac75f39eeb22a720375c0e1264"],
         ["client/src/shared/lib","directory","repository.shared-lib","repository","shared","structural","optional",null,null,null,"sha256:8b00a784e78b7cfdad75da3d23fcd9ed9fabdf8094139cf29b97fa2e80c2f05e"],
         ["client/src/shared/ui","directory","repository.shared-ui","repository","ui","structural","optional",null,null,null,"sha256:5830014106c59b48836b28730ed68c27849d45dd53f8bf29b0a3bebf0b200f72"],
@@ -669,7 +669,7 @@
         ["client/src/features/orders/infrastructure/storage","directory","feature.storage-dir","orders","infrastructure","structural","optional",null,null,null,"sha256:21bdd2cdec4972efb7f3e08494becb8c31720bb2dabea122794d2e6f809c996f"],
         ["client/src/features/orders/infrastructure/workflow-effects","directory","feature.workflow-state.effects","orders","infrastructure","structural","optional",null,null,null,"sha256:3af4c6611ede29a07673080a58e7d9d3056d7d76a0e6baf7205580b810a2cf5b"],
         ["client/src/features/orders/ui/components","directory","feature.ui-components","orders","ui","structural","optional",null,null,null,"sha256:cdd3f0cd4f9269f374e2fc14aa42054e1bbb05b567fe92f5bd587a12552a0499"],
-        ["client/src/features/orders/ui/hooks","directory","feature.ui-hooks","orders","ui","structural","optional",null,null,null,"sha256:19d3f5765fbee7e7679b376a17d5474f779a178ed1e8a35274958bbc49e261b8"],
+        ["client/src/features/orders/ui/hooks","directory","feature.ui-hooks","orders","ui","structural","optional",null,null,null,"sha256:ab01a91529be008d88fa26e9bb2bee6906c0b4804a4cd0c898930796b393a8a0"],
         ["client/src/features/orders/ui/providers","directory","feature.ui-providers","orders","ui","structural","optional",null,null,null,"sha256:d8bcf356677fa744bdae4e1d69bb57fa03b84b29d159d2f35985f5ed9a67cb14"],
         ["client/tests/features/orders/domain/greeting.test.ts","file","testing.client/tests/features/orders/domain/greeting.test.ts","orders","tests","starter","optional",[],"a4d70bbdfc6acc4194042533bd530d73a2cb37cc6db00f9e0fdb50bb37142c8d","sha256:a4d70bbdfc6acc4194042533bd530d73a2cb37cc6db00f9e0fdb50bb37142c8d","sha256:b49033205b2963e655055dbc45436192bea6b95826496b33f7c145d233b1a98c"],
         ["client/tests/features/orders/ui/components","directory","tooling.client/tests/features/orders/ui/components","repository","directory","structural","optional",[],null,null,"sha256:82477c12ad6217a6c05da423753f072fb647bbd6ace5fc5e142d6131723c4fc1"],
@@ -681,7 +681,7 @@
         ["client/src/features/orders/infrastructure/workflow-effects/_submit-order.example.ts","file","feature.workflow-state.effects.example-order-fulfillment-submit-order-ts","orders","infrastructure","example","optional",null,"26ed50c4439fc8bb2b2f228bc5dc42a08c65d22be0d68d56f364b2e5a8b52ae5","sha256:26ed50c4439fc8bb2b2f228bc5dc42a08c65d22be0d68d56f364b2e5a8b52ae5","sha256:15ae3d027423cc4b6529a46ec8f6f027a9f480804880cb9c3eef7d4a7968a435"],
         ["client/src/features/orders/ui/components/_order-fulfillment.example.tsx","file","feature.ui-components.example-order-fulfillment-order-fulfillment-tsx","orders","ui","example","optional",null,"406c9dabe87f3f1ecbcaa70b29410ff028870635e3f2046bed8607736f6242ba","sha256:406c9dabe87f3f1ecbcaa70b29410ff028870635e3f2046bed8607736f6242ba","sha256:8ffcf6e379b793a4226179ce6a48e9e8a7404b1e58d2e9b6f50e9d093bf22b03"],
         ["client/src/features/orders/ui/components/greeting-form.tsx","file","feature.ui-components.react-greeting-form-tsx","orders","ui","starter","optional",null,"c0d624ec04b43b0486bc9b59cf0dee3a4089280166e49932d394e68872b4c8ab","sha256:c0d624ec04b43b0486bc9b59cf0dee3a4089280166e49932d394e68872b4c8ab","sha256:323daa7b4207eb20ea1a2055afb6f27c0b284134280250fdc30c853b0d722274"],
-        ["client/src/features/orders/ui/components/view-model.ts","file","feature.view-model-colocated","orders","ui","starter","optional",null,"1ae1d6353a69a8fde3b73f27c20cad889fd9ef3323976362b5fda90549796e02","sha256:1ae1d6353a69a8fde3b73f27c20cad889fd9ef3323976362b5fda90549796e02","sha256:f4922d17daa8b442430963a49e6ed1b07ce6dc5723121257d217c81e0ac1b189"],
+        ["client/src/features/orders/ui/components/view-model.ts","file","feature.view-model-colocated","orders","ui","starter","optional",null,"0b967b346223b38bb01dad66900964e376a0d5f70dddb4ae7d451099b2b2d5b9","sha256:0b967b346223b38bb01dad66900964e376a0d5f70dddb4ae7d451099b2b2d5b9","sha256:7f2fb87a4a8af380241ca22a1b69347d1bb4c88044aa70710159cbf0edd8c3db"],
         ["client/src/features/orders/ui/hooks/workflow-state","directory","feature.workflow-state.bindings","orders","ui","structural","optional",null,null,null,"sha256:f408ecad72836c72b0b0edda222e143111b3892d6f735f92381ea2f098533559"],
         ["client/src/features/orders/ui/providers/workflow-state","directory","feature.workflow-state.runtime","orders","ui","structural","optional",null,null,null,"sha256:2285066024631d2eccff3d705c5b4b20c240dd1a4ed8bdb68a7b9912accd6111"],
         ["client/tests/features/orders/ui/components/greeting-form.test.tsx","file","testing.client/tests/features/orders/ui/components/greeting-form.test.tsx","orders","tests","starter","optional",[],"cfa3628a72837cd505bcf2d3d2fe744aae5de85ae86a029063cb3462d16fe3c7","sha256:cfa3628a72837cd505bcf2d3d2fe744aae5de85ae86a029063cb3462d16fe3c7","sha256:0da927eaea9df09ba08b4d32001e0d1e4f8943df9cc74ca55c77783b4d5dd616"],
@@ -689,22 +689,22 @@
         ["client/src/features/orders/application/state/workflows/_order-fulfillment-actor.types.example.ts","file","feature.workflow-state.example-order-fulfillment-order-fulfillment-actor-types-ts","orders","application","example","optional",null,"da76e25bc6545d89e850a55831da17538ad83bfa85abe0050d325be97046aece","sha256:da76e25bc6545d89e850a55831da17538ad83bfa85abe0050d325be97046aece","sha256:09f1c476ffe3672721dfddcc9f82b4649f074b019bedc09d6d07a053a4f982a5"],
         ["client/src/features/orders/application/state/workflows/_order-fulfillment.types.example.ts","file","feature.workflow-state.example-order-fulfillment-order-fulfillment-types-ts","orders","application","example","optional",null,"6c84bf507d74be371bda468002d0aa3d044107dbfb15034f1d4564ce0b0d533d","sha256:6c84bf507d74be371bda468002d0aa3d044107dbfb15034f1d4564ce0b0d533d","sha256:d19b31fa378099cbe4d8940c8aa5e4cead2e0636665589529e6ec91ae72f0fcc"],
         ["client/src/features/orders/application/state/workflows/workflow.ts","file","feature.workflow-state.definition","orders","application","starter","optional",null,"635a17fc7605925670e2f45fe5382b39d4c7a5a8cbeb076599b9ac4d0746dcff","sha256:635a17fc7605925670e2f45fe5382b39d4c7a5a8cbeb076599b9ac4d0746dcff","sha256:e704b07944aad99e5b5b8e02c466cbb712e2a537031eb7abd348a1e242ac3cc0"],
-        ["client/src/features/orders/ui/hooks/workflow-state/_use-order-fulfillment.example.ts","file","feature.workflow-state.bindings.example-order-fulfillment-use-order-fulfillment-ts","orders","ui","example","optional",null,"48675e5fb239f8293c497f5adaec023602d20e3f6e17f826930351cde93bf563","sha256:48675e5fb239f8293c497f5adaec023602d20e3f6e17f826930351cde93bf563","sha256:49375d2ddc18a503fda6b1a1468b73da5df16dc74deac3ab3dea3c1c9cbb1f95"],
+        ["client/src/features/orders/ui/hooks/workflow-state/_use-order-fulfillment.example.ts","file","feature.workflow-state.bindings.example-order-fulfillment-use-order-fulfillment-ts","orders","ui","example","optional",null,"e30d67b86b5c9b4f4ec3458214da57d03c1c368a1f817db25a665e5419e818e1","sha256:e30d67b86b5c9b4f4ec3458214da57d03c1c368a1f817db25a665e5419e818e1","sha256:5fcb9a342081a9e0b683b01645620ca94238d4bafbae0bb811afc25984971da2"],
         ["client/src/features/orders/ui/providers/workflow-state/_order-fulfillment-context.example.ts","file","feature.workflow-state.runtime.example-order-fulfillment-order-fulfillment-context-ts","orders","ui","example","optional",null,"be4d8c769155194e185992eab8356290a8dab988d149c4955ce417c16e8a4d2c","sha256:be4d8c769155194e185992eab8356290a8dab988d149c4955ce417c16e8a4d2c","sha256:01ef16f22c2bcb6075f981e1b76c4c4460d7e2ba2cc6316e4b94d287e2876007"],
         ["client/src/features/orders/ui/providers/workflow-state/_order-fulfillment-provider.example.tsx","file","feature.workflow-state.runtime.example-order-fulfillment-order-fulfillment-provider-tsx","orders","ui","example","optional",null,"96828481fda8051b19caf0d6c5f4eb81a26a10b99027f5f91165ca19aa4473d6","sha256:96828481fda8051b19caf0d6c5f4eb81a26a10b99027f5f91165ca19aa4473d6","sha256:805dd2a65f8fc019ca08b65a5ef5794de56299fd624e1de2a4634a01ff5bd5f7"]
       ]
     },
     "mixed-query-zustand-xstate": {
-      "designSha256": "sha256:2959dafe78b94e38983767b88178c2656117ee2c75fb8c1a104b9a27163d6e78",
-      "referencesSha256": "sha256:c4e38a8f4dd61200bf2a58ad317b7454e16c180243636855a1443c37de3f0d4d",
+      "designSha256": "sha256:c7fe61d356b06ece641593045e07f0a2dc462be1b2cca622c915b40a39e49dea",
+      "referencesSha256": "sha256:28a819b44829735fa2acdad54f384e9df8160e4e9f3dc50aabc92e21f6e1c35c",
       "references": [
         {
           "feature": "orders",
           "nodes": 60
         }
       ],
-      "fingerprint": "a2d482fe46f442a198f364a1e6a3b52e07ff704c9021ee9f2d5c20c78eb49cf6",
-      "projectionSha256": "sha256:1ae74a669e6abcbf59ee49b142b608c545d40f950c13f447508277392e85711c",
+      "fingerprint": "f94dab8499f2d7254bd70c3437614ea07fec3a9416349d62eca110df1bda164d",
+      "projectionSha256": "sha256:0742b50ae5c78e24e281e44feab5ca39c82594cb4a0c32dd4ff689dc9685e4f2",
       "entries": [
         [".gitignore","file","tooling..gitignore","repository","tooling","structural","optional",[],"c92061f5501e71d41d42d710b3f9e2cd049fee57c96f690cc6774305865ed4c8","sha256:c92061f5501e71d41d42d710b3f9e2cd049fee57c96f690cc6774305865ed4c8","sha256:348c66c9530f55968011e6fa40a7c9fe3ee2dde17a0cfcc97d77a4b0922c0bec"],
         [".repoatlas","directory","tooling..repoatlas","repository","directory","structural","optional",[],null,null,"sha256:dde150c356be8e7627e9f86ea5f4fc1fffa2edbfd687ba6c4e707c73471f3211"],
@@ -719,7 +719,7 @@
         ["vite.config.js","file","tooling.vite.config.js","repository","tooling","structural","optional",[],"281654b942576234c41b108f6d020399b1600e3b5c4942d8be98e8a285497ad9","sha256:281654b942576234c41b108f6d020399b1600e3b5c4942d8be98e8a285497ad9","sha256:9e40c9b1fd2e1f2c0fb66f5d85ff9594549c78bef7604d0d965f5a2dbd857269"],
         ["vitest.config.js","file","tooling.vitest.config.js","repository","tooling","structural","optional",[],"603895c0f527514364b145e03f4a721d3f7022e569ec79a0cd05f08d9b6dd03d","sha256:603895c0f527514364b145e03f4a721d3f7022e569ec79a0cd05f08d9b6dd03d","sha256:24a35600acfb897b2af623341881208c144a79ce5f08b67e44619833119e5c5d"],
         [".repoatlas/README.md","file","tooling..repoatlas/README.md","repository","tooling","structural","optional",[],"350b11fb521ba3f74f5155a02dc1f5287332efeb2177ee479a1e54fd26269efd","sha256:350b11fb521ba3f74f5155a02dc1f5287332efeb2177ee479a1e54fd26269efd","sha256:2359a10ed289380038d3d3e3f2783c0d1a72f0de1891ef8d6f3e506700d0840f"],
-        [".repoatlas/config.yaml","file","tooling..repoatlas/config.yaml","repository","tooling","structural","optional",[],"7c3df6dd6a93250b9c641f415750ac1bf7e8998a405a897c5ef2e1e942883fbd","sha256:7c3df6dd6a93250b9c641f415750ac1bf7e8998a405a897c5ef2e1e942883fbd","sha256:f3011f6f1980b498803ac667f1ceb0acb9e70dbe15083a5c225b6f2fde4340dc"],
+        [".repoatlas/config.yaml","file","tooling..repoatlas/config.yaml","repository","tooling","structural","optional",[],"64b060c7728f2ec1a94fdb0594b6f102309b75524a677a34fff0739f380d1b9f","sha256:64b060c7728f2ec1a94fdb0594b6f102309b75524a677a34fff0739f380d1b9f","sha256:b6854a9c3df2ffb443b99f33d8c5fd6a9ab7cae9d7a541d85b396e6c6133f93b"],
         [".repoatlas/index.js","file","tooling..repoatlas/index.js","repository","tooling","structural","optional",[],"fa3b035a55a7d8b3a4a61e5ceb6a022b6a9c729182f7c5be0063ef394e100a29","sha256:fa3b035a55a7d8b3a4a61e5ceb6a022b6a9c729182f7c5be0063ef394e100a29","sha256:3a319bd3f89e226f380f938acdcff025a39ef492382417fd9ca8e5b793a50716"],
         [".repoatlas/knip.json","file","tooling..repoatlas/knip.json","repository","tooling","structural","optional",[],"35f093e2b84ccfcc9323c683291d26082722258467887f21837d01ce961c3ec2","sha256:35f093e2b84ccfcc9323c683291d26082722258467887f21837d01ce961c3ec2","sha256:8d2b64206ea45a6f2f664ad0f18086e2906a1c76decd2f5a87b9a4315c3edb29"],
         [".repoatlas/package.json","file","tooling..repoatlas/package.json","repository","tooling","structural","optional",[],"609158e6c5fbc237939fa3ddf7faab80ab690bdc0c8d584414a885130103c4e8","sha256:609158e6c5fbc237939fa3ddf7faab80ab690bdc0c8d584414a885130103c4e8","sha256:bb25930ad471046a05ad18e75767781a22fc775f802fbe1f8acf845a231f3096"],
@@ -741,7 +741,7 @@
         ["apps/portal/src/app/providers","directory","repository.app-providers","repository","composition","structural","optional",null,null,null,"sha256:ba67ec6fb11fb58f45a4295b01e886b9da316411f516668a9ca45d956b8f7bb7"],
         ["apps/portal/src/app/routes","directory","repository.app-routes","repository","composition","structural","optional",null,null,null,"sha256:38b5794c55e40bd58d1308ef1bb58e442ce40b437b35894154d19df279d9db0e"],
         ["apps/portal/src/assets/.gitkeep","file","repository.assets.gitkeep","repository","assets","structural","optional",null,"b4c076ff94e5f85a39a7cd1d25e671a968b71f2ea87828a3a347469be7b9a8e5","sha256:b4c076ff94e5f85a39a7cd1d25e671a968b71f2ea87828a3a347469be7b9a8e5","sha256:8036b219286a52a7a366e33b5584d45a7451aa8487c8ca0ec498ad72137e0022"],
-        ["apps/portal/src/features/orders","directory","feature.boundary","orders","feature","structural","optional",null,null,null,"sha256:edbf167d97bf0a35fb3742239d7446cb7785918a3da32a03d4df661ba6a5be2b"],
+        ["apps/portal/src/features/orders","directory","feature.boundary","orders","feature","structural","optional",null,null,null,"sha256:e7283b247d78548eaa82cad0a89e3c665f2b1df0a5feaa15992280af22bbd6b4"],
         ["apps/portal/src/shared/domain","directory","repository.shared-domain-dir","repository","domain","structural","optional",null,null,null,"sha256:3f335dc1689600c27ee257e8d407add067e551479644cf1f9ce3e1c9fc59e2e6"],
         ["apps/portal/src/shared/http","directory","transport.shared-http","repository","infrastructure","structural","required",null,null,null,"sha256:286173b3d8d6cebf41186df3c9253ac18752cbc32f87adda7bc4a269426e984c"],
         ["apps/portal/src/shared/lib","directory","repository.shared-lib","repository","shared","structural","optional",null,null,null,"sha256:c7acdb58a2cdf897eedebdc0d2c175a705423803c59f89154fd034e8cf531cec"],
@@ -780,7 +780,7 @@
         ["apps/portal/src/features/orders/model/greeting.ts","file","feature.domain.react-greeting-ts","orders","domain","starter","optional",null,"552bf7b0d35d9856ba4433ba4418304e30c611d31680d5b43236d4cf37cf4c8a","sha256:552bf7b0d35d9856ba4433ba4418304e30c611d31680d5b43236d4cf37cf4c8a","sha256:d63d634669b248ea3a439be20154784ff260946df6680dba0a2eeace287436e2"],
         ["apps/portal/src/features/orders/model/model.ts","file","feature.domain-model","orders","domain","starter","optional",null,"e03917ffc8fbb926837633985815c829057229b629f367093b32ae2acfb7e033","sha256:e03917ffc8fbb926837633985815c829057229b629f367093b32ae2acfb7e033","sha256:e890bbb7fe9f3928ddd29677ec1d58c742dfc19892a17c189fa6a10ea7b4d105"],
         ["apps/portal/src/features/orders/presentation/components","directory","feature.ui-components","orders","ui","structural","optional",null,null,null,"sha256:cde359992a2d649223635d957cad6f21730b7a9f46ff24b7cb288126d6f1ec2a"],
-        ["apps/portal/src/features/orders/presentation/hooks","directory","feature.ui-hooks","orders","ui","structural","optional",null,null,null,"sha256:dfe3f73ddd36dce9753d37de5b38e0e4398c78d8cfc09905bc5f58b6461b6398"],
+        ["apps/portal/src/features/orders/presentation/hooks","directory","feature.ui-hooks","orders","ui","structural","optional",null,null,null,"sha256:0970cdd31259f3f4d8d7d8bb5f156061893ad396fa6ab357aa624e877ab251ca"],
         ["apps/portal/src/features/orders/presentation/providers","directory","feature.ui-providers","orders","ui","structural","optional",null,null,null,"sha256:674b487145270f5398ca8f9459843c6b265354051c3c6b48b98625395ec049e9"],
         ["apps/portal/src/features/orders/presentation/state","directory","feature.ui-state-root","orders","ui","structural","required",null,null,null,"sha256:f896248ea96258c249360a85ccccfef86cfbd6aa16222bc17753cb4d127b5723"],
         ["apps/portal/src/features/orders/use-cases/ports","directory","feature.ports-dir","orders","application","structural","optional",null,null,null,"sha256:42ce79e62ce535178f2f1c7c91480f9957b1eef27257d100eeeba4fcc42d4fea"],
@@ -800,7 +800,7 @@
         ["apps/portal/src/features/orders/presentation/components/_shopping-cart.example.tsx","file","feature.ui-components.example-cart-state-shopping-cart-tsx","orders","ui","example","optional",null,"482c91135b43e5aa91ab699e1be5c62da1ca256e5e8e5133653fed934e73503d","sha256:482c91135b43e5aa91ab699e1be5c62da1ca256e5e8e5133653fed934e73503d","sha256:a5d09463193bbb2006c8106743c17cf2ae3b19810e061dfbca368d1e62aeff3e"],
         ["apps/portal/src/features/orders/presentation/components/greeting-form.tsx","file","feature.ui-components.react-greeting-form-tsx","orders","ui","starter","optional",null,"c0d624ec04b43b0486bc9b59cf0dee3a4089280166e49932d394e68872b4c8ab","sha256:c0d624ec04b43b0486bc9b59cf0dee3a4089280166e49932d394e68872b4c8ab","sha256:f73020f3ce8838ead24a0a9cde16d66b62f333f7e55b81295a7e91be16d0ac5e"],
         ["apps/portal/src/features/orders/presentation/components/ui-state-panel.tsx","file","feature.ui-components.zustand-ui-state-panel-tsx","orders","ui","starter","optional",null,"ce4820cfbc9f56cf180b6b2d30389dc46c4eabc1d18bcd28dac1f002812e3b7d","sha256:ce4820cfbc9f56cf180b6b2d30389dc46c4eabc1d18bcd28dac1f002812e3b7d","sha256:3ffafd1b4a56923dd968b8ee79ed5b178b76c0ffe7fe9732f704cfe5e6157fcb"],
-        ["apps/portal/src/features/orders/presentation/components/view-model.ts","file","feature.view-model-colocated","orders","ui","starter","optional",null,"1ae1d6353a69a8fde3b73f27c20cad889fd9ef3323976362b5fda90549796e02","sha256:1ae1d6353a69a8fde3b73f27c20cad889fd9ef3323976362b5fda90549796e02","sha256:dc07ca15b5895cc447e81151370c39bce5fd67fc05cb9f28f26556e73ea70d8f"],
+        ["apps/portal/src/features/orders/presentation/components/view-model.ts","file","feature.view-model-colocated","orders","ui","starter","optional",null,"0b967b346223b38bb01dad66900964e376a0d5f70dddb4ae7d451099b2b2d5b9","sha256:0b967b346223b38bb01dad66900964e376a0d5f70dddb4ae7d451099b2b2d5b9","sha256:1e62f137a387cb6168661f2ad81e2e69fe80203509106545383ce276f5a69e09"],
         ["apps/portal/src/features/orders/presentation/hooks/application-state","directory","feature.client-state.bindings","orders","ui","structural","optional",null,null,null,"sha256:3c1268cac01271d53b90f720c3da8754a4b55ca355b377a8075d243fb4527d40"],
         ["apps/portal/src/features/orders/presentation/hooks/ui-state","directory","feature.ui-state.bindings","orders","ui","structural","optional",null,null,null,"sha256:490ace7c638bf73b776e1b42d5cc65de9935d398bc44174d421fd36eb5c3beb4"],
         ["apps/portal/src/features/orders/presentation/hooks/workflow-state","directory","feature.workflow-state.bindings","orders","ui","structural","optional",null,null,null,"sha256:6a772372b26b8fb73b2045e9de346951be37b9791b9ab9914600d94e8e0880f2"],
@@ -822,7 +822,7 @@
         ["apps/portal/src/features/orders/adapters/api/cache/_orders-queries.example.ts","file","feature.server-cache.infrastructure.api.cache.example-tanstack-query-orders-orders-queries-ts","orders","infrastructure","example","optional",null,"27a682dc0acbd6fd700306616e031dfbbbc97296eb9030e761de05ba322f4709","sha256:27a682dc0acbd6fd700306616e031dfbbbc97296eb9030e761de05ba322f4709","sha256:3121f5e817faefa737505e5357b21acf6a0eb24a0b48596cba9cb443788e8491"],
         ["apps/portal/src/features/orders/presentation/hooks/application-state/_use-cart.example.ts","file","feature.client-state.bindings.example-cart-state-use-cart-ts","orders","ui","example","optional",null,"5c1d87c2d8e7f2c718d168677bcab0c81a29bc9f0eed37be5b1ae6a04a806623","sha256:5c1d87c2d8e7f2c718d168677bcab0c81a29bc9f0eed37be5b1ae6a04a806623","sha256:cb0b8a07286417ccdfbd73c83dc0b10a0283357f0e4e0169597dbcbdf3a54e55"],
         ["apps/portal/src/features/orders/presentation/hooks/ui-state/use-ui-state.ts","file","feature.ui-state.bindings.zustand-use-ui-state-ts","orders","ui","starter","optional",null,"68158d9b84075ef14c1304c20b7c946e13f08b10c8c988c97adc76c9d566d147","sha256:68158d9b84075ef14c1304c20b7c946e13f08b10c8c988c97adc76c9d566d147","sha256:107db6a6a213b07173f448c312b4a2b99705c359afa88482c527cd4d73cc9e9b"],
-        ["apps/portal/src/features/orders/presentation/hooks/workflow-state/_use-order-fulfillment.example.ts","file","feature.workflow-state.bindings.example-order-fulfillment-use-order-fulfillment-ts","orders","ui","example","optional",null,"846dbb44b8feb99d5799e82ae3bb465a7f60cf872c1155ecc9b5abc299268581","sha256:846dbb44b8feb99d5799e82ae3bb465a7f60cf872c1155ecc9b5abc299268581","sha256:d99481c454f7e11d172274be9210369541a177a62a7d66dfdbfff5794c3b0345"],
+        ["apps/portal/src/features/orders/presentation/hooks/workflow-state/_use-order-fulfillment.example.ts","file","feature.workflow-state.bindings.example-order-fulfillment-use-order-fulfillment-ts","orders","ui","example","optional",null,"5e91031ecca1258e140ba478b83c9cfe47e714e5fbdcaf5b715746f65a06c486","sha256:5e91031ecca1258e140ba478b83c9cfe47e714e5fbdcaf5b715746f65a06c486","sha256:d395e04086c4c1a5d077851f63713c95befe96f4d277f21e1363de722358c1c7"],
         ["apps/portal/src/features/orders/presentation/providers/application-state/_cart-context.example.ts","file","feature.client-state.runtime.example-cart-state-cart-context-ts","orders","ui","example","optional",null,"4e57156f61354ba6407c19dbdf65474756231021a91c26e01d2fc6a52838b6bc","sha256:4e57156f61354ba6407c19dbdf65474756231021a91c26e01d2fc6a52838b6bc","sha256:fe04d6adc8ff7253f9437b6110bccd98aeb87c717962de3ac2dbcd88b4427299"],
         ["apps/portal/src/features/orders/presentation/providers/application-state/_cart-provider.example.tsx","file","feature.client-state.runtime.example-cart-state-cart-provider-tsx","orders","ui","example","optional",null,"f8f95c1be74ae537701e7cb1adb5632679add6f821e52075f27a0f75e7c63848","sha256:f8f95c1be74ae537701e7cb1adb5632679add6f821e52075f27a0f75e7c63848","sha256:b2835ff77c06655ad760bdfad469e9f350b2fb1efe8fbebcd0f3b3aa416e358b"],
         ["apps/portal/src/features/orders/presentation/providers/ui-state/ui-state-context.ts","file","feature.ui-state.runtime.zustand-ui-state-context-ts","orders","ui","starter","optional",null,"d75126a926b806ff7c1fb5462f643d485bd900f015776ee20e81c1d4eb7be239","sha256:d75126a926b806ff7c1fb5462f643d485bd900f015776ee20e81c1d4eb7be239","sha256:11d0112ff78c8010a9842e5abb88e9bc66651345b9757747153add21ac6470f8"],
@@ -861,11 +861,11 @@
         "executable": false,
         "status": "reviewable",
         "fingerprints": {
-          "configuration": "sha256:34f588e6a29d7cfdd75878ae3cadf8350c6623603149d97d59b747254aa9fed6",
-          "catalog": "sha256:94f92afc9f9cfa02a119ceb0c1b4bb09372168883451438502981fe234ffca6f",
-          "files": "sha256:02ee1a20998d7f5da7de33ee5efa9685eb51ab67ae2642d890bfe0618f7da3d2"
+          "configuration": "sha256:bd3aca19cadc1e75d8344ac17f6adf98e86f846895f8d43e5c0dd280b13e279e",
+          "catalog": "sha256:45b8441d7522cc9648ea95d6a4b523f85ca5db0780536a8f0d71cd92093f00a6",
+          "files": "sha256:8b8137bc20b2c27b42130e0084826c717ffaa0e7e5270025dccf5fa49942b067"
         },
-        "id": "sha256:0b86ed666fd9540ba2d2477bfae0bb1900b60e77b0e483e239a8e3ecedb8e330",
+        "id": "sha256:268aa389bb7f42ca1c40e989d724d00a033b6c452526a4a2d6060637bbf5c6b7",
         "operations": [
           {
             "kind": "update-config",
@@ -933,15 +933,15 @@
         "tasks": [],
         "blockers": [],
         "sections": {
-          "targetContractSha256": "sha256:11ede74f7a6d1e1377f191949a38443b9d20358e56d247d5ae718e3c2cfbaf04",
-          "choicesSha256": "sha256:5f8d6ae0409880c1fe104bfc30f4593c3650d4ee8205073e184764c03b18f7f5",
-          "boundariesSha256": "sha256:8372732d01f193594b7b2518e02059c969a7a69407fe6f227e61fad39b5858c5",
+          "targetContractSha256": "sha256:2b2ee27c72993ae9c414b182261e251ad12eea1ca276082f77a1cd624e12e1d9",
+          "choicesSha256": "sha256:aefaecca7409c257197fcd57315c33f5c7f4c2821572fa561949edb102743126",
+          "boundariesSha256": "sha256:19687ab06cb92adccf9c87a6725af6bbab1de53444b1d1bed6eb0f830d392979",
           "moduleBoundariesSha256": "sha256:40e6cf1f6a4360cf3bc45d9519221c24161d226523c2fb606af98828378ea211",
-          "policiesSha256": "sha256:2588de37c5fe9dd512009547ae755d4fa45b9d042386db5692f85e39b8e2443f",
+          "policiesSha256": "sha256:9d96060147a8b91db270bcb0155a2a19f05dac7714549ae94e46a4cf63fa47fc",
           "repositoryRequirementsSha256": "sha256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
           "impactSha256": "sha256:95ea7c59acc0d53b959349e17073e3e22c299513301f2dae659e33da6da0a18e",
           "limitationsSha256": "sha256:6db8c77827645cd232823932ca458a66680159f385cdf9d7ae638e54f5b73b74",
-          "preconditionsSha256": "sha256:02ee1a20998d7f5da7de33ee5efa9685eb51ab67ae2642d890bfe0618f7da3d2"
+          "preconditionsSha256": "sha256:8b8137bc20b2c27b42130e0084826c717ffaa0e7e5270025dccf5fa49942b067"
         }
       }
     },
@@ -966,11 +966,11 @@
         "executable": false,
         "status": "manual",
         "fingerprints": {
-          "configuration": "sha256:927e85e00b1d83dae02a16441eedd77163703b2433d7fc21eba42dcb9876d261",
-          "catalog": "sha256:94f92afc9f9cfa02a119ceb0c1b4bb09372168883451438502981fe234ffca6f",
+          "configuration": "sha256:66fdbc7422cf1fabefff88fda0cd5cb5ccaaa0be903c6bb62a0750c134ff7198",
+          "catalog": "sha256:45b8441d7522cc9648ea95d6a4b523f85ca5db0780536a8f0d71cd92093f00a6",
           "files": "sha256:686f22b255a56cde7d4d6435060f9dff3de063175774113ea6e715b36d3ddb91"
         },
-        "id": "sha256:0fc46ba95e57b2db76eb5b008a69c32d606814add881710c1fb1ef77c082725b",
+        "id": "sha256:a556cdf08fac8503120e07b40e93ecf61d4160b8fb8620de965888a0d1170e30",
         "operations": [
           {
             "kind": "update-config",
@@ -1022,7 +1022,7 @@
         ],
         "blockers": [],
         "sections": {
-          "targetContractSha256": "sha256:5e07498b666bb4466369f7b1fe5c6423e2cb0b0eb0b7a09118ca177d38c42d9c",
+          "targetContractSha256": "sha256:273ac0b75674c6950b8a9fb607eb5fe398f87d899b83a432ea329077dcc98c6f",
           "choicesSha256": "sha256:5aaa5362e92d041c997ecbd978e4e77962e3247a9165f983c94ce2097750aabe",
           "boundariesSha256": "sha256:c9ff207c4283f0e479d3a3c87cf4024b717d5e01274a90ca44a1f38188f1e83e",
           "moduleBoundariesSha256": "sha256:2f0ee6a43ffbb970d657b134beb762088b2c512db21b7854042817f1c5f3252a",
@@ -1059,11 +1059,11 @@
         "status": "requires-work",
         "requiresWork": true,
         "fingerprints": {
-          "configuration": "sha256:34f588e6a29d7cfdd75878ae3cadf8350c6623603149d97d59b747254aa9fed6",
-          "catalog": "sha256:94f92afc9f9cfa02a119ceb0c1b4bb09372168883451438502981fe234ffca6f",
+          "configuration": "sha256:bd3aca19cadc1e75d8344ac17f6adf98e86f846895f8d43e5c0dd280b13e279e",
+          "catalog": "sha256:45b8441d7522cc9648ea95d6a4b523f85ca5db0780536a8f0d71cd92093f00a6",
           "files": "sha256:7d97c8c14f8181ceabebec05938d5616988c6b8d60b8e86603b9d771c824ff7f"
         },
-        "id": "sha256:7da791289ef23c11e20cba98ac56760ccecddab6f9cd18c9f13424a4420996e4",
+        "id": "sha256:c8d6f25b4fb20eef33880b406a86c07c0a070fe22609e8741f35b1ae3b9ebb1f",
         "operations": [
           {
             "kind": "update-config",
@@ -1175,9 +1175,9 @@
         ],
         "blockers": [],
         "sections": {
-          "targetContractSha256": "sha256:030d03e412ba0e8c70366dc89eecbe38d2964b0d8c4abfddc0ccdec801ad115d",
+          "targetContractSha256": "sha256:e2dac918b45c6a88f824003b59469228b62e85e4e1f1469727dcba91c6587386",
           "choicesSha256": "sha256:1e4ece633a945fa548a2168492f42661816f7f4f47dc1d8d909b0f7d5c0b3b72",
-          "boundariesSha256": "sha256:b441c7c1eb0c6b2837afc25e056e996c21c1c80ae036668a573b75609db14e02",
+          "boundariesSha256": "sha256:3c01bd6025677dffb31bab84820cca04b236bc3c55d6e6dafc2b1bb985926a53",
           "moduleBoundariesSha256": "sha256:40e6cf1f6a4360cf3bc45d9519221c24161d226523c2fb606af98828378ea211",
           "policiesSha256": "sha256:c51cd7e38b9e7e66781aa6276e4f6f95a27654e0b8706aae69c0032f6f7dcec0",
           "repositoryRequirementsSha256": "sha256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
@@ -1215,11 +1215,11 @@
         "status": "requires-work",
         "requiresWork": true,
         "fingerprints": {
-          "configuration": "sha256:34f588e6a29d7cfdd75878ae3cadf8350c6623603149d97d59b747254aa9fed6",
-          "catalog": "sha256:94f92afc9f9cfa02a119ceb0c1b4bb09372168883451438502981fe234ffca6f",
+          "configuration": "sha256:bd3aca19cadc1e75d8344ac17f6adf98e86f846895f8d43e5c0dd280b13e279e",
+          "catalog": "sha256:45b8441d7522cc9648ea95d6a4b523f85ca5db0780536a8f0d71cd92093f00a6",
           "files": "sha256:069ca1aff1c9079d90e89da0c70ebf3dcdf8dbed9f83d332d6134bc23a36ff64"
         },
-        "id": "sha256:ef225e11e88eaf375d6b4217e9b50de925d565caec16de52cc759b9bb495d37e",
+        "id": "sha256:8a836537d0366560d4e8735e2358f34c90b50deadec8aeb6303952dfda34306a",
         "operations": [
           {
             "kind": "update-config",
@@ -1346,7 +1346,7 @@
         ],
         "blockers": [],
         "sections": {
-          "targetContractSha256": "sha256:0c321ddbce5a02e19d8fb5060bad7d6a0c3d45bd5c795d83ca264be16d7bc0b8",
+          "targetContractSha256": "sha256:c8f2ed2e8de515851b76b6947ca7417c75457e467db86e9d5e5b0ba5280a6ba4",
           "choicesSha256": "sha256:998f6dddceb1bd4325adc1cb1256bc3982ab128ec0809e1f6a1d166eb47c3fc2",
           "boundariesSha256": "sha256:cc9f4156fc84ca250d58c446c7dbb42a076b75759e5423f4b24c0b8ccfbac709",
           "moduleBoundariesSha256": "sha256:5b38b0343349f6967424e116d9910d38765e6c758b11dc8c1429d0de90e27b62",

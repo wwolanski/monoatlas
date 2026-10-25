@@ -6,7 +6,7 @@
       {
         "id": "ui-hook-placement",
         "label": "Presentation hook responsibility",
-        "description": "Recognized ordinary hooks follow the selected UI boundary; models and state-owned children keep their own responsibilities.",
+        "description": "Recognized ordinary hooks follow the fixed ui/hooks boundary; models and state-owned children keep their own responsibilities.",
         "policy": "ui-ownership",
         "kind": "responsibility-location",
         "scope": "feature",
@@ -28,6 +28,32 @@
         "checks": [{ "rule": "ARCH-031", "evidence": "recognized-hook-declaration", "limitations": "Arbitrary wrapper semantics and hook responsibility require review." }],
         "combination": "all-constraints",
         "projection": { "support": "metadata-only", "reason": "M1 declares the contract; shared evaluation and spatial projection follow in M2/M3." }
+      },
+      {
+        "id": "ui-model-placement",
+        "label": "Presentation model placement",
+        "description": "Pure presentation files follow independently selected model, mapper and formatter boundaries; classification does not prove semantic purity.",
+        "policy": "ui-ownership",
+        "kind": "responsibility-location",
+        "scope": "feature",
+        "module": "ui",
+        "subject": "presentation-model-placement",
+        "area": { "role": ["ui"] },
+        "targets": { "role": ["ui"], "uiRole": ["model", "mapper", "formatter"] },
+        "parameters": {
+          "placement": { "source": "decision", "id": "ui-model", "influence": "scope", "purposes": ["establishment", "target"] },
+          "mappers": { "source": "decision", "id": "ui-model-mappers", "influence": "scope", "purposes": ["target"] },
+          "formatters": { "source": "decision", "id": "ui-model-formatters", "influence": "scope", "purposes": ["target"] },
+          "uiRole": { "source": "role", "field": "uiRole", "influence": "scope", "purposes": ["target"] }
+        },
+        "establishedBy": "placement",
+        "conditions": [
+          { "id": "recognized-ui-file", "description": "The checker recognizes conventional model, mapper and formatter filenames and files contained by their declared directories; other helper responsibility needs review." },
+          { "id": "placement-choice", "description": "Mapper and formatter directories are available only with ui-model=directory; selection does not require a starter file." }
+        ],
+        "checks": [{ "rule": "ARCH-034", "evidence": "recognized-presentation-file-location", "limitations": "Filename and directory classification is a static convention; it does not establish that every operation is a presentation concern." }],
+        "combination": "all-constraints",
+        "projection": { "support": "metadata-only", "reason": "The catalog declares ownership and placement inputs; checker execution and semantic review remain separate." }
       },
       {
         "id": "ui-local-state",
@@ -60,29 +86,34 @@
       {
         "id": "ui-model-purity",
         "label": "Presentation model runtime dependencies",
-        "description": "Declared presentation models reject recognized React and state runtime values; type-only dependencies remain independent.",
+        "description": "Declared presentation models, mappers and formatters reject recognized React and state runtime values; recognized direct input mutation and side effects are also checked.",
         "policy": "ui-ownership",
         "kind": "dependency-access",
         "scope": "feature",
         "module": "ui",
         "subject": "presentation-model-runtime",
-        "area": { "role": ["ui"], "uiRole": ["model"] },
-        "targets": { "role": ["ui"], "uiRole": ["model"] },
+        "area": { "role": ["ui"], "uiRole": ["model", "mapper", "formatter"] },
+        "targets": { "role": ["ui"], "uiRole": ["model", "mapper", "formatter"] },
         "parameters": {
           "placement": { "source": "decision", "id": "ui-model", "influence": "scope", "purposes": ["establishment", "target"] },
+          "mappers": { "source": "decision", "id": "ui-model-mappers", "influence": "scope", "purposes": ["target"] },
+          "formatters": { "source": "decision", "id": "ui-model-formatters", "influence": "scope", "purposes": ["target"] },
           "uiRole": { "source": "role", "field": "uiRole", "influence": "scope", "purposes": ["target"] },
           "state": { "source": "state-contract", "field": "statePolicy", "influence": "context", "purposes": ["parameterization"] }
         },
         "establishedBy": "placement",
-        "conditions": [{ "id": "runtime-value", "description": "Requires a recognized runtime value import, use or re-export; arbitrary helper purity needs review." }],
-        "checks": [{ "rule": "ARCH-033", "evidence": "recognized-model-runtime-dependency", "limitations": "Colocated model classification covers the declared model file, not every nearby helper." }],
+        "conditions": [
+          { "id": "runtime-value", "description": "Recognizes React and state runtime values imported, used or re-exported by classified presentation files; type-only dependencies remain independent." },
+          { "id": "recognized-effects", "description": "Recognizes direct input mutation and supported side-effect patterns; arbitrary helper behavior still requires review." }
+        ],
+        "checks": [{ "rule": "ARCH-033", "evidence": "recognized-model-runtime-dependency", "limitations": "Static analysis covers recognized imports, mutations and effects in classified presentation files; it does not prove arbitrary helper purity." }],
         "combination": "all-constraints",
         "projection": { "support": "metadata-only", "reason": "Dependency recognition and the shared evaluator remain separate from these metadata." }
       },
       {
         "id": "ui-hook-structure",
         "label": "Presentation hook structure",
-        "description": "Selected hook locations reuse resolved node presence; optional directories are not required starter code.",
+        "description": "The fixed hook location reuses resolved node presence; its optional directory is not required starter code.",
         "policy": "ui-ownership",
         "kind": "structural-requirement",
         "scope": "feature",
@@ -110,9 +141,11 @@
         "module": "ui",
         "subject": "presentation-model-structure",
         "area": { "role": ["ui"] },
-        "targets": { "role": ["ui"], "uiRole": ["model"] },
+        "targets": { "role": ["ui"], "uiRole": ["model", "mapper", "formatter"] },
         "parameters": {
           "placement": { "source": "decision", "id": "ui-model", "influence": "scope", "purposes": ["establishment", "target"] },
+          "mappers": { "source": "decision", "id": "ui-model-mappers", "influence": "scope", "purposes": ["target"] },
+          "formatters": { "source": "decision", "id": "ui-model-formatters", "influence": "scope", "purposes": ["target"] },
           "uiRole": { "source": "role", "field": "uiRole", "influence": "scope", "purposes": ["target"] }
         },
         "establishedBy": "placement",
@@ -792,8 +825,10 @@
         "ui-state-selectors": "colocated",
         "ui-state-actions": "colocated",
         "workflow-engine": "custom",
-        "ui-hooks": "colocated",
+        "ui-hooks": "directory",
         "ui-model": "colocated",
+        "ui-model-mappers": "colocated",
+        "ui-model-formatters": "colocated",
         "state-subscriptions": "selected",
         "ui-state-subscriptions": "selected",
         "global-state-engine": "react",
@@ -829,6 +864,8 @@
         "workflow-engine",
         "ui-hooks",
         "ui-model",
+        "ui-model-mappers",
+        "ui-model-formatters",
         "state-subscriptions",
         "ui-state-subscriptions",
         "ui-local-state"
@@ -2398,7 +2435,7 @@
         "ui"
       ],
       "requires": [],
-      "default": "colocated",
+      "default": "directory",
       "identity": {
         "icon": "panels",
         "color": "amber"
@@ -2407,20 +2444,11 @@
         "ui-ownership"
       ],
       "label": "Presentation hooks placement",
-      "description": "Place ordinary custom React hooks beside components or under hooks/. Managed state bindings keep their own child boundaries in either layout.",
+      "description": "Ordinary custom React hooks use the feature's optional ui/hooks boundary. Managed state bindings keep their own child boundaries within it.",
       "options": {
-        "colocated": {
-          "label": "Beside components",
-          "description": "Place ordinary hooks (for example useDebounce) beside their components. State hooks stay in named ui/hooks/<state-owner>/ folders, so ui/hooks may still appear in the tree.",
-          "identity": {
-            "icon": "link",
-            "color": "amber"
-          },
-          "nodes": []
-        },
         "directory": {
-          "label": "Hooks directory",
-          "description": "Place ordinary hooks (for example useDebounce) under ui/hooks/ or its general-purpose subfolders. State hooks keep their named subfolders; changing this choice changes ordinary hook placement even when the tree already contains ui/hooks.",
+          "label": "UI hooks boundary",
+          "description": "Place ordinary hooks (for example useDebounce) under ui/hooks/ or its general-purpose subfolders. State hooks keep their named subfolders. This optional boundary is the fixed RepoAtlas convention.",
           "identity": {
             "icon": "folder-tree",
             "color": "amber"
@@ -2452,7 +2480,7 @@
       "options": {
         "colocated": {
           "label": "Beside components",
-          "description": "Keep view-model functions beside the components they serve.",
+          "description": "Keep pure presentation models and colocated transformations beside components. With neutral starters enabled, seed includes components/view-model.ts.",
           "identity": {
             "icon": "link",
             "color": "amber"
@@ -2473,14 +2501,15 @@
               "seedSelection": "file",
               "uiRole": "model",
               "rules": [
-                "ARCH-033"
+                "ARCH-033",
+                "ARCH-034"
               ]
             }
           ]
         },
         "directory": {
           "label": "Model directory",
-          "description": "Group pure presentation helpers in ui/model. React hooks belong to their selected UI boundary.",
+          "description": "Group pure presentation helpers in ui/model, with independent mapper and formatter layouts. With neutral starters enabled, seed includes model/view-model.ts.",
           "identity": {
             "icon": "folder-tree",
             "color": "amber"
@@ -2498,8 +2527,8 @@
               "open": true,
               "description": "Pure presentation helpers; shared-state projections belong to their owner’s selectors.",
               "rules": [
-                "ARCH-031",
-                "ARCH-033"
+                "ARCH-033",
+                "ARCH-034"
               ],
               "uiRole": "model"
             },
@@ -2518,7 +2547,166 @@
               "seedSelection": "file",
               "uiRole": "model",
               "rules": [
-                "ARCH-033"
+                "ARCH-033",
+                "ARCH-034"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "ui-model-mappers": {
+      "scope": "feature",
+      "module": "ui",
+      "affects": [
+        "ui"
+      ],
+      "requires": [],
+      "default": "colocated",
+      "identity": {
+        "icon": "arrow-right-left",
+        "color": "amber"
+      },
+      "policies": [
+        "ui-ownership"
+      ],
+      "label": "Presentation mapper placement",
+      "description": "Place view-specific presentation mappers beside model files or in an independent subdirectory.",
+      "options": {
+        "colocated": {
+          "label": "Beside models",
+          "description": "Keep mapper files beside their models: beside components with ui-model=colocated or in ui/model/ with ui-model=directory.",
+          "identity": {
+            "icon": "link",
+            "color": "amber"
+          },
+          "nodes": []
+        },
+        "directory": {
+          "label": "Mapper directory",
+          "description": "Place pure presentation mappers in ui/model/mappers/. With neutral starters enabled, seed includes mappers/mappers.ts.",
+          "identity": {
+            "icon": "folder-tree",
+            "color": "amber"
+          },
+          "requiresDecisions": {
+            "ui-model": [
+              "directory"
+            ]
+          },
+          "nodes": [
+            {
+              "nodeId": "feature.ui-model-mappers",
+              "path": "{ui}/model/mappers",
+              "description": "Optional boundary for pure view-specific mapping between application values and presentation values.",
+              "role": "ui",
+              "module": "ui",
+              "owner": "feature",
+              "contentKind": "structural",
+              "presence": "optional",
+              "open": true,
+              "uiRole": "mapper",
+              "rules": [
+                "ARCH-033",
+                "ARCH-034"
+              ]
+            },
+            {
+              "nodeId": "feature.ui-model-mappers-starter",
+              "path": "{ui}/model/mappers/mappers.ts",
+              "description": "Pure presentation mappers.",
+              "role": "ui",
+              "module": "ui",
+              "owner": "feature",
+              "kind": "file",
+              "contentKind": "starter",
+              "presence": "optional",
+              "templateId": "seed.starter.presentation-mappers",
+              "templateVersion": 1,
+              "seedSelection": "file",
+              "uiRole": "mapper",
+              "rules": [
+                "ARCH-033",
+                "ARCH-034"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "ui-model-formatters": {
+      "scope": "feature",
+      "module": "ui",
+      "affects": [
+        "ui"
+      ],
+      "requires": [],
+      "default": "colocated",
+      "identity": {
+        "icon": "braces",
+        "color": "amber"
+      },
+      "policies": [
+        "ui-ownership"
+      ],
+      "label": "Presentation formatter placement",
+      "description": "Place view-specific presentation formatters beside model files or in an independent subdirectory.",
+      "options": {
+        "colocated": {
+          "label": "Beside models",
+          "description": "Keep formatter files beside their models: beside components with ui-model=colocated or in ui/model/ with ui-model=directory.",
+          "identity": {
+            "icon": "link",
+            "color": "amber"
+          },
+          "nodes": []
+        },
+        "directory": {
+          "label": "Formatter directory",
+          "description": "Place pure presentation formatters in ui/model/formatters/. With neutral starters enabled, seed includes formatters/formatters.ts.",
+          "identity": {
+            "icon": "folder-tree",
+            "color": "amber"
+          },
+          "requiresDecisions": {
+            "ui-model": [
+              "directory"
+            ]
+          },
+          "nodes": [
+            {
+              "nodeId": "feature.ui-model-formatters",
+              "path": "{ui}/model/formatters",
+              "description": "Optional boundary for pure presentation formatting that turns view values into display-ready output.",
+              "role": "ui",
+              "module": "ui",
+              "owner": "feature",
+              "contentKind": "structural",
+              "presence": "optional",
+              "open": true,
+              "uiRole": "formatter",
+              "rules": [
+                "ARCH-033",
+                "ARCH-034"
+              ]
+            },
+            {
+              "nodeId": "feature.ui-model-formatters-starter",
+              "path": "{ui}/model/formatters/formatters.ts",
+              "description": "Pure presentation formatters.",
+              "role": "ui",
+              "module": "ui",
+              "owner": "feature",
+              "kind": "file",
+              "contentKind": "starter",
+              "presence": "optional",
+              "templateId": "seed.starter.presentation-formatters",
+              "templateVersion": 1,
+              "seedSelection": "file",
+              "uiRole": "formatter",
+              "rules": [
+                "ARCH-033",
+                "ARCH-034"
               ]
             }
           ]
@@ -2928,7 +3116,7 @@
       "options": {
         "components": {
           "label": "Components only",
-          "description": "Keep ordinary local state inside UI component functions. Presentation hooks, including hooks beside components, may integrate React and subscribe to shared state but do not own local useState/useReducer state. Selected React shared-state runtimes and lazy Zustand store initialization remain available.",
+          "description": "Keep ordinary local state inside UI component functions. Presentation hooks in ui/hooks may integrate React and subscribe to shared state but do not own local useState/useReducer state. Selected React shared-state runtimes and lazy Zustand store initialization remain available.",
           "identity": {
             "icon": "panels",
             "color": "amber"
@@ -3246,7 +3434,14 @@
           "rules": [
             "ARCH-031"
           ],
-          "description": "Recognized custom hook declarations follow the selected UI hook boundary."
+          "description": "Recognized custom hook declarations follow the fixed ui/hooks boundary."
+        },
+        {
+          "kind": "responsibility",
+          "rules": [
+            "ARCH-034"
+          ],
+          "description": "Recognized model, mapper and formatter files follow their selected UI placement decisions. Naming and placement do not prove semantic ownership."
         },
         {
           "kind": "structure",
@@ -3275,7 +3470,7 @@
           "rules": [
             "ARCH-033"
           ],
-          "description": "Declared presentation model files and directories reject recognized React and state runtime values. Purity of arbitrary colocated helpers requires review."
+          "description": "Recognized presentation models, mappers and formatters reject React and state runtime values, direct input mutation and supported side effects. Static recognition does not prove arbitrary helper purity."
         }
       ]
     },

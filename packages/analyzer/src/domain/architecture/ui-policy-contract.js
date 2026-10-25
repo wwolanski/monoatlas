@@ -1,3 +1,4 @@
+import { isPresentationModel, modelPlacementTarget } from "#src/domain/architecture/ui-model-contract.js";
 import { architectureDecisionCatalog } from "#src/domain/architecture/decisions.js";
 import { resolvePolicyEffectMetadata } from "#src/domain/architecture/policy-effect-metadata.js";
 
@@ -18,12 +19,9 @@ function hookPlacement(effect, { reference, node, path, facts }) {
   }
   if (facts.recognizedHook === false) return result("out-of-scope", "No recognized presentation hook declaration was supplied.");
   const placement = effect.parameters.placement;
-  if (!["colocated", "directory"].includes(placement)) return result("unknown", "The effective hook placement is unavailable.");
-  const components = reference.nodes.find((entry) => entry.owner === effect.owner && entry.uiRole === "components");
+  if (placement !== "directory") return result("unknown", "The effective hook placement is unavailable.");
   const hooks = reference.nodes.find((entry) => entry.owner === effect.owner && entry.uiRole === "hooks");
-  // Preserve ARCH-031's existing exact generic-hook boundary and colocated path semantics.
-  const allowed = placement === "colocated" ? within(node.path, components)
-    : Boolean(hooks && node.nodeId === hooks.nodeId && within(path, hooks));
+  const allowed = Boolean(hooks && node.nodeId === hooks.nodeId && within(path, hooks) && !isPresentationModel(node));
   const conditions = [condition("recognized-hook", "Applies to a hook declaration recognized by the adapter.")];
   return result(allowed ? facts.recognizedHook ? "allowed" : "conditional" : "forbidden",
     allowed ? "Recognized presentation hooks use the selected hook boundary."
@@ -32,7 +30,7 @@ function hookPlacement(effect, { reference, node, path, facts }) {
 
 function localState(effect, { reference, node, path, facts }) {
   const responsibility = node.statePolicy?.responsibility;
-  if (node.uiRole === "model" || responsibility && responsibility !== "runtime") {
+  if (isPresentationModel(node) || responsibility && responsibility !== "runtime") {
     return result("out-of-scope", "Models, bindings, definitions and selectors retain their independent controls.");
   }
   if (facts.api !== undefined && !["useState", "useReducer"].includes(facts.api)) {
@@ -55,7 +53,7 @@ function localState(effect, { reference, node, path, facts }) {
   const components = reference.nodes.find((entry) => entry.owner === effect.owner && entry.uiRole === "components");
   const hooks = reference.nodes.find((entry) => entry.owner === effect.owner && entry.uiRole === "hooks");
   const hooksAllowed = mode === "components-and-hooks";
-  const hookBoundary = effect.parameters.hooks === "colocated" ? components : hooks;
+  const hookBoundary = hooks;
   const inComponents = within(path, components);
   const inHooks = hooksAllowed && within(path, hookBoundary);
   const conditions = [recognition, condition(hooksAllowed ? "component-or-presentation-hook-function" : "component-function",
@@ -70,19 +68,31 @@ function localState(effect, { reference, node, path, facts }) {
 }
 
 function modelPurity(_effect, { node, facts }) {
-  if (node.uiRole !== "model") return result("out-of-scope", "Only declared presentation model boundaries use this contract.");
+  if (!isPresentationModel(node)) return result("out-of-scope", "Only recognized presentation models, mappers and formatters use this contract.");
+  if (facts.inputMutation || facts.externalEffect) return result("forbidden", "Presentation transformations must not mutate their inputs or invoke recognized external effects.");
   if (facts.dependencyKind === "type" || facts.runtimeDependency === false) {
-    return result("allowed", "Type-only dependencies and dependencies without recognized runtime values do not violate this contract.");
+    return result("allowed", "This dependency does not violate the presentation runtime boundary; layer import policies still apply.");
   }
-  const conditions = [condition("runtime-value", "Requires a recognized React or state runtime value import, use or static re-export; arbitrary helper purity needs review.")];
+  const conditions = [condition("runtime-value", "Requires recognized runtime import or re-export evidence; arbitrary helper purity needs review.")];
   return result(facts.runtimeDependency === true ? "forbidden" : "conditional",
-    "Declared presentation models must remain independent of recognized React and state runtime values.", conditions);
+    "Presentation models, mappers and formatters must remain independent of React, state, UI consumers and application operations.", conditions);
+}
+
+function modelPlacement(effect, { reference, node, path }) {
+  if (!isPresentationModel(node)) return result("out-of-scope", "Only recognized presentation model roles use this placement contract.");
+  const target = modelPlacementTarget(reference, effect.parameters, node);
+  if (!target) return result("unknown", "The selected presentation model boundary is unavailable.");
+  const inside = path === target || path.startsWith(`${target}/`);
+  const child = path.slice(target.length + 1).split("/")[0];
+  const separatedChild = ["mappers", "formatters"].includes(child);
+  const allowed = inside && !separatedChild;
+  return result(allowed ? "allowed" : "forbidden", `Place ${node.uiRole} code in ${target}/, keeping separately selected mapper and formatter boundaries independent.`);
 }
 
 function structure(effect, { reference, node, path }) {
   const uiRole = effect.definitionId === "ui-model-structure" ? "model"
     : effect.parameters.placement === "colocated" ? "components" : "hooks";
-  const target = path === node.path && reference.nodes.some((entry) => entry.owner === effect.owner && entry.path === node.path && entry.uiRole === uiRole);
+  const target = path === node.path && reference.nodes.some((entry) => entry.owner === effect.owner && entry.path === node.path && (effect.definitionId === "ui-model-structure" ? isPresentationModel(entry) : entry.uiRole === uiRole));
   if (!target) return result("out-of-scope", "This node is outside the selected structural target.");
   const presence = ["optional", "required"].includes(node.presence) ? node.presence : "unknown";
   return result("out-of-scope", "Structural presence comes from the resolved node; selecting a layout does not require optional starter code.",
@@ -93,6 +103,7 @@ const evaluators = Object.freeze({
   "ui-hook-placement": hookPlacement,
   "ui-local-state": localState,
   "ui-model-purity": modelPurity,
+  "ui-model-placement": modelPlacement,
   "ui-hook-structure": structure,
   "ui-model-structure": structure,
 });

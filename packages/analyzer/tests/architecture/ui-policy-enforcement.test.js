@@ -50,20 +50,20 @@ function harness(architecture) {
 
 const configurations = [false, "react", "zustand", "custom"].flatMap((engine) =>
   ["components", "components-and-hooks"].flatMap((mode) =>
-    ["colocated", "directory"].flatMap((hooks) => ["colocated", "directory"].map((model) => ({ engine, mode, hooks, model })))));
+    ["colocated", "directory"].map((model) => ({ engine, mode, model }))));
 
 describe("M2 checker and shared-contract acceptance matrix", () => {
-  it.each(configurations)("enforces positive and negative cases with $engine state, $mode, $hooks hooks and $model models", ({ engine, mode, hooks, model }) => {
+  it.each(configurations)("enforces positive and negative cases with $engine state, $mode and $model model layout", ({ engine, mode, model }) => {
     const architecture = { version: 2, layers: { ui: "presentation" },
       extensions: { "ui-state": Boolean(engine), "client-state": false, "workflow-state": false },
-      decisions: { "ui-hooks": hooks, "ui-model": model, "ui-local-state": mode,
+      decisions: { "ui-hooks": "directory", "ui-model": model, "ui-local-state": mode,
         ...(engine ? { "ui-state-engine": engine, "ui-state-selectors": "directory" } : {}) } };
     const fixture = harness(architecture);
     const ref = fixture.reference();
     const base = "client/src/modules/orders/presentation";
     const componentPath = `${base}/components/Panel.tsx`;
-    const selectedHook = `${base}/${hooks === "colocated" ? "components" : "hooks"}/use-filter.ts`;
-    const wrongHook = `${base}/${hooks === "colocated" ? "hooks" : "components"}/use-filter.ts`;
+    const selectedHook = `${base}/hooks/use-filter.ts`;
+    const wrongHook = `${base}/components/use-filter.ts`;
     const modelPath = `${base}/${model === "colocated" ? "components" : "model"}/view-model.ts`;
     const componentFacts = { api: "useState", functionKind: "component" };
     const hookFacts = { api: "useState", functionKind: "hook" };
@@ -78,7 +78,7 @@ describe("M2 checker and shared-contract acceptance matrix", () => {
     expect(fixture.evaluate(ref, "ui-hook-placement", wrongHook, { recognizedHook: true }).permission).toBe("forbidden");
     expect(fixture.evaluate(ref, "ui-local-state", wrongHook, hookFacts).permission).toBe("forbidden");
 
-    // The declared model contract exists before its optional starter is written.
+    // The declared starter remains optional even before a model file exists.
     expect(fs.existsSync(path.join(fixture.root, modelPath))).toBe(false);
     expect(fixture.evaluate(ref, "ui-model-structure", modelPath)).toMatchObject({ permission: "out-of-scope", presence: "optional" });
     expect(fixture.lint(modelPath, 'export { useMemo as model } from "@/shared/react.js";')).toEqual(["matrix/ARCH-033"]);
@@ -129,11 +129,11 @@ describe("M2 checker and shared-contract acceptance matrix", () => {
 
   it("keeps an effective feature override out of another feature's checker and domain contract", () => {
     const fixture = harness({ version: 2, layers: { ui: "presentation" },
-      decisions: { "ui-hooks": "colocated", "ui-local-state": "components" },
+      decisions: { "ui-hooks": "directory", "ui-local-state": "components" },
       features: { orders: { decisions: { "ui-local-state": "components-and-hooks" } } } });
     const facts = { api: "useState", functionKind: "hook" };
     for (const owner of ["orders", "billing"]) {
-      const location = `client/src/modules/${owner}/presentation/components/use-filter.ts`;
+      const location = `client/src/modules/${owner}/presentation/hooks/use-filter.ts`;
       expect(fixture.lint(location, hook)).toEqual(owner === "orders" ? [] : ["matrix/ARCH-032"]);
       expect(fixture.evaluate(fixture.reference(owner), "ui-local-state", location, facts).permission)
         .toBe(owner === "orders" ? "allowed" : "forbidden");

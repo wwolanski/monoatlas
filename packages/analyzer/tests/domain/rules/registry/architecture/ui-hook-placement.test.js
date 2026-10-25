@@ -12,7 +12,7 @@ describe("UI hook placement registry entry", () => {
         rule: "local/ui-hook-placement",
         file: "src/infrastructure/eslint/rules/architecture/ui-hook-placement.js",
       }],
-      fix: expect.stringContaining("beside its owning UI component"),
+      fix: expect.stringContaining("ui/hooks directory"),
     });
   });
 });

@@ -20,12 +20,12 @@ describe("architecture seed projection", () => {
     }
     expect(reference).toEqual(before);
     const withStarters = getArchitectureSeedPlan(reference);
-    expect(withStarters.entries.find((entry) => entry.path.endsWith("ui/model/view-model.ts"))).toMatchObject({ contentKind: "starter", required: false });
+    expect(withStarters.entries.some((entry) => entry.path.endsWith("ui/model/view-model.ts"))).toBe(true);
   });
 
   it("rejects content declarations that turn examples or starters into requirements", () => {
     const optionalBase = structuredClone(architectureDecisionCatalog);
-    optionalBase.decisions["ui-model"].options.colocated.nodes[0].contentKind = "base";
+    optionalBase.decisions["global-state-selectors"].options.directory.nodes[1].contentKind = "base";
     expect(() => validateArchitectureCatalog(optionalBase)).toThrow(/starter file|base files must be required/);
     const requiredExample = structuredClone(architectureDecisionCatalog);
     requiredExample.examples["inventory-reservation"].nodes[1].presence = "required";
@@ -45,8 +45,10 @@ describe("architecture seed projection", () => {
       "src/features/orders/index.ts", "src/features/orders/domain/model.ts",
       "src/features/orders/application/ports/ports.ts", "src/features/orders/application/use-cases/use-cases.ts",
       "src/features/orders/infrastructure/storage/storage.ts", "src/features/orders/composition/create-feature.ts",
-      "src/features/orders/ui/components/view-model.ts", "src/assets/.gitkeep", "src/shared/lib/.gitkeep",
+      "src/assets/.gitkeep", "src/shared/lib/.gitkeep",
     ]));
+    expect(plan.entries.some((entry) => entry.path.endsWith("/ui/components/view-model.ts"))).toBe(true);
+    expect(plan.entries.some((entry) => entry.path.includes("/ui/model/"))).toBe(false);
     expect(getArchitectureSeedPlan({ ...reference, nodes: [...reference.nodes].reverse() })).toEqual(plan);
     expect(reference).toEqual(before);
     expect(plan.entries.every((entry) => entry.nodeId && entry.owner && entry.contentKind && entry.reason.message && entry.provenance.length)).toBe(true);

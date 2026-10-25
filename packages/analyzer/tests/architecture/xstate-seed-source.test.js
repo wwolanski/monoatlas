@@ -3,14 +3,14 @@ import { describe, expect, it } from "vitest";
 
 import { createSeedDesign, createSeedProject } from "@/public/architecture.js";
 
-function generated({ examples = false, root = "client", features = ["orders"], hooks = "directory", state = false, query = false } = {}) {
+function generated({ examples = false, root = "client", features = ["orders"], state = false, query = false } = {}) {
   return createSeedProject(createSeedDesign({
     applications: { client: { kind: "react-client", root } },
     featureNames: features,
     architecture: {
       extensions: { "workflow-state": true, ...(state ? { "client-state": true } : {}),
         ...(query ? { "backend-integration": true, "server-cache": true } : {}) },
-      decisions: { "workflow-engine": "xstate", "ui-hooks": hooks,
+      decisions: { "workflow-engine": "xstate", "ui-hooks": "directory",
         ...(state ? { "state-engine": "zustand" } : {}),
         ...(query ? { "server-cache-library": "tanstack-query" } : {}) },
     },
@@ -71,10 +71,10 @@ describe("XState seed runtime", () => {
       .every((entry) => entry.exampleSet === "order-fulfillment" && entry.contentKind === "example")).toBe(true);
   });
 
-  it.each(["directory", "colocated"])("keeps managed workflow bindings with %s UI hooks", (hooks) => {
-    const output = files(generated({ hooks }));
+  it("keeps managed workflow bindings under the fixed UI hooks boundary", () => {
+    const output = files(generated());
     expect(output["client/src/features/orders/ui/hooks/workflow-state/use-workflow.ts"]).toContain("useWorkflowActor");
-    expect(output["client/src/features/orders/ui/hooks/workflow-state/use-workflow.ts"]).toContain(`workflow UI hooks (${hooks} hook placement)`);
+    expect(output["client/src/features/orders/ui/hooks/workflow-state/use-workflow.ts"]).toContain("workflow UI hooks (directory hook placement)");
     const panel = output["client/src/features/orders/ui/components/workflow-panel.tsx"];
     expect(panel).toContain('actor.send({ type: "START", request: "example" })');
     expect(panel).toContain('actor.send({ type: "RETRY" })');

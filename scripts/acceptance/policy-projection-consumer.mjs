@@ -44,7 +44,7 @@ try {
   assert.equal(architectureEntry, expectedEntry, "the test must load the installed tarball without workspace aliases");
   const architecture = await import(pathToFileURL(architectureEntry).href);
   const decisions = (localState) => ({
-    "ui-hooks": "colocated",
+    "ui-hooks": "directory",
     "ui-local-state": localState,
   });
   const beforeReference = synchronous(architecture.createReferenceArchitecture({
@@ -93,7 +93,7 @@ try {
     fs.mkdirSync(root);
     const config = { ...JSON.parse(configEntry.content), root };
     const eslint = new ESLint({ cwd: root, overrideConfig: createConfig({ config }), overrideConfigFile: true });
-    const filePath = path.join(root, "client/src/features/orders/ui/components/use-order-state.js");
+    const filePath = path.join(root, "client/src/features/orders/ui/hooks/use-order-state.js");
     const [result] = await eslint.lintText(snippet, { filePath });
     assert.equal(result.fatalErrorCount, 0, "both policy variants must parse and execute successfully");
     return result.messages.filter(({ ruleId }) => ruleId === "local/ui-local-state");

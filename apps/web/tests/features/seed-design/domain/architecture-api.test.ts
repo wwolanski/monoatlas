@@ -64,10 +64,10 @@ describe("shared architecture API types", () => {
     expect(architectureDecisionCatalog.blueprints["feature-layered"].extensions["ui-state"]).toBe(false);
     expect(architectureDecisionCatalog.blueprints["feature-layered"].decisions["ui-state-engine"]).toBe("react");
     expect(reference.nodes.some(({ module, stateRole }) => module === "ui-state" && stateRole === "runtime")).toBe(false);
-    expect(options.decisions.find(({ id }) => id === "ui-hooks")?.current.value).toBe("colocated");
+    expect(options.decisions.find(({ id }) => id === "ui-hooks")?.current.value).toBe("directory");
     expect(options.decisions.find(({ id }) => id === "ui-model")?.current.value).toBe("colocated");
     expect(reference.decisionRecord.find(({ id }) => id === "ui-hooks"))
-      .toMatchObject({ value: "colocated", source: "blueprint", active: true });
+      .toMatchObject({ value: "directory", source: "blueprint", active: true });
   });
 
   it("reports incompatible native UI state choices before they can be selected", () => {

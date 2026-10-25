@@ -28,7 +28,7 @@ export interface SemanticIdentity {
 }
 
 export interface ArchitectureNodeContribution {
-  readonly uiRole?: "components" | "hooks" | "model";
+  readonly uiRole?: "components" | "hooks" | "model" | "mapper" | "formatter";
   readonly stateRole?: ArchitectureStatePolicy["responsibility"];
   readonly nodeId: string;
   readonly owner: "repository" | "feature";
@@ -193,7 +193,7 @@ export type PolicyEffectInput = {
 
 export interface PolicyEffectSelector {
   readonly role?: readonly ArchitectureLayer[];
-  readonly uiRole?: readonly ("components" | "hooks" | "model")[];
+  readonly uiRole?: readonly ("components" | "hooks" | "model" | "mapper" | "formatter")[];
   readonly stateRole?: readonly ArchitectureStatePolicy["responsibility"][];
 }
 
@@ -530,7 +530,7 @@ export type ArchitectureOrigin =
   | ({ readonly kind: "decision" } & ArchitectureDecisionRecord);
 
 export interface ArchitectureReferenceNode {
-  readonly uiRole?: "components" | "hooks" | "model";
+  readonly uiRole?: "components" | "hooks" | "model" | "mapper" | "formatter";
   readonly stateRole?: ArchitectureStatePolicy["responsibility"];
   readonly statePolicy?: ArchitectureStatePolicy;
   readonly nodeId: string;
@@ -722,6 +722,8 @@ export interface ImportBoundaryCatalog {
 }
 
 export interface ArchitectureImportContext extends ImportBoundaryEndpoint {
+  readonly uiRole?: ArchitectureReferenceNode["uiRole"];
+  readonly role?: string;
   readonly statePolicy?: ArchitectureStatePolicy;
 }
 

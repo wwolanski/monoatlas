@@ -6,6 +6,7 @@ import zustandStableSelector from "#src/infrastructure/eslint/rules/architecture
 import zustandAtomicSelector from "#src/infrastructure/eslint/rules/architecture/zustand-atomic-selector.js";
 import uiHookPlacement from "#src/infrastructure/eslint/rules/architecture/ui-hook-placement.js";
 import uiLocalState from "#src/infrastructure/eslint/rules/architecture/ui-local-state.js";
+import uiModelPlacement from "#src/infrastructure/eslint/rules/architecture/ui-model-placement.js";
 import uiModelPurity from "#src/infrastructure/eslint/rules/architecture/ui-model-purity.js";
 import path from "node:path";
 
@@ -110,6 +111,7 @@ const localArchitectureRules = {
     "ui-hook-placement": uiHookPlacement,
     "ui-local-state": uiLocalState,
     "ui-model-purity": uiModelPurity,
+    "ui-model-placement": uiModelPlacement,
 
     "public-entrypoint-only": publicEntrypointOnly,
     "test-module-boundary": testModuleBoundary,
@@ -370,6 +372,7 @@ export function createBaseEslintConfig({ effectiveConfig, resolverContext }) {
       "local/ui-hook-placement": "error",
       "local/ui-local-state": "error",
       "local/ui-model-purity": "error",
+      "local/ui-model-placement": "error",
 
       "local/no-self-public-entrypoint-import": [
         "error",

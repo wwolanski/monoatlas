@@ -77,12 +77,14 @@ describe("policy inspection contextual inputs", () => {
     expect(binding.controls.some(({ ruleId }) => ruleId === "ARCH-032")).toBe(false);
   });
 
-  it("keeps mixed parent input context unresolved rather than attributing one child's runtime to the parent", () => {
-    const value = model({ decisions: { "ui-hooks": "colocated", "ui-model": "colocated", "ui-local-state": "components-and-hooks" } });
+  it("resolves a component boundary without inventing facts about files inside it", () => {
+    const value = model({ decisions: { "ui-hooks": "directory", "ui-model": "directory", "ui-local-state": "components-and-hooks" } });
     const result = inspection(value, "src/features/orders/ui/components", "directory");
     const local = effect(result);
-    expect(local).toMatchObject({ relation: "descendant-summary", evaluation: { permission: "mixed" }, context: { boundary: null } });
-    expect(local.context.inputs.every(({ status }) => status === "context-required")).toBe(true);
-    expect(local.context.inputs.every((entry) => !Object.hasOwn(entry, "value"))).toBe(true);
+    expect(local).toMatchObject({ relation: "conditional", evaluation: { permission: "conditional" }, context: {
+      boundary: { path: "src/features/orders/ui/components", uiRole: "components" },
+    } });
+    expect(input(local.context, "uiRole")).toMatchObject({ status: "resolved", value: "components" });
+    expect(input(local.context, "state")).toMatchObject({ status: "resolved", value: null, origins: [] });
   });
 });

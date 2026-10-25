@@ -48,8 +48,10 @@ export const ROLES: Record<string, StructureRoleInfo> = {
 };
 export const STATE_GUIDE: readonly StateGuideEntry[] = [
   { name: "Local component state", location: "React component (always available)", layer: "ui" },
-  { name: "Generic UI hooks", location: "Beside components or ui/hooks", layer: "ui" },
+  { name: "Generic UI hooks", location: "ui/hooks (optional when unused)", layer: "ui" },
   { name: "Presentation helpers", location: "Beside components or ui/model", layer: "ui" },
+  { name: "Presentation mappers", location: "Beside models or ui/model/mappers", layer: "ui" },
+  { name: "Presentation formatters", location: "Beside models or ui/model/formatters", layer: "ui" },
   { name: "Feature UI state", location: "ui/state/store", layer: "ui" },
   { name: "UI selectors", location: "Beside state or ui/state/selectors", layer: "ui" },
   { name: "UI state binding", location: "ui/hooks/ui-state", layer: "ui" },

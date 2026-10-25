@@ -114,8 +114,8 @@ describe("feature-local API presets", () => {
   });
 
   it("is deterministic across repeated resolution, key ordering and all supported extension compositions", () => {
-    for (const preset of ["simple", "standard", "advanced"]) for (const cache of [false, true]) for (const state of [false, true]) for (const ui of [false, true]) {
-      const value = architecture({ orders: selection(preset), billing: selection("simple") }, { extensions: { "backend-integration": true, "server-cache": cache, "client-state": state }, decisions: { "ui-hooks": ui ? "directory" : "colocated", ...(cache ? { "cache-invalidation": "events" } : {}) } });
+    for (const preset of ["simple", "standard", "advanced"]) for (const cache of [false, true]) for (const state of [false, true]) {
+      const value = architecture({ orders: selection(preset), billing: selection("simple") }, { extensions: { "backend-integration": true, "server-cache": cache, "client-state": state }, decisions: { "ui-hooks": "directory", ...(cache ? { "cache-invalidation": "events" } : {}) } });
       const before = structuredClone(value);
       const result = reference(value);
       expect(reference({ ...value, features: { billing: value.features.billing, orders: value.features.orders } })).toEqual(result);

@@ -58,8 +58,8 @@ test("keeps the next choice popup open when the previous popup finishes closing"
   await category(page, "UI");
   await page.addStyleTag({ content: '.architecture-choice-popup { animation: none !important; }' });
   await page.clock.pauseAt(new Date("2026-01-01T11:00:00Z"));
-  await page.getByRole("combobox", { name: "Presentation hooks placement", exact: true }).press("Enter");
-  await page.getByRole("radio", { name: "Hooks directory", exact: true }).press("Space");
+  await page.getByRole("combobox", { name: "React local state policy", exact: true }).press("Enter");
+  await page.getByRole("radio", { name: "Components + presentation hooks", exact: true }).press("Space");
   // Open the next control before Radix runs the previous focus scope's cleanup timer.
   await page.getByRole("combobox", { name: "Presentation model placement", exact: true }).press("Enter");
   const popup = page.getByRole("dialog", { name: "Presentation model placement choices", exact: true });

@@ -12,7 +12,7 @@ const paths = { source: "src", features: "src/features", packages: null, tests: 
 const baseArchitecture = {
   version: 2,
   extensions: { "ui-state": false, "client-state": false, "workflow-state": false },
-  decisions: { "ui-hooks": "colocated" },
+  decisions: { "ui-hooks": "directory" },
 };
 
 function lint(code, location, changes = {}) {
@@ -38,37 +38,32 @@ function messages(...args) {
 }
 
 describe("UI hook placement", () => {
-  it("keeps recognized presentation hooks beside components when selected", () => {
-    expect(lint("export function useFilter() { return 1; }", "ui/components/use-filter.ts")).toEqual([]);
-    expect(messages("export function useFilter() { return 1; }", "ui/hooks/use-filter.ts")).toEqual([
-      "architecture/ui-hook-placement:colocated",
+  it("places recognized presentation hooks in ui/hooks and rejects component colocations", () => {
+    expect(lint("export function useFilter() { return 1; }", "ui/hooks/use-filter.ts")).toEqual([]);
+    expect(messages("export function useFilter() { return 1; }", "ui/components/use-filter.ts")).toEqual([
+      "architecture/ui-hook-placement:directory",
     ]);
-    expect(messages("export default () => useMemo(() => 1, []);", "ui/hooks/use-anonymous.ts")).toEqual([
-      "architecture/ui-hook-placement:colocated",
+    expect(messages("export default () => useMemo(() => 1, []);", "ui/components/use-anonymous.ts")).toEqual([
+      "architecture/ui-hook-placement:directory",
     ]);
     expect(lint("export function SearchBox() { useState(0); return null; }", "ui/components/search-box.tsx")).toEqual([]);
   });
 
-  it("places recognized presentation hooks in ui/hooks when the directory choice is selected", () => {
-    const directory = { decisions: { "ui-hooks": "directory" } };
-    expect(lint("export function useFilter() { return 1; }", "ui/hooks/use-filter.ts", directory)).toEqual([]);
-    expect(messages("export function useFilter() { return 1; }", "ui/components/use-filter.ts", directory)).toEqual([
+  it("recognizes hook calls and nested hooks throughout the selected directory", () => {
+    expect(messages("export const loadFilter = () => useMemo(() => 1, []);", "ui/components/filter.ts")).toEqual([
       "architecture/ui-hook-placement:directory",
     ]);
-    expect(messages("export const loadFilter = () => useMemo(() => 1, []);", "ui/components/filter.ts", directory)).toEqual([
+    expect(lint("export function useRemoteItems() { return useQuery({ queryKey: ['items'] }); }", "ui/hooks/server/use-items.ts")).toEqual([]);
+    expect(lint("export function useLocalFilter() { return useMemo(() => 1, []); }", "ui/hooks/local/use-filter.ts")).toEqual([]);
+    expect(messages("export const hooks = { useNested() { return useState(0); } };", "ui/components/filter.ts")).toEqual([
       "architecture/ui-hook-placement:directory",
     ]);
-    expect(lint("export function useRemoteItems() { return useQuery({ queryKey: ['items'] }); }", "ui/hooks/server/use-items.ts", directory)).toEqual([]);
-    expect(lint("export function useLocalFilter() { return useMemo(() => 1, []); }", "ui/hooks/local/use-filter.ts", directory)).toEqual([]);
-    expect(messages("export const hooks = { useNested() { return useState(0); } };", "ui/components/filter.ts", directory)).toEqual([
-      "architecture/ui-hook-placement:directory",
-    ]);
-    expect(lint("export const formatFilter = (value) => String(value);", "ui/components/filter.ts", directory)).toEqual([]);
+    expect(lint("export const formatFilter = (value) => String(value);", "ui/components/filter.ts")).toEqual([]);
   });
 
   it("leaves managed state bindings/runtime and test files to their own controls", () => {
     const managed = {
-      decisions: { "ui-hooks": "colocated", "ui-state-engine": "react", "ui-state-binding": "hooks", "ui-state-access": "actions" },
+      decisions: { "ui-hooks": "directory", "ui-state-engine": "react", "ui-state-binding": "hooks", "ui-state-access": "actions" },
       extensions: { "ui-state": true },
     };
     expect(lint("export function useManagedState() { return 1; }", "ui/hooks/ui-state/use-state.ts", managed)).toEqual([]);
@@ -76,13 +71,11 @@ describe("UI hook placement", () => {
     expect(lint("export function useFilter() { return 1; }", "ui/hooks/use-filter.test.ts")).toEqual([]);
   });
 
-  it.each(["colocated", "directory"])("enforces %s ordinary hooks while the state binding keeps the hooks parent present", (layout) => {
-    const managed = { extensions: { "ui-state": true }, decisions: { "ui-hooks": layout } };
+  it("enforces the fixed directory for ordinary hooks while state bindings keep their own boundary", () => {
+    const managed = { extensions: { "ui-state": true }, decisions: { "ui-hooks": "directory" } };
     const code = "export function useFilter() { return 1; }";
     expect(lint(code, "ui/hooks/ui-state/use-state.ts", managed)).toEqual([]);
-    expect(messages(code, "ui/hooks/use-filter.ts", managed)).toEqual(
-      layout === "directory" ? [] : ["architecture/ui-hook-placement:colocated"]);
-    expect(messages(code, "ui/components/use-filter.ts", managed)).toEqual(
-      layout === "colocated" ? [] : ["architecture/ui-hook-placement:directory"]);
+    expect(lint(code, "ui/hooks/use-filter.ts", managed)).toEqual([]);
+    expect(messages(code, "ui/components/use-filter.ts", managed)).toEqual(["architecture/ui-hook-placement:directory"]);
   });
 });

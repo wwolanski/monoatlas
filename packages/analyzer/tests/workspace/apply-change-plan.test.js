@@ -91,7 +91,8 @@ describe("applying a reviewed repository change plan", () => {
     const projection = createSeedProject(createSeedDesign({ applications: options.applications, architecture: plan.targetContract.architecture, featureNames: ["billing"] }));
     const entries = projection.entries.filter((entry) => (entry.path === plan.scope.path || entry.path.startsWith(`${plan.scope.path}/`)) && entry.templateId !== "seed.runtime.react-vite");
     expect(plan.operations.filter((op) => op.kind.startsWith("create-")).map((op) => op.path).sort()).toEqual([
-      ...entries.map((entry) => entry.path), `${plan.scope.path}/index.ts`, "web/source/src/shared/http", "web/source/src/shared/http/client.ts",
+      ...entries.map((entry) => entry.path), `${plan.scope.path}/index.ts`,
+      "web/source/src/shared/http", "web/source/src/shared/http/client.ts",
     ].sort());
     expect(plan.operations).toContainEqual(expect.objectContaining({ kind: "create-file", path: "web/source/src/shared/http/client.ts",
       reason: expect.objectContaining({ code: "activated-repository-requirement" }) }));

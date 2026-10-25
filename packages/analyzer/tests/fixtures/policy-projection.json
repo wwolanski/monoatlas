@@ -1,8 +1,8 @@
 {
-  "filename": "src/features/orders/ui/components/use-input.ts",
+  "filename": "src/features/orders/ui/hooks/use-input.ts",
   "code": "import { useState } from 'react'; export function useInput() { return useState(0); }",
-  "before": { "ui-hooks": "colocated", "ui-local-state": "components" },
-  "after": { "ui-hooks": "colocated", "ui-local-state": "components-and-hooks" },
+  "before": { "ui-hooks": "directory", "ui-local-state": "components" },
+  "after": { "ui-hooks": "directory", "ui-local-state": "components-and-hooks" },
   "expectedBefore": ["boundary"],
   "expectedAfter": []
 }

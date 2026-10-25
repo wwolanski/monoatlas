@@ -26,7 +26,7 @@ describe("architecture import projection", () => {
   it("projects actual role boundaries, public entrypoints and mixed target folders", () => {
     const { model } = projectModel();
     const source = "client/src/features/orders/ui";
-    expect(target(model, source, "client/src/features/orders/application").status).toBe("allowed");
+    expect(target(model, source, "client/src/features/orders/application")).toMatchObject({ status: "conditional", ruleIds: ["ARCH-033"] });
     expect(target(model, source, "client/src/features/orders/infrastructure")).toMatchObject({ status: "forbidden", ruleIds: ["ARCH-006"] });
     expect(target(model, source, "client/src/app")).toMatchObject({ status: "forbidden", ruleIds: ["ARCH-026"] });
     expect(target(model, source, "client/src/features/orders/index.ts")).toMatchObject({ status: "forbidden", ruleIds: ["ARCH-020"] });
@@ -58,7 +58,7 @@ describe("architecture import projection", () => {
       architecture: { layers: { ui: "presentation", infrastructure: "adapters", application: "usecases" } } });
     expect(model.sources).toContain("web/client/src");
     expect(target(model, "web/client/src/features/orders/presentation", "web/client/src/features/orders/adapters").status).toBe("forbidden");
-    expect(target(model, "web/client/src/features/orders/presentation", "web/client/src/features/orders/usecases").status).toBe("allowed");
+    expect(target(model, "web/client/src/features/orders/presentation", "web/client/src/features/orders/usecases")).toMatchObject({ status: "conditional", ruleIds: ["ARCH-033"] });
   });
 
   it("follows the selected transport boundary when decisions change", () => {
@@ -82,7 +82,7 @@ describe("architecture import projection", () => {
     const { model } = projectModel({ architecture: { extensions: { "client-state": true },
       decisions: { "state-engine": "zustand", "state-binding": "hooks", "state-selectors": "directory" } } });
     expect(target(model, "client/src/features/orders/ui/components", "client/src/features/orders/application/state/store")).toMatchObject({
-      status: "conditional", ruleIds: ["ARCH-030"],
+      status: "conditional", ruleIds: ["ARCH-030", "ARCH-033"],
     });
     expect(target(model, "client/src/features/orders/domain", "client/src/features/orders/application/state/store").status).toBe("forbidden");
     expect(target(model, "client/src/features/orders/application/state/selectors", "client/src/features/orders/application/state/store").ruleIds).toEqual(["ARCH-029", "ARCH-030"]);
