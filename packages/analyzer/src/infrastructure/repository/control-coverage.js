@@ -17,7 +17,7 @@ function builtinAvailable(executor, builtinExecutors) {
 /** Runtime facts for the pure coverage projection; never execute repository code. */
 export function repositoryControlCoverage({ config, rules, reviews = [], path = null,
   registry = lintMessageRegistry, execution = null, diagnostics = [], command = null,
-  extension = null, stages = analysisStages } = {}) {
+  extension = null, stages = analysisStages, ruleApplications = null } = {}) {
   const builtinExecutors = new Set(availableStageExecutors(stages).map(executorKey));
   const definitions = collectRuleDefinitions(registry).map(({ definition }) => definition);
   const controls = {};
@@ -48,5 +48,5 @@ export function repositoryControlCoverage({ config, rules, reviews = [], path = 
     executor.integration === "native" && ["reference-structure", "file-lines", "test-only-public-export", "client-test-layout", "client-test-tooling", "library-dependencies"].includes(executor.rule)))
     .map((definition) => definition.code) : [];
   return getControlCoverage({ rules: rules ?? definitions.map((definition) => definition.code), reviews,
-    path, definitions, controls, exceptedRules, ignoredRules, availableExecutors, unknownExecutors, providerStates, execution, diagnostics });
+    path, definitions, controls, exceptedRules, ignoredRules, availableExecutors, unknownExecutors, providerStates, execution, diagnostics, ruleApplications });
 }

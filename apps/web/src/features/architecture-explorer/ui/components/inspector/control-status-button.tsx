@@ -8,6 +8,7 @@ type RuleControl = ControlCoverage["rules"][number];
 
 const statuses: Record<ControlStatus, { label: string; description: string; Icon: LucideIcon; color: "gray" | "green" | "amber" | "red" | "blue" }> = {
   "not-run": { label: "Not run", description: "This check has not been run for this location.", Icon: Clock3, color: "gray" },
+  "out-of-scope": { label: "Out of scope", description: "This rule has no applicable application for this location. No pass result is implied.", Icon: SkipForward, color: "gray" },
   disabled: { label: "Disabled", description: "This rule is disabled in repository configuration.", Icon: PowerOff, color: "gray" },
   excepted: { label: "Excepted", description: "A configured exception excludes this location from the rule.", Icon: ShieldOff, color: "gray" },
   ignored: { label: "Ignored", description: "This location is ignored for the rule.", Icon: EyeOff, color: "gray" },

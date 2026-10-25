@@ -30,16 +30,16 @@ async function diagnostics(rules = {}) {
   const results = await eslint.lintFiles(Object.keys(sources));
   expect(results.every((result) => result.fatalErrorCount === 0)).toBe(true);
   return lintDiagnostics(results, { kind: "eslint", root, registry: lintMessageRegistry, ruleControls: rules })
-    .filter((diagnostic) => ["ARCH-028", "ARCH-029", "ARCH-030", "ARCH-031", "ARCH-032", "ARCH-033"].includes(diagnostic.ruleId));
+    .filter((diagnostic) => ["ARCH-028", "PURITY-002", "ARCH-030", "ARCH-031", "ARCH-032", "ARCH-033"].includes(diagnostic.ruleId));
 }
 
 describe("state controls through the shipped lint configuration", () => {
   it("runs the state and presentation executors and normalizes stable diagnostic IDs", async () => {
-    expect(new Set((await diagnostics()).map(({ ruleId }) => ruleId))).toEqual(new Set(["ARCH-028", "ARCH-029", "ARCH-030", "ARCH-031", "ARCH-032", "ARCH-033"]));
+    expect(new Set((await diagnostics()).map(({ ruleId }) => ruleId))).toEqual(new Set(["ARCH-028", "PURITY-002", "ARCH-030", "ARCH-031", "ARCH-032", "ARCH-033"]));
   });
   it("honors severity, disabled rules and scoped exceptions", async () => {
     const result = await diagnostics({
-      "ARCH-028": { severity: "warning" }, "ARCH-029": false,
+      "ARCH-028": { severity: "warning" }, "PURITY-002": false,
       "ARCH-030": { exceptions: ["src/features/orders/ui/components/**"] },
       "ARCH-031": { severity: "warning" },
       "ARCH-032": { exceptions: ["src/features/orders/ui/hooks/**"] }, "ARCH-033": false,

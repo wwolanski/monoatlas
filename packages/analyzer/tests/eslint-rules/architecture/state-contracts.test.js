@@ -5,7 +5,7 @@ import { Linter } from "eslint";
 import tseslint from "typescript-eslint";
 import { afterAll, describe, expect, it } from "vitest";
 import engine from "@/infrastructure/eslint/rules/architecture/state-engine.js";
-import selectors from "@/infrastructure/eslint/rules/architecture/state-selectors.js";
+import * as selectors from "@/infrastructure/eslint/rules/architecture/state-selectors.js";
 import access from "@/infrastructure/eslint/rules/architecture/state-access.js";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-state-contracts-"));
@@ -45,8 +45,8 @@ function lint(code, location = "ui/state/store/test.ts", changes = {}) {
   const filename = file(`src/features/orders/${location}`, code);
   return new Linter({ cwd: root }).verify(code, [{
     files: ["**/*.{ts,tsx}"], languageOptions: { parser: tseslint.parser, ecmaVersion: "latest", sourceType: "module" },
-    plugins: { state: { rules: { engine, selectors, access } } },
-    rules: { "state/engine": "error", "state/selectors": "error", "state/access": "error" },
+    plugins: { state: { rules: { engine, ...selectors, access } } },
+    rules: { "state/engine": "error", ...Object.fromEntries(Object.keys(selectors).map((name) => [`state/${name}`, "error"])), "state/access": "error" },
     settings: { repoatlas: { root, alias: "@", paths, architecture: config, resolverCacheKey: `${filename}:${JSON.stringify(config)}` } },
   }], { filename });
 }
@@ -82,7 +82,7 @@ describe("state contract enforcement", () => {
     file("src/features/orders/ui/state/actions/owned-actions.ts", "export const increment = () => ({});");
     const choices = { decisions: { "ui-state-actions": "directory", "ui-state-binding": "hooks" } };
     expect(codes('import { increment } from "../actions/owned-actions.js";', "ui/state/selectors/action-import.ts", choices))
-      .toContain("state/selectors:runtime");
+      .toContain("state/selectorRuntimeDependencies:runtime");
     expect(codes('import { increment } from "../state/actions/owned-actions.js";', "ui/components/action-import.tsx", choices))
       .toContain("state/access:binding");
     expect(lint('import { increment } from "../../state/actions/owned-actions.js";', "ui/hooks/ui-state/action-import.ts", choices)).toEqual([]);
@@ -107,7 +107,7 @@ describe("state contract enforcement", () => {
   it("keeps vanilla store creation out of bindings and selectors", () => {
     const code = 'import * as Vanilla from "zustand/vanilla"; export const store = Vanilla.createStore(() => ({}));';
     expect(codes(code, "ui/hooks/ui-state/use-model.ts", { decisions: { "ui-state-binding": "hooks" } })).toEqual(["state/engine:api"]);
-    expect(codes(code, "ui/state/selectors/test.ts")).toEqual(["state/selectors:runtime"]);
+    expect(codes(code, "ui/state/selectors/test.ts")).toEqual(["state/selectorRuntimeDependencies:runtime"]);
   });
 
   it.each([
@@ -178,12 +178,12 @@ describe("state contract enforcement", () => {
     'export const select = (s) => s.items.sort();',
     'export const select = (s) => { delete s.count; return 0; };',
     'export const select = (s) => Object.assign(s, { count: 1 });',
-  ])("rejects direct snapshot mutations: %s", (code) => expect(codes(code, "ui/state/selectors/test.ts")).toEqual(["state/selectors:mutation"]));
+  ])("rejects direct snapshot mutations: %s", (code) => expect(codes(code, "ui/state/selectors/test.ts")).toEqual(["state/selectorInputMutation:mutation"]));
 
   it.each(['import { store } from "../store/model.js";', 'import { useState } from "react";', 'import { model } from "@/shared/store-api.js";'])(
-    "rejects selector runtime dependencies: %s", (code) => expect(codes(code, "ui/state/selectors/test.ts")).toEqual(["state/selectors:runtime"]));
+    "rejects selector runtime dependencies: %s", (code) => expect(codes(code, "ui/state/selectors/test.ts")).toEqual(["state/selectorRuntimeDependencies:runtime"]));
   it("rejects known selector effects without mistaking shadowed names", () => {
-    expect(codes('export const select = () => fetch("/api");', "ui/state/selectors/test.ts")).toEqual(["state/selectors:effect"]);
+    expect(codes('export const select = () => fetch("/api");', "ui/state/selectors/test.ts")).toEqual(["state/selectorExternalEffects:effect"]);
     expect(lint('const fetch = (x) => x; export const select = (s) => fetch(s.count);', "ui/state/selectors/test.ts")).toEqual([]);
   });
 
@@ -240,7 +240,7 @@ describe("state contract enforcement", () => {
     expect(lint('import { store } from "./model.js"; export const useCount = () => store;', "ui/state/store/helpers.ts", native)).toEqual([]);
     expect(codes('import { createStore } from "zustand/vanilla";', "ui/hooks/ui-state/use-model.ts", native)).toContain("state/engine:api");
     expect(codes('import React from "react";', "ui/hooks/ui-state/use-model.ts", native)).toContain("state/engine:api");
-    expect(codes('import { useContext } from "react";', "ui/state/selectors/test.ts", native)).toContain("state/selectors:runtime");
+    expect(codes('import { useContext } from "react";', "ui/state/selectors/test.ts", native)).toContain("state/selectorRuntimeDependencies:runtime");
     expect(codes('import { useModel } from "../../hooks/ui-state/use-model.js";', "ui/providers/ui-state/provider.ts", native)).toContain("state/engine:api");
     expect(lint('import { useState } from "react";', "ui/state/store/model.ts", native)[0].message)
       .toContain("Keep shared React state creation in the native runtime");

@@ -129,13 +129,13 @@ describe("RepoAtlas web policy dogfooding", () => {
     expectControl(messages, "local/state-engine", "ARCH-028", "uses the \"zustand\" state contract");
   });
 
-  it("rejects mutation in a separated application selector with ARCH-029", async () => {
+  it("rejects mutation in a separated application selector with PURITY-002", async () => {
     const messages = await lintWeb(
       "apps/web/src/features/seed-design/application/state/selectors/seed-design-selectors.ts",
       "export const selectSortedItems = (state: { items: string[] }) => state.items.sort();\n",
     );
 
-    expectControl(messages, "local/state-selectors", "ARCH-029", "directly mutates its input");
+    expectControl(messages, "local/selector-input-mutation", "PURITY-002", "must not mutate their input");
   });
 
   it("rejects a UI component that imports the Zustand store directly with ARCH-030", async () => {

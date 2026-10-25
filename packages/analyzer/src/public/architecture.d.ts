@@ -283,6 +283,7 @@ export function getControlCoverage(options?: {
   exceptedRules?: readonly string[]; ignored?: boolean; ignoredRules?: readonly string[]; availableExecutors?: readonly ControlExecutor[] | null; unknownExecutors?: readonly ControlExecutor[];
   providerStates?: Readonly<Record<string, { readonly enabled?: boolean; readonly selected?: boolean }>>;
   execution?: ExecutionEvidence | null; diagnostics?: ControlCoverage["rules"][number]["findings"];
+  ruleApplications?: RuleApplicationModel | null;
 }): ControlCoverage;
 
 export const importBoundaryPolicyCatalog: ImportBoundaryCatalog;

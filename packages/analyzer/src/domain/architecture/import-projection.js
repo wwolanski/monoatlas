@@ -22,7 +22,7 @@ function evaluatePair(from, to, evaluate) {
   const stateRules = [
     ...(modelRestricted ? ["ARCH-033"] : []),
     ...(["store", "action", "workflow", "binding", "runtime"].includes(from.statePolicy?.responsibility) ? ["ARCH-028"] : []),
-    ...(from.statePolicy?.responsibility === "selector" ? ["ARCH-029"] : []),
+    ...(from.statePolicy?.responsibility === "selector" ? ["BOUNDARY-031"] : []),
     ...(from.statePolicy || to.statePolicy ? ["ARCH-030"] : []),
   ];
   if (stateRules.length || exports.length) return { status: "conditional",

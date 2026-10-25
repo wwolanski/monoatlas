@@ -6,7 +6,7 @@ import tseslint from "typescript-eslint";
 import { afterAll, describe, expect, it } from "vitest";
 
 import access from "@/infrastructure/eslint/rules/architecture/state-access.js";
-import selectors from "@/infrastructure/eslint/rules/architecture/state-selectors.js";
+import * as selectors from "@/infrastructure/eslint/rules/architecture/state-selectors.js";
 import selected from "@/infrastructure/eslint/rules/architecture/zustand-selected.js";
 import stable from "@/infrastructure/eslint/rules/architecture/zustand-stable-selector.js";
 import atomic from "@/infrastructure/eslint/rules/architecture/zustand-atomic-selector.js";
@@ -49,10 +49,10 @@ function lint(code, filename, decisions = {}) {
   const config = {
     files: ["**/*.ts", "**/*.tsx"],
     languageOptions: { parser: tseslint.parser, ecmaVersion: "latest", sourceType: "module" },
-    plugins: { state: { rules: { access, selectors, selected, stable, atomic } } },
+    plugins: { state: { rules: { access, ...selectors, selected, stable, atomic } } },
     rules: {
       "state/access": "error",
-      "state/selectors": "error",
+      ...Object.fromEntries(Object.keys(selectors).map((name) => [`state/${name}`, "error"])),
       "state/selected": "error",
       "state/stable": "error",
       "state/atomic": "error",
@@ -104,7 +104,7 @@ describe("state policy checkers resolve the actual target owner", () => {
     expect(ids("export const selectValue = state => state.value;",
       "client/features/orders/application/state/selectors/pure.ts")).toEqual([]);
     expect(ids("export const selectValue = state => { state.value++; return state.value; };",
-      "client/features/orders/application/state/selectors/mutating.ts")).toContain("state/selectors:mutation");
+      "client/features/orders/application/state/selectors/mutating.ts")).toContain("state/selectorInputMutation:mutation");
 
     const objectSelection = (specifier) => `import { useStore } from "zustand"; import { store } from "${specifier}";
       export const { value } = useStore(store, state => ({ value: state.value }));`;

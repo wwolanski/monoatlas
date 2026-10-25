@@ -106,7 +106,9 @@
         "imports": [
           "ARCH-027",
           "ARCH-028",
-          "ARCH-029",
+          "BOUNDARY-031",
+          "PURITY-001",
+          "PURITY-002",
           "ARCH-030"
         ],
         "dependencies": [
@@ -170,7 +172,9 @@
         "imports": [
           "ARCH-027",
           "ARCH-028",
-          "ARCH-029",
+          "BOUNDARY-031",
+          "PURITY-001",
+          "PURITY-002",
           "ARCH-030"
         ],
         "dependencies": [
@@ -338,7 +342,9 @@
         "imports": [
           "ARCH-027",
           "ARCH-028",
-          "ARCH-029",
+          "BOUNDARY-031",
+          "PURITY-001",
+          "PURITY-002",
           "ARCH-030"
         ],
         "dependencies": [

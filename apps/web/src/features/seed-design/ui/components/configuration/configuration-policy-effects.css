@@ -60,8 +60,8 @@
 .configuration-policy-module .semantic-mark { width: 17px; height: 17px; flex-basis: 17px; border-radius: 4px; }
 .configuration-policy-module .semantic-mark svg { width: 12px; height: 12px; }
 
-.configuration-policy-tabs > .rt-TabsList { gap: 18px; }
-.configuration-policy-tabs .rt-TabsTrigger { padding: 0 0 10px; font-size: 12px; }
+.configuration-policy-tabs > .rt-TabsList { gap: 10px; }
+.configuration-policy-tabs .rt-TabsTrigger { padding: 0 0 10px; font-size: 11px; }
 .configuration-policy-tabs .rt-TabsTriggerInner { gap: 6px; padding: 0; }
 .configuration-policy-tab { padding-top: 14px; }
 .configuration-policy-tab[hidden] { display: none; }
@@ -101,3 +101,15 @@
 .configuration-policy-check > .rule-reference { max-width: 100%; justify-content: flex-start; padding: 0; border-color: transparent; background: transparent; text-align: left; }
 .configuration-policy-small-label { display: block; margin: 12px 0 5px; color: var(--gray-10); font-size: 10px; }
 .configuration-policy-check-effects { display: grid; gap: 4px; margin: 0; padding-left: 14px; color: var(--gray-11); font-size: 11px; }
+
+.configuration-rule-application { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--gray-a4); font-size: 11px; }
+.configuration-rule-application > p { color: var(--gray-11); }
+.configuration-rule-application dl { display: grid; gap: 7px; margin: 0; }
+.configuration-rule-application dt { color: var(--gray-10); font-size: 10px; }
+.configuration-rule-application dd { margin: 0; }
+.configuration-rule-application pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 10px; }
+.configuration-decision-preview > section { margin: 18px 0; }
+.configuration-decision-preview h4 { font-size: 12px; }
+.configuration-decision-preview select { width: 100%; padding: 7px; border: 1px solid var(--gray-a6); border-radius: 5px; background: var(--color-panel-solid); color: var(--gray-12); font: inherit; }
+.configuration-decision-preview ul { padding-left: 16px; }
+.configuration-decision-preview .configuration-policy-checks { padding-left: 0; }

@@ -8,12 +8,12 @@ describe("decision preview", () => {
       billing: { extensions: { "ui-state": true }, decisions: { "ui-state-selectors": "colocated" } },
     } };
     const before = structuredClone(architecture);
-    const preview = previewArchitectureDecision({ architecture, featureName: "orders", decision: "ui-state-selectors", value: "directory", rules: { "ARCH-029": { enabled: false } } });
+    const preview = previewArchitectureDecision({ architecture, featureName: "orders", decision: "ui-state-selectors", value: "directory", rules: { "BOUNDARY-031": { enabled: false } } });
     expect(preview).toMatchObject({ apiVersion: "repoatlas.decision-preview/v1", status: "ready", outcome: "requirements-changed", execution: { status: "not-run" },
       request: { owner: "orders", before: "colocated", after: "directory" } });
     expect(preview.configurationChanges).toEqual([{ path: "architecture.features.orders.decisions.ui-state-selectors", operation: "replace",
       before: "colocated", after: "directory", requested: true, reason: "Requested decision choice." }]);
-    expect(preview.applications.enable).toContainEqual(expect.objectContaining({ ruleId: "ARCH-029", owner: "orders", controls: expect.objectContaining({ enabled: false }), execution: { status: "not-run" } }));
+    expect(preview.applications.enable).toContainEqual(expect.objectContaining({ ruleId: "BOUNDARY-031", owner: "orders", controls: expect.objectContaining({ enabled: false }), execution: { status: "not-run" } }));
     expect([...preview.applications.enable, ...preview.applications.disable, ...preview.applications.change].every((entry) => (entry.after ?? entry).owner !== "billing")).toBe(true);
     expect(architecture).toEqual(before);
   });

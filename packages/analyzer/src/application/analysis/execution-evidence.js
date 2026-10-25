@@ -7,9 +7,10 @@ export function createExecutionEvidence(records = []) {
   };
 }
 
-export function createExecutionRecord({ executor, status, scope, error }) {
+export function createExecutionRecord({ executor, ruleId, status, scope, error }) {
   return {
     executor: { ...executor },
+    ...(ruleId === undefined ? {} : { ruleId }),
     status,
     scope: {
       kind: scope.kind,

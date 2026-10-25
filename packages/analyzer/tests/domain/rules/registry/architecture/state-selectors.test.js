@@ -1,12 +1,16 @@
-import { describe, it } from "vitest";
-import { stateSelectors } from "@/domain/rules/registry/architecture/state-selectors.js";
-import { expectRegistryRule } from "@tests/support/registry-rule.js";
+import { describe, expect, it } from "vitest";
+import { selectorRuntimeDependencies, selectorExternalEffects, selectorInputMutation } from "@/domain/rules/registry/architecture/state-selectors.js";
+import { inspectRule, lintMessageRegistry } from "@/domain/rules/registry/index.js";
 
-describe("ARCH-029 state contract metadata", () => {
-  it("registers the shipped executor with deterministic, scoped diagnostics", () => {
-    expectRegistryRule(stateSelectors, {
-      code: "ARCH-029", provider: "repoatlas", certainty: "deterministic", defaultSeverity: "error",
-      executors: [{ provider: "repoatlas", integration: "custom-eslint-rule", rule: "local/state-selectors", file: "src/infrastructure/eslint/rules/architecture/state-selectors.js" }],
-    });
+describe("atomic selector requirements", () => {
+  it.each([
+    [selectorRuntimeDependencies, "BOUNDARY-031", "dependency-edge", "local/selector-runtime-dependencies"],
+    [selectorExternalEffects, "PURITY-001", "external-effect", "local/selector-external-effects"],
+    [selectorInputMutation, "PURITY-002", "input-write", "local/selector-input-mutation"],
+  ])("exposes a fixed inspectable requirement (%s)", (definition, code, subject, executor) => {
+    expect(definition.code).toBe(code);
+    expect(definition.subject).toBe(subject);
+    expect(inspectRule(lintMessageRegistry, code).rule.summary).toBe(definition.summary);
+    expect(definition.executors[0].rule).toBe(executor);
   });
 });

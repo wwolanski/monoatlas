@@ -1,5 +1,5 @@
 import { stateEngine } from "#src/domain/rules/registry/architecture/state-engine.js";
-import { stateSelectors } from "#src/domain/rules/registry/architecture/state-selectors.js";
+import { selectorRuntimeDependencies, selectorExternalEffects, selectorInputMutation } from "#src/domain/rules/registry/architecture/state-selectors.js";
 import { stateAccess } from "#src/domain/rules/registry/architecture/state-access.js";
 import { uiHookPlacement } from "#src/domain/rules/registry/architecture/ui-hook-placement.js";
 import { uiLocalState } from "#src/domain/rules/registry/architecture/ui-local-state.js";
@@ -165,7 +165,9 @@ export const architectureMessages = {
   sharedToApp: configured(sharedToApp),
   libraryImport: configured(libraryImport),
   stateEngine: configured(stateEngine),
-  stateSelectors: configured(stateSelectors),
+  selectorRuntimeDependencies: configured(selectorRuntimeDependencies),
+  selectorExternalEffects: configured(selectorExternalEffects),
+  selectorInputMutation: configured(selectorInputMutation),
   stateAccess: configured(stateAccess),
   uiHookPlacement: configuredWithInputs(uiHookPlacement, [
     { path: "architecture.features.<feature>.decisions.ui-hooks", role: "hook-placement", description: "Declares the fixed feature ui/hooks boundary, independently of state binding choices." },

@@ -85,7 +85,7 @@ describe("architecture import projection", () => {
       status: "conditional", ruleIds: ["ARCH-030", "ARCH-033"],
     });
     expect(target(model, "client/src/features/orders/domain", "client/src/features/orders/application/state/store").status).toBe("forbidden");
-    expect(target(model, "client/src/features/orders/application/state/selectors", "client/src/features/orders/application/state/store").ruleIds).toEqual(["ARCH-029", "ARCH-030"]);
+    expect(target(model, "client/src/features/orders/application/state/selectors", "client/src/features/orders/application/state/store").ruleIds).toEqual(["ARCH-030", "BOUNDARY-031"]);
     expect(target(model, "client/src/features/orders/application/state/store", "client/src/features/orders/application/ports").ruleIds).toEqual(["ARCH-028", "ARCH-030"]);
   });
 

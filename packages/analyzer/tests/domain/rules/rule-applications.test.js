@@ -110,11 +110,34 @@ describe("resolved architecture application contract", () => {
   });
 
   it("resolves conditional selectors separately from controls", () => {
-    const selectors = (value) => resolveRuleApplications({ references: [createReferenceArchitecture({ featureName: "orders", architecture: { extensions: { "client-state": true }, decisions: { "state-selectors": value } } })], rules: { "ARCH-029": false } });
+    const selectors = (value) => resolveRuleApplications({ references: [createReferenceArchitecture({ featureName: "orders", architecture: { extensions: { "client-state": true }, decisions: { "state-selectors": value } } })], rules: { "BOUNDARY-031": false } });
     const before = selectors("colocated"), after = selectors("directory");
-    const application = after.applications.find((entry) => entry.ruleId === "ARCH-029" && entry.target.id === "client-state-selectors");
+    const application = after.applications.find((entry) => entry.ruleId === "BOUNDARY-031" && entry.target.id === "client-state-selectors");
     expect(application).toMatchObject({ applicability: "applicable", controls: { enabled: false } });
     expect(compareRuleApplications(before, after).enable.some((entry) => entry.id === application.id)).toBe(true);
+  });
+
+  it("isolates selector application paths by UI, client and repository state module", () => {
+    const reference = createReferenceArchitecture({ featureName: "orders", architecture: {
+      extensions: { "client-state": true, "ui-state": true, "global-state": true },
+      decisions: { "state-selectors": "directory", "ui-state-selectors": "directory", "global-state-selectors": "directory" },
+    } });
+    const model = resolveRuleApplications({ references: [reference] });
+    const targets = [
+      ["client-state", "orders", "src/features/orders/application/state/selectors"],
+      ["ui-state", "orders", "src/features/orders/ui/state/selectors"],
+      ["global-state", "repository", "src/app/state/selectors"],
+    ];
+    for (const ruleId of ["BOUNDARY-031", "PURITY-001", "PURITY-002"]) {
+      const applications = model.applications.filter((entry) => entry.ruleId === ruleId);
+      expect(applications).toHaveLength(3);
+      for (const [module, owner, directory] of targets) {
+        const application = applications.find((entry) => entry.target.module === module);
+        expect(application).toMatchObject({ owner, applicability: "applicable", target: { owner, module } });
+        expect(application.target.paths).toContain(directory);
+        expect(application.target.paths.every((path) => path === directory || path.startsWith(`${directory}/`))).toBe(true);
+      }
+    }
   });
 
   it("changes a location without disabling the same requirement", () => {

@@ -277,8 +277,18 @@
         ],
         "checks": [
           {
-            "rule": "ARCH-029",
-            "evidence": "recognized-state-operation",
+            "rule": "BOUNDARY-031",
+            "evidence": "recognized-runtime-dependency",
+            "limitations": "Static recognition does not infer arbitrary wrappers or helper semantics. Provider execution is not per-effect evidence."
+          },
+          {
+            "rule": "PURITY-001",
+            "evidence": "recognized-external-effect",
+            "limitations": "Static recognition does not infer arbitrary wrappers or helper semantics. Provider execution is not per-effect evidence."
+          },
+          {
+            "rule": "PURITY-002",
+            "evidence": "recognized-input-mutation",
             "limitations": "Static recognition does not infer arbitrary wrappers or helper semantics. Provider execution is not per-effect evidence."
           },
           {
@@ -454,8 +464,18 @@
         ],
         "checks": [
           {
-            "rule": "ARCH-029",
-            "evidence": "recognized-state-operation",
+            "rule": "BOUNDARY-031",
+            "evidence": "recognized-runtime-dependency",
+            "limitations": "Static recognition does not infer arbitrary wrappers or helper semantics. Provider execution is not per-effect evidence."
+          },
+          {
+            "rule": "PURITY-001",
+            "evidence": "recognized-external-effect",
+            "limitations": "Static recognition does not infer arbitrary wrappers or helper semantics. Provider execution is not per-effect evidence."
+          },
+          {
+            "rule": "PURITY-002",
+            "evidence": "recognized-input-mutation",
             "limitations": "Static recognition does not infer arbitrary wrappers or helper semantics. Provider execution is not per-effect evidence."
           },
           {
@@ -664,8 +684,18 @@
         ],
         "checks": [
           {
-            "rule": "ARCH-029",
-            "evidence": "recognized-state-operation",
+            "rule": "BOUNDARY-031",
+            "evidence": "recognized-runtime-dependency",
+            "limitations": "Static recognition does not infer arbitrary wrappers or helper semantics. Provider execution is not per-effect evidence."
+          },
+          {
+            "rule": "PURITY-001",
+            "evidence": "recognized-external-effect",
+            "limitations": "Static recognition does not infer arbitrary wrappers or helper semantics. Provider execution is not per-effect evidence."
+          },
+          {
+            "rule": "PURITY-002",
+            "evidence": "recognized-input-mutation",
             "limitations": "Static recognition does not infer arbitrary wrappers or helper semantics. Provider execution is not per-effect evidence."
           },
           {
@@ -3605,7 +3635,9 @@
           "kind": "imports",
           "rules": [
             "ARCH-028",
-            "ARCH-029",
+            "BOUNDARY-031",
+            "PURITY-001",
+            "PURITY-002",
             "ARCH-030"
           ],
           "description": "Check recognized engine APIs, selector imports and input writes, binding boundaries and recognized raw store writes. Static re-exports and local aliases are followed; arbitrary wrappers and runtime dispatch require review."
@@ -3633,7 +3665,9 @@
           "rules": [
             "ARCH-027",
             "ARCH-028",
-            "ARCH-029",
+            "BOUNDARY-031",
+            "PURITY-001",
+            "PURITY-002",
             "ARCH-030"
           ],
           "description": "Keep vanilla definitions, React subscriptions and runtime in their resolved responsibilities."

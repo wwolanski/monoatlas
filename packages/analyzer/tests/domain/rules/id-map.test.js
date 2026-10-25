@@ -65,12 +65,13 @@ describe("M1 reserved public rule ID map", () => {
     expect(idMap.counts).toMatchObject({ archAuditRequirements: 66, otherAuditRequirements: 143, distinctMappedRequirements: 186 });
   });
 
-  it("reserves ARCH successors without activating them or rejecting the old IDs early", () => {
+  it("activates only the selector pilot and keeps later ARCH successors reserved", () => {
+    const pilotIds = new Set(["BOUNDARY-031", "PURITY-001", "PURITY-002"]);
     const archIds = archInventory.entries.map((entry) => entry.id);
     expect(idMap.mappings.every((mapping) => !mapping.id.startsWith("ARCH-"))).toBe(true);
-    expect(archIds.every((id) => activeIds.has(id))).toBe(true);
+    for (const id of archIds) expect(activeIds.has(id), id).toBe(id !== "ARCH-029");
     for (const mapping of idMap.mappings.filter((entry) => entry.status !== "preserved")) {
-      expect(activeIds.has(mapping.id), mapping.id).toBe(false);
+      expect(activeIds.has(mapping.id), mapping.id).toBe(pilotIds.has(mapping.id));
     }
     expect(idMap.rules.reservedTargetStatus).toMatch(/reserved for subsequent implementation/);
   });

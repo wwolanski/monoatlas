@@ -1,5 +1,5 @@
 import stateEngine from "#src/infrastructure/eslint/rules/architecture/state-engine.js";
-import stateSelectors from "#src/infrastructure/eslint/rules/architecture/state-selectors.js";
+import { selectorRuntimeDependencies, selectorExternalEffects, selectorInputMutation } from "#src/infrastructure/eslint/rules/architecture/state-selectors.js";
 import stateAccess from "#src/infrastructure/eslint/rules/architecture/state-access.js";
 import zustandSelected from "#src/infrastructure/eslint/rules/architecture/zustand-selected.js";
 import zustandStableSelector from "#src/infrastructure/eslint/rules/architecture/zustand-stable-selector.js";
@@ -103,7 +103,9 @@ const localArchitectureRules = {
     "no-public-api-wildcard-export": noPublicApiWildcardExport,
     "library-boundaries": libraryBoundaries,
     "state-engine": stateEngine,
-    "state-selectors": stateSelectors,
+    "selector-runtime-dependencies": selectorRuntimeDependencies,
+    "selector-external-effects": selectorExternalEffects,
+    "selector-input-mutation": selectorInputMutation,
     "state-access": stateAccess,
     "zustand-selected": zustandSelected,
     "zustand-stable-selector": zustandStableSelector,
@@ -364,7 +366,9 @@ export function createBaseEslintConfig({ effectiveConfig, resolverContext }) {
       "local/package-layer-boundaries": "error",
       "local/library-boundaries": "error",
       "local/state-engine": "error",
-      "local/state-selectors": "error",
+      "local/selector-runtime-dependencies": "error",
+      "local/selector-external-effects": "error",
+      "local/selector-input-mutation": "error",
       "local/state-access": "error",
       "local/zustand-selected": "error",
       "local/zustand-stable-selector": "error",

@@ -14,7 +14,7 @@ export function applyStateContracts(catalog, nodes, decisions) {
         ? { subscriptions: values.get(definition.subscriptionDecision) } : {}),
       status: catalog.stateEngines[values.get(definition.engineDecision)].status,
     };
-    const checks = node.stateRole === "selector" ? ["ARCH-029"] : ["ARCH-028"];
+    const checks = node.stateRole === "selector" ? ["BOUNDARY-031", "PURITY-001", "PURITY-002"] : ["ARCH-028"];
     node.rules = [...new Set([...node.rules, ...checks])];
   }
   // Access restrictions also inspect consumers outside the state directory.

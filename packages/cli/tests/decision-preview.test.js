@@ -29,12 +29,39 @@ describe("options decision preview", () => {
     const preview = JSON.parse(output.join(""));
     expect(preview).toMatchObject({ apiVersion: "repoatlas.decision-preview/v1", execution: { status: "not-run" },
       request: { owner: "orders", scope: "feature" }, candidate: { architecture: { features: { orders: { decisions: { "ui-state-selectors": "directory" } } } } } });
-    expect(preview.applications.enable).toContainEqual(expect.objectContaining({ ruleId: "ARCH-029" }));
+    for (const ruleId of ["BOUNDARY-031", "PURITY-001", "PURITY-002"]) {
+      expect(preview.applications.enable).toContainEqual(expect.objectContaining({ ruleId, owner: "orders", execution: { status: "not-run" } }));
+    }
+    expect(JSON.stringify(preview.applications)).not.toContain("ARCH-029");
     const text = [];
     await runRepoAtlas({ root, argv: [...argv, "--format=text"], write: (value) => text.push(value) });
     expect(text.join("\n")).toContain("Enables requirements:");
-    expect(text.join("\n")).toContain("ARCH-029");
+    for (const ruleId of ["BOUNDARY-031", "PURITY-001", "PURITY-002"]) expect(text.join("\n")).toContain(ruleId);
     expect(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8")).toBe(config);
+    expect(fs.readdirSync(path.join(root, ".repoatlas")).sort()).toEqual(["config.yaml", "index.js"]);
+  });
+  it("preserves independent controls while previewing all three selector obligations without execution", async () => {
+    const root = fixture();
+    const configPath = path.join(root, ".repoatlas/config.yaml");
+    const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
+    const controls = {
+      "BOUNDARY-031": { enabled: false },
+      "PURITY-001": { severity: "info" },
+      "PURITY-002": { exceptions: ["src/features/orders/ui/state/selectors/legacy.js"] },
+    };
+    for (const [ruleId, control] of Object.entries(controls)) {
+      config.rules[ruleId] = { enabled: true, severity: null, exceptions: [], options: {}, ...control };
+    }
+    fs.writeFileSync(configPath, JSON.stringify(config));
+    const before = fs.readFileSync(configPath, "utf8");
+    const result = await runRepoAtlas({ root, argv: ["options", "src/features/orders", "--decision=ui-state-selectors", "--value=directory", "--format=json"], write() {} });
+    expect(result.ok).toBe(true);
+    expect(result.preview.execution).toEqual({ status: "not-run" });
+    for (const [ruleId, control] of Object.entries(controls)) {
+      expect(result.preview.applications.enable).toContainEqual(expect.objectContaining({ ruleId, controls: expect.objectContaining(control), execution: { status: "not-run" } }));
+      expect(result.preview.candidate.rules[ruleId]).toMatchObject(control);
+    }
+    expect(fs.readFileSync(configPath, "utf8")).toBe(before);
     expect(fs.readdirSync(path.join(root, ".repoatlas")).sort()).toEqual(["config.yaml", "index.js"]);
   });
   it("returns structural errors for unknown candidates", async () => {

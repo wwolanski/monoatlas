@@ -9,7 +9,8 @@ import { architectureDecisionCatalog } from "@/domain/architecture/decisions.js"
 const inspection = (id) => inspectRule(lintMessageRegistry, id);
 const inventoryRuleIds = [
   ...Array.from({ length: 27 }, (_, index) => `ARCH-${String(index + 1).padStart(3, "0")}`),
-  ...Array.from({ length: 6 }, (_, index) => `ARCH-${String(index + 28).padStart(3, "0")}`),
+  "ARCH-028", "ARCH-030", "ARCH-031", "ARCH-032", "ARCH-033",
+  "BOUNDARY-031", "PURITY-001", "PURITY-002",
   "STRUCTURE-001", "STRUCTURE-002", "IMPORT-001", "IMPORT-002",
   "TEST-001", "TEST-002", "TEST-003", "TEST-004",
   "TYPE-001", "TYPE-002", "TYPE-003", "TYPE-004", "TYPE-006", "TYPE-007",
@@ -61,8 +62,9 @@ describe("M5 architecture inventory declarations", () => {
     const cases = [
       ["ARCH-027", "architecture.features.<feature>.decisions.workflow-engine"],
       ["ARCH-028", "architecture.features.<feature>.decisions.state-engine"],
-      ["ARCH-029", "architecture.features.<feature>.decisions.state-selectors"],
-      ["ARCH-029", "architecture.features.<feature>.decisions.ui-state-selectors"],
+      ["BOUNDARY-031", "architecture.features.<feature>.decisions.state-selectors"],
+      ["PURITY-001", "architecture.features.<feature>.decisions.ui-state-selectors"],
+      ["PURITY-002", "architecture.features.<feature>.decisions.ui-state-selectors"],
       ["ARCH-030", "architecture.features.<feature>.decisions.state-access"],
       ["ARCH-030", "architecture.features.<feature>.decisions.ui-state-access"],
       ["ARCH-031", "architecture.features.<feature>.decisions.ui-hooks"],

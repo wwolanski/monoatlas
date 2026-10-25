@@ -141,6 +141,6 @@ export async function analyzeRepository(operations, {
     execution,
     configuration: repositoryConfigurationScope(config, { command, eslintArgs }),
     scaffoldFiles,
-    coverage: repositoryControlCoverage({ config, registry, execution, diagnostics, command, extension: workspace.extension, stages }),
+    coverage: repositoryControlCoverage({ config, registry, execution, ruleApplications, diagnostics, command, extension: workspace.extension, stages }),
   };
 }

@@ -10,13 +10,13 @@ import hookPlacement from "@/infrastructure/eslint/rules/architecture/ui-hook-pl
 import localState from "@/infrastructure/eslint/rules/architecture/ui-local-state.js";
 import modelPurity from "@/infrastructure/eslint/rules/architecture/ui-model-purity.js";
 import stateEngine from "@/infrastructure/eslint/rules/architecture/state-engine.js";
-import stateSelectors from "@/infrastructure/eslint/rules/architecture/state-selectors.js";
+import { selectorRuntimeDependencies } from "@/infrastructure/eslint/rules/architecture/state-selectors.js";
 
 const roots = [];
 afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }); });
 const paths = { source: "client/src", features: "client/src/modules", packages: null, tests: null };
 const checks = { "ARCH-031": hookPlacement, "ARCH-032": localState, "ARCH-033": modelPurity,
-  "ARCH-028": stateEngine, "ARCH-029": stateSelectors };
+  "ARCH-028": stateEngine, "BOUNDARY-031": selectorRuntimeDependencies };
 const hook = 'import { local } from "@/shared/react.js"; export function useFilter() { return local(0); }';
 const component = 'import { local } from "@/shared/react.js"; export function Panel() { return local(0); }';
 
@@ -104,7 +104,7 @@ describe("M2 checker and shared-contract acceptance matrix", () => {
     expect(fixture.lint(store, pureBoundaryCall)).toEqual(["matrix/ARCH-028"]);
     expect(fixture.evaluate(ref, "ui-local-state", store, componentFacts).permission).toBe("out-of-scope");
     const selector = `${base}/state/selectors/selector.ts`;
-    expect(fixture.lint(selector, pureBoundaryCall)).toEqual(["matrix/ARCH-029"]);
+    expect(fixture.lint(selector, pureBoundaryCall)).toEqual(["matrix/BOUNDARY-031"]);
     expect(fixture.evaluate(ref, "ui-local-state", selector, componentFacts).permission).toBe("out-of-scope");
     if (engine === "custom") return;
 

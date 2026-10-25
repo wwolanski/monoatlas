@@ -2,6 +2,7 @@ import path from "node:path";
 
 import { createDiagnostic } from "#src/domain/diagnostics/diagnostic.js";
 import { getRuleControl } from "#src/domain/rules/rule-controls.js";
+import { validateRuleData } from "#src/domain/rules/registry/inspect-rule.js";
 import { collectRuleDefinitions } from "#src/domain/rules/registry/index.js";
 
 function location(root, file, message) {
@@ -24,9 +25,19 @@ export function lintDiagnostics(payload, { kind, root, registry, ruleControls })
       if (typeof file.filePath !== "string" || !Array.isArray(file.messages)) throw new TypeError("Invalid ESLint file result");
       return file.messages.map((message) => {
         if (typeof message.message !== "string" || ![1, 2].includes(message.severity)) throw new TypeError("Invalid ESLint message");
-        const code = message.message.match(/^([A-Za-z][A-Za-z0-9-]*-\d+)\s*:/)?.[1];
-        const candidates = definitions.filter((definition) => definition.executors.some((executor) => executor.rule === message.ruleId));
-        const definition = byCode.get(code) ?? (candidates.length === 1 ? candidates[0] : undefined);
+        const candidates = definitions.filter((definition) => definition.executors.some((executor) =>
+          executor.rule === message.ruleId && (!executor.messageIds || executor.messageIds.includes(message.messageId))));
+        if (candidates.length === 0 && definitions.some((definition) => definition.executors.some((executor) => executor.rule === message.ruleId))) {
+          throw new TypeError(`Unmapped ESLint messageId for ${message.ruleId}/${message.messageId ?? "missing messageId"}`);
+        }
+        if (candidates.length > 1 && message.ruleId !== "boundaries/dependencies") throw new TypeError(`Ambiguous ESLint diagnostic mapping for ${message.ruleId}/${message.messageId ?? "missing messageId"}`);
+        // Legacy boundaries emits prose only. Its migration adapter remains in
+        // M4; this fallback is restricted to registered boundary definitions.
+        const boundary = ["boundaries/dependencies", "repoatlas-boundaries/dependencies", "repoatlas-boundaries/dependencies-warning"].includes(message.ruleId);
+        const legacyCode = boundary ? message.message.match(/^([A-Za-z][A-Za-z0-9-]*-\d+)\s*:/)?.[1] : undefined;
+        const legacy = byCode.get(legacyCode);
+        const definition = boundary && legacy?.executors.some(({ rule }) => rule === "boundaries/dependencies")
+          ? legacy : boundary ? undefined : candidates[0];
         const ruleId = definition?.code ?? message.ruleId ?? "eslint/parsing-error";
         const configured = getRuleControl(ruleControls, ruleId).severity
           ?? definition?.defaultSeverity;
@@ -38,7 +49,7 @@ export function lintDiagnostics(payload, { kind, root, registry, ruleControls })
           certainty: definition?.certainty ?? "deterministic",
           location: location(root, file.filePath, message),
           message: message.message,
-          evidence: { fatal: message.fatal === true, ...(message.messageId ? { messageId: message.messageId } : {}) },
+          evidence: { fatal: message.fatal === true, ...(message.messageId ? { messageId: message.messageId } : {}), ...(message.fix ? { fix: message.fix } : {}), ...(message.suggestions ? { suggestions: message.suggestions } : {}) },
           fix: { available: Boolean(message.fix || message.suggestions?.length), automatic: Boolean(message.fix) },
         });
       });
@@ -48,7 +59,9 @@ export function lintDiagnostics(payload, { kind, root, registry, ruleControls })
   return payload.diagnostics.map((record) => {
     const definition = byCode.get(record.code);
     if (!definition) throw new TypeError(`Unregistered checker diagnostic: ${record.code}`);
-    const replacements = { name: record.name, consumer: record.consumers?.[0] ?? "none" };
+    const values = { ...record, consumer: record.consumers?.[0] ?? "none" };
+    const replacements = Object.fromEntries(Object.keys(definition.templateDataSchema.properties ?? {}).filter((key) => values[key] !== undefined).map((key) => [key, values[key]]));
+    if (!record.message) validateRuleData(definition, replacements, "templateDataSchema");
     return createDiagnostic({
       ruleId: record.code,
       capability: definition.capability ?? `repository.${record.code}`,
@@ -56,7 +69,7 @@ export function lintDiagnostics(payload, { kind, root, registry, ruleControls })
       severity: record.severity ?? getRuleControl(ruleControls, record.code).severity ?? definition.defaultSeverity,
       certainty: definition.certainty,
       location: location(root, record.file, record),
-      message: record.message ?? definition.message.replaceAll(/\{\{(\w+)\}\}/g, (_, key) => replacements[key] ?? key),
+      message: record.message ?? definition.message.replaceAll(/\{\{(\w+)\}\}/g, (_, key) => replacements[key]),
       evidence: record,
       fix: { available: false, automatic: false },
     });

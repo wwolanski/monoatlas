@@ -74,6 +74,6 @@ export function Configuration(props: ConfigurationProps): ReactElement {
       <Tabs.Content className="configuration-content" value="tests"><header className="configuration-category-heading"><h3>{clientTestingCatalog.label}</h3><p>{clientTestingCatalog.description}</p></header><ConfigurationTests {...props} /><p className="configuration-footer">Changes update the preview. Export the design when ready.</p></Tabs.Content>
     </Tabs.Root>
     </div>
-    {policyPageOpen && policyDecision && <ConfigurationPolicyEffects key={`${policyDecision.owner}:${policyDecision.decisionId}`} decisionId={policyDecision.decisionId} owner={policyDecision.owner} effects={effects} onPolicySelectionChange={props.onPolicySelectionChange} renderRuleReference={props.renderRuleReference} />}
+    {policyPageOpen && policyDecision && <ConfigurationPolicyEffects key={`${policyDecision.owner}:${policyDecision.decisionId}`} decisionId={policyDecision.decisionId} owner={policyDecision.owner} effects={effects} project={props.project} onPolicySelectionChange={props.onPolicySelectionChange} renderRuleReference={props.renderRuleReference} />}
   </div>;
 }

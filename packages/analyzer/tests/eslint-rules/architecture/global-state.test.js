@@ -7,7 +7,7 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import access from "@/infrastructure/eslint/rules/architecture/state-access.js";
 import engine from "@/infrastructure/eslint/rules/architecture/state-engine.js";
-import selectors from "@/infrastructure/eslint/rules/architecture/state-selectors.js";
+import * as selectors from "@/infrastructure/eslint/rules/architecture/state-selectors.js";
 import library from "@/infrastructure/eslint/rules/architecture/library-boundaries.js";
 import selected from "@/infrastructure/eslint/rules/architecture/zustand-selected.js";
 import { repositoryLibraryIntegrations } from "@/infrastructure/eslint/library-integration-settings.js";
@@ -40,8 +40,8 @@ function lint(code, filename = "client/app/hooks/global-state/use-value.ts", dec
     libraryIntegrations: repositoryLibraryIntegrations({ root, architecture, paths }) };
   return new Linter({ cwd: root }).verify(code, [{
     files: ["**/*.ts", "**/*.tsx"], languageOptions: { parser: tseslint.parser, ecmaVersion: "latest", sourceType: "module" },
-    plugins: { state: { rules: { access, engine, selectors, library, selected } } },
-    rules: Object.fromEntries(["access", "engine", "selectors", "library", "selected"].map((name) => [`state/${name}`, "error"])),
+    plugins: { state: { rules: { access, engine, ...selectors, library, selected } } },
+    rules: Object.fromEntries(["access", "engine", ...Object.keys(selectors), "library", "selected"].map((name) => [`state/${name}`, "error"])),
     settings: { repoatlas: settings },
   }], { filename: target }).map((message) => `${message.ruleId}:${message.messageId ?? message.message}`);
 }
@@ -82,9 +82,9 @@ describe("global state contracts in repository code", () => {
   });
   it("checks global selector purity and store value imports", () => {
     expect(lint('export const selectValue = (state) => { state.value++; return state.value; };',
-      "client/app/state/selectors/value.ts")).toContain("state/selectors:mutation");
+      "client/app/state/selectors/value.ts")).toContain("state/selectorInputMutation:mutation");
     expect(lint('import { store } from "@/app/state/store/model"; export const selectValue = () => store.getState();',
-      "client/app/state/selectors/invalid.ts")).toContain("state/selectors:runtime");
+      "client/app/state/selectors/invalid.ts")).toContain("state/selectorRuntimeDependencies:runtime");
   });
   it("protects named actions in app composition and permits the explicit direct write choice", () => {
     const code = 'import { store } from "@/app/state/store/model"; store.setState({ value: 2 });';

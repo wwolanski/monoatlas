@@ -86,10 +86,20 @@ describe("lint message registry", () => {
     expect(new Set(codes).size).toBe(codes.length);
   });
 
-  it("keeps the portable architecture namespace consistent", () => {
-    for (const definition of Object.values(lintMessageRegistry.architecture)) {
-      expect(definition.code).toMatch(/^ARCH-\d+$/);
+  it("keeps architecture rules in their declared public families", () => {
+    const selectorCodes = {
+      selectorRuntimeDependencies: "BOUNDARY-031",
+      selectorExternalEffects: "PURITY-001",
+      selectorInputMutation: "PURITY-002",
+    };
+    for (const [name, definition] of Object.entries(lintMessageRegistry.architecture)) {
+      if (Object.hasOwn(selectorCodes, name)) {
+        expect(definition.code).toBe(selectorCodes[name]);
+        expect(definition.family).toBe(selectorCodes[name].split("-")[0]);
+      } else expect(definition.code).toMatch(/^ARCH-\d+$/);
     }
+    for (const [name, code] of Object.entries(selectorCodes)) expect(lintMessageRegistry.architecture[name].code).toBe(code);
+    expect(Object.values(lintMessageRegistry.architecture).some(({ code }) => code === "ARCH-029")).toBe(false);
   });
 
   it("keeps Zustand controls in their own public namespace", () => {

@@ -645,17 +645,20 @@ export interface ArchitectureOptions {
 }
 
 export type ControlStatus = "not-run" | "disabled" | "excepted" | "ignored" | "unavailable" |
-  "provider-disabled" | "command-excluded" | "failed" | "violations" | "passed" | "unknown" | "review";
+  "provider-disabled" | "command-excluded" | "failed" | "violations" | "passed" | "unknown" | "review" | "out-of-scope";
 
 export interface ControlExecutor {
   readonly provider: string; readonly integration: string; readonly rule: string;
   readonly file?: string;
+  readonly messageIds?: readonly string[];
 }
 
 export interface ExecutionEvidence {
   readonly apiVersion: "repoatlas.execution/v1";
   readonly records: readonly {
     readonly executor: ControlExecutor;
+    /** Required to attribute observed coverage when an executor implements several rules. */
+    readonly ruleId?: string;
     readonly status: "completed" | "failed";
     readonly scope: { readonly kind: "paths" | "repository" | "projects"; readonly paths: readonly string[]; readonly coverage: "observed" | "unknown"; readonly description: string };
     readonly error?: string;

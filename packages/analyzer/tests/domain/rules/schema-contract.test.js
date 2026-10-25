@@ -23,7 +23,7 @@ const preview = previewArchitectureDecision({
   featureName: "orders",
   decision: "ui-state-selectors",
   value: "directory",
-  rules: { "ARCH-029": { enabled: false } },
+  rules: { "BOUNDARY-031": { enabled: false } },
 });
 
 const idMap = JSON.parse(fs.readFileSync(path.join(repositoryRoot,

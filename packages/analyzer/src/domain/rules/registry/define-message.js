@@ -103,7 +103,10 @@ function normalizeExecutors(executors = []) {
     if (executor.file !== undefined && !nonEmptyString(executor.file)) {
       throw new TypeError(`executors[${index}].file must be a non-empty string`);
     }
-    return { ...executor };
+    if (executor.messageIds !== undefined && (!Array.isArray(executor.messageIds) || executor.messageIds.length === 0 || executor.messageIds.some((id) => !nonEmptyString(id)) || new Set(executor.messageIds).size !== executor.messageIds.length)) {
+      throw new TypeError(`executors[${index}].messageIds must contain unique non-empty strings`);
+    }
+    return { ...executor, ...(executor.messageIds ? { messageIds: [...executor.messageIds] } : {}) };
   });
 }
 

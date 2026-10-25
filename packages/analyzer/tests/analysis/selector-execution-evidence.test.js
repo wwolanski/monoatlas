@@ -1,0 +1,112 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { analyzeRepository } from "@repoatlas/analyzer";
+import { getControlCoverage } from "@repoatlas/analyzer/architecture";
+import { createExecutionEvidence, createExecutionRecord } from "@/application/analysis/execution-evidence.js";
+import { repositoryControlCoverage } from "@/infrastructure/repository/control-coverage.js";
+import { explicitFixtureConfig } from "../support/explicit-fixture-config.js";
+
+const ruleIds = ["BOUNDARY-031", "PURITY-001", "PURITY-002"];
+const executor = { provider: "repoatlas", integration: "custom-eslint-rule", rule: "local/shared-selector-check" };
+const target = "src/features/orders/model/selectors/value.js";
+const definitions = ruleIds.map((code) => ({ code, executors: [executor] }));
+const controls = Object.fromEntries(ruleIds.map((id) => [id, { enabled: true }]));
+function record(ruleId, paths = [target]) {
+  return createExecutionRecord({ executor, ruleId, status: "completed",
+    scope: { kind: "paths", paths, coverage: "observed", description: "Observed this atomic selector check on exactly these paths." } });
+}
+function coverage(options = {}) {
+  return getControlCoverage({ rules: ruleIds, definitions, controls, path: target,
+    availableExecutors: [executor], ...options }).rules;
+}
+function applications(statuses, paths = ["src/features/orders/model"]) {
+  return { apiVersion: "repoatlas.rule-applications/v1", applications: statuses.map((applicability) => ({
+    ruleId: "BOUNDARY-031", applicability, target: { paths },
+  })) };
+}
+
+describe("atomic selector execution evidence", () => {
+  it("retains the atomic rule identity and normalized exact paths", () => {
+    expect(record("PURITY-001", [target, "a.js", target])).toMatchObject({
+      ruleId: "PURITY-001", scope: { paths: ["a.js", target] },
+    });
+  });
+
+  it("does not project a shared executor observation onto every successor", () => {
+    const execution = createExecutionEvidence([record()]);
+    expect(coverage({ execution }).map(({ status }) => status)).toEqual(["unknown", "unknown", "unknown"]);
+    const exact = createExecutionEvidence([record("PURITY-001")]);
+    expect(coverage({ execution: exact }).map(({ status }) => status)).toEqual(["unknown", "passed", "unknown"]);
+    expect(coverage({ execution: exact })[0].executors[0].evidence).toEqual([]);
+    expect(coverage({ execution: exact, path: `${target}.other` }).map(({ status }) => status)).toEqual(["unknown", "unknown", "unknown"]);
+  });
+
+  it("keeps a completed ESLint command separate from atomic path checks", () => {
+    const command = createExecutionRecord({ executor: { provider: "eslint", integration: "command", rule: "eslint" },
+      status: "completed", scope: { kind: "repository", coverage: "unknown", description: "Command outcome only." } });
+    const result = coverage({ execution: createExecutionEvidence([command]),
+      diagnostics: [{ ruleId: "BOUNDARY-031", location: { file: target } }] });
+    expect(result.map(({ status }) => status)).toEqual(["violations", "unknown", "unknown"]);
+  });
+
+  it("requires rule-specific failure evidence and preserves a command failure for all ESLint rules", () => {
+    const failed = { ...record("PURITY-001"), status: "failed", error: "Checker failed" };
+    expect(coverage({ execution: createExecutionEvidence([failed]) }).map(({ status }) => status)).toEqual(["unknown", "failed", "unknown"]);
+    const command = { ...failed, ruleId: undefined, executor: { provider: "eslint", integration: "command", rule: "eslint" } };
+    expect(coverage({ execution: createExecutionEvidence([command]) }).map(({ status }) => status)).toEqual(["failed", "failed", "failed"]);
+  });
+
+  it("keeps disabled controls and known out-of-scope applications distinct", () => {
+    const result = coverage({ controls: { ...controls, "PURITY-001": { enabled: false } },
+      ruleApplications: applications(["out-of-scope"]), execution: createExecutionEvidence([record()]) });
+    expect(result.map(({ status }) => status)).toEqual(["out-of-scope", "disabled", "unknown"]);
+    expect(coverage({ ruleApplications: applications(["out-of-scope", "unknown"]) })[0].status).toBe("not-run");
+    expect(coverage({ ruleApplications: applications(["out-of-scope", "applicable"]) })[0].status).toBe("not-run");
+    expect(coverage({ ruleApplications: applications(["out-of-scope"], ["src/features/other"]) })[0].status).toBe("not-run");
+  });
+
+  it("carries application scope through the runtime coverage adapter", () => {
+    const config = { root: "/repository", rules: {}, ignores: [], tools: {
+      eslint: { enabled: true }, typecheck: { enabled: true }, knip: { enabled: true },
+    } };
+    const ruleApplications = applications(["out-of-scope"]);
+    const result = repositoryControlCoverage({ config, rules: ["BOUNDARY-031"], path: target, ruleApplications });
+    expect(result.rules[0].status).toBe("out-of-scope");
+  });
+
+  it.each([
+    ["directory", {}, ["PURITY-001"], ["unknown", "violations", "unknown"]],
+    ["directory", { "PURITY-001": false }, [], ["unknown", "disabled", "unknown"]],
+    ["colocated", {}, [], ["out-of-scope", "out-of-scope", "out-of-scope"]],
+  ])("keeps public lint evidence scoped for %s selectors with %j controls", async (layout, rules, findings, statuses) => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-selector-evidence-"));
+    try {
+      const file = "src/features/orders/ui/state/selectors/value.js";
+      fs.mkdirSync(path.join(root, path.dirname(file)), { recursive: true });
+      fs.mkdirSync(path.join(root, ".repoatlas"));
+      fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "selector-evidence", type: "module" }));
+      fs.writeFileSync(path.join(root, file), 'export function select(state) { fetch("/orders"); return state.count; }');
+      fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(explicitFixtureConfig({
+        paths: { source: "src", features: "src/features", packages: null, tests: null, tsconfig: null },
+        typescript: { manifest: [], projects: [], lintProject: null },
+        tools: { typecheck: { enabled: false }, knip: { enabled: false } },
+        rules,
+        architecture: { version: 2, extensions: { "ui-state": true },
+          decisions: { "ui-state-engine": "react", "ui-state-selectors": layout } },
+      }, { featureNames: ["orders"] })));
+      const result = await analyzeRepository({ root, command: "lint", eslintArgs: ["--eslint-only"] });
+      expect(result.errors).toEqual([]);
+      expect(result.diagnostics.filter(({ ruleId }) => ruleIds.includes(ruleId)).map(({ ruleId }) => ruleId)).toEqual(findings);
+      expect(result.execution.records).toContainEqual(expect.objectContaining({
+        executor: { provider: "eslint", integration: "command", rule: "eslint" },
+        status: "completed", scope: expect.objectContaining({ coverage: "unknown", paths: [] }),
+      }));
+      expect(result.execution.records.some(({ ruleId }) => ruleIds.includes(ruleId))).toBe(false);
+      expect(result.coverage.rules.filter(({ ruleId }) => ruleIds.includes(ruleId)).map(({ status }) => status)).toEqual(statuses);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
