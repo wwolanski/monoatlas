@@ -23,7 +23,7 @@ describe("global state architecture", () => {
       expect(store).toMatchObject({ owner: "repository", path: "client/app/state/store", statePolicy: { module: "global-state", engine } });
       expect(result.nodes.some((node) => node.path === "client/app/state/selectors")).toBe(selectors === "directory");
       expect(result.decisionRecord.find((decision) => decision.id === "global-state-engine")).toMatchObject({ scope: "repository", owner: "repository" });
-      expect(store.rules).toEqual(expect.arrayContaining(["ARCH-028", "ARCH-030"]));
+      expect(store.rules).toEqual(expect.arrayContaining(["STATE-001", "STATE-003", "STATE-006", "STATE-007", "STATE-008"]));
     }
   });
   it("has identical global nodes for independent feature configurations", () => {

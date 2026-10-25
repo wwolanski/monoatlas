@@ -9,18 +9,18 @@ import { explicitFixtureConfig } from "../../analyzer/tests/support/explicit-fix
 
 const roots = [];
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
-function fixture() {
+function fixture({ decisions = { "ui-state-selectors": "colocated" } } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-decision-preview-"));
   roots.push(root);
   fs.mkdirSync(path.join(root, ".repoatlas"));
   fs.mkdirSync(path.join(root, "src/features/orders"), { recursive: true });
-  fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(explicitFixtureConfig({ paths: { source: "src", features: "src/features", packages: null, tests: null }, architecture: { features: { orders: { extensions: { "ui-state": true }, decisions: { "ui-state-selectors": "colocated" } } } } }, { featureNames: ["orders"] })));
+  fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(explicitFixtureConfig({ paths: { source: "src", features: "src/features", packages: null, tests: null }, architecture: { features: { orders: { extensions: { "ui-state": true }, decisions } } } }, { featureNames: ["orders"] })));
   fs.writeFileSync(path.join(root, ".repoatlas/index.js"), 'throw new Error("Preview must not execute repository code");');
   return root;
 }
 describe("options decision preview", () => {
   it("returns a complete JSON candidate and text summary without writes or extension execution", async () => {
-    const root = fixture();
+    const root = fixture({ decisions: { "ui-state-engine": "zustand", "ui-state-binding": "hooks", "ui-state-access": "actions", "ui-state-selectors": "colocated" } });
     const config = fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8");
     const output = [];
     const argv = ["options", "src/features/orders", "--decision", "ui-state-selectors", "--value", "directory"];
@@ -29,14 +29,15 @@ describe("options decision preview", () => {
     const preview = JSON.parse(output.join(""));
     expect(preview).toMatchObject({ apiVersion: "repoatlas.decision-preview/v1", execution: { status: "not-run" },
       request: { owner: "orders", scope: "feature" }, candidate: { architecture: { features: { orders: { decisions: { "ui-state-selectors": "directory" } } } } } });
-    for (const ruleId of ["BOUNDARY-031", "PURITY-001", "PURITY-002"]) {
+    for (const ruleId of ["BOUNDARY-031", "PURITY-001", "PURITY-002", "STATE-010"]) {
       expect(preview.applications.enable).toContainEqual(expect.objectContaining({ ruleId, owner: "orders", execution: { status: "not-run" } }));
     }
     expect(JSON.stringify(preview.applications)).not.toContain("ARCH-029");
     const text = [];
     await runRepoAtlas({ root, argv: [...argv, "--format=text"], write: (value) => text.push(value) });
     expect(text.join("\n")).toContain("Enables requirements:");
-    for (const ruleId of ["BOUNDARY-031", "PURITY-001", "PURITY-002"]) expect(text.join("\n")).toContain(ruleId);
+    for (const ruleId of ["BOUNDARY-031", "PURITY-001", "PURITY-002", "STATE-010"]) expect(text.join("\n")).toContain(ruleId);
+    expect(JSON.stringify(preview.applications)).not.toContain("ARCH-030");
     expect(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8")).toBe(config);
     expect(fs.readdirSync(path.join(root, ".repoatlas")).sort()).toEqual(["config.yaml", "index.js"]);
   });
@@ -63,6 +64,45 @@ describe("options decision preview", () => {
     }
     expect(fs.readFileSync(configPath, "utf8")).toBe(before);
     expect(fs.readdirSync(path.join(root, ".repoatlas")).sort()).toEqual(["config.yaml", "index.js"]);
+  });
+  it("disables only the raw-write prohibition when actions changes to direct", async () => {
+    const root = fixture({ decisions: { "ui-state-engine": "zustand", "ui-state-binding": "hooks", "ui-state-access": "actions", "ui-state-selectors": "colocated" } });
+    const configPath = path.join(root, ".repoatlas/config.yaml");
+    const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
+    const controls = {
+      "STATE-009": { severity: "warning", exceptions: ["src/features/orders/ui/components/legacy.tsx"] },
+      "STATE-010": { enabled: false },
+      "STATE-012": { severity: "info" },
+    };
+    for (const [ruleId, control] of Object.entries(controls)) {
+      config.rules[ruleId] = { enabled: true, severity: null, exceptions: [], options: {}, ...control };
+    }
+    fs.writeFileSync(configPath, JSON.stringify(config));
+    const before = fs.readFileSync(configPath, "utf8");
+    const result = await runRepoAtlas({ root, argv: ["options", "src/features/orders", "--decision=ui-state-access", "--value=direct", "--format=json"], write() {} });
+    expect(result.ok).toBe(true);
+    expect(result.preview.requirements.disable.map(({ ruleId }) => ruleId)).toEqual(["STATE-009"]);
+    expect(result.preview.requirements.disable[0]).toMatchObject({ controls: { severity: "warning", exceptions: ["src/features/orders/ui/components/legacy.tsx"] }, execution: { status: "not-run" } });
+    expect(result.preview.candidate.rules["STATE-009"]).toMatchObject(controls["STATE-009"]);
+    expect(result.preview.candidate.rules["STATE-010"]).toMatchObject(controls["STATE-010"]);
+    expect(result.preview.candidate.rules["STATE-012"]).toMatchObject(controls["STATE-012"]);
+    expect(fs.readFileSync(configPath, "utf8")).toBe(before);
+  });
+  it("enables only the hook-local-state requirement for the components-only choice", async () => {
+    const root = fixture({ decisions: { "ui-local-state": "components-and-hooks" } });
+    const result = await runRepoAtlas({ root, argv: ["options", "src/features/orders", "--decision=ui-local-state", "--value=components", "--format=json"], write() {} });
+    expect(result.ok).toBe(true);
+    expect(result.preview.requirements.enable.map(({ ruleId }) => ruleId)).toEqual(["STATE-012"]);
+    expect(result.preview.requirements.disable).toEqual([]);
+  });
+  it("inspects each migrated state requirement by its stable public ID", async () => {
+    const root = fixture();
+    for (const ruleId of ["STATE-009", "STATE-010", "STATE-012"]) {
+      const output = [];
+      const result = await runRepoAtlas({ root, argv: ["inspect-rule", ruleId], write: (line) => output.push(line) });
+      expect(result.ok).toBe(true);
+      expect(JSON.parse(output.join(""))).toMatchObject({ apiVersion: "repoatlas.rule-inspection/v4", rule: { id: ruleId, kind: "rule" } });
+    }
   });
   it("returns structural errors for unknown candidates", async () => {
     const output = [];

@@ -1,8 +1,6 @@
-import { stateEngine } from "#src/domain/rules/registry/architecture/state-engine.js";
+import { stateRequirementMessages } from "#src/domain/rules/registry/architecture/state-requirements.js";
 import { selectorRuntimeDependencies, selectorExternalEffects, selectorInputMutation } from "#src/domain/rules/registry/architecture/state-selectors.js";
-import { stateAccess } from "#src/domain/rules/registry/architecture/state-access.js";
 import { uiHookPlacement } from "#src/domain/rules/registry/architecture/ui-hook-placement.js";
-import { uiLocalState } from "#src/domain/rules/registry/architecture/ui-local-state.js";
 import { uiModelPlacement } from "#src/domain/rules/registry/architecture/ui-model-placement.js";
 import { uiModelPurity } from "#src/domain/rules/registry/architecture/ui-model-purity.js";
 import { applicationToInfrastructure } from "#src/domain/rules/registry/architecture/application-to-infrastructure.js";
@@ -164,19 +162,13 @@ export const architectureMessages = {
   sharedToFeature: configured(sharedToFeature),
   sharedToApp: configured(sharedToApp),
   libraryImport: configured(libraryImport),
-  stateEngine: configured(stateEngine),
+  ...stateRequirementMessages,
   selectorRuntimeDependencies: configured(selectorRuntimeDependencies),
   selectorExternalEffects: configured(selectorExternalEffects),
   selectorInputMutation: configured(selectorInputMutation),
-  stateAccess: configured(stateAccess),
   uiHookPlacement: configuredWithInputs(uiHookPlacement, [
     { path: "architecture.features.<feature>.decisions.ui-hooks", role: "hook-placement", description: "Declares the fixed feature ui/hooks boundary, independently of state binding choices." },
     { path: "resolved node.uiRole", role: "resolved-role", description: "The resolved UI role identifies component, hook, or model locations independently of folder spelling." },
-  ]),
-  uiLocalState: configuredWithInputs(uiLocalState, [
-    { path: "architecture.features.<feature>.decisions.ui-local-state", role: "local-state-policy", description: "Selects the function roles permitted to own React local state in the feature." },
-    { path: "resolved node.uiRole", role: "resolved-role", description: "The resolved UI role distinguishes component, hook, and model functions from their paths." },
-    { path: "recognized React imports and runtime facts", role: "checker-facts", description: "The checker evaluates recognized React state APIs and runtime binding facts; unknown wrappers remain unresolved." },
   ]),
   uiModelPlacement: configured(uiModelPlacement),
   uiModelPurity: configuredWithInputs(uiModelPurity, [

@@ -1,11 +1,16 @@
 import { expect, test } from "@playwright/test";
 
-const atomicRules = ["BOUNDARY-031", "PURITY-001", "PURITY-002"];
+const atomicRules = ["BOUNDARY-031", "PURITY-001", "PURITY-002", "STATE-010"];
 
 test("previews the atomic selector change, keeps the design unchanged, and then reflects an editor change", async ({ page }, testInfo) => {
   await page.goto("/structure.html");
   const configuration = page.getByRole("complementary", { name: "Configuration", exact: true });
   await configuration.getByRole("tab", { name: "State", exact: true }).click();
+  const engine = configuration.getByRole("combobox", { name: "Shared UI state implementation", exact: true });
+  if (!(await engine.textContent())?.includes("Zustand")) {
+    await engine.click();
+    await page.getByRole("radiogroup", { name: "Shared UI state implementation", exact: true }).getByRole("radio", { name: /Zustand/ }).click();
+  }
   const decision = configuration.locator('[data-decision-id="ui-state-selectors"]');
   const control = decision.getByRole("combobox", { name: "UI state selectors", exact: true });
   await control.click();
@@ -24,6 +29,7 @@ test("previews the atomic selector change, keeps the design unchanged, and then 
     await expect(row).toContainText("No applicable application in this scope.");
     await expect(row).toContainText("Out of scope");
   }
+  await expect(checks.getByText("STATE-009", { exact: true })).toHaveCount(0);
   await expect(checks).not.toContainText("passed");
   await page.screenshot({ path: testInfo.outputPath("atomic-selector-beside-state.png"), animations: "disabled" });
   await policy.getByRole("tab", { name: "Preview change", exact: true }).click();

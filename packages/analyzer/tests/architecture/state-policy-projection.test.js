@@ -4,7 +4,7 @@ import {
   getArchitecturePolicyProjection,
   resolveArchitecturePolicyModel,
 } from "@repoatlas/analyzer/architecture";
-import { evaluateStatePolicyEffect, evaluateStateSelector, evaluateStateSubscription } from "@/domain/architecture/state-policy-contract.js";
+import { evaluateStateDependency, evaluateStatePolicyEffect, evaluateStateSelector, evaluateStateSubscription, evaluateStateWrite } from "@/domain/architecture/state-policy-contract.js";
 
 const featureReference = (featureName, decisions = {}) => createReferenceArchitecture({
   featureName,
@@ -47,6 +47,25 @@ const values = (resolvedEffect) => Object.values(resolvedEffect.parameters);
 const location = (resolvedEffect, path) => resolvedEffect.locations.find((entry) => entry.path === path);
 
 describe("state policy effect projections", () => {
+  it("evaluates owner, reverse, binding, runtime and write requirements independently for actual targets", () => {
+    const orders = featureReference("orders");
+    const billing = featureReference("billing");
+    const target = (reference, module, role) => reference.nodes.find((node) => node.statePolicy?.module === module && node.stateRole === role);
+    const ordersBinding = target(orders, "client-state", "binding");
+    const billingStore = target(billing, "client-state", "store");
+    const ordersStore = target(orders, "client-state", "store");
+    const uiConsumer = orders.nodes.find((node) => node.uiRole === "components");
+    const ordersRuntime = target(orders, "ui-state", "runtime");
+
+    expect(evaluateStateDependency(ordersBinding, billingStore, "owner").permission).toBe("forbidden");
+    expect(evaluateStateDependency(ordersStore, ordersBinding, "reverse").permission).toBe("forbidden");
+    expect(evaluateStateDependency(uiConsumer, ordersStore, "binding").violation).toBe("binding");
+    expect(evaluateStateDependency(uiConsumer, ordersRuntime, "runtime").violation).toBe("runtime");
+    expect(evaluateStateWrite(uiConsumer, ordersStore, "setState").permission).toBe("forbidden");
+    expect(evaluateStateWrite(uiConsumer, { ...ordersStore, statePolicy: { ...ordersStore.statePolicy, writes: "direct" } }, "setState").permission)
+      .toBe("out-of-scope");
+  });
+
   it("retains unresolved target and behavior facts instead of inferring permission from missing diagnostics", () => {
     const reference = featureReference("orders");
     const model = resolved(reference);
@@ -121,7 +140,7 @@ describe("state policy effect projections", () => {
     expect(location(ordersBinding, "src/features/orders/ui/components").permission).toBe("forbidden");
     expect(location(billingBinding, "src/features/billing/ui/components").permission).toBe("conditional");
     expect(location(ordersWrites, "src/features/orders/ui/components").permission).toBe("forbidden");
-    expect(location(billingWrites, "src/features/billing/ui/components").permission).toBe("conditional");
+    expect(location(billingWrites, "src/features/billing/ui/components").permission).toBe("out-of-scope");
     expect(ordersBinding.locations.every(({ path }) => !path.includes("features/billing/"))).toBe(true);
     expect(billingBinding.locations.every(({ path }) => !path.includes("features/orders/"))).toBe(true);
     expect(ordersBinding.instanceId).not.toBe(billingBinding.instanceId);

@@ -30,41 +30,45 @@ function hookPlacement(effect, { reference, node, path, facts }) {
 
 function localState(effect, { reference, node, path, facts }) {
   const responsibility = node.statePolicy?.responsibility;
-  if (isPresentationModel(node) || responsibility && responsibility !== "runtime") {
-    return result("out-of-scope", "Models, bindings, definitions and selectors retain their independent controls.");
+  const engine = node.statePolicy?.engine;
+  if (isPresentationModel(node) || responsibility && responsibility !== "runtime" ||
+      responsibility === "runtime" && ["react", "zustand"].includes(engine)) {
+    return result("out-of-scope", "Definitions, bindings, selectors and specialized React or Zustand runtimes use their own controls.");
   }
   if (facts.api !== undefined && !["useState", "useReducer"].includes(facts.api)) {
     return result("out-of-scope", "This effect analyzes recognized React useState and useReducer calls.");
   }
-  const mode = effect.parameters.mode;
-  if (!["components", "components-and-hooks"].includes(mode)) return result("unknown", "The effective local-state policy is unavailable.");
   const recognition = condition("react-api-provenance", "Applies only to recognized React useState/useReducer calls and supported aliases or static re-exports.");
-  if (responsibility === "runtime" && node.statePolicy.engine === "react") {
-    return result(facts.api ? "allowed" : "conditional", "The owning React state runtime may implement its shared state with React state APIs.", [recognition]);
-  }
-  if (responsibility === "runtime" && node.statePolicy.engine === "zustand") {
-    const conditions = [recognition, condition("owned-zustand-store-retention", "Only useState in a recognized component retaining a lazily initialized store from its own store boundary, without a React setter, is allowed.")];
-    const unknown = facts.api === undefined || facts.functionKind === undefined || facts.retainsOwnStore === undefined;
-    const forbidden = facts.api !== undefined && facts.api !== "useState" ||
-      facts.functionKind !== undefined && facts.functionKind !== "component" || facts.retainsOwnStore === false;
-    return result(forbidden ? "forbidden" : unknown ? "conditional" : "allowed",
-      "The Zustand runtime has a specialized exception for retaining its own lazily created store.", conditions);
-  }
   const components = reference.nodes.find((entry) => entry.owner === effect.owner && entry.uiRole === "components");
   const hooks = reference.nodes.find((entry) => entry.owner === effect.owner && entry.uiRole === "hooks");
-  const hooksAllowed = mode === "components-and-hooks";
-  const hookBoundary = hooks;
   const inComponents = within(path, components);
-  const inHooks = hooksAllowed && within(path, hookBoundary);
-  const conditions = [recognition, condition(hooksAllowed ? "component-or-presentation-hook-function" : "component-function",
-    hooksAllowed ? "Requires a recognized component in the component boundary or a presentation hook in the selected hook boundary."
-      : "Requires a recognized component in the component boundary; a hook in that directory remains a hook.")];
-  if (hooksAllowed) conditions.push(condition("selected-hook-boundary", `Presentation hooks follow the selected ${effect.parameters.hooks} hook placement; state-owned children keep independent controls.`));
-  if (!inComponents && !inHooks) return result("forbidden", "This place is outside the selected component and presentation-hook local-state boundaries.", conditions);
+  const inHooks = within(path, hooks);
+  const conditions = [recognition, condition("component-or-hook-function", "Requires a recognized component or presentation hook in its assigned UI boundary.")];
+  if (!inComponents && !inHooks) return result("forbidden", "Place local React state in a component or hook function inside its assigned UI boundary.", conditions);
   if (facts.functionKind === undefined || facts.api === undefined) return result("conditional", "The local-state permission depends on recognized API provenance and function kind.", conditions);
   const allowed = inComponents && facts.functionKind === "component" || inHooks && facts.functionKind === "hook";
-  return result(allowed ? "allowed" : "forbidden", allowed ? "The recognized local-state call follows its selected UI responsibility."
-    : "The recognized function kind does not satisfy the selected local-state responsibility.", conditions);
+  return result(allowed ? "allowed" : "forbidden", allowed ? "The recognized local-state call belongs to its assigned component or hook boundary."
+    : "The recognized function kind does not match this component or hook boundary.", conditions);
+}
+
+function presentationHookLocalState(_effect, { node, facts }) {
+  if (isPresentationModel(node) || node.statePolicy) return result("out-of-scope", "This requirement applies to ordinary UI functions, not state-owned roles.");
+  if (facts.api !== undefined && !["useState", "useReducer"].includes(facts.api)) return result("out-of-scope", "Only recognized React useState and useReducer calls are assessed.");
+  const conditions = [condition("react-api-provenance", "Applies only to recognized React useState/useReducer calls and supported aliases or static re-exports."),
+    condition("presentation-hook-function", "Requires a recognized hook function, independent of its file placement.")];
+  if (facts.api === undefined || facts.functionKind === undefined) return result("conditional", "Confirm React API provenance and the enclosing function kind.", conditions);
+  if (facts.functionKind !== "hook") return result("out-of-scope", "The enclosing function is not a recognized presentation hook.", conditions);
+  return result("forbidden", "Move local React state into the owning component.", conditions);
+}
+
+function zustandRuntimeState(_effect, { node, facts }) {
+  if (node.statePolicy?.responsibility !== "runtime" || node.statePolicy.engine !== "zustand") return result("out-of-scope", "This requirement applies only to a Zustand runtime owned by the resolved state contract.");
+  const conditions = [condition("zustand-runtime-retention", "The runtime must retain its own store without using a React state setter.")];
+  if (facts.api !== undefined && facts.api !== "useState") return result("forbidden", "Use useState only to retain the runtime's own Zustand store.", conditions);
+  if (facts.api === undefined || facts.functionKind === undefined || facts.retainsOwnStore === undefined) return result("conditional", "The runtime store target, function role and setter usage must be recognized.", conditions);
+  const allowed = facts.functionKind === "component" && facts.retainsOwnStore === true;
+  return result(allowed ? "allowed" : "forbidden", allowed ? "The runtime lazily retains its own Zustand store without a setter."
+    : "Retain only this runtime's own store and do not use the React setter for state transitions.", conditions);
 }
 
 function modelPurity(_effect, { node, facts }) {
@@ -102,6 +106,8 @@ function structure(effect, { reference, node, path }) {
 const evaluators = Object.freeze({
   "ui-hook-placement": hookPlacement,
   "ui-local-state": localState,
+  "ui-hook-local-state": presentationHookLocalState,
+  "ui-zustand-runtime-state": zustandRuntimeState,
   "ui-model-purity": modelPurity,
   "ui-model-placement": modelPlacement,
   "ui-hook-structure": structure,
@@ -125,9 +131,9 @@ export function getUiPolicyEffectContext(effect, node) {
       if (node && input.source === "role") {
         return { ...binding, status: "resolved", value: structuredClone(node[input.field] ?? null), origins: [] };
       }
-      if (node && input.source === "state-contract" && [hookPlacement, localState].includes(evaluator)) {
-        const runtimeEngine = evaluator === localState && node.statePolicy?.responsibility === "runtime" &&
-          ["react", "zustand"].includes(node.statePolicy.engine);
+      if (node && input.source === "state-contract" && [hookPlacement, localState, zustandRuntimeState].includes(evaluator)) {
+        const runtimeEngine = evaluator === zustandRuntimeState && node.statePolicy?.responsibility === "runtime" &&
+          node.statePolicy.engine === "zustand";
         const engineDecision = runtimeEngine ? architectureDecisionCatalog.modules[node.statePolicy.module]?.state?.engineDecision : null;
         const origins = engineDecision ? node.provenance?.filter((origin) => origin.kind === "decision" && origin.id === engineDecision) ?? [] : [];
         return { ...binding, status: "resolved", value: structuredClone(node.statePolicy ?? null), origins: structuredClone(origins) };

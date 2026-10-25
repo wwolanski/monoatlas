@@ -93,7 +93,9 @@ describe("lint message registry", () => {
       selectorInputMutation: "PURITY-002",
     };
     for (const [name, definition] of Object.entries(lintMessageRegistry.architecture)) {
-      if (Object.hasOwn(selectorCodes, name)) {
+      if (["STATE-001", "STATE-002", "STATE-003", "STATE-004", "STATE-005", "STATE-006", "STATE-007", "STATE-008", "STATE-009", "STATE-010", "STATE-011", "STATE-012", "STATE-013", "BOUNDARY-026", "BOUNDARY-027", "BOUNDARY-028", "BOUNDARY-029", "BOUNDARY-030", "BOUNDARY-032"].includes(definition.code)) {
+        expect(definition.family).toBe(definition.code.split("-")[0]);
+      } else if (Object.hasOwn(selectorCodes, name)) {
         expect(definition.code).toBe(selectorCodes[name]);
         expect(definition.family).toBe(selectorCodes[name].split("-")[0]);
       } else expect(definition.code).toMatch(/^ARCH-\d+$/);
@@ -217,7 +219,9 @@ describe("lint message registry", () => {
       "XSTATE-006",
       "XSTATE-007",
       "XSTATE-008",
-      "ARCH-032",
+      "STATE-011",
+      "STATE-012",
+      "STATE-013",
       "ARCH-033",
       "ARCH-034",
     ]);

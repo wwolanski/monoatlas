@@ -30,17 +30,17 @@ describe("architectureMessages", () => {
       "selfPublicEntrypointImport",
       "sharedToApp",
       "sharedToFeature",
-      "stateAccess",
-      "stateEngine",
       "selectorRuntimeDependencies",
       "selectorExternalEffects",
       "selectorInputMutation",
       "uiHookPlacement",
-      "uiLocalState",
       "uiModelPlacement",
       "uiModelPurity",
       "libraryImport",
       "uiToInfrastructure",
+      "BOUNDARY-026", "BOUNDARY-027", "BOUNDARY-028", "BOUNDARY-029", "BOUNDARY-030", "BOUNDARY-032",
+      "STATE-001", "STATE-002", "STATE-003", "STATE-004", "STATE-005", "STATE-006", "STATE-007",
+      "STATE-008", "STATE-009", "STATE-010", "STATE-011", "STATE-012", "STATE-013",
     ].sort());
   });
 });

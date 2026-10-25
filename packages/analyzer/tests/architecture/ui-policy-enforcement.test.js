@@ -7,16 +7,20 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createReferenceArchitecture, resolveArchitecturePath } from "@repoatlas/analyzer/architecture";
 import { evaluateUiPolicyEffect, resolveUiPolicyEffect } from "@/domain/architecture/ui-policy-contract.js";
 import hookPlacement from "@/infrastructure/eslint/rules/architecture/ui-hook-placement.js";
-import localState from "@/infrastructure/eslint/rules/architecture/ui-local-state.js";
+import { localStateRules } from "@/infrastructure/eslint/rules/architecture/ui-local-state.js";
 import modelPurity from "@/infrastructure/eslint/rules/architecture/ui-model-purity.js";
-import stateEngine from "@/infrastructure/eslint/rules/architecture/state-engine.js";
+import { engineRules } from "@/infrastructure/eslint/rules/architecture/state-engine.js";
+import { accessRules } from "@/infrastructure/eslint/rules/architecture/state-access.js";
 import { selectorRuntimeDependencies } from "@/infrastructure/eslint/rules/architecture/state-selectors.js";
 
 const roots = [];
 afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }); });
 const paths = { source: "client/src", features: "client/src/modules", packages: null, tests: null };
-const checks = { "ARCH-031": hookPlacement, "ARCH-032": localState, "ARCH-033": modelPurity,
-  "ARCH-028": stateEngine, "BOUNDARY-031": selectorRuntimeDependencies };
+const checks = { "ARCH-031": hookPlacement,
+  ...Object.fromEntries(Object.entries(engineRules).map(([id, rule]) => [id.toUpperCase(), rule])),
+  ...Object.fromEntries(Object.entries(accessRules).map(([id, rule]) => [id.toUpperCase(), rule])),
+  ...Object.fromEntries(Object.entries(localStateRules).map(([id, rule]) => [id.toUpperCase(), rule])),
+  "ARCH-033": modelPurity, "BOUNDARY-031": selectorRuntimeDependencies };
 const hook = 'import { local } from "@/shared/react.js"; export function useFilter() { return local(0); }';
 const component = 'import { local } from "@/shared/react.js"; export function Panel() { return local(0); }';
 
@@ -70,11 +74,16 @@ describe("M2 checker and shared-contract acceptance matrix", () => {
 
     expect(fixture.lint(componentPath, component)).toEqual([]);
     expect(fixture.evaluate(ref, "ui-local-state", componentPath, componentFacts).permission).toBe("allowed");
-    expect(fixture.lint(selectedHook, hook)).toEqual(mode === "components" ? ["matrix/ARCH-032"] : []);
-    expect(fixture.evaluate(ref, "ui-local-state", selectedHook, hookFacts).permission)
-      .toBe(mode === "components" ? "forbidden" : "allowed");
+    expect(fixture.lint(selectedHook, hook)).toEqual(mode === "components" ? ["matrix/STATE-012"] : []);
+    expect(fixture.evaluate(ref, "ui-local-state", selectedHook, hookFacts).permission).toBe("allowed");
+    expect(fixture.evaluate(ref, "ui-hook-local-state", selectedHook, hookFacts).permission)
+      .toBe(mode === "components" ? "forbidden" : "out-of-scope");
+    expect(fixture.evaluate(ref, "ui-hook-local-state", componentPath, hookFacts).permission)
+      .toBe(mode === "components" ? "forbidden" : "out-of-scope");
+    expect(fixture.evaluate(ref, "ui-hook-local-state", selectedHook, componentFacts).permission).toBe("out-of-scope");
     expect(fixture.evaluate(ref, "ui-hook-placement", selectedHook, { recognizedHook: true }).permission).toBe("allowed");
-    expect(fixture.lint(wrongHook, hook)).toEqual(["matrix/ARCH-031", "matrix/ARCH-032"]);
+    expect(fixture.lint(wrongHook, hook)).toEqual(["matrix/ARCH-031", "matrix/STATE-011",
+      ...(mode === "components" ? ["matrix/STATE-012"] : [])]);
     expect(fixture.evaluate(ref, "ui-hook-placement", wrongHook, { recognizedHook: true }).permission).toBe("forbidden");
     expect(fixture.evaluate(ref, "ui-local-state", wrongHook, hookFacts).permission).toBe("forbidden");
 
@@ -96,12 +105,13 @@ describe("M2 checker and shared-contract acceptance matrix", () => {
     }
 
     const binding = `${base}/hooks/ui-state/use-draft.ts`;
-    expect(fixture.lint(binding, hook)).toEqual(["matrix/ARCH-028"]);
+    expect(fixture.lint(binding, hook)).toEqual(["matrix/STATE-005"]);
     expect(fixture.evaluate(ref, "ui-local-state", binding, hookFacts).permission).toBe("out-of-scope");
     expect(fixture.evaluate(ref, "ui-hook-placement", binding, { recognizedHook: true }).permission).toBe("out-of-scope");
     const store = `${base}/state/store/definition.ts`;
     const pureBoundaryCall = 'import { local } from "@/shared/react.js"; export function project() { return local(0); }';
-    expect(fixture.lint(store, pureBoundaryCall)).toEqual(["matrix/ARCH-028"]);
+    expect(fixture.lint(store, pureBoundaryCall)).toEqual(engine === "zustand"
+      ? ["matrix/STATE-001", "matrix/STATE-005"] : ["matrix/STATE-005"]);
     expect(fixture.evaluate(ref, "ui-local-state", store, componentFacts).permission).toBe("out-of-scope");
     const selector = `${base}/state/selectors/selector.ts`;
     expect(fixture.lint(selector, pureBoundaryCall)).toEqual(["matrix/BOUNDARY-031"]);
@@ -109,22 +119,30 @@ describe("M2 checker and shared-contract acceptance matrix", () => {
     if (engine === "custom") return;
 
     const runtime = `${base}/providers/ui-state/Provider.tsx`;
-    expect(fixture.lint(runtime, component)).toEqual(engine === "react" ? [] : ["matrix/ARCH-032"]);
+    expect(fixture.lint(runtime, component)).toEqual(engine === "zustand" ? ["matrix/STATE-013"] : []);
+    const workflowRuntimeNode = resolveArchitecturePath(ref, runtime, "file").node;
+    expect(evaluateUiPolicyEffect(resolveUiPolicyEffect(ref, "ui-local-state"), {
+      reference: ref,
+      node: { ...workflowRuntimeNode, statePolicy: { responsibility: "runtime", engine: "xstate" } },
+      path: runtime,
+      facts: componentFacts,
+    }).permission).toBe("forbidden");
     expect(fixture.evaluate(ref, "ui-local-state", runtime, { ...componentFacts, retainsOwnStore: false }).permission)
-      .toBe(engine === "react" ? "allowed" : "forbidden");
+      .toBe("out-of-scope");
     if (engine === "react") return;
 
     const initialize = (owner, setter = false) => `import { local } from "@/shared/react.js";
       import { createState } from "@/modules/${owner}/presentation/state/store/factory.js";
       export function Provider() { const [store${setter ? ", setStore" : ""}] = local(createState); return store; }`;
     expect(fixture.lint(runtime, initialize("orders"))).toEqual([]);
-    expect(fixture.evaluate(ref, "ui-local-state", runtime, { ...componentFacts, retainsOwnStore: true }).permission).toBe("allowed");
-    expect(fixture.lint(runtime, initialize("orders", true))).toEqual(["matrix/ARCH-032"]);
-    expect(fixture.lint(runtime, initialize("billing"))).toEqual(["matrix/ARCH-028", "matrix/ARCH-032"]);
+    expect(fixture.evaluate(ref, "ui-local-state", runtime, { ...componentFacts, retainsOwnStore: true }).permission).toBe("out-of-scope");
+    expect(fixture.evaluate(ref, "ui-zustand-runtime-state", runtime, { ...componentFacts, retainsOwnStore: true }).permission).toBe("allowed");
+    expect(fixture.lint(runtime, initialize("orders", true))).toEqual(["matrix/STATE-013"]);
+    expect(fixture.lint(runtime, initialize("billing"))).toEqual(["matrix/BOUNDARY-028", "matrix/STATE-007", "matrix/STATE-013"]);
     const withClientState = { ...architecture, extensions: { ...architecture.extensions, "client-state": true },
       decisions: { ...architecture.decisions, "state-engine": "zustand" } };
     const wrongModule = initialize("orders").replace("/presentation/state/store/", "/application/state/store/");
-    expect(fixture.lint(runtime, wrongModule, withClientState)).toEqual(["matrix/ARCH-028", "matrix/ARCH-032"]);
+    expect(fixture.lint(runtime, wrongModule, withClientState)).toEqual(["matrix/BOUNDARY-028", "matrix/STATE-013"]);
   });
 
   it("keeps an effective feature override out of another feature's checker and domain contract", () => {
@@ -134,9 +152,11 @@ describe("M2 checker and shared-contract acceptance matrix", () => {
     const facts = { api: "useState", functionKind: "hook" };
     for (const owner of ["orders", "billing"]) {
       const location = `client/src/modules/${owner}/presentation/hooks/use-filter.ts`;
-      expect(fixture.lint(location, hook)).toEqual(owner === "orders" ? [] : ["matrix/ARCH-032"]);
+      expect(fixture.lint(location, hook)).toEqual(owner === "orders" ? [] : ["matrix/STATE-012"]);
       expect(fixture.evaluate(fixture.reference(owner), "ui-local-state", location, facts).permission)
-        .toBe(owner === "orders" ? "allowed" : "forbidden");
+        .toBe("allowed");
+      expect(fixture.evaluate(fixture.reference(owner), "ui-hook-local-state", location, facts).permission)
+        .toBe(owner === "orders" ? "out-of-scope" : "forbidden");
     }
     const billingPath = "client/src/modules/billing/presentation/components/use-filter.ts";
     const billingNode = resolveArchitecturePath(fixture.reference("billing"), billingPath, "file").node;

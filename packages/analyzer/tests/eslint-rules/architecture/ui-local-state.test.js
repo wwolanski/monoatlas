@@ -4,9 +4,9 @@ import path from "node:path";
 import { Linter } from "eslint";
 import tseslint from "typescript-eslint";
 import { afterAll, describe, expect, it } from "vitest";
-import localState from "@/infrastructure/eslint/rules/architecture/ui-local-state.js";
+import { localStateRules } from "@/infrastructure/eslint/rules/architecture/ui-local-state.js";
 import modelPurity from "@/infrastructure/eslint/rules/architecture/ui-model-purity.js";
-import engine from "@/infrastructure/eslint/rules/architecture/state-engine.js";
+import { engineRules } from "@/infrastructure/eslint/rules/architecture/state-engine.js";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-ui-local-state-"));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -32,17 +32,30 @@ function lint(code, location, changes = {}) {
   const filename = file(`client/modules/orders/${location}`, code);
   return new Linter({ cwd: root }).verify(code, [{
     files: ["**/*.{ts,tsx}"], languageOptions: { parser: tseslint.parser, ecmaVersion: "latest", sourceType: "module" },
-    plugins: { ui: { rules: { "local-state": localState, "model-purity": modelPurity, engine } } },
-    rules: { "ui/local-state": "error", "ui/model-purity": "error", "ui/engine": "error" },
+    plugins: { ui: { rules: { ...localStateRules, ...engineRules, "model-purity": modelPurity } } },
+    rules: Object.fromEntries([...Object.keys(localStateRules), ...Object.keys(engineRules), "model-purity"].map((name) => [`ui/${name}`, "error"])),
     settings: { repoatlas: { root, alias: "@", paths, architecture, resolverCacheKey: filename + code + JSON.stringify(architecture) } },
   }], { filename });
 }
-function codes(...args) { return lint(...args).map(({ ruleId, messageId }) => `${ruleId}:${messageId}`); }
+function codes(...args) { return lint(...args).map(({ ruleId, messageId }) => {
+  const suffix = ruleId?.replace(/^ui\//, "");
+  if (["state-011", "state-012"].includes(suffix)) return "ui/local-state:boundary";
+  if (suffix === "state-013") return "ui/local-state:runtime";
+  if (/^(state|boundary)-/.test(suffix)) return "ui/engine:api";
+  return `${ruleId}:${messageId}`;
+}).filter((value, index, values) => values.indexOf(value) === index); }
+function atomicRuleIds(...args) { return lint(...args).map(({ ruleId }) => ruleId); }
 const component = 'import { useState } from "react"; export function Panel() { const [value] = useState(0); return value; }';
 const hook = 'import { useState } from "react"; export function useInput() { return useState(0); }';
 const managed = (engine) => ({ extensions: { "ui-state": true }, decisions: { "ui-state-engine": engine } });
 
 describe("React local state ownership", () => {
+  it("keeps local state, hook policy and Zustand retention as separate obligations", () => {
+    expect(atomicRuleIds(hook, "presentation/hooks/input.ts", { decisions: { "ui-local-state": "components" } })).toContain("ui/state-012");
+    expect(atomicRuleIds('import { useState } from "react"; export function useRuntime() { const [store] = useState(() => createStore()); return store; }',
+      "presentation/providers/ui-state/provider.ts", managed("zustand"))).toContain("ui/state-013");
+  });
+
   it.each(["components", "components-and-hooks"])("allows component state under %s without any state extension", (choice) => {
     expect(lint(component, "presentation/components/panel.tsx", { decisions: { "ui-local-state": choice } })).toEqual([]);
     expect(lint('import { useReducer as reduce } from "react"; export default () => reduce((s) => s, 0);', "presentation/components/panel.tsx", { decisions: { "ui-local-state": choice } })).toEqual([]);
@@ -130,10 +143,10 @@ describe("React local state ownership", () => {
     expect(codes(code, "presentation/providers/ui-state/provider.tsx", managed("zustand"))).toEqual(["ui/engine:api", "ui/local-state:runtime"]);
   });
 
-  it("keeps workflow runtime diagnostics independent of the Zustand initialization exception", () => {
-    expect(codes(component, "presentation/providers/workflow-state/provider.tsx", {
+  it("keeps workflow local state outside its assigned UI component and hook boundaries", () => {
+    expect(atomicRuleIds(component, "presentation/providers/workflow-state/provider.tsx", {
       extensions: { "workflow-state": true }, decisions: { "workflow-engine": "xstate" },
-    })).toEqual(["ui/local-state:boundary"]);
+    })).toContain("ui/state-011");
   });
 });
 

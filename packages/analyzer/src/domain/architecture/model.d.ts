@@ -17,6 +17,7 @@ export interface ArchitectureStatePolicy {
   readonly engine: string;
   readonly binding?: "direct" | "hooks";
   readonly writes?: "actions" | "direct";
+  readonly selectors?: "colocated" | "directory";
   readonly subscriptions?: "selected" | "atomic";
   /** Integration availability; neither status proves arbitrary consumer behavior. */
   readonly status: "contract-only" | "runtime";
@@ -106,7 +107,7 @@ export interface ArchitectureExtensionDefinition {
 }
 
 export interface ArchitectureModuleDefinition {
-  readonly state?: { readonly engineDecision: string; readonly bindingDecision?: string; readonly accessDecision?: string; readonly subscriptionDecision?: string };
+  readonly state?: { readonly engineDecision: string; readonly bindingDecision?: string; readonly accessDecision?: string; readonly selectorDecision?: string; readonly subscriptionDecision?: string };
   readonly label: string;
   readonly description: string;
   readonly scope: ArchitectureScope;

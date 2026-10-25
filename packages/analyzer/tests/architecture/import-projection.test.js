@@ -20,7 +20,7 @@ describe("architecture import projection", () => {
     const { model } = projectModel({ architecture: { extensions: { "ui-state": true }, layers: { ui: "presentation" },
       decisions: { "ui-state-engine": engine, "ui-state-actions": "directory" } } });
     expect(target(model, "client/src/features/orders/presentation/state/actions", "client/src/features/orders/presentation/state/store"))
-      .toMatchObject({ status: "conditional", ruleIds: ["ARCH-028", "ARCH-030"] });
+      .toMatchObject({ status: "conditional", ruleIds: ["BOUNDARY-027", "STATE-001", "STATE-003", "STATE-006", "STATE-007", "STATE-008"] });
   });
 
   it("projects actual role boundaries, public entrypoints and mixed target folders", () => {
@@ -82,11 +82,11 @@ describe("architecture import projection", () => {
     const { model } = projectModel({ architecture: { extensions: { "client-state": true },
       decisions: { "state-engine": "zustand", "state-binding": "hooks", "state-selectors": "directory" } } });
     expect(target(model, "client/src/features/orders/ui/components", "client/src/features/orders/application/state/store")).toMatchObject({
-      status: "conditional", ruleIds: ["ARCH-030", "ARCH-033"],
+      status: "conditional", ruleIds: ["ARCH-033", "STATE-006", "STATE-007", "STATE-008"],
     });
     expect(target(model, "client/src/features/orders/domain", "client/src/features/orders/application/state/store").status).toBe("forbidden");
-    expect(target(model, "client/src/features/orders/application/state/selectors", "client/src/features/orders/application/state/store").ruleIds).toEqual(["ARCH-030", "BOUNDARY-031"]);
-    expect(target(model, "client/src/features/orders/application/state/store", "client/src/features/orders/application/ports").ruleIds).toEqual(["ARCH-028", "ARCH-030"]);
+    expect(target(model, "client/src/features/orders/application/state/selectors", "client/src/features/orders/application/state/store").ruleIds).toEqual(["BOUNDARY-031", "STATE-006", "STATE-007", "STATE-008"]);
+    expect(target(model, "client/src/features/orders/application/state/store", "client/src/features/orders/application/ports").ruleIds).toEqual(["BOUNDARY-027", "STATE-001", "STATE-003", "STATE-006", "STATE-007", "STATE-008"]);
   });
 
   it("honors per-feature state choices in the resolved scopes", () => {

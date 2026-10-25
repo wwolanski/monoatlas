@@ -190,7 +190,7 @@ export function getRegistryRows(registry: unknown = lintMessageRegistry): Regist
         family,
         subject,
         name,
-        displayName: humanizeIdentifier(name),
+        displayName: name === rawCode && summary ? summary : humanizeIdentifier(name),
         prefix,
         category: directoryLabel,
         registryCategory,

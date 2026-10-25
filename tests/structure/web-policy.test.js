@@ -120,13 +120,13 @@ describe("RepoAtlas web policy dogfooding", () => {
     expect(featureReference("registry").nodes.some((node) => node.statePolicy)).toBe(false);
   });
 
-  it("rejects React state lifecycle imports in the Zustand application store with ARCH-028", async () => {
+  it("rejects React state lifecycle imports in the Zustand application store with STATE-001", async () => {
     const messages = await lintWeb(
       "apps/web/src/features/seed-design/application/state/store/seed-design-store.ts",
       'import { useState } from "react";\nexport const initialState = useState(0);\n',
     );
 
-    expectControl(messages, "local/state-engine", "ARCH-028", "uses the \"zustand\" state contract");
+    expectControl(messages, "local/state-001", "STATE-001", "uses the \"zustand\" state contract");
   });
 
   it("rejects mutation in a separated application selector with PURITY-002", async () => {
@@ -138,14 +138,14 @@ describe("RepoAtlas web policy dogfooding", () => {
     expectControl(messages, "local/selector-input-mutation", "PURITY-002", "must not mutate their input");
   });
 
-  it("rejects a UI component that imports the Zustand store directly with ARCH-030", async () => {
+  it("rejects a UI component that imports the Zustand store directly with STATE-007 and STATE-009", async () => {
     const messages = await lintWeb(
       "apps/web/src/features/seed-design/ui/components/configuration/configuration-panel.tsx",
       'import { createSeedDesignStore } from "@web/features/seed-design/application/state/store/seed-design-store.js";\nconst store = createSeedDesignStore();\nstore.setState({});\n',
     );
 
-    expectControl(messages, "local/state-access", "ARCH-030", "imports the \"client-state\" state implementation directly");
-    expectControl(messages, "local/state-access", "ARCH-030", "exposes writes through named actions");
+    expectControl(messages, "local/state-007", "STATE-007", "imports the \"client-state\" state implementation directly");
+    expectControl(messages, "local/state-009", "STATE-009", "exposes writes through named actions");
   });
 
   it("rejects a custom UI hook outside the selected hooks directory with ARCH-031", async () => {
@@ -171,12 +171,12 @@ describe("RepoAtlas web policy dogfooding", () => {
     expectControl(messages, "local/ui-model-placement", "ARCH-034", "Place model code in");
   });
 
-  it("keeps stateful presentation hooks in their selected responsibility with ARCH-032", async () => {
+  it("keeps stateful presentation hooks in their selected responsibility with STATE-011", async () => {
     const messages = await lintWeb(
       "apps/web/src/features/seed-design/ui/components/configuration/configuration-panel.tsx",
       'import { useState } from "react"; export function useInput() { return useState(0); }',
     );
-    expectControl(messages, "local/ui-local-state", "ARCH-032", "outside its permitted");
+    expectControl(messages, "local/state-011", "STATE-011", "recognized component");
   });
 
   it("rejects React runtime values in presentation models with ARCH-033", async () => {

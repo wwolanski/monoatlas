@@ -5,13 +5,13 @@ import { Linter } from "eslint";
 import tseslint from "typescript-eslint";
 import { describe, expect, it } from "vitest";
 import { createReferenceArchitecture, createSeedDesign, createSeedProject, getArchitectureOptions, resolveArchitecturePath, validateArchitectureCatalog, architectureDecisionCatalog } from "@/public/architecture.js";
-import localState from "@/infrastructure/eslint/rules/architecture/ui-local-state.js";
+import { localStateRules } from "@/infrastructure/eslint/rules/architecture/ui-local-state.js";
 import modelPurity from "@/infrastructure/eslint/rules/architecture/ui-model-purity.js";
-import engine from "@/infrastructure/eslint/rules/architecture/state-engine.js";
+import { engineRules } from "@/infrastructure/eslint/rules/architecture/state-engine.js";
 import pilot from "../fixtures/policy-projection.json" with { type: "json" };
 
 describe("local state decisions and presentation responsibilities", () => {
-  it("changes the same hook's result while paths and ARCH-032 stay identical", () => {
+  it("changes the same hook's STATE-012 activation without changing its boundary", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-policy-pilot-"));
     try {
       const results = [pilot.before, pilot.after].map((decisions) => {
@@ -19,19 +19,19 @@ describe("local state decisions and presentation responsibilities", () => {
         const reference = createReferenceArchitecture({ architecture, featureName: "orders" });
         const messages = new Linter({ cwd: root }).verify(pilot.code, [{
           files: ["**/*.ts"], languageOptions: { parser: tseslint.parser },
-          plugins: { pilot: { rules: { localState } } },
-          rules: { "pilot/localState": "error" },
+          plugins: { pilot: { rules: localStateRules } },
+          rules: Object.fromEntries(Object.keys(localStateRules).map((id) => [`pilot/${id}`, "error"])),
           settings: { repoatlas: { root, architecture, paths: { source: "src", features: "src/features", packages: null, tests: null } } },
         }], { filename: path.join(root, pilot.filename) });
         return {
           tree: reference.nodes.map(({ path, rules }) => ({ path, rules })),
           rules: reference.nodes.find(({ nodeId }) => nodeId === "feature.ui").rules,
-          findings: messages.map(({ messageId }) => messageId),
+          findings: messages.map(({ ruleId }) => ruleId),
         };
       });
       expect(results[0].tree).toEqual(results[1].tree);
-      expect(results[0].rules).toContain("ARCH-032");
-      expect(results[1].rules).toContain("ARCH-032");
+      expect(results[0].rules).toContain("STATE-011");
+      expect(results[1].rules).toContain("STATE-011");
       expect(results[0].findings).toEqual(pilot.expectedBefore);
       expect(results[1].findings).toEqual(pilot.expectedAfter);
     } finally { fs.rmSync(root, { recursive: true, force: true }); }
@@ -47,8 +47,8 @@ describe("local state decisions and presentation responsibilities", () => {
     const ui = orders.nodes.find(({ nodeId }) => nodeId === "feature.ui");
     const options = getArchitectureOptions(orders, ui, { featureName: "orders" }).decisions.find(({ id }) => id === "ui-local-state");
     expect(options.options.map(({ value, available }) => [value, available])).toEqual([["components", true], ["components-and-hooks", true]]);
-    expect(ui.rules).toContain("ARCH-032");
-    expect(orders.nodes.find(({ nodeId }) => nodeId === "feature.composition").rules).not.toContain("ARCH-032");
+    expect(ui.rules).toContain("STATE-011");
+    expect(orders.nodes.find(({ nodeId }) => nodeId === "feature.composition").rules).not.toContain("STATE-011");
     expect(orders.policyBindings.find(({ id }) => id === "ui-local-state").checks.some(({ kind }) => kind === "review")).toBe(true);
   });
 
@@ -109,8 +109,8 @@ describe("generated React UI under local state policy", () => {
       const linter = new Linter({ cwd: root });
       const lintConfig = [{
         files: ["**/*.{ts,tsx}"], languageOptions: { parser: tseslint.parser, ecmaVersion: "latest", sourceType: "module" },
-        plugins: { ui: { rules: { localState, modelPurity, engine } } },
-        rules: { "ui/localState": "error", "ui/modelPurity": "error", "ui/engine": "error" },
+        plugins: { ui: { rules: { ...localStateRules, ...engineRules, modelPurity } } },
+        rules: Object.fromEntries([...Object.keys(localStateRules), ...Object.keys(engineRules), "modelPurity"].map((id) => [`ui/${id}`, "error"])),
         settings: { repoatlas: { ...config, root } },
       }];
       const findings = project.entries.filter(({ kind, path }) => kind === "file" && path.includes("/features/orders/") && /\.tsx?$/.test(path))

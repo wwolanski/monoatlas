@@ -10,7 +10,7 @@ async function inspectStateEngine(page: Page) {
   await page.getByRole("button", { name: `Inspect ${path}`, exact: true }).click();
   const inspector = page.getByRole("complementary", { name: "Inspector" });
   await inspector.getByRole("tab", { name: /^Checks/ }).click();
-  await inspector.getByRole("button", { name: "Why ARCH-028 applies", exact: true }).click();
+  await inspector.getByRole("button", { name: "Why STATE-002 applies", exact: true }).click();
   const configure = inspector.getByRole("button", { name: "Configure Shared UI state implementation", exact: true });
   const configuration = page.getByRole("complementary", { name: "Configuration" });
   const control = configuration.getByRole("combobox", { name: "Shared UI state implementation", exact: true });

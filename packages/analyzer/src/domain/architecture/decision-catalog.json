@@ -12,22 +12,78 @@
         "scope": "feature",
         "module": "ui",
         "subject": "presentation-hook",
-        "area": { "role": ["ui"] },
-        "targets": { "role": ["ui"], "uiRole": ["components", "hooks"] },
+        "area": {
+          "role": [
+            "ui"
+          ]
+        },
+        "targets": {
+          "role": [
+            "ui"
+          ],
+          "uiRole": [
+            "components",
+            "hooks"
+          ]
+        },
         "parameters": {
-          "placement": { "source": "decision", "id": "ui-hooks", "influence": "scope", "purposes": ["establishment", "target"] },
-          "model": { "source": "decision", "id": "ui-model", "influence": "scope", "purposes": ["target"] },
-          "uiRole": { "source": "role", "field": "uiRole", "influence": "scope", "purposes": ["target"] },
-          "state": { "source": "state-contract", "field": "statePolicy", "influence": "context", "purposes": ["parameterization"] }
+          "placement": {
+            "source": "decision",
+            "id": "ui-hooks",
+            "influence": "scope",
+            "purposes": [
+              "establishment",
+              "target"
+            ]
+          },
+          "model": {
+            "source": "decision",
+            "id": "ui-model",
+            "influence": "scope",
+            "purposes": [
+              "target"
+            ]
+          },
+          "uiRole": {
+            "source": "role",
+            "field": "uiRole",
+            "influence": "scope",
+            "purposes": [
+              "target"
+            ]
+          },
+          "state": {
+            "source": "state-contract",
+            "field": "statePolicy",
+            "influence": "context",
+            "purposes": [
+              "parameterization"
+            ]
+          }
         },
         "establishedBy": "placement",
         "conditions": [
-          { "id": "recognized-hook", "description": "Requires a hook declaration recognized by the adapter." },
-          { "id": "ordinary-ui", "description": "State bindings/runtime and declared model children retain their narrower contracts." }
+          {
+            "id": "recognized-hook",
+            "description": "Requires a hook declaration recognized by the adapter."
+          },
+          {
+            "id": "ordinary-ui",
+            "description": "State bindings/runtime and declared model children retain their narrower contracts."
+          }
         ],
-        "checks": [{ "rule": "ARCH-031", "evidence": "recognized-hook-declaration", "limitations": "Arbitrary wrapper semantics and hook responsibility require review." }],
+        "checks": [
+          {
+            "rule": "ARCH-031",
+            "evidence": "recognized-hook-declaration",
+            "limitations": "Arbitrary wrapper semantics and hook responsibility require review."
+          }
+        ],
         "combination": "all-constraints",
-        "projection": { "support": "metadata-only", "reason": "M1 declares the contract; shared evaluation and spatial projection follow in M2/M3." }
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The catalog records activation and scope; per-operation adapter evidence remains separate from policy metadata."
+        }
       },
       {
         "id": "ui-model-placement",
@@ -38,50 +94,168 @@
         "scope": "feature",
         "module": "ui",
         "subject": "presentation-model-placement",
-        "area": { "role": ["ui"] },
-        "targets": { "role": ["ui"], "uiRole": ["model", "mapper", "formatter"] },
+        "area": {
+          "role": [
+            "ui"
+          ]
+        },
+        "targets": {
+          "role": [
+            "ui"
+          ],
+          "uiRole": [
+            "model",
+            "mapper",
+            "formatter"
+          ]
+        },
         "parameters": {
-          "placement": { "source": "decision", "id": "ui-model", "influence": "scope", "purposes": ["establishment", "target"] },
-          "mappers": { "source": "decision", "id": "ui-model-mappers", "influence": "scope", "purposes": ["target"] },
-          "formatters": { "source": "decision", "id": "ui-model-formatters", "influence": "scope", "purposes": ["target"] },
-          "uiRole": { "source": "role", "field": "uiRole", "influence": "scope", "purposes": ["target"] }
+          "placement": {
+            "source": "decision",
+            "id": "ui-model",
+            "influence": "scope",
+            "purposes": [
+              "establishment",
+              "target"
+            ]
+          },
+          "mappers": {
+            "source": "decision",
+            "id": "ui-model-mappers",
+            "influence": "scope",
+            "purposes": [
+              "target"
+            ]
+          },
+          "formatters": {
+            "source": "decision",
+            "id": "ui-model-formatters",
+            "influence": "scope",
+            "purposes": [
+              "target"
+            ]
+          },
+          "uiRole": {
+            "source": "role",
+            "field": "uiRole",
+            "influence": "scope",
+            "purposes": [
+              "target"
+            ]
+          }
         },
         "establishedBy": "placement",
         "conditions": [
-          { "id": "recognized-ui-file", "description": "The checker recognizes conventional model, mapper and formatter filenames and files contained by their declared directories; other helper responsibility needs review." },
-          { "id": "placement-choice", "description": "Mapper and formatter directories are available only with ui-model=directory; selection does not require a starter file." }
+          {
+            "id": "recognized-ui-file",
+            "description": "The checker recognizes conventional model, mapper and formatter filenames and files contained by their declared directories; other helper responsibility needs review."
+          },
+          {
+            "id": "placement-choice",
+            "description": "Mapper and formatter directories are available only with ui-model=directory; selection does not require a starter file."
+          }
         ],
-        "checks": [{ "rule": "ARCH-034", "evidence": "recognized-presentation-file-location", "limitations": "Filename and directory classification is a static convention; it does not establish that every operation is a presentation concern." }],
+        "checks": [
+          {
+            "rule": "ARCH-034",
+            "evidence": "recognized-presentation-file-location",
+            "limitations": "Filename and directory classification is a static convention; it does not establish that every operation is a presentation concern."
+          }
+        ],
         "combination": "all-constraints",
-        "projection": { "support": "metadata-only", "reason": "The catalog declares ownership and placement inputs; checker execution and semantic review remain separate." }
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The catalog records activation and scope; per-operation adapter evidence remains separate from policy metadata."
+        }
       },
       {
         "id": "ui-local-state",
         "label": "React local state ownership",
-        "description": "Recognized useState/useReducer calls depend on function kind, selected hook placement and the owning state runtime.",
+        "description": "Recognized useState/useReducer calls belong in a component or hook function inside its assigned UI boundary.",
         "policy": "ui-local-state",
         "kind": "mechanism-use",
         "scope": "feature",
         "module": "ui",
         "subject": "react-local-state",
-        "area": { "role": ["ui"] },
-        "targets": { "role": ["ui"], "uiRole": ["components", "hooks"] },
-        "parameters": {
-          "mode": { "source": "decision", "id": "ui-local-state", "influence": "context", "purposes": ["establishment", "parameterization"] },
-          "hooks": { "source": "decision", "id": "ui-hooks", "influence": "scope", "purposes": ["target"] },
-          "model": { "source": "decision", "id": "ui-model", "influence": "scope", "purposes": ["target"] },
-          "uiRole": { "source": "role", "field": "uiRole", "influence": "scope", "purposes": ["target"] },
-          "state": { "source": "state-contract", "field": "statePolicy", "influence": "context", "purposes": ["parameterization"] }
+        "area": {
+          "role": [
+            "ui"
+          ]
         },
-        "establishedBy": "mode",
+        "targets": {
+          "role": [
+            "ui"
+          ],
+          "uiRole": [
+            "components",
+            "hooks"
+          ],
+          "stateRole": [
+            "runtime"
+          ]
+        },
+        "establishedBy": "hooks",
         "conditions": [
-          { "id": "react-api-provenance", "description": "Only recognized useState/useReducer calls and supported aliases or re-exports are analyzed." },
-          { "id": "function-kind", "description": "A hook in the component directory remains a hook; function kind is required." },
-          { "id": "state-owner-runtime", "description": "Bindings, definitions and selectors have independent controls. React runtime and lazy retention of an owned Zustand store keep specialized conditions." }
+          {
+            "id": "react-api-provenance",
+            "description": "Only recognized useState/useReducer calls and supported aliases or re-exports are analyzed."
+          },
+          {
+            "id": "function-kind",
+            "description": "A hook in the component directory remains a hook; function kind is required."
+          },
+          {
+            "id": "state-owner-runtime",
+            "description": "Bindings, definitions and selectors have independent controls. React runtime and lazy retention of an owned Zustand store keep specialized conditions."
+          }
         ],
-        "checks": [{ "rule": "ARCH-032", "evidence": "recognized-local-state-call", "limitations": "Does not forbid every React API, infer arbitrary wrappers, or measure whether state is small. State-owned responsibilities also use ARCH-028/029/030." }],
+        "checks": [
+          {
+            "rule": "STATE-011",
+            "evidence": "Recognized React state API, function kind and assigned UI boundary.",
+            "limitations": "Only recognized React API provenance, function roles and the resolved owner runtime are assessed; unknown wrappers remain unresolved."
+          }
+        ],
         "combination": "all-constraints",
-        "projection": { "support": "metadata-only", "reason": "Location alone cannot grant permission; the common evaluator is scheduled for M2." }
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The catalog records activation and scope; per-operation adapter evidence remains separate from policy metadata."
+        },
+        "parameters": {
+          "hooks": {
+            "source": "decision",
+            "id": "ui-hooks",
+            "influence": "scope",
+            "purposes": [
+              "establishment",
+              "target"
+            ]
+          },
+          "model": {
+            "source": "decision",
+            "id": "ui-model",
+            "influence": "scope",
+            "purposes": [
+              "target"
+            ]
+          },
+          "uiRole": {
+            "source": "role",
+            "field": "uiRole",
+            "influence": "scope",
+            "purposes": [
+              "target"
+            ]
+          },
+          "state": {
+            "source": "state-contract",
+            "field": "statePolicy",
+            "influence": "context",
+            "purposes": [
+              "parameterization"
+            ]
+          }
+        }
       },
       {
         "id": "ui-model-purity",
@@ -92,23 +266,92 @@
         "scope": "feature",
         "module": "ui",
         "subject": "presentation-model-runtime",
-        "area": { "role": ["ui"], "uiRole": ["model", "mapper", "formatter"] },
-        "targets": { "role": ["ui"], "uiRole": ["model", "mapper", "formatter"] },
+        "area": {
+          "role": [
+            "ui"
+          ],
+          "uiRole": [
+            "model",
+            "mapper",
+            "formatter"
+          ]
+        },
+        "targets": {
+          "role": [
+            "ui"
+          ],
+          "uiRole": [
+            "model",
+            "mapper",
+            "formatter"
+          ]
+        },
         "parameters": {
-          "placement": { "source": "decision", "id": "ui-model", "influence": "scope", "purposes": ["establishment", "target"] },
-          "mappers": { "source": "decision", "id": "ui-model-mappers", "influence": "scope", "purposes": ["target"] },
-          "formatters": { "source": "decision", "id": "ui-model-formatters", "influence": "scope", "purposes": ["target"] },
-          "uiRole": { "source": "role", "field": "uiRole", "influence": "scope", "purposes": ["target"] },
-          "state": { "source": "state-contract", "field": "statePolicy", "influence": "context", "purposes": ["parameterization"] }
+          "placement": {
+            "source": "decision",
+            "id": "ui-model",
+            "influence": "scope",
+            "purposes": [
+              "establishment",
+              "target"
+            ]
+          },
+          "mappers": {
+            "source": "decision",
+            "id": "ui-model-mappers",
+            "influence": "scope",
+            "purposes": [
+              "target"
+            ]
+          },
+          "formatters": {
+            "source": "decision",
+            "id": "ui-model-formatters",
+            "influence": "scope",
+            "purposes": [
+              "target"
+            ]
+          },
+          "uiRole": {
+            "source": "role",
+            "field": "uiRole",
+            "influence": "scope",
+            "purposes": [
+              "target"
+            ]
+          },
+          "state": {
+            "source": "state-contract",
+            "field": "statePolicy",
+            "influence": "context",
+            "purposes": [
+              "parameterization"
+            ]
+          }
         },
         "establishedBy": "placement",
         "conditions": [
-          { "id": "runtime-value", "description": "Recognizes React and state runtime values imported, used or re-exported by classified presentation files; type-only dependencies remain independent." },
-          { "id": "recognized-effects", "description": "Recognizes direct input mutation and supported side-effect patterns; arbitrary helper behavior still requires review." }
+          {
+            "id": "runtime-value",
+            "description": "Recognizes React and state runtime values imported, used or re-exported by classified presentation files; type-only dependencies remain independent."
+          },
+          {
+            "id": "recognized-effects",
+            "description": "Recognizes direct input mutation and supported side-effect patterns; arbitrary helper behavior still requires review."
+          }
         ],
-        "checks": [{ "rule": "ARCH-033", "evidence": "recognized-model-runtime-dependency", "limitations": "Static analysis covers recognized imports, mutations and effects in classified presentation files; it does not prove arbitrary helper purity." }],
+        "checks": [
+          {
+            "rule": "ARCH-033",
+            "evidence": "recognized-model-runtime-dependency",
+            "limitations": "Static analysis covers recognized imports, mutations and effects in classified presentation files; it does not prove arbitrary helper purity."
+          }
+        ],
         "combination": "all-constraints",
-        "projection": { "support": "metadata-only", "reason": "Dependency recognition and the shared evaluator remain separate from these metadata." }
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The catalog records activation and scope; per-operation adapter evidence remains separate from policy metadata."
+        }
       },
       {
         "id": "ui-hook-structure",
@@ -119,17 +362,58 @@
         "scope": "feature",
         "module": "ui",
         "subject": "presentation-hook-structure",
-        "area": { "role": ["ui"] },
-        "targets": { "role": ["ui"], "uiRole": ["components", "hooks"] },
+        "area": {
+          "role": [
+            "ui"
+          ]
+        },
+        "targets": {
+          "role": [
+            "ui"
+          ],
+          "uiRole": [
+            "components",
+            "hooks"
+          ]
+        },
         "parameters": {
-          "placement": { "source": "decision", "id": "ui-hooks", "influence": "scope", "purposes": ["establishment", "target"] },
-          "uiRole": { "source": "role", "field": "uiRole", "influence": "scope", "purposes": ["target"] }
+          "placement": {
+            "source": "decision",
+            "id": "ui-hooks",
+            "influence": "scope",
+            "purposes": [
+              "establishment",
+              "target"
+            ]
+          },
+          "uiRole": {
+            "source": "role",
+            "field": "uiRole",
+            "influence": "scope",
+            "purposes": [
+              "target"
+            ]
+          }
         },
         "establishedBy": "placement",
-        "conditions": [{ "id": "node-presence", "description": "Use resolved node presence and enclosing feature existence; no separate required flag is authored in effects." }],
-        "checks": [{ "rule": "STRUCTURE-002", "evidence": "filesystem-structure", "limitations": "Rule-level execution is not evidence for each optional node or effect." }],
+        "conditions": [
+          {
+            "id": "node-presence",
+            "description": "Use resolved node presence and enclosing feature existence; no separate required flag is authored in effects."
+          }
+        ],
+        "checks": [
+          {
+            "rule": "STRUCTURE-002",
+            "evidence": "filesystem-structure",
+            "limitations": "Rule-level execution is not evidence for each optional node or effect."
+          }
+        ],
         "combination": "all-constraints",
-        "projection": { "support": "metadata-only", "reason": "M2 binds these metadata to existing presence; M3 adds the spatial result." }
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The catalog records activation and scope; per-operation adapter evidence remains separate from policy metadata."
+        }
       },
       {
         "id": "ui-model-structure",
@@ -140,19 +424,75 @@
         "scope": "feature",
         "module": "ui",
         "subject": "presentation-model-structure",
-        "area": { "role": ["ui"] },
-        "targets": { "role": ["ui"], "uiRole": ["model", "mapper", "formatter"] },
+        "area": {
+          "role": [
+            "ui"
+          ]
+        },
+        "targets": {
+          "role": [
+            "ui"
+          ],
+          "uiRole": [
+            "model",
+            "mapper",
+            "formatter"
+          ]
+        },
         "parameters": {
-          "placement": { "source": "decision", "id": "ui-model", "influence": "scope", "purposes": ["establishment", "target"] },
-          "mappers": { "source": "decision", "id": "ui-model-mappers", "influence": "scope", "purposes": ["target"] },
-          "formatters": { "source": "decision", "id": "ui-model-formatters", "influence": "scope", "purposes": ["target"] },
-          "uiRole": { "source": "role", "field": "uiRole", "influence": "scope", "purposes": ["target"] }
+          "placement": {
+            "source": "decision",
+            "id": "ui-model",
+            "influence": "scope",
+            "purposes": [
+              "establishment",
+              "target"
+            ]
+          },
+          "mappers": {
+            "source": "decision",
+            "id": "ui-model-mappers",
+            "influence": "scope",
+            "purposes": [
+              "target"
+            ]
+          },
+          "formatters": {
+            "source": "decision",
+            "id": "ui-model-formatters",
+            "influence": "scope",
+            "purposes": [
+              "target"
+            ]
+          },
+          "uiRole": {
+            "source": "role",
+            "field": "uiRole",
+            "influence": "scope",
+            "purposes": [
+              "target"
+            ]
+          }
         },
         "establishedBy": "placement",
-        "conditions": [{ "id": "node-presence", "description": "Read presence from resolved nodes; choosing a layout does not require a starter or empty model directory." }],
-        "checks": [{ "rule": "STRUCTURE-002", "evidence": "filesystem-structure", "limitations": "This reference does not claim that the rule ran or each effect passed." }],
+        "conditions": [
+          {
+            "id": "node-presence",
+            "description": "Read presence from resolved nodes; choosing a layout does not require a starter or empty model directory."
+          }
+        ],
+        "checks": [
+          {
+            "rule": "STRUCTURE-002",
+            "evidence": "filesystem-structure",
+            "limitations": "This reference does not claim that the rule ran or each effect passed."
+          }
+        ],
         "combination": "all-constraints",
-        "projection": { "support": "metadata-only", "reason": "M2 binds these metadata to existing presence; M3 adds the spatial result." }
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The catalog records activation and scope; per-operation adapter evidence remains separate from policy metadata."
+        }
       },
       {
         "id": "client-state-engine",
@@ -163,12 +503,51 @@
         "scope": "feature",
         "module": "client-state",
         "subject": "client-state-engine",
-        "area": {"role": ["domain", "application", "infrastructure", "ui", "composition"]},
-        "targets": {"stateRole": ["store", "action", "runtime", "binding", "selector", "workflow"]},
+        "area": {
+          "role": [
+            "domain",
+            "application",
+            "infrastructure",
+            "ui",
+            "composition"
+          ]
+        },
+        "targets": {
+          "stateRole": [
+            "store",
+            "action",
+            "runtime",
+            "binding",
+            "selector",
+            "workflow"
+          ]
+        },
         "parameters": {
-          "engine": {"source": "decision", "id": "state-engine", "influence": "context", "purposes": ["establishment", "parameterization"]},
-          "state": {"source": "state-contract", "field": "statePolicy", "influence": "context", "purposes": ["target"]},
-          "owner": {"source": "role", "field": "owner", "influence": "scope", "purposes": ["target"]}
+          "engine": {
+            "source": "decision",
+            "id": "state-engine",
+            "influence": "context",
+            "purposes": [
+              "establishment",
+              "parameterization"
+            ]
+          },
+          "state": {
+            "source": "state-contract",
+            "field": "statePolicy",
+            "influence": "context",
+            "purposes": [
+              "target"
+            ]
+          },
+          "owner": {
+            "source": "role",
+            "field": "owner",
+            "influence": "scope",
+            "purposes": [
+              "target"
+            ]
+          }
         },
         "establishedBy": "engine",
         "conditions": [
@@ -179,13 +558,56 @@
         ],
         "checks": [
           {
-            "rule": "ARCH-028",
-            "evidence": "recognized-state-operation",
-            "limitations": "Static recognition does not infer arbitrary wrappers or helper semantics. Provider execution is not per-effect evidence."
+            "rule": "STATE-001",
+            "evidence": "Recognized state definition or runtime API and selected engine for the actual owner.",
+            "limitations": "Only recognized APIs, imports and resolved targets are assessed; unknown wrappers and broader helper semantics remain unresolved."
+          },
+          {
+            "rule": "STATE-002",
+            "evidence": "Recognized binding subscription API and selected engine for the actual owner.",
+            "limitations": "Only recognized APIs, imports and resolved targets are assessed; unknown wrappers and broader helper semantics remain unresolved."
+          },
+          {
+            "rule": "STATE-003",
+            "evidence": "Recognized UI subscription API use from state definitions, actions or workflows.",
+            "limitations": "Only recognized APIs, imports and resolved targets are assessed; unknown wrappers and broader helper semantics remain unresolved."
+          },
+          {
+            "rule": "STATE-004",
+            "evidence": "Recognized store or machine creation API used within a binding.",
+            "limitations": "Only recognized APIs, imports and resolved targets are assessed; unknown wrappers and broader helper semantics remain unresolved."
+          },
+          {
+            "rule": "STATE-005",
+            "evidence": "Recognized instance creation and lifecycle operation for the actual owner.",
+            "limitations": "Only recognized APIs, imports and resolved targets are assessed; unknown wrappers and broader helper semantics remain unresolved."
+          },
+          {
+            "rule": "BOUNDARY-027",
+            "evidence": "Recognized remote-cache dependency from the declared state responsibility.",
+            "limitations": "Only recognized APIs, imports and resolved targets are assessed; unknown wrappers and broader helper semantics remain unresolved."
+          },
+          {
+            "rule": "BOUNDARY-028",
+            "evidence": "Resolved runtime dependency on a different state owner or module.",
+            "limitations": "Only recognized APIs, imports and resolved targets are assessed; unknown wrappers and broader helper semantics remain unresolved."
+          },
+          {
+            "rule": "BOUNDARY-029",
+            "evidence": "Resolved runtime dependency target and its state role.",
+            "limitations": "Only recognized APIs, imports and resolved targets are assessed; unknown wrappers and broader helper semantics remain unresolved."
+          },
+          {
+            "rule": "BOUNDARY-030",
+            "evidence": "Recognized external React API dependency from the state runtime.",
+            "limitations": "Only recognized APIs, imports and resolved targets are assessed; unknown wrappers and broader helper semantics remain unresolved."
           }
         ],
         "combination": "all-constraints",
-        "projection": {"support": "metadata-only", "reason": "Declarations describe the contract; operational support is resolved by the shared state evaluator."}
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The catalog records activation and scope; per-operation adapter evidence remains separate from policy metadata."
+        }
       },
       {
         "id": "client-state-binding",
@@ -196,13 +618,59 @@
         "scope": "feature",
         "module": "client-state",
         "subject": "client-state-binding",
-        "area": {"role": ["domain", "application", "infrastructure", "ui", "composition"]},
-        "targets": {"stateRole": ["store", "action", "runtime", "binding", "selector", "workflow"]},
+        "area": {
+          "role": [
+            "domain",
+            "application",
+            "infrastructure",
+            "ui",
+            "composition"
+          ]
+        },
+        "targets": {
+          "stateRole": [
+            "store",
+            "action",
+            "runtime",
+            "binding",
+            "selector",
+            "workflow"
+          ]
+        },
         "parameters": {
-          "mode": {"source": "decision", "id": "state-binding", "influence": "scope", "purposes": ["establishment", "parameterization"]},
-          "engine": {"source": "decision", "id": "state-engine", "influence": "availability", "purposes": ["parameterization"]},
-          "state": {"source": "state-contract", "field": "statePolicy", "influence": "context", "purposes": ["target"]},
-          "owner": {"source": "role", "field": "owner", "influence": "scope", "purposes": ["target"]}
+          "mode": {
+            "source": "decision",
+            "id": "state-binding",
+            "influence": "scope",
+            "purposes": [
+              "establishment",
+              "parameterization"
+            ]
+          },
+          "engine": {
+            "source": "decision",
+            "id": "state-engine",
+            "influence": "availability",
+            "purposes": [
+              "parameterization"
+            ]
+          },
+          "state": {
+            "source": "state-contract",
+            "field": "statePolicy",
+            "influence": "context",
+            "purposes": [
+              "target"
+            ]
+          },
+          "owner": {
+            "source": "role",
+            "field": "owner",
+            "influence": "scope",
+            "purposes": [
+              "target"
+            ]
+          }
         },
         "establishedBy": "mode",
         "conditions": [
@@ -213,13 +681,31 @@
         ],
         "checks": [
           {
-            "rule": "ARCH-030",
-            "evidence": "recognized-state-operation",
-            "limitations": "Static recognition does not infer arbitrary wrappers or helper semantics. Provider execution is not per-effect evidence."
+            "rule": "STATE-006",
+            "evidence": "Resolved actual state target owner and module for a binding dependency.",
+            "limitations": "Only recognized APIs, imports and resolved targets are assessed; unknown wrappers and broader helper semantics remain unresolved."
+          },
+          {
+            "rule": "BOUNDARY-032",
+            "evidence": "Resolved dependency from a definition, action or workflow to a UI binding.",
+            "limitations": "Only recognized APIs, imports and resolved targets are assessed; unknown wrappers and broader helper semantics remain unresolved."
+          },
+          {
+            "rule": "STATE-007",
+            "evidence": "Resolved UI consumer dependency on a state definition and its selected binding.",
+            "limitations": "Only recognized APIs, imports and resolved targets are assessed; unknown wrappers and broader helper semantics remain unresolved."
+          },
+          {
+            "rule": "STATE-008",
+            "evidence": "Resolved consumer dependency on runtime state and the permitted access boundary.",
+            "limitations": "Only recognized APIs, imports and resolved targets are assessed; unknown wrappers and broader helper semantics remain unresolved."
           }
         ],
         "combination": "all-constraints",
-        "projection": {"support": "metadata-only", "reason": "Declarations describe the contract; operational support is resolved by the shared state evaluator."}
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The catalog records activation and scope; per-operation adapter evidence remains separate from policy metadata."
+        }
       },
       {
         "id": "client-state-writes",
@@ -230,26 +716,95 @@
         "scope": "feature",
         "module": "client-state",
         "subject": "client-state-writes",
-        "area": {"role": ["domain", "application", "infrastructure", "ui", "composition"]},
-        "targets": {"stateRole": ["store", "action", "runtime", "binding", "selector", "workflow"]},
+        "area": {
+          "role": [
+            "domain",
+            "application",
+            "infrastructure",
+            "ui",
+            "composition"
+          ]
+        },
+        "targets": {
+          "stateRole": [
+            "store",
+            "action",
+            "runtime",
+            "binding",
+            "selector",
+            "workflow"
+          ]
+        },
         "parameters": {
-          "mode": {"source": "decision", "id": "state-access", "influence": "context", "purposes": ["establishment", "parameterization"]},
-          "engine": {"source": "decision", "id": "state-engine", "influence": "availability", "purposes": ["parameterization"]},
-          "binding": {"source": "decision", "id": "state-binding", "influence": "scope", "purposes": ["parameterization"]},
-          "state": {"source": "state-contract", "field": "statePolicy", "influence": "context", "purposes": ["target"]},
-          "owner": {"source": "role", "field": "owner", "influence": "scope", "purposes": ["target"]}
+          "mode": {
+            "source": "decision",
+            "id": "state-access",
+            "influence": "context",
+            "purposes": [
+              "establishment",
+              "parameterization"
+            ]
+          },
+          "engine": {
+            "source": "decision",
+            "id": "state-engine",
+            "influence": "availability",
+            "purposes": [
+              "parameterization"
+            ]
+          },
+          "binding": {
+            "source": "decision",
+            "id": "state-binding",
+            "influence": "scope",
+            "purposes": [
+              "parameterization"
+            ]
+          },
+          "state": {
+            "source": "state-contract",
+            "field": "statePolicy",
+            "influence": "context",
+            "purposes": [
+              "target"
+            ]
+          },
+          "owner": {
+            "source": "role",
+            "field": "owner",
+            "influence": "scope",
+            "purposes": [
+              "target"
+            ]
+          }
         },
         "establishedBy": "mode",
-        "conditions": [{"id": "actual-state-owner", "description": "Recognized raw writes follow the actual target store: named actions or direct updates."}],
+        "conditions": [
+          {
+            "id": "actual-state-owner",
+            "description": "Recognized raw writes follow the actual target store: named actions or direct updates."
+          }
+        ],
         "checks": [
           {
-            "rule": "ARCH-030",
-            "evidence": "recognized-state-operation",
-            "limitations": "Static recognition does not infer arbitrary wrappers or helper semantics. Provider execution is not per-effect evidence."
+            "rule": "STATE-009",
+            "evidence": "Recognized raw store write API and the actual target store access policy.",
+            "limitations": "Only recognized APIs, imports and resolved targets are assessed; unknown wrappers and broader helper semantics remain unresolved."
           }
         ],
         "combination": "all-constraints",
-        "projection": {"support": "metadata-only", "reason": "Declarations describe the contract; operational support is resolved by the shared state evaluator."}
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The catalog records activation and scope; per-operation adapter evidence remains separate from policy metadata."
+        },
+        "when": [
+          {
+            "decision": "state-access",
+            "values": [
+              "actions"
+            ]
+          }
+        ]
       },
       {
         "id": "client-state-selectors",
@@ -260,13 +815,59 @@
         "scope": "feature",
         "module": "client-state",
         "subject": "client-state-selectors",
-        "area": {"role": ["domain", "application", "infrastructure", "ui", "composition"]},
-        "targets": {"stateRole": ["store", "action", "runtime", "binding", "selector", "workflow"]},
+        "area": {
+          "role": [
+            "domain",
+            "application",
+            "infrastructure",
+            "ui",
+            "composition"
+          ]
+        },
+        "targets": {
+          "stateRole": [
+            "store",
+            "action",
+            "runtime",
+            "binding",
+            "selector",
+            "workflow"
+          ]
+        },
         "parameters": {
-          "placement": {"source": "decision", "id": "state-selectors", "influence": "scope", "purposes": ["establishment", "parameterization"]},
-          "engine": {"source": "decision", "id": "state-engine", "influence": "availability", "purposes": ["parameterization"]},
-          "state": {"source": "state-contract", "field": "statePolicy", "influence": "context", "purposes": ["target"]},
-          "owner": {"source": "role", "field": "owner", "influence": "scope", "purposes": ["target"]}
+          "placement": {
+            "source": "decision",
+            "id": "state-selectors",
+            "influence": "scope",
+            "purposes": [
+              "establishment",
+              "parameterization"
+            ]
+          },
+          "engine": {
+            "source": "decision",
+            "id": "state-engine",
+            "influence": "availability",
+            "purposes": [
+              "parameterization"
+            ]
+          },
+          "state": {
+            "source": "state-contract",
+            "field": "statePolicy",
+            "influence": "context",
+            "purposes": [
+              "target"
+            ]
+          },
+          "owner": {
+            "source": "role",
+            "field": "owner",
+            "influence": "scope",
+            "purposes": [
+              "target"
+            ]
+          }
         },
         "establishedBy": "placement",
         "conditions": [
@@ -290,16 +891,21 @@
             "rule": "PURITY-002",
             "evidence": "recognized-input-mutation",
             "limitations": "Static recognition does not infer arbitrary wrappers or helper semantics. Provider execution is not per-effect evidence."
-          },
-          {
-            "rule": "ARCH-030",
-            "evidence": "owned-selector-subscription",
-            "limitations": "Recognized Zustand subscriptions in the owning binding use named selectors; React helper semantics require review."
           }
         ],
         "combination": "all-constraints",
-        "projection": {"support": "metadata-only", "reason": "Declarations describe the contract; operational support is resolved by the shared state evaluator."},
-        "when": [{"decision": "state-selectors", "values": ["directory"]}]
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The catalog records activation and scope; per-operation adapter evidence remains separate from policy metadata."
+        },
+        "when": [
+          {
+            "decision": "state-selectors",
+            "values": [
+              "directory"
+            ]
+          }
+        ]
       },
       {
         "id": "client-state-subscriptions",
@@ -310,16 +916,67 @@
         "scope": "feature",
         "module": "client-state",
         "subject": "client-state-subscriptions",
-        "area": {"role": ["domain", "application", "infrastructure", "ui", "composition"]},
-        "targets": {"stateRole": ["store", "action", "runtime", "binding", "selector", "workflow"]},
+        "area": {
+          "role": [
+            "domain",
+            "application",
+            "infrastructure",
+            "ui",
+            "composition"
+          ]
+        },
+        "targets": {
+          "stateRole": [
+            "store",
+            "action",
+            "runtime",
+            "binding",
+            "selector",
+            "workflow"
+          ]
+        },
         "parameters": {
-          "strategy": {"source": "decision", "id": "state-subscriptions", "influence": "context", "purposes": ["establishment", "parameterization"]},
-          "engine": {"source": "decision", "id": "state-engine", "influence": "availability", "purposes": ["parameterization"]},
-          "state": {"source": "state-contract", "field": "statePolicy", "influence": "context", "purposes": ["target"]},
-          "owner": {"source": "role", "field": "owner", "influence": "scope", "purposes": ["target"]}
+          "strategy": {
+            "source": "decision",
+            "id": "state-subscriptions",
+            "influence": "context",
+            "purposes": [
+              "establishment",
+              "parameterization"
+            ]
+          },
+          "engine": {
+            "source": "decision",
+            "id": "state-engine",
+            "influence": "availability",
+            "purposes": [
+              "parameterization"
+            ]
+          },
+          "state": {
+            "source": "state-contract",
+            "field": "statePolicy",
+            "influence": "context",
+            "purposes": [
+              "target"
+            ]
+          },
+          "owner": {
+            "source": "role",
+            "field": "owner",
+            "influence": "scope",
+            "purposes": [
+              "target"
+            ]
+          }
         },
         "establishedBy": "strategy",
-        "conditions": [{"id": "actual-state-owner", "description": "Recognized Zustand subscriptions use the selected or atomic strategy of their actual target store."}],
+        "conditions": [
+          {
+            "id": "actual-state-owner",
+            "description": "Recognized Zustand subscriptions use the selected or atomic strategy of their actual target store."
+          }
+        ],
         "checks": [
           {
             "rule": "ZUSTAND-001",
@@ -330,16 +987,53 @@
             "rule": "ZUSTAND-002",
             "evidence": "recognized-zustand-subscription",
             "limitations": "Requires the actual store target; arbitrary wrappers and imported selector behavior require review."
-          },
-          {
-            "rule": "ZUSTAND-003",
-            "evidence": "recognized-zustand-subscription",
-            "limitations": "Requires the actual store target; arbitrary wrappers and imported selector behavior require review."
           }
         ],
         "combination": "all-constraints",
-        "projection": {"support": "metadata-only", "reason": "Declarations describe the contract; operational support is resolved by the shared state evaluator."},
-        "when": [{"decision": "state-engine", "values": ["zustand"]}]
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The catalog records activation and scope; per-operation adapter evidence remains separate from policy metadata."
+        },
+        "when": [
+          {
+            "decision": "state-engine",
+            "values": [
+              "zustand"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "client-state-atomic-subscriptions",
+        "label": "Atomic Zustand subscription destructuring",
+        "description": "Atomic subscription strategies split destructured selections into separate calls.",
+        "policy": "zustand",
+        "kind": "mechanism-use",
+        "scope": "feature",
+        "module": "client-state",
+        "subject": "client-state-atomic-subscriptions",
+        "area": { "role": ["domain", "application", "infrastructure", "ui", "composition"] },
+        "targets": { "stateRole": ["store", "action", "runtime", "binding", "selector", "workflow"] },
+        "parameters": {
+          "strategy": { "source": "decision", "id": "state-subscriptions", "influence": "context", "purposes": ["establishment", "parameterization"] },
+          "engine": { "source": "decision", "id": "state-engine", "influence": "availability", "purposes": ["parameterization"] },
+          "state": { "source": "state-contract", "field": "statePolicy", "influence": "context", "purposes": ["target"] },
+          "owner": { "source": "role", "field": "owner", "influence": "scope", "purposes": ["target"] }
+        },
+        "establishedBy": "strategy",
+        "conditions": [
+          { "id": "actual-state-owner", "description": "The actual Zustand store uses atomic subscriptions." },
+          { "id": "atomic-destructuring", "description": "Destructured selections are split into individual selector calls." }
+        ],
+        "checks": [
+          { "rule": "ZUSTAND-003", "evidence": "recognized-atomic-zustand-destructuring", "limitations": "Requires the actual store target and a recognized destructured subscription." }
+        ],
+        "combination": "all-constraints",
+        "projection": { "support": "metadata-only", "reason": "The catalog records activation and scope; per-operation adapter evidence remains separate from policy metadata." },
+        "when": [
+          { "decision": "state-engine", "values": ["zustand"] },
+          { "decision": "state-subscriptions", "values": ["atomic"] }
+        ]
       },
       {
         "id": "ui-state-engine",
@@ -350,12 +1044,51 @@
         "scope": "feature",
         "module": "ui-state",
         "subject": "ui-state-engine",
-        "area": {"role": ["domain", "application", "infrastructure", "ui", "composition"]},
-        "targets": {"stateRole": ["store", "action", "runtime", "binding", "selector", "workflow"]},
+        "area": {
+          "role": [
+            "domain",
+            "application",
+            "infrastructure",
+            "ui",
+            "composition"
+          ]
+        },
+        "targets": {
+          "stateRole": [
+            "store",
+            "action",
+            "runtime",
+            "binding",
+            "selector",
+            "workflow"
+          ]
+        },
         "parameters": {
-          "engine": {"source": "decision", "id": "ui-state-engine", "influence": "context", "purposes": ["establishment", "parameterization"]},
-          "state": {"source": "state-contract", "field": "statePolicy", "influence": "context", "purposes": ["target"]},
-          "owner": {"source": "role", "field": "owner", "influence": "scope", "purposes": ["target"]}
+          "engine": {
+            "source": "decision",
+            "id": "ui-state-engine",
+            "influence": "context",
+            "purposes": [
+              "establishment",
+              "parameterization"
+            ]
+          },
+          "state": {
+            "source": "state-contract",
+            "field": "statePolicy",
+            "influence": "context",
+            "purposes": [
+              "target"
+            ]
+          },
+          "owner": {
+            "source": "role",
+            "field": "owner",
+            "influence": "scope",
+            "purposes": [
+              "target"
+            ]
+          }
         },
         "establishedBy": "engine",
         "conditions": [
@@ -366,13 +1099,51 @@
         ],
         "checks": [
           {
-            "rule": "ARCH-028",
-            "evidence": "recognized-state-operation",
-            "limitations": "Static recognition does not infer arbitrary wrappers or helper semantics. Provider execution is not per-effect evidence."
+            "rule": "STATE-001",
+            "evidence": "Recognized state definition or runtime API and selected engine for the actual owner.",
+            "limitations": "Only recognized APIs, imports and resolved targets are assessed; unknown wrappers and broader helper semantics remain unresolved."
+          },
+          {
+            "rule": "STATE-002",
+            "evidence": "Recognized binding subscription API and selected engine for the actual owner.",
+            "limitations": "Only recognized APIs, imports and resolved targets are assessed; unknown wrappers and broader helper semantics remain unresolved."
+          },
+          {
+            "rule": "STATE-004",
+            "evidence": "Recognized store or machine creation API used within a binding.",
+            "limitations": "Only recognized APIs, imports and resolved targets are assessed; unknown wrappers and broader helper semantics remain unresolved."
+          },
+          {
+            "rule": "STATE-005",
+            "evidence": "Recognized instance creation and lifecycle operation for the actual owner.",
+            "limitations": "Only recognized APIs, imports and resolved targets are assessed; unknown wrappers and broader helper semantics remain unresolved."
+          },
+          {
+            "rule": "BOUNDARY-027",
+            "evidence": "Recognized remote-cache dependency from the declared state responsibility.",
+            "limitations": "Only recognized APIs, imports and resolved targets are assessed; unknown wrappers and broader helper semantics remain unresolved."
+          },
+          {
+            "rule": "BOUNDARY-028",
+            "evidence": "Resolved runtime dependency on a different state owner or module.",
+            "limitations": "Only recognized APIs, imports and resolved targets are assessed; unknown wrappers and broader helper semantics remain unresolved."
+          },
+          {
+            "rule": "BOUNDARY-029",
+            "evidence": "Resolved runtime dependency target and its state role.",
+            "limitations": "Only recognized APIs, imports and resolved targets are assessed; unknown wrappers and broader helper semantics remain unresolved."
+          },
+          {
+            "rule": "BOUNDARY-030",
+            "evidence": "Recognized external React API dependency from the state runtime.",
+            "limitations": "Only recognized APIs, imports and resolved targets are assessed; unknown wrappers and broader helper semantics remain unresolved."
           }
         ],
         "combination": "all-constraints",
-        "projection": {"support": "metadata-only", "reason": "Declarations describe the contract; operational support is resolved by the shared state evaluator."}
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The catalog records activation and scope; per-operation adapter evidence remains separate from policy metadata."
+        }
       },
       {
         "id": "ui-state-binding",
@@ -383,13 +1154,59 @@
         "scope": "feature",
         "module": "ui-state",
         "subject": "ui-state-binding",
-        "area": {"role": ["domain", "application", "infrastructure", "ui", "composition"]},
-        "targets": {"stateRole": ["store", "action", "runtime", "binding", "selector", "workflow"]},
+        "area": {
+          "role": [
+            "domain",
+            "application",
+            "infrastructure",
+            "ui",
+            "composition"
+          ]
+        },
+        "targets": {
+          "stateRole": [
+            "store",
+            "action",
+            "runtime",
+            "binding",
+            "selector",
+            "workflow"
+          ]
+        },
         "parameters": {
-          "mode": {"source": "decision", "id": "ui-state-binding", "influence": "scope", "purposes": ["establishment", "parameterization"]},
-          "engine": {"source": "decision", "id": "ui-state-engine", "influence": "availability", "purposes": ["parameterization"]},
-          "state": {"source": "state-contract", "field": "statePolicy", "influence": "context", "purposes": ["target"]},
-          "owner": {"source": "role", "field": "owner", "influence": "scope", "purposes": ["target"]}
+          "mode": {
+            "source": "decision",
+            "id": "ui-state-binding",
+            "influence": "scope",
+            "purposes": [
+              "establishment",
+              "parameterization"
+            ]
+          },
+          "engine": {
+            "source": "decision",
+            "id": "ui-state-engine",
+            "influence": "availability",
+            "purposes": [
+              "parameterization"
+            ]
+          },
+          "state": {
+            "source": "state-contract",
+            "field": "statePolicy",
+            "influence": "context",
+            "purposes": [
+              "target"
+            ]
+          },
+          "owner": {
+            "source": "role",
+            "field": "owner",
+            "influence": "scope",
+            "purposes": [
+              "target"
+            ]
+          }
         },
         "establishedBy": "mode",
         "conditions": [
@@ -400,13 +1217,31 @@
         ],
         "checks": [
           {
-            "rule": "ARCH-030",
-            "evidence": "recognized-state-operation",
-            "limitations": "Static recognition does not infer arbitrary wrappers or helper semantics. Provider execution is not per-effect evidence."
+            "rule": "STATE-006",
+            "evidence": "Resolved actual state target owner and module for a binding dependency.",
+            "limitations": "Only recognized APIs, imports and resolved targets are assessed; unknown wrappers and broader helper semantics remain unresolved."
+          },
+          {
+            "rule": "BOUNDARY-032",
+            "evidence": "Resolved dependency from a definition, action or workflow to a UI binding.",
+            "limitations": "Only recognized APIs, imports and resolved targets are assessed; unknown wrappers and broader helper semantics remain unresolved."
+          },
+          {
+            "rule": "STATE-007",
+            "evidence": "Resolved UI consumer dependency on a state definition and its selected binding.",
+            "limitations": "Only recognized APIs, imports and resolved targets are assessed; unknown wrappers and broader helper semantics remain unresolved."
+          },
+          {
+            "rule": "STATE-008",
+            "evidence": "Resolved consumer dependency on runtime state and the permitted access boundary.",
+            "limitations": "Only recognized APIs, imports and resolved targets are assessed; unknown wrappers and broader helper semantics remain unresolved."
           }
         ],
         "combination": "all-constraints",
-        "projection": {"support": "metadata-only", "reason": "Declarations describe the contract; operational support is resolved by the shared state evaluator."}
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The catalog records activation and scope; per-operation adapter evidence remains separate from policy metadata."
+        }
       },
       {
         "id": "ui-state-writes",
@@ -417,26 +1252,95 @@
         "scope": "feature",
         "module": "ui-state",
         "subject": "ui-state-writes",
-        "area": {"role": ["domain", "application", "infrastructure", "ui", "composition"]},
-        "targets": {"stateRole": ["store", "action", "runtime", "binding", "selector", "workflow"]},
+        "area": {
+          "role": [
+            "domain",
+            "application",
+            "infrastructure",
+            "ui",
+            "composition"
+          ]
+        },
+        "targets": {
+          "stateRole": [
+            "store",
+            "action",
+            "runtime",
+            "binding",
+            "selector",
+            "workflow"
+          ]
+        },
         "parameters": {
-          "mode": {"source": "decision", "id": "ui-state-access", "influence": "context", "purposes": ["establishment", "parameterization"]},
-          "engine": {"source": "decision", "id": "ui-state-engine", "influence": "availability", "purposes": ["parameterization"]},
-          "binding": {"source": "decision", "id": "ui-state-binding", "influence": "scope", "purposes": ["parameterization"]},
-          "state": {"source": "state-contract", "field": "statePolicy", "influence": "context", "purposes": ["target"]},
-          "owner": {"source": "role", "field": "owner", "influence": "scope", "purposes": ["target"]}
+          "mode": {
+            "source": "decision",
+            "id": "ui-state-access",
+            "influence": "context",
+            "purposes": [
+              "establishment",
+              "parameterization"
+            ]
+          },
+          "engine": {
+            "source": "decision",
+            "id": "ui-state-engine",
+            "influence": "availability",
+            "purposes": [
+              "parameterization"
+            ]
+          },
+          "binding": {
+            "source": "decision",
+            "id": "ui-state-binding",
+            "influence": "scope",
+            "purposes": [
+              "parameterization"
+            ]
+          },
+          "state": {
+            "source": "state-contract",
+            "field": "statePolicy",
+            "influence": "context",
+            "purposes": [
+              "target"
+            ]
+          },
+          "owner": {
+            "source": "role",
+            "field": "owner",
+            "influence": "scope",
+            "purposes": [
+              "target"
+            ]
+          }
         },
         "establishedBy": "mode",
-        "conditions": [{"id": "actual-state-owner", "description": "Recognized raw writes follow the actual target store: named actions or direct updates."}],
+        "conditions": [
+          {
+            "id": "actual-state-owner",
+            "description": "Recognized raw writes follow the actual target store: named actions or direct updates."
+          }
+        ],
         "checks": [
           {
-            "rule": "ARCH-030",
-            "evidence": "recognized-state-operation",
-            "limitations": "Static recognition does not infer arbitrary wrappers or helper semantics. Provider execution is not per-effect evidence."
+            "rule": "STATE-009",
+            "evidence": "Recognized raw store write API and the actual target store access policy.",
+            "limitations": "Only recognized APIs, imports and resolved targets are assessed; unknown wrappers and broader helper semantics remain unresolved."
           }
         ],
         "combination": "all-constraints",
-        "projection": {"support": "metadata-only", "reason": "Declarations describe the contract; operational support is resolved by the shared state evaluator."}
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The catalog records activation and scope; per-operation adapter evidence remains separate from policy metadata."
+        },
+        "when": [
+          {
+            "decision": "ui-state-access",
+            "values": [
+              "actions"
+            ]
+          }
+        ]
       },
       {
         "id": "ui-state-selectors",
@@ -447,13 +1351,59 @@
         "scope": "feature",
         "module": "ui-state",
         "subject": "ui-state-selectors",
-        "area": {"role": ["domain", "application", "infrastructure", "ui", "composition"]},
-        "targets": {"stateRole": ["store", "action", "runtime", "binding", "selector", "workflow"]},
+        "area": {
+          "role": [
+            "domain",
+            "application",
+            "infrastructure",
+            "ui",
+            "composition"
+          ]
+        },
+        "targets": {
+          "stateRole": [
+            "store",
+            "action",
+            "runtime",
+            "binding",
+            "selector",
+            "workflow"
+          ]
+        },
         "parameters": {
-          "placement": {"source": "decision", "id": "ui-state-selectors", "influence": "scope", "purposes": ["establishment", "parameterization"]},
-          "engine": {"source": "decision", "id": "ui-state-engine", "influence": "availability", "purposes": ["parameterization"]},
-          "state": {"source": "state-contract", "field": "statePolicy", "influence": "context", "purposes": ["target"]},
-          "owner": {"source": "role", "field": "owner", "influence": "scope", "purposes": ["target"]}
+          "placement": {
+            "source": "decision",
+            "id": "ui-state-selectors",
+            "influence": "scope",
+            "purposes": [
+              "establishment",
+              "parameterization"
+            ]
+          },
+          "engine": {
+            "source": "decision",
+            "id": "ui-state-engine",
+            "influence": "availability",
+            "purposes": [
+              "parameterization"
+            ]
+          },
+          "state": {
+            "source": "state-contract",
+            "field": "statePolicy",
+            "influence": "context",
+            "purposes": [
+              "target"
+            ]
+          },
+          "owner": {
+            "source": "role",
+            "field": "owner",
+            "influence": "scope",
+            "purposes": [
+              "target"
+            ]
+          }
         },
         "establishedBy": "placement",
         "conditions": [
@@ -477,16 +1427,21 @@
             "rule": "PURITY-002",
             "evidence": "recognized-input-mutation",
             "limitations": "Static recognition does not infer arbitrary wrappers or helper semantics. Provider execution is not per-effect evidence."
-          },
-          {
-            "rule": "ARCH-030",
-            "evidence": "owned-selector-subscription",
-            "limitations": "Recognized Zustand subscriptions in the owning binding use named selectors; React helper semantics require review."
           }
         ],
         "combination": "all-constraints",
-        "projection": {"support": "metadata-only", "reason": "Declarations describe the contract; operational support is resolved by the shared state evaluator."},
-        "when": [{"decision": "ui-state-selectors", "values": ["directory"]}]
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The catalog records activation and scope; per-operation adapter evidence remains separate from policy metadata."
+        },
+        "when": [
+          {
+            "decision": "ui-state-selectors",
+            "values": [
+              "directory"
+            ]
+          }
+        ]
       },
       {
         "id": "ui-state-subscriptions",
@@ -497,16 +1452,67 @@
         "scope": "feature",
         "module": "ui-state",
         "subject": "ui-state-subscriptions",
-        "area": {"role": ["domain", "application", "infrastructure", "ui", "composition"]},
-        "targets": {"stateRole": ["store", "action", "runtime", "binding", "selector", "workflow"]},
+        "area": {
+          "role": [
+            "domain",
+            "application",
+            "infrastructure",
+            "ui",
+            "composition"
+          ]
+        },
+        "targets": {
+          "stateRole": [
+            "store",
+            "action",
+            "runtime",
+            "binding",
+            "selector",
+            "workflow"
+          ]
+        },
         "parameters": {
-          "strategy": {"source": "decision", "id": "ui-state-subscriptions", "influence": "context", "purposes": ["establishment", "parameterization"]},
-          "engine": {"source": "decision", "id": "ui-state-engine", "influence": "availability", "purposes": ["parameterization"]},
-          "state": {"source": "state-contract", "field": "statePolicy", "influence": "context", "purposes": ["target"]},
-          "owner": {"source": "role", "field": "owner", "influence": "scope", "purposes": ["target"]}
+          "strategy": {
+            "source": "decision",
+            "id": "ui-state-subscriptions",
+            "influence": "context",
+            "purposes": [
+              "establishment",
+              "parameterization"
+            ]
+          },
+          "engine": {
+            "source": "decision",
+            "id": "ui-state-engine",
+            "influence": "availability",
+            "purposes": [
+              "parameterization"
+            ]
+          },
+          "state": {
+            "source": "state-contract",
+            "field": "statePolicy",
+            "influence": "context",
+            "purposes": [
+              "target"
+            ]
+          },
+          "owner": {
+            "source": "role",
+            "field": "owner",
+            "influence": "scope",
+            "purposes": [
+              "target"
+            ]
+          }
         },
         "establishedBy": "strategy",
-        "conditions": [{"id": "actual-state-owner", "description": "Recognized Zustand subscriptions use the selected or atomic strategy of their actual target store."}],
+        "conditions": [
+          {
+            "id": "actual-state-owner",
+            "description": "Recognized Zustand subscriptions use the selected or atomic strategy of their actual target store."
+          }
+        ],
         "checks": [
           {
             "rule": "ZUSTAND-001",
@@ -517,16 +1523,53 @@
             "rule": "ZUSTAND-002",
             "evidence": "recognized-zustand-subscription",
             "limitations": "Requires the actual store target; arbitrary wrappers and imported selector behavior require review."
-          },
-          {
-            "rule": "ZUSTAND-003",
-            "evidence": "recognized-zustand-subscription",
-            "limitations": "Requires the actual store target; arbitrary wrappers and imported selector behavior require review."
           }
         ],
         "combination": "all-constraints",
-        "projection": {"support": "metadata-only", "reason": "Declarations describe the contract; operational support is resolved by the shared state evaluator."},
-        "when": [{"decision": "ui-state-engine", "values": ["zustand"]}]
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The catalog records activation and scope; per-operation adapter evidence remains separate from policy metadata."
+        },
+        "when": [
+          {
+            "decision": "ui-state-engine",
+            "values": [
+              "zustand"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "ui-state-atomic-subscriptions",
+        "label": "Atomic Zustand subscription destructuring",
+        "description": "Atomic subscription strategies split destructured selections into separate calls.",
+        "policy": "zustand",
+        "kind": "mechanism-use",
+        "scope": "feature",
+        "module": "ui-state",
+        "subject": "ui-state-atomic-subscriptions",
+        "area": { "role": ["domain", "application", "infrastructure", "ui", "composition"] },
+        "targets": { "stateRole": ["store", "action", "runtime", "binding", "selector", "workflow"] },
+        "parameters": {
+          "strategy": { "source": "decision", "id": "ui-state-subscriptions", "influence": "context", "purposes": ["establishment", "parameterization"] },
+          "engine": { "source": "decision", "id": "ui-state-engine", "influence": "availability", "purposes": ["parameterization"] },
+          "state": { "source": "state-contract", "field": "statePolicy", "influence": "context", "purposes": ["target"] },
+          "owner": { "source": "role", "field": "owner", "influence": "scope", "purposes": ["target"] }
+        },
+        "establishedBy": "strategy",
+        "conditions": [
+          { "id": "actual-state-owner", "description": "The actual Zustand store uses atomic subscriptions." },
+          { "id": "atomic-destructuring", "description": "Destructured selections are split into individual selector calls." }
+        ],
+        "checks": [
+          { "rule": "ZUSTAND-003", "evidence": "recognized-atomic-zustand-destructuring", "limitations": "Requires the actual store target and a recognized destructured subscription." }
+        ],
+        "combination": "all-constraints",
+        "projection": { "support": "metadata-only", "reason": "The catalog records activation and scope; per-operation adapter evidence remains separate from policy metadata." },
+        "when": [
+          { "decision": "ui-state-engine", "values": ["zustand"] },
+          { "decision": "ui-state-subscriptions", "values": ["atomic"] }
+        ]
       },
       {
         "id": "workflow-state-engine",
@@ -537,12 +1580,51 @@
         "scope": "feature",
         "module": "workflow-state",
         "subject": "workflow-state-engine",
-        "area": {"role": ["domain", "application", "infrastructure", "ui", "composition"]},
-        "targets": {"stateRole": ["store", "action", "runtime", "binding", "selector", "workflow"]},
+        "area": {
+          "role": [
+            "domain",
+            "application",
+            "infrastructure",
+            "ui",
+            "composition"
+          ]
+        },
+        "targets": {
+          "stateRole": [
+            "store",
+            "action",
+            "runtime",
+            "binding",
+            "selector",
+            "workflow"
+          ]
+        },
         "parameters": {
-          "engine": {"source": "decision", "id": "workflow-engine", "influence": "context", "purposes": ["establishment", "parameterization"]},
-          "state": {"source": "state-contract", "field": "statePolicy", "influence": "context", "purposes": ["target"]},
-          "owner": {"source": "role", "field": "owner", "influence": "scope", "purposes": ["target"]}
+          "engine": {
+            "source": "decision",
+            "id": "workflow-engine",
+            "influence": "context",
+            "purposes": [
+              "establishment",
+              "parameterization"
+            ]
+          },
+          "state": {
+            "source": "state-contract",
+            "field": "statePolicy",
+            "influence": "context",
+            "purposes": [
+              "target"
+            ]
+          },
+          "owner": {
+            "source": "role",
+            "field": "owner",
+            "influence": "scope",
+            "purposes": [
+              "target"
+            ]
+          }
         },
         "establishedBy": "engine",
         "conditions": [
@@ -553,13 +1635,41 @@
         ],
         "checks": [
           {
-            "rule": "ARCH-028",
-            "evidence": "recognized-state-operation",
-            "limitations": "Static recognition does not infer arbitrary wrappers or helper semantics. Provider execution is not per-effect evidence."
+            "rule": "STATE-001",
+            "evidence": "Recognized state definition or runtime API and selected engine for the actual owner.",
+            "limitations": "Only recognized APIs, imports and resolved targets are assessed; unknown wrappers and broader helper semantics remain unresolved."
+          },
+          {
+            "rule": "STATE-003",
+            "evidence": "Recognized UI subscription API use from state definitions, actions or workflows.",
+            "limitations": "Only recognized APIs, imports and resolved targets are assessed; unknown wrappers and broader helper semantics remain unresolved."
+          },
+          {
+            "rule": "STATE-005",
+            "evidence": "Recognized instance creation and lifecycle operation for the actual owner.",
+            "limitations": "Only recognized APIs, imports and resolved targets are assessed; unknown wrappers and broader helper semantics remain unresolved."
+          },
+          {
+            "rule": "BOUNDARY-027",
+            "evidence": "Recognized remote-cache dependency from the declared state responsibility.",
+            "limitations": "Only recognized APIs, imports and resolved targets are assessed; unknown wrappers and broader helper semantics remain unresolved."
+          },
+          {
+            "rule": "BOUNDARY-028",
+            "evidence": "Resolved runtime dependency on a different state owner or module.",
+            "limitations": "Only recognized APIs, imports and resolved targets are assessed; unknown wrappers and broader helper semantics remain unresolved."
+          },
+          {
+            "rule": "BOUNDARY-029",
+            "evidence": "Resolved runtime dependency target and its state role.",
+            "limitations": "Only recognized APIs, imports and resolved targets are assessed; unknown wrappers and broader helper semantics remain unresolved."
           }
         ],
         "combination": "all-constraints",
-        "projection": {"support": "metadata-only", "reason": "Declarations describe the contract; operational support is resolved by the shared state evaluator."}
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The catalog records activation and scope; per-operation adapter evidence remains separate from policy metadata."
+        }
       },
       {
         "id": "global-state-engine",
@@ -570,12 +1680,51 @@
         "scope": "repository",
         "module": "global-state",
         "subject": "global-state-engine",
-        "area": {"role": ["domain", "application", "infrastructure", "ui", "composition"]},
-        "targets": {"stateRole": ["store", "action", "runtime", "binding", "selector", "workflow"]},
+        "area": {
+          "role": [
+            "domain",
+            "application",
+            "infrastructure",
+            "ui",
+            "composition"
+          ]
+        },
+        "targets": {
+          "stateRole": [
+            "store",
+            "action",
+            "runtime",
+            "binding",
+            "selector",
+            "workflow"
+          ]
+        },
         "parameters": {
-          "engine": {"source": "decision", "id": "global-state-engine", "influence": "context", "purposes": ["establishment", "parameterization"]},
-          "state": {"source": "state-contract", "field": "statePolicy", "influence": "context", "purposes": ["target"]},
-          "owner": {"source": "role", "field": "owner", "influence": "scope", "purposes": ["target"]}
+          "engine": {
+            "source": "decision",
+            "id": "global-state-engine",
+            "influence": "context",
+            "purposes": [
+              "establishment",
+              "parameterization"
+            ]
+          },
+          "state": {
+            "source": "state-contract",
+            "field": "statePolicy",
+            "influence": "context",
+            "purposes": [
+              "target"
+            ]
+          },
+          "owner": {
+            "source": "role",
+            "field": "owner",
+            "influence": "scope",
+            "purposes": [
+              "target"
+            ]
+          }
         },
         "establishedBy": "engine",
         "conditions": [
@@ -586,13 +1735,61 @@
         ],
         "checks": [
           {
-            "rule": "ARCH-028",
-            "evidence": "recognized-state-operation",
-            "limitations": "Static recognition does not infer arbitrary wrappers or helper semantics. Provider execution is not per-effect evidence."
+            "rule": "BOUNDARY-026",
+            "evidence": "Resolved dependency from a global state definition to feature, UI, infrastructure or application wiring.",
+            "limitations": "Only recognized APIs, imports and resolved targets are assessed; unknown wrappers and broader helper semantics remain unresolved."
+          },
+          {
+            "rule": "STATE-001",
+            "evidence": "Recognized state definition or runtime API and selected engine for the actual owner.",
+            "limitations": "Only recognized APIs, imports and resolved targets are assessed; unknown wrappers and broader helper semantics remain unresolved."
+          },
+          {
+            "rule": "STATE-002",
+            "evidence": "Recognized binding subscription API and selected engine for the actual owner.",
+            "limitations": "Only recognized APIs, imports and resolved targets are assessed; unknown wrappers and broader helper semantics remain unresolved."
+          },
+          {
+            "rule": "STATE-003",
+            "evidence": "Recognized UI subscription API use from state definitions, actions or workflows.",
+            "limitations": "Only recognized APIs, imports and resolved targets are assessed; unknown wrappers and broader helper semantics remain unresolved."
+          },
+          {
+            "rule": "STATE-004",
+            "evidence": "Recognized store or machine creation API used within a binding.",
+            "limitations": "Only recognized APIs, imports and resolved targets are assessed; unknown wrappers and broader helper semantics remain unresolved."
+          },
+          {
+            "rule": "STATE-005",
+            "evidence": "Recognized instance creation and lifecycle operation for the actual owner.",
+            "limitations": "Only recognized APIs, imports and resolved targets are assessed; unknown wrappers and broader helper semantics remain unresolved."
+          },
+          {
+            "rule": "BOUNDARY-027",
+            "evidence": "Recognized remote-cache dependency from the declared state responsibility.",
+            "limitations": "Only recognized APIs, imports and resolved targets are assessed; unknown wrappers and broader helper semantics remain unresolved."
+          },
+          {
+            "rule": "BOUNDARY-028",
+            "evidence": "Resolved runtime dependency on a different state owner or module.",
+            "limitations": "Only recognized APIs, imports and resolved targets are assessed; unknown wrappers and broader helper semantics remain unresolved."
+          },
+          {
+            "rule": "BOUNDARY-029",
+            "evidence": "Resolved runtime dependency target and its state role.",
+            "limitations": "Only recognized APIs, imports and resolved targets are assessed; unknown wrappers and broader helper semantics remain unresolved."
+          },
+          {
+            "rule": "BOUNDARY-030",
+            "evidence": "Recognized external React API dependency from the state runtime.",
+            "limitations": "Only recognized APIs, imports and resolved targets are assessed; unknown wrappers and broader helper semantics remain unresolved."
           }
         ],
         "combination": "all-constraints",
-        "projection": {"support": "metadata-only", "reason": "Declarations describe the contract; operational support is resolved by the shared state evaluator."}
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The catalog records activation and scope; per-operation adapter evidence remains separate from policy metadata."
+        }
       },
       {
         "id": "global-state-binding",
@@ -603,13 +1800,59 @@
         "scope": "repository",
         "module": "global-state",
         "subject": "global-state-binding",
-        "area": {"role": ["domain", "application", "infrastructure", "ui", "composition"]},
-        "targets": {"stateRole": ["store", "action", "runtime", "binding", "selector", "workflow"]},
+        "area": {
+          "role": [
+            "domain",
+            "application",
+            "infrastructure",
+            "ui",
+            "composition"
+          ]
+        },
+        "targets": {
+          "stateRole": [
+            "store",
+            "action",
+            "runtime",
+            "binding",
+            "selector",
+            "workflow"
+          ]
+        },
         "parameters": {
-          "mode": {"source": "decision", "id": "global-state-binding", "influence": "scope", "purposes": ["establishment", "parameterization"]},
-          "engine": {"source": "decision", "id": "global-state-engine", "influence": "availability", "purposes": ["parameterization"]},
-          "state": {"source": "state-contract", "field": "statePolicy", "influence": "context", "purposes": ["target"]},
-          "owner": {"source": "role", "field": "owner", "influence": "scope", "purposes": ["target"]}
+          "mode": {
+            "source": "decision",
+            "id": "global-state-binding",
+            "influence": "scope",
+            "purposes": [
+              "establishment",
+              "parameterization"
+            ]
+          },
+          "engine": {
+            "source": "decision",
+            "id": "global-state-engine",
+            "influence": "availability",
+            "purposes": [
+              "parameterization"
+            ]
+          },
+          "state": {
+            "source": "state-contract",
+            "field": "statePolicy",
+            "influence": "context",
+            "purposes": [
+              "target"
+            ]
+          },
+          "owner": {
+            "source": "role",
+            "field": "owner",
+            "influence": "scope",
+            "purposes": [
+              "target"
+            ]
+          }
         },
         "establishedBy": "mode",
         "conditions": [
@@ -620,13 +1863,31 @@
         ],
         "checks": [
           {
-            "rule": "ARCH-030",
-            "evidence": "recognized-state-operation",
-            "limitations": "Static recognition does not infer arbitrary wrappers or helper semantics. Provider execution is not per-effect evidence."
+            "rule": "STATE-006",
+            "evidence": "Resolved actual state target owner and module for a binding dependency.",
+            "limitations": "Only recognized APIs, imports and resolved targets are assessed; unknown wrappers and broader helper semantics remain unresolved."
+          },
+          {
+            "rule": "BOUNDARY-032",
+            "evidence": "Resolved dependency from a definition, action or workflow to a UI binding.",
+            "limitations": "Only recognized APIs, imports and resolved targets are assessed; unknown wrappers and broader helper semantics remain unresolved."
+          },
+          {
+            "rule": "STATE-007",
+            "evidence": "Resolved UI consumer dependency on a state definition and its selected binding.",
+            "limitations": "Only recognized APIs, imports and resolved targets are assessed; unknown wrappers and broader helper semantics remain unresolved."
+          },
+          {
+            "rule": "STATE-008",
+            "evidence": "Resolved consumer dependency on runtime state and the permitted access boundary.",
+            "limitations": "Only recognized APIs, imports and resolved targets are assessed; unknown wrappers and broader helper semantics remain unresolved."
           }
         ],
         "combination": "all-constraints",
-        "projection": {"support": "metadata-only", "reason": "Declarations describe the contract; operational support is resolved by the shared state evaluator."}
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The catalog records activation and scope; per-operation adapter evidence remains separate from policy metadata."
+        }
       },
       {
         "id": "global-state-writes",
@@ -637,26 +1898,95 @@
         "scope": "repository",
         "module": "global-state",
         "subject": "global-state-writes",
-        "area": {"role": ["domain", "application", "infrastructure", "ui", "composition"]},
-        "targets": {"stateRole": ["store", "action", "runtime", "binding", "selector", "workflow"]},
+        "area": {
+          "role": [
+            "domain",
+            "application",
+            "infrastructure",
+            "ui",
+            "composition"
+          ]
+        },
+        "targets": {
+          "stateRole": [
+            "store",
+            "action",
+            "runtime",
+            "binding",
+            "selector",
+            "workflow"
+          ]
+        },
         "parameters": {
-          "mode": {"source": "decision", "id": "global-state-access", "influence": "context", "purposes": ["establishment", "parameterization"]},
-          "engine": {"source": "decision", "id": "global-state-engine", "influence": "availability", "purposes": ["parameterization"]},
-          "binding": {"source": "decision", "id": "global-state-binding", "influence": "scope", "purposes": ["parameterization"]},
-          "state": {"source": "state-contract", "field": "statePolicy", "influence": "context", "purposes": ["target"]},
-          "owner": {"source": "role", "field": "owner", "influence": "scope", "purposes": ["target"]}
+          "mode": {
+            "source": "decision",
+            "id": "global-state-access",
+            "influence": "context",
+            "purposes": [
+              "establishment",
+              "parameterization"
+            ]
+          },
+          "engine": {
+            "source": "decision",
+            "id": "global-state-engine",
+            "influence": "availability",
+            "purposes": [
+              "parameterization"
+            ]
+          },
+          "binding": {
+            "source": "decision",
+            "id": "global-state-binding",
+            "influence": "scope",
+            "purposes": [
+              "parameterization"
+            ]
+          },
+          "state": {
+            "source": "state-contract",
+            "field": "statePolicy",
+            "influence": "context",
+            "purposes": [
+              "target"
+            ]
+          },
+          "owner": {
+            "source": "role",
+            "field": "owner",
+            "influence": "scope",
+            "purposes": [
+              "target"
+            ]
+          }
         },
         "establishedBy": "mode",
-        "conditions": [{"id": "actual-state-owner", "description": "Recognized raw writes follow the actual target store: named actions or direct updates."}],
+        "conditions": [
+          {
+            "id": "actual-state-owner",
+            "description": "Recognized raw writes follow the actual target store: named actions or direct updates."
+          }
+        ],
         "checks": [
           {
-            "rule": "ARCH-030",
-            "evidence": "recognized-state-operation",
-            "limitations": "Static recognition does not infer arbitrary wrappers or helper semantics. Provider execution is not per-effect evidence."
+            "rule": "STATE-009",
+            "evidence": "Recognized raw store write API and the actual target store access policy.",
+            "limitations": "Only recognized APIs, imports and resolved targets are assessed; unknown wrappers and broader helper semantics remain unresolved."
           }
         ],
         "combination": "all-constraints",
-        "projection": {"support": "metadata-only", "reason": "Declarations describe the contract; operational support is resolved by the shared state evaluator."}
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The catalog records activation and scope; per-operation adapter evidence remains separate from policy metadata."
+        },
+        "when": [
+          {
+            "decision": "global-state-access",
+            "values": [
+              "actions"
+            ]
+          }
+        ]
       },
       {
         "id": "global-state-selectors",
@@ -667,13 +1997,59 @@
         "scope": "repository",
         "module": "global-state",
         "subject": "global-state-selectors",
-        "area": {"role": ["domain", "application", "infrastructure", "ui", "composition"]},
-        "targets": {"stateRole": ["store", "action", "runtime", "binding", "selector", "workflow"]},
+        "area": {
+          "role": [
+            "domain",
+            "application",
+            "infrastructure",
+            "ui",
+            "composition"
+          ]
+        },
+        "targets": {
+          "stateRole": [
+            "store",
+            "action",
+            "runtime",
+            "binding",
+            "selector",
+            "workflow"
+          ]
+        },
         "parameters": {
-          "placement": {"source": "decision", "id": "global-state-selectors", "influence": "scope", "purposes": ["establishment", "parameterization"]},
-          "engine": {"source": "decision", "id": "global-state-engine", "influence": "availability", "purposes": ["parameterization"]},
-          "state": {"source": "state-contract", "field": "statePolicy", "influence": "context", "purposes": ["target"]},
-          "owner": {"source": "role", "field": "owner", "influence": "scope", "purposes": ["target"]}
+          "placement": {
+            "source": "decision",
+            "id": "global-state-selectors",
+            "influence": "scope",
+            "purposes": [
+              "establishment",
+              "parameterization"
+            ]
+          },
+          "engine": {
+            "source": "decision",
+            "id": "global-state-engine",
+            "influence": "availability",
+            "purposes": [
+              "parameterization"
+            ]
+          },
+          "state": {
+            "source": "state-contract",
+            "field": "statePolicy",
+            "influence": "context",
+            "purposes": [
+              "target"
+            ]
+          },
+          "owner": {
+            "source": "role",
+            "field": "owner",
+            "influence": "scope",
+            "purposes": [
+              "target"
+            ]
+          }
         },
         "establishedBy": "placement",
         "conditions": [
@@ -697,16 +2073,21 @@
             "rule": "PURITY-002",
             "evidence": "recognized-input-mutation",
             "limitations": "Static recognition does not infer arbitrary wrappers or helper semantics. Provider execution is not per-effect evidence."
-          },
-          {
-            "rule": "ARCH-030",
-            "evidence": "owned-selector-subscription",
-            "limitations": "Recognized Zustand subscriptions in the owning binding use named selectors; React helper semantics require review."
           }
         ],
         "combination": "all-constraints",
-        "projection": {"support": "metadata-only", "reason": "Declarations describe the contract; operational support is resolved by the shared state evaluator."},
-        "when": [{"decision": "global-state-selectors", "values": ["directory"]}]
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The catalog records activation and scope; per-operation adapter evidence remains separate from policy metadata."
+        },
+        "when": [
+          {
+            "decision": "global-state-selectors",
+            "values": [
+              "directory"
+            ]
+          }
+        ]
       },
       {
         "id": "global-state-subscriptions",
@@ -717,16 +2098,67 @@
         "scope": "repository",
         "module": "global-state",
         "subject": "global-state-subscriptions",
-        "area": {"role": ["domain", "application", "infrastructure", "ui", "composition"]},
-        "targets": {"stateRole": ["store", "action", "runtime", "binding", "selector", "workflow"]},
+        "area": {
+          "role": [
+            "domain",
+            "application",
+            "infrastructure",
+            "ui",
+            "composition"
+          ]
+        },
+        "targets": {
+          "stateRole": [
+            "store",
+            "action",
+            "runtime",
+            "binding",
+            "selector",
+            "workflow"
+          ]
+        },
         "parameters": {
-          "strategy": {"source": "decision", "id": "global-state-subscriptions", "influence": "context", "purposes": ["establishment", "parameterization"]},
-          "engine": {"source": "decision", "id": "global-state-engine", "influence": "availability", "purposes": ["parameterization"]},
-          "state": {"source": "state-contract", "field": "statePolicy", "influence": "context", "purposes": ["target"]},
-          "owner": {"source": "role", "field": "owner", "influence": "scope", "purposes": ["target"]}
+          "strategy": {
+            "source": "decision",
+            "id": "global-state-subscriptions",
+            "influence": "context",
+            "purposes": [
+              "establishment",
+              "parameterization"
+            ]
+          },
+          "engine": {
+            "source": "decision",
+            "id": "global-state-engine",
+            "influence": "availability",
+            "purposes": [
+              "parameterization"
+            ]
+          },
+          "state": {
+            "source": "state-contract",
+            "field": "statePolicy",
+            "influence": "context",
+            "purposes": [
+              "target"
+            ]
+          },
+          "owner": {
+            "source": "role",
+            "field": "owner",
+            "influence": "scope",
+            "purposes": [
+              "target"
+            ]
+          }
         },
         "establishedBy": "strategy",
-        "conditions": [{"id": "actual-state-owner", "description": "Recognized Zustand subscriptions use the selected or atomic strategy of their actual target store."}],
+        "conditions": [
+          {
+            "id": "actual-state-owner",
+            "description": "Recognized Zustand subscriptions use the selected or atomic strategy of their actual target store."
+          }
+        ],
         "checks": [
           {
             "rule": "ZUSTAND-001",
@@ -737,16 +2169,498 @@
             "rule": "ZUSTAND-002",
             "evidence": "recognized-zustand-subscription",
             "limitations": "Requires the actual store target; arbitrary wrappers and imported selector behavior require review."
-          },
-          {
-            "rule": "ZUSTAND-003",
-            "evidence": "recognized-zustand-subscription",
-            "limitations": "Requires the actual store target; arbitrary wrappers and imported selector behavior require review."
           }
         ],
         "combination": "all-constraints",
-        "projection": {"support": "metadata-only", "reason": "Declarations describe the contract; operational support is resolved by the shared state evaluator."},
-        "when": [{"decision": "global-state-engine", "values": ["zustand"]}]
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The catalog records activation and scope; per-operation adapter evidence remains separate from policy metadata."
+        },
+        "when": [
+          {
+            "decision": "global-state-engine",
+            "values": [
+              "zustand"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "global-state-atomic-subscriptions",
+        "label": "Atomic Zustand subscription destructuring",
+        "description": "Atomic subscription strategies split destructured selections into separate calls.",
+        "policy": "zustand",
+        "kind": "mechanism-use",
+        "scope": "repository",
+        "module": "global-state",
+        "subject": "global-state-atomic-subscriptions",
+        "area": { "role": ["domain", "application", "infrastructure", "ui", "composition"] },
+        "targets": { "stateRole": ["store", "action", "runtime", "binding", "selector", "workflow"] },
+        "parameters": {
+          "strategy": { "source": "decision", "id": "global-state-subscriptions", "influence": "context", "purposes": ["establishment", "parameterization"] },
+          "engine": { "source": "decision", "id": "global-state-engine", "influence": "availability", "purposes": ["parameterization"] },
+          "state": { "source": "state-contract", "field": "statePolicy", "influence": "context", "purposes": ["target"] },
+          "owner": { "source": "role", "field": "owner", "influence": "scope", "purposes": ["target"] }
+        },
+        "establishedBy": "strategy",
+        "conditions": [
+          { "id": "actual-state-owner", "description": "The actual Zustand store uses atomic subscriptions." },
+          { "id": "atomic-destructuring", "description": "Destructured selections are split into individual selector calls." }
+        ],
+        "checks": [
+          { "rule": "ZUSTAND-003", "evidence": "recognized-atomic-zustand-destructuring", "limitations": "Requires the actual store target and a recognized destructured subscription." }
+        ],
+        "combination": "all-constraints",
+        "projection": { "support": "metadata-only", "reason": "The catalog records activation and scope; per-operation adapter evidence remains separate from policy metadata." },
+        "when": [
+          { "decision": "global-state-engine", "values": ["zustand"] },
+          { "decision": "global-state-subscriptions", "values": ["atomic"] }
+        ]
+      },
+      {
+        "id": "ui-zustand-runtime-state",
+        "label": "Zustand runtime state retention",
+        "description": "A Zustand runtime may use React local state only to lazily retain its own store.",
+        "policy": "ui-local-state",
+        "kind": "mechanism-use",
+        "scope": "feature",
+        "module": "ui",
+        "subject": "zustand-runtime-state-retention",
+        "area": {
+          "role": [
+            "ui"
+          ],
+          "stateRole": [
+            "runtime"
+          ]
+        },
+        "targets": {
+          "role": [
+            "ui"
+          ],
+          "stateRole": [
+            "runtime"
+          ]
+        },
+        "establishedBy": "engine",
+        "conditions": [
+          {
+            "id": "owned-zustand-store",
+            "description": "The runtime retains a lazily initialized store belonging to its resolved owner and does not use the React state setter."
+          }
+        ],
+        "checks": [
+          {
+            "rule": "STATE-013",
+            "evidence": "recognized-zustand-runtime-useState",
+            "limitations": "Recognizes supported React useState provenance and known store-retention shapes; arbitrary wrappers remain unresolved."
+          }
+        ],
+        "combination": "all-constraints",
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The catalog records activation and scope; per-operation adapter evidence remains separate from policy metadata."
+        },
+        "when": [
+          {
+            "decision": "ui-state-engine",
+            "values": [
+              "zustand"
+            ]
+          }
+        ],
+        "parameters": {
+          "engine": {
+            "source": "decision",
+            "id": "ui-state-engine",
+            "influence": "context",
+            "purposes": [
+              "establishment",
+              "parameterization"
+            ]
+          },
+          "state": {
+            "source": "state-contract",
+            "field": "statePolicy",
+            "influence": "context",
+            "purposes": [
+              "target"
+            ]
+          },
+          "owner": {
+            "source": "role",
+            "field": "owner",
+            "influence": "scope",
+            "purposes": [
+              "target"
+            ]
+          }
+        }
+      },
+      {
+        "id": "ui-hook-local-state",
+        "label": "Presentation hook local state",
+        "description": "Presentation hooks do not own local React state when local state is limited to components.",
+        "policy": "ui-local-state",
+        "kind": "mechanism-use",
+        "scope": "feature",
+        "module": "ui",
+        "subject": "presentation-hook-local-state",
+        "area": {
+          "role": [
+            "ui"
+          ]
+        },
+        "targets": {
+          "role": [
+            "ui"
+          ],
+          "uiRole": [
+            "hooks"
+          ]
+        },
+        "establishedBy": "mode",
+        "conditions": [
+          {
+            "id": "react-api-provenance",
+            "description": "Only recognized useState/useReducer calls and supported aliases or re-exports are analyzed."
+          },
+          {
+            "id": "function-kind",
+            "description": "A hook in the component directory remains a hook; function kind is required."
+          },
+          {
+            "id": "state-owner-runtime",
+            "description": "Bindings, definitions and selectors have independent controls. React runtime and lazy retention of an owned Zustand store keep specialized conditions."
+          }
+        ],
+        "checks": [
+          {
+            "rule": "STATE-012",
+            "evidence": "recognized-local-state-call-in-presentation-hook",
+            "limitations": "Requires recognized React state APIs, hook function classification and the resolved feature UI boundary; arbitrary wrappers remain unresolved."
+          }
+        ],
+        "combination": "all-constraints",
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The catalog records activation and scope; per-operation adapter evidence remains separate from policy metadata."
+        },
+        "when": [
+          {
+            "decision": "ui-local-state",
+            "values": [
+              "components"
+            ]
+          }
+        ],
+        "parameters": {
+          "mode": {
+            "source": "decision",
+            "id": "ui-local-state",
+            "influence": "context",
+            "purposes": [
+              "establishment",
+              "parameterization"
+            ]
+          },
+          "hooks": {
+            "source": "decision",
+            "id": "ui-hooks",
+            "influence": "scope",
+            "purposes": [
+              "target"
+            ]
+          },
+          "model": {
+            "source": "decision",
+            "id": "ui-model",
+            "influence": "scope",
+            "purposes": [
+              "target"
+            ]
+          },
+          "uiRole": {
+            "source": "role",
+            "field": "uiRole",
+            "influence": "scope",
+            "purposes": [
+              "target"
+            ]
+          },
+          "state": {
+            "source": "state-contract",
+            "field": "statePolicy",
+            "influence": "context",
+            "purposes": [
+              "parameterization"
+            ]
+          }
+        }
+      },
+      {
+        "id": "client-state-selector-binding",
+        "label": "Owned Zustand selector binding",
+        "description": "A separated Zustand binding uses a selector from its own state owner.",
+        "policy": "state-contract",
+        "kind": "dependency-access",
+        "scope": "feature",
+        "module": "client-state",
+        "subject": "state-selector-binding",
+        "area": {
+          "role": [
+            "ui"
+          ]
+        },
+        "targets": {
+          "stateRole": [
+            "binding"
+          ]
+        },
+        "parameters": {
+          "placement": {
+            "source": "decision",
+            "id": "state-selectors",
+            "influence": "scope",
+            "purposes": [
+              "establishment",
+              "parameterization"
+            ]
+          },
+          "engine": {
+            "source": "decision",
+            "id": "state-engine",
+            "influence": "availability",
+            "purposes": [
+              "parameterization"
+            ]
+          },
+          "state": {
+            "source": "state-contract",
+            "field": "statePolicy",
+            "influence": "context",
+            "purposes": [
+              "target"
+            ]
+          },
+          "owner": {
+            "source": "role",
+            "field": "owner",
+            "influence": "scope",
+            "purposes": [
+              "target"
+            ]
+          }
+        },
+        "establishedBy": "placement",
+        "conditions": [
+          {
+            "id": "actual-state-owner",
+            "description": "Separated selectors project snapshots without recognized input writes or effects; owning Zustand bindings consume their named selectors."
+          }
+        ],
+        "checks": [
+          {
+            "rule": "STATE-010",
+            "evidence": "Recognized Zustand useStore target and selector provenance for the actual owner.",
+            "limitations": "Requires the same owner selected Zustand engine, directory selector boundary, recognized subscription and resolved selector provenance; action-only and type-only imports need no selector import."
+          }
+        ],
+        "combination": "all-constraints",
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The catalog records activation and scope; per-operation adapter evidence remains separate from policy metadata."
+        },
+        "when": [
+          {
+            "decision": "state-selectors",
+            "values": [
+              "directory"
+            ]
+          },
+          {
+            "decision": "state-engine",
+            "values": [
+              "zustand"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "ui-state-selector-binding",
+        "label": "Owned Zustand selector binding",
+        "description": "A separated Zustand binding uses a selector from its own state owner.",
+        "policy": "state-contract",
+        "kind": "dependency-access",
+        "scope": "feature",
+        "module": "ui-state",
+        "subject": "state-selector-binding",
+        "area": {
+          "role": [
+            "ui"
+          ]
+        },
+        "targets": {
+          "stateRole": [
+            "binding"
+          ]
+        },
+        "parameters": {
+          "placement": {
+            "source": "decision",
+            "id": "ui-state-selectors",
+            "influence": "scope",
+            "purposes": [
+              "establishment",
+              "parameterization"
+            ]
+          },
+          "engine": {
+            "source": "decision",
+            "id": "ui-state-engine",
+            "influence": "availability",
+            "purposes": [
+              "parameterization"
+            ]
+          },
+          "state": {
+            "source": "state-contract",
+            "field": "statePolicy",
+            "influence": "context",
+            "purposes": [
+              "target"
+            ]
+          },
+          "owner": {
+            "source": "role",
+            "field": "owner",
+            "influence": "scope",
+            "purposes": [
+              "target"
+            ]
+          }
+        },
+        "establishedBy": "placement",
+        "conditions": [
+          {
+            "id": "actual-state-owner",
+            "description": "Separated selectors project snapshots without recognized input writes or effects; owning Zustand bindings consume their named selectors."
+          }
+        ],
+        "checks": [
+          {
+            "rule": "STATE-010",
+            "evidence": "Recognized Zustand useStore target and selector provenance for the actual owner.",
+            "limitations": "Requires the same owner selected Zustand engine, directory selector boundary, recognized subscription and resolved selector provenance; action-only and type-only imports need no selector import."
+          }
+        ],
+        "combination": "all-constraints",
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The catalog records activation and scope; per-operation adapter evidence remains separate from policy metadata."
+        },
+        "when": [
+          {
+            "decision": "ui-state-selectors",
+            "values": [
+              "directory"
+            ]
+          },
+          {
+            "decision": "ui-state-engine",
+            "values": [
+              "zustand"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "global-state-selector-binding",
+        "label": "Owned Zustand selector binding",
+        "description": "A separated Zustand binding uses a selector from its own state owner.",
+        "policy": "state-contract",
+        "kind": "dependency-access",
+        "scope": "repository",
+        "module": "global-state",
+        "subject": "state-selector-binding",
+        "area": {
+          "role": [
+            "ui"
+          ]
+        },
+        "targets": {
+          "stateRole": [
+            "binding"
+          ]
+        },
+        "parameters": {
+          "placement": {
+            "source": "decision",
+            "id": "global-state-selectors",
+            "influence": "scope",
+            "purposes": [
+              "establishment",
+              "parameterization"
+            ]
+          },
+          "engine": {
+            "source": "decision",
+            "id": "global-state-engine",
+            "influence": "availability",
+            "purposes": [
+              "parameterization"
+            ]
+          },
+          "state": {
+            "source": "state-contract",
+            "field": "statePolicy",
+            "influence": "context",
+            "purposes": [
+              "target"
+            ]
+          },
+          "owner": {
+            "source": "role",
+            "field": "owner",
+            "influence": "scope",
+            "purposes": [
+              "target"
+            ]
+          }
+        },
+        "establishedBy": "placement",
+        "conditions": [
+          {
+            "id": "actual-state-owner",
+            "description": "Separated selectors project snapshots without recognized input writes or effects; owning Zustand bindings consume their named selectors."
+          }
+        ],
+        "checks": [
+          {
+            "rule": "STATE-010",
+            "evidence": "Recognized Zustand useStore target and selector provenance for the actual owner.",
+            "limitations": "Requires the same owner selected Zustand engine, directory selector boundary, recognized subscription and resolved selector provenance; action-only and type-only imports need no selector import."
+          }
+        ],
+        "combination": "all-constraints",
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The catalog records activation and scope; per-operation adapter evidence remains separate from policy metadata."
+        },
+        "when": [
+          {
+            "decision": "global-state-selectors",
+            "values": [
+              "directory"
+            ]
+          },
+          {
+            "decision": "global-state-engine",
+            "values": [
+              "zustand"
+            ]
+          }
+        ]
       }
     ]
   },
@@ -3207,7 +5121,8 @@
         "engineDecision": "state-engine",
         "bindingDecision": "state-binding",
         "accessDecision": "state-access",
-        "subscriptionDecision": "state-subscriptions"
+        "subscriptionDecision": "state-subscriptions",
+        "selectorDecision": "state-selectors"
       }
     },
     "server-cache": {
@@ -3251,7 +5166,8 @@
         "engineDecision": "ui-state-engine",
         "bindingDecision": "ui-state-binding",
         "accessDecision": "ui-state-access",
-        "subscriptionDecision": "ui-state-subscriptions"
+        "subscriptionDecision": "ui-state-subscriptions",
+        "selectorDecision": "ui-state-selectors"
       }
     },
     "workflow-state": {
@@ -3289,7 +5205,8 @@
         "engineDecision": "global-state-engine",
         "bindingDecision": "global-state-binding",
         "accessDecision": "global-state-access",
-        "subscriptionDecision": "global-state-subscriptions"
+        "subscriptionDecision": "global-state-subscriptions",
+        "selectorDecision": "global-state-selectors"
       }
     }
   },
@@ -3634,11 +5551,23 @@
         {
           "kind": "imports",
           "rules": [
-            "ARCH-028",
+            "BOUNDARY-026",
+            "STATE-001",
+            "STATE-003",
+            "STATE-005",
+            "BOUNDARY-027",
+            "BOUNDARY-028",
+            "BOUNDARY-029",
+            "BOUNDARY-030",
             "BOUNDARY-031",
             "PURITY-001",
             "PURITY-002",
-            "ARCH-030"
+            "STATE-006",
+            "BOUNDARY-032",
+            "STATE-007",
+            "STATE-008",
+            "STATE-009",
+            "STATE-010"
           ],
           "description": "Check recognized engine APIs, selector imports and input writes, binding boundaries and recognized raw store writes. Static re-exports and local aliases are followed; arbitrary wrappers and runtime dispatch require review."
         },
@@ -3664,11 +5593,23 @@
           "kind": "imports",
           "rules": [
             "ARCH-027",
-            "ARCH-028",
+            "BOUNDARY-026",
+            "STATE-001",
+            "STATE-003",
+            "STATE-005",
+            "BOUNDARY-027",
+            "BOUNDARY-028",
+            "BOUNDARY-029",
+            "BOUNDARY-030",
             "BOUNDARY-031",
             "PURITY-001",
             "PURITY-002",
-            "ARCH-030"
+            "STATE-006",
+            "BOUNDARY-032",
+            "STATE-007",
+            "STATE-008",
+            "STATE-009",
+            "STATE-010"
           ],
           "description": "Keep vanilla definitions, React subscriptions and runtime in their resolved responsibilities."
         },
@@ -3726,8 +5667,20 @@
           "kind": "imports",
           "rules": [
             "ARCH-027",
-            "ARCH-028",
-            "ARCH-030"
+            "BOUNDARY-026",
+            "STATE-001",
+            "STATE-003",
+            "STATE-005",
+            "BOUNDARY-027",
+            "BOUNDARY-028",
+            "BOUNDARY-029",
+            "BOUNDARY-030",
+            "STATE-006",
+            "BOUNDARY-032",
+            "STATE-007",
+            "STATE-008",
+            "STATE-009",
+            "STATE-010"
           ],
           "description": "Keep workflow logic independent of React and adapters; composition owns lifecycle and bindings expose subscriptions."
         },
@@ -3769,7 +5722,9 @@
         {
           "kind": "mechanism",
           "rules": [
-            "ARCH-032"
+            "STATE-011",
+            "STATE-012",
+            "STATE-013"
           ],
           "description": "Recognized React state calls belong to permitted component or presentation hook functions. Native runtime exceptions follow the selected state owner."
         },

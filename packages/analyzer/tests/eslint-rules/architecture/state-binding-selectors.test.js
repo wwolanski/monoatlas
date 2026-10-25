@@ -5,7 +5,7 @@ import { Linter } from "eslint";
 import tseslint from "typescript-eslint";
 import { afterAll, describe, expect, it } from "vitest";
 
-import access from "@/infrastructure/eslint/rules/architecture/state-access.js";
+import { accessRules } from "@/infrastructure/eslint/rules/architecture/state-access.js";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-binding-selectors-"));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -35,7 +35,7 @@ function lint(code, { owner = "application-state", layout = "directory", engine 
   };
   return new Linter({ cwd: root }).verify(code, [{
     files: ["**/*.ts"], languageOptions: { parser: tseslint.parser, ecmaVersion: "latest", sourceType: "module" },
-    plugins: { state: { rules: { access } } }, rules: { "state/access": "error" },
+    plugins: { state: { rules: accessRules } }, rules: { ...Object.fromEntries(Object.keys(accessRules).map((name) => [`state/${name}`, "error"])) },
     settings: { repoatlas: { root, alias: "@", paths: { source: "src", features: "src/features", packages: null, tests: null }, architecture, resolverCacheKey: JSON.stringify(architecture) } },
   }], { filename }).map((message) => message.messageId ?? message.message);
 }
@@ -101,6 +101,11 @@ describe("state binding ownership and selected projections", () => {
   it("also enforces the owner of native React UI bindings", () => {
     expect(lint('import { selectValue } from "@/features/orders/application/state/selectors/value"; export { selectValue };',
       { owner: "ui-state", engine: "react" })).toContain("owner");
+  });
+
+  it("reports owner and required-binding violations independently for the same import", () => {
+    expect(lint('import { store } from "@/features/billing/application/state/store/model"; export { store };').sort())
+      .toEqual(["binding", "owner"]);
   });
 
   it("does not demand dummy selector imports in action-only or type-only hooks", () => {

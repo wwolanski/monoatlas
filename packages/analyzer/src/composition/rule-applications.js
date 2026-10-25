@@ -1,4 +1,5 @@
 import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
+import { evaluatePolicyEffect, getPolicyEffectProjection } from "#src/domain/architecture/policy-contract.js";
 import { composeRuleApplications } from "#src/domain/rules/rule-applications.js";
 import { resolveArchitecturePolicyModel } from "#src/composition/policy-effects.js";
 
@@ -12,7 +13,15 @@ export function resolveRuleApplications({ references = [], rules = {}, registry 
   const sources = model.effects.filter((effect) => effect.scope === "repository" || owners.has(effect.owner)).flatMap((effect) => effect.checks.map(({ rule }) => {
     const selectorRule = ["BOUNDARY-031", "PURITY-001", "PURITY-002"].includes(rule);
     const targetSelector = selectorRule ? { ...effect.targets, stateRole: ["selector"] } : effect.targets;
-    const nodes = model.boundaries.filter((node) => (!selectorRule || node.stateRole === "selector" && node.statePolicy?.module === effect.module) && node.owner === effect.owner && Object.entries(targetSelector).every(([role, values]) => values.includes(node[role])));
+    const spatial = getPolicyEffectProjection(effect.definitionId).support === "spatial";
+    const nodes = model.boundaries.filter((node) => {
+      if (node.owner !== effect.owner || selectorRule && (node.stateRole !== "selector" || node.statePolicy?.module !== effect.module)) return false;
+      if (targetSelector.role && !targetSelector.role.includes(node.role)) return false;
+      // UI roles and state responsibilities are alternative refinements of a layer.
+      const refinements = ["uiRole", "stateRole"].filter((role) => targetSelector[role]);
+      if (refinements.length && !refinements.some((role) => targetSelector[role].includes(node[role]))) return false;
+      return !spatial || evaluatePolicyEffect(effect, { reference: { nodes: model.boundaries }, node }).permission !== "out-of-scope";
+    });
     return {
       ruleId: rule, scope: effect.scope, owner: effect.owner,
       target: { id: effect.definitionId, owner: effect.owner, module: effect.module, selector: targetSelector, paths: nodes.map(({ path }) => path).sort() },

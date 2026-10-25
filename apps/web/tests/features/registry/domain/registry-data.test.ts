@@ -13,6 +13,15 @@ describe("registry web data", () => {
     expect(row?.message).toBe(message);
   });
 
+  it("uses the concrete requirement as the label for entries keyed by public ID", () => {
+    const rows = getRegistryRows();
+    for (const code of ["STATE-001", "STATE-009", "STATE-011", "BOUNDARY-030"]) {
+      const row = rows.find((entry) => entry.code === code);
+      expect(row?.displayName).toBe(row?.summary);
+      expect(row?.displayName).not.toBe(code.replace("-", " "));
+    }
+  });
+
   it("labels the tests category explicitly", () => {
     expect(getRegistryRows({ tests: testsMessages })).toMatchObject([
       {

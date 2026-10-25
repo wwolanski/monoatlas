@@ -5,8 +5,8 @@ import { Linter } from "eslint";
 import tseslint from "typescript-eslint";
 import { afterAll, describe, expect, it } from "vitest";
 
-import access from "@/infrastructure/eslint/rules/architecture/state-access.js";
-import engine from "@/infrastructure/eslint/rules/architecture/state-engine.js";
+import { accessRules } from "@/infrastructure/eslint/rules/architecture/state-access.js";
+import { engineRules } from "@/infrastructure/eslint/rules/architecture/state-engine.js";
 import * as selectors from "@/infrastructure/eslint/rules/architecture/state-selectors.js";
 import library from "@/infrastructure/eslint/rules/architecture/library-boundaries.js";
 import selected from "@/infrastructure/eslint/rules/architecture/zustand-selected.js";
@@ -40,10 +40,17 @@ function lint(code, filename = "client/app/hooks/global-state/use-value.ts", dec
     libraryIntegrations: repositoryLibraryIntegrations({ root, architecture, paths }) };
   return new Linter({ cwd: root }).verify(code, [{
     files: ["**/*.ts", "**/*.tsx"], languageOptions: { parser: tseslint.parser, ecmaVersion: "latest", sourceType: "module" },
-    plugins: { state: { rules: { access, engine, ...selectors, library, selected } } },
-    rules: Object.fromEntries(["access", "engine", ...Object.keys(selectors), "library", "selected"].map((name) => [`state/${name}`, "error"])),
+    plugins: { state: { rules: { ...accessRules, ...engineRules, ...selectors, library, selected } } },
+    rules: Object.fromEntries([...Object.keys(accessRules), ...Object.keys(engineRules), ...Object.keys(selectors), "library", "selected"].map((name) => [`state/${name}`, "error"])),
     settings: { repoatlas: settings },
-  }], { filename: target }).map((message) => `${message.ruleId}:${message.messageId ?? message.message}`);
+  }], { filename: target }).map((message) => {
+    const accessIds = new Map([["state-006", "owner"], ["boundary-032", "reverse"], ["state-007", "binding"], ["state-008", "runtime"], ["state-009", "write"], ["state-010", "selector"]]);
+    const suffix = message.ruleId?.match(/state\/(state-\d+|boundary-\d+)$/)?.[1];
+    const accessMessage = accessIds.get(suffix);
+    const ruleId = accessMessage ? "state/access" : suffix?.startsWith("boundary-") || suffix?.startsWith("state-00") ? "state/engine" : message.ruleId;
+    const messageId = accessMessage ?? (ruleId === "state/engine" ? suffix === "boundary-026" ? "dependency" : "api" : message.messageId ?? message.message);
+    return `${ruleId}:${messageId}`;
+  }).filter((value, index, values) => values.indexOf(value) === index);
 }
 
 describe("global state contracts in repository code", () => {

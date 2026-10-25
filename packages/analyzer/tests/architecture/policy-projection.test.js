@@ -18,7 +18,7 @@ const inspect = (value, path = "src/features/orders/ui/components/View.tsx") =>
 const evaluation = (inspection, id = "ui-local-state") => inspection.effects.find(({ effect }) => effect.definitionId === id)?.evaluation;
 
 describe("M3 public policy projections and explanations", () => {
-  it("changes the hook condition and parameter with identical declared paths and checker IDs", () => {
+  it("keeps the component and hook boundary fixed while activating the hook prohibition only for components only", () => {
     const before = reference({ "ui-hooks": "directory", "ui-local-state": "components" });
     const after = reference({ "ui-hooks": "directory", "ui-local-state": "components-and-hooks" });
     expect(before.nodes.map(({ path, rules }) => ({ path, rules })))
@@ -26,13 +26,14 @@ describe("M3 public policy projections and explanations", () => {
     const models = [before, after].map((entry) => resolveArchitecturePolicyModel({ references: [entry] }));
     const projections = models.map((value) => getArchitecturePolicyProjection(value, { effectId: "ui-local-state" }));
     expect(projections[0].nodes.map(({ path }) => path)).toEqual(projections[1].nodes.map(({ path }) => path));
-    expect(models.map((value) => local(value).checks.map(({ rule }) => rule))).toEqual([["ARCH-032"], ["ARCH-032"]]);
-    expect(evaluation(inspect(models[0])).conditions.map(({ id }) => id)).toContain("component-function");
-    expect(evaluation(inspect(models[1])).conditions.map(({ id }) => id)).toContain("component-or-presentation-hook-function");
-    const difference = comparePolicyEffects(...models).changes.find(({ definitionId }) => definitionId === "ui-local-state");
-    expect(difference).toMatchObject({ status: "changed", semanticChange: true,
-      changed: expect.arrayContaining(["parameters", "conditions"]),
-      before: { parameters: { mode: "components" } }, after: { parameters: { mode: "components-and-hooks" } } });
+    expect(models.map((value) => local(value).checks.map(({ rule }) => rule))).toEqual([["STATE-011"], ["STATE-011"]]);
+    const hookPath = "src/features/orders/ui/hooks/use-filter.ts";
+    expect(evaluation(inspect(models[0])).conditions.map(({ id }) => id)).toContain("component-or-hook-function");
+    expect(evaluation(inspect(models[1])).conditions.map(({ id }) => id)).toContain("component-or-hook-function");
+    expect(evaluation(inspect(models[0], hookPath), "ui-hook-local-state").permission).toBe("conditional");
+    expect(evaluation(inspect(models[1], hookPath), "ui-hook-local-state")).toBeUndefined();
+    expect(comparePolicyEffects(...models).changes.find(({ definitionId }) => definitionId === "ui-hook-local-state"))
+      .toMatchObject({ status: "changed", semanticChange: true });
   });
 
   it("reports an explicit unchanged contract after an unrelated application decision changes", () => {
@@ -50,8 +51,9 @@ describe("M3 public policy projections and explanations", () => {
     expect(result.changes.find(({ definitionId }) => definitionId === "ui-hook-placement"))
       .toMatchObject({ status: "unchanged", changed: [], semanticChange: false });
     expect(result.changes.find(({ definitionId }) => definitionId === "ui-local-state"))
-      .toMatchObject({ status: "changed", changed: expect.arrayContaining(["conditions", "origins"]), semanticChange: true });
-    expect(result.changes.find(({ definitionId }) => definitionId === "ui-local-state").changed).not.toContain("scope");
+      .toMatchObject({ status: "unchanged", changed: [], semanticChange: false });
+    expect(result.changes.find(({ definitionId }) => definitionId === "ui-zustand-runtime-state"))
+      .toMatchObject({ status: "changed", semanticChange: true });
   });
 
   it("keeps narrower declared model files when comparing inherited file responsibilities", () => {
@@ -77,9 +79,9 @@ describe("M3 public policy projections and explanations", () => {
   it("separates changed origins from changed architectural constraints", () => {
     const result = comparePolicyEffects(model(), model({ "ui-local-state": "components" }));
     const change = result.changes.find(({ definitionId }) => definitionId === "ui-local-state");
-    expect(change).toMatchObject({ status: "origins-only", changed: ["origins"], semanticChange: false });
-    expect(change.before.origins.find(({ parameter }) => parameter === "mode").decision.source).toBe("blueprint");
-    expect(change.after.origins.find(({ parameter }) => parameter === "mode").decision.source).toBe("configuration");
+    expect(change).toMatchObject({ status: "unchanged", changed: [], semanticChange: false });
+    expect(result.changes.find(({ definitionId }) => definitionId === "ui-hook-local-state"))
+      .toMatchObject({ status: "origins-only", semanticChange: false });
   });
 
   it("tracks only the runtime engine origin actually consumed by local-state evaluation", () => {
@@ -87,7 +89,7 @@ describe("M3 public policy projections and explanations", () => {
     const current = model({ "ui-state-engine": "zustand" }, { extensions: { "ui-state": true },
       features: { orders: { decisions: { "ui-state-engine": "zustand" } } } });
     const changes = comparePolicyEffects(previous, current).changes;
-    expect(changes.find(({ definitionId }) => definitionId === "ui-local-state"))
+    expect(changes.find(({ definitionId }) => definitionId === "ui-zustand-runtime-state"))
       .toMatchObject({ status: "origins-only", changed: ["origins"], semanticChange: false });
     expect(changes.find(({ definitionId }) => definitionId === "ui-hook-placement"))
       .toMatchObject({ status: "unchanged", changed: [], semanticChange: false });
@@ -99,9 +101,13 @@ describe("M3 public policy projections and explanations", () => {
     const references = ["orders", "billing"].map((featureName) => createReferenceArchitecture({ architecture, featureName }));
     const value = resolveArchitecturePolicyModel({ references });
     const effects = value.effects.filter(({ definitionId }) => definitionId === "ui-local-state");
-    expect(effects.map(({ owner, parameters }) => [owner, parameters.mode])).toEqual([["billing", "components"], ["orders", "components-and-hooks"]]);
+    expect(effects.map(({ owner, parameters }) => [owner, parameters.mode])).toEqual([["billing", undefined], ["orders", undefined]]);
+    expect(effects[0].parameters).toEqual(effects[1].parameters);
     expect(new Set(effects.map(({ instanceId }) => instanceId)).size).toBe(2);
-    expect(effects.find(({ owner }) => owner === "orders").origins.find(({ parameter }) => parameter === "mode").decision.source).toBe("feature");
+    expect(effects.every(({ origins }) => origins.every(({ decision }) => decision?.id !== "ui-local-state"))).toBe(true);
+    const hookEffects = value.effects.filter(({ definitionId }) => definitionId === "ui-hook-local-state");
+    expect(hookEffects.find(({ owner }) => owner === "orders").applicability).toBe("out-of-scope");
+    expect(hookEffects.find(({ owner }) => owner === "billing").applicability).toBe("applicable");
     const projection = getArchitecturePolicyProjection(value, { effectId: "ui-local-state", owner: "orders" });
     expect(projection.nodes.filter(({ path }) => path.includes("/billing/")).every(({ effects }) => effects.length === 0)).toBe(true);
     const added = comparePolicyEffects(resolveArchitecturePolicyModel(), value);
@@ -129,7 +135,7 @@ describe("M3 public policy projections and explanations", () => {
     expect(apiDecision(references[0])).toMatchObject({ value: "dto", source: "preset", owner: "orders" });
     expect(apiDecision(nextReferences[0])).toMatchObject({ value: "dto", source: "feature", owner: "orders" });
     expect(apiDecision(references[1])).toMatchObject({ value: "colocated", source: "preset", owner: "billing" });
-    const localEffects = previous.effects.filter(({ definitionId }) => definitionId === "ui-local-state");
+    const localEffects = previous.effects.filter(({ definitionId }) => definitionId === "ui-hook-local-state");
     expect(localEffects.find(({ owner }) => owner === "orders")).toMatchObject({ parameters: { mode: "components-and-hooks" },
       origins: expect.arrayContaining([expect.objectContaining({ decision: expect.objectContaining({ id: "ui-local-state", source: "feature" }) })]) });
     expect(localEffects.find(({ owner }) => owner === "billing").parameters.mode).toBe("components");
@@ -194,10 +200,10 @@ describe("M3 public policy projections and explanations", () => {
       expect(engine).toBe("custom");
       return;
     }
-    const result = evaluation(inspect(value, `${runtime.path}/Provider.tsx`));
-    if (engine === "react") expect(result).toMatchObject({ permission: "conditional",
-      conditions: [{ id: "react-api-provenance", description: expect.any(String) }] });
-    if (engine === "zustand") expect(result.conditions.map(({ id }) => id)).toContain("owned-zustand-store-retention");
+    const result = evaluation(inspect(value, `${runtime.path}/Provider.tsx`), "ui-zustand-runtime-state");
+    if (engine === "react") expect(result).toBeUndefined();
+    if (engine === "zustand") expect(result).toMatchObject({ permission: "conditional",
+      conditions: [expect.objectContaining({ id: "zustand-runtime-retention" })] });
   });
 
   it("explains model purity using its actual ui-model cause and optional structure", () => {
@@ -217,20 +223,20 @@ describe("M3 public policy projections and explanations", () => {
   it("keeps disabled/excluded checker coverage and rule evidence separate from effect execution", () => {
     const value = model();
     const path = "src/features/orders/ui/components/View.tsx";
-    const definition = lintMessageRegistry.architecture.uiLocalState;
+    const definition = lintMessageRegistry.architecture["STATE-011"];
     for (const status of ["disabled", "excepted", "passed", "unknown"]) {
       const executor = definition.executors[0];
-      const coverage = getControlCoverage({ path, rules: ["ARCH-032"], definitions: [definition],
-        controls: { "ARCH-032": { enabled: status !== "disabled" } }, exceptedRules: status === "excepted" ? ["ARCH-032"] : [],
+      const coverage = getControlCoverage({ path, rules: ["STATE-011"], definitions: [definition],
+        controls: { "STATE-011": { enabled: status !== "disabled" } }, exceptedRules: status === "excepted" ? ["STATE-011"] : [],
         ...(status === "passed" || status === "unknown" ? { execution: { apiVersion: "repoatlas.execution/v1", records: [
           { executor, status: "completed", scope: { coverage: "observed", paths: status === "passed" ? [path] : [] } },
         ] } } : {}) });
-      const explanation = explainArchitectureControl(value, { path, kind: "file", ruleId: "ARCH-032", coverage });
+      const explanation = explainArchitectureControl(value, { path, kind: "file", ruleId: "STATE-011", coverage });
       expect(explanation.coverage.status).toBe(status);
       expect(explanation.effects[0]).toMatchObject({ execution: null, evaluation: { permission: "conditional" },
         coverage: [expect.objectContaining({ status })] });
     }
-    const withoutEvidence = explainArchitectureControl(value, { path, kind: "file", ruleId: "ARCH-032" });
+    const withoutEvidence = explainArchitectureControl(value, { path, kind: "file", ruleId: "STATE-011" });
     expect(withoutEvidence.coverage).toBeNull();
     expect(withoutEvidence.execution).toBeNull();
   });
@@ -240,7 +246,7 @@ describe("M3 public policy projections and explanations", () => {
     const incomplete = reference();
     incomplete.decisionRecord = incomplete.decisionRecord.filter(({ id }) => id !== "ui-local-state");
     const value = resolveArchitecturePolicyModel({ references: [incomplete] });
-    expect(evaluation(inspect(value)).permission).toBe("unknown");
+    expect(evaluation(inspect(value)).permission).toBe("conditional");
     expect(inspect(value, "src/features/billing/ui/components/View.tsx")).toMatchObject({ status: "unrecognized", effects: [] });
     expect(inspect(value, "src/features/orders/misc/api")).toMatchObject({ status: "unrecognized", effects: [] });
     expect(inspect(value, "src/features/orders/domain/Value.ts").effects).toEqual([]);
@@ -276,7 +282,7 @@ describe("M3 public policy projections and explanations", () => {
     expect(getArchitecturePolicyProjection(reordered, { effectId: "ui-local-state" }))
       .toMatchObject({ nodes: getArchitecturePolicyProjection(state, { effectId: "ui-local-state" }).nodes });
     for (const result of [value, getArchitecturePolicyProjection(value, { effectId: "ui-local-state" }), inspect(value),
-      explainArchitectureControl(value, { path: "src/features/orders/ui/components/View.tsx", ruleId: "ARCH-032" }),
+      explainArchitectureControl(value, { path: "src/features/orders/ui/components/View.tsx", ruleId: "STATE-013" }),
       comparePolicyEffects(value, changed)]) {
       expect(result?.then).toBeUndefined();
       expect(JSON.parse(JSON.stringify(result))).toEqual(result);

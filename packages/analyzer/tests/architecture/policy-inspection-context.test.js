@@ -25,8 +25,8 @@ describe("policy inspection contextual inputs", () => {
     const value = model(architecture);
     const boundary = value.boundaries.find(({ owner, statePolicy }) => owner === "orders" && statePolicy?.responsibility === "runtime");
     const path = `${boundary.path}/Provider.tsx`;
-    const explanation = explainArchitectureControl(value, { path, kind: "file", ruleId: "ARCH-032" });
-    const local = effect(explanation);
+    const explanation = explainArchitectureControl(value, { path, kind: "file", ruleId: "STATE-013" });
+    const local = effect(explanation, "ui-zustand-runtime-state");
     expect(local.context.boundary).toMatchObject({ path: boundary.path, owner: "orders", stateRole: "runtime",
       statePolicy: { engine: "zustand", module: "ui-state", responsibility: "runtime" } });
     expect(local.context.boundary.provenance).toContainEqual(expect.objectContaining({
@@ -35,11 +35,11 @@ describe("policy inspection contextual inputs", () => {
     expect(input(local.context, "state")).toMatchObject({ status: "resolved", value: {
       engine: "zustand", module: "ui-state", responsibility: "runtime",
     }, origins: [expect.objectContaining({ id: "ui-state-engine", value: "zustand", owner: "orders", source })] });
-    expect(input(local.context, "uiRole")).toMatchObject({ status: "resolved", value: null, origins: [] });
-    expect(local.effect.origins.every(({ decision }) => decision.id !== "ui-state-engine")).toBe(true);
+    expect(input(local.context, "owner")).toMatchObject({ status: "resolved", value: "orders", origins: [] });
+    expect(local.effect.origins).toContainEqual(expect.objectContaining({ decision: expect.objectContaining({ id: "ui-state-engine", value: "zustand", source }) }));
     expect(local.effect.unresolvedInputs.find(({ parameter }) => parameter === "state").status).toBe("context-required");
     expect(local.evaluation).toMatchObject({ permission: "conditional", conditions: expect.arrayContaining([
-      expect.objectContaining({ id: "owned-zustand-store-retention" }),
+      expect.objectContaining({ id: "zustand-runtime-retention" }),
     ]) });
     expect(local.execution).toBeNull();
     expect(JSON.parse(JSON.stringify(explanation))).toEqual(explanation);
@@ -74,7 +74,7 @@ describe("policy inspection contextual inputs", () => {
     expect(input(ordinary.context, "state")).toMatchObject({ status: "resolved", value: null });
     const binding = inspection(value, "src/features/orders/ui/hooks/ui-state/use-draft.ts");
     expect(effect(binding)).toBeUndefined();
-    expect(binding.controls.some(({ ruleId }) => ruleId === "ARCH-032")).toBe(false);
+    expect(binding.controls.some(({ ruleId }) => ruleId === "STATE-011")).toBe(false);
   });
 
   it("resolves a component boundary without inventing facts about files inside it", () => {

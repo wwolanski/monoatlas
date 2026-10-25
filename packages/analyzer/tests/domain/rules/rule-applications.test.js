@@ -140,6 +140,18 @@ describe("resolved architecture application contract", () => {
     }
   });
 
+  it("resolves component and hook paths while excluding specialized shared runtimes from STATE-011", () => {
+    const references = [createReferenceArchitecture({ featureName: "orders", architecture: {
+      extensions: { "ui-state": true }, decisions: { "ui-state-engine": "zustand" },
+    } })];
+    const application = resolveRuleApplications({ references }).applications.find(({ ruleId }) => ruleId === "STATE-011");
+    expect(application.target.paths).toContain("src/features/orders/ui/components");
+    expect(application.target.paths).toContain("src/features/orders/ui/hooks");
+    expect(application.target.paths).not.toContain("src/features/orders/ui/providers/ui-state");
+    expect(application.target.paths).not.toContain("src/features/orders/ui/hooks/ui-state");
+    expect(application.target.paths.every((path) => path.startsWith("src/features/orders/ui/"))).toBe(true);
+  });
+
   it("changes a location without disabling the same requirement", () => {
     const before = resolveRuleApplications({ references: [reference("orders", { "ui-hooks": "directory" })] });
     const after = resolveRuleApplications({ references: [reference("orders", { "ui-hooks": "directory" }, { ui: "presentation" })] });

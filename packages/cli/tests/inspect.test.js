@@ -43,7 +43,7 @@ describe("inspect command", () => {
     const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
     config.architecture.features.orders.decisions["ui-hooks"] = "directory";
     config.architecture.features.orders.decisions["ui-local-state"] = "components-and-hooks";
-    config.rules = { "ARCH-032": false };
+    config.rules = { "STATE-011": false };
     fs.writeFileSync(configPath, JSON.stringify(config));
     const target = "src/features/orders/ui/components/View.tsx";
     fs.mkdirSync(path.dirname(path.join(root, target)), { recursive: true });
@@ -56,30 +56,30 @@ describe("inspect command", () => {
     const inspection = JSON.parse(output[0]);
     const local = inspection.policy.effects.find(({ effect }) => effect.definitionId === "ui-local-state");
     expect(local).toMatchObject({
-      effect: { owner: "orders", parameters: { mode: "components-and-hooks", hooks: "directory" } },
+      effect: { owner: "orders", parameters: { hooks: "directory" } },
       evaluation: { permission: "conditional" }, execution: null,
     });
-    expect(local.coverage).toContainEqual(expect.objectContaining({ ruleId: "ARCH-032", status: "disabled" }));
-    expect(local.effect.origins).toContainEqual(expect.objectContaining({ parameter: "mode",
-      decision: expect.objectContaining({ id: "ui-local-state", source: "feature", owner: "orders" }) }));
+    expect(local.coverage).toContainEqual(expect.objectContaining({ ruleId: "STATE-011", status: "disabled" }));
+    expect(local.effect.origins).toContainEqual(expect.objectContaining({ parameter: "hooks",
+      decision: expect.objectContaining({ id: "ui-hooks", source: "feature", owner: "orders" }) }));
     expect(snapshot(root)).toEqual(before);
 
     const text = [];
     await runRepoAtlas({ root, argv: ["inspect", target, "--format=text"], write: (line) => text.push(line) });
     expect(text[0]).toContain("Effect: ui-local-state");
     expect(text[0]).toContain("Effective parameters:");
-    expect(text[0]).toContain("ui-local-state=components-and-hooks");
-    expect(text[0]).toContain("ARCH-032 — disabled");
+    expect(text[0]).toContain("ui-hooks=directory");
+    expect(text[0]).toContain("STATE-011 — disabled");
   });
 
   it("inspects static rule dependencies without loading a throwing repository extension", async () => {
     const root = fixture();
     const before = snapshot(root);
     const output = [];
-    const result = await runRepoAtlas({ root, argv: ["inspect-rule", "ARCH-032"], write: (line) => output.push(line) });
+    const result = await runRepoAtlas({ root, argv: ["inspect-rule", "STATE-012"], write: (line) => output.push(line) });
     expect(result.ok).toBe(true);
     const inspection = JSON.parse(output[0]);
-    expect(inspection).toMatchObject({ apiVersion: "repoatlas.rule-inspection/v4", rule: { id: "ARCH-032" } });
+    expect(inspection).toMatchObject({ apiVersion: "repoatlas.rule-inspection/v4", rule: { id: "STATE-012" } });
     const mode = inspection.architecture.effects[0].inputs.find(({ parameter }) => parameter === "mode");
     expect(mode.decision.options.map(({ value }) => value)).toEqual(["components", "components-and-hooks"]);
     expect(mode.decision).not.toHaveProperty("value");
@@ -98,7 +98,7 @@ describe("inspect command", () => {
     expect(snapshot(root)).toEqual(before);
 
     const text = [];
-    await runRepoAtlas({ root, argv: ["inspect-rule", "ARCH-032", "--format=text"], write: (line) => text.push(line) });
+    await runRepoAtlas({ root, argv: ["inspect-rule", "STATE-012", "--format=text"], write: (line) => text.push(line) });
     expect(text[0]).toContain("Decision dependency: ui-local-state");
     expect(text[0]).toContain("effective value requires repository context");
     expect(text[0]).toContain("Candidate state contract: ui-state");

@@ -8,28 +8,28 @@ const ownedDefinition = (source, target) => sameOwner(source, target) && ["store
 const condition = (id, description) => ({ id, description });
 
 /** Interpret resolved endpoints; adapters recognize value dependencies and their actual targets. */
-export function evaluateStateDependency(source, target) {
+export function evaluateStateDependency(source, target, requirement) {
   const policy = target?.statePolicy;
   const local = source?.statePolicy;
   if (!source || !policy) return { ...result("unknown", "The actual state dependency target and consumer are required."), violation: null };
-  let violation = null;
-  if (local?.responsibility === "binding" && !sameOwner(source, target)) violation = "owner";
-  else if (policy.responsibility === "binding" && ["store", "action", "workflow"].includes(local?.responsibility)) violation = "reverse";
-  else {
-    const composition = source.role === "composition" || source.owner === "repository" && source.role === "entrypoint";
-    let native = null;
-    if (policy.responsibility === "runtime") {
-      native = composition || policy.engine === "zustand" && policy.binding === "direct" && source.role === "ui" &&
-        source.owner === target.owner && !["store", "action", "selector"].includes(local?.responsibility) ||
-        ["binding", "runtime"].includes(local?.responsibility) && sameOwner(source, target);
-    } else if (["store", "action"].includes(policy.responsibility) && policy.engine === "react") {
-      native = composition || ["store", "action", "binding", "runtime"].includes(local?.responsibility) && sameOwner(source, target);
-    }
-    if (native === false) violation = "runtime";
-    else if (!(local?.responsibility === "runtime" && ["react", "zustand"].includes(policy.engine) && sameOwner(source, target)) &&
-      ["store", "action"].includes(policy.responsibility) && policy.binding === "hooks" && source.role === "ui" &&
-      !ownedDefinition(source, target) && !(local?.responsibility === "binding" && sameOwner(source, target))) violation = "binding";
+  const ownerConflict = local?.responsibility === "binding" && !sameOwner(source, target);
+  const reverseConflict = policy.responsibility === "binding" && ["store", "action", "workflow"].includes(local?.responsibility);
+  const composition = source.role === "composition" || source.owner === "repository" && source.role === "entrypoint";
+  let native = null;
+  if (policy.responsibility === "runtime") {
+    native = composition || policy.engine === "zustand" && policy.binding === "direct" && source.role === "ui" &&
+      source.owner === target.owner && !["store", "action", "selector"].includes(local?.responsibility) ||
+      ["binding", "runtime"].includes(local?.responsibility) && sameOwner(source, target);
+  } else if (["store", "action"].includes(policy.responsibility) && policy.engine === "react") {
+    native = composition || ["store", "action", "binding", "runtime"].includes(local?.responsibility) && sameOwner(source, target);
   }
+  const runtimeConflict = native === false;
+  const bindingConflict = !(local?.responsibility === "runtime" && ["react", "zustand"].includes(policy.engine) && sameOwner(source, target)) &&
+    ["store", "action"].includes(policy.responsibility) && policy.binding === "hooks" && source.role === "ui" &&
+    !ownedDefinition(source, target) && !(local?.responsibility === "binding" && sameOwner(source, target));
+  const conflicts = { owner: ownerConflict, reverse: reverseConflict, runtime: runtimeConflict, binding: bindingConflict };
+  const violation = requirement ? conflicts[requirement] ? requirement : null
+    : Object.keys(conflicts).find((key) => conflicts[key]) ?? null;
   return { ...result(violation ? "forbidden" : "allowed", violation
     ? "Consume state through the binding and runtime of its actual owner; keep definitions independent of UI consumption."
     : "This recognized dependency respects its actual state owner and binding."), violation };
@@ -40,9 +40,9 @@ export function evaluateStateWrite(source, target, api) {
   if (!source || !policy || !api) return result("unknown", "Resolve the consumer, actual store and write API before judging a write.");
   const store = policy.responsibility === "store" || policy.responsibility === "runtime";
   if (!store || !catalog.stateEngines[policy.engine]?.rawWrites.includes(api)) return result("out-of-scope", "This is not a recognized raw write to a store API.");
-  return result(policy.writes === "actions" && !ownedDefinition(source, target) ? "forbidden" : "allowed",
-    policy.writes === "actions" ? "Raw writes belong to the owning store or action boundary; consumers invoke named actions."
-      : "The actual store permits direct writes; other owner and import constraints remain independent.");
+  if (policy.writes !== "actions") return result("out-of-scope", "The selected state contract permits direct writes; no raw-write prohibition is active for this target.");
+  return result(!ownedDefinition(source, target) ? "forbidden" : "allowed",
+    "Raw writes belong to the owning store or action boundary; consumers invoke named actions.");
 }
 
 export function evaluateStateSelector(node, facts = {}) {
@@ -77,7 +77,7 @@ export function evaluateStateSelectorUse(source, target, { separated, ownSelecto
     [condition("owned-selector", "Resolve the actual subscription target and selector provenance; action-only and type-only bindings need no selector import.")]);
 }
 
-const families = ["binding", "writes", "selectors", "subscriptions", "engine"];
+const families = ["binding", "writes", "selectors", "selector-binding", "subscriptions", "atomic-subscriptions", "engine"];
 export function hasStatePolicyEvaluator(id) {
   return Object.keys(catalog.modules).some((module) => catalog.modules[module].state && families.some((family) => id === `${module}-${family}`));
 }
@@ -113,7 +113,14 @@ export function evaluateStatePolicyEffect(effect, { reference, node, facts = {} 
       { separated: effect.parameters.placement === "directory", ownSelector: facts.ownSelector });
     return result("out-of-scope", "This is neither the separated selector nor its owning subscription binding.");
   }
-  if (family === "subscriptions") {
+  if (family === "selector-binding") {
+    if (node.statePolicy?.responsibility !== "binding") return result("out-of-scope", "Owned selector use is assessed at the state owner's UI binding.");
+    return evaluateStateSelectorUse(node, operationTarget, {
+      separated: effect.parameters.placement === "directory",
+      ownSelector: facts.ownSelector,
+    });
+  }
+  if (["subscriptions", "atomic-subscriptions"].includes(family)) {
     if (node.role !== "ui" || ["store", "action", "selector"].includes(node.statePolicy?.responsibility)) return result("out-of-scope", "Subscriptions are assessed at UI consumers, separately from store definitions.");
     const value = evaluateStateSubscription(operationTarget, facts);
     return { ...value, conditions: [...value.conditions, condition("operation-target", "This projection describes subscriptions to the selected owner's store, not every call at this location.")] };

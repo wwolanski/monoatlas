@@ -60,25 +60,46 @@ try {
   const before = model(beforeReference);
   const after = model(afterReference);
   const localEffect = (value) => value.effects.find(({ definitionId }) => definitionId === "ui-local-state");
-  assert.deepEqual(localEffect(before).checks.map(({ rule }) => rule), ["ARCH-032"]);
-  assert.deepEqual(localEffect(after).checks.map(({ rule }) => rule), ["ARCH-032"]);
-  assert.equal(localEffect(before).parameters.mode, "components");
-  assert.equal(localEffect(after).parameters.mode, "components-and-hooks");
+  const hookStateEffect = (value) => value.effects.find(({ definitionId }) => definitionId === "ui-hook-local-state");
+  assert.deepEqual(localEffect(before).checks.map(({ rule }) => rule), ["STATE-011"]);
+  assert.deepEqual(localEffect(after).checks.map(({ rule }) => rule), ["STATE-011"]);
+  assert.equal(localEffect(before).applicability, "applicable", "STATE-011 remains active for the same UI responsibility under components-only");
+  assert.equal(localEffect(after).applicability, "applicable", "STATE-011 remains active for the same UI responsibility when presentation hooks may own state");
+  assert.deepEqual(hookStateEffect(before).checks.map(({ rule }) => rule), ["STATE-012"]);
+  assert.deepEqual(hookStateEffect(after).checks.map(({ rule }) => rule), ["STATE-012"]);
+  assert.equal(hookStateEffect(before).applicability, "applicable", "components-only activates the separate hook-state prohibition");
+  assert.equal(hookStateEffect(after).applicability, "out-of-scope", "allowing presentation-hook state deactivates only STATE-012");
+  assert.deepEqual(localEffect(before).parameters, localEffect(after).parameters, "STATE-011 parameters stay independent of the hook-state prohibition");
+  assert.equal(Object.hasOwn(localEffect(before).parameters, "mode"), false);
 
   const projection = (value) => synchronous(architecture.getArchitecturePolicyProjection(value, { effectId: "ui-local-state" }), "getArchitecturePolicyProjection");
   const beforeProjection = projection(before);
   const afterProjection = projection(after);
   assert.deepEqual(beforeProjection.nodes.map(({ path: nodePath }) => nodePath), afterProjection.nodes.map(({ path: nodePath }) => nodePath));
-  const componentsPath = beforeReference.nodes.find(({ uiRole }) => uiRole === "components").path;
-  const inspectHook = (value) => synchronous(architecture.getArchitecturePolicyInspection(value, { path: componentsPath, kind: "directory" }), "getArchitecturePolicyInspection");
-  const conditionIds = (inspection) => inspection.effects.find(({ effect }) => effect.definitionId === "ui-local-state").evaluation.conditions.map(({ id }) => id);
-  assert.ok(conditionIds(inspectHook(before)).includes("component-function"));
-  assert.ok(conditionIds(inspectHook(after)).includes("component-or-presentation-hook-function"));
+  const componentPath = beforeReference.nodes.find(({ uiRole }) => uiRole === "components").path;
+  const hookPath = beforeReference.nodes.find(({ uiRole }) => uiRole === "hooks").path;
+  const inspectComponent = (value) => synchronous(architecture.getArchitecturePolicyInspection(value, { path: componentPath, kind: "directory" }), "getArchitecturePolicyInspection");
+  const componentInspectionBefore = inspectComponent(before);
+  const componentInspectionAfter = inspectComponent(after);
+  const localEffectFromInspection = (inspection) => inspection.effects.find(({ effect }) => effect.definitionId === "ui-local-state");
+  assert.equal(localEffectFromInspection(componentInspectionBefore).effect.applicability, "applicable",
+    "the same components directory keeps the STATE-011 responsibility under components-only");
+  assert.equal(localEffectFromInspection(componentInspectionAfter).effect.applicability, "applicable",
+    "the same components directory keeps the STATE-011 responsibility when presentation hooks may own state");
+  const inspectHook = (value) => synchronous(architecture.getArchitecturePolicyInspection(value, { path: hookPath, kind: "directory" }), "getArchitecturePolicyInspection");
+  const hookInspectionBefore = inspectHook(before);
+  const hookInspectionAfter = inspectHook(after);
+  const hookEffectFromInspection = (inspection) => inspection.effects.find(({ effect }) => effect.definitionId === "ui-hook-local-state");
+  assert.equal(hookEffectFromInspection(hookInspectionBefore).effect.applicability, "applicable");
+  assert.equal(hookEffectFromInspection(hookInspectionAfter), undefined,
+    "the hook-specific inspection entry disappears when STATE-012 is out of scope");
   const comparison = synchronous(architecture.comparePolicyEffects(before, after), "comparePolicyEffects");
   const localDifference = comparison.changes.find(({ definitionId }) => definitionId === "ui-local-state");
-  assert.equal(localDifference.semanticChange, true);
-  assert.ok(localDifference.changed.includes("parameters"));
-  assert.ok(localDifference.changed.includes("conditions"));
+  const hookDifference = comparison.changes.find(({ definitionId }) => definitionId === "ui-hook-local-state");
+  assert.equal(localDifference?.semanticChange ?? false, false, "STATE-011 has no semantic change when only the hook-state prohibition changes");
+  assert.equal(hookDifference.semanticChange, true, "the independent STATE-012 effect records the activation change");
+  assert.ok(hookDifference.changed.some((field) => ["parameters", "conditions", "origins"].includes(field)),
+    "the independent STATE-012 effect records the policy decision that activates or deactivates it");
 
   const { createConfig } = await import(pathToFileURL(consumerRequire.resolve("@repoatlas/analyzer/eslint")).href);
   const { ESLint } = await import(pathToFileURL(consumerRequire.resolve("eslint")).href);
@@ -96,12 +117,13 @@ try {
     const filePath = path.join(root, "client/src/features/orders/ui/hooks/use-order-state.js");
     const [result] = await eslint.lintText(snippet, { filePath });
     assert.equal(result.fatalErrorCount, 0, "both policy variants must parse and execute successfully");
-    return result.messages.filter(({ ruleId }) => ruleId === "local/ui-local-state");
+    return result.messages.filter(({ ruleId }) => ruleId === "local/state-012");
   };
   const beforeLint = await lintPolicy("components");
   const afterLint = await lintPolicy("components-and-hooks");
-  assert.equal(beforeLint.length, 1, "the checker must reject hook-local state under components-only policy");
-  assert.equal(beforeLint[0].messageId, "boundary");
+  assert.equal(beforeLint.length, 1,
+    `the checker must reject hook-local state under components-only policy: ${JSON.stringify(beforeLint)}`);
+  assert.equal(beforeLint[0].messageId, "violation");
   assert.deepEqual(afterLint, [], "the same hook-local state must pass when hooks are allowed");
   assert.equal(beforeProjection.status, afterProjection.status, "policy projection should remain spatially available in both configurations");
 
@@ -127,20 +149,20 @@ try {
     .changes.find(({ definitionId, owner }) => definitionId === "client-state-subscriptions" && owner === "orders");
   assert.equal(subscriptionDifference.semanticChange, true, "subscription strategy changes must remain visible through the public projection contract");
 
-  const hookInspection = inspectHook(after);
-  const explained = hookInspection.effects.find(({ effect }) => effect.definitionId === "ui-local-state");
+  const hookInspection = hookInspectionBefore;
+  const explained = hookEffectFromInspection(hookInspection);
   assert.equal(explained.execution, null, "a static policy inspection must not invent execution evidence");
   assert.ok(explained.coverage.every((entry) => entry === null), "missing checker evidence must stay unknown");
-  const localStateControl = hookInspection.controls.find(({ ruleId }) => ruleId === "ARCH-032");
-  assert.ok(localStateControl, "the public inspection should link the effect to its checker");
-  assert.ok(localStateControl.effects.every(({ execution, coverage }) => execution === null && coverage.every((entry) => entry === null)),
+  const hookStateControl = hookInspection.controls.find(({ ruleId }) => ruleId === "STATE-012");
+  assert.ok(hookStateControl, "the public inspection should link the hook-specific effect to STATE-012");
+  assert.ok(hookStateControl.effects.every(({ execution, coverage }) => execution === null && coverage.every((entry) => entry === null)),
     "linked control explanations must preserve absent execution evidence");
-  const explanation = synchronous(architecture.explainArchitectureControl(after, {
-    path: componentsPath, kind: "directory", ruleId: "ARCH-032",
+  const explanation = synchronous(architecture.explainArchitectureControl(before, {
+    path: hookPath, kind: "directory", ruleId: "STATE-012",
   }), "explainArchitectureControl");
   assert.equal(explanation.status, "available");
   assert.equal(explanation.execution, null);
-  for (const value of [before, after, beforeProjection, afterProjection, comparison, hookInspection, explanation]) {
+  for (const value of [before, after, beforeProjection, afterProjection, comparison, componentInspectionBefore, componentInspectionAfter, hookInspectionBefore, hookInspectionAfter, explanation]) {
     assert.deepEqual(JSON.parse(JSON.stringify(value)), value, "packed public results must round-trip through JSON");
   }
 
@@ -156,13 +178,18 @@ try {
     assert.match(import.meta.resolve("@repoatlas/analyzer/registry"), /registry-browser\\.js$/);
     const model = api.resolveArchitecturePolicyModel({ references: [api.createReferenceArchitecture({ featureName: "orders" })] });
     assert.equal(api.getArchitecturePolicyProjection(model, { effectId: "ui-local-state" }).status, "ready");
+    const hookPath = api.createReferenceArchitecture({ featureName: "orders" }).nodes.find(({ uiRole }) => uiRole === "hooks").path;
+    const inspection = api.getArchitecturePolicyInspection(model, { path: hookPath, kind: "directory" });
+    const hookEffect = inspection.effects.find(({ effect }) => effect.definitionId === "ui-hook-local-state");
+    assert.deepEqual(hookEffect.effect.checks.map(({ rule }) => rule), ["STATE-012"]);
+    assert.deepEqual(inspection.effects.find(({ effect }) => effect.definitionId === "ui-local-state").effect.checks.map(({ rule }) => rule), ["STATE-011"]);
     assert.equal(api.comparePolicyEffects(model, model).status, "unchanged");
-    const message = Object.values(lintMessageRegistry.architecture).find(({ code }) => code === "ARCH-032");
+    const message = Object.values(lintMessageRegistry.architecture).find(({ code }) => code === "STATE-012");
     assert.equal(typeof message?.summary, "string");
     process.stdout.write(JSON.stringify({ code: message.code, summary: message.summary }));
   `;
   const browserResult = JSON.parse(run(process.execPath, ["--conditions=browser", "--input-type=module", "--eval", browserProbe]));
-  assert.equal(browserResult.code, "ARCH-032");
+  assert.equal(browserResult.code, "STATE-012");
   console.log("PASS packed analyzer public architecture reads, policy projections, and browser registry consumer contract");
   passed = true;
 } finally {

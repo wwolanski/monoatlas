@@ -5,7 +5,7 @@ import { Linter } from "eslint";
 import tseslint from "typescript-eslint";
 import { afterAll, describe, expect, it } from "vitest";
 
-import access from "@/infrastructure/eslint/rules/architecture/state-access.js";
+import { accessRules } from "@/infrastructure/eslint/rules/architecture/state-access.js";
 import * as selectors from "@/infrastructure/eslint/rules/architecture/state-selectors.js";
 import selected from "@/infrastructure/eslint/rules/architecture/zustand-selected.js";
 import stable from "@/infrastructure/eslint/rules/architecture/zustand-stable-selector.js";
@@ -49,9 +49,9 @@ function lint(code, filename, decisions = {}) {
   const config = {
     files: ["**/*.ts", "**/*.tsx"],
     languageOptions: { parser: tseslint.parser, ecmaVersion: "latest", sourceType: "module" },
-    plugins: { state: { rules: { access, ...selectors, selected, stable, atomic } } },
+    plugins: { state: { rules: { ...accessRules, ...selectors, selected, stable, atomic } } },
     rules: {
-      "state/access": "error",
+      ...Object.fromEntries(Object.keys(accessRules).map((name) => [`state/${name}`, "error"])),
       ...Object.fromEntries(Object.keys(selectors).map((name) => [`state/${name}`, "error"])),
       "state/selected": "error",
       "state/stable": "error",
@@ -70,19 +70,19 @@ describe("state policy checkers resolve the actual target owner", () => {
   it("keeps direct writes for the UI store separate from actions-only client and repository stores", () => {
     const write = (specifier) => `import { store } from "${specifier}"; store.setState({ value: 2 });`;
 
-    expect(ids(write("@/app/state/store/model"), "client/app/routes/global-write.ts")).toContain("state/access:write");
+    expect(ids(write("@/app/state/store/model"), "client/app/routes/global-write.ts")).toContain("state/state-009:write");
     expect(ids(write("@/features/orders/application/state/store/model"), "client/features/orders/ui/hooks/application-state/write.ts"))
-      .toContain("state/access:write");
+      .toContain("state/state-009:write");
     expect(ids(write("@/features/orders/ui/state/store/model"), "client/features/orders/ui/hooks/ui-state/write.ts"))
-      .not.toContain("state/access:write");
+      .not.toContain("state/state-009:write");
   });
 
   it("distinguishes direct state imports from the selected hooks binding by actual owner", () => {
     const direct = 'import { store } from "@/features/orders/ui/state/store/model"; export const state = store;';
     const hooks = 'import { store } from "@/features/orders/application/state/store/model"; export const state = store;';
 
-    expect(ids(hooks, "client/features/orders/ui/components/hooks-view.ts")).toContain("state/access:binding");
-    expect(ids(direct, "client/features/orders/ui/components/direct-view.ts")).not.toContain("state/access:binding");
+    expect(ids(hooks, "client/features/orders/ui/components/hooks-view.ts")).toContain("state/state-007:binding");
+    expect(ids(direct, "client/features/orders/ui/components/direct-view.ts")).not.toContain("state/state-007:binding");
   });
 
   it("uses each store's selector layout instead of borrowing the feature default", () => {
@@ -90,14 +90,14 @@ describe("state policy checkers resolve the actual target owner", () => {
       export const useValue = () => useStore(store, state => state.value);`;
 
     expect(ids(subscribe("@/features/orders/application/state/store/model"),
-      "client/features/orders/ui/hooks/application-state/use-value.ts")).toContain("state/access:selector");
+      "client/features/orders/ui/hooks/application-state/use-value.ts")).toContain("state/state-010:selector");
     expect(ids(subscribe("@/features/orders/ui/state/store/model"),
-      "client/features/orders/ui/hooks/ui-state/use-value.ts")).not.toContain("state/access:selector");
+      "client/features/orders/ui/hooks/ui-state/use-value.ts")).not.toContain("state/state-010:selector");
     // Directory layout checks purity everywhere in that selector boundary;
     // provenance enforcement retains the documented managed-binding scope.
     expect(ids(subscribe("@/features/orders/application/state/store/model"),
       "client/features/orders/ui/components/direct-selector.ts", { "state-binding": "direct" }))
-      .not.toContain("state/access:selector");
+      .not.toContain("state/state-010:selector");
   });
 
   it("checks separated selectors as pure snapshot functions and assigns atomic checks to the actual store", () => {

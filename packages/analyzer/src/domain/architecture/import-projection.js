@@ -19,11 +19,19 @@ function evaluatePair(from, to, evaluate) {
   const exports = from.publicApi ? evaluate({ from, to, profile: true, dependencyKind: "export" }) : [];
   const modelRestricted = modelDependencyForbidden(from, to) ||
     ["model", "mapper", "formatter"].includes(from.uiRole) && ["shared-transport", "app-composition"].includes(to.type);
+  const sourceResponsibility = from.statePolicy?.responsibility;
+  const targetResponsibility = to.statePolicy?.responsibility;
   const stateRules = [
     ...(modelRestricted ? ["ARCH-033"] : []),
-    ...(["store", "action", "workflow", "binding", "runtime"].includes(from.statePolicy?.responsibility) ? ["ARCH-028"] : []),
+    ...(["store", "action"].includes(sourceResponsibility) ? ["STATE-001", "STATE-003", "BOUNDARY-027"] : []),
+    ...(sourceResponsibility === "workflow" ? ["STATE-001", "STATE-003", "BOUNDARY-032"] : []),
+    ...(sourceResponsibility === "runtime" ? ["STATE-001", "STATE-005", "BOUNDARY-028", "BOUNDARY-029", "BOUNDARY-030"] : []),
+    ...(sourceResponsibility === "binding" ? ["STATE-002", "STATE-004", "STATE-006"] : []),
     ...(from.statePolicy?.responsibility === "selector" ? ["BOUNDARY-031"] : []),
-    ...(from.statePolicy || to.statePolicy ? ["ARCH-030"] : []),
+    ...(from.statePolicy?.module === "global-state" && sourceResponsibility === "store" ? ["BOUNDARY-026"] : []),
+    ...(targetResponsibility === "binding" && ["store", "action", "workflow"].includes(sourceResponsibility) ? ["BOUNDARY-032"] : []),
+    ...(to.statePolicy?.module === "global-state" && targetResponsibility === "store" ? ["BOUNDARY-026"] : []),
+    ...(from.statePolicy || to.statePolicy ? ["STATE-006", "STATE-007", "STATE-008"] : []),
   ];
   if (stateRules.length || exports.length) return { status: "conditional",
     ruleIds: unique([...exports.map((policy) => policy.ruleId), ...stateRules]),

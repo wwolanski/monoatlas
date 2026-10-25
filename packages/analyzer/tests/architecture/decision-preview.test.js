@@ -18,6 +18,47 @@ describe("decision preview", () => {
     expect(architecture).toEqual(before);
   });
 
+  it("keeps STATE-011 unchanged when components-only activates STATE-012", () => {
+    const preview = previewArchitectureDecision({
+      architecture: { features: { orders: { decisions: {
+        "ui-hooks": "directory", "ui-local-state": "components-and-hooks",
+      } } } },
+      featureName: "orders", decision: "ui-local-state", value: "components",
+    });
+    expect(preview.status).toBe("ready");
+    expect(preview.applications.enable).toContainEqual(expect.objectContaining({ ruleId: "STATE-012", owner: "orders" }));
+    expect(preview.applications.unchanged).toContainEqual(expect.objectContaining({ ruleId: "STATE-011" }));
+    expect([...preview.applications.enable, ...preview.applications.disable, ...preview.applications.change]
+      .some(({ ruleId }) => ruleId === "STATE-011")).toBe(false);
+  });
+
+  it("keeps ZUSTAND-003 out of a selector-layout preview unless the target strategy is atomic", () => {
+    const architecture = { features: { orders: { extensions: { "ui-state": true }, decisions: {
+      "ui-state-engine": "zustand", "ui-state-subscriptions": "selected", "ui-state-selectors": "colocated",
+    } } } };
+    const selected = previewArchitectureDecision({ architecture, featureName: "orders",
+      decision: "ui-state-selectors", value: "directory" });
+    expect(selected.status).toBe("ready");
+    expect([...selected.applications.enable, ...selected.applications.disable, ...selected.applications.change]
+      .some(({ ruleId }) => ruleId === "ZUSTAND-003")).toBe(false);
+
+    const atomic = previewArchitectureDecision({ architecture: { ...architecture, features: { orders: {
+      ...architecture.features.orders, decisions: { ...architecture.features.orders.decisions, "ui-state-subscriptions": "atomic" },
+    } } }, featureName: "orders", decision: "ui-state-selectors", value: "directory" });
+    expect([...atomic.applications.enable, ...atomic.applications.disable]
+      .some(({ ruleId }) => ruleId === "ZUSTAND-003")).toBe(false);
+    expect([...atomic.applications.unchanged, ...atomic.applications.change]
+      .some((entry) => entry.ruleId === "ZUSTAND-003" && entry.before?.applicability === "applicable" && entry.after?.applicability === "applicable")).toBe(true);
+    for (const ruleId of ["ZUSTAND-001", "ZUSTAND-002"]) {
+      expect([...atomic.applications.enable, ...atomic.applications.unchanged, ...atomic.applications.change]
+        .some((entry) => entry.ruleId === ruleId && (entry.after ?? entry.before ?? entry).applicability === "applicable")).toBe(true);
+    }
+
+    const strategy = previewArchitectureDecision({ architecture, featureName: "orders",
+      decision: "ui-state-subscriptions", value: "atomic" });
+    expect(strategy.applications.enable).toContainEqual(expect.objectContaining({ ruleId: "ZUSTAND-003", owner: "orders" }));
+  });
+
   it("proposes exact accompanying choices and uses the same reconciliation as the editor", () => {
     const input = { architecture: { features: { orders: { decisions: { "ui-model": "directory", "ui-model-mappers": "directory", "ui-model-formatters": "directory" } } } },
       featureName: "orders", decision: "ui-model", value: "colocated" };

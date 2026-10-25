@@ -17,7 +17,7 @@ const reference = (mode = "components", featureName = "orders") => createReferen
 
 describe("M1 policy effect metadata contract", () => {
   it("exposes operational support and catalog option requirements without selecting candidate values", () => {
-    const metadata = getRuleArchitectureMetadata("ARCH-032");
+    const metadata = getRuleArchitectureMetadata("STATE-011");
     expect(metadata.apiVersion).toBe("repoatlas.rule-architecture-metadata/v3");
     expect(metadata.projection.support).toBe("spatial");
     expect(metadata.effects.every(({ projection }) => projection.support === "spatial" && !projection.reason.includes("scheduled"))).toBe(true);
@@ -44,7 +44,7 @@ describe("M1 policy effect metadata contract", () => {
     }
     expect(JSON.parse(JSON.stringify(metadata))).toEqual(metadata);
     react.requiresDecisions["ui-state-binding"].push("direct");
-    const freshReact = getRuleArchitectureMetadata("ARCH-032").effects[0].inputs.find(({ source }) => source === "state-contract")
+    const freshReact = getRuleArchitectureMetadata("STATE-011").effects[0].inputs.find(({ source }) => source === "state-contract")
       .contracts.find(({ module }) => module === "ui-state").decisions.engineDecision.options.find(({ value }) => value === "react");
     expect(freshReact.requiresDecisions["ui-state-binding"]).toEqual(["hooks"]);
     expect(getRuleArchitectureMetadata("ARCH-001").projection).toMatchObject({ support: "unsupported", reason: expect.any(String) });
@@ -53,15 +53,12 @@ describe("M1 policy effect metadata contract", () => {
 
   it("joins many decisions to one effect and one rule to several effects without copying option schemas", () => {
     expect(validatePolicyEffectRegistry()).toBe(catalog.policyEffects);
-    const metadata = getRuleArchitectureMetadata("ARCH-032");
+    const metadata = getRuleArchitectureMetadata("STATE-011");
     const local = metadata.effects[0];
     expect(local.kind).toBe("mechanism-use");
     expect(local.inputs.filter(({ source }) => source === "decision").map(({ id }) => id))
-      .toEqual(["ui-local-state", "ui-hooks", "ui-model"]);
-    const mode = local.inputs.find(({ parameter }) => parameter === "mode");
-    expect(mode.decision).toMatchObject({ id: "ui-local-state", scope: "feature", module: "ui" });
-    expect(mode.decision.options.map(({ value }) => value)).toEqual(["components", "components-and-hooks"]);
-    expect(mode.decision).not.toHaveProperty("value");
+      .toEqual(["ui-hooks", "ui-model"]);
+    expect(local.inputs.some(({ parameter }) => parameter === "mode")).toBe(false);
     expect(getRuleArchitectureMetadata("STRUCTURE-002").effects.map(({ id }) => id))
       .toEqual(["ui-hook-structure", "ui-model-structure"]);
     expect(local.inputs.find(({ source }) => source === "state-contract").contracts)
@@ -70,17 +67,17 @@ describe("M1 policy effect metadata contract", () => {
       }) })]));
     expect(local.inputs.find(({ source }) => source === "state-contract").contracts)
       .toEqual(expect.arrayContaining([expect.objectContaining({ module: "global-state", scope: "repository" })]));
-    expect(inspectRule(lintMessageRegistry, "ARCH-032").configuration.options.supported).toBe(false);
-    expect(inspectRule(lintMessageRegistry, "ARCH-032").configuration.architecture.effects).toEqual(["ui-local-state"]);
-    const control = inspectRule(lintMessageRegistry, "ARCH-032").configuration.schema.oneOf.find(({ type }) => type === "object");
+    expect(inspectRule(lintMessageRegistry, "STATE-011").configuration.options.supported).toBe(false);
+    expect(inspectRule(lintMessageRegistry, "STATE-011").configuration.architecture.effects).toEqual(["ui-local-state"]);
+    const control = inspectRule(lintMessageRegistry, "STATE-011").configuration.schema.oneOf.find(({ type }) => type === "object");
     expect(control.properties.options.additionalProperties).toBe(false);
     expect(control.properties.options.properties).toEqual({});
     expect(() => validateRuleConfiguration(lintMessageRegistry, {
-      "ARCH-032": { options: { "ui-local-state": "components-and-hooks" } },
+      "STATE-011": { options: { "ui-local-state": "components-and-hooks" } },
     })).toThrow(/additional properties/);
   });
 
-  it("keeps feature parameters, actual origins and stable identities separate", () => {
+  it("keeps STATE-011 independent of the feature hook-state choice", () => {
     const architecture = {
       decisions: { "ui-local-state": "components-and-hooks" },
       features: { orders: { decisions: { "ui-local-state": "components" } } },
@@ -88,17 +85,16 @@ describe("M1 policy effect metadata contract", () => {
     const orders = createReferenceArchitecture({ architecture, featureName: "orders" });
     const billing = createReferenceArchitecture({ architecture, featureName: "billing" });
     const result = getPolicyEffectMetadata([orders, billing]);
-    expect(effect(result).parameters.mode).toBe("components");
-    expect(effect(result, "billing").parameters.mode).toBe("components-and-hooks");
+    expect(effect(result).parameters).not.toHaveProperty("mode");
+    expect(effect(result, "billing").parameters).not.toHaveProperty("mode");
     expect(effect(result).instanceId).not.toBe(effect(result, "billing").instanceId);
     expect(effect(result).origins).toEqual(expect.arrayContaining([
-      expect.objectContaining({ parameter: "mode", purpose: "establishment", decision: expect.objectContaining({ source: "feature", owner: "orders" }) }),
-      expect.objectContaining({ parameter: "mode", purpose: "parameterization", decision: expect.objectContaining({ source: "feature" }) }),
       expect.objectContaining({ parameter: "hooks", purpose: "target", decision: expect.objectContaining({ source: "blueprint" }) }),
     ]));
-    expect(effect(result, "billing").origins.find(({ parameter }) => parameter === "mode").decision.source).toBe("configuration");
-    expect(effect(getPolicyEffectMetadata([reference()])).instanceId)
-      .toBe(effect(getPolicyEffectMetadata([reference("components-and-hooks")])).instanceId);
+    expect(effect(result).origins.some(({ decision }) => decision?.id === "ui-local-state")).toBe(false);
+    expect(effect(result, "billing").origins.some(({ decision }) => decision?.id === "ui-local-state")).toBe(false);
+    expect(effect(getPolicyEffectMetadata([reference()])).parameters)
+      .toEqual(effect(getPolicyEffectMetadata([reference("components-and-hooks")])).parameters);
     expect(getPolicyEffectMetadata([billing, orders])).toEqual(result);
     expect(JSON.parse(JSON.stringify(result))).toEqual(result);
     expect(effect(result).execution).toBeNull();
@@ -109,15 +105,60 @@ describe("M1 policy effect metadata contract", () => {
     ]));
   });
 
+  it("changes atomic state applications only when their own activation conditions change", () => {
+    const state = (access, selectors = "colocated", localState = "components-and-hooks", strategy = "selected") => createReferenceArchitecture({
+      featureName: "orders",
+      architecture: { extensions: { "client-state": true, "ui-state": true }, decisions: {
+        "state-engine": "zustand", "state-access": access, "state-selectors": selectors, "state-subscriptions": strategy,
+        "state-binding": "hooks", "ui-state-engine": "zustand", "ui-state-selectors": selectors,
+        "ui-state-binding": "hooks", "ui-state-subscriptions": strategy, "ui-local-state": localState,
+      } },
+    });
+    const applications = (reference) => Object.fromEntries(getPolicyEffectMetadata([reference]).effects
+      .map(({ definitionId, applicability }) => [definitionId, applicability]));
+
+    const actions = applications(state("actions"));
+    const direct = applications(state("direct"));
+    expect(actions["client-state-writes"]).toBe("applicable");
+    expect(direct["client-state-writes"]).toBe("out-of-scope");
+    expect(actions["client-state-binding"]).toBe(direct["client-state-binding"]);
+
+    const colocated = applications(state("actions", "colocated"));
+    const separated = applications(state("actions", "directory"));
+    expect(colocated["client-state-selectors"]).toBe("out-of-scope");
+    expect(separated["client-state-selectors"]).toBe("applicable");
+    expect(colocated["client-state-selector-binding"]).toBe("out-of-scope");
+    expect(separated["client-state-selector-binding"]).toBe("applicable");
+
+    const hooks = applications(state("actions", "colocated", "components-and-hooks"));
+    const components = applications(state("actions", "colocated", "components"));
+    expect(hooks["ui-local-state"]).toBe(components["ui-local-state"]);
+    expect(hooks["ui-local-state"]).toBe("applicable");
+    expect(components["ui-local-state"]).toBe("applicable");
+    expect(hooks["ui-hook-local-state"]).toBe("out-of-scope");
+    expect(components["ui-hook-local-state"]).toBe("applicable");
+
+    for (const selectors of ["colocated", "directory"]) {
+      const selected = applications(state("actions", selectors, undefined, "selected"));
+      const atomic = applications(state("actions", selectors, undefined, "atomic"));
+      for (const prefix of ["client-state", "ui-state"]) {
+        expect(selected[`${prefix}-subscriptions`]).toBe("applicable");
+        expect(atomic[`${prefix}-subscriptions`]).toBe("applicable");
+        expect(selected[`${prefix}-atomic-subscriptions`]).toBe("out-of-scope");
+        expect(atomic[`${prefix}-atomic-subscriptions`]).toBe("applicable");
+      }
+    }
+  });
+
   it("states missing support and missing profile explicitly, without permission or passed evidence", () => {
     expect(getPolicyEffectMetadata()).toEqual({ apiVersion: "repoatlas.policy-effect-metadata/v1", status: "no-profile", effects: [] });
     expect(getRuleArchitectureMetadata("ARCH-001")).toMatchObject({ status: "unmapped", effects: [], reason: expect.any(String) });
     const incomplete = structuredClone(reference());
     incomplete.decisionRecord = incomplete.decisionRecord.filter(({ id }) => id !== "ui-local-state");
-    expect(effect(getPolicyEffectMetadata([incomplete]))).toMatchObject({ applicability: "unknown", parameters: { mode: null }, execution: null });
+    expect(effect(getPolicyEffectMetadata([incomplete])).applicability).toBe("applicable");
     const inactive = structuredClone(reference());
     inactive.decisionRecord.find(({ id }) => id === "ui-local-state").active = false;
-    expect(effect(getPolicyEffectMetadata([inactive])).applicability).toBe("out-of-scope");
+    expect(effect(getPolicyEffectMetadata([inactive])).applicability).toBe("applicable");
     expect(() => getRuleArchitectureMetadata("ARCH-999")).toThrow(/Unknown rule/);
   });
 
@@ -148,11 +189,11 @@ describe("M1 policy effect metadata contract", () => {
 
   it("validates reciprocal registry references without importing registry into architecture domain", () => {
     const registry = structuredClone(lintMessageRegistry);
-    registry.architecture.uiLocalState.configuration.architecture.effects = ["unknown"];
+    registry.architecture["STATE-011"].configuration.architecture.effects = ["unknown"];
     expect(() => validatePolicyEffectRegistry(catalog, registry)).toThrow(/unknown effect/);
-    registry.architecture.uiLocalState.configuration.architecture.effects = ["ui-model-purity"];
+    registry.architecture["STATE-011"].configuration.architecture.effects = ["ui-model-purity"];
     expect(() => validatePolicyEffectRegistry(catalog, registry)).toThrow(/does not reference rule/);
-    registry.architecture.uiLocalState.configuration.architecture = { status: "unmapped", effects: [], reason: "Not integrated" };
+    registry.architecture["STATE-011"].configuration.architecture = { status: "unmapped", effects: [], reason: "Not integrated" };
     expect(() => validatePolicyEffectRegistry(catalog, registry)).toThrow(/does not declare effect/);
   });
 
@@ -160,7 +201,7 @@ describe("M1 policy effect metadata contract", () => {
     const first = effect(getPolicyEffectMetadata([reference()]));
     const second = effect(getPolicyEffectMetadata([reference("components-and-hooks")]));
     expect(() => validatePolicyEffectInstances(catalog, [first, second])).toThrow(/identity collision/);
-    expect(() => validatePolicyEffectInstances(catalog, [{ ...first, parameters: { ...first.parameters, mode: "anything" } }])).toThrow(/incompatible value/);
+    expect(() => validatePolicyEffectInstances(catalog, [{ ...first, parameters: { ...first.parameters, mode: "anything" } }])).toThrow(/unknown field "mode"/);
     expect(() => validatePolicyEffectInstances(catalog, [{ ...first, scope: "repository" }])).toThrow(/scope/);
     expect(() => validatePolicyEffectInstances(catalog, [{ ...first, definitionId: "unknown" }])).toThrow(/unknown effect/);
     expect(() => getPolicyEffectMetadata([reference(), reference("components-and-hooks")])).toThrow(/identity collision/);
@@ -209,7 +250,7 @@ describe("M1 policy effect metadata contract", () => {
       const api = await import("@repoatlas/analyzer/architecture");
       const { lintMessageRegistry } = await import("@repoatlas/analyzer/registry");
       const data = api.getPolicyEffectMetadata([api.createReferenceArchitecture({ featureName: "orders" })]);
-      console.log(JSON.stringify({ data, rule: lintMessageRegistry.architecture.uiLocalState.configuration.architecture }));
+      console.log(JSON.stringify({ data, rule: lintMessageRegistry.architecture["STATE-011"].configuration.architecture }));
     `], { encoding: "utf8", timeout: 10_000 });
     expect(child.error).toBeUndefined();
     expect(child.status, child.stderr).toBe(0);

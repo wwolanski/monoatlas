@@ -3,6 +3,6 @@
   "code": "import { useState } from 'react'; export function useInput() { return useState(0); }",
   "before": { "ui-hooks": "directory", "ui-local-state": "components" },
   "after": { "ui-hooks": "directory", "ui-local-state": "components-and-hooks" },
-  "expectedBefore": ["boundary"],
+  "expectedBefore": ["pilot/state-012"],
   "expectedAfter": []
 }

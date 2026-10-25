@@ -52,7 +52,7 @@ test("keeps changed comparisons newest first across reopen and view changes", as
   expect(revisions).toEqual([...revisions].sort((a, b) => b - a));
   await expect(dialog.getByRole("button", { name: /^Inspect .* change \d+$/ })).toHaveCount(0);
   const { details } = await expandEdit(dialog, edits.first());
-  const localStateChange = details.getByRole("button", { name: /^Inspect React local state ownership change \d+$/ });
+  const localStateChange = details.getByRole("button", { name: /^Inspect Presentation hook local state change \d+$/ });
   await expect(localStateChange).toBeVisible();
   await localStateChange.click();
   const effectDetailsId = await localStateChange.getAttribute("aria-controls");
@@ -81,7 +81,7 @@ test("opens per-location details and other disclosures, then Escape restores foc
   const dialog = page.getByRole("dialog", { name: "Contract changes", exact: true });
   const edit = dialog.getByRole("button", { name: /^Inspect edit \d+$/ }).first();
   const { details } = await expandEdit(dialog, edit);
-  const change = details.getByRole("button", { name: /^Inspect React local state ownership change \d+$/ }).first();
+  const change = details.getByRole("button", { name: /^Inspect Presentation hook local state change \d+$/ }).first();
   await expect(change).toHaveAttribute("aria-expanded", "false");
   const row = change.locator("xpath=ancestor::tr[1]");
   await change.click();

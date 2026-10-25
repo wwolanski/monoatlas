@@ -105,11 +105,23 @@
       "checks": {
         "imports": [
           "ARCH-027",
-          "ARCH-028",
+          "BOUNDARY-026",
+          "STATE-001",
+          "STATE-003",
+          "STATE-005",
+          "BOUNDARY-027",
+          "BOUNDARY-028",
+          "BOUNDARY-029",
+          "BOUNDARY-030",
           "BOUNDARY-031",
           "PURITY-001",
           "PURITY-002",
-          "ARCH-030"
+          "STATE-006",
+          "BOUNDARY-032",
+          "STATE-007",
+          "STATE-008",
+          "STATE-009",
+          "STATE-010"
         ],
         "dependencies": [
           "DEPS-006"
@@ -171,11 +183,23 @@
       "checks": {
         "imports": [
           "ARCH-027",
-          "ARCH-028",
+          "BOUNDARY-026",
+          "STATE-001",
+          "STATE-003",
+          "STATE-005",
+          "BOUNDARY-027",
+          "BOUNDARY-028",
+          "BOUNDARY-029",
+          "BOUNDARY-030",
           "BOUNDARY-031",
           "PURITY-001",
           "PURITY-002",
-          "ARCH-030"
+          "STATE-006",
+          "BOUNDARY-032",
+          "STATE-007",
+          "STATE-008",
+          "STATE-009",
+          "STATE-010"
         ],
         "dependencies": [
           "DEPS-006"
@@ -244,8 +268,20 @@
       "checks": {
         "imports": [
           "ARCH-027",
-          "ARCH-028",
-          "ARCH-030"
+          "BOUNDARY-026",
+          "STATE-001",
+          "STATE-003",
+          "STATE-005",
+          "BOUNDARY-027",
+          "BOUNDARY-028",
+          "BOUNDARY-029",
+          "BOUNDARY-030",
+          "STATE-006",
+          "BOUNDARY-032",
+          "STATE-007",
+          "STATE-008",
+          "STATE-009",
+          "STATE-010"
         ],
         "dependencies": [
           "DEPS-006"
@@ -341,11 +377,23 @@
       "checks": {
         "imports": [
           "ARCH-027",
-          "ARCH-028",
+          "BOUNDARY-026",
+          "STATE-001",
+          "STATE-003",
+          "STATE-005",
+          "BOUNDARY-027",
+          "BOUNDARY-028",
+          "BOUNDARY-029",
+          "BOUNDARY-030",
           "BOUNDARY-031",
           "PURITY-001",
           "PURITY-002",
-          "ARCH-030"
+          "STATE-006",
+          "BOUNDARY-032",
+          "STATE-007",
+          "STATE-008",
+          "STATE-009",
+          "STATE-010"
         ],
         "dependencies": [
           "DEPS-006"

@@ -1,11 +1,11 @@
-import stateEngine from "#src/infrastructure/eslint/rules/architecture/state-engine.js";
+import { engineRules } from "#src/infrastructure/eslint/rules/architecture/state-engine.js";
 import { selectorRuntimeDependencies, selectorExternalEffects, selectorInputMutation } from "#src/infrastructure/eslint/rules/architecture/state-selectors.js";
-import stateAccess from "#src/infrastructure/eslint/rules/architecture/state-access.js";
+import { accessRules } from "#src/infrastructure/eslint/rules/architecture/state-access.js";
 import zustandSelected from "#src/infrastructure/eslint/rules/architecture/zustand-selected.js";
 import zustandStableSelector from "#src/infrastructure/eslint/rules/architecture/zustand-stable-selector.js";
 import zustandAtomicSelector from "#src/infrastructure/eslint/rules/architecture/zustand-atomic-selector.js";
 import uiHookPlacement from "#src/infrastructure/eslint/rules/architecture/ui-hook-placement.js";
-import uiLocalState from "#src/infrastructure/eslint/rules/architecture/ui-local-state.js";
+import { localStateRules } from "#src/infrastructure/eslint/rules/architecture/ui-local-state.js";
 import uiModelPlacement from "#src/infrastructure/eslint/rules/architecture/ui-model-placement.js";
 import uiModelPurity from "#src/infrastructure/eslint/rules/architecture/ui-model-purity.js";
 import path from "node:path";
@@ -102,16 +102,16 @@ const localArchitectureRules = {
     "no-public-api-export-alias": noPublicApiExportAlias,
     "no-public-api-wildcard-export": noPublicApiWildcardExport,
     "library-boundaries": libraryBoundaries,
-    "state-engine": stateEngine,
+    ...engineRules,
     "selector-runtime-dependencies": selectorRuntimeDependencies,
     "selector-external-effects": selectorExternalEffects,
     "selector-input-mutation": selectorInputMutation,
-    "state-access": stateAccess,
+    ...accessRules,
     "zustand-selected": zustandSelected,
     "zustand-stable-selector": zustandStableSelector,
     "zustand-atomic-selector": zustandAtomicSelector,
     "ui-hook-placement": uiHookPlacement,
-    "ui-local-state": uiLocalState,
+    ...localStateRules,
     "ui-model-purity": uiModelPurity,
     "ui-model-placement": uiModelPlacement,
 
@@ -365,16 +365,16 @@ export function createBaseEslintConfig({ effectiveConfig, resolverContext }) {
       "local/allowed-package-dependencies": "error",
       "local/package-layer-boundaries": "error",
       "local/library-boundaries": "error",
-      "local/state-engine": "error",
+      ...Object.fromEntries(Object.keys(engineRules).map((name) => [`local/${name}`, "error"])),
       "local/selector-runtime-dependencies": "error",
       "local/selector-external-effects": "error",
       "local/selector-input-mutation": "error",
-      "local/state-access": "error",
+      ...Object.fromEntries(Object.keys(accessRules).map((name) => [`local/${name}`, "error"])),
       "local/zustand-selected": "error",
       "local/zustand-stable-selector": "error",
       "local/zustand-atomic-selector": "error",
       "local/ui-hook-placement": "error",
-      "local/ui-local-state": "error",
+      ...Object.fromEntries(Object.keys(localStateRules).map((name) => [`local/${name}`, "error"])),
       "local/ui-model-purity": "error",
       "local/ui-model-placement": "error",
 

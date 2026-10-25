@@ -9,7 +9,9 @@ import { architectureDecisionCatalog } from "@/domain/architecture/decisions.js"
 const inspection = (id) => inspectRule(lintMessageRegistry, id);
 const inventoryRuleIds = [
   ...Array.from({ length: 27 }, (_, index) => `ARCH-${String(index + 1).padStart(3, "0")}`),
-  "ARCH-028", "ARCH-030", "ARCH-031", "ARCH-032", "ARCH-033",
+  "BOUNDARY-026", "STATE-001", "STATE-002", "STATE-003", "STATE-004", "STATE-005",
+  "BOUNDARY-027", "BOUNDARY-028", "BOUNDARY-029", "BOUNDARY-030", "STATE-006", "BOUNDARY-032",
+  "STATE-007", "STATE-008", "STATE-009", "STATE-010", "ARCH-031", "STATE-011", "STATE-012", "STATE-013", "ARCH-033",
   "BOUNDARY-031", "PURITY-001", "PURITY-002",
   "STRUCTURE-001", "STRUCTURE-002", "IMPORT-001", "IMPORT-002",
   "TEST-001", "TEST-002", "TEST-003", "TEST-004",
@@ -61,14 +63,14 @@ describe("M5 architecture inventory declarations", () => {
   it("exposes concrete integration and analysis-scope inputs through inspect-rule", () => {
     const cases = [
       ["ARCH-027", "architecture.features.<feature>.decisions.workflow-engine"],
-      ["ARCH-028", "architecture.features.<feature>.decisions.state-engine"],
+      ["STATE-001", "architecture.features.<feature>.decisions.state-engine"],
       ["BOUNDARY-031", "architecture.features.<feature>.decisions.state-selectors"],
       ["PURITY-001", "architecture.features.<feature>.decisions.ui-state-selectors"],
       ["PURITY-002", "architecture.features.<feature>.decisions.ui-state-selectors"],
-      ["ARCH-030", "architecture.features.<feature>.decisions.state-access"],
-      ["ARCH-030", "architecture.features.<feature>.decisions.ui-state-access"],
+      ["STATE-009", "architecture.features.<feature>.decisions.state-access"],
+      ["STATE-009", "architecture.features.<feature>.decisions.ui-state-access"],
       ["ARCH-031", "architecture.features.<feature>.decisions.ui-hooks"],
-      ["ARCH-032", "architecture.features.<feature>.decisions.ui-local-state"],
+      ["STATE-012", "architecture.features.<feature>.decisions.ui-local-state"],
       ["ARCH-033", "architecture.features.<feature>.decisions.ui-model"],
       ["QUERY-001", "architecture.features.<feature>.decisions.server-cache-library"],
       ["ZUSTAND-001", "architecture.features.<feature>.decisions.state-subscriptions"],

@@ -27,7 +27,7 @@ const zustandAtomicSelector = defineMessage({
   code: "ZUSTAND-003",
   summary: "Atomic subscription policy requires recognized Zustand reads to select individual state values.",
   reason: "Object destructuring can subscribe a component to a broader state value than it consumes. This check covers direct recognized selector calls and does not infer the meaning of imported selector functions.",
-  configuration: { architecture: { status: "declared", effects: ["client-state-subscriptions", "ui-state-subscriptions", "global-state-subscriptions"], reason: "The actual target store selects the atomic strategy; unknown targets remain unresolved." } },
+  configuration: { architecture: { status: "declared", effects: ["client-state-atomic-subscriptions", "ui-state-atomic-subscriptions", "global-state-atomic-subscriptions"], reason: "The actual target store selects the atomic strategy; unknown targets remain unresolved." } },
   fix: "Select the specific state properties used by this component. Keep a grouped result only when the selected policy allows an intentional stabilized composite.",
   capability: "architecture.state.zustand.atomic-selector",
   certainty: "static-approximation",

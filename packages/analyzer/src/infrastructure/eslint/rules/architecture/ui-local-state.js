@@ -2,6 +2,7 @@ import path from "node:path";
 import { stateContext, unwrap, variableFor } from "#src/infrastructure/eslint/rules/architecture/state-context.js";
 import { stateImports } from "#src/infrastructure/eslint/rules/architecture/state-imports.js";
 import { evaluateUiPolicyEffect, resolveUiPolicyEffect } from "#src/domain/architecture/ui-policy-contract.js";
+import { sharedRulePass } from "#src/infrastructure/eslint/rules/architecture/shared-rule-pass.js";
 
 const functions = new Set(["FunctionDeclaration", "FunctionExpression", "ArrowFunctionExpression"]);
 const hookName = (name) => /^use[A-Z0-9]/.test(name ?? "");
@@ -106,13 +107,18 @@ function retainsOwnStore(call, context, state, imports) {
   return call.arguments.length === 1 && initializer(call.arguments[0]);
 }
 
-export default {
+function rule(ruleId) {
+  const descriptions = {
+    "state-011": "React local state must belong to a recognized component or presentation hook in its assigned UI boundary.",
+    "state-012": "Presentation hooks must not own local React state when the selected policy is Components only.",
+    "state-013": "A Zustand runtime may use useState only to lazily retain its own store and must not use a React setter.",
+  };
+  return {
   meta: {
     type: "problem", schema: [],
-    docs: { description: "Keep React local state in the selected component or presentation hook responsibility." },
+    docs: { description: descriptions[ruleId] },
     messages: {
-      boundary: "This React local state call is outside its permitted {{allowed}}. Keep interaction state in its owning component{{hooks}}; consume shared state through the selected state binding. File placement alone does not turn a custom hook into a component.",
-      runtime: "This Zustand runtime may use React useState only to retain a lazily created store from its own store boundary, without a React setter. Keep shared transitions in that store's actions and component interaction state in its owning component.",
+      violation: descriptions[ruleId],
     },
   },
   create(context) {
@@ -120,31 +126,37 @@ export default {
     if (!state?.reference) return {};
     const ui = state.reference.nodes.find((node) => node.nodeId === "feature.ui");
     const relative = path.relative(path.resolve(state.cwd, state.settings.root ?? "."), state.filename).split(path.sep).join("/");
-    const effect = resolveUiPolicyEffect(state.reference, "ui-local-state");
+    const effects = [
+      ["state-011", resolveUiPolicyEffect(state.reference, "ui-local-state")],
+      ["state-012", resolveUiPolicyEffect(state.reference, "ui-hook-local-state")],
+      ["state-013", resolveUiPolicyEffect(state.reference, "ui-zustand-runtime-state")],
+    ].filter(([, effect]) => effect);
     const place = { reference: state.reference, node: state.node ?? ui, path: relative };
-    if (["out-of-scope", "unknown"].includes(evaluateUiPolicyEffect(effect, place).permission)) return {};
+    if (!effects.length) return {};
     const imports = stateImports(context, state);
-    return {
+    return sharedRulePass(context, "ui-local-state", (dispatch) => ({
       CallExpression(node) {
         const origins = imports.origins(node.callee);
         if (!reactApi(origins, ["useState", "useReducer"])) return;
-        const evaluation = evaluateUiPolicyEffect(effect, { ...place, facts: {
-          api: reactApi(origins, ["useState"]) ? "useState" : "useReducer",
-          functionKind: functionKind(enclosingFunction(node), imports),
-          retainsOwnStore: state.policy?.responsibility === "runtime" && state.policy.engine === "zustand"
-            ? retainsOwnStore(node, context, state, imports) : false,
-        } });
-        if (evaluation.permission !== "forbidden") return;
-        if (state.policy?.responsibility === "runtime" && state.policy.engine === "zustand") {
-          context.report({ node, messageId: "runtime" });
-          return;
+        const api = reactApi(origins, ["useState"]) ? "useState" : "useReducer";
+        const kind = functionKind(enclosingFunction(node), imports);
+        const runtimeRetention = state.policy?.responsibility === "runtime" && state.policy.engine === "zustand" &&
+          api === "useState" ? retainsOwnStore(node, context, state, imports) : false;
+        const facts = {
+          api,
+          functionKind: kind,
+          retainsOwnStore: runtimeRetention,
+        };
+        for (const [ruleId, effect] of effects) {
+          const evaluation = evaluateUiPolicyEffect(effect, { ...place, facts });
+          if (evaluation.permission === "forbidden") dispatch(ruleId, node);
         }
-        const permitsHooks = evaluation.conditions.some(({ id }) => id === "component-or-presentation-hook-function");
-        context.report({ node, messageId: "boundary", data: {
-          allowed: permitsHooks ? "UI component or presentation hook responsibility" : "UI component responsibility",
-          hooks: permitsHooks ? " or a presentation hook in the selected hook boundary" : "",
-        } });
       },
-    };
+    }), (id, node) => {
+      if (id === ruleId) context.report({ node, messageId: "violation" });
+    });
   },
-};
+  };
+}
+
+export const localStateRules = Object.freeze(Object.fromEntries(["state-011", "state-012", "state-013"].map((id) => [id, rule(id)])));

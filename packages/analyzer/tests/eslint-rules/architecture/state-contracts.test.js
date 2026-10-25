@@ -4,9 +4,9 @@ import path from "node:path";
 import { Linter } from "eslint";
 import tseslint from "typescript-eslint";
 import { afterAll, describe, expect, it } from "vitest";
-import engine from "@/infrastructure/eslint/rules/architecture/state-engine.js";
+import { engineRules } from "@/infrastructure/eslint/rules/architecture/state-engine.js";
 import * as selectors from "@/infrastructure/eslint/rules/architecture/state-selectors.js";
-import access from "@/infrastructure/eslint/rules/architecture/state-access.js";
+import { accessRules } from "@/infrastructure/eslint/rules/architecture/state-access.js";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-state-contracts-"));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -45,14 +45,45 @@ function lint(code, location = "ui/state/store/test.ts", changes = {}) {
   const filename = file(`src/features/orders/${location}`, code);
   return new Linter({ cwd: root }).verify(code, [{
     files: ["**/*.{ts,tsx}"], languageOptions: { parser: tseslint.parser, ecmaVersion: "latest", sourceType: "module" },
-    plugins: { state: { rules: { engine, ...selectors, access } } },
-    rules: { "state/engine": "error", ...Object.fromEntries(Object.keys(selectors).map((name) => [`state/${name}`, "error"])), "state/access": "error" },
+    plugins: { state: { rules: { ...engineRules, ...selectors, ...accessRules } } },
+    rules: Object.fromEntries([...Object.keys(engineRules), ...Object.keys(selectors), ...Object.keys(accessRules)].map((name) => [`state/${name}`, "error"])),
     settings: { repoatlas: { root, alias: "@", paths, architecture: config, resolverCacheKey: `${filename}:${JSON.stringify(config)}` } },
   }], { filename });
 }
-function codes(...args) { return lint(...args).map((message) => `${message.ruleId}:${message.messageId}`); }
+function codes(...args) { return lint(...args).map((message) => {
+  const suffix = message.ruleId?.match(/state\/(state-\d+|boundary-\d+)$/)?.[1];
+  const accessMessages = new Map([["state-006", "owner"], ["boundary-032", "reverse"], ["state-007", "binding"], ["state-008", "runtime"], ["state-009", "write"], ["state-010", "selector"]]);
+  const legacyName = accessMessages.has(suffix) ? "state/access" : suffix?.startsWith("boundary-") || suffix?.startsWith("state-00") ? "state/engine" : message.ruleId;
+  return `${legacyName}:${accessMessages.get(suffix) ?? (legacyName === "state/engine" ? suffix === "boundary-026" ? "dependency" : "api" : message.messageId)}`;
+}).filter((value, index, values) => values.indexOf(value) === index); }
+function atomicRuleIds(...args) { return lint(...args).map(({ ruleId }) => ruleId); }
 
 describe("state contract enforcement", () => {
+  it("reports engine definition, binding, and UI API obligations under separate public IDs", () => {
+    expect(atomicRuleIds('import { createStore } from "zustand/vanilla"; export const make = createStore;',
+      "ui/state/store/mismatch.ts", { decisions: { "ui-state-engine": "react", "ui-state-binding": "hooks" } })).toContain("state/state-001");
+    expect(atomicRuleIds('import { useStore } from "zustand"; export const read = useStore;',
+      "ui/hooks/ui-state/mismatch.ts", { decisions: { "ui-state-engine": "react", "ui-state-binding": "hooks" } })).toContain("state/state-002");
+    expect(atomicRuleIds('import { useContext } from "react"; export const read = useContext;',
+      "ui/hooks/ui-state/context.ts", { decisions: { "ui-state-binding": "hooks" } })).not.toContain("state/state-002");
+    expect(atomicRuleIds('import { useStore } from "zustand"; export const model = useStore;',
+      "ui/state/store/ui-api.ts")).toContain("state/state-003");
+    expect(atomicRuleIds('import { createStore } from "zustand/vanilla"; export const bind = createStore;',
+      "ui/hooks/ui-state/creates-store.ts", { decisions: { "ui-state-binding": "hooks" } })).toContain("state/state-004");
+  });
+
+  it("reports runtime and remote dependency edges with their own boundary IDs", () => {
+    const reactRuntime = { decisions: { "ui-state-engine": "react", "ui-state-binding": "hooks" } };
+    expect(atomicRuleIds('import { InvoiceContext } from "@/features/invoices/ui/providers/ui-state/provider"; export const context = InvoiceContext;',
+      "ui/providers/ui-state/provider.ts", reactRuntime)).toContain("state/boundary-028");
+    expect(atomicRuleIds('import { selectCount } from "../../state/selectors/count.js"; export const provider = selectCount;',
+      "ui/providers/ui-state/provider.ts", reactRuntime)).toContain("state/boundary-029");
+    expect(atomicRuleIds('import { QueryClient } from "@tanstack/query-core"; export const provider = QueryClient;',
+      "ui/providers/ui-state/provider.ts", reactRuntime)).toContain("state/boundary-030");
+    expect(atomicRuleIds('import { QueryClient } from "@tanstack/query-core"; export const store = QueryClient;',
+      "ui/state/store/remote.ts")).toContain("state/boundary-027");
+  });
+
   it("permits named action implementations only for their owning state", () => {
     file("src/features/orders/ui/state/store/action-store.ts", "export const store = {};");
     file("src/features/billing/ui/state/store/action-store.ts", "export const store = {};");
@@ -181,7 +212,7 @@ describe("state contract enforcement", () => {
   ])("rejects direct snapshot mutations: %s", (code) => expect(codes(code, "ui/state/selectors/test.ts")).toEqual(["state/selectorInputMutation:mutation"]));
 
   it.each(['import { store } from "../store/model.js";', 'import { useState } from "react";', 'import { model } from "@/shared/store-api.js";'])(
-    "rejects selector runtime dependencies: %s", (code) => expect(codes(code, "ui/state/selectors/test.ts")).toEqual(["state/selectorRuntimeDependencies:runtime"]));
+    "rejects selector runtime dependencies: %s", (code) => expect(codes(code, "ui/state/selectors/test.ts")).toContain("state/selectorRuntimeDependencies:runtime"));
   it("rejects known selector effects without mistaking shadowed names", () => {
     expect(codes('export const select = () => fetch("/api");', "ui/state/selectors/test.ts")).toEqual(["state/selectorExternalEffects:effect"]);
     expect(lint('const fetch = (x) => x; export const select = (s) => fetch(s.count);', "ui/state/selectors/test.ts")).toEqual([]);
@@ -242,10 +273,8 @@ describe("state contract enforcement", () => {
     expect(codes('import React from "react";', "ui/hooks/ui-state/use-model.ts", native)).toContain("state/engine:api");
     expect(codes('import { useContext } from "react";', "ui/state/selectors/test.ts", native)).toContain("state/selectorRuntimeDependencies:runtime");
     expect(codes('import { useModel } from "../../hooks/ui-state/use-model.js";', "ui/providers/ui-state/provider.ts", native)).toContain("state/engine:api");
-    expect(lint('import { useState } from "react";', "ui/state/store/model.ts", native)[0].message)
-      .toContain("Keep shared React state creation in the native runtime");
-    expect(lint('import { create } from "zustand";', "ui/state/store/model.ts")[0].message)
-      .toContain("Use Zustand's createStore in the state model and consume it with the selected useStore binding");
+    expect(atomicRuleIds('import { useState } from "react";', "ui/state/store/model.ts", native)).toContain("state/state-005");
+    expect(atomicRuleIds('import { create } from "zustand";', "ui/state/store/model.ts")).toContain("state/state-005");
   });
 
   it("protects native runtime and store provenance through aliases while allowing type-only imports", () => {

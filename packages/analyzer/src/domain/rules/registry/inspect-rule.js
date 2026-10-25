@@ -141,6 +141,15 @@ function definitionForControl(registry, identifier) {
   if (definition) return definition;
   const executorName = ["repoatlas-boundaries/dependencies", "repoatlas-boundaries/dependencies-warning"].includes(identifier) ? "boundaries/dependencies" : identifier;
   if (identifier === "local/state-selectors") throw new TypeError("Retired executor local/state-selectors. Use public RepoAtlas IDs: BOUNDARY-031, PURITY-001, PURITY-002.");
+  const retiredStateExecutors = {
+    "local/state-engine": "ARCH-028",
+    "local/state-access": "ARCH-030",
+    "local/ui-local-state": "ARCH-032",
+  };
+  const retiredRuleId = retiredStateExecutors[identifier];
+  if (retiredRuleId && ruleIdMigration[retiredRuleId]) {
+    throw new TypeError(`Retired executor ${identifier}. Migrate its controls to: ${ruleIdMigration[retiredRuleId].join(", ")}. See the atomic rule ID migration map.`);
+  }
   const replacements = definitions.filter(({ executors }) => executors.some(({ rule }) => rule === executorName || identifier.startsWith("boundaries/") && rule.startsWith("boundaries/"))).map(({ code }) => code).sort();
   if (replacements.length) throw new TypeError(`rules.${identifier} is an executor name. Use public RepoAtlas IDs: ${replacements.join(", ")}. Configure native provider options in the provider configuration.`);
   if (ruleIdMigration[identifier]) throw new TypeError(`Retired RepoAtlas rule ID "${identifier}". Migrate its controls to: ${ruleIdMigration[identifier].join(", ")}. See the atomic rule ID migration map.`);

@@ -98,7 +98,7 @@ describe("rule inspection API", () => {
   it("gives every public rule an explicit and valid configuration contract", () => {
     expect(() => validateRuleRegistry(lintMessageRegistry)).not.toThrow();
     const definitions = collectRuleDefinitions(lintMessageRegistry);
-    expect(definitions).toHaveLength(118);
+    expect(definitions).toHaveLength(134);
     for (const { definition } of definitions) {
       expect(definition.configuration).toMatchObject({
         optionsSchema: {
@@ -227,6 +227,18 @@ describe("rule inspection API", () => {
   it("rejects executor names and unknown public IDs in runtime rule controls", () => {
     expect(() => validateRuleConfiguration(lintMessageRegistry, { "boundaries/dependencies": false }))
       .toThrow(/boundaries\/dependencies.*ARCH-001.*ARCH-002/);
+    expect(() => validateRuleConfiguration(lintMessageRegistry, { "local/state-engine": false }))
+      .toThrow(/Retired executor local\/state-engine.*BOUNDARY-026.*STATE-005/);
+    expect(() => validateRuleConfiguration(lintMessageRegistry, { "local/state-access": false }))
+      .toThrow(/Retired executor local\/state-access.*BOUNDARY-032.*STATE-010/);
+    expect(() => validateRuleConfiguration(lintMessageRegistry, { "local/ui-local-state": false }))
+      .toThrow(/Retired executor local\/ui-local-state.*STATE-011.*STATE-013/);
+    expect(() => validateRuleConfiguration(lintMessageRegistry, { "ARCH-028": false }))
+      .toThrow(/Retired RepoAtlas rule ID "ARCH-028".*BOUNDARY-026.*STATE-005/);
+    expect(() => validateRuleConfiguration(lintMessageRegistry, { "ARCH-030": false }))
+      .toThrow(/Retired RepoAtlas rule ID "ARCH-030".*BOUNDARY-032.*STATE-010/);
+    expect(() => validateRuleConfiguration(lintMessageRegistry, { "ARCH-032": false }))
+      .toThrow(/Retired RepoAtlas rule ID "ARCH-032".*STATE-011.*STATE-013/);
     expect(() => validateRuleConfiguration(lintMessageRegistry, { "ARCH-999": false }))
       .toThrow(/Unknown or retired.*ARCH-999/);
   });

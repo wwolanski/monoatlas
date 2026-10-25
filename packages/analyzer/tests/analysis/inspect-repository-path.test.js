@@ -50,7 +50,7 @@ describe("public repository path inspection", () => {
     const { root, config } = fixture();
     config.architecture.features.orders.decisions["ui-hooks"] = "directory";
     config.architecture.features.orders.decisions["ui-local-state"] = "components-and-hooks";
-    config.rules = { "ARCH-032": false };
+    config.rules = { "STATE-011": false };
     fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(config));
     const target = "client/src/modules/orders/presentation/components/View.tsx";
     fs.mkdirSync(path.dirname(path.join(root, target)), { recursive: true });
@@ -58,12 +58,12 @@ describe("public repository path inspection", () => {
     const before = snapshot(root);
     const result = inspectRepositoryPath({ root, target });
     const local = result.policy.effects.find(({ effect }) => effect.definitionId === "ui-local-state");
-    expect(local).toMatchObject({ effect: { parameters: { mode: "components-and-hooks", hooks: "directory" }, owner: "orders" },
+    expect(local).toMatchObject({ effect: { parameters: { hooks: "directory" }, owner: "orders" },
       evaluation: { permission: "conditional" }, execution: null });
-    expect(local.effect.origins).toContainEqual(expect.objectContaining({ parameter: "mode", purpose: "parameterization",
-      decision: expect.objectContaining({ id: "ui-local-state", source: "feature", owner: "orders" }) }));
-    expect(local.coverage).toContainEqual(expect.objectContaining({ ruleId: "ARCH-032", status: "disabled" }));
-    expect(result.policy.controls.find(({ ruleId }) => ruleId === "ARCH-032")).toMatchObject({
+    expect(local.effect.origins).toContainEqual(expect.objectContaining({ parameter: "hooks", purpose: "establishment",
+      decision: expect.objectContaining({ id: "ui-hooks", source: "feature", owner: "orders" }) }));
+    expect(local.coverage).toContainEqual(expect.objectContaining({ ruleId: "STATE-011", status: "disabled" }));
+    expect(result.policy.controls.find(({ ruleId }) => ruleId === "STATE-011")).toMatchObject({
       coverage: { status: "disabled" }, execution: null,
     });
     expect(result.policy.effects.every(({ execution }) => execution === null)).toBe(true);
@@ -80,9 +80,13 @@ describe("public repository path inspection", () => {
     const orders = inspectRepositoryPath({ root, target: "client/src/modules/orders/presentation/components" });
     const billing = inspectRepositoryPath({ root, target: "client/src/modules/billing/presentation/components" });
     const effect = (result) => result.policy.effects.find(({ effect }) => effect.definitionId === "ui-local-state").effect;
-    expect(effect(orders)).toMatchObject({ owner: "orders", parameters: { mode: "components-and-hooks" } });
-    expect(effect(billing)).toMatchObject({ owner: "billing", parameters: { mode: "components" } });
+    expect(effect(orders)).toMatchObject({ owner: "orders", parameters: { hooks: "directory" } });
+    expect(effect(billing)).toMatchObject({ owner: "billing", parameters: { hooks: "directory" } });
     expect(effect(orders).instanceId).not.toBe(effect(billing).instanceId);
+    expect(effect(orders).parameters).not.toHaveProperty("mode");
+    const hookEffect = (result) => result.policy.effects.find(({ effect }) => effect.definitionId === "ui-hook-local-state");
+    expect(hookEffect(orders)).toBeUndefined();
+    expect(hookEffect(billing).effect).toMatchObject({ owner: "billing", parameters: { mode: "components" } });
     const repository = inspectRepositoryPath({ root, target: "client/src/shared" });
     expect(repository.policy.effects).toEqual([]);
     expect(repository.policy.controls).toEqual([]);

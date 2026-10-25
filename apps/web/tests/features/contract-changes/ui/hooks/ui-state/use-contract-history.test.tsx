@@ -29,7 +29,7 @@ describe("contract history", () => {
     rerender({ current: initial });
     expect(result.current.slice(-first.length)).toEqual(first);
     expect(result.current[0].revision).toBe(2);
-    expect(result.current.filter(({ changes }) => changes.some((change) => change.definitionId === "ui-local-state"))).toHaveLength(2);
+    expect(result.current.filter(({ changes }) => changes.some((change) => change.definitionId === "ui-hook-local-state"))).toHaveLength(2);
   });
 
   it("keeps provenance-only transitions separate from behavior changes", () => {

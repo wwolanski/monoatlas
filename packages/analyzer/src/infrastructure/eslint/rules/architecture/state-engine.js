@@ -1,67 +1,82 @@
-import { stateApiDefinitions as apiDefinitions, stateEngineApiConflicts, stateRuntimeConflicts, globalStateDependencyConflicts } from "#src/domain/architecture/state-engine-contract.js";
+import { stateApiDefinitions, stateEngineApiConflicts, stateRuntimeConflicts, globalStateDependencyConflicts } from "#src/domain/architecture/state-engine-contract.js";
+import { stateRequirementMessages } from "#src/domain/rules/registry/architecture/state-requirements.js";
 import { stateContext } from "#src/infrastructure/eslint/rules/architecture/state-context.js";
 import { stateImports } from "#src/infrastructure/eslint/rules/architecture/state-imports.js";
+import { sharedRulePass } from "#src/infrastructure/eslint/rules/architecture/shared-rule-pass.js";
 
-export default {
-  meta: {
-    type: "problem", schema: [],
-    docs: { description: "Keep state definitions, native runtimes and bindings within their selected engine contracts." },
-    messages: {
-      api: 'The {{responsibility}} boundary uses the "{{engine}}" state contract, but imports {{api}}. {{fix}} Keep state helpers and types here without requiring every file to create a store.',
-      dependency: 'Global state definitions must remain independent of features, UI providers and application wiring. Keep pure definitions and actions in app/state/store; inject external operations from application composition. Shared pure types and utilities may be reused.',
+const engineIds = [
+  "state-001", "state-002", "state-003", "state-004", "state-005",
+  "boundary-026", "boundary-027", "boundary-028", "boundary-029", "boundary-030",
+];
+
+function rule(ruleId) {
+  const definition = stateRequirementMessages[ruleId.toUpperCase()];
+  return {
+    meta: {
+      type: "problem", schema: [],
+      docs: { description: definition.summary },
+      messages: { violation: ruleId.startsWith("state-")
+        ? `The {{responsibility}} boundary uses the "{{engine}}" state contract, but imports {{api}}. ${definition.summary} ${definition.fix}`
+        : `${definition.summary} ${definition.fix}` },
     },
-  },
-  create(context) {
-    const state = stateContext(context);
-    if (!state) return {};
-    const managed = ["store", "action", "workflow", "binding", "runtime"].includes(state.policy?.responsibility);
-    if (!managed && !state.reference?.decisionRecord.some((entry) => entry.id === "workflow-engine" && entry.active && entry.value === "xstate")) return {};
-    const binding = state.policy?.responsibility === "binding";
-    const runtime = state.policy?.responsibility === "runtime";
-    return stateImports(context, state).visitors((origins, node) => {
-      if (state.policy?.module === "global-state" && state.policy.responsibility === "store" && origins.some((origin) => {
-        const target = origin.file && state.nodeFor(origin.file);
-        return globalStateDependencyConflicts(state.node, target);
-      })) {
-        context.report({ node, messageId: "dependency" });
-        return;
-      }
-      const lifecycle = origins.flatMap((origin) => apiDefinitions(origin, state.apis).map((api) => ({ origin, api })))
-        .find(({ api }) => api.engine === "xstate" && api.kind === "lifecycle");
-      if (lifecycle && state.reference && state.node?.role !== "composition" && !managed) {
-        context.report({ node, messageId: "api", data: {
-          responsibility: state.node?.role ?? "unresolved", engine: "xstate",
-          api: `${lifecycle.origin.package}:${lifecycle.origin.name}`,
-          fix: "Create and own actors in composition with useActorRef or an explicit start/stop lifecycle. UI consumes the actor through its workflow binding; effects implement injected ports.",
-        } });
-        return;
-      }
-      if (!managed) return;
-      if (runtime) {
-        if (!stateRuntimeConflicts(state.node, origins.map((origin) => ({ ...origin, node: origin.file ? state.nodeFor(origin.file) : null })), state.apis)) return;
-        const conflict = origins.find((origin) => origin.package) ?? origins.find((origin) => origin.file);
-        const api = conflict?.package ? `${conflict.package}:${conflict.name}` : conflict?.file ?? "unresolved module";
-        context.report({ node, messageId: "api", data: {
-          responsibility: "runtime", engine: state.policy.engine,
-          api, fix: "Keep this context/runtime limited to its own state owner and React APIs. Create workflow actors in composition and expose consumption through the selected binding.",
-        } });
-        return;
-      }
-      const conflict = origins.flatMap((origin) => apiDefinitions(origin, state.apis).map((api) => ({ origin, api })))
-        .find(({ api }) => stateEngineApiConflicts(state.policy, api));
-      if (!conflict) return;
-      const { origin, api } = conflict;
-      const fix = api.kind === "lifecycle" && binding && api.engine === "react" ? "Create shared React state in the selected runtime boundary and consume it through this binding; keep local component state in components or general UI hooks."
-        : api.kind === "lifecycle" && binding && api.engine === "zustand" ? "Define the store in the owning state model and consume it with the selected useStore binding."
-        : api.kind === "lifecycle" && binding && api.engine === "xstate" ? "Keep actor lifecycle in composition and consume workflow state through its selected binding."
-        : api.kind === "lifecycle" && !binding && api.engine === "react" ? "Keep shared React state creation in the native runtime; local component state belongs in components or general UI hooks."
-        : api.kind === "lifecycle" && !binding && api.engine === "zustand" ? "Use Zustand's createStore in the state model and consume it with the selected useStore binding."
-        : api.kind === "definition" && binding ? "Keep store creation in the owning store boundary and consume its state through this binding."
-        : api.kind === "binding" && !binding ? "Place React state and subscriptions in components or the selected UI binding; use framework-independent store definitions here."
-        : api.kind === "lifecycle" ? "Create, start and stop actor instances in composition; keep workflow logic definitions here."
-        : api.kind === "remote" ? "Keep remote cache in infrastructure and inject application contracts; store only separately owned drafts or interaction state here."
-        : `Use the selected ${state.policy.engine} engine for definitions in this boundary; keep independently owned state in its declared module.`;
-      context.report({ node, messageId: "api", data: { responsibility: state.policy.responsibility, engine: state.policy.engine, api: `${origin.package}:${origin.name}`, fix } });
-    });
-  },
-};
+    create(context) {
+      const state = stateContext(context);
+      if (!state?.reference) return {};
+      const responsibility = state.policy?.responsibility;
+      const activeRole = ["store", "action", "workflow", "binding", "runtime"].includes(responsibility) ||
+        state.reference.decisionRecord.some((entry) => entry.id === "workflow-engine" && entry.active && entry.value === "xstate");
+      if (!activeRole) return {};
+      const imports = stateImports(context, state);
+      return sharedRulePass(context, "state-engine", (dispatch) => imports.visitors((origins, node) => dispatch(origins, node)), (origins, node) => {
+        const apis = origins.flatMap((origin) => stateApiDefinitions(origin, state.apis).map((api) => ({ origin, api })));
+        const emitted = new Set();
+        const emit = (id, data = {}) => {
+          if (emitted.has(id)) return;
+          emitted.add(id);
+          if (id !== ruleId) return;
+          context.report({ node, messageId: "violation", ...(id.startsWith("state-") ? { data } : {}) });
+        };
+
+        if (state.policy?.module === "global-state" && responsibility === "store" && origins.some((origin) => {
+          const target = origin.file && state.nodeFor(origin.file);
+          return globalStateDependencyConflicts(state.node, target);
+        })) emit("boundary-026");
+
+        if (responsibility === "runtime") {
+          const runtimeDependencies = origins.map((origin) => ({ ...origin, node: origin.file ? state.nodeFor(origin.file) : null }));
+          const hasRuntimeConflict = stateRuntimeConflicts(state.node, runtimeDependencies, state.apis);
+          if (hasRuntimeConflict) {
+            for (const origin of origins) {
+              const target = origin.file && state.nodeFor(origin.file);
+              if (target?.statePolicy && (target.owner !== state.node.owner || target.statePolicy.module !== state.policy.module)) emit("boundary-028");
+              if (target?.statePolicy && target.owner === state.node.owner && target.statePolicy.module === state.policy.module &&
+                  !["store", "action", "runtime"].includes(target.statePolicy.responsibility)) emit("boundary-029");
+              if (origin.file && !target?.statePolicy) emit("boundary-029");
+              if (origin.package) {
+                const definitions = stateApiDefinitions(origin, state.apis);
+                if (!definitions.length || definitions.some((api) => api.engine !== "react" || !["binding", "lifecycle"].includes(api.kind))) emit("boundary-030");
+              }
+            }
+          }
+        }
+
+        for (const { origin, api } of apis) {
+          const importedApi = `${origin.package}:${origin.name}${origin.trail?.length ? `.${origin.trail.join(".")}` : ""}`;
+          const detail = { responsibility: responsibility ?? "unassigned", engine: state.policy?.engine ?? api.engine, api: importedApi };
+          const engineConflict = state.policy ? stateEngineApiConflicts(state.policy, api) : false;
+          if (api.kind === "remote" && ["store", "action", "binding"].includes(responsibility)) emit("boundary-027");
+          if (["store", "action", "workflow"].includes(responsibility) && ["definition", "lifecycle"].includes(api.kind) &&
+              state.policy?.engine !== "custom" && api.engine !== state.policy?.engine) emit("state-001", detail);
+          if (api.kind === "binding" && responsibility === "binding" && engineConflict) emit("state-002", detail);
+          if (api.kind === "binding" && ["store", "action", "workflow"].includes(responsibility) && engineConflict &&
+              !(origin.package === "react" && ["useState", "useReducer", "createContext"].includes(origin.name))) emit("state-003", detail);
+          if (api.kind === "definition" && responsibility === "binding" && engineConflict) emit("state-004", detail);
+          if (api.kind === "lifecycle" && state.node?.role !== "composition" &&
+              (responsibility && responsibility !== "runtime" && engineConflict || !responsibility && api.engine === "xstate")) emit("state-005", detail);
+        }
+      });
+    },
+  };
+}
+
+export const engineRules = Object.freeze(Object.fromEntries(engineIds.map((id) => [id, rule(id)])));
