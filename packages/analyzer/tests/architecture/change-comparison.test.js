@@ -1,3 +1,4 @@
+import { compareArchitectureContracts } from "../../src/composition/decision-preview.js";
 import { describe, expect, it } from "vitest";
 import { compareArchitectureChange, createReferenceArchitecture, materializeArchitecture } from "@repoatlas/analyzer/architecture";
 
@@ -12,7 +13,7 @@ describe("browser-safe change comparison", () => {
     const before = structuredClone(contract);
     const billing = createReferenceArchitecture({ architecture: contract.architecture, featureName: "billing" });
     const result = compareArchitectureChange({ contract, change: { kind: "organize-api", feature: "orders", ...preset("advanced") } });
-    expect(result.apiVersion).toBe("repoatlas.architecture-change/v1");
+    expect(result.apiVersion).toBe("repoatlas.architecture-change/v2");
     expect(result.choices.explicit).toContainEqual({ field: "architecture.features.orders.presets.backend-integration.preset", before: "simple", after: "advanced" });
     expect(result.choices.effective).toContainEqual(expect.objectContaining({ id: "api-operations",
       after: expect.objectContaining({ value: "read-write", module: "backend-integration", scope: "feature", owner: "orders", source: "feature" }) }));
@@ -66,6 +67,29 @@ describe("browser-safe change comparison", () => {
     { kind: "organize-api", feature: "orders", presets: { "backend-integration": { preset: "advanced", version: 99 } } },
   ])("rejects invalid scope, version or executable fields: %j", (change) => {
     expect(() => compareArchitectureChange({ contract, change })).toThrow();
+  });
+
+  it("distinguishes requested library selection from its accompanying extension changes", () => {
+    const result = compareArchitectureChange({ contract, change: { kind: "configure-library", feature: "orders",
+      decisions: { "server-cache-library": "tanstack-query" } } });
+    expect(result.comparison.configurationChanges).toContainEqual(expect.objectContaining({
+      path: "architecture.features.orders.decisions.server-cache-library", after: "tanstack-query", requested: true,
+    }));
+    expect(result.comparison.configurationChanges).toContainEqual(expect.objectContaining({
+      path: "architecture.features.orders.extensions.server-cache", after: true, requested: false,
+    }));
+    expect(result.comparison.comparedOwners).toEqual(["billing", "orders", "repository"]);
+  });
+
+  it("derives an exact config diff for a structural-only contract comparison", () => {
+    const before = { architecture: { features: { orders: { decisions: { "use-case-organization": "flat" } } } } };
+    const after = { architecture: { features: { orders: { decisions: { "use-case-organization": "read-write" } } } } };
+    const result = compareArchitectureContracts({ before, after });
+    expect(result.outcome).toBe("config-only");
+    expect(result.configurationChanges).toContainEqual(expect.objectContaining({
+      path: "architecture.features.orders.decisions.use-case-organization", before: "flat", after: "read-write",
+    }));
+    expect(result.consequences.structure.length).toBeGreaterThan(0);
   });
 
   it("reports unknown operations without silently changing their intent", () => {

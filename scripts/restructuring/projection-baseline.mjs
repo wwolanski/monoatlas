@@ -24,7 +24,7 @@ const seedEntryFields = [
   "contentFingerprintOrNull", "contentSha256OrNull", "metadataSha256",
 ];
 const largeOperationFields = new Set(["before", "after", "content", "contents"]);
-const hashedPlanSections = ["targetContract", "choices", "boundaries", "moduleBoundaries", "policies",
+const hashedPlanSections = ["comparison", "targetContract", "choices", "boundaries", "moduleBoundaries", "policies",
   "repositoryRequirements", "stateChange", "libraryIntegration", "impact", "limitations", "preconditions"];
 
 const seedScenarios = [

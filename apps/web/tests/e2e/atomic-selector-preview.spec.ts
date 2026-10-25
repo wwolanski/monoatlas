@@ -24,9 +24,12 @@ test("previews the atomic selector change, keeps the design unchanged, and then 
   const policy = configuration.getByRole("region", { name: "Policy effects for UI state selectors", exact: true });
   await policy.getByRole("tab", { name: /^Linked checks/ }).click();
   const checks = policy.getByRole("tabpanel", { name: /^Linked checks/ });
+  await expect(policy.getByRole("tab", { name: /^Linked checks/ })).toContainText("0");
+  await expect(checks.getByRole("region", { name: "Applied requirements" })).toContainText("No active requirements");
+  await checks.getByText(/^Inactive or unresolved references/).click();
   for (const rule of atomicRules) {
     const row = checks.locator(".configuration-policy-check").filter({ hasText: rule });
-    await expect(row).toContainText("No applicable application in this scope.");
+    await expect(row).toContainText("Policy conditions do not activate this requirement in this scope.");
     await expect(row).toContainText("Out of scope");
   }
   await expect(checks.getByText("STATE-009", { exact: true })).toHaveCount(0);

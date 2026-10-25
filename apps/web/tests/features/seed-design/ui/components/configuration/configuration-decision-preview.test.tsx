@@ -57,8 +57,12 @@ describe("atomic selector decisions in configuration", () => {
     showPolicy(decision, owner, "colocated");
     fireEvent.mouseDown(screen.getByRole("tab", { name: /^Linked checks/ }), { button: 0 });
     const checks = screen.getByRole("tabpanel", { name: /^Linked checks/ });
+    expect(screen.getByRole("tab", { name: /^Linked checks/ })).toHaveTextContent(/Linked checks\s*0/);
+    expect(within(checks).getByRole("region", { name: "Applied requirements" })).toHaveTextContent("No active requirements");
+    for (const rule of atomicRules) expect(within(checks).getByText(rule, { exact: true })).not.toBeVisible();
+    fireEvent.click(within(checks).getByText(/^Inactive or unresolved references/));
     for (const rule of atomicRules) expect(within(checks).getByText(rule, { exact: true })).toBeVisible();
-    expect(within(checks).getAllByText("No applicable application in this scope.").length).toBeGreaterThanOrEqual(3);
+    expect(within(checks).getAllByText("Policy conditions do not activate this requirement in this scope.").length).toBeGreaterThanOrEqual(3);
     expect(checks).not.toHaveTextContent("Applicable ·");
     expect(checks).not.toHaveTextContent("passed");
   });

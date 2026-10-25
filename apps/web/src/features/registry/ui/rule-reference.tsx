@@ -16,10 +16,10 @@ export function RuleReference({ code }: { code: string }): ReactElement {
   if (!row) return <span className="rule-reference-unavailable">{code} · Description unavailable</span>;
   const color = ruleColor(row);
   return <Dialog.Root>
-    <Tooltip content={<span><strong>{row.displayName}</strong><br />{row.summary}<br /><span>Click for the full explanation and configuration.</span></span>} delayDuration={250} maxWidth="340px">
+    <Tooltip content={<span><strong>{row.summary || row.displayName}</strong><br />{row.kind === "project-validation" ? "Project validation" : "Rule"} · {row.family} · {row.subject}<br /><span>Click for the full explanation and configuration.</span></span>} delayDuration={250} maxWidth="340px">
       <Dialog.Trigger>
-        <button type="button" className="rule-reference" aria-label={`Read ${code}: ${row.displayName}`}>
-          <RuleIcon row={row} /><code style={{ color: `var(--${color}-11)` }}>{code}</code><span>{row.displayName}</span>
+        <button type="button" className="rule-reference" aria-label={`Read ${code}: ${row.summary || row.displayName}`}>
+          <RuleIcon row={row} /><code style={{ color: `var(--${color}-11)` }}>{code}</code><span>{row.summary || row.displayName}</span>
         </button>
       </Dialog.Trigger>
     </Tooltip>
@@ -28,12 +28,12 @@ export function RuleReference({ code }: { code: string }): ReactElement {
         <RuleIcon row={row} />
         <div className="rule-reference-heading">
           <div className="rule-reference-category"><Badge color={color} variant="soft">{row.directoryLabel}</Badge></div>
-          <Dialog.Title>{code} · {row.displayName}</Dialog.Title>
+          <Dialog.Title>{code} · {row.summary || row.displayName}</Dialog.Title>
         </div>
         <Dialog.Close><IconButton variant="ghost" color="gray" aria-label="Close rule details"><Cross2Icon /></IconButton></Dialog.Close>
       </div>
       <div className="rule-reference-message" style={{ borderColor: `var(--${color}-6)`, backgroundColor: `var(--${color}-2)` }}>
-        <span className="section-label" style={{ color: `var(--${color}-11)` }}>Rule message</span>
+        <span className="section-label" style={{ color: `var(--${color}-11)` }}>Requirement</span>
         <Dialog.Description size="3" weight="medium">{row.summary}</Dialog.Description>
       </div>
       <RuleInspector row={row} showHeading={false} />

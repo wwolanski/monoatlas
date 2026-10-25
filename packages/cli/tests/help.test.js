@@ -126,8 +126,8 @@ describe("CLI help", () => {
     expect(apply).toMatch(/library\/state plans retain their semantic tasks and skip verification/);
 
     const rules = await helpText(["rules", "--help"]);
-    expect(rules).toMatch(/JSON/);
-    expect(rules).not.toContain("--format");
+    expect(rules).toContain("--format text|json");
+    expect(rules).toContain("families and subjects");
   });
 
   it("documents lint forwarding and the check-only execution switches", async () => {

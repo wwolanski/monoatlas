@@ -1,3 +1,4 @@
+import { compareArchitectureContracts } from "#src/composition/decision-preview.js";
 import { createSeedDesign as design, createSeedProject as project } from "#src/application/seed/seed-project.js";
 import { getArchitectureSeedPlan as plan } from "#src/application/seed/seed-plan.js";
 import { createSeedDesignFromPreset as preset } from "#src/application/seed/seed-presets.js";
@@ -44,5 +45,5 @@ export function createSeedDesignFromPreset(id, overrides) {
 }
 
 export function compareArchitectureChange(input) {
-  return compare(input, { getArchitectureSeedPlan });
+  return compare(input, { getArchitectureSeedPlan, compareArchitectureContracts });
 }

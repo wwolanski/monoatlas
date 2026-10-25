@@ -7,7 +7,7 @@ const definition = { code: "STRUCTURE-004", certainty: "deterministic", capabili
 const base = { rules: [definition.code], path: target, definitions: [definition], controls: { [definition.code]: { enabled: true } }, availableExecutors: [executor] };
 function coverage(options = {}) { return getControlCoverage({ ...base, ...options }); }
 function evidence({ status = "completed", paths = [target], observed = true } = {}) {
-  return { apiVersion: "repoatlas.execution/v1", records: [{ executor, status,
+  return { apiVersion: "repoatlas.execution/v1", records: [{ executor, ruleId: definition.code, status,
     scope: { kind: "paths", paths, coverage: observed ? "observed" : "unknown", description: "Checked structural boundaries only." },
     ...(status === "failed" ? { error: "Traversal failed" } : {}) }] };
 }
@@ -39,6 +39,34 @@ describe("control coverage keeps intent, configuration and evidence separate", (
     expect(coverage({ path: null, execution: evidence() }).rules[0].status).toBe("unknown");
   });
 
+  it("requires the public rule ID even when only one shared executor definition is supplied", () => {
+    const execution = evidence();
+    delete execution.records[0].ruleId;
+    expect(coverage({ execution }).rules[0].status).toBe("unknown");
+    execution.records[0].ruleId = "STRUCTURE-005";
+    expect(coverage({ execution }).rules[0]).toMatchObject({ status: "unknown", executors: [{ evidence: [] }] });
+  });
+
+  it("accepts exact execution evidence when availability has not been confirmed separately", () => {
+    expect(coverage({ availableExecutors: null, execution: evidence() }).rules[0])
+      .toMatchObject({ status: "passed", executors: [{ availability: "unknown", status: "passed" }] });
+  });
+
+  it("does not report a resolved requirement while its applicable owner or parameters remain unknown", () => {
+    const application = (applicability, paths = [target], unresolvedInputs = []) => ({
+      ruleId: definition.code, owner: paths[0], target: { paths }, applicability, unresolvedInputs,
+    });
+    const project = (applications, options = {}) => coverage({ execution: evidence(),
+      ruleApplications: { apiVersion: "repoatlas.rule-applications/v1", applications }, ...options }).rules[0];
+    expect(project([application("unknown")]).status).toBe("unknown");
+    expect(project([application("applicable", [target], [{ path: "architecture.decisions" }])]).status).toBe("unknown");
+    expect(project([application("applicable"), application("unknown")]).status).toBe("unknown");
+    expect(project([application("applicable"), application("unknown", [`${target}-other`])]).status).toBe("passed");
+    expect(project([application("out-of-scope")]).status).toBe("out-of-scope");
+    expect(project([application("unknown")], { controls: { [definition.code]: { enabled: false } } }).status).toBe("disabled");
+    expect(project([application("unknown")], { diagnostics: [{ ruleId: definition.code, location: { file: target } }] }).status).toBe("violations");
+  });
+
   it("distinguishes failures and positive evidence of a violation", () => {
     expect(coverage({ execution: evidence({ status: "failed" }) }).rules[0]).toMatchObject({ status: "failed", executors: [{ error: "Traversal failed" }] });
     const diagnostic = { ruleId: definition.code, location: { file: target } };
@@ -49,6 +77,7 @@ describe("control coverage keeps intent, configuration and evidence separate", (
   it("keeps review separate even when related checks pass", () => {
     const review = { id: "ownership", label: "Ownership", description: "Review responsibility." };
     expect(coverage({ execution: evidence(), reviews: [review] }).reviews).toEqual([{ ...review, status: "review" }]);
+    expect(coverage({ execution: evidence(), definitions: [{ ...definition, certainty: "semantic-review" }] }).rules[0].status).toBe("review");
   });
 
   it("does not mark an observed boundary passed when its subtree has a violation", () => {

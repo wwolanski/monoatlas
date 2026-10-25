@@ -1,6 +1,35 @@
 import type { ArchitectureInput, ReferenceArchitecturePaths, ArchitectureScope } from "#src/domain/architecture/model.js";
 import type { RuleApplicationComparison } from "#src/domain/rules/rule-applications.js";
 
+/** Shared effective-contract difference used by decision previews and change plans. */
+export interface ArchitectureContractComparison {
+  readonly apiVersion: "repoatlas.architecture-contract-comparison/v1";
+  readonly outcome: "requirements-changed" | "origins-only" | "config-only" | "unchanged" | "unresolved";
+  readonly configurationChanges: readonly {
+    readonly path: string; readonly operation: "add" | "replace" | "remove";
+    readonly before: unknown; readonly after: unknown; readonly requested: boolean; readonly reason: string;
+  }[];
+  readonly applications: RuleApplicationComparison;
+  readonly requirements: RuleApplicationComparison;
+  readonly validations: RuleApplicationComparison;
+  readonly counts: { readonly rules: { readonly controls: number; readonly applications: number }; readonly validations: { readonly controls: number; readonly applications: number } };
+  readonly comparedOwners: readonly string[];
+  readonly effects: {
+    readonly apiVersion: string;
+    readonly changes: readonly {
+      readonly instanceId: string; readonly definitionId: string; readonly owner: string; readonly status: string;
+      readonly changed: readonly string[]; readonly before: unknown; readonly after: unknown;
+    }[];
+  };
+  readonly consequences: {
+    readonly structure: readonly { readonly id: string; readonly before: unknown; readonly after: unknown }[];
+    readonly dependencies: readonly { readonly id: string; readonly before: unknown; readonly after: unknown }[];
+    readonly reviews: readonly { readonly id: string; readonly before: unknown; readonly after: unknown }[];
+  };
+  readonly execution: { readonly status: "not-run" };
+  readonly limitations: readonly string[];
+}
+
 export interface DecisionPreviewConflict {
   readonly code: string;
   readonly message: string;
@@ -65,3 +94,15 @@ export interface ArchitectureDecisionPreview {
   readonly execution: { readonly status: "not-run" };
   readonly limitations: readonly string[];
 }
+
+/** Internal composition port shared by previews and workspace planning. */
+export function compareArchitectureContracts(input: {
+  readonly before: { readonly architecture: ArchitectureInput; readonly rules?: Readonly<Record<string, unknown>> };
+  readonly after: { readonly architecture: ArchitectureInput; readonly rules?: Readonly<Record<string, unknown>> };
+  readonly paths?: Partial<ReferenceArchitecturePaths>;
+  readonly featureName?: string;
+  readonly featureNames?: readonly string[];
+  readonly beforeFeatureNames?: readonly string[];
+  readonly afterFeatureNames?: readonly string[];
+  readonly configurationChanges?: readonly DecisionConfigurationChange[];
+}): ArchitectureContractComparison;

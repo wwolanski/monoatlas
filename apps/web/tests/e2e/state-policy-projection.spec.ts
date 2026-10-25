@@ -43,7 +43,10 @@ test("projects and compares the actual state strategy through the existing polic
   await strategy.getByRole("button", { name: "Policy effects for Zustand subscription strategy", exact: true }).click();
   const effects = page.getByRole("region", { name: "Policy effects for Zustand subscription strategy", exact: true });
   await effects.getByRole("tab", { name: /^Linked checks/ }).click();
+  await expect(effects.getByRole("region", { name: "Applied requirements", exact: true })).not.toContainText("ZUSTAND-003");
+  await effects.getByText(/^Inactive or unresolved references/).click();
   await expect(effects.getByRole("button", { name: /^Read ZUSTAND-003:/ })).toBeVisible();
+  await expect(effects.locator(".configuration-policy-check").filter({ hasText: "ZUSTAND-003" })).toContainText("Out of scope");
   await effects.getByRole("tab", { name: /^Policy effects/ }).click();
   await effects.getByRole("button", { name: "Show Zustand subscription strategy in structure", exact: true }).click();
   const projection = page.getByRole("region", { name: "Policy projection", exact: true });

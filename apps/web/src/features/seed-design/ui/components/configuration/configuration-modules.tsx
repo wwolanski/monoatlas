@@ -80,7 +80,7 @@ export function ConfigurationModules({ moduleIds, options, reference, featureNam
               {decisionControl}
               <p className="field-hint">{selectedOption?.description ?? definition.description}</p>
               {currentDecision && <p className="field-hint">Effective value: {currentDecision.value} · {currentDecision.scope}: {currentDecision.owner} · source: {currentDecision.source}{currentDecision.preset ? ` (${currentDecision.preset.preset}@${currentDecision.preset.version})` : ""}</p>}
-              {effects.length > 0 && onOpenPolicyEffects && <button className="configuration-policy-link" type="button" aria-label={`Policy effects for ${definition.label}`} onClick={(event) => onOpenPolicyEffects(decisionId, effects[0].owner, event.currentTarget)}>
+              {onOpenPolicyEffects && <button className="configuration-policy-link" type="button" aria-label={`Policy effects for ${definition.label}`} onClick={(event) => onOpenPolicyEffects(decisionId, definition.scope === "repository" ? "repository" : normalizedFeatureName, event.currentTarget)}>
                 <span>Policy effects <span className="configuration-policy-count">{effects.length}</span></span><ArrowRightIcon aria-hidden="true" />
               </button>}
               {crossModuleEffects.length > 0 && <div className="influence-chips" role="list" aria-label={`Modules affected by ${definition.label}`}>

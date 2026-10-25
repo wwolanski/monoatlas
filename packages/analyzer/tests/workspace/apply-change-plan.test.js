@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { parse, stringify } from "yaml";
@@ -35,8 +35,9 @@ function snapshot(root) {
 }
 async function interruptedProcess(root, plan, operation, interception) {
   const entry = fileURLToPath(new URL(operation === "apply" ? "../../src/public/index.js" : "../../src/public/workspace.js", import.meta.url));
-  const script = `import fs from 'node:fs'; ${interception}; const api = await import(${JSON.stringify(entry)}); await api.${operation === "apply" ? "applyRepositoryChangePlan" : "recoverRepositoryChangePlan"}({ root: ${JSON.stringify(root)}, plan: ${JSON.stringify(plan)} });`;
-  const child = spawn(globalThis.process.execPath, ["--input-type=module", "-e", script], { stdio: ["ignore", "pipe", "pipe"] });
+  const script = `import fs from 'node:fs'; ${interception}; const api = await import(${JSON.stringify(pathToFileURL(entry).href)}); await api.${operation === "apply" ? "applyRepositoryChangePlan" : "recoverRepositoryChangePlan"}({ root: ${JSON.stringify(root)}, plan: ${JSON.stringify(plan)} });`;
+  const child = spawn(globalThis.process.execPath, ["--input-type=module"], { stdio: ["pipe", "pipe", "pipe"] });
+  child.stdin.end(script);
   let stderr = "";
   child.stderr.on("data", (data) => { stderr += data; });
   const exit = await new Promise((resolve, reject) => { child.on("error", reject); child.on("exit", resolve); });
@@ -45,8 +46,9 @@ async function interruptedProcess(root, plan, operation, interception) {
 }
 async function recoverInProcess(root, plan) {
   const entry = fileURLToPath(new URL("../../src/public/workspace.js", import.meta.url));
-  const script = `const api = await import(${JSON.stringify(entry)}); process.stdout.write(JSON.stringify(api.recoverRepositoryChangePlan({ root: ${JSON.stringify(root)}, plan: ${JSON.stringify(plan)} })));`;
-  const child = spawn(globalThis.process.execPath, ["--input-type=module", "-e", script], { stdio: ["ignore", "pipe", "pipe"] });
+  const script = `const api = await import(${JSON.stringify(pathToFileURL(entry).href)}); process.stdout.write(JSON.stringify(api.recoverRepositoryChangePlan({ root: ${JSON.stringify(root)}, plan: ${JSON.stringify(plan)} })));`;
+  const child = spawn(globalThis.process.execPath, ["--input-type=module"], { stdio: ["pipe", "pipe", "pipe"] });
+  child.stdin.end(script);
   let stdout = "";
   let stderr = "";
   child.stdout.on("data", (data) => { stdout += data; });
@@ -254,8 +256,11 @@ describe("applying a reviewed repository change plan", () => {
     const plan = planFor(root);
     const marker = path.join(os.tmpdir(), `repoatlas-lock-${process.pid}-${Date.now()}-${Math.random()}.ready`);
     const entry = fileURLToPath(new URL("../../src/composition/change-execution.js", import.meta.url));
-    const script = `import fs from 'node:fs'; const { executeRepositoryChangePlan } = await import(${JSON.stringify(entry)}); const result = await executeRepositoryChangePlan({ root: ${JSON.stringify(root)}, plan: ${JSON.stringify(plan)}, verify: async () => { fs.writeFileSync(${JSON.stringify(marker)}, 'ready'); await new Promise(resolve => process.stdin.once('data', resolve)); return { ok: true, diagnostics: [], errors: [], summary: {}, providerSummary: {}, execution: {}, coverage: {} }; } }); process.stdout.write(JSON.stringify(result));`;
-    const child = spawn(globalThis.process.execPath, ["--input-type=module", "-e", script], { stdio: ["pipe", "pipe", "pipe"] });
+    const script = `import fs from 'node:fs'; const { executeRepositoryChangePlan } = await import(${JSON.stringify(pathToFileURL(entry).href)}); const result = await executeRepositoryChangePlan({ root: ${JSON.stringify(root)}, plan: ${JSON.stringify(plan)}, verify: async () => { fs.writeFileSync(${JSON.stringify(marker)}, 'ready'); await new Promise(resolve => process.stdin.once('data', resolve)); return { ok: true, diagnostics: [], errors: [], summary: {}, providerSummary: {}, execution: {}, coverage: {} }; } }); process.stdout.write(JSON.stringify(result));`;
+    // Keep stdin available for the verification signal; plan JSON may exceed argv limits.
+    const child = spawn(globalThis.process.execPath, ["--input-type=module", "-e",
+      "await import('data:text/javascript;base64,' + (await import('node:fs')).readFileSync(3).toString('base64'))"], { stdio: ["pipe", "pipe", "pipe", "pipe"] });
+    child.stdio[3].end(script);
     let stdout = "";
     let stderr = "";
     child.stdout.on("data", (data) => { stdout += data; });
@@ -270,7 +275,7 @@ describe("applying a reviewed repository change plan", () => {
       while (!fs.existsSync(marker) && Date.now() < deadline && child.exitCode === null) {
         await new Promise((resolve) => setTimeout(resolve, 10));
       }
-      expect(fs.existsSync(marker)).toBe(true);
+      expect(fs.existsSync(marker), stderr.slice(0, 300)).toBe(true);
       const duringVerification = snapshot(root);
       expect(recoverRepositoryChangePlan({ root, plan })).toMatchObject({
         ok: false, status: "rejected", issues: [expect.objectContaining({ code: "change-in-progress" })],
@@ -331,8 +336,9 @@ describe("applying a reviewed repository change plan", () => {
     const entry = fileURLToPath(new URL("../../src/public/index.js", import.meta.url));
     // Terminate after link, before the post-write journal update. The staged inode
     // recorded before publication lets the next process safely recognize ownership.
-    const script = `import fs from 'node:fs'; const original = fs.linkSync; fs.linkSync = (from, to) => { original(from, to); if (to.endsWith('/billing/index.ts')) process.exit(71); }; const { applyRepositoryChangePlan } = await import(${JSON.stringify(entry)}); await applyRepositoryChangePlan({ root: ${JSON.stringify(root)}, plan: JSON.parse(fs.readFileSync(${JSON.stringify(file)}, 'utf8')) });`;
-    const child = spawn(globalThis.process.execPath, ["--input-type=module", "-e", script], { stdio: ["ignore", "pipe", "pipe"] });
+    const script = `import fs from 'node:fs'; const original = fs.linkSync; fs.linkSync = (from, to) => { original(from, to); if (to.endsWith('/billing/index.ts')) process.exit(71); }; const { applyRepositoryChangePlan } = await import(${JSON.stringify(pathToFileURL(entry).href)}); await applyRepositoryChangePlan({ root: ${JSON.stringify(root)}, plan: JSON.parse(fs.readFileSync(${JSON.stringify(file)}, 'utf8')) });`;
+    const child = spawn(globalThis.process.execPath, ["--input-type=module"], { stdio: ["pipe", "pipe", "pipe"] });
+  child.stdin.end(script);
     let stderr = "";
     child.stderr.on("data", (data) => { stderr += data; });
     const exit = await new Promise((resolve, reject) => { child.on("error", reject); child.on("exit", resolve); });

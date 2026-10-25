@@ -13,11 +13,6 @@ export function getControlCoverage({
   }
   const byId = new Map(definitions.map((definition) => [definition.code, definition]));
   const key = (executor) => `${executor.provider}:${executor.integration}:${executor.rule}`;
-  const executorRules = new Map();
-  for (const definition of definitions) for (const executor of definition.executors ?? []) {
-    if (!executorRules.has(key(executor))) executorRules.set(key(executor), new Set());
-    executorRules.get(key(executor)).add(definition.code);
-  }
   const available = availableExecutors === null ? null : new Set(availableExecutors.map(key));
   const unknown = new Set(unknownExecutors.map(key));
   const items = [...new Set(rules)].sort().map((ruleId) => {
@@ -25,6 +20,7 @@ export function getControlCoverage({
     const applications = ruleApplications?.applications.filter((application) => application.ruleId === ruleId &&
       (path === null || application.target.paths.some((target) => target === "." || path === target || path.startsWith(`${target}/`)))) ?? [];
     const outOfScope = applications.length > 0 && applications.every((application) => application.applicability === "out-of-scope");
+    const unresolved = applications.some((application) => application.applicability === "unknown" || application.unresolvedInputs?.length);
     const control = controls?.[ruleId];
     const configuration = {
       enabled: control?.enabled ?? null,
@@ -44,7 +40,9 @@ export function getControlCoverage({
           ? execution?.records.find((record) => record.executor.provider === "eslint" &&
             record.executor.integration === "command" && record.status === "failed") : null);
       const observed = records.filter((record) => record.status === "completed" &&
-        (record.ruleId === ruleId || executorRules.get(key(executor))?.size === 1) &&
+        // A filtered definition list cannot establish that an old executor
+        // checked this requirement. Positive evidence must name its public ID.
+        record.ruleId === ruleId &&
         record.scope.coverage === "observed" && path !== null && record.scope.paths.includes(path));
       let status = "not-run";
       if (availability === "unavailable") status = "unavailable";
@@ -66,7 +64,7 @@ export function getControlCoverage({
     else if (!executors.length || executors.every((executor) => executor.status === "unavailable")) status = "unavailable";
     else if (executors.some((executor) => executor.status === "failed")) status = "failed";
     else if (findings.length) status = "violations";
-    else if (executors.every((executor) => executor.status === "passed")) status = "passed";
+    else if (!unresolved && executors.every((executor) => executor.status === "passed")) status = "passed";
     else if (executors.every((executor) => executor.status === "provider-disabled")) status = "provider-disabled";
     else if (executors.every((executor) => executor.status === "command-excluded")) status = "command-excluded";
     else if (execution) status = "unknown";

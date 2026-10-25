@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { comparisonText } from "#cli/presentation/decision-preview.js";
 import path from "node:path";
 import { planRepositoryChange, validateRepositoryChangePlan, saveRepositoryChangePlan } from "@repoatlas/analyzer/workspace";
 
@@ -11,6 +12,7 @@ function planText(plan) {
   const scopeLabel = plan.scope.kind === "repository" ? `Repository (${plan.scope.path})` : `Feature: ${plan.scope.feature} (${plan.scope.path})`;
   const lines = [`RepoAtlas change plan — ${plan.status}`, `Plan: ${plan.id}`, scopeLabel,
     `${execution}; this is a review document. Checks: not run.`];
+  if (plan.comparison) lines.push(comparisonText(plan.comparison));
   for (const choice of plan.choices.explicit) lines.push(`Explicit: ${choice.field}: ${JSON.stringify(choice.before)} -> ${JSON.stringify(choice.after)}`);
   for (const choice of plan.choices.effective) lines.push(`Effective: ${choice.id}: ${choice.before?.value ?? "none"} -> ${choice.after?.value ?? "none"} (module: ${choice.after?.module}; scope: ${choice.after?.scope}; source: ${choice.after?.source})`);
   for (const operation of plan.operations) lines.push(`Operation: ${operation.kind} ${operation.path}${operation.to ? ` -> ${operation.to}` : ""} (${operation.automatic ? "mechanical" : "manual"}) — ${operation.reason.message}`);
@@ -59,7 +61,7 @@ export function runPlanCommand({ command, root, forwarded, format = "json", writ
     return { ok: plan.status !== "blocked", command, diagnostics: [], errors: [], plan, saved };
   } catch (error) {
     const errors = [{ stage: "planning", code: error.code ?? "PLAN_INPUT_ERROR", message: error.message }];
-    write(format === "json" ? JSON.stringify({ apiVersion: "repoatlas.change-plan/v1", command, errors }) : `ERROR ${errors[0].code}\n${error.message}`);
+    write(format === "json" ? JSON.stringify({ apiVersion: "repoatlas.change-plan/v2", command, errors }) : `ERROR ${errors[0].code}\n${error.message}`);
     return { ok: false, command, diagnostics: [], errors };
   }
 }

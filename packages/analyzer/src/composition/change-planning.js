@@ -1,3 +1,4 @@
+import { compareArchitectureContracts } from "#src/composition/decision-preview.js";
 import {
   planRepositoryChange as plan,
   saveRepositoryChangePlan as save,
@@ -8,11 +9,12 @@ import { createChangePlanningOperations } from "#src/infrastructure/workspace/ch
 
 /**
  * @typedef {ReturnType<typeof createChangePlanningOperations> & {
- *   getArchitectureSeedPlan: typeof getArchitectureSeedPlan
+ *   getArchitectureSeedPlan: typeof getArchitectureSeedPlan,
+ *   compareArchitectureContracts: typeof compareArchitectureContracts
  * }} ChangePlanningOperations
  */
 /** @type {ChangePlanningOperations} */
-const operations = { ...createChangePlanningOperations(), getArchitectureSeedPlan };
+const operations = { ...createChangePlanningOperations(), getArchitectureSeedPlan, compareArchitectureContracts };
 
 /** Compose synchronous repository observations with the browser-safe planner. */
 export function planRepositoryChange(input = {}) {

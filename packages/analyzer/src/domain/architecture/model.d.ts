@@ -908,8 +908,9 @@ export interface ArchitectureBoundaryShape {
   readonly requirement: ArchitectureFileRequirement | null;
 }
 
-export interface ArchitectureChangeComparison {
-  readonly apiVersion: "repoatlas.architecture-change/v1";
+export interface ArchitectureChangeComparison<TComparison = unknown> {
+  readonly apiVersion: "repoatlas.architecture-change/v2";
+  readonly comparison: TComparison;
   readonly supported: boolean;
   readonly stateChange?: {
     readonly apiVersion: "repoatlas.state-change/v1";

@@ -11,6 +11,36 @@ const roots = [];
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
 
 describe("selector pilot CLI rule inspection", () => {
+  it("keeps discovery and static inspection metadata consistent in text and JSON", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-static-metadata-"));
+    roots.push(root);
+    fs.mkdirSync(path.join(root, ".repoatlas"));
+    // A static description must work independently of repository configuration.
+    fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), "invalid: [");
+    const discoveryOutput = [];
+    await runRepoAtlas({ root, argv: ["rules", "--format=json"], write: (line) => discoveryOutput.push(line) });
+    const discovery = JSON.parse(discoveryOutput[0]);
+    expect(discovery.apiVersion).toBe("repoatlas.rule-discovery/v2");
+    fs.writeFileSync(path.join(root, ".repoatlas/index.js"), 'throw new Error("Static inspection must not load extensions");');
+    for (const id of ["PURITY-001", "STATE-010", "TYPECHECK-001"]) {
+      const result = await runRepoAtlas({ root, argv: ["inspect-rule", id], write() {} });
+      expect(discovery.rules.find((rule) => rule.id === id)).toEqual(result.inspection.rule);
+      const text = [];
+      await runRepoAtlas({ root, argv: ["inspect-rule", id, "--format=text"], write: (line) => text.push(line) });
+      for (const value of [result.inspection.rule.summary, result.inspection.rule.reason, result.inspection.rule.fix, result.inspection.rule.subject])
+        expect(text[0]).toContain(value);
+      expect(text[0]).toContain("Resolved parameter schema:");
+      expect(text[0]).toContain("effective activation requires path inspection");
+    }
+    fs.rmSync(path.join(root, ".repoatlas/index.js"));
+    const text = [];
+    await runRepoAtlas({ root, argv: ["rules", "--format=text"], write: (line) => text.push(line) });
+    expect(text[0]).toContain("TYPECHECK-001");
+    expect(text[0]).toContain("Kind: project-validation");
+    expect(text[0]).toContain("Reason:");
+    expect(text[0]).toContain("Fix:");
+  });
+
   it("inspects each atomic rule and rejects the retired umbrella without writes or provider execution", async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-selector-inspect-"));
     roots.push(root);

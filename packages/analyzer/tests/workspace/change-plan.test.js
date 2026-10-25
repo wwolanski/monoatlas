@@ -186,6 +186,7 @@ describe("repository change planning public API", () => {
     write(root, "client/src/features/returns/index.ts", "user file\n");
     const collided = planRepositoryChange({ root, change: { kind: "add-feature", feature: "returns" } });
     expect(collided.blockers).toContainEqual(expect.objectContaining({ code: "feature-already-exists", path: "client/src/features/returns" }));
+    expect(validateRepositoryChangePlan({ root, plan: collided }).valid).toBe(true);
   });
 
   it("classifies API files manually and reports incoming relative, alias, and re-export impacts", () => {

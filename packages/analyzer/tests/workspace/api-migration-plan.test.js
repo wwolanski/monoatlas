@@ -99,6 +99,9 @@ describe("explicit API migration planning", () => {
     expect(plan.preconditions).toContainEqual({ path: `${api}/read/fetch.ts`, kind: "missing" });
     write(root, "client/src/features/billing/infrastructure/api/unrelated.ts", "// unrelated work\n");
     expect(validateRepositoryChangePlan({ root, plan }).valid).toBe(true);
+    // Fresh planning may include the new sibling in its explanatory context;
+    // validation retains the reviewed local context and source preconditions.
+    expect(planFor(root).comparison.comparedOwners).toContain("billing");
     write(root, `${api}/helpers.ts`, "export const value = 43;\n");
     expect(validateRepositoryChangePlan({ root, plan }).valid).toBe(false);
   });

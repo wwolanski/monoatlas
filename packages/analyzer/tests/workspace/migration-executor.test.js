@@ -40,7 +40,8 @@ async function interruptDuringSourceBackup(root, plan, source, point) {
   const sourcePath = path.join(root, source);
   const backup = path.join(root, `.repoatlas/changes/${plan.id.slice(7)}-${plan.operations.filter((op) => op.kind === "create-directory").length + plan.operations.filter((op) => ["create-file", "update-file", "move-file"].includes(op.kind)).length}.stage`);
   const script = `import fs from 'node:fs'; const original = fs.unlinkSync; fs.unlinkSync = (target) => { if (target === ${JSON.stringify(sourcePath)} && ${JSON.stringify(point)} === 'after-link' && fs.existsSync(${JSON.stringify(backup)})) process.exit(71); const result = original(target); if (target === ${JSON.stringify(sourcePath)} && ${JSON.stringify(point)} === 'after-unlink') process.exit(71); return result; }; const api = await import(${JSON.stringify(entry)}); await api.applyRepositoryChangePlan({ root: ${JSON.stringify(root)}, plan: ${JSON.stringify(plan)} });`;
-  const child = spawn(globalThis.process.execPath, ["--input-type=module", "-e", script], { stdio: ["ignore", "pipe", "pipe"] });
+  const child = spawn(globalThis.process.execPath, ["--input-type=module"], { stdio: ["pipe", "pipe", "pipe"] });
+  child.stdin.end(script);
   let stderr = "";
   child.stderr.on("data", (data) => { stderr += data; });
   const exit = await new Promise((resolve, reject) => { child.on("error", reject); child.on("exit", resolve); });
@@ -54,7 +55,8 @@ async function interruptAfterDestinationPublish(root, plan, destination) {
   const script = "import fs from 'node:fs'; const original = fs.linkSync; fs.linkSync = (from, to) => { original(from, to); if (to === " +
     JSON.stringify(destinationPath) + ") process.exit(71); }; const api = await import(" + JSON.stringify(entry) +
     "); await api.applyRepositoryChangePlan({ root: " + JSON.stringify(root) + ", plan: " + JSON.stringify(plan) + " });";
-  const child = spawn(globalThis.process.execPath, ["--input-type=module", "-e", script], { stdio: ["ignore", "pipe", "pipe"] });
+  const child = spawn(globalThis.process.execPath, ["--input-type=module"], { stdio: ["pipe", "pipe", "pipe"] });
+  child.stdin.end(script);
   let stderr = "";
   child.stderr.on("data", (data) => { stderr += data; });
   const exit = await new Promise((resolve, reject) => { child.on("error", reject); child.on("exit", resolve); });
@@ -69,7 +71,8 @@ async function interruptDuringFinalization(root, plan) {
   const removeIndex = directories + writes;
   const backup = path.join(root, `.repoatlas/changes/${plan.id.slice(7)}-${removeIndex}.stage`);
   const script = `import fs from 'node:fs'; const original = fs.unlinkSync; fs.unlinkSync = (target) => { if (target === ${JSON.stringify(backup)}) process.exit(71); return original(target); }; const api = await import(${JSON.stringify(entry)}); await api.applyRepositoryChangePlan({ root: ${JSON.stringify(root)}, plan: ${JSON.stringify(plan)} });`;
-  const child = spawn(globalThis.process.execPath, ["--input-type=module", "-e", script], { stdio: ["ignore", "pipe", "pipe"] });
+  const child = spawn(globalThis.process.execPath, ["--input-type=module"], { stdio: ["pipe", "pipe", "pipe"] });
+  child.stdin.end(script);
   let stderr = "";
   child.stderr.on("data", (data) => { stderr += data; });
   const exit = await new Promise((resolve, reject) => { child.on("error", reject); child.on("exit", resolve); });
@@ -172,7 +175,8 @@ describe("applying reviewed API moves", () => {
     const original = fs.statSync(sourcePath);
     const entry = fileURLToPath(new URL("../../src/public/index.js", import.meta.url));
     const script = `import fs from 'node:fs'; const source = ${JSON.stringify(sourcePath)}; const link = fs.linkSync; fs.linkSync = (from, to) => { if (from === source && to.endsWith('.stage')) { const error = new Error('cross-device source backup'); error.code = 'EXDEV'; throw error; } return link(from, to); }; const api = await import(${JSON.stringify(entry)}); const result = await api.applyRepositoryChangePlan({ root: ${JSON.stringify(root)}, plan: ${JSON.stringify(plan)} }); process.exit(result.status === 'rolled-back' && result.issues.some((item) => item.code === 'write-failed') ? 0 : 72);`;
-    const child = spawn(globalThis.process.execPath, ["--input-type=module", "-e", script], { stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(globalThis.process.execPath, ["--input-type=module"], { stdio: ["pipe", "pipe", "pipe"] });
+    child.stdin.end(script);
     let stderr = "";
     child.stderr.on("data", (data) => { stderr += data; });
     const exit = await new Promise((resolve, reject) => { child.on("error", reject); child.on("exit", resolve); });

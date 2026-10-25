@@ -1,4 +1,5 @@
 import { inspectRepositoryPath, previewRepositoryDecision } from "@repoatlas/analyzer";
+import { applicationText, decisionPreviewText } from "#cli/presentation/decision-preview.js";
 import { configurationFailure } from "#cli/presentation/diagnostics.js";
 
 function inspectionText(inspection) {
@@ -34,27 +35,35 @@ function inspectionText(inspection) {
     for (const policy of context.policies) lines.push(`Policy: ${policy.id} — ${policy.description}`);
     if (context.rules.length) lines.push(`Related rules: ${context.rules.join(", ")}`);
     for (const review of context.reviews) lines.push(`Review: ${review.label} — ${review.description}`);
-    for (const decision of inspection.options?.decisions ?? []) {
-      lines.push(`Options: ${decision.id} (module: ${decision.module}; scope: ${decision.scope}; affects: ${decision.affects.join(", ")})`);
-      for (const option of decision.options) lines.push(`  ${option.value}: ${option.available ? "available" : "unavailable"}${option.reasons.length ? ` — ${option.reasons.map((reason) => `${reason.code}: ${reason.message}`).join("; ")}` : ""}`);
-    }
-    for (const profile of inspection.options?.presets ?? []) {
-      const selected = profile.current
-        ? `${profile.current.preset}@${profile.current.version} (${profile.current.status})`
-        : "not selected";
-      lines.push(`Preset options: ${profile.module} (scope: ${profile.scope}; current: ${selected})`);
-      for (const option of profile.options) {
-        const decisions = Object.entries(option.decisions ?? {}).map(([id, value]) => `${id}=${value}`).join(", ");
-        lines.push(`  ${option.value}@${option.version}: ${option.available ? "available" : "unavailable"}${decisions ? `; maps ${decisions}` : ""}${option.requires?.length ? `; requires ${option.requires.join(", ")}` : ""}${option.reasons?.length ? ` — ${option.reasons.map((reason) => `${reason.code}: ${reason.message}`).join("; ")}` : ""}`);
-      }
-    }
-    for (const extension of inspection.options?.extensions ?? []) {
-      for (const option of extension.options) lines.push(`Extension option: ${extension.id}=${option.value}: ${option.available ? "available" : "unavailable"}${option.reasons.length ? ` — ${option.reasons.map((reason) => `${reason.code}: ${reason.message}`).join("; ")}` : ""}`);
-    }
-    for (const rule of inspection.coverage?.rules ?? []) {
-      lines.push(`Control: ${rule.ruleId} — ${rule.status}; configured: ${rule.configuration.enabled}; executor: ${rule.executors.map((executor) => executor.availability).join(", ") || "unavailable"}`);
+  }
+  for (const decision of inspection.options?.decisions ?? []) {
+    lines.push(`Options: ${decision.id} (module: ${decision.module}; scope: ${decision.scope}; affects: ${decision.affects.join(", ")})`);
+    for (const option of decision.options) lines.push(`  ${option.value}: ${option.available ? "available" : "unavailable"}${option.reasons.length ? ` — ${option.reasons.map((reason) => `${reason.code}: ${reason.message}`).join("; ")}` : ""}`);
+  }
+  for (const profile of inspection.options?.presets ?? []) {
+    const selected = profile.current
+      ? `${profile.current.preset}@${profile.current.version} (${profile.current.status})`
+      : "not selected";
+    lines.push(`Preset options: ${profile.module} (scope: ${profile.scope}; current: ${selected})`);
+    for (const option of profile.options) {
+      const decisions = Object.entries(option.decisions ?? {}).map(([id, value]) => `${id}=${value}`).join(", ");
+      lines.push(`  ${option.value}@${option.version}: ${option.available ? "available" : "unavailable"}${decisions ? `; maps ${decisions}` : ""}${option.requires?.length ? `; requires ${option.requires.join(", ")}` : ""}${option.reasons?.length ? ` — ${option.reasons.map((reason) => `${reason.code}: ${reason.message}`).join("; ")}` : ""}`);
     }
   }
+  for (const extension of inspection.options?.extensions ?? []) {
+    for (const option of extension.options) lines.push(`Extension option: ${extension.id}=${option.value}: ${option.available ? "available" : "unavailable"}${option.reasons.length ? ` — ${option.reasons.map((reason) => `${reason.code}: ${reason.message}`).join("; ")}` : ""}`);
+  }
+  for (const rule of inspection.coverage?.rules ?? []) {
+    lines.push(`Control: ${rule.ruleId} — ${rule.status}; configured: ${rule.configuration.enabled}; executor: ${rule.executors.map((executor) => executor.availability).join(", ") || "unavailable"}`);
+  }
+  if (inspection.applications) {
+    const active = inspection.applications.applications.filter(({ applicability }) => applicability === "applicable");
+    const requirements = active.filter(({ kind }) => kind === "rule");
+    const validations = active.filter(({ kind }) => kind === "project-validation");
+    lines.push(`Active requirements: ${new Set(requirements.map(({ ruleId }) => ruleId)).size} controls; ${requirements.length} applications`,
+      `Active project validations: ${new Set(validations.map(({ ruleId }) => ruleId)).size} controls; ${validations.length} applications`);
+    for (const application of inspection.applications.applications) lines.push(...applicationText(application));
+  } else lines.push(`Rule applications: unavailable (${inspection.status}); activation and parameters are unresolved.`);
   for (const explanation of inspection.policy?.effects ?? []) {
     const { effect, evaluation, relation } = explanation;
     lines.push(`Effect: ${effect.definitionId} (${relation}; ${evaluation.permission}) — ${evaluation.reason}`,
@@ -66,33 +75,6 @@ function inspectionText(inspection) {
       lines.push(`  Cause: ${origin.parameter} (${origin.purpose}) ← ${decision.id}=${decision.value}; owner: ${decision.owner}; source: ${decision.source}`);
     }
   }
-  return lines.join("\n");
-}
-
-function decisionPreviewText(preview) {
-  const lines = [`RepoAtlas decision preview — ${preview.status}`, `Owner: ${preview.request.owner ?? "unresolved"}`,
-    `Decision: ${preview.request.decision}=${preview.request.value}`, `Outcome: ${preview.outcome}`, "Checks: not run."];
-  for (const [key, label] of [["enable", "Enables requirements"], ["disable", "Disables requirements"], ["change", "Changes parameters/scope"]]) {
-    const entries = preview.requirements?.[key] ?? [];
-    if (entries.length) lines.push(label + ":", ...entries.map((entry) => {
-      const application = entry.after ?? entry.before ?? entry;
-      return `  ${application.ruleId}: ${application.summary} — ${application.owner}; ${JSON.stringify(application.target)}; controls: ${JSON.stringify(application.controls)}`;
-    }));
-  }
-  for (const [key, label] of [["enable", "Enables project validations"], ["disable", "Disables project validations"], ["change", "Changes project validations"]]) {
-    const entries = preview.validations?.[key] ?? [];
-    if (entries.length) lines.push(label + ":", ...entries.map((entry) => {
-      const application = entry.after ?? entry.before ?? entry;
-      return `  ${application.ruleId}: ${application.summary} — ${application.owner}; controls: ${JSON.stringify(application.controls)}`;
-    }));
-  }
-  if (preview.configurationChanges.length) lines.push("Changes configuration:", ...preview.configurationChanges.map((change) =>
-    `  ${change.path}: ${JSON.stringify(change.before)} → ${JSON.stringify(change.after)} (${change.requested ? "requested" : "accompanying"}; ${change.reason})`));
-  for (const conflict of preview.conflicts) lines.push(`Conflict ${conflict.code}: ${conflict.message}${conflict.choices ? ` Choices: ${conflict.choices.join(", ")}.` : ""}`);
-  if (preview.outcome === "unchanged") lines.push("No configuration or requirement changes.");
-  if (preview.outcome === "origins-only") lines.push("Requirements are unchanged; their origins change.");
-  if (preview.outcome === "config-only") lines.push("Requirements are unchanged; configuration changes.");
-  if (preview.outcome === "unresolved") lines.push("The candidate is unresolved; a complete requirement difference is unavailable.");
   return lines.join("\n");
 }
 

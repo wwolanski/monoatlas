@@ -117,13 +117,13 @@ describe("repoatlas CLI", () => {
       write: (line) => output.push(line),
     });
 
-    expect(JSON.parse(output.join("")).rules).toContainEqual({
+    expect(JSON.parse(output.join("")).rules).toContainEqual(expect.objectContaining({
       id: "CUSTOM-101",
       summary: "Repository-owned policy.",
-    });
+    }));
   });
 
-  it("prints only rule IDs and summaries", async () => {
+  it("prints registry requirement metadata with a versioned discovery contract", async () => {
     const compactOutput = [];
     await runRepoAtlas({
       argv: ["rules"],
@@ -131,14 +131,14 @@ describe("repoatlas CLI", () => {
     });
 
     const compactRegistry = JSON.parse(compactOutput.join(""));
-    expect(compactRegistry.apiVersion).toBe("repoatlas.rule-discovery/v1");
-    expect(compactRegistry.rules.find(({ id }) => id === "TYPE-006")).toEqual({
+    expect(compactRegistry.apiVersion).toBe("repoatlas.rule-discovery/v2");
+    expect(compactRegistry.rules.find(({ id }) => id === "TYPE-006")).toMatchObject({
       id: "TYPE-006",
       summary: "A file inside a types/ tree must not be named types.ts.",
     });
     expect(
       compactRegistry.rules.every(
-        (rule) => Object.keys(rule).sort().join(",") === "id,summary",
+        (rule) => rule.kind && rule.family && rule.subject && rule.reason && rule.fix && rule.parametersSchema,
       ),
     ).toBe(true);
   });

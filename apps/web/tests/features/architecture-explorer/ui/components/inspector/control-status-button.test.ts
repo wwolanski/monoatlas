@@ -8,7 +8,7 @@ import { ControlStatusButton } from "@web/features/architecture-explorer/ui/comp
 const path = "src/features/orders";
 const executor = { provider: "fixture", integration: "script", rule: "BOUNDARY-003" };
 const common = { path, rules: ["BOUNDARY-003"], definitions: [{ code: "BOUNDARY-003", executors: [executor] }] };
-const execution = { apiVersion: "repoatlas.execution/v1" as const, records: [{ executor, status: "completed" as const,
+const execution = { apiVersion: "repoatlas.execution/v1" as const, records: [{ executor, ruleId: "BOUNDARY-003", status: "completed" as const,
   scope: { kind: "paths" as const, paths: [path], coverage: "observed" as const, description: "Checked the selected location" } }] };
 
 describe("control status icons reflect actual coverage evidence", () => {

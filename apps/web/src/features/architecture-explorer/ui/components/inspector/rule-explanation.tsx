@@ -43,7 +43,7 @@ export function RuleExplanation({ explanation, rule, renderRuleReference, onShow
       <p className="rule-effect-reason">{evaluation.reason}</p>
       {evaluation.conditions.length > 0 && <div className="rule-effect-conditions"><h4>Conditions at this location</h4><ul>{evaluation.conditions.map((condition) => <li key={condition.id}>{condition.description}</li>)}</ul></div>}
       <div className="policy-effect-actions">
-        {[...new Map(effect.origins.map((origin) => [origin.decision.id, origin.decision])).values()].map((decision) => <button type="button" key={decision.id} disabled={!onConfigureDecision} onClick={() => onConfigureDecision?.(decision.id, effect.owner)}>Configure {catalog.decisions[decision.id]?.label ?? decision.id}</button>)}
+        {[...new Map(effect.origins.map((origin) => [`${origin.decision.owner}:${origin.decision.id}`, origin.decision])).values()].map((decision) => <button type="button" key={`${decision.owner}:${decision.id}`} disabled={!onConfigureDecision} onClick={() => onConfigureDecision?.(decision.id, decision.owner)}>Configure {catalog.decisions[decision.id]?.label ?? decision.id}</button>)}
       </div>
       <details className="rule-effect-contract"><summary>Policy details and decision sources</summary><PolicyEffectDetails effect={effect} compact renderRuleReference={renderRuleReference} /></details>
       {context.inputs.length > 0 && <details className="rule-effect-contract"><summary>Code context used by this control</summary><dl className="rule-context-inputs">{context.inputs.map((input) => <div key={input.parameter}><dt>{input.parameter}</dt><dd>{input.status === "resolved" ? JSON.stringify(input.value) : "Further code context required"}</dd></div>)}</dl></details>}

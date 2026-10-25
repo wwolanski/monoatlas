@@ -110,6 +110,16 @@ describe("options decision preview", () => {
     expect(result.ok).toBe(false);
     expect(JSON.parse(output.join(""))).toMatchObject({ status: "unresolved", candidate: null, conflicts: [{ code: "unknown-value", choices: expect.any(Array) }] });
   });
+  it("requires a feature path instead of assigning an arbitrary owner", async () => {
+    const root = fixture();
+    fs.mkdirSync(path.join(root, "src/features/billing"));
+    const output = [];
+    const result = await runRepoAtlas({ root, argv: ["options", "src/features", "--decision=ui-state-selectors", "--value=directory", "--format=text"], write: (line) => output.push(line) });
+    expect(result).toMatchObject({ ok: false, preview: { status: "unresolved", outcome: "unresolved", candidate: null, conflicts: [{ code: "feature-required" }] } });
+    expect(output[0]).toContain("Owner: unresolved");
+    expect(output[0]).toContain("Conflict feature-required: Choose a feature path");
+    expect(output[0]).toContain("a complete requirement difference is unavailable");
+  });
   it("exits nonzero for an unresolved JSON candidate", () => {
     const result = spawnSync(process.execPath, [fileURLToPath(new URL("../bin/repoatlas.js", import.meta.url)), "options", "src/features/orders", "--decision", "ui-state-selectors", "--value", "unknown", "--format=json"],
       { cwd: fixture(), encoding: "utf8", timeout: 20000 });
@@ -127,5 +137,55 @@ describe("options decision preview", () => {
     expect(result.preview.status).toBe("ready");
     expect(result.preview.comparedOwners).toEqual(expect.arrayContaining(["repository", "orders", "billing"]));
     expect(result.preview.candidate.architecture.features).not.toHaveProperty("billing");
+  });
+
+  it("supports discovery, preview and static inspection and recomputes after a configuration edit", async () => {
+    const root = fixture({ decisions: { "ui-state-engine": "zustand", "ui-state-binding": "hooks", "ui-state-access": "actions", "ui-state-selectors": "colocated" } });
+    const options = await runRepoAtlas({ root, argv: ["options", "src/features/orders"], write() {} });
+    expect(options.inspection.options.decisions.find(({ id }) => id === "ui-state-selectors").options)
+      .toContainEqual(expect.objectContaining({ value: "directory", available: true }));
+    const argv = ["options", "src/features/orders", "--decision=ui-state-selectors", "--value=directory"];
+    const first = await runRepoAtlas({ root, argv, write() {} });
+    const application = first.preview.requirements.enable.find(({ ruleId }) => ruleId === "PURITY-001");
+    expect(application).toMatchObject({ owner: "orders", scope: "feature", parameters: { engine: "zustand", placement: "directory" }, execution: { status: "not-run" } });
+    const rule = await runRepoAtlas({ root, argv: ["inspect-rule", application.ruleId], write() {} });
+    expect(rule.inspection.rule.summary).toBe(application.summary);
+    expect(rule.inspection.rule).toMatchObject({ id: "PURITY-001", family: "PURITY", subject: expect.any(String), reason: expect.any(String), fix: expect.any(String) });
+    const configPath = path.join(root, ".repoatlas/config.yaml");
+    const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
+    config.architecture.features.orders.decisions["ui-state-selectors"] = "directory";
+    fs.writeFileSync(configPath, JSON.stringify(config));
+    const second = await runRepoAtlas({ root, argv, write() {} });
+    expect(second.preview.outcome).toBe("unchanged");
+    expect(second.preview.requirements.enable).toEqual([]);
+    expect(second.preview.request.fingerprint).not.toBe(first.preview.request.fingerprint);
+    const output = [];
+    await runRepoAtlas({ root, argv: [...argv, "--format=text"], write: (text) => output.push(text) });
+    expect(output[0]).toContain("No configuration or requirement changes.");
+  });
+
+  it("shows a disabled control beside the activated requirement and reports global scope in text", async () => {
+    const root = fixture();
+    const configPath = path.join(root, ".repoatlas/config.yaml");
+    const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
+    config.rules["PURITY-001"] = { enabled: false, severity: null, exceptions: [], options: {} };
+    fs.writeFileSync(configPath, JSON.stringify(config));
+    const output = [];
+    await runRepoAtlas({ root, argv: ["options", "src/features/orders", "--decision=ui-state-selectors", "--value=directory", "--format=text"], write: (text) => output.push(text) });
+    for (const text of ["Owner: orders", "Scope: feature; module: ui-state", "PURITY-001:", "execution disabled by user", "Parameters:", "Origins:", "Checks: not run. Configuration: not written."])
+      expect(output[0]).toContain(text);
+    const global = [];
+    await runRepoAtlas({ root, argv: ["options", "src/features/orders", "--decision=global-state-engine", "--value=zustand", "--format=text"], write: (text) => global.push(text) });
+    expect(global[0]).toContain("Owner: repository");
+    expect(global[0]).toContain("Scope: repository; module: global-state");
+    expect(global[0]).toContain("Compared owners:");
+    expect(global[0]).toContain("accompanying");
+  });
+
+  it.each([
+    ["--decision=ui-state-selectors", "--decision=ui-state-access", "--value=directory"],
+    ["--decision=ui-state-selectors", "--value=directory", "--value=colocated"],
+  ])("rejects duplicated preview flags: %j", async (...flags) => {
+    await expect(runRepoAtlas({ root: fixture(), argv: ["options", "src/features/orders", ...flags], write() {} })).rejects.toThrow("Duplicate options preview flag");
   });
 });

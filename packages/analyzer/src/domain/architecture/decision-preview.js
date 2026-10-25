@@ -12,12 +12,13 @@ export function decisionPreviewFingerprint(input) {
   return seedDataFingerprint({ catalog, input });
 }
 
-function configChanges(before, after, requestedPath, reasons, segments = ["architecture"]) {
+export function compareConfigurationChanges(before, after, requestedPath, reasons = new Map(), segments = ["architecture"]) {
   if (equal(before, after)) return [];
   const record = (value) => value && typeof value === "object" && !Array.isArray(value);
-  if ((record(before) || before === undefined) && (record(after) || after === undefined)) {
+  if ((record(before) || before === undefined) && (record(after) || after === undefined) &&
+      new Set([...Object.keys(before ?? {}), ...Object.keys(after ?? {})]).size) {
     return [...new Set([...Object.keys(before ?? {}), ...Object.keys(after ?? {})])].sort().flatMap((key) =>
-      configChanges(before?.[key], after?.[key], requestedPath, reasons, [...segments, key]));
+      compareConfigurationChanges(before?.[key], after?.[key], requestedPath, reasons, [...segments, key]));
   }
   const path = segments.join(".");
   return [{ path, operation: after === undefined ? "remove" : before === undefined ? "add" : "replace",
@@ -36,7 +37,9 @@ export function reconcileArchitectureDecision({ architecture, decision, value, f
   else if (!Object.hasOwn(definition.options, value)) fail("unknown-value", `Unknown option ${decision}=${value}.`, { choices: Object.keys(definition.options) });
   else if (definition.scope === "feature" && !featureName) fail("feature-required", "Choose a feature path for this feature-scoped decision.");
   if (conflicts.length) return { status: "unresolved", candidate: null, changes: [], conflicts };
-  const normalized = normalizeArchitecture(architecture);
+  let normalized;
+  try { normalized = normalizeArchitecture(architecture); }
+  catch (error) { return { status: "unresolved", candidate: null, changes: [], conflicts: [{ code: "invalid-architecture", message: error.message }] }; }
   if (!normalized) return { status: "unresolved", candidate: null, changes: [], conflicts: [{ code: "no-profile", message: "Configure an architecture before proposing a decision." }] };
   const candidate = structuredClone(architecture);
   const localName = definition.scope === "feature" ? featureName : undefined;
@@ -119,5 +122,5 @@ export function reconcileArchitectureDecision({ architecture, decision, value, f
     catch (error) { fail("invalid-composition", error.message); }
   }
   return { status: conflicts.length ? "unresolved" : "ready", candidate: conflicts.length ? null : candidate,
-    changes: configChanges(architecture, candidate, requestedPath, reasons), conflicts };
+    changes: compareConfigurationChanges(architecture, candidate, requestedPath, reasons), conflicts };
 }

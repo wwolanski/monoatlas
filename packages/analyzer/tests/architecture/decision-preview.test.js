@@ -18,6 +18,21 @@ describe("decision preview", () => {
     expect(architecture).toEqual(before);
   });
 
+  it("disables only the raw-write prohibition for the selected owner when actions becomes direct", () => {
+    const preview = previewArchitectureDecision({ architecture: { extensions: { "client-state": true },
+      decisions: { "state-engine": "zustand", "state-binding": "direct", "state-access": "actions" },
+      features: { orders: {}, billing: {} } }, featureName: "orders", decision: "state-access", value: "direct" });
+    expect(preview.status).toBe("ready");
+    expect(preview.requirements.disable.map(({ ruleId, owner }) => ({ ruleId, owner })))
+      .toEqual([{ ruleId: "STATE-009", owner: "orders" }]);
+    expect(preview.requirements.enable).toEqual([]);
+    expect(preview.requirements.change).toEqual([]);
+    expect(preview.requirements.unchanged).toContainEqual(expect.objectContaining({
+      ruleId: "STATE-009", before: expect.objectContaining({ owner: "billing", applicability: "applicable" }),
+      after: expect.objectContaining({ owner: "billing", applicability: "applicable" }),
+    }));
+  });
+
   it("keeps STATE-011 unchanged when components-only activates STATE-012", () => {
     const preview = previewArchitectureDecision({
       architecture: { features: { orders: { decisions: {
@@ -124,4 +139,17 @@ describe("decision preview", () => {
     expect(preview.requirements.unchanged.every((entry) => (entry.after ?? entry.before ?? entry).kind === "rule")).toBe(true);
     expect(preview.counts.validations).toEqual({ controls: 0, applications: 0 });
   });
+
+  it("rejects an invalid current contract structurally and treats an owner edit as stale", () => {
+    const invalid = previewArchitectureDecision({ architecture: { decisions: { "ui-model": "unknown" } },
+      featureName: "orders", decision: "ui-model", value: "directory" });
+    expect(invalid).toMatchObject({ status: "unresolved", outcome: "unresolved", candidate: null,
+      conflicts: [expect.objectContaining({ code: "invalid-architecture" })] });
+    const input = { architecture: {}, featureName: "orders", decision: "ui-model", value: "directory" };
+    const preview = previewArchitectureDecision(input);
+    expect(previewArchitectureDecision({ ...input, featureName: "billing", expectedFingerprint: preview.request.fingerprint }))
+      .toMatchObject({ status: "unresolved", candidate: null, conflicts: [expect.objectContaining({ code: "stale-preview" })] });
+    expect(previewArchitectureDecision({ ...input, featureName: "billing" }).request.owner).toBe("billing");
+  });
+
 });

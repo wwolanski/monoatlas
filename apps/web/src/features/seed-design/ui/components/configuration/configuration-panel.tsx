@@ -21,7 +21,7 @@ export function Configuration(props: ConfigurationProps): ReactElement {
   const policyTrigger = useRef<HTMLButtonElement | null>(null);
   const restorePolicyFocus = useRef(false);
   const effects = props.policyModel?.effects.filter((effect) => effect.owner === policyDecision?.owner && effect.origins.some((origin) => origin.decision.id === policyDecision?.decisionId)) ?? [];
-  const policyPageOpen = policyDecision !== null && effects.length > 0 && (policyDecision.owner === "repository" || policyDecision.owner === props.featureName.trim());
+  const policyPageOpen = policyDecision !== null && (policyDecision.owner === "repository" || policyDecision.owner === props.featureName.trim());
   if (policyDecision && !policyPageOpen) setPolicyDecision(null);
   useLayoutEffect(() => {
     if (!policyPageOpen && restorePolicyFocus.current) {

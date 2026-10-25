@@ -24,6 +24,10 @@ function candidateRequirements(decision) {
 
 function staticRuleInspectionText(inspection) {
   const lines = [formatRuleInspection(inspection),
+    `Reason: ${inspection.rule.reason}`,
+    `Fix: ${inspection.rule.fix}`,
+    `Resolved parameter schema: ${JSON.stringify(inspection.rule.parametersSchema)}`,
+    "Application conditions (static dependencies; effective activation requires path inspection):",
     `Architecture support: ${inspection.architecture.status} — ${inspection.architecture.reason}`,
     `Projection: ${inspection.architecture.projection.support} — ${inspection.architecture.projection.reason}`];
   for (const effect of inspection.architecture.effects) {
@@ -49,12 +53,9 @@ function staticRuleInspectionText(inspection) {
 
 function getRuleDiscovery(registry) {
   return {
-    apiVersion: "repoatlas.rule-discovery/v1",
+    apiVersion: "repoatlas.rule-discovery/v2",
     rules: collectRuleDefinitions(registry)
-      .map(({ definition }) => ({
-        id: definition.code,
-        summary: definition.summary,
-      }))
+      .map(({ definition }) => inspectRule(registry, definition.code).rule)
       .sort((left, right) => left.id.localeCompare(right.id)),
   };
 }
@@ -81,7 +82,9 @@ export async function runRulesCommand({
     }
     const registry = await loadDiscoveryRegistry(repositoryRoot);
     const discovery = getRuleDiscovery(registry);
-    write(JSON.stringify(discovery, null, 2));
+    write(requestedFormat === "text"
+      ? discovery.rules.map((rule) => `${rule.id} — ${rule.summary}\n  Kind: ${rule.kind}; family: ${rule.family}; subject: ${rule.subject}\n  Reason: ${rule.reason}\n  Fix: ${rule.fix}`).join("\n")
+      : JSON.stringify(discovery, null, 2));
     return { ok: true, command, diagnostics: [], errors: [] };
   }
 

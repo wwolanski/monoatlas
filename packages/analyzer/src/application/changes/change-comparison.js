@@ -1,3 +1,4 @@
+import { compareConfigurationChanges } from "#src/domain/architecture/decision-preview.js";
 import { architectureDecisionCatalog as catalog } from "#src/domain/architecture/decisions.js";
 import { createReferenceArchitecture } from "#src/domain/architecture/reference.js";
 import { normalizeScaffolding } from "#src/domain/architecture/scaffolding.js";
@@ -8,7 +9,7 @@ import { libraryIntegrationCatalog } from "#src/domain/architecture/library-inte
 import { proposeArchitectureContract, integrationPrerequisiteExtensions, differences, recordChanges, structure } from "#src/domain/architecture/change-comparison.js";
 
 /** Browser-safe comparison of intent and observations; no checks or filesystem writes. */
-export function compareArchitectureChange({ contract, change, observation = { entries: [], imports: [], limitations: [] }, paths: requestedPaths } = {}, { getArchitectureSeedPlan }) {
+export function compareArchitectureChange({ contract, change, observation = { entries: [], imports: [], limitations: [] }, paths: requestedPaths, featureNames = [] } = {}, { getArchitectureSeedPlan, compareArchitectureContracts }) {
   const proposal = proposeArchitectureContract(contract, change);
   const paths = requestedPaths ?? (contract?.applications
     ? resolveApplicationPaths(contract.applications, contract.paths ?? {}, { allowResolved: true })
@@ -90,7 +91,22 @@ export function compareArchitectureChange({ contract, change, observation = { en
       Object.entries(catalog.examples[entry.id].requiresDecisions).every(([id, values]) => after.decisionRecord.some((choice) => choice.id === id && choice.active && values.includes(choice.value))));
   }
   return {
-    apiVersion: "repoatlas.architecture-change/v1",
+    apiVersion: "repoatlas.architecture-change/v2",
+    comparison: compareArchitectureContracts({ before: contract, after: proposal.contract, paths,
+      beforeFeatureNames: [...featureNames, ...(change.kind === "add-feature" ? [] : change.feature ? [change.feature] : [])],
+      afterFeatureNames: [...featureNames, ...(change.feature ? [change.feature] : [])],
+      configurationChanges: compareConfigurationChanges(contract, proposal.contract, null, new Map(), []).map((entry) => {
+        const ownerPath = repositoryScope ? "architecture" : `architecture.features.${change.feature}`;
+        const requestedPaths = [
+          ...["decisions", "extensions", "presets"].flatMap((field) => Object.keys(change[field] ?? {}).map((id) => `${ownerPath}.${field}.${id}`)),
+          ...Object.keys(change.policy ?? {}).map((field) => field),
+          ...(change.testing ? [`applications.${change.scope.application}.testing`] : []),
+        ];
+        const requested = requestedPaths.some((path) => entry.path === path || entry.path.startsWith(`${path}.`));
+        return { ...entry, requested, reason: requested ? "Requested configuration change."
+          : "Materialized or reconciled configuration required by the requested architecture change." };
+      }),
+    }),
     supported: proposal.supported,
     ...(stateChange ? { stateChange } : {}),
     change: structuredClone(change),

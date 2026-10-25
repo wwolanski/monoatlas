@@ -18,6 +18,7 @@ function command(args, { expectedStatus = 0, timeoutMs = timeout } = {}) {
   const result = spawnSync(process.execPath, [cliPath, ...args], {
     cwd: temporaryRoot,
     encoding: "utf8",
+    maxBuffer: 16 * 1024 * 1024,
     timeout: timeoutMs,
     env: { ...process.env, CI: "1", NO_COLOR: "1" },
   });

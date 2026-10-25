@@ -113,3 +113,6 @@
 .configuration-decision-preview select { width: 100%; padding: 7px; border: 1px solid var(--gray-a6); border-radius: 5px; background: var(--color-panel-solid); color: var(--gray-12); font: inherit; }
 .configuration-decision-preview ul { padding-left: 16px; }
 .configuration-decision-preview .configuration-policy-checks { padding-left: 0; }
+
+.configuration-policy-requirement { display: block; margin-top: 4px; font-size: 12px; line-height: 1.5; }
+.configuration-decision-preview pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 10px; }

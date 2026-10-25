@@ -103,8 +103,7 @@ export function RuleInspector({ row, showHeading = true }: { row: RegistryRow | 
     <div className="registry-inspector-content">
       {showHeading && <div className="registry-inspector-heading">
         <Code size="2" color={ruleColor(row)} className="registry-rule-code">{row.code}</Code>
-        <h2>{row.displayName}</h2>
-        <Text as="p" size="2" color="gray">{row.summary}</Text>
+        <h2>{row.summary || row.displayName}</h2>
         <RuleTags row={row} />
       </div>}
       <Tabs.Root defaultValue="overview" className="registry-inspector-tabs">

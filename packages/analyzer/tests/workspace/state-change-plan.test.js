@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { parse, stringify } from "yaml";
+import { previewArchitectureDecision, resolveApplicationPaths } from "@repoatlas/analyzer/architecture";
 import { applyRepositoryChangePlan } from "@repoatlas/analyzer";
 import { planRepositoryChange, recoverRepositoryChangePlan, seedWorkspace, validateRepositoryChangePlan } from "@repoatlas/analyzer/workspace";
 
@@ -19,6 +20,49 @@ const enableState = { kind: "configure-state", feature: "orders", extensions: { 
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
 
 describe("controlled state configuration lifecycle", () => {
+  it("pins the same owner-specific requirement diff as preview and preserves disabled controls through apply", async () => {
+    const root = fixture({ architecture: { extensions: { "ui-state": true }, decisions: { "ui-state-engine": "zustand" } } });
+    // An inherited filesystem owner must participate without a local override.
+    fs.mkdirSync(path.join(root, "client/src/features/billing"));
+    const filename = path.join(root, ".repoatlas/config.yaml");
+    const current = config(root);
+    current.rules["BOUNDARY-031"] = { enabled: false, severity: null, exceptions: ["client/src/generated/**"], options: {} };
+    fs.writeFileSync(filename, stringify(current));
+    const preview = previewArchitectureDecision({ architecture: current.architecture, rules: current.rules,
+      paths: resolveApplicationPaths(current.applications, current.paths, { allowResolved: true }),
+      featureNames: ["orders", "billing"], featureName: "orders", decision: "ui-state-selectors", value: "directory" });
+    const plan = planRepositoryChange({ root, change: { kind: "configure-state", feature: "orders", decisions: { "ui-state-selectors": "directory" } } });
+    expect(plan.apiVersion).toBe("repoatlas.change-plan/v2");
+    expect(plan.comparison.applications).toEqual(preview.applications);
+    expect(plan.comparison.counts).toEqual(preview.counts);
+    expect(plan.comparison.consequences).toEqual(preview.consequences);
+    expect(plan.comparison.configurationChanges.map(({ path, before, after, requested }) => ({ path, before, after, requested })))
+      .toEqual(preview.configurationChanges.map(({ path, before, after, requested }) => ({ path, before, after, requested })));
+    expect(plan.comparison.comparedOwners).toEqual(["billing", "orders", "repository"]);
+    expect(plan.comparison.requirements.enable).toContainEqual(expect.objectContaining({ ruleId: "BOUNDARY-031", owner: "orders",
+      controls: expect.objectContaining({ enabled: false, exceptions: ["client/src/generated/**"] }), execution: { status: "not-run" } }));
+    expect(plan.comparison.requirements.disable.some(({ owner }) => owner === "billing")).toBe(false);
+    expect(validateRepositoryChangePlan({ root, plan }).valid).toBe(true);
+    const tampered = structuredClone(plan);
+    tampered.comparison.requirements.enable = [];
+    expect(validateRepositoryChangePlan({ root, plan: tampered }).issues).toContainEqual(expect.objectContaining({ code: "plan-modified" }));
+    expect(await applyRepositoryChangePlan({ root, plan })).toMatchObject({ ok: true, status: "requires-work" });
+    expect(config(root).rules["BOUNDARY-031"]).toEqual(current.rules["BOUNDARY-031"]);
+    expect(validateRepositoryChangePlan({ root, plan }).issues).toContainEqual(expect.objectContaining({ code: "configuration-changed" }));
+  });
+
+  it("includes every inherited filesystem owner in repository-wide comparisons", () => {
+    const root = fixture();
+    fs.mkdirSync(path.join(root, "client/src/features/billing"));
+    const plan = planRepositoryChange({ root, change: { kind: "configure-state", scope: { kind: "repository" }, extensions: { "global-state": true } } });
+    expect(plan.comparison.comparedOwners).toEqual(["billing", "orders", "repository"]);
+    expect(plan.comparison.applications.enable).toContainEqual(expect.objectContaining({ owner: "repository" }));
+    expect(plan.targetContract.architecture.features.billing).toBeUndefined();
+    expect(validateRepositoryChangePlan({ root, plan }).valid).toBe(true);
+    fs.mkdirSync(path.join(root, "client/src/features/returns"));
+    expect(validateRepositoryChangePlan({ root, plan }).issues).toContainEqual(expect.objectContaining({ code: "plan-outdated" }));
+  });
+
   it("plans, validates and applies repository global state without editing feature choices", async () => {
     const root = fixture({ architecture: { features: { billing: { decisions: { "ui-hooks": "directory" } } } } });
     const originalFeatures = structuredClone(config(root).architecture.features);

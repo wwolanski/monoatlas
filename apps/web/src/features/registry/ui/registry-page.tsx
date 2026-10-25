@@ -99,7 +99,7 @@ export function RegistryFeature({ renderWorkspace }: { renderWorkspace: (slots: 
             <article className={`registry-card${effectiveSelectedId === row.id ? " is-selected" : ""}`} role="listitem" key={row.id}>
               <button type="button" className="registry-card-button" aria-pressed={effectiveSelectedId === row.id} onClick={() => setSelectedId(row.id)}>
                 <div className="registry-card-topline"><Code size="1" color={ruleColor(row)} className="registry-rule-code">{row.code}</Code><CategoryBadge row={row} /><EntryKindBadge row={row} /><SeverityBadge severity={row.configuration.defaults.severity} /></div>
-                <div className="registry-card-title"><strong>{row.displayName}</strong><span aria-hidden="true">·</span><p>{row.summary}</p></div>
+                <div className="registry-card-title"><strong>{row.summary || row.displayName}</strong><span aria-hidden="true">·</span><p>{row.family} · {row.subject}</p></div>
               </button>
             </article>
           ))}

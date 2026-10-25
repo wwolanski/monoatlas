@@ -36,7 +36,7 @@ describe("CLI change plans", () => {
     const { result, output } = await run(root, ["plan", "request.json"]);
     expect(result.ok).toBe(true);
     const plan = JSON.parse(output);
-    expect(plan.apiVersion).toBe("repoatlas.change-plan/v1");
+    expect(plan.apiVersion).toBe("repoatlas.change-plan/v2");
     expect(plan.executable).toBe(false);
     const paths = resolveApplicationPaths(plan.targetContract.applications, plan.targetContract.paths, { allowResolved: true });
     const reference = createReferenceArchitecture({ architecture: plan.targetContract.architecture, paths, featureName: "billing" });
@@ -64,6 +64,23 @@ describe("CLI change plans", () => {
     const root = fixture({ kind: "add-feature", feature: "billing", policy: { rules: { "BOUNDARY-004": false } } });
     const { output } = await run(root, ["plan", "request.json", "--format", "text"]);
     for (const label of ["Execution: unavailable", "Operation:", "Policy change: rules.BOUNDARY-004", "rule-disabled", "Manual task: policy-change", "Fingerprint configuration:", "Precondition:", "Limitation:"]) expect(output).toContain(label);
+  });
+
+  it("uses the same requirement comparison in options and supported plans, including text details", async () => {
+    const root = fixture({ kind: "configure-state", feature: "orders", extensions: { "ui-state": true },
+      decisions: { "ui-state-selectors": "directory" } });
+    const preview = await run(root, ["options", "client/src/features/orders", "--decision=ui-state-selectors", "--value=directory"]);
+    const planned = await run(root, ["plan", "request.json"]);
+    expect(planned.result.ok).toBe(true);
+    expect(preview.result.ok).toBe(true);
+    const comparison = JSON.parse(planned.output).comparison;
+    expect(comparison).toMatchObject({ apiVersion: "repoatlas.architecture-contract-comparison/v1", execution: { status: "not-run" } });
+    expect(comparison.requirements).toEqual(preview.result.preview.requirements);
+    expect(comparison.validations).toEqual(preview.result.preview.validations);
+    expect(comparison.requirements.enable.map(({ ruleId }) => ruleId)).toEqual(expect.arrayContaining(["PURITY-001", "PURITY-002", "BOUNDARY-031"]));
+    const text = await run(root, ["plan", "request.json", "--format=text"]);
+    for (const label of ["Enables requirements:", "PURITY-001:", "owner: orders", "Changes configuration:", "Application details:", "Origins:"])
+      expect(text.output).toContain(label);
   });
 
   it("shows unresolved specifiers and their limited resolution scope in text plans", async () => {

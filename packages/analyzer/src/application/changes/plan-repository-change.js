@@ -8,7 +8,7 @@ import { stateChangeTasks } from "#src/application/changes/state-change-tasks.js
 import { planClientTesting } from "#src/application/changes/plan-client-testing.js";
 import runtimeCatalog from "#src/domain/architecture/seed-runtime-catalog.json" with { type: "json" };
 
-const apiVersion = "repoatlas.change-plan/v1";
+const apiVersion = "repoatlas.change-plan/v2";
 const digest = (value, operations) => operations.contentFingerprint(canonicalJson(value));
 const inside = (parent, target) => target === parent || target.startsWith(`${parent}/`);
 
@@ -133,14 +133,15 @@ function planOperations(comparison, services) {
  * Compute a reviewable plan. Repository reads and fingerprints come from the
  * injected infrastructure operation object; this policy never writes files.
  */
-export function planRepositoryChange({ root, change } = {}, operations) {
+export function planRepositoryChange({ root, change } = {}, operations, comparisonOwners) {
   const repositoryRoot = operations.resolveRepositoryRoot(root);
   const configState = operations.observeChangePath(repositoryRoot, ".repoatlas/config.yaml");
   if (configState.kind !== "file") throw new TypeError("Planning requires .repoatlas/config.yaml as a regular file. Run `repoatlas init` to prepare the repository.");
   const { parsed } = operations.readRepositoryConfig(repositoryRoot);
   const config = resolveRepositoryConfig(parsed, repositoryRoot);
-  const comparison = compareArchitectureChange({ contract: parsed, change, paths: config.paths }, {
+  const comparison = compareArchitectureChange({ contract: parsed, change, paths: config.paths, featureNames: comparisonOwners ?? operations.architectureFeatureNames(config) }, {
     getArchitectureSeedPlan: operations.getArchitectureSeedPlan,
+    compareArchitectureContracts: operations.compareArchitectureContracts,
   });
   const proposed = resolveRepositoryConfig(comparison.targetContract, repositoryRoot);
   comparison.observation = change.kind === "configure-tests"
@@ -183,7 +184,13 @@ export function validateRepositoryChangePlan({ root, plan } = {}, operations) {
   const { id, ...body } = plan;
   if (id !== digest(body, operations)) issues.push({ code: "plan-modified", message: "Plan contents do not match its identifier. Recompute the plan from the change request." });
   try {
-    const current = planRepositoryChange({ root, change: plan.change }, operations);
+    // A local migration retains its reviewed comparison context: discovering an
+    // unrelated sibling adds no constraints to the selected owner's transition.
+    // Repository-wide changes still discover every owner on each validation.
+    const owners = plan.scope?.kind === "feature" ? plan.comparison?.comparedOwners.filter((owner) => owner !== "repository" &&
+      (plan.change.kind !== "add-feature" || owner !== plan.change.feature ||
+        plan.preconditions.some((entry) => entry.path === plan.scope.path && entry.kind === "directory"))) : undefined;
+    const current = planRepositoryChange({ root, change: plan.change }, operations, owners);
     if (current.root !== plan.root) issues.push({ code: "repository-changed", message: "The plan belongs to a different repository root." });
     for (const field of ["configuration", "catalog", "files"]) {
       if (current.fingerprints[field] !== plan.fingerprints?.[field]) issues.push({ code: `${field}-changed`, message: `${field} fingerprint changed; recompute and review the plan.` });

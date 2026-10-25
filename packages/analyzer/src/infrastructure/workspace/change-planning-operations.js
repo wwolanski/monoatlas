@@ -1,3 +1,4 @@
+import { ruleApplicationReferences } from "#src/infrastructure/repository/rule-application-context.js";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -29,6 +30,10 @@ const sourceFiles = [
   "domain/architecture/decisions.js",
   "domain/architecture/change-comparison.js",
   "application/changes/change-comparison.js",
+  "application/changes/compare-architecture-contracts.js",
+  "domain/architecture/decision-preview.js",
+  "domain/rules/rule-applications.js",
+  "composition/rule-applications.js",
 ];
 
 function readSourceFiles(files) {
@@ -106,6 +111,8 @@ export function createChangePlanningOperations() {
     path: path.posix,
     resolveRepositoryRoot,
     readRepositoryConfig,
+    architectureFeatureNames: (config) => [...new Set(ruleApplicationReferences(config).flatMap(({ nodes }) =>
+      nodes.filter((node) => node.role === "feature" && node.owner !== "repository").map((node) => node.owner)))].sort(),
     observeChangePath,
     observeArchitectureChange,
     contentFingerprint,

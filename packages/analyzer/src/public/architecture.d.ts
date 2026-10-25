@@ -96,7 +96,7 @@ import type {
   ArchitectureChangeObservation,
   ArchitectureValueChange,
   ArchitectureBoundaryShape,
-  ArchitectureChangeComparison,
+  ArchitectureChangeComparison as ArchitectureChangeModelComparison,
   ReferenceArchitecturePaths,
   ReferenceArchitectureOptions,
   ArchitectureJsonSchema,
@@ -111,8 +111,10 @@ import type {
   LibraryIntegrationCatalog,
   ResolvedLibraryIntegration,
 } from "#src/domain/architecture/model.js";
-import type { DecisionPreviewInput, ArchitectureDecisionCandidate, ArchitectureDecisionPreview } from "#src/composition/decision-preview.js";
+import type { ArchitectureContractComparison, DecisionPreviewInput, ArchitectureDecisionCandidate, ArchitectureDecisionPreview } from "#src/composition/decision-preview.js";
 import type { RuleApplicationModel } from "#src/domain/rules/rule-applications.js";
+export type { ArchitectureContractComparison } from "#src/composition/decision-preview.js";
+type ArchitectureChangeComparison = ArchitectureChangeModelComparison<ArchitectureContractComparison>;
 export type { DecisionPreviewInput, ArchitectureDecisionCandidate, ArchitectureDecisionPreview, DecisionPreviewConflict, DecisionConfigurationChange } from "#src/composition/decision-preview.js";
 export type { RuleApplication, RuleApplicationModel, RuleApplicationComparison } from "#src/domain/rules/rule-applications.js";
 export function previewArchitectureDecision(input: DecisionPreviewInput): ArchitectureDecisionPreview;
@@ -318,6 +320,7 @@ export function compareArchitectureChange(options: {
   readonly contract: Readonly<Record<string, unknown>>;
   readonly change: ArchitectureChangeRequest;
   readonly observation?: ArchitectureChangeObservation;
+  readonly featureNames?: readonly string[];
   readonly paths?: Readonly<Record<string, string | null>>;
 }): ArchitectureChangeComparison;
 

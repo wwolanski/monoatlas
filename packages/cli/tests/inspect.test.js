@@ -125,6 +125,35 @@ describe("inspect command", () => {
     expect(result.options.decisions.map(({ id }) => id)).toContain("global-state-engine");
     expect(result.options.decisions.find(({ id }) => id === "global-state-engine").options.every(({ available }) => !available)).toBe(true);
   });
+  it("renders options even when the disabled global-state extension has no node", async () => {
+    const output = [];
+    await runRepoAtlas({ root: fixture(), argv: ["options", "src/app/state", "--format=text"], write: (line) => output.push(line) });
+    expect(output[0]).toContain("Options: global-state-engine");
+    expect(output[0]).toContain("Extension option: global-state=true");
+    expect(output[0]).toContain("unavailable");
+  });
+
+  it("explains application scope, parameters, controls and real origins in both formats", async () => {
+    const root = fixture();
+    const configPath = path.join(root, ".repoatlas/config.yaml");
+    const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
+    config.architecture.features.orders.extensions["ui-state"] = true;
+    Object.assign(config.architecture.features.orders.decisions, {
+      "ui-state-engine": "zustand", "ui-state-binding": "hooks", "ui-state-access": "actions", "ui-state-selectors": "directory",
+      "ui-state-actions": "colocated", "ui-state-subscriptions": "selected",
+    });
+    config.rules["PURITY-001"] = false;
+    fs.writeFileSync(configPath, JSON.stringify(config));
+    const output = [];
+    const result = await runRepoAtlas({ root, argv: ["inspect", "src/features/orders/ui/state/selectors", "--format=json"], write() {} });
+    expect(result.errors).toEqual([]);
+    expect(result.inspection.applications.applications).toContainEqual(expect.objectContaining({
+      ruleId: "PURITY-001", owner: "orders", scope: "feature", applicability: "applicable", controls: expect.objectContaining({ enabled: false }), execution: { status: "not-run" },
+    }));
+    await runRepoAtlas({ root, argv: ["inspect", "src/features/orders/ui/state/selectors", "--format=text"], write: (line) => output.push(line) });
+    for (const text of ["PURITY-001:", "Scope: feature; owner: orders; applicability: applicable; execution: not-run", "Parameters:", "Origins:", "ui-state-selectors", "execution disabled by user", "Active requirements:"])
+      expect(output[0]).toContain(text);
+  });
   it.each([[], ["--format", "json"], ["--format=json"]].map((options) => [options]))("prints the public versioned result as one JSON document: %j", async (options) => {
     const root = fixture();
     const target = "src/features/orders/adapters/api";
@@ -187,6 +216,9 @@ describe("inspect command", () => {
     const result = await runRepoAtlas({ root, argv: ["inspect", "src"], write() {} });
     expect(result).toMatchObject({ ok: true, inspection: { status: "unsupported-version", architecture: { version }, node: null } });
     expect(snapshot(root)).toEqual(before);
+    const text = [];
+    await runRepoAtlas({ root, argv: ["inspect", "src", "--format=text"], write: (line) => text.push(line) });
+    expect(text[0]).toContain("Rule applications: unavailable (unsupported-version); activation and parameters are unresolved.");
   });
 
   it("finds the root configuration and interprets the path from a nested cwd", async () => {

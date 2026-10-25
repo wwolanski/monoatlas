@@ -231,7 +231,7 @@ describe("M3 public policy projections and explanations", () => {
       const coverage = getControlCoverage({ path, rules: ["STATE-011"], definitions: [definition],
         controls: { "STATE-011": { enabled: status !== "disabled" } }, exceptedRules: status === "excepted" ? ["STATE-011"] : [],
         ...(status === "passed" || status === "unknown" ? { execution: { apiVersion: "repoatlas.execution/v1", records: [
-          { executor, status: "completed", scope: { coverage: "observed", paths: status === "passed" ? [path] : [] } },
+          { executor, ruleId: "STATE-011", status: "completed", scope: { coverage: "observed", paths: status === "passed" ? [path] : [] } },
         ] } } : {}) });
       const explanation = explainArchitectureControl(value, { path, kind: "file", ruleId: "STATE-011", coverage });
       expect(explanation.coverage.status).toBe(status);
