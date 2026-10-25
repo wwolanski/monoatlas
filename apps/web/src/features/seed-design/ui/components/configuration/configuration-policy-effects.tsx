@@ -24,7 +24,6 @@ export function ConfigurationPolicyEffects({ decisionId, owner, effects, onPolic
   useEffect(() => { heading.current?.focus({ preventScroll: true }); }, []);
   const definition = catalog.decisions[decisionId];
   const decision = effects.flatMap((effect) => effect.origins).find((origin) => origin.decision.id === decisionId)?.decision;
-  const option = decision ? definition.options[decision.value] : undefined;
   const affectedModules = decision?.affectedModules ?? definition.affects;
   const checks = [...new Set(effects.flatMap((effect) => effect.checks.map((check) => check.rule)))];
   const category = Object.values(catalog.configurationCategories).find((entry) => entry.modules.includes(definition.module));
@@ -32,8 +31,17 @@ export function ConfigurationPolicyEffects({ decisionId, owner, effects, onPolic
   return <section className="configuration-policy-page" aria-label={`Policy effects for ${definition.label}`}>
     <header className="configuration-policy-context">
       <p className="configuration-policy-breadcrumb">{category?.label ?? catalog.modules[definition.module]?.label}<ArrowRightIcon aria-hidden="true" />Policy effects</p>
-      <h3 ref={heading} tabIndex={-1}>{definition.label}</h3>
-      <div className="configuration-policy-choice"><SemanticMark identity={option?.identity ?? definition.identity} /><div><span>Current choice</span><strong>{option?.label ?? decision?.value}</strong></div></div>
+      <div className="configuration-policy-choice">
+        <h3 ref={heading} tabIndex={-1}>{definition.label}</h3>
+        <ul className="configuration-policy-options" aria-label="Available choices">{Object.entries(definition.options).map(([value, option]) => {
+          const selected = value === decision?.value;
+          return <li key={value} className="configuration-policy-option" aria-current={selected ? "true" : undefined}>
+            <SemanticMark identity={option.identity ?? definition.identity} />
+            <span className="configuration-policy-option-dot" aria-hidden="true" />
+            {selected ? <strong>{option.label}</strong> : <span>{option.label}</span>}
+          </li>;
+        })}</ul>
+      </div>
       <dl className="configuration-policy-context-list">
         <div><dt>Applies to</dt><dd>{definition.scope === "repository" ? "Whole repository" : `Feature: ${owner}`}</dd></div>
         <div><dt>Affects</dt><dd>{affectedModules.map((moduleId) => <span key={moduleId} className="configuration-policy-module"><SemanticMark identity={catalog.modules[moduleId].identity} />{catalog.modules[moduleId].label}</span>)}</dd></div>

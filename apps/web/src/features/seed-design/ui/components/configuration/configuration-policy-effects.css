@@ -40,12 +40,18 @@
 }
 .configuration-policy-context { padding: 16px 0 18px; }
 .configuration-policy-breadcrumb { display: flex; align-items: center; gap: 7px; margin: 0 0 10px; color: var(--gray-10); font-size: 11px; }
-.configuration-policy-context h3 { margin: 0 0 16px; font-size: 18px; line-height: 1.35; letter-spacing: -.3px; }
+.configuration-policy-context h3 { margin: 0 0 12px; font-size: 14px; line-height: 1.4; letter-spacing: -.2px; }
 .configuration-policy-context h3:focus { outline: none; }
-.configuration-policy-choice { display: flex; align-items: center; gap: 10px; padding: 11px 12px; border: 1px solid var(--accent-a4); border-radius: 8px; background: var(--accent-a2); }
-.configuration-policy-choice > div { display: grid; gap: 2px; }
-.configuration-policy-choice span:not(.semantic-mark) { color: var(--gray-11); font-size: 10px; }
-.configuration-policy-choice strong { font-size: 12px; font-weight: 600; }
+.configuration-policy-choice { padding: 13px 12px; border: 1px solid var(--accent-a4); border-radius: 8px; background: var(--accent-a2); }
+.configuration-policy-options { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.configuration-policy-option { display: grid; grid-template-columns: 22px 8px minmax(0, 1fr); align-items: center; gap: 9px; color: var(--gray-9); font-size: 12px; cursor: default; }
+.configuration-policy-option .semantic-mark { width: 22px; height: 22px; flex-basis: 22px; border-radius: 5px; }
+.configuration-policy-option .semantic-mark svg { width: 14px; height: 14px; }
+.configuration-policy-option:not([aria-current]) .semantic-mark { filter: grayscale(1); opacity: .5; }
+.configuration-policy-option-dot { width: 8px; height: 8px; box-sizing: border-box; border: 1px solid var(--gray-a7); border-radius: 50%; }
+.configuration-policy-option[aria-current="true"] { color: var(--gray-12); }
+.configuration-policy-option[aria-current="true"] .configuration-policy-option-dot { border-color: var(--accent-9); background: var(--accent-9); box-shadow: 0 0 0 3px var(--accent-a3); }
+.configuration-policy-option strong { font-weight: 600; }
 .configuration-policy-context-list { display: grid; gap: 8px; margin: 14px 0 0; }
 .configuration-policy-context-list > div { display: grid; grid-template-columns: 65px minmax(0, 1fr); gap: 10px; align-items: baseline; }
 .configuration-policy-context-list dt { color: var(--gray-10); font-size: 11px; }

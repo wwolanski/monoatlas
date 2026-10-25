@@ -66,14 +66,14 @@ test("restores scroll and focus and keeps the policy page scoped to the selected
   await trigger.click();
   const effects = configuration.getByRole("region", { name: "Policy effects for React local state policy", exact: true });
   await expect(effects).toContainText("Feature: orders");
-  await expect(effects.locator(".configuration-policy-choice")).toContainText("Components + presentation hooks");
+  await expect(effects.locator('.configuration-policy-option[aria-current="true"]')).toContainText("Components + presentation hooks");
   await configuration.getByRole("button", { name: "Back to configuration", exact: true }).click();
   await expect(trigger).toBeFocused();
   expect(await ui.evaluate((element) => element.scrollTop)).toBe(scrollTop);
   await configuration.getByRole("combobox", { name: "Active feature", exact: true }).selectOption("billing");
   await trigger.click();
   await expect(effects).toContainText("Feature: billing");
-  await expect(effects.locator(".configuration-policy-choice")).toContainText("Components only");
+  await expect(effects.locator('.configuration-policy-option[aria-current="true"]')).toContainText("Components only");
   await expect(effects).not.toContainText("orders");
 });
 

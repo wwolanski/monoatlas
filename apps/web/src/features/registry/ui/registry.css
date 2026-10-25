@@ -502,7 +502,6 @@
 .rule-reference { display: flex; align-items: center; gap: 9px; width: 100%; padding: 11px 10px; text-align: left; border: 1px solid var(--border); border-radius: 7px; background: white; color: var(--text); font: inherit; cursor: pointer; }
 .rule-reference code { flex-shrink: 0; font-size: 10px; color: var(--accent); }
 .rule-reference > span { flex: 1; font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
-.rule-reference > svg { flex-shrink: 0; color: var(--muted); }
 .rule-reference:hover { background: var(--accent-soft); border-color: #c9c2ed; }
 .rule-reference:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .rule-reference-unavailable { color: var(--muted); font-size: 12px; }

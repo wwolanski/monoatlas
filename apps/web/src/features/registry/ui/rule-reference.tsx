@@ -1,4 +1,4 @@
-import { Cross2Icon, OpenInNewWindowIcon, ReaderIcon } from "@radix-ui/react-icons";
+import { Cross2Icon, OpenInNewWindowIcon } from "@radix-ui/react-icons";
 import { Badge, Button, Dialog, IconButton, Link, Tooltip } from "@radix-ui/themes";
 import { type ReactElement } from "react";
 
@@ -19,7 +19,7 @@ export function RuleReference({ code }: { code: string }): ReactElement {
     <Tooltip content={<span><strong>{row.displayName}</strong><br />{row.summary}<br /><span>Click for the full explanation and configuration.</span></span>} delayDuration={250} maxWidth="340px">
       <Dialog.Trigger>
         <button type="button" className="rule-reference" aria-label={`Read ${code}: ${row.displayName}`}>
-          <RuleIcon row={row} /><code style={{ color: `var(--${color}-11)` }}>{code}</code><span>{row.displayName}</span><ReaderIcon aria-hidden="true" />
+          <RuleIcon row={row} /><code style={{ color: `var(--${color}-11)` }}>{code}</code><span>{row.displayName}</span>
         </button>
       </Dialog.Trigger>
     </Tooltip>
