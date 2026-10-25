@@ -18,12 +18,9 @@ export function buildReferenceTree(nodes: readonly ArchitectureReferenceNode[]):
   }
   const directoriesFirst = (left: ReferenceTreeNode, right: ReferenceTreeNode): number =>
     Number(right.kind === "directory") - Number(left.kind === "directory");
-  const sortSiblings = (siblings: ReferenceTreeNode[]): void => {
-    siblings.sort(directoriesFirst);
-    for (const sibling of siblings) sortSiblings(sibling.children);
-  };
-  sortSiblings(roots);
-  return roots;
+  const sortSiblings = (siblings: readonly ReferenceTreeNode[]): ReferenceTreeNode[] =>
+    [...siblings].sort(directoriesFirst).map((sibling) => ({ ...sibling, children: sortSiblings(sibling.children) }));
+  return sortSiblings(roots);
 }
 
 export function filterReferenceTree(nodes: ReferenceTreeNode[], query: string): ReferenceTreeNode[] {

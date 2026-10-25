@@ -17,10 +17,9 @@ export function categoriesFromRows(rows: readonly RegistryRow[]): RegistryCatego
 }
 
 export function categoryCountsFromRows(rows: readonly RegistryRow[]): Map<string, number> {
-  return rows.reduce<Map<string, number>>((counts, row) => {
-    counts.set(row.directory, (counts.get(row.directory) ?? 0) + 1);
-    return counts;
-  }, new Map());
+  const counts = new Map<string, number>();
+  for (const row of rows) counts.set(row.directory, (counts.get(row.directory) ?? 0) + 1);
+  return counts;
 }
 
 export function sortRows(source: readonly RegistryRow[], sortBy: RegistrySort): RegistryRow[] {
