@@ -1,14 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 
-async function openPreview(page: Page, decisionId: string) {
+async function openPolicy(page: Page, decisionId: string) {
   const decision = page.locator(`[data-decision-id="${decisionId}"]`);
   await decision.getByRole("button", { name: /^Policy effects for / }).click();
-  const policy = page.getByRole("region", { name: /^Policy effects for / });
-  await policy.getByRole("tab", { name: "Preview change", exact: true }).click();
-  return policy.getByRole("region", { name: "Decision change preview", exact: true });
+  return page.getByRole("region", { name: /^Policy effects for / });
 }
 
-test("previews actions to direct by disabling only the raw-write requirement", async ({ page }) => {
+test("previews direct state access and identifies only the requirement it removes", async ({ page }, testInfo) => {
   await page.goto("/structure.html");
   const configuration = page.getByRole("complementary", { name: "Configuration", exact: true });
   await configuration.getByRole("tab", { name: "State", exact: true }).click();
@@ -17,18 +15,29 @@ test("previews actions to direct by disabling only the raw-write requirement", a
     await engine.click();
     await page.getByRole("radiogroup", { name: "Shared UI state implementation", exact: true }).getByRole("radio", { name: /Zustand/ }).click();
   }
-  const preview = await openPreview(page, "ui-state-access");
-  await preview.getByRole("combobox", { name: "Proposed choice", exact: true }).selectOption("direct");
-  await expect(preview.getByRole("status")).toContainText("requirements changed");
-  const disable = preview.getByRole("region", { name: "Disable requirements", exact: true });
-  await expect(disable.getByText("STATE-009", { exact: true })).toBeVisible();
-  for (const unaffected of ["STATE-006", "STATE-007", "STATE-008", "STATE-010"]) {
-    await expect(disable.getByText(unaffected, { exact: true })).toHaveCount(0);
+  const policy = await openPolicy(page, "ui-state-access");
+  await expect(policy.locator('.configuration-policy-option[aria-current="true"]')).not.toContainText("Direct consumption");
+  await policy.getByRole("radio", { name: "Direct API", exact: true }).check();
+  await expect(policy.getByRole("status")).toContainText("Configuration unchanged");
+  const checks = policy.getByRole("tabpanel", { name: /^Linked checks/ });
+  const removed = checks.locator('.configuration-policy-check[data-rule-id="STATE-009"]');
+  await expect(removed).toHaveCount(1);
+  await expect(removed).toContainText("No longer required for this choice");
+  await expect(removed).toHaveAttribute("data-state", "inactive");
+  for (const rule of ["STATE-006", "STATE-007", "STATE-008", "STATE-010"]) {
+    await expect(checks.locator(`.configuration-policy-check[data-rule-id="${rule}"]`)).toHaveCount(0);
   }
-  await expect(preview).toContainText("configuration not written · checks not run · no pass result");
+  await expect(checks).not.toContainText("configuration not written");
+  await page.screenshot({ path: testInfo.outputPath("state-access-direct-preview.png"), animations: "disabled" });
+
+  await policy.getByRole("button", { name: "Back to current", exact: true }).click();
+  await expect(policy.getByRole("status")).toHaveCount(0);
+  await expect(policy.getByRole("radio", { name: "Through actions", exact: true })).toBeChecked();
+  await configuration.getByRole("button", { name: "Back to configuration", exact: true }).click();
+  await expect(engine).toContainText("Zustand");
 });
 
-test("previews components-only by enabling only the presentation-hook local-state requirement", async ({ page }) => {
+test("previews components-only and identifies only the new presentation-hook requirement", async ({ page }, testInfo) => {
   await page.goto("/structure.html");
   const configuration = page.getByRole("complementary", { name: "Configuration", exact: true });
   await configuration.getByRole("tab", { name: "UI", exact: true }).click();
@@ -38,11 +47,18 @@ test("previews components-only by enabling only the presentation-hook local-stat
     await control.click();
     await page.getByRole("radiogroup", { name: "React local state policy", exact: true }).getByRole("radio", { name: "Components + presentation hooks", exact: true }).click();
   }
-  const preview = await openPreview(page, "ui-local-state");
-  await preview.getByRole("combobox", { name: "Proposed choice", exact: true }).selectOption("components");
-  await expect(preview.getByRole("status")).toContainText("requirements changed");
-  const enable = preview.getByRole("region", { name: "Enable requirements", exact: true });
-  await expect(enable.getByText("STATE-012", { exact: true })).toBeVisible();
-  await expect(enable.getByText("STATE-011", { exact: true })).toHaveCount(0);
-  await expect(preview.getByRole("region", { name: "Disable requirements", exact: true })).toContainText("0 applications");
+  const policy = await openPolicy(page, "ui-local-state");
+  await expect(policy.locator('.configuration-policy-option[aria-current="true"]')).toContainText("Components + presentation hooks");
+  await policy.getByRole("radio", { name: "Components only", exact: true }).check();
+  const checks = policy.getByRole("tabpanel", { name: /^Linked checks/ });
+  const added = checks.locator('.configuration-policy-check[data-rule-id="STATE-012"]');
+  await expect(added).toHaveCount(1);
+  await expect(added).toContainText("New requirement for this choice");
+  await expect(added).toHaveAttribute("data-state", "active");
+  await expect(checks.locator('.configuration-policy-check[data-rule-id="STATE-011"]')).toHaveCount(0);
+  await expect(policy.getByRole("status")).toContainText("Preview");
+  await expect(policy.getByRole("status")).toContainText("Configuration unchanged");
+  await page.screenshot({ path: testInfo.outputPath("local-state-components-preview.png"), animations: "disabled" });
+  await policy.getByRole("button", { name: "Back to current", exact: true }).click();
+  await expect(policy.getByRole("radio", { name: "Components + presentation hooks", exact: true })).toBeChecked();
 });

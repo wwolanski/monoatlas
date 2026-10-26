@@ -17,9 +17,9 @@ test("keeps selector requirements and inspector navigation with their feature ac
   const trigger = configuration.getByRole("button", { name: "Policy effects for UI state selectors", exact: true });
   await trigger.click();
   const policy = configuration.getByRole("region", { name: "Policy effects for UI state selectors", exact: true });
+  await expect(policy).toContainText("Feature: orders");
   await policy.getByRole("tab", { name: /^Linked checks/ }).click();
   const checks = policy.getByRole("tabpanel", { name: /^Linked checks/ });
-  await expect(checks).toContainText("feature: orders");
   await expect(checks).not.toContainText("billing");
   for (const id of ["BOUNDARY-031", "PURITY-001", "PURITY-002", "STATE-010"]) {
     await expect(checks.getByRole("button", { name: new RegExp(`^Read ${id}:`) })).toBeVisible();
@@ -35,7 +35,7 @@ test("keeps selector requirements and inspector navigation with their feature ac
   await expect(policy).toContainText("Feature: billing");
   await policy.getByRole("tab", { name: /^Linked checks/ }).click();
   await expect(checks).not.toContainText("passed");
-  await expect(checks).not.toContainText("orders");
+  await expect(policy).not.toContainText("orders");
   await page.screenshot({ path: testInfo.outputPath("m5-billing-react-colocated.png"), animations: "disabled" });
   await configuration.getByRole("button", { name: "Back to configuration", exact: true }).click();
 
@@ -55,7 +55,7 @@ test("keeps selector requirements and inspector navigation with their feature ac
   await page.screenshot({ path: testInfo.outputPath("m5-inspector-owner-return.png"), animations: "disabled" });
 });
 
-test("previews a global engine change with all owners and accompanying choices, then recalculates after editing", async ({ page }, testInfo) => {
+test("previews a global engine change with every owner and related architecture changes, then recalculates after editing", async ({ page }, testInfo) => {
   await page.goto("/structure.html");
   const configuration = page.getByRole("complementary", { name: "Configuration", exact: true });
   await configuration.getByRole("textbox", { name: "New feature name", exact: true }).fill("billing");
@@ -70,29 +70,39 @@ test("previews a global engine change with all owners and accompanying choices, 
   const trigger = global.getByRole("button", { name: "Policy effects for Global state implementation", exact: true });
   await trigger.click();
   const policy = configuration.getByRole("region", { name: "Policy effects for Global state implementation", exact: true });
-  await policy.getByRole("tab", { name: "Preview change", exact: true }).click();
-  const preview = policy.getByRole("region", { name: "Decision change preview", exact: true });
-  await preview.getByRole("combobox", { name: "Proposed choice", exact: true }).selectOption("react");
-  await expect(preview.getByRole("status")).toContainText("Proposal ready · requirements changed");
-  await expect(preview).toContainText("Compared owners: billing, orders, repository");
-  const diff = preview.getByRole("region", { name: "Configuration diff", exact: true });
-  for (const id of ["engine", "binding", "access", "subscriptions"]) {
-    await expect(diff.getByText(`architecture.decisions.global-state-${id}`, { exact: true })).toBeVisible();
-  }
-  await expect(diff.getByText(/Required consequence/)).toHaveCount(3);
+  await expect(policy.locator('.configuration-policy-option[aria-current="true"]')).toContainText("Zustand v5");
+  await policy.getByRole("radio", { name: "React reducer + context", exact: true }).check();
+  await expect(policy.getByRole("status")).toContainText("Preview");
+  await expect(policy.getByRole("status")).toContainText("Configuration unchanged");
+  await expect(policy.locator('.configuration-policy-option[data-selected="true"]')).toContainText("React reducer + context");
+  await expect(policy).toContainText("Whole repository");
+  const checks = policy.getByRole("tabpanel", { name: /^Linked checks/ });
+  const impact = checks.locator(".configuration-choice-impact");
+  await impact.getByText(/^Also changes/).click();
+  const related = impact.getByRole("region", { name: "Related choices", exact: true });
+  await expect(related).toBeVisible();
+  await expect(related).toContainText("Global state binding");
+  await expect(related).toContainText("Global state writes");
+  await expect(related).toContainText("Direct consumption");
+  await expect(related).toContainText("Atomic reads");
+  const structure = impact.getByRole("region", { name: "Structure changes", exact: true });
+  await expect(structure).toBeVisible();
+  const packages = impact.getByRole("region", { name: "Package changes", exact: true });
+  await expect(packages).toBeVisible();
+  await expect(impact).not.toContainText("architecture.decisions");
+  await expect(impact).not.toContainText("package.json");
+  await related.evaluate((element) => element.scrollIntoView({ block: "start" }));
   await page.screenshot({ path: testInfo.outputPath("m5-global-dependent-preview.png"), animations: "disabled" });
+  await policy.getByRole("button", { name: "Back to current", exact: true }).click();
+  await expect(policy.locator('.configuration-policy-option[aria-current="true"]')).toContainText("Zustand v5");
   await configuration.getByRole("button", { name: "Back to configuration", exact: true }).click();
   await expect(global.getByRole("combobox", { name: "Global state implementation", exact: true })).toContainText("Zustand");
   await choose(page, global, "Global state implementation", "React reducer + context");
   await trigger.click();
-  await policy.getByRole("tab", { name: "Preview change", exact: true }).click();
-  await preview.getByRole("combobox", { name: "Proposed choice", exact: true }).selectOption("react");
-  // The editor restores the inherited default. Proposing the same value
-  // explicitly changes its origin, while keeping every requirement intact.
-  await expect(preview.getByRole("status")).toContainText("Proposal ready · origins only");
-  await expect(preview.getByRole("region", { name: "Enable requirements", exact: true })).toContainText("0 applications");
-  await expect(preview.getByRole("region", { name: "Disable requirements", exact: true })).toContainText("0 applications");
-  await expect(preview.getByRole("region", { name: "Changed requirements", exact: true })).toContainText("0 applications");
-  await expect(diff).toContainText("architecture.decisions.global-state-engine");
-  await expect(diff).not.toContainText("architecture.decisions.global-state-binding");
+  await policy.getByRole("radio", { name: "Zustand v5", exact: true }).check();
+  await expect(policy.getByRole("status")).toContainText("Configuration unchanged");
+  await expect(policy.locator('.configuration-policy-option[data-selected="true"]')).toContainText("Zustand v5");
+  await expect(policy.locator('.configuration-policy-option[aria-current="true"]')).toContainText("React reducer + context");
+  await expect(policy).toContainText("Whole repository");
+  await page.screenshot({ path: testInfo.outputPath("m5-global-recalculated-preview.png"), animations: "disabled" });
 });

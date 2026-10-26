@@ -1,17 +1,18 @@
 import { ArrowRightIcon, LayersIcon } from "@radix-ui/react-icons";
 import { Tabs } from "@radix-ui/themes";
-import { resolveRuleApplications } from "@repoatlas/analyzer/architecture";
-import { useEffect, useMemo, useRef } from "react";
+import { previewArchitectureDecision, resolveRuleApplications } from "@repoatlas/analyzer/architecture";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { SemanticMark } from "@web/shared/ui/architecture/architecture-visuals.js";
 import { catalog } from "@web/shared/ui/architecture/model/catalog-presentation.js";
 
-import { ConfigurationDecisionPreview } from "@web/features/seed-design/ui/components/configuration/configuration-decision-preview.js";
+import { ConfigurationChoiceImpact } from "@web/features/seed-design/ui/components/configuration/configuration-choice-impact.js";
 import type { ConfigurationProps } from "@web/features/seed-design/ui/components/configuration/configuration-panel.types.js";
+import { ConfigurationPolicyChecks } from "@web/features/seed-design/ui/components/configuration/configuration-policy-checks.js";
 import { ConfigurationPolicyEffectCard } from "@web/features/seed-design/ui/components/configuration/configuration-policy-effect-card.js";
-import { ConfigurationRuleApplication } from "@web/features/seed-design/ui/components/configuration/configuration-rule-application.js";
+import { policyCheckRows } from "@web/features/seed-design/ui/model/policy-check-presentation.js";
 
-import type { ResolvedPolicyEffect, RuleApplication, SeedProject } from "@repoatlas/analyzer/architecture";
+import type { ResolvedPolicyEffect, SeedProject } from "@repoatlas/analyzer/architecture";
 import type { ReactElement } from "react";
 
 import "@web/features/seed-design/ui/components/configuration/configuration-policy-effects.css";
@@ -27,27 +28,21 @@ export function ConfigurationPolicyEffects({ decisionId, owner, effects, project
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { heading.current?.focus({ preventScroll: true }); }, []);
   const definition = catalog.decisions[decisionId];
+  const choiceGroup = useId();
+  const [selection, setSelection] = useState<string | null>(null);
+  const [tab, setTab] = useState("effects");
   const decision = project.references.flatMap((reference) => reference.decisionRecord).find((entry) => entry.id === decisionId && entry.owner === owner);
+  const choice = selection ?? decision?.value;
+  const comparing = choice !== undefined && choice !== decision?.value;
+  const preview = useMemo(() => selection && selection !== decision?.value ? previewArchitectureDecision({ architecture: project.architecture, paths: project.design.paths,
+    decision: decisionId, value: selection, featureName: definition.scope === "feature" ? owner : undefined, featureNames: project.design.featureNames }) : null,
+  [selection, decision?.value, project, decisionId, definition.scope, owner]);
+  const candidateEffects = preview?.candidateModel?.effects.filter((effect) => effect.owner === owner && effect.origins.some((origin) => origin.decision.id === decisionId));
+  const visibleEffects = candidateEffects ?? effects;
+  const linkedEffects = [...new Map([...effects, ...visibleEffects].map((effect) => [effect.instanceId, effect])).values()];
   const affectedModules = decision?.affectedModules ?? definition.affects;
-  const checks = [...new Set(effects.flatMap((effect) => effect.checks.map((check) => check.rule)))];
   const applications = useMemo(() => resolveRuleApplications({ references: project.references }).applications, [project.references]);
-  const linkedChecks = checks.map((rule) => {
-    const relatedEffects = effects.filter((effect) => effect.checks.some((check) => check.rule === rule));
-    return { rule, relatedEffects, applications: applications.filter((application) => application.ruleId === rule && application.owner === owner && relatedEffects.some((effect) => effect.definitionId === application.target.id)) };
-  });
-  const activeChecks = linkedChecks.filter((entry) => entry.applications.some((application) => application.applicability === "applicable"));
-  const inactiveChecks = linkedChecks.filter((entry) => !entry.applications.length || entry.applications.some((application) => application.applicability !== "applicable"));
-  const activeApplications = activeChecks.flatMap((entry) => entry.applications.filter((application) => application.applicability === "applicable"));
-  const activeRules = new Set(activeApplications.filter((application) => application.kind === "rule").map((application) => application.ruleId)).size;
-  const activeValidations = new Set(activeApplications.filter((application) => application.kind === "project-validation").map((application) => application.ruleId)).size;
-  const renderCheck = (entry: typeof linkedChecks[number], entries: readonly RuleApplication[]): ReactElement => <li key={entry.rule} className="configuration-policy-check">
-    {renderRuleReference ? renderRuleReference(entry.rule) : <><code>{entry.rule}</code><strong className="configuration-policy-requirement">{entry.applications[0]?.summary ?? "Requirement description unavailable"}</strong></>}
-    {entries.length ? entries.map((application) => <ConfigurationRuleApplication key={application.id} application={application} />) : <p>No application for this scope · Not run. This reference does not establish activation.</p>}
-    <details className="configuration-policy-disclosure"><summary>Linked effects, coverage & limits</summary><div className="configuration-policy-disclosure-body">{entry.relatedEffects.map((effect) => {
-      const check = effect.checks.find((check) => check.rule === entry.rule)!;
-      return <div key={effect.instanceId}><h4>{effect.label}</h4><dl><div><dt>Evidence</dt><dd>{check.evidence.replaceAll("-", " ")}</dd></div><div><dt>Limits</dt><dd>{check.limitations}</dd></div></dl></div>;
-    })}</div></details>
-  </li>;
+  const activeRules = preview && !preview.candidateModel ? 0 : policyCheckRows(applications, linkedEffects, preview).filter((row) => row.state === "active").length;
   const category = Object.values(catalog.configurationCategories).find((entry) => entry.modules.includes(definition.module));
 
   return <section className="configuration-policy-page" aria-label={`Policy effects for ${definition.label}`}>
@@ -56,44 +51,43 @@ export function ConfigurationPolicyEffects({ decisionId, owner, effects, project
       <div className="configuration-policy-choice">
         <h3 ref={heading} tabIndex={-1}>{definition.label}</h3>
         <ul className="configuration-policy-options" aria-label="Available choices">{Object.entries(definition.options).map(([value, option]) => {
-          const selected = value === decision?.value;
-          return <li key={value} className="configuration-policy-option" aria-current={selected ? "true" : undefined}>
+          const selected = value === choice;
+          return <li key={value} aria-current={value === decision?.value ? "true" : undefined} className="configuration-policy-option" data-selected={selected}>
+            <label>
             <SemanticMark identity={option.identity ?? definition.identity} />
-            <span className="configuration-policy-option-dot" aria-hidden="true" />
-            {selected ? <strong>{option.label}</strong> : <span>{option.label}</span>}
+            <input type="radio" name={choiceGroup} aria-label={option.label} checked={selected} onChange={() => { setSelection(value); setTab("checks"); }} />
+            <span>{option.label}{value === decision?.value && <small>Current</small>}</span>
+            </label>
           </li>;
         })}</ul>
+        <p className="configuration-policy-choice-hint">Select a choice to compare its requirements.</p>
       </div>
       <dl className="configuration-policy-context-list">
         <div><dt>Applies to</dt><dd>{definition.scope === "repository" ? "Whole repository" : `Feature: ${owner}`}</dd></div>
         <div><dt>Affects</dt><dd>{affectedModules.map((moduleId) => <span key={moduleId} className="configuration-policy-module"><SemanticMark identity={catalog.modules[moduleId].identity} />{catalog.modules[moduleId].label}</span>)}</dd></div>
       </dl>
     </header>
-    <Tabs.Root defaultValue="effects" className="configuration-policy-tabs">
+    {preview && <div className="configuration-choice-notice" role="status">
+      <div><strong>Preview</strong><span>Configuration unchanged</span></div>
+      <button type="button" onClick={() => setSelection(null)}>Back to current</button>
+      {preview.conflicts.length > 0 ? <ul aria-label="Related choices needed">{preview.conflicts.map((conflict, index) => <li key={index}>{conflict.decision && catalog.decisions[conflict.decision] ? <>{catalog.decisions[conflict.decision].label}: choose {conflict.choices?.map((choice) => catalog.decisions[conflict.decision!]?.options[choice]?.label ?? choice).join(" or ") || "a compatible option"}.</> : conflict.message}</li>)}</ul>
+        : preview.outcome === "config-only" ? <p>This changes configuration without changing requirements.</p> : null}
+    </div>}
+    <Tabs.Root value={tab} onValueChange={setTab} className="configuration-policy-tabs">
       <Tabs.List aria-label="Decision policy details">
-        <Tabs.Trigger value="effects">Policy effects <span className="configuration-policy-count">{effects.length}</span></Tabs.Trigger>
+        <Tabs.Trigger value="effects">Policy effects <span className="configuration-policy-count">{visibleEffects.length}</span></Tabs.Trigger>
         <Tabs.Trigger value="checks">Linked checks <span className="configuration-policy-count">{activeRules}</span></Tabs.Trigger>
-        <Tabs.Trigger value="preview">Preview change</Tabs.Trigger>
       </Tabs.List>
       <Tabs.Content value="effects" className="configuration-policy-tab">
-        <p className="configuration-policy-intro">{effects.length ? "How this choice shapes the architecture." : "No policy effects are declared for this decision. Preview changes to configuration and structure in Preview change."}</p>
-        <div className="configuration-policy-cards">{effects.map((effect) => <ConfigurationPolicyEffectCard key={effect.instanceId} effect={effect} decisionId={decisionId}>
-          {effect.projection.support === "spatial" && onPolicySelectionChange && <button className="configuration-policy-show" type="button" aria-label={`Show ${effect.label} in structure`} onClick={() => onPolicySelectionChange({ effectId: effect.definitionId, owner: effect.owner })}><LayersIcon aria-hidden="true" />Show in structure<ArrowRightIcon aria-hidden="true" /></button>}
+        <p className="configuration-policy-intro">{visibleEffects.length ? "How this choice shapes the architecture." : "No policy effects are declared for this decision."}</p>
+        <div className="configuration-policy-cards">{visibleEffects.map((effect) => <ConfigurationPolicyEffectCard key={effect.instanceId} effect={effect} decisionId={decisionId}>
+          {!comparing && effect.projection.support === "spatial" && onPolicySelectionChange && <button className="configuration-policy-show" type="button" aria-label={`Show ${effect.label} in structure`} onClick={() => onPolicySelectionChange({ effectId: effect.definitionId, owner: effect.owner })}><LayersIcon aria-hidden="true" />Show in structure<ArrowRightIcon aria-hidden="true" /></button>}
         </ConfigurationPolicyEffectCard>)}</div>
       </Tabs.Content>
       <Tabs.Content value="checks" className="configuration-policy-tab">
-        <p className="configuration-policy-intro">{activeRules} active requirements · {activeApplications.filter((application) => application.kind === "rule").length} applications · {activeValidations} project validations. Counts include applicable requirements, independently of execution controls.</p>
-        <p className="configuration-policy-results-note">Coverage reference · checks not run · no pass result</p>
-        {checks.length === 0 && <p>No linked checks are declared for this decision.</p>}
-        <section aria-label="Applied requirements">
-          {activeChecks.length ? <ul className="configuration-policy-checks">{activeChecks.map((entry) => renderCheck(entry, entry.applications.filter((application) => application.applicability === "applicable")))}</ul> : <p>No active requirements for this decision in this scope.</p>}
-        </section>
-        {inactiveChecks.length > 0 && <details className="configuration-policy-disclosure"><summary>Inactive or unresolved references ({inactiveChecks.length})</summary>
-          <p>References describe potential coverage. They are not active requirements or successful checks.</p>
-          <ul className="configuration-policy-checks">{inactiveChecks.map((entry) => renderCheck(entry, entry.applications.filter((application) => application.applicability !== "applicable")))}</ul>
-        </details>}
+        <ConfigurationPolicyChecks applications={applications} effects={linkedEffects} preview={preview} owner={owner} renderRuleReference={renderRuleReference} />
+        {preview && <ConfigurationChoiceImpact preview={preview} />}
       </Tabs.Content>
-      <Tabs.Content value="preview" className="configuration-policy-tab"><ConfigurationDecisionPreview decisionId={decisionId} owner={owner} project={project} renderRuleReference={renderRuleReference} /></Tabs.Content>
     </Tabs.Root>
   </section>;
 }

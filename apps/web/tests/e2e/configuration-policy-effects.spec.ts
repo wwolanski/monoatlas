@@ -30,15 +30,17 @@ test("opens the exact decision as a sidebar page and reveals checks and limits o
   await page.keyboard.press("Enter");
   const checks = effects.getByRole("tabpanel", { name: /^Linked checks/ });
   await expect(checks).toBeVisible();
-  const applied = checks.getByRole("region", { name: "Applied requirements" });
-  await expect(applied.locator(".configuration-policy-check")).toHaveCount(4);
-  await expect(applied.locator(".configuration-policy-check").filter({ hasText: "STATE-012" })).toContainText("Presentation hook local state");
-  const hookCheck = applied.locator(".configuration-policy-check").filter({ hasText: "PLACEMENT-001" });
+  const rows = checks.locator(".configuration-policy-check");
+  await expect(rows).toHaveCount(4);
+  await expect(checks.locator('.configuration-policy-check[data-rule-id="STATE-012"]')).toContainText("Presentation hook local state");
+  const hookCheck = checks.locator('.configuration-policy-check[data-rule-id="PLACEMENT-001"]');
+  await expect(hookCheck).toHaveCount(1);
+  await expect(hookCheck.getByText("What this check covers", { exact: true })).toBeVisible();
   await expect(hookCheck).toContainText("Presentation hook responsibility");
   const limit = hookCheck.getByText("Arbitrary wrapper semantics and hook responsibility require review.", { exact: true });
   await expect(limit).toBeHidden();
   await page.screenshot({ path: testInfo.outputPath("linked-checks.png"), animations: "disabled" });
-  await hookCheck.getByText("Linked effects, coverage & limits", { exact: true }).click();
+  await hookCheck.getByText("What this check covers", { exact: true }).click();
   await expect(limit).toBeVisible();
   const back = configuration.getByRole("button", { name: "Back to configuration", exact: true });
   const backBounds = await back.boundingBox();
@@ -50,6 +52,53 @@ test("opens the exact decision as a sidebar page and reveals checks and limits o
   await expect(effects).toHaveCount(0);
   await expect(trigger).toBeFocused();
   await expect(configuration.getByRole("tab", { name: "UI", exact: true })).toHaveAttribute("aria-selected", "true");
+});
+
+test("previews mapper placement with one changed row per requirement and readable scope changes", async ({ page }, testInfo) => {
+  await page.goto("/structure.html");
+  const configuration = page.getByRole("complementary", { name: "Configuration", exact: true });
+  await configuration.getByRole("tab", { name: "UI", exact: true }).click();
+  const model = configuration.getByRole("combobox", { name: "Presentation model placement", exact: true });
+  if (!(await model.textContent())?.includes("Model directory")) {
+    await model.click();
+    await page.getByRole("radiogroup", { name: "Presentation model placement", exact: true }).getByRole("radio", { name: "Model directory", exact: true }).click();
+  }
+  const decision = configuration.locator('[data-decision-id="ui-model-mappers"]');
+  const trigger = decision.getByRole("button", { name: "Policy effects for Presentation mapper placement", exact: true });
+  await trigger.click();
+  const policy = configuration.getByRole("region", { name: "Policy effects for Presentation mapper placement", exact: true });
+  await expect(policy.locator('.configuration-policy-option[aria-current="true"]')).toContainText("Beside models");
+  await policy.getByRole("radio", { name: "Beside models", exact: true }).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(policy.getByRole("radio", { name: "Mapper directory", exact: true })).toBeFocused();
+  await expect(policy.locator('.configuration-policy-option[data-selected="true"]')).toContainText("Mapper directory");
+  await expect(policy.getByRole("status")).toContainText("Configuration unchanged");
+  const checks = policy.getByRole("tabpanel", { name: /^Linked checks/ });
+  const purity = checks.locator('.configuration-policy-check[data-rule-id="PURITY-002"]');
+  const boundary = checks.locator('.configuration-policy-check[data-rule-id="BOUNDARY-033"]');
+  await expect(purity).toHaveCount(1);
+  await expect(boundary).toHaveCount(1);
+  for (const row of [purity, boundary]) {
+    await expect(row).toContainText("Mapper directory");
+    await expect(row.locator('[aria-label="Changed locations"]')).toContainText("ui/model/mappers");
+    const parameters = row.locator('[aria-label="Changed parameters"]');
+    await expect(parameters).toContainText("Presentation mapper placement");
+    await expect(parameters).toContainText("Beside models");
+    await expect(parameters).toContainText("Mapper directory");
+    await expect(row).not.toContainText("Not set");
+    await expect(row).not.toContainText("Not resolved");
+    for (const parameter of await parameters.locator("div").all()) {
+      const before = await parameter.locator("dd > span").first().innerText();
+      const after = await parameter.locator("dd > strong").innerText();
+      expect(before).not.toBe(after);
+    }
+  }
+  await expect(purity).not.toContainText("Beside models → Beside models");
+  await expect(boundary).not.toContainText("Beside models → Beside models");
+  await expect(checks.locator('.configuration-policy-check[data-rule-id="PURITY-002"]')).toHaveCount(1);
+  await expect(checks.locator('.configuration-policy-check[data-rule-id="BOUNDARY-033"]')).toHaveCount(1);
+  await purity.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath("mapper-directory-preview.png"), animations: "disabled" });
 });
 
 test("restores scroll and focus and keeps the policy page scoped to the selected feature", async ({ page }) => {

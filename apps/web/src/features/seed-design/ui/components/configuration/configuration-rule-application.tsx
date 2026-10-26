@@ -1,22 +1,44 @@
+import { catalog } from "@web/shared/ui/architecture/model/catalog-presentation.js";
+import { parameterLabel, readableValue } from "@web/shared/ui/architecture/model/policy-effect-presentation.js";
+
+import { applicationParameterChanges, boundaryPaths, policyValue } from "@web/features/seed-design/ui/model/policy-check-presentation.js";
+
 import type { RuleApplication } from "@repoatlas/analyzer/architecture";
 import type { ReactElement } from "react";
 
-export function ConfigurationRuleApplication({ application }: { application: RuleApplication }): ReactElement {
+export function ConfigurationRuleApplication({ application, before, comparing = false }: { application: RuleApplication; before?: RuleApplication | null; comparing?: boolean }): ReactElement {
+  const parameters = before && comparing ? applicationParameterChanges(before, application) : [];
+  const added = before && comparing ? boundaryPaths(application.target.paths.filter((path) => !before.target.paths.includes(path))) : [];
+  const removed = before && comparing ? boundaryPaths(before.target.paths.filter((path) => !application.target.paths.includes(path))) : [];
+  const activationChanged = comparing && before?.applicability !== application.applicability;
+  const pathLabel = (path: string): string => {
+    const segments = path.split("/");
+    const owner = application.owner === "repository" ? -1 : segments.indexOf(application.owner);
+    return owner >= 0 ? segments.slice(owner + 1).join("/") || path : path;
+  };
+  const label = catalog.policyEffects.definitions.find(({ id }) => id === application.target.id)?.label;
   return <div className="configuration-rule-application">
-    <p>{application.applicability === "applicable" ? "Applicable" : application.applicability === "out-of-scope" ? "Out of scope" : "Unresolved"} · {application.controls.enabled ? "Enabled" : "Disabled"} · {application.controls.severity} · Not run</p>
-    {!application.controls.enabled && <p>Required by policy when applicable; execution is disabled by the user control.</p>}
-    {application.applicability === "out-of-scope" && <p>Policy conditions do not activate this requirement in this scope.</p>}
-    {application.applicability === "unknown" && <p>Activation cannot be resolved from the available inputs.</p>}
-    <p>{application.scope}: {application.owner}</p>
-    <details className="configuration-policy-disclosure"><summary>Scope, parameters & sources</summary>
-      <dl>
-        <div><dt>Entry kind</dt><dd>{application.kind === "project-validation" ? "Project validation" : "Rule"}</dd></div>
-        <div><dt>Family</dt><dd>{application.family}</dd></div>
-        <div><dt>Subject</dt><dd>{application.subject}</dd></div>
-        <div><dt>Target</dt><dd>{application.target.id}</dd></div>
-        <div><dt>Paths</dt><dd>{application.target.paths.length ? application.target.paths.join(", ") : "No target paths"}</dd></div>
-      </dl>
-      <pre>{JSON.stringify({ parameters: application.parameters, conditions: application.conditions, origins: application.origins, unresolvedInputs: application.unresolvedInputs, controls: application.controls }, null, 2)}</pre>
+    {activationChanged && <p className="configuration-check-change">{application.applicability === "applicable" ? "New requirement for this choice" : application.applicability === "out-of-scope" ? "No longer required for this choice" : "Activation needs configuration"}</p>}
+    {!application.controls.enabled && <p>Disabled in configuration.</p>}
+    {application.applicability === "out-of-scope" && !activationChanged && <p>Not required for this choice.</p>}
+    {application.applicability === "unknown" && <p>More configuration is needed to determine whether this requirement applies.</p>}
+    {parameters.length > 0 && <dl className="configuration-check-diff" aria-label="Changed parameters">{parameters.map((parameter) => <div key={parameter.label}><dt>{parameter.label}</dt><dd><span>{parameter.before}</span><span aria-hidden="true"> → </span><strong>{parameter.after}</strong></dd></div>)}</dl>}
+    {(added.length > 0 || removed.length > 0) && <div className="configuration-check-path-diff" aria-label="Changed locations">
+      {removed.map((path) => <p key={`removed:${path}`}><span>−</span><code title={path}>{pathLabel(path)}</code></p>)}
+      {added.map((path) => <p key={`added:${path}`}><span>+</span><code title={path}>{pathLabel(path)}</code></p>)}
+    </div>}
+    <details className="configuration-policy-disclosure"><summary>{label ?? "Scope & conditions"}</summary>
+      <div className="configuration-policy-disclosure-body">
+        {application.target.paths.length > 0 && <div><h5>Locations</h5><ul>{boundaryPaths(application.target.paths).map((path) => <li key={path}><code>{path}</code></li>)}</ul></div>}
+        <dl>{Object.entries(application.parameters).map(([key, value]) => {
+          const input = catalog.policyEffects.definitions.find(({ id }) => id === application.target.id)?.parameters[key];
+          const decisionId = input?.source === "decision" ? input.id : undefined;
+          return <div key={key}><dt>{parameterLabel(key, decisionId)}</dt><dd>{typeof value === "string" || value === null ? readableValue(key, value, decisionId) : policyValue(value)}</dd></div>;
+        })}</dl>
+        {application.conditions.length > 0 && <ul>{application.conditions.map((condition, index) => <li key={index}>{condition && typeof condition === "object" && "description" in condition ? String(condition.description) : "Evaluated against source code at this location."}</li>)}</ul>}
+        {application.controls.severity !== "error" && <p>Reports as {application.controls.severity}.</p>}
+        {application.controls.exceptions.length > 0 && <p>Excluded paths: {application.controls.exceptions.join(", ")}</p>}
+      </div>
     </details>
   </div>;
 }

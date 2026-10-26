@@ -1,147 +1,146 @@
 import { Theme } from "@radix-ui/themes";
-import { createSeedDesign, createSeedProject, resolveArchitecturePolicyModel, resolveRuleApplications } from "@repoatlas/analyzer/architecture";
+import { createSeedDesign, createSeedProject, previewArchitectureDecision, resolveArchitecturePolicyModel, resolveRuleApplications } from "@repoatlas/analyzer/architecture";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { ConfigurationDecisionPreview } from "@web/features/seed-design/ui/components/configuration/configuration-decision-preview.js";
 import { ConfigurationPolicyEffects } from "@web/features/seed-design/ui/components/configuration/configuration-policy-effects.js";
+import { policyCheckRows } from "@web/features/seed-design/ui/model/policy-check-presentation.js";
 import { ConfigurationRuleApplication } from "@web/features/seed-design/ui/components/configuration/configuration-rule-application.js";
+
+import type { ArchitectureInput, SeedProject } from "@repoatlas/analyzer/architecture";
 
 const atomicRules = ["BOUNDARY-031", "PURITY-001", "PURITY-002"];
 const cases = [
-  { decision: "state-selectors", owner: "orders", effect: "client-state-selectors", label: "State selectors", module: "client-state" },
-  { decision: "ui-state-selectors", owner: "orders", effect: "ui-state-selectors", label: "UI state selectors", module: "ui-state" },
-  { decision: "global-state-selectors", owner: "repository", effect: "global-state-selectors", label: "Global state selectors", module: "global-state" },
+  { decision: "state-selectors", owner: "orders" },
+  { decision: "ui-state-selectors", owner: "orders" },
+  { decision: "global-state-selectors", owner: "repository" },
 ];
-
-function projectFor(decision: string, value: string) {
-  const scope = decision === "global-state-selectors" ? { decisions: { [decision]: value } } : { features: { orders: { decisions: { [decision]: value } } } };
-  return createSeedProject(createSeedDesign({ architecture: { extensions: { "client-state": true, "ui-state": true, "global-state": true }, ...scope }, featureNames: ["orders", "billing"] }));
+const projectFor = (architecture: ArchitectureInput) => createSeedProject(createSeedDesign({ architecture, featureNames: ["orders", "billing"] }));
+function selectorProject(decision: string, value: string) {
+  return projectFor({ extensions: { "client-state": true, "ui-state": true, "global-state": true },
+    ...(decision.startsWith("global") ? { decisions: { [decision]: value } } : { features: { orders: { decisions: { [decision]: value } } } }) });
 }
-
-function uiStateProject(decisions: Record<string, string>) {
-  return createSeedProject(createSeedDesign({
-    architecture: { features: { orders: { extensions: { "ui-state": true }, decisions } } },
-    featureNames: ["orders"],
-  }));
+function showPolicy(project: SeedProject, decisionId: string, owner = "orders") {
+  const effects = resolveArchitecturePolicyModel({ references: project.references }).effects.filter((effect) => effect.owner === owner && effect.origins.some((origin) => origin.decision.id === decisionId));
+  return render(<Theme><ConfigurationPolicyEffects decisionId={decisionId} owner={owner} project={project} effects={effects} /></Theme>);
 }
+const checks = () => screen.getByRole("tabpanel", { name: /^Linked checks/ });
+const check = (id: string) => within(checks()).getByText(id, { exact: true }).closest("li")!;
+const choose = (label: string) => fireEvent.click(screen.getByRole("radio", { name: label, exact: true }));
+const openChecks = () => fireEvent.mouseDown(screen.getByRole("tab", { name: /^Linked checks/ }), { button: 0 });
 
-function showPolicy(decision: string, owner: string, value: string) {
-  const project = projectFor(decision, value);
-  const effects = resolveArchitecturePolicyModel({ references: project.references }).effects.filter((effect) => effect.owner === owner && effect.origins.some((origin) => origin.decision.id === decision));
-  render(<Theme><ConfigurationPolicyEffects decisionId={decision} owner={owner} project={project} effects={effects} /></Theme>);
-  return project;
-}
-
-describe("atomic selector decisions in configuration", () => {
-  it.each(cases)("shows the three rule families and effective scope for $decision", ({ decision, owner, effect, module }) => {
-    showPolicy(decision, owner, "directory");
-    fireEvent.mouseDown(screen.getByRole("tab", { name: /^Linked checks/ }), { button: 0 });
-    const checks = screen.getByRole("tabpanel", { name: /^Linked checks/ });
-    for (const rule of atomicRules) expect(within(checks).getByText(rule, { exact: true })).toBeVisible();
-    expect(checks).not.toHaveTextContent("ARCH-029");
-    expect(within(checks).getAllByText("BOUNDARY", { exact: true })).toHaveLength(1);
-    expect(within(checks).getAllByText("PURITY", { exact: true })).toHaveLength(2);
-    expect(within(checks).getAllByText(`${owner === "repository" ? "repository" : "feature"}: ${owner}`, { exact: true }).length).toBeGreaterThanOrEqual(3);
-    expect(within(checks).getAllByText(effect, { exact: true }).length).toBeGreaterThanOrEqual(3);
-    expect(checks).toHaveTextContent("Applicable · Enabled · error · Not run");
-    expect(checks).toHaveTextContent("checks not run · no pass result");
-    expect(checks).not.toHaveTextContent("passed");
-    expect(checks).not.toHaveTextContent("feature: billing");
-    const apps = resolveRuleApplications({ references: projectFor(decision, "directory").references }).applications.filter((application) => atomicRules.includes(application.ruleId) && application.target.id === effect && application.owner === owner);
-    expect(apps).toHaveLength(3);
-    expect(apps.every((application) => application.target.module === module)).toBe(true);
+describe("choice requirements in configuration", () => {
+  it.each(cases)("shows active checks once without technical status noise for $decision", ({ decision, owner }) => {
+    showPolicy(selectorProject(decision, "directory"), decision, owner);
+    openChecks();
+    for (const rule of atomicRules) {
+      expect(check(rule)).toHaveAttribute("data-state", "active");
+      expect(within(check(rule)).getByLabelText("Required")).toBeInTheDocument();
+    }
+    expect(checks()).not.toHaveTextContent(/Applicable|Enabled|Not run|passed|feature: billing/);
+    expect(screen.queryByRole("tab", { name: "Preview change" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Proposed choice" })).not.toBeInTheDocument();
   });
 
-  it.each(cases)("keeps beside-state links out of scope without a pass result for $decision", ({ decision, owner }) => {
-    showPolicy(decision, owner, "colocated");
-    fireEvent.mouseDown(screen.getByRole("tab", { name: /^Linked checks/ }), { button: 0 });
-    const checks = screen.getByRole("tabpanel", { name: /^Linked checks/ });
+  it.each(cases)("keeps inactive checks visible and muted for $decision", ({ decision, owner }) => {
+    showPolicy(selectorProject(decision, "colocated"), decision, owner);
+    openChecks();
     expect(screen.getByRole("tab", { name: /^Linked checks/ })).toHaveTextContent(/Linked checks\s*0/);
-    expect(within(checks).getByRole("region", { name: "Applied requirements" })).toHaveTextContent("No active requirements");
-    for (const rule of atomicRules) expect(within(checks).getByText(rule, { exact: true })).not.toBeVisible();
-    fireEvent.click(within(checks).getByText(/^Inactive or unresolved references/));
-    for (const rule of atomicRules) expect(within(checks).getByText(rule, { exact: true })).toBeVisible();
-    expect(within(checks).getAllByText("Policy conditions do not activate this requirement in this scope.").length).toBeGreaterThanOrEqual(3);
-    expect(checks).not.toHaveTextContent("Applicable ·");
-    expect(checks).not.toHaveTextContent("passed");
+    for (const rule of atomicRules) {
+      expect(check(rule)).toBeVisible();
+      expect(check(rule)).toHaveAttribute("data-state", "inactive");
+      expect(within(check(rule)).getByText("Not required for this choice.")).toBeVisible();
+    }
+    expect(checks()).not.toHaveTextContent("Inactive or unresolved references");
   });
 
-  it.each(cases)("previews new requirements without changing the design for $decision", ({ decision, owner, effect }) => {
-    const project = projectFor(decision, "colocated");
+  it.each(cases)("previews activation in the same list and preserves the design for $decision", ({ decision, owner }) => {
+    const project = selectorProject(decision, "colocated");
     const before = JSON.stringify(project);
-    render(<Theme><ConfigurationDecisionPreview decisionId={decision} owner={owner} project={project} /></Theme>);
-    const proposal = screen.getByRole("combobox", { name: "Proposed choice" });
-    fireEvent.change(proposal, { target: { value: "directory" } });
-    expect(screen.getByRole("status")).toHaveTextContent("Proposal ready · requirements changed");
-    const enabled = screen.getByRole("region", { name: "Enable requirements" });
-    for (const rule of atomicRules) expect(within(enabled).getByText(rule, { exact: true })).toBeVisible();
-    expect(within(enabled).getAllByText(effect, { exact: true }).length).toBeGreaterThanOrEqual(3);
-    expect(screen.getByRole("region", { name: "Configuration diff" })).toHaveTextContent(decision);
-    expect(screen.getByText(/rule controls · \d+ rule applications changed/)).toBeVisible();
-    expect(screen.getByText(/configuration not written · checks not run · no pass result/)).toBeVisible();
+    showPolicy(project, decision, owner);
+    choose("Selectors directory");
+    expect(screen.getByRole("status")).toHaveTextContent("PreviewConfiguration unchanged");
+    for (const rule of atomicRules) {
+      expect(check(rule)).toHaveAttribute("data-state", "active");
+      expect(within(check(rule)).getByText("New requirement for this choice")).toBeVisible();
+      expect(within(checks()).getAllByText(rule, { exact: true })).toHaveLength(1);
+    }
+    expect(screen.queryByText("Enable requirements")).not.toBeInTheDocument();
     expect(JSON.stringify(project)).toBe(before);
-    fireEvent.change(proposal, { target: { value: "colocated" } });
-    expect(screen.getByRole("region", { name: "Enable requirements" })).toHaveTextContent("0 applications");
-    expect(screen.getByRole("region", { name: "Disable requirements" })).toHaveTextContent("0 applications");
+    fireEvent.click(screen.getByRole("button", { name: "Back to current" }));
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    for (const rule of atomicRules) expect(check(rule)).toHaveAttribute("data-state", "inactive");
   });
 
-  it.each(cases)("previews disabled requirements for $decision", ({ decision, owner }) => {
-    const project = projectFor(decision, "directory");
-    render(<Theme><ConfigurationDecisionPreview decisionId={decision} owner={owner} project={project} /></Theme>);
-    fireEvent.change(screen.getByRole("combobox", { name: "Proposed choice" }), { target: { value: "colocated" } });
-    const disabled = screen.getByRole("region", { name: "Disable requirements" });
-    for (const rule of atomicRules) expect(within(disabled).getByText(rule, { exact: true })).toBeVisible();
-    expect(screen.getByRole("region", { name: "Configuration diff" })).toHaveTextContent('"directory" → "colocated"');
-  });
-
-  it("shows disabled controls independently from architecture applicability", () => {
-    const project = projectFor("state-selectors", "directory");
-    const application = resolveRuleApplications({ references: project.references, rules: { "PURITY-001": { enabled: false, severity: "warning" } } }).applications.find((entry) => entry.ruleId === "PURITY-001" && entry.owner === "orders" && entry.target.id === "client-state-selectors");
-    expect(application).toBeDefined();
-    render(<ConfigurationRuleApplication application={application!} />);
-    expect(screen.getByText("Applicable · Disabled · warning · Not run")).toBeVisible();
+  it.each(cases)("shows deactivation on the same rows for $decision", ({ decision, owner }) => {
+    showPolicy(selectorProject(decision, "directory"), decision, owner);
+    choose("Beside state");
+    for (const rule of atomicRules) {
+      expect(check(rule)).toHaveAttribute("data-state", "inactive");
+      expect(within(check(rule)).getByText("No longer required for this choice")).toBeVisible();
+    }
   });
 
   it("changes only the raw-write prohibition when actions changes to direct", () => {
-    const project = uiStateProject({ "ui-state-engine": "zustand", "ui-state-binding": "hooks", "ui-state-access": "actions", "ui-state-selectors": "colocated" });
-    render(<Theme><ConfigurationDecisionPreview decisionId="ui-state-access" owner="orders" project={project} /></Theme>);
-    fireEvent.change(screen.getByRole("combobox", { name: "Proposed choice" }), { target: { value: "direct" } });
-    const disabled = screen.getByRole("region", { name: "Disable requirements" });
-    expect(within(disabled).getByText("STATE-009", { exact: true })).toBeVisible();
-    expect(within(disabled).queryByText("STATE-006", { exact: true })).toBeNull();
-    expect(within(disabled).queryByText("STATE-007", { exact: true })).toBeNull();
-    expect(screen.getByText(/requirements changed/)).toBeVisible();
+    const project = projectFor({ features: { orders: { extensions: { "ui-state": true }, decisions: { "ui-state-engine": "zustand", "ui-state-binding": "hooks", "ui-state-access": "actions" } } } });
+    showPolicy(project, "ui-state-access");
+    choose("Direct API");
+    expect(check("STATE-009")).toHaveAttribute("data-state", "inactive");
+    expect(check("STATE-009")).toHaveTextContent("No longer required for this choice");
+    expect(within(checks()).getAllByText("No longer required for this choice")).toHaveLength(1);
   });
 
-  it("enables the own-selector requirement with directory", () => {
-    const project = uiStateProject({ "ui-state-engine": "zustand", "ui-state-binding": "hooks", "ui-state-access": "actions", "ui-state-selectors": "colocated" });
-    render(<Theme><ConfigurationDecisionPreview decisionId="ui-state-selectors" owner="orders" project={project} /></Theme>);
-    fireEvent.change(screen.getByRole("combobox", { name: "Proposed choice" }), { target: { value: "directory" } });
-    const enabled = screen.getByRole("region", { name: "Enable requirements" });
-    for (const rule of atomicRules) expect(within(enabled).getByText(rule, { exact: true })).toBeVisible();
-    expect(within(enabled).queryByText("STATE-009", { exact: true })).toBeNull();
+  it("changes only presentation-hook ownership for components only", () => {
+    const project = projectFor({ features: { orders: { decisions: { "ui-local-state": "components-and-hooks" } } } });
+    showPolicy(project, "ui-local-state");
+    choose("Components only");
+    expect(check("STATE-012")).toHaveTextContent("New requirement for this choice");
+    expect(within(checks()).queryByText("STATE-011", { exact: true })).not.toBeInTheDocument();
+    expect(within(checks()).getAllByText("STATE-012", { exact: true })).toHaveLength(1);
   });
 
-  it("enables only the presentation-hook state prohibition for components only", () => {
-    const project = uiStateProject({ "ui-local-state": "components-and-hooks" });
-    render(<Theme><ConfigurationDecisionPreview decisionId="ui-local-state" owner="orders" project={project} /></Theme>);
-    fireEvent.change(screen.getByRole("combobox", { name: "Proposed choice" }), { target: { value: "components" } });
-    const enabled = screen.getByRole("region", { name: "Enable requirements" });
-    expect(within(enabled).getByText("STATE-012", { exact: true })).toBeVisible();
-    expect(within(enabled).queryByText("STATE-011", { exact: true })).toBeNull();
+  it("shows actual mapper parameter and path differences without duplicate unresolved rows", () => {
+    const project = projectFor({ features: { orders: { decisions: { "ui-model": "directory", "ui-model-mappers": "directory" } } } });
+    showPolicy(project, "ui-model-mappers");
+    choose("Beside models");
+    for (const rule of ["PURITY-002", "BOUNDARY-033", "PLACEMENT-002"]) {
+      const row = check(rule);
+      expect(within(checks()).getAllByText(rule, { exact: true })).toHaveLength(1);
+      expect(within(row).getByLabelText("Changed parameters")).toHaveTextContent("Mapper directory → Beside models");
+      expect(within(row).getByLabelText("Changed locations")).toHaveTextContent("ui/model/mappers");
+    }
+    expect(checks()).not.toHaveTextContent(/Unresolved applications|Before|After|Applicable|Enabled|Not run/);
   });
 
-  it("keeps raw-write and own-selector controls independent", () => {
-    const project = uiStateProject({ "ui-state-engine": "zustand", "ui-state-binding": "hooks", "ui-state-access": "actions", "ui-state-selectors": "directory" });
-    const applications = resolveRuleApplications({ references: project.references, rules: {
-      "STATE-009": { enabled: false, severity: "warning" },
-      "STATE-010": { enabled: true, severity: "info" },
-    } }).applications.filter(({ ruleId, owner }) => owner === "orders" && ["STATE-009", "STATE-010"].includes(ruleId));
-    const byRule = new Map(applications.map((application) => [application.ruleId, application]));
-    expect([...byRule.keys()].sort()).toEqual(["STATE-009", "STATE-010"]);
-    render(<div>{[...byRule.values()].map((application) => <ConfigurationRuleApplication key={application.id} application={application} />)}</div>);
-    expect(screen.getByText("Applicable · Disabled · warning · Not run")).toBeVisible();
-    expect(screen.getByText("Applicable · Enabled · info · Not run")).toBeVisible();
+
+
+  it("keeps a purity row's explanation with its shown target instead of unrelated selector policies", () => {
+    const project = projectFor({ extensions: { "ui-state": true }, features: { orders: { decisions: { "ui-model": "directory", "ui-model-mappers": "colocated" } } } });
+    const effects = resolveArchitecturePolicyModel({ references: project.references }).effects.filter((effect) => effect.owner === "orders" && effect.origins.some((origin) => origin.decision.id === "ui-model-mappers"));
+    const applications = resolveRuleApplications({ references: project.references }).applications;
+    const preview = previewArchitectureDecision({ architecture: project.architecture, featureName: "orders", decision: "ui-model-mappers", value: "directory" });
+    const row = policyCheckRows(applications, effects, preview).find(({ rule }) => rule === "PURITY-002")!;
+    expect(row.effects.map(({ definitionId }) => definitionId)).toEqual(["ui-model-input-purity"]);
+    expect(row.effects.some(({ definitionId }) => definitionId.includes("selectors"))).toBe(false);
+  });
+
+  it("retains the coverage explanation when a candidate removes an old effect", () => {
+    const project = projectFor({ features: { orders: { decisions: { "ui-local-state": "components" } } } });
+    const effects = resolveArchitecturePolicyModel({ references: project.references }).effects.filter((effect) => effect.owner === "orders" && effect.definitionId === "ui-hook-local-state");
+    const applications = resolveRuleApplications({ references: project.references }).applications.filter((application) => application.ruleId === "STATE-012" && application.owner === "orders");
+    const proposal = previewArchitectureDecision({ architecture: project.architecture, featureName: "orders", decision: "ui-local-state", value: "components-and-hooks" });
+    const rows = policyCheckRows(applications, effects, { ...proposal, candidateModel: { applications: [], effects: [] } });
+    expect(rows).toHaveLength(1);
+    expect(rows[0].state).toBe("inactive");
+    expect(rows[0].effects[0].checks[0].limitations).toMatch(/recognized React state APIs/);
+  });
+
+  it("distinguishes disabled execution and unknown activation without suggesting success", () => {
+    const project = selectorProject("state-selectors", "directory");
+    const application = resolveRuleApplications({ references: project.references }).applications.find((entry) => entry.ruleId === "PURITY-001" && entry.owner === "orders")!;
+    render(<ConfigurationRuleApplication application={{ ...application, applicability: "unknown", controls: { ...application.controls, enabled: false } }} />);
+    expect(screen.getByText("Disabled in configuration.")).toBeVisible();
+    expect(screen.getByText(/More configuration is needed/)).toBeVisible();
+    expect(screen.queryByText(/passed|Not run|Applicable/)).not.toBeInTheDocument();
   });
 });

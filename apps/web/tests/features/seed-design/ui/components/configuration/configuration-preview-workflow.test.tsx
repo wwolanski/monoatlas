@@ -1,87 +1,88 @@
 import { Theme } from "@radix-ui/themes";
-import { createSeedDesign, createSeedProject, resolveRuleApplications } from "@repoatlas/analyzer/architecture";
+import { createSeedDesign, createSeedProject, resolveArchitecturePolicyModel, previewArchitectureDecision } from "@repoatlas/analyzer/architecture";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { ConfigurationDecisionPreview } from "@web/features/seed-design/ui/components/configuration/configuration-decision-preview.js";
-import { ConfigurationRuleApplication } from "@web/features/seed-design/ui/components/configuration/configuration-rule-application.js";
+import { ConfigurationChoiceImpact } from "@web/features/seed-design/ui/components/configuration/configuration-choice-impact.js";
+import { ConfigurationPolicyEffects } from "@web/features/seed-design/ui/components/configuration/configuration-policy-effects.js";
 
-import type { ArchitectureInput } from "@repoatlas/analyzer/architecture";
+import type { ArchitectureInput, SeedProject } from "@repoatlas/analyzer/architecture";
 
 const projectFor = (architecture: ArchitectureInput) => createSeedProject(createSeedDesign({ architecture, featureNames: ["orders", "billing"] }));
-const select = (value: string) => fireEvent.change(screen.getByRole("combobox", { name: "Proposed choice" }), { target: { value } });
+const choose = (label: string) => fireEvent.click(screen.getByRole("radio", { name: label, exact: true }));
+function policy(project: SeedProject, decisionId = "ui-model", owner = "orders") {
+  const effects = resolveArchitecturePolicyModel({ references: project.references }).effects.filter((effect) => effect.owner === owner && effect.origins.some((origin) => origin.decision.id === decisionId));
+  return <Theme><ConfigurationPolicyEffects decisionId={decisionId} owner={owner} project={project} effects={effects} /></Theme>;
+}
 
-describe("configuration preview workflow", () => {
-  it("recalculates a selected proposal when the design changes", () => {
+describe("configuration choice workflow", () => {
+  it("recalculates from new props and clears stale differences when the editor adopts the viewed choice", () => {
     const before = projectFor({ features: { orders: { decisions: { "ui-model": "colocated" } } } });
     const after = projectFor({ features: { orders: { decisions: { "ui-model": "directory" } } } });
-    const { rerender } = render(<Theme><ConfigurationDecisionPreview decisionId="ui-model" owner="orders" project={before} /></Theme>);
-    select("directory");
-    expect(screen.getByRole("status")).toHaveTextContent("requirements changed");
-    expect(screen.getByRole("region", { name: "Configuration diff" })).toHaveTextContent('"colocated" → "directory"');
-    rerender(<Theme><ConfigurationDecisionPreview decisionId="ui-model" owner="orders" project={after} /></Theme>);
-    expect(screen.getByRole("combobox", { name: "Proposed choice" })).toHaveValue("directory");
-    expect(screen.getByRole("status")).toHaveTextContent("unchanged");
-    expect(screen.getByRole("region", { name: "Configuration diff" })).toHaveTextContent("No configuration changes.");
-    expect(screen.getByText("No configuration or requirement changes.")).toBeVisible();
-    expect(screen.getByRole("region", { name: "Changed requirements" })).toHaveTextContent("0 applications");
+    const { rerender } = render(policy(before));
+    choose("Model directory");
+    expect(screen.getByRole("status")).toHaveTextContent("Configuration unchanged");
+    const checks = screen.getByRole("tabpanel", { name: /^Linked checks/ });
+    expect(within(checks).getAllByLabelText("Changed parameters").length).toBeGreaterThan(0);
+    rerender(policy(after));
+    expect(screen.getByRole("radio", { name: "Model directory", exact: true })).toBeChecked();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(within(checks).queryByLabelText("Changed parameters")).not.toBeInTheDocument();
   });
 
-  it("shows dependent decisions and changed contracts rather than disable/enable pairs", () => {
+  it("explains accompanying choices in human labels on demand", () => {
     const project = projectFor({ features: { orders: { decisions: { "ui-model": "directory", "ui-model-mappers": "directory", "ui-model-formatters": "directory" } } } });
-    render(<Theme><ConfigurationDecisionPreview decisionId="ui-model" owner="orders" project={project} /></Theme>);
-    select("colocated");
-    const diff = screen.getByRole("region", { name: "Configuration diff" });
-    for (const decision of ["ui-model", "ui-model-mappers", "ui-model-formatters"]) expect(within(diff).getByText(`architecture.features.orders.decisions.${decision}`)).toBeVisible();
-    expect(within(diff).getAllByText(/Required consequence/)).toHaveLength(2);
-    expect(screen.getByRole("region", { name: "Changed requirements" })).toHaveTextContent("PLACEMENT-002");
-    expect(screen.getByRole("region", { name: "Enable requirements" })).not.toHaveTextContent("PLACEMENT-002");
-    expect(screen.getByRole("region", { name: "Disable requirements" })).not.toHaveTextContent("PLACEMENT-002");
+    render(policy(project));
+    choose("Beside components");
+    fireEvent.click(screen.getByText(/^Also changes 2 related choices/));
+    const related = screen.getByRole("region", { name: "Related choices" });
+    expect(related).toHaveTextContent("Presentation mapper placement");
+    expect(related).toHaveTextContent("Presentation formatter placement");
+    expect(related).toHaveTextContent("Mapper directory → Beside models");
+    expect(related).toHaveTextContent("Formatter directory → Beside models");
+    expect(related).not.toHaveTextContent("architecture.features");
+    expect(screen.queryByText("Enable requirements")).not.toBeInTheDocument();
   });
 
-  it("explains an ambiguous candidate with available choices", () => {
-    const project = projectFor({ extensions: { "ui-state": true } });
-    render(<Theme><ConfigurationDecisionPreview decisionId="ui-state-binding" owner="orders" project={project} /></Theme>);
-    select("direct");
-    expect(screen.getByRole("status")).toHaveTextContent("Proposal unresolved · unresolved");
-    expect(screen.getByRole("list", { name: "Proposal conflicts" })).toHaveTextContent("Select a compatible ui-state-engine option.");
-    expect(screen.getByText("Available choices: custom, zustand")).toBeVisible();
-    expect(screen.queryByRole("region", { name: "Enable requirements" })).not.toBeInTheDocument();
+  it("explains ambiguous choices without showing current requirements as the candidate", () => {
+    render(policy(projectFor({ extensions: { "ui-state": true } }), "ui-state-binding"));
+    choose("Direct consumption");
+    const conflicts = screen.getByRole("list", { name: "Related choices needed" });
+    expect(conflicts).toHaveTextContent("Shared UI state implementation");
+    expect(conflicts).toHaveTextContent("Zustand");
+    expect(screen.getByText(/Resolve the related choices above/)).toBeVisible();
+    expect(screen.getByRole("tabpanel", { name: /^Linked checks/ }).querySelectorAll(".configuration-policy-check")).toHaveLength(0);
     expect(screen.queryByRole("button", { name: /apply/i })).not.toBeInTheDocument();
   });
 
-  it("shows origin changes separately without disabling the requirement", () => {
-    render(<Theme><ConfigurationDecisionPreview decisionId="ui-model" owner="orders" project={projectFor({})} /></Theme>);
-    select("colocated");
-    expect(screen.getByRole("status")).toHaveTextContent("origins only");
-    expect(screen.getByRole("region", { name: "Enable requirements" })).toHaveTextContent("0 applications");
-    expect(screen.getByRole("region", { name: "Disable requirements" })).toHaveTextContent("0 applications");
-    const origins = screen.getByRole("region", { name: "Origins-only changes" });
-    expect(origins).toHaveTextContent("PLACEMENT-002");
-    const detail = within(origins).getAllByText(/PLACEMENT-002/)[0];
-    fireEvent.click(detail);
-    expect(within(detail.closest("details")!).getByRole("heading", { name: "Before" })).toBeVisible();
-    expect(within(detail.closest("details")!).getByRole("heading", { name: "After" })).toBeVisible();
+  it("does not invent an origin change when the current choice is selected", () => {
+    render(policy(projectFor({})));
+    choose("Beside components");
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(screen.queryByText("Origins-only changes")).not.toBeInTheDocument();
+    expect(screen.queryByText("No configuration changes.")).not.toBeInTheDocument();
   });
 
-  it("includes all owners and accompanying choices for a repository change", () => {
+
+  it("keeps nonempty architecture review consequences available without empty sections", () => {
+    const preview = previewArchitectureDecision({ architecture: {}, featureName: "orders", decision: "ui-model", value: "directory" });
+    render(<ConfigurationChoiceImpact preview={{ ...preview, configurationChanges: [], consequences: { structure: [], dependencies: [], reviews: [{ id: "mapper-review", before: null, after: { kind: "review", description: "Verify the mapper's presentation responsibility." } }] } }} />);
+    fireEvent.click(screen.getByText(/^Also changes/));
+    expect(screen.getByRole("region", { name: "Review changes" })).toHaveTextContent("Verify the mapper's presentation responsibility.");
+    expect(screen.queryByRole("region", { name: "Structure changes" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Package changes" })).not.toBeInTheDocument();
+  });
+
+  it("shows global accompanying choices and keeps the repository scope clear", () => {
     const project = projectFor({ extensions: { "global-state": true }, decisions: { "global-state-engine": "zustand", "global-state-binding": "direct", "global-state-access": "direct", "global-state-subscriptions": "atomic" } });
-    render(<Theme><ConfigurationDecisionPreview decisionId="global-state-engine" owner="repository" project={project} /></Theme>);
-    select("react");
-    expect(screen.getByText(/Compared owners:/)).toHaveTextContent("billing, orders, repository");
-    const diff = screen.getByRole("region", { name: "Configuration diff" });
-    for (const decision of ["global-state-engine", "global-state-binding", "global-state-access", "global-state-subscriptions"]) expect(within(diff).getByText(`architecture.decisions.${decision}`)).toBeVisible();
-    expect(within(diff).getAllByText(/Required consequence/)).toHaveLength(3);
-    expect(screen.getByRole("region", { name: "Changed requirements" })).toHaveTextContent("repository");
-  });
-
-  it("distinguishes unknown activation and disabled execution from success", () => {
-    const project = projectFor({ extensions: { "ui-state": true } });
-    const application = resolveRuleApplications({ references: project.references }).applications.find((entry) => entry.ruleId === "PURITY-001" && entry.owner === "orders")!;
-    render(<ConfigurationRuleApplication application={{ ...application, applicability: "unknown", controls: { ...application.controls, enabled: false } }} />);
-    expect(screen.getByText("Unresolved · Disabled · error · Not run")).toBeVisible();
-    expect(screen.getByText("Activation cannot be resolved from the available inputs.")).toBeVisible();
-    expect(screen.getByText(/execution is disabled by the user control/)).toBeVisible();
-    expect(screen.queryByText(/passed/i)).not.toBeInTheDocument();
+    const snapshot = JSON.stringify(project);
+    render(policy(project, "global-state-engine", "repository"));
+    choose("React reducer + context");
+    expect(screen.getByText("Whole repository")).toBeVisible();
+    fireEvent.click(screen.getByText(/^Also changes 3 related choices/));
+    const related = screen.getByRole("region", { name: "Related choices" });
+    for (const label of ["Global state binding", "Global state writes", "Zustand subscription strategy"]) expect(related).toHaveTextContent(label);
+    expect(JSON.stringify(project)).toBe(snapshot);
+    expect(screen.queryByText("Compared owners:")).not.toBeInTheDocument();
   });
 });
