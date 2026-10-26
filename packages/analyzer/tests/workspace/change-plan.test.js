@@ -145,6 +145,29 @@ describe("repository change planning public API", () => {
     expect(plan.preconditions).toContainEqual(expect.objectContaining({ path: "client/src/features/orders/infrastructure/api/read", kind: "blocked", code: "NOT_A_DIRECTORY" }));
   });
 
+  it.each([
+    ["reason", "The configured threshold is a review trigger", "The threshold requires a responsibility review"],
+    ["fix", "Review the file's responsibilities.", "Review the responsibilities and their owners."],
+    ["certainty", 'certainty: "heuristic"', 'certainty: "deterministic"'],
+    ["schema", "minimum: 1", "minimum: 2"],
+    ["executor", 'rule: "file-lines"', 'rule: "changed-file-lines"'],
+  ])("invalidates a saved plan when a rule's %s changes without a configuration edit", (_field, before, after) => {
+    const root = rootWithOrders();
+    const plan = planRepositoryChange({ root, change: { kind: "add-feature", feature: "returns" } });
+    const read = fs.readFileSync;
+    vi.spyOn(fs, "readFileSync").mockImplementation((file, ...options) => {
+      const source = read(file, ...options);
+      if (!String(file).endsWith("/registry/quality/file-lines.js")) return source;
+      expect(source).toContain(before);
+      return source.replace(before, after);
+    });
+    const validation = validateRepositoryChangePlan({ root, plan });
+    expect(validation.valid).toBe(false);
+    expect(validation.issues).toContainEqual(expect.objectContaining({ code: "catalog-changed" }));
+    expect(() => saveRepositoryChangePlan({ root, plan, target: "stale-plan.json" })).toThrow();
+    expect(fs.existsSync(path.join(root, "stale-plan.json"))).toBe(false);
+  });
+
   it("plans the requested nested public entrypoint and all its missing parents", () => {
     const root = rootWithOrders();
     const plan = planRepositoryChange({ root, change: { kind: "add-feature", feature: "returns", policy: {

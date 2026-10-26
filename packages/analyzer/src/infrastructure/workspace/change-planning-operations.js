@@ -40,13 +40,27 @@ function readSourceFiles(files) {
   return files.map((file) => fs.readFileSync(new URL(`../../${file}`, import.meta.url), "utf8"));
 }
 
+function readRuleContracts(directory = new URL("../../domain/rules/", import.meta.url)) {
+  return fs.readdirSync(directory, { withFileTypes: true })
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .flatMap((entry) => {
+      const location = new URL(entry.name, directory);
+      if (entry.isDirectory()) return readRuleContracts(new URL(`${entry.name}/`, directory));
+      return /\.(js|json)$/.test(entry.name)
+        ? [[location.pathname, fs.readFileSync(location, "utf8")]] : [];
+    });
+}
+
 function catalogFingerprint() {
   const catalogs = catalogFiles.map((file) => JSON.parse(fs.readFileSync(new URL(
     `../../${file === "seed-templates.json" ? "infrastructure/generation" : "domain/architecture"}/${file}`,
     import.meta.url,
   ), "utf8")));
   const sources = readSourceFiles(sourceFiles);
-  return contentFingerprint(canonicalJson({ catalogs, sources }));
+  // Rule definitions, schemas and evaluators are part of the reviewed contract,
+  // even when a metadata change leaves the selected applications unchanged.
+  const rules = readRuleContracts().map(([file, source]) => [file.split("/domain/rules/").at(-1), source]);
+  return contentFingerprint(canonicalJson({ catalogs, sources, rules }));
 }
 
 const inside = (parent, target) => parent === target || target.startsWith(`${parent}/`);
