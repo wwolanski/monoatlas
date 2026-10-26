@@ -122,37 +122,39 @@ function rule(ruleId) {
     },
   },
   create(context) {
-    const state = stateContext(context);
-    if (!state?.reference) return {};
-    const ui = state.reference.nodes.find((node) => node.nodeId === "feature.ui");
-    const relative = path.relative(path.resolve(state.cwd, state.settings.root ?? "."), state.filename).split(path.sep).join("/");
-    const effects = [
-      ["state-011", resolveUiPolicyEffect(state.reference, "ui-local-state")],
-      ["state-012", resolveUiPolicyEffect(state.reference, "ui-hook-local-state")],
-      ["state-013", resolveUiPolicyEffect(state.reference, "ui-zustand-runtime-state")],
-    ].filter(([, effect]) => effect);
-    const place = { reference: state.reference, node: state.node ?? ui, path: relative };
-    if (!effects.length) return {};
-    const imports = stateImports(context, state);
-    return sharedRulePass(context, "ui-local-state", (dispatch) => ({
-      CallExpression(node) {
-        const origins = imports.origins(node.callee);
-        if (!reactApi(origins, ["useState", "useReducer"])) return;
-        const api = reactApi(origins, ["useState"]) ? "useState" : "useReducer";
-        const kind = functionKind(enclosingFunction(node), imports);
-        const runtimeRetention = state.policy?.responsibility === "runtime" && state.policy.engine === "zustand" &&
-          api === "useState" ? retainsOwnStore(node, context, state, imports) : false;
-        const facts = {
-          api,
-          functionKind: kind,
-          retainsOwnStore: runtimeRetention,
-        };
-        for (const [ruleId, effect] of effects) {
-          const evaluation = evaluateUiPolicyEffect(effect, { ...place, facts });
-          if (evaluation.permission === "forbidden") dispatch(ruleId, node);
-        }
-      },
-    }), (id, node) => {
+    return sharedRulePass(context, "ui-local-state", (dispatch) => {
+      const state = stateContext(context);
+      if (!state?.reference) return {};
+      const ui = state.reference.nodes.find((node) => node.nodeId === "feature.ui");
+      const relative = path.relative(path.resolve(state.cwd, state.settings.root ?? "."), state.filename).split(path.sep).join("/");
+      const effects = [
+        ["state-011", resolveUiPolicyEffect(state.reference, "ui-local-state")],
+        ["state-012", resolveUiPolicyEffect(state.reference, "ui-hook-local-state")],
+        ["state-013", resolveUiPolicyEffect(state.reference, "ui-zustand-runtime-state")],
+      ].filter(([, effect]) => effect);
+      const place = { reference: state.reference, node: state.node ?? ui, path: relative };
+      if (!effects.length) return {};
+      const imports = stateImports(context, state);
+      return {
+        CallExpression(node) {
+          const origins = imports.origins(node.callee);
+          if (!reactApi(origins, ["useState", "useReducer"])) return;
+          const api = reactApi(origins, ["useState"]) ? "useState" : "useReducer";
+          const kind = functionKind(enclosingFunction(node), imports);
+          const runtimeRetention = state.policy?.responsibility === "runtime" && state.policy.engine === "zustand" &&
+            api === "useState" ? retainsOwnStore(node, context, state, imports) : false;
+          const facts = {
+            api,
+            functionKind: kind,
+            retainsOwnStore: runtimeRetention,
+          };
+          for (const [ruleId, effect] of effects) {
+            const evaluation = evaluateUiPolicyEffect(effect, { ...place, facts });
+            if (evaluation.permission === "forbidden") dispatch(ruleId, node);
+          }
+        },
+      };
+    }, (id, node) => {
       if (id === ruleId) context.report({ node, messageId: "violation" });
     });
   },

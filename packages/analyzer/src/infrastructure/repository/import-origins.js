@@ -4,7 +4,7 @@ import { resolveModuleSpecifier } from "#src/infrastructure/repository/module-sp
 
 /** Static ESM provenance only. Wrappers and computed exports are not inferred. */
 export function createImportOrigins(settings, cwd) {
-  const sources = new Map();
+  const sources = settings?.resolverContext?.cache("import-origin-sources", () => new Map()) ?? new Map();
   function source(file) {
     if (!sources.has(file)) {
       try { sources.set(file, ts.createSourceFile(file, fs.readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true)); }

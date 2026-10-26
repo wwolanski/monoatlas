@@ -5,10 +5,24 @@ import { architectureDecisionCatalog } from "#src/domain/architecture/decisions.
 import { featureForFile } from "#src/infrastructure/repository/module-specifier-resolver.js";
 import { assertFeatureName } from "#src/domain/architecture/feature-name.js";
 
+function referenceCache(settings, cwd) {
+  const contexts = settings.resolverContext?.cache("state-contract-references", () => new WeakMap());
+  if (!contexts) return new Map();
+  let directories = contexts.get(settings);
+  if (!directories) {
+    directories = new Map();
+    contexts.set(settings, directories);
+  }
+  if (!directories.has(cwd)) directories.set(cwd, new Map());
+  return directories.get(cwd);
+}
+
 /** Supply resolved policies to lint without coupling executors to the designer. */
 export function resolveStateFile({ settings, cwd, filename }) {
   const root = path.resolve(cwd, settings.root ?? ".");
-  const references = new Map();
+  // Atomic rules share owner contracts within this observation, while distinct
+  // flat-config settings and working directories retain their own choices.
+  const references = referenceCache(settings, cwd);
   function referenceFor(file) {
     const feature = featureForFile(file, settings, cwd);
     const name = feature?.name;
