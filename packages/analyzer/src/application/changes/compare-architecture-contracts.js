@@ -33,6 +33,7 @@ function referencesFor(architecture, paths, featureName, featureNames) {
 /** Compare complete effective contracts; observations and execution remain separate. */
 export function compareArchitectureContracts({ before: previous, after: candidate, paths = {}, featureName,
   featureNames = [], beforeFeatureNames = featureNames, afterFeatureNames = featureNames,
+  includeCandidateModel = false,
   configurationChanges = compareConfigurationChanges(previous, candidate, null, new Map(), []) }, {
   resolveRuleApplications, compareRuleApplications, resolveArchitecturePolicyModel, comparePolicyEffects,
 }) {
@@ -52,7 +53,8 @@ export function compareArchitectureContracts({ before: previous, after: candidat
     return { controls: new Set(entries.map((entry) => (entry.after ?? entry.before ?? entry).ruleId)).size, applications: entries.length };
   };
   const counts = { rules: count(requirements), validations: count(validations) };
-  const effectComparison = comparePolicyEffects(resolveArchitecturePolicyModel({ references: beforeReferences }), resolveArchitecturePolicyModel({ references: afterReferences }));
+  const candidatePolicy = resolveArchitecturePolicyModel({ references: afterReferences });
+  const effectComparison = comparePolicyEffects(resolveArchitecturePolicyModel({ references: beforeReferences }), candidatePolicy);
   const effectSummary = (effect) => effect ? { parameters: effect.parameters, applicability: effect.applicability,
     locations: effect.locations.map(({ path, permission, presence }) => ({ path, permission, presence })) } : null;
   const effects = { apiVersion: effectComparison.apiVersion, changes: effectComparison.changes.filter(({ status }) => status !== "unchanged")
@@ -69,5 +71,6 @@ export function compareArchitectureContracts({ before: previous, after: candidat
   const comparedOwners = [...new Set([...beforeReferences, ...afterReferences].flatMap(({ nodes }) => nodes.map(({ owner }) => owner)))].sort();
   return { apiVersion: "repoatlas.architecture-contract-comparison/v1", outcome, configurationChanges,
     applications, requirements, validations, counts, comparedOwners, effects, consequences,
+    ...(includeCandidateModel ? { candidateModel: { applications: after.applications, effects: candidatePolicy.effects } } : {}),
     execution: { status: "not-run" }, limitations: ["The comparison describes configuration requirements, not violations in source."] };
 }

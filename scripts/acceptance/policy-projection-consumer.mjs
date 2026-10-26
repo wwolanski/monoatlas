@@ -162,7 +162,13 @@ try {
   }), "explainArchitectureControl");
   assert.equal(explanation.status, "available");
   assert.equal(explanation.execution, null);
-  for (const value of [before, after, beforeProjection, afterProjection, comparison, componentInspectionBefore, componentInspectionAfter, hookInspectionBefore, hookInspectionAfter, explanation]) {
+  const choicePreview = synchronous(architecture.previewArchitectureDecision({ architecture: { decisions: decisions("components") },
+    featureName: "orders", decision: "ui-local-state", value: "components-and-hooks" }), "previewArchitectureDecision");
+  assert.ok(choicePreview.candidateModel.applications.some(({ ruleId, owner, applicability }) =>
+    ruleId === "STATE-012" && owner === "orders" && applicability === "out-of-scope"), "candidate observations retain inactive checks for the unified list");
+  assert.ok(choicePreview.candidateModel.effects.some(({ definitionId }) => definitionId === "ui-hook-local-state"));
+  assert.deepEqual(choicePreview.applications.unresolved, [], "known activation changes are not duplicated as unresolved runtime context");
+  for (const value of [before, after, beforeProjection, afterProjection, comparison, componentInspectionBefore, componentInspectionAfter, hookInspectionBefore, hookInspectionAfter, explanation, choicePreview]) {
     assert.deepEqual(JSON.parse(JSON.stringify(value)), value, "packed public results must round-trip through JSON");
   }
 

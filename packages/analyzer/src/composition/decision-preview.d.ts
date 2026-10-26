@@ -1,8 +1,14 @@
-import type { ArchitectureInput, ReferenceArchitecturePaths, ArchitectureScope } from "#src/domain/architecture/model.js";
-import type { RuleApplicationComparison } from "#src/domain/rules/rule-applications.js";
+import type { ArchitectureInput, ReferenceArchitecturePaths, ArchitectureScope, ResolvedPolicyEffect } from "#src/domain/architecture/model.js";
+import type { RuleApplication, RuleApplicationComparison } from "#src/domain/rules/rule-applications.js";
+
+export interface DecisionCandidateModel {
+  readonly applications: readonly RuleApplication[];
+  readonly effects: readonly ResolvedPolicyEffect[];
+}
 
 /** Shared effective-contract difference used by decision previews and change plans. */
 export interface ArchitectureContractComparison {
+  readonly candidateModel?: DecisionCandidateModel;
   readonly apiVersion: "repoatlas.architecture-contract-comparison/v1";
   readonly outcome: "requirements-changed" | "origins-only" | "config-only" | "unchanged" | "unresolved";
   readonly configurationChanges: readonly {
@@ -62,6 +68,8 @@ export interface ArchitectureDecisionCandidate {
   readonly conflicts: readonly DecisionPreviewConflict[];
 }
 export interface ArchitectureDecisionPreview {
+  /** Complete candidate observations, including inactive checks; null for an invalid candidate. */
+  readonly candidateModel: DecisionCandidateModel | null;
   readonly apiVersion: "repoatlas.decision-preview/v1";
   readonly status: "ready" | "unresolved";
   readonly outcome: "requirements-changed" | "origins-only" | "config-only" | "unchanged" | "unresolved";
@@ -105,4 +113,5 @@ export function compareArchitectureContracts(input: {
   readonly beforeFeatureNames?: readonly string[];
   readonly afterFeatureNames?: readonly string[];
   readonly configurationChanges?: readonly DecisionConfigurationChange[];
+  readonly includeCandidateModel?: boolean;
 }): ArchitectureContractComparison;

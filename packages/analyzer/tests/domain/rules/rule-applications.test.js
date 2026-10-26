@@ -78,7 +78,21 @@ describe("rule applications", () => {
     const diff = compareRuleApplications(before, after);
     expect(diff.unresolved).toHaveLength(1);
     expect(diff.disable).toEqual([]);
+    expect(diff.enable).toEqual([]);
+    expect(diff.change).toEqual([]);
     expect(compareRuleApplications(after, after).unresolved).toEqual([]);
+  });
+
+  it("keeps known application changes out of unresolved when runtime context remains incomplete", () => {
+    const unresolvedRuntimeContext = [{ source: "state-contract", field: "statePolicy", status: "context-required" }];
+    const before = resolve([source({ unresolvedInputs: unresolvedRuntimeContext })]);
+    const after = resolve([source({ target: { ...source().target, paths: ["src/orders/next-selectors"] },
+      parameters: { path: "src/orders/next-selectors" }, unresolvedInputs: unresolvedRuntimeContext })]);
+    const diff = compareRuleApplications(before, after);
+    expect(diff.change).toHaveLength(1);
+    expect(diff.unresolved).toEqual([]);
+    expect(diff.enable).toEqual([]);
+    expect(diff.disable).toEqual([]);
   });
 
   it("normalizes list order and duplicate origins", () => {
@@ -139,10 +153,57 @@ describe("resolved architecture application contract", () => {
       for (const [module, owner, directory] of targets) {
         const application = applications.find((entry) => entry.target.module === module);
         expect(application).toMatchObject({ owner, applicability: "applicable", target: { owner, module } });
+        expect(application.target.selector).toMatchObject({ stateRole: ["selector"] });
         expect(application.target.paths).toContain(directory);
         expect(application.target.paths.every((path) => path === directory || path.startsWith(`${directory}/`))).toBe(true);
       }
     }
+  });
+
+  it("keeps UI presentation input-purity targets separate from state selector targets", () => {
+    const model = resolveRuleApplications({ references: [createReferenceArchitecture({ featureName: "orders", architecture: {
+      extensions: { "client-state": true, "ui-state": true, "global-state": true },
+      decisions: { "state-selectors": "directory", "ui-state-selectors": "directory", "global-state-selectors": "directory", "ui-model": "directory" },
+    } })] });
+    const presentation = model.applications.find((entry) => entry.ruleId === "PURITY-002" && entry.target.id === "ui-model-input-purity");
+    expect(presentation.target.selector).toMatchObject({ uiRole: ["formatter", "mapper", "model"] });
+    expect(presentation.target.selector).not.toHaveProperty("stateRole");
+    expect(presentation.target.paths).toContain("src/features/orders/ui/model/view-model.ts");
+    expect(presentation.target.paths.some((path) => path.includes("state/selectors"))).toBe(false);
+  });
+
+  it("reports the real mapper placement target and parameter change", () => {
+    const referenceForMapperPlacement = (placement) => reference("orders", {
+      "ui-model": "directory", "ui-model-mappers": placement, "ui-model-formatters": "directory",
+    });
+    const before = resolveRuleApplications({ references: [referenceForMapperPlacement("colocated")] });
+    const after = resolveRuleApplications({ references: [referenceForMapperPlacement("directory")] });
+    const application = (model) => model.applications.find((entry) => entry.ruleId === "PURITY-002" && entry.target.id === "ui-model-input-purity");
+    const beforeApplication = application(before);
+    const afterApplication = application(after);
+    expect(beforeApplication.target.paths).toEqual([
+      "src/features/orders/ui/model",
+      "src/features/orders/ui/model/formatters",
+      "src/features/orders/ui/model/formatters/formatters.ts",
+      "src/features/orders/ui/model/view-model.ts",
+    ]);
+    expect(afterApplication.target.paths).toEqual([
+      "src/features/orders/ui/model",
+      "src/features/orders/ui/model/formatters",
+      "src/features/orders/ui/model/formatters/formatters.ts",
+      "src/features/orders/ui/model/mappers",
+      "src/features/orders/ui/model/mappers/mappers.ts",
+      "src/features/orders/ui/model/view-model.ts",
+    ]);
+    expect(beforeApplication.parameters).toMatchObject({ mappers: "colocated", placement: "directory" });
+    expect(afterApplication.parameters).toMatchObject({ mappers: "directory", placement: "directory" });
+    const comparison = compareRuleApplications(before, after);
+    expect(comparison.change).toContainEqual(expect.objectContaining({
+      ruleId: "PURITY-002",
+      before: expect.objectContaining({ target: expect.objectContaining({ paths: beforeApplication.target.paths }), parameters: beforeApplication.parameters }),
+      after: expect.objectContaining({ target: expect.objectContaining({ paths: afterApplication.target.paths }), parameters: afterApplication.parameters }),
+    }));
+    expect(comparison.unresolved.some(({ ruleId }) => ruleId === "PURITY-002")).toBe(false);
   });
 
   it("resolves component and hook paths while excluding specialized shared runtimes from STATE-011", () => {

@@ -65,12 +65,11 @@ export function compareRuleApplications(before, after) {
     const pair = { id, ruleId: (next ?? previous).ruleId, before: previous ?? null, after: next ?? null };
     const observed = (entry) => entry ? { target: entry.target, parameters: entry.parameters, conditions: entry.conditions, applicability: entry.applicability,
       unresolvedInputs: entry.unresolvedInputs.map((input) => input.source === "activation" ? { source: input.source, status: input.status } : input) } : null;
-    if (key(observed(previous)) !== key(observed(next)) && [previous, next].some((entry) => entry?.applicability === "unknown" || entry?.unresolvedInputs.length)) result.unresolved.push(pair);
     if (previous?.applicability === "unknown" || next?.applicability === "unknown") {
       if (previous && next && key(observed(previous)) === key(observed(next))) {
         if (key(previous.origins) !== key(next.origins)) result.originsOnly.push(pair);
         else result.unchanged.push(pair);
-      }
+      } else result.unresolved.push(pair);
       continue;
     }
     if (!active(previous) && active(next)) result.enable.push(next);

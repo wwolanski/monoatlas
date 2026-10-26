@@ -2,6 +2,19 @@ import { describe, expect, it } from "vitest";
 import { previewArchitectureDecision, reconcileArchitectureDecision } from "@repoatlas/analyzer/architecture";
 
 describe("decision preview", () => {
+  it("returns complete candidate observations, including inactive checks and untouched owners", () => {
+    const preview = previewArchitectureDecision({ architecture: { extensions: { "ui-state": true },
+      features: { orders: { decisions: { "ui-state-selectors": "directory" } }, billing: { decisions: { "ui-state-selectors": "directory" } } } },
+    featureName: "orders", decision: "ui-state-selectors", value: "colocated" });
+    const selectors = preview.candidateModel.applications.filter(({ ruleId, target }) => ruleId === "PURITY-002" && target.id === "ui-state-selectors");
+    expect(selectors).toEqual(expect.arrayContaining([
+      expect.objectContaining({ owner: "orders", applicability: "out-of-scope" }),
+      expect.objectContaining({ owner: "billing", applicability: "applicable" }),
+    ]));
+    expect(preview.candidateModel.effects).toContainEqual(expect.objectContaining({ definitionId: "ui-state-selectors", owner: "orders", parameters: expect.objectContaining({ placement: "colocated" }) }));
+    expect(preview.candidateModel.applications.every(({ execution }) => execution.status === "not-run")).toBe(true);
+  });
+
   it("enables a declared requirement without changing its disabled control or another owner", () => {
     const architecture = { features: {
       orders: { extensions: { "ui-state": true }, decisions: { "ui-state-selectors": "colocated" } },
@@ -108,7 +121,7 @@ describe("decision preview", () => {
     expect(configurationOnly.applications.change).toEqual([]);
     expect(configurationOnly.consequences.structure.length).toBeGreaterThan(0);
     const noOwner = previewArchitectureDecision({ architecture: {}, decision: "ui-hooks", value: "directory" });
-    expect(noOwner).toMatchObject({ status: "unresolved", outcome: "unresolved", candidate: null, applications: null,
+    expect(noOwner).toMatchObject({ status: "unresolved", outcome: "unresolved", candidate: null, candidateModel: null, applications: null,
       conflicts: [{ code: "feature-required", message: expect.any(String) }] });
   });
 
@@ -122,7 +135,7 @@ describe("decision preview", () => {
     const input = { architecture: {}, featureName: "orders", decision: "ui-model", value: "directory" };
     const preview = previewArchitectureDecision(input);
     const stale = previewArchitectureDecision({ ...input, rules: { "PLACEMENT-002": { enabled: false } }, expectedFingerprint: preview.request.fingerprint });
-    expect(stale).toMatchObject({ status: "unresolved", candidate: null, conflicts: [{ code: "stale-preview", message: expect.any(String) }] });
+    expect(stale).toMatchObject({ status: "unresolved", candidate: null, candidateModel: null, conflicts: [{ code: "stale-preview", message: expect.any(String) }] });
   });
 
   it("resolves a repository decision across every feature owner", () => {

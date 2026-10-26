@@ -13,7 +13,7 @@ export function previewArchitectureDecision({ architecture, paths = {}, decision
     apiVersion: "repoatlas.decision-preview/v1", status: "unresolved", outcome: "unresolved",
     request: { decision, value, before: null, after: value, scope: definition?.scope ?? null, module: definition?.module ?? null,
       owner: definition?.scope === "repository" ? "repository" : featureName ?? null, fingerprint },
-    configurationChanges: [], candidate: null, applications: null, requirements: null, validations: null, counts: null, comparedOwners: [], effects: null, consequences: null,
+    configurationChanges: [], candidate: null, candidateModel: null, applications: null, requirements: null, validations: null, counts: null, comparedOwners: [], effects: null, consequences: null,
     conflicts: [{ code: "stale-preview", message: "The preview input changed. Recompute the proposal before using it." }],
     execution: { status: "not-run" }, limitations: [],
   };
@@ -27,11 +27,11 @@ export function previewArchitectureDecision({ architecture, paths = {}, decision
     conflicts: reconciliation.conflicts, execution: { status: "not-run" },
     limitations: ["The preview describes configuration requirements, not the number of violations in source.",
       "Automatic application uses the existing plan/validate/apply workflow only for supported transitions."] };
-  if (!reconciliation.candidate) return { ...base, outcome: "unresolved", applications: null, requirements: null, validations: null, counts: null, comparedOwners: [], effects: null, consequences: null };
+  if (!reconciliation.candidate) return { ...base, outcome: "unresolved", candidateModel: null, applications: null, requirements: null, validations: null, counts: null, comparedOwners: [], effects: null, consequences: null };
   const comparison = compareArchitectureContracts({
     before: { architecture, rules }, after: { architecture: reconciliation.candidate, rules }, paths, featureName, featureNames,
-    configurationChanges: reconciliation.changes,
+    configurationChanges: reconciliation.changes, includeCandidateModel: true,
   });
-  return { ...base, outcome: comparison.outcome, applications: comparison.applications, requirements: comparison.requirements,
+  return { ...base, outcome: comparison.outcome, candidateModel: comparison.candidateModel, applications: comparison.applications, requirements: comparison.requirements,
     validations: comparison.validations, counts: comparison.counts, comparedOwners: comparison.comparedOwners, effects: comparison.effects, consequences: comparison.consequences };
 }

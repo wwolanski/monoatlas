@@ -58,6 +58,16 @@ describe("M1 contract schema", () => {
     expect(previewValidator(preview), previewValidator.errors?.map((entry) => `${entry.instancePath} ${entry.message}`).join("; ")).toBe(true);
   });
 
+  it("validates full candidate observations and rejects malformed application or effect data", () => {
+    const previewValidator = validator("decisionPreview");
+    expect(preview.candidateModel.applications).toContainEqual(expect.objectContaining({ ruleId: "BOUNDARY-031" }));
+    expect(previewValidator({ ...preview, candidateModel: { ...preview.candidateModel, applications: [{ ruleId: "BOUNDARY-031" }] } })).toBe(false);
+    expect(previewValidator({ ...preview, candidateModel: { ...preview.candidateModel, effects: [{ definitionId: "ui-state-selectors" }] } })).toBe(false);
+    const invalid = previewArchitectureDecision({ architecture: {}, decision: "ui-hooks", value: "directory" });
+    expect(invalid.candidateModel).toBeNull();
+    expect(previewValidator(invalid)).toBe(true);
+  });
+
   it("matches production retired-ID replacements to the M1 successor projection", () => {
     const expected = {};
     for (const mapping of idMap.mappings) {

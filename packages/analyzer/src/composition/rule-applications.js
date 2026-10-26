@@ -12,10 +12,12 @@ export function resolveRuleApplications({ references = [], rules = {}, registry 
   const owners = new Set(model.boundaries.map(({ owner }) => owner));
   const sources = model.effects.filter((effect) => effect.scope === "repository" || owners.has(effect.owner)).flatMap((effect) => effect.checks.map(({ rule }) => {
     const selectorRule = ["BOUNDARY-031", "PURITY-001", "PURITY-002"].includes(rule);
-    const targetSelector = selectorRule ? { ...effect.targets, stateRole: ["selector"] } : effect.targets;
+    const selectorModule = ["client-state", "ui-state", "global-state"].includes(effect.module);
+    const selectorEffect = selectorRule && selectorModule;
+    const targetSelector = selectorEffect ? { ...effect.targets, stateRole: ["selector"] } : effect.targets;
     const spatial = getPolicyEffectProjection(effect.definitionId).support === "spatial";
     const nodes = model.boundaries.filter((node) => {
-      if (node.owner !== effect.owner || selectorRule && (node.stateRole !== "selector" || node.statePolicy?.module !== effect.module)) return false;
+      if (node.owner !== effect.owner || selectorEffect && (node.stateRole !== "selector" || node.statePolicy?.module !== effect.module)) return false;
       if (targetSelector.role && !targetSelector.role.includes(node.role)) return false;
       // UI roles and state responsibilities are alternative refinements of a layer.
       const refinements = ["uiRole", "stateRole"].filter((role) => targetSelector[role]);
