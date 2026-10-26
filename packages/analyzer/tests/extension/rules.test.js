@@ -35,6 +35,12 @@ const customRegistry = {
     noForbidden: defineMessage({
       code: "CUSTOM-001",
       summary: "The forbidden identifier must not be used.",
+      reason: "The custom check identifies this identifier as unsafe in the project source.",
+      fix: "Rename the identifier or remove the code that depends on it.",
+      configuration: {
+        architecture: { status: "unmapped", effects: [], reason: "This custom identifier policy has no declared architecture effects." },
+        inputs: [{ path: "source identifiers", role: "checker-facts", description: "The custom ESLint rule examines identifier names in source files." }],
+      },
       executors: [
         {
           provider: "repoatlas-custom",
@@ -162,8 +168,9 @@ describe("extension.rules", () => {
 
   it("rejects two public requirements claiming the same executable", () => {
     const duplicate = defineMessage({
-      code: "CUSTOM-002", summary: "A different requirement.",
-      executors: customRegistry.custom.noForbidden.executors,
+      ...customRegistry.custom.noForbidden,
+      code: "CUSTOM-002",
+      summary: "A different requirement.",
     });
     expect(() => defineRepoExtension({
       registry: { custom: { ...customRegistry.custom, duplicate } },
@@ -177,6 +184,10 @@ describe("extension.rules", () => {
       summary: "Generated contracts match their source.",
       reason: "Consumers need current generated contracts.",
       fix: "Regenerate contracts from their owning source.",
+      configuration: {
+        architecture: { status: "unmapped", effects: [], reason: "Generated contract freshness is independent of architecture effects." },
+        inputs: [{ path: "generated contracts and owning source", role: "checker-facts", description: "The repository check compares generated contracts with their owning source." }],
+      },
       executors: [{ provider: "workspace", integration: "repository-check", rule: "generated-contract" }],
     });
     const configured = defineRepoExtension({

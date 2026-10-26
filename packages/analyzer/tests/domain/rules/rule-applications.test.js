@@ -7,6 +7,10 @@ import { inspectRule, validateRuleRegistry } from "@/domain/rules/registry/inspe
 import { lintMessageRegistry } from "@/domain/rules/registry/message-registry.js";
 
 const definition = defineMessage({ code: "PURITY-002", family: "PURITY", subject: "input-write", summary: "A transformation does not mutate its input.",
+  reason: "Mutating caller-owned data can create hidden changes for other consumers.",
+  fix: "Return a transformed copy and leave the supplied input unchanged.",
+  configuration: { architecture: { status: "unmapped", effects: [], reason: "Input immutability is a semantic requirement with no declared architecture effects." }, inputs: [{ path: "transformation input writes", role: "checker-facts", description: "The checker examines statically recognized writes to the transformation input." }] },
+  executors: [{ provider: "repoatlas-test", integration: "native", rule: "input-write" }],
   parametersSchema: { type: "object", properties: { path: { type: "string" } }, required: ["path"], additionalProperties: false } });
 const source = (overrides = {}) => ({ ruleId: "PURITY-002", scope: "feature", owner: "orders",
   target: { id: "selectors", owner: "orders", module: "client-state", paths: ["src/orders/selectors"] },

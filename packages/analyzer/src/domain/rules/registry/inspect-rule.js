@@ -1,4 +1,5 @@
 import Ajv2020 from "ajv/dist/2020.js";
+import { defineMessage } from "#src/domain/rules/registry/define-message.js";
 import { normalizeRuleContract } from "#src/domain/rules/registry/rule-contract.js";
 import ruleIdMigration from "#src/domain/rules/rule-id-migration.json" with { type: "json" };
 
@@ -65,12 +66,14 @@ function controlSchema(definition) {
 }
 
 function validatorFor(definition) {
-  let validate = validatorCache.get(definition);
-  if (!validate) {
-    validate = ajv.compile(controlSchema(definition));
-    validatorCache.set(definition, validate);
+  const schema = controlSchema(definition);
+  const key = JSON.stringify(schema);
+  let cached = validatorCache.get(definition);
+  if (!cached || cached.key !== key) {
+    cached = { key, validate: ajv.compile(schema) };
+    validatorCache.set(definition, cached);
   }
-  return validate;
+  return cached.validate;
 }
 
 export function inspectRule(registry, ruleId) {
@@ -170,6 +173,39 @@ function assertDefinition(definition, location) {
   }
 }
 
+/** Structural completeness is enforceable; semantic atomicity still requires review. */
+function assertCompleteDefinition(definition, location) {
+  if (!/^[A-Z][A-Z0-9]*(?:-[A-Z][A-Z0-9]*)*-\d{3}$/.test(definition.code)) {
+    throw new TypeError(`${location}.code must be an uppercase public rule ID ending in three digits`);
+  }
+  for (const field of ["summary", "reason", "fix"]) {
+    if (typeof definition[field] !== "string" || !definition[field].trim()) {
+      throw new TypeError(`${location}.${field} must be a non-empty string describing the requirement, rationale or repair`);
+    }
+  }
+  for (const field of ["kind", "family", "subject", "certainty", "defaultSeverity", "templateDataSchema", "parametersSchema"]) {
+    if (definition[field] === undefined || definition[field] === null) {
+      throw new TypeError(`${location}.${field} must declare the public rule contract`);
+    }
+  }
+  for (const field of ["architecture", "examples", "providerOptions"]) {
+    if (definition.configuration[field] === undefined || definition.configuration[field] === null) {
+      throw new TypeError(`${location}.configuration.${field} must declare the public configuration contract`);
+    }
+  }
+  if (!Array.isArray(definition.details) || definition.details.some((detail) => typeof detail !== "string" || !detail.trim())) {
+    throw new TypeError(`${location}.details must be an array of non-empty strings`);
+  }
+  if (!Array.isArray(definition.executors) || definition.executors.length === 0) {
+    throw new TypeError(`${location}.executors must declare at least one executor`);
+  }
+  if (!Array.isArray(definition.configuration.inputs) || definition.configuration.inputs.length === 0) {
+    throw new TypeError(`${location}.configuration.inputs must declare the exact configuration or checker-fact inputs with path, role and description`);
+  }
+  // Revalidate objects received through extensions, including mutations after construction.
+  defineMessage(definition);
+}
+
 export function validateRuleRegistry(registry) {
   if (!registry || typeof registry !== "object" || Array.isArray(registry)) {
     throw new TypeError("Rule registry must be an object grouped by category.");
@@ -191,6 +227,7 @@ export function validateRuleRegistry(registry) {
       const successors = ruleIdMigration[definition.code];
       throw new TypeError(`${location} declares retired RepoAtlas rule ID "${definition.code}". ${successors ? `Use: ${successors.join(", ")}. ` : ""}See the atomic rule ID migration map.`);
     }
+    assertCompleteDefinition(definition, location);
     normalizeRuleContract(definition, [definition.summary, definition.reason, ...(definition.details ?? []), definition.fix]);
     ajv.compile(definition.parametersSchema);
     ajv.compile(definition.templateDataSchema);

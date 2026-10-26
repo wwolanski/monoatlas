@@ -15,6 +15,13 @@ const webFeatureIsolationMessage = defineMessage({
   ],
   fix:
     "Compose features in apps/web/src/app/routes and pass data or render slots inward. Keep each feature's behavior in its owning feature. Share only contracts that are independent of all features in shared/.",
+  configuration: {
+    architecture: { status: "unmapped", effects: [], reason: "This repository-specific web feature boundary is independent of the generated architecture catalog." },
+    inputs: [
+      { path: "apps/web/src/features/**", role: "source-scope", description: "Owns the web features whose dependency edges are checked." },
+      { path: "import and re-export specifiers", role: "checker-facts", description: "Static and literal dynamic specifiers identify dependencies and their target feature." },
+    ],
+  },
   executors: [
     {
       provider: "repoatlas-custom",

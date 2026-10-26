@@ -1,6 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { lintMessageRegistry, validateRuleRegistry } from "@repoatlas/analyzer/registry";
+import { validatePolicyEffectRegistry } from "@repoatlas/analyzer/architecture";
 
 const scriptPath = fileURLToPath(import.meta.url);
 const projectRoot = path.resolve(path.dirname(scriptPath), "..");
@@ -58,14 +60,31 @@ function printFiles(label, files) {
   for (const file of files) console.error(`  - ${file}`);
 }
 
+export function getRegistryContractIssues(registry = lintMessageRegistry, catalog) {
+  const issues = [];
+  try {
+    validateRuleRegistry(registry);
+  } catch (error) {
+    issues.push(`Rule contract: ${error.message}`);
+  }
+  try {
+    validatePolicyEffectRegistry(catalog, registry);
+  } catch (error) {
+    issues.push(`Policy references: ${error.message}`);
+  }
+  return issues;
+}
+
 export function runRegistryCoverageCheck(root = projectRoot) {
   const report = getRegistryCoverage(root);
-  const isComplete = report.missing.length === 0 && report.orphan.length === 0;
+  report.contractIssues = getRegistryContractIssues();
+  const isComplete = report.missing.length === 0 && report.orphan.length === 0 && report.contractIssues.length === 0;
 
   if (isComplete) {
     console.log(
       `Registry test-file coverage: ${report.percentage}% (${report.covered}/${report.total} modules).`,
     );
+    console.log("Registry contracts and bidirectional policy references: complete. Test-file presence does not prove semantic atomicity or behavioral coverage; review and execution tests remain required.");
     return report;
   }
 
@@ -74,12 +93,13 @@ export function runRegistryCoverageCheck(root = projectRoot) {
   );
   printFiles("Missing registry tests", report.missing);
   printFiles("Orphan registry tests", report.orphan);
+  printFiles("Incomplete registry contracts", report.contractIssues);
   return report;
 }
 
 if (path.resolve(process.argv[1] ?? "") === scriptPath) {
   const report = runRegistryCoverageCheck();
-  if (report.missing.length > 0 || report.orphan.length > 0) {
+  if (report.missing.length > 0 || report.orphan.length > 0 || report.contractIssues.length > 0) {
     process.exitCode = 1;
   }
 }

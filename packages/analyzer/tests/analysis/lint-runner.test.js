@@ -87,7 +87,10 @@ describe("structured lint runner", () => {
     }
   });
   it("records every distinct executor associated with a single extension command", () => {
-    const definition = defineMessage({ code: "CUSTOM-001", summary: "Stale file", executors: [
+    const definition = defineMessage({ code: "CUSTOM-001", summary: "Stale file",
+      reason: "Generated files can become inconsistent with their source contract.",
+      fix: "Regenerate the file from its owning source.",
+      configuration: { architecture: { status: "unmapped", effects: [], reason: "File freshness has no declared architecture effects." }, inputs: [{ path: "generated file and owning source", role: "checker-facts", description: "The check compares a generated file with its owning source." }] }, executors: [
       { provider: "example", integration: "repository-check", rule: "generated" },
       { provider: "example-two", integration: "repository-check", rule: "generated" },
       { provider: "example", integration: "repository-check", rule: "generated" },
@@ -117,7 +120,7 @@ describe("structured lint runner", () => {
     expect(result).toMatchObject({ ok: true, combinedSummary: { problems: 2, errors: 0, warnings: 1, info: 1 } });
   });
   it("uses registered extension metadata and severity", () => {
-    const definition = defineMessage({ code: "CUSTOM-001", summary: "Stale file", defaultSeverity: "warning", executors: [{ provider: "example", integration: "repository-check", rule: "generated" }] });
+    const definition = defineMessage({ code: "CUSTOM-001", summary: "Stale file", reason: "Generated files can become inconsistent with their source contract.", fix: "Regenerate the file from its owning source.", defaultSeverity: "warning", configuration: { architecture: { status: "unmapped", effects: [], reason: "File freshness has no declared architecture effects." }, inputs: [{ path: "generated file and owning source", role: "checker-facts", description: "The check compares a generated file with its owning source." }] }, executors: [{ provider: "example", integration: "repository-check", rule: "generated" }] });
     const { result } = run([checkResult(), checkResult([{ code: "CUSTOM-001", message: "Regenerate schema" }])], { eslintArgs: ["--checks-only"], extensionChecks: [{ name: "generated", ruleId: "CUSTOM-001", run() {} }], registry: { ...lintMessageRegistry, custom: { generated: definition } } });
     expect(result).toMatchObject({ ok: true, combinedSummary: { warnings: 1, errors: 0 } });
     expect(result.diagnostics[0]).toMatchObject({ ruleId: "CUSTOM-001", provider: { id: "example", rule: "generated" } });
@@ -127,7 +130,7 @@ describe("structured lint runner", () => {
     expect(result.ok).toBe(true);
     expect(execute.mock.calls[0][1][0]).toBe(resolveEslintBin());
     expect(execute).toHaveBeenCalledTimes(1);
-    const disabledDefinition = defineMessage({ code: "CUSTOM-001", summary: "Custom check", executors: [{ provider: "custom", integration: "repository-check", rule: "disabled" }] });
+    const disabledDefinition = defineMessage({ code: "CUSTOM-001", summary: "Custom check", reason: "This fixture check represents a disabled repository policy.", fix: "Enable the check when its generated artifact is present.", configuration: { architecture: { status: "unmapped", effects: [], reason: "The fixture check has no declared architecture effects." }, inputs: [{ path: "repository check result", role: "checker-facts", description: "The fixture check reports whether its named repository condition is satisfied." }] }, executors: [{ provider: "custom", integration: "repository-check", rule: "disabled" }] });
     const checks = run([checkResult()], { eslintArgs: ["--checks-only"], extensionChecks: [{ name: "disabled", ruleId: "CUSTOM-001", run() {} }], ruleControls: { "CUSTOM-001": false }, registry: { ...lintMessageRegistry, custom: { disabled: disabledDefinition } } });
     expect(checks.result.results.map(({ name }) => name)).toEqual(["type-locality"]);
   });

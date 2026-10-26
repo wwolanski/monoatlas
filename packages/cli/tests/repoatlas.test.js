@@ -105,6 +105,9 @@ describe("repoatlas CLI", () => {
         "export default defineRepoExtension({\n" +
         "  registry: { custom: { localRule: defineMessage({\n" +
         "    code: 'CUSTOM-101', summary: 'Repository-owned policy.',\n" +
+        "    reason: 'This repository-owned policy records a local requirement.',\n" +
+        "    fix: 'Apply the correction described by the repository policy.',\n" +
+        "    configuration: { architecture: { status: 'unmapped', effects: [], reason: 'This local policy has no declared architecture effects.' }, inputs: [{ path: 'repository source', role: 'checker-facts', description: 'The local executor evaluates the repository source against its requirement.' }] },\n" +
         "    executors: [{ provider: 'custom', integration: 'native', rule: 'local-rule' }]\n" +
         "  }) } }\n" +
         "});\n",

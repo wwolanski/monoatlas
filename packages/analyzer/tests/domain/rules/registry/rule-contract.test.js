@@ -33,4 +33,69 @@ describe("stable rule contract", () => {
     expect(() => validateRuleRegistry({ custom: { retired: defineMessage({ code, summary: "A retired requirement." }) } }))
       .toThrow(/retired RepoAtlas rule ID/);
   });
+
+  const completeRule = () => rule({
+    executors: [{ provider: "workspace", integration: "repository-check", rule: "input-snapshot" }],
+    configuration: {
+      architecture: { status: "unmapped", effects: [], reason: "This check examines snapshots independently of architecture decisions." },
+      inputs: [{ path: "snapshot writes", role: "checker-facts", description: "Recognized writes identify whether the input is modified." }],
+    },
+  });
+  const register = (definition) => validateRuleRegistry({ purity: { snapshot: definition } });
+
+  it("requires a complete registered contract while allowing staged message construction", () => {
+    expect(() => register(completeRule())).not.toThrow();
+    expect(() => rule()).not.toThrow();
+    for (const field of ["summary", "reason", "fix"]) {
+      for (const value of [undefined, null, "", "   ", 42]) {
+        expect(() => register({ ...completeRule(), [field]: value })).toThrow(new RegExp(field));
+      }
+    }
+    for (const field of ["kind", "family", "subject", "certainty", "defaultSeverity", "templateDataSchema", "parametersSchema"]) {
+      const definition = completeRule();
+      delete definition[field];
+      expect(() => register(definition)).toThrow(new RegExp(field));
+    }
+    for (const field of ["architecture", "examples", "providerOptions"]) {
+      const definition = completeRule();
+      delete definition.configuration[field];
+      expect(() => register(definition)).toThrow(new RegExp(field));
+    }
+    for (const code of ["purity-901", "PURITY", "PURITY-9", "PURITY-901 "]) {
+      expect(() => register({ ...completeRule(), code })).toThrow(/public rule ID/);
+    }
+  });
+
+  it("revalidates executor, input and architecture metadata after construction", () => {
+    for (const executors of [[], [{ provider: "workspace", integration: "unknown", rule: "input-snapshot" }], [{ provider: "", integration: "native", rule: "input-snapshot" }]]) {
+      expect(() => register({ ...completeRule(), executors })).toThrow(/executor/);
+    }
+    for (const inputs of [[], [{ path: "snapshot writes", role: "checker-facts" }], [{ path: " ", role: "checker-facts", description: "Input writes." }]]) {
+      const definition = completeRule();
+      definition.configuration.inputs = inputs;
+      expect(() => register(definition)).toThrow(/inputs/);
+    }
+    const definition = completeRule();
+    definition.configuration.architecture = { status: "declared", effects: [], reason: "No actual reference." };
+    expect(() => register(definition)).toThrow(/architecture.effects/);
+  });
+
+  it("rejects invalid schemas and stale template mappings at registration", () => {
+    const definition = completeRule();
+    definition.parametersSchema = { type: "object", properties: { limit: { type: "not-a-type" } } };
+    expect(() => register(definition)).toThrow();
+    const missingData = completeRule();
+    missingData.templateDataSchema = { type: "object", properties: {}, additionalProperties: false };
+    expect(() => register(missingData)).toThrow(/placeholder name/);
+    expect(() => register({ ...completeRule(), details: "not an array" })).toThrow(/details/);
+  });
+
+  it("validates examples against the current options schema after a prior registration", () => {
+    const definition = completeRule();
+    definition.configuration.optionsSchema = { type: "object", properties: { limit: { type: "integer", minimum: 1 } }, additionalProperties: false };
+    definition.configuration.examples = [{ description: "Set a threshold.", config: { options: { limit: 2 } } }];
+    expect(() => register(definition)).not.toThrow();
+    definition.configuration.optionsSchema.properties.limit.minimum = 3;
+    expect(() => register(definition)).toThrow(/examples.*limit.*>= 3/);
+  });
 });

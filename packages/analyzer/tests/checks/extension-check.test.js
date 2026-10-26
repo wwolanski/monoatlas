@@ -36,6 +36,12 @@ describe("repository extension checks", () => {
 const warning = defineMessage({
   code: "CUSTOM-WARN-001",
   summary: "Generated files are stale",
+  reason: "Stale generated files may not match the source contract used by consumers.",
+  fix: "Regenerate the files from their owning source.",
+  configuration: {
+    architecture: { status: "unmapped", effects: [], reason: "Generated file freshness has no declared architecture effects." },
+    inputs: [{ path: "generated files and owning source", role: "checker-facts", description: "The repository check compares generated files with their owning source." }],
+  },
   defaultSeverity: "warning",
   executors: [{ provider: "workspace", integration: "repository-check", rule: "stale-generated" }],
 });

@@ -76,6 +76,10 @@ const probe = defineMessage({
   summary: "The packed extension worker must run the installed check.",
   reason: "The installed consumer must discover its repository requirement.",
   fix: "Refresh the generated contract from its source.",
+  configuration: {
+    architecture: { status: "unmapped", effects: [], reason: "This installed check has no declared architecture effects." },
+    inputs: [{ path: "generated contract and owning source", role: "checker-facts", description: "The installed repository check evaluates the generated contract against its owner." }],
+  },
   defaultSeverity: "warning",
   executors: [{ provider: "workspace", integration: "repository-check", rule: "packed-extension-probe" }],
 });
@@ -98,6 +102,12 @@ export default defineRepoExtension({
 export default defineRepoExtension({
   registry: { custom: { mismatch: defineMessage({
     code: "CUSTOM-ACCEPTANCE-002", summary: "Generated contracts match their source.",
+    reason: "The fixture requirement checks that generated contracts stay synchronized with their source.",
+    fix: "Regenerate the contract from its owning source.",
+    configuration: {
+      architecture: { status: "unmapped", effects: [], reason: "Generated contract freshness has no declared architecture effects." },
+      inputs: [{ path: "generated contract and owning source", role: "checker-facts", description: "The repository check evaluates the generated contract against its owner." }],
+    },
     executors: [{ provider: "workspace", integration: "repository-check", rule: "different-check" }],
   }) } },
   checks: [{ name: "packed-extension-probe", ruleId: "CUSTOM-ACCEPTANCE-002", run: () => true }],
@@ -105,6 +115,64 @@ export default defineRepoExtension({
 `);
     const mismatch = command(["check"], 1);
     assert.ok(mismatch.errors.some(({ message }) => /CUSTOM-ACCEPTANCE-002.*packed-extension-probe/.test(message)));
+
+    const authoringGuide = fs.readFileSync(path.join(repository, "docs/rule-authoring.md"), "utf8");
+    const sampleMatch = authoringGuide.match(/```js\s*\r?\n([\s\S]*?)\r?\n```/);
+    assert.ok(sampleMatch, "rule-authoring guide must contain a JavaScript extension sample");
+    write(".repoatlas/index.js", sampleMatch[1]);
+
+    const configApi = await import(pathToFileURL(consumerRequire.resolve("@repoatlas/analyzer/config")).href);
+    const eslintApi = await import(pathToFileURL(consumerRequire.resolve("@repoatlas/analyzer/eslint")).href);
+    const registryApi = await import(pathToFileURL(consumerRequire.resolve("@repoatlas/analyzer/registry")).href);
+    const documentedExtension = (await import(`${pathToFileURL(extensionPath).href}?acceptance=${Date.now()}`)).default;
+    const mergedRegistry = registryApi.mergeRuleRegistries(registryApi.lintMessageRegistry, documentedExtension.registry);
+    const inspection = registryApi.inspectRule(mergedRegistry, "CUSTOM-001");
+    assert.equal(inspection.rule.summary, "Direct calls to the legacyCall identifier are forbidden.");
+    assert.equal(inspection.rule.subject, "api-call");
+    const repositoryConfig = await configApi.loadConfig(consumer);
+    const { ESLint } = eslintApi;
+    const controlsFor = (control = {}) => ({
+      ...repositoryConfig.rules,
+      "CUSTOM-001": { enabled: true, severity: "error", options: {}, exceptions: [], ...control },
+    });
+    const lintDocumentedSample = async (source, file, rules = {}) => {
+      const eslint = new ESLint({
+        cwd: consumer,
+        overrideConfigFile: true,
+        overrideConfig: eslintApi.createConfig({
+          config: { ...repositoryConfig, rules: controlsFor(rules["CUSTOM-001"] ?? {}) },
+          extension: documentedExtension,
+        }),
+      });
+      const [result] = await eslint.lintText(source, { filePath: path.join(consumer, file) });
+      return result.messages;
+    };
+    const directCall = await lintDocumentedSample("function legacyCall() {}\nlegacyCall();\n", "src/legacy.js");
+    assert.deepEqual(directCall.map(({ ruleId }) => ruleId), ["repoatlas-custom/no-legacy-call"]);
+    assert.match(directCall[0].message, /CUSTOM-001/);
+    assert.deepEqual(await lintDocumentedSample("function currentCall() {}\ncurrentCall();\n", "src/current.js"), []);
+    assert.deepEqual(await lintDocumentedSample("function legacyCall() {}\nconst call = legacyCall;\nvoid call;\nconst object = { legacyCall() {} };\nobject.legacyCall();\n", "src/outside-recognition.js"), []);
+
+    const disabled = await lintDocumentedSample("function legacyCall() {}\nlegacyCall();\n", "src/legacy.js", { "CUSTOM-001": { enabled: false } });
+    assert.deepEqual(disabled, []);
+    const warning = await lintDocumentedSample("function legacyCall() {}\nlegacyCall();\n", "src/legacy.js", {
+      "CUSTOM-001": { severity: "warning" },
+    });
+    assert.equal(warning.length, 1);
+    assert.equal(warning[0].severity, 1);
+    const excepted = await lintDocumentedSample("function legacyCall() {}\nlegacyCall();\n", "src/legacy.js", {
+      "CUSTOM-001": { exceptions: ["src/legacy.js"] },
+    });
+    assert.deepEqual(excepted, []);
+    assert.throws(() => eslintApi.createConfig({
+      config: { ...repositoryConfig, rules: { ...repositoryConfig.rules, "ARCH-028": { enabled: false, severity: "error", options: {}, exceptions: [] } } },
+      extension: documentedExtension,
+    }), /Retired RepoAtlas rule ID/);
+    assert.throws(() => eslintApi.createConfig({
+      config: { ...repositoryConfig, rules: { ...repositoryConfig.rules, "CUSTOM-999": { enabled: false, severity: "error", options: {}, exceptions: [] } } },
+      extension: documentedExtension,
+    }), /Unknown or retired RepoAtlas rule ID/);
+    console.log("PASS installed analyzer executes and inspects the documented custom rule sample");
   } finally {
     if (hadExtension) {
       fs.writeFileSync(extensionPath, originalExtension);

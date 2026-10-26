@@ -28,6 +28,15 @@ function defineReactRule(code, upstreamRule, capability, definition) {
     provider: "eslint-plugin-react-hooks",
     tags: ["quality", "react"],
     defaultSeverity: "error",
+    configuration: {
+      inputs: [{
+        path: ["REACT-015", "REACT-016"].includes(code) ? "eslint React Compiler configuration" : "React AST and scope facts",
+        role: ["REACT-015", "REACT-016"].includes(code) ? "provider-configuration" : "checker-facts",
+        description: ["REACT-015", "REACT-016"].includes(code)
+          ? "The installed React provider validates compiler options and referenced gating configuration."
+          : `The installed React provider evaluates ${upstreamRule} from parsed calls, declarations, references and control flow; the adapter maps only the declared message IDs to ${code}.`,
+      }],
+    },
     ...definition,
     executors: [{
       provider: "eslint-plugin-react-hooks",

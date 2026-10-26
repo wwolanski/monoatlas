@@ -159,6 +159,12 @@ describe("rule inspection API", () => {
         customRule: defineMessage({
           code: "CUSTOM-001",
           summary: "Custom rule.",
+          reason: "This custom rule documents a project-specific requirement.",
+          fix: "Apply the correction required by the registered executor.",
+          configuration: {
+            architecture: { status: "unmapped", effects: [], reason: "This custom rule has no declared architecture effects." },
+            inputs: [{ path: "registered custom check", role: "checker-facts", description: "The custom executor evaluates its declared project-specific requirement." }],
+          },
           executors: [
             {
               provider: "custom",
@@ -185,7 +191,11 @@ describe("rule inspection API", () => {
     const invalidExample = defineMessage({
       code: "CUSTOM-002",
       summary: "Custom rule with an invalid example.",
+      reason: "The custom option must satisfy the published configuration schema.",
+      fix: "Set the limit to an integer of at least one.",
       configuration: {
+        architecture: { status: "unmapped", effects: [], reason: "Option validation has no declared architecture effects." },
+        inputs: [{ path: "custom rule options", role: "configuration", description: "The rule validates the configured limit against its published schema." }],
         optionsSchema: {
           type: "object",
           additionalProperties: false,
@@ -247,6 +257,9 @@ describe("rule inspection API", () => {
     const definition = defineMessage({
       code: "CUSTOM-003",
       summary: "Value {{name}} must stay below the configured limit.",
+      reason: "Values at or above the configured limit violate the custom requirement.",
+      fix: "Keep the value below the configured limit.",
+      configuration: { architecture: { status: "unmapped", effects: [], reason: "This value constraint has no declared architecture effects." }, inputs: [{ path: "configured limit and diagnostic value", role: "configuration-and-checker-facts", description: "The configured limit and checker-reported value determine the diagnostic." }] },
       parametersSchema: { type: "object", additionalProperties: false, required: ["limit"], properties: { limit: { type: "integer", minimum: 1 } } },
     });
     expect(validateRuleData(definition, { limit: 2 })).toEqual({ limit: 2 });
