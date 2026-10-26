@@ -1,0 +1,8 @@
+.change-highlight { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; animation: change-highlight-fade var(--change-highlight-duration) ease-in forwards; }
+
+/* Hold and fade use the same relative phases for tree rows and rule borders. */
+@keyframes change-highlight-fade { 0%, 35% { opacity: 1; } 100% { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .change-highlight { animation: none; }
+}

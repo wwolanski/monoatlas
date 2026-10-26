@@ -3,17 +3,17 @@ import { decisionChangeLabel, decisionChangeValue } from "@web/features/seed-des
 import type { ArchitectureDecisionPreview } from "@repoatlas/analyzer/architecture";
 import type { ReactElement } from "react";
 
-/** Accompanying choices are consequences of the one choice selected above. */
-export function ConfigurationChoiceImpact({ preview }: { preview: ArchitectureDecisionPreview }): ReactElement | null {
-  const related = preview.configurationChanges.filter((change) => !change.requested);
-  const structure = preview.consequences?.structure ?? [];
-  const dependencies = preview.consequences?.dependencies ?? [];
-  const reviews = preview.consequences?.reviews ?? [];
+/** Accompanying changes from the most recent configuration edit. */
+export function ConfigurationChoiceImpact({ comparison }: { comparison: Pick<ArchitectureDecisionPreview, "configurationChanges" | "consequences"> }): ReactElement | null {
+  const related = comparison.configurationChanges.filter((change) => !change.requested);
+  const structure = comparison.consequences?.structure ?? [];
+  const dependencies = comparison.consequences?.dependencies ?? [];
+  const reviews = comparison.consequences?.reviews ?? [];
   if (!related.length && !structure.length && !dependencies.length && !reviews.length) return null;
   const location = (value: unknown): string => value && typeof value === "object" && "path" in value ? String(value.path) : "Absent";
   const reviewDescription = (value: unknown): string => value && typeof value === "object" && "description" in value && typeof value.description === "string" ? value.description : "Review the affected responsibilities.";
   return <details className="configuration-policy-disclosure configuration-choice-impact">
-    <summary>Also changes {related.length ? `${related.length} related ${related.length === 1 ? "choice" : "choices"}` : structure.length ? "structure" : "review or dependencies"}{structure.length ? ` · ${structure.length} locations` : ""}{dependencies.length ? ` · ${dependencies.length} packages` : ""}{reviews.length ? ` · ${reviews.length} reviews` : ""}</summary>
+    <summary>Also changed {related.length ? `${related.length} related ${related.length === 1 ? "choice" : "choices"}` : structure.length ? "structure" : "review or dependencies"}{structure.length ? ` · ${structure.length} locations` : ""}{dependencies.length ? ` · ${dependencies.length} packages` : ""}{reviews.length ? ` · ${reviews.length} reviews` : ""}</summary>
     <div className="configuration-policy-disclosure-body">
       {related.length > 0 && <section aria-label="Related choices"><h4>Related choices</h4><dl>{related.map((change) => <div key={change.path}>
         <dt>{decisionChangeLabel(change.path)}</dt><dd>{decisionChangeValue(change.path, change.before)} → {decisionChangeValue(change.path, change.after)}</dd>

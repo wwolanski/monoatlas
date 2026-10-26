@@ -40,7 +40,7 @@ async function showPolicyEffect(page: Page, categoryName: string, decisionId: st
   await show.focus();
   await page.keyboard.press("Enter");
   await expect(projection(page)).toContainText(effectLabel);
-  await page.getByRole("complementary", { name: "Configuration" }).getByRole("button", { name: "Back to configuration", exact: true }).click();
+  await page.getByRole("complementary", { name: "Configuration" }).getByRole("button", { name: "Close policy effects", exact: true }).click();
 }
 
 async function showLocalState(page: Page): Promise<void> {
@@ -151,7 +151,7 @@ test("links BOUNDARY-033 to the actual model choice and preserves optional hidde
   await decision.getByRole("button", { name: "Policy effects for Presentation model placement", exact: true }).click();
   let effects = page.getByRole("region", { name: "Policy effects for Presentation model placement", exact: true });
   await effects.getByRole("button", { name: "Show Presentation model structure in structure", exact: true }).click();
-  await page.getByRole("complementary", { name: "Configuration" }).getByRole("button", { name: "Back to configuration", exact: true }).click();
+  await page.getByRole("complementary", { name: "Configuration" }).getByRole("button", { name: "Close policy effects", exact: true }).click();
   await inspect(page, `${ui}/model`);
   const inspector = page.getByRole("complementary", { name: "Inspector" });
   const inspectionHeading = page.locator(".inspection-heading");
@@ -170,7 +170,7 @@ test("links BOUNDARY-033 to the actual model choice and preserves optional hidde
   await decision.getByRole("button", { name: "Policy effects for Presentation model placement", exact: true }).click();
   effects = page.getByRole("region", { name: "Policy effects for Presentation model placement", exact: true });
   await effects.getByRole("button", { name: "Show Presentation model structure in structure", exact: true }).click();
-  await page.getByRole("complementary", { name: "Configuration" }).getByRole("button", { name: "Back to configuration", exact: true }).click();
+  await page.getByRole("complementary", { name: "Configuration" }).getByRole("button", { name: "Close policy effects", exact: true }).click();
   await expect(row(page, `${ui}/model`)).toHaveAttribute("data-policy-presence", "optional");
   await inspect(page, `${ui}/model`);
   await inspector.getByRole("tab", { name: "Overview", exact: true }).click();

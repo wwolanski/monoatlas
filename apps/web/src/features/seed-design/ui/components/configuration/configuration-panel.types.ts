@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 export interface ConfigurationProps {
   renderRuleReference?: (code: string) => ReactNode;
   policyModel?: ArchitecturePolicyModel;
+  previousProject?: SeedProject;
   policySelection?: { effectId: string; owner: string } | null;
   onPolicySelectionChange?: (selection: { effectId: string; owner: string } | null) => void;
   configurationTarget?: { decisionId: string; owner: string; revision: number } | null;

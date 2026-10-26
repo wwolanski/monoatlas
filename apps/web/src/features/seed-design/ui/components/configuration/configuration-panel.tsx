@@ -1,4 +1,4 @@
-import { ArrowLeftIcon, ResetIcon } from "@radix-ui/react-icons";
+import { Cross2Icon, ResetIcon } from "@radix-ui/react-icons";
 import { IconButton, Tabs, Tooltip } from "@radix-ui/themes";
 import { clientTestingCatalog } from "@repoatlas/analyzer/architecture";
 import { useLayoutEffect, useRef, useState, type ReactElement } from "react";
@@ -29,13 +29,17 @@ export function Configuration(props: ConfigurationProps): ReactElement {
       restorePolicyFocus.current = false;
     }
   }, [policyPageOpen]);
-  const openPolicyEffects = (decisionId: string, owner: string, trigger: HTMLButtonElement): void => {
-    policyTrigger.current = trigger;
-    setPolicyDecision({ decisionId, owner });
-  };
   const closePolicyEffects = (): void => {
     restorePolicyFocus.current = true;
     setPolicyDecision(null);
+  };
+  const togglePolicyEffects = (decisionId: string, owner: string, trigger: HTMLButtonElement): void => {
+    if (policyPageOpen && policyDecision?.decisionId === decisionId && policyDecision.owner === owner) {
+      closePolicyEffects();
+      return;
+    }
+    policyTrigger.current = trigger;
+    setPolicyDecision({ decisionId, owner });
   };
   const categories = Object.entries(catalog.configurationCategories);
   const [lastTarget, setLastTarget] = useState(props.configurationTarget);
@@ -48,32 +52,37 @@ export function Configuration(props: ConfigurationProps): ReactElement {
     const categoryId = Object.entries(catalog.configurationCategories).find(([, definition]) => module && definition.modules.includes(module))?.[0];
     if (categoryId) setCategory(categoryId);
   }
-  return <div className="configuration-shell">
-    <PanelHeading eyebrow="WORKSPACE" title="Configuration">{policyPageOpen
-      ? <Tooltip content="Back to configuration"><IconButton size="1" variant="ghost" color="gray" aria-label="Back to configuration" onClick={closePolicyEffects}><ArrowLeftIcon /></IconButton></Tooltip>
-      : <Tooltip content="Reset configuration"><IconButton size="1" variant="ghost" color="gray" aria-label="Reset configuration" onClick={() => { props.reset(); setCategory("project"); }}><ResetIcon /></IconButton></Tooltip>}
+  return <div className="configuration-panels" data-policy-open={policyPageOpen}>
+    <div className="configuration-shell" data-policy-focused={policyPageOpen}>
+    <PanelHeading eyebrow="WORKSPACE" title="Configuration">
+      <span inert={policyPageOpen} data-policy-muted={policyPageOpen}><Tooltip content="Reset configuration"><IconButton size="1" variant="ghost" color="gray" aria-label="Reset configuration" disabled={policyPageOpen} onClick={() => { props.reset(); setCategory("project"); setPolicyDecision(null); }}><ResetIcon /></IconButton></Tooltip></span>
     </PanelHeading>
-    <div className="configuration-overview" hidden={policyPageOpen}>
-    <label className="configuration-owner"><span>Active feature</span><select aria-label="Active feature" value={props.featureName} onChange={(event) => props.selectFeatureName(event.target.value)}>{props.featureNames.map((name) => <option key={name} value={name}>{name || "Unnamed feature"}</option>)}</select></label>
-    {props.selectionNotice && <p className="configuration-notice" role="status">{props.selectionNotice} <button type="button" onClick={props.clearSelectionNotice}>Dismiss</button></p>}
-    {!props.valid && category !== "project" && <button className="configuration-error" onClick={() => setCategory("project")}>Fix the project configuration in Project to export this design.</button>}
+    <div className="configuration-overview">
+    <label className="configuration-owner" inert={policyPageOpen} data-policy-muted={policyPageOpen}><span>Active feature</span><select aria-label="Active feature" value={props.featureName} onChange={(event) => props.selectFeatureName(event.target.value)}>{props.featureNames.map((name) => <option key={name} value={name}>{name || "Unnamed feature"}</option>)}</select></label>
+    {props.selectionNotice && <p className="configuration-notice" role="status" inert={policyPageOpen} data-policy-muted={policyPageOpen}>{props.selectionNotice} <button type="button" onClick={props.clearSelectionNotice}>Dismiss</button></p>}
+    {!props.valid && category !== "project" && <button className="configuration-error" inert={policyPageOpen} data-policy-muted={policyPageOpen} onClick={() => setCategory("project")}>Fix the project configuration in Project to export this design.</button>}
     <Tabs.Root className="configuration-categories" orientation="vertical" value={category} onValueChange={setCategory}>
-      <Tabs.List className="configuration-rail" aria-label="Configuration categories">
+      <Tabs.List className="configuration-rail" aria-label="Configuration categories" inert={policyPageOpen} data-policy-muted={policyPageOpen}>
         {categories.map(([id, definition]) => <Tooltip content={definition.label} side="right" key={id}><Tabs.Trigger className="configuration-category" value={id} aria-label={definition.label}><SemanticMark identity={definition.identity} /><span className="sr-only">{definition.label}</span></Tabs.Trigger></Tooltip>)}
         <Tooltip content={clientTestingCatalog.label} side="right"><Tabs.Trigger className="configuration-category" value="tests" aria-label={clientTestingCatalog.label}><SemanticMark identity={{ icon: clientTestingCatalog.identity.icon, color: clientTestingCatalog.identity.accent }} /><span className="sr-only">{clientTestingCatalog.label}</span></Tabs.Trigger></Tooltip>
       </Tabs.List>
       {categories.map(([id, definition]) => <Tabs.Content className="configuration-content" value={id} key={id}>
-        <header className="configuration-category-heading"><h3>{definition.label}</h3><p>{definition.description}</p></header>
-        {id === "project" && <ConfigurationProject {...props} />}
-        {id === "project" && <ConfigurationStarters {...props} />}
-        {id === "seed" && <ConfigurationSeedPresetPicker applySeedPreset={props.applySeedPreset} />}
-        {definition.modules.length > 0 && <ConfigurationModules {...props} moduleIds={definition.modules} attentionTarget={attentionTarget} onAttentionAcknowledged={() => setAttentionTarget(null)} onOpenPolicyEffects={openPolicyEffects} />}
-        {id === "seed" && <ConfigurationSeed {...props} />}
-        <p className="configuration-footer">Changes update the preview. Export the design when ready.</p>
+        <header className="configuration-category-heading" data-policy-muted={policyPageOpen}><h3>{definition.label}</h3><p>{definition.description}</p></header>
+        {id === "project" && <div inert={policyPageOpen} data-policy-muted={policyPageOpen}><ConfigurationProject {...props} /><ConfigurationStarters {...props} /></div>}
+        {id === "seed" && <div inert={policyPageOpen} data-policy-muted={policyPageOpen}><ConfigurationSeedPresetPicker applySeedPreset={props.applySeedPreset} /></div>}
+        {definition.modules.length > 0 && <ConfigurationModules {...props} moduleIds={definition.modules} policyFocus={policyPageOpen ? policyDecision : null} attentionTarget={attentionTarget} onAttentionAcknowledged={() => setAttentionTarget(null)} onTogglePolicyEffects={togglePolicyEffects} />}
+        {id === "seed" && <div inert={policyPageOpen} data-policy-muted={policyPageOpen}><ConfigurationSeed {...props} /></div>}
+        <p className="configuration-footer" data-policy-muted={policyPageOpen}>Changes update the preview. Export the design when ready.</p>
       </Tabs.Content>)}
       <Tabs.Content className="configuration-content" value="tests"><header className="configuration-category-heading"><h3>{clientTestingCatalog.label}</h3><p>{clientTestingCatalog.description}</p></header><ConfigurationTests {...props} /><p className="configuration-footer">Changes update the preview. Export the design when ready.</p></Tabs.Content>
     </Tabs.Root>
     </div>
-    {policyPageOpen && policyDecision && <ConfigurationPolicyEffects key={`${policyDecision.owner}:${policyDecision.decisionId}`} decisionId={policyDecision.decisionId} owner={policyDecision.owner} effects={effects} project={props.project} onPolicySelectionChange={props.onPolicySelectionChange} renderRuleReference={props.renderRuleReference} />}
+    </div>
+    <div className="configuration-policy-panel" inert={!policyPageOpen}>
+      {policyPageOpen && policyDecision && <>
+        <PanelHeading eyebrow="CONFIGURATION" title="Policy effects"><Tooltip content="Close policy effects"><IconButton size="1" variant="ghost" color="gray" aria-label="Close policy effects" onClick={closePolicyEffects}><Cross2Icon /></IconButton></Tooltip></PanelHeading>
+        <ConfigurationPolicyEffects key={`${policyDecision.owner}:${policyDecision.decisionId}`} decisionId={policyDecision.decisionId} owner={policyDecision.owner} effects={effects} project={props.project} previousProject={props.previousProject} onPolicySelectionChange={props.onPolicySelectionChange} renderRuleReference={props.renderRuleReference} />
+      </>}
+    </div>
   </div>;
 }

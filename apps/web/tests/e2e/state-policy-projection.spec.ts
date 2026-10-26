@@ -42,6 +42,8 @@ test("projects and compares the actual state strategy through the existing polic
   await page.getByRole("radiogroup", { name: "Zustand subscription strategy", exact: true }).getByRole("radio", { name: "Selected snapshots", exact: true }).click();
   await strategy.getByRole("button", { name: "Policy effects for Zustand subscription strategy", exact: true }).click();
   const effects = page.getByRole("region", { name: "Policy effects for Zustand subscription strategy", exact: true });
+  await expect(effects.locator(".configuration-policy-current-choice")).toContainText("Selected snapshots");
+  await expect(effects.getByRole("radiogroup")).toHaveCount(0);
   await effects.getByRole("tab", { name: /^Linked checks/ }).click();
   await expect(effects.getByRole("button", { name: /^Read ZUSTAND-003:/ })).toBeVisible();
   const inactiveCheck = effects.locator('.configuration-policy-check[data-rule-id="ZUSTAND-003"]');
@@ -53,7 +55,7 @@ test("projects and compares the actual state strategy through the existing polic
   await expect(projection).toContainText("Zustand subscription strategy");
   await expect(projection).toContainText("orders");
   await expect(projection).not.toContainText("selected snapshots");
-  await page.getByRole("complementary", { name: "Configuration" }).getByRole("button", { name: "Back to configuration", exact: true }).click();
+  await page.getByRole("complementary", { name: "Configuration" }).getByRole("button", { name: "Close policy effects", exact: true }).click();
   const paths = await page.locator(".file-select").evaluateAll((entries) => entries.map((entry) => entry.getAttribute("aria-label")));
   await control.click();
   await page.getByRole("radiogroup", { name: "Zustand subscription strategy", exact: true }).getByRole("radio", { name: "Atomic reads", exact: true }).click();

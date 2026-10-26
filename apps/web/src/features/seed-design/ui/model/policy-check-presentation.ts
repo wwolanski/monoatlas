@@ -12,19 +12,17 @@ interface PolicyCheckRow {
 }
 
 /** Keep one row per requirement and owner, including references that are inactive. */
-export function policyCheckRows(current: readonly RuleApplication[], effects: readonly ResolvedPolicyEffect[], preview: ArchitectureDecisionPreview | null): PolicyCheckRow[] {
-  const candidate = preview?.candidateModel?.applications ?? current;
+export function policyCheckRows(current: readonly RuleApplication[], effects: readonly ResolvedPolicyEffect[], comparison: Pick<ArchitectureDecisionPreview, "candidateModel"> | null): PolicyCheckRow[] {
+  const candidate = comparison?.candidateModel?.applications ?? current;
   const linked = new Set(effects.map((effect) => `${effect.owner}:${effect.definitionId}`));
-  const explanations = [...new Map([...effects, ...(preview?.candidateModel?.effects ?? [])].map((effect) => [effect.instanceId, effect])).values()];
-  const comparison = preview?.applications;
-  const changed = new Set(comparison ? [...comparison.enable, ...comparison.disable, ...comparison.change, ...comparison.originsOnly, ...comparison.unresolved].map((entry) => entry.id) : []);
+  const explanations = [...new Map([...effects, ...(comparison?.candidateModel?.effects ?? [])].map((effect) => [effect.instanceId, effect])).values()];
   const previous = new Map(current.map((application) => [application.id, application]));
   const next = new Map(candidate.map((application) => [application.id, application]));
   const rows = new Map<string, PolicyCheckRow>();
   for (const id of new Set([...previous.keys(), ...next.keys()])) {
     const before = previous.get(id) ?? null, after = next.get(id) ?? null;
     const application = after ?? before!;
-    if (!linked.has(`${application.owner}:${application.target.id}`) && !changed.has(id)) continue;
+    if (!linked.has(`${application.owner}:${application.target.id}`)) continue;
     const key = `${application.owner}:${application.ruleId}`;
     if (!rows.has(key)) rows.set(key, { rule: application.ruleId, owner: application.owner, applications: [], effects: [], state: "inactive" });
     rows.get(key)!.applications.push({ before, after });

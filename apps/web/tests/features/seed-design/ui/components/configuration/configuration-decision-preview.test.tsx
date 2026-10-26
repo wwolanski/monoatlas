@@ -20,13 +20,12 @@ function selectorProject(decision: string, value: string) {
   return projectFor({ extensions: { "client-state": true, "ui-state": true, "global-state": true },
     ...(decision.startsWith("global") ? { decisions: { [decision]: value } } : { features: { orders: { decisions: { [decision]: value } } } }) });
 }
-function showPolicy(project: SeedProject, decisionId: string, owner = "orders") {
+function showPolicy(project: SeedProject, decisionId: string, owner = "orders", previousProject?: SeedProject) {
   const effects = resolveArchitecturePolicyModel({ references: project.references }).effects.filter((effect) => effect.owner === owner && effect.origins.some((origin) => origin.decision.id === decisionId));
-  return render(<Theme><ConfigurationPolicyEffects decisionId={decisionId} owner={owner} project={project} effects={effects} /></Theme>);
+  return render(<Theme><ConfigurationPolicyEffects decisionId={decisionId} owner={owner} project={project} previousProject={previousProject} effects={effects} /></Theme>);
 }
 const checks = () => screen.getByRole("tabpanel", { name: /^Linked checks/ });
 const check = (id: string) => within(checks()).getByText(id, { exact: true }).closest("li")!;
-const choose = (label: string) => fireEvent.click(screen.getByRole("radio", { name: label, exact: true }));
 const openChecks = () => fireEvent.mouseDown(screen.getByRole("tab", { name: /^Linked checks/ }), { button: 0 });
 
 describe("choice requirements in configuration", () => {
@@ -38,8 +37,6 @@ describe("choice requirements in configuration", () => {
       expect(within(check(rule)).getByLabelText("Required")).toBeInTheDocument();
     }
     expect(checks()).not.toHaveTextContent(/Applicable|Enabled|Not run|passed|feature: billing/);
-    expect(screen.queryByRole("tab", { name: "Preview change" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("combobox", { name: "Proposed choice" })).not.toBeInTheDocument();
   });
 
   it.each(cases)("keeps inactive checks visible and muted for $decision", ({ decision, owner }) => {
@@ -54,27 +51,24 @@ describe("choice requirements in configuration", () => {
     expect(checks()).not.toHaveTextContent("Inactive or unresolved references");
   });
 
-  it.each(cases)("previews activation in the same list and preserves the design for $decision", ({ decision, owner }) => {
-    const project = selectorProject(decision, "colocated");
-    const before = JSON.stringify(project);
-    showPolicy(project, decision, owner);
-    choose("Selectors directory");
-    expect(screen.getByRole("status")).toHaveTextContent("PreviewConfiguration unchanged");
+  it.each(cases)("compares the applied choice with its immediate previous project for $decision", ({ decision, owner }) => {
+    const before = selectorProject(decision, "colocated");
+    const current = selectorProject(decision, "directory");
+    const view = showPolicy(current, decision, owner, before);
+    openChecks();
     for (const rule of atomicRules) {
       expect(check(rule)).toHaveAttribute("data-state", "active");
       expect(within(check(rule)).getByText("New requirement for this choice")).toBeVisible();
       expect(within(checks()).getAllByText(rule, { exact: true })).toHaveLength(1);
     }
-    expect(screen.queryByText("Enable requirements")).not.toBeInTheDocument();
-    expect(JSON.stringify(project)).toBe(before);
-    fireEvent.click(screen.getByRole("button", { name: "Back to current" }));
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
-    for (const rule of atomicRules) expect(check(rule)).toHaveAttribute("data-state", "inactive");
+    expect(view.container.querySelector(".configuration-policy-current-choice")).toBeVisible();
   });
 
   it.each(cases)("shows deactivation on the same rows for $decision", ({ decision, owner }) => {
-    showPolicy(selectorProject(decision, "directory"), decision, owner);
-    choose("Beside state");
+    const before = selectorProject(decision, "directory");
+    const current = selectorProject(decision, "colocated");
+    showPolicy(current, decision, owner, before);
+    openChecks();
     for (const rule of atomicRules) {
       expect(check(rule)).toHaveAttribute("data-state", "inactive");
       expect(within(check(rule)).getByText("No longer required for this choice")).toBeVisible();
@@ -83,8 +77,9 @@ describe("choice requirements in configuration", () => {
 
   it("changes only the raw-write prohibition when actions changes to direct", () => {
     const project = projectFor({ features: { orders: { extensions: { "ui-state": true }, decisions: { "ui-state-engine": "zustand", "ui-state-binding": "hooks", "ui-state-access": "actions" } } } });
-    showPolicy(project, "ui-state-access");
-    choose("Direct API");
+    const after = projectFor({ features: { orders: { extensions: { "ui-state": true }, decisions: { "ui-state-engine": "zustand", "ui-state-binding": "hooks", "ui-state-access": "direct" } } } });
+    showPolicy(after, "ui-state-access", "orders", project);
+    openChecks();
     expect(check("STATE-009")).toHaveAttribute("data-state", "inactive");
     expect(check("STATE-009")).toHaveTextContent("No longer required for this choice");
     expect(within(checks()).getAllByText("No longer required for this choice")).toHaveLength(1);
@@ -92,8 +87,9 @@ describe("choice requirements in configuration", () => {
 
   it("changes only presentation-hook ownership for components only", () => {
     const project = projectFor({ features: { orders: { decisions: { "ui-local-state": "components-and-hooks" } } } });
-    showPolicy(project, "ui-local-state");
-    choose("Components only");
+    const after = projectFor({ features: { orders: { decisions: { "ui-local-state": "components" } } } });
+    showPolicy(after, "ui-local-state", "orders", project);
+    openChecks();
     expect(check("STATE-012")).toHaveTextContent("New requirement for this choice");
     expect(within(checks()).queryByText("STATE-011", { exact: true })).not.toBeInTheDocument();
     expect(within(checks()).getAllByText("STATE-012", { exact: true })).toHaveLength(1);
@@ -101,8 +97,9 @@ describe("choice requirements in configuration", () => {
 
   it("shows actual mapper parameter and path differences without duplicate unresolved rows", () => {
     const project = projectFor({ features: { orders: { decisions: { "ui-model": "directory", "ui-model-mappers": "directory" } } } });
-    showPolicy(project, "ui-model-mappers");
-    choose("Beside models");
+    const after = projectFor({ features: { orders: { decisions: { "ui-model": "directory", "ui-model-mappers": "colocated" } } } });
+    showPolicy(after, "ui-model-mappers", "orders", project);
+    openChecks();
     for (const rule of ["PURITY-002", "BOUNDARY-033", "PLACEMENT-002"]) {
       const row = check(rule);
       expect(within(checks()).getAllByText(rule, { exact: true })).toHaveLength(1);

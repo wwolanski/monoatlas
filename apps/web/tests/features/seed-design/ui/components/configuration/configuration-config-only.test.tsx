@@ -6,24 +6,27 @@ import { describe, expect, it } from "vitest";
 import { SeedDesignFeature } from "@web/features/seed-design/composition/seed-design-feature.js";
 
 describe("configuration-only decision navigation", () => {
-  it("opens a decision without policy effects, previews its diff and restores focus without editing", async () => {
+  it("edits through the configuration picker and returns from policy effects to an editable configuration", async () => {
     const user = userEvent.setup();
     render(<Theme><SeedDesignFeature>{({ sidebar }) => sidebar}</SeedDesignFeature></Theme>);
     await user.click(screen.getByRole("tab", { name: "Application", exact: true }));
+
+    const picker = screen.getByRole("combobox", { name: "Use-case organization" });
+    await user.click(picker);
+    await user.click(screen.getByRole("radio", { name: "Read / write", exact: true }));
+    expect(screen.getByRole("combobox", { name: "Use-case organization" })).toHaveTextContent("Read / write");
+
     const trigger = screen.getByRole("button", { name: "Policy effects for Use-case organization" });
     await user.click(trigger);
     const page = screen.getByRole("region", { name: "Policy effects for Use-case organization" });
     expect(within(page).getByRole("heading", { name: "Use-case organization" })).toHaveFocus();
     expect(within(page).getByText(/No policy effects are declared/)).toBeVisible();
-    expect(page.querySelector('[aria-current="true"]')).toHaveTextContent("Use cases together");
     await user.click(within(page).getByRole("tab", { name: /^Linked checks/ }));
     expect(within(page).getByText("No linked checks are declared for this decision.")).toBeVisible();
-    await user.click(within(page).getByRole("radio", { name: "Read / write", exact: true }));
-    expect(within(page).getByRole("status")).toHaveTextContent("Configuration unchanged");
-    expect(within(page).getByText(/without changing requirements/)).toBeVisible();
-    expect(within(page).getByText("No linked checks are declared for this decision.")).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Back to configuration" }));
+    expect(within(page).getByText("Configuration changed without changing requirements.")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Close policy effects" }));
     expect(trigger).toHaveFocus();
-    expect(screen.getByRole("combobox", { name: "Use-case organization" })).toHaveTextContent("Use cases together");
+    expect(screen.getByRole("combobox", { name: "Use-case organization" })).toHaveTextContent("Read / write");
+    expect(screen.getByRole("combobox", { name: "Use-case organization" })).toBeEnabled();
   });
 });

@@ -37,6 +37,7 @@ function SeedDesignWorkspace({ children, renderRuleReference }: SeedDesignFeatur
   const navigation = usePolicyNavigation(state.setActiveFeatureName, policyModel, state.activeFeatureName);
   const reference = state.project.references.find((item) => item.nodes.some((node) => node.role === "feature" && node.owner === state.activeFeatureName)) ?? state.project.references[0];
   const sidebar = reference ? <Configuration {...state} {...navigation} renderRuleReference={renderRuleReference} policyModel={policyModel} featureName={state.activeFeatureName}
+    previousProject={state.lastChange?.before.project}
     setFeatureName={(name) => state.renameFeature(state.activeFeatureName, name)} selectFeatureName={state.setActiveFeatureName}
     reference={reference} decisionRecord={reference.decisionRecord} /> : <EmptyState title="No architecture">Configure a feature to begin.</EmptyState>;
   return children({ project: state.project, activeFeatureName: state.activeFeatureName, featureCount: state.design.featureNames.length,

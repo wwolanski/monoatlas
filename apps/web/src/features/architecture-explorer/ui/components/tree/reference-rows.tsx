@@ -13,6 +13,8 @@ import type { TreeFeedback } from "@web/features/architecture-explorer/ui/model/
 
 import type { ArchitectureImportProjection, ArchitecturePolicyProjection } from "@repoatlas/analyzer/architecture";
 
+import "@web/shared/ui/change-highlight.css";
+
 interface ReferenceRowsProps { policyProjection?: ArchitecturePolicyProjection | null; nodes: readonly ReferenceTreeNode[]; collapsed: ReadonlySet<string>; toggle: (path: string) => void; expandChildren: (path: string) => void; selected: string; select: (path: string, owner: string) => void; searching: boolean; defaultOwner?: string; feedback: TreeFeedback & { acknowledge: (path: string) => void }; importProjection: ArchitectureImportProjection | null; importSourcePath: string | null; importSources: ReadonlySet<string>; toggleImportSource: (path: string) => void; }
 
 function TreeFileName({ node, exampleColor }: { node: ReferenceTreeNode; exampleColor?: string }): ReactElement {
@@ -57,7 +59,7 @@ function ReferenceRow({ node, depth, collapsed, toggle, expandChildren, selected
   };
   const importDetails = importTarget ? [importTarget.reasons.join(" "), importTarget.ruleIds.length ? `Rules: ${importTarget.ruleIds.join(", ")}` : ""].filter(Boolean).join(" ") : undefined;
   return <div className={`file-row${selected === node.path ? " is-selected" : ""}${removed ? " is-removing" : ""}${importTarget ? ` is-import-${importTarget.status}` : ""}${importingFrom ? " is-import-source" : ""}`} data-policy-permission={policyPermission} data-policy-presence={policyTarget ? presences.length > 1 ? "mixed" : presences[0] ?? "out-of-scope" : undefined} data-import-status={importTarget?.status} inert={!present} aria-hidden={!present || undefined} style={depthStyle} onMouseEnter={() => feedback.acknowledge(node.path)} onFocus={() => feedback.acknowledge(node.path)}>
-    {flash && <span key={flash.revision} className={`file-change-highlight is-${flash.kind}`} aria-hidden="true" />}
+    {flash && <span key={flash.revision} className={`file-change-highlight change-highlight is-${flash.kind}`} aria-hidden="true" />}
     {node.children.length > 0 ? <button {...middleMouseHandlers} className="tree-toggle" aria-expanded={open} aria-label={`${open ? "Collapse" : "Expand"} ${node.path}`} onClick={() => toggle(node.path)} disabled={searching || removed}><ChevronRightIcon /></button> : <span className="tree-toggle-placeholder" />}
     <button {...middleMouseHandlers} className="file-select" aria-describedby={policyStatusId} aria-label={`Inspect ${node.path}`} aria-pressed={selected === node.path} disabled={removed} onClick={() => select(node.path, node.owner ?? defaultOwner)} title={importDetails}>
       {node.module && catalog.modules[node.module]

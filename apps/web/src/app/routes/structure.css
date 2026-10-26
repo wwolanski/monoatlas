@@ -1,6 +1,7 @@
 /* Structure feature layout and inspector styles. */
 .page-structure .workspace-sidebar { overflow: hidden; }
-.configuration-shell { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.configuration-panels { display: flex; height: 100%; min-height: 0; overflow: hidden; }
+.configuration-shell { position: relative; z-index: 1; display: flex; flex: 0 0 var(--configuration-width, 360px); flex-direction: column; height: 100%; min-height: 0; min-width: 0; background: #fafbfc; }
 .configuration-shell > .panel-heading { padding: 20px 18px 14px; }
 .configuration-owner { display: flex; align-items: center; gap: 12px; padding: 0 18px 16px; color: var(--muted); font-size: 11px; }
 .configuration-owner select { flex: 1; min-width: 0; padding: 6px 8px; background: white; border: 1px solid var(--border); border-radius: 6px; color: var(--text); font: 11px var(--font-mono); }
@@ -191,7 +192,7 @@
 .file-tree[data-inspection-mode] .file-role,
 .file-tree[data-inspection-mode] .coverage-marker,
 .file-tree[data-inspection-mode] .file-responsibility { display: none; }
-.file-change-highlight { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; animation: file-change-fade var(--tree-highlight-duration) ease-in forwards; }
+.file-change-highlight { --change-highlight-duration: var(--tree-highlight-duration); }
 .file-change-highlight.is-added { background: rgb(34 197 94 / 24%); }
 .file-change-highlight.is-removed { background: rgb(239 68 68 / 24%); }
 .file-new-marker { color: #2563eb; font-size: 9px; font-weight: 700; letter-spacing: .04em; }
@@ -201,10 +202,7 @@
 .file-row.is-removing .file-role,
 .file-row.is-removing .template-marker,
 .file-row.is-removing .folder-slash { color: var(--muted); transition: color var(--tree-highlight-duration) ease-out; }
-/* Relative phases keep the hold and accelerating fade proportional to the total duration. */
-@keyframes file-change-fade { 0%, 35% { opacity: 1; } 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
-  .file-change-highlight { animation: none; }
   .file-tree .tree-toggle svg { transition: none; }
   .file-tree .file-row.is-removing span, .file-tree .file-row.is-removing button { transition: none; }
 }
