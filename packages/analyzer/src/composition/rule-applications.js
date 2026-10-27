@@ -1,13 +1,14 @@
 import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
 import { evaluatePolicyEffect, getPolicyEffectProjection } from "#src/domain/architecture/policy-contract.js";
 import { composeRuleApplications } from "#src/domain/rules/rule-applications.js";
-import { resolveArchitecturePolicyModel } from "#src/composition/policy-effects.js";
+import { resolveArchitecturePolicyModel, validatePartialPolicyEffectRegistry } from "#src/composition/policy-effects.js";
 
 export { compareRuleApplications } from "#src/domain/rules/rule-applications.js";
 
 /** The architecture/rules join is browser safe and shared by analysis and inspection. */
 export function resolveRuleApplications({ references = [], rules = {}, registry = lintMessageRegistry } = {}) {
   const definitions = Object.values(registry).flatMap(Object.values);
+  if (registry !== lintMessageRegistry) validatePartialPolicyEffectRegistry(registry);
   const model = resolveArchitecturePolicyModel({ references });
   const owners = new Set(model.boundaries.map(({ owner }) => owner));
   const sources = model.effects.filter((effect) => effect.scope === "repository" || owners.has(effect.owner)).flatMap((effect) => effect.checks.map(({ rule }) => {

@@ -60,7 +60,7 @@ export const selectorInputMutation = defineMessage({
   subject: "input-write",
   summary: "Recognized transformations must not mutate their input.",
   reason: "Input mutation changes caller-owned snapshots and makes repeated transformations unpredictable.",
-  fix: "Return a derived value without changing the input. Put state transitions in named actions of the owning store.",
+  fix: "Return a derived value or copy and leave the input unchanged. If a mutation represents a state transition, perform it through a named action of the owning store.",
   configuration: {
     ...transformationPurityConfiguration,
     architecture: { ...configuration.architecture, effects: [...configuration.architecture.effects, "ui-model-input-purity"] },

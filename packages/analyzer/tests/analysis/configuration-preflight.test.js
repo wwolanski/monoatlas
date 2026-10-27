@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { analyzeRepository } from "@repoatlas/analyzer";
 import { materializeRepositoryConfig } from "@repoatlas/analyzer/config";
+import { seedWorkspace } from "@repoatlas/analyzer/workspace";
 
 const roots = [];
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
@@ -29,5 +30,47 @@ describe("structured configuration preflight", () => {
     ]);
     expect(result).toMatchObject({ ok: false, diagnostics: [], execution: { records: [] }, coverage: null, configuration: { status: "invalid" } });
     expect(output).toEqual([]);
+  });
+
+  it("rejects a declared extension effect mapping during public analysis preflight", async () => {
+    const temporaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-extension-preflight-"));
+    roots.push(temporaryRoot);
+    const root = path.join(temporaryRoot, "workspace");
+    fs.mkdirSync(root);
+    seedWorkspace(root, { featureNames: ["orders"] });
+    fs.symlinkSync(path.join(process.cwd(), "node_modules"), path.join(root, "node_modules"), "junction");
+    fs.writeFileSync(path.join(root, ".repoatlas/index.js"), `
+import { defineMessage } from "@repoatlas/analyzer/extension";
+
+const definition = defineMessage({
+  code: "CUSTOM-997",
+  kind: "rule",
+  family: "CUSTOM",
+  subject: "source-code",
+  summary: "The custom requirement must hold.",
+  reason: "The extension owns this independent requirement.",
+  fix: "Change the source to satisfy the requirement.",
+  configuration: {
+    architecture: { status: "declared", effects: ["ui-model-input-purity"], reason: "This extension claims a catalog effect." },
+    inputs: [{ path: "architecture.decisions.ui-model", role: "activation", description: "Selects model policy." }],
+  },
+  executors: [{ provider: "repoatlas-custom", integration: "custom-eslint-rule", rule: "repoatlas-custom/custom-rule" }],
+});
+
+export default {
+  registry: { custom: { customRule: definition } },
+  rules: { "custom-rule": { ruleId: "CUSTOM-997", rule: { meta: { type: "problem", schema: [], messages: { violation: "Custom requirement failed." } }, create: () => ({}) } } },
+};
+`);
+
+    const result = await analyzeRepository({ root });
+
+    expect(result).toMatchObject({ ok: false, diagnostics: [], execution: { records: [] }, coverage: null, configuration: { status: "invalid" } });
+    expect(result.errors).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        field: ".repoatlas/config.yaml",
+        message: expect.stringContaining("Effect ui-model-input-purity does not reference rule CUSTOM-997"),
+      }),
+    ]));
   });
 });

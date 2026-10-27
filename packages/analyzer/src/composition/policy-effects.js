@@ -13,14 +13,12 @@ export function resolveArchitecturePolicyModel(options) {
   return resolvePolicyModel(architectureDecisionCatalog, options);
 }
 
-/** The join belongs to composition, keeping both domain owners independent. */
-export function validatePolicyEffectRegistry(catalog = architectureDecisionCatalog, registry = lintMessageRegistry) {
+function validateRuleEffectMappings(catalog, registry, definitions, { complete = true } = {}) {
   const rules = new Map();
   for (const category of Object.values(registry)) for (const definition of Object.values(category)) {
     if (rules.has(definition.code)) throw new TypeError(`Duplicate rule ID ${definition.code}`);
     rules.set(definition.code, definition);
   }
-  const { definitions } = validatePolicyEffectDefinitions(catalog, { ruleIds: [...rules.keys()] });
   for (const definition of rules.values()) {
     const descriptor = definition.configuration?.architecture;
     if (!descriptor) throw new TypeError(`Rule ${definition.code} must declare architecture metadata support`);
@@ -32,10 +30,26 @@ export function validatePolicyEffectRegistry(catalog = architectureDecisionCatal
     }
   }
   for (const effect of definitions) for (const { rule } of effect.checks) {
-    const descriptor = rules.get(rule).configuration.architecture;
+    const definition = rules.get(rule);
+    if (!definition) {
+      if (complete) throw new TypeError(`Unknown rule ${rule}`);
+      continue;
+    }
+    const descriptor = definition.configuration.architecture;
     if (descriptor.status !== "declared" || !descriptor.effects.includes(effect.id)) throw new TypeError(`Rule ${rule} does not declare effect ${effect.id}`);
   }
   return catalog.policyEffects;
+}
+
+/** The join belongs to composition, keeping both domain owners independent. */
+export function validatePolicyEffectRegistry(catalog = architectureDecisionCatalog, registry = lintMessageRegistry) {
+  const { definitions } = validatePolicyEffectDefinitions(catalog, { ruleIds: Object.values(registry).flatMap((category) => Object.values(category).map(({ code }) => code)) });
+  return validateRuleEffectMappings(catalog, registry, definitions);
+}
+
+/** Partial registries remain useful to internal previews; validate each mapping they include. */
+export function validatePartialPolicyEffectRegistry(registry) {
+  return validateRuleEffectMappings(architectureDecisionCatalog, registry, architectureDecisionCatalog.policyEffects.definitions, { complete: false });
 }
 
 validatePolicyEffectRegistry();

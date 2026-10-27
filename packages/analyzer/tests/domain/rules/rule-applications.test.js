@@ -3,8 +3,9 @@ import { defineMessage } from "@/domain/rules/registry/define-message.js";
 import { composeRuleApplications, compareRuleApplications } from "@/domain/rules/rule-applications.js";
 import { resolveRuleApplications } from "@/composition/rule-applications.js";
 import { createReferenceArchitecture } from "@/domain/architecture/reference.js";
-import { inspectRule, validateRuleRegistry } from "@/domain/rules/registry/inspect-rule.js";
+import { inspectRule, mergeRuleRegistries, validateRuleRegistry } from "@/domain/rules/registry/inspect-rule.js";
 import { lintMessageRegistry } from "@/domain/rules/registry/message-registry.js";
+import { defineRepoExtension } from "@repoatlas/analyzer/extension";
 
 const definition = defineMessage({ code: "PURITY-002", family: "PURITY", subject: "input-write", summary: "A transformation does not mutate its input.",
   reason: "Mutating caller-owned data can create hidden changes for other consumers.",
@@ -16,6 +17,21 @@ const source = (overrides = {}) => ({ ruleId: "PURITY-002", scope: "feature", ow
   target: { id: "selectors", owner: "orders", module: "client-state", paths: ["src/orders/selectors"] },
   parameters: { path: "src/orders/selectors" }, conditions: [], origins: [{ policy: "selectors" }], applicability: "applicable", unresolvedInputs: [], ...overrides });
 const resolve = (sources, rules) => composeRuleApplications({ definitions: [definition], sources, rules });
+const extensionRegistry = (architecture) => {
+  const extensionDefinition = defineMessage({
+    code: "CUSTOM-997", kind: "rule", family: "CUSTOM", subject: "source-code",
+    summary: "The custom requirement must hold.",
+    reason: "The extension owns this independent requirement.",
+    fix: "Change the source to satisfy the requirement.",
+    configuration: { architecture, inputs: [{ path: "custom source facts", role: "checker-facts", description: "The custom checker examines source facts." }] },
+    executors: [{ provider: "repoatlas-custom", integration: "custom-eslint-rule", rule: "repoatlas-custom/custom-rule" }],
+  });
+  const extension = defineRepoExtension({
+    registry: { custom: { customRule: extensionDefinition } },
+    rules: { "custom-rule": { ruleId: "CUSTOM-997", rule: { meta: { type: "problem", schema: [], messages: { violation: "Custom requirement failed." } }, create: () => ({}) } } },
+  });
+  return mergeRuleRegistries(lintMessageRegistry, extension.registry);
+};
 
 describe("rule applications", () => {
   it("keeps two activation origins and evaluates one application", () => {
@@ -246,5 +262,39 @@ describe("resolved architecture application contract", () => {
     const model = resolveRuleApplications({ references: [{ ...input, nodes: input.nodes.filter(({ owner }) => owner === "repository") }] });
     expect(model.applications.every(({ owner }) => owner === "repository")).toBe(true);
     expect(model.applications.some(({ ruleId }) => ruleId === "TYPECHECK-001")).toBe(true);
+  });
+});
+
+describe("extension rule effect mappings", () => {
+  it("keeps an explicitly unmapped extension available without inventing an architecture effect", () => {
+    const registry = extensionRegistry({ status: "unmapped", effects: [], reason: "This source policy has no architecture effect mapping." });
+
+    const application = resolveRuleApplications({ registry }).applications.find(({ ruleId }) => ruleId === "CUSTOM-997");
+
+    expect(application).toMatchObject({
+      ruleId: "CUSTOM-997",
+      applicability: "applicable",
+      origins: [{ kind: "registry", ruleId: "CUSTOM-997" }],
+    });
+  });
+
+  it("rejects a declared extension mapping that the architecture catalog does not bind to the rule", () => {
+    const registry = extensionRegistry({ status: "declared", effects: ["ui-model-input-purity"], reason: "This extension claims a catalog effect." });
+
+    expect(() => resolveRuleApplications({ registry })).toThrow(/Effect ui-model-input-purity does not reference rule CUSTOM-997/);
+  });
+
+  it("validates declared mappings supplied in a partial registry", () => {
+    const fullRegistry = extensionRegistry({ status: "declared", effects: ["ui-model-input-purity"], reason: "This extension claims a catalog effect." });
+    const registry = { custom: fullRegistry.custom };
+
+    expect(() => resolveRuleApplications({ registry })).toThrow(/Effect ui-model-input-purity does not reference rule CUSTOM-997/);
+  });
+
+  it("rejects unknown effects supplied in a partial registry", () => {
+    const fullRegistry = extensionRegistry({ status: "declared", effects: ["extension-made-effect"], reason: "This extension claims an effect." });
+    const registry = { custom: fullRegistry.custom };
+
+    expect(() => resolveRuleApplications({ registry })).toThrow(/Rule CUSTOM-997 references unknown effect extension-made-effect/);
   });
 });
