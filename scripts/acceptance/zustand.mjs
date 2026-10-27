@@ -179,7 +179,7 @@ test("selected cart and order-draft examples expose their scenario actions", asy
     "state-engine": "custom", "ui-state-subscriptions": "atomic", "ui-state-binding": "direct",
   } };
   const applications = { client: { kind: "react-client", root: "web/client" } };
-  const layers = { domain: "model", application: "use-cases", infrastructure: "adapters", ui: "presentation", composition: "assembly" };
+  const layers = { domain: "model", application: "use-cases", infrastructure: "adapters", ui: "ui", composition: "assembly" };
   const matrixProject = createSeedProject(createInstalledSeedDesign({
     runtime: "react-vite", featureNames, applications,
     architecture: { ...stateArchitecture, layers, features },
@@ -202,7 +202,7 @@ test("selected cart and order-draft examples expose their scenario actions", asy
   const noDemoFiles = sources(noDemoProject);
   assert.ok(JSON.parse(noDemoFiles["package.json"]).dependencies.zustand);
   assert.match(noDemoFiles["web/client/src/features/orders/use-cases/state/store/store.ts"], /createStore/);
-  assert.match(noDemoFiles["web/client/src/features/orders/presentation/state/store/state.ts"], /createStore/);
+  assert.match(noDemoFiles["web/client/src/features/orders/ui/state/store/state.ts"], /createStore/);
   assert.doesNotMatch(noDemoFiles["web/client/src/app/main.ts"], /ZustandStateDemo|ZustandUiStateDemo/);
   const noDemoRoot = path.join(scratch, "no-demo");
   materialize(noDemoProject, noDemoRoot, installedModules);
@@ -299,7 +299,7 @@ import { createRoot } from "react-dom/client";
 import { ApplicationProviders } from "@/app/providers/_query-client-provider.example.js";
 
 import { ApplicationMissingProviderProbe, FeatureCartStateScope, FeatureOrderDraftScope, GreetingFeature, OrdersFeature, StateAcceptanceProbe, UiMissingProviderProbe } from "@/features/orders/index.js";
-import "@/shared/ui/globals.css";
+import "@/shared/ui/styles/globals.css";
 
 import type { ReactElement, ReactNode } from "react";
 

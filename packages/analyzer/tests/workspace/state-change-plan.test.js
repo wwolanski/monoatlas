@@ -231,32 +231,32 @@ describe("controlled state configuration lifecycle", () => {
     expect(read(root, source)).toBe(before);
   });
 
-  it("includes selector-directory transitions and custom layer names in the review", () => {
-    const root = fixture({ architecture: { layers: { ui: "presentation" }, extensions: { "ui-state": true } } });
+  it("includes selector-directory transitions and resolved layer names in the review", () => {
+    const root = fixture({ architecture: { layers: { ui: "ui" }, extensions: { "ui-state": true } } });
     const plan = planRepositoryChange({ root, change: { kind: "configure-state", feature: "orders", decisions: { "ui-state-selectors": "directory" } } });
-    expect(plan.stateChange.after).toContainEqual(expect.objectContaining({ kind: "directory", path: "client/src/features/orders/presentation/state/selectors", responsibility: "selector" }));
+    expect(plan.stateChange.after).toContainEqual(expect.objectContaining({ kind: "directory", path: "client/src/features/orders/ui/state/selectors", responsibility: "selector" }));
     expect(plan.tasks.map(({ code }) => code)).toEqual(expect.arrayContaining(["state-consumers", "state-lifecycle"]));
     expect(plan.operations.some((entry) => entry.kind === "move-file")).toBe(false);
   });
 
   it("connects manual tasks to resolved boundaries and actual consumer files with renamed layers", () => {
-    const root = fixture({ architecture: { layers: { ui: "presentation", composition: "assembly" },
+    const root = fixture({ architecture: { layers: { ui: "ui", composition: "assembly" },
       extensions: { "ui-state": true } } });
     const feature = "client/src/features/orders";
-    const binding = `${feature}/presentation/hooks/ui-state/use-ui-state.ts`;
-    const consumer = `${feature}/presentation/components/customer-draft.tsx`;
+    const binding = `${feature}/ui/hooks/ui-state/use-ui-state.ts`;
+    const consumer = `${feature}/ui/components/customer-draft.tsx`;
     const owner = `${feature}/assembly/customer-session.ts`;
-    fs.writeFileSync(path.join(root, consumer), `import { useUiState } from "@/features/orders/presentation/hooks/ui-state/use-ui-state.js";\nexport const Draft = useUiState;\n`);
+    fs.writeFileSync(path.join(root, consumer), `import { useUiState } from "@/features/orders/ui/hooks/ui-state/use-ui-state.js";\nexport const Draft = useUiState;\n`);
     fs.writeFileSync(path.join(root, owner), "export const lifetime = 'custom implementation';\n");
     const plan = planRepositoryChange({ root, change: { kind: "configure-state", feature: "orders", decisions: { "ui-state-selectors": "directory" } } });
     const consumers = plan.tasks.find((task) => task.code === "state-consumers");
     expect(consumers.locations).toContainEqual(expect.objectContaining({ phase: "after", module: "ui-state",
-      responsibility: "selector", path: `${feature}/presentation/state/selectors`, kind: "directory" }));
+      responsibility: "selector", path: `${feature}/ui/state/selectors`, kind: "directory" }));
     expect(consumers.files).toEqual(expect.arrayContaining([binding, consumer]));
-    expect(consumers.files).not.toContain(`${feature}/presentation/state/selectors`);
+    expect(consumers.files).not.toContain(`${feature}/ui/state/selectors`);
     const lifecycle = plan.tasks.find((task) => task.code === "state-lifecycle");
-    expect(lifecycle.locations).toContainEqual(expect.objectContaining({ phase: "after", responsibility: "runtime", path: `${feature}/presentation/providers/ui-state` }));
-    expect(lifecycle.files).toContain(`${feature}/presentation/providers/ui-state/ui-state-provider.tsx`);
+    expect(lifecycle.locations).toContainEqual(expect.objectContaining({ phase: "after", responsibility: "runtime", path: `${feature}/ui/providers/ui-state` }));
+    expect(lifecycle.files).toContain(`${feature}/ui/providers/ui-state/ui-state-provider.tsx`);
     expect(lifecycle.files).not.toContain(owner);
     expect(lifecycle.message).toContain("repoatlas check");
   });

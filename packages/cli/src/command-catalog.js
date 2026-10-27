@@ -14,7 +14,7 @@ const eslintOptions = {
 const architectureOptions = {
   "--feature": { value: "NAME", description: "Feature name to generate or display (default: example)." },
   "--preset": { value: "MODULE=PRESET@VERSION", description: "Select a versioned module preset for the named feature; e.g. backend-integration=standard@1 (requires --feature)." },
-  "--layer": { value: "ROLE=NAME", description: "Rename a layer; repeat for different roles, e.g. ui=presentation." },
+  "--layer": { value: "ROLE=NAME", description: "Rename a configurable layer; ui is fixed. Repeat for different roles, e.g. domain=model." },
   "--blueprint": { value: "ID", description: "Starting architecture blueprint; list IDs with repoatlas decisions." },
   "--decision": { value: "ID=OPTION", description: "Select a repository/template-scoped architecture choice; repeat for different IDs." },
   "--feature-decision": { value: "ID=OPTION", description: "Select a decision for the named feature only; requires --feature and rejects repository-scoped decisions." },

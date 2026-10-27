@@ -115,7 +115,7 @@ try {
   console.log("PASS installed XState, Zustand and Query examples build, check, and preserve the greeting behavior");
 
   const applications = { client: { kind: "react-client", root: "web/client" } };
-  const layers = { domain: "model", application: "use-cases", infrastructure: "adapters", ui: "presentation", composition: "assembly" };
+  const layers = { domain: "model", application: "use-cases", infrastructure: "adapters", ui: "ui", composition: "assembly" };
   const noDemoProject = createSeedProject(createInstalledSeedDesign({
     runtime: "react-vite", featureNames: ["orders"], applications,
     architecture: { ...workflowArchitecture, layers },
@@ -133,7 +133,7 @@ try {
   }
   assert.doesNotMatch(noDemoFiles["web/client/src/app/main.ts"], /WorkflowDemo|OrdersFeature|Zustand/);
   assert.ok(Object.values(noDemoFiles).some((content) => content.includes("fromPromise")));
-  const noDemoWorkflowPanel = "web/client/src/features/orders/presentation/components/workflow-panel.tsx";
+  const noDemoWorkflowPanel = "web/client/src/features/orders/ui/components/workflow-panel.tsx";
   assert.match(noDemoFiles[noDemoWorkflowPanel], /Start workflow/);
   assert.doesNotMatch(noDemoFiles[noDemoWorkflowPanel], /Fulfill order 1042/);
   const noDemoRoot = path.join(scratch, "no-demo");
@@ -309,7 +309,7 @@ import { createRoot } from "react-dom/client";
 import { ApplicationProviders } from "@/app/providers/_query-client-provider.example.js";
 
 import { FeatureOrderDraftScope, FeatureOrderFulfillmentScope, GreetingFeature, OrdersFeature, WorkflowLifecycleProbe } from "@/features/orders/index.js";
-import "@/shared/ui/globals.css";
+import "@/shared/ui/styles/globals.css";
 
 import type { ReactElement } from "react";
 

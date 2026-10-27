@@ -35,7 +35,7 @@ export const architectureConfigSchema = {
     profile: { const: "feature-layered" }, version: { const: 2 },
     blueprint: { type: "string", enum: Object.keys(catalog.blueprints) },
     layers: { type: "object", additionalProperties: false, required: layerIds, properties: Object.fromEntries(
-      layerIds.map((role) => [role, { type: "string", pattern: "^[a-zA-Z][a-zA-Z0-9_-]*$" }]),
+      layerIds.map((role) => [role, role === "ui" ? { const: "ui" } : { type: "string", pattern: "^[a-zA-Z][a-zA-Z0-9_-]*$" }]),
     ) },
     decisions: decisionSchema(), extensions: extensionSchema(),
     features: { type: "object", additionalProperties: false,

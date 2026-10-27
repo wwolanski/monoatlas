@@ -30,7 +30,7 @@ export function modelDependencyForbidden(source, target) {
 export function modelPlacementTarget(reference, parameters, node) {
   const model = parameters.placement === "directory"
     ? reference.nodes.find((entry) => entry.nodeId === "feature.ui-model")
-    : reference.nodes.find((entry) => entry.uiRole === "components");
+    : reference.nodes.find((entry) => entry.owner === node.owner && entry.uiRole === "components");
   if (!model) return null;
   const choice = node.uiRole === "mapper" ? parameters.mappers : node.uiRole === "formatter" ? parameters.formatters : null;
   if (parameters.placement === "directory" && choice === "directory") {

@@ -80,7 +80,7 @@ describe("shared UI responsibility evaluation", () => {
 
   it("reports projection support from the actual evaluator dispatch", () => {
     const ref = reference();
-    const node = ref.nodes.find(({ uiRole }) => uiRole === "components");
+    const node = ref.nodes.find(({ owner, uiRole }) => owner === "orders" && uiRole === "components");
     for (const id of ["ui-hook-placement", "ui-local-state", "ui-hook-local-state", "ui-zustand-runtime-state", "ui-model-input-purity", "ui-model-effect-purity", "ui-model-runtime-boundary", "ui-formatter-mapper-boundary", "ui-hook-structure", "ui-model-structure"]) {
       expect(getUiPolicyEffectProjection(id)).toMatchObject({ support: "spatial", reason: expect.any(String) });
     }
@@ -111,7 +111,7 @@ describe("shared UI responsibility evaluation", () => {
 
   it("distinguishes known absence of source state from an unresolved model dependency target", () => {
     const ref = reference({ "ui-model": "directory" });
-    const ordinary = ref.nodes.find(({ uiRole }) => uiRole === "components");
+    const ordinary = ref.nodes.find(({ owner, uiRole }) => owner === "orders" && uiRole === "components");
     const sourceContext = getUiPolicyEffectContext(resolveUiPolicyEffect(ref, "ui-local-state"), ordinary);
     expect(sourceContext.inputs.find(({ source }) => source === "state-contract"))
       .toMatchObject({ status: "resolved", value: null, origins: [] });
@@ -133,7 +133,7 @@ describe("shared UI responsibility evaluation", () => {
   it("does not invent permission with absent contracts, places or another owner", () => {
     const ref = reference();
     const effect = resolveUiPolicyEffect(ref, "ui-local-state");
-    const node = ref.nodes.find(({ uiRole }) => uiRole === "components");
+    const node = ref.nodes.find(({ owner, uiRole }) => owner === "orders" && uiRole === "components");
     expect(evaluateUiPolicyEffect(null, { reference: ref, node }).permission).toBe("unknown");
     expect(evaluateUiPolicyEffect(effect, { reference: ref }).permission).toBe("unknown");
     expect(evaluateUiPolicyEffect(effect, { reference: ref, node: { ...node, owner: "billing" } }).permission).toBe("out-of-scope");

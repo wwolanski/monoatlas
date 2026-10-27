@@ -3135,6 +3135,358 @@
             ]
           }
         ]
+      },
+      {
+        "id": "style-placement",
+        "label": "Style placement",
+        "description": "Repository global styles and local component styles use declared owner locations.",
+        "policy": "style-ownership",
+        "scope": "repository",
+        "module": "styling",
+        "combination": "all-constraints",
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The catalog records activation and resolved style ownership; the evaluator must use adapter evidence and must not infer execution from metadata."
+        },
+        "kind": "responsibility-location",
+        "subject": "style-placement",
+        "area": {
+          "role": [
+            "domain",
+            "application",
+            "infrastructure",
+            "ui",
+            "composition",
+            "entrypoint",
+            "shared"
+          ]
+        },
+        "targets": {
+          "role": [
+            "domain",
+            "application",
+            "infrastructure",
+            "ui",
+            "composition",
+            "entrypoint",
+            "shared"
+          ]
+        },
+        "parameters": {
+          "activation": {
+            "source": "catalog-contract",
+            "id": "styling",
+            "influence": "context",
+            "purposes": [
+              "establishment"
+            ]
+          },
+          "organization": {
+            "source": "decision",
+            "id": "global-style-organization",
+            "influence": "context",
+            "purposes": [
+              "parameterization"
+            ]
+          }
+        },
+        "establishedBy": "activation",
+        "conditions": [
+          {
+            "id": "resolved-style-owner",
+            "description": "Resolve the declared owner and source/import path before evaluating this style requirement."
+          }
+        ],
+        "checks": [
+          {
+            "rule": "STYLE-001",
+            "evidence": "Resolved CSS file path, owner node and style category.",
+            "limitations": "Requires CSS path classification and resolved architecture nodes; file location alone does not prove selector scope."
+          }
+        ]
+      },
+      {
+        "id": "style-local-module",
+        "label": "Local CSS Modules",
+        "description": "Component-local styles use CSS Modules.",
+        "policy": "style-ownership",
+        "scope": "repository",
+        "module": "styling",
+        "affects": [
+          "ui"
+        ],
+        "combination": "all-constraints",
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The catalog records activation and resolved style ownership; the evaluator must use adapter evidence and must not infer execution from metadata."
+        },
+        "kind": "mechanism-use",
+        "subject": "style-local-module",
+        "area": {
+          "role": [
+            "ui"
+          ]
+        },
+        "targets": {
+          "role": [
+            "ui"
+          ],
+          "uiRole": [
+            "components"
+          ]
+        },
+        "parameters": {
+          "activation": {
+            "source": "catalog-contract",
+            "id": "styling",
+            "influence": "context",
+            "purposes": [
+              "establishment"
+            ]
+          }
+        },
+        "establishedBy": "activation",
+        "conditions": [
+          {
+            "id": "resolved-style-owner",
+            "description": "Resolve the declared owner and source/import path before evaluating this style requirement."
+          }
+        ],
+        "checks": [
+          {
+            "rule": "STYLE-002",
+            "evidence": "CSS import and module filename classification for a resolved component owner.",
+            "limitations": "Filename convention is only evidence for local module loading; it does not prove selector isolation."
+          }
+        ]
+      },
+      {
+        "id": "style-local-scope",
+        "label": "Local selector scope",
+        "description": "Local component selectors stay scoped to the owning component.",
+        "policy": "style-ownership",
+        "scope": "repository",
+        "module": "styling",
+        "affects": [
+          "ui"
+        ],
+        "combination": "all-constraints",
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The catalog records activation and resolved style ownership; the evaluator must use adapter evidence and must not infer execution from metadata."
+        },
+        "kind": "responsibility-location",
+        "subject": "style-local-scope",
+        "area": {
+          "role": [
+            "ui"
+          ]
+        },
+        "targets": {
+          "role": [
+            "ui"
+          ],
+          "uiRole": [
+            "components"
+          ]
+        },
+        "parameters": {
+          "activation": {
+            "source": "catalog-contract",
+            "id": "styling",
+            "influence": "context",
+            "purposes": [
+              "establishment"
+            ]
+          }
+        },
+        "establishedBy": "activation",
+        "conditions": [
+          {
+            "id": "resolved-style-owner",
+            "description": "Resolve the declared owner and source/import path before evaluating this style requirement."
+          }
+        ],
+        "checks": [
+          {
+            "rule": "STYLE-003",
+            "evidence": "Parsed local selector roots and module exports.",
+            "limitations": "CSS parsing cannot establish visual behavior or runtime DOM ownership."
+          }
+        ]
+      },
+      {
+        "id": "style-owner-import",
+        "label": "Style owner imports",
+        "description": "Local style sheets are imported only within their resolved UI owner.",
+        "policy": "style-ownership",
+        "scope": "repository",
+        "module": "styling",
+        "combination": "all-constraints",
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The catalog records activation and resolved style ownership; the evaluator must use adapter evidence and must not infer execution from metadata."
+        },
+        "kind": "dependency-access",
+        "subject": "style-owner-import",
+        "area": {
+          "role": [
+            "domain",
+            "application",
+            "infrastructure",
+            "ui",
+            "composition",
+            "entrypoint",
+            "shared"
+          ]
+        },
+        "targets": {
+          "role": [
+            "domain",
+            "application",
+            "infrastructure",
+            "ui",
+            "composition",
+            "entrypoint",
+            "shared"
+          ]
+        },
+        "parameters": {
+          "activation": {
+            "source": "catalog-contract",
+            "id": "styling",
+            "influence": "context",
+            "purposes": [
+              "establishment"
+            ]
+          }
+        },
+        "establishedBy": "activation",
+        "conditions": [
+          {
+            "id": "resolved-style-owner",
+            "description": "Resolve the declared owner and source/import path before evaluating this style requirement."
+          }
+        ],
+        "checks": [
+          {
+            "rule": "STYLE-004",
+            "evidence": "Resolved JS/TS and CSS import edges with style owner and importer owner.",
+            "limitations": "Only recognized import syntaxes and resolved paths are assessed."
+          }
+        ]
+      },
+      {
+        "id": "style-bootstrap-global",
+        "label": "Global style bootstrap",
+        "description": "The declared application bootstrap loads the required global style entry.",
+        "policy": "style-ownership",
+        "scope": "repository",
+        "module": "global-styles",
+        "combination": "all-constraints",
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The catalog records activation and resolved style ownership; the evaluator must use adapter evidence and must not infer execution from metadata."
+        },
+        "kind": "structural-requirement",
+        "subject": "style-bootstrap-global",
+        "area": {
+          "role": [
+            "entrypoint"
+          ]
+        },
+        "targets": {
+          "role": [
+            "entrypoint"
+          ]
+        },
+        "parameters": {
+          "activation": {
+            "source": "decision",
+            "id": "global-style-organization",
+            "influence": "scope",
+            "purposes": [
+              "establishment",
+              "parameterization"
+            ]
+          }
+        },
+        "establishedBy": "activation",
+        "conditions": [
+          {
+            "id": "resolved-style-owner",
+            "description": "Global styles are active and the application entrypoint is resolved."
+          }
+        ],
+        "checks": [
+          {
+            "rule": "STYLE-005",
+            "evidence": "Resolved application entrypoint import edge to the configured globals.css node.",
+            "limitations": "The rule requires an active global-styles extension and a recognized application entrypoint."
+          }
+        ]
+      },
+      {
+        "id": "style-global-import",
+        "label": "Authorized global style imports",
+        "description": "Global style files are loaded only through the declared application entrypoint and the allowed global CSS import chain.",
+        "policy": "style-ownership",
+        "scope": "repository",
+        "module": "global-styles",
+        "combination": "all-constraints",
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The catalog records activation and resolved style ownership; the evaluator must use adapter evidence and must not infer execution from metadata."
+        },
+        "kind": "dependency-access",
+        "subject": "style-global-import",
+        "area": {
+          "role": [
+            "entrypoint",
+            "domain",
+            "application",
+            "infrastructure",
+            "ui",
+            "composition",
+            "shared"
+          ]
+        },
+        "targets": {
+          "role": [
+            "entrypoint",
+            "domain",
+            "application",
+            "infrastructure",
+            "ui",
+            "composition",
+            "shared"
+          ]
+        },
+        "parameters": {
+          "activation": {
+            "source": "decision",
+            "id": "global-style-organization",
+            "influence": "scope",
+            "purposes": [
+              "establishment",
+              "parameterization"
+            ]
+          }
+        },
+        "establishedBy": "activation",
+        "conditions": [
+          {
+            "id": "resolved-style-owner",
+            "description": "Global styles are active and the application entrypoint is resolved."
+          }
+        ],
+        "checks": [
+          {
+            "rule": "STYLE-006",
+            "evidence": "Resolved JS/TS and CSS import edges involving global style nodes.",
+            "limitations": "Only recognized import syntaxes and resolved global-style paths are assessed."
+          }
+        ]
       }
     ]
   },
@@ -3207,9 +3559,15 @@
         "color": "amber"
       },
       "modules": [
-        "ui"
+        "ui",
+        "styling",
+        "global-styles"
       ],
-      "starterAreas": []
+      "starterAreas": [
+        "repository.app-layout",
+        "repository.shared-ui-components",
+        "repository.shared-ui-hooks"
+      ]
     },
     "seed": {
       "label": "Seed",
@@ -3254,7 +3612,8 @@
         "global-state-binding": "hooks",
         "global-state-access": "actions",
         "global-state-subscriptions": "selected",
-        "ui-local-state": "components"
+        "ui-local-state": "components",
+        "global-style-organization": "single-file"
       },
       "extensions": {
         "backend-integration": false,
@@ -3262,7 +3621,8 @@
         "server-cache": false,
         "ui-state": false,
         "workflow-state": false,
-        "global-state": false
+        "global-state": false,
+        "global-styles": true
       },
       "featureOverrides": [
         "use-case-organization",
@@ -3296,7 +3656,8 @@
         "workflow-state"
       ],
       "policies": [
-        "layer-boundaries"
+        "layer-boundaries",
+        "style-ownership"
       ]
     }
   },
@@ -3584,6 +3945,22 @@
           "description": "Editable global client state definition; business names and files are not required implementations."
         }
       ]
+    },
+    "global-styles": {
+      "label": "Global styles",
+      "description": "One repository-owned global style entry for document rules, reset and theme. Local component styles remain independently governed.",
+      "scope": "repository",
+      "module": "global-styles",
+      "default": true,
+      "requires": [],
+      "identity": {
+        "icon": "panels",
+        "color": "amber"
+      },
+      "policies": [
+        "style-ownership"
+      ],
+      "nodes": []
     }
   },
   "decisions": {
@@ -5572,6 +5949,71 @@
           "nodes": []
         }
       }
+    },
+    "global-style-organization": {
+      "label": "Global style organization",
+      "description": "Choose whether the single global style entry contains declarations directly or imports optional style fragments.",
+      "scope": "repository",
+      "requires": "global-styles",
+      "default": "single-file",
+      "module": "global-styles",
+      "affects": [
+        "global-styles",
+        "styling"
+      ],
+      "identity": {
+        "icon": "panels",
+        "color": "amber"
+      },
+      "options": {
+        "single-file": {
+          "label": "Single file",
+          "description": "Keep global style declarations in globals.css.",
+          "identity": {
+            "icon": "file-code",
+            "color": "amber"
+          },
+          "nodes": []
+        },
+        "split": {
+          "label": "Split files",
+          "description": "Keep globals.css as the entry and optionally organize declarations into shared fragments.",
+          "identity": {
+            "icon": "folder-tree",
+            "color": "amber"
+          },
+          "nodes": [
+            {
+              "nodeId": "repository.global-styles-tokens",
+              "path": "{source}/shared/ui/styles/tokens.css",
+              "owner": "repository",
+              "module": "global-styles",
+              "kind": "file",
+              "role": "ui",
+              "contentKind": "starter",
+              "presence": "optional",
+              "templateId": "seed.starter.global-style-tokens",
+              "templateVersion": 1,
+              "seedSelection": "file",
+              "description": "Optional shared design tokens imported by globals.css."
+            },
+            {
+              "nodeId": "repository.global-styles-reset",
+              "path": "{source}/shared/ui/styles/reset.css",
+              "owner": "repository",
+              "module": "global-styles",
+              "kind": "file",
+              "role": "ui",
+              "contentKind": "starter",
+              "presence": "optional",
+              "templateId": "seed.starter.global-style-reset",
+              "templateVersion": 1,
+              "seedSelection": "file",
+              "description": "Optional document reset imported by globals.css."
+            }
+          ]
+        }
+      }
     }
   },
   "modules": {
@@ -5702,6 +6144,25 @@
         "accessDecision": "global-state-access",
         "subscriptionDecision": "global-state-subscriptions",
         "selectorDecision": "global-state-selectors"
+      }
+    },
+    "styling": {
+      "label": "Application and component styling",
+      "description": "Repository-wide ownership of shared styles and local component styles.",
+      "scope": "repository",
+      "identity": {
+        "icon": "panels",
+        "color": "amber"
+      }
+    },
+    "global-styles": {
+      "label": "Global style entry",
+      "description": "Optional repository-wide global style entry and its import chain.",
+      "scope": "repository",
+      "extension": "global-styles",
+      "identity": {
+        "icon": "panels",
+        "color": "amber"
       }
     }
   },
@@ -6272,6 +6733,46 @@
           "kind": "review",
           "rules": [],
           "description": "Check whether interaction state stays local, shared state has one owner and store lifetime matches the mounted scope. Static checks do not measure whether state is small."
+        }
+      ]
+    },
+    "style-ownership": {
+      "label": "Style placement and ownership",
+      "description": "Global styles enter through the application bootstrap; component styles remain local to their resolved UI owner.",
+      "modules": [
+        "styling",
+        "global-styles"
+      ],
+      "checks": [
+        {
+          "kind": "structure",
+          "rules": [
+            "STYLE-001",
+            "STYLE-002"
+          ],
+          "description": "Keep styles in declared global or component-owned locations and use CSS Modules for local styles."
+        },
+        {
+          "kind": "responsibility",
+          "rules": [
+            "STYLE-003"
+          ],
+          "description": "Keep local selectors scoped to their owning component."
+        },
+        {
+          "kind": "imports",
+          "rules": [
+            "STYLE-004",
+            "STYLE-006"
+          ],
+          "description": "Import local styles only within their owner and allow global styles through the configured entry chain."
+        },
+        {
+          "kind": "structure",
+          "rules": [
+            "STYLE-005"
+          ],
+          "description": "Load the required global style entry from the configured application bootstrap."
         }
       ]
     }

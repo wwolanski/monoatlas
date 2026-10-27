@@ -20,6 +20,7 @@ describe("contract change presentation", () => {
     expect(changedParameters(change)).toContainEqual({
       key: "mode", label: catalog.decisions["state-access"].label,
       before: catalog.decisions["state-access"].options.actions.label,
+      title: "Decision: Application state writes · module: Feature application state · scope: feature · owner: orders · source: configuration",
       after: catalog.decisions["state-access"].options.direct.label,
     });
     expect(changedLocations(change).length).toBeGreaterThan(0);

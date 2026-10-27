@@ -21,6 +21,9 @@ export function describePolicyEffect(catalog, definition) {
     inputs: Object.entries(definition.parameters).map(([parameter, binding]) => ({
       parameter, ...structuredClone(binding),
       ...(binding.source === "decision" ? { decision: decisionMetadata(catalog, binding.id) } : {}),
+      ...(binding.source === "catalog-contract" ? { contract: {
+        id: binding.id, module: binding.id, label: catalog.modules[binding.id].label, scope: catalog.modules[binding.id].scope,
+      } } : {}),
       ...(binding.source === "state-contract" ? {
         // Imported runtime/store targets may have repository scope even when
         // the consuming UI effect belongs to one feature. These are candidate
@@ -40,6 +43,13 @@ function instanceFor(definition, reference, module) {
   const origins = [];
   let missing = false;
   for (const [parameter, binding] of Object.entries(definition.parameters)) {
+    if (binding.source === "catalog-contract") {
+      parameters[parameter] = binding.id;
+      for (const purpose of binding.purposes) origins.push({
+        parameter, purpose, catalog: { kind: "catalog-contract", id: binding.id, module: definition.module },
+      });
+      continue;
+    }
     if (binding.source !== "decision") continue;
     const record = reference.decisionRecord.find(({ id }) => id === binding.id);
     parameters[parameter] = record?.value ?? null;
@@ -48,8 +58,10 @@ function instanceFor(definition, reference, module) {
       parameter, purpose, decision: { kind: "decision", ...structuredClone(record) },
     });
   }
-  const establishingId = definition.parameters[definition.establishedBy].id;
-  const establishment = reference.decisionRecord.find(({ id }) => id === establishingId);
+  const establishmentBinding = definition.parameters[definition.establishedBy];
+  const establishment = establishmentBinding.source === "decision"
+    ? reference.decisionRecord.find(({ id }) => id === establishmentBinding.id)
+    : module.enabled ? { active: true } : { active: false };
   const conditions = (definition.when ?? []).map(({ decision, values }) => {
     const record = reference.decisionRecord.find(({ id }) => id === decision);
     return record ? record.active && values.includes(record.value) : null;
@@ -59,10 +71,11 @@ function instanceFor(definition, reference, module) {
   return {
     definitionId: definition.id, instanceId: policyEffectInstanceId(definition, module.owner),
     scope: definition.scope, owner: module.owner, module: definition.module,
+    ...(definition.affects ? { affects: structuredClone(definition.affects) } : {}),
     policy: definition.policy, kind: definition.kind, subject: definition.subject,
     parameters, origins, applicability,
     area: structuredClone(definition.area), targets: structuredClone(definition.targets),
-    unresolvedInputs: Object.entries(definition.parameters).filter(([, input]) => input.source !== "decision")
+    unresolvedInputs: Object.entries(definition.parameters).filter(([, input]) => !["decision", "catalog-contract"].includes(input.source))
       .map(([parameter, input]) => ({ parameter, ...structuredClone(input), status: "context-required" })),
     conditions: structuredClone(definition.conditions), checks: structuredClone(definition.checks),
     combination: definition.combination, projection: structuredClone(definition.projection),

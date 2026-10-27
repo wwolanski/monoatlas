@@ -94,6 +94,22 @@
     "seedSelection": "area"
   },
   {
+    "path": "{source}/app/layout",
+    "role": "ui",
+    "description": "Application-specific shell, navigation and layout components. Routes and providers compose the shell from public APIs.",
+    "open": true,
+    "allowFiles": true,
+    "nodeId": "repository.app-layout",
+    "owner": "repository",
+    "contentKind": "structural",
+    "presence": "optional",
+    "inheritRules": false,
+    "seedSelection": "area",
+    "markerTemplateId": "seed.directory-marker",
+    "markerTemplateVersion": 1,
+    "uiRole": "components"
+  },
+  {
     "path": "{source}/assets",
     "role": "assets",
     "description": "Static media and presentation resources.",
@@ -161,6 +177,67 @@
     "presence": "optional",
     "inheritRules": false,
     "seedSelection": "area"
+  },
+  {
+    "nodeId": "repository.shared-ui-components",
+    "path": "{source}/shared/ui/components",
+    "owner": "repository",
+    "module": "styling",
+    "role": "ui",
+    "contentKind": "structural",
+    "presence": "optional",
+    "open": true,
+    "allowFiles": true,
+    "markerTemplateId": "seed.directory-marker",
+    "markerTemplateVersion": 1,
+    "description": "Shared components independent of application and feature identity.",
+    "uiRole": "components",
+    "rules": [
+      "STYLE-001",
+      "STYLE-002",
+      "STYLE-003",
+      "STYLE-004"
+    ],
+    "kind": "directory",
+    "seedSelection": "area"
+  },
+  {
+    "nodeId": "repository.shared-ui-hooks",
+    "path": "{source}/shared/ui/hooks",
+    "owner": "repository",
+    "module": "styling",
+    "role": "ui",
+    "contentKind": "structural",
+    "presence": "optional",
+    "open": true,
+    "allowFiles": true,
+    "markerTemplateId": "seed.directory-marker",
+    "markerTemplateVersion": 1,
+    "description": "Reusable presentation hooks with no feature or application ownership.",
+    "uiRole": "hooks",
+    "rules": [],
+    "kind": "directory",
+    "seedSelection": "area"
+  },
+  {
+    "nodeId": "repository.shared-ui-styles",
+    "path": "{source}/shared/ui/styles",
+    "owner": "repository",
+    "module": "styling",
+    "role": "ui",
+    "contentKind": "structural",
+    "presence": "optional",
+    "open": true,
+    "allowFiles": true,
+    "markerTemplateId": "seed.directory-marker",
+    "markerTemplateVersion": 1,
+    "description": "Shared global styles and their optional fragments.",
+    "rules": [
+      "STYLE-001",
+      "STYLE-005",
+      "STYLE-006"
+    ],
+    "kind": "directory"
   },
   {
     "path": "{source}/shared/lib",
@@ -381,7 +458,11 @@
     "presence": "optional",
     "module": "ui",
     "rules": [
-      "PLACEMENT-001"
+      "PLACEMENT-001",
+      "STYLE-001",
+      "STYLE-002",
+      "STYLE-003",
+      "STYLE-004"
     ],
     "responsibility": "Wyświetla dane i obsługuje interakcje",
     "uiRole": "components"
@@ -574,17 +655,23 @@
     "seedSelection": "file"
   },
   {
-    "path": "{source}/shared/ui/globals.css",
+    "path": "{source}/shared/ui/styles/globals.css",
     "nodeId": "repository.global-styles",
     "owner": "repository",
     "kind": "file",
     "role": "ui",
-    "description": "Shared global presentation styles.",
-    "presence": "optional",
-    "contentKind": "starter",
-    "templateId": "seed.starter.global-styles",
-    "templateVersion": 1,
+    "description": "Required global style entry when the global-styles extension is active. Import reset, document rules and theme here.",
+    "presence": "required",
+    "contentKind": "base",
     "inheritRules": false,
-    "seedSelection": "file"
+    "requires": "global-styles",
+    "module": "global-styles",
+    "rules": [
+      "STYLE-001",
+      "STYLE-005",
+      "STYLE-006"
+    ],
+    "templateId": "seed.starter.global-styles",
+    "templateVersion": 1
   }
 ]

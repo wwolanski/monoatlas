@@ -25,6 +25,9 @@ describe("runtime control coverage facts", () => {
     expect(status("STRUCTURE-007")).toBe("ignored");
     expect(status("QUALITY-001")).toBe("ignored");
     expect(status("BOUNDARY-007")).toBe("ignored");
+    for (const id of ["STYLE-001", "STYLE-002", "STYLE-003", "STYLE-004", "STYLE-005", "STYLE-006"]) {
+      expect(status(id)).toBe("ignored");
+    }
     // React runtime declarations remain checked even when another activation's
     // library/test scanner excludes this path.
     expect(status("DEPS-008")).toBe("not-run");

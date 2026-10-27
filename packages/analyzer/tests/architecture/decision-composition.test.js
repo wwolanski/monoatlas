@@ -25,13 +25,13 @@ function nodeMap(reference) {
 }
 
 describe("decision-composed reference architecture v2", () => {
-  it("loads the blueprint defaults with optional extensions disabled", () => {
+  it("loads the blueprint defaults with only the global style entry enabled", () => {
     const architecture = base();
     expect(architecture).toMatchObject({ version: 2, blueprint: "feature-layered", decisions: {}, extensions: {} });
     const reference = compose();
     expect(reference.nodes.some(({ path }) => path === "src/features/orders/infrastructure/api")).toBe(false);
     expect(reference.nodes.some(({ path }) => path === "src/features/orders/application/state")).toBe(false);
-    expect(reference.extensionRecord.filter(({ enabled }) => enabled)).toEqual([]);
+    expect(reference.extensionRecord.filter(({ enabled }) => enabled).map(({ id }) => id)).toEqual(["global-styles"]);
     expect(reference.decisionRecord.find(({ id }) => id === "api-contracts")).toMatchObject({ value: "colocated", source: "blueprint" });
     expect(reference.decisionRecord.find(({ id }) => id === "api-operations")).toMatchObject({ value: "flat", source: "blueprint" });
   });
@@ -82,7 +82,7 @@ describe("decision-composed reference architecture v2", () => {
   it("preserves custom global layer names in every feature contribution", () => {
     const architecture = {
       ...base(),
-      layers: { domain: "core", application: "usecases", infrastructure: "adapters", ui: "presentation", composition: "wiring" },
+      layers: { domain: "core", application: "usecases", infrastructure: "adapters", ui: "ui", composition: "wiring" },
       extensions: { "backend-integration": true },
       decisions: { "api-operations": "read-write", "api-contracts": "dto" },
     };
@@ -96,7 +96,7 @@ describe("decision-composed reference architecture v2", () => {
     expect(paths.has("src/features/orders/usecases")).toBe(true);
     expect(paths.has("src/features/orders/adapters/api/read")).toBe(true);
     expect(paths.has("src/features/orders/adapters/api/dto")).toBe(true);
-    expect(paths.has("src/features/orders/presentation")).toBe(true);
+    expect(paths.has("src/features/orders/ui")).toBe(true);
     expect(paths.has("src/features/orders/wiring")).toBe(true);
   });
 

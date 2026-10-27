@@ -41,7 +41,7 @@ describe("optional TanStack Query architecture", () => {
         for (const invalidation of ["colocated", "events"]) {
           const reference = resolve({
             extensions: enabled,
-            layers: { application: "logic", infrastructure: "adapters", ui: "presentation", composition: "wiring" },
+            layers: { application: "logic", infrastructure: "adapters", ui: "ui", composition: "wiring" },
             decisions: { ...query, "api-operations": api, "api-contracts": contracts,
               "use-case-organization": operations, "http-client": transport, "cache-invalidation": invalidation },
           });

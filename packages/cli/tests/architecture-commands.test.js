@@ -52,7 +52,7 @@ describe("architecture commands", () => {
   });
   it.each([
     [],
-    ["--extension", "backend-integration=true", "--decision", "api-contracts=dto", "--decision", "http-client=feature", "--decision", "ui-model=directory", "--layer", "ui=presentation", "--feature", "orders"],
+    ["--extension", "backend-integration=true", "--decision", "api-contracts=dto", "--decision", "http-client=feature", "--decision", "ui-model=directory", "--feature", "orders"],
   ].map((options) => [options]))("generates a foundation that passes every enabled provider: %j", async (options) => {
     const root = temporaryRoot();
     await runRepoAtlas({ root, argv: ["seed", ...options], write() {} });
@@ -69,6 +69,15 @@ describe("architecture commands", () => {
     const reference = await runRepoAtlas({ root, argv: ["reference"], write() {} });
     expect(reference.reference.architecture).toEqual(config.architecture);
   }, 30000);
+  it("keeps the UI layer name fixed and documents configurable layer renames", async () => {
+    const root = temporaryRoot();
+    const help = [];
+    await runRepoAtlas({ root, argv: ["seed", "--help"], write: (line) => help.push(line) });
+    expect(help.join("\n")).toContain("ui is fixed");
+    expect(help.join("\n")).toContain("domain=model");
+    await expect(runRepoAtlas({ root, argv: ["seed", "--layer", "ui=presentation"], write() {} }))
+      .rejects.toThrow(/fixed|ui/i);
+  });
   it("keeps template decisions global and saves explicit feature decisions locally with a preset", async () => {
     const root = temporaryRoot();
     await runRepoAtlas({ root, argv: ["seed", "--feature", "orders", "--extension", "backend-integration=true", "--decision", "api-contracts=dto", "--preset", "backend-integration=simple@1", "--feature-decision", "api-operations=read-write", "--decision", "http-client=feature"], write() {} });

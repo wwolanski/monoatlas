@@ -198,7 +198,7 @@ describe("React runtime seed", () => {
     const project = createSeedProject(createSeedDesign({
       runtime: "react-vite", featureNames: ["orders", "billing"],
       applications: { client: { kind: "react-client", root: "web/client" } },
-      architecture: { layers: { domain: "business", application: "logic", ui: "presentation" },
+      architecture: { layers: { domain: "business", application: "logic", ui: "ui" },
         decisions: { "use-case-organization": organization } },
     }));
     const content = files(project);
@@ -207,7 +207,7 @@ describe("React runtime seed", () => {
       expect(content[`web/client/src/features/${name}/logic/${organization === "flat" ? "use-cases" : "write"}/greet.ts`])
         .toContain(`@/features/${name}/business/greeting.js`);
       expect(content[`web/client/src/features/${name}/composition/greeting-feature.tsx`])
-        .toContain(`@/features/${name}/presentation/components/greeting-form.js`);
+        .toContain(`@/features/${name}/ui/components/greeting-form.js`);
       expect(content["web/client/src/app/main.ts"]).toContain(`@/features/${name}/index.js`);
     }
     expect(JSON.parse(content[".repoatlas/config.yaml"]).applications.client.testing.runner).toBe("vitest");
@@ -255,12 +255,12 @@ describe("React runtime seed", () => {
     expect(content["client/src/features/example/tmp/greeting.ts"]).toContain("normalizeName");
   });
 
-  it("omits optional styling without introducing a dangling import", () => {
+  it("keeps the required global stylesheet import with starters disabled", () => {
     const content = files(createSeedProject(createSeedDesign({ runtime: "react-vite",
-      selection: { excluded: [{ nodeId: "repository.global-styles", owner: "repository" }] },
+      selection: { starters: false, examples: [] },
     })));
-    expect(content["client/src/shared/ui/globals.css"]).toBeUndefined();
-    expect(content["client/src/app/main.ts"]).not.toContain("globals.css");
+    expect(content["client/src/shared/ui/styles/globals.css"]).toBeDefined();
+    expect(content["client/src/app/main.ts"]).toContain("@/shared/ui/styles/globals.css");
   });
 });
 
@@ -372,7 +372,7 @@ describe("TanStack Query runtime seed", () => {
             extensions: { "server-cache": true },
           },
         },
-        layers: { application: "usecases", composition: "wiring", domain: "model", infrastructure: "adapters", ui: "view" },
+        layers: { application: "usecases", composition: "wiring", domain: "model", infrastructure: "adapters", ui: "ui" },
       },
     }));
     const content = files(project);

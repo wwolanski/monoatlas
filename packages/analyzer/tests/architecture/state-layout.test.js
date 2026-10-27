@@ -10,8 +10,8 @@ const architecture = {
 
 describe("predictable state containers", () => {
   const bindings = [
-    { module: "client-state", prefix: "state", path: "features/orders/presentation/hooks/application-state", owner: "orders" },
-    { module: "ui-state", prefix: "ui-state", path: "features/orders/presentation/hooks/ui-state", owner: "orders" },
+    { module: "client-state", prefix: "state", path: "features/orders/ui/hooks/application-state", owner: "orders" },
+    { module: "ui-state", prefix: "ui-state", path: "features/orders/ui/hooks/ui-state", owner: "orders" },
     { module: "global-state", prefix: "global-state", path: "app/hooks/global-state", owner: "repository" },
   ];
 
@@ -19,7 +19,7 @@ describe("predictable state containers", () => {
     for (const starters of [true, false]) for (const binding of ["direct", "hooks"]) {
       const project = createSeedProject(createSeedDesign({ featureNames: ["orders", "billing"],
         applications: { shop: { kind: "react-client", root: "apps/shop" } }, selection: { starters }, architecture: {
-          layers: { ui: "presentation" },
+          layers: { ui: "ui" },
           extensions: { [module]: true },
           decisions: { [`${prefix}-engine`]: "custom", [`${prefix}-binding`]: binding, "ui-hooks": "directory" },
         } }));
@@ -40,7 +40,7 @@ describe("predictable state containers", () => {
 
   it.each(bindings)("replaces the $module binding marker with generated Zustand source", ({ module, prefix, path }) => {
     const project = createSeedProject(createSeedDesign({ featureNames: ["orders"], architecture: {
-      layers: { ui: "presentation" }, extensions: { [module]: true },
+      layers: { ui: "ui" }, extensions: { [module]: true },
       decisions: { [`${prefix}-engine`]: "zustand", [`${prefix}-binding`]: "hooks" },
     } }));
     const directory = `client/src/${path}`;

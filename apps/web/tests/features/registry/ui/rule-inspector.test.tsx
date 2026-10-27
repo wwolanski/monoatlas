@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { getRegistryRows } from "@web/features/registry/domain/registry-data.js";
 import { catalogCountLabel, filterRows } from "@web/features/registry/ui/model/registry-catalog.js";
-import { RuleInspector } from "@web/features/registry/ui/rule-inspector.js";
+import { RuleInspector } from "@web/features/registry/ui/components/rule-inspector.js";
 
 describe("rule catalog contract presentation", () => {
   it("counts project validation separately when the catalog is filtered", () => {

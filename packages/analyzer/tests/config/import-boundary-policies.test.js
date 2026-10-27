@@ -23,7 +23,7 @@ const paths = {
   "feature-domain": (owner) => `features/${owner}/business/value.js`,
   "feature-application": (owner) => `features/${owner}/usecases/value.js`,
   "feature-infrastructure": (owner) => `features/${owner}/adapters/value.js`,
-  "feature-ui": (owner) => `features/${owner}/presentation/value.js`,
+  "feature-ui": (owner) => `features/${owner}/ui/value.js`,
   "feature-composition": (owner) => `features/${owner}/wiring/value.js`,
   "feature-module": (owner) => `features/${owner}/index.js`,
   shared: () => "shared/helpers/value.js",
@@ -56,7 +56,7 @@ fs.writeFileSync(path.join(root, "tsconfig.json"), JSON.stringify({
   include: [`${source}/**/*`],
 }));
 
-const layers = { domain: "business", application: "usecases", infrastructure: "adapters", ui: "presentation", composition: "wiring" };
+const layers = { domain: "business", application: "usecases", infrastructure: "adapters", ui: "ui", composition: "wiring" };
 const baseConfig = {
   root,
   architecture: { profile: "feature-layered", version: 2, layers },

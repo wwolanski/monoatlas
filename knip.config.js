@@ -1,0 +1,59 @@
+export default {
+  "workspaces": {
+    ".": {
+      "project": [
+        "scripts/**/*.{mjs,css}",
+        "tests/**/*.js"
+      ],
+      "entry": [
+        "scripts/check-*.mjs",
+        "scripts/restructuring/*.mjs",
+        "tests/structure/**/*.test.js"
+      ]
+    },
+    ".repoatlas": {
+      "entry": [
+        "index.js"
+      ],
+      "project": [
+        "rules/**/*.{js,css}"
+      ]
+    },
+    "packages/analyzer": {
+      "project": [
+        "src/**/*.{js,mjs,css}",
+        "tests/**/*.js",
+        "!tests/fixtures/**"
+      ],
+      "entry": [
+        "src/infrastructure/repository/check-type-locality.mjs",
+        "src/infrastructure/extensions/run-extension-check.mjs",
+        "tests/**/*.test.js"
+      ]
+    },
+    "packages/cli": {
+      "project": [
+        "src/**/*.{js,css}",
+        "bin/**/*.js",
+        "tests/**/*.js"
+      ],
+      "entry": [
+        "tests/**/*.test.js"
+      ]
+    },
+    "apps/web": {
+      "project": [
+        "src/**/*.{ts,tsx,css}",
+        "tests/**/*.{ts,tsx}"
+      ],
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/e2e/**/*.spec.ts"
+      ]
+    }
+  },
+  // CSS imports own the font and theme dependencies loaded by globals.css.
+  compilers: {
+    css: (text) => [...text.matchAll(/(?<=@)import[^;]+/g)].join("\n"),
+  },
+};

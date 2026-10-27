@@ -29,7 +29,7 @@ describe("public architecture node inspection", () => {
     ["src/shared/domain", ["BOUNDARY-003", "BOUNDARY-008", "BOUNDARY-011", "BOUNDARY-012", "BOUNDARY-014", "BOUNDARY-015", "BOUNDARY-019", "BOUNDARY-020", "BOUNDARY-021", "BOUNDARY-022", "BOUNDARY-023"]],
     ["src/shared/domain/domain.ts", ["BOUNDARY-003", "BOUNDARY-008", "BOUNDARY-011", "BOUNDARY-012", "BOUNDARY-014", "BOUNDARY-015", "BOUNDARY-019", "BOUNDARY-020", "BOUNDARY-021", "BOUNDARY-022", "BOUNDARY-023"]],
     ["src/shared/http/client.ts", ["BOUNDARY-019", "BOUNDARY-020"]],
-    ["src/shared/ui/globals.css", []],
+    ["src/shared/ui/styles/globals.css", ["STYLE-001", "STYLE-005", "STYLE-006"]],
     ["src/features/orders/application/ports/ports.ts", ["BOUNDARY-004", "BOUNDARY-005", "BOUNDARY-008", "BOUNDARY-013", "BOUNDARY-021", "BOUNDARY-022", "BOUNDARY-023"]],
     ["src/features/orders/composition/create-feature.ts", ["BOUNDARY-008", "BOUNDARY-021", "BOUNDARY-022", "BOUNDARY-023", ...reactRules]],
     ["src/features/orders/ui", ["BOUNDARY-006", "BOUNDARY-013", "BOUNDARY-021", "BOUNDARY-022", "BOUNDARY-023", "BOUNDARY-008", "PLACEMENT-001", "STATE-011", "STATE-012", "STATE-013", ...reactRules]],
@@ -42,7 +42,10 @@ describe("public architecture node inspection", () => {
     expect([...selected.rules].sort()).toEqual(expected);
     const inspected = getNodeInspection(selected, reference.decisionRecord, reference.policyBindings, reference.flows);
     expect([...inspected.rules].sort()).toEqual(expected);
-    if (selected.owner === "repository" && selected.module !== "transport") {
+    if (selected.nodeId === "repository.global-styles") {
+      expect(inspected.policies.map(({ id }) => id)).toEqual(["style-ownership"]);
+      expect(inspected.reviews).toEqual([]);
+    } else if (selected.owner === "repository" && selected.module !== "transport") {
       expect(inspected.policies).toEqual([]);
       expect(inspected.reviews).toEqual([]);
     }
@@ -50,7 +53,7 @@ describe("public architecture node inspection", () => {
 
   it("inherits layer checks through renamed boundaries and submodule ownership", () => {
     const custom = createReferenceArchitecture({ featureName: "orders", paths: { source: "client", features: "client/modules" }, architecture: {
-      layers: { domain: "core", application: "usecases", infrastructure: "adapters", ui: "presentation", composition: "wiring" },
+      layers: { domain: "core", application: "usecases", infrastructure: "adapters", ui: "ui", composition: "wiring" },
       extensions: { "client-state": true, "backend-integration": true },
     } });
     for (const [path, required, absent] of [
@@ -121,7 +124,7 @@ describe("public architecture path resolution", () => {
   it("declares exact nodes and attributes custom layer paths without inferring roles", () => {
     const custom = createReferenceArchitecture({
       featureName: "orders",
-      architecture: { layers: { domain: "core", application: "usecases", infrastructure: "adapters", ui: "presentation", composition: "wiring" } },
+      architecture: { layers: { domain: "core", application: "usecases", infrastructure: "adapters", ui: "ui", composition: "wiring" } },
     });
     const result = resolveArchitecturePath(custom, "src/features/orders/core");
     expect(result.kind).toBe("declared");

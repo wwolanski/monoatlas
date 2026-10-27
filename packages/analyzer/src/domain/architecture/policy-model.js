@@ -13,6 +13,10 @@ function boundaryRecord(node) {
     .map((key) => [key, structuredClone(node[key])]));
 }
 
+function matchesSelector(node, selector) {
+  return Object.entries(selector).every(([field, values]) => values.includes(node[field]));
+}
+
 function mergedProvenance(left = [], right = []) {
   const origins = new Map();
   for (const origin of [...left, ...right]) {
@@ -64,11 +68,16 @@ export function resolvePolicyModel(catalog, { references = [], nodes } = {}) {
   }
   const effects = metadata.effects.map((effect) => {
     const definition = catalog.policyEffects.definitions.find(({ id }) => id === effect.definitionId);
-    const reference = { nodes: byOwner.get(effect.owner) ?? [] };
-    const locations = reference.nodes.map((node) => ({
-      path: node.path, nodeId: node.nodeId,
-      ...evaluatePolicyEffect(effect, { reference, node, path: node.path }),
-    })).sort((a, b) => a.path.localeCompare(b.path));
+    const affectedNodes = effect.affects?.length ? [...boundaries.values()].filter((node) =>
+      node.owner !== effect.owner && effect.affects.includes(node.module) && matchesSelector(node, effect.targets)) : [];
+    const targetNodes = [...(byOwner.get(effect.owner) ?? []), ...affectedNodes];
+    const locations = targetNodes.map((node) => {
+      const reference = { nodes: byOwner.get(node.owner) ?? [] };
+      return {
+        path: node.path, nodeId: node.nodeId,
+        ...evaluatePolicyEffect(effect, { reference, node, path: node.path }),
+      };
+    }).sort((a, b) => a.path.localeCompare(b.path));
     return {
       ...effect, label: definition.label, description: definition.description,
       projection: getPolicyEffectProjection(effect.definitionId),

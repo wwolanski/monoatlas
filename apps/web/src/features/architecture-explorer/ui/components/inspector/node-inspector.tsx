@@ -2,17 +2,22 @@ import { ArrowRightIcon, InfoCircledIcon } from "@radix-ui/react-icons";
 import { Tabs } from "@radix-ui/themes";
 import { explainArchitectureControl, getArchitectureOptions, getArchitecturePolicyInspection, getControlCoverage, getNodeInspection, type ArchitecturePolicyModel, type ArchitectureDecisionRecord, type ArchitectureFlow, type ArchitectureOptions, type ArchitecturePolicyBinding, type ArchitectureReferenceNode, type DecisionReferenceArchitecture } from "@repoatlas/analyzer/architecture";
 import { lintMessageRegistry } from "@repoatlas/analyzer/registry";
-import { useState, type ReactElement, type ReactNode } from "react";
+import { useState, type ReactElement } from "react";
 
-import { FolderIcon, ModuleLabel, SemanticMark } from "@web/shared/ui/architecture/architecture-visuals.js";
+
 import { catalog, ROLES } from "@web/shared/ui/architecture/model/catalog-presentation.js";
-import { PanelHeading, StatusBadge } from "@web/shared/ui/fields.js";
+import { FolderIcon, ModuleLabel, SemanticMark } from "@web/shared/ui/components/architecture/architecture-visuals.js";
+import { PanelHeading, StatusBadge } from "@web/shared/ui/components/fields.js";
+
 
 import { NodeChecks } from "@web/features/architecture-explorer/ui/components/inspector/node-checks.js";
 import { NodeDecisions } from "@web/features/architecture-explorer/ui/components/inspector/node-decisions.js";
 import { RuleExplanation } from "@web/features/architecture-explorer/ui/components/inspector/rule-explanation.js";
+import { cx } from "@web/features/architecture-explorer/ui/components/styles.js";
 
-interface NodeInspectorProps { policyModel: ArchitecturePolicyModel; onShowEffect: (effectId: string, owner: string) => void; onConfigureDecision?: (decisionId: string, owner: string) => void; node: ArchitectureReferenceNode; reference: DecisionReferenceArchitecture; featureName: string; activeTab: string; onTabChange: (tab: string) => void; renderRuleReference: (code: string) => ReactNode; decisionRecord?: ArchitectureDecisionRecord[]; policyBindings?: ArchitecturePolicyBinding[]; flows?: ArchitectureFlow[]; }
+import type { RenderRuleReference } from "@web/shared/ui/rule-reference.types.js";
+
+interface NodeInspectorProps { policyModel: ArchitecturePolicyModel; onShowEffect: (effectId: string, owner: string) => void; onConfigureDecision?: (decisionId: string, owner: string) => void; node: ArchitectureReferenceNode; reference: DecisionReferenceArchitecture; featureName: string; activeTab: string; onTabChange: (tab: string) => void; renderRuleReference: RenderRuleReference; decisionRecord?: ArchitectureDecisionRecord[]; policyBindings?: ArchitecturePolicyBinding[]; flows?: ArchitectureFlow[]; }
 
 function stateDecisionLabel(moduleId: string, decisionKey: "engineDecision" | "bindingDecision" | "accessDecision" | "subscriptionDecision", value: string | undefined): string | undefined {
   const decisionId = catalog.modules[moduleId]?.state?.[decisionKey];
@@ -48,26 +53,26 @@ export function NodeInspector({ node, reference, featureName, activeTab, onTabCh
   const presenceLabel = node.contentKind === "base" ? "Required base file" : node.contentKind === "starter" ? "Optional neutral starter file" : node.contentKind === "example" ? (example ? `Optional example from ${example.label}` : "Optional example file") : presence === "illustrative" ? "Example only" : node.template ? "Reference only" : node.requirement === "application-entrypoint" ? "Application entry required" : node.requirement === "feature-entrypoint" ? "Public entry required" : presence === "required" ? "Required location" : "Optional location";
   const presenceDescription = node.contentKind === "base" ? node.requirement === "application-entrypoint" ? "The application must provide one of its configured entrypoints. This path is the default for a new seed." : node.requirement === "feature-entrypoint" ? "Provide one of the configured BOUNDARY-007 public entrypoints. This path is the default for a new seed." : "Required by the active architecture contract." : node.contentKind === "starter" ? "Optional neutral starter content. Excluding it from seed output does not remove architecture boundaries or rules." : node.contentKind === "example" ? `Optional worked example${example ? ` from ${example.label}` : ""}. It is included only when selected in Seed settings.` : presence === "illustrative" ? "An example to help you plan. You do not need to create this file or folder." : node.template ? "A reference for how this area can be organized, not required starter code." : node.requirement === "application-entrypoint" ? "Provide one of the configured application entrypoints. This path is the default for a new seed." : node.requirement === "feature-entrypoint" ? "Provide one of the configured BOUNDARY-007 public entrypoints. This path is the default for a new seed." : presence === "required" ? "Keep this location when its parent directory exists under the selected architecture choices." : "Create this location when your feature needs this responsibility.";
   return <>
-    <PanelHeading eyebrow="INSPECTOR" title="Selected location"><span className="panel-heading-icon"><InfoCircledIcon /></span></PanelHeading>
-    <div className="node-identity">
-      <div className="node-heading"><span className={`node-avatar role-${role?.color ?? "gray"}`}><FolderIcon role={node.role} file={node.kind === "file"} /></span><div><h3>{node.path.split("/").at(-1)}</h3><span className="muted">{role?.label ?? node.role} · {node.kind === "directory" ? "Folder" : "File"}</span></div></div>
-      <code className="node-path">{node.path}</code>
+    <PanelHeading eyebrow="INSPECTOR" title="Selected location"><span className={cx("panel-heading-icon")}><InfoCircledIcon /></span></PanelHeading>
+    <div className={cx("node-identity")}>
+      <div className={cx("node-heading")}><span className={cx(`node-avatar role-${role?.color ?? "gray"}`)}><FolderIcon role={node.role} file={node.kind === "file"} /></span><div><h3>{node.path.split("/").at(-1)}</h3><span className={cx("muted node-muted")}>{role?.label ?? node.role} · {node.kind === "directory" ? "Folder" : "File"}</span></div></div>
+      <code className={cx("node-path")} data-testid="node-path">{node.path}</code>
     </div>
-    <Tabs.Root value={activeTab} onValueChange={onTabChange} className="node-inspector-tabs">
+    <Tabs.Root value={activeTab} onValueChange={onTabChange} className={cx("node-inspector-tabs")}>
       <Tabs.List aria-label="Location details">
         <Tabs.Trigger value="overview">Overview</Tabs.Trigger>
-        <Tabs.Trigger value="checks">Checks <span className="inspector-tab-count">{ruleIds.length}</span></Tabs.Trigger>
+        <Tabs.Trigger value="checks">Checks <span className={cx("inspector-tab-count")}>{ruleIds.length}</span></Tabs.Trigger>
         <Tabs.Trigger value="decisions">Decisions</Tabs.Trigger>
         <Tabs.Trigger value="rule">Rule inspector</Tabs.Trigger>
       </Tabs.List>
-      <Tabs.Content value="overview" className="node-tab-content">
-        {node.kind === "directory" && node.responsibility && <section aria-label="Folder responsibility"><h3 className="inspector-subheading">Responsibility</h3><p className="node-description">{node.responsibility}</p></section>}
-        <section><h3 className="inspector-subheading">What belongs here</h3><p className="node-description">{node.description}</p>
-          {catalog.modules[moduleId] && <div className="node-module-label"><SemanticMark identity={catalog.modules[moduleId].identity} /><span>Responsibility: {catalog.modules[moduleId].label}</span></div>}
+      <Tabs.Content value="overview" className={cx("node-tab-content")}>
+        {node.kind === "directory" && node.responsibility && <section aria-label="Folder responsibility"><h3 className={cx("inspector-subheading")}>Responsibility</h3><p className={cx("node-description")}>{node.responsibility}</p></section>}
+        <section><h3 className={cx("inspector-subheading")}>What belongs here</h3><p className={cx("node-description")}>{node.description}</p>
+          {catalog.modules[moduleId] && <div className={cx("node-module-label")}><SemanticMark identity={catalog.modules[moduleId].identity} /><span>Responsibility: {catalog.modules[moduleId].label}</span></div>}
         </section>
-        {statePolicy && <section className="node-location-contract" aria-label="State contract">
-          <h3 className="inspector-subheading">State contract</h3>
-          <dl className="state-contract-details">
+        {statePolicy && <section className={cx("node-location-contract")} aria-label="State contract">
+          <h3 className={cx("inspector-subheading")}>State contract</h3>
+          <dl>
             <div><dt>Responsibility</dt><dd>{stateResponsibilityLabel(statePolicy.responsibility)}</dd></div>
             <div><dt>Engine</dt><dd>{stateDecisionLabel(moduleId, "engineDecision", statePolicy.engine) ?? statePolicy.engine}</dd></div>
             <div><dt>Engine status</dt><dd>{statePolicy.status === "runtime" ? "Runtime available" : "Contract only"}</dd></div>
@@ -77,18 +82,18 @@ export function NodeInspector({ node, reference, featureName, activeTab, onTabCh
           </dl>
           <p>{statePolicy.status === "runtime" ? "New seeds include an editable runtime for this engine. Existing code still needs explicit wiring and behavior tests." : "This engine is an API and architecture contract. It does not install a dependency or generate a managed runtime."}</p>
         </section>}
-        <section className="node-location-contract"><StatusBadge tone={presence === "required" || node.contentKind === "base" ? "info" : "neutral"}>{presenceLabel}</StatusBadge>
+        <section className={cx("node-location-contract")}><StatusBadge tone={presence === "required" || node.contentKind === "base" ? "info" : "neutral"}>{presenceLabel}</StatusBadge>
           <p>{presenceDescription}</p>
           {node.kind === "directory" && <p>{node.open ? "You can organize files and folders inside it, keeping the same responsibility." : node.allowFiles ? "You can add files here. Subfolders follow the choices shown in the tree." : "Use the child locations shown in the tree to organize its code."}</p>}
         </section>
-        <p className="inspector-intro">The Checks tab explains what can be verified automatically and what needs review.</p>
-        {inspection.flows.length > 0 && <details className="inspector-disclosure"><summary>How this connects <span>{inspection.flows.length}</span></summary><p>These routes describe how responsibilities cooperate.</p>{inspection.flows.map((flow) => <div className="architecture-flow" key={flow.id}>
-          <div className="flow-route"><ModuleLabel id={flow.from} />{flow.via && <><ArrowRightIcon /><ModuleLabel id={flow.via} /></>}<ArrowRightIcon /><ModuleLabel id={flow.to} /></div><p>{flow.description}</p>
+        <p className={cx("inspector-intro")}>The Checks tab explains what can be verified automatically and what needs review.</p>
+        {inspection.flows.length > 0 && <details className={cx("inspector-disclosure")}><summary>How this connects <span>{inspection.flows.length}</span></summary><p>These routes describe how responsibilities cooperate.</p>{inspection.flows.map((flow) => <div className={cx("architecture-flow")} data-testid="architecture-flow" key={flow.id}>
+          <div className={cx("flow-route")}><ModuleLabel id={flow.from} />{flow.via && <><ArrowRightIcon /><ModuleLabel id={flow.via} /></>}<ArrowRightIcon /><ModuleLabel id={flow.to} /></div><p>{flow.description}</p>
         </div>)}</details>}
       </Tabs.Content>
       <Tabs.Content value="checks"><NodeChecks policyModel={policyModel} node={node} onInspectRule={(ruleId) => { setInspectedRuleId(ruleId); onTabChange("rule"); }} coverage={coverage} renderRuleReference={renderRuleReference} /></Tabs.Content>
       <Tabs.Content value="decisions"><NodeDecisions decisions={inspection.decisions} origins={node.provenance ?? []} options={architectureOptions} reference={reference} presets={inspection.presets} /></Tabs.Content>
-      <Tabs.Content value="rule">{inspectedRule && ruleExplanation?.status === "available" ? <RuleExplanation rule={inspectedRule} explanation={ruleExplanation} renderRuleReference={renderRuleReference} onShowEffect={onShowEffect} onConfigureDecision={onConfigureDecision} /> : <div className="node-tab-content rule-inspector-empty"><InfoCircledIcon /><h3>Select a rule to inspect</h3><p>Open Checks and use the information icon beside a rule to see its conditions and configuration sources.</p><button type="button" onClick={() => onTabChange("checks")}>Browse checks</button></div>}</Tabs.Content>
+      <Tabs.Content value="rule">{inspectedRule && ruleExplanation?.status === "available" ? <RuleExplanation rule={inspectedRule} explanation={ruleExplanation} renderRuleReference={renderRuleReference} onShowEffect={onShowEffect} onConfigureDecision={onConfigureDecision} /> : <div className={cx("node-tab-content rule-inspector-empty")}><InfoCircledIcon /><h3>Select a rule to inspect</h3><p>Open Checks and use the information icon beside a rule to see its conditions and configuration sources.</p><button type="button" onClick={() => onTabChange("checks")}>Browse checks</button></div>}</Tabs.Content>
     </Tabs.Root>
   </>;
 }

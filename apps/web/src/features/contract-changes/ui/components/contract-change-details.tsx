@@ -1,8 +1,9 @@
 import { getArchitecturePolicyInspection } from "@repoatlas/analyzer/architecture";
 
 import { catalog } from "@web/shared/ui/architecture/model/catalog-presentation.js";
-import { readableValue } from "@web/shared/ui/architecture/model/policy-effect-presentation.js";
+import { policyOriginLabel, policyOriginTitle, readableValue } from "@web/shared/ui/architecture/model/policy-effect-presentation.js";
 
+import styles from "@web/features/contract-changes/ui/components/contract-changes.module.css";
 import { changedLocations, changedParameters } from "@web/features/contract-changes/ui/model/contract-change-presentation.js";
 import type { ContractHistoryEntry } from "@web/features/contract-changes/ui/model/contract-history.types.js";
 
@@ -27,7 +28,10 @@ function ValueSources({ entry, side }: { entry: ContractEffectChange; side: "bef
   const effect = entry.change[side];
   const model = side === "before" ? entry.beforeModel : entry.afterModel;
   if (!effect) return <p>Contract absent.</p>;
-  const declared = [...new Set(effect.origins.map((origin) => sourceLabel(origin.decision)))];
+  const declared = [...new Map(effect.origins.map((origin) => [JSON.stringify(origin), {
+    label: origin.decision ? sourceLabel(origin.decision) : policyOriginLabel(origin),
+    title: policyOriginTitle(origin),
+  }])).values()];
   const contextual = new Map<string, string[]>();
   for (const location of effect.locations) {
     if (location.permission === "out-of-scope" && location.presence === "out-of-scope") continue;
@@ -40,7 +44,14 @@ function ValueSources({ entry, side }: { entry: ContractEffectChange; side: "bef
       contextual.set(key, paths);
     }
   }
-  return <><ul>{declared.map((source) => <li key={source}>{source}</li>)}</ul>{[...contextual].map(([source, paths]) => <div className="contract-context-source" key={source}><p>{source}</p><ul>{paths.map((path) => <li key={path}><code>{path}</code></li>)}</ul></div>)}{!declared.length && !contextual.size && <p>No value sources declared.</p>}</>;
+  return <>
+    <ul>{declared.map((source) => <li key={source.label} title={source.title}>{source.label}</li>)}</ul>
+    {[...contextual].map(([source, paths]) => <div className={styles["contract-context-source"]} key={source}>
+      <p>{source}</p>
+      <ul>{paths.map((path) => <li key={path}><code>{path}</code></li>)}</ul>
+    </div>)}
+    {!declared.length && !contextual.size && <p>No value sources declared.</p>}
+  </>;
 }
 
 function Permission({ location }: { location?: PolicyEffectLocation }): ReactElement {
@@ -53,21 +64,21 @@ export function ContractChangeDetails({ entry }: { entry: ContractEffectChange }
   const parameters = changedParameters(change);
   const locations = changedLocations(change);
   const checks = [...new Map([...(change.before?.checks ?? []), ...(change.after?.checks ?? [])].map((check) => [check.rule, check])).values()];
-  return <div className="contract-change-details">
-    <p className="contract-change-description">{effect.description}</p>
-    {!change.semanticChange && <p className="contract-source-note">The contract is unchanged. Only the source of its values changed.</p>}
-    {parameters.length > 0 && <dl className="contract-parameter-changes">{parameters.map((parameter) => <div key={parameter.key}><dt>{parameter.label}</dt><dd><span>{parameter.before}</span><span aria-hidden="true"> → </span><strong>{parameter.after}</strong></dd></div>)}</dl>}
-    <div className="contract-change-disclosures">
+  return <div className={styles["contract-change-details"]}>
+    <p className={styles["contract-change-description"]}>{effect.description}</p>
+    {!change.semanticChange && <p className={styles["contract-source-note"]}>The contract is unchanged. Only the source of its values changed.</p>}
+    {parameters.length > 0 && <dl className={styles["contract-parameter-changes"]}>{parameters.map((parameter) => <div key={parameter.key}><dt title={parameter.title}>{parameter.label}</dt><dd><span>{parameter.before}</span><span aria-hidden="true"> → </span><strong>{parameter.after}</strong></dd></div>)}</dl>}
+    <div className={styles["contract-change-disclosures"]}>
       <details><summary>Conditions by location</summary>
-        {locations.length > 0 ? locations.map((location) => <section className="contract-location-change" key={location.path}><code>{location.path}</code><div className="contract-comparison"><div><h5>Before</h5><Conditions location={location.before} /></div><div><h5>After</h5><Conditions location={location.after} /></div></div></section>) : <p>No location conditions changed.</p>}
+        {locations.length > 0 ? locations.map((location) => <section className={styles["contract-location-change"]} key={location.path}><code>{location.path}</code><div className={styles["contract-comparison"]}><div><h5>Before</h5><Conditions location={location.before} /></div><div><h5>After</h5><Conditions location={location.after} /></div></div></section>) : <p>No location conditions changed.</p>}
         {(change.status === "added" || change.status === "removed") && effect.conditions.length > 0 && <ul>{effect.conditions.map((condition) => <li key={condition.id}>{condition.description}</li>)}</ul>}
       </details>
       <details><summary>Locations and permissions</summary>
-        <div className="contract-comparison contract-scope-comparison">{(["before", "after"] as const).map((side) => <div key={side}><h5>{side === "before" ? "Before" : "After"}</h5><p>{change[side] ? `${change[side].scope} · ${change[side].owner} · ${change[side].applicability}` : "Contract absent"}</p></div>)}</div>
-        {locations.length > 0 ? <table className="contract-location-table"><caption className="sr-only">Changed locations</caption><thead><tr><th>Location</th><th>Before</th><th>After</th></tr></thead><tbody>{locations.map((location) => <tr key={location.path}><th scope="row"><code>{location.path}</code></th><td><Permission location={location.before} /></td><td><Permission location={location.after} /></td></tr>)}</tbody></table> : <p>No location permissions changed.</p>}
+        <div className={styles["contract-comparison"]}>{(["before", "after"] as const).map((side) => <div key={side}><h5>{side === "before" ? "Before" : "After"}</h5><p>{change[side] ? `${change[side].scope} · ${change[side].owner} · ${change[side].applicability}` : "Contract absent"}</p></div>)}</div>
+        {locations.length > 0 ? <table className={styles["contract-location-table"]}><caption className={styles.visuallyHidden}>Changed locations</caption><thead><tr><th>Location</th><th>Before</th><th>After</th></tr></thead><tbody>{locations.map((location) => <tr key={location.path}><th scope="row"><code>{location.path}</code></th><td><Permission location={location.before} /></td><td><Permission location={location.after} /></td></tr>)}</tbody></table> : <p>No location permissions changed.</p>}
       </details>
-      <details><summary>Value sources</summary><div className="contract-comparison"><div><h5>Before</h5><ValueSources entry={entry} side="before" /></div><div><h5>After</h5><ValueSources entry={entry} side="after" /></div></div></details>
-      <details><summary>Related checks</summary><ul className="contract-related-checks">{checks.map((check) => <li key={check.rule}><code>{check.rule}</code><p>{check.evidence}</p><p className="muted">{check.limitations}</p></li>)}</ul><p className="muted">These checks describe coverage. This history does not represent a check run.</p></details>
+      <details><summary>Value sources</summary><div className={styles["contract-comparison"]}><div><h5>Before</h5><ValueSources entry={entry} side="before" /></div><div><h5>After</h5><ValueSources entry={entry} side="after" /></div></div></details>
+      <details><summary>Related checks</summary><ul className={styles["contract-related-checks"]}>{checks.map((check) => <li key={check.rule}><code>{check.rule}</code><p>{check.evidence}</p><p className={"muted"}>{check.limitations}</p></li>)}</ul><p className={"muted"}>These checks describe coverage. This history does not represent a check run.</p></details>
     </div>
   </div>;
 }

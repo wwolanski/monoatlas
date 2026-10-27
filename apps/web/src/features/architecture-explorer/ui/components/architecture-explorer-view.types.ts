@@ -1,5 +1,6 @@
 
 import type { SeedProject } from "@repoatlas/analyzer/architecture";
+import type { RenderRuleReference } from "@web/shared/ui/rule-reference.types.js";
 import type { WorkspaceSlots } from "@web/shared/ui/workspace-slots.types.js";
 import type { ReactElement, ReactNode } from "react";
 
@@ -16,6 +17,6 @@ export interface ArchitectureExplorerProps {
   exportAction: ReactNode;
   contractChangesAction?: ReactNode;
   featureCount: number;
-  renderRuleReference: (code: string) => ReactNode;
+  renderRuleReference: RenderRuleReference;
   renderWorkspace: (slots: WorkspaceSlots) => ReactElement;
 }

@@ -42,7 +42,7 @@ export function repositoryControlCoverage({ config, rules, reviews = [], path = 
   const ignored = path !== null && isIgnoredPath(path, config.ignores);
   const ignoredRules = ignored ? definitions.filter((definition) => definition.executors.length > 0 && definition.executors.every((executor) =>
     eslintIntegrations.has(executor.integration) || executor.provider === "knip" ||
-    executor.integration === "native" && ["reference-structure", "file-lines", "test-only-public-export", "client-test-layout", "client-test-required-files", "client-test-tooling", "repository-symlink", "library-dependencies"].includes(executor.rule)))
+    executor.integration === "native" && ["reference-structure", "style-policy", "file-lines", "test-only-public-export", "client-test-layout", "client-test-required-files", "client-test-tooling", "repository-symlink", "library-dependencies"].includes(executor.rule)))
     .map((definition) => definition.code) : [];
   return getControlCoverage({ rules: rules ?? definitions.map((definition) => definition.code), reviews,
     path, definitions, controls, exceptedRules, ignoredRules, availableExecutors, unknownExecutors, providerStates, execution, diagnostics, ruleApplications });

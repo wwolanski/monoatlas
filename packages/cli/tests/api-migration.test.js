@@ -26,6 +26,7 @@ function fixture() {
   fs.writeFileSync(path.join(root, "client/src/app/main.ts"), [
     'import { createElement } from "react";',
     'import { createRoot } from "react-dom/client";',
+    'import "@/shared/ui/styles/globals.css";',
     "",
     'import { GreetingFeature } from "@migration/source/features/billing/index.js";',
     'createRoot(document.getElementById("root")!).render(createElement(GreetingFeature));',

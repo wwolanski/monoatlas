@@ -9,7 +9,7 @@ const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-reference-boundari
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "reference-boundaries-fixture", type: "module" }));
 const source = "client/src";
-const layers = { domain: "business", application: "usecases", infrastructure: "adapters", ui: "presentation", composition: "wiring" };
+const layers = { domain: "business", application: "usecases", infrastructure: "adapters", ui: "ui", composition: "wiring" };
 const files = ["app/main.js", "shared/http/client.js", "shared/ui/button.js", "shared/domain/value.js", "shared/lib/value.js", "features/cart/index.js",
   ...Object.values(layers).map((layer) => `features/cart/${layer}/value.js`)];
 for (const file of [...files, ...files.map((file) => file.replace(/\.js$/, ".ts"))]) {
@@ -54,7 +54,7 @@ describe("reference profile boundaries", () => {
     expect(await lint("features/cart/business/value.ts", "features/cart/usecases/value.ts", {}, "shadowed-require")).toEqual([]);
   });
   it("preserves layer and shared-transport boundaries under decision composition", async () => {
-    expect(await lint("features/cart/presentation/value.js", "features/cart/adapters/value.js", {}, "import", 2))
+    expect(await lint("features/cart/ui/value.js", "features/cart/adapters/value.js", {}, "import", 2))
       .toContainEqual(expect.objectContaining({ message: expect.stringContaining("BOUNDARY-006:") }));
     expect(await lint("features/cart/usecases/value.js", "shared/http/client.js", {}, "import", 2))
       .toContainEqual(expect.objectContaining({ message: expect.stringContaining("BOUNDARY-023:") }));
@@ -62,18 +62,18 @@ describe("reference profile boundaries", () => {
   });
   it.each([
     ["business", "usecases", "BOUNDARY-001"], ["business", "adapters", "BOUNDARY-002"],
-    ["business", "presentation", "BOUNDARY-003"], ["usecases", "adapters", "BOUNDARY-004"],
-    ["usecases", "presentation", "BOUNDARY-005"], ["presentation", "adapters", "BOUNDARY-006"],
-    ["adapters", "presentation", "BOUNDARY-009"], ["business", "wiring", "BOUNDARY-013"],
+    ["business", "ui", "BOUNDARY-003"], ["usecases", "adapters", "BOUNDARY-004"],
+    ["usecases", "ui", "BOUNDARY-005"], ["ui", "adapters", "BOUNDARY-006"],
+    ["adapters", "ui", "BOUNDARY-009"], ["business", "wiring", "BOUNDARY-013"],
   ])("preserves %s -> %s boundary with custom names", async (from, to, code) => {
     expect(await lint(`features/cart/${from}/value.js`, `features/cart/${to}/value.js`)).toContainEqual(expect.objectContaining({ message: expect.stringContaining(`${code}:`) }));
   });
   it.each([
-    ["features/cart/presentation/value.js", "app/main.js", "BOUNDARY-021"],
+    ["features/cart/ui/value.js", "app/main.js", "BOUNDARY-021"],
     ["features/cart/wiring/value.js", "app/main.js", "BOUNDARY-021"],
     ["features/cart/business/value.js", "shared/http/client.js", "BOUNDARY-023"],
     ["features/cart/usecases/value.js", "shared/ui/button.js", "BOUNDARY-022"],
-    ["features/cart/presentation/value.js", "shared/http/client.js", "BOUNDARY-023"],
+    ["features/cart/ui/value.js", "shared/http/client.js", "BOUNDARY-023"],
     ["shared/domain/value.js", "shared/ui/button.js", "BOUNDARY-022"],
     ["shared/lib/value.js", "shared/http/client.js", "BOUNDARY-023"],
   ])("rejects profile dependency %s -> %s with %s", async (from, to, code) => {
@@ -82,13 +82,13 @@ describe("reference profile boundaries", () => {
   it.each([
     ["features/cart/wiring/value.js", "features/cart/adapters/value.js"],
     ["features/cart/adapters/value.js", "shared/http/client.js"],
-    ["features/cart/presentation/value.js", "features/cart/usecases/value.js"],
+    ["features/cart/ui/value.js", "features/cart/usecases/value.js"],
     ["app/main.js", "features/cart/index.js"],
   ])("allows intended direction %s -> %s", async (from, to) => {
     expect(await lint(from, to)).toEqual([]);
   });
   it("honors severity and path exceptions for the new boundary rule", async () => {
-    const from = "features/cart/presentation/value.js";
+    const from = "features/cart/ui/value.js";
     expect(await lint(from, "app/main.js", { "BOUNDARY-021": { severity: "warning" } })).toContainEqual(expect.objectContaining({ severity: 1 }));
     expect(await lint(from, "app/main.js", { "BOUNDARY-021": { exceptions: [`${source}/${from}`] } })).toEqual([]);
   });

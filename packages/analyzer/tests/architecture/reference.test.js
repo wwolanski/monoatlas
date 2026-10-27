@@ -6,14 +6,15 @@ describe("versioned architecture reference", () => {
   it("defaults new designs to the decision contract and rejects v1", () => {
     expect(createReferenceArchitecture().version).toBe(2);
     expect(normalizeArchitecture({}).version).toBe(2);
-    expect(normalizeArchitecture({ layers: { ui: "presentation" } }).version).toBe(2);
+    expect(normalizeArchitecture({ layers: { ui: "ui" } }).layers.ui).toBe("ui");
+    expect(() => normalizeArchitecture({ layers: { ui: "presentation" } })).toThrow(/layers\.ui is fixed to "ui"/);
     expect(() => normalizeArchitecture({ version: 1 })).toThrow(/architecture\.version.*2/);
   });
   it("covers reference rule links with real registered rules", () => {
     const codes = new Set(Object.values(lintMessageRegistry).flatMap((category) => Object.values(category).map((rule) => rule.code)));
     for (const node of createReferenceArchitecture().nodes) for (const code of node.rules) expect(codes.has(code), `${node.path}: ${code}`).toBe(true);
   });
-  it.each([{}, { version: 2, extensions: { "backend-integration": true }, decisions: { "api-contracts": "dto", "http-client": "feature" } }, { version: 2, layers: { ui: "presentation" } }])("has unique parented paths and preserves choices %j", (architecture) => {
+  it.each([{}, { version: 2, extensions: { "backend-integration": true }, decisions: { "api-contracts": "dto", "http-client": "feature" } }, { version: 2, layers: { ui: "ui" } }])("has unique parented paths and preserves choices %j", (architecture) => {
     const { nodes } = createReferenceArchitecture({ architecture });
     const paths = new Set(nodes.map((node) => node.path));
     expect(paths.size).toBe(nodes.length);

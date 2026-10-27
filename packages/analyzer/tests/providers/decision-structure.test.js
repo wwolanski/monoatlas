@@ -14,7 +14,9 @@ function createRoot(featureNames = ["orders"]) {
   roots.push(root);
   fs.mkdirSync(path.join(root, "src/app"), { recursive: true });
   fs.mkdirSync(path.join(root, "src/shared"), { recursive: true });
-  fs.writeFileSync(path.join(root, "src/app/main.ts"), "export {};\n");
+  fs.writeFileSync(path.join(root, "src/app/main.ts"), 'import "../shared/ui/styles/globals.css";\n');
+  fs.mkdirSync(path.join(root, "src/shared/ui/styles"), { recursive: true });
+  fs.writeFileSync(path.join(root, "src/shared/ui/styles/globals.css"), ":root { color-scheme: light; }\n");
   fs.mkdirSync(path.join(root, "src/shared/http"), { recursive: true });
   fs.mkdirSync(path.join(root, "src/features"), { recursive: true });
   for (const name of featureNames) {

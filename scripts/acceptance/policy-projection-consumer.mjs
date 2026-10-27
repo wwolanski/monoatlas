@@ -76,8 +76,9 @@ try {
   const beforeProjection = projection(before);
   const afterProjection = projection(after);
   assert.deepEqual(beforeProjection.nodes.map(({ path: nodePath }) => nodePath), afterProjection.nodes.map(({ path: nodePath }) => nodePath));
-  const componentPath = beforeReference.nodes.find(({ uiRole }) => uiRole === "components").path;
-  const hookPath = beforeReference.nodes.find(({ uiRole }) => uiRole === "hooks").path;
+  const featureNode = (uiRole) => beforeReference.nodes.find((node) => node.owner === "orders" && node.uiRole === uiRole);
+  const componentPath = featureNode("components").path;
+  const hookPath = featureNode("hooks").path;
   const inspectComponent = (value) => synchronous(architecture.getArchitecturePolicyInspection(value, { path: componentPath, kind: "directory" }), "getArchitecturePolicyInspection");
   const componentInspectionBefore = inspectComponent(before);
   const componentInspectionAfter = inspectComponent(after);
@@ -182,9 +183,10 @@ try {
     const api = await import("@repoatlas/analyzer/architecture");
     const { lintMessageRegistry } = await import("@repoatlas/analyzer/registry");
     assert.match(import.meta.resolve("@repoatlas/analyzer/registry"), /registry-browser\\.js$/);
-    const model = api.resolveArchitecturePolicyModel({ references: [api.createReferenceArchitecture({ featureName: "orders" })] });
+    const reference = api.createReferenceArchitecture({ featureName: "orders" });
+    const model = api.resolveArchitecturePolicyModel({ references: [reference] });
     assert.equal(api.getArchitecturePolicyProjection(model, { effectId: "ui-local-state" }).status, "ready");
-    const hookPath = api.createReferenceArchitecture({ featureName: "orders" }).nodes.find(({ uiRole }) => uiRole === "hooks").path;
+    const hookPath = reference.nodes.find(({ owner, uiRole }) => owner === "orders" && uiRole === "hooks").path;
     const inspection = api.getArchitecturePolicyInspection(model, { path: hookPath, kind: "directory" });
     const hookEffect = inspection.effects.find(({ effect }) => effect.definitionId === "ui-hook-local-state");
     assert.deepEqual(hookEffect.effect.checks.map(({ rule }) => rule), ["STATE-012"]);

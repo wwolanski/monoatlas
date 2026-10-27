@@ -48,7 +48,7 @@ test("keeps selector requirements and inspector navigation with their feature ac
   const inspector = page.getByRole("complementary", { name: "Inspector", exact: true });
   await inspector.getByRole("tab", { name: /^Checks/ }).click();
   await inspector.getByRole("button", { name: "Why STATE-010 applies", exact: true }).click();
-  await expect(inspector.locator(".rule-inspector-content")).toContainText("orders");
+  await expect(inspector.locator(`[data-testid='rule-inspector-content']`)).toContainText("orders");
   await inspector.getByRole("button", { name: "Configure UI state selectors", exact: true }).click();
   await expect(configuration.getByRole("combobox", { name: "Active feature", exact: true })).toHaveValue("orders");
   await expect(configuration.getByRole("combobox", { name: "UI state selectors", exact: true })).toBeFocused();
@@ -72,15 +72,15 @@ test("compares a global engine change with every owner and related checks", asyn
   const trigger = global.getByRole("button", { name: "Policy effects for Global state implementation", exact: true });
   await trigger.click();
   const policy = configuration.getByRole("region", { name: "Policy effects for Global state implementation", exact: true });
-  await expect(policy.locator(".configuration-policy-current-choice")).toContainText("Zustand v5");
+  await expect(policy.locator(`[data-testid='configuration-policy-current-choice']`)).toContainText("Zustand v5");
   await choose(page, global, "Global state implementation", "React reducer + context");
-  await expect(policy.locator(".configuration-policy-current-choice")).toContainText("React reducer + context");
+  await expect(policy.locator(`[data-testid='configuration-policy-current-choice']`)).toContainText("React reducer + context");
   await expect(policy).toContainText("Whole repository");
   const checks = policy.getByRole("tabpanel", { name: /^Linked checks/ });
   await expect(policy.getByRole("tab", { name: /^Linked checks/ })).toHaveAttribute("aria-selected", "true");
   await expect(checks).toBeVisible();
   await expect(checks).not.toContainText("Not run");
-  const impact = checks.locator(".configuration-choice-impact");
+  const impact = checks.locator(`[data-testid='configuration-choice-impact']`);
   await impact.getByText(/^Also changed/).click();
   const related = impact.getByRole("region", { name: "Related choices", exact: true });
   await expect(related).toContainText("Global state binding");

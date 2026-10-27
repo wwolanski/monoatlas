@@ -1,0 +1,48 @@
+@import "@fontsource-variable/inter";
+@import "@radix-ui/themes/styles.css";
+
+/* RepoAtlas design system: surfaces, typography, spacing and interaction. */
+:root {
+  color-scheme: light;
+  --app-bg: #f8f9fb;
+  --surface: #fff;
+  --surface-subtle: #f6f7f9;
+  --border: #e8eaef;
+  --border-strong: #d6dae3;
+  --text: #252933;
+  --muted: #70798a;
+  --accent: #6056ce;
+  --accent-soft: #f0eefd;
+  --success: #39816b;
+  --radius-sm: 5px;
+  --radius-md: 8px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --font-sans: "Inter Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+}
+* { box-sizing: border-box; }
+html, body, #root { margin: 0; min-width: 320px; width: 100%; height: 100%; }
+body { background: var(--app-bg); color: var(--text); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+button, input, select { font: inherit; }
+button, a { -webkit-tap-highlight-color: transparent; }
+button:not(:disabled), a { cursor: pointer; }
+button:disabled { cursor: not-allowed; }
+a { color: inherit; text-decoration: none; }
+code, pre { font-family: var(--font-mono); }
+button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+::selection { background: #e6e2fb; }
+::-webkit-scrollbar { width: 7px; height: 7px; }
+::-webkit-scrollbar-thumb { background: #d9dce4; border: 2px solid transparent; border-radius: 8px; background-clip: padding-box; }
+.radix-themes {
+  --default-font-family: var(--font-sans);
+  --code-font-family: var(--font-mono);
+  --font-size-2: 13px;
+  --font-size-3: 14px;
+  --font-weight-medium: 500;
+  color: var(--text);
+}

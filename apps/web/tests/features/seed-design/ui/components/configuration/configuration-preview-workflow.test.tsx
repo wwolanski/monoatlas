@@ -11,7 +11,7 @@ import type { ArchitectureInput, SeedProject } from "@repoatlas/analyzer/archite
 const projectFor = (architecture: ArchitectureInput) => createSeedProject(createSeedDesign({ architecture, featureNames: ["orders", "billing"] }));
 const openChecks = () => fireEvent.mouseDown(screen.getByRole("tab", { name: /^Linked checks/ }), { button: 0 });
 function policy(project: SeedProject, previousProject?: SeedProject, decisionId = "ui-model", owner = "orders") {
-  const effects = resolveArchitecturePolicyModel({ references: project.references }).effects.filter((effect) => effect.owner === owner && effect.origins.some((origin) => origin.decision.id === decisionId));
+  const effects = resolveArchitecturePolicyModel({ references: project.references }).effects.filter((effect) => effect.owner === owner && effect.origins.some((origin) => origin.decision?.id === decisionId));
   return <Theme><ConfigurationPolicyEffects decisionId={decisionId} owner={owner} project={project} previousProject={previousProject} effects={effects} /></Theme>;
 }
 

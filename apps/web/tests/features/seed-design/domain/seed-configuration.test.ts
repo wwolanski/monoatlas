@@ -95,10 +95,10 @@ describe("structure capability transitions", () => {
     const app = reference.nodes.find((node) => node.nodeId === "repository.app");
     expect(app).toBeDefined();
     const engineOptions = getArchitectureOptions(reference, app ?? null).decisions.find((decision) => decision.id === "global-state-engine")!.options;
-    expect(getSeedDecisionAvailability(reference, "orders", "global-state-engine", engineOptions)
+    expect(getSeedDecisionAvailability(reference, undefined, "global-state-engine", engineOptions)
       .find((option) => option.value === "react")?.available).toBe(true);
 
-    const next = setSeedDecision(configuration, "orders", "global-state-engine", "react");
+    const next = setSeedDecision(configuration, undefined, "global-state-engine", "react");
     expect(next.options.decisions).toMatchObject({
       "global-state-engine": "react", "global-state-subscriptions": "selected",
       "global-state-binding": "hooks", "global-state-access": "actions", "global-state-selectors": "directory",

@@ -1,6 +1,6 @@
 const KINDS = ["responsibility-location", "mechanism-use", "dependency-access", "structural-requirement"];
 const ROLE_VALUES = {
-  role: ["domain", "application", "infrastructure", "ui", "composition"],
+  role: ["domain", "application", "infrastructure", "ui", "composition", "entrypoint", "shared"],
   uiRole: ["components", "hooks", "model", "mapper", "formatter"],
   stateRole: ["store", "selector", "action", "binding", "runtime", "workflow"],
 };
@@ -40,6 +40,9 @@ function binding(value, field, effect, catalog) {
   } else if (value.source === "state-contract") {
     if (value.field !== "statePolicy" || value.id !== undefined) fail(field, "state-contract binding must reference statePolicy");
     if (value.purposes.includes("establishment")) fail(field, "state context cannot establish an effect");
+  } else if (value.source === "catalog-contract") {
+    if (value.id !== effect.module || value.field !== undefined) fail(field, "catalog contract must reference the effect owner module");
+    if (value.purposes.some((purpose) => purpose !== "establishment")) fail(field, "catalog contract can only establish an effect");
   } else fail(field, "unknown binding source");
 }
 
@@ -52,13 +55,19 @@ export function validatePolicyEffectDefinitions(catalog, { ruleIds } = {}) {
   const ids = new Set();
   for (const effect of envelope.definitions) {
     const field = `definitions.${effect?.id}`;
-    object(effect, field, ["id", "label", "description", "policy", "kind", "scope", "module", "subject", "area", "targets", "parameters", "establishedBy", "when", "conditions", "checks", "combination", "projection"]);
+    object(effect, field, ["id", "label", "description", "policy", "kind", "scope", "module", "affects", "subject", "area", "targets", "parameters", "establishedBy", "when", "conditions", "checks", "combination", "projection"]);
     if (!text(effect.id) || !/^[a-z][a-z0-9-]*$/.test(effect.id)) fail(field, "invalid definition ID");
     if (ids.has(effect.id)) fail(field, "definition identity collision");
     ids.add(effect.id);
     for (const key of ["label", "description", "subject"]) if (!text(effect[key])) fail(`${field}.${key}`, "must be a non-empty string");
     const module = catalog.modules[effect.module];
     if (!["repository", "feature"].includes(effect.scope) || !module || module.scope !== effect.scope) fail(field, "module and effect scope must agree and use repository or feature");
+    if (effect.affects !== undefined) {
+      strings(effect.affects, `${field}.affects`, Object.keys(catalog.modules));
+      if (effect.scope !== "repository" || effect.affects.some((id) => catalog.modules[id].scope !== "feature")) {
+        fail(`${field}.affects`, "repository effects may target only feature modules");
+      }
+    }
     if (!catalog.policies[effect.policy]?.modules.includes(effect.module)) fail(field, "unknown policy or effect module outside policy");
     if (!KINDS.includes(effect.kind)) fail(field, "unknown effect kind");
     // Independent prohibitions always survive another effect's permission.
@@ -118,10 +127,11 @@ export function validatePolicyEffectInstances(catalog, instances) {
   if (!Array.isArray(instances)) fail("instances", "must be an array");
   const ids = new Set();
   for (const instance of instances) {
-    object(instance, "instances", ["definitionId", "instanceId", "scope", "owner", "module", "policy", "kind", "subject", "parameters", "origins", "applicability", "area", "targets", "unresolvedInputs", "conditions", "checks", "combination", "projection", "execution"]);
+    object(instance, "instances", ["definitionId", "instanceId", "scope", "owner", "module", "affects", "policy", "kind", "subject", "parameters", "origins", "applicability", "area", "targets", "unresolvedInputs", "conditions", "checks", "combination", "projection", "execution"]);
     const definition = definitions.find(({ id }) => id === instance.definitionId);
     if (!definition) fail("instances", `unknown effect "${instance.definitionId}"`);
     if (instance.scope !== definition.scope || instance.module !== definition.module) fail("instances", "incompatible effect scope or module");
+    if (JSON.stringify(instance.affects ?? []) !== JSON.stringify(definition.affects ?? [])) fail("instances", "incompatible affects targets");
     for (const key of ["policy", "kind", "subject", "combination"]) if (instance[key] !== definition[key]) fail("instances", `incompatible ${key}`);
     const identity = policyEffectInstanceId(definition, instance.owner);
     if (instance.instanceId !== identity || ids.has(identity)) fail("instances", "instance identity collision or invalid identity");
@@ -129,12 +139,15 @@ export function validatePolicyEffectInstances(catalog, instances) {
     object(instance.parameters, "instances.parameters", Object.keys(definition.parameters));
     for (const key of Object.keys(instance.parameters ?? {})) {
       const input = definition.parameters[key];
-      if (input?.source !== "decision") fail("instances", `unknown decision parameter "${key}"`);
       const value = instance.parameters[key];
-      if (value !== null && !Object.hasOwn(catalog.decisions[input.id].options, value)) fail("instances", `incompatible value for decision "${input.id}"`);
+      if (input?.source === "decision") {
+        if (value !== null && !Object.hasOwn(catalog.decisions[input.id].options, value)) fail("instances", `incompatible value for decision "${input.id}"`);
+      } else if (input?.source === "catalog-contract") {
+        if (value !== input.id || input.id !== instance.module) fail("instances", "incompatible catalog contract parameter");
+      } else fail("instances", `unknown decision parameter "${key}"`);
     }
     for (const [name, input] of Object.entries(definition.parameters)) {
-      if (input.source === "decision" && !Object.hasOwn(instance.parameters ?? {}, name)) fail("instances", `missing decision parameter "${name}"`);
+      if (["decision", "catalog-contract"].includes(input.source) && !Object.hasOwn(instance.parameters ?? {}, name)) fail("instances", `missing decision parameter "${name}"`);
     }
     if (!["applicable", "out-of-scope", "unknown"].includes(instance.applicability)) fail("instances", "unknown applicability");
     for (const key of ["area", "targets"]) {
@@ -147,25 +160,30 @@ export function validatePolicyEffectInstances(catalog, instances) {
     if (!Array.isArray(instance.origins)) fail("instances.origins", "must be an array");
     const origins = new Set();
     for (const origin of instance.origins) {
-      object(origin, "instances.origins", ["parameter", "purpose", "decision"]);
+      object(origin, "instances.origins", ["parameter", "purpose", "decision", "catalog"]);
       const input = definition.parameters[origin.parameter];
-      const record = origin.decision;
       const key = JSON.stringify([origin.parameter, origin.purpose]);
-      if (input?.source !== "decision" || !input.purposes.includes(origin.purpose) || origins.has(key) ||
-          record?.kind !== "decision" || record.id !== input.id || record.value !== instance.parameters[origin.parameter] ||
-          record.scope !== catalog.decisions[input.id].scope || record.module !== catalog.decisions[input.id].module ||
-          typeof record.active !== "boolean" || !Array.isArray(record.affectedModules) ||
-          record.affectedModules.some((module) => !Object.hasOwn(catalog.modules, module)) ||
-          !["feature", "configuration", "blueprint", "preset"].includes(record.source) ||
-          record.owner !== (catalog.decisions[input.id].scope === "repository" ? "repository" : instance.owner)) fail("instances.origins", "incompatible decision provenance");
+      if (!input?.purposes.includes(origin.purpose) || origins.has(key)) fail("instances.origins", "incompatible provenance");
+      if (input.source === "decision") {
+        const record = origin.decision;
+        if (!record || origin.catalog !== undefined || record.kind !== "decision" || record.id !== input.id || record.value !== instance.parameters[origin.parameter] ||
+            record.scope !== catalog.decisions[input.id].scope || record.module !== catalog.decisions[input.id].module ||
+            typeof record.active !== "boolean" || !Array.isArray(record.affectedModules) ||
+            record.affectedModules.some((module) => !Object.hasOwn(catalog.modules, module)) ||
+            !["feature", "configuration", "blueprint", "preset"].includes(record.source) ||
+            record.owner !== (catalog.decisions[input.id].scope === "repository" ? "repository" : instance.owner)) fail("instances.origins", "incompatible decision provenance");
+      } else if (input.source === "catalog-contract") {
+        if (origin.decision !== undefined || origin.catalog?.kind !== "catalog-contract" || origin.catalog.id !== input.id ||
+            origin.catalog.module !== instance.module || instance.parameters[origin.parameter] !== input.id) fail("instances.origins", "incompatible catalog contract provenance");
+      } else fail("instances.origins", "only decisions and catalog contracts can establish effects");
       origins.add(key);
     }
     for (const [name, input] of Object.entries(definition.parameters)) {
-      if (input.source === "decision" && instance.parameters[name] !== null && input.purposes.some((purpose) =>
+      if ((input.source === "decision" && instance.parameters[name] !== null || input.source === "catalog-contract") && input.purposes.some((purpose) =>
         !origins.has(JSON.stringify([name, purpose])))) fail("instances.origins", "missing decision provenance");
     }
     if (!Array.isArray(instance.unresolvedInputs)) fail("instances.unresolvedInputs", "must be an array");
-    const context = Object.entries(definition.parameters).filter(([, input]) => input.source !== "decision");
+    const context = Object.entries(definition.parameters).filter(([, input]) => !["decision", "catalog-contract"].includes(input.source));
     if (instance.unresolvedInputs.length !== context.length) fail("instances.unresolvedInputs", "missing context dependencies");
     const unresolved = new Set();
     for (const input of instance.unresolvedInputs) {

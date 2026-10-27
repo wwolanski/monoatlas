@@ -14,15 +14,15 @@ test("application identity derives test paths and exports application-scoped cho
   const root = configuration.getByRole("textbox", { name: "Application root" });
   await expect(identity).toHaveValue("client");
   await expect(root).toHaveValue("client");
-  await expect(configuration.locator(".application-derived-paths")).toContainText("client/src");
-  await expect(configuration.locator(".application-derived-paths")).toContainText("client/src/features");
-  await expect(configuration.locator(".application-derived-paths")).toContainText("client/tests");
+  await expect(configuration.locator(`[data-testid='application-derived-paths']`)).toContainText("client/src");
+  await expect(configuration.locator(`[data-testid='application-derived-paths']`)).toContainText("client/src/features");
+  await expect(configuration.locator(`[data-testid='application-derived-paths']`)).toContainText("client/tests");
 
   await identity.fill("storefront");
   await root.fill("apps/storefront");
-  await expect(configuration.locator(".application-derived-paths")).toContainText("apps/storefront/src");
-  await expect(configuration.locator(".application-derived-paths")).toContainText("apps/storefront/src/features");
-  await expect(configuration.locator(".application-derived-paths")).toContainText("apps/storefront/tests");
+  await expect(configuration.locator(`[data-testid='application-derived-paths']`)).toContainText("apps/storefront/src");
+  await expect(configuration.locator(`[data-testid='application-derived-paths']`)).toContainText("apps/storefront/src/features");
+  await expect(configuration.locator(`[data-testid='application-derived-paths']`)).toContainText("apps/storefront/tests");
 
   await configuration.getByRole("tab", { name: "Tests" }).click();
   await expect(configuration).toContainText("storefront");
@@ -36,8 +36,8 @@ test("application identity derives test paths and exports application-scoped cho
   await expect(coverage).toContainText("Disabled");
   await expect(configuration).toContainText("apps/storefront/tests/e2e/");
   await expect(configuration.getByText("vitest.config.js", { exact: true })).toBeVisible();
-  await expect(configuration.locator(".configuration-test-files code").filter({ hasText: /apps\/storefront\/tests\/features\/orders\/.*\.test\.(ts|tsx)$/ }).first()).toBeVisible();
-  await expect(configuration.locator("details").first()).not.toContainText("coverage: {");
+  await expect(configuration.locator(`[data-testid='configuration-test-files'] code`).filter({ hasText: /apps\/storefront\/tests\/features\/orders\/.*\.test\.(ts|tsx)$/ }).first()).toBeVisible();
+  await expect(configuration.locator(`details`).first()).not.toContainText("coverage: {");
 
   const preview = page.getByRole("button", { name: "Preview seed" });
   await preview.click();
@@ -107,7 +107,7 @@ test("disables Vitest management while keeping browser journeys independently se
   await expect(configuration.getByRole("combobox", { name: "Test runner" })).toHaveCount(0);
   await expect(configuration).not.toContainText("vitest.config.js");
   await expect(configuration).toContainText("client/tests/e2e/");
-  await expect(configuration.locator(".configuration-test-files code").filter({ hasText: /client\/tests\/e2e\/.*\.spec\.ts$/ }).first()).toBeVisible();
+  await expect(configuration.locator(`[data-testid='configuration-test-files'] code`).filter({ hasText: /client\/tests\/e2e\/.*\.spec\.ts$/ }).first()).toBeVisible();
 
   await page.getByRole("button", { name: "Preview seed" }).click();
   const dialog = page.getByRole("dialog", { name: "Start with this structure" });

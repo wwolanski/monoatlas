@@ -12,7 +12,7 @@ describe("scenario source identity", () => {
     (preset, owner, starters, selectors) => {
       const project = createSeedProject(createSeedDesignFromPreset(preset, {
         applications: { client: { kind: "react-client", root: "apps/client" } },
-        architecture: { layers: { application: "logic", ui: "presentation" }, features: {
+        architecture: { layers: { application: "logic", ui: "ui" }, features: {
           [owner]: { decisions: { "state-selectors": selectors, "ui-state-selectors": selectors } },
         } },
         selection: { starters },

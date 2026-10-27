@@ -42,8 +42,8 @@ export function renderSeedImportBlock(values = [], types = []) {
 
 /** Sort application entrypoint imports using the same internal path-group order. */
 export function renderSeedModuleImports(statements) {
-  const entries = statements.map((statement) => {
-    const specifier = statement.match(/from "([^"]+)";/)?.[1];
+  const entries = [...new Set(statements)].map((statement) => {
+    const specifier = statement.match(/(?:from|import) "([^"]+)";/)?.[1];
     if (!specifier) throw new TypeError("Generated application imports must name a module specifier.");
     return [specifier, statement];
   });

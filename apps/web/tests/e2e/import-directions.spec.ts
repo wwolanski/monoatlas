@@ -7,7 +7,7 @@ import { expandTreePath, setSwitchState } from "./helpers.js";
 const source = "client/src/features/orders/ui";
 const allowed = "client/src/features/orders/domain";
 const forbidden = "client/src/features/orders/infrastructure";
-const row = (page: Page, path: string) => page.getByRole("button", { name: `Inspect ${path}`, exact: true }).locator("..");
+const row = (page: Page, path: string) => page.getByRole("button", { name: `Inspect ${path}`, exact: true }).locator(`..`);
 
 test("highlights allowed and forbidden destinations and clears by toggle or view change", async ({ page }) => {
   await page.goto("/structure.html");
@@ -25,11 +25,11 @@ test("highlights allowed and forbidden destinations and clears by toggle or view
   // UI also contains a pure model starter: application runtime imports depend on the source role.
   await expect(row(page, "client/src/features/orders/application")).toHaveAttribute("data-import-status", "conditional");
   await expect(row(page, forbidden)).toHaveAttribute("data-import-status", "forbidden");
-  await row(page, allowed).locator(".policy-status-label").hover();
+  await row(page, allowed).locator(`[data-policy-status]`).hover();
   await expect(page.getByRole("tooltip")).toContainText("Imports from the selected source may target this location");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("tooltip")).toHaveCount(0);
-  await row(page, forbidden).locator(".policy-status-label").hover();
+  await row(page, forbidden).locator(`[data-policy-status]`).hover();
   await expect(page.getByRole("tooltip")).toContainText("Dimmed destinations cannot be imported from the selected source");
   await page.keyboard.press("Escape");
 

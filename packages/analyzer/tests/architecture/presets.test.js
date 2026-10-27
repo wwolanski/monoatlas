@@ -56,7 +56,7 @@ describe("feature-local API presets", () => {
   });
 
   it("keeps renamed layers, policy checks and import roles identical to concrete decisions", () => {
-    const value = architecture({ orders: selection("advanced") }, { layers: { infrastructure: "adapters", application: "usecases", ui: "presentation" } });
+    const value = architecture({ orders: selection("advanced") }, { layers: { infrastructure: "adapters", application: "usecases", ui: "ui" } });
     const result = reference(value);
     const explicit = reference(architecture({ orders: { decisions: { "api-operations": "read-write", "api-contracts": "dto" } } }, { layers: value.layers }));
     expect(result.nodes.map(({ path, role, module }) => ({ path, role, module }))).toEqual(explicit.nodes.map(({ path, role, module }) => ({ path, role, module })));

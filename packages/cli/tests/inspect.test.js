@@ -182,6 +182,10 @@ describe("inspect command", () => {
     for (const text of ["declared", "present (directory)", "feature-layered v2", "Role: infrastructure", "Module: backend-integration", "Feature: orders", "Presence: required", "api-operations=read-write", "scope: feature", "source: feature", "Origin: extension backend-integration", "Policy:", "Checks: not run"]) {
       expect(output[0]).toContain(text);
     }
+    const styleOutput = [];
+    await runRepoAtlas({ root, argv: ["inspect", "src/features/orders/ui/components/View.tsx", "--format=text"], write: (line) => styleOutput.push(line) });
+    expect(styleOutput[0]).toContain("Effect: style-placement");
+    expect(styleOutput[0]).toContain("Cause: activation (establishment) ← catalog contract styling; module: styling");
   });
 
   it.each([

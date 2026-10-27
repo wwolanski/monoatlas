@@ -21,7 +21,7 @@ function selectorProject(decision: string, value: string) {
     ...(decision.startsWith("global") ? { decisions: { [decision]: value } } : { features: { orders: { decisions: { [decision]: value } } } }) });
 }
 function showPolicy(project: SeedProject, decisionId: string, owner = "orders", previousProject?: SeedProject) {
-  const effects = resolveArchitecturePolicyModel({ references: project.references }).effects.filter((effect) => effect.owner === owner && effect.origins.some((origin) => origin.decision.id === decisionId));
+  const effects = resolveArchitecturePolicyModel({ references: project.references }).effects.filter((effect) => effect.owner === owner && effect.origins.some((origin) => origin.decision?.id === decisionId));
   return render(<Theme><ConfigurationPolicyEffects decisionId={decisionId} owner={owner} project={project} previousProject={previousProject} effects={effects} /></Theme>);
 }
 const checks = () => screen.getByRole("tabpanel", { name: /^Linked checks/ });
@@ -61,7 +61,7 @@ describe("choice requirements in configuration", () => {
       expect(within(check(rule)).getByText("New requirement for this choice")).toBeVisible();
       expect(within(checks()).getAllByText(rule, { exact: true })).toHaveLength(1);
     }
-    expect(view.container.querySelector(".configuration-policy-current-choice")).toBeVisible();
+    expect(view.container.querySelector('[data-testid="configuration-policy-current-choice"]')).toBeVisible();
   });
 
   it.each(cases)("shows deactivation on the same rows for $decision", ({ decision, owner }) => {

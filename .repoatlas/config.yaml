@@ -27,6 +27,7 @@ architecture:
     ui: ui
     composition: composition
   decisions:
+    global-style-organization: single-file
     use-case-organization: flat
     http-client: shared
     api-operations: null
@@ -56,6 +57,7 @@ architecture:
     global-state-access: null
     global-state-subscriptions: null
   extensions:
+    global-styles: true
     backend-integration: false
     client-state: false
     server-cache: false
@@ -246,7 +248,7 @@ tools:
       - apps/web/tsconfig.tools.json
   knip:
     enabled: false
-    config: knip.json
+    config: knip.config.js
     directory: null
     project: auto
   output:

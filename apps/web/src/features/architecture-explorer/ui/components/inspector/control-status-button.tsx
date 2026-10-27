@@ -2,6 +2,8 @@ import { IconButton, Tooltip } from "@radix-ui/themes";
 import { CircleCheck, CircleHelp, CircleX, ClipboardCheck, Clock3, EyeOff, PlugZap, PowerOff, ShieldOff, SkipForward, TriangleAlert, Unplug, type LucideIcon } from "lucide-react";
 import { type ReactElement } from "react";
 
+import { cx } from "@web/features/architecture-explorer/ui/components/styles.js";
+
 import type { ControlCoverage, ControlStatus } from "@repoatlas/analyzer/architecture";
 
 type RuleControl = ControlCoverage["rules"][number];
@@ -26,10 +28,10 @@ export function ControlStatusButton({ rule }: { rule: RuleControl }): ReactEleme
   const { label, description, Icon, color } = statuses[rule.status];
   const configuration = rule.configuration.enabled === null ? "unknown" : rule.configuration.enabled ? "enabled" : "disabled";
   const exception = rule.configuration.excepted === null ? "unknown" : rule.configuration.excepted ? "matched" : "none";
-  return <Tooltip side="left" delayDuration={200} maxWidth="360px" content={<div className="control-status-tooltip">
+  return <Tooltip side="left" delayDuration={200} maxWidth="360px" content={<div className={cx("control-status-tooltip")}>
     <strong>{rule.ruleId} · {label}</strong><p>{description}</p>
     <p>Runtime configuration: {configuration}; path exception: {exception}.</p>
     {rule.executors.map(({ executor, availability, status, error }) => <p key={`${executor.provider}:${executor.integration}:${executor.rule}`}>{executor.provider} / {executor.integration}: availability {availability}, status {statuses[status].label}.{error && ` ${error}`}</p>)}
     {rule.findings.length > 0 && <p>{rule.findings.length} reported finding{rule.findings.length === 1 ? "" : "s"}.</p>}
-  </div>}><IconButton type="button" size="1" variant="ghost" color={color} className="control-status-button" data-status={rule.status} aria-label={`Control status for ${rule.ruleId}: ${label}`}><Icon size={16} aria-hidden="true" /></IconButton></Tooltip>;
+  </div>}><IconButton type="button" size="1" variant="ghost" color={color} className={cx("control-status-button")} data-status={rule.status} aria-label={`Control status for ${rule.ruleId}: ${label}`}><Icon size={16} aria-hidden="true" /></IconButton></Tooltip>;
 }

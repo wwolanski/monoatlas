@@ -83,17 +83,17 @@ test("opens per-location details and other disclosures, then Escape restores foc
   const { details } = await expandEdit(dialog, edit);
   const change = details.getByRole("button", { name: /^Inspect Presentation hook local state change \d+$/ }).first();
   await expect(change).toHaveAttribute("aria-expanded", "false");
-  const row = change.locator("xpath=ancestor::tr[1]");
+  const row = change.locator(`xpath=ancestor::tr[1]`);
   await change.click();
   await expect(change).toHaveAttribute("aria-expanded", "true");
   const detailsId = await change.getAttribute("aria-controls");
   const detailRow = details.locator(`[id="${detailsId}"]`);
-  const decisionMark = page.locator('[data-decision-id="ui-local-state"] > .module-decision-heading .semantic-mark');
-  const effectMark = row.locator(".contract-history-identity .semantic-mark");
+  const decisionMark = page.locator(`[data-decision-id="ui-local-state"]`).getByTestId("module-decision-mark");
+  const effectMark = row.getByTestId("contract-history-identity").locator(`[data-identity-mark]`);
   await expect(effectMark).toHaveAttribute("data-color", await decisionMark.getAttribute("data-color") ?? "");
-  await expect(effectMark.locator("svg")).toHaveAttribute("data-icon", await decisionMark.locator("svg").getAttribute("data-icon") ?? "");
+  await expect(effectMark.locator(`svg`)).toHaveAttribute("data-icon", await decisionMark.locator(`svg`).getAttribute("data-icon") ?? "");
 
-  const conditions = detailRow.locator("details").filter({ hasText: "Conditions by location" });
+  const conditions = detailRow.locator(`details`).filter({ hasText: "Conditions by location" });
   await expect(conditions).toHaveJSProperty("open", false);
   await conditions.getByText("Conditions by location", { exact: true }).click();
   await expect(conditions).toHaveJSProperty("open", true);
@@ -102,7 +102,7 @@ test("opens per-location details and other disclosures, then Escape restores foc
   await expect(conditions).toContainText("client/src/features/orders/ui");
 
   for (const name of ["Locations and permissions", "Value sources", "Related checks"]) {
-    const disclosure = detailRow.locator("details").filter({ hasText: name });
+    const disclosure = detailRow.locator(`details`).filter({ hasText: name });
     await expect(disclosure).toHaveJSProperty("open", false);
     await disclosure.getByText(name, { exact: true }).click();
     await expect(disclosure).toHaveJSProperty("open", true);

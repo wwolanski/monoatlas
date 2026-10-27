@@ -12,6 +12,7 @@ import {
 import { uiHookPlacement } from "#src/domain/rules/registry/architecture/ui-hook-placement.js";
 import { uiModelPlacement } from "#src/domain/rules/registry/architecture/ui-model-placement.js";
 import { uiModelRuntimeBoundary, uiFormatterMapperBoundary } from "#src/domain/rules/registry/architecture/ui-model-purity.js";
+import { stylePolicyMessages } from "#src/domain/rules/registry/architecture/style-policy.js";
 import { applicationToInfrastructure } from "#src/domain/rules/registry/architecture/application-to-infrastructure.js";
 import { applicationToUi } from "#src/domain/rules/registry/architecture/application-to-ui.js";
 import { crossModuleDeepImport } from "#src/domain/rules/registry/architecture/cross-module-deep-import.js";
@@ -164,6 +165,7 @@ export const architectureMessages = {
   uiModelPlacement: configured(uiModelPlacement),
   uiModelRuntimeBoundary: configured(uiModelRuntimeBoundary),
   uiFormatterMapperBoundary: configured(uiFormatterMapperBoundary),
+  ...stylePolicyMessages,
 };
 
 const packageLayerSuccessors = new Set([
@@ -205,4 +207,18 @@ for (const [name, definition] of Object.entries(architectureMessages)) {
   ] : [];
   architectureMessages[name] = withProjectionLimitation(definition,
     "The checker enforces resolved import relationships, but no shared spatial policy evaluator represents this constraint.", inputs);
+}
+
+const cssDependencyRules = new Set(["BOUNDARY-003", "BOUNDARY-005", "BOUNDARY-007", "BOUNDARY-009", "BOUNDARY-019", "BOUNDARY-020", "BOUNDARY-021", "BOUNDARY-022", "BOUNDARY-023"]);
+for (const [name, definition] of Object.entries(architectureMessages)) {
+  if (!cssDependencyRules.has(definition.code)) continue;
+  architectureMessages[name] = {
+    ...definition,
+    executors: [...definition.executors, {
+      provider: "repoatlas",
+      integration: "native",
+      rule: "style-policy",
+      file: "src/infrastructure/repository/checks/styles.js",
+    }],
+  };
 }

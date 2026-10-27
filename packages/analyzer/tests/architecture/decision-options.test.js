@@ -90,7 +90,7 @@ describe("getArchitectureOptions", () => {
   });
 
   it("isolates orders and billing choices and preserves custom layer names", () => {
-    const ref = reference({ layers: { domain: "core", application: "usecases", infrastructure: "adapters", ui: "presentation", composition: "wiring" },
+    const ref = reference({ layers: { domain: "core", application: "usecases", infrastructure: "adapters", ui: "ui", composition: "wiring" },
       features: { orders: { extensions: { "backend-integration": true }, decisions: { "api-operations": "read-write" } }, billing: {} } });
     const orders = get(ref, "/features/orders");
     const billingRef = createReferenceArchitecture({ architecture: ref.architecture, paths, featureName: "billing" });

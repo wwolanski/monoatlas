@@ -16,7 +16,7 @@ function fixture() {
   const root = temporaryRoot();
   const config = explicitFixtureConfig({
     paths: { source: "client/src", features: "client/src/modules", packages: null, tests: null, tsconfig: null },
-    architecture: { profile: "feature-layered", version: 2, layers: { infrastructure: "adapters", ui: "presentation" },
+    architecture: { profile: "feature-layered", version: 2, layers: { infrastructure: "adapters", ui: "ui" },
       extensions: { "backend-integration": true },
       features: { orders: { decisions: { "api-operations": "read-write", "api-contracts": "dto" } } } },
   }, { featureNames: ["orders", "billing"] });
@@ -52,7 +52,7 @@ describe("public repository path inspection", () => {
     config.architecture.features.orders.decisions["ui-local-state"] = "components-and-hooks";
     config.rules = { "STATE-011": false };
     fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(config));
-    const target = "client/src/modules/orders/presentation/components/View.tsx";
+    const target = "client/src/modules/orders/ui/components/View.tsx";
     fs.mkdirSync(path.dirname(path.join(root, target)), { recursive: true });
     fs.writeFileSync(path.join(root, target), "export {};\n");
     const before = snapshot(root);
@@ -77,8 +77,8 @@ describe("public repository path inspection", () => {
     config.architecture.features.orders.decisions["ui-local-state"] = "components-and-hooks";
     config.architecture.features.billing.decisions["ui-local-state"] = "components";
     fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(config));
-    const orders = inspectRepositoryPath({ root, target: "client/src/modules/orders/presentation/components" });
-    const billing = inspectRepositoryPath({ root, target: "client/src/modules/billing/presentation/components" });
+    const orders = inspectRepositoryPath({ root, target: "client/src/modules/orders/ui/components" });
+    const billing = inspectRepositoryPath({ root, target: "client/src/modules/billing/ui/components" });
     const effect = (result) => result.policy.effects.find(({ effect }) => effect.definitionId === "ui-local-state").effect;
     expect(effect(orders)).toMatchObject({ owner: "orders", parameters: { hooks: "directory" } });
     expect(effect(billing)).toMatchObject({ owner: "billing", parameters: { hooks: "directory" } });
@@ -88,8 +88,9 @@ describe("public repository path inspection", () => {
     expect(hookEffect(orders)).toBeUndefined();
     expect(hookEffect(billing).effect).toMatchObject({ owner: "billing", parameters: { mode: "components" } });
     const repository = inspectRepositoryPath({ root, target: "client/src/shared" });
-    expect(repository.policy.effects).toEqual([]);
-    expect(repository.policy.controls).toEqual([]);
+    expect(repository.policy.effects.every(({ effect }) => effect.owner === "repository")).toBe(true);
+    expect(repository.policy.controls.every(({ effects }) => effects.every(({ effect }) => effect.scope === "repository" && effect.owner === "repository"))).toBe(true);
+    expect(repository.policy.controls.map(({ ruleId }) => ruleId)).toEqual(expect.arrayContaining(["STYLE-001", "STYLE-002"]));
     expect(JSON.stringify(repository)).not.toContain('"owner":"example"');
     const unknown = inspectRepositoryPath({ root, target: "client/src/modules/orders/misc/api" });
     expect(unknown.policy.status).toBe("unrecognized");
@@ -134,8 +135,9 @@ describe("public repository path inspection", () => {
     const result = inspectRepositoryPath({ root, target: "." });
     expect(result.path).toBe(".");
     expect(result.feature).toBeNull();
-    expect(result.policy.effects).toEqual([]);
-    expect(result.policy.controls).toEqual([]);
+    expect(result.policy.effects.every(({ effect }) => effect.owner === "repository")).toBe(true);
+    expect(result.policy.controls.every(({ effects }) => effects.every(({ effect }) => effect.scope === "repository" && effect.owner === "repository"))).toBe(true);
+    expect(result.policy.controls.map(({ ruleId }) => ruleId)).toEqual(expect.arrayContaining(["STYLE-001", "STYLE-002"]));
     expect(JSON.stringify(result)).not.toContain('"owner":"example"');
   });
 
@@ -199,11 +201,11 @@ describe("public repository path inspection", () => {
 
   it("accepts direct files allowed by a closed boundary but not arbitrary nested directories", () => {
     const { root } = fixture();
-    const target = "client/src/modules/orders/presentation/view.tsx";
+    const target = "client/src/modules/orders/ui/view.tsx";
     fs.mkdirSync(path.dirname(path.join(root, target)), { recursive: true });
     fs.writeFileSync(path.join(root, target), "export {};\n");
-    expect(inspectRepositoryPath({ root, target })).toMatchObject({ status: "within-boundary", node: { role: "ui", path: "client/src/modules/orders/presentation" } });
-    expect(inspectRepositoryPath({ root, target: "client/src/modules/orders/presentation/custom/view.tsx" }).status).toBe("unrecognized");
+    expect(inspectRepositoryPath({ root, target })).toMatchObject({ status: "within-boundary", node: { role: "ui", path: "client/src/modules/orders/ui" } });
+    expect(inspectRepositoryPath({ root, target: "client/src/modules/orders/ui/custom/view.tsx" }).status).toBe("unrecognized");
   });
 
   it("accepts relative and lexical absolute targets through a symlinked repository root", () => {

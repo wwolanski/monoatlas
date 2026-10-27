@@ -1,0 +1,80 @@
+.panelHeading { padding: 24px 20px 20px; }
+
+.panelTitleRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.panelHeading h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -.2px;
+  line-height: 1.4;
+}
+
+.sectionLabel {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: .09em;
+  line-height: 1.5;
+  text-transform: uppercase;
+}
+
+.panelHeading > .sectionLabel { margin: 0; font-size: 9px; letter-spacing: .13em; }
+.sectionLabel > span { color: #aaaeba; font-variant-numeric: tabular-nums; }
+.visuallyHidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
+.searchField {
+  background: #f7f8fa;
+  border: 1px solid transparent;
+  box-shadow: none;
+}
+
+.searchField:focus-within { border-color: var(--iris-7); }
+.searchField input { font-size: 12px; }
+
+.field { display: flex; flex-direction: column; gap: 7px; width: 100%; }
+.fieldLabel { color: #535967; font-size: 12px; font-weight: 500; }
+.fieldSelect { width: 100%; justify-content: space-between; font-size: 12px; background: white; }
+
+.statusBadge {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: #f0f1f4;
+  color: #777e8d;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.toneSuccess,
+.toneDeterministic { background: #edf5f1; color: #4a8270; }
+.toneInfo,
+.toneStaticApproximation { background: #f0f2fb; color: #6a74a6; }
+.toneError { background: #fbedee; color: #b45b63; }
+
+.emptyState {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 80px 24px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.emptyState > svg { width: 26px; height: 26px; color: #b5bac6; }
+.emptyState h3 { margin: 18px 0 4px; color: #636b7b; font-size: 14px; font-weight: 500; }
+.emptyState p { max-width: 300px; margin: 0; font-size: 12px; }

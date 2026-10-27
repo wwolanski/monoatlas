@@ -33,7 +33,7 @@ function decisionChanges(before: SeedProject, after: SeedProject, decisionId: st
 export function policySelectionChange(project: SeedProject, previousProject: SeedProject | undefined, decisionId: string, owner: string): PolicySelectionChange {
   const current = resolveRuleApplications({ references: project.references });
   const model = resolveArchitecturePolicyModel({ references: project.references });
-  const linked = (effect: typeof model.effects[number]): boolean => effect.owner === owner && effect.origins.some((origin) => origin.decision.id === decisionId);
+  const linked = (effect: typeof model.effects[number]): boolean => effect.owner === owner && effect.origins.some((origin) => origin.decision?.id === decisionId);
   const effects = model.effects.filter(linked);
   if (!previousProject || previousProject === project) return { applications: current.applications, effects, comparison: null, configurationOnly: false, details: null };
   const previous = resolveRuleApplications({ references: previousProject.references });

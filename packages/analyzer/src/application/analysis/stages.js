@@ -24,6 +24,12 @@ export const analysisStages = Object.freeze([
     ...["STRUCTURE-003", "STRUCTURE-004", "STRUCTURE-005", "STRUCTURE-006", "STRUCTURE-007"].map((ruleId) => native("reference-structure", ruleId)),
     native("reference-structure", "PLACEMENT-003"),
   ] },
+  { id: "style-policy", commands: repositoryCommands, executors: [
+    ...["STYLE-001", "STYLE-002", "STYLE-003", "STYLE-004", "STYLE-005", "STYLE-006",
+      "BOUNDARY-003", "BOUNDARY-005", "BOUNDARY-007", "BOUNDARY-009",
+      "BOUNDARY-019", "BOUNDARY-020", "BOUNDARY-021", "BOUNDARY-022", "BOUNDARY-023"]
+      .map((ruleId) => native("style-policy", ruleId)),
+  ] },
   { id: "source-directory", commands: repositoryCommands, executors: [native("source-directory", "STRUCTURE-001")] },
   { id: "file-lines", commands: repositoryCommands, executors: [native("file-lines", "QUALITY-001")] },
   { id: "test-public-api", commands: repositoryCommands, executors: [native("test-only-public-export", "TEST-002")] },

@@ -53,6 +53,10 @@ describe("repository configuration JSON schema", () => {
     const applicationPaths = materializeRepositoryConfig({ applications: { client: { kind: "react-client", root: "client" } } });
     applicationPaths.paths.source = "src";
     expect(valid(applicationPaths)).toBe(false);
+
+    const renamedUi = materializeRepositoryConfig({ architecture: {} });
+    renamedUi.architecture.layers.ui = "presentation";
+    expect(valid(renamedUi)).toBe(false);
   });
 
   it("accepts explicit nulls while keeping architecture and scaffolding structure strict", () => {

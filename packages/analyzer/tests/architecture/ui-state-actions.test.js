@@ -8,10 +8,10 @@ describe("UI state action organization", () => {
   it.each(["react", "zustand", "custom"].flatMap((engine) => ["colocated", "directory"].flatMap((selectors) =>
     ["colocated", "directory"].map((actions) => ({ engine, selectors, actions })))))("composes $engine with $selectors selectors and $actions actions", ({ engine, selectors, actions }) => {
     const reference = createReferenceArchitecture({ featureName: "orders", architecture: {
-      extensions: { "ui-state": true }, layers: { ui: "presentation" },
+      extensions: { "ui-state": true }, layers: { ui: "ui" },
       decisions: { "ui-state-engine": engine, "ui-state-selectors": selectors, "ui-state-actions": actions },
     } });
-    const prefix = "src/features/orders/presentation/state";
+    const prefix = "src/features/orders/ui/state";
     const actionNode = reference.nodes.find((node) => node.path === `${prefix}/actions`);
     expect(Boolean(actionNode)).toBe(actions === "directory");
     expect(reference.nodes.some((node) => node.path === `${prefix}/selectors`)).toBe(selectors === "directory");

@@ -126,7 +126,7 @@ try {
           domain: "model",
           application: "use-cases",
           infrastructure: "adapters",
-          ui: "presentation",
+          ui: "ui",
           composition: "assembly",
         },
         decisions: { "ui-state-selectors": selector },
@@ -150,7 +150,7 @@ try {
         domain: "model",
         application: "use-cases",
         infrastructure: "adapters",
-        ui: "presentation",
+        ui: "ui",
         composition: "assembly",
       },
     },
@@ -159,7 +159,7 @@ try {
   materialize(noDemoProject, noDemoRoot, installedModules);
   const noDemoFiles = Object.fromEntries(noDemoProject.entries.filter((entry) => entry.kind === "file")
     .map((entry) => [entry.path, entry.content]));
-  const noDemoGreeting = noDemoFiles["web/client/src/features/orders/presentation/components/greeting-form.tsx"];
+  const noDemoGreeting = noDemoFiles["web/client/src/features/orders/ui/components/greeting-form.tsx"];
   assert.match(noDemoGreeting, /useUiState\(\)/,
     "the ordinary greeting form should consume native state even when the optional state demo is absent");
   assert.match(noDemoGreeting, /actions\.editDraft/,
@@ -170,10 +170,10 @@ try {
 
   const noDemoConfigPath = path.join(noDemoRoot, ".repoatlas/config.yaml");
   const configBefore = fs.readFileSync(noDemoConfigPath, "utf8");
-  const selectorDirectory = "web/client/src/features/orders/presentation/state/selectors";
+  const selectorDirectory = "web/client/src/features/orders/ui/state/selectors";
   const preservedPaths = [
-    "web/client/src/features/orders/presentation/state/store/state.ts",
-    "web/client/src/features/orders/presentation/components/greeting-form.tsx",
+    "web/client/src/features/orders/ui/state/store/state.ts",
+    "web/client/src/features/orders/ui/components/greeting-form.tsx",
   ];
   const preservedSources = new Map(preservedPaths.map((relative) =>
     [relative, fs.readFileSync(path.join(noDemoRoot, relative), "utf8")]));
@@ -321,7 +321,7 @@ import { createRoot } from "react-dom/client";
 import { ApplicationProviders } from "@/app/providers/_query-client-provider.example.js";
 
 import { FeatureProductFiltersScope, GreetingFeature, OrdersFeature, StateMissingProviderProbe } from "@/features/orders/index.js";
-import "@/shared/ui/globals.css";
+import "@/shared/ui/styles/globals.css";
 
 import type { ReactElement, ReactNode } from "react";
 

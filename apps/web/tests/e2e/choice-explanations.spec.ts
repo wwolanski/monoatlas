@@ -56,7 +56,7 @@ test("keeps the next choice popup open when the previous popup finishes closing"
   await page.clock.install({ time: new Date("2026-01-01T10:00:00Z") });
   await page.goto("/structure.html");
   await category(page, "UI");
-  await page.addStyleTag({ content: '.architecture-choice-popup { animation: none !important; }' });
+  await page.addStyleTag({ content: "[data-testid='architecture-choice-popup'] { animation: none !important; }" });
   await page.clock.pauseAt(new Date("2026-01-01T11:00:00Z"));
   await page.getByRole("combobox", { name: "React local state policy", exact: true }).press("Enter");
   await page.getByRole("radio", { name: "Components + presentation hooks", exact: true }).press("Space");
@@ -87,7 +87,7 @@ test("explains the unavailable React direct API choice and restores focus", asyn
   await info.click();
   const dialog = page.getByRole("dialog", { name: "Why is this choice unavailable?" });
   await expect(dialog).toBeVisible();
-  const blocking = dialog.locator('.dependency-relationship[data-satisfied="false"]');
+  const blocking = dialog.locator(`[data-testid="dependency-relationship"][data-satisfied="false"]`);
   await expect(blocking).toHaveCount(1);
   await expect(blocking).toContainText("Direct API");
   await expect(blocking).toContainText("Shared UI state implementation");
@@ -121,7 +121,7 @@ test("opens an incoming dependency explanation entirely with the keyboard", asyn
   await expect(info).toBeFocused();
   await page.keyboard.press("Enter");
   const dialog = page.getByRole("dialog", { name: "Why is this choice unavailable?" });
-  const blocking = dialog.locator('.dependency-relationship[data-satisfied="false"]');
+  const blocking = dialog.locator(`[data-testid="dependency-relationship"][data-satisfied="false"]`);
   await expect(blocking).toContainText("Shared UI state implementation");
   await expect(blocking).toContainText("React reducer + context");
   await expect(blocking).toContainText("Separate hooks");

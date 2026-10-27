@@ -1,5 +1,5 @@
 import { catalog } from "@web/shared/ui/architecture/model/catalog-presentation.js";
-import { parameterLabel, readableValue } from "@web/shared/ui/architecture/model/policy-effect-presentation.js";
+import { parameterLabel, policyOriginLabel, policyOriginTitle, readableValue } from "@web/shared/ui/architecture/model/policy-effect-presentation.js";
 
 import type { PolicyEffectComparisonEntry, PolicyEffectLocation, ResolvedPolicyEffect, SemanticIdentity } from "@repoatlas/analyzer/architecture";
 
@@ -12,14 +12,20 @@ export function contractIdentity(effect: ResolvedPolicyEffect): SemanticIdentity
   return (binding?.source === "decision" ? catalog.decisions[binding.id]?.identity : undefined) ?? catalog.modules[effect.module].identity;
 }
 
-export function changedParameters(change: PolicyEffectComparisonEntry): { key: string; label: string; before: string; after: string }[] {
+export function changedParameters(change: PolicyEffectComparisonEntry): { key: string; label: string; before: string; after: string; title?: string }[] {
   const keys = [...new Set([...Object.keys(change.before?.parameters ?? {}), ...Object.keys(change.after?.parameters ?? {})])];
   return keys.filter((key) => change.before?.parameters[key] !== change.after?.parameters[key]).map((key) => {
     const origin = (change.after?.origins ?? change.before?.origins)?.find((item) => item.parameter === key);
-    const decisionId = origin?.decision.id;
+    const decisionId = origin?.decision?.id;
     const value = (effect: ResolvedPolicyEffect | null): string => effect && Object.hasOwn(effect.parameters, key)
       ? readableValue(key, effect.parameters[key], decisionId) : "Absent";
-    return { key, label: parameterLabel(key, decisionId), before: value(change.before), after: value(change.after) };
+    return {
+      key,
+      label: origin?.catalog ? `${policyOriginLabel(origin)} · ${parameterLabel(key)}` : parameterLabel(key, decisionId),
+      ...(origin ? { title: policyOriginTitle(origin) } : {}),
+      before: value(change.before),
+      after: value(change.after),
+    };
   });
 }
 

@@ -1,7 +1,7 @@
 import { classifyUiModelFile } from "#src/domain/architecture/ui-model-contract.js";
 import { importBoundaryPolicyCatalog } from "#src/domain/architecture/import-boundary-policies.js";
 
-const codeFile = /\.(?:[cm]?[jt]s|[jt]sx)$/;
+const codeFile = /\.(?:[cm]?[jt]s|[jt]sx|css)$/;
 const signature = (context) => JSON.stringify(context);
 const within = (path, parent) => path === parent || path.startsWith(`${parent}/`);
 

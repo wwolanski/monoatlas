@@ -13,8 +13,8 @@ describe("architecture seed projection", () => {
     expect(plan.entries.filter((entry) => entry.contentKind === "base").every((entry) => entry.required)).toBe(true);
     expect(plan.entries.find((entry) => entry.nodeId === "repository.app-main")).toMatchObject({ contentKind: "base", required: true });
     expect(plan.entries.find((entry) => entry.exampleSet === "inventory-reservation" && entry.kind === "file")).toBeDefined();
-    for (const suffix of ["ui/model", "ui/hooks", "application/state/selectors"]) {
-      const boundary = reference.nodes.find((node) => node.path.endsWith(suffix));
+    for (const nodeId of ["feature.ui-model", "feature.ui-hooks", "feature.state-selectors.directory.state-selectors"]) {
+      const boundary = reference.nodes.find((node) => node.nodeId === nodeId && node.owner === "orders");
       expect(boundary).toMatchObject({ presence: "optional", required: false });
       expect(plan.entries.some((entry) => entry.path === boundary.path)).toBe(false);
     }
@@ -41,7 +41,7 @@ describe("architecture seed projection", () => {
     expect(plan.apiVersion).toBe("repoatlas.architecture-seed/v2");
     expect(plan.entries.map((entry) => entry.path)).toEqual(expect.arrayContaining([
       "src/app/main.ts", "src/app/routes/routes.ts", "src/app/providers/dependencies.ts",
-      "src/shared/domain/domain.ts", "src/shared/ui/globals.css",
+      "src/shared/domain/domain.ts", "src/shared/ui/styles/globals.css",
       "src/features/orders/index.ts", "src/features/orders/domain/model.ts",
       "src/features/orders/application/ports/ports.ts", "src/features/orders/application/use-cases/use-cases.ts",
       "src/features/orders/infrastructure/storage/storage.ts", "src/features/orders/composition/create-feature.ts",

@@ -188,12 +188,13 @@ export type PolicyEffectInput = {
   readonly purposes: readonly PolicyEffectPurpose[];
 } & (
   | { readonly source: "decision"; readonly id: string }
+  | { readonly source: "catalog-contract"; readonly id: string }
   | { readonly source: "role"; readonly field: "role" | "uiRole" | "stateRole" | "owner" | "module" }
   | { readonly source: "state-contract"; readonly field: "statePolicy" }
 );
 
 export interface PolicyEffectSelector {
-  readonly role?: readonly ArchitectureLayer[];
+  readonly role?: readonly (ArchitectureLayer | "entrypoint")[];
   readonly uiRole?: readonly ("components" | "hooks" | "model" | "mapper" | "formatter")[];
   readonly stateRole?: readonly ArchitectureStatePolicy["responsibility"][];
 }
@@ -206,6 +207,8 @@ export interface PolicyEffectDefinition {
   readonly kind: PolicyEffectKind;
   readonly scope: ArchitectureScope;
   readonly module: string;
+  /** Additional modules whose resolved targets are constrained by this owner. */
+  readonly affects?: readonly string[];
   readonly subject: string;
   readonly area: PolicyEffectSelector;
   readonly targets: PolicyEffectSelector;
@@ -229,18 +232,20 @@ export interface PolicyEffectInstance {
   readonly scope: ArchitectureScope;
   readonly owner: string;
   readonly module: string;
+  readonly affects?: readonly string[];
   readonly policy: string;
   readonly kind: PolicyEffectKind;
   readonly subject: string;
   readonly parameters: Readonly<Record<string, string | null>>;
   readonly origins: readonly {
     readonly parameter: string; readonly purpose: PolicyEffectPurpose;
-    readonly decision: ArchitectureDecisionRecord & { readonly kind: "decision" };
+    readonly decision?: ArchitectureDecisionRecord & { readonly kind: "decision" };
+    readonly catalog?: { readonly kind: "catalog-contract"; readonly id: string; readonly module: string };
   }[];
   readonly applicability: PolicyEffectApplicability;
   readonly area: PolicyEffectSelector;
   readonly targets: PolicyEffectSelector;
-  readonly unresolvedInputs: readonly (Exclude<PolicyEffectInput, { readonly source: "decision" }> & {
+  readonly unresolvedInputs: readonly (Exclude<PolicyEffectInput, { readonly source: "decision" | "catalog-contract" }> & {
     readonly parameter: string; readonly status: "context-required";
   })[];
   readonly conditions: PolicyEffectDefinition["conditions"];
@@ -285,7 +290,7 @@ export type PolicyModelBoundary = Pick<ArchitectureReferenceNode,
   "path" | "kind" | "nodeId" | "owner" | "role" | "module" | "uiRole" | "stateRole" |
   "statePolicy" | "presence" | "open" | "allowFiles" | "provenance">;
 
-export type PolicyEffectContextInput = Exclude<PolicyEffectInput, { readonly source: "decision" }> & {
+export type PolicyEffectContextInput = Exclude<PolicyEffectInput, { readonly source: "decision" | "catalog-contract" }> & {
   readonly parameter: string;
 } & (
   | { readonly status: "resolved"; readonly value: string | ArchitectureStatePolicy | null; readonly origins: readonly ArchitectureOrigin[] }

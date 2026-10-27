@@ -1,6 +1,7 @@
 import { catalog } from "@web/shared/ui/architecture/model/catalog-presentation.js";
 import { parameterLabel, readableValue } from "@web/shared/ui/architecture/model/policy-effect-presentation.js";
 
+import styles from "@web/features/seed-design/ui/components/configuration/configuration-policy-effects.module.css";
 import { applicationParameterChanges, boundaryPaths, policyValue } from "@web/features/seed-design/ui/model/policy-check-presentation.js";
 
 import type { RuleApplication } from "@repoatlas/analyzer/architecture";
@@ -17,18 +18,18 @@ export function ConfigurationRuleApplication({ application, before, comparing = 
     return owner >= 0 ? segments.slice(owner + 1).join("/") || path : path;
   };
   const label = catalog.policyEffects.definitions.find(({ id }) => id === application.target.id)?.label;
-  return <div className="configuration-rule-application">
-    {activationChanged && <p className="configuration-check-change">{application.applicability === "applicable" ? "New requirement for this choice" : application.applicability === "out-of-scope" ? "No longer required for this choice" : "Activation needs configuration"}</p>}
+  return <div className={`${styles["configuration-rule-application"]}`}>
+    {activationChanged && <p className={`${styles["configuration-check-change"]}`}>{application.applicability === "applicable" ? "New requirement for this choice" : application.applicability === "out-of-scope" ? "No longer required for this choice" : "Activation needs configuration"}</p>}
     {!application.controls.enabled && <p>Disabled in configuration.</p>}
     {application.applicability === "out-of-scope" && !activationChanged && <p>Not required for this choice.</p>}
     {application.applicability === "unknown" && <p>More configuration is needed to determine whether this requirement applies.</p>}
-    {parameters.length > 0 && <dl className="configuration-check-diff" aria-label="Changed parameters">{parameters.map((parameter) => <div key={parameter.label}><dt>{parameter.label}</dt><dd><span>{parameter.before}</span><span aria-hidden="true"> → </span><strong>{parameter.after}</strong></dd></div>)}</dl>}
-    {(added.length > 0 || removed.length > 0) && <div className="configuration-check-path-diff" aria-label="Changed locations">
+    {parameters.length > 0 && <dl className={`${styles["configuration-check-diff"]}`} aria-label="Changed parameters">{parameters.map((parameter) => <div key={parameter.label}><dt>{parameter.label}</dt><dd><span>{parameter.before}</span><span aria-hidden="true"> → </span><strong>{parameter.after}</strong></dd></div>)}</dl>}
+    {(added.length > 0 || removed.length > 0) && <div className={`${styles["configuration-check-path-diff"]}`} aria-label="Changed locations">
       {removed.map((path) => <p key={`removed:${path}`}><span>−</span><code title={path}>{pathLabel(path)}</code></p>)}
       {added.map((path) => <p key={`added:${path}`}><span>+</span><code title={path}>{pathLabel(path)}</code></p>)}
     </div>}
-    <details className="configuration-policy-disclosure"><summary>{label ?? "Scope & conditions"}</summary>
-      <div className="configuration-policy-disclosure-body">
+    <details className={`${styles["configuration-policy-disclosure"]}`}><summary>{label ?? "Scope & conditions"}</summary>
+      <div className={`${styles["configuration-policy-disclosure-body"]}`}>
         {application.target.paths.length > 0 && <div><h5>Locations</h5><ul>{boundaryPaths(application.target.paths).map((path) => <li key={path}><code>{path}</code></li>)}</ul></div>}
         <dl>{Object.entries(application.parameters).map(([key, value]) => {
           const input = catalog.policyEffects.definitions.find(({ id }) => id === application.target.id)?.parameters[key];

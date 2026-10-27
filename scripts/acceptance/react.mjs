@@ -242,7 +242,7 @@ export function UnsafeRender(): ReactElement {
   run("git", ["init", "--quiet"]);
   const design = createSeedDesign({ runtime: "react-vite", featureNames: ["orders", "billing"],
     applications: { client: { kind: "react-client", root: "web/client" } },
-    architecture: { layers: { domain: "business", application: "logic", ui: "presentation" },
+    architecture: { layers: { domain: "business", application: "logic", ui: "ui" },
       extensions: { "backend-integration": true, "client-state": true },
       decisions: { "use-case-organization": "read-write" } },
     selection: { examples: [{ id: "inventory-reservation", owner: "orders" }] },

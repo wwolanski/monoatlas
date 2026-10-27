@@ -6,30 +6,30 @@ test("opens policy effects beside configuration and reveals checks and limits on
   await configuration.getByRole("tab", { name: "UI", exact: true }).click();
   const trigger = configuration.getByRole("button", { name: "Policy effects for Presentation hooks placement", exact: true });
   await expect(trigger).toHaveAttribute("aria-expanded", "false");
-  await expect(trigger.locator(":scope > svg")).toHaveCSS("transform", "none");
-  const tree = page.locator(".file-tree");
+  await expect(trigger.locator(`:scope > svg`)).toHaveCSS("transform", "none");
+  const tree = page.getByTestId("file-tree");
   const treeWidthBefore = (await tree.boundingBox())!.width;
   await trigger.focus();
   await page.keyboard.press("Enter");
   const effects = configuration.getByRole("region", { name: "Policy effects for Presentation hooks placement", exact: true });
   await expect(trigger).toHaveAttribute("aria-expanded", "true");
-  await expect(trigger.locator(":scope > svg")).toHaveCSS("transform", "matrix(-1, 0, 0, -1, 0, 0)");
+  await expect(trigger.locator(`:scope > svg`)).toHaveCSS("transform", "matrix(-1, 0, 0, -1, 0, 0)");
   await expect(effects.getByRole("heading", { name: "Presentation hooks placement", exact: true })).toBeFocused();
   await expect(configuration.getByRole("tablist", { name: "Configuration categories", exact: true })).toBeVisible();
-  const shell = configuration.locator(".configuration-shell");
+  const shell = configuration.getByTestId("configuration-shell");
   await expect(shell).toHaveAttribute("data-policy-focused", "true");
-  await expect(configuration.locator(".configuration-rail")).toHaveAttribute("inert", "");
-  await expect(configuration.locator(".configuration-rail")).toHaveAttribute("data-policy-muted", "true");
-  const focusedDecision = configuration.locator('[data-decision-id="ui-hooks"]');
+  await expect(configuration.getByTestId("configuration-rail")).toHaveAttribute("inert", "");
+  await expect(configuration.getByTestId("configuration-rail")).toHaveAttribute("data-policy-muted", "true");
+  const focusedDecision = configuration.locator(`[data-decision-id="ui-hooks"]`);
   await expect(focusedDecision).toHaveAttribute("data-policy-focused", "true");
   await expect(focusedDecision).not.toHaveAttribute("inert", "");
-  const unrelatedDecision = configuration.locator('[data-decision-id="ui-local-state"]');
+  const unrelatedDecision = configuration.locator(`[data-decision-id="ui-local-state"]`);
   await expect(unrelatedDecision).toHaveAttribute("data-policy-muted", "true");
   await expect(unrelatedDecision).toHaveAttribute("inert", "");
-  await expect(unrelatedDecision.locator('[role="combobox"]')).toBeVisible();
+  await expect(unrelatedDecision.locator(`[role="combobox"]`)).toBeVisible();
   await expect.poll(async () => {
-    const configBounds = await configuration.locator(".configuration-shell").boundingBox();
-    const effectsBounds = await configuration.locator(".configuration-policy-panel").boundingBox();
+    const configBounds = await configuration.getByTestId("configuration-shell").boundingBox();
+    const effectsBounds = await configuration.getByTestId("configuration-policy-panel").boundingBox();
     return Math.abs(effectsBounds!.x - (configBounds!.x + configBounds!.width));
   }).toBeLessThan(1);
   expect(await page.getByRole("dialog").count()).toBe(0);
@@ -56,10 +56,10 @@ test("opens policy effects beside configuration and reveals checks and limits on
   await page.keyboard.press("Enter");
   const checks = effects.getByRole("tabpanel", { name: /^Linked checks/ });
   await expect(checks).toBeVisible();
-  const rows = checks.locator(".configuration-policy-check");
+  const rows = checks.locator(`[data-testid='configuration-policy-check']`);
   await expect(rows).toHaveCount(4);
-  await expect(checks.locator('.configuration-policy-check[data-rule-id="STATE-012"]')).toContainText("Presentation hook local state");
-  const hookCheck = checks.locator('.configuration-policy-check[data-rule-id="PLACEMENT-001"]');
+  await expect(checks.locator(`[data-testid='configuration-policy-check'][data-rule-id="STATE-012"]`)).toContainText("Presentation hook local state");
+  const hookCheck = checks.locator(`[data-testid='configuration-policy-check'][data-rule-id="PLACEMENT-001"]`);
   await expect(hookCheck).toHaveCount(1);
   await expect(hookCheck.getByText("What this check covers", { exact: true })).toBeVisible();
   await expect(hookCheck).toContainText("Presentation hook responsibility");
@@ -71,10 +71,10 @@ test("opens policy effects beside configuration and reveals checks and limits on
   await trigger.click();
   await expect(effects).toHaveCount(0);
   await expect(trigger).toHaveAttribute("aria-expanded", "false");
-  await expect(trigger.locator(":scope > svg")).toHaveCSS("transform", "none");
+  await expect(trigger.locator(`:scope > svg`)).toHaveCSS("transform", "none");
   await expect(shell).not.toHaveAttribute("data-policy-focused", "true");
-  await expect(configuration.locator(".configuration-rail")).not.toHaveAttribute("inert", "");
-  await expect(configuration.locator(".configuration-rail")).not.toHaveAttribute("data-policy-muted", "true");
+  await expect(configuration.getByTestId("configuration-rail")).not.toHaveAttribute("inert", "");
+  await expect(configuration.getByTestId("configuration-rail")).not.toHaveAttribute("data-policy-muted", "true");
   await expect(unrelatedDecision).not.toHaveAttribute("data-policy-muted", "true");
   await expect.poll(async () => (await tree.boundingBox())!.width).toBeGreaterThan(treeWidthOpen);
   await expect.poll(async () => Math.abs((await tree.boundingBox())!.width - treeWidthBefore)).toBeLessThan(2);
@@ -97,7 +97,7 @@ test("compares mapper placement with one changed row per requirement and readabl
     await model.click();
     await page.getByRole("radiogroup", { name: "Presentation model placement", exact: true }).getByRole("radio", { name: "Model directory", exact: true }).click();
   }
-  const decision = configuration.locator('[data-decision-id="ui-model-mappers"]');
+  const decision = configuration.locator(`[data-decision-id="ui-model-mappers"]`);
   const trigger = decision.getByRole("button", { name: "Policy effects for Presentation mapper placement", exact: true });
   await trigger.click();
   const policy = configuration.getByRole("region", { name: "Policy effects for Presentation mapper placement", exact: true });
@@ -106,29 +106,29 @@ test("compares mapper placement with one changed row per requirement and readabl
   await page.getByRole("radiogroup", { name: "Presentation mapper placement", exact: true }).getByRole("radio", { name: "Mapper directory", exact: true }).click();
   await expect(control).toContainText("Mapper directory");
   const checks = policy.getByRole("tabpanel", { name: /^Linked checks/ });
-  const purity = checks.locator('.configuration-policy-check[data-rule-id="PURITY-002"]');
-  const boundary = checks.locator('.configuration-policy-check[data-rule-id="BOUNDARY-033"]');
+  const purity = checks.locator(`[data-testid='configuration-policy-check'][data-rule-id="PURITY-002"]`);
+  const boundary = checks.locator(`[data-testid='configuration-policy-check'][data-rule-id="BOUNDARY-033"]`);
   await expect(purity).toHaveCount(1);
   await expect(boundary).toHaveCount(1);
   for (const row of [purity, boundary]) {
     await expect(row).toContainText("Mapper directory");
-    await expect(row.locator('[aria-label="Changed locations"]')).toContainText("ui/model/mappers");
-    const parameters = row.locator('[aria-label="Changed parameters"]');
+    await expect(row.locator(`[aria-label="Changed locations"]`)).toContainText("ui/model/mappers");
+    const parameters = row.locator(`[aria-label="Changed parameters"]`);
     await expect(parameters).toContainText("Presentation mapper placement");
     await expect(parameters).toContainText("Beside models");
     await expect(parameters).toContainText("Mapper directory");
     await expect(row).not.toContainText("Not set");
     await expect(row).not.toContainText("Not resolved");
-    for (const parameter of await parameters.locator("div").all()) {
-      const before = await parameter.locator("dd > span").first().innerText();
-      const after = await parameter.locator("dd > strong").innerText();
+    for (const parameter of await parameters.locator(`div`).all()) {
+      const before = await parameter.locator(`dd > span`).first().innerText();
+      const after = await parameter.locator(`dd > strong`).innerText();
       expect(before).not.toBe(after);
     }
   }
   await expect(purity).not.toContainText("Beside models → Beside models");
   await expect(boundary).not.toContainText("Beside models → Beside models");
-  await expect(checks.locator('.configuration-policy-check[data-rule-id="PURITY-002"]')).toHaveCount(1);
-  await expect(checks.locator('.configuration-policy-check[data-rule-id="BOUNDARY-033"]')).toHaveCount(1);
+  await expect(checks.locator(`[data-testid='configuration-policy-check'][data-rule-id="PURITY-002"]`)).toHaveCount(1);
+  await expect(checks.locator(`[data-testid='configuration-policy-check'][data-rule-id="BOUNDARY-033"]`)).toHaveCount(1);
   await purity.scrollIntoViewIfNeeded();
   await page.screenshot({ path: testInfo.outputPath("mapper-directory-preview.png"), animations: "disabled" });
 });
@@ -151,14 +151,14 @@ test("keeps configuration available and scopes policy effects to the selected fe
   const effects = configuration.getByRole("region", { name: "Policy effects for React local state policy", exact: true });
   await expect(effects).toContainText("Feature: orders");
   await expect(configuration.getByRole("combobox", { name: "React local state policy", exact: true })).toBeVisible();
-  await expect(effects.locator(".configuration-policy-current-choice")).toContainText("Components + presentation hooks");
+  await expect(effects.locator(`[data-testid='configuration-policy-current-choice']`)).toContainText("Components + presentation hooks");
   await configuration.getByRole("button", { name: "Close policy effects", exact: true }).click();
   await expect(trigger).toBeFocused();
   expect(await ui.evaluate((element) => element.scrollTop)).toBe(scrollTop);
   await configuration.getByRole("combobox", { name: "Active feature", exact: true }).selectOption("billing");
   await trigger.click();
   await expect(effects).toContainText("Feature: billing");
-  await expect(effects.locator(".configuration-policy-current-choice")).toContainText("Components only");
+  await expect(effects.locator(`[data-testid='configuration-policy-current-choice']`)).toContainText("Components only");
   await expect(effects).not.toContainText("orders");
 });
 

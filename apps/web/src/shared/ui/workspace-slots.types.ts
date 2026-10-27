@@ -6,4 +6,6 @@ export interface WorkspaceSlots {
   inspector: ReactNode;
   children: ReactNode;
   footer?: ReactNode;
+  /** CSS Module root supplied by the page owner for its shell-level layout styles. */
+  styleClassName?: string;
 }

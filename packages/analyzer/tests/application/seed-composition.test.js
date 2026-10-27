@@ -46,4 +46,31 @@ describe("seed application composition", () => {
 
     expect(applicationProject).toEqual(composedProject);
   });
+
+  it("keeps the global style entry required and bootstrapped while making its extension and split starters explicit", () => {
+    const create = (options) => createComposedSeedProject(createSeedDesign({ featureNames: ["orders"], ...options }));
+    const files = (project) => Object.fromEntries(project.entries.filter((entry) => entry.kind === "file")
+      .map((entry) => [entry.path, entry.content]));
+    const globalsPath = "client/src/shared/ui/styles/globals.css";
+    const bootstrapPath = "client/src/app/main.ts";
+
+    const standard = files(create({}));
+    expect(standard[globalsPath]).toBeDefined();
+    expect(standard[bootstrapPath].match(/@\/shared\/ui\/styles\/globals\.css/g)).toHaveLength(1);
+
+    const noStarters = files(create({ selection: { starters: false } }));
+    expect(noStarters[globalsPath]).toBeDefined();
+    expect(noStarters[bootstrapPath]).toContain('@/shared/ui/styles/globals.css');
+    expect(noStarters[globalsPath]).not.toMatch(/@import/);
+
+    const split = files(create({ architecture: { decisions: { "global-style-organization": "split" } } }));
+    expect(split[globalsPath]).toContain('@import "./reset.css";');
+    expect(split[globalsPath]).toContain('@import "./tokens.css";');
+    expect(split["client/src/shared/ui/styles/reset.css"]).toBeDefined();
+    expect(split["client/src/shared/ui/styles/tokens.css"]).toBeDefined();
+
+    const disabled = files(create({ architecture: { extensions: { "global-styles": false } } }));
+    expect(disabled[globalsPath]).toBeUndefined();
+    expect(disabled[bootstrapPath]).not.toMatch(/globals\.css/);
+  });
 });

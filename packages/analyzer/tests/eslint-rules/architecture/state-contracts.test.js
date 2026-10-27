@@ -290,7 +290,7 @@ describe("state contract enforcement", () => {
   });
 
   it("resolves policies under renamed layers and per-feature overrides", () => {
-    expect(codes('import { useState } from "react";', "presentation/state/store/test.ts", { layers: { ui: "presentation" } })).toEqual(["state/engine:api"]);
+    expect(codes('import { useState } from "react";', "ui/state/store/test.ts", { layers: { ui: "ui" } })).toEqual(["state/engine:api"]);
     expect(lint('import { createMachine } from "xstate";', "ui/state/store/test.ts", { features: { orders: { decisions: { "ui-state-engine": "custom" } } } })).toEqual([]);
   });
 

@@ -308,7 +308,7 @@ try {
     featureNames: ["archive", "billing", "orders"],
     applications: { client: { kind: "react-client", root: "web/client" } },
     architecture: {
-      layers: { domain: "model", application: "usecases", infrastructure: "adapters", ui: "view", composition: "wiring" },
+      layers: { domain: "model", application: "usecases", infrastructure: "adapters", ui: "ui", composition: "wiring" },
       extensions: { "backend-integration": true },
       decisions: { "http-client": "feature" },
       features: {

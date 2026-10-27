@@ -38,7 +38,7 @@ function harness(architecture) {
   };
   write("client/src/shared/react.ts", 'export { useState as local, useMemo } from "react";');
   for (const owner of ["orders", "billing"]) {
-    write(`client/src/modules/${owner}/presentation/state/store/factory.ts`, "export function createState() { return {}; }");
+    write(`client/src/modules/${owner}/ui/state/store/factory.ts`, "export function createState() { return {}; }");
   }
   write("client/src/modules/orders/application/state/store/factory.ts", "export function createState() { return {}; }");
   const linter = new Linter({ cwd: root });
@@ -61,13 +61,13 @@ const configurations = [false, "react", "zustand", "custom"].flatMap((engine) =>
 
 describe("M2 checker and shared-contract acceptance matrix", () => {
   it.each(configurations)("enforces positive and negative cases with $engine state, $mode and $model model layout", ({ engine, mode, model }) => {
-    const architecture = { version: 2, layers: { ui: "presentation" },
+    const architecture = { version: 2, layers: { ui: "ui" },
       extensions: { "ui-state": Boolean(engine), "client-state": false, "workflow-state": false },
       decisions: { "ui-hooks": "directory", "ui-model": model, "ui-local-state": mode,
         ...(engine ? { "ui-state-engine": engine, "ui-state-selectors": "directory" } : {}) } };
     const fixture = harness(architecture);
     const ref = fixture.reference();
-    const base = "client/src/modules/orders/presentation";
+    const base = "client/src/modules/orders/ui";
     const componentPath = `${base}/components/Panel.tsx`;
     const selectedHook = `${base}/hooks/use-filter.ts`;
     const wrongHook = `${base}/components/use-filter.ts`;
@@ -135,7 +135,7 @@ describe("M2 checker and shared-contract acceptance matrix", () => {
     if (engine === "react") return;
 
     const initialize = (owner, setter = false) => `import { local } from "@/shared/react.js";
-      import { createState } from "@/modules/${owner}/presentation/state/store/factory.js";
+      import { createState } from "@/modules/${owner}/ui/state/store/factory.js";
       export function Provider() { const [store${setter ? ", setStore" : ""}] = local(createState); return store; }`;
     expect(fixture.lint(runtime, initialize("orders"))).toEqual([]);
     expect(fixture.evaluate(ref, "ui-local-state", runtime, { ...componentFacts, retainsOwnStore: true }).permission).toBe("out-of-scope");
@@ -144,24 +144,24 @@ describe("M2 checker and shared-contract acceptance matrix", () => {
     expect(fixture.lint(runtime, initialize("billing"))).toEqual(["matrix/BOUNDARY-028", "matrix/STATE-007", "matrix/STATE-013"]);
     const withClientState = { ...architecture, extensions: { ...architecture.extensions, "client-state": true },
       decisions: { ...architecture.decisions, "state-engine": "zustand" } };
-    const wrongModule = initialize("orders").replace("/presentation/state/store/", "/application/state/store/");
+    const wrongModule = initialize("orders").replace("/ui/state/store/", "/application/state/store/");
     expect(fixture.lint(runtime, wrongModule, withClientState)).toEqual(["matrix/BOUNDARY-028", "matrix/STATE-013"]);
   });
 
   it("keeps an effective feature override out of another feature's checker and domain contract", () => {
-    const fixture = harness({ version: 2, layers: { ui: "presentation" },
+    const fixture = harness({ version: 2, layers: { ui: "ui" },
       decisions: { "ui-hooks": "directory", "ui-local-state": "components" },
       features: { orders: { decisions: { "ui-local-state": "components-and-hooks" } } } });
     const facts = { api: "useState", functionKind: "hook" };
     for (const owner of ["orders", "billing"]) {
-      const location = `client/src/modules/${owner}/presentation/hooks/use-filter.ts`;
+      const location = `client/src/modules/${owner}/ui/hooks/use-filter.ts`;
       expect(fixture.lint(location, hook)).toEqual(owner === "orders" ? [] : ["matrix/STATE-012"]);
       expect(fixture.evaluate(fixture.reference(owner), "ui-local-state", location, facts).permission)
         .toBe("allowed");
       expect(fixture.evaluate(fixture.reference(owner), "ui-hook-local-state", location, facts).permission)
         .toBe(owner === "orders" ? "out-of-scope" : "forbidden");
     }
-    const billingPath = "client/src/modules/billing/presentation/components/use-filter.ts";
+    const billingPath = "client/src/modules/billing/ui/components/use-filter.ts";
     const billingNode = resolveArchitecturePath(fixture.reference("billing"), billingPath, "file").node;
     expect(evaluateUiPolicyEffect(resolveUiPolicyEffect(fixture.reference("orders"), "ui-local-state"),
       { reference: fixture.reference("orders"), node: billingNode, path: billingPath, facts }).permission).toBe("out-of-scope");

@@ -106,6 +106,8 @@ export function createReactSeedSource(design, references, sourceEntries, runtime
     const main = references[0]?.nodes.find((node) => node.nodeId === "repository.app-main");
     if (!main || !entries.has(main.path)) throw new TypeError('The React application needs required seed node "repository.app-main".');
     const imports = [];
+    const styles = references[0]?.nodes.find((node) => node.nodeId === "repository.global-styles");
+    if (styles && entries.has(styles.path)) imports.push(`import ${quote(alias(styles.path))};`);
     const providerNames = providers.map((provider, index) => `SeedProvider${index}`);
     providers.forEach((provider, index) => {
       imports.push(`import { ${provider.exportName} as ${providerNames[index]} } from ${quote(alias(provider.path))};`);
@@ -311,7 +313,14 @@ createRoot(container).render(createElement(StrictMode, null,
   ${applicationContent},
 ));
 `);
-  if (hasStyles) add(styles, null, `:root { font-family: system-ui, sans-serif; color: #182535; background: #f4f7fb; }
+  if (hasStyles) {
+    const fragmentImports = (runtime.globalStyleImports ?? []).map((name) => {
+      if (name.slice(0, name.lastIndexOf("/")) !== styles.path.slice(0, styles.path.lastIndexOf("/"))) {
+        throw new TypeError("Global style fragments must be colocated with globals.css.");
+      }
+      return `@import "./${name.slice(name.lastIndexOf("/") + 1)}";`;
+    });
+    add(styles, null, `${fragmentImports.length ? `${fragmentImports.join("\n")}\n\n` : ""}:root { font-family: system-ui, sans-serif; color: #182535; background: #f4f7fb; }
 body { margin: 0; }
 main { max-width: 48rem; margin: 4rem auto; padding: 2rem; }
 section { margin-block: 2rem; padding: 1.5rem; background: white; border: 1px solid #d2dae6; border-radius: .75rem; }
@@ -320,5 +329,6 @@ input, button { font: inherit; padding: .65rem; border: 1px solid #8c9eb4; borde
 button { background: #224f90; color: white; cursor: pointer; }
 [role="alert"] { color: #a51d2d; }
 `);
+  }
   return { entries: output, main: main.path, testSubjects };
 }

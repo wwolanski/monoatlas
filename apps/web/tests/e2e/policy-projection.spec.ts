@@ -5,7 +5,7 @@ import type { Locator, Page } from "@playwright/test";
 const ui = "client/src/features/orders/ui";
 const localState = "React local state policy";
 const localStateEffect = "React local state ownership";
-const row = (page: Page, path: string) => page.getByRole("button", { name: `Inspect ${path}`, exact: true }).locator("..");
+const row = (page: Page, path: string) => page.getByRole("button", { name: `Inspect ${path}`, exact: true }).locator(`..`);
 const projection = (page: Page) => page.getByRole("region", { name: "Policy projection", exact: true });
 
 async function category(page: Page, name: string): Promise<void> {
@@ -54,11 +54,11 @@ async function inspect(page: Page, path: string): Promise<void> {
 
 async function openRuleExplanation(inspector: Locator, ruleId: string) {
   const checks = inspector.getByRole("tabpanel", { name: "Checks" });
-  await expect(checks.locator("details").filter({ hasText: `Why ${ruleId} applies` })).toHaveCount(0);
+  await expect(checks.locator(`details`).filter({ hasText: `Why ${ruleId} applies` })).toHaveCount(0);
   await expect(checks.getByText(`Why ${ruleId} applies`, { exact: true })).toHaveCount(0);
   await checks.getByRole("button", { name: `Why ${ruleId} applies`, exact: true }).click();
   await inspector.getByRole("tab", { name: "Rule inspector", exact: true }).click();
-  return inspector.locator(".rule-inspector-content");
+  return inspector.locator(`[data-testid='rule-inspector-content']`);
 }
 
 test("keeps the local-state function-role condition under both policies with unchanged folders and STATE-011", async ({ page }, testInfo) => {
@@ -76,14 +76,14 @@ test("keeps the local-state function-role condition under both policies with unc
   await expect(explanation).toContainText("A hook in the component directory remains a hook; function kind is required.");
   await expect(explanation.getByRole("button", { name: "Control status for STATE-011: Not run", exact: true })).toBeVisible();
   await expect(row(page, `${ui}/components/_product-list.example.tsx`)).toHaveAttribute("data-policy-permission", "conditional");
-  const conditional = row(page, `${ui}/components/_product-list.example.tsx`).locator('.policy-status-label[tabindex="0"]').filter({ hasText: "Conditional" });
+  const conditional = row(page, `${ui}/components/_product-list.example.tsx`).locator(`[data-policy-status][tabindex="0"]`).filter({ hasText: "Conditional" });
   await conditional.hover();
-  const conditionalTooltip = page.locator(".projection-status-tooltip");
+  const conditionalTooltip = page.locator(`[data-testid='projection-status-tooltip']`);
   await expect(conditionalTooltip).toContainText(localStateEffect);
   await expect(conditionalTooltip).toContainText("Requires a recognized component or presentation hook in its assigned UI boundary.");
   await explanation.getByText("A hook in the component directory remains a hook; function kind is required.", { exact: true }).scrollIntoViewIfNeeded();
   await page.screenshot({ path: testInfo.outputPath("components-condition.png"), animations: "disabled" });
-  const paths = await page.locator(".file-select").evaluateAll((entries) => entries.map((entry) => entry.getAttribute("aria-label")));
+  const paths = await page.getByTestId("file-select").evaluateAll((entries) => entries.map((entry) => entry.getAttribute("aria-label")));
 
   await choose(page, localState, "Components + presentation hooks");
   const contractChanges = page.getByRole("button", { name: "Contract changes", exact: true });
@@ -103,8 +103,8 @@ test("keeps the local-state function-role condition under both policies with unc
   await expect(explanation).toContainText("A hook in the component directory remains a hook; function kind is required.");
   await expect(explanation.getByRole("button", { name: "Control status for STATE-011: Not run", exact: true })).toBeVisible();
   await expect(projection(page)).not.toContainText("components-and-hooks");
-  await expect(page.locator(".file-select")).toHaveCount(paths.length);
-  expect(await page.locator(".file-select").evaluateAll((entries) => entries.map((entry) => entry.getAttribute("aria-label")))).toEqual(paths);
+  await expect(page.getByTestId("file-select")).toHaveCount(paths.length);
+  expect(await page.getByTestId("file-select").evaluateAll((entries) => entries.map((entry) => entry.getAttribute("aria-label")))).toEqual(paths);
   await explanation.getByText("A hook in the component directory remains a hook; function kind is required.", { exact: true }).scrollIntoViewIfNeeded();
   await page.screenshot({ path: testInfo.outputPath("presentation-hooks-condition.png"), animations: "disabled" });
   const close = page.getByRole("button", { name: "Clear policy projection", exact: true });
@@ -131,9 +131,9 @@ test("keeps state bindings outside ordinary hook permissions and explains mixed 
   const explanation = await openRuleExplanation(inspector, "STATE-011");
   await expect(explanation).toContainText("Descendant summary — this is not a local control for every file.");
   await expect(explanation).toContainText("narrower responsibilities with different constraints");
-  const mixedBadge = row(page, ui).locator('.policy-status-label[tabindex="0"]').filter({ hasText: "Mixed" }).first();
+  const mixedBadge = row(page, ui).locator(`[data-policy-status][tabindex="0"]`).filter({ hasText: "Mixed" }).first();
   await mixedBadge.hover();
-  const mixedTooltip = page.locator(".projection-status-tooltip");
+  const mixedTooltip = page.locator(`[data-testid='projection-status-tooltip']`);
   await expect(mixedTooltip).toContainText(localStateEffect);
   await expect(mixedTooltip).toContainText("This folder summarizes different permissions in its child responsibilities.");
   await expect(mixedTooltip).toContainText("Conditional: components");
@@ -147,14 +147,14 @@ test("links BOUNDARY-033 to the actual model choice and preserves optional hidde
   await category(page, "UI");
   await choose(page, "Presentation model placement", "Model directory");
   await page.getByRole("button", { name: "Architecture contract", exact: true }).click();
-  const decision = page.locator('[data-decision-id="ui-model"]');
+  const decision = page.locator(`[data-decision-id="ui-model"]`);
   await decision.getByRole("button", { name: "Policy effects for Presentation model placement", exact: true }).click();
   let effects = page.getByRole("region", { name: "Policy effects for Presentation model placement", exact: true });
   await effects.getByRole("button", { name: "Show Presentation model structure in structure", exact: true }).click();
   await page.getByRole("complementary", { name: "Configuration" }).getByRole("button", { name: "Close policy effects", exact: true }).click();
   await inspect(page, `${ui}/model`);
   const inspector = page.getByRole("complementary", { name: "Inspector" });
-  const inspectionHeading = page.locator(".inspection-heading");
+  const inspectionHeading = page.getByTestId("inspection-heading");
   await expect(inspectionHeading).toContainText(/^Inspecting:/);
   await expect(inspectionHeading).toHaveCSS("justify-content", "center");
   await expect(inspector).toContainText("Optional location");
@@ -252,7 +252,7 @@ test("compares the reconciled React runtime contract after its dependent choices
   const edits = history.getByRole("button", { name: /^Inspect edit \d+$/ });
   await expect(edits).toHaveCount(4);
   const edit = edits.first();
-  const editRow = edit.locator("xpath=ancestor::tr[1]");
+  const editRow = edit.locator(`xpath=ancestor::tr[1]`);
   await expect(editRow).toContainText("Shared UI state implementation");
   await expect(editRow).toContainText("orders");
   await expect(editRow).toContainText(/\d+ affected/i);
@@ -271,7 +271,7 @@ test("compares the reconciled React runtime contract after its dependent choices
   const changeDetails = editDetails.locator(`[id="${detailsId}"]`);
   await expect(changeDetails).toContainText("React reducer + context");
   await expect(changeDetails).toContainText("BOUNDARY-030");
-  const conditions = changeDetails.locator("details").filter({ hasText: "Conditions by location" });
+  const conditions = changeDetails.locator(`details`).filter({ hasText: "Conditions by location" });
   await conditions.getByText("Conditions by location", { exact: true }).click();
   await expect(conditions).toContainText(`${ui}/hooks/ui-state`);
   await expect(conditions).toContainText("BeforeOutside this contract.");
@@ -282,7 +282,7 @@ test("compares the reconciled React runtime contract after its dependent choices
   await showPolicyEffect(page, "State", "ui-state-engine", "Shared UI state implementation", "State engine responsibility");
   await inspect(page, `${ui}/providers/ui-state`);
   const inspector = page.getByRole("complementary", { name: "Inspector" });
-  await expect(inspector.locator(".node-path")).toHaveText(`${ui}/providers/ui-state`);
+  await expect(inspector.locator(`[data-testid='node-path']`)).toHaveText(`${ui}/providers/ui-state`);
   await inspector.getByRole("tab", { name: /^Checks/ }).click();
   const explanation = await openRuleExplanation(inspector, "BOUNDARY-030");
   await expect(explanation).toContainText("A state runtime may use only the permitted external React APIs.");
@@ -298,6 +298,6 @@ test("keeps unsupported rule explanations disabled and explains the limitation o
   const unsupported = checks.getByRole("button", { name: "Why BOUNDARY-001 applies", exact: true });
   await expect(unsupported).toBeDisabled();
   await expect(unsupported).toHaveAttribute("data-accent-color", "gray");
-  await unsupported.locator("xpath=ancestor::*[contains(concat(' ', normalize-space(@class), ' '), ' rule-inspection-trigger ')]").hover();
+  await unsupported.locator("xpath=ancestor::*[@data-testid='rule-inspection-trigger']").hover();
   await expect(page.getByRole("tooltip")).toContainText("Spatial explanation is unsupported. Open the rule reference for its inputs and recognition limits.");
 });

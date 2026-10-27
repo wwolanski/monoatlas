@@ -7,28 +7,29 @@ for (const width of [1440, 2560]) {
     const explorer = page.getByRole("main", { name: "Repository explorer" });
     const controls = explorer.getByRole("region", { name: "Explorer controls" });
     await page.getByRole("button", { name: "Show allowed imports from client/src/features/orders/ui", exact: true }).click();
-    const inspection = explorer.locator(".workspace-toolbar .inspection-heading");
+    const inspection = explorer.getByTestId("inspection-heading");
     await expect(inspection).toContainText("Inspecting:");
     await expect(inspection).toContainText("Imports from client/src/features/orders/ui");
-    const toolbarBox = await explorer.locator(".workspace-toolbar").boundingBox();
+    const toolbarBox = await page.getByTestId("workspace-toolbar").boundingBox();
     const inspectionBox = await inspection.boundingBox();
     expect(Math.abs(inspectionBox!.x + inspectionBox!.width / 2 - toolbarBox!.x - toolbarBox!.width / 2)).toBeLessThanOrEqual(1);
 
     const legend = controls.getByRole("region", { name: "Import direction highlights" });
-    const badgeRows = await legend.locator(".policy-status-label").evaluateAll((badges) => badges.map((badge) => badge.getBoundingClientRect().y));
+    const badgeRows = await legend.locator(`[data-policy-status]`).evaluateAll((badges) => badges.map((badge) => badge.getBoundingClientRect().y));
     expect(badgeRows.length).toBeGreaterThan(1);
     expect(Math.max(...badgeRows) - Math.min(...badgeRows)).toBeLessThanOrEqual(1);
     if (width === 2560) {
-      const actionsBox = await controls.locator(".explorer-actions").boundingBox();
-      const legendBox = await legend.locator(".projection-legend-row").boundingBox();
+      const actionsBox = await controls.getByTestId("explorer-actions").boundingBox();
+      const legendBox = await legend.getByTestId("projection-legend-row").boundingBox();
       expect(Math.abs(actionsBox!.y + actionsBox!.height / 2 - legendBox!.y - legendBox!.height / 2)).toBeLessThanOrEqual(1);
     }
-    await legend.getByRole("button", { name: "About import highlights", exact: true }).hover();
+    const infoButton = legend.getByRole("button", { name: "About import highlights", exact: true });
+    await infoButton.hover();
     await expect(page.getByRole("tooltip")).toContainText("Dimmed destinations are blocked.");
     await page.keyboard.press("Escape");
 
     await explorer.getByRole("button", { name: "Expand all", exact: true }).click();
-    const scrollArea = explorer.locator(".workspace-content");
+    const scrollArea = page.getByTestId("workspace-content");
     await expect.poll(() => scrollArea.evaluate((element) => element.scrollHeight - element.clientHeight)).toBeGreaterThan(700);
     const controlsBefore = await controls.boundingBox();
     await scrollArea.evaluate((element) => { element.scrollTop = 700; });
@@ -45,12 +46,12 @@ for (const width of [1440, 2560]) {
 test("shows policy projection help in an information tooltip", async ({ page }) => {
   await page.goto("/structure.html");
   await page.getByRole("tablist", { name: "Configuration categories" }).getByRole("tab", { name: "UI", exact: true }).click();
-  const decision = page.locator('[data-decision-id="ui-hooks"]');
+  const decision = page.locator(`[data-decision-id="ui-hooks"]`);
   await decision.getByRole("button", { name: "Policy effects for Presentation hooks placement", exact: true }).click();
   const effects = page.getByRole("region", { name: "Policy effects for Presentation hooks placement", exact: true });
   await effects.getByRole("button", { name: "Show React local state ownership in structure", exact: true }).click();
   const explorer = page.getByRole("main", { name: "Repository explorer" });
-  await expect(explorer.locator(".workspace-toolbar .inspection-heading")).toContainText("React local state ownership");
+  await expect(explorer.getByTestId("inspection-heading")).toContainText("React local state ownership");
   const legend = explorer.getByRole("region", { name: "Policy projection", exact: true });
   await legend.getByRole("button", { name: "About policy permissions", exact: true }).hover();
   await expect(page.getByRole("tooltip")).toContainText("Red marks restrictions; dimmed locations are outside this policy.");

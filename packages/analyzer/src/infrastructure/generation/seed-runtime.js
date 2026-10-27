@@ -98,6 +98,19 @@ export function createSeedRuntime(design, references, sourceEntries, tooling, se
   const runtimeBindings = contributions.flatMap((contribution) => contribution.bindings ?? []);
   const runtimeProviders = contributions.flatMap((contribution) => contribution.providers ?? []);
   const repositoryStateEnabled = references[0]?.extensionRecord.some((entry) => entry.id === "global-state" && entry.enabled);
+  const globalStylesEnabled = references[0]?.extensionRecord.some((entry) => entry.id === "global-styles" && entry.enabled);
+  const globalStylesNode = globalStylesEnabled
+    ? references[0]?.nodes.find((entry) => entry.nodeId === "repository.global-styles")
+    : null;
+  if (globalStylesEnabled && (!globalStylesNode || !sourceEntries.some((entry) => entry.path === globalStylesNode.path))) {
+    throw new TypeError('The React application needs required seed node "repository.global-styles". Include it in the seed selection to generate global styles.');
+  }
+  const globalStyleImports = globalStylesEnabled
+    ? ["repository.global-styles-reset", "repository.global-styles-tokens"]
+      .map((nodeId) => references[0]?.nodes.find((entry) => entry.nodeId === nodeId))
+      .filter((node) => node && sourceEntries.some((entry) => entry.path === node.path))
+      .map((node) => node.path)
+    : [];
   const repositoryStateEngine = references[0]?.decisionRecord.find((entry) => entry.id === "global-state-engine" && entry.active)?.value ?? "react";
   const repositoryState = startersEnabled && repositoryStateEnabled && repositoryStateEngine === "react"
     ? createGlobalStateSeedSource(design, references, [...sourceEntries, ...integrationEntries])
@@ -106,6 +119,7 @@ export function createSeedRuntime(design, references, sourceEntries, tooling, se
   const allSourceEntries = [...sourceEntries, ...integrationEntries, ...repositoryState.entries, ...state.entries];
   const source = createReactSeedSource(design, references, allSourceEntries, {
     startersEnabled,
+    globalStyleImports,
     bindings: runtimeBindings, providers: [...runtimeProviders, ...repositoryState.providers],
     repositoryExamples: [...(repositoryState.repositoryExamples ?? []), ...contributions.flatMap((contribution) => contribution.repositoryExamples ?? [])],
     featureProviders: [...state.featureProviders, ...contributions.flatMap((contribution) => contribution.featureProviders ?? [])],

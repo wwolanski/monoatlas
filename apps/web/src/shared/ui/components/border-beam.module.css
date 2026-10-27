@@ -1,0 +1,41 @@
+@keyframes border-beam-spin {
+  to { transform: translate(-50%, -50%) rotate(1turn); }
+}
+
+.borderBeam {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  border-radius: inherit;
+  padding: var(--border-beam-width, 3px);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+
+.borderBeam::before {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 200%;
+  aspect-ratio: 1;
+  content: "";
+  background: conic-gradient(
+    from 0deg,
+    transparent 0 62%,
+    var(--border-beam-color, #00c853) 78%,
+    var(--border-beam-highlight, #00ff66) 92%,
+    transparent 100%
+  );
+  transform: translate(-50%, -50%);
+  animation: border-beam-spin var(--border-beam-duration, 4s) linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .borderBeam::before {
+    animation: none;
+    background: var(--border-beam-color, #00c853);
+  }
+}

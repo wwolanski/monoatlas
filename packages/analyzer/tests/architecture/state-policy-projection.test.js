@@ -54,7 +54,7 @@ describe("state policy effect projections", () => {
     const ordersBinding = target(orders, "client-state", "binding");
     const billingStore = target(billing, "client-state", "store");
     const ordersStore = target(orders, "client-state", "store");
-    const uiConsumer = orders.nodes.find((node) => node.uiRole === "components");
+    const uiConsumer = orders.nodes.find((node) => node.owner === "orders" && node.uiRole === "components");
     const ordersRuntime = target(orders, "ui-state", "runtime");
 
     expect(evaluateStateDependency(ordersBinding, billingStore, "owner").permission).toBe("forbidden");
@@ -69,7 +69,7 @@ describe("state policy effect projections", () => {
   it("retains unresolved target and behavior facts instead of inferring permission from missing diagnostics", () => {
     const reference = featureReference("orders");
     const model = resolved(reference);
-    const consumer = reference.nodes.find(({ uiRole }) => uiRole === "components");
+    const consumer = reference.nodes.find(({ owner, uiRole }) => owner === "orders" && uiRole === "components");
     const store = reference.nodes.find((node) => node.statePolicy?.module === "client-state" && node.stateRole === "store");
     const selector = reference.nodes.find((node) => node.statePolicy?.module === "client-state" && node.stateRole === "selector");
     expect(evaluateStatePolicyEffect(effect(model, "client-state-subscriptions", "orders"), {

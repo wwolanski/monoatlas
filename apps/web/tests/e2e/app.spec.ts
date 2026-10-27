@@ -55,8 +55,8 @@ test.describe("repository structure explorer", () => {
     const root = configuration.getByRole("textbox", { name: "Application root", exact: true });
     await expect(identity).toHaveValue("client");
     await expect(root).toHaveValue("client");
-    await expect(configuration.locator(".application-derived-paths")).toContainText("client/src");
-    await expect(configuration.locator(".application-derived-paths")).toContainText("client/tests");
+    await expect(configuration.locator(`[data-testid='application-derived-paths']`)).toContainText("client/src");
+    await expect(configuration.locator(`[data-testid='application-derived-paths']`)).toContainText("client/tests");
     await identity.fill("storefront");
     await root.fill("../outside");
     await expect(root).toHaveAttribute("aria-invalid", "true");
@@ -64,9 +64,9 @@ test.describe("repository structure explorer", () => {
     await expect(configuration.getByRole("textbox", { name: "Feature name", exact: true })).toHaveAttribute("aria-invalid", "false");
     await root.fill("apps/storefront");
     await expect(root).toHaveAttribute("aria-invalid", "false");
-    await expect(configuration.locator(".application-derived-paths")).toContainText("apps/storefront/src");
-    await expect(configuration.locator(".application-derived-paths")).toContainText("apps/storefront/src/features");
-    await expect(configuration.locator(".application-derived-paths")).toContainText("apps/storefront/tests");
+    await expect(configuration.locator(`[data-testid='application-derived-paths']`)).toContainText("apps/storefront/src");
+    await expect(configuration.locator(`[data-testid='application-derived-paths']`)).toContainText("apps/storefront/src/features");
+    await expect(configuration.locator(`[data-testid='application-derived-paths']`)).toContainText("apps/storefront/tests");
     await page.getByRole("button", { name: "Preview seed" }).click();
     const dialog = page.getByRole("dialog", { name: "Start with this structure" });
     const downloadPromise = page.waitForEvent("download");
@@ -103,7 +103,7 @@ test.describe("repository structure explorer", () => {
       const tree = page.getByRole("main", { name: "Repository explorer" });
       await expect(inspectButton(tree, scenario.path)).toBeVisible();
       await chooseRadixOption(page, scenario.extension, "Off");
-      await expect(page.locator(".projection-error")).toHaveCount(0);
+      await expect(page.locator(`[data-testid='projection-error']`)).toHaveCount(0);
       await expect(inspectButton(tree, scenario.path)).toHaveCount(0);
       await page.getByRole("button", { name: "Architecture contract", exact: true }).click();
       await expect(inspectButton(tree, scenario.path)).toHaveCount(0);
@@ -111,7 +111,7 @@ test.describe("repository structure explorer", () => {
       await page.getByRole("button", { name: "Preview seed" }).click();
       const dialog = page.getByRole("dialog", { name: "Start with this structure" });
       await expect(dialog).not.toContainText(scenario.path);
-      await expect(dialog.locator(".code-block pre code")).not.toContainText(`"${scenario.id}": "`);
+      await expect(dialog.getByTestId("seed-command-preview")).not.toContainText(`"${scenario.id}": "`);
     });
   }
 
@@ -437,7 +437,7 @@ test.describe("repository structure explorer", () => {
     await selectConfigurationCategory(page, "Backend");
     await chooseRadixOption(page, "Backend integration profile", "Standard · v1");
     await chooseRadixOption(page, "Backend integration", "Off");
-    await expect(page.locator(".projection-error")).toHaveCount(0);
+    await expect(page.locator(`[data-testid='projection-error']`)).toHaveCount(0);
     await expect(configuration.getByRole("combobox", { name: "Backend integration profile" })).toContainText("No profile");
     await selectConfigurationCategory(page, "State");
     await expect(configuration.getByRole("switch", { name: "Server cache", exact: true })).toHaveAttribute("aria-checked", "false");
@@ -450,7 +450,7 @@ test.describe("repository structure explorer", () => {
       await expect(dialog).not.toContainText(`client/src/features/${feature}/infrastructure/api`);
       await expect(dialog).not.toContainText(`client/src/features/${feature}/application/events`);
     }
-    await expect(dialog.locator(".code-block pre code")).not.toContainText('"preset":');
+    await expect(dialog.getByTestId("seed-command-preview")).not.toContainText('"preset":');
   });
 
   test("keeps repository global state controls separate from feature state controls", async ({ page }) => {
@@ -487,7 +487,7 @@ test.describe("repository structure explorer", () => {
 
     await selectConfigurationCategory(page, "Application");
     await chooseRadixOption(page, "Use-case organization", "Read / write");
-    await expect(page.locator(".projection-error")).toHaveCount(0);
+    await expect(page.locator(`[data-testid='projection-error']`)).toHaveCount(0);
     await page.getByRole("button", { name: "Preview seed" }).click();
     const dialog = page.getByRole("dialog", { name: "Start with this structure" });
     await expect(dialog).toContainText("client/src/features/orders/application/read/queries.ts");
@@ -529,14 +529,14 @@ test.describe("repository structure explorer", () => {
     const inspector = page.getByRole("complementary", { name: "Inspector" });
     await inspector.getByRole("tab", { name: "Decisions", exact: true }).click();
     await inspector.getByText("Available choices", { exact: false }).click();
-    const api = inspector.locator(".node-choice").filter({ has: page.getByRole("heading", { name: "API operations", exact: true }) });
+    const api = inspector.locator(`[data-testid='node-choice']`).filter({ has: page.getByRole("heading", { name: "API operations", exact: true }) });
     await expect(api).toContainText("Unavailable");
     await api.getByRole("button", { name: "Info: Operations together · API operations", exact: true }).click();
     const explanation = page.getByRole("dialog", { name: "Why is this choice unavailable?" });
     await expect(explanation).toContainText("Backend integration");
     await expect(explanation).toContainText("Currently: Off");
     await page.keyboard.press("Escape");
-    const http = inspector.locator(".node-choice").filter({ has: page.getByRole("heading", { name: "HTTP client", exact: true }) }).last();
+    const http = inspector.locator(`[data-testid='node-choice']`).filter({ has: page.getByRole("heading", { name: "HTTP client", exact: true }) }).last();
     await http.getByRole("button", { name: /Info:/ }).first().click();
     await expect(explanation).toContainText("entire repository");
     await page.keyboard.press("Escape");
@@ -571,7 +571,7 @@ test.describe("repository structure explorer", () => {
     const inspector = page.getByRole("complementary", { name: "Inspector" });
     await inspector.getByRole("tab", { name: "Decisions", exact: true }).click();
     await inspector.getByText("Available choices", { exact: false }).click();
-    const profileOptions = inspector.locator(".node-choice").filter({ has: page.getByRole("heading", { name: "Backend integration profile options", exact: true }) });
+    const profileOptions = inspector.locator(`[data-testid='node-choice']`).filter({ has: page.getByRole("heading", { name: "Backend integration profile options", exact: true }) });
     await expect(profileOptions).toContainText("Simple · v1");
     await expect(profileOptions).toContainText("Keep flat API operations and colocate their transport contracts.");
     await expect(profileOptions).toContainText("API operations: Operations together");
@@ -584,12 +584,12 @@ test.describe("repository structure explorer", () => {
 
     await page.getByRole("button", { name: /Preview seed/ }).click();
     const dialog = page.getByRole("dialog", { name: "Start with this structure" });
-    await expect(dialog.locator(".code-block pre code")).toContainText('"apiVersion": "repoatlas.seed-design/v1"');
-    await expect(dialog.locator(".code-block pre code")).toContainText('"backend-integration": {');
-    await expect(dialog.locator(".code-block pre code")).toContainText('"preset": "simple"');
-    await expect(dialog.locator(".code-block pre code")).toContainText('"api-operations": "read-write"');
-    await expect(dialog.locator(".code-block pre code")).toContainText('"orders"');
-    const commandText = await dialog.locator(".code-block pre code").innerText();
+    await expect(dialog.getByTestId("seed-command-preview")).toContainText('"apiVersion": "repoatlas.seed-design/v1"');
+    await expect(dialog.getByTestId("seed-command-preview")).toContainText('"backend-integration": {');
+    await expect(dialog.getByTestId("seed-command-preview")).toContainText('"preset": "simple"');
+    await expect(dialog.getByTestId("seed-command-preview")).toContainText('"api-operations": "read-write"');
+    await expect(dialog.getByTestId("seed-command-preview")).toContainText('"orders"');
+    const commandText = await dialog.getByTestId("seed-command-preview").innerText();
     expect(commandText).toContain("repoatlas seed --design - --dry-run");
     expect(commandText.match(/"api-operations": "read-write"/g)).toHaveLength(1);
     await dialog.getByRole("button", { name: "Close seed preview" }).click();
@@ -608,7 +608,7 @@ test.describe("repository structure explorer", () => {
     await backendSwitch.click();
     await expect(backendSwitch).toHaveAttribute("aria-checked", "false");
     await expect(profile).toContainText("No profile");
-    await expect(page.locator(".projection-error")).toHaveCount(0);
+    await expect(page.locator(`[data-testid='projection-error']`)).toHaveCount(0);
   });
 
   test("groups decisions by module and resolves dependent cross-module flows", async ({ page }, testInfo) => {
@@ -620,7 +620,7 @@ test.describe("repository structure explorer", () => {
     const backend = configuration.getByRole("group", { name: "Backend integration", exact: true });
     const cache = configuration.getByRole("group", { name: "Server cache", exact: true });
     await expect(backend.getByRole("combobox", { name: "API operations" })).toHaveCount(0);
-    await expect(backend.locator('svg[data-icon="network"]').first()).toHaveAttribute("data-color", "violet");
+    await expect(backend.locator(`svg[data-icon="network"]`).first()).toHaveAttribute("data-color", "violet");
     await selectConfigurationCategory(page, "State");
     await expect(cache.getByRole("switch", { name: "Server cache", exact: true })).toBeDisabled();
     await cache.getByRole("button", { name: "Info: Server cache capability", exact: true }).click();
@@ -636,7 +636,7 @@ test.describe("repository structure explorer", () => {
     await selectConfigurationCategory(page, "Backend");
     await chooseRadixOption(page, "API operations", "Read / write");
     await chooseRadixOption(page, "API contracts", "DTO boundary");
-    await expect(backend.getByRole("combobox", { name: "API contracts" }).locator('svg[data-icon="braces"]')).toHaveCount(1);
+    await expect(backend.getByRole("combobox", { name: "API contracts" }).locator(`svg[data-icon="braces"]`)).toHaveCount(1);
 
     await selectConfigurationCategory(page, "State");
     await chooseRadixOption(page, "Server cache", "On");
@@ -645,7 +645,7 @@ test.describe("repository structure explorer", () => {
     await expect(impacts.getByRole("listitem")).toHaveCount(2);
     await expect(impacts).toContainText("Application");
     await expect(impacts).toContainText("Composition");
-    await expect(cache.locator('svg[data-icon="layers"]').first()).toHaveAttribute("data-color", "teal");
+    await expect(cache.locator(`svg[data-icon="layers"]`).first()).toHaveAttribute("data-color", "teal");
 
     const tree = page.getByRole("main", { name: "Repository explorer" });
     const invalidation = "client/src/features/orders/infrastructure/api/cache/invalidation";
@@ -653,8 +653,8 @@ test.describe("repository structure explorer", () => {
     await inspectButton(tree, invalidation).click();
     const inspector = page.getByRole("complementary", { name: "Inspector" });
     await inspector.getByText("How this connects", { exact: false }).click();
-    await expect(inspector.locator(".architecture-flow").filter({ hasText: "Composition" })).toContainText("Application");
-    await expect(inspector.locator(".architecture-flow").filter({ hasText: "Composition" })).toContainText("Server cache");
+    await expect(inspector.locator(`[data-testid='architecture-flow']`).filter({ hasText: "Composition" })).toContainText("Application");
+    await expect(inspector.locator(`[data-testid='architecture-flow']`).filter({ hasText: "Composition" })).toContainText("Server cache");
     await inspector.getByRole("tab", { name: /^Checks/ }).click();
     await expect(inspector.getByRole("region", { name: "Automated checks" })).toBeVisible();
     await expect(inspector.getByRole("region", { name: "Human review" })).toBeVisible();
@@ -668,7 +668,7 @@ test.describe("repository structure explorer", () => {
     await selectConfigurationCategory(page, "State");
     await expect(cache.getByRole("switch", { name: "Server cache", exact: true })).toBeDisabled();
     await expect(cache.getByRole("combobox", { name: "Cache invalidation" })).toHaveCount(0);
-    await expect(inspector.locator(".architecture-flow")).toHaveCount(0);
+    await expect(inspector.locator(`[data-testid='architecture-flow']`)).toHaveCount(0);
     expect(errors).toEqual([]);
   });
 
@@ -725,7 +725,7 @@ test.describe("repository structure explorer", () => {
       await page.goto(STRUCTURE_URL);
       const inspector = page.getByRole("complementary", { name: "Inspector" });
       const explorer = page.getByRole("main", { name: "Repository explorer" });
-      const initialPath = await inspector.locator(".node-path").innerText();
+      const initialPath = await inspector.locator(`[data-testid='node-path']`).innerText();
       await expect(inspector.getByText("READING THE TREE", { exact: true })).toHaveCount(0);
       await expect(inspector.getByText("STATE OWNERSHIP", { exact: true })).toHaveCount(0);
       await capturePage(page, testInfo, "inspector-overview");
@@ -734,7 +734,7 @@ test.describe("repository structure explorer", () => {
       await inspector.getByRole("tab", { name: "Overview", exact: true }).focus();
       await page.keyboard.press("ArrowRight");
       await expect(checks).toHaveAttribute("aria-selected", "true");
-      expect(await inspector.locator('[role="tabpanel"][hidden]').evaluateAll((panels) => panels.every((panel) => panel.getBoundingClientRect().height === 0))).toBe(true);
+      expect(await inspector.locator(`[role="tabpanel"][hidden]`).evaluateAll((panels) => panels.every((panel) => panel.getBoundingClientRect().height === 0))).toBe(true);
       const ruleButtons = inspector.getByRole("button", { name: /^Read / });
       const names = await ruleButtons.evaluateAll((buttons) => buttons.map((button) => button.getAttribute("aria-label")));
       expect(new Set(names).size).toBe(names.length);
@@ -751,7 +751,7 @@ test.describe("repository structure explorer", () => {
       const message = dialog.getByText("Executable children of a closed architecture node must belong to declared responsibilities.", { exact: true });
       await expect(message).toBeVisible();
       await expect(dialog.getByText("Undeclared executable children have no resolved owner in a closed structural boundary.", { exact: true })).toBeVisible();
-      await expect(dialog.locator(".dialog-heading .rule-identity-icon")).toHaveAttribute("data-color", "blue");
+      await expect(dialog.getByTestId("rule-identity-icon").first()).toHaveAttribute("data-color", "blue");
       await expect(page).toHaveURL(/structure\.html$/);
       await capturePage(page, testInfo, "rule-dialog-overview");
       const box = await dialog.boundingBox();
@@ -764,7 +764,7 @@ test.describe("repository structure explorer", () => {
       await expect(dialog).toContainText("rules.STRUCTURE-006");
       expect(await dialog.boundingBox()).toEqual(box);
       await expect(message).toBeVisible();
-      const scrollViewport = dialog.getByRole("tabpanel").locator("[data-radix-scroll-area-viewport]");
+      const scrollViewport = dialog.getByRole("tabpanel").locator(`[data-radix-scroll-area-viewport]`);
       expect(await scrollViewport.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
       await scrollViewport.evaluate((element) => { element.scrollTop = element.scrollHeight; });
       await expect(message).toBeVisible();
@@ -774,7 +774,7 @@ test.describe("repository structure explorer", () => {
       await dialog.getByRole("tab", { name: "Technical details", exact: true }).click();
       await expect(dialog.getByText("Certainty", { exact: true })).toBeVisible();
       await expect(dialog.getByText("Diagnostic message template", { exact: true })).toBeVisible();
-      await expect(dialog.locator("pre")).toContainText("STRUCTURE-006: Executable children of a closed architecture node must belong to declared responsibilities.");
+      await expect(dialog.locator(`pre`)).toContainText("STRUCTURE-006: Executable children of a closed architecture node must belong to declared responsibilities.");
       await expect(message).toBeVisible();
       expect(await dialog.boundingBox()).toEqual(box);
       await capturePage(page, testInfo, "rule-dialog-technical");
@@ -782,13 +782,13 @@ test.describe("repository structure explorer", () => {
       await expect(dialog).toBeHidden();
       await expect(trigger).toBeFocused();
       await expect(checks).toHaveAttribute("aria-selected", "true");
-      await expect(inspector.locator(".node-path")).toHaveText(initialPath);
+      await expect(inspector.getByTestId("node-path")).toHaveText(initialPath);
 
       const anotherRule = inspector.getByRole("button", { name: /^Read BOUNDARY-001:/ });
       await anotherRule.click();
       const secondDialog = page.getByRole("dialog", { name: /^BOUNDARY-001/ });
       await expect(secondDialog.getByRole("tab", { name: "Overview", exact: true })).toHaveAttribute("aria-selected", "true");
-      await expect(secondDialog.locator(".dialog-heading .rule-identity-icon")).toHaveAttribute("data-color", "orange");
+      await expect(secondDialog.getByTestId("rule-identity-icon").first()).toHaveAttribute("data-color", "orange");
       await secondDialog.getByRole("button", { name: "Close rule details" }).click();
       await expect(anotherRule).toBeFocused();
 
@@ -883,7 +883,7 @@ test.describe("repository structure explorer", () => {
     await featureName.fill("../escape");
     await expect(featureName).toHaveAttribute("aria-invalid", "true");
     await expect(page.getByRole("button", { name: "Preview seed" })).toBeDisabled();
-    await expect(page.locator("#feature-error")).toContainText("Start with a letter");
+    await expect(page.locator(`#feature-error`)).toContainText("Start with a letter");
 
     await featureName.fill("billing");
     await page.getByRole("button", { name: "Expand all" }).click();
@@ -925,7 +925,7 @@ test.describe("repository structure explorer", () => {
 
     await page.getByRole("button", { name: "Preview seed" }).click();
     const dialog = page.getByRole("dialog", { name: "Start with this structure" });
-    const command = await dialog.locator(".code-block pre code").innerText();
+    const command = await dialog.getByTestId("seed-command-preview").innerText();
     expect(command).toContain("repoatlas seed --design - --dry-run");
     await expect(dialog).toContainText("client/src/features/orders");
     await expect(dialog).toContainText("client/src/features/billing");
@@ -934,7 +934,7 @@ test.describe("repository structure explorer", () => {
     await expect(dialog.getByText("Technical files", { exact: false })).toBeVisible();
     await dialog.getByText("Technical files", { exact: false }).click();
     await dialog.getByText("Preview full file content", { exact: true }).first().click();
-    await expect(dialog.locator(".seed-content-preview pre code").first()).not.toBeEmpty();
+    await expect(dialog.locator(`[data-testid='seed-content-preview'] pre code`).first()).not.toBeEmpty();
 
     const downloadPromise = page.waitForEvent("download");
     await dialog.getByRole("button", { name: "Download design JSON" }).click();
@@ -961,20 +961,20 @@ test.describe("repository structure explorer", () => {
 
     await selectConfigurationCategory(page, "Project");
     await featureName.fill("constructor");
-    await expect(page.locator(".projection-error")).toContainText("reserved");
+    await expect(page.locator(`[data-testid='projection-error']`)).toContainText("reserved");
     await expect(page.getByRole("button", { name: "Preview seed" })).toBeDisabled();
     await expect(page.getByRole("main", { name: "Repository explorer" })).toContainText("orders/");
     await featureName.fill("orders");
-    await expect(page.locator(".projection-error")).toHaveCount(0);
+    await expect(page.locator(`[data-testid='projection-error']`)).toHaveCount(0);
     await featureName.fill("__proto__");
-    await expect(page.locator(".projection-error")).toContainText("reserved");
+    await expect(page.locator(`[data-testid='projection-error']`)).toContainText("reserved");
     await expect(page.getByRole("button", { name: "Preview seed" })).toBeDisabled();
     await featureName.fill("orders");
-    await expect(page.locator(".projection-error")).toHaveCount(0);
+    await expect(page.locator(`[data-testid='projection-error']`)).toHaveCount(0);
     await selectConfigurationCategory(page, "Backend");
     await expect(configuration.getByRole("combobox", { name: "Backend integration profile" })).toContainText("Simple · v1");
     await page.getByRole("button", { name: "Preview seed" }).click();
-    const recoveredDesign = page.getByRole("dialog", { name: "Start with this structure" }).locator(".code-block pre code");
+    const recoveredDesign = page.getByRole("dialog", { name: "Start with this structure" }).getByTestId("seed-command-preview");
     await expect(recoveredDesign).toContainText('"preset": "simple"');
     await page.keyboard.press("Escape");
     await chooseRadixOption(page, "Backend integration profile", "No profile");
@@ -985,16 +985,16 @@ test.describe("repository structure explorer", () => {
     await expect(configuration.getByRole("checkbox", { name: /shared\/http/i })).toHaveCount(0);
     await selectConfigurationCategory(page, "Backend");
     await backend.click();
-    await expect(page.getByRole("combobox", { name: "HTTP client" })).toBeVisible();
-    await page.getByRole("combobox", { name: "HTTP client" }).click();
-    await expect(page.getByRole("radio", { name: "Shared transport" })).toBeDisabled();
-    await expect(page.getByRole("radio", { name: "Feature-owned transport" })).toBeDisabled();
-    await page.getByRole("button", { name: "Info: Shared transport · HTTP client", exact: true }).click();
-    await expect(page.getByRole("dialog", { name: "Why is this choice unavailable?" })).toContainText("entire repository");
-    await page.keyboard.press("Escape");
+    const httpClient = page.getByRole("combobox", { name: "HTTP client" });
+    await expect(httpClient).toBeVisible();
+    await httpClient.click();
+    await expect(page.getByRole("radio", { name: "Shared transport" })).toBeEnabled();
+    await page.getByRole("radio", { name: "Feature-owned transport" }).click();
+    await expect(httpClient).toContainText("Feature-owned transport");
+    await expect(configuration.locator(`[data-decision-id="http-client"]`)).toContainText("repository: repository");
     await expect(configuration.getByText("Current choice is unavailable", { exact: false })).toHaveCount(0);
     await selectConfigurationCategory(page, "Project");
-    await expect(page.locator(".projection-error")).toHaveCount(0);
+    await expect(page.locator(`[data-testid='projection-error']`)).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Preview seed" })).toBeEnabled();
     await page.getByRole("button", { name: "Preview seed" }).click();
     await expect(page.getByRole("dialog", { name: "Start with this structure" })).toBeVisible();
@@ -1009,7 +1009,7 @@ test.describe("repository structure explorer", () => {
     await configuration.getByRole("textbox", { name: "Feature name", exact: true }).fill("constructor");
     await expect(page.getByRole("button", { name: "Preview seed" })).toBeDisabled();
     await configuration.getByRole("textbox", { name: "Feature name", exact: true }).fill("orders");
-    await expect(page.locator(".projection-error")).toHaveCount(0);
+    await expect(page.locator(`[data-testid='projection-error']`)).toHaveCount(0);
     await page.getByRole("button", { name: "Preview seed" }).click();
     const dialog = page.getByRole("dialog", { name: "Start with this structure" });
     await expect(dialog).toContainText("npm install");
@@ -1024,7 +1024,7 @@ test.describe("repository structure explorer", () => {
     await dialog.getByRole("button", { name: "Download design JSON" }).click();
     const download = await downloadPromise;
     const design = JSON.parse(await readFile(await download.path(), "utf8")) as SeedDesign;
-    const command = await dialog.locator(".code-block pre code").innerText();
+    const command = await dialog.getByTestId("seed-command-preview").innerText();
     const commandDesign = command.split("\n").slice(1, -1).join("\n");
     expect(JSON.parse(commandDesign)).toEqual(design);
     expect(design.runtime).toBe("react-vite");
@@ -1045,7 +1045,7 @@ test.describe("repository structure explorer", () => {
     await setSwitchState(page, "Feature application state", false);
     await chooseRadixOption(page, "Server cache", "On");
     await chooseRadixOption(page, "Server cache library", "TanStack Query v5");
-    await expect(page.locator(".projection-error")).toHaveCount(0);
+    await expect(page.locator(`[data-testid='projection-error']`)).toHaveCount(0);
     await page.getByRole("button", { name: "Preview seed" }).click();
     const dialog = page.getByRole("dialog", { name: "Start with this structure" });
     const downloadPromise = page.waitForEvent("download");
@@ -1060,7 +1060,7 @@ test.describe("repository structure explorer", () => {
     await selectConfigurationCategory(page, "State");
     await chooseRadixOption(page, "Server cache", "Off");
     await expect(configuration.getByRole("combobox", { name: "Server cache library" })).toHaveCount(0);
-    await expect(page.locator(".projection-error")).toHaveCount(0);
+    await expect(page.locator(`[data-testid='projection-error']`)).toHaveCount(0);
   });
 
   test("keeps the Query example optional and validates its integration requirements", async ({ page }) => {
@@ -1088,7 +1088,7 @@ test.describe("repository structure explorer", () => {
     await page.keyboard.press("Escape");
     await selectConfigurationCategory(page, "Seed");
     await example.uncheck();
-    await expect(page.locator(".projection-error")).toHaveCount(0);
+    await expect(page.locator(`[data-testid='projection-error']`)).toHaveCount(0);
     await expect(example).toBeEnabled();
     await expect(example).not.toBeChecked();
   });
@@ -1140,13 +1140,13 @@ test.describe("rule catalog", () => {
     const cards = catalog.getByRole("listitem");
     const categories = page.getByRole("navigation", { name: "Filter rules by category" });
     const allCategories = categories.getByRole("button", { name: /All categories/ });
-    const total = Number(await allCategories.locator(".registry-category-count").innerText());
+    const total = Number(await allCategories.getByTestId("registry-category-count").innerText());
     expect(total).toBe(REGISTRY_RULE_COUNT);
     expect(total).toBeGreaterThan(25);
     await expect(cards).toHaveCount(total);
     await expect(page.getByRole("button", { name: /^(Previous|Next)$/ })).toHaveCount(0);
 
-    const colors = await catalog.locator(".registry-card-category").evaluateAll((badges) =>
+    const colors = await catalog.getByTestId("registry-category-badge").evaluateAll((badges) =>
       [...new Map(badges.map((badge) => [badge.textContent, getComputedStyle(badge).color])).values()],
     );
     expect(new Set(colors).size).toBe(await categories.getByRole("button").count() - 1);
@@ -1154,19 +1154,19 @@ test.describe("rule catalog", () => {
     const categoryButtons = categories.getByRole("button");
     for (let index = 1; index < await categoryButtons.count(); index += 1) {
       const category = categoryButtons.nth(index);
-      const count = Number(await category.locator(".registry-category-count").innerText());
+      const count = Number(await category.getByTestId("registry-category-count").innerText());
       await category.click();
       await expect(cards).toHaveCount(count);
       await cards.first().getByRole("button").click();
-      const color = await cards.first().locator(".registry-card-category").evaluate((badge) => getComputedStyle(badge).color);
-      await expect(page.getByRole("complementary", { name: "Inspector" }).locator(".registry-card-category")).toHaveCSS("color", color);
+      const color = await cards.first().getByTestId("registry-category-badge").evaluate((badge) => getComputedStyle(badge).color);
+      await expect(page.getByRole("complementary", { name: "Inspector" }).getByTestId("registry-category-badge")).toHaveCSS("color", color);
     }
 
     await allCategories.click();
     await expect(cards).toHaveCount(total);
     await cards.last().getByRole("button").click();
     await expect(page.getByRole("complementary", { name: "Inspector" })).toContainText(
-      await cards.last().locator(".registry-rule-code").innerText(),
+      await cards.last().getByTestId("registry-rule-code").innerText(),
     );
   });
 

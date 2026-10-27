@@ -29,10 +29,10 @@ describe("application and package testing contracts", () => {
 
   it("generates runnable examples for custom paths, layers and composed state", () => {
     const project = createSeedProject(createSeedDesign({ applications: { client: { kind: "react-client", root: "web" } },
-      featureNames: ["billing"], architecture: { layers: { domain: "business", ui: "presentation" }, extensions: { "ui-state": true } } }));
+      featureNames: ["billing"], architecture: { layers: { domain: "business", ui: "ui" }, extensions: { "ui-state": true } } }));
     const files = Object.fromEntries(project.entries.filter((entry) => entry.kind === "file").map((entry) => [entry.path, entry.content]));
     expect(files["web/tests/features/billing/business/greeting.test.ts"]).toContain("@/features/billing/business/greeting.js");
-    expect(files["web/tests/features/billing/presentation/components/greeting-form.test.tsx"]).toContain("FeatureUiStateScope");
+    expect(files["web/tests/features/billing/ui/components/greeting-form.test.tsx"]).toContain("FeatureUiStateScope");
     expect(files["vitest.config.js"]).toContain('"web/tests/e2e/**"');
     expect(files["playwright.config.js"]).toContain('"./web/tests/e2e"');
     expect(JSON.parse(files["package.json"]).scripts).toMatchObject({ test: "vitest run --config vitest.config.js", "test:e2e": "playwright test" });

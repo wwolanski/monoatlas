@@ -2,6 +2,7 @@ import { resolveArchitecturePath } from "#src/domain/architecture/node-inspectio
 import { assertPolicyModel, policyPathIsValid } from "#src/domain/architecture/policy-model.js";
 import { combinePolicyEffectConstraints } from "#src/domain/architecture/policy-effect-overlap.js";
 import { evaluatePolicyEffect, getPolicyEffectContext } from "#src/domain/architecture/policy-contract.js";
+import { isStylePolicyEffect } from "#src/domain/architecture/style-policy-projection.js";
 
 const within = (path, parent) => parent === "." || path === parent || path.startsWith(`${parent}/`);
 const relevant = (value) => value.permission !== "out-of-scope" || (value.presence ?? "out-of-scope") !== "out-of-scope";
@@ -29,8 +30,9 @@ function evaluationAt(model, effect, path, kind, context) {
   const reference = { nodes: context?.byOwner.get(effect.owner) ?? model.boundaries.filter((node) => node.owner === effect.owner) };
   const insideOwner = reference.nodes.some((node) => node.nodeId === "feature.ui" && within(path, node.path));
   const local = match.node ? evaluatePolicyEffect(effect, { reference, node: match.node, path })
-    : insideOwner ? { permission: "unknown", presence: "unknown", conditions: [], reason: "The owning UI scope is known, but no declared responsibility recognizes this place." }
-      : { permission: "out-of-scope", presence: "out-of-scope", conditions: [], reason: "This place is outside the effect's owning UI scope." };
+    : isStylePolicyEffect(effect) ? evaluatePolicyEffect(effect, { reference, node: null, path })
+      : insideOwner ? { permission: "unknown", presence: "unknown", conditions: [], reason: "The owning UI scope is known, but no declared responsibility recognizes this place." }
+        : { permission: "out-of-scope", presence: "out-of-scope", conditions: [], reason: "This place is outside the effect's owning UI scope." };
   const descendants = kind === "file" || match.node?.kind === "file" ? []
     : effect.locations.filter((location) => location.path !== path && within(location.path, path));
   const values = match.node ? [local, ...descendants] : descendants;

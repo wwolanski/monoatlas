@@ -14,6 +14,7 @@ import { checkTestOnlyPublicExports } from "#src/infrastructure/repository/check
 import { checkLibraryDependencies } from "#src/infrastructure/repository/checks/library-dependencies.js";
 import { checkReactPlatform, reactPlatformScope } from "#src/infrastructure/repository/checks/react-platform.js";
 import { checkReferenceStructure } from "#src/infrastructure/repository/checks/reference-structure.js";
+import { checkStyles } from "#src/infrastructure/repository/checks/styles.js";
 import { checkClientTesting } from "#src/infrastructure/repository/checks/client-testing.js";
 import { runTypecheck } from "#src/infrastructure/typescript/typecheck.js";
 import { runKnip } from "#src/infrastructure/knip/knip.js";
@@ -24,6 +25,9 @@ const providers = {
   "client-testing": ({ config }, evidence) => checkClientTesting(config, { onEvidence: (name, value) => { evidence[name] = value; } }),
   "react-platform": ({ root, config }) => checkReactPlatform({ root, paths: config.paths, ruleControls: config.rules }),
   "reference-structure": ({ config }, evidence) => checkReferenceStructure(config, { onEvidence: (value) => { evidence.reference = value; } }),
+  "style-policy": ({ config }, evidence) => checkStyles(config, { onEvidence: ({ ruleId, paths, coverage }) => {
+    evidence[ruleId] = { paths, coverage };
+  } }),
   "source-directory": ({ root, config }) => checkSourceDirectory({ root, defaultDirectory: config.paths.source, ruleControls: config.rules }),
   "file-lines": ({ root, config }) => checkFileLines({ root, ignores: config.ignores, ruleControls: config.rules }),
   "test-public-api": ({ root, config, resolverContext }) => checkTestOnlyPublicExports({ root, resolverContext,

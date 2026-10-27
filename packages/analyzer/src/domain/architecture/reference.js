@@ -32,6 +32,9 @@ export function normalizeArchitecture(value) {
   for (const [role, name] of Object.entries(layers)) {
     if (!Object.hasOwn(LAYERS, role)) throw new TypeError(`architecture.layers has unknown role "${role}"`);
     relativeName(name, `architecture.layers.${role}`);
+    if (role === "ui" && name !== "ui") {
+      throw new TypeError('architecture.layers.ui is fixed to "ui" for the supported React feature layout');
+    }
     if (["index", "tests", "__tests__"].includes(name)) throw new TypeError(`architecture.layers.${role} uses a reserved name`);
   }
   if (new Set(Object.values(layers)).size !== Object.keys(layers).length) {

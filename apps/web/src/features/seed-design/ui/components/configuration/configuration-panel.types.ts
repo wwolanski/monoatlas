@@ -1,10 +1,9 @@
 import type { SeedDocument } from "@web/features/seed-design/domain/seed-document.types.js";
 
 import type { ArchitecturePolicyModel, ArchitectureDecisionRecord, ArchitectureSelections, ClientTestingOptions, DecisionReferenceArchitecture, SeedProject } from "@repoatlas/analyzer/architecture";
-import type { ReactNode } from "react";
-
+import type { RenderRuleReference } from "@web/shared/ui/rule-reference.types.js";
 export interface ConfigurationProps {
-  renderRuleReference?: (code: string) => ReactNode;
+  renderRuleReference?: RenderRuleReference;
   policyModel?: ArchitecturePolicyModel;
   previousProject?: SeedProject;
   policySelection?: { effectId: string; owner: string } | null;

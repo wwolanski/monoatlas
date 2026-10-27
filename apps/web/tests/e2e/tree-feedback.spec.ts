@@ -6,7 +6,7 @@ import { collapseTreePath, expandTreePath, setSwitchState } from "./helpers.js";
 
 const application = "client/src/features/orders/application";
 const state = `${application}/state`;
-const row = (page: Page, path: string) => page.getByRole("button", { name: `Inspect ${path}`, exact: true }).locator("..");
+const row = (page: Page, path: string) => page.getByRole("button", { name: `Inspect ${path}`, exact: true }).locator(`..`);
 
 test.beforeEach(async ({ page }) => {
   await page.clock.install({ time: new Date("2026-01-01T10:00:00Z") });
@@ -21,16 +21,16 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("highlights for two seconds, then slides removed rows left before closing the gap", async ({ page }) => {
-  await expect(page.locator(".file-change-highlight")).toHaveCount(0);
+  await expect(page.locator(`[data-testid='file-change-highlight']`)).toHaveCount(0);
   await expandTreePath(page, application);
   await setSwitchState(page, "Feature application state", true);
-  await expect(row(page, state).locator(".is-added")).toHaveCount(1);
-  await expect(row(page, state).locator(".file-new-marker")).toHaveCount(0);
-  await expect(row(page, state).locator(".is-added")).toHaveCSS("animation-duration", "2s");
+  await expect(row(page, state).locator(`[data-change-kind='added']`)).toHaveCount(1);
+  await expect(row(page, state).locator(`[data-testid='file-new-marker']`)).toHaveCount(0);
+  await expect(row(page, state).locator(`[data-change-kind='added']`)).toHaveCSS("animation-duration", "2s");
   await page.clock.runFor(1999);
-  await expect(row(page, state).locator(".is-added")).toHaveCount(1);
+  await expect(row(page, state).locator(`[data-change-kind='added']`)).toHaveCount(1);
   await page.clock.runFor(1);
-  await expect(row(page, state).locator(".file-change-highlight")).toHaveCount(0);
+  await expect(row(page, state).locator(`[data-testid='file-change-highlight']`)).toHaveCount(0);
   // Let the structural tree finish its position transition before measuring the gap.
   await page.clock.runFor(240);
 
@@ -38,15 +38,15 @@ test("highlights for two seconds, then slides removed rows left before closing t
   const beforeRemoval = await followingRow.evaluate((element) => element.getBoundingClientRect().top);
   const removedTop = await row(page, state).evaluate((element) => element.getBoundingClientRect().top);
   await setSwitchState(page, "Feature application state", false);
-  await expect(row(page, state).locator(".is-removed")).toHaveCount(1);
-  await expect(row(page, state).locator(".file-name")).toHaveCSS("transition-duration", "2s");
+  await expect(row(page, state).locator(`[data-change-kind='removed']`)).toHaveCount(1);
+  await expect(row(page, state).locator(`[data-testid='file-name']`)).toHaveCSS("transition-duration", "2s");
   await expect(row(page, state).getByRole("button", { name: `Inspect ${state}`, exact: true })).toBeDisabled();
   await page.clock.runFor(2000);
   await expect(row(page, state)).toHaveCount(0);
   await page.clock.runFor(80);
   // The deleted row exits before the surrounding rows close its gap.
   expect(await followingRow.evaluate((element) => element.getBoundingClientRect().top)).toBeCloseTo(beforeRemoval, 0);
-  const departing = page.locator(".file-tree-item").filter({ has: page.locator(`[aria-label="Inspect ${state}"]`) });
+  const departing = page.getByTestId("file-tree-item").filter({ has: page.locator(`[aria-label="Inspect ${state}"]`) });
   expect(await departing.evaluate((element) => new DOMMatrix(getComputedStyle(element).transform).m41)).toBeLessThan(0);
   await page.clock.runFor(148);
   const duringRemoval = await followingRow.evaluate((element) => element.getBoundingClientRect().top);
@@ -62,28 +62,28 @@ test("notifies the nearest visible folder and keeps NEW until the new row is hov
   await collapseTreePath(page, application);
   await page.clock.runFor(200);
   await setSwitchState(page, "Feature application state", true);
-  await expect(row(page, application).locator(".is-added")).toHaveCount(1);
+  await expect(row(page, application).locator(`[data-change-kind='added']`)).toHaveCount(1);
   await expect(row(page, state)).toHaveCount(0);
   await page.clock.runFor(2000);
-  await expect(row(page, application).locator(".file-change-highlight")).toHaveCount(0);
+  await expect(row(page, application).locator(`[data-testid='file-change-highlight']`)).toHaveCount(0);
   await page.getByRole("button", { name: `Expand ${application}`, exact: true }).click();
-  await expect(row(page, state).locator(".file-new-marker")).toHaveText("NEW");
+  await expect(row(page, state).locator(`[data-testid='file-new-marker']`)).toHaveText("NEW");
   await page.clock.runFor(5000);
-  await expect(row(page, state).locator(".file-new-marker")).toHaveText("NEW");
+  await expect(row(page, state).locator(`[data-testid='file-new-marker']`)).toHaveText("NEW");
   await page.getByRole("button", { name: "Architecture contract", exact: true }).click();
   await page.getByRole("button", { name: "Seed output", exact: true }).click();
   await page.clock.runFor(200);
-  await expect(row(page, state).locator(".file-new-marker")).toHaveText("NEW");
+  await expect(row(page, state).locator(`[data-testid='file-new-marker']`)).toHaveText("NEW");
   await row(page, state).hover();
-  await expect(row(page, state).locator(".file-new-marker")).toHaveCount(0);
+  await expect(row(page, state).locator(`[data-testid='file-new-marker']`)).toHaveCount(0);
   await page.getByRole("button", { name: `Collapse ${application}`, exact: true }).click();
   await page.clock.runFor(200);
   await page.getByRole("button", { name: `Expand ${application}`, exact: true }).click();
   await page.clock.runFor(200);
-  await expect(row(page, state).locator(".file-new-marker")).toHaveCount(0);
+  await expect(row(page, state).locator(`[data-testid='file-new-marker']`)).toHaveCount(0);
   await page.getByRole("button", { name: `Collapse ${application}`, exact: true }).click();
   await setSwitchState(page, "Feature application state", false);
-  await expect(row(page, application).locator(".is-removed")).toHaveCount(1);
+  await expect(row(page, application).locator(`[data-change-kind='removed']`)).toHaveCount(1);
   await page.getByRole("button", { name: `Expand ${application}`, exact: true }).click();
   await expect(row(page, state)).toHaveCount(0);
 });
@@ -96,7 +96,7 @@ test("searching, expanding and switching views do not create change notification
   await page.getByRole("button", { name: "Architecture contract", exact: true }).click();
   await page.getByRole("button", { name: "Seed output", exact: true }).click();
   await page.clock.runFor(200);
-  await expect(page.locator(".file-change-highlight, .file-new-marker")).toHaveCount(0);
+  await expect(page.locator(`[data-testid='file-change-highlight'], [data-testid='file-new-marker']`)).toHaveCount(0);
 });
 
 test("animates row positions on collapse and expand, and handles an interrupted transition", async ({ page }) => {
@@ -132,7 +132,7 @@ test("animates row positions on collapse and expand, and handles an interrupted 
   await page.clock.runFor(240);
   await expandTreePath(page, `${application}/ports`);
   await page.clock.runFor(240);
-  const workspace = page.locator(".workspace-content");
+  const workspace = page.getByTestId("workspace-content");
   await workspace.evaluate((element) => { element.scrollTop = 300; });
   const following = row(page, `${application}/use-cases`);
   const beforeScrollCollapse = await following.evaluate((element) => element.getBoundingClientRect().top);
@@ -158,12 +158,12 @@ test("respects reduced motion while keeping two-second feedback", async ({ page 
   await page.clock.runFor(3000);
   await expandTreePath(page, application);
   await setSwitchState(page, "Feature application state", true);
-  await expect(row(page, state).locator(".is-added")).toHaveCSS("animation-name", "none");
+  await expect(row(page, state).locator(`[data-change-kind='added']`)).toHaveCSS("animation-name", "none");
   await page.clock.runFor(2000);
-  await expect(page.locator(".file-change-highlight")).toHaveCount(0);
+  await expect(page.locator(`[data-testid='file-change-highlight']`)).toHaveCount(0);
   await page.getByRole("button", { name: "Expand .repoatlas", exact: true }).click();
   await page.clock.runFor(240);
   await page.getByRole("button", { name: "Collapse .repoatlas", exact: true }).click();
   await page.clock.runFor(32);
-  await expect(row(page, "client").locator("..")).toHaveCSS("transform", "none");
+  await expect(row(page, "client").locator(`..`)).toHaveCSS("transform", "none");
 });

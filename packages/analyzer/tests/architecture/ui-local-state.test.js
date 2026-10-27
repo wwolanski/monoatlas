@@ -55,14 +55,14 @@ describe("local state decisions and presentation responsibilities", () => {
   it("infers presentation model roles from their path without model starter nodes", () => {
     for (const placement of ["directory", "colocated"]) {
       const seededReference = createReferenceArchitecture({
-        featureName: "orders", architecture: { layers: { ui: "presentation" }, decisions: { "ui-model": placement } },
+        featureName: "orders", architecture: { layers: { ui: "ui" }, decisions: { "ui-model": placement } },
       });
       const reference = { ...seededReference, nodes: seededReference.nodes.filter(({ contentKind }) => contentKind !== "starter") };
       const files = placement === "directory"
         ? [["model/format.ts", "model"], ["model/order.model.ts", "model"], ["model/order.mapper.ts", "mapper"], ["model/order.formatter.ts", "formatter"]]
         : [["components/view-model.ts", "model"], ["components/order.model.ts", "model"], ["components/order.mapper.ts", "mapper"], ["components/order.formatter.ts", "formatter"]];
       for (const [location, role] of files) {
-        expect(resolveArchitecturePath(reference, `src/features/orders/presentation/${location}`, "file").node.uiRole).toBe(role);
+        expect(resolveArchitecturePath(reference, `src/features/orders/ui/${location}`, "file").node.uiRole).toBe(role);
       }
       expect(reference.nodes.some(({ uiRole, kind }) => uiRole === "model" && kind === "file")).toBe(false);
     }
@@ -89,7 +89,7 @@ describe("generated React UI under local state policy", () => {
       const design = createSeedDesign({
         applications: { client: { kind: "react-client", root: "client" } }, featureNames: ["orders"],
         architecture: {
-          layers: { ui: "presentation" },
+          layers: { ui: "ui" },
           extensions: { "ui-state": Boolean(stateEngine), "client-state": true },
           decisions: { "state-engine": "zustand", "state-binding": "hooks", "ui-hooks": "directory", "ui-model": model, "ui-local-state": policy,
             ...(stateEngine ? { "ui-state-engine": stateEngine } : {}) },
@@ -98,7 +98,7 @@ describe("generated React UI under local state policy", () => {
           : stateEngine === "zustand" ? [{ id: "order-draft", owner: "orders" }] : [] },
       });
       const project = createSeedProject(design);
-      expect(project.entries.find(({ path }) => path === `client/src/features/orders/presentation/${model === "directory" ? "model" : "components"}/view-model.ts`))
+      expect(project.entries.find(({ path }) => path === `client/src/features/orders/ui/${model === "directory" ? "model" : "components"}/view-model.ts`))
         .toMatchObject({ kind: "file", contentKind: "starter", required: false, uiRole: "model" });
       for (const entry of project.entries.filter(({ kind }) => kind === "file")) {
         fs.mkdirSync(path.dirname(path.join(root, entry.path)), { recursive: true });

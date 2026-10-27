@@ -92,7 +92,7 @@ describe("lint message registry", () => {
       selectorExternalEffects: "PURITY-001",
       selectorInputMutation: "PURITY-002",
     };
-    const publicFamilies = new Set(["API", "BOUNDARY", "PLACEMENT", "PURITY", "STATE"]);
+    const publicFamilies = new Set(["API", "BOUNDARY", "PLACEMENT", "PURITY", "STATE", "STYLE"]);
     for (const [name, definition] of Object.entries(lintMessageRegistry.architecture)) {
       if (Object.hasOwn(selectorCodes, name)) {
         expect(definition.code).toBe(selectorCodes[name]);

@@ -199,7 +199,7 @@ describe("state responsibility contracts", () => {
 
   it("preserves custom layer paths and role ownership when UI store and workflow run together", () => {
     const result = reference({
-      layers: { application: "usecases", ui: "presentation" },
+      layers: { application: "usecases", ui: "ui" },
       extensions: { "ui-state": true, "workflow-state": true },
       decisions: { "ui-state-engine": "zustand", "ui-state-binding": "hooks", "workflow-engine": "xstate" },
     });
@@ -207,8 +207,8 @@ describe("state responsibility contracts", () => {
     const store = policyNode(result, "ui-state", "store");
     const binding = policyNode(result, "ui-state", "binding");
     const workflow = policyNode(result, "workflow-state", "workflow");
-    expect(store).toMatchObject({ path: "src/features/orders/presentation/state/store", role: "ui", statePolicy: { engine: "zustand", binding: "hooks" } });
-    expect(binding).toMatchObject({ path: "src/features/orders/presentation/hooks/ui-state", role: "ui", statePolicy: { responsibility: "binding", engine: "zustand" } });
+    expect(store).toMatchObject({ path: "src/features/orders/ui/state/store", role: "ui", statePolicy: { engine: "zustand", binding: "hooks" } });
+    expect(binding).toMatchObject({ path: "src/features/orders/ui/hooks/ui-state", role: "ui", statePolicy: { responsibility: "binding", engine: "zustand" } });
     expect(workflow).toMatchObject({ path: "src/features/orders/usecases/state/workflows", role: "application", statePolicy: { engine: "xstate" } });
     expect(workflow.statePolicy).not.toHaveProperty("binding");
     expect(workflow.statePolicy).not.toHaveProperty("writes");

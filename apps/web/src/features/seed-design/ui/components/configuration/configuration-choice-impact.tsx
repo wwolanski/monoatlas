@@ -1,3 +1,4 @@
+import styles from "@web/features/seed-design/ui/components/configuration/configuration-policy-effects.module.css";
 import { decisionChangeLabel, decisionChangeValue } from "@web/features/seed-design/ui/model/policy-check-presentation.js";
 
 import type { ArchitectureDecisionPreview } from "@repoatlas/analyzer/architecture";
@@ -12,9 +13,9 @@ export function ConfigurationChoiceImpact({ comparison }: { comparison: Pick<Arc
   if (!related.length && !structure.length && !dependencies.length && !reviews.length) return null;
   const location = (value: unknown): string => value && typeof value === "object" && "path" in value ? String(value.path) : "Absent";
   const reviewDescription = (value: unknown): string => value && typeof value === "object" && "description" in value && typeof value.description === "string" ? value.description : "Review the affected responsibilities.";
-  return <details className="configuration-policy-disclosure configuration-choice-impact">
+  return <details data-testid="configuration-choice-impact" className={`${styles["configuration-policy-disclosure"]} ${styles["configuration-choice-impact"]}`}>
     <summary>Also changed {related.length ? `${related.length} related ${related.length === 1 ? "choice" : "choices"}` : structure.length ? "structure" : "review or dependencies"}{structure.length ? ` · ${structure.length} locations` : ""}{dependencies.length ? ` · ${dependencies.length} packages` : ""}{reviews.length ? ` · ${reviews.length} reviews` : ""}</summary>
-    <div className="configuration-policy-disclosure-body">
+    <div className={`${styles["configuration-policy-disclosure-body"]}`}>
       {related.length > 0 && <section aria-label="Related choices"><h4>Related choices</h4><dl>{related.map((change) => <div key={change.path}>
         <dt>{decisionChangeLabel(change.path)}</dt><dd>{decisionChangeValue(change.path, change.before)} → {decisionChangeValue(change.path, change.after)}</dd>
       </div>)}</dl></section>}

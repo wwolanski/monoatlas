@@ -156,7 +156,7 @@ tester.run("BOUNDARY-024/025 library-boundaries", rule, {
         settings({
           source: "client/code",
           features: "client/code/modules",
-          layers: { composition: "wiring", infrastructure: "adapters", ui: "views" },
+          layers: { composition: "wiring", infrastructure: "adapters", ui: "ui" },
         }),
         "orders",
         "composition",
@@ -164,7 +164,7 @@ tester.run("BOUNDARY-024/025 library-boundaries", rule, {
       settings: settings({
         source: "client/code",
         features: "client/code/modules",
-        layers: { composition: "wiring", infrastructure: "adapters", ui: "views" },
+        layers: { composition: "wiring", infrastructure: "adapters", ui: "ui" },
       }),
     },
   ],
@@ -236,11 +236,11 @@ tester.run("BOUNDARY-024/025 library-boundaries", rule, {
       name: "checks the configured role after a custom layer rename",
       code: 'import { useQuery } from "@tanstack/react-query";',
       filename: featureFile(
-        settings({ layers: { composition: "wiring", infrastructure: "adapters", ui: "views" } }),
+        settings({ layers: { composition: "wiring", infrastructure: "adapters", ui: "ui" } }),
         "orders",
         "ui",
       ),
-      settings: settings({ layers: { composition: "wiring", infrastructure: "adapters", ui: "views" } }),
+      settings: settings({ layers: { composition: "wiring", infrastructure: "adapters", ui: "ui" } }),
       errors: [{ messageId: "BOUNDARY-025" }],
     },
   ],

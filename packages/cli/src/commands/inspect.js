@@ -72,7 +72,13 @@ function inspectionText(inspection) {
     for (const condition of evaluation.conditions) lines.push(`  Condition: ${condition.id} — ${condition.description}`);
     for (const origin of effect.origins) {
       const decision = origin.decision;
-      lines.push(`  Cause: ${origin.parameter} (${origin.purpose}) ← ${decision.id}=${decision.value}; owner: ${decision.owner}; source: ${decision.source}`);
+      if (decision) {
+        lines.push(`  Cause: ${origin.parameter} (${origin.purpose}) ← ${decision.id}=${decision.value}; owner: ${decision.owner}; source: ${decision.source}`);
+      } else if (origin.catalog) {
+        lines.push(`  Cause: ${origin.parameter} (${origin.purpose}) ← catalog contract ${origin.catalog.id}; module: ${origin.catalog.module}`);
+      } else {
+        lines.push(`  Cause: ${origin.parameter} (${origin.purpose}) ← unresolved origin`);
+      }
     }
   }
   return lines.join("\n");

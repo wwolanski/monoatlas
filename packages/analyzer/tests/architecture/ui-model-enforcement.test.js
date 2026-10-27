@@ -13,11 +13,11 @@ import { evaluateUiPolicyEffect, resolveUiPolicyEffect } from "@/domain/architec
 
 const roots = [];
 afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }); });
-const base = "client/modules/orders/presentation";
+const base = "client/modules/orders/ui";
 function fixture(decisions = {}, extras = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-ui-model-"));
   roots.push(root);
-  const architecture = { ...extras, layers: { ui: "presentation" }, decisions: { "ui-model": "directory", ...decisions } };
+  const architecture = { ...extras, layers: { ui: "ui" }, decisions: { "ui-model": "directory", ...decisions } };
   const paths = { source: "client", features: "client/modules", packages: null, tests: null };
   const reference = createReferenceArchitecture({ architecture, paths, featureName: "orders" });
   const write = (relative, code) => {
@@ -46,6 +46,17 @@ const layouts = [
 ];
 
 describe("presentation model end-to-end contracts", () => {
+  it("keeps colocated feature models under their owner's component boundary", () => {
+    const f = fixture({ "ui-model": "colocated" });
+    expect(f.reference.nodes.find(({ nodeId }) => nodeId === "repository.app-layout")?.owner).toBe("repository");
+    const path = `${base}/components/view-model.ts`;
+    const node = resolveArchitecturePath(f.reference, path, "file").node;
+    const evaluation = evaluateUiPolicyEffect(resolveUiPolicyEffect(f.reference, "ui-model-placement"), {
+      reference: f.reference, node, path,
+    });
+    expect(evaluation.permission).toBe("allowed");
+  });
+
   it.each(layouts)("enforces roles, placement and purity for $model / $mappers / $formatters", ({ model, mappers, formatters }) => {
     const f = fixture({ "ui-model": model, "ui-model-mappers": mappers, "ui-model-formatters": formatters });
     const parent = model === "colocated" ? "components" : "model";
@@ -80,8 +91,8 @@ describe("presentation model end-to-end contracts", () => {
     const f = fixture({ "ui-model-mappers": "directory", "ui-model-formatters": "directory" });
     f.write(`${base}/model/formatters/price.ts`, "export const price = (x) => String(x);");
     f.write(`${base}/model/mappers/order.ts`, "export const order = (x) => x;");
-    expect(f.lint("model/mappers/order.ts", 'import { price } from "@/modules/orders/presentation/model/formatters/price.js"; export const order = (x) => price(x);')).toEqual([]);
-    expect(f.lint("model/formatters/price.ts", 'import { order } from "@/modules/orders/presentation/model/mappers/order.js"; export const price = order;'))
+    expect(f.lint("model/mappers/order.ts", 'import { price } from "@/modules/orders/ui/model/formatters/price.js"; export const order = (x) => price(x);')).toEqual([]);
+    expect(f.lint("model/formatters/price.ts", 'import { order } from "@/modules/orders/ui/model/mappers/order.js"; export const price = order;'))
       .toEqual([expect.objectContaining({ ruleId: "ui/ui-formatter-mapper-boundary", messageId: "formatterMapper" })]);
     expect(f.lint("model/mappers/wrong.formatter.ts", "export const price = (x) => String(x);"))
       .toEqual([expect.objectContaining({ ruleId: "ui/modelPlacement" })]);

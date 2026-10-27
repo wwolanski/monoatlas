@@ -63,10 +63,12 @@ function validateNode(node, field, fail) {
   const anchor = node.path.match(/^\{([^}]+)\}(?:\/|$)/)?.[1];
   const appBoundary = node.owner === "repository" && node.path.startsWith("{source}/app/")
     ? node.path.startsWith("{source}/app/state/") || node.path === "{source}/app/state" ? "state"
-      : (node.path === "{source}/app/hooks" || node.path.startsWith("{source}/app/hooks/")) || node.path.startsWith("{source}/app/providers/") ? "ui" : null
+      : (node.path === "{source}/app/hooks" || node.path.startsWith("{source}/app/hooks/")) ||
+        node.path.startsWith("{source}/app/providers/") || node.path === "{source}/app/layout" || node.path.startsWith("{source}/app/layout/") ? "ui" : null
     : null;
   const layer = LAYERS.includes(anchor) ? anchor
-    : node.path === "{source}/shared/http" || node.path.startsWith("{source}/shared/http/") ? "infrastructure" : appBoundary;
+    : node.path === "{source}/shared/http" || node.path.startsWith("{source}/shared/http/") ? "infrastructure"
+      : node.path === "{source}/shared/ui" || node.path.startsWith("{source}/shared/ui/") ? "ui" : appBoundary;
   if (!layer) fail(field, "contributions must use a supported layer anchor, shared HTTP or a classified repository app boundary; add import classification before introducing another boundary");
   if (node.role !== layer && !(node.role === "state" && layer !== "domain")) {
     fail(field, `node role "${node.role}" does not match its ${layer} import boundary`);

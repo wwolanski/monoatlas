@@ -65,7 +65,7 @@ function parseOptions(command, args) {
     else if (flag === "--feature") options.featureName = value;
     else if (flag === "--layer") {
       const [role, name, extra] = value.split("=");
-      if (!name || extra !== undefined) throw new Error("--layer requires role=name, for example --layer ui=presentation");
+      if (!name || extra !== undefined) throw new Error("--layer requires role=name, for example --layer domain=model");
       (options.architecture.layers ??= {})[role] = name;
     }
   }

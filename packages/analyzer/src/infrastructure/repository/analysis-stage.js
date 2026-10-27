@@ -57,10 +57,14 @@ export function runProviderStage(stage, context, run, { write = () => {} } = {})
     if (!Array.isArray(result?.diagnostics)) throw new TypeError(`Provider ${stage.id} did not return diagnostics.`);
     const execution = executors.map((executor, index) => {
       const { ruleId, ...identity } = executor;
-      // These providers currently report aggregate paths for a shared scanner,
-      // not the paths each atomic rule actually evaluated. Keep their execution
-      // scope unknown until the provider returns per-rule observations.
-      return createExecutionRecord({ executor: identity, ruleId, status: "completed", scope: scopes[index] });
+      const observation = ruleId ? evidence[ruleId] : null;
+      const scope = observation && Array.isArray(observation.paths) &&
+        ["observed", "unknown"].includes(observation.coverage)
+        ? { ...scopes[index], kind: "paths", paths: observation.paths, coverage: observation.coverage }
+        : scopes[index];
+      // Providers without per-rule observations keep their scope unknown; a
+      // rule-specific observation can attribute the shared scan safely.
+      return createExecutionRecord({ executor: identity, ruleId, status: "completed", scope });
     });
     if (result.scaffoldFiles?.length) write(`\n${result.scaffoldFiles.length} base files await implementation; these contain comments only.`);
     return { ...result, errors: [], execution };

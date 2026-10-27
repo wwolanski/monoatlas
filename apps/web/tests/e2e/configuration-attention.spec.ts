@@ -23,12 +23,12 @@ test("highlights the exact select after rule navigation, replays on repeat navig
   await configure.click();
   await expect(configuration.getByRole("tab", { name: "State", exact: true })).toHaveAttribute("aria-selected", "true");
   await expect(control).toBeFocused();
-  const beam = control.locator(".border-beam");
+  const beam = control.getByTestId("border-beam");
   await expect(beam).toBeVisible();
   await expect(beam).toHaveAttribute("aria-hidden", "true");
   await expect(beam).toHaveCSS("pointer-events", "none");
-  await expect(configuration.locator(".border-beam")).toHaveCount(1);
-  expect(await beam.evaluate((element) => getComputedStyle(element, "::before").animationName)).toBe("border-beam-spin");
+  await expect(configuration.getByTestId("border-beam")).toHaveCount(1);
+  expect(await beam.evaluate((element) => getComputedStyle(element, "::before").animationName)).toContain("border-beam-spin");
   expect(await beam.evaluate((element) => Math.abs(element.getBoundingClientRect().width - (element.parentElement?.getBoundingClientRect().width ?? 0)))).toBeLessThanOrEqual(2);
   await page.screenshot({ path: testInfo.outputPath("state-engine-border-beam.png") });
 
@@ -67,7 +67,7 @@ test("uses a static border when reduced motion is requested", async ({ page }) =
   await page.emulateMedia({ reducedMotion: "reduce" });
   const { configure, control } = await inspectStateEngine(page);
   await configure.click();
-  const beam = control.locator(".border-beam");
+  const beam = control.getByTestId("border-beam");
   await expect(beam).toBeVisible();
   expect(await beam.evaluate((element) => getComputedStyle(element, "::before").animationName)).toBe("none");
   await control.click();

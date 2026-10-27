@@ -7,11 +7,11 @@ test("keeps check status inside the right-hand icon tooltip on hover and focus",
   const checks = inspector.getByRole("region", { name: "Automated checks" });
   await expect(checks.getByText("Not run", { exact: true })).toHaveCount(0);
   await expect(checks.getByText("Control status", { exact: true })).toHaveCount(0);
-  const row = checks.locator(".node-rule-row").filter({ has: page.getByRole("button", { name: /^Read BOUNDARY-003:/ }) });
+  const row = checks.locator(`[data-testid='node-rule-row']`).filter({ has: page.getByRole("button", { name: /^Read BOUNDARY-003:/ }) });
   const rule = row.getByRole("button", { name: /^Read BOUNDARY-003:/ });
   const status = row.getByRole("button", { name: "Control status for BOUNDARY-003: Not run", exact: true });
   await expect(status).toHaveAttribute("data-status", "not-run");
-  await expect(status.locator("svg")).toHaveClass(/lucide-clock-3/);
+  await expect(status.locator(`svg`)).toHaveClass(/lucide-clock-3/);
   const ruleBox = await rule.boundingBox();
   const statusBox = await status.boundingBox();
   expect(statusBox!.x).toBeGreaterThanOrEqual(ruleBox!.x + ruleBox!.width);
@@ -41,7 +41,7 @@ test("remembers the inspector tab across folders, files, a technical file and vi
     await search.fill(path);
     await tree.getByRole("button", { name: `Inspect ${path}`, exact: true }).click();
     await expect(inspector.getByRole("tab", { name: /^Checks/ })).toHaveAttribute("aria-selected", "true");
-    await expect(inspector.locator(".node-path")).toHaveText(path);
+    await expect(inspector.locator(`[data-testid='node-path']`)).toHaveText(path);
   }
   await inspector.getByRole("tab", { name: "Decisions", exact: true }).click();
   await search.fill("package.json");
@@ -64,13 +64,13 @@ test("shows directories before files at every displayed level in both workspace 
   for (const view of ["Seed output", "Architecture contract"]) {
     await page.getByRole("button", { name: view, exact: true }).click();
     await page.getByRole("button", { name: "Expand all", exact: true }).click();
-    const order = await page.locator('.file-row:not([aria-hidden="true"])').evaluateAll((rows) => {
+    const order = await page.locator(`[data-file-row]:not([aria-hidden="true"])`).evaluateAll((rows) => {
       const groups = new Map<string, Array<{ path: string; directory: boolean }>>();
       for (const row of rows) {
-        const path = row.querySelector(".file-select")!.getAttribute("aria-label")!.slice("Inspect ".length);
+        const path = row.querySelector(`[data-testid='file-select']`)!.getAttribute("aria-label")!.slice("Inspect ".length);
         const parent = path.split("/").slice(0, -1).join("/");
         const siblings = groups.get(parent) ?? [];
-        siblings.push({ path, directory: Boolean(row.querySelector(".folder-slash")) });
+        siblings.push({ path, directory: Boolean(row.querySelector("[data-folder-indicator]")) });
         groups.set(parent, siblings);
       }
       return { mixedGroups: [...groups].filter(([, entries]) => entries.some((entry) => entry.directory) && entries.some((entry) => !entry.directory)).length,

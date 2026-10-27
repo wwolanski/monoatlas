@@ -16,8 +16,9 @@ function createRoot({ features = ["orders"], entrypoint = "index.ts" } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-reference-structure-"));
   roots.push(root);
   fs.mkdirSync(path.join(root, "src/app"), { recursive: true });
-  fs.writeFileSync(path.join(root, "src/app/main.ts"), "// Application bootstrap.\n");
-  fs.mkdirSync(path.join(root, "src/shared"), { recursive: true });
+  fs.writeFileSync(path.join(root, "src/app/main.ts"), 'import "../shared/ui/styles/globals.css";\n');
+  fs.mkdirSync(path.join(root, "src/shared/ui/styles"), { recursive: true });
+  fs.writeFileSync(path.join(root, "src/shared/ui/styles/globals.css"), "/* Global document styles. */\n");
   fs.mkdirSync(path.join(root, "src/features"), { recursive: true });
   for (const feature of features) {
     const featureRoot = path.join(root, "src/features", feature);

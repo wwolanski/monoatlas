@@ -1,6 +1,6 @@
 # Complete explicit configuration for generic adoption.
 # init detects paths; config --proposal prepares reviewed updates without writing.
-# applications: null and architecture: null explicitly leave those contracts unmanaged.
+# applications: null explicitly leaves application ownership unmanaged.
 paths:
   # All paths are relative to the repository root, not to .repoatlas/.
   # Production code scanned by ESLint and architecture checks.
@@ -166,7 +166,55 @@ rules:
     exceptions: []
     enabled: true
 applications: null
-architecture: null
+architecture:
+  profile: feature-layered
+  version: 2
+  blueprint: feature-layered
+  layers:
+    domain: domain
+    application: application
+    infrastructure: infrastructure
+    ui: ui
+    composition: composition
+  decisions:
+    use-case-organization: flat
+    http-client: shared
+    api-operations: null
+    api-contracts: null
+    state-selectors: null
+    cache-invalidation: null
+    server-cache-library: null
+    state-engine: null
+    state-binding: null
+    state-access: null
+    ui-state-engine: null
+    ui-state-binding: null
+    ui-state-access: null
+    ui-state-selectors: null
+    ui-state-actions: null
+    workflow-engine: null
+    ui-hooks: directory
+    ui-model: colocated
+    ui-model-mappers: colocated
+    ui-model-formatters: colocated
+    state-subscriptions: null
+    ui-state-subscriptions: null
+    global-state-engine: null
+    global-state-selectors: null
+    global-state-binding: null
+    global-state-access: null
+    global-state-subscriptions: null
+    ui-local-state: components
+    global-style-organization: single-file
+  extensions:
+    backend-integration: false
+    client-state: false
+    server-cache: false
+    ui-state: false
+    workflow-state: false
+    global-state: false
+    global-styles: true
+  features: {}
 packagePolicy:
   enabled: true
   defaultLayout: flat

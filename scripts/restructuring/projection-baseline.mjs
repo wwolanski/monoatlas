@@ -11,7 +11,7 @@ const RENAMED_LAYERS = {
   domain: "model",
   application: "use-cases",
   infrastructure: "adapters",
-  ui: "presentation",
+  ui: "ui",
   composition: "assembly",
 };
 const hash = (value) => `sha256:${createHash("sha256").update(value).digest("hex")}`;

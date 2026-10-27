@@ -1,7 +1,7 @@
 import { resolveArchitecturePolicyModel } from "@repoatlas/analyzer/architecture";
 import { useMemo, type ReactElement, type ReactNode } from "react";
 
-import { EmptyState } from "@web/shared/ui/fields.js";
+import { EmptyState } from "@web/shared/ui/components/fields.js";
 
 import { Configuration } from "@web/features/seed-design/ui/components/configuration/configuration-panel.js";
 import { SeedDialog } from "@web/features/seed-design/ui/components/export/seed-dialog.js";
@@ -12,6 +12,7 @@ import { SeedDesignProvider } from "@web/features/seed-design/ui/providers/appli
 
 import type { ArchitecturePolicyModel, SeedProject } from "@repoatlas/analyzer/architecture";
 import type { ArchitectureEdit } from "@web/shared/ui/architecture/model/architecture-edit.types.js";
+import type { RenderRuleReference } from "@web/shared/ui/rule-reference.types.js";
 
 interface SeedWorkspace {
   project: SeedProject;
@@ -28,7 +29,7 @@ interface SeedWorkspace {
   policyProjectionNotice: string | null;
   onDismissPolicyProjectionNotice: () => void;
 }
-interface SeedDesignFeatureProps { children: (workspace: SeedWorkspace) => ReactNode; renderRuleReference?: (code: string) => ReactNode; }
+interface SeedDesignFeatureProps { children: (workspace: SeedWorkspace) => ReactNode; renderRuleReference?: RenderRuleReference; }
 
 function SeedDesignWorkspace({ children, renderRuleReference }: SeedDesignFeatureProps): ReactNode {
   const state = useSeedDesign();

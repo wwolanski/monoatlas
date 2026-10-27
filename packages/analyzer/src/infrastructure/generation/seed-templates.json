@@ -248,8 +248,21 @@
       "version": 1,
       "kind": "css-comment",
       "sentences": [
-        "Define shared global presentation styles here.",
-        "Import this stylesheet once from the selected application bootstrap."
+        "Shared global styles for the application document and theme."
+      ]
+    },
+    "seed.starter.global-style-tokens": {
+      "version": 1,
+      "kind": "css-comment",
+      "sentences": [
+        "Shared visual tokens used by application and feature styles."
+      ]
+    },
+    "seed.starter.global-style-reset": {
+      "version": 1,
+      "kind": "css-comment",
+      "sentences": [
+        "Shared document and element reset rules."
       ]
     },
     "seed.directory-marker": {

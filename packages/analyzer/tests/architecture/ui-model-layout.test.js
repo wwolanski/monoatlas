@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import { createReferenceArchitecture, getArchitectureSeedPlan } from "@/public/architecture.js";
 
-const mapperPath = "features/orders/presentation/model/mappers";
-const formatterPath = "features/orders/presentation/model/formatters";
+const mapperPath = "features/orders/ui/model/mappers";
+const formatterPath = "features/orders/ui/model/formatters";
 
 describe("presentation model layout decisions", () => {
   it.each([
@@ -19,7 +19,7 @@ describe("presentation model layout decisions", () => {
       featureName: "orders",
       paths: { source: "client", features: "client/features" },
       architecture: {
-        layers: { ui: "presentation" },
+        layers: { ui: "ui" },
         features: { orders: { decisions: {
           "ui-model": "directory",
           "ui-model-mappers": mappers,
@@ -28,7 +28,7 @@ describe("presentation model layout decisions", () => {
       },
     });
     const model = reference.nodes.find(({ nodeId }) => nodeId === "feature.ui-model");
-    expect(model).toMatchObject({ path: "client/features/orders/presentation/model", presence: "optional", uiRole: "model" });
+    expect(model).toMatchObject({ path: "client/features/orders/ui/model", presence: "optional", uiRole: "model" });
 
     const mapped = reference.nodes.filter(({ nodeId }) => ["feature.ui-model-mappers", "feature.ui-model-formatters"].includes(nodeId));
     expect(mapped.map(({ nodeId, path, uiRole, presence, open }) => [nodeId, path, uiRole, presence, open])).toEqual(expected.map(([id, path, role]) => [
@@ -40,7 +40,7 @@ describe("presentation model layout decisions", () => {
     ]));
 
     const seed = getArchitectureSeedPlan(reference);
-    const root = "client/features/orders/presentation/model";
+    const root = "client/features/orders/ui/model";
     expect(seed.entries.find(({ path }) => path === `${root}/view-model.ts`)).toMatchObject({ contentKind: "starter", required: false, uiRole: "model" });
     for (const [role, placement] of [["mapper", mappers], ["formatter", formatters]]) {
       const starter = seed.entries.find(({ path }) => path === `${root}/${role}s/${role}s.ts`);
@@ -49,7 +49,7 @@ describe("presentation model layout decisions", () => {
     }
     const withoutStarters = getArchitectureSeedPlan(reference, { selection: { starters: false } });
     expect(withoutStarters.entries.some(({ path }) => path === root || path.startsWith(`${root}/`))).toBe(false);
-    expect(seed.entries.some(({ path }) => path.endsWith("/presentation/components/view-model.ts"))).toBe(false);
+    expect(seed.entries.some(({ path }) => path.endsWith("/ui/components/view-model.ts"))).toBe(false);
   });
 
   it.each(["colocated", "directory"])("allows excluding the %s model starter without requiring an empty folder", (placement) => {

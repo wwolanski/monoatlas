@@ -234,12 +234,12 @@ describe("resolved architecture application contract", () => {
     expect(application.target.paths.every((path) => path.startsWith("src/features/orders/ui/"))).toBe(true);
   });
 
-  it("changes a location without disabling the same requirement", () => {
+  it("keeps feature UI placement stable when another layer is renamed", () => {
     const before = resolveRuleApplications({ references: [reference("orders", { "ui-hooks": "directory" })] });
-    const after = resolveRuleApplications({ references: [reference("orders", { "ui-hooks": "directory" }, { ui: "presentation" })] });
+    const after = resolveRuleApplications({ references: [reference("orders", { "ui-hooks": "directory" }, { infrastructure: "adapters" })] });
     expect(hook(after, "orders").id).toBe(hook(before, "orders").id);
-    expect(hook(after, "orders").target.paths).toContain("src/features/orders/presentation/hooks");
-    expect(compareRuleApplications(before, after).change.some(({ ruleId }) => ruleId === "PLACEMENT-001")).toBe(true);
+    expect(hook(after, "orders").target.paths).toContain("src/features/orders/ui/hooks");
+    expect(compareRuleApplications(before, after).change.some(({ ruleId }) => ruleId === "PLACEMENT-001")).toBe(false);
   });
 
   it("allows only the compiler's reserved project validation kind", () => {

@@ -17,9 +17,9 @@ function target(model, source, destination) {
 
 describe("architecture import projection", () => {
   it.each(["react", "zustand", "custom"])("includes the %s engine contract in action directory import highlights", (engine) => {
-    const { model } = projectModel({ architecture: { extensions: { "ui-state": true }, layers: { ui: "presentation" },
+    const { model } = projectModel({ architecture: { extensions: { "ui-state": true }, layers: { ui: "ui" },
       decisions: { "ui-state-engine": engine, "ui-state-actions": "directory" } } });
-    expect(target(model, "client/src/features/orders/presentation/state/actions", "client/src/features/orders/presentation/state/store"))
+    expect(target(model, "client/src/features/orders/ui/state/actions", "client/src/features/orders/ui/state/store"))
       .toMatchObject({ status: "conditional", ruleIds: ["BOUNDARY-027", "STATE-001", "STATE-003", "STATE-006", "STATE-007", "STATE-008"] });
   });
 
@@ -33,7 +33,7 @@ describe("architecture import projection", () => {
     expect(target(model, source, "client/src/features/cart/index.ts").status).toBe("allowed");
     expect(target(model, source, "client/src/features/cart/application")).toMatchObject({ status: "forbidden", ruleIds: ["BOUNDARY-007"] });
     expect(target(model, source, "client/src/features/cart").status).toBe("partial");
-    expect(target(model, source, "client/src/shared").status).toBe("allowed");
+    expect(target(model, source, "client/src/shared")).toMatchObject({ status: "conditional", ruleIds: ["BOUNDARY-033"] });
     expect(target(model, source, "client/src/shared/domain").status).toBe("allowed");
     expect(target(model, source, "client/src/shared/http")).toBeUndefined();
     expect(target(model, source, "client/tests")).toMatchObject({ status: "forbidden", ruleIds: ["BOUNDARY-010"] });
@@ -53,12 +53,24 @@ describe("architecture import projection", () => {
     expect(target(model, "client/src/features/orders", "client/src/app").status).toBe("forbidden");
   });
 
+  it("classifies CSS files as source contexts at feature and app UI owners", () => {
+    const reference = createReferenceArchitecture({ featureName: "orders" });
+    const model = resolveArchitectureImportModel({ references: [reference], nodes: [
+      { path: "src/features/orders/ui/components/Button.module.css", kind: "file", owner: "orders", role: "ui" },
+      { path: "src/app/layout/AppLayout.module.css", kind: "file", owner: "repository", role: "ui" },
+    ] });
+    expect(model.nodes.find(({ path }) => path.endsWith("Button.module.css")).sourceContexts)
+      .toEqual([expect.objectContaining({ type: "feature-ui", role: "ui", uiRole: "components", owner: "orders" })]);
+    expect(model.nodes.find(({ path }) => path.endsWith("AppLayout.module.css")).sourceContexts)
+      .toEqual([expect.objectContaining({ type: "app-composition", role: "ui", uiRole: "components", owner: "repository" })]);
+  });
+
   it("resolves renamed layers and relocated roots without frontend path assumptions", () => {
     const { model } = projectModel({ applications: { client: { kind: "react-client", root: "web/client" } },
-      architecture: { layers: { ui: "presentation", infrastructure: "adapters", application: "usecases" } } });
+      architecture: { layers: { ui: "ui", infrastructure: "adapters", application: "usecases" } } });
     expect(model.sources).toContain("web/client/src");
-    expect(target(model, "web/client/src/features/orders/presentation", "web/client/src/features/orders/adapters").status).toBe("forbidden");
-    expect(target(model, "web/client/src/features/orders/presentation", "web/client/src/features/orders/usecases")).toMatchObject({ status: "conditional", ruleIds: ["BOUNDARY-033"] });
+    expect(target(model, "web/client/src/features/orders/ui", "web/client/src/features/orders/adapters").status).toBe("forbidden");
+    expect(target(model, "web/client/src/features/orders/ui", "web/client/src/features/orders/usecases")).toMatchObject({ status: "conditional", ruleIds: ["BOUNDARY-033"] });
   });
 
   it("follows the selected transport boundary when decisions change", () => {

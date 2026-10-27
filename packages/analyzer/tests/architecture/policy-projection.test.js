@@ -60,10 +60,10 @@ describe("M3 public policy projections and explanations", () => {
     const ref = reference({ "ui-hooks": "directory", "ui-model": "directory" });
     const modelDirectory = ref.nodes.find(({ uiRole }) => uiRole === "model");
     const modelPath = `${modelDirectory.path}/format.model.ts`;
-    ref.nodes.push({ ...modelDirectory, path: modelPath, kind: "file", nodeId: "test.presentation-model-file" });
+    ref.nodes.push({ ...modelDirectory, path: modelPath, kind: "file", nodeId: "test.ui-model-file" });
     const full = resolveArchitecturePolicyModel({ references: [ref] });
     const ordinary = structuredClone(ref);
-    const parent = ref.nodes.find(({ uiRole }) => uiRole === "components");
+    const parent = ref.nodes.find(({ owner, uiRole }) => owner === "orders" && uiRole === "components");
     ordinary.nodes.push({ ...parent, path: `${parent.path}/optional-example.tsx`, kind: "file", nodeId: "test.ordinary-example",
       contentKind: "example", uiRole: undefined, open: false, allowFiles: false });
     const withExample = resolveArchitecturePolicyModel({ references: [ordinary] });
@@ -148,26 +148,28 @@ describe("M3 public policy projections and explanations", () => {
   it("uses resolved roles and paths after renaming a layer and client source root", () => {
     const before = model();
     const ref = createReferenceArchitecture({ featureName: "orders", paths: { source: "client/src", features: "client/src/modules" },
-      architecture: { layers: { ui: "presentation" } } });
+      architecture: { layers: { ui: "ui" } } });
     const after = resolveArchitecturePolicyModel({ references: [ref] });
     expect(local(after).instanceId).toBe(local(before).instanceId);
-    expect(evaluation(inspect(after, "client/src/modules/orders/presentation/components/View.tsx")).permission).toBe("conditional");
+    expect(evaluation(inspect(after, "client/src/modules/orders/ui/components/View.tsx")).permission).toBe("conditional");
     expect(comparePolicyEffects(before, after).changes.find(({ definitionId }) => definitionId === "ui-local-state").changed).toContain("scope");
-    expect(getArchitecturePolicyProjection(after, { effectId: "ui-local-state" }).nodes
-      .filter(({ effects }) => effects.length).every(({ path }) => !path.includes("/ui/"))).toBe(true);
+    const localStatePaths = getArchitecturePolicyProjection(after, { effectId: "ui-local-state", owner: "orders" }).nodes
+      .filter(({ effects }) => effects.length).map(({ path }) => path);
+    expect(localStatePaths).toContain("client/src/modules/orders/ui/components");
+    expect(localStatePaths).not.toContain("client/src/app/layout");
   });
 
   it("retains component permissions and optional model file targets before filtering seed rows", () => {
     const ref = reference({ "ui-model": "directory", "ui-hooks": "directory", "ui-local-state": "components-and-hooks" });
-    const modelDirectory = ref.nodes.find(({ uiRole }) => uiRole === "model");
+    const modelDirectory = ref.nodes.find(({ owner, uiRole }) => owner === "orders" && uiRole === "model");
     const modelPath = `${modelDirectory.path}/normalize.model.ts`;
-    ref.nodes.push({ ...modelDirectory, path: modelPath, kind: "file", nodeId: "test.presentation-model-file" });
+    ref.nodes.push({ ...modelDirectory, path: modelPath, kind: "file", nodeId: "test.ui-model-file" });
     const full = resolveArchitecturePolicyModel({ references: [ref] });
     const seedReference = structuredClone(ref);
     seedReference.nodes = seedReference.nodes.filter(({ path }) => path !== modelPath);
     const plan = getArchitectureSeedPlan(seedReference, { selection: { starters: false } });
     const filtered = resolveArchitecturePolicyModel({ references: [ref], nodes: plan.entries });
-    const components = ref.nodes.find(({ uiRole }) => uiRole === "components");
+    const components = ref.nodes.find(({ owner, uiRole }) => owner === "orders" && uiRole === "components");
     const collapsed = resolveArchitecturePolicyModel({ references: [ref], nodes: [components] });
     const state = (value) => getArchitecturePolicyProjection(value, { effectId: "ui-local-state" }).nodes
       .find(({ path }) => path === components.path).effects[0];
@@ -249,9 +251,12 @@ describe("M3 public policy projections and explanations", () => {
     incomplete.decisionRecord = incomplete.decisionRecord.filter(({ id }) => id !== "ui-local-state");
     const value = resolveArchitecturePolicyModel({ references: [incomplete] });
     expect(evaluation(inspect(value)).permission).toBe("conditional");
-    expect(inspect(value, "src/features/billing/ui/components/View.tsx")).toMatchObject({ status: "unrecognized", effects: [] });
+    expect(inspect(value, "src/features/billing/ui/components/View.tsx")).toMatchObject({ status: "available" });
+    expect(inspect(value, "src/features/billing/ui/components/View.tsx").effects.map(({ effect }) => effect.checks[0].rule))
+      .toEqual(expect.arrayContaining(["STYLE-004", "STYLE-006"]));
     expect(inspect(value, "src/features/orders/misc/api")).toMatchObject({ status: "unrecognized", effects: [] });
-    expect(inspect(value, "src/features/orders/domain/Value.ts").effects).toEqual([]);
+    expect(inspect(value, "src/features/orders/domain/Value.ts").effects.map(({ effect }) => effect.checks[0].rule))
+      .toEqual(expect.arrayContaining(["STYLE-004", "STYLE-006"]));
     expect(getArchitecturePolicyProjection(value, { effectId: "unmapped" })).toMatchObject({ status: "unsupported", effects: [] });
     expect(getRuleArchitectureMetadata("BOUNDARY-001").projection.support).toBe("unsupported");
     expect(getRuleArchitectureMetadata("BOUNDARY-033").effects[0].inputs.find(({ source }) => source === "decision").decision).not.toHaveProperty("value");

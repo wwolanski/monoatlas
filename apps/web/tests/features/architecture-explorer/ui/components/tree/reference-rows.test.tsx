@@ -39,7 +39,7 @@ describe("architecture tree content markers", () => {
 
     expect(screen.getByText("base")).toHaveAttribute("aria-label", "Required base file");
     expect(screen.getByText("starter")).toHaveAttribute("title", "Optional neutral starter file");
-    expect(screen.getByText(`example · ${example.label}`).closest(".example-marker")).toHaveAttribute("data-color", example.identity.color);
+    expect(screen.getByTestId("example-marker")).toHaveAttribute("data-color", example.identity.color);
     expect(screen.getByText(".example")).toHaveAttribute("data-color", example.identity.color);
   });
 });

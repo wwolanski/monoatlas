@@ -1,11 +1,14 @@
 import { evaluateUiPolicyEffect, getUiPolicyEffectContext, getUiPolicyEffectProjection } from "#src/domain/architecture/ui-policy-contract.js";
 import { evaluateStatePolicyEffect, hasStatePolicyEvaluator } from "#src/domain/architecture/state-policy-contract.js";
+import { evaluateStylePolicyProjection, getStylePolicyProjection, isStylePolicyEffect, isStylePolicyEffectId } from "#src/domain/architecture/style-policy-projection.js";
 
 export function evaluatePolicyEffect(effect, input) {
+  if (isStylePolicyEffect(effect)) return evaluateStylePolicyProjection(effect, input);
   return hasStatePolicyEvaluator(effect?.definitionId) ? evaluateStatePolicyEffect(effect, input) : evaluateUiPolicyEffect(effect, input);
 }
 
 export function getPolicyEffectProjection(id) {
+  if (isStylePolicyEffectId(id)) return getStylePolicyProjection();
   return hasStatePolicyEvaluator(id) ? { support: "spatial", reason: "The shared state responsibility evaluator resolves this target owner's contract; operation recognition and execution remain separate." }
     : getUiPolicyEffectProjection(id);
 }

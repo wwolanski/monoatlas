@@ -7,7 +7,7 @@ import type { SeedConfiguration } from "@web/features/seed-design/domain/seed-co
 import type { ArchitectureChoiceOption, DecisionReferenceArchitecture } from "@repoatlas/analyzer/architecture";
 
 /** Honor the chosen option and reconcile the other options that depend on it. */
-export function setSeedDecision(configuration: SeedConfiguration, featureName: string, id: string, value: string, featureNames: readonly string[] = Object.keys(configuration.featureConfigurations)): SeedConfiguration {
+export function setSeedDecision(configuration: SeedConfiguration, featureName: string | undefined, id: string, value: string, featureNames: readonly string[] = Object.keys(configuration.featureConfigurations)): SeedConfiguration {
   // The editor retains dormant defaults for disabled capabilities. Only active
   // selections belong to the architecture contract passed to the shared resolver.
   const baseline = catalog.blueprints[configuration.options.blueprint ?? "feature-layered"];
@@ -28,7 +28,7 @@ export function setSeedDecision(configuration: SeedConfiguration, featureName: s
 }
 
 /** Parent decisions can reset dependent choices; other unavailable choices stay disabled. */
-export function getSeedDecisionAvailability(reference: DecisionReferenceArchitecture, featureName: string, id: string,
+export function getSeedDecisionAvailability(reference: DecisionReferenceArchitecture, featureName: string | undefined, id: string,
   options: readonly ArchitectureChoiceOption<string>[]): readonly ArchitectureChoiceOption<string>[] {
   if (id !== "ui-model" && !Object.values(catalog.modules).some((module) => module.state?.engineDecision === id)) return options;
   const architecture = reference.architecture;
@@ -41,9 +41,10 @@ export function getSeedDecisionAvailability(reference: DecisionReferenceArchitec
     if (option.available || option.reasons.some((reason) => reason.code !== "invalid-composition")) return option;
     try {
       const next = setSeedDecision(configuration, featureName, id, option.value);
-      createReferenceArchitecture({ architecture: { ...architecture, ...next.options, features: { ...architecture.features,
+      const features = featureName === undefined ? architecture.features : { ...architecture.features,
         [featureName]: { ...architecture.features[featureName], ...next.featureConfigurations[featureName] },
-      } }, featureName });
+      };
+      createReferenceArchitecture({ architecture: { ...architecture, ...next.options, features }, ...(featureName === undefined ? {} : { featureName }) });
       return { ...option, available: true, reasons: [] };
     } catch {
       return option;

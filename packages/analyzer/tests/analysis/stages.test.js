@@ -12,6 +12,7 @@ import {
   stageSelected,
 } from "@/application/analysis/stages.js";
 import {
+  createExecutionEvidence,
   createExecutionRecord,
   repositoryScope,
 } from "@/application/analysis/execution-evidence.js";
@@ -36,9 +37,9 @@ const configFor = (overrides = {}) => explicitFixtureConfig({
 
 describe("analysis stages", () => {
   it.each([
-    ["check", ["lint", "react-platform", "reference-structure", "source-directory", "file-lines", "test-public-api", "library-dependencies", "typecheck", "dead-code"]],
+    ["check", ["lint", "react-platform", "reference-structure", "style-policy", "source-directory", "file-lines", "test-public-api", "library-dependencies", "typecheck", "dead-code"]],
     ["lint", ["lint"]],
-    ["repo", ["lint", "react-platform", "reference-structure", "source-directory", "file-lines", "test-public-api", "library-dependencies"]],
+    ["repo", ["lint", "react-platform", "reference-structure", "style-policy", "source-directory", "file-lines", "test-public-api", "library-dependencies"]],
     ["typecheck", ["typecheck"]],
     ["dead-code", ["dead-code"]],
   ])("selects the historical stages for %s", (command, expected) => {
@@ -124,6 +125,41 @@ describe("analysis stages", () => {
     expect(failed.diagnostics).toEqual([]);
     expect(failed.errors).toEqual([{ stage: "client-testing", message: "client test inspection failed" }]);
     expect(ledger.records).toEqual([]);
+  });
+
+  it("attributes provider path evidence to the public rule that reported it", () => {
+    const stage = analysisStages.find(({ id }) => id === "style-policy");
+    const config = configFor({ rules: Object.fromEntries([
+      "STYLE-001", "STYLE-002", "STYLE-003", "STYLE-004", "STYLE-005", "STYLE-006",
+      "BOUNDARY-003", "BOUNDARY-005", "BOUNDARY-007", "BOUNDARY-009", "BOUNDARY-019", "BOUNDARY-020", "BOUNDARY-021", "BOUNDARY-022", "BOUNDARY-023",
+    ].map((ruleId) => [ruleId, false]).concat([["STYLE-001", true]])) });
+    const result = runProviderStage(stage, { root: "/repo", config }, (evidence) => {
+      evidence["STYLE-001"] = { paths: ["src/shared/ui/styles/globals.css"], coverage: "observed" };
+      return [];
+    });
+
+    expect(result.execution).toEqual([expect.objectContaining({
+      ruleId: "STYLE-001",
+      status: "completed",
+      scope: expect.objectContaining({ kind: "paths", paths: ["src/shared/ui/styles/globals.css"], coverage: "observed" }),
+    })]);
+  });
+
+  it("keeps style rules unknown when a selected stage has no architecture observations", () => {
+    const stage = analysisStages.find(({ id }) => id === "style-policy");
+    const config = configFor({ architecture: null });
+    const result = runProviderStage(stage, { root: "/repo", config }, () => []);
+
+    expect(result.execution).not.toHaveLength(0);
+    expect(result.execution.every(({ scope }) => scope.coverage === "unknown" && scope.paths.length === 0)).toBe(true);
+    const coverage = repositoryControlCoverage({
+      config,
+      rules: ["STYLE-001"],
+      path: "src/features/orders/ui/components/OrderCard.module.css",
+      command: "repo",
+      execution: createExecutionEvidence(result.execution),
+    });
+    expect(coverage.rules[0].status).toBe("unknown");
   });
 
   it("derives availability from injected stages and runs them through application orchestration", async () => {
