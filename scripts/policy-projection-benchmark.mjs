@@ -18,6 +18,7 @@ const sampleCount = Number(process.env.REPOATLAS_BENCH_SAMPLES ?? 5);
 const warmupCount = Number(process.env.REPOATLAS_BENCH_WARMUPS ?? 1);
 const outputDirectory = process.env.REPOATLAS_BENCH_OUTPUT ?? "docs/vision/implementation/evidence/policy-projection-m6";
 const targetFeature = "feature-000";
+const targetEffect = "ui-hook-local-state";
 const expectedCatalogFingerprint = "226148c0be0d2713aafa3dfb21802172022ff265efb69a519db9a8b0d6feb82b";
 const sourceRevision = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
 const productionSourceChanges = execFileSync("git", ["status", "--porcelain", "--", "packages/analyzer/src", "packages/cli/src", "apps/web/src"],
@@ -61,8 +62,8 @@ const points = featureSizes.map((size) => {
   for (let index = 0; index < warmupCount; index += 1) {
     const before = resolveBefore();
     const after = resolveAfter();
-    getArchitecturePolicyProjection(before, { effectId: "ui-local-state", owner: targetFeature });
-    getArchitecturePolicyProjection(after, { effectId: "ui-local-state", owner: targetFeature });
+    getArchitecturePolicyProjection(before, { effectId: targetEffect, owner: targetFeature });
+    getArchitecturePolicyProjection(after, { effectId: targetEffect, owner: targetFeature });
     comparePolicyEffects(before, after);
   }
   const samples = [];
@@ -75,9 +76,9 @@ const points = featureSizes.map((size) => {
     const before = measure(resolveBefore);
     const after = measure(resolveAfter);
     const beforeProjectionResult = measure(() => getArchitecturePolicyProjection(before.value,
-      { effectId: "ui-local-state", owner: targetFeature }));
+      { effectId: targetEffect, owner: targetFeature }));
     const afterProjectionResult = measure(() => getArchitecturePolicyProjection(after.value,
-      { effectId: "ui-local-state", owner: targetFeature }));
+      { effectId: targetEffect, owner: targetFeature }));
     const compared = measure(() => comparePolicyEffects(before.value, after.value));
     beforeModel = before.value;
     afterModel = after.value;
@@ -95,7 +96,7 @@ const points = featureSizes.map((size) => {
   const effectChanges = comparison.changes.filter(({ status }) => status !== "unchanged");
   assert.equal(effectChanges.length, 1, "one feature choice must change exactly one effect");
   assert.equal(effectChanges[0].owner, targetFeature);
-  assert.equal(effectChanges[0].definitionId, "ui-local-state");
+  assert.equal(effectChanges[0].definitionId, targetEffect);
   assert.deepEqual(beforeModel.nodes, afterModel.nodes, "this fixture changes behavior without changing the tree");
   return {
     featureCount: size,
@@ -124,7 +125,7 @@ const planBefore = getArchitectureSeedPlan(largestPoint.referencesBefore[0]);
 const planAfter = getArchitectureSeedPlan(largestPoint.referencesAfter[0]);
 const beforePlanJson = JSON.stringify(planBefore);
 const afterPlanJson = JSON.stringify(planAfter);
-assert.equal(afterPlanJson, beforePlanJson, "local-state policy parameters must not change seed entries");
+assert.equal(afterPlanJson, beforePlanJson, "the local-state policy choice must not change seed entries");
 const hash = (value) => createHash("sha256").update(value).digest("hex");
 const scaleEvidence = {
   apiVersion: "repoatlas.policy-projection-benchmark/v1",
@@ -162,7 +163,7 @@ const scaleEvidence = {
     checkerExecuted: false,
     filesystemScanned: false,
     allFilePairsGenerated: false,
-    pairwisePolicy: "Each feature is resolved from its own reference. Across every tree size, the only changed decision is on feature-000; the measured projection selects that feature's ui-local-state effect. No checker, filesystem scan, or all-file-pairs matrix is used.",
+    pairwisePolicy: "Each feature is resolved from its own reference. Across every tree size, the only changed decision is on feature-000; the measured projection selects that feature's ui-hook-local-state effect. No checker, filesystem scan, or all-file-pairs matrix is used.",
     timingExcludes: ["fixture construction", "seed-plan materialization", "process startup"],
     interpretation: "Raw per-call samples are evidence for this fixture and environment; no pass/fail performance threshold is applied.",
   },
