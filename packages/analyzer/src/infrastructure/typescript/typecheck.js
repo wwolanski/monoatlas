@@ -104,7 +104,10 @@ function runTypecheckCli({
   );
   if (result.error) throw result.error;
   const output = `${result.stdout ?? ""}\n${result.stderr ?? ""}`.trim();
-  if ((result.status ?? 1) === 0) return [];
+  if (result.signal || ![0, 1, 2].includes(result.status)) {
+    throw new Error(`TypeScript ${runtime.version} terminated for "${project}" (${result.signal ?? result.status ?? "unknown status"})${output ? `: ${output}` : ""}`);
+  }
+  if (result.status === 0) return [];
   const diagnostics = [];
   let pending = null;
   const pattern = /^(?:(.+)\((\d+),(\d+)\): )?(error|warning) TS(\d+): (.*)$/;

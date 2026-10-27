@@ -192,5 +192,34 @@ describe("typecheck provider", () => {
         };
       },
     })).toThrow("spawn failed");
+
+    for (const termination of [
+      { status: null, signal: "SIGTERM" },
+      { status: null },
+      { status: 137 },
+      { status: 0, signal: "SIGTERM" },
+    ]) {
+      expect(() => runTypecheck({
+        root,
+        project: "tsconfig.json",
+        ruleControls: { "TYPECHECK-001": { exceptions: ["src/broken.ts"] } },
+        execute: () => ({
+          ...termination,
+          stdout: "src/broken.ts(2,7): error TS2322: Type 'number' is not assignable to type 'string'.\n",
+          stderr: "",
+        }),
+      })).toThrow(/TypeScript .* terminated/);
+    }
+
+    // Both documented diagnostic statuses remain valid; exceptions can filter
+    // their findings, but cannot turn an incomplete process into success.
+    for (const status of [1, 2]) {
+      expect(runTypecheck({
+        root,
+        project: "tsconfig.json",
+        ruleControls: { "TYPECHECK-001": { exceptions: ["src/broken.ts"] } },
+        execute: () => ({ status, stdout: "src/broken.ts(2,7): error TS2322: Type mismatch.\n", stderr: "" }),
+      })).toEqual([]);
+    }
   });
 });
