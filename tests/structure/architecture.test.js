@@ -253,4 +253,28 @@ describe("architecture enforcement", () => {
       "packages/analyzer/src/domain/architecture/model.d.ts": "export interface ArchitectureReferenceNode { readonly path: string }",
     })).toEqual([]);
   });
+
+  it("rejects type-query imports of Node and private layer dependencies", () => {
+    const nodeIssues = repository({
+      "packages/analyzer/src/domain/architecture/model.d.ts": 'export type NodeStats = import("node:fs").Stats;',
+    }).join("\n");
+    expect(nodeIssues).toContain("Domain modules cannot depend on Node runtime modules or concrete tool executors such as node:fs");
+
+    const privateIssues = repository({
+      "packages/analyzer/src/domain/architecture/model.d.ts": 'export type Private = import("#src/infrastructure/repository/model.js").Private;',
+      "packages/analyzer/src/infrastructure/repository/model.d.ts": "export interface Private { readonly value: string }",
+    }).join("\n");
+    expect(privateIssues).toContain("Analyzer domain may import only domain");
+  });
+
+  it("allows type-query facade declarations without runtime cycles or browser imports", () => {
+    expect(repository({
+      "packages/analyzer/src/public/architecture.d.ts": 'export type Architecture = import("#src/domain/architecture/model.js").Architecture;',
+      "packages/analyzer/src/domain/architecture/model.d.ts": 'export type Architecture = import("#src/domain/architecture/contracts.js").Architecture;',
+      "packages/analyzer/src/domain/architecture/contracts.d.ts": 'export type Architecture = import("#src/domain/architecture/model.js").Architecture;',
+      "packages/analyzer/src/public/architecture.js": 'export { value } from "#src/composition/architecture.js";',
+      "packages/analyzer/src/composition/architecture.js": 'export { value } from "#src/composition/types.ts";',
+      "packages/analyzer/src/composition/types.ts": 'export type NodeStats = import("node:fs").Stats; export const value = 1;',
+    })).toEqual([]);
+  });
 });

@@ -87,6 +87,8 @@ function importsOf(file) {
       const namedTypesOnly = bindings && (ts.isNamedImports(bindings) || ts.isNamedExports(bindings)) &&
         !node.importClause?.name && bindings.elements.length > 0 && bindings.elements.every((element) => element.isTypeOnly);
       imports.push({ specifier: node.moduleSpecifier.text, typeOnly: Boolean(node.isTypeOnly || node.importClause?.isTypeOnly || namedTypesOnly) });
+    } else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument) && ts.isStringLiteral(node.argument.literal)) {
+      imports.push({ specifier: node.argument.literal.text, typeOnly: true });
     } else if (ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword || node.expression.getText(source) === "require") && node.arguments[0] && ts.isStringLiteral(node.arguments[0])) {
       imports.push({ specifier: node.arguments[0].text, typeOnly: false });
     }
@@ -292,7 +294,8 @@ export function getArchitectureIssues(root = repositoryRoot) {
   const checkBrowser = (file) => {
     if (visitedBrowser.has(file)) return;
     visitedBrowser.add(file);
-    for (const { specifier } of importsOf(path.join(root, file))) {
+    for (const { specifier, typeOnly } of importsOf(path.join(root, file))) {
+      if (typeOnly) continue;
       if (isBuiltin(specifier)) report(file, "This module is reachable from a browser export and cannot import Node runtime modules.");
       const target = resolveLocal(file, specifier);
       if (!target && !isBuiltin(specifier)) report(file, `Browser data exports must remain independent of runtime packages such as ${specifier}. Keep adapters in the runtime and pass their inputs to pure local transformations.`);
