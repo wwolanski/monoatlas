@@ -366,7 +366,7 @@ describe("atomic reference structure providers", () => {
     expect(present.evidence.paths).toContain(required);
   });
 
-  it("honors ignores and exceptions for required files and reports a symlink only once", async () => {
+  it("honors ignores and exceptions for required files and reports symlink kind independently", async () => {
     const root = createRoot();
     const required = "src/features/orders/domain/model.ts";
     fs.mkdirSync(path.dirname(path.join(root, required)), { recursive: true });
@@ -385,12 +385,110 @@ describe("atomic reference structure providers", () => {
     fs.writeFileSync(outside, "export {};\n");
     fs.symlinkSync(outside, path.join(root, required));
     const symlink = await checkWithFeatureFileNode(root, required);
-    expect(symlink.diagnostics).toHaveLength(1);
-    expect(symlink.diagnostics[0]).toMatchObject({
+    expect(symlink.diagnostics.map(({ ruleId }) => ruleId).sort()).toEqual([
+      "STRUCTURE-003",
+      "STRUCTURE-004",
+    ]);
+    expect(symlink.diagnostics.find(({ ruleId }) => ruleId === "STRUCTURE-003")).toMatchObject({
       location: { file: required },
       evidence: { kind: "symbolic-link" },
     });
+    expect(symlink.diagnostics.find(({ ruleId }) => ruleId === "STRUCTURE-004")).toMatchObject({
+      location: { file: required },
+      evidence: { expected: "file", actual: "symlink" },
+    });
     expect(symlink.evidence.paths).toContain(required);
+  });
+
+  it("keeps required symlink findings independently controllable by ID and severity", async () => {
+    const root = createRoot();
+    const required = "src/features/orders/domain/model.ts";
+    fs.mkdirSync(path.dirname(path.join(root, required)), { recursive: true });
+    const outside = path.join(root, "outside.ts");
+    fs.writeFileSync(outside, "export {};\n");
+    fs.symlinkSync(outside, path.join(root, required));
+
+    const withoutSymlinkRule = await checkWithFeatureFileNode(root, required, {
+      rules: { "STRUCTURE-003": false },
+    });
+    expect(withoutSymlinkRule.diagnostics.map(({ ruleId }) => ruleId)).toEqual(["STRUCTURE-004"]);
+
+    const withoutKindRule = await checkWithFeatureFileNode(root, required, {
+      rules: { "STRUCTURE-004": false },
+    });
+    expect(withoutKindRule.diagnostics.map(({ ruleId }) => ruleId)).toEqual(["STRUCTURE-003"]);
+
+    const exceptSymlinkRule = await checkWithFeatureFileNode(root, required, {
+      rules: { "STRUCTURE-003": { exceptions: [required] } },
+    });
+    expect(exceptSymlinkRule.diagnostics.map(({ ruleId }) => ruleId)).toEqual(["STRUCTURE-004"]);
+
+    const exceptKindRule = await checkWithFeatureFileNode(root, required, {
+      rules: { "STRUCTURE-004": { exceptions: [required] } },
+    });
+    expect(exceptKindRule.diagnostics.map(({ ruleId }) => ruleId)).toEqual(["STRUCTURE-003"]);
+
+    const differentSeverities = await checkWithFeatureFileNode(root, required, {
+      rules: {
+        "STRUCTURE-003": { severity: "warning" },
+        "STRUCTURE-004": { severity: "info" },
+      },
+    });
+    expect(differentSeverities.diagnostics).toMatchObject([
+      { ruleId: "STRUCTURE-003", severity: "warning" },
+      { ruleId: "STRUCTURE-004", severity: "info" },
+    ]);
+  });
+
+  it("checks a required directory symlink but does not inspect children below a symlinked parent", async () => {
+    const root = createRoot();
+    const outside = path.join(root, "outside");
+    fs.mkdirSync(outside);
+    fs.rmSync(path.join(root, "src/shared"), { recursive: true });
+    fs.symlinkSync(outside, path.join(root, "src/shared"));
+
+    const directory = check(root);
+    expect(directory.map(({ ruleId, location }) => ({ ruleId, file: location.file }))).toEqual([
+      { ruleId: "STRUCTURE-003", file: "src/shared" },
+      { ruleId: "STRUCTURE-004", file: "src/shared" },
+    ]);
+
+    const onlyKind = check(root, { rules: { "STRUCTURE-003": false } });
+    expect(onlyKind.map(({ ruleId, location }) => ({ ruleId, file: location.file }))).toEqual([
+      { ruleId: "STRUCTURE-004", file: "src/shared" },
+    ]);
+
+    fs.unlinkSync(path.join(root, "src/shared"));
+    fs.mkdirSync(path.join(root, "src/shared"));
+    const featureRoot = path.join(root, "src/features/orders");
+    fs.rmSync(featureRoot, { recursive: true });
+    fs.symlinkSync(outside, featureRoot);
+    const child = await checkWithFeatureFileNode(root, "src/features/orders/domain/model.ts");
+    expect(child.diagnostics.some(({ ruleId, location }) =>
+      ruleId === "STRUCTURE-003" && location.file === "src/features/orders",
+    )).toBe(true);
+    expect(child.diagnostics.filter(({ location }) =>
+      location.file === "src/features/orders/domain/model.ts",
+    )).toEqual([]);
+  });
+
+  it("does not apply required-kind checks to optional or illustrative symlink entries", async () => {
+    const root = createRoot();
+    const outside = path.join(root, "outside");
+    fs.mkdirSync(outside);
+
+    const optional = path.join(root, "src/features/orders/ui");
+    fs.symlinkSync(outside, optional);
+    expect(check(root, { rules: { "STRUCTURE-003": false } })).toEqual([]);
+    fs.unlinkSync(optional);
+
+    const required = "src/features/orders/domain/example.ts";
+    fs.mkdirSync(path.dirname(path.join(root, required)), { recursive: true });
+    fs.symlinkSync(outside, path.join(root, required));
+    const illustrative = await checkWithFeatureFileNode(root, required, {
+      rules: { "STRUCTURE-003": false },
+    }, { presence: "illustrative", required: false });
+    expect(illustrative.diagnostics).toEqual([]);
   });
 
   it("enforces exact required files even when another configured entrypoint satisfies BOUNDARY-007", async () => {

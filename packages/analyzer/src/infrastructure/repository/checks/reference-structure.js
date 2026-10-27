@@ -180,6 +180,16 @@ function checkRequiredNodes(nodes, {
   reportSymlink,
   isEnabled,
 }) {
+  const reportRequiredSymlinkKind = (node) => {
+    const kind = node.kind;
+    report({
+      ruleId: "STRUCTURE-004",
+      relative: node.path,
+      message: `Required architecture ${kind} "${node.path}" exists as a symbolic link, not a real ${kind}. Replace it with a real ${kind} inside this repository.`,
+      evidence: { path: node.path, expected: kind, actual: "symlink", role: node.role },
+    });
+  };
+
   for (const node of nodes) {
     if (!requiredNode(node) || ignored(node.path, ignores)) continue;
     if (!isEnabled("STRUCTURE-004", node.path) && !isEnabled("STRUCTURE-003", node.path)) continue;
@@ -192,6 +202,7 @@ function checkRequiredNodes(nodes, {
     if (node.kind === "directory") {
       if (current?.kind === "symlink") {
         reportSymlink(node.path);
+        reportRequiredSymlinkKind(node);
         continue;
       }
       if (current?.kind === "directory") {
@@ -234,6 +245,7 @@ function checkRequiredNodes(nodes, {
     }
     if (current?.kind === "symlink") {
       reportSymlink(node.path);
+      reportRequiredSymlinkKind(node);
       continue;
     }
     if (current?.kind === "file") {
