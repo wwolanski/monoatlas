@@ -233,6 +233,40 @@ describe("type locality project checker", () => {
     ]);
   });
 
+  it("does not count a recursive self-reference as a concrete consumer file", () => {
+    const diagnostics = project({
+      "src/tree.ts": "export interface Tree { parent?: Tree }",
+      "src/consumer.ts":
+        "import type { Tree } from './tree.js'; export function read(value: Tree) { return value.parent }",
+    });
+
+    expect(diagnostics).toEqual([
+      expect.objectContaining({
+        code: "TYPE-004",
+        name: "Tree",
+        file: "src/tree.ts",
+        consumers: ["src/consumer.ts"],
+      }),
+    ]);
+  });
+
+  it("counts a local implementation use alongside a recursive declaration", () => {
+    const diagnostics = project({
+      "src/tree.ts": "export interface Tree { parent?: Tree } export function hasParent(value: Tree) { return value.parent !== undefined }",
+      "src/consumer.ts":
+        "import type { Tree } from './tree.js'; export function read(value: Tree) { return value.parent }",
+    });
+
+    expect(diagnostics).toEqual([
+      expect.objectContaining({
+        code: "TYPE-001",
+        name: "Tree",
+        file: "src/tree.ts",
+        consumers: ["src/consumer.ts", "src/tree.ts"],
+      }),
+    ]);
+  });
+
   it("allows a public contract with no current concrete consumer when it is dedicated", () => {
     const diagnostics = project(
       {

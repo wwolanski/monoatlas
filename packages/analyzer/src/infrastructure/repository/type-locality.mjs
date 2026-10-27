@@ -130,6 +130,12 @@ function isDeclarationName(node) {
   return isTypeDeclaration(parent) && parent.name === node;
 }
 
+function isWithinNode(node, ancestor) {
+  let current = node;
+  while (current && current !== ancestor) current = current.parent;
+  return current === ancestor;
+}
+
 function collectPackageJsonFiles(directory, result = []) {
   if (!fs.existsSync(directory)) return result;
   for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
@@ -343,7 +349,9 @@ function analyzeTypeLocalityProject({
           checker.getSymbolAtLocation(node),
         );
         const contract = symbol ? contracts.get(symbol) : undefined;
-        if (contract) contract.consumers.add(path.resolve(sourceFile.fileName));
+        if (contract && !isWithinNode(node, contract.declaration)) {
+          contract.consumers.add(path.resolve(sourceFile.fileName));
+        }
       }
       ts.forEachChild(node, visit);
     }
@@ -354,7 +362,9 @@ function analyzeTypeLocalityProject({
   for (const contract of contracts.values()) {
     const { declaration, sourceFile, dedicated, publicContract } = contract;
     const consumers = new Set(contract.consumers);
-    if (dedicated) consumers.delete(path.resolve(sourceFile.fileName));
+    const definingFile = path.resolve(sourceFile.fileName);
+    const externalConsumers = new Set(consumers);
+    externalConsumers.delete(definingFile);
 
     if (publicContract) {
       if (!dedicated)
@@ -372,7 +382,7 @@ function analyzeTypeLocalityProject({
     }
 
     if (dedicated) {
-      if (consumers.size === 0)
+      if (externalConsumers.size === 0)
         diagnostics.push(
           createDiagnostic(
             "TYPE-003",
@@ -383,24 +393,24 @@ function analyzeTypeLocalityProject({
             false,
           ),
         );
-      else if (consumers.size === 1)
+      else if (externalConsumers.size === 1)
         diagnostics.push(
           createDiagnostic(
             "TYPE-004",
             declaration,
             sourceFile,
             absoluteRoot,
-            consumers,
+            externalConsumers,
             false,
           ),
         );
       continue;
     }
 
-    if (consumers.size >= 2) {
+    if (externalConsumers.size === 0) {
       diagnostics.push(
         createDiagnostic(
-          "TYPE-001",
+          "TYPE-003",
           declaration,
           sourceFile,
           absoluteRoot,
@@ -408,13 +418,10 @@ function analyzeTypeLocalityProject({
           false,
         ),
       );
-    } else if (
-      consumers.size === 0 ||
-      consumers.has(path.resolve(sourceFile.fileName))
-    ) {
+    } else if (consumers.size >= 2) {
       diagnostics.push(
         createDiagnostic(
-          "TYPE-003",
+          "TYPE-001",
           declaration,
           sourceFile,
           absoluteRoot,

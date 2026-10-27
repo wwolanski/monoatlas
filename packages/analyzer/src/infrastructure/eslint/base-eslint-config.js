@@ -731,7 +731,7 @@ export function createBaseEslintConfig({ effectiveConfig, resolverContext }) {
     root: repositoryRoot,
   }),
   ...createLibraryEslintConfigs(libraryIntegrations, {
-    manifest: tsManifest,
+    manifest: parserProject ? tsManifest : [],
     ignores: testOnlyFilePatterns,
     ruleControls: normalizeRuleControls(effectiveConfig.rules ?? {}),
     root: repositoryRoot,

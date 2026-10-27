@@ -4,6 +4,7 @@ import path from "node:path";
 import { Linter } from "eslint";
 import tseslint from "typescript-eslint";
 import { afterAll, describe, expect, it } from "vitest";
+import { createReferenceArchitecture, resolveArchitecturePath } from "@repoatlas/analyzer/architecture";
 import { engineRules } from "@/infrastructure/eslint/rules/architecture/state-engine.js";
 import * as selectors from "@/infrastructure/eslint/rules/architecture/state-selectors.js";
 import { accessRules } from "@/infrastructure/eslint/rules/architecture/state-access.js";
@@ -82,6 +83,45 @@ describe("state contract enforcement", () => {
       "ui/providers/ui-state/provider.ts", reactRuntime)).toContain("state/boundary-030");
     expect(atomicRuleIds('import { QueryClient } from "@tanstack/query-core"; export const store = QueryClient;',
       "ui/state/store/remote.ts")).toContain("state/boundary-027");
+  });
+
+  it("reports local runtime dependencies outside its own state store, actions, or runtime", () => {
+    file("src/features/orders/ui/components/runtime-dependencies.ts",
+      'export { store } from "../state/store/model.js"; export { format } from "./runtime-helper.js";');
+    file("src/features/orders/ui/components/runtime-helper.ts", "export const format = (value) => value;");
+    file("src/features/orders/ui/components/runtime-owned-store.ts", 'export { store } from "../state/store/model.js";');
+    file("src/features/orders/ui/components/runtime-owned-store-nested.ts", 'export * from "./runtime-owned-store.js";');
+    file("src/features/orders/ui/components/runtime-local-dependencies.ts",
+      'export { store } from "../state/store/model.js"; export const format = (value) => value;');
+    const reference = createReferenceArchitecture({
+      architecture: { ...architecture, decisions: { ...architecture.decisions, "ui-state-engine": "zustand", "ui-state-binding": "direct" } },
+      paths,
+      featureName: "orders",
+    });
+    const target = resolveArchitecturePath(reference, "src/features/orders/ui/components/runtime-dependencies.ts", "file").node;
+    expect(target?.statePolicy).toBeUndefined();
+    expect(resolveArchitecturePath(reference, "src/features/orders/ui/components/runtime-owned-store.ts", "file").node?.statePolicy)
+      .toBeUndefined();
+    const code = 'import * as dependencies from "../../components/runtime-dependencies.js"; export const value = dependencies.format(dependencies.store);';
+    expect(atomicRuleIds(code, "ui/providers/ui-state/provider.ts", {
+      decisions: { "ui-state-engine": "zustand", "ui-state-binding": "direct" },
+    })).toEqual(["state/boundary-029"]);
+    const namedStore = 'import { store } from "../../components/runtime-dependencies.js"; export const value = store;';
+    expect(atomicRuleIds(namedStore, "ui/providers/ui-state/provider.ts", {
+      decisions: { "ui-state-engine": "zustand", "ui-state-binding": "direct" },
+    })).toEqual([]);
+    const localHelper = 'import * as dependencies from "../../components/runtime-local-dependencies.js"; export const value = dependencies.format(dependencies.store);';
+    expect(atomicRuleIds(localHelper, "ui/providers/ui-state/provider.ts", {
+      decisions: { "ui-state-engine": "zustand", "ui-state-binding": "direct" },
+    })).toEqual(["state/boundary-029"]);
+    const ownedStore = 'import * as dependencies from "../../components/runtime-owned-store.js"; export const store = dependencies.store;';
+    expect(atomicRuleIds(ownedStore, "ui/providers/ui-state/provider.ts", {
+      decisions: { "ui-state-engine": "zustand", "ui-state-binding": "direct" },
+    })).not.toContain("state/boundary-029");
+    const nestedOwnedStore = 'import * as dependencies from "../../components/runtime-owned-store-nested.js"; export const store = dependencies.store;';
+    expect(atomicRuleIds(nestedOwnedStore, "ui/providers/ui-state/provider.ts", {
+      decisions: { "ui-state-engine": "zustand", "ui-state-binding": "direct" },
+    })).not.toContain("state/boundary-029");
   });
 
   it("permits named action implementations only for their owning state", () => {

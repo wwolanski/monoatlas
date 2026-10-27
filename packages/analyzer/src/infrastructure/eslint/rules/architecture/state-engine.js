@@ -43,10 +43,13 @@ function rule(ruleId) {
         })) emit("boundary-026");
 
         if (responsibility === "runtime") {
-          const runtimeDependencies = origins.map((origin) => ({ ...origin, node: origin.file ? state.nodeFor(origin.file) : null }));
+          // Skip only roots proven to transparently forward this imported name or namespace.
+          // Mixed barrels and local exports remain explicit runtime dependencies.
+          const runtimeOrigins = origins.filter((origin) => !origin.transparentReexport);
+          const runtimeDependencies = runtimeOrigins.map((origin) => ({ ...origin, node: origin.file ? state.nodeFor(origin.file) : null }));
           const hasRuntimeConflict = stateRuntimeConflicts(state.node, runtimeDependencies, state.apis);
           if (hasRuntimeConflict) {
-            for (const origin of origins) {
+            for (const origin of runtimeOrigins) {
               const target = origin.file && state.nodeFor(origin.file);
               if (target?.statePolicy && (target.owner !== state.node.owner || target.statePolicy.module !== state.policy.module)) emit("boundary-028");
               if (target?.statePolicy && target.owner === state.node.owner && target.statePolicy.module === state.policy.module &&

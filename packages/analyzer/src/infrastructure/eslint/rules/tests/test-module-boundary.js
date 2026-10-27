@@ -2,7 +2,6 @@ import {
   DEFAULT_PUBLIC_ENTRYPOINTS,
   featureForFile,
   featuresRootForSettings,
-  hasExistingFeatureEntrypoint,
   isFeatureEntrypoint,
   staticModuleSpecifier,
 } from "#src/infrastructure/repository/module-specifier-resolver.js";
@@ -61,7 +60,6 @@ export default {
       const targetFeature = featureForFile(target, settings, cwd);
       if (
         !targetFeature ||
-        !hasExistingFeatureEntrypoint(targetFeature, entrypoints) ||
         targetFeature.root === sourceFeature.root ||
         isFeatureEntrypoint(target, targetFeature, entrypoints)
       ) {

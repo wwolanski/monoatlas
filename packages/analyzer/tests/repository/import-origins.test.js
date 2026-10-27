@@ -27,7 +27,7 @@ describe("shared import provenance observations", () => {
     const first = createImportOrigins(settings, root);
     const second = createImportOrigins(settings, root);
     const reads = vi.spyOn(fs, "readFileSync");
-    const expected = [{ file: barrel, name: "value" }, { file: original, name: "value" }];
+    const expected = [{ file: barrel, name: "value", transparentReexport: true }, { file: original, name: "value" }];
     expect(first(importer, "./barrel.js", "value")).toEqual(expected);
     expect(second(importer, "./barrel.js", "value")).toEqual(expected);
     for (const file of [barrel, original]) {
@@ -37,7 +37,61 @@ describe("shared import provenance observations", () => {
     fs.writeFileSync(barrel, 'export { value } from "./replacement.js";\n');
     const next = createImportOrigins({ root, resolverContext: createResolverContext() }, root);
     expect(next(importer, "./barrel.js", "value")).toEqual([
-      { file: barrel, name: "value" }, { file: replacement, name: "value" },
+      { file: barrel, name: "value", transparentReexport: true }, { file: replacement, name: "value" },
+    ]);
+  });
+
+  it("marks only transparent runtime forwarding roots, including nested barrels", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-import-origin-forwarding-"));
+    roots.push(root);
+    const write = (name, content) => {
+      const file = path.join(root, name);
+      fs.writeFileSync(file, content);
+      return file;
+    };
+    const store = write("store.ts", "export const store = {};\n");
+    write("types.ts", "export type Snapshot = { count: number };\n");
+    const pure = write("pure.ts", 'export { store } from "./store.js"; export type { Snapshot } from "./types.js";\n');
+    const nested = write("nested.ts", 'export * from "./pure.js";\n');
+    const local = write("local-helper.ts", 'export { store } from "./store.js"; export const helper = (value) => value;\n');
+    const forwarded = write("forwarded-helper.ts", 'export { store } from "./store.js"; export { helper } from "./helper.js";\n');
+    const helper = write("helper.ts", "export const helper = (value) => value;\n");
+    const starHelper = write("star-helper.ts", "export const helper = (value) => value;\n");
+    const destructuredObject = write("destructured-object.ts",
+      'export { store } from "./store.js"; export * from "./star-helper.js"; const values = {}; export const { helper } = values;\n');
+    const destructuredArray = write("destructured-array.ts",
+      'export { store } from "./store.js"; export * from "./star-helper.js"; const values = []; export const [helper] = values;\n');
+    const importer = write("consumer.ts", 'import * as dependencies from "./nested.js";\n');
+    const resolve = createImportOrigins({ root, resolverContext: createResolverContext() }, root);
+
+    expect(resolve(importer, "./pure.js", "*")).toEqual([
+      { file: pure, name: "*", transparentReexport: true },
+      { file: store, name: "store" },
+    ]);
+    expect(resolve(importer, "./nested.js", "*")).toEqual([
+      { file: nested, name: "*", transparentReexport: true },
+      { file: pure, name: "*", transparentReexport: true },
+      { file: store, name: "store" },
+    ]);
+    expect(resolve(importer, "./local-helper.js", "*")).toEqual([
+      { file: local, name: "*" },
+      { file: store, name: "store" },
+    ]);
+    expect(resolve(importer, "./forwarded-helper.js", "*")).toEqual([
+      { file: forwarded, name: "*", transparentReexport: true },
+      { file: store, name: "store" },
+      { file: helper, name: "helper" },
+    ]);
+    expect(resolve(importer, "./destructured-object.js", "*")).toEqual([
+      { file: destructuredObject, name: "*" },
+      { file: store, name: "store" },
+      { file: starHelper, name: "*" },
+    ]);
+    expect(resolve(importer, "./destructured-object.js", "helper")).toEqual([
+      { file: destructuredObject, name: "helper" },
+    ]);
+    expect(resolve(importer, "./destructured-array.js", "helper")).toEqual([
+      { file: destructuredArray, name: "helper" },
     ]);
   });
 });

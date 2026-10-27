@@ -63,6 +63,13 @@ ruleTester.run("test-module-boundary", testModuleBoundary, {
   ],
   invalid: [
     {
+      name: "rejects a foreign private import when the target feature has no public entrypoint",
+      code: 'import "@/features/empty/domain/private.js"',
+      filename: fixture("tests", "layers", "layer.test.ts"),
+      settings,
+      errors: [error],
+    },
+    {
       name: "rejects a mirrored test importing foreign feature internals",
       code: 'import "@/features/canvas/domain/canvasFrame.js"',
       filename: fixture("tests", "layers", "layer.test.ts"),

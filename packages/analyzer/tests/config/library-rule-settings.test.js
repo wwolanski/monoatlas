@@ -6,8 +6,10 @@ import { ESLint } from "eslint";
 
 import { afterEach, describe, expect, it } from "vitest";
 
+import { analyzeRepository } from "@repoatlas/analyzer";
 import libraryIntegrationCatalog from "@/domain/architecture/library-integration-catalog.json" with { type: "json" };
 import { createConfig } from "../support/create-config.js";
+import { explicitFixtureConfig } from "../support/explicit-fixture-config.js";
 
 const roots = [];
 
@@ -115,5 +117,69 @@ describe("official Query rules through createConfig", () => {
     const [result] = await eslint.lintText('import { QueryClient } from "@tanstack/react-query"; export function Provider() { const client = new QueryClient(); return client; }',
       { filePath: path.join(root, "src/app/providers/provider.js") });
     expect(result.messages).toContainEqual(expect.objectContaining({ ruleId: "@tanstack/query/stable-query-client", severity: 1 }));
+  });
+
+  it("does not configure the typed-only rule when the lint project is disabled", async () => {
+    const root = createRoot();
+    const eslint = new ESLint({ cwd: root, overrideConfigFile: true, overrideConfig: createRepoConfig(root, {
+      typescript: { manifest: ["src/**/*.ts"], defaultProjectFiles: [], lintProject: null },
+    }) });
+    const filePath = path.join(root, "src/features/orders/composition/query.ts");
+    const config = await eslint.calculateConfigForFile(filePath);
+    expect(config.rules["@tanstack/query/no-void-query-fn"]).toBeUndefined();
+
+    const [result] = await eslint.lintText([
+      'import { useQuery } from "@tanstack/react-query";',
+      'function Orders() {',
+      '  useQuery({ queryKey: ["orders"], queryFn: (): void => undefined });',
+      '  return null;',
+      '}',
+    ].join("\n"), { filePath });
+    expect(result.messages.filter(({ fatal }) => fatal)).toEqual([]);
+    expect(result.messages.filter(({ ruleId }) => ruleId === "@tanstack/query/no-void-query-fn")).toEqual([]);
+  });
+
+  it("keeps QUERY-006 coverage unknown when typed parser services are unavailable", async () => {
+    const root = createRoot();
+    fs.rmSync(path.join(root, "src/features/__fixtures__"), { recursive: true, force: true });
+    const filePath = path.join(root, "src/features/orders/composition/query.ts");
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    fs.writeFileSync(filePath, [
+      'import { useQuery } from "@tanstack/react-query";',
+      'function Orders() {',
+      '  useQuery({ queryKey: ["orders"], queryFn: (): void => undefined });',
+      '  return null;',
+      '}',
+    ].join("\n"));
+    const queryPackage = path.join(root, "node_modules/@tanstack/react-query");
+    fs.mkdirSync(queryPackage, { recursive: true });
+    fs.writeFileSync(path.join(queryPackage, "package.json"), JSON.stringify({
+      name: "@tanstack/react-query", version: "5.0.0", main: "index.js", types: "index.d.ts",
+    }));
+    fs.writeFileSync(path.join(queryPackage, "index.js"), "exports.useQuery = () => undefined;\n");
+    fs.writeFileSync(path.join(queryPackage, "index.d.ts"), "export declare function useQuery(options: { queryKey: readonly unknown[]; queryFn: () => void }): void;\n");
+    fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "query-lint-fixture", private: true }));
+    fs.writeFileSync(path.join(root, "tsconfig.json"), JSON.stringify({ compilerOptions: { strict: true }, include: ["src/**/*.ts"] }));
+
+    const config = explicitFixtureConfig({
+      paths: { source: "src", features: "src/features", packages: null, tests: null, tsconfig: "tsconfig.json" },
+      typescript: { manifest: ["src/**/*.ts"], defaultProjectFiles: [], lintProject: null },
+      tools: { eslint: { enabled: true }, typecheck: { enabled: false }, knip: { enabled: false } },
+      architecture: {
+        version: 2,
+        features: { orders: {
+          extensions: { "backend-integration": true, "server-cache": true },
+          decisions: { "server-cache-library": "tanstack-query" },
+        } },
+      },
+    });
+    fs.mkdirSync(path.join(root, ".repoatlas"), { recursive: true });
+    fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(config));
+
+    const result = await analyzeRepository({ root, command: "lint" });
+    expect(result.errors).toEqual([]);
+    const queryCoverage = result.coverage.rules.find(({ ruleId }) => ruleId === "QUERY-006");
+    expect(queryCoverage.status).toBe("unknown");
+    expect(queryCoverage.executors[0].status).toBe("unknown");
   });
 });

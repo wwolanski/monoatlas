@@ -31,6 +31,12 @@ const projectSettings = {
     },
   },
 };
+const packageSettings = {
+  repoatlas: {
+    ...projectSettings.repoatlas,
+    paths: { ...projectSettings.repoatlas.paths, packages: "packages" },
+  },
+};
 
 ruleTester.run("no-relative-internal-imports", noRelativeInternalImports, {
   valid: [
@@ -45,6 +51,15 @@ ruleTester.run("no-relative-internal-imports", noRelativeInternalImports, {
         "Toolbar.tsx",
       ),
       settings: projectSettings,
+      options: [
+        { canonicalAlias: "@", relativePolicy: "allow-within-module" },
+      ],
+    },
+    {
+      name: "allows a same-package relative import in allow-within-module mode",
+      code: 'import { theme } from "./theme.js"',
+      filename: fixture("packages", "ui", "src", "button.ts"),
+      settings: packageSettings,
       options: [
         { canonicalAlias: "@", relativePolicy: "allow-within-module" },
       ],
@@ -100,6 +115,16 @@ ruleTester.run("no-relative-internal-imports", noRelativeInternalImports, {
     },
   ],
   invalid: [
+    {
+      name: "rejects a relative import between different packages in allow-within-module mode",
+      code: 'import { theme } from "../../other/src/theme.js"',
+      filename: fixture("packages", "ui", "src", "button.ts"),
+      settings: packageSettings,
+      options: [
+        { canonicalAlias: "@", relativePolicy: "allow-within-module" },
+      ],
+      errors: [{ messageId: "relativeSpecifier" }],
+    },
     {
       name: "rejects a cross-feature relative import in allow-within-module mode",
       code: 'import { canvasFrame } from "../../canvas/domain/canvasFrame.js"',

@@ -4,9 +4,18 @@ import {
   isRelativeSpecifier,
   resolveModuleSpecifier,
 } from "#src/infrastructure/repository/module-specifier-resolver.js";
+import { packageForFile } from "#src/infrastructure/repository/package-context.js";
+import { createResolverContext } from "#src/infrastructure/repository/resolver-context.js";
 
 const RELATIVE_SPECIFIER = /^\.{1,2}(?:\/|$)/;
 const DEFAULT_CANONICAL_ALIAS = "@";
+
+function moduleForFile(filename, settings, cwd) {
+  const feature = featureForFile(filename, settings, cwd);
+  if (feature) return { kind: "feature", root: feature.root };
+  const packageEntry = packageForFile(filename, settings, cwd);
+  return packageEntry ? { kind: "package", root: packageEntry.root } : null;
+}
 
 function canonicalAliasPrefix(value) {
   const alias = value.trim().replace(/\/+$/, "");
@@ -72,16 +81,21 @@ export default {
     const canonicalAlias = canonicalAliasPrefix(configuredAlias);
     const relativePolicy =
       context.options[0]?.relativePolicy ?? "forbid-all";
-    const settings = context.settings?.repoatlas ?? {};
+    const configuredSettings = context.settings?.repoatlas ?? {};
+    const settings = configuredSettings.resolverContext
+      ? configuredSettings
+      : { ...configuredSettings, resolverContext: createResolverContext() };
     const filename = context.physicalFilename ?? context.filename;
     const cwd = context.cwd ?? process.cwd();
+    const sourceModule = relativePolicy === "allow-within-module"
+      ? moduleForFile(filename, settings, cwd)
+      : null;
 
     const check = (source) => {
       const specifier = staticSpecifier(source, sourceCode);
       if (specifier === null || !isRelativeSpecifier(specifier)) return;
 
       if (relativePolicy === "allow-within-module") {
-        const sourceFeature = featureForFile(filename, settings, cwd);
         const resolution = resolveModuleSpecifier({
           importerPath: filename,
           specifier,
@@ -89,13 +103,12 @@ export default {
           cwd,
         });
         if (!resolution?.target) return;
-        const targetFeature = resolution?.target
-          ? featureForFile(resolution.target, settings, cwd)
-          : null;
+        const targetModule = moduleForFile(resolution.target, settings, cwd);
         if (
-          sourceFeature &&
-          targetFeature &&
-          sourceFeature.root === targetFeature.root
+          sourceModule &&
+          targetModule &&
+          sourceModule.kind === targetModule.kind &&
+          sourceModule.root === targetModule.root
         ) {
           return;
         }

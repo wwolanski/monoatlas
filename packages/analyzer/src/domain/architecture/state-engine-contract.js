@@ -18,14 +18,16 @@ export function stateEngineApiConflicts(policy, api) {
 
 export function stateRuntimeConflicts(source, dependencies, apis) {
   const same = (target) => target?.owner === source.owner && target.statePolicy?.module === source.statePolicy?.module;
-  const local = dependencies.filter(({ node }) => node).map(({ node }) => node);
-  const forbidden = local.some((node) => node.statePolicy && (!same(node) || !["store", "action", "runtime"].includes(node.statePolicy.responsibility)));
-  const packages = dependencies.filter(({ package: name }) => name);
+  const resolved = dependencies.filter((origin) => !origin.transparentReexport);
+  const local = resolved.filter(({ file, node }) => file || node);
+  const forbidden = local.some(({ node }) => !node?.statePolicy || !same(node) ||
+    !["store", "action", "runtime"].includes(node.statePolicy.responsibility));
+  const packages = resolved.filter(({ package: name }) => name);
   if (packages.length) return forbidden || packages.some((origin) => {
     const definitions = stateApiDefinitions(origin, apis);
     return !definitions.length || definitions.some((api) => api.engine !== "react" || !["binding", "lifecycle"].includes(api.kind));
   });
-  return forbidden || !local.some((node) => same(node) && ["store", "action", "runtime"].includes(node.statePolicy?.responsibility));
+  return forbidden || !local.some(({ node }) => same(node) && ["store", "action", "runtime"].includes(node.statePolicy?.responsibility));
 }
 
 export function globalStateDependencyConflicts(source, target) {
