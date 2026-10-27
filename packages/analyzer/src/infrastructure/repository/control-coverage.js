@@ -4,7 +4,7 @@ import { getRuleControl } from "#src/domain/rules/rule-controls.js";
 import { isRuleExcepted } from "#src/infrastructure/repository/rule-controls.js";
 import { builtinEslintExecutorAvailability } from "#src/infrastructure/eslint/integration-descriptors.js";
 import { lintMessageRegistry, collectRuleDefinitions } from "#src/domain/rules/registry/index.js";
-import { analysisStages, availableStageExecutors } from "#src/application/analysis/stages.js";
+import { analysisStages, availableStageExecutors, stageExecutorState } from "#src/application/analysis/stages.js";
 
 const executorKey = (executor) => `${executor.provider}:${executor.integration}:${executor.rule}`;
 const eslintIntegrations = new Set(["custom-eslint-rule", "eslint-plugin", "core-rule"]);
@@ -17,7 +17,7 @@ function builtinAvailable(executor, builtinExecutors) {
 /** Runtime facts for the pure coverage projection; never execute repository code. */
 export function repositoryControlCoverage({ config, rules, reviews = [], path = null,
   registry = lintMessageRegistry, execution = null, diagnostics = [], command = null,
-  extension = null, stages = analysisStages, ruleApplications = null } = {}) {
+  extension = null, stages = analysisStages, ruleApplications = null, eslintArgs = [] } = {}) {
   const builtinExecutors = new Set(availableStageExecutors(stages).map(executorKey));
   const definitions = collectRuleDefinitions(registry).map(({ definition }) => definition);
   const controls = {};
@@ -35,10 +35,7 @@ export function repositoryControlCoverage({ config, rules, reviews = [], path = 
           rule.ruleId === definition.code && executor.rule === `repoatlas-custom/${name}` && typeof rule.rule?.create === "function");
       if (builtinAvailable(executor, builtinExecutors) || extensionAvailable) availableExecutors.push(executor);
       else unknownExecutors.push(executor);
-      const tool = eslintIntegrations.has(executor.integration) ? "eslint" : executor.provider === "typescript" ? "typecheck" : executor.provider === "knip" ? "knip" : null;
-      const selected = command === null || (tool === "eslint" ? ["check", "lint"].includes(command) :
-        tool === "typecheck" ? ["check", "typecheck"].includes(command) : tool === "knip" ? ["check", "dead-code"].includes(command) : ["check", "repo"].includes(command));
-      providerStates[`${executor.provider}:${executor.integration}:${executor.rule}`] = { enabled: tool ? config.tools[tool].enabled : true, selected };
+      providerStates[executorKey(executor)] = stageExecutorState(executor, { config, command, eslintArgs }, stages);
     }
   }
   // An excluded parent excludes this target too. Glob matching stays in Node.

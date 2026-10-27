@@ -52,7 +52,7 @@ export function repositoryConfigurationScope(config, { command = "check", eslint
   const commandExclusions = [];
   const addCommandExclusion = (field, reason) => commandExclusions.push(exclusion(field, reason));
   if (command === "lint") {
-    addCommandExclusion("repository checks", "The lint command does not select repository checks.");
+    addCommandExclusion("repository checks", "The lint command does not select native repository scanner stages; type-locality and repository extension checks remain part of lint unless --eslint-only is selected.");
     addCommandExclusion("tools.typecheck", "The lint command does not select typecheck.");
     addCommandExclusion("tools.knip", "The lint command does not select dead-code checks.");
   } else if (command === "typecheck") {

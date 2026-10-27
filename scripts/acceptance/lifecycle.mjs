@@ -72,17 +72,21 @@ function checkLintSelection() {
   assert.deepEqual(defaults.diagnostics, []);
   assert.ok(defaults.lint.some(({ name }) => name === "eslint"));
   assert.ok(defaults.lint.some(({ name }) => name === "type-locality"));
+  assert.ok(defaults.coverage.rules.find(({ ruleId }) => ruleId === "TYPE-001").executors.every(({ provider }) => provider.selected));
 
   const eslintOnly = readJsonOutput(["check", "--eslint-only", "--format", "json"]);
   assertNoAnalysisErrors(eslintOnly);
   assert.deepEqual(eslintOnly.diagnostics, []);
   assert.deepEqual(eslintOnly.lint.map(({ name }) => name), ["eslint"]);
+  assert.equal(eslintOnly.coverage.rules.find(({ ruleId }) => ruleId === "TYPE-001").status, "command-excluded");
 
-  const checksOnly = readJsonOutput(["check", "--checks-only", "--format", "json"]);
+  const checksOnly = readJsonOutput(["lint", "--checks-only", "--format", "json"]);
   assertNoAnalysisErrors(checksOnly);
   assert.deepEqual(checksOnly.diagnostics, []);
   assert.ok(checksOnly.lint.some(({ name }) => name === "type-locality"));
   assert.ok(!checksOnly.lint.some(({ name }) => name === "eslint"));
+  assert.ok(checksOnly.coverage.rules.find(({ ruleId }) => ruleId === "TYPE-001").executors.every(({ provider }) => provider.selected));
+  assert.equal(checksOnly.coverage.rules.find(({ ruleId }) => ruleId === "BOUNDARY-007").status, "command-excluded");
   console.log("PASS default, ESLint-only, and repository-owned lint checks select the expected executors");
 }
 

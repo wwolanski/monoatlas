@@ -39,8 +39,12 @@ export const analysisStages = Object.freeze([
 ].map((stage) => Object.freeze({ ...stage, commands: Object.freeze([...stage.commands]),
   executors: Object.freeze(stage.executors.map(Object.freeze)) })));
 
+function stageCommandSelected(stage, context) {
+  return stage.commands.includes(context.command) && (!stage.when || stage.when(context));
+}
+
 export function stageSelected(stage, context) {
-  return stage.commands.includes(context.command) && (!stage.tool || context.config.tools[stage.tool].enabled) && (!stage.when || stage.when(context));
+  return stageCommandSelected(stage, context) && (!stage.tool || context.config.tools[stage.tool].enabled);
 }
 
 export function stageExecutors(stage, config) {
@@ -56,4 +60,24 @@ export function availableStageExecutors(stages = analysisStages) {
     available.set(key, { provider, integration, rule });
   }
   return [...available.values()];
+}
+
+/** Describe selection independently of availability, rule controls and execution. */
+export function stageExecutorState(executor, { config, command = null, eslintArgs = [] }, stages = analysisStages) {
+  const eslint = ["custom-eslint-rule", "eslint-plugin", "core-rule"].includes(executor.integration) ||
+    executor.provider === "eslint" && executor.integration === "command";
+  let owners = stages.filter((stage) => stage.executors.some((candidate) =>
+    candidate.provider === executor.provider && candidate.integration === executor.integration && candidate.rule === executor.rule));
+  // ESLint rule executors and repository extensions run inside the lint stage.
+  if (!owners.length && (eslint || executor.integration === "repository-check")) {
+    owners = stages.filter((stage) => stage.id === "lint");
+  }
+  const tool = eslint ? "eslint" : owners.find((stage) => stage.tool)?.tool;
+  const enabled = tool ? config.tools[tool].enabled : true;
+  const selected = command === null ? true : owners.length ? owners.some((stage) => {
+    if (!stageCommandSelected(stage, { config, command, eslintArgs })) return false;
+    if (stage.id !== "lint") return true;
+    return eslint ? command !== "repo" && !eslintArgs.includes("--checks-only") : !eslintArgs.includes("--eslint-only");
+  }) : null;
+  return { enabled, ...(selected === null ? {} : { selected }) };
 }

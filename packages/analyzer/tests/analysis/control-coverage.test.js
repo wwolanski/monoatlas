@@ -37,7 +37,44 @@ describe("runtime control coverage facts", () => {
   it("keeps unconfirmed implementations unknown and uses public rule controls", () => {
     const registry = { custom: { absent: { code: "CUSTOM-001", executors: [{ provider: "absent", integration: "native", rule: "missing-check" }] } } };
     expect(repositoryControlCoverage({ config, registry }).rules[0]).toMatchObject({ status: "not-run", executors: [{ availability: "unknown" }] });
+    const unselected = repositoryControlCoverage({ config, registry, command: "lint" }).rules[0];
+    expect(unselected.status).toBe("not-run");
+    expect(unselected.executors[0].provider).not.toHaveProperty("selected");
     const result = repositoryControlCoverage({ config: { ...config, rules: { "BOUNDARY-007": false } } });
     expect(result.rules.find((rule) => rule.ruleId === "BOUNDARY-007").status).toBe("disabled");
+  });
+
+  it.each([
+    ["lint", [], true, true],
+    ["lint", ["--checks-only"], false, true],
+    ["check", ["--eslint-only"], true, false],
+    ["repo", [], false, true],
+    ["typecheck", [], false, false],
+  ])("reports the executors selected by %s %j", (command, eslintArgs, eslintSelected, checksSelected) => {
+    const result = repositoryControlCoverage({ config, command, eslintArgs });
+    const executor = (id) => result.rules.find((rule) => rule.ruleId === id).executors[0];
+    expect(executor("BOUNDARY-007").provider.selected).toBe(eslintSelected);
+    expect(executor("TYPE-001").provider.selected).toBe(checksSelected);
+  });
+
+  it("uses the lint stage selection for repository extension checks", () => {
+    const registry = { custom: { check: { code: "CUSTOM-001", executors: [
+      { provider: "consumer", integration: "repository-check", rule: "custom-check" },
+    ] } } };
+    const extension = { checks: [{ name: "custom-check", ruleId: "CUSTOM-001" }] };
+    const selected = repositoryControlCoverage({ config, registry, extension, command: "lint" });
+    expect(selected.rules[0]).toMatchObject({ status: "not-run", executors: [{ provider: { selected: true } }] });
+    const excluded = repositoryControlCoverage({ config, registry, extension, command: "lint", eslintArgs: ["--eslint-only"] });
+    expect(excluded.rules[0].status).toBe("command-excluded");
+  });
+
+  it("derives command and conditional selection from supplied stage descriptors", () => {
+    const executor = { provider: "example", integration: "native", rule: "custom-audit" };
+    const registry = { custom: { audit: { code: "CUSTOM-001", executors: [executor] } } };
+    const stages = [{ id: "custom-audit", commands: ["lint"], when: ({ config }) => config.audit, executors: [executor] }];
+    const inspect = (audit, command) => repositoryControlCoverage({ config: { ...config, audit }, registry, stages, command }).rules[0];
+    expect(inspect(true, "lint").status).toBe("not-run");
+    expect(inspect(false, "lint").status).toBe("command-excluded");
+    expect(inspect(true, "repo").status).toBe("command-excluded");
   });
 });

@@ -152,16 +152,17 @@ describe("analysis stages", () => {
 
     const ruleApplications = { apiVersion: "repoatlas.rule-applications/v1", applications: [] };
     const resolveRuleApplications = vi.fn(() => ruleApplications);
+    const coverageProjection = vi.fn(() => ({ status: "recorded" }));
     const result = await analyzeRepository({
       createResolverContext: () => ({}),
       resolveRepositoryRoot: (root) => root,
       loadConfig: () => config,
       validateRepositoryLayout: () => [],
       loadWorkspaceCustomization: async () => ({ extension: { registry: {}, checks: [] } }),
-      repositoryControlCoverage: () => ({ status: "recorded" }),
+      repositoryControlCoverage: coverageProjection,
       resolveRuleApplications,
       stages,
-    }, { root: "/repo", command: "repo" });
+    }, { root: "/repo", command: "repo", eslintArgs: ["--checks-only"] });
 
     expect(customStage.run).toHaveBeenCalledTimes(1);
     expect(resolveRuleApplications).toHaveBeenCalledTimes(1);
@@ -169,5 +170,7 @@ describe("analysis stages", () => {
     expect(result.diagnostics).toEqual([diagnostic]);
     expect(result.execution.records).toHaveLength(1);
     expect(result.execution.records[0].executor).toEqual(executor);
+    expect(coverageProjection.mock.calls[0][0].eslintArgs).toEqual(["--checks-only"]);
+    expect(coverageProjection.mock.calls[0][0].stages).toBe(stages);
   });
 });
