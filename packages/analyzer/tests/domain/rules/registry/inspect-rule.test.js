@@ -80,6 +80,22 @@ describe("rule inspection API", () => {
     );
   });
 
+  it("preserves recognition guidance and the diagnostic template in inspection", () => {
+    const definition = collectRuleDefinitions(lintMessageRegistry)
+      .find(({ definition }) => definition.code === "XSTATE-001").definition;
+    const inspection = inspectRule(lintMessageRegistry, "XSTATE-001");
+    const text = formatRuleInspection(inspection);
+
+    expect(inspection.rule).toMatchObject({
+      message: definition.message,
+      details: definition.details,
+    });
+    expect(inspection.rule.details).toHaveLength(1);
+    expect(text).toContain("Guidance:");
+    expect(text).toContain(inspection.rule.details[0]);
+    expect(text).toContain(`Diagnostic message template:\n${inspection.rule.message}`);
+  });
+
   it("reports an empty options object for rules without custom options", () => {
     const inspection = inspectRule(lintMessageRegistry, "TYPECHECK-001");
     const options = inspection.configuration.schema.oneOf[1].properties.options;

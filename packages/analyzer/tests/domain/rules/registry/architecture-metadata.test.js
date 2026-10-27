@@ -60,6 +60,10 @@ describe("M5 architecture inventory declarations", () => {
       ["STATE-012", "architecture.features.<feature>.decisions.ui-local-state"],
       ["BOUNDARY-033", "architecture.features.<feature>.decisions.ui-model"],
       ["QUERY-001", "architecture.features.<feature>.decisions.server-cache-library"],
+      ["QUERY-006", "typescript.manifest"],
+      ["QUERY-006", "typescript.lintProject"],
+      ["QUERY-006", "typescript.projects"],
+      ["QUERY-006", "paths.tsconfig"],
       ["ZUSTAND-001", "architecture.features.<feature>.decisions.state-subscriptions"],
       ["ZUSTAND-003", "paths.features"],
       ["ZUSTAND-003", "resolved store target and statePolicy.subscriptions"],
@@ -69,10 +73,22 @@ describe("M5 architecture inventory declarations", () => {
       ["TEST-005", "testing"],
       ["TYPE-001", "typeLocality.ignoredPrefixes"],
       ["VITEST-001", "testing.client.runner"],
+      ...["TYPESCRIPT-001", "TYPESCRIPT-003", "TYPESCRIPT-004", "TYPESCRIPT-005", "TYPESCRIPT-006", "TYPESCRIPT-007"]
+        .flatMap((id) => ["typescript.manifest", "typescript.lintProject", "typescript.projects", "paths.tsconfig"]
+          .map((path) => [id, path])),
     ];
 
     for (const [id, path] of cases) {
       expect(inspection(id).configuration.inputs.map((input) => input.path), id).toContain(path);
+    }
+  });
+
+  it("limits typed Query parser-project inputs to QUERY-006", () => {
+    const typedInputs = ["typescript.manifest", "typescript.lintProject", "typescript.projects", "paths.tsconfig"];
+    const queryInputs = (id) => inspection(id).configuration.inputs.map(({ path }) => path);
+    for (const path of typedInputs) expect(queryInputs("QUERY-006")).toContain(path);
+    for (const id of ["QUERY-001", "QUERY-002", "QUERY-003", "QUERY-004", "QUERY-005", "QUERY-007"]) {
+      expect(queryInputs(id).filter((path) => typedInputs.includes(path)), id).toEqual([]);
     }
   });
 

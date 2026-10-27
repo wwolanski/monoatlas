@@ -2060,11 +2060,6 @@
             "limitations": "Only recognized APIs, imports and resolved targets are assessed; unknown wrappers and broader helper semantics remain unresolved."
           },
           {
-            "rule": "BOUNDARY-027",
-            "evidence": "Recognized remote-cache dependency from the declared state responsibility.",
-            "limitations": "Only recognized APIs, imports and resolved targets are assessed; unknown wrappers and broader helper semantics remain unresolved."
-          },
-          {
             "rule": "BOUNDARY-028",
             "evidence": "Resolved runtime dependency on a different state owner or module.",
             "limitations": "Only recognized APIs, imports and resolved targets are assessed; unknown wrappers and broader helper semantics remain unresolved."

@@ -19,6 +19,10 @@ describe("UI model policy successors", () => {
       ],
     });
     expect(architectureMessages.uiModelRuntimeBoundary).toMatchObject({ code: "BOUNDARY-033", subject: "dependency-edge" });
-    expect(architectureMessages.uiFormatterMapperBoundary).toMatchObject({ code: "BOUNDARY-034", subject: "dependency-edge" });
+    expect(architectureMessages.uiFormatterMapperBoundary).toMatchObject({
+      code: "BOUNDARY-034",
+      subject: "dependency-edge",
+      summary: "UI formatters must not have value dependencies on UI mappers.",
+    });
   });
 });

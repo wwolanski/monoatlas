@@ -22,7 +22,7 @@ describe("selector pilot CLI rule inspection", () => {
     const discovery = JSON.parse(discoveryOutput[0]);
     expect(discovery.apiVersion).toBe("repoatlas.rule-discovery/v2");
     fs.writeFileSync(path.join(root, ".repoatlas/index.js"), 'throw new Error("Static inspection must not load extensions");');
-    for (const id of ["PURITY-001", "STATE-010", "TYPECHECK-001"]) {
+    for (const id of ["PURITY-001", "STATE-010", "TYPECHECK-001", "XSTATE-001"]) {
       const result = await runRepoAtlas({ root, argv: ["inspect-rule", id], write() {} });
       expect(discovery.rules.find((rule) => rule.id === id)).toEqual(result.inspection.rule);
       const text = [];
@@ -31,6 +31,14 @@ describe("selector pilot CLI rule inspection", () => {
         expect(text[0]).toContain(value);
       expect(text[0]).toContain("Resolved parameter schema:");
       expect(text[0]).toContain("effective activation requires path inspection");
+      expect(result.inspection.rule).toHaveProperty("message", expect.any(String));
+      expect(result.inspection.rule).toHaveProperty("details", expect.any(Array));
+      if (id === "XSTATE-001") {
+        expect(result.inspection.rule.details).toHaveLength(1);
+        expect(text[0]).toContain("Guidance:");
+        expect(text[0]).toContain(result.inspection.rule.details[0]);
+        expect(text[0]).toContain(`Diagnostic message template:\n${result.inspection.rule.message}`);
+      }
     }
     fs.rmSync(path.join(root, ".repoatlas/index.js"));
     const text = [];

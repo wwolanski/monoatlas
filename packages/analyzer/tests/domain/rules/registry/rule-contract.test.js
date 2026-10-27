@@ -18,12 +18,46 @@ describe("stable rule contract", () => {
     expect(RULE_SUBJECTS).toContain("responsibility-location");
     for (const extra of [{ kind: "batch" }, { family: "misc rules" }, { subject: "anything" }, { parametersSchema: [] }, { templateDataSchema: [] }]) expect(() => rule(extra)).toThrow(TypeError);
     expect(() => validateRuleRegistry({ purity: { invalid: { ...rule(), parametersSchema: { type: "object", unknownKeyword: true } } } })).toThrow();
+    expect(() => rule({ parametersSchema: { type: "object", properties: { values: { type: "array", items: false } } } })).toThrow(/Context schemas must be objects/);
   });
   it("validates context independently of rule-control options", () => {
     const definition = rule({ parametersSchema: { type: "object", properties: { owner: { type: "string" }, limit: { type: "integer", minimum: 1 } }, required: ["owner"], additionalProperties: false } });
     expect(assertRuleContext(definition.parametersSchema, { owner: "orders", limit: 3 })).toEqual({ owner: "orders", limit: 3 });
     for (const data of [{}, { owner: 3 }, { owner: "orders", mode: "switch" }, { owner: "orders", limit: 0 }]) expect(() => assertRuleContext(definition.parametersSchema, data)).toThrow();
     expect(definition.configuration.optionsSchema.properties).toEqual({});
+  });
+  it.each([
+    ["anyOf does not bypass required siblings", { type: "object", properties: { owner: { type: "string" } }, required: ["owner"], anyOf: [{ type: "object" }] }, {}, false],
+    ["anyOf does not bypass a sibling range", { type: "number", minimum: 1, anyOf: [{ type: "number" }] }, 0, false],
+    ["anyOf accepts a valid alternative and its siblings", { type: "number", minimum: 1, anyOf: [{ const: 2 }, { const: 3 }] }, 2, true],
+    ["const compares object values", { type: "object", const: { owner: "orders", paths: ["a", "b"] } }, { paths: ["a", "b"], owner: "orders" }, true],
+    ["const preserves array order", { type: "array", const: ["a", "b"] }, ["b", "a"], false],
+    ["enum ignores object key order", { type: "object", enum: [{ owner: "orders", limit: 3 }] }, { limit: 3, owner: "orders" }, true],
+    ["enum distinguishes different values", { type: "object", enum: [{ owner: "orders", limit: 3 }] }, { limit: 4, owner: "orders" }, false],
+    ["minLength counts Unicode characters", { type: "string", minLength: 2 }, "😀", false],
+    ["patterns use Unicode characters", { type: "string", pattern: "^.$" }, "😀", true],
+    ["NaN is not a JSON number", { type: "number" }, NaN, false],
+    ["infinity is not a JSON number", { type: "number" }, Infinity, false],
+    ["a numeric range rejects NaN without a type keyword", { minimum: 0 }, NaN, false],
+    ["a numeric range rejects infinity without a type keyword", { minimum: 0 }, Infinity, false],
+    ["a numeric range rejects negative infinity without a type keyword", { maximum: 0 }, -Infinity, false],
+    ["prototype properties are not declared fields", { type: "object", properties: {}, additionalProperties: false }, { constructor: "orders" }, false],
+    ["inherited fields do not belong to the context", { type: "object", properties: {}, additionalProperties: false }, Object.create({ inherited: "orders" }), true],
+    ["inherited fields do not satisfy required context", { type: "object", properties: { owner: { type: "string" } }, required: ["owner"] }, Object.create({ owner: "orders" }), false],
+  ])("keeps application and diagnostic validation consistent: %s", (_name, contextSchema, value, accepted) => {
+    const definition = rule({ parametersSchema: {
+      type: "object", properties: { context: contextSchema }, required: ["context"], additionalProperties: false,
+    } });
+    const data = { context: value };
+    const application = () => assertRuleContext(definition.parametersSchema, data);
+    const diagnostic = () => validateRuleData(definition, data);
+    if (accepted) {
+      expect(application()).toEqual(data);
+      expect(diagnostic()).toEqual(data);
+    } else {
+      expect(application).toThrow();
+      expect(diagnostic).toThrow();
+    }
   });
   it("rejects an absent migrated ID with its concrete successors", () => {
     expect(() => inspectRule({}, "ARCH-029")).toThrow(/Retired.*BOUNDARY-031.*PURITY-001.*PURITY-002/);
@@ -88,6 +122,19 @@ describe("stable rule contract", () => {
     missingData.templateDataSchema = { type: "object", properties: {}, additionalProperties: false };
     expect(() => register(missingData)).toThrow(/placeholder name/);
     expect(() => register({ ...completeRule(), details: "not an array" })).toThrow(/details/);
+  });
+
+  it.each(["parametersSchema", "templateDataSchema"])("revalidates mutated %s contracts and data", (field) => {
+    const definition = completeRule();
+    definition[field] = { type: "object", properties: { name: { type: "string", minLength: 1 } }, required: ["name"], additionalProperties: false };
+    register(definition);
+    expect(validateRuleData(definition, { name: "a" }, field)).toEqual({ name: "a" });
+    definition[field].properties.name.minLength = 3;
+    register(definition);
+    expect(() => validateRuleData(definition, { name: "a" }, field)).toThrow(/characters/);
+    expect(validateRuleData(definition, { name: "abc" }, field)).toEqual({ name: "abc" });
+    definition[field].properties.name.type = "not-a-type";
+    expect(() => register(definition)).toThrow();
   });
 
   it("validates examples against the current options schema after a prior registration", () => {

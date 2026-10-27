@@ -1,7 +1,25 @@
 import { defineMessage } from "#src/domain/rules/registry/define-message.js";
+import { closedParametersSchema } from "#src/domain/rules/registry/parameter-schemas.js";
+
+const parametersSchema = closedParametersSchema({
+  canonicalAlias: { type: "string", minLength: 1 },
+  files: {
+    type: "array",
+    items: {
+      type: "string",
+      minLength: 1,
+      pattern: "^(?![!/]|[A-Za-z]:/)(?!.*(?:^|/)\\.\\.(?:/|$)).+",
+    },
+  },
+  relativePolicy: {
+    type: "string",
+    enum: ["forbid-all", "allow-within-module"],
+  },
+}, ["relativePolicy"]);
 
 export const noRelativeInternalImports = defineMessage({
   code: "IMPORT-002",
+  parametersSchema,
   summary:
     "Internal imports in the configured scope must use the canonical alias, except where same-module relative imports are allowed.",
   reason:

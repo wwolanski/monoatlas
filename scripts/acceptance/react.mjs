@@ -129,6 +129,11 @@ export default defineRepoExtension({
     const inspection = registryApi.inspectRule(mergedRegistry, "CUSTOM-001");
     assert.equal(inspection.rule.summary, "Direct calls to the legacyCall identifier are forbidden.");
     assert.equal(inspection.rule.subject, "api-call");
+    assert.equal(typeof inspection.rule.message, "string");
+    assert.deepEqual(inspection.rule.details, []);
+    const xstateInspection = registryApi.inspectRule(registryApi.lintMessageRegistry, "XSTATE-001");
+    assert.ok(xstateInspection.rule.details.length > 0);
+    assert.ok(xstateInspection.rule.message.includes(xstateInspection.rule.details[0]));
     const repositoryConfig = await configApi.loadConfig(consumer);
     const { ESLint } = eslintApi;
     const controlsFor = (control = {}) => ({

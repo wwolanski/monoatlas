@@ -6,23 +6,33 @@ export const RULE_SUBJECTS = Object.freeze([
   "package-manifest", "api-call", "type-declaration", "source-code", "project",
 ]);
 
+function equalContextValue(left, right) {
+  if (left === right) return true;
+  if (!left || !right || typeof left !== "object" || typeof right !== "object") return false;
+  if (Array.isArray(left) !== Array.isArray(right)) return false;
+  if (Array.isArray(left)) return left.length === right.length && left.every((entry, index) => equalContextValue(entry, right[index]));
+  const names = Object.keys(left);
+  return names.length === Object.keys(right).length && names.every((name) => Object.hasOwn(right, name) && equalContextValue(left[name], right[name]));
+}
+
 /** Small browser-safe validator for resolved context and template data (not provider options). */
 export function assertRuleContext(schema, value, path = "context") {
   if (schema.anyOf) {
-    if (schema.anyOf.some((candidate) => { try { assertRuleContext(candidate, value, path); return true; } catch { return false; } })) return value;
-    throw new TypeError(`${path} does not match any allowed context type`);
+    const matches = schema.anyOf.some((candidate) => { try { assertRuleContext(candidate, value, path); return true; } catch { return false; } });
+    if (!matches) throw new TypeError(`${path} does not match any allowed context type`);
   }
-  const validType = (type) => type === "null" ? value === null : type === "array" ? Array.isArray(value) : type === "object" ? value !== null && typeof value === "object" && !Array.isArray(value) : type === "integer" ? Number.isInteger(value) : typeof value === type;
+  const validType = (type) => type === "null" ? value === null : type === "array" ? Array.isArray(value) : type === "object" ? value !== null && typeof value === "object" && !Array.isArray(value) : type === "integer" ? Number.isInteger(value) : type === "number" ? Number.isFinite(value) : typeof value === type;
   if (schema.type && !(Array.isArray(schema.type) ? schema.type : [schema.type]).some(validType)) throw new TypeError(`${path} must be ${schema.type}`);
-  if (schema.enum && !schema.enum.some((entry) => JSON.stringify(entry) === JSON.stringify(value))) throw new TypeError(`${path} has an invalid value`);
-  if (Object.hasOwn(schema, "const") && value !== schema.const) throw new TypeError(`${path} must equal ${schema.const}`);
-  if (typeof value === "number" && (schema.minimum !== undefined && value < schema.minimum || schema.maximum !== undefined && value > schema.maximum)) throw new TypeError(`${path} is outside the allowed range`);
-  if (typeof value === "string" && (schema.minLength !== undefined && value.length < schema.minLength || schema.pattern && !new RegExp(schema.pattern).test(value))) throw new TypeError(`${path} has an invalid string value`);
+  if (schema.enum && !schema.enum.some((entry) => equalContextValue(entry, value))) throw new TypeError(`${path} has an invalid value`);
+  if (Object.hasOwn(schema, "const") && !equalContextValue(value, schema.const)) throw new TypeError(`${path} must equal ${JSON.stringify(schema.const)}`);
+  if (typeof value === "number" && (schema.minimum !== undefined || schema.maximum !== undefined) &&
+      (!Number.isFinite(value) || schema.minimum !== undefined && value < schema.minimum || schema.maximum !== undefined && value > schema.maximum)) throw new TypeError(`${path} is outside the allowed range`);
+  if (typeof value === "string" && (schema.minLength !== undefined && [...value].length < schema.minLength || schema.pattern && !new RegExp(schema.pattern, "u").test(value))) throw new TypeError(`${path} has an invalid string value`);
   if (Array.isArray(value) && schema.items) value.forEach((entry, index) => assertRuleContext(schema.items, entry, `${path}.${index}`));
   if (value && typeof value === "object" && !Array.isArray(value)) {
     for (const name of schema.required ?? []) if (!Object.hasOwn(value, name)) throw new TypeError(`${path}.${name} is required`);
     for (const [name, entry] of Object.entries(value)) {
-      if (schema.properties?.[name]) assertRuleContext(schema.properties[name], entry, `${path}.${name}`);
+      if (Object.hasOwn(schema.properties ?? {}, name)) assertRuleContext(schema.properties[name], entry, `${path}.${name}`);
       else if (schema.additionalProperties === false) throw new TypeError(`${path}.${name} is not declared`);
       else if (typeof schema.additionalProperties === "object") assertRuleContext(schema.additionalProperties, entry, `${path}.${name}`);
     }
@@ -43,7 +53,7 @@ function validateContextSchema(schema) {
   const allowed = new Set(["$schema", "type", "enum", "const", "anyOf", "properties", "required", "additionalProperties", "items", "minimum", "maximum", "minLength", "pattern", "description", "title", "default"]);
   if (!schema || typeof schema !== "object" || Array.isArray(schema)) throw new TypeError("Context schemas must be objects");
   for (const keyword of Object.keys(schema)) if (!allowed.has(keyword)) throw new TypeError(`Unsupported context schema keyword ${keyword}`);
-  for (const child of [...Object.values(schema.properties ?? {}), ...(schema.anyOf ?? []), ...(schema.items ? [schema.items] : []), ...(typeof schema.additionalProperties === "object" ? [schema.additionalProperties] : [])]) validateContextSchema(child);
+  for (const child of [...Object.values(schema.properties ?? {}), ...(schema.anyOf ?? []), ...(Object.hasOwn(schema, "items") ? [schema.items] : []), ...(typeof schema.additionalProperties === "object" ? [schema.additionalProperties] : [])]) validateContextSchema(child);
 }
 
 function defaultFamily(code) {
@@ -58,12 +68,13 @@ export function normalizeRuleContract({ code, kind = code === "TYPECHECK-001" ? 
   if (!RULE_SUBJECTS.includes(subject)) throw new TypeError(`Unknown rule subject ${subject}`);
   const placeholders = [...new Set(templates.filter((value) => typeof value === "string").flatMap((value) => [...value.matchAll(/\{\{\s*([\w]+)\s*\}\}/g)].map((match) => match[1])))].sort();
   const dataSchema = templateDataSchema ?? { type: "object", properties: Object.fromEntries(placeholders.map((name) => [name, { anyOf: [{ type: "string" }, { type: "number" }, { type: "boolean" }] }])), required: placeholders, additionalProperties: false };
-  for (const [name, schema] of [["templateDataSchema", dataSchema], ["parametersSchema", parametersSchema ?? { type: "object", additionalProperties: true }]]) {
+  const contextSchema = parametersSchema ?? { type: "object", properties: {}, additionalProperties: false };
+  for (const [name, schema] of [["templateDataSchema", dataSchema], ["parametersSchema", contextSchema]]) {
     if (!schema || schema.type !== "object" || Array.isArray(schema)) throw new TypeError(`${name} must be an object JSON Schema`);
     validateContextSchema(schema);
   }
   for (const name of placeholders) {
     if (!Object.hasOwn(dataSchema.properties ?? {}, name) || !dataSchema.required?.includes(name)) throw new TypeError(`Template placeholder ${name} must be declared and required in templateDataSchema`);
   }
-  return { kind, family, subject, templateDataSchema: structuredClone(dataSchema), parametersSchema: structuredClone(parametersSchema ?? { type: "object", additionalProperties: true }) };
+  return { kind, family, subject, templateDataSchema: structuredClone(dataSchema), parametersSchema: structuredClone(contextSchema) };
 }

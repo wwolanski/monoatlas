@@ -1,13 +1,16 @@
 import { defineMessage } from "#src/domain/rules/registry/define-message.js";
+import { decisionParameters } from "#src/domain/rules/registry/parameter-schemas.js";
 
 const inputs = [
   { path: "architecture.features.<feature>.decisions.ui-model", role: "ui-model-decision", description: "Selects the feature presentation model location and its structural boundaries." },
   { path: "resolved node.uiRole", role: "resolved-role", description: "Identifies model, mapper, formatter and presentation responsibilities independently of folder spelling." },
   { path: "recognized imports, calls and input writes", role: "checker-facts", description: "The checker evaluates recognized runtime dependencies, effect calls and statically visible input mutations." },
 ];
+const parametersSchema = decisionParameters("placement", "mappers", "formatters");
 
 const definition = ({ code, subject, summary, reason, fix, capability, certainty = "static-approximation", effect, rule, messageId }) => defineMessage({
   code,
+  parametersSchema,
   subject,
   summary,
   reason,
@@ -37,7 +40,7 @@ export const uiModelRuntimeBoundary = definition({
 export const uiFormatterMapperBoundary = definition({
   code: "BOUNDARY-034",
   subject: "dependency-edge",
-  summary: "UI formatters must not depend on UI mappers.",
+  summary: "UI formatters must not have value dependencies on UI mappers.",
   reason: "Mappers can depend on formatter output, so the reverse dependency creates a cycle between presentation responsibilities.",
   fix: "Move shared formatting behavior into a lower-level pure helper, then let both responsibilities depend on that helper.",
   capability: "architecture.ui.formatter-mapper-boundary",

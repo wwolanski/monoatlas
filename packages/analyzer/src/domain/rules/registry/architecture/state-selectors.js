@@ -1,4 +1,5 @@
 import { defineMessage } from "#src/domain/rules/registry/define-message.js";
+import { decisionParameters, parameterSchemaVariants } from "#src/domain/rules/registry/parameter-schemas.js";
 
 const configuration = {
   architecture: { status: "declared", effects: ["client-state-selectors", "ui-state-selectors", "global-state-selectors"], reason: "This rule consumes the actual state owner and its selected responsibility contract." },
@@ -25,6 +26,7 @@ const transformationPurityConfiguration = {
 
 export const selectorRuntimeDependencies = defineMessage({
   code: "BOUNDARY-031",
+  parametersSchema: decisionParameters("placement", "engine"),
   subject: "dependency-edge",
   summary: "Separated selectors must not import state runtimes, store values, actions or UI bindings.",
   reason: "Selectors receive snapshots from their callers; runtime dependencies couple projections to state lifecycle and UI consumption.",
@@ -38,6 +40,10 @@ export const selectorRuntimeDependencies = defineMessage({
 
 export const selectorExternalEffects = defineMessage({
   code: "PURITY-001",
+  parametersSchema: parameterSchemaVariants(
+    decisionParameters("placement", "engine"),
+    decisionParameters("placement", "mappers", "formatters"),
+  ),
   subject: "external-effect",
   summary: "Recognized transformations must not perform recognized external effects.",
   reason: "A transformation derives a result from its input; external effects make that result depend on execution timing and the environment.",
@@ -57,6 +63,10 @@ export const selectorExternalEffects = defineMessage({
 
 export const selectorInputMutation = defineMessage({
   code: "PURITY-002",
+  parametersSchema: parameterSchemaVariants(
+    decisionParameters("placement", "engine"),
+    decisionParameters("placement", "mappers", "formatters"),
+  ),
   subject: "input-write",
   summary: "Recognized transformations must not mutate their input.",
   reason: "Input mutation changes caller-owned snapshots and makes repeated transformations unpredictable.",

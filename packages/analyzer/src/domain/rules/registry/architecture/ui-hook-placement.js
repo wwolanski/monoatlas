@@ -1,7 +1,9 @@
 import { defineMessage } from "#src/domain/rules/registry/define-message.js";
+import { decisionParameters } from "#src/domain/rules/registry/parameter-schemas.js";
 
 export const uiHookPlacement = defineMessage({
   code: "PLACEMENT-001",
+  parametersSchema: decisionParameters("placement", "model"),
   subject: "responsibility-location",
   summary: "Recognized presentation hooks belong in the feature's ui/hooks directory.",
   reason: "A dedicated hook directory gives presentation hooks a predictable home while keeping state bindings in their named state folders.",

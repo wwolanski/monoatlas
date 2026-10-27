@@ -16,9 +16,30 @@ export function collectRuleDefinitions(registry) {
   );
 }
 
-const ajv = new Ajv2020({ allErrors: true, strict: true });
+const ajv = new Ajv2020({ allErrors: true, strict: true, ownProperties: true });
 ajv.addKeyword({ keyword: "x-defaultFrom", schemaType: "string" });
 const validatorCache = new WeakMap();
+const dataValidatorCache = new WeakMap();
+
+function dataValidatorFor(definition, field) {
+  const schema = definition[field];
+  const key = JSON.stringify(schema);
+  let validators = dataValidatorCache.get(definition);
+  if (!validators) {
+    validators = new Map();
+    dataValidatorCache.set(definition, validators);
+  }
+  let cached = validators.get(field);
+  if (!cached || cached.key !== key) {
+    // Ajv caches by object identity; compile a snapshot when the contract changes.
+    const snapshot = structuredClone(schema);
+    cached = { key, validate: ajv.compile(snapshot) };
+    // The returned function owns its compiled code; the WeakMap owns its lifetime.
+    ajv.removeSchema(snapshot);
+    validators.set(field, cached);
+  }
+  return cached.validate;
+}
 
 function controlSchema(definition) {
   return {
@@ -96,26 +117,30 @@ export function inspectRule(registry, ruleId) {
   }
 
   const { category, name, definition } = match;
+  /** @type {import("#src/domain/rules/registry/model.js").RuleInspectionRule} */
+  const rule = {
+    id: definition.code,
+    kind: definition.kind,
+    family: definition.family,
+    subject: definition.subject,
+    templateDataSchema: definition.templateDataSchema,
+    parametersSchema: definition.parametersSchema,
+    name,
+    category,
+    summary: definition.summary,
+    message: definition.message,
+    reason: definition.reason,
+    details: definition.details,
+    fix: definition.fix,
+    capability: definition.capability,
+    certainty: definition.certainty,
+    provider: definition.provider,
+    tags: definition.tags,
+    executors: definition.executors,
+  };
   return {
     apiVersion: INSPECTION_API_VERSION,
-    rule: {
-      id: definition.code,
-      kind: definition.kind,
-      family: definition.family,
-      subject: definition.subject,
-      templateDataSchema: definition.templateDataSchema,
-      parametersSchema: definition.parametersSchema,
-      name,
-      category,
-      summary: definition.summary,
-      reason: definition.reason,
-      fix: definition.fix,
-      capability: definition.capability,
-      certainty: definition.certainty,
-      provider: definition.provider,
-      tags: definition.tags,
-      executors: definition.executors,
-    },
+    rule,
     configuration: {
       path: `rules.${definition.code}`,
       architecture: definition.configuration.architecture,
@@ -229,8 +254,8 @@ export function validateRuleRegistry(registry) {
     }
     assertCompleteDefinition(definition, location);
     normalizeRuleContract(definition, [definition.summary, definition.reason, ...(definition.details ?? []), definition.fix]);
-    ajv.compile(definition.parametersSchema);
-    ajv.compile(definition.templateDataSchema);
+    dataValidatorFor(definition, "parametersSchema");
+    dataValidatorFor(definition, "templateDataSchema");
     const previous = ids.get(definition.code);
     if (previous) {
       throw new TypeError(
@@ -344,6 +369,12 @@ export function formatRuleInspection(inspection) {
   if (entries.length === 0) lines.push("  No rule-specific options.");
   else lines.push(...entries.map(([name, schema]) => describeOption(name, schema)));
 
+  if (rule.details.length > 0) {
+    lines.push("Guidance:");
+    lines.push(...rule.details.map((detail) => `  ${detail}`));
+  }
+  lines.push(`Diagnostic message template:\n${rule.message}`);
+
   if (configuration.examples.length > 0) {
     lines.push("Examples:");
     for (const example of configuration.examples) {
@@ -366,7 +397,7 @@ export function formatRuleInspection(inspection) {
 /** Adapter boundaries validate resolved parameters and interpolation data separately. */
 export function validateRuleData(definition, value, field = "parametersSchema") {
   if (!["parametersSchema", "templateDataSchema"].includes(field)) throw new TypeError("Unknown rule data schema");
-  const validate = ajv.compile(definition[field]);
+  const validate = dataValidatorFor(definition, field);
   if (!validate(value)) throw new TypeError(`${definition.code}.${field}: ${ajv.errorsText(validate.errors)}`);
   return value;
 }

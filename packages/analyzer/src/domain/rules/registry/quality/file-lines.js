@@ -1,7 +1,13 @@
 import { defineMessage } from "#src/domain/rules/registry/define-message.js";
+import { closedParametersSchema } from "#src/domain/rules/registry/parameter-schemas.js";
+
+const parametersSchema = closedParametersSchema({
+  maxLines: { type: "integer", minimum: 1 },
+}, ["maxLines"]);
 
 export const fileLines = defineMessage({
   code: "QUALITY-001",
+  parametersSchema,
   summary: "Review the responsibilities in this file because it exceeds the configured line threshold.",
   reason:
     "The configured threshold is a review trigger, not proof that the file has multiple responsibilities. A file with unrelated concerns may be harder to navigate and change safely.",

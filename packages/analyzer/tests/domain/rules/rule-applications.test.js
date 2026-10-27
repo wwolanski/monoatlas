@@ -249,6 +249,7 @@ describe("resolved architecture application contract", () => {
   });
   it("resolves declared rule option parameters without architecture choices in rule controls", () => {
     const parameterized = defineMessage({ code: "QUALITY-901", summary: "Review files beyond the configured threshold.",
+      parametersSchema: { type: "object", properties: { threshold: { type: "integer" } }, required: ["threshold"], additionalProperties: false },
       configuration: { optionsSchema: { type: "object", properties: { threshold: { type: "integer", default: 100 } }, additionalProperties: false } } });
     const registry = { quality: { parameterized } };
     const before = resolveRuleApplications({ registry });

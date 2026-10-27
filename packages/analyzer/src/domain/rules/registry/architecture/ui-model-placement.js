@@ -1,7 +1,9 @@
 import { defineMessage } from "#src/domain/rules/registry/define-message.js";
+import { decisionParameters } from "#src/domain/rules/registry/parameter-schemas.js";
 
 export const uiModelPlacement = defineMessage({
   code: "PLACEMENT-002",
+  parametersSchema: decisionParameters("placement", "mappers", "formatters"),
   subject: "responsibility-location",
   summary: "Presentation models, mappers and formatters must follow their selected locations.",
   reason: "Dedicated directories and conventional .model, .mapper and .formatter files identify presentation responsibilities independently of seed examples. Arbitrary helper semantics require review.",

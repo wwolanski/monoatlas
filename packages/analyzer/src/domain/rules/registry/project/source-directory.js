@@ -1,7 +1,13 @@
 import { defineMessage } from "#src/domain/rules/registry/define-message.js";
+import { closedParametersSchema } from "#src/domain/rules/registry/parameter-schemas.js";
+
+const parametersSchema = closedParametersSchema({
+  directory: { type: "string", minLength: 1 },
+}, []);
 
 export const sourceDirectory = defineMessage({
   code: "STRUCTURE-001",
+  parametersSchema,
   summary: "The configured source directory must exist.",
   reason:
     "A stable source root makes repository layout and tool scopes predictable.",

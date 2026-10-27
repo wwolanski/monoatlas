@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { Linter } from "eslint";
 
-import { createReactProviderAdapter } from "@/infrastructure/eslint/react-provider-adapter.js";
+import { reactMessages } from "@/domain/rules/registry/react/index.js";
+import { createReactProviderAdapter, reactProviderMappings } from "@/infrastructure/eslint/react-provider-adapter.js";
 
 function lint(code, {
   ruleControls = {},
@@ -19,6 +20,23 @@ function lint(code, {
 }
 
 describe("React upstream adapter", () => {
+  it("keeps provider routes and registered React IDs in exact agreement", () => {
+    const mappings = Object.values(reactProviderMappings);
+    const mappedIds = mappings.flatMap(({ publicIds }) => publicIds).sort();
+    expect(mappedIds).toEqual(Object.keys(reactMessages).sort());
+
+    for (const mapping of mappings) {
+      const providerMessageIds = mapping.providerMessageIds ?? {};
+      expect(Object.keys(providerMessageIds).every((id) => mapping.publicIds.includes(id))).toBe(true);
+
+      for (const id of mapping.publicIds) {
+        const suffixes = providerMessageIds[id];
+        const routedMessageIds = suffixes ? suffixes.map((suffix) => `${id}::${suffix}`) : [id];
+        expect(reactMessages[id].executors[0].messageIds).toEqual(routedMessageIds);
+      }
+    }
+  });
+
   it("routes rule-of-hooks reports by provider source branch, not rendered prose", () => {
     const order = lint("function App({ flag }) { if (flag) useState(0); return null; }");
     const owner = lint("function helper() { useState(0); }");

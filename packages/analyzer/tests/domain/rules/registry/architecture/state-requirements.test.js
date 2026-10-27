@@ -30,4 +30,16 @@ describe("atomic state requirement registry", () => {
       runtime: "STATE-008", write: "STATE-009", selector: "STATE-010",
     });
   });
+
+  it("does not activate remote-cache ownership rules for workflow state", () => {
+    const remoteCache = stateRequirementMessages["BOUNDARY-027"];
+    expect(remoteCache.configuration.architecture.effects).toEqual(expect.arrayContaining([
+      "client-state-engine", "ui-state-engine", "global-state-engine",
+    ]));
+    expect(remoteCache.configuration.architecture.effects).not.toContain("workflow-state-engine");
+    expect(remoteCache.configuration.inputs.map(({ path }) => path))
+      .not.toContain("architecture.features.<feature>.decisions.workflow-engine");
+    expect(stateRequirementMessages["STATE-003"].summary)
+      .toBe("State and workflow definitions and actions must not use UI subscription APIs.");
+  });
 });

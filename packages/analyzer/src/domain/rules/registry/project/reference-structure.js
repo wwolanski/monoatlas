@@ -1,7 +1,9 @@
 import { defineMessage } from "#src/domain/rules/registry/define-message.js";
+import { decisionParameters, noParametersSchema, parameterSchemaVariants } from "#src/domain/rules/registry/parameter-schemas.js";
 
-const make = (code, family, subject, summary, reason, fix, rule = "reference-structure", extraExecutors = [], configuration = {}) => defineMessage({
+const make = (code, family, subject, summary, reason, fix, rule = "reference-structure", extraExecutors = [], configuration = {}, parametersSchema = noParametersSchema) => defineMessage({
   code, family, subject, summary, reason, fix,
+  parametersSchema,
   capability: family === "PLACEMENT" ? "repository.placement.assets" : "repository.structure.reference",
   certainty: "deterministic",
   tags: ["repository-structure", "architecture"],
@@ -28,7 +30,12 @@ export const referenceStructureRules = {
         effects: ["ui-hook-structure", "ui-model-structure"],
         reason: "This rule checks required paths resolved from feature UI hook and model decisions.",
       },
-    }),
+    },
+    parameterSchemaVariants(
+      decisionParameters("placement"),
+      decisionParameters("placement", "mappers", "formatters"),
+    ),
+  ),
   featureEntrypoint: make("STRUCTURE-005", "STRUCTURE", "file-presence",
     "Each concrete feature must have one configured public entrypoint.",
     "A public entrypoint gives other modules one supported way to access a feature.",

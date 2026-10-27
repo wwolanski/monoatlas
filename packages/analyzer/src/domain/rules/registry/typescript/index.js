@@ -11,9 +11,19 @@ const typescriptInputs = [
     description: "Globs selecting files for TypeScript ESLint rules.",
   },
   {
+    path: "typescript.lintProject",
+    role: "analysis-project",
+    description: "Selects the TypeScript project that provides parser services for type-aware ESLint rules.",
+  },
+  {
+    path: "typescript.projects",
+    role: "analysis-project",
+    description: "Provides the configured project set from which the lint project is derived when no explicit lintProject is set.",
+  },
+  {
     path: "paths.tsconfig",
     role: "analysis-project",
-    description: "TypeScript project used for type-aware rules when configured.",
+    description: "Provides the fallback TypeScript project when no TypeScript projects or lintProject override is configured.",
   },
 ];
 

@@ -46,6 +46,40 @@ describe("decision preview", () => {
     }));
   });
 
+  it("keeps BOUNDARY-027 on store owners but outside workflow-state preview", () => {
+    const preview = previewArchitectureDecision({
+      architecture: {
+        extensions: { "client-state": true, "ui-state": true, "workflow-state": true },
+        decisions: {
+          "state-engine": "zustand", "state-binding": "direct", "state-access": "direct",
+          "ui-state-engine": "zustand", "ui-state-binding": "direct", "ui-state-access": "direct",
+          "workflow-engine": "custom",
+        },
+        features: { orders: {} },
+      },
+      featureName: "orders", decision: "workflow-engine", value: "xstate",
+    });
+    const remoteCacheApplications = preview.candidateModel.applications.filter(({ ruleId }) => ruleId === "BOUNDARY-027");
+
+    expect(remoteCacheApplications).not.toContainEqual(expect.objectContaining({ target: expect.objectContaining({ id: "workflow-state-engine" }) }));
+    expect(remoteCacheApplications).toEqual(expect.arrayContaining([
+      expect.objectContaining({ target: expect.objectContaining({ id: "client-state-engine" }), applicability: "applicable" }),
+      expect.objectContaining({ target: expect.objectContaining({ id: "ui-state-engine" }), applicability: "applicable" }),
+    ]));
+    expect(preview.requirements.unchanged).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        ruleId: "BOUNDARY-027",
+        before: expect.objectContaining({ owner: "orders", target: expect.objectContaining({ id: "client-state-engine" }), applicability: "applicable" }),
+        after: expect.objectContaining({ owner: "orders", target: expect.objectContaining({ id: "client-state-engine" }), applicability: "applicable" }),
+      }),
+      expect.objectContaining({
+        ruleId: "BOUNDARY-027",
+        before: expect.objectContaining({ owner: "orders", target: expect.objectContaining({ id: "ui-state-engine" }), applicability: "applicable" }),
+        after: expect.objectContaining({ owner: "orders", target: expect.objectContaining({ id: "ui-state-engine" }), applicability: "applicable" }),
+      }),
+    ]));
+  });
+
   it("keeps STATE-011 unchanged when components-only activates STATE-012", () => {
     const preview = previewArchitectureDecision({
       architecture: { features: { orders: { decisions: {

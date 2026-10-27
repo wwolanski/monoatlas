@@ -1,8 +1,10 @@
 import { defineMessage } from "#src/domain/rules/registry/define-message.js";
 import { withConfigurationInputs } from "#src/domain/rules/registry/define-message.js";
+import { decisionParameters } from "#src/domain/rules/registry/parameter-schemas.js";
 
 const zustandSelected = defineMessage({
   code: "ZUSTAND-001",
+  parametersSchema: decisionParameters("engine", "strategy"),
   summary: "Recognized Zustand subscriptions must select the state values their consumer needs.",
   reason: "A whole-store subscription rerenders for every store update. Static checks recognize imported Zustand APIs and local bound hooks, not arbitrary wrappers or re-exported hook semantics.",
   fix: "Pass a selector that returns the required state value. For vanilla useStore, pass the store API first and the selector second.",
@@ -14,6 +16,7 @@ const zustandSelected = defineMessage({
 
 const zustandStableSelector = defineMessage({
   code: "ZUSTAND-002",
+  parametersSchema: decisionParameters("engine", "strategy"),
   summary: "Recognized Zustand selectors must not return an unstabilized object or array literal.",
   reason: "A new object or array reference can make a Zustand subscription report a changed selection on each store update. The check recognizes inline selector literals and named or namespace imports of Zustand useShallow; re-exported aliases and arbitrary wrappers are not analyzed.",
   fix: "Select a primitive or stable reference, or wrap an intentional composite selector with Zustand useShallow.",
@@ -25,6 +28,7 @@ const zustandStableSelector = defineMessage({
 
 const zustandAtomicSelector = defineMessage({
   code: "ZUSTAND-003",
+  parametersSchema: decisionParameters("engine", "strategy"),
   summary: "Atomic subscription policy requires recognized Zustand reads to select individual state values.",
   reason: "Object destructuring can subscribe a component to a broader state value than it consumes. This check covers direct recognized selector calls and does not infer the meaning of imported selector functions.",
   configuration: { architecture: { status: "declared", effects: ["client-state-atomic-subscriptions", "ui-state-atomic-subscriptions", "global-state-atomic-subscriptions"], reason: "The actual target store selects the atomic strategy; unknown targets remain unresolved." } },

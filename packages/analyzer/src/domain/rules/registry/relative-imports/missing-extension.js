@@ -1,7 +1,17 @@
 import { defineMessage } from "#src/domain/rules/registry/define-message.js";
+import { closedParametersSchema } from "#src/domain/rules/registry/parameter-schemas.js";
+
+const parametersSchema = closedParametersSchema({
+  extensionMap: {
+    type: "object",
+    additionalProperties: { type: "string", pattern: "^\\.[A-Za-z0-9]+$" },
+  },
+  assetExtensions: { const: "preserve" },
+}, []);
 
 export const missingExtension = defineMessage({
   code: "IMPORT-001",
+  parametersSchema,
   summary: "A local code specifier must include the emitted file extension.",
   reason:
     "The source extension can differ from the emitted runtime extension. Naming the emitted extension lets runtime module resolution follow the actual output file, including explicit index entrypoints.",

@@ -1,7 +1,16 @@
 import { defineMessage } from "#src/domain/rules/registry/define-message.js";
+import { closedParametersSchema } from "#src/domain/rules/registry/parameter-schemas.js";
+
+const parametersSchema = closedParametersSchema({
+  entrypoints: {
+    type: "array",
+    items: { type: "string", minLength: 1 },
+  },
+}, []);
 
 export const crossModuleDeepImport = defineMessage({
   code: "BOUNDARY-007",
+  parametersSchema,
   subject: "dependency-edge",
   summary: "Cross-module deep import is forbidden.",
   reason: "Other modules may access this module only through its public API.",
