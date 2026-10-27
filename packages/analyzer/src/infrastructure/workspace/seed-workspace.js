@@ -1,6 +1,16 @@
 import fs from "node:fs";
 import path from "node:path";
 
+const noFollow = fs.constants.O_NOFOLLOW ?? 0;
+
+function identity(stat) {
+  return { dev: stat.dev, ino: stat.ino };
+}
+
+function sameIdentity(left, right) {
+  return left?.dev === right?.dev && left?.ino === right?.ino;
+}
+
 function ensureRealDirectoryAncestors(root) {
   const absolute = path.resolve(root);
   const parsed = path.parse(absolute);
@@ -32,6 +42,103 @@ function inspectTarget(root, relative) {
     if (index === parts.length - 1) return stat;
   }
   return null;
+}
+
+function createSeedDirectory(root, relative, createdDirectories) {
+  ensureRealDirectoryAncestors(root);
+  if (inspectTarget(root, relative)) throw new Error(`Seed target changed before creating directory: ${relative}.`);
+  fs.mkdirSync(path.join(root, relative));
+  ensureRealDirectoryAncestors(root);
+  const stat = inspectTarget(root, relative);
+  if (!stat?.isDirectory()) throw new Error(`Seed directory changed while being created: ${relative}.`);
+  createdDirectories.push({ path: relative, identity: identity(stat) });
+}
+
+function writeSeedFile(root, entry, createdFiles) {
+  if (typeof entry.content !== "string") throw new TypeError(`Seed file has no text content: ${entry.path}.`);
+  ensureRealDirectoryAncestors(root);
+  if (inspectTarget(root, entry.path)) throw new Error(`Seed target changed before creating file: ${entry.path}.`);
+
+  const target = path.join(root, entry.path);
+  const descriptor = fs.openSync(target, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | noFollow, 0o666);
+  let failure = null;
+  try {
+    const stat = fs.fstatSync(descriptor);
+    if (!stat.isFile()) throw new Error(`Seed target is not a regular file: ${entry.path}.`);
+    const owned = { path: entry.path, identity: identity(stat), contents: Buffer.alloc(0) };
+    // Record exclusive creation before writing, so a partial write can be cleaned
+    // up only while the same inode still contains exactly the bytes we wrote.
+    createdFiles.push(owned);
+    const contents = Buffer.from(entry.content, "utf8");
+    let offset = 0;
+    while (offset < contents.length) {
+      const written = fs.writeSync(descriptor, contents, offset, contents.length - offset, offset);
+      if (written <= 0) throw new Error(`Seed write made no progress: ${entry.path}.`);
+      offset += written;
+      owned.contents = contents.subarray(0, offset);
+    }
+  } catch (error) {
+    failure = error;
+  }
+  try {
+    fs.closeSync(descriptor);
+  } catch (error) {
+    failure ??= error;
+  }
+  if (failure) throw failure;
+}
+
+function contentsMatch(descriptor, owned) {
+  const before = fs.fstatSync(descriptor);
+  if (!before.isFile() || !sameIdentity(identity(before), owned.identity) || before.size !== owned.contents.length) return false;
+  const contents = Buffer.alloc(before.size);
+  let offset = 0;
+  while (offset < contents.length) {
+    const read = fs.readSync(descriptor, contents, offset, contents.length - offset, offset);
+    if (read <= 0) return false;
+    offset += read;
+  }
+  const after = fs.fstatSync(descriptor);
+  return after.size === owned.contents.length && sameIdentity(identity(after), owned.identity) && contents.equals(owned.contents);
+}
+
+function removeCreatedFile(root, owned) {
+  let descriptor;
+  try {
+    ensureRealDirectoryAncestors(root);
+    const current = inspectTarget(root, owned.path);
+    if (!current?.isFile() || !sameIdentity(identity(current), owned.identity)) return;
+    descriptor = fs.openSync(path.join(root, owned.path), fs.constants.O_RDONLY | noFollow);
+    if (!contentsMatch(descriptor, owned)) return;
+
+    // Recheck the path chain and bytes just before unlinking. If a user replaced
+    // the file or any ancestor, leave it and let the original error propagate.
+    ensureRealDirectoryAncestors(root);
+    const latest = inspectTarget(root, owned.path);
+    if (!latest?.isFile() || !sameIdentity(identity(latest), owned.identity) || !contentsMatch(descriptor, owned)) return;
+    fs.unlinkSync(path.join(root, owned.path));
+  } catch {
+    // Rollback is best-effort. A conflict or inaccessible path must not mask the
+    // write error that caused rollback, and unknown work is always preserved.
+  } finally {
+    if (descriptor !== undefined) {
+      try { fs.closeSync(descriptor); } catch { /* Preserve the original failure. */ }
+    }
+  }
+}
+
+function removeCreatedDirectory(root, owned) {
+  try {
+    ensureRealDirectoryAncestors(root);
+    const current = inspectTarget(root, owned.path);
+    if (!current?.isDirectory() || !sameIdentity(identity(current), owned.identity)) return;
+    ensureRealDirectoryAncestors(root);
+    const latest = inspectTarget(root, owned.path);
+    if (!latest?.isDirectory() || !sameIdentity(identity(latest), owned.identity)) return;
+    fs.rmdirSync(path.join(root, owned.path));
+  } catch {
+    // Nonempty or replaced directories may contain user work; leave them in place.
+  }
 }
 
 function planSeed(root, options, { createSeedDesign, createSeedProject }) {
@@ -79,19 +186,15 @@ export function seedWorkspace(root, options, operations) {
     const createdDirectories = [], createdFiles = [];
     try {
       for (const directory of plan.directories) {
-        inspectTarget(plan.root, directory);
-        fs.mkdirSync(path.join(plan.root, directory));
-        createdDirectories.push(directory);
+        createSeedDirectory(plan.root, directory, createdDirectories);
       }
       const entries = new Map(plan.project.entries.map((entry) => [entry.path, entry]));
       for (const file of plan.files) {
-        inspectTarget(plan.root, file);
-        fs.writeFileSync(path.join(plan.root, file), entries.get(file).content, { encoding: "utf8", flag: "wx" });
-        createdFiles.push(file);
+        writeSeedFile(plan.root, entries.get(file), createdFiles);
       }
     } catch (error) {
-      for (const file of createdFiles.reverse()) fs.rmSync(path.join(plan.root, file), { force: true });
-      for (const directory of createdDirectories.reverse()) fs.rmdirSync(path.join(plan.root, directory));
+      for (const file of createdFiles.reverse()) removeCreatedFile(plan.root, file);
+      for (const directory of createdDirectories.reverse()) removeCreatedDirectory(plan.root, directory);
       throw error;
     }
   }

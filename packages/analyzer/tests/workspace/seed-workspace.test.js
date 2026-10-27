@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { seedWorkspace } from "@/composition/seed-workspace.js";
 import { syncWorkspace } from "@/infrastructure/workspace/sync-workspace.js";
@@ -18,6 +18,23 @@ function createRoot() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-seed-"));
   roots.push(root);
   return root;
+}
+
+function interceptSeedWrites(onWrite) {
+  const filenames = new Map();
+  const open = fs.openSync;
+  const write = fs.writeSync;
+  const openSpy = vi.spyOn(fs, "openSync").mockImplementation((filename, flags, ...args) => {
+    const descriptor = open.call(fs, filename, flags, ...args);
+    if (typeof flags === "number" && (flags & fs.constants.O_CREAT) !== 0) filenames.set(descriptor, path.resolve(filename));
+    return descriptor;
+  });
+  const writeSpy = vi.spyOn(fs, "writeSync").mockImplementation((descriptor, ...args) =>
+    onWrite({ filename: filenames.get(descriptor), write: (overrides = args) => write.call(fs, descriptor, ...overrides), args }));
+  return () => {
+    writeSpy.mockRestore();
+    openSpy.mockRestore();
+  };
 }
 
 describe("seedWorkspace", () => {
@@ -194,5 +211,124 @@ describe("seedWorkspace", () => {
     fs.symlinkSync(path.join(parent, "absent-target"), path.join(danglingRoot, ".repoatlas/config.yaml"));
     expect(() => seedWorkspace(danglingRoot)).toThrow(/symbolic link/);
     expect(fs.existsSync(path.join(parent, "absent-target"))).toBe(false);
+  });
+
+  it("rolls back its own files and directories after a later write fails", () => {
+    const root = createRoot();
+    let writes = 0;
+    const restore = interceptSeedWrites(({ write }) => {
+      writes += 1;
+      if (writes === 2) throw new Error("simulated later write failure");
+      return write();
+    });
+
+    try {
+      expect(() => seedWorkspace(root)).toThrow("simulated later write failure");
+    } finally {
+      restore();
+    }
+    expect(fs.readdirSync(root)).toEqual([]);
+  });
+
+  it("cleans up a partially written file only while its tracked bytes remain", () => {
+    const root = createRoot();
+    let writes = 0;
+    const restore = interceptSeedWrites(({ write, args }) => {
+      writes += 1;
+      if (writes === 1) {
+        const [contents, offset, length, position] = args;
+        return write([contents, offset, Math.min(3, length), position]);
+      }
+      throw new Error("simulated partial write failure");
+    });
+
+    try {
+      expect(() => seedWorkspace(root)).toThrow("simulated partial write failure");
+    } finally {
+      restore();
+    }
+    expect(fs.readdirSync(root)).toEqual([]);
+  });
+
+  it("preserves a later edit to a file created by the failed seed", () => {
+    const root = createRoot();
+    const originalWriteFile = fs.writeFileSync;
+    let writes = 0;
+    let editedFile;
+    const restore = interceptSeedWrites(({ filename, write }) => {
+      writes += 1;
+      if (writes === 2) throw new Error("simulated later write failure");
+      const result = write();
+      if (writes === 1) {
+        editedFile = filename;
+        originalWriteFile.call(fs, editedFile, "concurrent user edit\n", { encoding: "utf8", flag: "w" });
+      }
+      return result;
+    });
+
+    try {
+      expect(() => seedWorkspace(root)).toThrow("simulated later write failure");
+    } finally {
+      restore();
+    }
+    expect(fs.readFileSync(editedFile, "utf8")).toBe("concurrent user edit\n");
+  });
+
+  it("keeps an inode replacement and foreign files in created directories", () => {
+    const root = createRoot();
+    const firstDirectory = seedWorkspace(root, { dryRun: true }).directories[0];
+    const originalWriteFile = fs.writeFileSync;
+    let writes = 0;
+    let replacedFile;
+    const restore = interceptSeedWrites(({ filename, write }) => {
+      writes += 1;
+      if (writes === 2) throw new Error("simulated later write failure");
+      const result = write();
+      if (writes === 1) {
+        replacedFile = filename;
+        fs.unlinkSync(replacedFile);
+        originalWriteFile.call(fs, replacedFile, "replacement inode\n", { encoding: "utf8", flag: "wx" });
+        const foreignFile = path.join(root, firstDirectory, "later-user-file.txt");
+        originalWriteFile.call(fs, foreignFile, "keep this directory\n", { encoding: "utf8", flag: "wx" });
+      }
+      return result;
+    });
+
+    try {
+      expect(() => seedWorkspace(root)).toThrow("simulated later write failure");
+    } finally {
+      restore();
+    }
+    expect(fs.readFileSync(replacedFile, "utf8")).toBe("replacement inode\n");
+    expect(fs.readFileSync(path.join(root, firstDirectory, "later-user-file.txt"), "utf8")).toBe("keep this directory\n");
+  });
+
+  it("does not traverse a replaced symlink ancestor during rollback", () => {
+    const root = createRoot();
+    const external = path.join(root, "external");
+    const repoatlas = path.join(root, ".repoatlas");
+    const moved = path.join(root, ".repoatlas-moved");
+    fs.mkdirSync(external);
+    let replaced = false;
+    const restore = interceptSeedWrites(({ filename, write }) => {
+      const result = write();
+      if (!replaced && filename === path.join(repoatlas, "config.yaml")) {
+        fs.renameSync(repoatlas, moved);
+        fs.symlinkSync(external, repoatlas, "dir");
+        replaced = true;
+        throw new Error("simulated failure after ancestor replacement");
+      }
+      return result;
+    });
+
+    try {
+      expect(() => seedWorkspace(root)).toThrow("simulated failure after ancestor replacement");
+    } finally {
+      restore();
+    }
+    expect(replaced).toBe(true);
+    expect(fs.readFileSync(path.join(moved, "config.yaml"), "utf8")).toBeTruthy();
+    expect(fs.readdirSync(external)).toEqual([]);
+    expect(fs.lstatSync(repoatlas).isSymbolicLink()).toBe(true);
   });
 });
