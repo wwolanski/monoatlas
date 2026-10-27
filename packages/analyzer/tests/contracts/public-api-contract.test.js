@@ -33,7 +33,7 @@ function synchronous(value) {
 describe("public API contracts", () => {
   it("preserves every M0 binding at its planned public destination", () => {
     const readInventory = (phase) => JSON.parse(fs.readFileSync(path.join(repository,
-      `docs/vision/implementation/analyzer/analyzer-${phase}/inventory.json`), "utf8"));
+      `docs/archive/vision/implementation/analyzer/analyzer-${phase}/inventory.json`), "utf8"));
     const baseline = readInventory("m0");
     const current = readInventory("m2").publicExports;
     for (const entry of baseline.publicExports) {

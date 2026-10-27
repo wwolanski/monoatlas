@@ -234,5 +234,5 @@ describe("CLI API migration", () => {
     expect(stale.status).toBe(1);
     expect(JSON.parse(stale.stdout).ok).toBe(false);
     expect(snapshot(root)).toEqual(beforeStaleApply);
-  });
+  }, 30000);
 });

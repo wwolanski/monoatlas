@@ -10,7 +10,7 @@ import { resolveRuleApplications } from "@/composition/rule-applications.js";
 import { lintMessageRegistry } from "@/domain/rules/registry/message-registry.js";
 
 const repositoryRoot = fileURLToPath(new URL("../../../../..", import.meta.url));
-const schemaPath = path.join(repositoryRoot, "docs/vision/implementation/atomic-rule-model/m1-contract.schema.json");
+const schemaPath = path.join(repositoryRoot, "docs/archive/vision/implementation/atomic-rule-model/m1-contract.schema.json");
 const contractSchema = JSON.parse(fs.readFileSync(schemaPath, "utf8"));
 const ajv = new Ajv2020({ allErrors: true, strict: false });
 const validator = (name) => ajv.compile({ $ref: `#/$defs/${name}`, $defs: contractSchema.$defs });
@@ -27,7 +27,7 @@ const preview = previewArchitectureDecision({
 });
 
 const idMap = JSON.parse(fs.readFileSync(path.join(repositoryRoot,
-  "docs/vision/implementation/atomic-rule-model/m1-id-map.json"), "utf8"));
+  "docs/archive/vision/implementation/atomic-rule-model/m1-id-map.json"), "utf8"));
 const productionIdMigration = JSON.parse(fs.readFileSync(path.join(repositoryRoot,
   "packages/analyzer/src/domain/rules/rule-id-migration.json"), "utf8"));
 

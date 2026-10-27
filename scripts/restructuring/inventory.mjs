@@ -10,7 +10,7 @@ import { seedWorkspace } from "@repoatlas/analyzer/workspace";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const source = path.join(repository, "packages/analyzer/src");
-const destination = path.join(repository, "docs/vision/implementation/analyzer/analyzer-m5/inventory.json");
+const destination = path.join(repository, "docs/archive/vision/implementation/analyzer/analyzer-m5/inventory.json");
 const promiseFunctions = new Set(["analyzeRepository", "applyRepositoryChangePlan", "loadWorkspaceCustomization"]);
 const mainFunctions = new Set(["analyzeRepository", "applyRepositoryChangePlan", "inspectRepositoryPath", "previewRepositoryDecision"]);
 const diagnosticNames = new Set(["checkerCertainties", "createDiagnostic", "diagnosticSeverities", "diagnosticsSummary", "formatDiagnostic"]);
@@ -76,7 +76,7 @@ export async function capturePublicExports() {
 }
 
 const previousSources = new Map(JSON.parse(fs.readFileSync(new URL(
-  "../../docs/vision/implementation/analyzer/analyzer-m4/inventory.json", import.meta.url,
+  "../../docs/archive/vision/implementation/analyzer/analyzer-m4/inventory.json", import.meta.url,
 ), "utf8")).sources.map((entry) => [entry.source, entry]));
 const owners = {
   domain: ["architecture", "configuration", "rules", "diagnostics"],
