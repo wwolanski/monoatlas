@@ -8,6 +8,10 @@ import {
   uiTransport,
   selectedIntegration,
   integrationRole,
+  applicationPresentationBoundary,
+  applicationTransportBoundary,
+  coreDirectIo,
+  applicationDirectIo,
 } from "#src/domain/rules/registry/architecture/boundary-successors.js";
 import { uiHookPlacement } from "#src/domain/rules/registry/architecture/ui-hook-placement.js";
 import { uiModelPlacement } from "#src/domain/rules/registry/architecture/ui-model-placement.js";
@@ -150,6 +154,10 @@ export const architectureMessages = {
   uiTransport: configured(uiTransport),
   selectedIntegration: configured(selectedIntegration),
   integrationRole: configured(integrationRole),
+  applicationPresentationBoundary: configured(applicationPresentationBoundary),
+  applicationTransportBoundary: configured(applicationTransportBoundary),
+  coreDirectIo: configured(coreDirectIo),
+  applicationDirectIo: configured(applicationDirectIo),
   innerLayerToComposition: configured(innerLayerToComposition),
   selfPublicEntrypointImport: configured(selfPublicEntrypointImport),
   sharedToFeature: configured(sharedToFeature),

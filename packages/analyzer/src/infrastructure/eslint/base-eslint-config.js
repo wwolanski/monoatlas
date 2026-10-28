@@ -8,6 +8,7 @@ import uiHookPlacement from "#src/infrastructure/eslint/rules/architecture/ui-ho
 import { localStateRules } from "#src/infrastructure/eslint/rules/architecture/ui-local-state.js";
 import uiModelPlacement from "#src/infrastructure/eslint/rules/architecture/ui-model-placement.js";
 import { uiModelPurityRules } from "#src/infrastructure/eslint/rules/architecture/ui-model-purity.js";
+import { coreBoundaryRules } from "#src/infrastructure/eslint/rules/architecture/core-boundaries.js";
 import path from "node:path";
 
 import js from "@eslint/js";
@@ -42,6 +43,7 @@ import typeFilesOnly from "#src/infrastructure/eslint/rules/types/type-files-onl
 import testModuleBoundary from "#src/infrastructure/eslint/rules/tests/test-module-boundary.js";
 import { lintMessageRegistry } from "#src/domain/rules/registry/index.js";
 import { profileBoundaryElements } from "#src/domain/architecture/boundaries.js";
+import { corePresentationDependencyPatterns, legacyPresentationDependencyPatterns, domainInfrastructureDependencyPatterns } from "#src/domain/architecture/core-boundary-contract.js";
 import { normalizeArchitecture, createReferenceArchitecture } from "#src/domain/architecture/reference.js";
 import { createImportBoundaryPolicies } from "#src/infrastructure/eslint/import-boundary-policies.js";
 import { repositoryLibraryIntegrations } from "#src/infrastructure/eslint/library-integration-settings.js";
@@ -116,6 +118,7 @@ const localArchitectureRules = {
     "ui-hook-placement": uiHookPlacement,
     ...localStateRules,
     ...uiModelPurityRules,
+    ...coreBoundaryRules,
     "ui-model-placement": uiModelPlacement,
 
     "public-entrypoint-only": publicEntrypointOnly,
@@ -387,6 +390,7 @@ export function createBaseEslintConfig({ effectiveConfig, resolverContext }) {
       "local/ui-hook-placement": "error",
       ...Object.fromEntries(Object.keys(localStateRules).map((name) => [`local/${name}`, "error"])),
       ...Object.fromEntries(Object.keys(uiModelPurityRules).map((name) => [`local/${name}`, "error"])),
+      ...Object.fromEntries(Object.keys(coreBoundaryRules).map((name) => [`local/${name}`, "error"])),
       "local/ui-model-placement": "error",
 
       "local/no-self-public-entrypoint-import": [
@@ -560,7 +564,7 @@ export function createBaseEslintConfig({ effectiveConfig, resolverContext }) {
             ...importBoundaryPolicies,
             ...(architecture ? [identifyImportBoundaryPolicy({
               from: { element: { type: ["feature-domain", "shared-domain", "shared-pure"] } },
-              disallow: { dependency: { source: ["axios", "axios/**", "ky", "ky/**", "@tanstack/*query*", "@tanstack/*query*/**", "firebase", "firebase/**", "@supabase/**", "localforage", "idb", "idb/**"] } },
+              disallow: { dependency: { source: domainInfrastructureDependencyPatterns } },
               message: architectureMessages.domainToInfrastructureFramework.message,
             }, "BOUNDARY-012")] : []),
             identifyImportBoundaryPolicy({
@@ -569,16 +573,7 @@ export function createBaseEslintConfig({ effectiveConfig, resolverContext }) {
                 to: {
                   module: {
                     origin: "external",
-                    source: [
-                      "react",
-                      "react/**",
-                      "react-dom",
-                      "react-dom/**",
-                      "@radix-ui/**",
-                      "@xstate/react",
-                      "lucide-react",
-                      "react-resizable-panels",
-                    ],
+                    source: architecture ? corePresentationDependencyPatterns : legacyPresentationDependencyPatterns,
                   },
                 },
               },

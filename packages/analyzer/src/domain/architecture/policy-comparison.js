@@ -1,4 +1,5 @@
 import { assertPolicyModel } from "#src/domain/architecture/policy-model.js";
+import { getCorePolicyEffectTargetRootIds } from "#src/domain/architecture/core-boundary-contract.js";
 import { evaluatePolicyEffect, getPolicyEffectContext } from "#src/domain/architecture/policy-contract.js";
 
 function canonical(value) {
@@ -23,7 +24,19 @@ function semanticLocations(effect, { boundaries, byOwner }) {
   if (effect.kind === "structural-requirement") return effect.locations;
   const semantic = ({ permission, presence, conditions }) => ({ permission, presence, conditions });
   const reference = { nodes: byOwner.get(effect.owner) ?? [] };
+  const coreRootIds = new Set(getCorePolicyEffectTargetRootIds(effect.definitionId));
+  const coreRoots = [...reference.nodes].filter(({ nodeId }) => coreRootIds.has(nodeId));
   return effect.locations.filter((location) => {
+    if (coreRootIds.size) {
+      if (coreRoots.some(({ path }) => path === location.path)) return true;
+      const root = coreRoots.find(({ path }) => location.path.startsWith(`${path}/`));
+      if (root) {
+        // The stable core root carries the same fixed obligation over its whole
+        // subtree. Retain a descendant only when its resolved evaluation differs.
+        const inherited = evaluatePolicyEffect(effect, { reference, node: root, path: location.path });
+        return !same(semantic(location), semantic(inherited));
+      }
+    }
     // An ordinary starter/example file does not establish another responsibility
     // if it already inherits the same full constraint from its open parent.
     if (boundaries.get(location.path)?.kind !== "file") return true;

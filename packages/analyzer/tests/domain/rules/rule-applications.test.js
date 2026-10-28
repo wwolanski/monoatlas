@@ -188,6 +188,37 @@ describe("resolved architecture application contract", () => {
     expect(presentation.target.paths.some((path) => path.includes("state/selectors"))).toBe(false);
   });
 
+  it("keeps fixed core application targets rooted while application descendants change", () => {
+    const build = (organization) => resolveRuleApplications({ references: [createReferenceArchitecture({ featureName: "orders", architecture: {
+      extensions: { "client-state": true }, decisions: { "use-case-organization": organization },
+    } })] });
+    const before = build("flat");
+    const after = build("read-write");
+    const coreRuleIds = ["BOUNDARY-035", "BOUNDARY-036", "BOUNDARY-037", "BOUNDARY-038"];
+    const beforeCore = before.applications.filter(({ ruleId }) => coreRuleIds.includes(ruleId));
+    const afterCore = after.applications.filter(({ ruleId }) => coreRuleIds.includes(ruleId));
+    const keyed = (applications) => new Map(applications.map((application) => [application.id, application]));
+    const left = keyed(beforeCore);
+    const right = keyed(afterCore);
+    const stateReference = createReferenceArchitecture({ featureName: "orders", architecture: {
+      extensions: { "client-state": true }, decisions: { "use-case-organization": "flat" },
+    } });
+    const root = stateReference.nodes.find(({ nodeId }) => nodeId === "feature.application");
+    const stateNodes = stateReference.nodes.filter(({ owner, role }) => owner === "orders" && role === "state");
+    expect(stateNodes.length).toBeGreaterThan(0);
+    expect([...left.keys()].sort()).toEqual([...right.keys()].sort());
+    for (const [id, application] of left) {
+      const next = right.get(id);
+      expect(next.target.paths).toEqual(application.target.paths);
+      if (["BOUNDARY-035", "BOUNDARY-036", "BOUNDARY-038"].includes(application.ruleId) && application.owner === "orders") {
+        expect(application.target.paths).toEqual([root.path]);
+        expect(application.target.selector.role).toEqual(expect.arrayContaining(["application", "state"]));
+        expect(stateNodes.every(({ path }) => application.target.paths.some((target) => path === target || path.startsWith(`${target}/`)))).toBe(true);
+      }
+    }
+    expect(compareRuleApplications(before, after).change.some(({ ruleId }) => coreRuleIds.includes(ruleId))).toBe(false);
+  });
+
   it("reports the real mapper placement target and parameter change", () => {
     const referenceForMapperPlacement = (placement) => reference("orders", {
       "ui-model": "directory", "ui-model-mappers": placement, "ui-model-formatters": "directory",

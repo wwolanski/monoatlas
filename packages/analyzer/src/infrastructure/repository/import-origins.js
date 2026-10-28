@@ -11,7 +11,7 @@ function bindingNames(name) {
 }
 
 /** Static ESM provenance only. Wrappers and computed exports are not inferred. */
-export function createImportOrigins(settings, cwd) {
+export function createImportOrigins(settings, cwd, { includeTypes = false, onUnresolved = () => {} } = {}) {
   const sources = settings?.resolverContext?.cache("import-origin-sources", () => new Map()) ?? new Map();
   function source(file) {
     if (!sources.has(file)) {
@@ -27,12 +27,18 @@ export function createImportOrigins(settings, cwd) {
     const result = resolveModuleSpecifier({ importerPath, specifier, settings, cwd });
     if (!result) return [{ package: specifier, name }];
     const file = result.target;
-    if (!file) return [];
+    if (!file) {
+      onUnresolved({ importerPath, specifier, reason: "The local import has no unique resolved source." });
+      return [];
+    }
     const key = `${file}:${name}`;
     if (seen.has(key)) return [];
     const next = new Set([...seen, key]);
     const ast = source(file);
-    if (!ast) return [];
+    if (!ast) {
+      onUnresolved({ importerPath, specifier, reason: "The resolved import source is unavailable." });
+      return [];
+    }
     const origins = [];
     const stars = [];
     let explicit = false;
@@ -40,12 +46,12 @@ export function createImportOrigins(settings, cwd) {
     let hasForwardedExport = false;
     const imports = new Map();
     for (const statement of ast.statements) {
-      if (!ts.isImportDeclaration(statement) || !statement.importClause || statement.importClause.isTypeOnly) continue;
+      if (!ts.isImportDeclaration(statement) || !statement.importClause || !includeTypes && statement.importClause.isTypeOnly) continue;
       const clause = statement.importClause;
       const from = statement.moduleSpecifier.text;
       if (clause.name) imports.set(clause.name.text, { from, name: "default" });
       if (clause.namedBindings && ts.isNamedImports(clause.namedBindings)) {
-        for (const item of clause.namedBindings.elements) if (!item.isTypeOnly) imports.set(item.name.text, { from, name: (item.propertyName ?? item.name).text });
+        for (const item of clause.namedBindings.elements) if (includeTypes || !item.isTypeOnly) imports.set(item.name.text, { from, name: (item.propertyName ?? item.name).text });
       } else if (clause.namedBindings) imports.set(clause.namedBindings.name.text, { from, name: "*" });
     }
     for (const statement of ast.statements) {
@@ -68,17 +74,17 @@ export function createImportOrigins(settings, cwd) {
           : statement.name ? [statement.name.text] : [];
         if (statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.DefaultKeyword)) names.push("default");
         const runtimeDeclaration = !ts.isInterfaceDeclaration(statement) && !ts.isTypeAliasDeclaration(statement);
-        if (runtimeDeclaration && (name === "*" ? names.length > 0 : names.includes(name))) {
+        if ((includeTypes || runtimeDeclaration) && (name === "*" ? names.length > 0 : names.includes(name))) {
           explicit = true;
           hasLocalExport = true;
         }
       }
-      if (!ts.isExportDeclaration(statement) || statement.isTypeOnly) continue;
+      if (!ts.isExportDeclaration(statement) || !includeTypes && statement.isTypeOnly) continue;
       const from = statement.moduleSpecifier?.text;
       if (!statement.exportClause && from && name !== "default") stars.push(from);
       if (statement.exportClause && ts.isNamedExports(statement.exportClause)) {
         for (const item of statement.exportClause.elements) {
-          if (item.isTypeOnly || (name !== "*" && item.name.text !== name)) continue;
+          if (!includeTypes && item.isTypeOnly || (name !== "*" && item.name.text !== name)) continue;
           explicit = true;
           const localName = (item.propertyName ?? item.name).text;
           const imported = imports.get(localName);

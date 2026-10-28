@@ -1,6 +1,6 @@
 const KINDS = ["responsibility-location", "mechanism-use", "dependency-access", "structural-requirement"];
 const ROLE_VALUES = {
-  role: ["domain", "application", "infrastructure", "ui", "composition", "entrypoint", "shared"],
+  role: ["domain", "application", "state", "infrastructure", "ui", "composition", "entrypoint", "shared"],
   uiRole: ["components", "hooks", "model", "mapper", "formatter"],
   stateRole: ["store", "selector", "action", "binding", "runtime", "workflow"],
 };

@@ -53,10 +53,11 @@ describe("structured lint runner", () => {
     expect(execute.mock.calls[0][1]).not.toContain("--max-warnings");
     expect(execute.mock.calls[1][1].at(-1)).toBe("--format=json");
   });
-  it("preserves unregistered rules and fatal parser errors", () => {
+  it("preserves unrelated lint errors and reports fatal parser messages operationally", () => {
     const { result } = run([eslintResult([{ ...lintMessage, ruleId: "no-unused-vars", message: "Unused", severity: 2 }, { ...lintMessage, ruleId: null, message: "Parsing error", severity: 2, fatal: true }], 1), checkResult()]);
-    expect(result.diagnostics.map(({ ruleId }) => ruleId)).toEqual(["no-unused-vars", "eslint/parsing-error"]);
-    expect(result.diagnostics[1].evidence.fatal).toBe(true);
+    expect(result.diagnostics.map(({ ruleId }) => ruleId)).toEqual(["no-unused-vars"]);
+    expect(result.errors).toEqual([expect.objectContaining({ stage: "eslint", message: expect.stringContaining("Parsing error") })]);
+    expect(result.execution[0]).toMatchObject({ executor: { rule: "eslint" }, status: "failed" });
   });
   it.each(["--config", "-cother.js", "--format=json", "-fjson", "--output-file=result.json", "--max-warnings=3", "--quiet"])("rejects conflicting option %s", (argument) => {
     expect(() => run([], { eslintArgs: [argument] })).toThrow(/RepoAtlas owns/);

@@ -194,7 +194,7 @@ export type PolicyEffectInput = {
 );
 
 export interface PolicyEffectSelector {
-  readonly role?: readonly (ArchitectureLayer | "entrypoint")[];
+  readonly role?: readonly (ArchitectureLayer | "entrypoint" | "state")[];
   readonly uiRole?: readonly ("components" | "hooks" | "model" | "mapper" | "formatter")[];
   readonly stateRole?: readonly ArchitectureStatePolicy["responsibility"][];
 }

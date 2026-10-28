@@ -37,9 +37,39 @@ describe("M3 public policy projections and explanations", () => {
   });
 
   it("reports an explicit unchanged contract after an unrelated application decision changes", () => {
-    const result = comparePolicyEffects(model({ "use-case-organization": "flat" }), model({ "use-case-organization": "read-write" }));
+    const flat = model({ "use-case-organization": "flat" });
+    const readWrite = model({ "use-case-organization": "read-write" });
+    const result = comparePolicyEffects(flat, readWrite);
     expect(result).toMatchObject({ status: "unchanged", semanticChange: false });
     expect(result.changes.every(({ status, description }) => status === "unchanged" && description.includes("unchanged"))).toBe(true);
+    for (const definitionId of ["application-presentation-boundary", "application-transport-boundary", "core-domain-direct-io", "core-shared-direct-io", "application-direct-io"]) {
+      expect(result.changes.find(({ definitionId: id }) => id === definitionId)).toMatchObject({ status: "unchanged", semanticChange: false });
+    }
+    const applicationEffect = (value) => value.effects.find(({ definitionId }) => definitionId === "application-direct-io");
+    expect(applicationEffect(flat).locations.map(({ path }) => path)).not.toEqual(applicationEffect(readWrite).locations.map(({ path }) => path));
+    expect(getArchitecturePolicyProjection(readWrite, { effectId: "application-direct-io" }).effects[0].locations)
+      .toEqual(applicationEffect(readWrite).locations);
+
+    const readWriteReference = reference({ "use-case-organization": "read-write" });
+    const applicationRoot = readWriteReference.nodes.find(({ nodeId }) => nodeId === "feature.application");
+    const hiddenPath = readWriteReference.nodes.find(({ kind, owner, path }) => kind === "file" && owner === "orders" && path.startsWith(`${applicationRoot.path}/`)).path;
+    const hidden = resolveArchitecturePolicyModel({ references: [readWriteReference],
+      nodes: readWriteReference.nodes.filter(({ path }) => path !== hiddenPath) });
+    const hiddenProjection = getArchitecturePolicyProjection(hidden, { effectId: "application-direct-io" });
+    expect(hiddenProjection.hiddenTargets).toContainEqual(expect.objectContaining({ path: hiddenPath }));
+    expect(comparePolicyEffects(flat, hidden)).toMatchObject({ status: "unchanged", semanticChange: false });
+  });
+
+  it("retains core descendants whose resolved permission differs from the stable root", () => {
+    const before = model();
+    const after = structuredClone(before);
+    const effect = after.effects.find(({ definitionId }) => definitionId === "application-direct-io");
+    const root = after.boundaries.find(({ owner, nodeId }) => owner === effect.owner && nodeId === "feature.application");
+    const descendant = effect.locations.find(({ path }) => path.startsWith(`${root.path}/`));
+    expect(descendant).toBeDefined();
+    descendant.permission = "allowed";
+    const change = comparePolicyEffects(before, after).changes.find(({ definitionId }) => definitionId === "application-direct-io");
+    expect(change).toMatchObject({ status: "changed", changed: expect.arrayContaining(["scope"]), semanticChange: true });
   });
 
   it("does not turn redundant example files into a changed hook responsibility", () => {

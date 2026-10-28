@@ -148,6 +148,10 @@ tools:
       }
     }
     expect(result.coverage.rules.find((rule) => rule.ruleId === "TYPECHECK-001").status).toBe("provider-disabled");
+    for (const ruleId of ["BOUNDARY-035", "BOUNDARY-036", "BOUNDARY-037", "BOUNDARY-038"]) {
+      expect(result.coverage.rules.find((rule) => rule.ruleId === ruleId).status).toBe("provider-disabled");
+      expect(result.execution.records.some((record) => record.ruleId === ruleId)).toBe(false);
+    }
 
     expect(record).toMatchObject({
       executor: { provider: "repoatlas", integration: "native", rule: "reference-structure" },

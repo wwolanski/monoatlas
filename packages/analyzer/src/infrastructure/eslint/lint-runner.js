@@ -12,6 +12,7 @@ import {
   createExecutionRecord,
   repositoryScope,
 } from "#src/application/analysis/execution-evidence.js";
+import { ESLINT_EVIDENCE_ENVIRONMENT_VARIABLE } from "#src/infrastructure/eslint/execution-observation.js";
 import {
   validateExtensionChecks,
 } from "#src/infrastructure/extensions/extension-check.js";
@@ -31,6 +32,41 @@ export function resolveEslintBin() {
 
 function resolveEslintConfig() {
   return fileURLToPath(new URL("./config.js", import.meta.url));
+}
+
+function resolveEvidenceFormatter(root) {
+  const formatter = fileURLToPath(new URL("./evidence-formatter.js", import.meta.url));
+  const relative = path.relative(root, formatter).split(path.sep).join("/");
+  return relative.startsWith(".") ? relative : `./${relative}`;
+}
+
+function normalizeExecutionRecords(records) {
+  if (!Array.isArray(records)) {
+    throw new TypeError("ESLint evidence formatter must return an execution array");
+  }
+  return records.map((record) => {
+    if (!record || typeof record !== "object" || !record.executor || !record.scope) {
+      throw new TypeError("Invalid ESLint execution record");
+    }
+    return createExecutionRecord({
+      executor: record.executor,
+      ruleId: record.ruleId,
+      status: record.status,
+      scope: record.scope,
+      error: record.error,
+    });
+  });
+}
+
+function fatalParserErrors(results) {
+  return results.flatMap((file) => (file.messages ?? [])
+    .filter((message) => message.fatal === true)
+    .map((message) => {
+      const location = Number.isInteger(message.line)
+        ? `:${message.line}${Number.isInteger(message.column) ? `:${message.column}` : ""}`
+        : "";
+      return `${file.filePath}${location}: ${message.message}`;
+    }));
 }
 
 export function runLint({
@@ -84,7 +120,7 @@ export function runLint({
         "--config",
         resolveEslintConfig(),
         "--format",
-        "json",
+        resolveEvidenceFormatter(repositoryRoot),
         ...forwardedEslintArgs,
       ],
     },
@@ -111,38 +147,73 @@ export function runLint({
   const execution = [];
   for (const command of commands) {
     write(`\n=== ${command.name} ===`);
+    const commandEnvironment = command.kind === "eslint"
+      ? { ...environment, [ESLINT_EVIDENCE_ENVIRONMENT_VARIABLE]: "1" }
+      : environment;
     const result = execute(process.execPath, command.args, {
       cwd: repositoryRoot,
       encoding: "utf8",
-      env: environment,
+      env: commandEnvironment,
       maxBuffer: 16 * 1024 * 1024,
       stdio: ["inherit", "pipe", "pipe"],
     });
     writeOutput(result.stderr ?? "", "stderr");
     let found = [];
     let failure;
+    let formatterExecution = [];
     try {
       if (result.error) throw result.error;
-      if (result.signal || result.status === null || result.status > 1) {
+      if (result.signal || result.status === null || (command.kind !== "eslint" && result.status > 1)) {
         throw new Error(result.stderr?.trim() || `${command.name} terminated (${result.signal ?? result.status})`);
       }
-      const payload = JSON.parse(result.stdout);
+      let payload;
+      try {
+        payload = JSON.parse(result.stdout);
+      } catch (error) {
+        throw new Error(result.stderr?.trim() || (error instanceof Error ? error.message : String(error)));
+      }
       if (command.kind !== "eslint") for (const notice of payload.notices ?? []) write(notice);
       if (command.kind !== "eslint" && payload.errors?.length) {
         throw new Error(payload.errors.map((error) => error.message).join("\n"));
       }
-      found = lintDiagnostics(payload, { kind: command.kind === "eslint" ? "eslint" : command.name, root: repositoryRoot, registry, ruleControls });
+      let eslintResults = payload;
+      if (command.kind === "eslint" && !Array.isArray(payload)) {
+        if (!Array.isArray(payload.results)) {
+          throw new TypeError("ESLint evidence formatter must return a results array");
+        }
+        eslintResults = payload.results;
+        formatterExecution = normalizeExecutionRecords(payload.execution);
+      }
+      const parserErrors = command.kind === "eslint" ? fatalParserErrors(eslintResults) : [];
+      const businessResults = parserErrors.length
+        ? eslintResults.map((file) => ({
+          ...file,
+          messages: (file.messages ?? []).filter((message) => message.fatal !== true),
+        }))
+        : eslintResults;
+      found = lintDiagnostics(businessResults, { kind: command.kind === "eslint" ? "eslint" : command.name, root: repositoryRoot, registry, ruleControls });
       const reportedError = command.kind === "eslint"
-        ? payload.some((file) => file.messages.some((message) => message.severity === 2))
+        ? businessResults.some((file) => file.messages.some((message) => message.severity === 2))
         : found.some((diagnostic) => diagnostic.severity === "error");
-      if (result.status !== 0 && !reportedError) {
-        throw new Error(result.stderr?.trim() || `${command.name} failed without error diagnostics (exit ${result.status})`);
+      if (parserErrors.length) {
+        failure = { stage: command.name, message: parserErrors.join("\n") };
+      } else if (command.kind === "eslint" && formatterExecution.some((record) => record.status === "failed")) {
+        const failed = formatterExecution.filter((record) => record.status === "failed");
+        failure = {
+          stage: command.name,
+          message: failed.map((record) => `${record.ruleId ?? record.executor.rule}: ${record.error ?? "rule execution did not complete"}`).join("\n"),
+        };
+      } else if (command.kind === "eslint" && result.status > 1) {
+        failure = { stage: command.name, message: result.stderr?.trim() || `eslint terminated (${result.status})` };
+      } else if (result.status !== 0 && !reportedError) {
+        failure = { stage: command.name, message: result.stderr?.trim() || `${command.name} failed without error diagnostics (exit ${result.status})` };
       }
     } catch (error) {
       failure = { stage: command.name, message: error instanceof Error ? error.message : String(error) };
-      errors.push(failure);
     }
+    if (failure) errors.push(failure);
     diagnostics.push(...found);
+    execution.push(...formatterExecution);
     const summary = diagnosticsSummary(found);
     results.push({
       name: command.name,

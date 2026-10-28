@@ -12,6 +12,23 @@ afterEach(() => {
 });
 
 describe("shared import provenance observations", () => {
+  it("includes technology types only for consumers that explicitly request them", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-import-type-origins-"));
+    roots.push(root);
+    const importer = path.join(root, "consumer.ts");
+    const barrel = path.join(root, "contracts.ts");
+    fs.writeFileSync(barrel, 'import type { ReactNode } from "react"; export type { ReactNode }; export type { AxiosResponse } from "axios"; export interface Port { load(): Promise<string> }');
+    const settings = { root, resolverContext: createResolverContext() };
+    const runtime = createImportOrigins(settings, root);
+    const contracts = createImportOrigins(settings, root, { includeTypes: true });
+    expect(runtime(importer, "./contracts.js", "ReactNode")).toEqual([{ file: barrel, name: "ReactNode" }]);
+    expect(contracts(importer, "./contracts.js", "ReactNode")).toContainEqual({ package: "react", name: "ReactNode" });
+    expect(contracts(importer, "./contracts.js", "AxiosResponse")).toContainEqual({ package: "axios", name: "AxiosResponse" });
+    expect(contracts(importer, "./contracts.js", "Port")).toEqual([{ file: barrel, name: "Port" }]);
+    // The same cached source observation must not broaden the existing runtime policies.
+    expect(runtime(importer, "./contracts.js", "AxiosResponse")).not.toContainEqual({ package: "axios", name: "AxiosResponse" });
+  });
+
   it("reads re-export facts once across independent consumers and refreshes them for the next run", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-import-origins-"));
     roots.push(root);

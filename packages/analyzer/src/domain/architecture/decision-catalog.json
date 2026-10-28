@@ -3487,6 +3487,156 @@
             "limitations": "Only recognized import syntaxes and resolved global-style paths are assessed."
           }
         ]
+      },
+      {
+        "id": "application-presentation-boundary",
+        "label": "Application presentation dependency boundary",
+        "description": "Feature application code and its types do not depend on recognized UI framework packages.",
+        "policy": "core-boundaries",
+        "kind": "dependency-access",
+        "scope": "feature",
+        "module": "application",
+        "subject": "application-presentation-dependency",
+        "area": { "role": ["application", "state"] },
+        "targets": { "role": ["application", "state"] },
+        "parameters": {
+          "activation": {
+            "source": "catalog-contract",
+            "id": "application",
+            "influence": "availability",
+            "purposes": ["establishment"]
+          }
+        },
+        "establishedBy": "activation",
+        "conditions": [
+          { "id": "resolved-application-role", "description": "Applies to feature-owned nodes resolved with the application role, independent of their submodule." },
+          { "id": "recognized-presentation-packages", "description": "Only package roots in the shared presentation dependency list are classified." }
+        ],
+        "checks": [
+          { "rule": "BOUNDARY-035", "evidence": "Resolved import or re-export package edge, including type-only imports.", "limitations": "Package purpose is approximated by a fixed UI dependency list; dynamically computed specifiers and unlisted presentation libraries remain unresolved." }
+        ],
+        "combination": "all-constraints",
+        "projection": { "support": "metadata-only", "reason": "The catalog resolves role activation; package recognition and lint execution remain separate observations." }
+      },
+      {
+        "id": "application-transport-boundary",
+        "label": "Application transport and persistence dependency boundary",
+        "description": "Feature application code and its types do not depend on recognized concrete transport or persistence packages.",
+        "policy": "core-boundaries",
+        "kind": "dependency-access",
+        "scope": "feature",
+        "module": "application",
+        "subject": "application-transport-dependency",
+        "area": { "role": ["application", "state"] },
+        "targets": { "role": ["application", "state"] },
+        "parameters": {
+          "activation": {
+            "source": "catalog-contract",
+            "id": "application",
+            "influence": "availability",
+            "purposes": ["establishment"]
+          }
+        },
+        "establishedBy": "activation",
+        "conditions": [
+          { "id": "resolved-application-role", "description": "Applies to feature-owned nodes resolved with the application role, independent of their submodule." },
+          { "id": "recognized-transport-packages", "description": "Only package roots in the shared transport and persistence dependency list are classified; Query integration selection remains separately governed." }
+        ],
+        "checks": [
+          { "rule": "BOUNDARY-036", "evidence": "Resolved import or re-export package edge, including type-only imports.", "limitations": "Package purpose is approximated by a fixed transport and persistence dependency list; dynamically computed specifiers and unlisted libraries remain unresolved." }
+        ],
+        "combination": "all-constraints",
+        "projection": { "support": "metadata-only", "reason": "The catalog resolves role activation; package recognition and lint execution remain separate observations." }
+      },
+      {
+        "id": "core-domain-direct-io",
+        "label": "Feature domain direct I/O boundary",
+        "description": "Feature-owned domain code does not perform recognized direct network or storage I/O.",
+        "policy": "core-boundaries",
+        "kind": "mechanism-use",
+        "scope": "feature",
+        "module": "domain",
+        "subject": "domain-direct-io",
+        "area": { "role": ["domain"] },
+        "targets": { "role": ["domain"] },
+        "parameters": {
+          "activation": {
+            "source": "catalog-contract",
+            "id": "domain",
+            "influence": "availability",
+            "purposes": ["establishment"]
+          }
+        },
+        "establishedBy": "activation",
+        "conditions": [
+          { "id": "resolved-domain-role", "description": "Applies to feature-owned nodes resolved with the domain role." },
+          { "id": "recognized-direct-io", "description": "Only direct API calls with statically traceable browser origin are assessed." }
+        ],
+        "checks": [
+          { "rule": "BOUNDARY-037", "evidence": "Recognized direct network or storage API operation and its statically attributable origin.", "limitations": "Indirect effects inside helpers, unknown wrappers, dynamic API paths, and non-browser runtimes are not proven." }
+        ],
+        "combination": "all-constraints",
+        "projection": { "support": "metadata-only", "reason": "The catalog resolves role activation; API recognition and lint execution remain separate observations." }
+      },
+      {
+        "id": "core-shared-direct-io",
+        "label": "Pure shared direct I/O boundary",
+        "description": "Repository-owned shared domain and pure utility code does not perform recognized direct network or storage I/O.",
+        "policy": "core-boundaries",
+        "kind": "mechanism-use",
+        "scope": "repository",
+        "module": "core",
+        "subject": "shared-direct-io",
+        "area": { "role": ["domain", "shared"] },
+        "targets": { "role": ["domain", "shared"] },
+        "parameters": {
+          "activation": {
+            "source": "catalog-contract",
+            "id": "core",
+            "influence": "availability",
+            "purposes": ["establishment"]
+          }
+        },
+        "establishedBy": "activation",
+        "conditions": [
+          { "id": "resolved-pure-shared-node", "description": "Targets only the resolved repository shared-domain directory and shared-lib node identities; other shared roles retain their own policy." },
+          { "id": "recognized-direct-io", "description": "Only direct API calls with statically traceable browser origin are assessed." }
+        ],
+        "checks": [
+          { "rule": "BOUNDARY-037", "evidence": "Recognized direct network or storage API operation in a resolved pure shared node.", "limitations": "Indirect effects inside helpers, unknown wrappers, dynamic API paths, and non-browser runtimes are not proven." }
+        ],
+        "combination": "all-constraints",
+        "projection": { "support": "metadata-only", "reason": "The catalog resolves repository ownership and stable pure shared targets; API recognition and lint execution remain separate observations." }
+      },
+      {
+        "id": "application-direct-io",
+        "label": "Application direct I/O boundary",
+        "description": "Feature application code performs external I/O only through injected operations.",
+        "policy": "core-boundaries",
+        "kind": "mechanism-use",
+        "scope": "feature",
+        "module": "application",
+        "subject": "application-direct-io",
+        "area": { "role": ["application", "state"] },
+        "targets": { "role": ["application", "state"] },
+        "parameters": {
+          "activation": {
+            "source": "catalog-contract",
+            "id": "application",
+            "influence": "availability",
+            "purposes": ["establishment"]
+          }
+        },
+        "establishedBy": "activation",
+        "conditions": [
+          { "id": "resolved-application-role", "description": "Applies to feature-owned nodes resolved with the application role, independent of their submodule." },
+          { "id": "recognized-direct-io", "description": "Only direct API calls with statically traceable browser origin are assessed." }
+        ],
+        "checks": [
+          { "rule": "BOUNDARY-038", "evidence": "Recognized direct network or storage API operation and its statically attributable origin.", "limitations": "Indirect effects inside helpers, unknown wrappers, dynamic API paths, and non-browser runtimes are not proven." }
+        ],
+        "combination": "all-constraints",
+        "projection": { "support": "metadata-only", "reason": "The catalog resolves role activation; API recognition and lint execution remain separate observations." }
       }
     ]
   },
@@ -3498,7 +3648,9 @@
         "icon": "folder-tree",
         "color": "slate"
       },
-      "modules": [],
+      "modules": [
+        "core"
+      ],
       "starterAreas": [
         "repository.app-routes",
         "repository.app-providers",
@@ -3657,6 +3809,7 @@
       ],
       "policies": [
         "layer-boundaries",
+        "core-boundaries",
         "style-ownership"
       ]
     }
@@ -6090,6 +6243,15 @@
         "color": "slate"
       }
     },
+    "core": {
+      "label": "Pure shared core",
+      "description": "Repository-owned shared domain concepts and pure utility modules.",
+      "scope": "repository",
+      "identity": {
+        "icon": "scale",
+        "color": "slate"
+      }
+    },
     "ui-state": {
       "label": "Feature UI state",
       "description": "State shared by UI consumers in a feature instance, such as selection and drafts. Local React state remains available without enabling this module.",
@@ -6167,6 +6329,35 @@
     }
   },
   "policies": {
+    "core-boundaries": {
+      "label": "Core package and direct I/O boundaries",
+      "description": "Fixed application and pure-core restrictions that apply by resolved role, independently of optional integration selections.",
+      "modules": [
+        "application",
+        "domain",
+        "core",
+        "client-state",
+        "workflow-state"
+      ],
+      "checks": [
+        {
+          "kind": "imports",
+          "rules": [
+            "BOUNDARY-035",
+            "BOUNDARY-036"
+          ],
+          "description": "Keep UI, transport and persistence package dependencies out of feature application roles."
+        },
+        {
+          "kind": "mechanism",
+          "rules": [
+            "BOUNDARY-037",
+            "BOUNDARY-038"
+          ],
+          "description": "Keep recognized direct network and storage I/O in adapters rather than application or pure core roles."
+        }
+      ]
+    },
     "layer-boundaries": {
       "label": "Layer dependency direction",
       "description": "Layer dependency direction. Checks describe structural and import guarantees; behavioral intent is reviewed separately.",

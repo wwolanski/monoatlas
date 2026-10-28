@@ -1,0 +1,120 @@
+import { describe, expect, it } from "vitest";
+import { createReferenceArchitecture, architectureDecisionCatalog as catalog } from "@repoatlas/analyzer/architecture";
+import { resolvePolicyEffectMetadata } from "@/domain/architecture/policy-effect-metadata.js";
+import {
+  classifyCoreDependency,
+  corePresentationDependencyPatterns,
+  legacyPresentationDependencyPatterns,
+  domainInfrastructureDependencyPatterns,
+  evaluateCorePolicyEffect,
+  getCorePolicyEffectTargetRootIds,
+} from "@/domain/architecture/core-boundary-contract.js";
+
+const reference = createReferenceArchitecture({ featureName: "orders" });
+const effects = resolvePolicyEffectMetadata(catalog, [reference]).effects;
+const effect = (definitionId) => effects.find((entry) => entry.definitionId === definitionId);
+const featureNode = (role) => reference.nodes.find((node) => node.owner === "orders" && node.role === role);
+
+describe("fixed core boundary contract", () => {
+  it("preserves the complete pre-M1 presentation patterns without a profile", () => {
+    expect(legacyPresentationDependencyPatterns).toEqual([
+      "react", "react/**", "react-dom", "react-dom/**", "@radix-ui/**",
+      "@xstate/react", "lucide-react", "react-resizable-panels",
+    ]);
+    expect(corePresentationDependencyPatterns).toContain("@xstate/react/**");
+    expect(corePresentationDependencyPatterns).toContain("lucide-react/**");
+  });
+
+  it("exposes stable responsibility roots for application and pure shared contracts", () => {
+    expect(getCorePolicyEffectTargetRootIds("application-presentation-boundary")).toEqual(["feature.application"]);
+    expect(getCorePolicyEffectTargetRootIds("application-transport-boundary")).toEqual(["feature.application"]);
+    expect(getCorePolicyEffectTargetRootIds("application-direct-io")).toEqual(["feature.application"]);
+    expect(getCorePolicyEffectTargetRootIds("core-domain-direct-io")).toEqual(["feature.domain"]);
+    expect(getCorePolicyEffectTargetRootIds("core-shared-direct-io")).toEqual([
+      "repository.shared-domain-dir", "repository.shared-lib",
+    ]);
+    expect(getCorePolicyEffectTargetRootIds("unrelated-effect")).toEqual([]);
+  });
+
+  it("classifies shared presentation and transport package roots without absorbing Query integrations", () => {
+    expect(classifyCoreDependency("react/jsx-runtime")).toBe("presentation");
+    expect(classifyCoreDependency("@radix-ui/themes")).toBe("presentation");
+    expect(classifyCoreDependency("@xstate/react")).toBe("presentation");
+    expect(classifyCoreDependency("react-resizable-panels")).toBe("presentation");
+    expect(classifyCoreDependency("@supabase/supabase-js/client")).toBe("transport");
+    expect(classifyCoreDependency("@supabase/custom-adapter")).toBe("transport");
+    expect(classifyCoreDependency("axios/lib/adapter")).toBe("transport");
+    expect(classifyCoreDependency("@tanstack/react-query")).toBeNull();
+    expect(classifyCoreDependency("not-a-package/")).toBeNull();
+    expect(corePresentationDependencyPatterns).toEqual(expect.arrayContaining([
+      "react", "react/**", "react-dom", "react-dom/**", "@radix-ui/**",
+      "@xstate/react", "@xstate/react/**", "lucide-react", "react-resizable-panels",
+    ]));
+    expect(domainInfrastructureDependencyPatterns).toEqual(expect.arrayContaining([
+      "axios", "axios/**", "@supabase/**", "idb/**", "@tanstack/*query*", "@tanstack/*query*/**",
+    ]));
+  });
+
+  it("activates import boundaries from resolved roles, including application submodules, and separates uncertainty", () => {
+    const appEffect = effect("application-presentation-boundary");
+    const app = { ...featureNode("application"), module: "client-state" };
+    expect(evaluateCorePolicyEffect(appEffect, { reference, node: app }).permission).toBe("conditional");
+    expect(evaluateCorePolicyEffect(appEffect, { reference, node: app,
+      facts: { dependencyPackage: "react" } }).permission).toBe("forbidden");
+    expect(evaluateCorePolicyEffect(appEffect, { reference, node: app,
+      facts: { dependencyPackage: "axios" } }).permission).toBe("allowed");
+    expect(evaluateCorePolicyEffect(appEffect, { reference, node: app,
+      facts: { dependencyPackage: "@tanstack/react-query" } }).permission).toBe("conditional");
+    expect(evaluateCorePolicyEffect(appEffect, { reference, node: app,
+      facts: { dependencyPackage: null } }).permission).toBe("unknown");
+
+    const transport = effect("application-transport-boundary");
+    expect(evaluateCorePolicyEffect(transport, { reference, node: app,
+      facts: { dependencyPackage: "@supabase/supabase-js/client" } }).permission).toBe("forbidden");
+    expect(evaluateCorePolicyEffect(transport, { reference, node: app,
+      facts: { dependencyPackage: "react-dom" } }).permission).toBe("allowed");
+    expect(evaluateCorePolicyEffect(transport, { reference, node: { ...app, owner: "repository" },
+      facts: { dependencyPackage: "axios" } }).permission).toBe("out-of-scope");
+
+    const appRoot = reference.nodes.find(({ nodeId }) => nodeId === "feature.application");
+    const stateChild = { ...appRoot, path: `${appRoot.path}/state/store/factory.ts`, role: "state", module: "client-state" };
+    expect(evaluateCorePolicyEffect(appEffect, { reference, node: stateChild,
+      facts: { dependencyPackage: "react" } }).permission).toBe("forbidden");
+    const renamed = createReferenceArchitecture({ featureName: "orders", paths: { source: "client" } });
+    const renamedRoot = renamed.nodes.find(({ nodeId }) => nodeId === "feature.application");
+    expect(evaluateCorePolicyEffect(effectFor(renamed, "application-presentation-boundary"), {
+      reference: renamed,
+      node: { ...renamedRoot, path: `${renamedRoot.path}/use-cases/Action.ts`, role: "application", module: "application" },
+      facts: { dependencyPackage: "react" },
+    }).permission).toBe("forbidden");
+  });
+
+  it("limits direct I/O to feature domain/application and stable pure shared targets", () => {
+    const directIo = { directIo: true, api: "fetch", kind: "network" };
+    const domain = effect("core-domain-direct-io");
+    expect(evaluateCorePolicyEffect(domain, { reference, node: featureNode("domain"), facts: directIo }).permission).toBe("forbidden");
+    expect(evaluateCorePolicyEffect(domain, { reference, node: featureNode("domain"), facts: { directIo: false } }).permission).toBe("allowed");
+    expect(evaluateCorePolicyEffect(domain, { reference, node: featureNode("domain") }).permission).toBe("conditional");
+
+    const shared = effect("core-shared-direct-io");
+    const sharedDomain = reference.nodes.find(({ nodeId }) => nodeId === "repository.shared-domain-dir");
+    const sharedPure = reference.nodes.find(({ nodeId }) => nodeId === "repository.shared-lib");
+    const sharedUi = reference.nodes.find(({ nodeId }) => nodeId === "repository.shared-ui");
+    expect(evaluateCorePolicyEffect(shared, { reference, node: sharedDomain, facts: directIo }).permission).toBe("forbidden");
+    expect(evaluateCorePolicyEffect(shared, { reference, node: sharedPure, facts: directIo }).permission).toBe("forbidden");
+    const sharedDomainFile = reference.nodes.find(({ nodeId }) => nodeId === "repository.shared-domain");
+    expect(evaluateCorePolicyEffect(shared, { reference, node: sharedDomainFile, facts: directIo }).permission).toBe("forbidden");
+    expect(evaluateCorePolicyEffect(shared, { reference, node: sharedUi, facts: directIo }).permission).toBe("out-of-scope");
+    expect(evaluateCorePolicyEffect(shared, { reference, node: { ...sharedPure, path: "src/shared/ui/Custom.ts" }, facts: directIo }).permission)
+      .toBe("out-of-scope");
+
+    const appIo = effect("application-direct-io");
+    const applicationSubmodule = { ...featureNode("application"), module: "workflow-state" };
+    expect(evaluateCorePolicyEffect(appIo, { reference, node: applicationSubmodule, facts: directIo }).permission).toBe("forbidden");
+    expect(evaluateCorePolicyEffect(appIo, { reference, node: featureNode("ui"), facts: directIo }).permission).toBe("out-of-scope");
+  });
+});
+
+function effectFor(architectureReference, definitionId) {
+  return resolvePolicyEffectMetadata(catalog, [architectureReference]).effects.find((entry) => entry.definitionId === definitionId);
+}

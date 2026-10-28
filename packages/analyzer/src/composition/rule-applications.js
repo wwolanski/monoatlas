@@ -1,5 +1,6 @@
 import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
 import { evaluatePolicyEffect, getPolicyEffectProjection } from "#src/domain/architecture/policy-contract.js";
+import { getCorePolicyEffectTargetRootIds } from "#src/domain/architecture/core-boundary-contract.js";
 import { composeRuleApplications } from "#src/domain/rules/rule-applications.js";
 import { resolveArchitecturePolicyModel, validatePartialPolicyEffectRegistry } from "#src/composition/policy-effects.js";
 
@@ -25,9 +26,11 @@ export function resolveRuleApplications({ references = [], rules = {}, registry 
       if (refinements.length && !refinements.some((role) => targetSelector[role].includes(node[role]))) return false;
       return !spatial || evaluatePolicyEffect(effect, { reference: { nodes: model.boundaries }, node }).permission !== "out-of-scope";
     });
+    const coreRoots = new Set(getCorePolicyEffectTargetRootIds(effect.definitionId));
+    const targetNodes = coreRoots.size ? nodes.filter(({ nodeId }) => coreRoots.has(nodeId)) : nodes;
     return {
       ruleId: rule, scope: effect.scope, owner: effect.owner,
-      target: { id: effect.definitionId, owner: effect.owner, module: effect.module, selector: targetSelector, paths: nodes.map(({ path }) => path).sort() },
+      target: { id: effect.definitionId, owner: effect.owner, module: effect.module, selector: targetSelector, paths: targetNodes.map(({ path }) => path).sort() },
       parameters: effect.parameters, conditions: effect.conditions,
       origins: [{ effectId: effect.definitionId, owner: effect.owner, inputs: effect.origins }],
       applicability: effect.applicability, unresolvedInputs: effect.unresolvedInputs,

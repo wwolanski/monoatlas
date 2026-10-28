@@ -150,10 +150,12 @@
       "BOUNDARY-020",
       "BOUNDARY-021",
       "BOUNDARY-022",
-      "BOUNDARY-023"
+      "BOUNDARY-023",
+      "BOUNDARY-037"
     ],
     "nodeId": "repository.shared-domain-dir",
     "owner": "repository",
+    "module": "core",
     "contentKind": "structural",
     "presence": "optional",
     "inheritRules": false,
@@ -246,6 +248,7 @@
     "coverage": "guidance",
     "nodeId": "repository.shared-lib",
     "owner": "repository",
+    "module": "core",
     "contentKind": "structural",
     "markerTemplateId": "seed.directory-marker",
     "markerTemplateVersion": 1,
@@ -259,7 +262,8 @@
       "BOUNDARY-020",
       "BOUNDARY-021",
       "BOUNDARY-022",
-      "BOUNDARY-023"
+      "BOUNDARY-023",
+      "BOUNDARY-037"
     ],
     "inheritRules": false,
     "seedSelection": "area"
@@ -325,7 +329,8 @@
       "BOUNDARY-021",
       "BOUNDARY-022",
       "BOUNDARY-023",
-      "BOUNDARY-008"
+      "BOUNDARY-008",
+      "BOUNDARY-037"
     ],
     "nodeId": "feature.domain",
     "owner": "feature",
@@ -344,7 +349,10 @@
       "BOUNDARY-021",
       "BOUNDARY-022",
       "BOUNDARY-023",
-      "BOUNDARY-008"
+      "BOUNDARY-008",
+      "BOUNDARY-035",
+      "BOUNDARY-036",
+      "BOUNDARY-038"
     ],
     "nodeId": "feature.application",
     "owner": "feature",
@@ -588,7 +596,7 @@
     "path": "{source}/shared/domain/domain.ts",
     "nodeId": "repository.shared-domain",
     "owner": "repository",
-    "module": "domain",
+    "module": "core",
     "kind": "file",
     "role": "domain",
     "description": "Define concepts shared by independent features.",

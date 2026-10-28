@@ -6,6 +6,23 @@ import { catalogCountLabel, filterRows } from "@web/features/registry/ui/model/r
 import { RuleInspector } from "@web/features/registry/ui/components/rule-inspector.js";
 
 describe("rule catalog contract presentation", () => {
+  it.each(["BOUNDARY-035", "BOUNDARY-036", "BOUNDARY-037", "BOUNDARY-038"])("presents the shared core requirement and its recognition limits for %s", (id) => {
+    vi.stubGlobal("ResizeObserver", class {
+      observe = vi.fn();
+      unobserve = vi.fn();
+      disconnect = vi.fn();
+    });
+    const row = getRegistryRows().find((entry) => entry.code === id);
+    expect(row).toBeDefined();
+    expect(row?.certainty).toBe("static-approximation");
+    expect(row?.details.join(" ")).toMatch(/recogn|static|indirect|wrapper/i);
+    render(<RuleInspector row={row ?? null} />);
+    expect(screen.getByTestId("registry-rule-code")).toHaveTextContent(id);
+    expect(screen.getByRole("heading", { name: row?.summary })).toBeInTheDocument();
+    expect(screen.getByText(row?.fix ?? "missing fix")).toBeInTheDocument();
+    for (const detail of row?.details ?? []) expect(screen.getByText(detail)).toBeInTheDocument();
+  });
+
   it("counts project validation separately when the catalog is filtered", () => {
     const rows = getRegistryRows().filter((row) => ["IMPORT-001", "IMPORT-002", "TYPECHECK-001"].includes(row.code));
     expect(catalogCountLabel(rows)).toBe("2 rules · 1 project validation");

@@ -170,6 +170,7 @@ describe("lint message registry", () => {
     const exceptions = new Set([
       "BOUNDARY-033",
       "BOUNDARY-034",
+      "BOUNDARY-035", "BOUNDARY-036", "BOUNDARY-037", "BOUNDARY-038",
       "DEAD-001", "DEAD-002", "DEAD-003", "DEAD-004", "DEAD-005",
       "DEPS-001", "DEPS-002", "DEPS-003", "DEPS-004", "DEPS-005",
       "PLACEMENT-002",

@@ -1,0 +1,81 @@
+import { architectureDecisionCatalog } from "#src/domain/architecture/decisions.js";
+import { evaluateCorePolicyEffect } from "#src/domain/architecture/core-boundary-contract.js";
+import { resolvePolicyEffectMetadata } from "#src/domain/architecture/policy-effect-metadata.js";
+import { lintMessageRegistry } from "#src/domain/rules/registry/index.js";
+import { beginRuleObservation } from "#src/infrastructure/eslint/execution-observation.js";
+import { coreIoVisitors } from "#src/infrastructure/eslint/rules/architecture/core-io-visitors.js";
+import { stateContext } from "#src/infrastructure/eslint/rules/architecture/state-context.js";
+import { createImportOrigins } from "#src/infrastructure/repository/import-origins.js";
+import { moduleDependencyVisitors } from "#src/infrastructure/repository/module-dependency-visitors.js";
+import { staticModuleSpecifier } from "#src/infrastructure/repository/module-specifier-resolver.js";
+
+function dependencyVisitors(context, state, report, uncertain) {
+  const resolve = createImportOrigins(state.settings, state.cwd, {
+    includeTypes: true,
+    onUnresolved: ({ specifier, reason }) => uncertain(`${specifier}: ${reason}`),
+  });
+  const visitors = moduleDependencyVisitors((source) => {
+    const specifier = staticModuleSpecifier(source);
+    if (specifier === null) {
+      uncertain("The dependency address is not a static string.");
+      return;
+    }
+    const parent = source.parent;
+    const names = parent.specifiers?.length ? parent.specifiers.map((item) =>
+      item.type === "ImportDefaultSpecifier" ? "default"
+        : item.type === "ImportNamespaceSpecifier" ? "*"
+          : item.imported?.name ?? item.imported?.value ?? item.local?.name ?? "*") : ["*"];
+    const packages = new Set(names.flatMap((name) => resolve(state.filename, specifier, name))
+      .map((origin) => origin.package).filter(Boolean));
+    // One address can forward several symbols from the same forbidden package.
+    // The requirement is one dependency edge, irrespective of symbol count.
+    for (const dependencyPackage of packages) {
+      if (report(source, { dependencyPackage })) break;
+    }
+  }, context);
+  return {
+    ...visitors,
+    ImportExpression(node) {
+      if (staticModuleSpecifier(node.source) === null) uncertain("The dynamic import address is not a static string.");
+      visitors.ImportExpression(node);
+    },
+  };
+}
+
+function rule(ruleId, kind) {
+  const definition = Object.values(lintMessageRegistry.architecture).find((entry) => entry.code === ruleId);
+  return {
+    meta: {
+      type: "problem", schema: [], docs: { description: definition.summary },
+      messages: { violation: definition.message },
+    },
+    create(context) {
+      const state = stateContext(context);
+      if (!state?.node) return {};
+      const effects = resolvePolicyEffectMetadata(architectureDecisionCatalog, [state.reference]).effects
+        .filter((effect) => effect.checks.some((check) => check.rule === ruleId));
+      const input = { reference: state.reference, node: state.node };
+      const active = effects.filter((effect) => !["out-of-scope", "unknown", "unsupported"]
+        .includes(evaluateCorePolicyEffect(effect, input).permission));
+      if (!active.length) return {};
+      const observation = beginRuleObservation(context, { ruleId, executor: definition.executors[0] });
+      const report = (node, facts) => {
+        if (!active.some((effect) => evaluateCorePolicyEffect(effect, { ...input, facts }).permission === "forbidden")) return false;
+        context.report({ node, messageId: "violation" });
+        return true;
+      };
+      const visitors = kind === "dependency"
+        ? dependencyVisitors(context, state, report, (reason) => observation.uncertain(reason))
+        : coreIoVisitors(context, (node, facts) => report(node, { ...facts, directIo: true }),
+          (_node, reason) => observation.uncertain(reason));
+      return { ...visitors, "Program:exit": () => observation.complete() };
+    },
+  };
+}
+
+export const coreBoundaryRules = Object.freeze({
+  "application-presentation-boundary": rule("BOUNDARY-035", "dependency"),
+  "application-transport-boundary": rule("BOUNDARY-036", "dependency"),
+  "core-direct-io": rule("BOUNDARY-037", "io"),
+  "application-direct-io": rule("BOUNDARY-038", "io"),
+});

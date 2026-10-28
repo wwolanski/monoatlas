@@ -113,7 +113,7 @@ describe("choice requirements in configuration", () => {
 
   it("keeps a purity row's explanation with its shown target instead of unrelated selector policies", () => {
     const project = projectFor({ extensions: { "ui-state": true }, features: { orders: { decisions: { "ui-model": "directory", "ui-model-mappers": "colocated" } } } });
-    const effects = resolveArchitecturePolicyModel({ references: project.references }).effects.filter((effect) => effect.owner === "orders" && effect.origins.some((origin) => origin.decision.id === "ui-model-mappers"));
+    const effects = resolveArchitecturePolicyModel({ references: project.references }).effects.filter((effect) => effect.owner === "orders" && effect.origins.some((origin) => origin.decision?.id === "ui-model-mappers"));
     const applications = resolveRuleApplications({ references: project.references }).applications;
     const preview = previewArchitectureDecision({ architecture: project.architecture, featureName: "orders", decision: "ui-model-mappers", value: "directory" });
     const row = policyCheckRows(applications, effects, preview).find(({ rule }) => rule === "PURITY-002")!;

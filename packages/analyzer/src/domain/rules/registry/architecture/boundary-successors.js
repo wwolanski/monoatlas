@@ -1,10 +1,32 @@
 import { defineMessage } from "#src/domain/rules/registry/define-message.js";
+import { closedParametersSchema } from "#src/domain/rules/registry/parameter-schemas.js";
 
 const boundary = (definition) => defineMessage({
   subject: "dependency-edge",
   capability: `architecture.boundaries.${definition.code.toLowerCase()}`,
   certainty: "deterministic",
   tags: ["architecture", "boundaries"],
+  ...definition,
+});
+
+const coreBoundary = ({ activationValues, ...definition }) => boundary({
+  certainty: "static-approximation",
+  parametersSchema: closedParametersSchema({ activation: { type: "string", enum: activationValues } }),
+  configuration: {
+    architecture: {
+      status: "declared",
+      effects: definition.effects,
+      reason: "This fixed core requirement applies to the resolved feature-layered owner and role; it does not depend on an integration choice.",
+    },
+  },
+  details: definition.details,
+  executors: [{
+    provider: "repoatlas",
+    integration: "custom-eslint-rule",
+    rule: `local/${definition.executor}`,
+    messageIds: ["violation"],
+    file: "src/infrastructure/eslint/rules/architecture/core-boundaries.js",
+  }],
   ...definition,
 });
 
@@ -62,4 +84,50 @@ export const integrationRole = boundary({
   reason: "Each integration is restricted to the modules and roles that own its use and lifecycle.",
   fix: "Move the integration import into an allowed module or role and expose the needed capability through that owner's contract.",
   executors: [{ provider: "repoatlas", integration: "custom-eslint-rule", rule: "local/library-integration-role", messageIds: ["BOUNDARY-025"], file: "src/infrastructure/eslint/rules/architecture/library-boundaries.js" }],
+});
+
+export const applicationPresentationBoundary = coreBoundary({
+  code: "BOUNDARY-035",
+  activationValues: ["application"],
+  effects: ["application-presentation-boundary"],
+  executor: "application-presentation-boundary",
+  summary: "Feature application must not depend on presentation framework packages, including their types.",
+  reason: "Application contracts must stay usable without the presentation runtime, so UI types and behavior remain owned by the presentation layer.",
+  fix: "Define application-owned data and operation contracts, then keep React and other presentation framework imports in the UI layer.",
+  details: ["Recognizes React, React DOM, Radix UI, XState React, Lucide React and react-resizable-panels package roots and subpaths, including type-only dependencies; it does not classify every third-party package by purpose."],
+});
+
+export const applicationTransportBoundary = coreBoundary({
+  code: "BOUNDARY-036",
+  activationValues: ["application"],
+  effects: ["application-transport-boundary"],
+  executor: "application-transport-boundary",
+  summary: "Feature application must not depend on concrete transport or persistence packages, including their types.",
+  reason: "Use cases should depend on operations and data contracts while adapters own the concrete network and storage technologies.",
+  fix: "Move concrete clients and persistence libraries into adapters, then inject application-owned operations and types into use cases.",
+  details: ["Recognizes the fixed transport and persistence package roots and subpaths, including type-only dependencies; selected integrations retain their own activation and role rules."],
+});
+
+export const coreDirectIo = coreBoundary({
+  code: "BOUNDARY-037",
+  activationValues: ["domain", "core"],
+  effects: ["core-domain-direct-io", "core-shared-direct-io"],
+  executor: "core-direct-io",
+  subject: "external-effect",
+  summary: "Feature domain and pure shared code must not perform recognized direct network or storage I/O.",
+  reason: "Core calculations need their inputs supplied by callers so their results do not depend on external systems or execution timing.",
+  fix: "Move network and storage operations to an adapter, then pass required values or operations through the owning application contract.",
+  details: ["Recognizes supported direct network and storage APIs and statically traceable aliases; helper behavior and arbitrary wrappers remain outside this evidence."],
+});
+
+export const applicationDirectIo = coreBoundary({
+  code: "BOUNDARY-038",
+  activationValues: ["application"],
+  effects: ["application-direct-io"],
+  executor: "application-direct-io",
+  subject: "external-effect",
+  summary: "Feature application must perform external I/O through injected operations.",
+  reason: "Use cases should coordinate application-owned operations without binding their implementation to a browser or server I/O API.",
+  fix: "Move direct network and storage operations to an adapter and inject the required operation through the application contract.",
+  details: ["Recognizes supported direct network and storage APIs and statically traceable aliases; indirect effects inside helper implementations are not proven."],
 });
