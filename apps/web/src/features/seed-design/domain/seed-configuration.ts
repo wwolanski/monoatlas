@@ -52,19 +52,48 @@ export function getSeedDecisionAvailability(reference: DecisionReferenceArchitec
   });
 }
 
-/** Apply capability changes to the template and every feature in one transition. */
-export function setSeedExtension(configuration: SeedConfiguration, id: string, enabled: boolean): SeedConfiguration {
+/** Apply repository-level capability changes to the template and every feature. */
+export function setSeedExtension(configuration: SeedConfiguration, id: string, enabled: boolean, owner?: string): SeedConfiguration {
+  if (owner !== undefined) {
+    if (catalog.extensions[id].scope !== "feature") return configuration;
+    const current = configuration.featureConfigurations[owner] ?? { decisions: {}, presets: {} };
+    return { ...configuration, featureConfigurations: { ...configuration.featureConfigurations,
+      [owner]: { ...current, extensions: { ...current.extensions, [id]: enabled } },
+    } };
+  }
   const options = setArchitectureExtension(configuration.options, id, enabled);
   if (catalog.extensions[id].scope === "repository") return { options, featureConfigurations: configuration.featureConfigurations };
-  const extensions = { ...catalog.blueprints[options.blueprint ?? "feature-layered"].extensions, ...options.extensions };
-  const featureConfigurations = Object.fromEntries(Object.entries(configuration.featureConfigurations).map(([name, feature]) => [name, {
-    decisions: Object.fromEntries(Object.entries(feature.decisions).filter(([id, value]) => {
-      const definition = catalog.decisions[id];
-      return architectureRequirementsEnabled(definition.requires, extensions) &&
-        architectureRequirementsEnabled(definition.options[value].requires, extensions);
-    })),
-    presets: Object.fromEntries(Object.entries(feature.presets).filter(([module]) =>
-      architectureRequirementsEnabled(catalog.presets[module].requires, extensions))),
-  }]));
+  const blueprintId = options.blueprint ?? "feature-layered";
+  const blueprint = catalog.blueprints[blueprintId];
+  const previousGlobalExtensions = { ...blueprint.extensions, ...configuration.options.extensions };
+  const nextGlobalExtensions = { ...blueprint.extensions, ...options.extensions };
+  const featureConfigurations = Object.fromEntries(Object.entries(configuration.featureConfigurations).map(([name, feature]) => {
+    const previousFeatureExtensions = { ...previousGlobalExtensions, ...feature.extensions };
+    const transitioned = setArchitectureExtension({
+      blueprint: blueprintId,
+      decisions: {},
+      extensions: previousFeatureExtensions,
+    }, id, enabled);
+    const nextFeatureExtensions = { ...blueprint.extensions, ...transitioned.extensions };
+    const localExtensions = { ...feature.extensions };
+    for (const extensionId of Object.keys(catalog.extensions)) {
+      const affectedByTransition = previousFeatureExtensions[extensionId] !== nextFeatureExtensions[extensionId];
+      const affectedGlobally = previousGlobalExtensions[extensionId] !== nextGlobalExtensions[extensionId];
+      if (extensionId !== id && !affectedByTransition && !affectedGlobally) continue;
+      if (nextFeatureExtensions[extensionId] === nextGlobalExtensions[extensionId]) delete localExtensions[extensionId];
+      else localExtensions[extensionId] = nextFeatureExtensions[extensionId];
+    }
+    const featureExtensions = { ...nextGlobalExtensions, ...localExtensions };
+    return [name, {
+      decisions: Object.fromEntries(Object.entries(feature.decisions).filter(([id, value]) => {
+        const definition = catalog.decisions[id];
+        return architectureRequirementsEnabled(definition.requires, featureExtensions) &&
+          architectureRequirementsEnabled(definition.options[value].requires, featureExtensions);
+      })),
+      presets: Object.fromEntries(Object.entries(feature.presets).filter(([module]) =>
+        architectureRequirementsEnabled(catalog.presets[module].requires, featureExtensions))),
+      ...(Object.keys(localExtensions).length ? { extensions: localExtensions } : {}),
+    }];
+  }));
   return { options, featureConfigurations };
 }

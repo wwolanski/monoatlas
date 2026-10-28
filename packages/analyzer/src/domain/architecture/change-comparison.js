@@ -112,7 +112,7 @@ export function proposeArchitectureContract(contract, change) {
     if (change.feature !== undefined) throw new TypeError("configure-tests application scope must not include change.feature.");
   } else assertFeatureName(change.feature, "change.feature must be a single feature directory name.");
   if (!contract.architecture) throw new TypeError("Planning requires an existing feature-layered architecture contract.");
-  const supported = ["add-feature", "organize-api", "configure-library", "configure-state", "configure-tests"].includes(change.kind);
+  const supported = ["add-feature", "organize-api", "configure-library", "configure-state", "configure-ports", "configure-tests"].includes(change.kind);
   if (change.kind === "configure-tests") {
     if (!applicationScope || change.decisions !== undefined || change.extensions !== undefined || change.presets !== undefined ||
         change.policy !== undefined || change.moves !== undefined || change.feature !== undefined) {
@@ -131,6 +131,17 @@ export function proposeArchitectureContract(contract, change) {
   }
   if (change.kind === "configure-state" && (change.policy !== undefined || change.moves !== undefined)) {
     throw new TypeError("configure-state changes state and UI organization choices; policy changes and semantic file moves are separate work.");
+  }
+  if (change.kind === "configure-ports") {
+    if (change.scope !== undefined || change.decisions !== undefined || change.presets !== undefined ||
+        change.policy !== undefined || change.moves !== undefined || change.testing !== undefined) {
+      throw new TypeError("configure-ports requires a feature and accepts only its explicit-ports extension choice.");
+    }
+    mapping(change.extensions, "change.extensions");
+    if (Object.keys(change.extensions).length !== 1 || !Object.hasOwn(change.extensions, "explicit-ports") ||
+        typeof change.extensions["explicit-ports"] !== "boolean") {
+      throw new TypeError('configure-ports requires extensions: { "explicit-ports": <boolean> }.');
+    }
   }
   if (repositoryScope) {
     if (change.presets !== undefined || change.policy !== undefined || change.moves !== undefined) {

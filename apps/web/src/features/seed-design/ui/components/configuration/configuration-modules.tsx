@@ -51,7 +51,12 @@ export function ConfigurationModules({ moduleIds, options, reference, featureNam
           module.scope === "repository" ? {} : { featureName: normalizedFeatureName });
         const extensionId = extension?.[0];
         const extensionDefinition = extension?.[1];
-        const requested = extensionId ? options.extensions[extensionId] : true;
+        const localFeatureExtension = extensionId === "explicit-ports";
+        const requested = extensionId
+          ? localFeatureExtension
+            ? reference.architecture.features[normalizedFeatureName]?.extensions?.[extensionId] ?? options.extensions[extensionId]
+            : options.extensions[extensionId]
+          : true;
         const prerequisites = architectureRequirementIds(extensionDefinition?.requires);
         const missingRequirements = prerequisites.filter((required) => !activeExtensionIds.has(required));
         const canEnable = missingRequirements.length === 0;
@@ -62,7 +67,7 @@ export function ConfigurationModules({ moduleIds, options, reference, featureNam
             {extensionId && !canEnable && <ChoiceInfo label={`${extensionDefinition?.label} capability`} explain={() => explainArchitectureChoice(reference, module.scope === "repository" ? undefined : normalizedFeatureName,
               { kind: "extension", id: extensionId, value: true }, { value: true, available: false, requires: prerequisites,
                 reasons: [{ code: "extension-required", message: `Enable required extensions: ${missingRequirements.join(", ")}.` }] })} />}
-            {extensionId && extensionDefinition && <button className={`${layoutStyles["capability-switch"]}`} type="button" role="switch" aria-label={extensionDefinition.label} aria-checked={requested} disabled={!canEnable} data-color={module.identity.color} onClick={() => updateExtension(extensionId, !requested)}><span>{requested ? "On" : "Off"}</span><span className={`${layoutStyles["switch-track"]}`} aria-hidden="true"><span className={`${layoutStyles["switch-thumb"]}`} /></span></button>}
+            {extensionId && extensionDefinition && <button className={`${layoutStyles["capability-switch"]}`} type="button" role="switch" aria-label={extensionDefinition.label} aria-checked={requested} disabled={!canEnable} data-color={module.identity.color} onClick={() => updateExtension(extensionId, !requested, localFeatureExtension ? normalizedFeatureName : undefined)}><span>{requested ? "On" : "Off"}</span><span className={`${layoutStyles["switch-track"]}`} aria-hidden="true"><span className={`${layoutStyles["switch-thumb"]}`} /></span></button>}
           </div>
           <p className={`${layoutStyles["module-card-description"]}`}>{module.description}</p>
           <p className={layoutStyles["configuration-field-hint"]}>{module.scope === "repository" ? "Repository-wide choices stay the same when you switch the active feature." : `Choices below apply to ${normalizedFeatureName}.`}</p>

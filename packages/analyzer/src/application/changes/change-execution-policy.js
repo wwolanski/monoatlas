@@ -10,6 +10,7 @@ export function eligible(plan, contentFingerprint) {
   const { id, ...body } = plan ?? {};
   if (plan?.apiVersion !== "repoatlas.change-plan/v2") return [issue("unsupported-plan-version", "Expected repoatlas.change-plan/v2; recompute and review the plan.")];
   if (id !== contentFingerprint(canonicalJson(body))) return [issue("plan-modified", "Plan contents differ from its identifier; recompute and review the plan.")];
+  if (plan.change?.kind === "configure-ports") return [issue("unsupported-application", "Explicit ports transitions are review-only in this release. Complete the listed semantic migration manually; mechanical apply is not supported yet.")];
   if (!["add-feature", "organize-api", "configure-library", "configure-state", "configure-tests"].includes(plan.change?.kind)) return [issue("unsupported-application", "This executor supports reviewed feature, API organization, state, library, and client testing plans.")];
   if (plan.change.kind === "organize-api" && !plan.operations?.some((op) => op.kind === "move-file")) {
     return [issue("unsupported-application", "This API organization plan has no explicit file moves. Review and resolve its manual tasks before applying it.")];

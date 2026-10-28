@@ -56,7 +56,7 @@ export function editSeedDesign(document: SeedDocument, edit: SeedEdit): SeedDocu
       };
     }
     case "decision": return configure(document, setSeedDecision(document.configuration, document.activeFeatureName, edit.id, edit.value, document.featureNames));
-    case "extension": return configure(document, setSeedExtension(document.configuration, edit.id, edit.enabled));
+    case "extension": return configure(document, setSeedExtension(document.configuration, edit.id, edit.enabled, edit.owner));
     case "preset": {
       const current = document.configuration.featureConfigurations[document.activeFeatureName] ?? { presets: {}, decisions: {} };
       const presets = { ...current.presets };
@@ -65,7 +65,7 @@ export function editSeedDesign(document: SeedDocument, edit: SeedEdit): SeedDocu
       else presets[edit.module] = { preset: edit.preset, version: edit.version };
       for (const option of Object.values(catalog.presets[edit.module]?.options ?? {})) for (const id of Object.keys(option.decisions)) delete decisions[id];
       return configure(document, { ...document.configuration,
-        featureConfigurations: { ...document.configuration.featureConfigurations, [document.activeFeatureName]: { presets, decisions } } });
+        featureConfigurations: { ...document.configuration.featureConfigurations, [document.activeFeatureName]: { ...current, presets, decisions } } });
     }
     case "exclude": {
       const excluded = document.selection.excluded.filter((item) => item.nodeId !== edit.nodeId || item.owner !== edit.owner);

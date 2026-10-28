@@ -7,12 +7,23 @@ function planText(plan) {
   const execution = plan.status === "reviewable"
     ? "Execution: requires an explicit apply command"
     : plan.status === "requires-work"
-      ? "Execution: mechanical operations can be applied; semantic tasks remain and verification will not run"
+      ? plan.change.kind === "configure-ports"
+        ? "Execution: review-only; mechanical application is unsupported until M3"
+        : "Execution: mechanical operations can be applied; semantic tasks remain and verification will not run"
       : "Execution: unavailable";
   const scopeLabel = plan.scope.kind === "repository" ? `Repository (${plan.scope.path})` : `Feature: ${plan.scope.feature} (${plan.scope.path})`;
   const lines = [`RepoAtlas change plan — ${plan.status}`, `Plan: ${plan.id}`, scopeLabel,
     `${execution}; this is a review document. Checks: not run.`];
   if (plan.comparison) lines.push(comparisonText(plan.comparison));
+  if (plan.portTransition) {
+    const transition = plan.portTransition;
+    lines.push(`Ports transition: ${transition.direction}; target explicit-ports: ${transition.targetEnabled ? "on" : "off"}; semantic migration: requires manual work`);
+    lines.push(`Target ports directory: ${transition.targetContract.portsDirectory ?? "not declared"}`);
+    for (const boundary of transition.boundaryChanges) lines.push(`Ports boundary: ${boundary.path} (${boundary.before ? "present before" : "absent before"} -> ${boundary.after ? "present after" : "absent after"})`);
+    for (const file of transition.preservedFiles) lines.push(`Preserved feature file: ${file}`);
+    for (const dependency of transition.observation.before.imports) lines.push(`Observed feature import: ${dependency.path} -> ${dependency.specifier} (${dependency.status}; target: ${dependency.target ?? "unknown"})`);
+    lines.push("Before and after file/import lists show the same current filesystem; the preview performs no migration or semantic verification.");
+  }
   for (const choice of plan.choices.explicit) lines.push(`Explicit: ${choice.field}: ${JSON.stringify(choice.before)} -> ${JSON.stringify(choice.after)}`);
   for (const choice of plan.choices.effective) lines.push(`Effective: ${choice.id}: ${choice.before?.value ?? "none"} -> ${choice.after?.value ?? "none"} (module: ${choice.after?.module}; scope: ${choice.after?.scope}; source: ${choice.after?.source})`);
   for (const operation of plan.operations) lines.push(`Operation: ${operation.kind} ${operation.path}${operation.to ? ` -> ${operation.to}` : ""} (${operation.automatic ? "mechanical" : "manual"}) — ${operation.reason.message}`);

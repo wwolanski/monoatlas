@@ -57,6 +57,7 @@ architecture:
     global-state-access: null
     global-state-subscriptions: null
   extensions:
+    explicit-ports: false
     global-styles: true
     backend-integration: false
     client-state: false
@@ -90,6 +91,7 @@ architecture:
         state-subscriptions: null
         ui-state-subscriptions: selected
       extensions:
+        explicit-ports: false
         backend-integration: false
         client-state: false
         server-cache: false
@@ -124,6 +126,7 @@ architecture:
         state-subscriptions: null
         ui-state-subscriptions: null
       extensions:
+        explicit-ports: false
         backend-integration: false
         client-state: false
         server-cache: false
@@ -155,6 +158,7 @@ architecture:
         state-subscriptions: null
         ui-state-subscriptions: null
       extensions:
+        explicit-ports: false
         backend-integration: false
         client-state: false
         server-cache: false
@@ -186,6 +190,7 @@ architecture:
         state-subscriptions: atomic
         ui-state-subscriptions: null
       extensions:
+        explicit-ports: false
         backend-integration: false
         client-state: true
         server-cache: false

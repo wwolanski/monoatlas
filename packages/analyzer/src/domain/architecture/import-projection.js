@@ -1,6 +1,7 @@
 import { modelDependencyForbidden } from "#src/domain/architecture/ui-model-contract.js";
 import { createImportBoundaryEvaluator } from "#src/domain/architecture/import-boundary-policies.js";
 import { evaluateFeatureImportPolicy } from "#src/domain/architecture/feature-import-policy.js";
+import { evaluateExplicitPortDependencyEffect } from "#src/domain/architecture/explicit-port-contract.js";
 
 const unique = (values) => [...new Set(values)];
 const limitations = [
@@ -9,11 +10,20 @@ const limitations = [
   "Workspace package exports, external dependencies, assets and test source ownership require additional context.",
 ];
 
-function evaluatePair(from, to, evaluate) {
+function evaluatePair(from, to, targetPath, evaluate, explicitPortPolicy) {
   const structural = evaluate({ from, to, profile: true, dependencyKind: "import" });
   const feature = evaluateFeatureImportPolicy({ sourceOwner: from.owner, targetOwner: to.owner,
     sourcePublicApi: from.publicApi, targetPublicApi: to.publicApi });
-  const forbidden = [...structural, ...feature];
+  const explicitPort = explicitPortPolicy ? evaluateExplicitPortDependencyEffect(explicitPortPolicy.effect, {
+    reference: explicitPortPolicy.reference,
+    node: explicitPortPolicy.node,
+    facts: { targetPath: to.explicitPortBoundary ?? targetPath },
+  }) : null;
+  const explicitPortForbidden = explicitPort?.permission === "forbidden"
+    ? [{ ruleId: "BOUNDARY-039", description: explicitPort.reason }] : [];
+  const explicitPortConditional = explicitPort?.permission === "conditional"
+    ? ["BOUNDARY-039"] : [];
+  const forbidden = [...structural, ...feature, ...explicitPortForbidden];
   if (forbidden.length) return { status: "forbidden", ruleIds: unique(forbidden.map((policy) => policy.ruleId)),
     reasons: unique(forbidden.map((policy) => policy.description)) };
   const exports = from.publicApi ? evaluate({ from, to, profile: true, dependencyKind: "export" }) : [];
@@ -35,8 +45,8 @@ function evaluatePair(from, to, evaluate) {
     ...(to.statePolicy?.module === "global-state" && targetResponsibility === "store" ? ["BOUNDARY-026"] : []),
     ...(from.statePolicy || to.statePolicy ? ["STATE-006", "STATE-007", "STATE-008"] : []),
   ];
-  if (stateRules.length || exports.length) return { status: "conditional",
-    ruleIds: unique([...exports.map((policy) => policy.ruleId), ...stateRules]),
+  if (stateRules.length || exports.length || explicitPortConditional.length) return { status: "conditional",
+    ruleIds: unique([...exports.map((policy) => policy.ruleId), ...stateRules, ...explicitPortConditional]),
     reasons: unique([...exports.map((policy) => policy.description), ...(modelRestricted ? ["Presentation helpers may import these contracts as types only; runtime values violate their responsibility."] : []), ...(from.statePolicy || to.statePolicy
       ? ["State imports depend on the selected owner and responsibility, imported symbols and type/value usage."] : [])]) };
   return { status: "allowed", ruleIds: [], reasons: ["Permitted by the resolved architectural import direction policies."] };
@@ -86,12 +96,14 @@ export function getArchitectureImportProjection(model, sourcePath) {
   const cache = new Map();
   const targetCache = new Map();
   const sources = groupSources(available ? source.sourceContexts : []);
-  const evaluateTarget = (to) => {
-    const targetKey = JSON.stringify(to);
+  const evaluateTarget = (to, targetPath) => {
+    const targetKey = JSON.stringify([to, targetPath]);
     if (!targetCache.has(targetKey)) {
       const results = sources.flatMap((group) => sourceRepresentatives(group, to.owner).map((from) => {
-        const pairKey = JSON.stringify([semanticContext(from), semanticContext(to), from.owner === to.owner]);
-        if (!cache.has(pairKey)) cache.set(pairKey, evaluatePair(from, to, evaluate));
+        const explicitPortPolicy = from.role === "infrastructure" ? model.explicitPortPolicies?.[from.owner] ?? null : null;
+        const pairKey = JSON.stringify([semanticContext(from), semanticContext(to), from.owner === to.owner,
+          from.role === "infrastructure" && from.owner === to.owner ? from.owner : null, targetPath]);
+        if (!cache.has(pairKey)) cache.set(pairKey, evaluatePair(from, to, targetPath, evaluate, explicitPortPolicy));
         return cache.get(pairKey);
       }));
       targetCache.set(targetKey, summarize(results));
@@ -101,7 +113,7 @@ export function getArchitectureImportProjection(model, sourcePath) {
   const targets = model.nodes.map((node) => {
     if (!available || node.targetContexts.length === 0) return { path: node.path, status: "unavailable", ruleIds: [],
       reasons: ["No module import boundary is available for this entry in the current projection."] };
-    const results = node.targetContexts.map(evaluateTarget);
+    const results = node.targetContexts.map((to) => evaluateTarget(to, node.path));
     return { path: node.path, ...summarize(results) };
   });
   return { apiVersion: "repoatlas.import-projection/v1", sourcePath, available, targets, limitations: [...limitations] };

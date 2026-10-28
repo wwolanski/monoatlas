@@ -62,7 +62,6 @@ export function createQuerySeedSource(design, references, sourceEntries, integra
     if (!activeExample) continue;
     const feature = getNode(reference, "feature.boundary");
     const domain = getNode(reference, "feature.domain");
-    const ports = getNode(reference, "feature.ports-dir");
     const api = getNode(reference, "feature.backend-integration.infrastructure.api");
     const cache = getNode(reference, "feature.server-cache.infrastructure.api.cache");
     const ui = getNode(reference, "feature.ui-components");
@@ -99,6 +98,8 @@ export function createQuerySeedSource(design, references, sourceEntries, integra
     const writeOperation = applicationLayout === "read-write"
       ? operationDirectory(reference, "feature.use-case-organization.read-write.application-write")
       : readOperation;
+    const ports = reference.nodes.find((entry) => entry.nodeId === "feature.ports-dir" && entry.kind === "directory");
+    const contractDirectory = ports ?? readOperation;
 
     const apiLayout = decisionValue(reference, "api-operations") ?? "flat";
     const contracts = decisionValue(reference, "api-contracts") ?? "colocated";
@@ -122,7 +123,7 @@ export function nextOrderStatus(status: OrderStatus): OrderStatus {
   return status === "pending" ? "ready" : "pending";
 }
 `);
-    const port = add(ports, "orders.types.ts", `import type { Order, OrderStatus } from ${quote(alias(model))};
+    const port = add(contractDirectory, "orders.types.ts", `import type { Order, OrderStatus } from ${quote(alias(model))};
 
 export interface OrdersPort {
   list(signal?: AbortSignal): Promise<Order[]>;

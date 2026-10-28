@@ -1,0 +1,10 @@
+import { describe, expect, it } from "vitest";
+
+import { catalog, semanticIcons } from "@web/shared/ui/architecture/model/catalog-presentation.js";
+
+describe("catalog semantic icon presentation", () => {
+  it("maps the Explicit ports extension and injected-operation example icons", () => {
+    expect(semanticIcons[catalog.extensions["explicit-ports"].identity.icon]).toBeDefined();
+    expect(semanticIcons[catalog.examples["injected-operation"].identity.icon]).toBeDefined();
+  });
+});

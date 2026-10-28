@@ -29,7 +29,7 @@ export type SeedEdit =
   | { type: "remove-feature"; name: string }
   | { type: "rename-feature"; oldName: string; name: string }
   | { type: "decision"; id: string; value: string }
-  | { type: "extension"; id: string; enabled: boolean }
+  | { type: "extension"; id: string; enabled: boolean; owner?: string }
   | { type: "preset"; module: string; preset: string | null; version: number }
   | { type: "seed-preset"; id: string }
   | { type: "exclude"; nodeId: string; owner: string; excluded: boolean }

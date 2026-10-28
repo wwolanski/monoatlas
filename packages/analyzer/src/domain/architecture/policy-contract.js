@@ -2,15 +2,18 @@ import { evaluateUiPolicyEffect, getUiPolicyEffectContext, getUiPolicyEffectProj
 import { evaluateStatePolicyEffect, hasStatePolicyEvaluator } from "#src/domain/architecture/state-policy-contract.js";
 import { evaluateCorePolicyEffect, getCorePolicyEffectProjection, hasCorePolicyEvaluator } from "#src/domain/architecture/core-boundary-contract.js";
 import { evaluateStylePolicyProjection, getStylePolicyProjection, isStylePolicyEffect, isStylePolicyEffectId } from "#src/domain/architecture/style-policy-projection.js";
+import { evaluateExplicitPortDependencyEffect, getExplicitPortPolicyProjection, hasExplicitPortPolicyEvaluator } from "#src/domain/architecture/explicit-port-contract.js";
 
 export function evaluatePolicyEffect(effect, input) {
   if (isStylePolicyEffect(effect)) return evaluateStylePolicyProjection(effect, input);
+  if (hasExplicitPortPolicyEvaluator(effect?.definitionId)) return evaluateExplicitPortDependencyEffect(effect, input);
   if (hasCorePolicyEvaluator(effect?.definitionId)) return evaluateCorePolicyEffect(effect, input);
   return hasStatePolicyEvaluator(effect?.definitionId) ? evaluateStatePolicyEffect(effect, input) : evaluateUiPolicyEffect(effect, input);
 }
 
 export function getPolicyEffectProjection(id) {
   if (isStylePolicyEffectId(id)) return getStylePolicyProjection();
+  if (hasExplicitPortPolicyEvaluator(id)) return getExplicitPortPolicyProjection(id);
   if (hasCorePolicyEvaluator(id)) return getCorePolicyEffectProjection(id);
   return hasStatePolicyEvaluator(id) ? { support: "spatial", reason: "The shared state responsibility evaluator resolves this target owner's contract; operation recognition and execution remain separate." }
     : getUiPolicyEffectProjection(id);

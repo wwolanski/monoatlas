@@ -6,6 +6,7 @@ import { createGlobalStateSeedSource } from "#src/infrastructure/generation/glob
 import { createClientTestingSeed } from "#src/infrastructure/generation/client-testing-seed.js";
 import { clientTestingCatalog } from "#src/domain/architecture/client-testing.js";
 import { starterSourceMetadata } from "#src/infrastructure/generation/seed-source-metadata.js";
+import { createInjectedOperationSeedSource } from "#src/infrastructure/generation/injected-operation-seed-source.js";
 
 const urlPath = (value) => value.split("/").map(encodeURIComponent).join("/");
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
@@ -116,7 +117,9 @@ export function createSeedRuntime(design, references, sourceEntries, tooling, se
     ? createGlobalStateSeedSource(design, references, [...sourceEntries, ...integrationEntries])
     : { entries: [], providers: [], entrypoints: [] };
   const state = createReactStateSeedSource(design, references, [...sourceEntries, ...integrationEntries], { startersEnabled });
-  const allSourceEntries = [...sourceEntries, ...integrationEntries, ...repositoryState.entries, ...state.entries];
+  const injectedOperation = createInjectedOperationSeedSource(references, [...sourceEntries, ...integrationEntries],
+    design.selection.examples, design.selection.excluded);
+  const allSourceEntries = [...sourceEntries, ...integrationEntries, ...repositoryState.entries, ...state.entries, ...injectedOperation.entries];
   const source = createReactSeedSource(design, references, allSourceEntries, {
     startersEnabled,
     globalStyleImports,
@@ -168,7 +171,8 @@ test("renders the React application", async ({ page }) => {
     devDependencies: { ...adapter.devDependencies, ...(testing?.plan.dependencies ?? {}) },
   };
   if (!hasBrowserTests) delete manifest.devDependencies["@playwright/test"];
-  return { entries: [...integrationEntries, ...repositoryState.entries, ...state.entries, ...source.entries, ...testEntries, ...(browserTestEntry ? [browserTestEntry] : [])], tooling: {
+  return { entries: [...integrationEntries, ...repositoryState.entries, ...state.entries, ...injectedOperation.entries,
+    ...source.entries, ...testEntries, ...(browserTestEntry ? [browserTestEntry] : [])], tooling: {
     ...tooling,
     "package.json": json(manifest),
     ".repoatlas/knip.json": json(knip),

@@ -275,6 +275,26 @@
       "kind": "typescript-example",
       "content": "export function reserveStock(available: number, requested: number): number {\n  if (!Number.isInteger(available) || available < 0) throw new RangeError(\"available must be a non-negative integer\");\n  if (!Number.isInteger(requested) || requested <= 0) throw new RangeError(\"requested must be a positive integer\");\n  if (requested > available) throw new RangeError(\"requested stock exceeds availability\");\n  return available - requested;\n}\n"
     },
+    "seed.example.injected-operation.contract": {
+      "version": 1,
+      "kind": "typescript-example",
+      "content": "export interface OperationInput {\n  readonly key: string;\n  readonly value: string;\n}\n\nexport interface OperationPort {\n  execute(input: OperationInput): Promise<void>;\n}\n"
+    },
+    "seed.example.injected-operation.use-case": {
+      "version": 1,
+      "kind": "typescript-example-template",
+      "content": "import type { OperationInput, OperationPort } from \"{{contractSpecifier}}\";\n\nexport async function runInjectedOperation(port: OperationPort, input: OperationInput): Promise<void> {\n  await port.execute(input);\n}\n"
+    },
+    "seed.example.injected-operation.memory-adapter": {
+      "version": 1,
+      "kind": "typescript-example-template",
+      "content": "import type { OperationInput, OperationPort } from \"{{contractSpecifier}}\";\n\nexport function createInMemoryOperationAdapter(): {\n  readonly port: OperationPort;\n  readonly read: (input: Pick<OperationInput, \"key\">) => string | undefined;\n} {\n  const values = new Map<string, string>();\n  const port: OperationPort = {\n    execute(input) {\n      values.set(input.key, input.value);\n      return Promise.resolve();\n    },\n  };\n  return {\n    port,\n    read(input) {\n      return values.get(input.key);\n    },\n  };\n}\n"
+    },
+    "seed.example.injected-operation.composition": {
+      "version": 1,
+      "kind": "typescript-example-template",
+      "content": "import { runInjectedOperation } from \"{{useCaseSpecifier}}\";\nimport { createInMemoryOperationAdapter } from \"{{adapterSpecifier}}\";\n\nexport async function runInMemoryInjectedOperation(): Promise<string | undefined> {\n  const adapter = createInMemoryOperationAdapter();\n  await runInjectedOperation(adapter.port, { key: \"example\", value: \"injected operation\" });\n  return adapter.read({ key: \"example\" });\n}\n"
+    },
     "seed.starter.ui-store": {
       "version": 1,
       "kind": "typescript-comment",

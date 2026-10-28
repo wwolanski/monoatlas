@@ -36,10 +36,10 @@ export function createSeedDocumentFromPreset(id: string, current: SeedDocument):
   const { architecture } = design;
   const recipe = getSeedPresets().find((preset) => id === preset.id || id === `${preset.id}@${preset.version}`);
   const extensions = { ...architecture.extensions };
-  for (const feature of Object.values(architecture.features)) Object.assign(extensions, feature.extensions);
   const featureConfigurations = Object.fromEntries(Object.entries(architecture.features).map(([name, feature]) => [name, {
     presets: { ...feature.presets },
     decisions: { ...feature.decisions },
+    ...(Object.keys(feature.extensions ?? {}).length ? { extensions: { ...feature.extensions } } : {}),
   }]));
 
   return {
@@ -74,7 +74,7 @@ export function architectureFromConfiguration({ options, featureConfigurations }
       .filter(([id]) => options.extensions[id] !== baseline.extensions[id])
       .map(([id]) => [id, options.extensions[id]])),
     features: Object.fromEntries(Object.entries(featureConfigurations)
-      .filter(([, configuration]) => Object.keys(configuration.presets).length || Object.keys(configuration.decisions).length)),
+      .filter(([, configuration]) => Object.keys(configuration.presets).length || Object.keys(configuration.decisions).length || Object.keys(configuration.extensions ?? {}).length)),
   };
 }
 

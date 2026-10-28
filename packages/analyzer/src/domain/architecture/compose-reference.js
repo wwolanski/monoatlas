@@ -2,6 +2,7 @@ import skeleton from "#src/domain/architecture/decision-skeleton.json" with { ty
 import { architectureDecisionCatalog, resolveArchitectureSelections } from "#src/domain/architecture/decisions.js";
 import { extensionRequirements } from "#src/domain/architecture/validate-catalog.js";
 import { resolveArchitectureEffects } from "#src/domain/architecture/resolve-effects.js";
+import { resolvePolicyEffectMetadata } from "#src/domain/architecture/policy-effect-metadata.js";
 import { applyStateContracts } from "#src/domain/architecture/state-contracts.js";
 
 export function composeReferenceArchitecture({ architecture, source, features, packages, tests, featureName }) {
@@ -110,6 +111,9 @@ export function composeReferenceArchitecture({ architecture, source, features, p
   }
   const resolvedNodes = [...nodes.values()];
   applyStateContracts(architectureDecisionCatalog, resolvedNodes, decisionRecord);
+  const effects = resolveArchitectureEffects({ architecture, featureName, decisionRecord, extensionRecord, nodes: resolvedNodes });
+  const metadata = resolvePolicyEffectMetadata(architectureDecisionCatalog, [{ profile: architecture.profile, version: 2,
+    architecture, nodes: resolvedNodes, decisionRecord, extensionRecord, presetRecord, ...effects }]);
   // Local declarations define check scope. Policy modules describe cooperation,
   // not the source/target boundaries to which each executable rule applies.
   for (const node of [...resolvedNodes].sort((a, b) => a.path.split("/").length - b.path.split("/").length)) {
@@ -117,11 +121,23 @@ export function composeReferenceArchitecture({ architecture, source, features, p
     const inherited = node.inheritRules !== false && parent?.owner === node.owner ? parent.rules : [];
     node.rules = [...new Set([...node.rules, ...inherited])];
   }
+  // Dependency-access checks are attached after inheritance so their dynamic
+  // activation cannot reorder rules declared by the structural tree.
+  for (const effect of metadata.effects) {
+    if (effect.applicability !== "applicable" || effect.scope !== "feature" || effect.kind !== "dependency-access") continue;
+    const ruleIds = effect.checks.map(({ rule }) => rule);
+    if (!ruleIds.length) continue;
+    const appliesToArea = (node) => Object.entries(effect.area).every(([field, values]) => values.includes(node[field]));
+    for (const node of resolvedNodes) {
+      if (node.owner === effect.owner && appliesToArea(node)) {
+        node.rules = [...new Set([...node.rules, ...ruleIds])];
+      }
+    }
+  }
   // The feature overview summarizes its resolved descendants. Do this after
   // inheritance so a sibling layer never receives another layer's controls.
   const featureNode = nodes.get(feature);
   featureNode.rules = [...new Set(resolvedNodes.filter((node) => node.path === feature ||
     node.path.startsWith(`${feature}/`)).flatMap((node) => node.rules))];
-  const effects = resolveArchitectureEffects({ architecture, featureName, decisionRecord, extensionRecord, nodes: resolvedNodes });
   return { profile: architecture.profile, version: 2, architecture, nodes: resolvedNodes, decisionRecord, extensionRecord, presetRecord, ...effects };
 }

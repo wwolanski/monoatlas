@@ -11,7 +11,7 @@ const reactRules = Object.values(lintMessageRegistry.react).map(({ code }) => co
 const reference = createReferenceArchitecture({
   featureName: "orders",
   architecture: {
-    extensions: { "backend-integration": true, "server-cache": true },
+    extensions: { "backend-integration": true, "server-cache": true, "explicit-ports": true },
     decisions: { "cache-invalidation": "events" },
   },
 });
@@ -33,8 +33,8 @@ describe("public architecture node inspection", () => {
     ["src/features/orders/application/ports/ports.ts", ["BOUNDARY-004", "BOUNDARY-005", "BOUNDARY-008", "BOUNDARY-013", "BOUNDARY-021", "BOUNDARY-022", "BOUNDARY-023", "BOUNDARY-035", "BOUNDARY-036", "BOUNDARY-038"]],
     ["src/features/orders/composition/create-feature.ts", ["BOUNDARY-008", "BOUNDARY-021", "BOUNDARY-022", "BOUNDARY-023", ...reactRules]],
     ["src/features/orders/ui", ["BOUNDARY-006", "BOUNDARY-013", "BOUNDARY-021", "BOUNDARY-022", "BOUNDARY-023", "BOUNDARY-008", "PLACEMENT-001", "STATE-011", "STATE-012", "STATE-013", ...reactRules]],
-    ["src/features/orders/infrastructure/storage/storage.ts", ["BOUNDARY-008", "BOUNDARY-009", "BOUNDARY-013", "BOUNDARY-021", "BOUNDARY-022", "BOUNDARY-023"]],
-    ["src/features/orders/infrastructure/api/cache/invalidation", ["BOUNDARY-008", "BOUNDARY-009", "BOUNDARY-013", "BOUNDARY-021", "BOUNDARY-022", "BOUNDARY-023"]],
+    ["src/features/orders/infrastructure/storage/storage.ts", ["BOUNDARY-008", "BOUNDARY-009", "BOUNDARY-013", "BOUNDARY-021", "BOUNDARY-022", "BOUNDARY-023", "BOUNDARY-039"]],
+    ["src/features/orders/infrastructure/api/cache/invalidation", ["BOUNDARY-008", "BOUNDARY-009", "BOUNDARY-013", "BOUNDARY-021", "BOUNDARY-022", "BOUNDARY-023", "BOUNDARY-039"]],
   ])("limits %s to its own boundary's checks", (path, rules) => {
     const selected = node(path);
     const structuralRules = selected.rules.filter((ruleId) => ruleId.startsWith("STRUCTURE-") || ruleId.startsWith("PLACEMENT-"));

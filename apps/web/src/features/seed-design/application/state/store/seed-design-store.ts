@@ -24,7 +24,7 @@ export function createSeedDesignStore(initialDocument?: SeedDocument): StoreApi<
       removeFeature: (name) => edit({ type: "remove-feature", name }),
       renameFeature: (oldName, name) => edit({ type: "rename-feature", oldName, name }),
       updateDecision: (id, value) => edit({ type: "decision", id, value }),
-      updateExtension: (id, enabled) => edit({ type: "extension", id, enabled }),
+      updateExtension: (id, enabled, owner) => edit({ type: "extension", id, enabled, ...(owner === undefined ? {} : { owner }) }),
       updatePreset: (module, preset, version = 1) => edit({ type: "preset", module, preset, version }),
       applySeedPreset: (id) => edit({ type: "seed-preset", id }),
       toggleExcluded: (nodeId, owner, excluded) => edit({ type: "exclude", nodeId, owner, excluded }),

@@ -24,7 +24,9 @@ export function describeSeedEdit(change: SeedDesignChange | null): ArchitectureE
     }
     case "extension": {
       const extension = catalog.extensions[command.id];
-      return { label: extension.label, identity: extension.identity, owner: extension.scope === "repository" ? "repository" : "All features", summary: command.enabled ? "Off → On" : "On → Off" };
+      return { label: extension.label, identity: extension.identity,
+        owner: command.owner ?? (extension.scope === "repository" ? "repository" : "All features"),
+        summary: command.enabled ? "Off → On" : "On → Off" };
     }
     case "preset": {
       const module = catalog.modules[command.module];

@@ -734,6 +734,18 @@ export interface ArchitectureImportContext extends ImportBoundaryEndpoint {
   readonly uiRole?: ArchitectureReferenceNode["uiRole"];
   readonly role?: string;
   readonly statePolicy?: ArchitectureStatePolicy;
+  readonly explicitPortApplicability?: PolicyEffectApplicability;
+  readonly explicitPortBoundary?: string;
+}
+
+export interface ArchitectureImportExplicitPortPolicy {
+  readonly effect: Pick<PolicyEffectInstance, "definitionId" | "owner" | "applicability">;
+  readonly reference: {
+    readonly profile: "feature-layered";
+    readonly version: 2;
+    readonly nodes: readonly Pick<DecisionArchitectureReferenceNode, "nodeId" | "owner" | "path" | "role">[];
+  };
+  readonly node: Pick<ArchitectureReferenceNode, "owner" | "role" | "path">;
 }
 
 /** Serializable resolved architecture, independent of rule execution settings. */
@@ -741,6 +753,7 @@ export interface ArchitectureImportModel {
   readonly apiVersion: "repoatlas.import-model/v1";
   readonly enforcement: "not-evaluated";
   readonly policies: readonly ImportBoundaryPolicy[];
+  readonly explicitPortPolicies: Readonly<Record<string, ArchitectureImportExplicitPortPolicy>>;
   readonly sources: readonly string[];
   readonly nodes: readonly {
     readonly path: string;
@@ -855,7 +868,7 @@ export interface SeedPresetMetadata {
 
 export interface ArchitectureChangeRequest {
   /** Unknown kinds are retained as non-automatic work in a plan. */
-  readonly kind: "add-feature" | "organize-api" | "configure-library" | "configure-state" | "configure-tests" | (string & {});
+  readonly kind: "add-feature" | "organize-api" | "configure-library" | "configure-state" | "configure-ports" | "configure-tests" | (string & {});
   /** Required for feature changes; omit it for repository or application scope. */
   readonly feature?: string;
   /** State can have repository scope; testing targets an explicit application identity. */
@@ -872,6 +885,19 @@ export interface ArchitectureChangeRequest {
     readonly ignores?: readonly string[];
     readonly tools?: Readonly<Partial<Record<"eslint" | "typecheck" | "knip", { readonly enabled: boolean }>>>;
   };
+}
+
+/** Strict public shape for configure-ports JSON requests. */
+export interface ConfigurePortsChangeRequest {
+  readonly kind: "configure-ports";
+  readonly feature: string;
+  readonly extensions: Readonly<{ "explicit-ports": boolean }>;
+  readonly scope?: never;
+  readonly decisions?: never;
+  readonly presets?: never;
+  readonly policy?: never;
+  readonly moves?: never;
+  readonly testing?: never;
 }
 
 export interface ArchitectureChangeObservation {
@@ -934,9 +960,29 @@ export interface ArchitectureChangeComparison<TComparison = unknown> {
   readonly boundaries: readonly { readonly path: string; readonly before: ArchitectureBoundaryShape | null; readonly after: ArchitectureBoundaryShape | null }[];
   readonly moduleBoundaries: { readonly before: readonly ArchitectureBoundaryShape[]; readonly after: readonly ArchitectureBoundaryShape[] };
   readonly policies: { readonly bindings: readonly ArchitectureValueChange<ArchitecturePolicyBinding>[]; readonly analysis: "not-run" };
+  readonly portTransition?: ArchitecturePortTransitionPreview;
   readonly requirements: readonly ArchitectureSeedEntry[];
   readonly repositoryRequirements: readonly ArchitectureSeedEntry[];
   readonly observation: ArchitectureChangeObservation;
+}
+
+export interface ArchitecturePortTransitionPreview {
+  readonly apiVersion: "repoatlas.ports-transition-preview/v1";
+  readonly direction: "off-to-on" | "on-to-off" | "unchanged";
+  readonly targetEnabled: boolean;
+  readonly targetContract: {
+    readonly extension: { readonly id: "explicit-ports"; readonly enabled: boolean };
+    readonly portsDirectory: string | null;
+  };
+  readonly boundaryChanges: readonly { readonly path: string; readonly before: ArchitectureBoundaryShape | null; readonly after: ArchitectureBoundaryShape | null }[];
+  readonly policyChanges: readonly ArchitectureValueChange<ArchitecturePolicyBinding>[];
+  readonly policyControls?: readonly { readonly field: string; readonly before: unknown; readonly after: unknown; readonly weakening: boolean; readonly reasons: readonly string[] }[];
+  readonly observation: {
+    readonly before: { readonly files: readonly string[]; readonly imports: ArchitectureChangeObservation["imports"] };
+    readonly after: { readonly files: readonly string[]; readonly imports: ArchitectureChangeObservation["imports"] };
+    readonly afterBasis: "same-observation-no-automatic-operation";
+  };
+  readonly preservedFiles: readonly string[];
 }
 
 export interface ReferenceArchitecturePaths {

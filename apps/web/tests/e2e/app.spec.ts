@@ -505,6 +505,8 @@ test.describe("repository structure explorer", () => {
 
   test("shows checks from the selected boundary instead of every related policy", async ({ page }) => {
     await page.goto(STRUCTURE_URL);
+    await selectConfigurationCategory(page, "Application");
+    await setSwitchState(page, "Explicit ports", true);
     const tree = page.getByRole("main", { name: "Repository explorer" });
     const inspector = page.getByRole("complementary", { name: "Inspector" });
     for (const [path, present, absent] of [
@@ -1102,7 +1104,7 @@ test.describe("repository structure explorer", () => {
     await expect(configuration.getByRole("combobox", { name: "Active feature", exact: true })).toBeVisible();
     await expect(configuration.getByRole("button", { name: "Reset configuration", exact: true })).toBeVisible();
     await expect(configuration.getByRole("checkbox", { name: /optional src\//i })).toHaveCount(0);
-    await expect(configuration.getByRole("checkbox", { name: /ports|use-cases|infrastructure/i })).toHaveCount(3);
+    await expect(configuration.getByRole("checkbox", { name: /ports|use-cases|infrastructure/i })).toHaveCount(2);
     await expect(configuration.getByRole("heading", { name: /ports|use-cases|infrastructure/i })).toHaveCount(0);
 
     await selectConfigurationCategory(page, "Application");

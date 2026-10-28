@@ -8,6 +8,24 @@ import { libraryIntegrationCatalog } from "#src/domain/architecture/library-inte
 
 import { proposeArchitectureContract, integrationPrerequisiteExtensions, differences, recordChanges, structure } from "#src/domain/architecture/change-comparison.js";
 
+const within = (parent, target) => target === parent || target.startsWith(`${parent}/`);
+
+/** Record the current filesystem view on both sides; no migration has been applied. */
+export function recordPortTransitionObservation(comparison) {
+  if (!comparison.portTransition) return comparison;
+  const { path: scopePath } = comparison.scope;
+  const files = comparison.observation.entries.filter((entry) => entry.kind === "file" && within(scopePath, entry.path)).map((entry) => entry.path).sort();
+  const imports = comparison.observation.imports.filter((entry) =>
+    within(scopePath, entry.path) || entry.target && within(scopePath, entry.target));
+  comparison.portTransition.observation = {
+    before: { files, imports },
+    after: { files, imports },
+    afterBasis: "same-observation-no-automatic-operation",
+  };
+  comparison.portTransition.preservedFiles = files;
+  return comparison;
+}
+
 /** Browser-safe comparison of intent and observations; no checks or filesystem writes. */
 export function compareArchitectureChange({ contract, change, observation = { entries: [], imports: [], limitations: [] }, paths: requestedPaths, featureNames = [] } = {}, { getArchitectureSeedPlan, compareArchitectureContracts }) {
   const proposal = proposeArchitectureContract(contract, change);
@@ -50,6 +68,27 @@ export function compareArchitectureChange({ contract, change, observation = { en
   }
   const baseline = change.kind === "add-feature" ? [] : before.nodes;
   const boundaries = recordChanges(structure(baseline, featurePath), structure(after.nodes, featurePath), "path");
+  const portTransition = change.kind === "configure-ports" ? (() => {
+    const enabled = (reference) => reference.extensionRecord.some((entry) =>
+      entry.id === "explicit-ports" && entry.owner === change.feature && entry.enabled);
+    const beforeEnabled = enabled(before);
+    const afterEnabled = enabled(after);
+    const portsNode = (reference) => reference.nodes.find((node) =>
+      node.owner === change.feature && node.nodeId === "feature.ports-dir");
+    return {
+      apiVersion: "repoatlas.ports-transition-preview/v1",
+      direction: beforeEnabled === afterEnabled ? "unchanged" : afterEnabled ? "off-to-on" : "on-to-off",
+      targetEnabled: afterEnabled,
+      targetContract: {
+        extension: { id: "explicit-ports", enabled: afterEnabled },
+        portsDirectory: afterEnabled ? portsNode(after)?.path ?? null : null,
+      },
+      boundaryChanges: boundaries.filter((entry) => entry.before?.module === "explicit-ports" || entry.after?.module === "explicit-ports"),
+      policyChanges: recordChanges(before.policyBindings, after.policyBindings),
+      observation: { before: { files: [], imports: [] }, after: { files: [], imports: [] }, afterBasis: "unchanged-current-filesystem" },
+      preservedFiles: [],
+    };
+  })() : null;
   const selection = normalizeScaffolding(proposal.contract.scaffolding ?? contract.scaffolding).selection;
   // Scaffolding preferences for inactive variants remain persisted; they do not
   // introduce paths into a migration or require a configuration write in advance.
@@ -90,7 +129,7 @@ export function compareArchitectureChange({ contract, change, observation = { en
       entry.owner !== stateOwner || !catalog.examples[entry.id]?.requiresDecisions ||
       Object.entries(catalog.examples[entry.id].requiresDecisions).every(([id, values]) => after.decisionRecord.some((choice) => choice.id === id && choice.active && values.includes(choice.value))));
   }
-  return {
+  const result = {
     apiVersion: "repoatlas.architecture-change/v2",
     comparison: compareArchitectureContracts({ before: contract, after: proposal.contract, paths,
       beforeFeatureNames: [...featureNames, ...(change.kind === "add-feature" ? [] : change.feature ? [change.feature] : [])],
@@ -108,6 +147,7 @@ export function compareArchitectureChange({ contract, change, observation = { en
       }),
     }),
     supported: proposal.supported,
+    ...(portTransition ? { portTransition } : {}),
     ...(stateChange ? { stateChange } : {}),
     change: structuredClone(change),
     scope: { kind: applicationScope ? "application" : repositoryScope ? "repository" : "feature",
@@ -131,4 +171,5 @@ export function compareArchitectureChange({ contract, change, observation = { en
     requirements,
     observation: structuredClone(observation),
   };
+  return recordPortTransitionObservation(result);
 }

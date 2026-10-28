@@ -207,6 +207,7 @@ architecture:
     ui-local-state: components
     global-style-organization: single-file
   extensions:
+    explicit-ports: false
     backend-integration: false
     client-state: false
     server-cache: false

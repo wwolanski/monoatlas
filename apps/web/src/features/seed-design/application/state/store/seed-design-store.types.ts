@@ -8,7 +8,7 @@ export interface SeedDesignActions {
   removeFeature: (name: string) => void;
   renameFeature: (oldName: string, name: string) => void;
   updateDecision: (id: string, value: string) => void;
-  updateExtension: (id: string, enabled: boolean) => void;
+  updateExtension: (id: string, enabled: boolean, owner?: string) => void;
   updatePreset: (module: string, preset: string | null, version?: number) => void;
   applySeedPreset: (id: string) => void;
   toggleExcluded: (nodeId: string, owner: string, excluded: boolean) => void;

@@ -3637,6 +3637,63 @@
         ],
         "combination": "all-constraints",
         "projection": { "support": "metadata-only", "reason": "The catalog resolves role activation; API recognition and lint execution remain separate observations." }
+      },
+      {
+        "id": "explicit-port-dependencies",
+        "label": "Explicit port dependency boundary",
+        "description": "When explicit ports are enabled, dependencies from a feature's own infrastructure into its own application must target the declared application/ports boundary.",
+        "policy": "explicit-port-contracts",
+        "kind": "dependency-access",
+        "scope": "feature",
+        "module": "explicit-ports",
+        "subject": "dependency-edge",
+        "area": {
+          "role": [
+            "infrastructure"
+          ]
+        },
+        "targets": {
+          "role": [
+            "infrastructure"
+          ]
+        },
+        "parameters": {
+          "contract": {
+            "source": "catalog-contract",
+            "id": "explicit-ports",
+            "influence": "availability",
+            "purposes": [
+              "establishment"
+            ]
+          }
+        },
+        "establishedBy": "contract",
+        "conditions": [
+          {
+            "id": "resolved-local-dependency",
+            "description": "The checker recognizes statically resolved local imports, type imports, re-exports, literal dynamic imports and unshadowed require calls."
+          },
+          {
+            "id": "declared-ports-target",
+            "description": "Same-feature application dependencies are allowed only beneath the resolved application/ports boundary."
+          },
+          {
+            "id": "adapter-realization-review",
+            "description": "The check does not prove that an adapter implements a contract or that composition wires it at runtime."
+          }
+        ],
+        "checks": [
+          {
+            "rule": "BOUNDARY-039",
+            "evidence": "resolved-local-dependency-edge",
+            "limitations": "Only statically resolved module addresses are checked. Indirect imports through arbitrary helpers, adapter implementation, and composition behavior remain outside this evidence."
+          }
+        ],
+        "combination": "all-constraints",
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The policy projection uses the shared path evaluator; dependency recognition and execution evidence remain separate."
+        }
       }
     ]
   },
@@ -3669,6 +3726,7 @@
       },
       "modules": [
         "application",
+        "explicit-ports",
         "domain",
         "composition"
       ],
@@ -3774,7 +3832,8 @@
         "ui-state": false,
         "workflow-state": false,
         "global-state": false,
-        "global-styles": true
+        "global-styles": true,
+        "explicit-ports": false
       },
       "featureOverrides": [
         "use-case-organization",
@@ -3805,7 +3864,8 @@
         "client-state",
         "server-cache",
         "ui-state",
-        "workflow-state"
+        "workflow-state",
+        "explicit-ports"
       ],
       "policies": [
         "layer-boundaries",
@@ -4114,6 +4174,48 @@
         "style-ownership"
       ],
       "nodes": []
+    },
+    "explicit-ports": {
+      "label": "Explicit ports",
+      "description": "Enable a separate application/ports boundary for contracts consumed by adapters. When off, injected operation contracts stay beside use cases. Both variants retain core dependency and I/O restrictions.",
+      "scope": "feature",
+      "module": "explicit-ports",
+      "default": false,
+      "requires": [],
+      "identity": {
+        "icon": "plug",
+        "color": "blue"
+      },
+      "policies": [
+        "layer-boundaries",
+        "explicit-port-contracts"
+      ],
+      "nodes": [
+        {
+          "path": "{application}/ports",
+          "role": "application",
+          "description": "Optional application-owned contracts for injected operations. Adapters may depend on application only through this boundary; no empty interface is required.",
+          "nodeId": "feature.ports-dir",
+          "owner": "feature",
+          "contentKind": "structural",
+          "presence": "optional",
+          "module": "explicit-ports"
+        },
+        {
+          "path": "{application}/ports/ports.ts",
+          "nodeId": "feature.ports",
+          "owner": "feature",
+          "module": "explicit-ports",
+          "kind": "file",
+          "role": "application",
+          "description": "Define named operation contracts implemented by adapters and injected through composition. This starter is optional.",
+          "presence": "optional",
+          "contentKind": "starter",
+          "templateId": "seed.starter.ports",
+          "templateVersion": 1,
+          "seedSelection": "file"
+        }
+      ]
     }
   },
   "decisions": {
@@ -6326,6 +6428,16 @@
         "icon": "panels",
         "color": "amber"
       }
+    },
+    "explicit-ports": {
+      "label": "Explicit ports",
+      "description": "Separate application-owned operation contracts from use cases. Adapters depend on these contracts; composition injects implementations. Pure features need no port or adapter.",
+      "scope": "feature",
+      "extension": "explicit-ports",
+      "identity": {
+        "icon": "plug",
+        "color": "blue"
+      }
     }
   },
   "policies": {
@@ -6367,7 +6479,8 @@
         "composition",
         "backend-integration",
         "ui",
-        "server-cache"
+        "server-cache",
+        "explicit-ports"
       ],
       "checks": [
         {
@@ -6966,6 +7079,29 @@
           "description": "Load the required global style entry from the configured application bootstrap."
         }
       ]
+    },
+    "explicit-port-contracts": {
+      "label": "Explicit application contracts",
+      "description": "Keep infrastructure dependencies on application within named port contracts.",
+      "modules": [
+        "explicit-ports",
+        "application",
+        "composition"
+      ],
+      "checks": [
+        {
+          "kind": "imports",
+          "rules": [
+            "BOUNDARY-039"
+          ],
+          "description": "Infrastructure may depend on its own application only through its declared ports boundary."
+        },
+        {
+          "kind": "review",
+          "rules": [],
+          "description": "Review contract meaning, adapter behavior and composition wiring. Imports do not prove interface implementation or correct effects."
+        }
+      ]
     }
   },
   "presets": {
@@ -7209,6 +7345,66 @@
       "identity": {
         "icon": "package-check",
         "color": "orange"
+      }
+    },
+    "injected-operation": {
+      "label": "Injected operation",
+      "description": "Run an application operation through an injected contract and a replaceable in-memory adapter, with the contract beside the use case or in the explicit ports boundary.",
+      "owner": "feature",
+      "nodes": [
+        {
+          "path": "{composition}/_injected-operation.example.ts",
+          "nodeId": "feature.example.injected-operation.composition",
+          "owner": "feature",
+          "module": "composition",
+          "kind": "file",
+          "role": "composition",
+          "description": "Selected example composition that injects the in-memory adapter into an application operation.",
+          "presence": "optional",
+          "contentKind": "example",
+          "exampleSet": "injected-operation",
+          "templateId": "seed.example.injected-operation.composition",
+          "templateVersion": 1
+        },
+        {
+          "path": "{infrastructure}/storage/_in-memory-operation.example.ts",
+          "nodeId": "feature.example.injected-operation.adapter",
+          "owner": "feature",
+          "kind": "file",
+          "role": "infrastructure",
+          "description": "Selected in-memory infrastructure adapter that implements the injected operation contract.",
+          "presence": "optional",
+          "contentKind": "example",
+          "exampleSet": "injected-operation",
+          "templateId": "seed.example.injected-operation.memory-adapter",
+          "templateVersion": 1
+        },
+        {
+          "path": "{application}/ports/_injected-operation.types.example.ts",
+          "nodeId": "feature.example.injected-operation.port-contract",
+          "owner": "feature",
+          "module": "explicit-ports",
+          "role": "application",
+          "kind": "file",
+          "description": "Selected operation contract in the explicit ports boundary.",
+          "presence": "optional",
+          "contentKind": "example",
+          "exampleSet": "injected-operation",
+          "requires": ["explicit-ports"],
+          "templateId": "seed.example.injected-operation.contract",
+          "templateVersion": 1
+        }
+      ],
+      "publicExports": [
+        {
+          "nodeId": "feature.public-entry",
+          "name": "runInMemoryInjectedOperation",
+          "targetNodeId": "feature.example.injected-operation.composition"
+        }
+      ],
+      "identity": {
+        "icon": "plug-zap",
+        "color": "violet"
       }
     }
   },

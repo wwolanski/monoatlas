@@ -360,15 +360,6 @@
     "presence": "optional"
   },
   {
-    "path": "{application}/ports",
-    "role": "application",
-    "description": "Contracts implemented by adapters and injected by composition.",
-    "nodeId": "feature.ports-dir",
-    "owner": "feature",
-    "contentKind": "structural",
-    "presence": "optional"
-  },
-  {
     "path": "{infrastructure}",
     "role": "infrastructure",
     "description": "Private adapters implementing application ports.",
@@ -617,20 +608,6 @@
     "presence": "optional",
     "contentKind": "starter",
     "templateId": "seed.starter.feature-domain",
-    "templateVersion": 1,
-    "seedSelection": "file"
-  },
-  {
-    "path": "{application}/ports/ports.ts",
-    "nodeId": "feature.ports",
-    "owner": "feature",
-    "module": "application",
-    "kind": "file",
-    "role": "application",
-    "description": "Define contracts required by application operations.",
-    "presence": "optional",
-    "contentKind": "starter",
-    "templateId": "seed.starter.ports",
     "templateVersion": 1,
     "seedSelection": "file"
   },

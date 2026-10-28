@@ -23,6 +23,7 @@ export const shippedEslintIntegrations = Object.freeze([
       "local/boundary-006",
       "local/boundary-009",
       "local/boundary-013",
+      "local/explicit-port-dependencies",
       "local/no-self-public-entrypoint-import",
       "local/library-integration-selected",
       "local/library-integration-role",

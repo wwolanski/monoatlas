@@ -1,4 +1,5 @@
 import { architectureDecisionCatalog } from "#src/domain/architecture/decisions.js";
+import { resolveInjectedOperationExamplePaths } from "#src/domain/architecture/injected-operation-example.js";
 import { getSeedExampleAvailability, getSeedExclusionReason, getSeedGenerationRequirements } from "#src/domain/architecture/seed-selection.js";
 
 function pairKey({ nodeId, owner }) { return `${nodeId}\0${owner}`; }
@@ -15,7 +16,7 @@ function selectedReason(node) {
   return { code: node.kind === "file" ? "required-file" : "selected-boundary", message: node.description };
 }
 
-function makeEntry(renderTemplate, node, reason, { content, templateId, templateVersion } = {}) {
+function makeEntry(renderTemplate, node, reason, { content, templateId, templateVersion, templateValues } = {}) {
   return {
     ...node,
     path: node.path,
@@ -27,10 +28,26 @@ function makeEntry(renderTemplate, node, reason, { content, templateId, template
     reason,
     provenance: node.provenance ?? [],
     ...(node.kind === "file" ? {
-      content: content ?? renderTemplate(templateId ?? node.templateId, { ...node, templateVersion: templateVersion ?? node.templateVersion }),
+      content: content ?? renderTemplate(templateId ?? node.templateId,
+        { ...node, templateVersion: templateVersion ?? node.templateVersion }, templateValues),
       templateId: templateId ?? node.templateId,
       templateVersion: templateVersion ?? node.templateVersion,
     } : {}),
+  };
+}
+
+function exampleTemplateValues(node, reference) {
+  if (!new Set([
+    "seed.example.injected-operation.composition",
+    "seed.example.injected-operation.memory-adapter",
+  ]).has(node.templateId)) return undefined;
+  const { specifiers } = resolveInjectedOperationExamplePaths(reference);
+  if (node.templateId === "seed.example.injected-operation.memory-adapter") {
+    return { contractSpecifier: specifiers.contract };
+  }
+  return {
+    useCaseSpecifier: specifiers.useCase,
+    adapterSpecifier: specifiers.adapter,
   };
 }
 
@@ -111,6 +128,8 @@ export function getArchitectureSeedPlan(reference, { includeRoots = [], selectio
     const definition = architectureDecisionCatalog.examples[item.id];
     for (const definitionNode of definition.nodes) {
       const node = allNodes.find((candidate) => candidate.nodeId === definitionNode.nodeId && candidate.owner === item.owner);
+      if (!node && (definitionNode.requires ?? []).some((extensionId) =>
+        !reference.extensionRecord.some((extension) => extension.id === extensionId && extension.enabled))) continue;
       if (!node) throw new TypeError(`Example "${item.id}" is unavailable for owner "${item.owner}"`);
       const parent = node.path.slice(0, node.path.lastIndexOf("/"));
       const parentNode = allNodes.find((candidate) => candidate.path === parent && candidate.owner === item.owner);
@@ -129,7 +148,9 @@ export function getArchitectureSeedPlan(reference, { includeRoots = [], selectio
         ["feature", "packages", "tests"].includes(node.role)) continue;
     if (![...selected.keys()].some((path) => path.startsWith(`${node.path}/`))) selected.delete(node.path);
   }
-  const entries = [...selected.values()].map((node) => makeEntry(renderTemplate, node, selectedReason(node)));
+  const entries = [...selected.values()].map((node) => makeEntry(renderTemplate, node, selectedReason(node), {
+    templateValues: exampleTemplateValues(node, reference),
+  }));
   for (const node of selected.values()) {
     if (node.kind !== "directory" || !node.markerTemplateId && !node.required) continue;
     const hasChildren = [...selected.keys()].some((candidate) => candidate.startsWith(`${node.path}/`));

@@ -9,6 +9,7 @@ import { localStateRules } from "#src/infrastructure/eslint/rules/architecture/u
 import uiModelPlacement from "#src/infrastructure/eslint/rules/architecture/ui-model-placement.js";
 import { uiModelPurityRules } from "#src/infrastructure/eslint/rules/architecture/ui-model-purity.js";
 import { coreBoundaryRules } from "#src/infrastructure/eslint/rules/architecture/core-boundaries.js";
+import { explicitPortDependencyRules } from "#src/infrastructure/eslint/rules/architecture/explicit-port-dependencies.js";
 import path from "node:path";
 
 import js from "@eslint/js";
@@ -119,6 +120,7 @@ const localArchitectureRules = {
     ...localStateRules,
     ...uiModelPurityRules,
     ...coreBoundaryRules,
+    ...explicitPortDependencyRules,
     "ui-model-placement": uiModelPlacement,
 
     "public-entrypoint-only": publicEntrypointOnly,
@@ -391,6 +393,7 @@ export function createBaseEslintConfig({ effectiveConfig, resolverContext }) {
       ...Object.fromEntries(Object.keys(localStateRules).map((name) => [`local/${name}`, "error"])),
       ...Object.fromEntries(Object.keys(uiModelPurityRules).map((name) => [`local/${name}`, "error"])),
       ...Object.fromEntries(Object.keys(coreBoundaryRules).map((name) => [`local/${name}`, "error"])),
+      "local/explicit-port-dependencies": "error",
       "local/ui-model-placement": "error",
 
       "local/no-self-public-entrypoint-import": [

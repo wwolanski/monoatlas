@@ -18,6 +18,7 @@ import { uiModelPlacement } from "#src/domain/rules/registry/architecture/ui-mod
 import { uiModelRuntimeBoundary, uiFormatterMapperBoundary } from "#src/domain/rules/registry/architecture/ui-model-purity.js";
 import { stylePolicyMessages } from "#src/domain/rules/registry/architecture/style-policy.js";
 import { applicationToInfrastructure } from "#src/domain/rules/registry/architecture/application-to-infrastructure.js";
+import { explicitPortDependencies } from "#src/domain/rules/registry/architecture/explicit-port-dependencies.js";
 import { applicationToUi } from "#src/domain/rules/registry/architecture/application-to-ui.js";
 import { crossModuleDeepImport } from "#src/domain/rules/registry/architecture/cross-module-deep-import.js";
 import { domainToApplication } from "#src/domain/rules/registry/architecture/domain-to-application.js";
@@ -106,6 +107,7 @@ export const architectureMessages = {
   domainToInfrastructure: configured(domainToInfrastructure),
   domainToUi: configured(domainToUi),
   applicationToInfrastructure: configured(applicationToInfrastructure),
+  explicitPortDependencies: configured(explicitPortDependencies),
   applicationToUi: configured(applicationToUi),
   uiToInfrastructure: configured(uiToInfrastructure),
   crossModuleDeepImport: configured(crossModuleDeepImport),

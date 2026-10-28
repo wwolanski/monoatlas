@@ -132,7 +132,7 @@ describe("M1 reserved public rule ID map", () => {
       expect(definition.subject, mapping.id).toBe(mapping.subject);
       expect(definition.kind, mapping.id).toBe(mapping.id === "TYPECHECK-001" ? "project-validation" : "rule");
     }
-    expect(definitionsById.size).toBe(195);
+    expect(definitionsById.size).toBe(196);
     expect(idMap.mappings.find(({ id }) => id === "WEB-001")).toMatchObject({
       family: "BOUNDARY",
       subject: "dependency-edge",

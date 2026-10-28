@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { architectureDecisionCatalog as catalog, createReferenceArchitecture, createSeedDesign, createSeedProject, getArchitectureOptions } from "@repoatlas/analyzer/architecture";
 import { architectureRequirementIds } from "@web/shared/lib/architecture-requirements.js";
 import { getSeedDecisionAvailability, setSeedDecision, setSeedExtension } from "@web/features/seed-design/domain/seed-configuration.js";
+import { architectureFromConfiguration } from "@web/features/seed-design/application/use-cases/project-seed-design.js";
 import type { SeedConfiguration } from "@web/features/seed-design/domain/seed-configuration.types.js";
 
 const baseline = catalog.blueprints["feature-layered"];
@@ -82,6 +83,38 @@ describe("structure capability transitions", () => {
     const disabled = setSeedExtension(selectedFromBilling, "global-state", false);
     expect(disabled.options.extensions["global-state"]).toBe(false);
     expect(disabled.featureConfigurations).toEqual(beforeFeatures);
+  });
+
+  it("stores explicit-ports overrides by feature and exports only the selected boundary", () => {
+    const configuration = configured();
+    configuration.featureConfigurations.orders.extensions = { "explicit-ports": true, "ui-state": true };
+    configuration.featureConfigurations.billing.extensions = { "explicit-ports": false };
+    const beforeBilling = structuredClone(configuration.featureConfigurations.billing);
+
+    const next = setSeedExtension(configuration, "explicit-ports", false, "orders");
+
+    expect(next.options).toEqual(configuration.options);
+    expect(next.featureConfigurations.orders.extensions).toEqual({ "explicit-ports": false, "ui-state": true });
+    expect(next.featureConfigurations.billing).toEqual(beforeBilling);
+    expect(next.featureConfigurations.orders.decisions).toEqual(configuration.featureConfigurations.orders.decisions);
+    expect(next.featureConfigurations.orders.presets).toEqual(configuration.featureConfigurations.orders.presets);
+
+    const architecture = architectureFromConfiguration(next);
+    expect(architecture.features).toMatchObject({
+      orders: { extensions: { "explicit-ports": false, "ui-state": true } },
+      billing: { extensions: { "explicit-ports": false } },
+    });
+    const resolved = project(next);
+    expect(resolved.references.find((reference) => reference.nodes.some((node) => node.owner === "orders" && node.role === "feature"))?.nodes.some((node) => node.nodeId === "feature.ports-dir")).toBe(false);
+    expect(resolved.references.find((reference) => reference.nodes.some((node) => node.owner === "billing" && node.role === "feature"))?.nodes.some((node) => node.nodeId === "feature.ports-dir")).toBe(false);
+
+    const enabled = setSeedExtension(next, "explicit-ports", true, "billing");
+    expect(enabled.featureConfigurations.orders.extensions).toEqual({ "explicit-ports": false, "ui-state": true });
+    expect(project(enabled).references.find((reference) => reference.nodes.some((node) => node.owner === "billing" && node.role === "feature"))?.nodes.some((node) => node.nodeId === "feature.ports-dir")).toBe(true);
+
+    const globalChange = setSeedExtension(enabled, "ui-state", false);
+    expect(globalChange.featureConfigurations.orders.extensions).toEqual({ "explicit-ports": false });
+    expect(globalChange.featureConfigurations.billing.extensions).toEqual({ "explicit-ports": true });
   });
 
   it("reconciles repository engine dependencies into repository choices and validates the result", () => {

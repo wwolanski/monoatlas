@@ -28,7 +28,7 @@ describe("module-aware architecture composition", () => {
     expect(architectureDecisionCatalog.configurationCategories).toEqual({
       project: expect.objectContaining({ label: "Project", identity: { icon: "folder-tree", color: "slate" }, modules: ["core"],
         starterAreas: ["repository.app-routes", "repository.app-providers", "repository.assets", "repository.shared-domain-dir", "repository.shared-lib", "repository.shared-ui"] }),
-      application: expect.objectContaining({ label: "Application", identity: { icon: "workflow", color: "blue" }, modules: ["application", "domain", "composition"], starterAreas: [] }),
+      application: expect.objectContaining({ label: "Application", identity: { icon: "workflow", color: "blue" }, modules: ["application", "explicit-ports", "domain", "composition"], starterAreas: [] }),
       backend: expect.objectContaining({ label: "Backend", identity: { icon: "network", color: "violet" }, modules: ["backend-integration", "transport"], starterAreas: [] }),
       state: expect.objectContaining({ label: "State", identity: { icon: "database", color: "teal" }, modules: ["global-state", "client-state", "ui-state", "workflow-state", "server-cache"], starterAreas: [] }),
       ui: expect.objectContaining({ label: "UI", identity: { icon: "panels", color: "amber" }, modules: ["ui", "styling", "global-styles"],
