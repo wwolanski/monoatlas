@@ -14,6 +14,7 @@ import {
 } from "@/infrastructure/eslint/rules/architecture/package-boundaries.js";
 import { packageForSpecifier } from "@/infrastructure/repository/package-context.js";
 import { scanPackageInventory } from "@/infrastructure/repository/package-inventory.js";
+import { resolveEslintModule } from "@/infrastructure/repository/eslint-module-resolver.js";
 
 RuleTester.describe = describe;
 RuleTester.it = it;
@@ -35,6 +36,9 @@ fs.writeFileSync(path.join(directory("beta"), "src", "index.ts"), "export const 
 fs.writeFileSync(path.join(directory("beta"), "src", "public.ts"), "export const publicSubpath = 1;\n");
 fs.writeFileSync(path.join(directory("alpha"), "src", "infrastructure", "db.ts"), "export const db = 1;\n");
 fs.writeFileSync(path.join(directory("alpha"), "src", "domain", "model.ts"), "export const model = 1;\n");
+const linkedPackageDirectory = path.join(root, "node_modules", "@example");
+fs.mkdirSync(linkedPackageDirectory, { recursive: true });
+fs.symlinkSync(directory("beta"), path.join(linkedPackageDirectory, "beta"), "dir");
 fs.mkdirSync(path.join(root, "client", "src"), { recursive: true });
 const tsconfigPath = path.join(root, "tsconfig.json");
 fs.writeFileSync(tsconfigPath, JSON.stringify({
@@ -71,6 +75,13 @@ const typescriptAliasSettings = {
   repoatlas: {
     ...settings.repoatlas,
     resolverCacheKey: "package-boundaries-typescript-alias",
+  },
+};
+const symlinkResolvedPackageSettings = {
+  ...typescriptAliasSettings,
+  repoatlas: {
+    ...typescriptAliasSettings.repoatlas,
+    resolverCacheKey: "package-boundaries-symlink-resolved-package",
   },
 };
 const allowedBetaAliasSettings = {
@@ -152,10 +163,18 @@ const alphaPackageTestFile = path.join(directory("alpha"), "tests", "ownership.t
 const clientFile = path.join(root, "client", "src", "consumer.ts");
 const privateCrossPackageImport = 'import { secret } from "../../../beta/' + 'src/internal.js";';
 
+it("resolves package-name imports through workspace symlinks", () => {
+  for (const specifier of ["@example/beta", "@example/beta/public"]) {
+    expect(resolveEslintModule({ filename: clientFile, settings: symlinkResolvedPackageSettings }, specifier)).toBeTruthy();
+  }
+});
+
 tester.run("no-private-package-imports", noPrivatePackageImports, {
   valid: [
     { code: 'import { value } from "@example/beta/public";', filename: clientFile, settings },
     { code: 'import { value } from "@example/beta";', filename: clientFile, settings },
+    { code: 'import { value } from "@example/beta";', filename: clientFile, settings: symlinkResolvedPackageSettings },
+    { code: 'import { publicSubpath } from "@example/beta/public";', filename: clientFile, settings: symlinkResolvedPackageSettings },
     { code: 'import { value } from "@example/beta";', filename: alphaFile, settings },
     { code: 'import { model } from "@alpha/domain/model";', filename: alphaFile, settings: typescriptAliasSettings },
     { code: 'import { model } from "#src/domain/model.js";', filename: alphaInfrastructureFile, settings },
@@ -177,6 +196,12 @@ tester.run("no-private-package-imports", noPrivatePackageImports, {
       code: 'import { value } from "@example/beta/internal";',
       filename: clientFile,
       settings,
+      errors: [{ messageId: "privatePackageImport" }],
+    },
+    {
+      code: 'import { secret } from "@example/beta/src/internal";',
+      filename: clientFile,
+      settings: symlinkResolvedPackageSettings,
       errors: [{ messageId: "privatePackageImport" }],
     },
     {

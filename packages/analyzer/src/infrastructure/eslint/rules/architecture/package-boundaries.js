@@ -42,10 +42,12 @@ export const noPrivatePackageImports = {
     messages: { privatePackageImport: architectureMessages.privatePackageImport.message },
   },
   create(context) {
-    return inspect(context, ({ node, specifier, sourcePackage, targetPackage, target }) => {
+    return inspect(context, ({ node, specifier, sourcePackage, targetPackage }) => {
       if (targetPackage.policy.enforcePublicImports === false) return;
       if (sourcePackage?.root === targetPackage.root) return;
-      const validPublicSpecifier = !target && packageExportAllows(targetPackage, specifier);
+      const isPackageNameSpecifier = specifier === targetPackage.name ||
+        specifier.startsWith(`${targetPackage.name}/`);
+      const validPublicSpecifier = isPackageNameSpecifier && packageExportAllows(targetPackage, specifier);
       if (validPublicSpecifier) return;
       context.report({
         node,
