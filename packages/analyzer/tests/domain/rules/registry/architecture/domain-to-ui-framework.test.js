@@ -7,7 +7,7 @@ describe("BOUNDARY-011 domainToUiFramework", () => {
   it("keeps the stable registry identity and executor contract", () => {
     expectRegistryRule(domainToUiFramework, {
       code: "BOUNDARY-011",
-      provider: "eslint-plugin-boundaries",
+      provider: null,
       certainty: "deterministic",
       defaultSeverity: "error",
       executors: [
@@ -16,6 +16,13 @@ describe("BOUNDARY-011 domainToUiFramework", () => {
           integration: "eslint-plugin",
           rule: "boundaries/dependencies",
           file: "src/infrastructure/eslint/create-config.js",
+        },
+        {
+          provider: "repoatlas",
+          integration: "custom-eslint-rule",
+          rule: "local/package-domain-presentation-boundary",
+          messageIds: ["violation"],
+          file: "src/infrastructure/eslint/rules/architecture/core-boundaries.js",
         },
       ],
     });

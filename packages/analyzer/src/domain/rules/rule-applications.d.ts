@@ -7,7 +7,7 @@ export interface RuleApplication {
   readonly summary: string;
   readonly scope: "repository" | "feature";
   readonly owner: string;
-  readonly target: { readonly id: string; readonly owner: string; readonly module: string; readonly paths: readonly string[]; readonly selector?: Readonly<Record<string, readonly string[]>> };
+  readonly target: { readonly id: string; readonly owner: string; readonly module: string; readonly paths: readonly string[]; readonly excludedPaths?: readonly string[]; readonly selector?: Readonly<Record<string, readonly string[]>> };
   readonly parameters: Readonly<Record<string, unknown>>;
   readonly conditions: readonly unknown[];
   readonly origins: readonly unknown[];

@@ -131,6 +131,8 @@ export function previewArchitectureDecision(input: DecisionPreviewInput): Archit
 export function reconcileArchitectureDecision(input: DecisionPreviewInput): ArchitectureDecisionCandidate;
 export function resolveRuleApplications(input?: {
   readonly references?: readonly DecisionReferenceArchitecture[];
+  /** Observed package layer roots. Flat packages have no role applications. */
+  readonly packageRoles?: readonly { readonly owner: string; readonly packagePath: string; readonly path: string; readonly excludedPaths?: readonly string[]; readonly role: string; readonly layout: "layered" | "auto" }[];
   readonly rules?: Readonly<Record<string, unknown>>;
   readonly registry?: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
 }): RuleApplicationModel;

@@ -14,6 +14,7 @@ function inspectionText(inspection) {
     "Checks: not run; policies below describe declared intent.",
   ];
   if (inspection.feature) lines.push(`Feature: ${inspection.feature.name} (${inspection.feature.path})`);
+  if (inspection.package) lines.push(`Package: ${inspection.package.name} (${inspection.package.path}); layout: ${inspection.package.layout}; role: ${inspection.package.role ?? "unclassified"}; enabled: ${inspection.package.enabled}`);
   lines.push(...portsAndAdaptersText("Declared ports and adapters relations", inspection.portsAndAdapters));
   if (node) {
     lines.push(`Boundary: ${node.path}`, `Role: ${node.role}`, `Module: ${node.module ?? node.role}`, node.description,

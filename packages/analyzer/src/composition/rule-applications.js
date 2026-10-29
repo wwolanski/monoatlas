@@ -1,13 +1,13 @@
 import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
 import { evaluatePolicyEffect, getPolicyEffectProjection } from "#src/domain/architecture/policy-contract.js";
-import { getCorePolicyEffectTargetRootIds } from "#src/domain/architecture/core-boundary-contract.js";
+import { getCorePolicyEffectTargetRootIds, packageCoreBoundaryRuleIds } from "#src/domain/architecture/core-boundary-contract.js";
 import { composeRuleApplications } from "#src/domain/rules/rule-applications.js";
 import { resolveArchitecturePolicyModel, validatePartialPolicyEffectRegistry } from "#src/composition/policy-effects.js";
 
 export { compareRuleApplications } from "#src/domain/rules/rule-applications.js";
 
 /** The architecture/rules join is browser safe and shared by analysis and inspection. */
-export function resolveRuleApplications({ references = [], rules = {}, registry = lintMessageRegistry } = {}) {
+export function resolveRuleApplications({ references = [], packageRoles = [], rules = {}, registry = lintMessageRegistry } = {}) {
   const definitions = Object.values(registry).flatMap(Object.values);
   if (registry !== lintMessageRegistry) validatePartialPolicyEffectRegistry(registry);
   const model = resolveArchitecturePolicyModel({ references });
@@ -39,6 +39,17 @@ export function resolveRuleApplications({ references = [], rules = {}, registry 
     };
   }));
   const mapped = new Set(model.effects.flatMap((effect) => effect.checks.map(({ rule }) => rule)));
+  for (const context of packageRoles) {
+    for (const ruleId of packageCoreBoundaryRuleIds(context.role)) {
+      sources.push({ ruleId, scope: "repository", owner: "repository",
+        target: { id: `package:${context.packagePath}:${context.role}`, owner: context.owner, module: context.role,
+          selector: { role: [context.role] }, paths: [context.path], excludedPaths: context.excludedPaths ?? [] },
+        parameters: ["BOUNDARY-011", "BOUNDARY-012"].includes(ruleId) ? {} : { activation: context.role },
+        conditions: [], origins: [{ kind: "package-policy", path: context.packagePath, layout: context.layout }],
+        applicability: "applicable", unresolvedInputs: [] });
+      if (!references.length) mapped.add(ruleId);
+    }
+  }
   for (const definition of definitions) {
     if (mapped.has(definition.code)) continue;
     const inputs = definition.configuration.inputs.filter(({ path }) => path === "architecture" || path.startsWith("architecture."));

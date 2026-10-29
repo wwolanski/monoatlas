@@ -1,11 +1,20 @@
 import { inspectRepositoryPath as inspect } from "#src/application/inspection/inspect-repository-path.js";
-import { observeInspectionTarget, locateInspectionFeature } from "#src/infrastructure/repository/path-inspection.js";
+import { observeInspectionTarget, locateInspectionFeature, locateInspectionPackage } from "#src/infrastructure/repository/path-inspection.js";
 import { repositoryControlCoverage } from "#src/infrastructure/repository/control-coverage.js";
 import { resolveArchitecturePolicyModel, getArchitecturePolicyInspection } from "#src/composition/policy-effects.js";
 import { resolveRepositoryConfig } from "#src/domain/configuration/repository-config.js";
 import { previewArchitectureDecision } from "#src/composition/decision-preview.js";
 import { resolveRuleApplications } from "#src/composition/rule-applications.js";
 import { ruleApplicationReferences } from "#src/infrastructure/repository/rule-application-context.js";
+import { packageRoleContexts } from "#src/infrastructure/repository/package-context.js";
+
+function inspectPackageApplications({ config, packageContext, path }) {
+  const packageRoles = packageRoleContexts(config, config.root).filter((context) => context.packagePath === packageContext.path &&
+    (path === context.path || path.startsWith(`${context.path}/`)));
+  const model = resolveRuleApplications({ packageRoles, rules: config.rules });
+  model.applications = model.applications.filter((application) => application.target.owner === packageContext.name);
+  return model;
+}
 
 function inspectArchitecturePolicies({ reference, path, kind, coverage, feature, rules }) {
   const model = resolveArchitecturePolicyModel({ references: [reference] });
@@ -20,7 +29,7 @@ function inspectArchitecturePolicies({ reference, path, kind, coverage, feature,
 
 /** Synchronous inspection observes repository state without executing checks or extensions. */
 export function inspectRepositoryPath({ root = process.cwd(), target } = {}) {
-  return inspect({ root, target }, { observeInspectionTarget, locateInspectionFeature, repositoryControlCoverage, inspectArchitecturePolicies });
+  return inspect({ root, target }, { observeInspectionTarget, locateInspectionFeature, locateInspectionPackage, repositoryControlCoverage, inspectArchitecturePolicies, inspectPackageApplications });
 }
 
 /** Read the persisted configuration and identify an owner without loading extensions. */

@@ -16,7 +16,7 @@ export function getNodeInspection(node, decisions = [], policies = [], flows = [
   const owner = node.module ?? node.role;
   const wholeFeature = node.role === "feature";
   const relevantPolicies = uniqueById(policies.filter((policy) =>
-    wholeFeature || node.policyIds?.includes(policy.id)));
+    wholeFeature ? policy.targetOwners?.includes(node.owner) ?? true : node.policyIds?.includes(policy.id)));
   const relevantDecisions = uniqueById(decisions.filter((decision) =>
     decision.active && (wholeFeature || decision.module === owner || decision.affectedModules.includes(owner))));
   const relevantFlows = uniqueById(flows.filter((flow) =>

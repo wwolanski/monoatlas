@@ -3,6 +3,7 @@ import { createReferenceArchitecture } from "#src/domain/architecture/reference.
 import { getNodeInspection, resolveArchitecturePath } from "#src/domain/architecture/node-inspection.js";
 import { resolveRepositoryConfig } from "#src/domain/configuration/repository-config.js";
 import { createPortAdapterGraph, getDeclaredPortAdapterRelations } from "#src/domain/architecture/port-adapter-relations.js";
+import { inspectPackageContext } from "#src/domain/architecture/package-inspection.js";
 
 function unsupportedArchitecture(architecture) {
   if (architecture === undefined || architecture === null) return "no-profile";
@@ -19,7 +20,7 @@ function unsupportedArchitecture(architecture) {
  * Observation validates the target and returns its canonical repository-relative
  * address, existence and raw configuration. Feature lookup uses a fresh resolver.
  */
-export function inspectRepositoryPath({ root, target }, { observeInspectionTarget, locateInspectionFeature, repositoryControlCoverage, inspectArchitecturePolicies }) {
+export function inspectRepositoryPath({ root, target }, { observeInspectionTarget, locateInspectionFeature, locateInspectionPackage, repositoryControlCoverage, inspectArchitecturePolicies, inspectPackageApplications }) {
   const { repositoryRoot, absoluteTarget, existence, directory, parsed, relativePath } = observeInspectionTarget({ root, target });
   const unsupported = unsupportedArchitecture(parsed?.architecture);
   const result = {
@@ -30,6 +31,7 @@ export function inspectRepositoryPath({ root, target }, { observeInspectionTarge
     existence,
     architecture: parsed?.architecture ? { profile: parsed.architecture.profile ?? "feature-layered", version: parsed.architecture.version ?? null } : null,
     feature: null,
+    package: null,
     node: null,
     module: null,
     context: { rules: [], reviews: [], decisions: [], presets: [], policies: [], flows: [] },
@@ -42,6 +44,18 @@ export function inspectRepositoryPath({ root, target }, { observeInspectionTarge
   };
   if (unsupported && unsupported !== "no-profile") return result;
   const config = resolveRepositoryConfig(parsed, directory);
+  const packageContext = locateInspectionPackage?.({ absoluteTarget, repositoryRoot, config });
+  if (packageContext) {
+    const reference = config.architecture ? createReferenceArchitecture({ architecture: config.architecture, paths: config.paths }) : null;
+    const { node, context } = inspectPackageContext(packageContext, reference?.policyBindings);
+    result.package = packageContext;
+    result.node = node;
+    result.context = context;
+    result.status = result.path === node.path ? existence.exists ? "declared" : "missing-declared" : "within-boundary";
+    result.applications = inspectPackageApplications({ config, packageContext, path: result.path });
+    result.coverage = repositoryControlCoverage({ config, rules: context.rules, reviews: context.reviews, path: result.path, ruleApplications: result.applications });
+    return result;
+  }
   if (!config.architecture) return result;
   result.architecture = { profile: config.architecture.profile, version: config.architecture.version };
   const { feature, validFeature, path: featurePath } = locateInspectionFeature({ absoluteTarget, repositoryRoot, existence, config });

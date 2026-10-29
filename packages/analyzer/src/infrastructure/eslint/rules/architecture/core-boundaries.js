@@ -1,5 +1,11 @@
+import path from "node:path";
+
 import { architectureDecisionCatalog } from "#src/domain/architecture/decisions.js";
-import { evaluateCorePolicyEffect } from "#src/domain/architecture/core-boundary-contract.js";
+import {
+  evaluateCorePolicyEffect,
+  evaluatePackageCoreBoundary,
+  packageCoreBoundaryRuleIds,
+} from "#src/domain/architecture/core-boundary-contract.js";
 import { resolvePolicyEffectMetadata } from "#src/domain/architecture/policy-effect-metadata.js";
 import { lintMessageRegistry } from "#src/domain/rules/registry/index.js";
 import { beginRuleObservation } from "#src/infrastructure/eslint/execution-observation.js";
@@ -8,6 +14,7 @@ import { stateContext } from "#src/infrastructure/eslint/rules/architecture/stat
 import { createImportOrigins } from "#src/infrastructure/repository/import-origins.js";
 import { moduleDependencyVisitors } from "#src/infrastructure/repository/module-dependency-visitors.js";
 import { staticModuleSpecifier } from "#src/infrastructure/repository/module-specifier-resolver.js";
+import { packageRoleContext } from "#src/infrastructure/repository/package-context.js";
 
 function dependencyVisitors(context, state, report, uncertain) {
   const resolve = createImportOrigins(state.settings, state.cwd, {
@@ -27,10 +34,11 @@ function dependencyVisitors(context, state, report, uncertain) {
           : item.imported?.name ?? item.imported?.value ?? item.local?.name ?? "*") : ["*"];
     const packages = new Set(names.flatMap((name) => resolve(state.filename, specifier, name))
       .map((origin) => origin.package).filter(Boolean));
+    packages.add(specifier);
     // One address can forward several symbols from the same forbidden package.
     // The requirement is one dependency edge, irrespective of symbol count.
     for (const dependencyPackage of packages) {
-      if (report(source, { dependencyPackage })) break;
+      if (report(source, { dependencyPackage, dependencySpecifier: dependencyPackage })) break;
     }
   }, context);
   return {
@@ -42,7 +50,7 @@ function dependencyVisitors(context, state, report, uncertain) {
   };
 }
 
-function rule(ruleId, kind) {
+function rule(ruleId, kind, { packageOnly = false, packageExecutorRule = null } = {}) {
   const definition = Object.values(lintMessageRegistry.architecture).find((entry) => entry.code === ruleId);
   return {
     meta: {
@@ -50,22 +58,42 @@ function rule(ruleId, kind) {
       messages: { violation: definition.message },
     },
     create(context) {
-      const state = stateContext(context);
-      if (!state?.node) return {};
-      const effects = resolvePolicyEffectMetadata(architectureDecisionCatalog, [state.reference]).effects
-        .filter((effect) => effect.checks.some((check) => check.rule === ruleId));
-      const input = { reference: state.reference, node: state.node };
-      const active = effects.filter((effect) => !["out-of-scope", "unknown", "unsupported"]
-        .includes(evaluateCorePolicyEffect(effect, input).permission));
-      if (!active.length) return {};
-      const observation = beginRuleObservation(context, { ruleId, executor: definition.executors[0] });
+      const settings = context.settings?.repoatlas ?? {};
+      const cwd = context.cwd ?? process.cwd();
+      const filename = context.physicalFilename ?? context.filename;
+      const packageRole = packageRoleContext(filename, settings, cwd);
+      const packageApplies = packageRole && packageCoreBoundaryRuleIds(packageRole.role).includes(ruleId) &&
+        !["out-of-scope", "unknown", "unsupported"]
+          .includes(evaluatePackageCoreBoundary(ruleId, packageRole).permission);
+
+      const state = packageOnly ? null : stateContext(context);
+      const effects = state?.node
+        ? resolvePolicyEffectMetadata(architectureDecisionCatalog, [state.reference]).effects
+          .filter((effect) => effect.checks.some((check) => check.rule === ruleId))
+        : [];
+      const input = state?.node ? { reference: state.reference, node: state.node } : null;
+      const active = input ? effects.filter((effect) => !["out-of-scope", "unknown", "unsupported"]
+        .includes(evaluateCorePolicyEffect(effect, input).permission)) : [];
+      if (!packageApplies && !active.length) return {};
+      const executor = packageOnly
+        ? definition.executors.find(({ rule }) => rule === packageExecutorRule)
+        : definition.executors[0];
+      const observation = beginRuleObservation(context, { ruleId, executor });
       const report = (node, facts) => {
-        if (!active.some((effect) => evaluateCorePolicyEffect(effect, { ...input, facts }).permission === "forbidden")) return false;
+        const packageViolation = packageApplies &&
+          evaluatePackageCoreBoundary(ruleId, packageRole, facts).permission === "forbidden";
+        const featureViolation = active.some((effect) =>
+          evaluateCorePolicyEffect(effect, { ...input, facts }).permission === "forbidden");
+        if (!packageViolation && !featureViolation) return false;
         context.report({ node, messageId: "violation" });
         return true;
       };
       const visitors = kind === "dependency"
-        ? dependencyVisitors(context, state, report, (reason) => observation.uncertain(reason))
+        ? dependencyVisitors(context, state ?? {
+          settings,
+          cwd,
+          filename: path.resolve(cwd, filename),
+        }, report, (reason) => observation.uncertain(reason))
         : coreIoVisitors(context, (node, facts) => report(node, { ...facts, directIo: true }),
           (_node, reason) => observation.uncertain(reason));
       return { ...visitors, "Program:exit": () => observation.complete() };
@@ -74,6 +102,14 @@ function rule(ruleId, kind) {
 }
 
 export const coreBoundaryRules = Object.freeze({
+  "package-domain-presentation-boundary": rule("BOUNDARY-011", "dependency", {
+    packageOnly: true,
+    packageExecutorRule: "local/package-domain-presentation-boundary",
+  }),
+  "package-domain-infrastructure-boundary": rule("BOUNDARY-012", "dependency", {
+    packageOnly: true,
+    packageExecutorRule: "local/package-domain-infrastructure-boundary",
+  }),
   "application-presentation-boundary": rule("BOUNDARY-035", "dependency"),
   "application-transport-boundary": rule("BOUNDARY-036", "dependency"),
   "core-direct-io": rule("BOUNDARY-037", "io"),

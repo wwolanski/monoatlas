@@ -135,6 +135,7 @@ export interface ArchitecturePolicyDefinition {
   readonly label: string;
   readonly description: string;
   readonly modules: readonly string[];
+  readonly nodeIds?: readonly string[];
   readonly checks: readonly ArchitecturePolicyCheckDefinition[];
 }
 
@@ -588,6 +589,7 @@ export interface ArchitecturePolicyBinding extends ArchitecturePolicyDefinition 
   readonly id: string;
   readonly modules: string[];
   readonly origins: ArchitectureOrigin[];
+  readonly targetOwners?: readonly string[];
 }
 
 export interface ArchitectureFlow {

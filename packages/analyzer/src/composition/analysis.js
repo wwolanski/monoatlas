@@ -19,6 +19,7 @@ import { checkClientTesting } from "#src/infrastructure/repository/checks/client
 import { runTypecheck } from "#src/infrastructure/typescript/typecheck.js";
 import { runKnip } from "#src/infrastructure/knip/knip.js";
 import { ruleApplicationReferences } from "#src/infrastructure/repository/rule-application-context.js";
+import { packageRoleContexts } from "#src/infrastructure/repository/package-context.js";
 import { resolveRuleApplications } from "#src/composition/rule-applications.js";
 import { runPortAdapterObservationStage } from "#src/infrastructure/repository/port-adapter-observation.js";
 
@@ -50,6 +51,6 @@ const stages = analysisStages.map((stage) => ({ ...stage,
 export function analyzeRepository(options = {}) {
   return analyze({ createResolverContext, resolveRepositoryRoot, loadConfig, validateRepositoryLayout,
     loadWorkspaceCustomization, repositoryControlCoverage, stages,
-    resolveRuleApplications: ({ config, registry }) => resolveRuleApplications({ references: ruleApplicationReferences(config), rules: config.rules, registry }),
+    resolveRuleApplications: ({ config, registry }) => resolveRuleApplications({ references: ruleApplicationReferences(config), packageRoles: packageRoleContexts(config, config.root), rules: config.rules, registry }),
   }, { root: process.cwd(), ...options });
 }

@@ -46,8 +46,16 @@ describe("public architecture node inspection", () => {
       expect(inspected.policies.map(({ id }) => id)).toEqual(["style-ownership"]);
       expect(inspected.reviews).toEqual([]);
     } else if (selected.owner === "repository" && selected.module !== "transport") {
-      expect(inspected.policies.map(({ id }) => id)).toEqual(selected.module === "core" ? ["core-boundaries"] : []);
-      expect(inspected.reviews).toEqual([]);
+      const expectedPolicies = [
+        ...(selected.module === "core" ? ["core-boundaries", "domain-responsibility-review"] : []),
+        ...(selected.nodeId.startsWith("repository.app-") ? ["repository-app-review"] : []),
+      ];
+      expect(inspected.policies.map(({ id }) => id)).toEqual(expectedPolicies);
+      if (selected.nodeId === "repository.app-providers" || selected.nodeId === "repository.app-dependencies") {
+        expect(inspected.reviews).toEqual(expect.arrayContaining([expect.objectContaining({ label: "Application bootstrap review" })]));
+      } else if (selected.module === "core") {
+        expect(inspected.reviews).toEqual(expect.arrayContaining([expect.objectContaining({ label: "Domain invariants and purity review" })]));
+      }
     }
   });
 
@@ -84,8 +92,45 @@ describe("public architecture node inspection", () => {
     const feature = getNodeInspection(node("src/features/orders"), reference.decisionRecord, reference.policyBindings, reference.flows);
     expect(feature.decisions).toEqual(reference.decisionRecord.filter(({ active }) => active));
     expect(feature.flows).toEqual(reference.flows);
-    expect(feature.policies).toEqual(reference.policyBindings);
-    expect(getNodeInspection(node("src/features/orders/domain"), reference.decisionRecord, reference.policyBindings, reference.flows).reviews).toEqual([]);
+    expect(feature.policies.map(({ id }) => id)).toContain("public-consumer-contract-review");
+    expect(feature.policies.map(({ id }) => id)).toContain("domain-responsibility-review");
+    expect(feature.policies.map(({ id }) => id)).not.toEqual(expect.arrayContaining([
+      "repository-app-review", "shared-ui-contract-review", "core-boundaries",
+    ]));
+    expect(feature.reviews).toEqual(expect.arrayContaining([
+      expect.objectContaining({ label: "Public consumer contract review" }),
+      expect.objectContaining({ label: "Domain invariants and purity review" }),
+    ]));
+    expect(feature.reviews).not.toEqual(expect.arrayContaining([
+      expect.objectContaining({ label: "Application bootstrap review" }),
+      expect.objectContaining({ label: "Shared UI contract review" }),
+    ]));
+    expect(getNodeInspection(node("src/features/orders/domain"), reference.decisionRecord, reference.policyBindings, reference.flows).reviews)
+      .toEqual(expect.arrayContaining([expect.objectContaining({ label: "Domain invariants and purity review" })]));
+  });
+
+  it("projects responsibility review guidance onto domain, application, infrastructure and public nodes", () => {
+    const domain = getNodeInspection(node("src/features/orders/domain"), reference.decisionRecord, reference.policyBindings, reference.flows);
+    const application = getNodeInspection(node("src/features/orders/application"), reference.decisionRecord, reference.policyBindings, reference.flows);
+    const infrastructure = getNodeInspection(node("src/features/orders/infrastructure"), reference.decisionRecord, reference.policyBindings, reference.flows);
+    const publicEntry = getNodeInspection(node("src/features/orders/index.ts"), reference.decisionRecord, reference.policyBindings, reference.flows);
+
+    expect(domain.reviews).toEqual(expect.arrayContaining([expect.objectContaining({ label: "Domain invariants and purity review" })]));
+    expect(application.reviews).toEqual(expect.arrayContaining([expect.objectContaining({ label: "Application use-case behavior review" })]));
+    expect(infrastructure.reviews).toEqual(expect.arrayContaining([expect.objectContaining({ label: "Infrastructure ingress and mapping review" })]));
+    expect(publicEntry.reviews).toEqual(expect.arrayContaining([expect.objectContaining({ label: "Public consumer contract review" })]));
+    expect(infrastructure.reviews.every(({ id }) => id.includes("infrastructure-adapter-review"))).toBe(true);
+    expect(infrastructure.policies.find(({ id }) => id === "infrastructure-adapter-review").checks).toEqual([
+      expect.objectContaining({ kind: "review", rules: [] }),
+    ]);
+  });
+
+  it("keeps fixed infrastructure guidance on the base node when ports and adapters are disabled", () => {
+    const minimal = createReferenceArchitecture({ featureName: "orders", architecture: { extensions: { "ports-and-adapters": false } } });
+    const infrastructure = minimal.nodes.find(({ nodeId }) => nodeId === "feature.infrastructure");
+    const inspected = getNodeInspection(infrastructure, minimal.decisionRecord, minimal.policyBindings, minimal.flows);
+    expect(inspected.reviews).toEqual(expect.arrayContaining([expect.objectContaining({ label: "Infrastructure ingress and mapping review" })]));
+    expect(minimal.nodes.some(({ nodeId }) => nodeId === "feature.adapters-dir")).toBe(false);
   });
 
   it("deduplicates rules, reviews, decisions and flows while preserving module ownership", () => {

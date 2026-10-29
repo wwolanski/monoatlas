@@ -1,0 +1,385 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+const repository = fileURLToPath(new URL("../../", import.meta.url));
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-package-core-"));
+const consumer = path.join(scratch, "consumer");
+const npm = process.platform === "win32" ? "npm.cmd" : "npm";
+const ids = ["BOUNDARY-011", "BOUNDARY-012", "BOUNDARY-017", "BOUNDARY-018", "BOUNDARY-035", "BOUNDARY-036", "BOUNDARY-037", "BOUNDARY-038"];
+let cli = path.join(repository, "packages/cli/bin/repoatlas.js");
+let passed = false;
+
+function run(executable, args, cwd = consumer, status = 0) {
+  const result = spawnSync(executable, args, {
+    cwd,
+    encoding: "utf8",
+    maxBuffer: 16 * 1024 * 1024,
+    timeout: 180_000,
+    env: { ...process.env, CI: "1", NO_COLOR: "1" },
+  });
+  if (result.error) throw result.error;
+  assert.equal(result.status, status, `${executable} ${args.join(" ")}\n${result.stdout}\n${result.stderr}`);
+  return result.stdout;
+}
+
+function write(relativePath, contents) {
+  const target = path.join(consumer, relativePath);
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  fs.writeFileSync(target, contents);
+  return target;
+}
+
+function command(args, status = 0) {
+  return JSON.parse(run(process.execPath, [cli, ...args, "--format", "json"], consumer, status));
+}
+
+function textCommand(args, status = 0) {
+  return run(process.execPath, [cli, ...args, "--format", "text"], consumer, status);
+}
+
+function lint(status = 1) {
+  const result = command(["lint", "--eslint-only"], status);
+  assert.deepEqual(result.errors, [], "package fixtures must not fail because an analyzer or provider failed");
+  return result;
+}
+
+function diagnosticsFor(result, relativePath) {
+  return result.diagnostics.filter(({ location }) => location?.file === relativePath);
+}
+
+function assertOneRule(result, relativePath, ruleId) {
+  const diagnostics = diagnosticsFor(result, relativePath);
+  assert.deepEqual(diagnostics.map(({ ruleId: actual }) => actual), [ruleId],
+    `expected only ${ruleId} at ${relativePath}; received ${JSON.stringify(diagnostics)}`);
+}
+
+function assertHasRule(result, relativePath, ruleId) {
+  assert.ok(diagnosticsFor(result, relativePath).some(({ ruleId: actual }) => actual === ruleId),
+    `expected ${ruleId} at ${relativePath}; received ${JSON.stringify(diagnosticsFor(result, relativePath))}`);
+}
+
+function executionFor(result, relativePath, ruleId) {
+  const record = result.execution.records.find((entry) => entry.ruleId === ruleId &&
+    entry.scope.paths.includes(relativePath));
+  assert.ok(record, `expected per-file execution evidence for ${ruleId} at ${relativePath}`);
+  assert.equal(record.status, "completed");
+  assert.ok(record.scope.description.length > 0);
+  return record;
+}
+
+function saveConfig(mutator) {
+  const configPath = path.join(consumer, ".repoatlas/config.yaml");
+  const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
+  mutator(config);
+  fs.writeFileSync(configPath, `${JSON.stringify(config, null, 2)}\n`);
+  return config;
+}
+
+function configurePackage(config, relativePath, entry) {
+  config.packagePolicy ??= { enabled: true, defaultLayout: "flat", packages: {} };
+  config.packagePolicy.packages ??= {};
+  config.packagePolicy.packages[relativePath] = entry;
+}
+
+function ruleControl(config, ruleId, control) {
+  config.rules[ruleId] = {
+    enabled: true,
+    severity: "error",
+    options: {},
+    exceptions: [],
+    ...config.rules[ruleId],
+    ...control,
+  };
+}
+
+function packageManifest(name, exports = { ".": "./src/index.mjs" }, dependencies = {}) {
+  return JSON.stringify({ name, version: "1.0.0", type: "module", exports, dependencies }, null, 2);
+}
+
+const packageEntry = (layout, overrides = {}) => ({
+  enabled: true,
+  layout,
+  layers: {
+    domain: "src/domain",
+    application: "src/application",
+    infrastructure: "src/infrastructure",
+    ui: "src/ui",
+    composition: "src/composition",
+    ...overrides.layers,
+  },
+  sourceEntrypoints: [],
+  allowedDependencies: null,
+  enforcePublicImports: true,
+  typeLocality: false,
+  ...overrides,
+});
+
+try {
+  fs.mkdirSync(consumer);
+  run("git", ["init", "--quiet"]);
+  run(process.execPath, [path.join(repository, "packages/cli/bin/repoatlas.js"), "seed", "--feature", "orders", "--format", "json"]);
+
+  const tarballs = ["analyzer", "cli"].map((name) => {
+    const packed = JSON.parse(run(npm, ["pack", "--json", "--pack-destination", scratch], path.join(repository, "packages", name)));
+    return path.join(scratch, packed[0].filename);
+  });
+  run(npm, ["install", "--offline", "--no-audit", "--no-fund", "--no-save", "--no-package-lock", ...tarballs]);
+  cli = path.join(consumer, "node_modules/@repoatlas/cli/bin/repoatlas.js");
+  assert.ok(fs.existsSync(cli), "acceptance must run the installed CLI tarball");
+  write("node_modules/axios/package.json", JSON.stringify({
+    name: "axios", version: "0.0.0-acceptance", type: "module", main: "index.mjs", exports: { ".": "./index.mjs" },
+  }));
+  write("node_modules/axios/index.mjs", "export default {};\n");
+
+  const packagePaths = {
+    layered: "packages/layered",
+    automatic: "packages/automatic",
+    flat: "packages/flat",
+    alpha: "packages/alpha",
+    beta: "packages/beta",
+    mapped: "packages/mapped",
+  };
+  saveConfig((config) => {
+    config.paths.packages = "packages";
+    config.packagePolicy = {
+      enabled: true,
+      defaultLayout: "flat",
+      typeLocality: false,
+      packages: {
+        [packagePaths.layered]: packageEntry("layered", {
+          layers: {
+            domain: "src/core",
+            application: "src/use",
+            infrastructure: "src/adapters",
+            ui: "src/ui",
+            composition: "src/wire",
+          },
+        }),
+        [packagePaths.automatic]: packageEntry("auto"),
+        [packagePaths.flat]: packageEntry("flat"),
+        [packagePaths.alpha]: packageEntry("flat"),
+        [packagePaths.beta]: packageEntry("flat"),
+        [packagePaths.mapped]: packageEntry("flat"),
+      },
+    };
+  });
+
+  for (const [packagePath, layerPaths] of [
+    [packagePaths.layered, ["src/core", "src/use", "src/adapters", "src/ui", "src/wire"]],
+    [packagePaths.automatic, ["src/domain", "src/application", "src/infrastructure", "src/ui", "src/composition"]],
+    [packagePaths.flat, ["src/domain", "src/application", "src/infrastructure", "src/ui", "src/composition"]],
+    [packagePaths.alpha, ["src/domain", "src/application", "src/infrastructure", "src/ui", "src/composition"]],
+    [packagePaths.beta, ["src/domain", "src/application", "src/infrastructure", "src/ui", "src/composition"]],
+    [packagePaths.mapped, ["src/domain", "src/application", "src/infrastructure", "src/ui", "src/composition"]],
+  ]) {
+    for (const layerPath of layerPaths) fs.mkdirSync(path.join(consumer, packagePath, layerPath), { recursive: true });
+  }
+
+  // Every package is a real workspace source package, but the consumer installs
+  // only RepoAtlas. Package names and exports are discovered from local manifests.
+  write(`${packagePaths.layered}/package.json`, packageManifest("@example/layered"));
+  write(`${packagePaths.layered}/src/index.mjs`, 'export const api = "layered";\n');
+  write(`${packagePaths.layered}/src/adapters/runtime.mjs`, 'export const load = async () => ({ id: "one" });\n');
+  write(`${packagePaths.layered}/src/wire/orders.mjs`, `import { load } from "../adapters/runtime.mjs";\nimport { execute } from "../use/orders.mjs";\nexport const createOrders = () => execute(load);\n`);
+  write(`${packagePaths.layered}/src/use/orders.mjs`, `import { total } from "../core/order.mjs";\nexport async function execute(load) { return total(await load()); }\n`);
+  write(`${packagePaths.layered}/src/core/order.mjs`, 'export const total = (order) => order.id.length;\n');
+
+  write(`${packagePaths.automatic}/package.json`, packageManifest("@example/automatic"));
+  write(`${packagePaths.automatic}/src/index.mjs`, 'export const api = "automatic";\n');
+  write(`${packagePaths.automatic}/src/domain/model.mjs`, 'export const value = 1;\n');
+  write(`${packagePaths.automatic}/src/application/use.mjs`, 'import { value } from "../domain/model.mjs";\nexport const result = value;\n');
+  write(`${packagePaths.automatic}/src/infrastructure/db.mjs`, 'export const db = {};\n');
+
+  write(`${packagePaths.flat}/package.json`, packageManifest("@example/flat"));
+  write(`${packagePaths.flat}/src/index.mjs`, 'export const api = "flat";\n');
+  const flatGuess = `${packagePaths.flat}/src/domain/model.mjs`;
+  write(flatGuess, 'import { createElement } from "react";\nexport const value = createElement("div");\n');
+
+  write(`${packagePaths.alpha}/package.json`, packageManifest("@example/alpha"));
+  write(`${packagePaths.alpha}/src/index.mjs`, 'export const alpha = true;\n');
+  write(`${packagePaths.alpha}/src/use-beta.mjs`, 'import { beta } from "@example/beta";\nexport const result = beta;\n');
+  write(`${packagePaths.beta}/package.json`, packageManifest("@example/beta", {
+    ".": "./src/index.mjs",
+    "./public": "./src/public.mjs",
+  }));
+  write(`${packagePaths.beta}/src/index.mjs`, 'export const beta = true;\n');
+  write(`${packagePaths.beta}/src/public.mjs`, 'export const publicBeta = true;\n');
+  write(`${packagePaths.beta}/src/internal.mjs`, 'export const privateBeta = true;\n');
+  write(`${packagePaths.mapped}/package.json`, packageManifest("@example/mapped", { ".": "./build/public.mjs" }));
+  write(`${packagePaths.mapped}/build/public.mjs`, 'export const builtPublic = true;\n');
+  write(`${packagePaths.mapped}/src/implementation.mjs`, 'export const implementation = 1;\n');
+  const mappedFacade = `${packagePaths.mapped}/src/public-facade.mjs`;
+  write(mappedFacade, 'export { implementation } from "./implementation.mjs";\n');
+
+  const scopedPackages = path.join(consumer, "node_modules/@example");
+  fs.mkdirSync(scopedPackages, { recursive: true });
+  for (const packagePath of [packagePaths.layered, packagePaths.automatic, packagePaths.flat, packagePaths.alpha, packagePaths.beta, packagePaths.mapped]) {
+    const packageName = JSON.parse(fs.readFileSync(path.join(consumer, packagePath, "package.json"), "utf8")).name;
+    fs.symlinkSync(path.join(consumer, packagePath), path.join(scopedPackages, packageName.slice("@example/".length)), "junction");
+  }
+
+  const publicConsumer = "client/src/features/orders/application/use-cases/package-public.mjs";
+  write(publicConsumer, 'import { beta } from "@example/beta";\nimport { publicBeta } from "@example/beta/public";\nexport const values = [beta, publicBeta];\n');
+  const publicRuntime = run(process.execPath, ["--input-type=module", "--eval", `
+    import assert from "node:assert/strict";
+    import { beta } from "@example/beta";
+    import { publicBeta } from "@example/beta/public";
+    assert.equal(beta, true);
+    assert.equal(publicBeta, true);
+  `]);
+  assert.equal(publicRuntime, "", "the linked workspace package must load its declared root and subpath exports by package name");
+  const privateConsumer = "client/src/features/orders/application/use-cases/package-private.mjs";
+  write(privateConsumer, 'import { privateBeta } from "@example/beta/src/internal.mjs";\nvoid privateBeta;\n');
+
+  // Explicit layered paths and auto's qualified default layers enforce the same
+  // core obligations, while a flat package does not acquire guessed roles.
+  const customLayerViolation = `${packagePaths.layered}/src/core/ui.mjs`;
+  write(customLayerViolation, 'import { createElement } from "react";\nexport const view = createElement("div");\n');
+  const autoLayerViolation = `${packagePaths.automatic}/src/domain/ui.mjs`;
+  write(autoLayerViolation, 'import { createElement } from "react";\nexport const view = createElement("div");\n');
+  const flatResult = lint(1);
+  assert.deepEqual(diagnosticsFor(flatResult, flatGuess).filter(({ ruleId }) => ids.includes(ruleId)), [],
+    "flat packages must not have inferred domain/application roles from folder names");
+  assertOneRule(flatResult, customLayerViolation, "BOUNDARY-011");
+  assertOneRule(flatResult, autoLayerViolation, "BOUNDARY-011");
+  assert.deepEqual(diagnosticsFor(flatResult, publicConsumer).filter(({ ruleId }) => ruleId === "BOUNDARY-017"), [],
+    "manifest root and declared subpath exports are valid cross-package imports");
+  assertHasRule(flatResult, privateConsumer, "BOUNDARY-017");
+  assertHasRule(flatResult, mappedFacade, "API-005");
+  fs.rmSync(path.join(consumer, privateConsumer), { force: true });
+  saveConfig((config) => configurePackage(config, packagePaths.mapped,
+    packageEntry("flat", { sourceEntrypoints: ["src/public-facade.mjs"] })));
+  assert.deepEqual(diagnosticsFor(lint(), mappedFacade).filter(({ ruleId }) => ruleId === "API-005"), [],
+    "an explicit sourceEntrypoints mapping marks the source facade for a built manifest export as public");
+
+  // Exercise package cross-dependency semantics for null (unrestricted), empty
+  // (none allowed), and explicit allow-list policies.
+  const alphaImport = `${packagePaths.alpha}/src/use-beta.mjs`;
+  const unrestricted = lint();
+  assert.deepEqual(diagnosticsFor(unrestricted, alphaImport).filter(({ ruleId }) => ruleId === "BOUNDARY-018"), []);
+  saveConfig((config) => configurePackage(config, packagePaths.alpha, packageEntry("flat", { allowedDependencies: [] })));
+  assertHasRule(lint(1), alphaImport, "BOUNDARY-018");
+  saveConfig((config) => configurePackage(config, packagePaths.alpha,
+    packageEntry("flat", { allowedDependencies: ["@example/beta"] })));
+  assert.deepEqual(diagnosticsFor(lint(), alphaImport).filter(({ ruleId }) => ruleId === "BOUNDARY-018"), [],
+    "an explicitly allowed package dependency must be accepted");
+
+  // Core obligations cover package source roles without widening any feature
+  // rule's meaning: domain React, domain/application direct effects, and
+  // application transport imports are independently exercised.
+  const domainInfra = `${packagePaths.layered}/src/core/axios.mjs`;
+  write(domainInfra, 'import axios from "axios";\nexport const client = axios;\n');
+  const domainIo = `${packagePaths.layered}/src/core/network.mjs`;
+  write(domainIo, 'export async function load(url) { return await fetch(url); }\n');
+  const applicationReact = `${packagePaths.layered}/src/use/react.mjs`;
+  write(applicationReact, 'import { createElement } from "react";\nexport const view = createElement("div");\n');
+  const applicationTransport = `${packagePaths.layered}/src/use/axios.mjs`;
+  write(applicationTransport, 'import axios from "axios";\nexport const client = axios;\n');
+  const applicationIo = `${packagePaths.layered}/src/use/network.mjs`;
+  write(applicationIo, 'export async function load(url) { return await fetch(url); }\n');
+  const coreViolations = lint(1);
+  assertOneRule(coreViolations, domainInfra, "BOUNDARY-012");
+  assertOneRule(coreViolations, domainIo, "BOUNDARY-037");
+  assertOneRule(coreViolations, applicationReact, "BOUNDARY-035");
+  assertOneRule(coreViolations, applicationTransport, "BOUNDARY-036");
+  assertOneRule(coreViolations, applicationIo, "BOUNDARY-038");
+  const diagnosticText = textCommand(["lint", "--eslint-only"], 1);
+  assert.match(diagnosticText, /BOUNDARY-011/);
+  assert.match(diagnosticText, /packages\/layered\/src\/core\/ui\.mjs/);
+  const packageDomainPresentationEvidence = executionFor(coreViolations, customLayerViolation, "BOUNDARY-011");
+  assert.equal(packageDomainPresentationEvidence.executor.rule, "local/package-domain-presentation-boundary");
+  assert.equal(packageDomainPresentationEvidence.scope.coverage, "observed");
+  const packageDomainInfrastructureEvidence = executionFor(coreViolations, domainInfra, "BOUNDARY-012");
+  assert.equal(packageDomainInfrastructureEvidence.executor.rule, "local/package-domain-infrastructure-boundary");
+  assert.equal(packageDomainInfrastructureEvidence.scope.coverage, "observed");
+  for (const [file, ruleId] of [
+    [domainIo, "BOUNDARY-037"],
+    [applicationReact, "BOUNDARY-035"],
+    [applicationTransport, "BOUNDARY-036"],
+    [applicationIo, "BOUNDARY-038"],
+  ]) {
+    assert.equal(executionFor(coreViolations, file, ruleId).scope.coverage, "observed",
+      `the per-file ${ruleId} executor should record its concrete package-role observation`);
+  }
+
+  // A module assembled in composition can use its adapter and inject the
+  // operation into application; this is an allowed dependency direction.
+  const runtimeProbe = run(process.execPath, ["--input-type=module", "--eval", `
+    import assert from "node:assert/strict";
+    import { createOrders } from ${JSON.stringify(`./${packagePaths.layered}/src/wire/orders.mjs`)};
+    const result = await createOrders();
+    assert.equal(result, 3);
+  `]);
+  assert.equal(runtimeProbe, "");
+
+  const inspectedDomain = command(["inspect", domainIo]);
+  assert.equal(inspectedDomain.analysis.status, "not-run",
+    "path inspection must not execute core boundary rules");
+  assert.deepEqual({
+    name: inspectedDomain.package.name,
+    path: inspectedDomain.package.path,
+    layout: inspectedDomain.package.layout,
+    role: inspectedDomain.package.role,
+  }, {
+    name: "@example/layered",
+    path: packagePaths.layered,
+    layout: "layered",
+    role: "domain",
+  });
+  for (const ruleId of ["BOUNDARY-001", "BOUNDARY-002", "BOUNDARY-003", "BOUNDARY-013", "BOUNDARY-011", "BOUNDARY-012", "BOUNDARY-037"]) {
+    assert.ok(inspectedDomain.context.rules.includes(ruleId), `package inspection must include ${ruleId} for its resolved domain role`);
+  }
+  const inspectedRule = inspectedDomain.coverage.rules.find(({ ruleId }) => ruleId === "BOUNDARY-037");
+  assert.ok(inspectedRule, "package inspection must expose the applicable core rule coverage");
+  assert.equal(inspectedRule.status, "not-run");
+  const inspectedApplication = inspectedDomain.applications.applications.find(({ ruleId }) => ruleId === "BOUNDARY-037");
+  assert.ok(inspectedApplication, "package inspection must expose the core rule application");
+  assert.equal(inspectedApplication.scope, "repository");
+  assert.equal(inspectedApplication.owner, "repository");
+  assert.equal(inspectedApplication.target.owner, "@example/layered");
+  assert.ok(inspectedApplication.target.paths.includes(`${packagePaths.layered}/src/core`));
+  assert.equal(inspectedApplication.execution.status, "not-run");
+  const inspectionText = textCommand(["inspect", domainIo]);
+  assert.match(inspectionText, /Package: @example\/layered \(packages\/layered\); layout: layered; role: domain; enabled: true/);
+  assert.match(inspectionText, /Checks: not run/);
+
+  const inspectedAuto = command(["inspect", autoLayerViolation]);
+  assert.equal(inspectedAuto.package.layout, "auto");
+  assert.equal(inspectedAuto.package.role, "domain");
+  const inspectedFlat = command(["inspect", flatGuess]);
+  assert.equal(inspectedFlat.package.layout, "flat");
+  assert.equal(inspectedFlat.package.role, null,
+    "flat package inspection must not infer a domain role from src/domain");
+  assert.deepEqual(inspectedFlat.context.rules.filter((ruleId) => [
+    "BOUNDARY-011", "BOUNDARY-012", "BOUNDARY-035", "BOUNDARY-036", "BOUNDARY-037", "BOUNDARY-038",
+  ].includes(ruleId)), []);
+
+  // Rule controls remain per-ID and path-scoped for package-owned sources.
+  saveConfig((config) => ruleControl(config, "BOUNDARY-011", {
+    enabled: false,
+  }));
+  const disabledResult = lint(1);
+  assert.deepEqual(diagnosticsFor(disabledResult, customLayerViolation), []);
+  assertOneRule(disabledResult, domainIo, "BOUNDARY-037");
+  saveConfig((config) => ruleControl(config, "BOUNDARY-011", {
+    enabled: true,
+    severity: "warning",
+    exceptions: [customLayerViolation],
+  }));
+  const exceptedWarning = lint(1);
+  assert.deepEqual(diagnosticsFor(exceptedWarning, customLayerViolation), [],
+    "a path exception for BOUNDARY-011 must not suppress independent rules");
+  const warningOnAuto = diagnosticsFor(exceptedWarning, autoLayerViolation);
+  assert.deepEqual(warningOnAuto.map(({ ruleId, severity }) => ({ ruleId, severity })), [
+    { ruleId: "BOUNDARY-011", severity: "warning" },
+  ]);
+
+  passed = true;
+  console.log("package-core installed-consumer acceptance passed");
+} finally {
+  if (passed) fs.rmSync(scratch, { recursive: true, force: true });
+}

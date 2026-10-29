@@ -83,6 +83,20 @@ describe("module-aware architecture composition", () => {
     catalog.extensions["backend-integration"].nodes[0].path = "{infrastructure}/../ui";
     expect(() => validateArchitectureCatalog(catalog)).toThrow(/parent traversal/);
   });
+
+  it("limits nodeId policy selectors to known nodes and review-only obligations", () => {
+    const unknown = structuredClone(architectureDecisionCatalog);
+    unknown.policies["public-consumer-contract-review"].nodeIds = ["missing-node"];
+    expect(() => validateArchitectureCatalog(unknown)).toThrow(/unknown reference "missing-node"/);
+
+    const duplicate = structuredClone(architectureDecisionCatalog);
+    duplicate.policies["public-consumer-contract-review"].nodeIds.push("feature.public-entry");
+    expect(() => validateArchitectureCatalog(duplicate)).toThrow(/contains duplicate references/);
+
+    const executable = structuredClone(architectureDecisionCatalog);
+    executable.policies["public-consumer-contract-review"].checks.push({ kind: "imports", rules: ["BOUNDARY-001"], description: "Executable check." });
+    expect(() => validateArchitectureCatalog(executable)).toThrow(/nodeId selectors are limited to review-only policies/);
+  });
   it("keeps module ownership distinct from structural role and records incoming impacts", () => {
     const reference = resolve({ extensions: { "backend-integration": true }, decisions: { "http-client": "feature" } });
     const modules = architectureDecisionCatalog.modules;

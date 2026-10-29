@@ -4,6 +4,7 @@ import { readRepositoryConfig } from "#src/infrastructure/configuration/load-con
 import { featureForFile } from "#src/infrastructure/repository/module-specifier-resolver.js";
 import { normalizeRepositoryTarget, observeRepositoryPath } from "#src/infrastructure/repository/inspect-path.js";
 import { resolveRepositoryRoot } from "#src/infrastructure/repository/repository-root.js";
+import { packageForFile, packageRoleContext } from "#src/infrastructure/repository/package-context.js";
 
 export function observeInspectionTarget({ root, target }) {
   if (typeof target !== "string" || target.trim() === "") {
@@ -28,4 +29,16 @@ export function locateInspectionFeature({ absoluteTarget, repositoryRoot, existe
   const validFeature = feature && /^[a-zA-Z][a-zA-Z0-9_-]*$/.test(feature.name) &&
     !(absoluteTarget === feature.root && existence.exists && existence.kind !== "directory");
   return { feature, validFeature, path: validFeature ? path.relative(repositoryRoot, feature.root).split(path.sep).join("/") : null };
+}
+
+/** Observe the deepest manifest owner and its configured role without loading it. */
+export function locateInspectionPackage({ absoluteTarget, repositoryRoot, config }) {
+  const settings = { ...config, resolverContext: createResolverContext() };
+  const entry = packageForFile(absoluteTarget, settings, repositoryRoot);
+  if (!entry) return null;
+  const context = packageRoleContext(absoluteTarget, settings, repositoryRoot);
+  const boundary = context ? path.relative(repositoryRoot, path.resolve(entry.root, entry.policy.resolvedLayers[context.role])).split(path.sep).join("/") : entry.relative;
+  return { name: entry.name, path: entry.relative, layout: entry.policy.layout, role: context?.role ?? null,
+    boundary, enabled: entry.policy.enabled, enforcePublicImports: entry.policy.enforcePublicImports,
+    allowedDependencies: entry.policy.allowedDependencies };
 }

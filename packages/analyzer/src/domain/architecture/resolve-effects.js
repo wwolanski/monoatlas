@@ -39,15 +39,25 @@ export function resolveArchitectureEffects({ architecture, featureName, decision
     paths: nodes.filter((node) => node.module === id || node.provenance?.some((origin) => origin.module === id)).map((node) => node.path),
   }));
   const activeModules = new Set(moduleRecord.filter((entry) => entry.enabled).map((entry) => entry.id));
-  const policyBindings = [...policyOrigins].map(([id, origins]) => ({
-    id, ...catalog.policies[id], modules: catalog.policies[id].modules.filter((module) => activeModules.has(module) &&
-      (!catalog.modules[module].state || origins.some((origin) => origin.module === module))), origins,
-  }));
+  const policyBindings = [...policyOrigins].map(([id, origins]) => {
+    const definition = catalog.policies[id];
+    const modules = definition.modules.filter((module) => activeModules.has(module) &&
+      (!catalog.modules[module].state || origins.some((origin) => origin.module === module)));
+    const appliesToNode = (node) => {
+      const module = node.module ?? node.role;
+      const scope = node.owner === "repository" ? "repository" : "feature";
+      return (catalog.modules[module]?.scope === scope && modules.includes(module)) || definition.nodeIds?.includes(node.nodeId);
+    };
+    return {
+      id, ...definition, modules, origins,
+      targetOwners: [...new Set(nodes.filter(appliesToNode).map((node) => node.owner))],
+    };
+  });
   for (const node of nodes) {
     const module = node.module ?? node.role;
     const scope = node.owner === "repository" ? "repository" : "feature";
     const relevant = policyBindings.filter((policy) =>
-      catalog.modules[module]?.scope === scope && policy.modules.includes(module));
+      (catalog.modules[module]?.scope === scope && policy.modules.includes(module)) || policy.nodeIds?.includes(node.nodeId));
     node.policyIds = relevant.map((policy) => policy.id);
   }
   return { moduleRecord, policyBindings, flows: [...flows.values()].map(({ definition, origins }) => ({ ...definition, origins })) };

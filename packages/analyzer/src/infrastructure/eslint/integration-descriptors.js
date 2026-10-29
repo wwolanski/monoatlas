@@ -59,6 +59,8 @@ export const shippedEslintIntegrations = Object.freeze([
       "local/ui-model-runtime-boundary",
       "local/ui-formatter-mapper-boundary",
       "local/ui-model-placement",
+      "local/package-domain-presentation-boundary",
+      "local/package-domain-infrastructure-boundary",
       "local/application-presentation-boundary",
       "local/application-transport-boundary",
       "local/core-direct-io",

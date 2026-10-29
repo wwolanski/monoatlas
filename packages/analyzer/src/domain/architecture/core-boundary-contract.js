@@ -56,12 +56,33 @@ export const domainInfrastructureDependencyPatterns = Object.freeze(
 );
 
 const applications = Object.freeze({
-  "application-presentation-boundary": { boundaryNodeId: "feature.application", roles: ["application", "state"], dependency: "presentation" },
-  "application-transport-boundary": { boundaryNodeId: "feature.application", roles: ["application", "state"], dependency: "transport" },
-  "core-domain-direct-io": { boundaryNodeId: "feature.domain", roles: ["domain"], io: true },
+  "domain-presentation-framework": { packageRoles: ["domain"], dependencyPatterns: legacyPresentationDependencyPatterns },
+  "domain-infrastructure-framework": { packageRoles: ["domain"], dependencyPatterns: domainInfrastructureDependencyPatterns },
+  "application-presentation-boundary": { boundaryNodeId: "feature.application", roles: ["application", "state"], packageRoles: ["application"], dependency: "presentation" },
+  "application-transport-boundary": { boundaryNodeId: "feature.application", roles: ["application", "state"], packageRoles: ["application"], dependency: "transport" },
+  "core-domain-direct-io": { boundaryNodeId: "feature.domain", roles: ["domain"], packageRoles: ["domain"], io: true },
   "core-shared-direct-io": { shared: true, boundaryNodeIds: ["repository.shared-domain-dir", "repository.shared-lib"], roles: ["domain", "shared"], io: true },
-  "application-direct-io": { boundaryNodeId: "feature.application", roles: ["application", "state"], io: true },
+  "application-direct-io": { boundaryNodeId: "feature.application", roles: ["application", "state"], packageRoles: ["application"], io: true },
 });
+
+const packageRuleDefinitions = Object.freeze({
+  "BOUNDARY-011": "domain-presentation-framework",
+  "BOUNDARY-012": "domain-infrastructure-framework",
+  "BOUNDARY-035": "application-presentation-boundary",
+  "BOUNDARY-036": "application-transport-boundary",
+  "BOUNDARY-037": "core-domain-direct-io",
+  "BOUNDARY-038": "application-direct-io",
+});
+
+const packageRulesByRole = Object.freeze({
+  domain: Object.freeze(["BOUNDARY-011", "BOUNDARY-012", "BOUNDARY-037"]),
+  application: Object.freeze(["BOUNDARY-035", "BOUNDARY-036", "BOUNDARY-038"]),
+});
+
+/** Public core rules supported by the resolved package layer role. */
+export function packageCoreBoundaryRuleIds(role) {
+  return packageRulesByRole[role] ?? [];
+}
 
 /** Stable responsibility roots used for core-only application and comparison targets. */
 export function getCorePolicyEffectTargetRootIds(definitionId) {
@@ -93,9 +114,34 @@ function isCoreTarget(effect, node, reference, path) {
     target.roles.includes(node.role) && within(resolvedPath, boundary.path));
 }
 
+function isPackageTarget(effect, packageRole) {
+  const target = applications[effect.definitionId];
+  if (!target?.packageRoles?.includes(packageRole?.role) ||
+      packageRole.owner !== effect.owner ||
+      !["auto", "layered"].includes(packageRole.layout) ||
+      typeof packageRole.path !== "string" || typeof packageRole.packagePath !== "string") return false;
+  return within(packageRole.path, packageRole.packagePath);
+}
+
 function packageMatches(specifier, packageEntry) {
   if (packageEntry.endsWith("/*")) return specifier.startsWith(packageEntry.slice(0, -1));
   return specifier === packageEntry || specifier.startsWith(`${packageEntry}/`);
+}
+
+function packageMatchesPattern(specifier, pattern) {
+  let expression = "^";
+  for (let index = 0; index < pattern.length; index += 1) {
+    const character = pattern[index];
+    if (character === "*" && pattern[index + 1] === "*") {
+      expression += ".*";
+      index += 1;
+    } else if (character === "*") {
+      expression += "[^/]*";
+    } else {
+      expression += character.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    }
+  }
+  return new RegExp(`${expression}$`).test(specifier);
 }
 
 /** Classify only the stable package roots owned by the core boundary contract. */
@@ -109,25 +155,52 @@ export function classifyCoreDependency(specifier) {
 }
 
 /** Pure interpretation of architecture ownership and recognized checker facts. */
-export function evaluateCorePolicyEffect(effect, { reference, node, path, facts = {} } = {}) {
+export function evaluateCorePolicyEffect(effect, { reference, node, path, packageRole, facts = {} } = {}) {
   if (!effect || !applications[effect.definitionId]) {
     return result("unknown", "The core boundary contract is unavailable.");
   }
   if (effect.applicability === "out-of-scope") {
-    return result("out-of-scope", "The feature-layered core boundary profile is inactive for this owner.");
-  }
-  if (!inProfile(reference)) {
-    return result("out-of-scope", "This core boundary applies only to a resolved feature-layered architecture profile.");
+    return result("out-of-scope", "The core boundary is inactive for this owner.");
   }
   if (effect.applicability === "unknown") {
     return result("unknown", "The core boundary activation could not be resolved.");
   }
-  if (!node) return result("unknown", "A resolved architectural role is required to evaluate this core boundary.");
-  if (node.owner !== effect.owner || !isCoreTarget(effect, node, reference, path)) {
-    return result("out-of-scope", "This resolved owner and role are outside the core boundary target.");
+  if (packageRole) {
+    if (!isPackageTarget(effect, packageRole)) {
+      return result("out-of-scope", "This package role is outside the core boundary target.");
+    }
+  } else {
+    if (!inProfile(reference)) {
+      return result("out-of-scope", "This core boundary applies only to a resolved feature-layered architecture profile.");
+    }
+    if (!node) return result("unknown", "A resolved architectural role is required to evaluate this core boundary.");
+    if (node.owner !== effect.owner || !isCoreTarget(effect, node, reference, path)) {
+      return result("out-of-scope", "This resolved owner and role are outside the core boundary target.");
+    }
   }
 
   const target = applications[effect.definitionId];
+  if (target.dependencyPatterns) {
+    if (!Object.hasOwn(facts, "dependencySpecifier")) {
+      return result("conditional", "A recognized dependency specifier is required to assess this package boundary.", [
+        condition("recognized-package-specifier", "The adapter must provide the imported specifier, including type-only imports."),
+      ]);
+    }
+    const candidate = facts.dependencySpecifier;
+    if (typeof candidate !== "string" || !candidate.trim()) {
+      return result("unknown", "The dependency candidate is unresolved and cannot be classified.", [
+        condition("recognized-package-specifier", "The adapter must resolve the imported specifier, including type-only imports."),
+      ]);
+    }
+    if (!target.dependencyPatterns.some((pattern) => packageMatchesPattern(candidate, pattern))) {
+      return result("allowed", "The specifier does not match this fixed dependency boundary.");
+    }
+    return result("forbidden", effect.definitionId === "domain-presentation-framework"
+      ? "Keep presentation framework dependencies in UI and express domain contracts with framework-neutral types."
+      : "Keep concrete transport, persistence and infrastructure dependencies outside domain code and depend on framework-independent contracts.", [
+      condition("recognized-dependency-list", "Only the existing fixed package patterns are checked; purpose is not inferred for arbitrary dependencies."),
+    ]);
+  }
   if (target.dependency) {
     if (!Object.hasOwn(facts, "dependencyPackage")) {
       return result("conditional", "A recognized package specifier is required to assess this dependency boundary.", [
@@ -170,6 +243,17 @@ export function evaluateCorePolicyEffect(effect, { reference, node, path, facts 
   return result("forbidden", "Move direct network and storage I/O to an adapter and pass the required operation or value through the owning application contract.", [
     condition("recognized-direct-io", "Only recognized direct APIs and statically traceable aliases are assessed; indirect behavior through helpers is not proven."),
   ]);
+}
+
+/** Evaluate a fixed public core rule against a resolved package layer role. */
+export function evaluatePackageCoreBoundary(ruleId, packageRole, facts = {}) {
+  const definitionId = packageRuleDefinitions[ruleId];
+  if (!definitionId) return result("unknown", "The package core boundary is unavailable.");
+  return evaluateCorePolicyEffect({
+    definitionId,
+    owner: packageRole?.owner,
+    applicability: "applicable",
+  }, { packageRole, facts });
 }
 
 export function hasCorePolicyEvaluator(definitionId) {

@@ -25,9 +25,32 @@ describe("node inspection context", () => {
     expect(result.policies.length).toBeGreaterThan(0);
     expect(result.rules.every((rule) => /^[A-Z]+-\d+$/.test(rule))).toBe(true);
   });
-  it("summarizes active choices at the feature root without unrelated reviews in domain", () => {
+  it("summarizes active choices at the feature root and domain-owned review guidance", () => {
     const feature = inspect("src/features/orders");
     expect(feature.decisions).toEqual(reference.decisionRecord.filter((decision) => decision.active));
-    expect(inspect("src/features/orders/domain").reviews).toEqual([]);
+    expect(feature.reviews.map(({ label }) => label)).toContain("Public consumer contract review");
+    expect(feature.reviews.map(({ label }) => label)).not.toContain("Application bootstrap review");
+    expect(feature.reviews.map(({ label }) => label)).not.toContain("Shared UI contract review");
+    expect(inspect("src/features/orders/domain").reviews).toEqual(expect.arrayContaining([
+      expect.objectContaining({ label: "Domain invariants and purity review" }),
+    ]));
+  });
+
+  it("shows shared responsibility review guidance at the resolved owner nodes", () => {
+    const domainReview = inspect("src/features/orders/domain").reviews.find(({ label }) => label === "Domain invariants and purity review");
+    const applicationReview = inspect("src/features/orders/application").reviews.find(({ label }) => label === "Application use-case behavior review");
+    const infrastructureReview = inspect("src/features/orders/infrastructure").reviews.find(({ label }) => label === "Infrastructure ingress and mapping review");
+    expect(domainReview?.description).toContain("explicit inputs");
+    expect(applicationReview?.description).toContain("cancellation");
+    expect(infrastructureReview?.description).toContain("normalized failures");
+    expect(inspect("src/app/providers").reviews).toEqual(expect.arrayContaining([
+      expect.objectContaining({ label: "Application bootstrap review" }),
+    ]));
+    expect(inspect("src/shared/ui").reviews).toEqual(expect.arrayContaining([
+      expect.objectContaining({ label: "Shared UI contract review" }),
+    ]));
+    expect(inspect("src/features/orders/index.ts").reviews).toEqual(expect.arrayContaining([
+      expect.objectContaining({ label: "Public consumer contract review" }),
+    ]));
   });
 });

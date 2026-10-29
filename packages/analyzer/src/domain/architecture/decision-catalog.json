@@ -4189,7 +4189,14 @@
       "policies": [
         "layer-boundaries",
         "core-boundaries",
-        "style-ownership"
+        "style-ownership",
+        "domain-responsibility-review",
+        "application-use-case-review",
+        "infrastructure-adapter-review",
+        "composition-lifecycle-review",
+        "repository-app-review",
+        "shared-ui-contract-review",
+        "public-consumer-contract-review"
       ]
     }
   },
@@ -7471,6 +7478,124 @@
             "API-006"
           ],
           "description": "Require recognized exported adapter points to declare the port they implement."
+        }
+      ]
+    },
+    "domain-responsibility-review": {
+      "label": "Domain invariants and purity review",
+      "description": "Review business invariants and pure computations in feature domain models and core. Pass time, randomness and environment as explicit inputs; keep I/O behind application contracts. Add tests for invalid values, invariants and repeatable results.",
+      "modules": [
+        "domain",
+        "core"
+      ],
+      "checks": [
+        {
+          "kind": "review",
+          "rules": [],
+          "description": "Confirm domain values preserve their invariants, computations are deterministic, and time, randomness or environment arrive as explicit inputs. Test invalid values and repeatable behavior; import boundaries alone do not prove purity."
+        }
+      ]
+    },
+    "application-use-case-review": {
+      "label": "Application use-case behavior review",
+      "description": "Review feature use cases in application: orchestrate contracts, return explicit results and errors, propagate cancellation and receive external effects through injected ports. Add success, failure and cancellation tests without concrete infrastructure.",
+      "modules": [
+        "application"
+      ],
+      "checks": [
+        {
+          "kind": "review",
+          "rules": [],
+          "description": "Verify use cases orchestrate application contracts, expose intentional result and error outcomes, propagate cancellation, and receive external effects through injected ports. Test success, failure and cancellation; dependency direction does not prove behavior."
+        }
+      ]
+    },
+    "infrastructure-adapter-review": {
+      "label": "Infrastructure ingress and mapping review",
+      "description": "Review transport and storage boundaries in infrastructure: validate untrusted ingress, map external values and translate errors there, and keep helpers with the mechanism they serve. Test malformed inputs, mappings and normalized failures; recognized shapes do not prove semantic validation.",
+      "modules": [
+        "backend-integration",
+        "ports-and-adapters",
+        "server-cache",
+        "transport"
+      ],
+      "nodeIds": [
+        "feature.infrastructure",
+        "feature.storage-dir",
+        "feature.storage-file"
+      ],
+      "checks": [
+        {
+          "kind": "review",
+          "rules": [],
+          "description": "Validate untrusted input at transport or storage ingress, map external values and translate errors at that boundary, and keep helpers with the technical mechanism they serve. Test malformed data, mapping and normalized failures; static recognition cannot prove semantic validation."
+        }
+      ]
+    },
+    "composition-lifecycle-review": {
+      "label": "Composition and lifecycle review",
+      "description": "Review resource lifetimes in feature composition: scope instances to their consumers, handle partial startup, and own stop and cleanup. Add lifecycle tests for independent instances, cancellation and teardown; directory or import checks do not prove runtime behavior.",
+      "modules": [
+        "composition"
+      ],
+      "checks": [
+        {
+          "kind": "review",
+          "rules": [],
+          "description": "Confirm composition scopes instances to consumers, handles partial startup, and owns stop and cleanup. Test independent instances, cancellation and teardown; structure does not prove runtime lifetimes."
+        }
+      ]
+    },
+    "repository-app-review": {
+      "label": "Application bootstrap review",
+      "description": "Review repository app bootstrap, routes, providers and layout at their declared app locations. Keep dependency construction in providers/composition and route/layout code focused on application wiring; test route integration and provider lifecycle.",
+      "modules": [],
+      "nodeIds": [
+        "repository.app-main",
+        "repository.app-routes",
+        "repository.app-routes-file",
+        "repository.app-providers",
+        "repository.app-dependencies",
+        "repository.app-layout"
+      ],
+      "checks": [
+        {
+          "kind": "review",
+          "rules": [],
+          "description": "Keep bootstrap, routes, providers and layout in their declared app locations, with dependency construction in providers/composition and route/layout code limited to application wiring. Test route integration and provider lifecycle; node ownership does not prove behavior."
+        }
+      ]
+    },
+    "shared-ui-contract-review": {
+      "label": "Shared UI contract review",
+      "description": "Review reusable UI in shared/ui: keep callback and data contracts presentation-focused and helpers deterministic and free of transport or store ownership. Test callbacks and pure helpers at the shared consumer boundary.",
+      "modules": [],
+      "nodeIds": [
+        "repository.shared-ui",
+        "repository.shared-ui-components",
+        "repository.shared-ui-hooks",
+        "repository.shared-ui-styles"
+      ],
+      "checks": [
+        {
+          "kind": "review",
+          "rules": [],
+          "description": "Keep reusable component data and callback contracts presentation-focused, and keep shared helpers deterministic without transport or store ownership. Test callbacks and pure helpers through shared consumers; placement does not prove semantics."
+        }
+      ]
+    },
+    "public-consumer-contract-review": {
+      "label": "Public consumer contract review",
+      "description": "Review the feature's public entrypoint as the consumer contract. Export stable application-facing names and types, keep implementation private, and test imports from the public entry rather than internal paths.",
+      "modules": [],
+      "nodeIds": [
+        "feature.public-entry"
+      ],
+      "checks": [
+        {
+          "kind": "review",
+          "rules": [],
+          "description": "Keep the feature public entrypoint stable and application-facing, with implementation private behind it. Test representative consumer imports through the public entrypoint; declared exports do not establish compatibility."
         }
       ]
     }

@@ -12,6 +12,16 @@ function inside(parent, candidate) {
   return relative === "" || (relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
 }
 
+function activePackageLayers(packageEntry) {
+  if (!packageEntry?.policy.enabled || packageEntry.policy.layout === "flat") return [];
+  const layers = Object.entries(packageEntry.policy.resolvedLayers);
+  if (packageEntry.policy.layout === "auto" &&
+      layers.filter(([, relative]) => fs.existsSync(path.resolve(packageEntry.root, relative))).length < 2) {
+    return [];
+  }
+  return layers;
+}
+
 function packageInventory(settings = {}, cwd = process.cwd()) {
   const resolverContext = settings.resolverContext ?? createResolverContext();
   const inventoryCache = resolverContext.cache("package-inventory", () => new Map());
@@ -67,6 +77,52 @@ export function packageForFile(filename, settings, cwd = process.cwd()) {
     .sort((left, right) => right.root.length - left.root.length)[0] ?? null;
 }
 
+function repositoryRelativePath(filename, settings, cwd) {
+  return path.relative(path.resolve(settings.root ?? cwd), path.resolve(filename))
+    .split(path.sep)
+    .join("/");
+}
+
+function roleContext(packageEntry, role, filename, settings, cwd, inventory) {
+  const layerRoot = path.resolve(packageEntry.root, packageEntry.policy.resolvedLayers[role]);
+  const excludedPaths = inventory
+    .filter((entry) => entry.root !== packageEntry.root && inside(layerRoot, entry.root))
+    .map((entry) => entry.relative)
+    .sort();
+  return {
+    owner: packageEntry.name,
+    packagePath: packageEntry.relative,
+    path: repositoryRelativePath(filename, settings, cwd),
+    role,
+    layout: packageEntry.policy.layout,
+    excludedPaths,
+  };
+}
+
+/** Resolve a configured layer role for one file in an enabled layered package. */
+export function packageRoleContext(filename, settings = {}, cwd = process.cwd()) {
+  const packageEntry = packageForFile(filename, settings, cwd);
+  if (!packageEntry?.policy.enabled) return null;
+  const absolute = path.resolve(cwd, filename);
+  const role = packageLayerForFile(absolute, packageEntry);
+  if (!role) return null;
+  return roleContext(packageEntry, role, absolute, settings, cwd, packageInventory(settings, cwd));
+}
+
+/** Enumerate configured layer roots for enabled layered and active auto packages. */
+export function packageRoleContexts(settings = {}, cwd = process.cwd()) {
+  const contexts = [];
+  const inventory = packageInventory(settings, cwd);
+  for (const packageEntry of inventory) {
+    for (const [role, relative] of activePackageLayers(packageEntry)) {
+      const layerRoot = path.resolve(packageEntry.root, relative);
+      if (!fs.existsSync(layerRoot) || !fs.statSync(layerRoot).isDirectory()) continue;
+      contexts.push(roleContext(packageEntry, role, layerRoot, settings, cwd, inventory));
+    }
+  }
+  return contexts;
+}
+
 export function packageForSpecifier(specifier, settings, cwd = process.cwd()) {
   if (typeof specifier !== "string") return null;
   return packageInventory(settings, cwd).find(
@@ -97,18 +153,9 @@ export function packageExportAllows(packageEntry, specifier) {
 }
 
 export function packageLayerForFile(filename, packageEntry) {
-  if (!packageEntry?.policy.enabled) return null;
-  const paths = packageEntry.policy.resolvedLayers;
-  const mode = packageEntry.policy.layout;
-  if (mode === "flat") return null;
-  if (mode === "auto") {
-    const present = Object.values(paths).filter((relative) =>
-      fs.existsSync(path.resolve(packageEntry.root, relative)),
-    );
-    if (present.length < 2) return null;
-  }
+  const layers = activePackageLayers(packageEntry);
   const absolute = path.resolve(filename);
-  return Object.entries(paths).find(([, relative]) =>
+  return layers.find(([, relative]) =>
     inside(path.resolve(packageEntry.root, relative), absolute),
   )?.[0] ?? null;
 }

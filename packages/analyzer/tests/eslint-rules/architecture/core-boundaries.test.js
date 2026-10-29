@@ -4,7 +4,12 @@ import path from "node:path";
 import { Linter } from "eslint";
 import tseslint from "typescript-eslint";
 import { afterAll, describe, expect, it } from "vitest";
+import {
+  drainRuleObservations,
+  ESLINT_EVIDENCE_ENVIRONMENT_VARIABLE,
+} from "@/infrastructure/eslint/execution-observation.js";
 import { coreBoundaryRules } from "@/infrastructure/eslint/rules/architecture/core-boundaries.js";
+import { packageRoleContext, packageRoleContexts } from "@/infrastructure/repository/package-context.js";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-core-boundaries-"));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -19,7 +24,17 @@ file("client/shared/react-contract.ts", 'export type { ReactNode as View } from 
 file("client/shared/http-contract.ts", 'import type { AxiosResponse } from "axios"; export type { AxiosResponse as Response };');
 file("client/shared/port.ts", "export interface Port { load(): Promise<string> }");
 file("client/modules/billing/domain/value.ts", "export const value = 1;");
+file("packages/core/package.json", JSON.stringify({ name: "@example/core" }));
+for (const layer of ["domain", "application", "infrastructure"]) {
+  fs.mkdirSync(path.join(root, "packages/core/src", layer), { recursive: true });
+}
+for (const layer of ["model", "use-cases"]) {
+  fs.mkdirSync(path.join(root, "packages/core", layer), { recursive: true });
+}
+file("packages/core/src/domain/nested/package.json", JSON.stringify({ name: "@example/core-nested" }));
 const ruleIds = {
+  "package-domain-presentation-boundary": "BOUNDARY-011",
+  "package-domain-infrastructure-boundary": "BOUNDARY-012",
   "application-presentation-boundary": "BOUNDARY-035",
   "application-transport-boundary": "BOUNDARY-036",
   "core-direct-io": "BOUNDARY-037",
@@ -35,9 +50,13 @@ function lint(code, location = "client/modules/orders/application/use-cases/acti
     files: ["**/*.{js,ts,tsx}"],
     languageOptions: { parser: tseslint.parser, ecmaVersion: "latest", sourceType: "module" },
     settings: { repoatlas: { root, alias: "~", paths: changes.paths ?? paths, architecture,
+      packagePolicy: changes.packagePolicy,
       testing: { client: { layout: "mirrored", root: "test" }, packages: null } } },
     plugins: { local: { rules: coreBoundaryRules } },
-    rules: Object.fromEntries(Object.keys(coreBoundaryRules).map((name) => [`local/${name}`, "error"])),
+    rules: Object.fromEntries(Object.keys(coreBoundaryRules).map((name) => [
+      `local/${name}`,
+      changes.disabledRules?.includes(ruleIds[name]) ? "off" : "error",
+    ])),
   }], { filename });
   expect(messages.filter((message) => message.fatal)).toEqual([]);
   return messages.map(({ ruleId }) => ruleIds[ruleId.replace("local/", "")]);
@@ -127,5 +146,109 @@ describe("core boundaries use resolved roles and shared dependency facts", () =>
 
   it.each(["client/modules/orders/application/action.test.ts", "client/modules/orders/application/__tests__/action.ts", "test/features/orders/application/action.ts"])("uses the shared test classification for %s", (location) => {
     expect(lint('import React from "react"; fetch("/orders");', location)).toEqual([]);
+  });
+
+  it("resolves package layer roles from active layouts and excludes nested package roots", () => {
+    const settings = {
+      root,
+      paths: { packages: "packages" },
+      packagePolicy: {
+        defaultLayout: "layered",
+        packages: { "packages/core/src/domain/nested": { layout: "flat" } },
+      },
+    };
+    const contexts = packageRoleContexts(settings, root);
+    const domain = contexts.find(({ packagePath, role }) => packagePath === "packages/core" && role === "domain");
+    expect(domain).toMatchObject({
+      owner: "@example/core",
+      packagePath: "packages/core",
+      path: "packages/core/src/domain",
+      role: "domain",
+      layout: "layered",
+      excludedPaths: ["packages/core/src/domain/nested"],
+    });
+    expect(packageRoleContext("packages/core/src/domain/model.ts", settings, root)).toMatchObject({
+      owner: "@example/core",
+      path: "packages/core/src/domain/model.ts",
+      role: "domain",
+      excludedPaths: ["packages/core/src/domain/nested"],
+    });
+    expect(packageRoleContext("packages/core/src/domain/nested/model.ts", settings, root)).toBeNull();
+
+    const custom = {
+      ...settings,
+      packagePolicy: { packages: { "packages/core": { layout: "layered", layers: { domain: "model", application: "use-cases" } } } },
+    };
+    expect(packageRoleContext("packages/core/model/value.ts", custom, root)).toMatchObject({
+      owner: "@example/core", role: "domain", path: "packages/core/model/value.ts", layout: "layered",
+    });
+    expect(packageRoleContext("packages/core/use-cases/action.ts", custom, root)).toMatchObject({
+      owner: "@example/core", role: "application", path: "packages/core/use-cases/action.ts", layout: "layered",
+    });
+
+    const auto = { ...settings, packagePolicy: { defaultLayout: "auto", packages: settings.packagePolicy.packages } };
+    expect(packageRoleContext("packages/core/src/application/action.ts", auto, root)?.layout).toBe("auto");
+    expect(packageRoleContexts({ ...settings, packagePolicy: { defaultLayout: "flat" } }, root)).toEqual([]);
+    expect(packageRoleContexts({ ...settings, packagePolicy: {
+      defaultLayout: "layered", packages: { "packages/core": { enabled: false } },
+    } }, root)).toEqual([]);
+  });
+
+  it("enforces the fixed core boundary IDs in resolved package domain and application roles", () => {
+    const packagePolicy = { defaultLayout: "layered" };
+    expect(lint('import React from "react";', "packages/core/src/domain/value.ts", { packagePolicy })).toEqual(["BOUNDARY-011"]);
+    expect(lint('import React from "react"; fetch("/orders");', "packages/core/src/domain/value.ts", {
+      architecture: null, packagePolicy,
+    })).toEqual(["BOUNDARY-011", "BOUNDARY-037"]);
+    expect(lint('import { useMachine } from "@xstate/react";', "packages/core/src/domain/value.ts", { packagePolicy })).toEqual(["BOUNDARY-011"]);
+    expect(lint('import { useMachine } from "@xstate/react/subpath";', "packages/core/src/domain/value.ts", { packagePolicy })).toEqual([]);
+    expect(lint('import { useQuery } from "@tanstack/react-query";', "packages/core/src/domain/value.ts", { packagePolicy })).toEqual(["BOUNDARY-012"]);
+    expect(lint('import axios from "axios"; fetch("/orders");', "packages/core/src/domain/value.ts", { packagePolicy }))
+      .toEqual(["BOUNDARY-012", "BOUNDARY-037"]);
+    expect(lint('import type { ReactNode } from "react"; import { openDB } from "idb"; fetch("/orders");',
+      "packages/core/src/application/action.ts", { packagePolicy }))
+      .toEqual(["BOUNDARY-035", "BOUNDARY-036", "BOUNDARY-038"]);
+    expect(lint('fetch("/orders");', "packages/core/src/domain/value.ts", {
+      packagePolicy: { defaultLayout: "auto" },
+    })).toEqual(["BOUNDARY-037"]);
+    expect(lint('import React from "react"; fetch("/orders");', "packages/core/src/domain/value.ts", {
+      packagePolicy: { defaultLayout: "flat" },
+    })).toEqual([]);
+    expect(lint('import React from "react"; fetch("/orders");', "packages/core/src/domain/value.ts", {
+      packagePolicy: { defaultLayout: "layered", packages: { "packages/core": { enabled: false } } },
+    })).toEqual([]);
+    expect(lint('import React from "react"; fetch("/orders");', "packages/core/src/domain/value.ts", {
+      packagePolicy, disabledRules: ["BOUNDARY-011", "BOUNDARY-037"],
+    })).toEqual([]);
+  });
+
+  it.each([
+    ["BOUNDARY-011", "local/package-domain-presentation-boundary", 'import React from "react";'],
+    ["BOUNDARY-012", "local/package-domain-infrastructure-boundary", 'import axios from "axios";'],
+  ])("records package %s execution under its package-specific executor", (ruleId, executorRule, code) => {
+    const previous = process.env[ESLINT_EVIDENCE_ENVIRONMENT_VARIABLE];
+    process.env[ESLINT_EVIDENCE_ENVIRONMENT_VARIABLE] = "1";
+    drainRuleObservations();
+    try {
+      lint(code, "packages/core/src/domain/evidence.ts", {
+        packagePolicy: { defaultLayout: "layered" },
+      });
+      const record = drainRuleObservations().find((entry) => entry.ruleId === ruleId);
+      expect(record).toMatchObject({
+        ruleId,
+        executor: {
+          provider: "repoatlas",
+          integration: "custom-eslint-rule",
+          rule: executorRule,
+          file: "src/infrastructure/eslint/rules/architecture/core-boundaries.js",
+        },
+        status: "completed",
+        scope: { kind: "paths", coverage: "observed" },
+      });
+    } finally {
+      if (previous === undefined) delete process.env[ESLINT_EVIDENCE_ENVIRONMENT_VARIABLE];
+      else process.env[ESLINT_EVIDENCE_ENVIRONMENT_VARIABLE] = previous;
+      drainRuleObservations();
+    }
   });
 });

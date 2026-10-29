@@ -7,7 +7,9 @@ import {
   legacyPresentationDependencyPatterns,
   domainInfrastructureDependencyPatterns,
   evaluateCorePolicyEffect,
+  evaluatePackageCoreBoundary,
   getCorePolicyEffectTargetRootIds,
+  packageCoreBoundaryRuleIds,
 } from "@/domain/architecture/core-boundary-contract.js";
 
 const reference = createReferenceArchitecture({ featureName: "orders" });
@@ -112,6 +114,45 @@ describe("fixed core boundary contract", () => {
     const applicationSubmodule = { ...featureNode("application"), module: "workflow-state" };
     expect(evaluateCorePolicyEffect(appIo, { reference, node: applicationSubmodule, facts: directIo }).permission).toBe("forbidden");
     expect(evaluateCorePolicyEffect(appIo, { reference, node: featureNode("ui"), facts: directIo }).permission).toBe("out-of-scope");
+  });
+
+  it("uses the shared core requirements for resolved package roles and keeps legacy patterns exact", () => {
+    const domain = {
+      owner: "@example/domain",
+      packagePath: "packages/domain",
+      path: "packages/domain/src/domain",
+      role: "domain",
+      layout: "layered",
+    };
+    const application = { ...domain, role: "application", path: "packages/domain/src/application" };
+    expect(packageCoreBoundaryRuleIds("domain")).toEqual(["BOUNDARY-011", "BOUNDARY-012", "BOUNDARY-037"]);
+    expect(packageCoreBoundaryRuleIds("application")).toEqual(["BOUNDARY-035", "BOUNDARY-036", "BOUNDARY-038"]);
+    expect(packageCoreBoundaryRuleIds("infrastructure")).toEqual([]);
+
+    expect(evaluatePackageCoreBoundary("BOUNDARY-011", domain,
+      { dependencySpecifier: "react/jsx-runtime" }).permission).toBe("forbidden");
+    expect(evaluatePackageCoreBoundary("BOUNDARY-011", domain,
+      { dependencySpecifier: "@xstate/react" }).permission).toBe("forbidden");
+    expect(evaluatePackageCoreBoundary("BOUNDARY-011", domain,
+      { dependencySpecifier: "@xstate/react/subpath" }).permission).toBe("allowed");
+    expect(evaluatePackageCoreBoundary("BOUNDARY-012", domain,
+      { dependencySpecifier: "@tanstack/react-query" }).permission).toBe("forbidden");
+    expect(evaluatePackageCoreBoundary("BOUNDARY-012", domain,
+      { dependencySpecifier: "@tanstack/react-query/subpath" }).permission).toBe("forbidden");
+    expect(evaluatePackageCoreBoundary("BOUNDARY-035", application,
+      { dependencyPackage: "react-dom/client" }).permission).toBe("forbidden");
+    expect(evaluatePackageCoreBoundary("BOUNDARY-036", application,
+      { dependencyPackage: "idb/with-async-ittr" }).permission).toBe("forbidden");
+    expect(evaluatePackageCoreBoundary("BOUNDARY-037", domain,
+      { directIo: true, api: "fetch", kind: "network" }).permission).toBe("forbidden");
+    expect(evaluatePackageCoreBoundary("BOUNDARY-038", application,
+      { directIo: true, api: "localStorage.getItem", kind: "storage" }).permission).toBe("forbidden");
+    expect(evaluatePackageCoreBoundary("BOUNDARY-037", { ...domain, role: "infrastructure" },
+      { directIo: true, api: "fetch", kind: "network" }).permission).toBe("out-of-scope");
+    expect(evaluatePackageCoreBoundary("BOUNDARY-037", { ...domain, layout: "flat" },
+      { directIo: true, api: "fetch", kind: "network" }).permission).toBe("out-of-scope");
+    expect(evaluatePackageCoreBoundary("BOUNDARY-037", { ...domain, path: "client/domain/value.ts" },
+      { directIo: true, api: "fetch", kind: "network" }).permission).toBe("out-of-scope");
   });
 });
 

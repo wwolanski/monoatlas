@@ -87,6 +87,16 @@ export function validateArchitectureCatalog(catalog, { ruleIds } = {}) {
   const extensions = Object.keys(catalog.extensions);
   const policies = Object.keys(catalog.policies);
   const decisions = Object.keys(catalog.decisions);
+  const knownNodeIds = new Set([
+    ...skeleton,
+    ...Object.values(catalog.sharedNodes ?? {}),
+    ...Object.values(catalog.extensions).flatMap((extension) => extension.nodes ?? []),
+    ...Object.values(catalog.decisions).flatMap((decision) => [
+      ...(decision.nodes ?? []),
+      ...Object.values(decision.options).flatMap((option) => option.nodes ?? []),
+    ]),
+    ...Object.values(catalog.examples ?? {}).flatMap((example) => example.nodes ?? []),
+  ].map((node) => node.nodeId).filter((nodeId) => typeof nodeId === "string"));
   validatePolicyEffectDefinitions(catalog, { ruleIds });
   for (const node of skeleton) {
     validateSeedSelection(node, `skeleton.${node.nodeId}`, fail, true);
@@ -175,6 +185,13 @@ export function validateArchitectureCatalog(catalog, { ruleIds } = {}) {
   }
   for (const [id, policy] of Object.entries(catalog.policies)) {
     refs(policy.modules, modules, `policies.${id}.modules`);
+    if (policy.nodeIds !== undefined) {
+      if (!Array.isArray(policy.nodeIds) || !policy.nodeIds.length) fail(`policies.${id}.nodeIds`, "must select at least one known nodeId");
+      refs(policy.nodeIds, [...knownNodeIds], `policies.${id}.nodeIds`);
+      if (policy.checks.some((check) => check.kind !== "review")) {
+        fail(`policies.${id}.nodeIds`, "nodeId selectors are limited to review-only policies");
+      }
+    }
     if (!policy.checks.length) fail(`policies.${id}`, "must describe at least one check or review obligation");
     for (const check of policy.checks) {
       if (!["structure", "imports", "mechanism", "responsibility", "review"].includes(check.kind)) fail(`policies.${id}.checks`, "unknown check kind");
