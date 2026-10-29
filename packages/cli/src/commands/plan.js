@@ -8,14 +8,19 @@ function planText(plan) {
   const execution = plan.status === "reviewable"
     ? "Execution: requires an explicit apply command"
     : plan.status === "requires-work"
-      ? plan.change.kind === "configure-ports-and-adapters"
-        ? "Execution: review-only; mechanical application is unsupported until M3"
-        : "Execution: mechanical operations can be applied; semantic tasks remain and verification will not run"
+      ? plan.operations.length ? "Execution: mechanical operations can be applied; semantic tasks remain and verification will not run"
+        : "Execution: semantic tasks remain; no mechanical operations to apply"
       : "Execution: unavailable";
   const scopeLabel = plan.scope.kind === "repository" ? `Repository (${plan.scope.path})` : `Feature: ${plan.scope.feature} (${plan.scope.path})`;
   const lines = [`RepoAtlas change plan — ${plan.status}`, `Plan: ${plan.id}`, scopeLabel,
     `${execution}; this is a review document. Checks: not run.`];
   if (plan.comparison) lines.push(comparisonText(plan.comparison));
+  if (plan.contractTransition) {
+    lines.push(`Contract transition: ${plan.contractTransition.id}; analysis: not-run`);
+    for (const phase of ["before", "after"]) for (const location of plan.contractTransition[phase]) {
+      lines.push(`  ${phase} ${location.module}: ${location.path} (${location.presence}; ${location.kind})`);
+    }
+  }
   if (plan.portTransition) {
     const transition = plan.portTransition;
     lines.push(`Ports transition: ${transition.direction}; target ports-and-adapters: ${transition.targetEnabled ? "on" : "off"}; semantic migration: requires manual work`);

@@ -8,6 +8,8 @@ import { observeRepositoryPath } from "#src/infrastructure/repository/inspect-pa
 import { publicEntrypointsForSettings, resolveModuleSpecifier } from "#src/infrastructure/repository/module-specifier-resolver.js";
 import { getRuleControl } from "#src/domain/rules/rule-controls.js";
 import { observePortAdapterRelations } from "#src/infrastructure/repository/port-adapter-observation.js";
+import { isStylesheet, observeStyleInventory, resolveStyleImport } from "#src/infrastructure/repository/style-inventory.js";
+import { parseStyleFacts, parseStyleHtmlImports, parseStyleScriptImports } from "#src/infrastructure/repository/style-facts.js";
 
 export const contentFingerprint = (value) => `sha256:${createHash("sha256").update(value).digest("hex")}`;
 const inside = (parent, target) => target === parent || target.startsWith(`${parent}/`);
@@ -114,6 +116,74 @@ export function dependencyLiterals(file, contents) {
   return { dependencies, unknown };
 }
 
+/** Add CSS, HTML and script style references that affect a repository global stylesheet scope. */
+function observeGlobalStyles(root, config, comparison, entries, relevant, imports, limitations) {
+  const scopePath = comparison.scope.path;
+  const inventory = observeStyleInventory({ ...config, root });
+  const styleFiles = new Set([...inventory.files.keys()].filter(isStylesheet));
+
+  for (const name of inventory.unknown) {
+    // The style inventory only records untrusted links here; it never descends into them.
+    limitations.push({ code: "style-inventory-unknown", path: name,
+      message: "This path could contain a stylesheet importer or target, but the style inventory did not follow it." });
+  }
+
+  for (const [file, absolute] of [...inventory.files].sort(([a], [b]) => a.localeCompare(b))) {
+    let parsed;
+    try {
+      const text = fs.readFileSync(absolute, "utf8");
+      if (isStylesheet(file)) {
+        if (!file.endsWith(".css")) {
+          limitations.push({ code: "unsupported-style-syntax", path: file,
+            message: "Only CSS syntax is parsed for global stylesheet dependency observation." });
+          continue;
+        }
+        parsed = parseStyleFacts(text, file);
+      } else if (file.endsWith(".html")) parsed = parseStyleHtmlImports(text, file);
+      else parsed = parseStyleScriptImports(text, file);
+    } catch (error) {
+      if (inside(scopePath, file) || isStylesheet(file) || sourceFile.test(file) || file.endsWith(".html")) {
+        limitations.push({ code: "style-facts-unavailable", path: file, message: error.message });
+      }
+      continue;
+    }
+
+    const unknown = parsed.unrecognized ?? [];
+    for (const fact of unknown) limitations.push({ code: "unrecognized-style-reference", path: file, ...fact });
+    for (const dependency of parsed.imports ?? []) {
+      const edge = resolveStyleImport(config, inventory, file, dependency);
+      const target = edge.target;
+
+      relevant.add(file);
+      if (target) {
+        relevant.add(target);
+        entries.set(target, observeChangePath(root, target));
+      }
+      if (!imports.some((entry) => entry.path === file && entry.specifier === dependency.specifier && entry.target === target)) {
+        imports.push({ path: file, ...dependency, target: target ?? null,
+          status: edge.resolved ? "resolved" : "unresolved", automatic: false });
+      }
+      if (!edge.resolved) limitations.push({ code: "unresolved-style-dependency", path: file, specifier: dependency.specifier,
+        message: "The style dependency has no unique static repository target; review it before changing the global stylesheet contract." });
+    }
+  }
+
+  for (const file of styleFiles) {
+    relevant.add(file);
+    entries.set(file, observeChangePath(root, file));
+  }
+  // A missing required stylesheet is still a precondition, including every parent kind.
+  for (const requirement of comparison.requirements) {
+    if (requirement.path !== `${scopePath}/globals.css`) continue;
+    let current = requirement.path;
+    while (current !== ".") {
+      if (!entries.has(current)) entries.set(current, observeChangePath(root, current));
+      relevant.add(current);
+      current = path.posix.dirname(current);
+    }
+  }
+}
+
 /** Inventory the selected feature and its incoming/outgoing static dependencies. */
 export function observeArchitectureChange(root, config, comparison, proposed = config) {
   const featurePath = comparison.scope.path;
@@ -205,7 +275,10 @@ export function observeArchitectureChange(root, config, comparison, proposed = c
       parent = path.posix.dirname(parent);
     }
   }
-  const relations = comparison.change?.kind === "configure-ports-and-adapters" ? {
+  if (comparison.contractTransition?.id === "global-styles") {
+    observeGlobalStyles(root, config, comparison, entries, relevant, imports, limitations);
+  }
+  const relations = comparison.portTransition ? {
     portsAndAdapters: observePortAdapterRelations({ root, config, resolverContext, scopePath: featurePath,
       files: [...contents.keys()].filter((file) => inside(featurePath, file)),
       sources: new Map([...contents].map(([file, text]) => [path.resolve(root, file), text])) }),

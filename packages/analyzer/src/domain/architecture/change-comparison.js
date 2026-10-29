@@ -1,3 +1,4 @@
+import { getArchitectureChangeCapability, validateArchitectureChangeCapability } from "#src/domain/architecture/change-capabilities.js";
 import { architectureDecisionCatalog as catalog } from "#src/domain/architecture/decisions.js";
 import { canonicalJson } from "#src/domain/architecture/canonical-json.js";
 import { resolveApplicationPaths, resolveClientApplication } from "#src/domain/architecture/applications.js";
@@ -40,7 +41,7 @@ function applyPresetDecisionDefaults(feature, module, preset) {
 
 // An explicit capability removal retires its existing local choices. New,
 // contradictory choices in the same request remain visible to validation.
-function retireDisabledStateChoices(feature, change) {
+function retireDisabledChoices(feature, change) {
   const blueprint = catalog.blueprints[feature.blueprint ?? "feature-layered"];
   const disabled = new Set(Object.entries(change.extensions ?? {}).filter(([id, enabled]) => enabled === false ||
     enabled === null && !blueprint.extensions[id]).map(([id]) => id));
@@ -95,6 +96,8 @@ export function proposeArchitectureContract(contract, change) {
   if (change.testing !== undefined && change.kind !== "configure-tests") {
     throw new TypeError("change.testing is supported only by configure-tests.");
   }
+  const capability = getArchitectureChangeCapability(change);
+  if (capability) validateArchitectureChangeCapability(change, capability);
   const applicationScope = change.scope?.kind === "application";
   const repositoryScope = change.scope?.kind === "repository";
   if (change.scope !== undefined && (applicationScope
@@ -103,8 +106,8 @@ export function proposeArchitectureContract(contract, change) {
     throw new TypeError('change.scope must be { kind: "repository" } or, for configure-tests, { kind: "application", application: "<id>" }.');
   }
   if (repositoryScope) {
-    if (change.kind !== "configure-state" || change.feature !== undefined) {
-      throw new TypeError('Repository scope is supported only by configure-state and must not include change.feature. configure-tests requires application scope.');
+    if ((change.kind !== "configure-state" && capability?.scope !== "repository") || change.feature !== undefined) {
+      throw new TypeError('Repository scope requires configure-state or a supported configure-architecture request and must not include change.feature. configure-tests requires application scope.');
     }
   } else if (applicationScope) {
     if (typeof change.scope.application !== "string" || !change.scope.application) {
@@ -113,7 +116,7 @@ export function proposeArchitectureContract(contract, change) {
     if (change.feature !== undefined) throw new TypeError("configure-tests application scope must not include change.feature.");
   } else assertFeatureName(change.feature, "change.feature must be a single feature directory name.");
   if (!contract.architecture) throw new TypeError("Planning requires an existing feature-layered architecture contract.");
-  const supported = ["add-feature", "organize-api", "configure-library", "configure-state", "configure-ports-and-adapters", "configure-tests"].includes(change.kind);
+  const supported = ["add-feature", "organize-api", "configure-library", "configure-state", "configure-ports-and-adapters", "configure-architecture", "configure-tests"].includes(change.kind);
   if (change.kind === "configure-tests") {
     if (!applicationScope || change.decisions !== undefined || change.extensions !== undefined || change.presets !== undefined ||
         change.policy !== undefined || change.moves !== undefined || change.feature !== undefined) {
@@ -144,7 +147,7 @@ export function proposeArchitectureContract(contract, change) {
       throw new TypeError('configure-ports-and-adapters requires extensions: { "ports-and-adapters": <boolean> }.');
     }
   }
-  if (repositoryScope) {
+  if (repositoryScope && !capability) {
     if (change.presets !== undefined || change.policy !== undefined || change.moves !== undefined) {
       throw new TypeError("Repository configure-state accepts only repository global-state choices; feature choices, policy, and moves are separate operations.");
     }
@@ -224,7 +227,7 @@ export function proposeArchitectureContract(contract, change) {
       if (!Object.hasOwn(catalog[key], id)) throw new TypeError(`change.${key} has unknown key "${id}".`);
       const definition = catalog[key][id];
       if (definition.scope !== (repositoryScope ? "repository" : "feature")) throw new TypeError(`change.${key}.${id} is ${definition.scope}-scoped and cannot be changed in this request scope.`);
-      if (repositoryScope && definition.module !== "global-state") throw new TypeError(`Repository configure-state only changes global-state choices; "${id}" is outside that module.`);
+      if (repositoryScope && !capability && definition.module !== "global-state") throw new TypeError(`Repository configure-state only changes global-state choices; "${id}" is outside that module.`);
       if (change.kind === "organize-api" && definition.module !== "backend-integration") {
         throw new TypeError(`organize-api only changes feature-local backend-integration choices; "${id}" is outside that module.`);
       }
@@ -239,7 +242,7 @@ export function proposeArchitectureContract(contract, change) {
     }
     choices[key] = patchMapping(choices[key], change[key], `change.${key}`);
   }
-  if (change.kind === "configure-state") retireDisabledStateChoices(choices, change);
+  if (change.kind === "configure-state" || capability) retireDisabledChoices(choices, change);
   const selectedIntegrations = Object.values(libraryIntegrationCatalog.integrations).filter((entry) =>
     ["add-feature", "configure-library"].includes(change.kind) && change.decisions?.[entry.decision] === entry.value);
   for (const selectedIntegration of selectedIntegrations) {

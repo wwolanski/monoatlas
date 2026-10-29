@@ -1,4 +1,4 @@
-import { createReferenceArchitecture, resolveArchitecturePolicyModel } from "@repoatlas/analyzer/architecture";
+import { compareArchitectureTransitions, createReferenceArchitecture, createSeedDesign, resolveArchitecturePolicyModel } from "@repoatlas/analyzer/architecture";
 import { renderHook } from "@testing-library/react";
 import { StrictMode } from "react";
 import { describe, expect, it } from "vitest";
@@ -10,6 +10,16 @@ function model(value = "components", owner = "orders", explicit = false) {
     ? { features: { [owner]: { decisions: { "ui-local-state": value } } } }
     : { decisions: { "ui-local-state": value } };
   return resolveArchitecturePolicyModel({ references: [createReferenceArchitecture({ featureName: owner, architecture })] });
+}
+
+function portTransition() {
+  const design = (enabled: boolean) => createSeedDesign({ featureNames: ["orders"], architecture: {
+    features: { orders: { extensions: { "ports-and-adapters": enabled } } },
+  } });
+  const before = design(false), after = design(true);
+  const contract = (value: typeof before) => ({ architecture: value.architecture, applications: value.applications,
+    paths: value.paths, scaffolding: { version: 1, selection: value.selection } });
+  return compareArchitectureTransitions({ before: contract(before), after: contract(after), featureNames: ["orders"] });
 }
 
 describe("contract history", () => {
@@ -50,5 +60,20 @@ describe("contract history", () => {
     unmount();
     const fresh = renderHook(() => useContractHistory(replacement, null));
     expect(fresh.result.current).toEqual([]);
+  });
+
+  it("keeps transition guidance attached to its edit after later edits", () => {
+    const transitions = portTransition();
+    const { result, rerender } = renderHook(({ current, guidance }) => useContractHistory(current, null, guidance), {
+      initialProps: { current: model(), guidance: [] as ReturnType<typeof portTransition> },
+    });
+
+    rerender({ current: model("components-and-hooks"), guidance: transitions });
+    expect(result.current[0].transitions).toEqual(transitions.filter(({ contractTransition }) => contractTransition));
+    const firstTransitionEntry = result.current[0];
+
+    rerender({ current: model("components"), guidance: [] });
+    expect(result.current).toHaveLength(2);
+    expect(result.current[1]).toEqual(firstTransitionEntry);
   });
 });

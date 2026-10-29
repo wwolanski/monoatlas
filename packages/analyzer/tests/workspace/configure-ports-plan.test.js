@@ -46,8 +46,11 @@ function snapshot(root) {
 
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
 
-describe("configure-ports-and-adapters transition preview", () => {
-  it("previews off-to-on with preserved observations and no writes or operations", () => {
+const genericPorts = (enabled) => ({ kind: "configure-architecture", feature: "orders", extensions: { "ports-and-adapters": enabled } });
+const legacyPorts = (enabled) => ({ kind: "configure-ports-and-adapters", feature: "orders", extensions: { "ports-and-adapters": enabled } });
+
+describe("ports-and-adapters architecture transition", () => {
+  it("keeps the generic transition equivalent to the legacy request and safely applies configuration", async () => {
     const root = rootWithOrders();
     write(root, "client/src/features/orders/application/order-operations.ts", "export type LoadOrder = (id: string) => Promise<string>;\n");
     write(root, "client/src/features/orders/infrastructure/order-adapter.ts", 'import type { LoadOrder } from "../application/order-operations.js";\nexport const loadOrder: LoadOrder = async (id) => id;\n');
@@ -55,20 +58,25 @@ describe("configure-ports-and-adapters transition preview", () => {
     write(root, "client/src/features/orders/infrastructure/adapters/order-adapter.ts", 'import type { OrderPort } from "../../application/ports/order-port.js";\nexport const createOrderAdapter: OrderPort = { load: () => "order" };\n');
     const before = snapshot(root);
 
-    const plan = planRepositoryChange({ root, change: {
-      kind: "configure-ports-and-adapters", feature: "orders", extensions: { "ports-and-adapters": true },
+    const legacy = planRepositoryChange({ root, change: {
+      ...legacyPorts(true),
     } });
+    const plan = planRepositoryChange({ root, change: genericPorts(true) });
 
     expect(plan.status).toBe("requires-work");
-    expect(plan.operations).toEqual([]);
+    expect(plan.operations).toContainEqual(expect.objectContaining({ kind: "update-config", automatic: true }));
+    expect(plan.contractTransition).toMatchObject({ id: "ports-and-adapters" });
     expect(plan.tasks.map((entry) => entry.code)).toEqual(["define-application-ports", "review-output-adapters", "review-technical-integrations", "reconcile-port-dependencies"]);
+    expect(plan.portTransition).toEqual(legacy.portTransition);
+    expect(plan.targetContract).toEqual(legacy.targetContract);
+    expect(plan.tasks).toEqual(legacy.tasks);
     expect(plan.targetContract.architecture.features.orders.extensions["ports-and-adapters"]).toBe(true);
     expect(plan.portTransition).toMatchObject({
       direction: "off-to-on",
       targetEnabled: true,
       targetContract: { extension: { id: "ports-and-adapters", enabled: true }, portsDirectory: "client/src/features/orders/application/ports",
         adaptersDirectory: "client/src/features/orders/infrastructure/adapters" },
-      observation: { afterBasis: "same-observation-no-automatic-operation" },
+      observation: { afterBasis: "current-filesystem-under-target-contract" },
       relations: { before: { apiVersion: "repoatlas.ports-and-adapters/v1" }, targetAssessment: { apiVersion: "repoatlas.ports-and-adapters/v1" } },
     });
     expect(plan.portTransition.observation.before.files).toContain("client/src/features/orders/infrastructure/order-adapter.ts");
@@ -92,9 +100,18 @@ describe("configure-ports-and-adapters transition preview", () => {
     ]));
     expect(validateRepositoryChangePlan({ root, plan }).valid).toBe(true);
     expect(snapshot(root)).toEqual(before);
+    expect(await applyRepositoryChangePlan({ root, plan, dryRun: true })).toMatchObject({ ok: true, status: "dry-run" });
+    expect(snapshot(root)).toEqual(before);
+    expect(await applyRepositoryChangePlan({ root, plan })).toMatchObject({ ok: true, status: "requires-work" });
+    for (const file of [
+      "client/src/features/orders/application/order-operations.ts",
+      "client/src/features/orders/infrastructure/order-adapter.ts",
+      "client/src/features/orders/application/ports/order-port.ts",
+      "client/src/features/orders/infrastructure/adapters/order-adapter.ts",
+    ]) expect(fs.readFileSync(path.join(root, file)).equals(before.get(file)), file).toBe(true);
   });
 
-  it("preserves existing ports files on-to-off and rejects mechanical apply", async () => {
+  it("preserves existing ports files when safely applying on-to-off", async () => {
     const root = rootWithOrders(true);
     const portsFile = "client/src/features/orders/application/ports/contracts.ts";
     write(root, portsFile, "export interface OrderReader { load(id: string): Promise<string> }\n");
@@ -103,37 +120,47 @@ describe("configure-ports-and-adapters transition preview", () => {
     const before = snapshot(root);
 
     const plan = planRepositoryChange({ root, change: {
-      kind: "configure-ports-and-adapters", feature: "orders", extensions: { "ports-and-adapters": false },
+      ...genericPorts(false),
     } });
+    const legacy = planRepositoryChange({ root, change: legacyPorts(false) });
 
     expect(plan.status).toBe("requires-work");
-    expect(plan.operations).toEqual([]);
+    expect(plan.operations).toContainEqual(expect.objectContaining({ kind: "update-config", automatic: true }));
     expect(plan.portTransition).toMatchObject({ direction: "on-to-off", targetEnabled: false, targetContract: { portsDirectory: null } });
     expect(plan.portTransition.preservedFiles).toContain(portsFile);
     expect(plan.portTransition.relations.before.relations).toContainEqual(expect.objectContaining({
       kind: "implementation", recognition: "recognized",
     }));
     expect(plan.portTransition.relations.targetAssessment.status).toBe("not-run");
+    expect(plan.portTransition).toEqual(legacy.portTransition);
+    expect(plan.tasks).toEqual(legacy.tasks);
     expect(plan.tasks.find((entry) => entry.code === "review-adapter-dependencies").relations).toEqual(plan.portTransition.relations.before.relations);
     expect(plan.tasks.map((entry) => entry.code)).toEqual(["review-lightweight-contracts", "review-adapter-dependencies", "review-technical-integrations"]);
     expect(validateRepositoryChangePlan({ root, plan }).valid).toBe(true);
-    const applied = await applyRepositoryChangePlan({ root, plan, dryRun: true });
-    expect(applied).toMatchObject({ ok: false, status: "rejected", issues: [expect.objectContaining({ code: "unsupported-application" })] });
+    expect(await applyRepositoryChangePlan({ root, plan, dryRun: true })).toMatchObject({ ok: true, status: "dry-run" });
     expect(snapshot(root)).toEqual(before);
+    expect(await applyRepositoryChangePlan({ root, plan })).toMatchObject({ ok: true, status: "requires-work" });
+    expect(fs.readFileSync(path.join(root, portsFile), "utf8")).toBe("export interface OrderReader { load(id: string): Promise<string> }\n");
+    expect(fs.readFileSync(path.join(root, "client/src/features/orders/application/ports/order-port.ts"), "utf8")).toContain("interface OrderPort");
+    expect(fs.readFileSync(path.join(root, "client/src/features/orders/infrastructure/adapters/order-adapter.ts"), "utf8")).toContain("createOrderAdapter");
   });
 
-  it("keeps a no-op preview requires-work without claiming semantic verification", () => {
+  it("keeps unchanged preview semantics in parity and makes no writes", async () => {
     const root = rootWithOrders();
-    const plan = planRepositoryChange({ root, change: {
-      kind: "configure-ports-and-adapters", feature: "orders", extensions: { "ports-and-adapters": false },
-    } });
+    const before = snapshot(root);
+    const plan = planRepositoryChange({ root, change: genericPorts(false) });
+    const legacy = planRepositoryChange({ root, change: legacyPorts(false) });
 
     expect(plan.status).toBe("requires-work");
     expect(plan.operations).toEqual([]);
     expect(plan.portTransition.direction).toBe("unchanged");
+    expect(plan.portTransition).toEqual(legacy.portTransition);
+    expect(plan.tasks).toEqual(legacy.tasks);
     expect(plan.tasks).toEqual(expect.arrayContaining([
       expect.objectContaining({ code: "review-ports-transition", message: expect.stringContaining("does not verify semantic migration") }),
     ]));
+    expect(await applyRepositoryChangePlan({ root, plan })).toMatchObject({ ok: false, status: "rejected" });
+    expect(snapshot(root)).toEqual(before);
   });
 
   it("does not allow the existing configure-state request to set explicit ports", () => {

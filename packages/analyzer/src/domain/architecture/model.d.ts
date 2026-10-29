@@ -922,10 +922,10 @@ export interface SeedPresetMetadata {
 
 export interface ArchitectureChangeRequest {
   /** Unknown kinds are retained as non-automatic work in a plan. */
-  readonly kind: "add-feature" | "organize-api" | "configure-library" | "configure-state" | "configure-ports-and-adapters" | "configure-tests" | (string & {});
+  readonly kind: "add-feature" | "organize-api" | "configure-library" | "configure-state" | "configure-ports-and-adapters" | "configure-architecture" | "configure-tests" | (string & {});
   /** Required for feature changes; omit it for repository or application scope. */
   readonly feature?: string;
-  /** State can have repository scope; testing targets an explicit application identity. */
+  /** State and global style transitions can have repository scope; testing targets an application. */
   readonly scope?: { readonly kind: "repository" } | { readonly kind: "application"; readonly application: string };
   readonly testing?: ClientTestingOptions;
   /** A null entry removes the explicit selection and restores inheritance. */
@@ -1017,9 +1017,39 @@ export interface ArchitectureChangeComparison<TComparison = unknown> {
   readonly moduleBoundaries: { readonly before: readonly ArchitectureBoundaryShape[]; readonly after: readonly ArchitectureBoundaryShape[] };
   readonly policies: { readonly bindings: readonly ArchitectureValueChange<ArchitecturePolicyBinding>[]; readonly analysis: "not-run" };
   readonly portTransition?: ArchitecturePortTransitionPreview;
+  readonly contractTransition?: ArchitectureContractTransition;
   readonly requirements: readonly ArchitectureSeedEntry[];
   readonly repositoryRequirements: readonly ArchitectureSeedEntry[];
   readonly observation: ArchitectureChangeObservation;
+}
+
+export interface ArchitectureTransitionLocation {
+  readonly nodeId: string;
+  readonly path: string;
+  readonly kind: ArchitectureNodeKind;
+  readonly role: string;
+  readonly module: string;
+  readonly responsibility: string | null;
+  readonly presence: ArchitectureNodePresence;
+}
+
+export interface ArchitectureContractTransition {
+  readonly apiVersion: "repoatlas.contract-transition/v1";
+  readonly id: "ports-and-adapters" | "global-styles";
+  readonly before: readonly ArchitectureTransitionLocation[];
+  readonly after: readonly ArchitectureTransitionLocation[];
+  readonly preservedFiles: readonly string[];
+  readonly imports: ArchitectureChangeObservation["imports"];
+  readonly analysis: "not-run";
+  readonly tasks: readonly {
+    readonly code: string;
+    readonly message: string;
+    readonly automatic: false;
+    readonly path?: string;
+    readonly files?: readonly string[];
+    readonly relations?: readonly PortAdapterRelation[];
+    readonly locations?: readonly (ArchitectureTransitionLocation & { readonly phase: "before" | "after" })[];
+  }[];
 }
 
 export interface ArchitecturePortTransitionPreview {
@@ -1038,7 +1068,7 @@ export interface ArchitecturePortTransitionPreview {
   readonly observation: {
     readonly before: { readonly files: readonly string[]; readonly imports: ArchitectureChangeObservation["imports"] };
     readonly after: { readonly files: readonly string[]; readonly imports: ArchitectureChangeObservation["imports"] };
-    readonly afterBasis: "same-observation-no-automatic-operation";
+    readonly afterBasis: "current-filesystem-under-target-contract";
   };
   readonly preservedFiles: readonly string[];
 }

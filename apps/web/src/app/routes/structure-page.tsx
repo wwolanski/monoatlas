@@ -9,7 +9,7 @@ import { SeedDesignFeature } from "@web/features/seed-design/index.js";
 
 export function StructurePage(): ReactElement {
   return <SeedDesignFeature renderRuleReference={(code, presentation) => <RuleReference code={code} presentation={presentation} />}>{(workspace) => <ArchitectureExplorer {...workspace}
-    contractChangesAction={<ContractChangesFeature model={workspace.policyModel} edit={workspace.contractEdit} />}
+    contractChangesAction={<ContractChangesFeature model={workspace.policyModel} edit={workspace.contractEdit} transitions={workspace.contractTransitions} />}
     renderRuleReference={(code, presentation) => <RuleReference code={code} presentation={presentation} />}
     renderWorkspace={(slots) => <AppShell {...slots} page="structure" />} />}</SeedDesignFeature>;
 }

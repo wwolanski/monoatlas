@@ -2,7 +2,7 @@ import { compareArchitectureContracts } from "#src/composition/decision-preview.
 import { createSeedDesign as design, createSeedProject as project } from "#src/application/seed/seed-project.js";
 import { getArchitectureSeedPlan as plan } from "#src/application/seed/seed-plan.js";
 import { createSeedDesignFromPreset as preset } from "#src/application/seed/seed-presets.js";
-import { compareArchitectureChange as compare } from "#src/application/changes/change-comparison.js";
+import { compareArchitectureChange as compare, compareArchitectureTransitions as transitions } from "#src/application/changes/change-comparison.js";
 import { renderSeedTemplate } from "#src/infrastructure/generation/seed-template.js";
 import { createSeedRuntime as runtime } from "#src/infrastructure/generation/seed-runtime.js";
 import { createSeedTooling } from "#src/infrastructure/generation/seed-tooling.js";
@@ -18,6 +18,10 @@ import { seedDataFingerprint } from "#src/domain/architecture/seed-fingerprint.j
 
 export function getSeedCatalogFingerprint() {
   return seedDataFingerprint({ catalog, skeleton, templates, runtimeCatalog, libraryIntegrationCatalog, testingCatalog, applicationCatalog, toolingVersion: 11 });
+}
+
+export function compareArchitectureTransitions(options) {
+  return transitions(options, { getArchitectureSeedPlan, compareArchitectureContracts });
 }
 
 /** Rendering ports are synchronous pure functions; no dependency installs or tool execution. */

@@ -133,7 +133,7 @@ describe("CLI change plans", () => {
       decisions: { "ui-state-engine": "react" } });
     const { result, output } = await run(root, ["plan", "request.json"]);
     expect(result.ok).toBe(false);
-    expect(output).toContain("Repository scope is supported only by configure-state and must not include change.feature");
+    expect(output).toContain("Repository scope requires configure-state or a supported configure-architecture request and must not include change.feature");
   });
 
   it("explains that requires-work library plans can apply mechanical operations", async () => {

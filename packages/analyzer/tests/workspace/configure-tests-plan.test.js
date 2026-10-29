@@ -59,7 +59,7 @@ describe("configure-tests repository lifecycle plan", () => {
     expect(() => planRepositoryChange({ root, change: { kind: "configure-tests", scope: { kind: "application", application: "missing" } } }))
       .toThrow('targets application "missing"');
     expect(() => planRepositoryChange({ root, change: { kind: "configure-tests", scope: { kind: "repository" } } }))
-      .toThrow("Repository scope is supported only by configure-state and must not include change.feature. configure-tests requires application scope.");
+      .toThrow("Repository scope requires configure-state or a supported configure-architecture request and must not include change.feature. configure-tests requires application scope.");
   });
 
   it("preserves existing application test choices when a request changes only part of them", () => {

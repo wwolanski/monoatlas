@@ -1,3 +1,5 @@
+import { getArchitectureChangeCapability, architectureTransitionRequests } from "#src/domain/architecture/change-capabilities.js";
+import { recordContractTransitionObservation } from "#src/application/changes/contract-transition.js";
 import { compareConfigurationChanges } from "#src/domain/architecture/decision-preview.js";
 import { architectureDecisionCatalog as catalog } from "#src/domain/architecture/decisions.js";
 import { createReferenceArchitecture } from "#src/domain/architecture/reference.js";
@@ -21,7 +23,7 @@ export function recordPortTransitionObservation(comparison) {
   comparison.portTransition.observation = {
     before: { files, imports },
     after: { files, imports },
-    afterBasis: "same-observation-no-automatic-operation",
+    afterBasis: "current-filesystem-under-target-contract",
   };
   comparison.portTransition.relations = {
     before: comparison.observation.portsAndAdapters ?? comparison.portTransition.relations.before,
@@ -33,6 +35,7 @@ export function recordPortTransitionObservation(comparison) {
 
 /** Browser-safe comparison of intent and observations; no checks or filesystem writes. */
 export function compareArchitectureChange({ contract, change, observation = { entries: [], imports: [], limitations: [] }, paths: requestedPaths, featureNames = [] } = {}, { getArchitectureSeedPlan, compareArchitectureContracts }) {
+  const capability = getArchitectureChangeCapability(change);
   const proposal = proposeArchitectureContract(contract, change);
   const paths = requestedPaths ?? (contract?.applications
     ? resolveApplicationPaths(contract.applications, contract.paths ?? {}, { allowResolved: true })
@@ -44,7 +47,7 @@ export function compareArchitectureChange({ contract, change, observation = { en
   const after = createReferenceArchitecture({ architecture: proposal.contract.architecture, paths, featureName: referenceFeature });
   const featurePath = change.kind === "configure-tests"
     ? proposal.clientTesting.root
-    : repositoryScope ? `${paths?.source ?? "src"}/app` : after.nodes.find((node) => node.role === "feature" && !node.template).path;
+    : capability?.id === "global-styles" ? `${paths?.source ?? "src"}/shared/ui/styles` : repositoryScope ? `${paths?.source ?? "src"}/app` : after.nodes.find((node) => node.role === "feature" && !node.template).path;
   const stateOwner = repositoryScope || applicationScope ? "repository" : change.feature;
   if (["configure-library", "configure-state"].includes(change.kind)) {
     const examples = proposal.contract.scaffolding?.selection?.examples;
@@ -74,7 +77,7 @@ export function compareArchitectureChange({ contract, change, observation = { en
   const baseline = change.kind === "add-feature" ? [] : before.nodes;
   const boundaries = recordChanges(structure(baseline, featurePath), structure(after.nodes, featurePath), "path");
   const selection = normalizeScaffolding(proposal.contract.scaffolding ?? contract.scaffolding).selection;
-  const portTransition = change.kind === "configure-ports-and-adapters" ? (() => {
+  const portTransition = capability?.id === "ports-and-adapters" ? (() => {
     const enabled = (reference) => reference.extensionRecord.some((entry) =>
       entry.id === "ports-and-adapters" && entry.owner === change.feature && entry.enabled);
     const beforeEnabled = enabled(before);
@@ -125,6 +128,7 @@ export function compareArchitectureChange({ contract, change, observation = { en
   }).entries.filter((entry) => (change.kind !== "configure-state" ||
     (repositoryScope ? entry.owner === "repository" : entry.owner === change.feature)) &&
     (change.kind === "add-feature" || (entry.required && (
+    (capability && entry.module === capability.module && entry.owner === (repositoryScope ? "repository" : change.feature)) ||
     (change.kind === "organize-api" && entry.module === "backend-integration") ||
     (change.kind === "configure-state" && (catalog.modules[entry.module]?.state || entry.module === "ui" || repositoryScope && entry.module === "global-state")) ||
     (change.kind === "configure-library" && (integrationModules.has(entry.module) || integrationRoles.has(entry.role) ||
@@ -141,6 +145,9 @@ export function compareArchitectureChange({ contract, change, observation = { en
       entry.owner !== stateOwner || !catalog.examples[entry.id]?.requiresDecisions ||
       Object.entries(catalog.examples[entry.id].requiresDecisions).every(([id, values]) => after.decisionRecord.some((choice) => choice.id === id && choice.active && values.includes(choice.value))));
   }
+  const transitionLocations = (reference) => reference.nodes.filter((node) => capability?.affectedModules.includes(node.module) &&
+    node.owner === (repositoryScope ? "repository" : change.feature) && node.contentKind !== "example" && node.presence !== "illustrative")
+    .map(({ nodeId, path, kind, role, module, responsibility, presence }) => ({ nodeId, path, kind, role, module, responsibility: responsibility ?? null, presence }));
   const result = {
     apiVersion: "repoatlas.architecture-change/v3",
     comparison: compareArchitectureContracts({ before: contract, after: proposal.contract, paths,
@@ -159,12 +166,14 @@ export function compareArchitectureChange({ contract, change, observation = { en
       }),
     }),
     supported: proposal.supported,
+    ...(capability ? { contractTransition: { apiVersion: "repoatlas.contract-transition/v1", id: capability.id,
+      before: transitionLocations(before), after: transitionLocations(after), tasks: [], preservedFiles: [], imports: [], analysis: "not-run" } } : {}),
     ...(portTransition ? { portTransition } : {}),
     ...(stateChange ? { stateChange } : {}),
     change: structuredClone(change),
     scope: { kind: applicationScope ? "application" : repositoryScope ? "repository" : "feature",
       ...(applicationScope ? { application: change.scope.application } : repositoryScope ? {} : { feature: change.feature }),
-      path: featurePath, module: change.kind === "configure-tests" ? "tests" : repositoryScope ? "global-state" : change.kind === "organize-api" ? "backend-integration" : change.kind === "configure-library" ? catalog.decisions[libraryDecision].module : "feature" },
+      path: featurePath, module: capability?.module ?? (change.kind === "configure-tests" ? "tests" : repositoryScope ? "global-state" : change.kind === "organize-api" ? "backend-integration" : change.kind === "configure-library" ? catalog.decisions[libraryDecision].module : "feature") },
     targetContract: proposal.contract,
     choices: {
       explicit: differences(repositoryScope ? { decisions: contract.architecture.decisions, extensions: contract.architecture.extensions } : contract.architecture.features?.[change.feature] ?? {},
@@ -183,5 +192,14 @@ export function compareArchitectureChange({ contract, change, observation = { en
     requirements,
     observation: structuredClone(observation),
   };
-  return recordPortTransitionObservation(result);
+  return recordContractTransitionObservation(recordPortTransitionObservation(result));
+}
+
+/** Project supported change guidance for a design edit; no filesystem observation or execution. */
+export function compareArchitectureTransitions({ before, after, paths, featureNames = [] }, operations) {
+  const owners = [...new Set([...featureNames, ...Object.keys(before.architecture.features ?? {}), ...Object.keys(after.architecture.features ?? {})])];
+  const requests = architectureTransitionRequests(before, after, owners, (contract, owner) => createReferenceArchitecture({
+    architecture: contract.architecture, paths: paths ?? contract.paths, featureName: owner === "repository" ? owners[0] ?? "repoatlas" : owner,
+  }));
+  return requests.map((change) => compareArchitectureChange({ contract: before, change, paths, featureNames: owners }, operations));
 }

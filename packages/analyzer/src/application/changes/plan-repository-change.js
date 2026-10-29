@@ -1,3 +1,4 @@
+import { recordContractTransitionObservation } from "#src/application/changes/contract-transition.js";
 import { compareArchitectureChange, recordPortTransitionObservation } from "#src/application/changes/change-comparison.js";
 import { canonicalJson } from "#src/domain/architecture/canonical-json.js";
 import { resolveRepositoryConfig } from "#src/domain/configuration/repository-config.js";
@@ -24,35 +25,25 @@ function planOperations(comparison, services) {
     return { operations, tasks, blockers };
   }
   if (change.kind === "configure-tests") return { operations, tasks, blockers };
-  if (change.kind === "configure-ports-and-adapters") {
-    if (observed.get(scope.path)?.kind !== "directory") blockers.push({ code: "feature-not-found", path: scope.path,
-      message: "configure-ports-and-adapters requires an existing feature directory; add the feature before planning a ports transition." });
-    const transition = comparison.portTransition;
-    const files = transition?.preservedFiles ?? [];
-    const relations = [...new Map([
-      ...(transition?.relations?.before?.relations ?? []),
-      ...(transition?.relations?.targetAssessment?.relations ?? []),
-    ].map((relation) => [`${relation.kind}:${relation.source}:${relation.target}:${relation.location.file}`, relation])).values()];
-    if (transition?.direction === "off-to-on") {
-      task("define-application-ports", "Identify only the operations consumed by owning adapters and define their application-owned contracts in the target ports boundary. Keep the port framework independent and leave adapter implementations in infrastructure; no empty or mandatory adapter is required.", { path: transition.targetContract.portsDirectory, files });
-      task("review-output-adapters", "Review observed and declared adapter points, name the ports each supported implementation is intended to realize, and preserve their feature ownership. The graph reports declarations and recognized relations, not type compatibility or runtime behavior.", { path: transition.targetContract.adaptersDirectory, files, relations });
-      task("review-technical-integrations", "Keep transport clients, DTOs, serialization, and mapping in their declared technical API or storage boundaries. Move no code automatically and keep technical helpers separate from adapter responsibility.", { path: scope.path, files });
-      task("reconcile-port-dependencies", "Update owning adapter imports to target only contracts in this feature's declared ports boundary, then review composition wiring and behavior. This preview does not move files, rewrite imports, or prove adapter implementation.", { path: scope.path, files, relations });
-    } else if (transition?.direction === "on-to-off") {
-      task("review-lightweight-contracts", "Choose which existing port contracts remain beside their use cases as lightweight injected operations, and update composition wiring to preserve behavior. Disabling the boundary does not delete or move port files.", { path: scope.path, files });
-      task("review-adapter-dependencies", "Review every observed infrastructure-to-application import and each recognized implementation relation, then decide how each contract should be organized under the lightweight variant. Disabling this extension does not establish that semantic migration is complete or change the core dependency and I/O requirements.", { path: scope.path, files, relations });
-      task("review-technical-integrations", "Keep transport clients, DTOs, serialization, and mapping in their declared technical API or storage boundaries. Disabling ports and adapters does not erase these responsibilities.", { path: scope.path, files });
-    } else {
-      task("review-ports-transition", "The requested ports-and-adapters setting already matches the resolved target. Review the current ports, adapters, technical integration boundaries, and recognized relations manually; a no-op preview does not verify semantic migration, adapter implementation, or composition wiring.", { path: scope.path, files, relations });
+  if (comparison.contractTransition) {
+    tasks.push(...comparison.contractTransition.tasks);
+    if (scope.kind === "feature" && observed.get(scope.path)?.kind !== "directory") {
+      blockers.push({ code: "feature-not-found", path: scope.path,
+        message: "Architecture configuration requires an existing feature directory; add the feature before planning a transition." });
     }
-    return { operations, tasks, blockers, requiresWork: true };
   }
+
   const feature = observed.get(scope.path);
   if (change.kind === "add-feature" && feature.kind !== "missing") blockers.push({ code: "feature-already-exists", path: scope.path, message: "Adding a feature requires an absent target; preserve the existing feature and plan its evolution separately." });
   if (change.kind === "organize-api" && feature.kind !== "directory") blockers.push({ code: "feature-not-found", path: scope.path, message: "API organization requires an existing feature directory." });
   if (change.kind === "configure-library" && feature.kind !== "directory") blockers.push({ code: "feature-not-found", path: scope.path, message: "Library configuration requires an existing feature directory; add the feature before configuring its library choice." });
   if (change.kind === "configure-state" && scope.kind === "feature" && feature.kind !== "directory") blockers.push({ code: "feature-not-found", path: scope.path, message: "State configuration requires an existing feature directory; add the feature before configuring its state boundaries." });
   const scheduled = new Set();
+  if (comparison.contractTransition?.id === "global-styles" && comparison.requirements.length) {
+    const source = scope.path.slice(0, -"/shared/ui/styles".length);
+    if (observed.get(source)?.kind !== "directory") blockers.push({ code: "repository-foundation-missing", path: source,
+      message: "Restore the configured source directory before creating the required global stylesheet." });
+  }
   if (change.kind === "configure-state" && scope.kind === "repository" && comparison.requirements.length) {
     const appRoot = observed.get(scope.path);
     if (appRoot?.kind === "missing") {
@@ -128,10 +119,11 @@ function planOperations(comparison, services) {
     for (const entrypoint of observation.publicEntrypoints) task("review-public-entrypoint", "Preserve the feature's public contract and update resolved re-exports after assigning file destinations.", { path: entrypoint });
     if (observation.imports.length) task("review-imports", "Update affected static imports after file destinations are known; unresolved and runtime-computed dependencies require explicit review.");
   }
+  const parentScope = comparison.contractTransition?.id === "global-styles" ? scope.path.slice(0, -"/shared/ui/styles".length) : scope.path;
   for (const operation of [...operations]) {
     if (!["create-file", "create-directory"].includes(operation.kind)) continue;
     let parent = services.path.dirname(operation.path);
-    while (inside(scope.path, parent) && parent !== scope.path) {
+    while (inside(parentScope, parent) && parent !== parentScope) {
       if (observed.get(parent)?.kind === "missing" && !scheduled.has(parent)) {
         scheduled.add(parent);
         operations.push({ kind: "create-directory", path: parent, automatic: true,
@@ -171,6 +163,7 @@ export function planRepositoryChange({ root, change } = {}, operations, comparis
     ? { entries: [], publicEntrypoints: [], satisfyingPublicEntrypoints: [], publicEntrypointCandidates: [], imports: [], limitations: [] }
     : operations.observeArchitectureChange(repositoryRoot, config, comparison, proposed);
   recordPortTransitionObservation(comparison);
+  recordContractTransitionObservation(comparison);
   const work = planOperations(comparison, operations);
   const clientTesting = planClientTesting({ root: repositoryRoot, config, proposed, comparison, work, operations });
   if (clientTesting) comparison.clientTesting = clientTesting;
@@ -182,11 +175,11 @@ export function planRepositoryChange({ root, change } = {}, operations, comparis
     message: "Review this policy change separately from code repair. The plan does not authorize weakening enforcement." });
   const configChanged = canonicalJson(parsed) !== canonicalJson(comparison.targetContract);
   if (comparison.portTransition) comparison.portTransition.policyControls = controls.filter((control) => control.field.includes("BOUNDARY-039"));
-  if (configChanged && change.kind !== "configure-ports-and-adapters") work.operations.unshift({ kind: "update-config", path: ".repoatlas/config.yaml", automatic: !controls.length,
+  if (configChanged) work.operations.unshift({ kind: "update-config", path: ".repoatlas/config.yaml", automatic: !controls.length,
     reason: { code: "explicit-contract-change", message: "Persist only the requested local choices and explicitly proposed policy changes; preserve unrelated configuration." } });
   if (comparison.stateChange && work.tasks.length && work.operations.length) work.requiresWork = true;
   if (change.kind === "configure-tests" && work.tasks.length && work.operations.length) work.requiresWork = true;
-  if (change.kind === "configure-ports-and-adapters") work.requiresWork = true;
+  if (comparison.contractTransition) work.requiresWork = true;
   const { observation } = comparison;
   const model = { ...comparison };
   for (const key of ["observation", "requirements", "supported"]) delete model[key];

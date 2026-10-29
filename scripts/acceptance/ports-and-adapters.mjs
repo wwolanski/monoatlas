@@ -7,6 +7,8 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
+const analyzerRequire = createRequire(path.join(repository, "packages/analyzer/package.json"));
+const { parse: parseYaml, stringify: stringifyYaml } = analyzerRequire("yaml");
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-ports-and-adapters-"));
 const consumer = path.join(scratch, "consumer");
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
@@ -70,9 +72,9 @@ function assertExecution(result, relativePath, coverage) {
 
 function saveConfig(mutator) {
   const configPath = path.join(consumer, ".repoatlas/config.yaml");
-  const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
+  const config = parseYaml(fs.readFileSync(configPath, "utf8"));
   mutator(config);
-  fs.writeFileSync(configPath, `${JSON.stringify(config, null, 2)}\n`);
+  fs.writeFileSync(configPath, stringifyYaml(config));
   return config;
 }
 
@@ -85,7 +87,9 @@ function snapshotFiles(ignoredPaths = new Set()) {
       if (entry.isDirectory()) visit(target);
       else {
         const relative = path.relative(consumer, target);
-        if (!ignoredPaths.has(relative)) snapshot.set(relative, fs.readFileSync(target));
+        if (![...ignoredPaths].some((ignored) => relative === ignored || relative.startsWith(`${ignored}/`))) {
+          snapshot.set(relative, fs.readFileSync(target));
+        }
       }
     }
   };
@@ -107,7 +111,7 @@ try {
 
   // Keep two feature owners in one consumer so the feature-level switch can be
   // compared with an otherwise identical feature that remains opted out.
-  const initialConfig = JSON.parse(fs.readFileSync(path.join(consumer, ".repoatlas/config.yaml"), "utf8"));
+  const initialConfig = parseYaml(fs.readFileSync(path.join(consumer, ".repoatlas/config.yaml"), "utf8"));
   assert.equal(initialConfig.architecture.extensions["ports-and-adapters"], false,
     "explicit ports must be disabled by default");
   assert.equal(initialConfig.architecture.features.orders.extensions["ports-and-adapters"], false,
@@ -184,7 +188,7 @@ try {
     });
     fs.writeFileSync(path.join(seedRoot, "design.json"), `${JSON.stringify(design, null, 2)}\n`);
     command(["seed", "--design", "design.json"], 0, seedRoot);
-    const seedConfig = JSON.parse(fs.readFileSync(path.join(seedRoot, ".repoatlas/config.yaml"), "utf8"));
+    const seedConfig = parseYaml(fs.readFileSync(path.join(seedRoot, ".repoatlas/config.yaml"), "utf8"));
     assert.equal(seedConfig.architecture.features.orders.extensions["ports-and-adapters"], enabled,
       `generated seed config must preserve ports-and-adapters=${enabled} for the feature`);
     const generatedPorts = path.join(seedRoot, "client/src/features/orders/application/ports");
@@ -371,25 +375,45 @@ export const adapter = billingAdapter;
     feature: "orders",
     extensions: { "ports-and-adapters": true },
   }, null, 2)}\n`);
-  const beforePreview = snapshotFiles();
+  const beforePlan = snapshotFiles();
   const plan = command(["plan", requestPath, "--save", planPath]);
-  assert.equal(plan.status, "requires-work", "port configuration is a preview that leaves mechanical changes for M3");
-  assert.deepEqual(plan.operations, [], "M2 port configuration must not plan file mutations");
-  const transition = plan.portTransition;
-  assert.equal(transition.apiVersion, "repoatlas.ports-and-adapters-transition-preview/v1");
-  assert.equal(transition.direction, "off-to-on");
-  assert.equal(transition.targetEnabled, true);
-  assert.deepEqual(transition.targetContract, {
-    extension: { id: "ports-and-adapters", enabled: true },
-    portsDirectory: `${orders}/application/ports`,
-    adaptersDirectory: `${orders}/infrastructure/adapters`,
-  });
-  assert.ok(Array.isArray(transition.boundaryChanges));
-  assert.ok(Array.isArray(transition.policyChanges));
-  assert.ok(Array.isArray(transition.policyControls));
-  assert.equal(transition.observation.afterBasis, "same-observation-no-automatic-operation");
-  assert.ok(Array.isArray(transition.preservedFiles));
-  assertSameSnapshot(beforePreview, snapshotFiles(new Set([planPath])), "configure-ports-and-adapters preview");
+  assert.equal(plan.status, "requires-work");
+  assert.ok(plan.tasks.length > 0, "port configuration retains semantic migration tasks");
+  assert.ok(plan.operations.length > 0, "port configuration updates its declared architecture");
+  assert.ok(plan.operations.every((operation) => operation.kind === "update-config"),
+    "port configuration changes only the architecture declaration; it does not move or rewrite implementation files");
+  assert.equal(plan.targetContract.architecture.features.orders.extensions["ports-and-adapters"], true);
+
+  const preview = command(["apply", planPath, "--dry-run"]);
+  assert.equal(preview.ok, true);
+  assert.equal(preview.status, "dry-run");
+  assert.equal(preview.verification.status, "not-run");
+  assertSameSnapshot(beforePlan, snapshotFiles(new Set([planPath])), "configure-ports-and-adapters dry-run");
+
+  const application = command(["apply", planPath]);
+  assert.equal(application.ok, true);
+  assert.equal(application.status, "requires-work");
+  assert.equal(application.verification.status, "not-run");
+  const appliedConfig = parseYaml(fs.readFileSync(path.join(consumer, ".repoatlas/config.yaml"), "utf8"));
+  assert.equal(appliedConfig.architecture.extensions["ports-and-adapters"], false,
+    "feature opt-in must not enable the repository-wide default");
+  assert.equal(appliedConfig.architecture.features.orders.extensions["ports-and-adapters"], true);
+  assert.equal(appliedConfig.architecture.features.billing.extensions["ports-and-adapters"], false,
+    "applying one feature transition must preserve its opted-out sibling");
+  const afterApply = snapshotFiles(new Set([planPath, ".repoatlas/changes"]));
+  assert.deepEqual([...afterApply.keys()].sort(), [...beforePlan.keys()].sort(),
+    "port configuration must preserve the consumer file set");
+  for (const [relative, contents] of beforePlan) {
+    if (relative === ".repoatlas/config.yaml") continue;
+    assert.deepEqual(afterApply.get(relative), contents, `port configuration must preserve ${relative}`);
+  }
+  const repeated = command(["apply", planPath]);
+  assert.equal(repeated.ok, true);
+  assert.equal(repeated.status, "requires-work");
+  assert.equal(repeated.alreadyApplied, true);
+  assert.equal(repeated.verification.status, "not-run");
+  assert.deepEqual(snapshotFiles(new Set([planPath, ".repoatlas/changes"])), afterApply,
+    "reapplying a port plan must preserve all consumer files");
 
   const runtimeProbe = run(process.execPath, ["--input-type=module", "--eval", `
     import assert from "node:assert/strict";
@@ -399,15 +423,14 @@ export const adapter = billingAdapter;
   `], consumer);
   assert.equal(runtimeProbe, "", "the injected operation must run with an in-memory adapter");
 
-  // Model the accepted configuration directly to exercise the analyzer in this
-  // M2 consumer. The request above stays preview-only; execution belongs to M3.
+  // Select unrelated API options needed by the boundary fixtures. The port
+  // extension itself was enabled through the installed consumer change lifecycle.
   saveConfig((config) => {
-    config.architecture.features.orders.extensions["ports-and-adapters"] = true;
     config.architecture.features.orders.extensions["backend-integration"] = true;
     config.architecture.features.orders.decisions["api-operations"] = "flat";
     config.architecture.features.orders.decisions["api-contracts"] = "dto";
   });
-  const enabledConfig = JSON.parse(fs.readFileSync(path.join(consumer, ".repoatlas/config.yaml"), "utf8"));
+  const enabledConfig = parseYaml(fs.readFileSync(path.join(consumer, ".repoatlas/config.yaml"), "utf8"));
   assert.equal(enabledConfig.architecture.extensions["ports-and-adapters"], false,
     "feature opt-in must not enable the repository-wide default");
   assert.equal(enabledConfig.architecture.features.orders.extensions["ports-and-adapters"], true);
@@ -460,9 +483,34 @@ export const adapter = billingAdapter;
     .map(({ ruleId, location, severity, message }) => ({ ruleId, file: location?.file, severity, message }));
 
   // The same type dependency becomes permitted when the target feature opts out.
-  saveConfig((config) => {
-    config.architecture.features.orders.extensions["ports-and-adapters"] = false;
-  });
+  write("disable-orders-ports.request.json", `${JSON.stringify({
+    kind: "configure-ports-and-adapters",
+    feature: "orders",
+    extensions: { "ports-and-adapters": false },
+  }, null, 2)}\n`);
+  const disablePlan = command(["plan", "disable-orders-ports.request.json", "--save", "disable-orders-ports.plan.json"]);
+  assert.equal(disablePlan.status, "requires-work");
+  assert.ok(disablePlan.operations.length > 0);
+  assert.ok(disablePlan.operations.every((operation) => operation.kind === "update-config"));
+  const beforeDisable = snapshotFiles(new Set(["disable-orders-ports.plan.json"]));
+  const beforeDisableFiles = snapshotFiles(new Set(["disable-orders-ports.plan.json", ".repoatlas/changes"]));
+  const disablePreview = command(["apply", "disable-orders-ports.plan.json", "--dry-run"]);
+  assert.equal(disablePreview.ok, true);
+  assert.equal(disablePreview.status, "dry-run");
+  assert.deepEqual(snapshotFiles(new Set(["disable-orders-ports.plan.json"])), beforeDisable);
+  const disableApplication = command(["apply", "disable-orders-ports.plan.json"]);
+  assert.equal(disableApplication.ok, true);
+  assert.equal(disableApplication.status, "requires-work");
+  assert.equal(disableApplication.verification.status, "not-run");
+  const disabledConfig = parseYaml(fs.readFileSync(path.join(consumer, ".repoatlas/config.yaml"), "utf8"));
+  assert.equal(disabledConfig.architecture.features.orders.extensions["ports-and-adapters"], false);
+  assert.equal(disabledConfig.architecture.features.billing.extensions["ports-and-adapters"], false);
+  const afterDisable = snapshotFiles(new Set(["disable-orders-ports.plan.json", ".repoatlas/changes"]));
+  assert.deepEqual([...afterDisable.keys()].sort(), [...beforeDisableFiles.keys()].sort());
+  for (const [relative, contents] of beforeDisableFiles) {
+    if (relative === ".repoatlas/config.yaml") continue;
+    assert.deepEqual(afterDisable.get(relative), contents, `disabling ports must preserve ${relative}`);
+  }
   result = lint(1);
   assert.deepEqual(diagnosticsFor(result, badTypePath), [], "the explicit-port diagnostic must disappear when disabled");
   for (const relativePath of [portDependencyPath, technicalDependencyPath, privateAdapterPath, undeclaredAdapterPath]) {

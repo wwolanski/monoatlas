@@ -119,11 +119,13 @@ describe("CLI help", () => {
     expect(plan).toContain('"kind": "repository"');
     expect(plan).toMatch(/Repository configure-state uses scope/);
     expect(plan).toMatch(/consumer\/lifecycle work/);
-    expect(plan).toContain("semantic tasks remain and checks are not run");
+    expect(plan).toContain("retaining semantic tasks and skipping checks");
+    expect(plan).toContain("configure-architecture");
+    expect(plan).toContain("If it has no operations, apply is unavailable");
 
     const apply = await helpText(["apply", "--help"]);
-    expect(apply).toMatch(/requires-work library or state plans/);
-    expect(apply).toMatch(/library\/state plans retain their semantic tasks and skip verification/);
+    expect(apply).toMatch(/requires-work library, state, or architecture plans/);
+    expect(apply).toMatch(/requires-work plans retain their semantic tasks and skip verification/);
 
     const rules = await helpText(["rules", "--help"]);
     expect(rules).toContain("--format text|json");

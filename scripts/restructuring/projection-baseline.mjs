@@ -25,7 +25,7 @@ const seedEntryFields = [
 ];
 const largeOperationFields = new Set(["before", "after", "content", "contents"]);
 const hashedPlanSections = ["comparison", "targetContract", "choices", "boundaries", "moduleBoundaries", "policies",
-  "repositoryRequirements", "stateChange", "portTransition", "libraryIntegration", "impact", "limitations", "preconditions"];
+  "repositoryRequirements", "stateChange", "portTransition", "contractTransition", "libraryIntegration", "impact", "limitations", "preconditions"];
 
 const seedScenarios = [
   ...[false, true].map((enabled) => ({

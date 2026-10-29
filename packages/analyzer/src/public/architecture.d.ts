@@ -119,6 +119,7 @@ import type {
 import type { ArchitectureContractComparison, DecisionPreviewInput, ArchitectureDecisionCandidate, ArchitectureDecisionPreview } from "#src/composition/decision-preview.js";
 import type { RuleApplicationModel } from "#src/domain/rules/rule-applications.js";
 export type { PortAdapterGraph, PortAdapterSymbol, PortAdapterRelation, PortAdapterLocation } from "#src/domain/architecture/model.js";
+export type { ArchitectureContractTransition, ArchitectureTransitionLocation } from "#src/domain/architecture/model.js";
 /** Declared relations of selected examples; never reads or analyzes consumer code. */
 export function getDeclaredPortAdapterRelations(reference: ReferenceArchitecture,
   options?: { readonly examples?: readonly { readonly id: string; readonly owner: string }[] }): PortAdapterGraph;
@@ -336,6 +337,14 @@ export function compareArchitectureChange(options: {
   readonly featureNames?: readonly string[];
   readonly paths?: Readonly<Record<string, string | null>>;
 }): ArchitectureChangeComparison;
+
+/** Supported transition guidance for design edits; no observed repository or check execution. */
+export function compareArchitectureTransitions(options: {
+  readonly before: Readonly<Record<string, unknown>>;
+  readonly after: Readonly<Record<string, unknown>>;
+  readonly featureNames?: readonly string[];
+  readonly paths?: Readonly<Record<string, string | null>>;
+}): readonly ArchitectureChangeComparison[];
 
 export function createReferenceArchitecture(options?: ReferenceArchitectureOptions<ArchitectureInput>): DecisionReferenceArchitecture;
 

@@ -1043,7 +1043,7 @@
           "kind": "feature",
           "feature": "orders",
           "path": "client/src/features/orders",
-          "module": "feature"
+          "module": "ports-and-adapters"
         },
         "root": "<ROOT>",
         "executable": false,
@@ -1051,11 +1051,21 @@
         "requiresWork": true,
         "fingerprints": {
           "configuration": "sha256:99c491a0057c5b625cf1787c943209b6e1a71471cf6c507c5a8177c08370ad0d",
-          "catalog": "sha256:4254b7ff85ba7da4a247b4fd94363aa76c6dd7640fe3cb706674c694611a4b96",
+          "catalog": "sha256:37064eec190a775e6aa2a83b1446c25f2814ab980f576b5ff90365b6b8c89f4e",
           "files": "sha256:088f8584e76f3cda4beaf40ea0743955bf79c19b5ae9db5554b40d7beffe01a6"
         },
-        "id": "sha256:2e9986f7bffb9acf1b7cb68e9e4e145a5c3c08f6df40b929789cff5f733cf956",
-        "operations": [],
+        "id": "sha256:427f287062644c021a89fff372e6a9b7dd464d3ee4d729bb8b912e755cddbbd9",
+        "operations": [
+          {
+            "kind": "update-config",
+            "path": ".repoatlas/config.yaml",
+            "automatic": true,
+            "reason": {
+              "code": "explicit-contract-change",
+              "message": "Persist only the requested local choices and explicitly proposed policy changes; preserve unrelated configuration."
+            }
+          }
+        ],
         "tasks": [
           {
             "code": "define-application-ports",
@@ -1065,6 +1075,58 @@
             "files": [
               "client/src/features/orders/index.ts",
               "client/src/features/orders/ui/components/.gitkeep"
+            ],
+            "locations": [
+              {
+                "nodeId": "feature.use-case-organization.flat.application-use-cases",
+                "path": "client/src/features/orders/application/use-cases",
+                "kind": "directory",
+                "role": "application",
+                "module": "application",
+                "responsibility": null,
+                "presence": "optional",
+                "phase": "before"
+              },
+              {
+                "nodeId": "feature.use-cases",
+                "path": "client/src/features/orders/application/use-cases/use-cases.ts",
+                "kind": "file",
+                "role": "application",
+                "module": "application",
+                "responsibility": null,
+                "presence": "optional",
+                "phase": "before"
+              },
+              {
+                "nodeId": "feature.ports-dir",
+                "path": "client/src/features/orders/application/ports",
+                "kind": "directory",
+                "role": "application",
+                "module": "ports-and-adapters",
+                "responsibility": "outbound-port",
+                "presence": "optional",
+                "phase": "after"
+              },
+              {
+                "nodeId": "feature.use-case-organization.flat.application-use-cases",
+                "path": "client/src/features/orders/application/use-cases",
+                "kind": "directory",
+                "role": "application",
+                "module": "application",
+                "responsibility": null,
+                "presence": "optional",
+                "phase": "after"
+              },
+              {
+                "nodeId": "feature.use-cases",
+                "path": "client/src/features/orders/application/use-cases/use-cases.ts",
+                "kind": "file",
+                "role": "application",
+                "module": "application",
+                "responsibility": null,
+                "presence": "optional",
+                "phase": "after"
+              }
             ]
           },
           {
@@ -1076,7 +1138,19 @@
               "client/src/features/orders/index.ts",
               "client/src/features/orders/ui/components/.gitkeep"
             ],
-            "relations": []
+            "relations": [],
+            "locations": [
+              {
+                "nodeId": "feature.adapters-dir",
+                "path": "client/src/features/orders/infrastructure/adapters",
+                "kind": "directory",
+                "role": "infrastructure",
+                "module": "ports-and-adapters",
+                "responsibility": "outbound-adapter",
+                "presence": "optional",
+                "phase": "after"
+              }
+            ]
           },
           {
             "code": "review-technical-integrations",
@@ -1086,7 +1160,8 @@
             "files": [
               "client/src/features/orders/index.ts",
               "client/src/features/orders/ui/components/.gitkeep"
-            ]
+            ],
+            "locations": []
           },
           {
             "code": "reconcile-port-dependencies",
@@ -1097,7 +1172,99 @@
               "client/src/features/orders/index.ts",
               "client/src/features/orders/ui/components/.gitkeep"
             ],
-            "relations": []
+            "relations": [],
+            "locations": [
+              {
+                "nodeId": "feature.create-feature",
+                "path": "client/src/features/orders/composition/create-feature.ts",
+                "kind": "file",
+                "role": "composition",
+                "module": "composition",
+                "responsibility": null,
+                "presence": "optional",
+                "phase": "before"
+              },
+              {
+                "nodeId": "feature.use-case-organization.flat.application-use-cases",
+                "path": "client/src/features/orders/application/use-cases",
+                "kind": "directory",
+                "role": "application",
+                "module": "application",
+                "responsibility": null,
+                "presence": "optional",
+                "phase": "before"
+              },
+              {
+                "nodeId": "feature.use-cases",
+                "path": "client/src/features/orders/application/use-cases/use-cases.ts",
+                "kind": "file",
+                "role": "application",
+                "module": "application",
+                "responsibility": null,
+                "presence": "optional",
+                "phase": "before"
+              },
+              {
+                "nodeId": "feature.create-feature",
+                "path": "client/src/features/orders/composition/create-feature.ts",
+                "kind": "file",
+                "role": "composition",
+                "module": "composition",
+                "responsibility": null,
+                "presence": "optional",
+                "phase": "after"
+              },
+              {
+                "nodeId": "feature.ports-dir",
+                "path": "client/src/features/orders/application/ports",
+                "kind": "directory",
+                "role": "application",
+                "module": "ports-and-adapters",
+                "responsibility": "outbound-port",
+                "presence": "optional",
+                "phase": "after"
+              },
+              {
+                "nodeId": "feature.ports",
+                "path": "client/src/features/orders/application/ports/ports.ts",
+                "kind": "file",
+                "role": "application",
+                "module": "ports-and-adapters",
+                "responsibility": "outbound-port",
+                "presence": "optional",
+                "phase": "after"
+              },
+              {
+                "nodeId": "feature.adapters-dir",
+                "path": "client/src/features/orders/infrastructure/adapters",
+                "kind": "directory",
+                "role": "infrastructure",
+                "module": "ports-and-adapters",
+                "responsibility": "outbound-adapter",
+                "presence": "optional",
+                "phase": "after"
+              },
+              {
+                "nodeId": "feature.use-case-organization.flat.application-use-cases",
+                "path": "client/src/features/orders/application/use-cases",
+                "kind": "directory",
+                "role": "application",
+                "module": "application",
+                "responsibility": null,
+                "presence": "optional",
+                "phase": "after"
+              },
+              {
+                "nodeId": "feature.use-cases",
+                "path": "client/src/features/orders/application/use-cases/use-cases.ts",
+                "kind": "file",
+                "role": "application",
+                "module": "application",
+                "responsibility": null,
+                "presence": "optional",
+                "phase": "after"
+              }
+            ]
           }
         ],
         "blockers": [],
@@ -1109,7 +1276,8 @@
           "moduleBoundariesSha256": "sha256:40e6cf1f6a4360cf3bc45d9519221c24161d226523c2fb606af98828378ea211",
           "policiesSha256": "sha256:a0bb85073ff6026eed1c272e98bc4f1fd2aa8538a9ade3386780c9ac60a2b0c3",
           "repositoryRequirementsSha256": "sha256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-          "portTransitionSha256": "sha256:238c01bb85af6dd81b4151cced888dc57c23643937e8eb1dea9452ad7df57889",
+          "portTransitionSha256": "sha256:b1161a9730cba7567f60ae44ed47cb659b385e22eaab30d0910be9dcd3bd8eac",
+          "contractTransitionSha256": "sha256:e6c529401d4730276bfe01ddacf0c27bba21a4cc9e7e71224a0501e49700cc79",
           "impactSha256": "sha256:095059c2f0ff77050b691231b1f83b9c3b84971c8dcb46bb6c1efd33044a825e",
           "limitationsSha256": "sha256:6db8c77827645cd232823932ca458a66680159f385cdf9d7ae638e54f5b73b74",
           "preconditionsSha256": "sha256:088f8584e76f3cda4beaf40ea0743955bf79c19b5ae9db5554b40d7beffe01a6"
@@ -1131,7 +1299,7 @@
           "kind": "feature",
           "feature": "orders",
           "path": "client/src/features/orders",
-          "module": "feature"
+          "module": "ports-and-adapters"
         },
         "root": "<ROOT>",
         "executable": false,
@@ -1139,11 +1307,21 @@
         "requiresWork": true,
         "fingerprints": {
           "configuration": "sha256:c2761bbed50e7d92df613402094087afdecf4a6e9a3556f2f8a21182f446b5f1",
-          "catalog": "sha256:4254b7ff85ba7da4a247b4fd94363aa76c6dd7640fe3cb706674c694611a4b96",
+          "catalog": "sha256:37064eec190a775e6aa2a83b1446c25f2814ab980f576b5ff90365b6b8c89f4e",
           "files": "sha256:0cca24c442a5981110bfbceebc19e388c20f82392b103b696898e003e0e8cf08"
         },
-        "id": "sha256:4e891df658f5af2c2fa2d429ae1db4902eaae619760248d9a50a714159a77b67",
-        "operations": [],
+        "id": "sha256:cee2e00a71bce7b4c4d4c71684339b0d69cb6905412b836869247283e465941c",
+        "operations": [
+          {
+            "kind": "update-config",
+            "path": ".repoatlas/config.yaml",
+            "automatic": true,
+            "reason": {
+              "code": "explicit-contract-change",
+              "message": "Persist only the requested local choices and explicitly proposed policy changes; preserve unrelated configuration."
+            }
+          }
+        ],
         "tasks": [
           {
             "code": "review-lightweight-contracts",
@@ -1155,6 +1333,98 @@
               "client/src/features/orders/index.ts",
               "client/src/features/orders/infrastructure/adapters/.gitkeep",
               "client/src/features/orders/ui/components/.gitkeep"
+            ],
+            "locations": [
+              {
+                "nodeId": "feature.create-feature",
+                "path": "client/src/features/orders/composition/create-feature.ts",
+                "kind": "file",
+                "role": "composition",
+                "module": "composition",
+                "responsibility": null,
+                "presence": "optional",
+                "phase": "before"
+              },
+              {
+                "nodeId": "feature.ports-dir",
+                "path": "client/src/features/orders/application/ports",
+                "kind": "directory",
+                "role": "application",
+                "module": "ports-and-adapters",
+                "responsibility": "outbound-port",
+                "presence": "optional",
+                "phase": "before"
+              },
+              {
+                "nodeId": "feature.ports",
+                "path": "client/src/features/orders/application/ports/ports.ts",
+                "kind": "file",
+                "role": "application",
+                "module": "ports-and-adapters",
+                "responsibility": "outbound-port",
+                "presence": "optional",
+                "phase": "before"
+              },
+              {
+                "nodeId": "feature.adapters-dir",
+                "path": "client/src/features/orders/infrastructure/adapters",
+                "kind": "directory",
+                "role": "infrastructure",
+                "module": "ports-and-adapters",
+                "responsibility": "outbound-adapter",
+                "presence": "optional",
+                "phase": "before"
+              },
+              {
+                "nodeId": "feature.use-case-organization.flat.application-use-cases",
+                "path": "client/src/features/orders/application/use-cases",
+                "kind": "directory",
+                "role": "application",
+                "module": "application",
+                "responsibility": null,
+                "presence": "optional",
+                "phase": "before"
+              },
+              {
+                "nodeId": "feature.use-cases",
+                "path": "client/src/features/orders/application/use-cases/use-cases.ts",
+                "kind": "file",
+                "role": "application",
+                "module": "application",
+                "responsibility": null,
+                "presence": "optional",
+                "phase": "before"
+              },
+              {
+                "nodeId": "feature.create-feature",
+                "path": "client/src/features/orders/composition/create-feature.ts",
+                "kind": "file",
+                "role": "composition",
+                "module": "composition",
+                "responsibility": null,
+                "presence": "optional",
+                "phase": "after"
+              },
+              {
+                "nodeId": "feature.use-case-organization.flat.application-use-cases",
+                "path": "client/src/features/orders/application/use-cases",
+                "kind": "directory",
+                "role": "application",
+                "module": "application",
+                "responsibility": null,
+                "presence": "optional",
+                "phase": "after"
+              },
+              {
+                "nodeId": "feature.use-cases",
+                "path": "client/src/features/orders/application/use-cases/use-cases.ts",
+                "kind": "file",
+                "role": "application",
+                "module": "application",
+                "responsibility": null,
+                "presence": "optional",
+                "phase": "after"
+              }
             ]
           },
           {
@@ -1168,7 +1438,99 @@
               "client/src/features/orders/infrastructure/adapters/.gitkeep",
               "client/src/features/orders/ui/components/.gitkeep"
             ],
-            "relations": []
+            "relations": [],
+            "locations": [
+              {
+                "nodeId": "feature.create-feature",
+                "path": "client/src/features/orders/composition/create-feature.ts",
+                "kind": "file",
+                "role": "composition",
+                "module": "composition",
+                "responsibility": null,
+                "presence": "optional",
+                "phase": "before"
+              },
+              {
+                "nodeId": "feature.ports-dir",
+                "path": "client/src/features/orders/application/ports",
+                "kind": "directory",
+                "role": "application",
+                "module": "ports-and-adapters",
+                "responsibility": "outbound-port",
+                "presence": "optional",
+                "phase": "before"
+              },
+              {
+                "nodeId": "feature.ports",
+                "path": "client/src/features/orders/application/ports/ports.ts",
+                "kind": "file",
+                "role": "application",
+                "module": "ports-and-adapters",
+                "responsibility": "outbound-port",
+                "presence": "optional",
+                "phase": "before"
+              },
+              {
+                "nodeId": "feature.adapters-dir",
+                "path": "client/src/features/orders/infrastructure/adapters",
+                "kind": "directory",
+                "role": "infrastructure",
+                "module": "ports-and-adapters",
+                "responsibility": "outbound-adapter",
+                "presence": "optional",
+                "phase": "before"
+              },
+              {
+                "nodeId": "feature.use-case-organization.flat.application-use-cases",
+                "path": "client/src/features/orders/application/use-cases",
+                "kind": "directory",
+                "role": "application",
+                "module": "application",
+                "responsibility": null,
+                "presence": "optional",
+                "phase": "before"
+              },
+              {
+                "nodeId": "feature.use-cases",
+                "path": "client/src/features/orders/application/use-cases/use-cases.ts",
+                "kind": "file",
+                "role": "application",
+                "module": "application",
+                "responsibility": null,
+                "presence": "optional",
+                "phase": "before"
+              },
+              {
+                "nodeId": "feature.create-feature",
+                "path": "client/src/features/orders/composition/create-feature.ts",
+                "kind": "file",
+                "role": "composition",
+                "module": "composition",
+                "responsibility": null,
+                "presence": "optional",
+                "phase": "after"
+              },
+              {
+                "nodeId": "feature.use-case-organization.flat.application-use-cases",
+                "path": "client/src/features/orders/application/use-cases",
+                "kind": "directory",
+                "role": "application",
+                "module": "application",
+                "responsibility": null,
+                "presence": "optional",
+                "phase": "after"
+              },
+              {
+                "nodeId": "feature.use-cases",
+                "path": "client/src/features/orders/application/use-cases/use-cases.ts",
+                "kind": "file",
+                "role": "application",
+                "module": "application",
+                "responsibility": null,
+                "presence": "optional",
+                "phase": "after"
+              }
+            ]
           },
           {
             "code": "review-technical-integrations",
@@ -1180,7 +1542,8 @@
               "client/src/features/orders/index.ts",
               "client/src/features/orders/infrastructure/adapters/.gitkeep",
               "client/src/features/orders/ui/components/.gitkeep"
-            ]
+            ],
+            "locations": []
           }
         ],
         "blockers": [],
@@ -1192,7 +1555,8 @@
           "moduleBoundariesSha256": "sha256:40e6cf1f6a4360cf3bc45d9519221c24161d226523c2fb606af98828378ea211",
           "policiesSha256": "sha256:91007db2f54694ec72176560b61a88fa80d4f912be2ceeddf06f491b310aa62c",
           "repositoryRequirementsSha256": "sha256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-          "portTransitionSha256": "sha256:6a0f37d90e66533950f9891f3d7e89aa2e7e81c60a20d22a87259fd73a84c90f",
+          "portTransitionSha256": "sha256:da7b54e63d6ca2e379c8a36b1146b5171028df3f8690943e8725645944b34198",
+          "contractTransitionSha256": "sha256:68a0923b1cdde10201b561a5bbdb324c8d108b9326cb34ae38b38d11e854b87f",
           "impactSha256": "sha256:095059c2f0ff77050b691231b1f83b9c3b84971c8dcb46bb6c1efd33044a825e",
           "limitationsSha256": "sha256:6db8c77827645cd232823932ca458a66680159f385cdf9d7ae638e54f5b73b74",
           "preconditionsSha256": "sha256:0cca24c442a5981110bfbceebc19e388c20f82392b103b696898e003e0e8cf08"
@@ -1218,10 +1582,10 @@
         "status": "reviewable",
         "fingerprints": {
           "configuration": "sha256:99c491a0057c5b625cf1787c943209b6e1a71471cf6c507c5a8177c08370ad0d",
-          "catalog": "sha256:4254b7ff85ba7da4a247b4fd94363aa76c6dd7640fe3cb706674c694611a4b96",
+          "catalog": "sha256:37064eec190a775e6aa2a83b1446c25f2814ab980f576b5ff90365b6b8c89f4e",
           "files": "sha256:fe4ba07dac9c011df34674ca9854af36ba2c9bfcc0678224c4c443e0ba785079"
         },
-        "id": "sha256:f42378829d8f0b0b2699bdd1daef346040d551f28ed063eed0076d53b018165b",
+        "id": "sha256:4634df1627f97d236d418753d6e0785c07534059fd5845d2fa5e3fd0748c7a9e",
         "operations": [
           {
             "kind": "update-config",
@@ -1324,10 +1688,10 @@
         "status": "manual",
         "fingerprints": {
           "configuration": "sha256:44c8fe1b45416a05258c9c2d65216c29d50cca55f90ccebe77d47a4afcd4fa85",
-          "catalog": "sha256:4254b7ff85ba7da4a247b4fd94363aa76c6dd7640fe3cb706674c694611a4b96",
+          "catalog": "sha256:37064eec190a775e6aa2a83b1446c25f2814ab980f576b5ff90365b6b8c89f4e",
           "files": "sha256:686f22b255a56cde7d4d6435060f9dff3de063175774113ea6e715b36d3ddb91"
         },
-        "id": "sha256:6aeb6783f9c901cbbe97405e629daf82ec2355e72a0db74ec68dd6830c2c896a",
+        "id": "sha256:00a2566543cf2d5692707ccf125d6ff21ad2ae0d2e34f1c745c98e4a6b94669e",
         "operations": [
           {
             "kind": "update-config",
@@ -1418,10 +1782,10 @@
         "requiresWork": true,
         "fingerprints": {
           "configuration": "sha256:99c491a0057c5b625cf1787c943209b6e1a71471cf6c507c5a8177c08370ad0d",
-          "catalog": "sha256:4254b7ff85ba7da4a247b4fd94363aa76c6dd7640fe3cb706674c694611a4b96",
+          "catalog": "sha256:37064eec190a775e6aa2a83b1446c25f2814ab980f576b5ff90365b6b8c89f4e",
           "files": "sha256:2e23495b8c2f02eaba56780ec5c8b6b447d77a1e07f816fc6d2a6ffb9c2d1d88"
         },
-        "id": "sha256:e9bd272d94094d607997bf204122f8497e037b5dd40c5e89399e893561ce0a34",
+        "id": "sha256:4f14fd74a9a7e3cb1b25cccdd8da2f87d5f5f3c8bf0b6ea8c686f4bc3eac05c0",
         "operations": [
           {
             "kind": "update-config",
@@ -1575,10 +1939,10 @@
         "requiresWork": true,
         "fingerprints": {
           "configuration": "sha256:99c491a0057c5b625cf1787c943209b6e1a71471cf6c507c5a8177c08370ad0d",
-          "catalog": "sha256:4254b7ff85ba7da4a247b4fd94363aa76c6dd7640fe3cb706674c694611a4b96",
+          "catalog": "sha256:37064eec190a775e6aa2a83b1446c25f2814ab980f576b5ff90365b6b8c89f4e",
           "files": "sha256:036f8f47fa5c0b4992798d5e7a4e0bece4425b8817dd84c83c5f50d48d69ca0a"
         },
-        "id": "sha256:25a326e4f2a6103a150b29da24c43af31cbd5a1c90ccfcb6937548b815f40483",
+        "id": "sha256:ba2f1b170a2813e158446bc8cde36679e600b7f2e5203319bb0abf68be67185f",
         "operations": [
           {
             "kind": "update-config",

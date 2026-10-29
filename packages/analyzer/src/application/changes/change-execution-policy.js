@@ -10,8 +10,7 @@ export function eligible(plan, contentFingerprint) {
   const { id, ...body } = plan ?? {};
   if (plan?.apiVersion !== "repoatlas.change-plan/v3") return [issue("unsupported-plan-version", "Expected repoatlas.change-plan/v3; recompute and review the plan.")];
   if (id !== contentFingerprint(canonicalJson(body))) return [issue("plan-modified", "Plan contents differ from its identifier; recompute and review the plan.")];
-  if (plan.change?.kind === "configure-ports-and-adapters") return [issue("unsupported-application", "Ports-and-adapters transitions are review-only in this release. Complete the listed semantic migration manually; mechanical apply is not supported yet.")];
-  if (!["add-feature", "organize-api", "configure-library", "configure-state", "configure-tests"].includes(plan.change?.kind)) return [issue("unsupported-application", "This executor supports reviewed feature, API organization, state, library, and client testing plans.")];
+  if (!["add-feature", "organize-api", "configure-library", "configure-state", "configure-tests", "configure-ports-and-adapters", "configure-architecture"].includes(plan.change?.kind)) return [issue("unsupported-application", "This executor supports reviewed feature, API organization, state, library, and client testing plans.")];
   if (plan.change.kind === "organize-api" && !plan.operations?.some((op) => op.kind === "move-file")) {
     return [issue("unsupported-application", "This API organization plan has no explicit file moves. Review and resolve its manual tasks before applying it.")];
   }
@@ -21,7 +20,8 @@ export function eligible(plan, contentFingerprint) {
   const requiresWork = plan.status === "requires-work" && (
     plan.libraryIntegration?.apiVersion === "repoatlas.library-change/v1" && ["configure-library", "add-feature"].includes(plan.change.kind) ||
     plan.stateChange?.apiVersion === "repoatlas.state-change/v1" && ["configure-state", "add-feature"].includes(plan.change.kind) ||
-    plan.change.kind === "configure-tests" && Boolean(plan.clientTesting));
+    plan.change.kind === "configure-tests" && Boolean(plan.clientTesting) ||
+    plan.contractTransition?.apiVersion === "repoatlas.contract-transition/v1" && ["configure-architecture", "configure-ports-and-adapters"].includes(plan.change.kind));
   if ((!requiresWork && (plan.status !== "reviewable" || plan.tasks?.length)) || plan.blockers?.length) {
     return [issue("plan-not-automatic", "Resolve the plan's blockers and manual tasks, then recompute and review it.")];
   }
@@ -63,7 +63,10 @@ export function eligible(plan, contentFingerprint) {
       if (clientTesting && op.path !== clientTesting.root) return [issue("unsupported-operation", "Client testing may create only its resolved test root directory.")];
       const integrationStructure = libraryChange && op.reason?.code === "library-integration-structure" &&
         plan.libraryIntegration.requiredStructures.after.some((entry) => entry.nodeId === op.libraryIntegrationNodeId && inside(op.path, entry.path));
-      if (!inside(plan.scope.path, op.path) && !integrationStructure && !activatedRepositoryRequirement) return [issue("unsupported-operation", "Created directories must stay inside the planned feature or a declared repository requirement activated by this change.")];
+      const styleParent = plan.contractTransition?.id === "global-styles" && plan.scope.kind === "repository" &&
+        inside(op.path, plan.scope.path) && inside(plan.scope.path.slice(0, -"/shared/ui/styles".length), op.path) &&
+        op.path !== plan.scope.path.slice(0, -"/shared/ui/styles".length) && op.reason?.code === "required-parent";
+      if (!inside(plan.scope.path, op.path) && !integrationStructure && !activatedRepositoryRequirement && !styleParent) return [issue("unsupported-operation", "Created directories must stay inside the planned feature or a declared repository requirement activated by this change.")];
       if (directories.has(op.path)) return [issue("unsupported-operation", "The plan contains duplicate directory operations.")];
       directories.add(op.path);
       continue;

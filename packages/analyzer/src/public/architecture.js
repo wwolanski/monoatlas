@@ -20,7 +20,7 @@ export { validatePolicyEffectDefinitions, validatePolicyEffectInstances } from "
 export { getControlCoverage } from "#src/domain/architecture/control-coverage.js";
 export { getArchitectureSeedPlan } from "#src/composition/architecture.js";
 export { getSeedExclusionReason, getSeedExampleAvailability } from "#src/domain/architecture/seed-selection.js";
-export { compareArchitectureChange } from "#src/composition/architecture.js";
+export { compareArchitectureChange, compareArchitectureTransitions } from "#src/composition/architecture.js";
 export { createSeedDesign, createSeedProject, getSeedCatalogFingerprint } from "#src/composition/architecture.js";
 export { createSeedDesignFromPreset } from "#src/composition/architecture.js";
 

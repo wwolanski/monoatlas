@@ -82,4 +82,35 @@
 .dialogRoot .contract-effect-table > thead th:nth-child(4) { width: 12%; }
 .dialogRoot .contract-effect-parent svg { display: block; color: #a0a8b6; }
 .dialogRoot .contract-effect-table .contract-change-details { padding-left: 24px; padding-right: 24px; }
+.dialogRoot .transition-guidance { padding: 16px 28px; border-bottom: 1px solid var(--border); background: #f8f9fc; }
+.dialogRoot .transition-guidance-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; margin-bottom: 12px; }
+.dialogRoot .transition-guidance-heading > div > span { color: #6d7ea5; font-size: 9px; font-weight: 600; letter-spacing: .08em; }
+.dialogRoot .transition-guidance-heading h3 { margin: 4px 0 0; font-size: 12px; font-weight: 600; }
+.dialogRoot .transition-guidance-heading > p { max-width: 390px; margin: 0; color: var(--muted); font-size: 10px; line-height: 1.5; }
+.dialogRoot .transition-guidance-list { display: grid; gap: 10px; }
+.dialogRoot .transition-guidance-item { padding: 12px 14px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); font-size: 10px; line-height: 1.55; }
+.dialogRoot .transition-guidance-item > header { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.dialogRoot .transition-guidance-item > header h4 { margin: 0; font-size: 11px; font-weight: 600; }
+.dialogRoot .transition-guidance-item > header > span, .dialogRoot .transition-guidance-scope { color: var(--muted); }
+.dialogRoot .transition-guidance-scope { margin: 5px 0 10px; }
+.dialogRoot .transition-locations { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.dialogRoot .transition-location-group { min-width: 0; padding: 9px 10px; border-radius: 5px; background: #f8f9fc; }
+.dialogRoot .transition-location-group h5 { margin: 0 0 5px; color: #7d8799; font-size: 8px; text-transform: uppercase; letter-spacing: .06em; }
+.dialogRoot .transition-location-group ul, .dialogRoot .transition-requirements ul { margin: 0; padding-left: 16px; }
+.dialogRoot .transition-location-group li, .dialogRoot .transition-requirements li { overflow-wrap: anywhere; }
+.dialogRoot .transition-location-group li > span, .dialogRoot .transition-requirements li > span { display: block; color: var(--muted); }
+.dialogRoot .transition-location-group p { margin: 0; color: var(--muted); }
+.dialogRoot .transition-guidance code { color: #586f94; font-size: 9px; }
+.dialogRoot .transition-requirements { margin-top: 9px; }
+.dialogRoot .transition-requirements > summary { color: #626d81; cursor: pointer; font-size: 9px; font-weight: 550; }
+.dialogRoot .transition-requirements ul { margin-top: 6px; }
+.dialogRoot .transition-tasks { display: grid; gap: 8px; margin: 12px 0 0; padding-left: 22px; }
+.dialogRoot .transition-tasks > li { padding-left: 2px; }
+.dialogRoot .transition-tasks > li > div { display: flex; align-items: center; gap: 10px; }
+.dialogRoot .transition-tasks strong { color: #536a91; font-size: 9px; }
+.dialogRoot .transition-tasks > li > div > span { display: flex; align-items: center; gap: 5px; color: var(--muted); }
+.dialogRoot .transition-tasks p { margin: 3px 0 0; color: #626d81; }
+.dialogRoot .transition-task-locations { display: flex; flex-wrap: wrap; gap: 5px 12px; margin: 5px 0 0; padding: 0; list-style: none; }
+.dialogRoot .transition-task-locations li { display: flex; gap: 5px; color: var(--muted); }
+.dialogRoot .transition-guidance-note { margin: 10px 0 0; color: var(--muted); font-size: 9px; }
 .visuallyHidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
