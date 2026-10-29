@@ -1,0 +1,505 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { createRequire } from "node:module";
+import { pathToFileURL } from "node:url";
+
+const npm = process.platform === "win32" ? "npm.cmd" : "npm";
+const timeout = 240_000;
+
+function run(executable, args, cwd, allowedStatuses = [0]) {
+  const result = spawnSync(executable, args, {
+    cwd,
+    encoding: "utf8",
+    maxBuffer: 16 * 1024 * 1024,
+    timeout,
+    env: { ...process.env, CI: "1", NO_COLOR: "1" },
+  });
+  if (result.error) throw result.error;
+  assert.ok(allowedStatuses.includes(result.status),
+    `${executable} ${args.join(" ")} exited ${result.status}\n${result.stdout}\n${result.stderr}`);
+  return { status: result.status, stdout: result.stdout ?? "", stderr: result.stderr ?? "" };
+}
+
+function write(root, relative, contents) {
+  const filename = path.join(root, relative);
+  fs.mkdirSync(path.dirname(filename), { recursive: true });
+  fs.writeFileSync(filename, contents);
+}
+
+function jsonCommand(cli, root, args, allowedStatuses = [0]) {
+  const result = run(process.execPath, [cli, ...args, "--format", "json"], root, allowedStatuses);
+  let value;
+  try {
+    value = JSON.parse(result.stdout);
+  } catch (error) {
+    throw new Error(`Expected JSON from repoatlas ${args[0]}: ${error.message}\n${result.stdout}\n${result.stderr}`);
+  }
+  return { ...result, value };
+}
+
+function valuesForKey(value, wantedKey, found = []) {
+  if (!value || typeof value !== "object") return found;
+  for (const [key, nested] of Object.entries(value)) {
+    if (key === wantedKey) found.push(nested);
+    valuesForKey(nested, wantedKey, found);
+  }
+  return found;
+}
+
+function diagnosticErrors(result) {
+  return (result.diagnostics ?? []).filter(({ severity }) => severity === "error");
+}
+
+function diagnosticSummary(commandResult) {
+  const result = commandResult.value;
+  const counts = {};
+  for (const diagnostic of result.diagnostics ?? []) {
+    const key = `${diagnostic.severity}:${diagnostic.ruleId}`;
+    counts[key] = (counts[key] ?? 0) + 1;
+  }
+  return {
+    status: commandResult.status,
+    counts,
+    warnings: (result.diagnostics ?? []).filter(({ severity }) => severity === "warning").map(({ ruleId, location, message }) => ({
+      ruleId,
+      path: location?.file ?? null,
+      message,
+    })),
+    errorDiagnostics: diagnosticErrors(result),
+    commandErrors: result.errors ?? [],
+  };
+}
+
+function warningDisposition(ruleId, summaries, explanation) {
+  return {
+    ruleId,
+    countsByPhase: Object.fromEntries(Object.entries(summaries).map(([phase, summary]) =>
+      [phase, summary.counts[`warning:${ruleId}`] ?? 0])),
+    pathsByPhase: Object.fromEntries(Object.entries(summaries).map(([phase, summary]) =>
+      [phase, summary.warnings.filter((warning) => warning.ruleId === ruleId).map(({ path }) => path)])),
+    explanation,
+    disposition: "Recorded for consumer review; no rule was disabled and no finding was suppressed.",
+  };
+}
+
+function checkCommand(cli, root) {
+  return jsonCommand(cli, root, ["check"], [0, 1]);
+}
+
+function assertNoCommandErrors(result, phase) {
+  assert.deepEqual(result.value.errors ?? [], [], `${phase} reported command errors`);
+}
+
+function assertBoundaryPresent(result, code, relativePath, phase) {
+  const matching = (result.value.diagnostics ?? []).filter((diagnostic) =>
+    (diagnostic.code ?? diagnostic.ruleId) === code &&
+    String(diagnostic.location?.file ?? diagnostic.path ?? diagnostic.file ?? "").replaceAll("\\", "/").endsWith(relativePath));
+  assert.equal(matching.length, 1,
+    `${phase} must report exactly one ${code} diagnostic at ${relativePath}; got ${JSON.stringify(result.value.diagnostics ?? [])}`);
+  return matching[0];
+}
+
+function runRuntimeProbe(root, source, phase) {
+  const result = run(process.execPath, ["--input-type=module", "--eval", source], root);
+  return { status: result.status, output: result.stdout.trim(), stderr: result.stderr.trim(), phase };
+}
+
+/**
+ * Exercise adoption against the packed public CLI in an existing consumer repository.
+ * The caller owns `scratch`; this helper creates a uniquely named child and leaves it for
+ * the caller to inspect or remove.
+ */
+export async function runPilotAdoption({ scratch, tarballs }) {
+  assert.ok(typeof scratch === "string" && path.isAbsolute(scratch), "scratch must be an absolute path");
+  assert.ok(Array.isArray(tarballs) && tarballs.length > 0, "tarballs must contain local package tarballs");
+  for (const tarball of tarballs) {
+    assert.ok(path.isAbsolute(tarball) && fs.statSync(tarball).isFile(), `Missing absolute package tarball: ${tarball}`);
+  }
+
+  fs.mkdirSync(scratch, { recursive: true });
+  const root = fs.mkdtempSync(path.join(scratch, "pilot-adoption-"));
+  const sentinels = [
+    "package.json",
+    "tsconfig.json",
+    "src/app/index.js",
+    "src/app/main.ts",
+    "src/app/assets.d.ts",
+    "src/shared/ui/presentation.js",
+    "src/shared/ui/styles/globals.css",
+    "src/features/orders/infrastructure/http/client.ts",
+    "src/features/orders/index.js",
+    "src/features/orders/domain/order-total.js",
+    "src/features/orders/domain/order-types.ts",
+    "packages/legacy-adapter/package.json",
+    "packages/legacy-adapter/index.js",
+    "packages/legacy-adapter/src/domain/model.js",
+    "server/src/legacy-handler.js",
+  ];
+
+  write(root, "package.json", `${JSON.stringify({
+    name: "existing-react-consumer",
+    version: "1.0.0",
+    private: true,
+    type: "module",
+    dependencies: {
+      react: "^19.0.0",
+      "react-dom": "^19.0.0",
+      "@types/react": "^19.0.0",
+      "@types/react-dom": "^19.0.0",
+    },
+  }, null, 2)}\n`);
+  write(root, "tsconfig.json", `${JSON.stringify({
+    compilerOptions: {
+      target: "ES2022",
+      module: "ESNext",
+      moduleResolution: "Bundler",
+      baseUrl: ".",
+      paths: { "@/*": ["src/*"] },
+      strict: true,
+      noEmit: true,
+      skipLibCheck: true,
+    },
+    include: ["src/**/*.ts"],
+  }, null, 2)}\n`);
+  write(root, "src/features/orders/domain/order-total.js", `export async function loadTotal(subtotal, url) {
+  const response = await fetch(url);
+  const { shipping } = await response.json();
+  return subtotal + shipping;
+}
+`);
+  write(root, "src/app/index.js", `export const applicationSurface = "existing-app";
+`);
+  write(root, "src/app/main.ts", `import "@/shared/ui/styles/globals.css";
+import { createElement } from "react";
+import { createRoot } from "react-dom/client";
+
+const rootElement = document.getElementById("root");
+if (rootElement) createRoot(rootElement).render(createElement("main"));
+`);
+  write(root, "src/app/assets.d.ts", `declare module "*.css";
+`);
+  write(root, "src/shared/ui/presentation.js", `export const SharedPresentation = "ready";
+`);
+  write(root, "src/shared/ui/styles/globals.css", `:root { color-scheme: light; }
+`);
+  write(root, "src/features/orders/infrastructure/http/client.ts", `type HttpResponse = { json(): Promise<{ shipping: number }> };
+type FetchLike = (url: string) => Promise<HttpResponse>;
+
+export function createHttpClient(fetchImpl: FetchLike = fetch): (url: string) => Promise<{ shipping: number }> {
+  return async function getJson(url: string) {
+    const response = await fetchImpl(url);
+    return response.json();
+  };
+}
+`);
+  write(root, "src/features/orders/index.js", `export const featureSurface = "orders";
+`);
+  write(root, "src/features/orders/domain/order-types.ts", `type Order = { id: string; subtotal: number };
+export function isOrder(value: unknown): value is Order {
+  return typeof value === "object" && value !== null && "id" in value;
+}
+`);
+  write(root, "packages/legacy-adapter/package.json", `${JSON.stringify({
+    name: "legacy-adapter",
+    version: "1.0.0",
+    private: true,
+    type: "module",
+    exports: "./index.js",
+  }, null, 2)}\n`);
+  write(root, "packages/legacy-adapter/index.js", `export const legacyAdapterEntry = "legacy-adapter";
+`);
+  write(root, "packages/legacy-adapter/src/domain/model.js", `export const legacyModel = { kind: "flat-package" };
+`);
+  write(root, "server/src/legacy-handler.js", `export function legacyHandler(request) { return request; }
+`);
+  run("git", ["init", "--quiet"], root);
+
+  run(npm, ["install", "--no-audit", "--no-fund", "--ignore-scripts", "--omit=dev", "--no-save", "--no-package-lock",
+    ...(process.env.REPOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []), ...tarballs], root);
+  const cli = path.join(root, "node_modules/@repoatlas/cli/bin/repoatlas.js");
+  assert.ok(fs.existsSync(cli), "The packed CLI must be installed in the consumer fixture");
+  const analyzerRequire = createRequire(path.join(root, "package.json"));
+  const configEntry = analyzerRequire.resolve("@repoatlas/analyzer/config");
+  const configApi = await import(pathToFileURL(configEntry).href);
+  const typescript = createRequire(configEntry)("typescript");
+  assert.equal(typeof typescript.transpileModule, "function",
+    "the installed analyzer TypeScript dependency must expose single-file transpilation");
+  const httpClientSourcePath = path.join(root, "src/features/orders/infrastructure/http/client.ts");
+  const transpileResult = typescript.transpileModule(fs.readFileSync(httpClientSourcePath, "utf8"), {
+    fileName: "client.ts",
+    reportDiagnostics: true,
+    compilerOptions: { target: typescript.ScriptTarget.ES2022, module: typescript.ModuleKind.ESNext },
+  });
+  const transpileErrors = (transpileResult.diagnostics ?? [])
+    .filter(({ category }) => category === typescript.DiagnosticCategory.Error)
+    .map(({ messageText }) => typescript.flattenDiagnosticMessageText(messageText, "\n"));
+  assert.deepEqual(transpileErrors, [], "the authored HTTP client must transpile without syntax errors");
+  const emitRoot = fs.mkdtempSync(path.join(scratch, "pilot-adoption-http-client-"));
+  const transpiledHttpClientPath = path.join(emitRoot, "client.mjs");
+  fs.writeFileSync(transpiledHttpClientPath, transpileResult.outputText);
+  const emittedRelativePath = path.relative(root, transpiledHttpClientPath);
+  const portableHttpClientEmit = {
+    compiler: "typescript",
+    compilerVersion: typescript.version,
+    source: path.relative(root, httpClientSourcePath),
+    emittedFormat: "ESNext .mjs",
+    pathOutsideAnalyzedRoot: emittedRelativePath === ".." || emittedRelativePath.startsWith(`..${path.sep}`),
+    diagnostics: transpileErrors.length,
+  };
+  assert.equal(portableHttpClientEmit.pathOutsideAnalyzedRoot, true,
+    "the runtime probe emit must stay outside the analyzed consumer tree");
+
+  const sourceBeforeInit = Object.fromEntries(sentinels.map((relative) =>
+    [relative, fs.readFileSync(path.join(root, relative), "utf8")]));
+  const init = run(process.execPath, [cli, "init", "--no-install-scripts"], root);
+  const changedByInit = sentinels.filter((relative) =>
+    fs.readFileSync(path.join(root, relative), "utf8") !== sourceBeforeInit[relative]);
+  assert.deepEqual(changedByInit, [], "init must preserve existing manifests, TS config, and source bytes");
+  const configPath = path.join(root, ".repoatlas/config.yaml");
+  assert.ok(fs.existsSync(configPath), "init must materialize a complete RepoAtlas config");
+  const initializedConfig = configApi.loadConfig(root);
+  assert.equal(initializedConfig.architecture ?? null, null,
+    "init must leave architecture roles undeclared for deliberate proposal review");
+  assert.equal(typeof initializedConfig.paths?.features, "string", "init must declare the existing feature path");
+  assert.equal(typeof initializedConfig.paths?.packages, "string", "init must declare the existing package path");
+  assert.ok(fs.readFileSync(configPath, "utf8").includes("server"),
+    "init must record the unmanaged backend scope in its generated configuration");
+  const initialCheck = checkCommand(cli, root);
+  assertNoCommandErrors(initialCheck, "initial check");
+  assert.deepEqual(diagnosticErrors(initialCheck.value), [], "the initialized consumer baseline must have no error diagnostics");
+
+  const packageInspection = jsonCommand(cli, root, ["inspect", "packages/legacy-adapter/src/domain/model.js"]).value;
+  assert.equal(packageInspection.package?.layout, "flat", "inspection must identify a nested package's flat layout");
+  assert.equal(packageInspection.package?.role, null,
+    "inspection must not infer a domain/application role for the flat package");
+  const backendInspection = jsonCommand(cli, root, ["inspect", "server/src/legacy-handler.js"]).value;
+  const backendRoles = valuesForKey(backendInspection, "role");
+  assert.ok(!backendRoles.some((role) => typeof role === "string"),
+    "inspection must not infer an architecture role for the unmanaged backend");
+  const packageInspectionEvidence = {
+    path: packageInspection.path,
+    status: packageInspection.status,
+    architecture: packageInspection.architecture,
+    package: packageInspection.package,
+    node: packageInspection.node ? {
+      nodeId: packageInspection.node.nodeId,
+      role: packageInspection.node.role,
+      kind: packageInspection.node.kind,
+      description: packageInspection.node.description,
+    } : null,
+    analysis: packageInspection.analysis,
+  };
+  const backendInspectionEvidence = {
+    path: backendInspection.path,
+    status: backendInspection.status,
+    existence: backendInspection.existence,
+    architecture: backendInspection.architecture,
+    feature: backendInspection.feature,
+    package: backendInspection.package,
+    node: backendInspection.node ? {
+      nodeId: backendInspection.node.nodeId,
+      role: backendInspection.node.role,
+      kind: backendInspection.node.kind,
+      description: backendInspection.node.description,
+    } : null,
+    analysis: backendInspection.analysis,
+  };
+
+  const authoredPartial = configApi.readRepositoryConfig(root).parsed;
+  authoredPartial.architecture = {};
+  fs.writeFileSync(configPath, `${JSON.stringify(authoredPartial, null, 2)}\n`);
+  const partialBeforeProposal = fs.readFileSync(configPath, "utf8");
+  const proposalResult = jsonCommand(cli, root, ["config", "--proposal"]);
+  assert.equal(proposalResult.value.ok, true, "a repairable partial architecture must produce a proposal");
+  assert.ok(proposalResult.value.proposal?.architecture && typeof proposalResult.value.proposal.architecture === "object",
+    "the proposal must explicitly materialize architecture declarations");
+  assert.ok((proposalResult.value.originalContractIssues ?? []).some(({ field }) =>
+    String(field).startsWith("architecture")), "the proposal must preserve and report original architecture issues");
+  assert.ok((proposalResult.value.introducedDeclarations ?? []).length > 0,
+    "the proposal must enumerate declarations it introduces");
+  const proposalReadOnly = fs.readFileSync(configPath, "utf8") === partialBeforeProposal;
+  assert.equal(proposalReadOnly, true,
+    "proposal generation must not mutate the authored partial config");
+
+  const adoptedDraft = structuredClone(proposalResult.value.proposal);
+  adoptedDraft.architecture.features.orders.extensions["backend-integration"] = true;
+  adoptedDraft.architecture.decisions["http-client"] = "feature";
+  const adoptedConfig = configApi.materializeRepositoryConfig(adoptedDraft, { featureNames: ["orders"] });
+  assert.equal(adoptedConfig.architecture.features.orders.extensions["backend-integration"], true,
+    "adopting the proposal must enable orders backend integration as an explicit feature choice");
+  assert.equal(adoptedConfig.architecture.decisions["http-client"], "feature",
+    "adopting the proposal must choose feature-owned HTTP transport for its feature-specific endpoint");
+  write(root, "src/features/orders/infrastructure/api/shipping-api.js", `export function createShippingLoader(getJson) {
+  return async function loadShipping(url) {
+    const { shipping } = await getJson(url);
+    return shipping;
+  };
+}
+`);
+  const adoptedText = `${JSON.stringify(adoptedConfig, null, 2)}\n`;
+  fs.writeFileSync(configPath, adoptedText);
+  configApi.loadConfig(root);
+  const adoptedCheck = checkCommand(cli, root);
+  assertNoCommandErrors(adoptedCheck, "adopted proposal check");
+  const originalBoundary = assertBoundaryPresent(adoptedCheck, "BOUNDARY-037",
+    "src/features/orders/domain/order-total.js", "adopted proposal check");
+  assert.deepEqual(diagnosticErrors(adoptedCheck.value).map(({ ruleId }) => ruleId), ["BOUNDARY-037"],
+    "the active proposal and backend integration choice should surface only the known domain effect issue");
+  const beforeRefactor = runRuntimeProbe(root, `
+    import assert from "node:assert/strict";
+    import { loadTotal } from ${JSON.stringify(pathToFileURL(path.join(root, "src/features/orders/domain/order-total.js")).href)};
+    globalThis.fetch = async (url) => {
+      assert.equal(url, "https://example.test/shipping");
+      return { json: async () => ({ shipping: 4 }) };
+    };
+    assert.equal(await loadTotal(10, "https://example.test/shipping"), 14);
+  `, "before-refactor");
+
+  write(root, "src/features/orders/domain/order-total.js", `export function calculateTotal(subtotal, shipping) {
+  return subtotal + shipping;
+}
+`);
+  write(root, "src/features/orders/application/use-cases/order-total.js", `export async function loadOrderTotal(subtotal, calculateTotal, loadShipping) {
+  return calculateTotal(subtotal, await loadShipping());
+}
+`);
+  write(root, "src/features/orders/composition/orders.js", `export function createOrderTotalComposition({
+  calculateTotal,
+  loadOrderTotal,
+  createHttpClient,
+  createShippingLoader,
+  fetchImpl = globalThis.fetch,
+}) {
+  const loadShipping = createShippingLoader(createHttpClient(fetchImpl));
+  return (subtotal, url) => loadOrderTotal(subtotal, calculateTotal, () => loadShipping(url));
+}
+`);
+  const repairedCheck = checkCommand(cli, root);
+  assertNoCommandErrors(repairedCheck, "repaired architecture check");
+  assert.deepEqual(diagnosticErrors(repairedCheck.value), [],
+    "the repaired consumer must finish with no error diagnostics");
+  const remainingBoundary = (repairedCheck.value.diagnostics ?? []).filter((diagnostic) =>
+    (diagnostic.code ?? diagnostic.ruleId) === "BOUNDARY-037" &&
+    String(diagnostic.location?.file ?? diagnostic.path ?? diagnostic.file ?? "").replaceAll("\\", "/").endsWith("src/features/orders/domain/order-total.js"));
+  assert.deepEqual(remainingBoundary, [], "the explicit domain/application/infrastructure refactor must resolve BOUNDARY-037");
+  const afterRefactor = runRuntimeProbe(root, `
+    import assert from "node:assert/strict";
+    import { calculateTotal } from ${JSON.stringify(pathToFileURL(path.join(root, "src/features/orders/domain/order-total.js")).href)};
+    import { loadOrderTotal } from ${JSON.stringify(pathToFileURL(path.join(root, "src/features/orders/application/use-cases/order-total.js")).href)};
+    import { createHttpClient } from ${JSON.stringify(pathToFileURL(transpiledHttpClientPath).href)};
+    import { createShippingLoader } from ${JSON.stringify(pathToFileURL(path.join(root, "src/features/orders/infrastructure/api/shipping-api.js")).href)};
+    import { createOrderTotalComposition } from ${JSON.stringify(pathToFileURL(path.join(root, "src/features/orders/composition/orders.js")).href)};
+    const loadTotal = createOrderTotalComposition({ calculateTotal, loadOrderTotal, createHttpClient, createShippingLoader,
+      fetchImpl: async (url) => {
+        assert.equal(url, "https://example.test/shipping");
+        return { json: async () => ({ shipping: 4 }) };
+      },
+    });
+    const result = await loadTotal(10, "https://example.test/shipping");
+    assert.equal(result, 14);
+    process.stdout.write(String(result));
+  `, "after-refactor");
+
+  const malformed = structuredClone(adoptedConfig);
+  malformed.unknownPolicy = true;
+  fs.writeFileSync(configPath, `${JSON.stringify(malformed, null, 2)}\n`);
+  const malformedBefore = fs.readFileSync(configPath, "utf8");
+  const malformedProposal = jsonCommand(cli, root, ["config", "--proposal"], [0, 1]);
+  assert.equal(malformedProposal.value.ok, false, "unknown declarations must block proposal generation");
+  assert.equal(malformedProposal.value.proposal, null, "invalid authored config must not be silently materialized");
+  assert.ok((malformedProposal.value.originalContractIssues ?? []).some(({ code }) => code === "unknown-declaration"),
+    "the malformed proposal report must identify the unknown declaration");
+  const malformedPreservedOnRefusal = fs.readFileSync(configPath, "utf8") === malformedBefore;
+  assert.equal(malformedPreservedOnRefusal, true,
+    "a refused proposal must preserve the malformed authored file for review");
+  fs.writeFileSync(configPath, adoptedText);
+  configApi.loadConfig(root);
+
+  const checkSummaries = {
+    initialized: diagnosticSummary(initialCheck),
+    adopted: diagnosticSummary(adoptedCheck),
+    repaired: diagnosticSummary(repairedCheck),
+  };
+  const warningDispositions = [
+    warningDisposition("DEAD-001", checkSummaries,
+      "Knip did not recognize the legacy tree's runtime entrypoints and flags preserved files without static consumers. These findings remain visible for the consumer to map to its actual app/package entrypoints; the helper does not suppress them."),
+    warningDisposition("DEPS-001", checkSummaries,
+      "The minimal fixture has no build/dev script or Vite entry config for Knip to connect the React bootstrap to the manifest. The bootstrap imports React and React DOM and typecheck passes; retain the runtime declarations and review Knip entry configuration in the real consumer."),
+  ];
+
+  const report = {
+    apiVersion: "repoatlas.pilot-adoption/v1",
+    root,
+    phases: {
+      initialization: {
+        command: "repoatlas init --no-install-scripts",
+        output: init.stdout.trim(),
+        preservedFiles: sentinels,
+        changedPreservedFiles: changedByInit,
+        completeConfig: true,
+        architectureUndeclared: initializedConfig.architecture ?? null,
+        paths: {
+          features: initializedConfig.paths.features,
+          packages: initializedConfig.paths.packages,
+          tsconfig: initializedConfig.paths.tsconfig ?? null,
+        },
+        initialCheck: checkSummaries.initialized,
+      },
+      discovery: {
+        inspectedFlatPackage: packageInspectionEvidence,
+        inspectedUnmanagedBackend: backendInspectionEvidence,
+      },
+      proposal: {
+        command: "repoatlas config --proposal --format json",
+        ok: proposalResult.value.ok,
+        introducedDeclarations: proposalResult.value.introducedDeclarations,
+        originalContractIssues: proposalResult.value.originalContractIssues,
+        configUnchanged: proposalReadOnly,
+        deliberateAdoptionAdjustments: [{
+          declaration: "architecture.features.orders.extensions.backend-integration",
+          value: true,
+          authoredWith: "materializeRepositoryConfig public API",
+          reason: "The shipping endpoint adapter belongs to orders; the accepted proposal is adjusted to use feature-owned HTTP transport.",
+        }, {
+          declaration: "architecture.decisions.http-client",
+          value: "feature",
+          authoredWith: "materializeRepositoryConfig public API",
+          reason: "Avoid a repository-wide shared HTTP client for a single feature-owned endpoint.",
+        }],
+      },
+      adoptedCheck: {
+        ...checkSummaries.adopted,
+        boundary: originalBoundary,
+      },
+      repairedCheck: {
+        ...checkSummaries.repaired,
+        priorBoundaryResolved: remainingBoundary.length === 0,
+      },
+      behavior: { beforeRefactor, afterRefactor, portableHttpClientEmit },
+      malformedProposal: {
+        ok: malformedProposal.value.ok,
+        proposalIsNull: malformedProposal.value.proposal === null,
+        originalContractIssues: malformedProposal.value.originalContractIssues,
+        filePreservedOnRefusal: malformedPreservedOnRefusal,
+      },
+    },
+    evidence: [
+      "The installed CLI initialized an existing Git repository without changing its manifests, TypeScript config, or source bytes.",
+      "The generated configuration loaded as a complete contract and left architecture roles undeclared for explicit review.",
+      "Inspection identified a nested flat package and did not infer domain/application roles for it or the unmanaged backend.",
+      "A read-only proposal reported the partial architecture contract and introduced explicit declarations; the public materializer then recorded orders backend integration as an explicit adoption choice.",
+      "The active backend integration used feature-owned transport at src/features/orders/infrastructure/http/client.ts and kept the shipping endpoint adapter at src/features/orders/infrastructure/api/shipping-api.js; adopting the config made BOUNDARY-037 observable.",
+      "A behavior-preserving move of direct I/O to infrastructure resolved the domain boundary diagnostic; the authored TypeScript HTTP client was transpiled through the installed compiler to an ES module outside the analyzed tree, and the runtime probe returned 14.",
+      "An unknown declaration refused proposal generation without rewriting the authored file.",
+    ],
+    warningDispositions,
+    limitations: [
+      "Init discovery is heuristic: the consumer must review detected source/package scopes and unmanaged paths before accepting architecture declarations.",
+      "The config proposal is text/JSON output and requires an explicit human or caller write to adopt; this helper does not treat a proposal as active configuration.",
+      "Nested packages with default flat layout receive no inferred domain/application role; assigning layered roles remains an explicit configuration decision.",
+    ],
+  };
+  return report;
+}
