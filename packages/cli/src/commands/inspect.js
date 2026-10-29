@@ -1,6 +1,7 @@
 import { inspectRepositoryPath, previewRepositoryDecision } from "@repoatlas/analyzer";
 import { applicationText, decisionPreviewText } from "#cli/presentation/decision-preview.js";
 import { configurationFailure } from "#cli/presentation/diagnostics.js";
+import { portsAndAdaptersText } from "#cli/presentation/ports-and-adapters.js";
 
 function inspectionText(inspection) {
   const { node, context } = inspection;
@@ -13,6 +14,7 @@ function inspectionText(inspection) {
     "Checks: not run; policies below describe declared intent.",
   ];
   if (inspection.feature) lines.push(`Feature: ${inspection.feature.name} (${inspection.feature.path})`);
+  lines.push(...portsAndAdaptersText("Declared ports and adapters relations", inspection.portsAndAdapters));
   if (node) {
     lines.push(`Boundary: ${node.path}`, `Role: ${node.role}`, `Module: ${node.module ?? node.role}`, node.description,
       `Presence: ${node.presence}; kind: ${node.kind}; open: ${node.open}; allow files: ${node.allowFiles}`);

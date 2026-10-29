@@ -51,17 +51,17 @@ describe("seed preset architecture editing", () => {
     });
 
     document = editSeedDesign(document, { type: "add-feature", name: "returns" });
-    document = editSeedDesign(document, { type: "extension", id: "explicit-ports", enabled: true, owner: "inventory" });
-    document = editSeedDesign(document, { type: "extension", id: "explicit-ports", enabled: false, owner: "returns" });
+    document = editSeedDesign(document, { type: "extension", id: "ports-and-adapters", enabled: true, owner: "inventory" });
+    document = editSeedDesign(document, { type: "extension", id: "ports-and-adapters", enabled: false, owner: "returns" });
 
     const architecture = architectureFromConfiguration(document.configuration);
-    expect(architecture.extensions).not.toHaveProperty("explicit-ports");
+    expect(architecture.extensions).not.toHaveProperty("ports-and-adapters");
     expect(architecture.features?.inventory.extensions).toMatchObject({
       "backend-integration": true,
       "server-cache": true,
-      "explicit-ports": true,
+      "ports-and-adapters": true,
     });
-    expect(architecture.features?.returns.extensions).toEqual({ "explicit-ports": false });
+    expect(architecture.features?.returns.extensions).toEqual({ "ports-and-adapters": false });
     const projection = projectSeedDesign(document);
     expect(projection.project.references.find((reference) => reference.nodes.some((node) => node.owner === "inventory" && node.role === "feature"))?.nodes.some((node) => node.nodeId === "feature.ports-dir")).toBe(true);
     expect(projection.project.references.find((reference) => reference.nodes.some((node) => node.owner === "returns" && node.role === "feature"))?.nodes.some((node) => node.nodeId === "feature.ports-dir")).toBe(false);

@@ -17,11 +17,13 @@ describe("public seed and change-plan projections", () => {
     ]);
     expect(expected.catalogFingerprint).toBeTruthy();
     expect(Object.keys(expected.seeds)).toEqual([
+      "lightweight-injected-operation", "ports-and-adapters-injected-operation",
       "react-starters-off", "react-starters-on", "react-state-example", "renamed-paths-and-feature-overrides",
       "zustand-state-examples", "tanstack-query-example", "xstate-workflow-example", "mixed-query-zustand-xstate",
     ]);
-    expect(Object.keys(expected.plans)).toEqual(["add-feature", "organize-api", "configure-state", "configure-library"]);
+    expect(Object.keys(expected.plans)).toEqual(["enable-ports-and-adapters", "disable-ports-and-adapters", "add-feature", "organize-api", "configure-state", "configure-library"]);
     expect(Object.fromEntries(Object.entries(expected.plans).map(([name, { plan }]) => [name, plan.status]))).toEqual({
+      "enable-ports-and-adapters": "requires-work", "disable-ports-and-adapters": "requires-work",
       "add-feature": "reviewable", "organize-api": "manual", "configure-state": "requires-work", "configure-library": "requires-work",
     });
     expect(Object.values(expected.plans).every(({ originalIdVerified }) => originalIdVerified)).toBe(true);

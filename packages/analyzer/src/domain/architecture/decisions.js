@@ -39,6 +39,9 @@ function selections(value = {}, field, feature = false) {
 }
 
 function extensions(value = {}, field, feature = false) {
+  if (value && typeof value === "object" && !Array.isArray(value) && Object.hasOwn(value, "explicit-ports")) {
+    throw new TypeError(`${field}.explicit-ports is no longer supported; replace it with ports-and-adapters and review the feature-scoped choice.`);
+  }
   knownKeys(value, Object.keys(catalog.extensions), field);
   for (const [id, enabled] of Object.entries(value)) {
     if (feature && catalog.extensions[id].scope !== "feature") throw new TypeError(`${field}.${id} is repository-scoped and cannot be overridden by a feature`);

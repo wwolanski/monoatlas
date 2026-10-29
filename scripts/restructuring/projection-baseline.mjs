@@ -25,9 +25,15 @@ const seedEntryFields = [
 ];
 const largeOperationFields = new Set(["before", "after", "content", "contents"]);
 const hashedPlanSections = ["comparison", "targetContract", "choices", "boundaries", "moduleBoundaries", "policies",
-  "repositoryRequirements", "stateChange", "libraryIntegration", "impact", "limitations", "preconditions"];
+  "repositoryRequirements", "stateChange", "portTransition", "libraryIntegration", "impact", "limitations", "preconditions"];
 
 const seedScenarios = [
+  ...[false, true].map((enabled) => ({
+    id: enabled ? "ports-and-adapters-injected-operation" : "lightweight-injected-operation",
+    options: { featureNames: ["orders"], applications: APPLICATIONS,
+      architecture: { extensions: { "ports-and-adapters": enabled, "backend-integration": enabled } },
+      selection: { starters: false, examples: [{ id: "injected-operation", owner: "orders" }] } },
+  })),
   {
     id: "react-starters-off",
     options: {
@@ -133,6 +139,13 @@ const seedScenarios = [
 ];
 
 const planScenarios = [
+  ...[false, true].map((enabled) => ({
+    id: enabled ? "disable-ports-and-adapters" : "enable-ports-and-adapters",
+    seed: { featureName: "orders", applications: APPLICATIONS,
+      architecture: { extensions: { "ports-and-adapters": enabled } },
+      selection: { starters: false, examples: [] } },
+    change: { kind: "configure-ports-and-adapters", feature: "orders", extensions: { "ports-and-adapters": !enabled } },
+  })),
   {
     id: "add-feature",
     seed: { featureName: "orders", applications: APPLICATIONS, selection: { starters: false, examples: [] } },

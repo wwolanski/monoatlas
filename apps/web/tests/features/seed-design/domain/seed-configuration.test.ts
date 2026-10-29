@@ -85,36 +85,36 @@ describe("structure capability transitions", () => {
     expect(disabled.featureConfigurations).toEqual(beforeFeatures);
   });
 
-  it("stores explicit-ports overrides by feature and exports only the selected boundary", () => {
+  it("stores ports-and-adapters overrides by feature and exports only the selected boundary", () => {
     const configuration = configured();
-    configuration.featureConfigurations.orders.extensions = { "explicit-ports": true, "ui-state": true };
-    configuration.featureConfigurations.billing.extensions = { "explicit-ports": false };
+    configuration.featureConfigurations.orders.extensions = { "ports-and-adapters": true, "ui-state": true };
+    configuration.featureConfigurations.billing.extensions = { "ports-and-adapters": false };
     const beforeBilling = structuredClone(configuration.featureConfigurations.billing);
 
-    const next = setSeedExtension(configuration, "explicit-ports", false, "orders");
+    const next = setSeedExtension(configuration, "ports-and-adapters", false, "orders");
 
     expect(next.options).toEqual(configuration.options);
-    expect(next.featureConfigurations.orders.extensions).toEqual({ "explicit-ports": false, "ui-state": true });
+    expect(next.featureConfigurations.orders.extensions).toEqual({ "ports-and-adapters": false, "ui-state": true });
     expect(next.featureConfigurations.billing).toEqual(beforeBilling);
     expect(next.featureConfigurations.orders.decisions).toEqual(configuration.featureConfigurations.orders.decisions);
     expect(next.featureConfigurations.orders.presets).toEqual(configuration.featureConfigurations.orders.presets);
 
     const architecture = architectureFromConfiguration(next);
     expect(architecture.features).toMatchObject({
-      orders: { extensions: { "explicit-ports": false, "ui-state": true } },
-      billing: { extensions: { "explicit-ports": false } },
+      orders: { extensions: { "ports-and-adapters": false, "ui-state": true } },
+      billing: { extensions: { "ports-and-adapters": false } },
     });
     const resolved = project(next);
     expect(resolved.references.find((reference) => reference.nodes.some((node) => node.owner === "orders" && node.role === "feature"))?.nodes.some((node) => node.nodeId === "feature.ports-dir")).toBe(false);
     expect(resolved.references.find((reference) => reference.nodes.some((node) => node.owner === "billing" && node.role === "feature"))?.nodes.some((node) => node.nodeId === "feature.ports-dir")).toBe(false);
 
-    const enabled = setSeedExtension(next, "explicit-ports", true, "billing");
-    expect(enabled.featureConfigurations.orders.extensions).toEqual({ "explicit-ports": false, "ui-state": true });
+    const enabled = setSeedExtension(next, "ports-and-adapters", true, "billing");
+    expect(enabled.featureConfigurations.orders.extensions).toEqual({ "ports-and-adapters": false, "ui-state": true });
     expect(project(enabled).references.find((reference) => reference.nodes.some((node) => node.owner === "billing" && node.role === "feature"))?.nodes.some((node) => node.nodeId === "feature.ports-dir")).toBe(true);
 
     const globalChange = setSeedExtension(enabled, "ui-state", false);
-    expect(globalChange.featureConfigurations.orders.extensions).toEqual({ "explicit-ports": false });
-    expect(globalChange.featureConfigurations.billing.extensions).toEqual({ "explicit-ports": true });
+    expect(globalChange.featureConfigurations.orders.extensions).toEqual({ "ports-and-adapters": false });
+    expect(globalChange.featureConfigurations.billing.extensions).toEqual({ "ports-and-adapters": true });
   });
 
   it("reconciles repository engine dependencies into repository choices and validates the result", () => {

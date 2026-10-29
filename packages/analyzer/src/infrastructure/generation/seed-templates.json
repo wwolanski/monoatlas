@@ -109,9 +109,9 @@
       "version": 1,
       "kind": "typescript-comment",
       "sentences": [
-        "Implement this feature's application ports using the configured HTTP client.",
-        "Keep endpoint contracts and transport-to-domain mapping inside infrastructure.",
-        "Construct the adapter in composition and inject it into application use cases."
+        "Implement this feature's technical HTTP client and endpoint calls here.",
+        "Keep transport contracts and response parsing separate from application ports.",
+        "When ports-and-adapters is selected, implement application ports in infrastructure/adapters and assemble them in composition."
       ]
     },
     "seed.starter.api-queries": {
@@ -278,22 +278,32 @@
     "seed.example.injected-operation.contract": {
       "version": 1,
       "kind": "typescript-example",
-      "content": "export interface OperationInput {\n  readonly key: string;\n  readonly value: string;\n}\n\nexport interface OperationPort {\n  execute(input: OperationInput): Promise<void>;\n}\n"
+      "content": "export interface OperationInput {\n  readonly key: string;\n  readonly value: string;\n}\n\nexport interface OperationOptions {\n  readonly signal?: AbortSignal;\n}\n\nexport interface OperationPort {\n  execute(input: OperationInput, options?: OperationOptions): Promise<void>;\n}\n"
     },
     "seed.example.injected-operation.use-case": {
       "version": 1,
       "kind": "typescript-example-template",
-      "content": "import type { OperationInput, OperationPort } from \"{{contractSpecifier}}\";\n\nexport async function runInjectedOperation(port: OperationPort, input: OperationInput): Promise<void> {\n  await port.execute(input);\n}\n"
+      "content": "import type { OperationInput, OperationOptions, OperationPort } from \"{{contractSpecifier}}\";\n\nexport async function runInjectedOperation(port: OperationPort, input: OperationInput, options?: OperationOptions): Promise<void> {\n  await port.execute(input, options);\n}\n"
     },
     "seed.example.injected-operation.memory-adapter": {
       "version": 1,
       "kind": "typescript-example-template",
-      "content": "import type { OperationInput, OperationPort } from \"{{contractSpecifier}}\";\n\nexport function createInMemoryOperationAdapter(): {\n  readonly port: OperationPort;\n  readonly read: (input: Pick<OperationInput, \"key\">) => string | undefined;\n} {\n  const values = new Map<string, string>();\n  const port: OperationPort = {\n    execute(input) {\n      values.set(input.key, input.value);\n      return Promise.resolve();\n    },\n  };\n  return {\n    port,\n    read(input) {\n      return values.get(input.key);\n    },\n  };\n}\n"
+      "content": "import type { OperationInput, OperationPort, OperationOptions } from \"{{contractSpecifier}}\";\n\nexport function createInMemoryOperationAdapter(): OperationPort & { read(input: Pick<OperationInput, \"key\">): string | undefined } {\n  const values = new Map<string, string>();\n  return {\n    async execute(input: OperationInput, options?: OperationOptions): Promise<void> {\n      if (!input.value) throw new RangeError(\"value must not be empty\");\n      await Promise.resolve();\n      if (options?.signal?.aborted) throw new DOMException(\"Operation aborted\", \"AbortError\");\n      values.set(input.key, input.value);\n    },\n    read(input) {\n      return values.get(input.key);\n    },\n  };\n}\n"
     },
     "seed.example.injected-operation.composition": {
       "version": 1,
       "kind": "typescript-example-template",
-      "content": "import { runInjectedOperation } from \"{{useCaseSpecifier}}\";\nimport { createInMemoryOperationAdapter } from \"{{adapterSpecifier}}\";\n\nexport async function runInMemoryInjectedOperation(): Promise<string | undefined> {\n  const adapter = createInMemoryOperationAdapter();\n  await runInjectedOperation(adapter.port, { key: \"example\", value: \"injected operation\" });\n  return adapter.read({ key: \"example\" });\n}\n"
+      "content": "import { runInjectedOperation } from \"{{useCaseSpecifier}}\";\n{{httpAdapterImport}}import { createInMemoryOperationAdapter } from \"{{adapterSpecifier}}\";\n\nexport async function runInMemoryInjectedOperation(): Promise<string | undefined> {\n  const adapter = createInMemoryOperationAdapter();\n  await runInjectedOperation(adapter, { key: \"example\", value: \"injected operation\" });\n  return adapter.read({ key: \"example\" });\n}\n{{httpAdapterComposition}}"
+    },
+    "seed.example.injected-operation.http-adapter": {
+      "version": 1,
+      "kind": "typescript-example-template",
+      "content": "import { requestOperation } from \"{{transportSpecifier}}\";\n\nimport type { OperationInput, OperationOptions, OperationPort } from \"{{contractSpecifier}}\";\n\nexport function createHttpOperationAdapter(request: typeof fetch = fetch): OperationPort {\n  return {\n    async execute(input: OperationInput, options?: OperationOptions): Promise<void> {\n      if (!input.value) throw new RangeError(\"value must not be empty\");\n      await requestOperation(\"/operations\", input, request, { signal: options?.signal });\n    },\n  };\n}\n"
+    },
+    "seed.runtime.injected-operation-http-transport": {
+      "version": 1,
+      "kind": "typescript-example",
+      "content": "export async function requestOperation(\n  path: string,\n  body: unknown,\n  request: typeof fetch = fetch,\n  options: Pick<RequestInit, \"signal\"> = {},\n): Promise<void> {\n  const response = await request(path, {\n    method: \"POST\",\n    headers: { \"content-type\": \"application/json\" },\n    body: JSON.stringify(body),\n    signal: options.signal,\n  });\n  if (!response.ok) throw new Error(`Operation request failed with status ${response.status}`);\n}\n"
     },
     "seed.starter.ui-store": {
       "version": 1,

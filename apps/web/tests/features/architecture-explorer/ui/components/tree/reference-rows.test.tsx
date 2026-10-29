@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import type { ReferenceTreeNode } from "@web/features/architecture-explorer/ui/model/reference-tree.types.js";
@@ -19,16 +19,17 @@ describe("architecture tree content markers", () => {
     const reference = createReferenceArchitecture({ featureName: "orders", architecture: {
       extensions: { "ui-state": true }, decisions: { "ui-state-selectors": "directory", "ui-state-actions": "directory" },
     } });
-    const folders: ReferenceTreeNode[] = reference.nodes.filter((node) => node.owner === "orders" && node.responsibility)
+    const folders: ReferenceTreeNode[] = reference.nodes.filter((node) => node.owner === "orders" && node.kind === "directory" && node.responsibility)
       .map((node) => ({ ...node, children: [] }));
     render(<ReferenceRows nodes={folders} collapsed={new Set()} toggle={vi.fn()} expandChildren={vi.fn()} selected="" select={vi.fn()} searching={false}
       feedback={{ source: folders, entries: folders, flashes: new Map(), removed: new Set(), unread: new Set(), revision: 0, acknowledge: vi.fn() }}
       importProjection={null} importSourcePath={null} importSources={new Set()} toggleImportSource={vi.fn()} />);
 
     for (const folder of folders) {
-      const explanation = screen.getByText(folder.responsibility ?? "");
+      const button = screen.getByRole("button", { name: `Inspect ${folder.path}` });
+      const explanation = within(button).getByText(folder.responsibility ?? "");
       expect(explanation).toHaveAttribute("title", folder.responsibility);
-      expect(explanation.closest("button")).toHaveAttribute("aria-label", `Inspect ${folder.path}`);
+      expect(explanation.closest("button")).toBe(button);
     }
   });
 

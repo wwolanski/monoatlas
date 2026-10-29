@@ -8,7 +8,7 @@ import { explicitPortDependencyRules } from "@/infrastructure/eslint/rules/archi
 import { applyRuleControls } from "@/infrastructure/eslint/eslint-rule-controls.js";
 import { lintMessageRegistry } from "@/domain/rules/registry/index.js";
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-explicit-ports-"));
+const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-ports-and-adapters-"));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 const paths = { source: "client", features: "client/modules", packages: "packages", tests: "test" };
 
@@ -26,7 +26,7 @@ file("client/modules/billing/application/use-cases/invoice.ts");
 function lint(code, { enabled = true, profile = true, location = "client/modules/orders/infrastructure/storage/client.ts", control, raw = false } = {}) {
   const filename = file(location, code);
   const architecture = profile
-    ? { version: 2, extensions: { "explicit-ports": enabled, "backend-integration": false } }
+    ? { version: 2, extensions: { "ports-and-adapters": enabled, "backend-integration": false } }
     : null;
   const config = [{
     files: ["**/*.{js,ts,tsx}"],

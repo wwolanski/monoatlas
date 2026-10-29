@@ -5,6 +5,7 @@ import { normalizeScaffolding } from "#src/domain/architecture/scaffolding.js";
 import { resolveApplicationPaths } from "#src/domain/architecture/applications.js";
 import { selectActiveSeedSelection } from "#src/domain/architecture/seed-selection.js";
 import { libraryIntegrationCatalog } from "#src/domain/architecture/library-integrations.js";
+import { getDeclaredPortAdapterRelations } from "#src/domain/architecture/port-adapter-relations.js";
 
 import { proposeArchitectureContract, integrationPrerequisiteExtensions, differences, recordChanges, structure } from "#src/domain/architecture/change-comparison.js";
 
@@ -21,6 +22,10 @@ export function recordPortTransitionObservation(comparison) {
     before: { files, imports },
     after: { files, imports },
     afterBasis: "same-observation-no-automatic-operation",
+  };
+  comparison.portTransition.relations = {
+    before: comparison.observation.portsAndAdapters ?? comparison.portTransition.relations.before,
+    targetAssessment: comparison.observation.targetPortsAndAdapters ?? comparison.portTransition.relations.targetAssessment,
   };
   comparison.portTransition.preservedFiles = files;
   return comparison;
@@ -68,28 +73,35 @@ export function compareArchitectureChange({ contract, change, observation = { en
   }
   const baseline = change.kind === "add-feature" ? [] : before.nodes;
   const boundaries = recordChanges(structure(baseline, featurePath), structure(after.nodes, featurePath), "path");
-  const portTransition = change.kind === "configure-ports" ? (() => {
+  const selection = normalizeScaffolding(proposal.contract.scaffolding ?? contract.scaffolding).selection;
+  const portTransition = change.kind === "configure-ports-and-adapters" ? (() => {
     const enabled = (reference) => reference.extensionRecord.some((entry) =>
-      entry.id === "explicit-ports" && entry.owner === change.feature && entry.enabled);
+      entry.id === "ports-and-adapters" && entry.owner === change.feature && entry.enabled);
     const beforeEnabled = enabled(before);
     const afterEnabled = enabled(after);
     const portsNode = (reference) => reference.nodes.find((node) =>
       node.owner === change.feature && node.nodeId === "feature.ports-dir");
+    const adaptersNode = (reference) => reference.nodes.find((node) =>
+      node.owner === change.feature && node.nodeId === "feature.adapters-dir");
     return {
-      apiVersion: "repoatlas.ports-transition-preview/v1",
+      apiVersion: "repoatlas.ports-and-adapters-transition-preview/v1",
       direction: beforeEnabled === afterEnabled ? "unchanged" : afterEnabled ? "off-to-on" : "on-to-off",
       targetEnabled: afterEnabled,
       targetContract: {
-        extension: { id: "explicit-ports", enabled: afterEnabled },
+        extension: { id: "ports-and-adapters", enabled: afterEnabled },
         portsDirectory: afterEnabled ? portsNode(after)?.path ?? null : null,
+        adaptersDirectory: afterEnabled ? adaptersNode(after)?.path ?? null : null,
       },
-      boundaryChanges: boundaries.filter((entry) => entry.before?.module === "explicit-ports" || entry.after?.module === "explicit-ports"),
+      boundaryChanges: boundaries.filter((entry) => entry.before?.module === "ports-and-adapters" || entry.after?.module === "ports-and-adapters"),
       policyChanges: recordChanges(before.policyBindings, after.policyBindings),
       observation: { before: { files: [], imports: [] }, after: { files: [], imports: [] }, afterBasis: "unchanged-current-filesystem" },
+      relations: {
+        before: getDeclaredPortAdapterRelations(before, { examples: selection.examples.filter((entry) => entry.owner === change.feature) }),
+        targetAssessment: getDeclaredPortAdapterRelations(after, { examples: selection.examples.filter((entry) => entry.owner === change.feature) }),
+      },
       preservedFiles: [],
     };
   })() : null;
-  const selection = normalizeScaffolding(proposal.contract.scaffolding ?? contract.scaffolding).selection;
   // Scaffolding preferences for inactive variants remain persisted; they do not
   // introduce paths into a migration or require a configuration write in advance.
   const localSelection = selectActiveSeedSelection(after, selection);
@@ -130,7 +142,7 @@ export function compareArchitectureChange({ contract, change, observation = { en
       Object.entries(catalog.examples[entry.id].requiresDecisions).every(([id, values]) => after.decisionRecord.some((choice) => choice.id === id && choice.active && values.includes(choice.value))));
   }
   const result = {
-    apiVersion: "repoatlas.architecture-change/v2",
+    apiVersion: "repoatlas.architecture-change/v3",
     comparison: compareArchitectureContracts({ before: contract, after: proposal.contract, paths,
       beforeFeatureNames: [...featureNames, ...(change.kind === "add-feature" ? [] : change.feature ? [change.feature] : [])],
       afterFeatureNames: [...featureNames, ...(change.feature ? [change.feature] : [])],

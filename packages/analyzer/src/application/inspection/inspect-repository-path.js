@@ -2,6 +2,7 @@ import { getArchitectureOptions } from "#src/domain/architecture/decision-option
 import { createReferenceArchitecture } from "#src/domain/architecture/reference.js";
 import { getNodeInspection, resolveArchitecturePath } from "#src/domain/architecture/node-inspection.js";
 import { resolveRepositoryConfig } from "#src/domain/configuration/repository-config.js";
+import { createPortAdapterGraph, getDeclaredPortAdapterRelations } from "#src/domain/architecture/port-adapter-relations.js";
 
 function unsupportedArchitecture(architecture) {
   if (architecture === undefined || architecture === null) return "no-profile";
@@ -33,6 +34,7 @@ export function inspectRepositoryPath({ root, target }, { observeInspectionTarge
     module: null,
     context: { rules: [], reviews: [], decisions: [], presets: [], policies: [], flows: [] },
     analysis: { status: "not-run" },
+    portsAndAdapters: createPortAdapterGraph(),
     options: null,
     coverage: null,
     policy: null,
@@ -48,6 +50,7 @@ export function inspectRepositoryPath({ root, target }, { observeInspectionTarge
   result.status = match.kind === "declared" && !existence.exists ? "missing-declared" : match.kind;
   if (!validFeature && feature) return { ...result, status: "unrecognized" };
   result.feature = validFeature ? { name: feature.name, path: featurePath } : null;
+  if (validFeature) result.portsAndAdapters = getDeclaredPortAdapterRelations(reference);
   result.node = match.node;
   if (match.node) {
     const owner = match.node.module ?? match.node.role;

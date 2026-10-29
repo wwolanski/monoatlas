@@ -40,13 +40,15 @@ describe("architecture import projection", () => {
   });
 
   it("projects explicit-port dependencies from infrastructure into the owning application's declared ports", () => {
-    const { model } = projectModel({ architecture: { extensions: { "explicit-ports": true } } });
+    const { model } = projectModel({ architecture: { extensions: { "ports-and-adapters": true } } });
     expect(target(model, "client/src/features/orders/infrastructure/storage", "client/src/features/orders/application/use-cases"))
-      .toMatchObject({ status: "forbidden", ruleIds: ["BOUNDARY-039"] });
-    expect(target(model, "client/src/features/orders/infrastructure/storage", "client/src/features/orders/application/ports").status)
-      .toBe("allowed");
+      .toMatchObject({ status: "forbidden", ruleIds: ["BOUNDARY-039", "BOUNDARY-041"] });
+    expect(target(model, "client/src/features/orders/infrastructure/storage", "client/src/features/orders/application/ports"))
+      .toMatchObject({ status: "forbidden" });
+    expect(target(model, "client/src/features/orders/infrastructure/storage", "client/src/features/orders/application/ports").ruleIds)
+      .toContain("BOUNDARY-041");
     expect(target(model, "client/src/features/orders/infrastructure/storage", "client/src/features/orders/application"))
-      .toMatchObject({ status: "partial", ruleIds: ["BOUNDARY-039"] });
+      .toMatchObject({ status: "forbidden", ruleIds: ["BOUNDARY-039", "BOUNDARY-041"] });
   });
 
   it("keeps explicit-port imports allowed when off and honors per-feature overrides", () => {
@@ -54,12 +56,12 @@ describe("architecture import projection", () => {
     expect(target(off.model, "client/src/features/orders/infrastructure/storage", "client/src/features/orders/application/use-cases"))
       .toMatchObject({ status: "allowed", ruleIds: [] });
 
-    const overridden = projectModel({ architecture: { extensions: { "explicit-ports": true },
-      features: { orders: { extensions: { "explicit-ports": false } } } } });
+    const overridden = projectModel({ architecture: { extensions: { "ports-and-adapters": true },
+      features: { orders: { extensions: { "ports-and-adapters": false } } } } });
     expect(target(overridden.model, "client/src/features/orders/infrastructure/storage", "client/src/features/orders/application/use-cases"))
       .toMatchObject({ status: "allowed", ruleIds: [] });
     expect(target(overridden.model, "client/src/features/cart/infrastructure/storage", "client/src/features/cart/application/use-cases"))
-      .toMatchObject({ status: "forbidden", ruleIds: ["BOUNDARY-039"] });
+      .toMatchObject({ status: "forbidden", ruleIds: ["BOUNDARY-039", "BOUNDARY-041"] });
   });
 
   it("distinguishes shared ownership from feature public accessibility", () => {
@@ -97,12 +99,14 @@ describe("architecture import projection", () => {
   });
 
   it("follows renamed infrastructure, application and ports boundaries", () => {
-    const { model } = projectModel({ architecture: { extensions: { "explicit-ports": true },
+    const { model } = projectModel({ architecture: { extensions: { "ports-and-adapters": true },
       layers: { infrastructure: "adapters", application: "usecases" } } });
     expect(target(model, "client/src/features/orders/adapters/storage", "client/src/features/orders/usecases/use-cases"))
-      .toMatchObject({ status: "forbidden", ruleIds: ["BOUNDARY-039"] });
-    expect(target(model, "client/src/features/orders/adapters/storage", "client/src/features/orders/usecases/ports").status)
-      .toBe("allowed");
+      .toMatchObject({ status: "forbidden", ruleIds: ["BOUNDARY-039", "BOUNDARY-041"] });
+    expect(target(model, "client/src/features/orders/adapters/storage", "client/src/features/orders/usecases/ports"))
+      .toMatchObject({ status: "forbidden" });
+    expect(target(model, "client/src/features/orders/adapters/storage", "client/src/features/orders/usecases/ports").ruleIds)
+      .toContain("BOUNDARY-041");
   });
 
   it("follows the selected transport boundary when decisions change", () => {
@@ -123,7 +127,7 @@ describe("architecture import projection", () => {
   });
 
   it("marks state imports as conditional instead of claiming symbol or usage validity", () => {
-    const { model } = projectModel({ architecture: { extensions: { "client-state": true, "explicit-ports": true },
+    const { model } = projectModel({ architecture: { extensions: { "client-state": true, "ports-and-adapters": true },
       decisions: { "state-engine": "zustand", "state-binding": "hooks", "state-selectors": "directory" } } });
     expect(target(model, "client/src/features/orders/ui/components", "client/src/features/orders/application/state/store")).toMatchObject({
       status: "conditional", ruleIds: ["BOUNDARY-033", "STATE-006", "STATE-007", "STATE-008"],

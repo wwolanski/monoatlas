@@ -24,7 +24,9 @@ export function resolveRuleApplications({ references = [], rules = {}, registry 
       // UI roles and state responsibilities are alternative refinements of a layer.
       const refinements = ["uiRole", "stateRole"].filter((role) => targetSelector[role]);
       if (refinements.length && !refinements.some((role) => targetSelector[role].includes(node[role]))) return false;
-      return !spatial || evaluatePolicyEffect(effect, { reference: { nodes: model.boundaries }, node }).permission !== "out-of-scope";
+      return !spatial || evaluatePolicyEffect(effect, {
+        reference: { profile: "feature-layered", version: 2, nodes: model.boundaries }, node,
+      }).permission !== "out-of-scope";
     });
     const coreRoots = new Set(getCorePolicyEffectTargetRootIds(effect.definitionId));
     const targetNodes = coreRoots.size ? nodes.filter(({ nodeId }) => coreRoots.has(nodeId)) : nodes;

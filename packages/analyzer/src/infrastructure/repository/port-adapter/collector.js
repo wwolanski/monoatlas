@@ -1,0 +1,377 @@
+import path from "node:path";
+
+import ts from "typescript";
+
+import { normalizeRepositoryTarget } from "#src/infrastructure/repository/inspect-path.js";
+import { createSourceLoader, sourceLocation } from "#src/infrastructure/repository/port-adapter/ast.js";
+import { moduleRecords, resolveExport } from "#src/infrastructure/repository/port-adapter/modules.js";
+import { resolveModuleSpecifier } from "#src/infrastructure/repository/module-specifier-resolver.js";
+
+const PORT_NODE = "feature.ports-dir";
+const BUILTIN_TYPES = new Set([
+  "AbortSignal", "any", "bigint", "boolean", "never", "number", "object", "string", "symbol", "unknown", "void",
+  "Array", "Date", "Error", "Function", "Map", "Promise", "ReadonlyArray", "Record", "Set",
+  "Partial", "Pick", "Omit", "Required", "Readonly", "Exclude", "Extract", "NonNullable", "Parameters", "ReturnType",
+]);
+
+const slash = (value) => value.replaceAll(path.sep, "/");
+const within = (file, boundary) => file === boundary || file.startsWith(`${boundary}/`);
+
+function normalizeReferences(references) {
+  if (!references) return [];
+  return Array.isArray(references) ? references : [references];
+}
+
+function referenceNodes(references) {
+  return normalizeReferences(references).flatMap((reference) => reference?.nodes ?? []);
+}
+
+function nodeForFile(filename, root, references) {
+  const relative = slash(path.relative(root, filename));
+  return referenceNodes(references)
+    .filter((node) => typeof node.path === "string" && within(relative, node.path))
+    .sort((left, right) => right.path.length - left.path.length)[0] ?? null;
+}
+
+function boundaryForOwner(owner, nodeId, references) {
+  return referenceNodes(references).find((node) => node.owner === owner && node.nodeId === nodeId) ?? null;
+}
+
+function absolutePath(root, filename) {
+  return path.normalize(normalizeRepositoryTarget(root, path.isAbsolute(filename) ? filename : path.resolve(root, filename)));
+}
+
+function typeNameParts(node) {
+  if (ts.isIdentifier(node)) return [node.text];
+  if (ts.isQualifiedName(node) || ts.isPropertyAccessExpression(node)) {
+    const left = typeNameParts(ts.isQualifiedName(node) ? node.left : node.expression);
+    const right = ts.isQualifiedName(node) ? node.right : node.name;
+    return left ? [...left, right.text] : null;
+  }
+  return null;
+}
+
+export function declarationTypeNodes(declaration, module) {
+  const found = [];
+  if (ts.isFunctionDeclaration(declaration)) {
+    if (declaration.type) found.push(declaration.type);
+  } else if (ts.isVariableDeclaration(declaration)) {
+    if (declaration.type) found.push(declaration.type);
+    let initializer = declaration.initializer;
+    while (initializer && (ts.isParenthesizedExpression(initializer) || ts.isAsExpression(initializer) || ts.isTypeAssertionExpression(initializer))) {
+      initializer = initializer.expression;
+    }
+    if (initializer && ts.isSatisfiesExpression(initializer)) found.push(initializer.type);
+    if (initializer && (ts.isArrowFunction(initializer) || ts.isFunctionExpression(initializer)) && initializer.type) {
+      found.push(initializer.type);
+    }
+    for (const tag of [...ts.getJSDocTags(declaration), ...ts.getJSDocTags(declaration.parent)]) {
+      if ([ts.SyntaxKind.JSDocTypeTag, ts.SyntaxKind.JSDocSatisfiesTag].includes(tag.kind) && tag.typeExpression?.type) {
+        found.push(tag.typeExpression.type);
+      } else if (tag.kind === ts.SyntaxKind.JSDocReturnTag && tag.typeExpression?.type) {
+        found.push(tag.typeExpression.type);
+      }
+    }
+  }
+  if (ts.isFunctionDeclaration(declaration)) {
+    for (const tag of ts.getJSDocTags(declaration)) {
+      if ([ts.SyntaxKind.JSDocTypeTag, ts.SyntaxKind.JSDocSatisfiesTag, ts.SyntaxKind.JSDocReturnTag].includes(tag.kind) && tag.typeExpression?.type) {
+        found.push(tag.typeExpression.type);
+      }
+    }
+  }
+  if (found.length === 0 && declaration.name && ts.isIdentifier(declaration.name)) {
+    const typedef = module.typedefs.get(declaration.name.text);
+    if (typedef) found.push(typedef);
+  }
+  return found;
+}
+
+function portDeclaration(declaration) {
+  if (!declaration) return false;
+  const operation = (member) => ts.isMethodSignature(member) || ts.isCallSignatureDeclaration(member) ||
+    ts.isConstructSignatureDeclaration(member) || ts.isPropertySignature(member) && member.type && ts.isFunctionTypeNode(member.type);
+  if (ts.isInterfaceDeclaration(declaration)) return declaration.members.some(operation);
+  if (ts.isTypeLiteralNode(declaration)) return declaration.members.some(operation);
+  if (ts.isFunctionTypeNode(declaration)) return true;
+  if (!ts.isTypeAliasDeclaration(declaration)) return false;
+  const type = declaration.type;
+  if (ts.isFunctionTypeNode(type)) return true;
+  if (ts.isTypeLiteralNode(type)) return type.members.some(operation);
+  return false;
+}
+
+function declarationName(declaration) {
+  if (declaration.name && ts.isIdentifier(declaration.name)) return declaration.name.text;
+  if (ts.isVariableDeclaration(declaration)) return null;
+  return null;
+}
+
+export class PortAdapterFactCollector {
+  constructor({ root, settings, references, files, sources }) {
+    this.root = path.resolve(root ?? settings?.root ?? process.cwd());
+    this.settings = settings ?? {};
+    this.references = references;
+    this.files = [...new Set((files ?? []).map((file) => absolutePath(this.root, file)))];
+    this.loader = createSourceLoader({ root: this.root, sources });
+    this.symbols = new Map();
+    this.relations = [];
+    this.adapterPoints = [];
+    this.unknown = [];
+    this.relationKeys = new Set();
+    this.unknownKeys = new Set();
+  }
+
+  location(file, node) {
+    const relative = slash(path.relative(this.root, file));
+    const module = this.loader.load(file);
+    return sourceLocation(module.sourceFile, node, relative);
+  }
+
+  addUnknown(file, node, reason, extra = {}) {
+    const location = node ? this.location(file, node) : { file: slash(path.relative(this.root, file)), line: 1, column: 1 };
+    const key = `${location.file}:${location.line}:${location.column}:${reason}`;
+    if (this.unknownKeys.has(key)) return;
+    this.unknownKeys.add(key);
+    this.unknown.push({ ...location, reason, ...extra });
+  }
+
+  addSymbol(owner, file, name, responsibility, declaration) {
+    const relative = slash(path.relative(this.root, file));
+    const id = `${owner}::${relative}#${name}`;
+    const module = this.loader.load(file);
+    const location = sourceLocation(module.sourceFile, declaration, relative);
+    const existing = this.symbols.get(id);
+    if (existing) {
+      if (!existing.responsibilities.includes(responsibility)) existing.responsibilities.push(responsibility);
+      return existing;
+    }
+    const symbol = { id, owner, file: relative, name, responsibilities: [responsibility], location };
+    this.symbols.set(id, symbol);
+    return symbol;
+  }
+
+  addRelation(kind, source, target, location, provenance) {
+    const key = `${kind}:${source}:${target}:${location.file}:${location.line}:${provenance}`;
+    if (this.relationKeys.has(key)) return;
+    this.relationKeys.add(key);
+    this.relations.push({ kind, source, target, location, provenance, recognition: "recognized" });
+  }
+
+  resolveSpecifier(importerPath, specifier) {
+    const resolution = resolveModuleSpecifier({
+      importerPath,
+      specifier,
+      settings: this.settings,
+      cwd: this.root,
+      resolverContext: this.settings?.resolverContext,
+    });
+    if (!resolution) {
+      const alias = this.settings?.alias;
+      const local = specifier.startsWith(".") || specifier.startsWith("#") || path.isAbsolute(specifier) ||
+        typeof alias === "string" && specifier.startsWith(alias);
+      return { file: null, reason: local ? "unresolved-local-module" : "external-module" };
+    }
+    if (!resolution.target) return { file: null, reason: "unresolved-or-ambiguous-module" };
+    return { file: resolution.target };
+  }
+
+  resolveExport(module, name, seen) {
+    return resolveExport(module, name, (file) => this.loader.load(file), (importer, specifier) => this.resolveSpecifier(importer, specifier), seen);
+  }
+
+  resolveExportFrom(module, name, importNode) {
+    const resolution = this.resolveSpecifier(module.file, importNode.from);
+    if (!resolution.file) return { status: "unknown", reason: resolution.reason };
+    return this.resolveExport(this.loader.load(resolution.file), name);
+  }
+
+  locationForDeclaration(file, declaration) {
+    const module = this.loader.load(file);
+    return sourceLocation(module.sourceFile, declaration, slash(path.relative(this.root, file)));
+  }
+
+  symbolId(owner, file, name) {
+    return `${owner}::${slash(path.relative(this.root, file))}#${name}`;
+  }
+
+  boundary(file, nodeId) {
+    const node = this.nodeForFile(file);
+    if (!node) return null;
+    const boundary = boundaryForOwner(node.owner, nodeId, this.references);
+    const relative = slash(path.relative(this.root, file));
+    return boundary && within(relative, boundary.path) ? boundary : null;
+  }
+
+  nodeForFile(file) {
+    return nodeForFile(file, this.root, this.references);
+  }
+
+  isWithinBoundary(file, nodeId) {
+    const boundary = this.boundary(file, nodeId);
+    return Boolean(boundary && within(slash(path.relative(this.root, file)), boundary.path));
+  }
+
+  loadFile(file) {
+    const module = this.loader.load(file);
+    if (module) moduleRecords(module);
+    return module;
+  }
+
+  isPortTarget(file, declaration, expectedOwner) {
+    const node = nodeForFile(file, this.root, this.references);
+    const boundary = node && boundaryForOwner(node.owner, PORT_NODE, this.references);
+    const relative = slash(path.relative(this.root, file));
+    if (!node || !boundary || !within(relative, boundary.path) || !portDeclaration(declaration)) {
+      return { isPort: false, owner: node?.owner ?? null };
+    }
+    return { isPort: true, owner: boundary.owner, expected: boundary.owner === expectedOwner };
+  }
+
+  collectTypeTargets(module, typeNodes, expectedOwner, { mode = "broad" } = {}) {
+    const targets = [];
+    let unresolved = null;
+    const seen = new Set();
+    const adapterMode = mode === "adapter";
+    const markUnknown = (reason) => { unresolved ??= reason; };
+    const visitOrigin = (origin) => {
+      if (origin.status !== "resolved") {
+        this.recordTypeTarget(origin, expectedOwner, targets, markUnknown);
+        return;
+      }
+      this.recordTypeTarget(origin, expectedOwner, targets, markUnknown);
+      const marker = `${origin.file}#${origin.name}`;
+      if (seen.has(marker)) return;
+      seen.add(marker);
+      const declaration = origin.declaration;
+      if (!declaration || this.isPortTarget(origin.file, declaration, expectedOwner).isPort) return;
+      const originModule = this.loader.load(origin.file);
+      if (!originModule) {
+        markUnknown("source-file-unavailable");
+        return;
+      }
+      if (ts.isTypeAliasDeclaration(declaration)) {
+        visit(declaration.type, originModule);
+      } else if (ts.isInterfaceDeclaration(declaration)) {
+        for (const heritage of declaration.heritageClauses ?? []) {
+          for (const type of heritage.types) visit(type, originModule);
+        }
+        if (!adapterMode) {
+          for (const member of declaration.members) {
+            if (member.type) visit(member.type, originModule);
+          }
+        }
+      }
+    };
+    const visit = (node, currentModule = module) => {
+      if (adapterMode) {
+        if (ts.isIntersectionTypeNode(node)) {
+          for (const part of node.types) visit(part, currentModule);
+          return;
+        }
+        if (ts.isFunctionTypeNode(node)) {
+          visit(node.type, currentModule);
+          return;
+        }
+        if (ts.isParenthesizedTypeNode(node)) {
+          visit(node.type, currentModule);
+          return;
+        }
+        if (ts.isTypeLiteralNode(node)) return;
+        if (ts.isTypeNode(node) && !ts.isImportTypeNode(node) && !ts.isTypeReferenceNode(node) &&
+          !ts.isExpressionWithTypeArguments(node)) {
+          markUnknown("unsupported-adapter-type-wrapper");
+          return;
+        }
+      }
+      if (ts.isImportTypeNode(node)) {
+        const argument = node.argument;
+        const parts = node.qualifier && typeNameParts(node.qualifier);
+        if (!ts.isLiteralTypeNode(argument) || !ts.isStringLiteral(argument.literal) || !parts || parts.length !== 1) {
+          markUnknown("unsupported-import-type");
+          return;
+        }
+        const resolution = this.resolveSpecifier(currentModule.file, argument.literal.text);
+        if (!resolution.file) {
+          if (resolution.reason !== "external-module") markUnknown(resolution.reason);
+          return;
+        }
+        const origin = this.resolveExport(this.loader.load(resolution.file), parts[0]);
+        visitOrigin(origin);
+        return;
+      }
+      if (ts.isTypeReferenceNode(node) || ts.isExpressionWithTypeArguments(node)) {
+        if (adapterMode && node.typeArguments?.length) {
+          markUnknown("unsupported-adapter-type-wrapper");
+          return;
+        }
+        const parts = typeNameParts(ts.isTypeReferenceNode(node) ? node.typeName : node.expression);
+        if (!parts || parts.length > 2) {
+          markUnknown("unsupported-type-reference");
+          return;
+        }
+        const records = moduleRecords(currentModule);
+        if (parts.length === 2) {
+          const imported = records.imports.get(parts[0]);
+          if (!imported?.namespace) {
+            markUnknown("unresolved-qualified-type");
+            return;
+          }
+          const origin = this.resolveExportFrom(currentModule, parts[1], imported);
+          visitOrigin(origin);
+          return;
+        }
+        const name = parts[0];
+        const imported = records.imports.get(name);
+        if (imported) {
+          const origin = this.resolveExportFrom(currentModule, imported.name, imported);
+          visitOrigin(origin);
+          return;
+        }
+        const local = records.declarations.get(name);
+        if (local) {
+          const origin = { status: "resolved", file: currentModule.file, name, declaration: local.declaration, kind: local.kind };
+          visitOrigin(origin);
+          return;
+        }
+        const typedef = records.typedefs.get(name);
+        if (typedef) {
+          const marker = `${currentModule.file}#typedef:${name}`;
+          if (!seen.has(marker)) {
+            seen.add(marker);
+            visit(typedef, currentModule);
+          }
+          return;
+        }
+        if (!BUILTIN_TYPES.has(name)) markUnknown(`unresolved-type:${name}`);
+        return;
+      }
+      if (adapterMode && ts.isTypeNode(node)) {
+        markUnknown("unsupported-adapter-type-wrapper");
+        return;
+      }
+      ts.forEachChild(node, (child) => visit(child, currentModule));
+    };
+    for (const typeNode of typeNodes) visit(typeNode, module);
+    return { targets, unresolved };
+  }
+
+  recordTypeTarget(origin, expectedOwner, targets, unknown) {
+    if (origin.status === "unknown" && origin.reason === "external-module") return;
+    if (origin.status !== "resolved") {
+      unknown(origin.reason ?? "unresolved-port-type");
+      return;
+    }
+    const checked = this.isPortTarget(origin.file, origin.declaration, expectedOwner);
+    const name = declarationName(origin.declaration) ?? origin.name;
+    const node = nodeForFile(origin.file, this.root, this.references);
+    const symbol = checked.isPort
+      ? this.addSymbol(node?.owner ?? expectedOwner, origin.file, name, "outbound-port", origin.declaration)
+      : null;
+    targets.push({ symbol, file: origin.file, name, isPort: checked.isPort, sameOwner: checked.owner === expectedOwner });
+    if (checked.isPort && symbol) {
+      const location = symbol.location;
+      this.addRelation("declaration", symbol.id, symbol.id, location, "named-export-in-ports");
+    }
+  }
+}

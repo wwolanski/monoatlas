@@ -20,6 +20,7 @@ import { runTypecheck } from "#src/infrastructure/typescript/typecheck.js";
 import { runKnip } from "#src/infrastructure/knip/knip.js";
 import { ruleApplicationReferences } from "#src/infrastructure/repository/rule-application-context.js";
 import { resolveRuleApplications } from "#src/composition/rule-applications.js";
+import { runPortAdapterObservationStage } from "#src/infrastructure/repository/port-adapter-observation.js";
 
 const providers = {
   "client-testing": ({ config }, evidence) => checkClientTesting(config, { onEvidence: (name, value) => { evidence[name] = value; } }),
@@ -39,6 +40,7 @@ const providers = {
 
 const stages = analysisStages.map((stage) => ({ ...stage,
   run: stage.id === "lint" ? (context, progress) => runLintStage(stage, context, progress)
+    : stage.id === "port-adapter-relations" ? runPortAdapterObservationStage
     : (context, progress) => runProviderStage(stage, {
       ...context, reactPlatformScope: () => reactPlatformScope({ root: context.root, paths: context.config.paths }),
     }, (evidence) => providers[stage.id](context, evidence), progress),

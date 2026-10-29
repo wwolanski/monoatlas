@@ -19,6 +19,12 @@ import { uiModelRuntimeBoundary, uiFormatterMapperBoundary } from "#src/domain/r
 import { stylePolicyMessages } from "#src/domain/rules/registry/architecture/style-policy.js";
 import { applicationToInfrastructure } from "#src/domain/rules/registry/architecture/application-to-infrastructure.js";
 import { explicitPortDependencies } from "#src/domain/rules/registry/architecture/explicit-port-dependencies.js";
+import {
+  portApplicationDependencies,
+  technicalApplicationDependencies,
+  adapterPrivacy,
+  adapterPortDeclaration,
+} from "#src/domain/rules/registry/architecture/port-adapter-rules.js";
 import { applicationToUi } from "#src/domain/rules/registry/architecture/application-to-ui.js";
 import { crossModuleDeepImport } from "#src/domain/rules/registry/architecture/cross-module-deep-import.js";
 import { domainToApplication } from "#src/domain/rules/registry/architecture/domain-to-application.js";
@@ -108,6 +114,10 @@ export const architectureMessages = {
   domainToUi: configured(domainToUi),
   applicationToInfrastructure: configured(applicationToInfrastructure),
   explicitPortDependencies: configured(explicitPortDependencies),
+  portApplicationDependencies: configured(portApplicationDependencies),
+  technicalApplicationDependencies: configured(technicalApplicationDependencies),
+  adapterPrivacy: configured(adapterPrivacy),
+  adapterPortDeclaration: configured(adapterPortDeclaration),
   applicationToUi: configured(applicationToUi),
   uiToInfrastructure: configured(uiToInfrastructure),
   crossModuleDeepImport: configured(crossModuleDeepImport),

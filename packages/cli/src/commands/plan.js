@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import { comparisonText } from "#cli/presentation/decision-preview.js";
+import { portsAndAdaptersText } from "#cli/presentation/ports-and-adapters.js";
 import path from "node:path";
 import { planRepositoryChange, validateRepositoryChangePlan, saveRepositoryChangePlan } from "@repoatlas/analyzer/workspace";
 
@@ -7,7 +8,7 @@ function planText(plan) {
   const execution = plan.status === "reviewable"
     ? "Execution: requires an explicit apply command"
     : plan.status === "requires-work"
-      ? plan.change.kind === "configure-ports"
+      ? plan.change.kind === "configure-ports-and-adapters"
         ? "Execution: review-only; mechanical application is unsupported until M3"
         : "Execution: mechanical operations can be applied; semantic tasks remain and verification will not run"
       : "Execution: unavailable";
@@ -17,11 +18,13 @@ function planText(plan) {
   if (plan.comparison) lines.push(comparisonText(plan.comparison));
   if (plan.portTransition) {
     const transition = plan.portTransition;
-    lines.push(`Ports transition: ${transition.direction}; target explicit-ports: ${transition.targetEnabled ? "on" : "off"}; semantic migration: requires manual work`);
+    lines.push(`Ports transition: ${transition.direction}; target ports-and-adapters: ${transition.targetEnabled ? "on" : "off"}; semantic migration: requires manual work`);
     lines.push(`Target ports directory: ${transition.targetContract.portsDirectory ?? "not declared"}`);
-    for (const boundary of transition.boundaryChanges) lines.push(`Ports boundary: ${boundary.path} (${boundary.before ? "present before" : "absent before"} -> ${boundary.after ? "present after" : "absent after"})`);
+    for (const boundary of transition.boundaryChanges) lines.push(`Boundary: ${boundary.path} (${boundary.before ? "present before" : "absent before"} -> ${boundary.after ? "present after" : "absent after"})`);
     for (const file of transition.preservedFiles) lines.push(`Preserved feature file: ${file}`);
     for (const dependency of transition.observation.before.imports) lines.push(`Observed feature import: ${dependency.path} -> ${dependency.specifier} (${dependency.status}; target: ${dependency.target ?? "unknown"})`);
+    lines.push(...portsAndAdaptersText("Recognized relations before", transition.relations?.before));
+    lines.push(...portsAndAdaptersText("Recognized relations under target assessment", transition.relations?.targetAssessment));
     lines.push("Before and after file/import lists show the same current filesystem; the preview performs no migration or semantic verification.");
   }
   for (const choice of plan.choices.explicit) lines.push(`Explicit: ${choice.field}: ${JSON.stringify(choice.before)} -> ${JSON.stringify(choice.after)}`);
@@ -72,7 +75,7 @@ export function runPlanCommand({ command, root, forwarded, format = "json", writ
     return { ok: plan.status !== "blocked", command, diagnostics: [], errors: [], plan, saved };
   } catch (error) {
     const errors = [{ stage: "planning", code: error.code ?? "PLAN_INPUT_ERROR", message: error.message }];
-    write(format === "json" ? JSON.stringify({ apiVersion: "repoatlas.change-plan/v2", command, errors }) : `ERROR ${errors[0].code}\n${error.message}`);
+    write(format === "json" ? JSON.stringify({ apiVersion: "repoatlas.change-plan/v3", command, errors }) : `ERROR ${errors[0].code}\n${error.message}`);
     return { ok: false, command, diagnostics: [], errors };
   }
 }

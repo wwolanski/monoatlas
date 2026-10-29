@@ -3497,26 +3497,51 @@
         "scope": "feature",
         "module": "application",
         "subject": "application-presentation-dependency",
-        "area": { "role": ["application", "state"] },
-        "targets": { "role": ["application", "state"] },
+        "area": {
+          "role": [
+            "application",
+            "state"
+          ]
+        },
+        "targets": {
+          "role": [
+            "application",
+            "state"
+          ]
+        },
         "parameters": {
           "activation": {
             "source": "catalog-contract",
             "id": "application",
             "influence": "availability",
-            "purposes": ["establishment"]
+            "purposes": [
+              "establishment"
+            ]
           }
         },
         "establishedBy": "activation",
         "conditions": [
-          { "id": "resolved-application-role", "description": "Applies to feature-owned nodes resolved with the application role, independent of their submodule." },
-          { "id": "recognized-presentation-packages", "description": "Only package roots in the shared presentation dependency list are classified." }
+          {
+            "id": "resolved-application-role",
+            "description": "Applies to feature-owned nodes resolved with the application role, independent of their submodule."
+          },
+          {
+            "id": "recognized-presentation-packages",
+            "description": "Only package roots in the shared presentation dependency list are classified."
+          }
         ],
         "checks": [
-          { "rule": "BOUNDARY-035", "evidence": "Resolved import or re-export package edge, including type-only imports.", "limitations": "Package purpose is approximated by a fixed UI dependency list; dynamically computed specifiers and unlisted presentation libraries remain unresolved." }
+          {
+            "rule": "BOUNDARY-035",
+            "evidence": "Resolved import or re-export package edge, including type-only imports.",
+            "limitations": "Package purpose is approximated by a fixed UI dependency list; dynamically computed specifiers and unlisted presentation libraries remain unresolved."
+          }
         ],
         "combination": "all-constraints",
-        "projection": { "support": "metadata-only", "reason": "The catalog resolves role activation; package recognition and lint execution remain separate observations." }
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The catalog resolves role activation; package recognition and lint execution remain separate observations."
+        }
       },
       {
         "id": "application-transport-boundary",
@@ -3527,26 +3552,51 @@
         "scope": "feature",
         "module": "application",
         "subject": "application-transport-dependency",
-        "area": { "role": ["application", "state"] },
-        "targets": { "role": ["application", "state"] },
+        "area": {
+          "role": [
+            "application",
+            "state"
+          ]
+        },
+        "targets": {
+          "role": [
+            "application",
+            "state"
+          ]
+        },
         "parameters": {
           "activation": {
             "source": "catalog-contract",
             "id": "application",
             "influence": "availability",
-            "purposes": ["establishment"]
+            "purposes": [
+              "establishment"
+            ]
           }
         },
         "establishedBy": "activation",
         "conditions": [
-          { "id": "resolved-application-role", "description": "Applies to feature-owned nodes resolved with the application role, independent of their submodule." },
-          { "id": "recognized-transport-packages", "description": "Only package roots in the shared transport and persistence dependency list are classified; Query integration selection remains separately governed." }
+          {
+            "id": "resolved-application-role",
+            "description": "Applies to feature-owned nodes resolved with the application role, independent of their submodule."
+          },
+          {
+            "id": "recognized-transport-packages",
+            "description": "Only package roots in the shared transport and persistence dependency list are classified; Query integration selection remains separately governed."
+          }
         ],
         "checks": [
-          { "rule": "BOUNDARY-036", "evidence": "Resolved import or re-export package edge, including type-only imports.", "limitations": "Package purpose is approximated by a fixed transport and persistence dependency list; dynamically computed specifiers and unlisted libraries remain unresolved." }
+          {
+            "rule": "BOUNDARY-036",
+            "evidence": "Resolved import or re-export package edge, including type-only imports.",
+            "limitations": "Package purpose is approximated by a fixed transport and persistence dependency list; dynamically computed specifiers and unlisted libraries remain unresolved."
+          }
         ],
         "combination": "all-constraints",
-        "projection": { "support": "metadata-only", "reason": "The catalog resolves role activation; package recognition and lint execution remain separate observations." }
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The catalog resolves role activation; package recognition and lint execution remain separate observations."
+        }
       },
       {
         "id": "core-domain-direct-io",
@@ -3557,26 +3607,49 @@
         "scope": "feature",
         "module": "domain",
         "subject": "domain-direct-io",
-        "area": { "role": ["domain"] },
-        "targets": { "role": ["domain"] },
+        "area": {
+          "role": [
+            "domain"
+          ]
+        },
+        "targets": {
+          "role": [
+            "domain"
+          ]
+        },
         "parameters": {
           "activation": {
             "source": "catalog-contract",
             "id": "domain",
             "influence": "availability",
-            "purposes": ["establishment"]
+            "purposes": [
+              "establishment"
+            ]
           }
         },
         "establishedBy": "activation",
         "conditions": [
-          { "id": "resolved-domain-role", "description": "Applies to feature-owned nodes resolved with the domain role." },
-          { "id": "recognized-direct-io", "description": "Only direct API calls with statically traceable browser origin are assessed." }
+          {
+            "id": "resolved-domain-role",
+            "description": "Applies to feature-owned nodes resolved with the domain role."
+          },
+          {
+            "id": "recognized-direct-io",
+            "description": "Only direct API calls with statically traceable browser origin are assessed."
+          }
         ],
         "checks": [
-          { "rule": "BOUNDARY-037", "evidence": "Recognized direct network or storage API operation and its statically attributable origin.", "limitations": "Indirect effects inside helpers, unknown wrappers, dynamic API paths, and non-browser runtimes are not proven." }
+          {
+            "rule": "BOUNDARY-037",
+            "evidence": "Recognized direct network or storage API operation and its statically attributable origin.",
+            "limitations": "Indirect effects inside helpers, unknown wrappers, dynamic API paths, and non-browser runtimes are not proven."
+          }
         ],
         "combination": "all-constraints",
-        "projection": { "support": "metadata-only", "reason": "The catalog resolves role activation; API recognition and lint execution remain separate observations." }
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The catalog resolves role activation; API recognition and lint execution remain separate observations."
+        }
       },
       {
         "id": "core-shared-direct-io",
@@ -3587,26 +3660,51 @@
         "scope": "repository",
         "module": "core",
         "subject": "shared-direct-io",
-        "area": { "role": ["domain", "shared"] },
-        "targets": { "role": ["domain", "shared"] },
+        "area": {
+          "role": [
+            "domain",
+            "shared"
+          ]
+        },
+        "targets": {
+          "role": [
+            "domain",
+            "shared"
+          ]
+        },
         "parameters": {
           "activation": {
             "source": "catalog-contract",
             "id": "core",
             "influence": "availability",
-            "purposes": ["establishment"]
+            "purposes": [
+              "establishment"
+            ]
           }
         },
         "establishedBy": "activation",
         "conditions": [
-          { "id": "resolved-pure-shared-node", "description": "Targets only the resolved repository shared-domain directory and shared-lib node identities; other shared roles retain their own policy." },
-          { "id": "recognized-direct-io", "description": "Only direct API calls with statically traceable browser origin are assessed." }
+          {
+            "id": "resolved-pure-shared-node",
+            "description": "Targets only the resolved repository shared-domain directory and shared-lib node identities; other shared roles retain their own policy."
+          },
+          {
+            "id": "recognized-direct-io",
+            "description": "Only direct API calls with statically traceable browser origin are assessed."
+          }
         ],
         "checks": [
-          { "rule": "BOUNDARY-037", "evidence": "Recognized direct network or storage API operation in a resolved pure shared node.", "limitations": "Indirect effects inside helpers, unknown wrappers, dynamic API paths, and non-browser runtimes are not proven." }
+          {
+            "rule": "BOUNDARY-037",
+            "evidence": "Recognized direct network or storage API operation in a resolved pure shared node.",
+            "limitations": "Indirect effects inside helpers, unknown wrappers, dynamic API paths, and non-browser runtimes are not proven."
+          }
         ],
         "combination": "all-constraints",
-        "projection": { "support": "metadata-only", "reason": "The catalog resolves repository ownership and stable pure shared targets; API recognition and lint execution remain separate observations." }
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The catalog resolves repository ownership and stable pure shared targets; API recognition and lint execution remain separate observations."
+        }
       },
       {
         "id": "application-direct-io",
@@ -3617,35 +3715,60 @@
         "scope": "feature",
         "module": "application",
         "subject": "application-direct-io",
-        "area": { "role": ["application", "state"] },
-        "targets": { "role": ["application", "state"] },
+        "area": {
+          "role": [
+            "application",
+            "state"
+          ]
+        },
+        "targets": {
+          "role": [
+            "application",
+            "state"
+          ]
+        },
         "parameters": {
           "activation": {
             "source": "catalog-contract",
             "id": "application",
             "influence": "availability",
-            "purposes": ["establishment"]
+            "purposes": [
+              "establishment"
+            ]
           }
         },
         "establishedBy": "activation",
         "conditions": [
-          { "id": "resolved-application-role", "description": "Applies to feature-owned nodes resolved with the application role, independent of their submodule." },
-          { "id": "recognized-direct-io", "description": "Only direct API calls with statically traceable browser origin are assessed." }
+          {
+            "id": "resolved-application-role",
+            "description": "Applies to feature-owned nodes resolved with the application role, independent of their submodule."
+          },
+          {
+            "id": "recognized-direct-io",
+            "description": "Only direct API calls with statically traceable browser origin are assessed."
+          }
         ],
         "checks": [
-          { "rule": "BOUNDARY-038", "evidence": "Recognized direct network or storage API operation and its statically attributable origin.", "limitations": "Indirect effects inside helpers, unknown wrappers, dynamic API paths, and non-browser runtimes are not proven." }
+          {
+            "rule": "BOUNDARY-038",
+            "evidence": "Recognized direct network or storage API operation and its statically attributable origin.",
+            "limitations": "Indirect effects inside helpers, unknown wrappers, dynamic API paths, and non-browser runtimes are not proven."
+          }
         ],
         "combination": "all-constraints",
-        "projection": { "support": "metadata-only", "reason": "The catalog resolves role activation; API recognition and lint execution remain separate observations." }
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The catalog resolves role activation; API recognition and lint execution remain separate observations."
+        }
       },
       {
         "id": "explicit-port-dependencies",
         "label": "Explicit port dependency boundary",
-        "description": "When explicit ports are enabled, dependencies from a feature's own infrastructure into its own application must target the declared application/ports boundary.",
+        "description": "When ports and adapters are enabled, dependencies from a feature's own infrastructure into its own application must target the declared application/ports boundary.",
         "policy": "explicit-port-contracts",
         "kind": "dependency-access",
         "scope": "feature",
-        "module": "explicit-ports",
+        "module": "ports-and-adapters",
         "subject": "dependency-edge",
         "area": {
           "role": [
@@ -3660,7 +3783,7 @@
         "parameters": {
           "contract": {
             "source": "catalog-contract",
-            "id": "explicit-ports",
+            "id": "ports-and-adapters",
             "influence": "availability",
             "purposes": [
               "establishment"
@@ -3694,6 +3817,202 @@
           "support": "metadata-only",
           "reason": "The policy projection uses the shared path evaluator; dependency recognition and execution evidence remain separate."
         }
+      },
+      {
+        "id": "port-application-dependencies",
+        "label": "Port application dependencies",
+        "description": "Outbound port contracts depend only on their own contracts and permitted domain models, never on application implementations.",
+        "policy": "ports-and-adapters-boundaries",
+        "kind": "dependency-access",
+        "scope": "feature",
+        "module": "ports-and-adapters",
+        "subject": "dependency-edge",
+        "area": {
+          "role": [
+            "application"
+          ]
+        },
+        "targets": {
+          "role": [
+            "application"
+          ]
+        },
+        "parameters": {
+          "activation": {
+            "source": "catalog-contract",
+            "id": "ports-and-adapters",
+            "influence": "availability",
+            "purposes": [
+              "establishment"
+            ]
+          }
+        },
+        "establishedBy": "activation",
+        "conditions": [
+          {
+            "id": "outbound-port-responsibility",
+            "description": "Outbound port contracts depend only on their own contracts and permitted domain models, never on application implementations."
+          }
+        ],
+        "checks": [
+          {
+            "rule": "BOUNDARY-040",
+            "evidence": "Resolved dependency from a declared outbound port into application implementation.",
+            "limitations": "Type or module relationships outside the statically resolved source remain unknown."
+          }
+        ],
+        "combination": "all-constraints",
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The catalog declares scope and activation; dependency recognition and rule execution provide separate evidence."
+        }
+      },
+      {
+        "id": "technical-application-dependencies",
+        "label": "Technical application dependencies",
+        "description": "Technical API and storage integration code does not depend on its own application layer.",
+        "policy": "ports-and-adapters-boundaries",
+        "kind": "dependency-access",
+        "scope": "feature",
+        "module": "ports-and-adapters",
+        "subject": "dependency-edge",
+        "area": {
+          "role": [
+            "infrastructure"
+          ]
+        },
+        "targets": {
+          "role": [
+            "infrastructure"
+          ]
+        },
+        "parameters": {
+          "activation": {
+            "source": "catalog-contract",
+            "id": "ports-and-adapters",
+            "influence": "availability",
+            "purposes": [
+              "establishment"
+            ]
+          }
+        },
+        "establishedBy": "activation",
+        "conditions": [
+          {
+            "id": "technical-integration-responsibility",
+            "description": "Technical API and storage integration code does not depend on its own application layer."
+          }
+        ],
+        "checks": [
+          {
+            "rule": "BOUNDARY-041",
+            "evidence": "Resolved dependency from a technical api or storage responsibility into own application.",
+            "limitations": "Only classified technical integration nodes and statically resolved dependencies are assessed."
+          }
+        ],
+        "combination": "all-constraints",
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The catalog declares scope and activation; dependency recognition and rule execution provide separate evidence."
+        }
+      },
+      {
+        "id": "adapter-privacy",
+        "label": "Private adapter implementations",
+        "description": "Concrete outbound adapter implementations are accessed only by adapters, composition, and classified tests.",
+        "policy": "ports-and-adapters-boundaries",
+        "kind": "dependency-access",
+        "scope": "feature",
+        "module": "ports-and-adapters",
+        "subject": "dependency-edge",
+        "area": {
+          "role": [
+            "infrastructure"
+          ]
+        },
+        "targets": {
+          "role": [
+            "infrastructure"
+          ]
+        },
+        "parameters": {
+          "activation": {
+            "source": "catalog-contract",
+            "id": "ports-and-adapters",
+            "influence": "availability",
+            "purposes": [
+              "establishment"
+            ]
+          }
+        },
+        "establishedBy": "activation",
+        "conditions": [
+          {
+            "id": "outbound-adapter-responsibility",
+            "description": "Concrete outbound adapter implementations are accessed only by adapters, composition, and classified tests."
+          }
+        ],
+        "checks": [
+          {
+            "rule": "BOUNDARY-042",
+            "evidence": "Resolved import into a concrete adapter implementation from an out-of-scope role.",
+            "limitations": "Only statically resolved imports and supported test classifications are assessed."
+          }
+        ],
+        "combination": "all-constraints",
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The catalog declares scope and activation; dependency recognition and rule execution provide separate evidence."
+        }
+      },
+      {
+        "id": "adapter-port-declaration",
+        "label": "Adapter port declaration",
+        "description": "Each recognized exported adapter implementation point declares at least one port owned by its feature.",
+        "policy": "ports-and-adapters-boundaries",
+        "kind": "dependency-access",
+        "scope": "feature",
+        "module": "ports-and-adapters",
+        "subject": "dependency-edge",
+        "area": {
+          "role": [
+            "infrastructure"
+          ]
+        },
+        "targets": {
+          "role": [
+            "infrastructure"
+          ]
+        },
+        "parameters": {
+          "activation": {
+            "source": "catalog-contract",
+            "id": "ports-and-adapters",
+            "influence": "availability",
+            "purposes": [
+              "establishment"
+            ]
+          }
+        },
+        "establishedBy": "activation",
+        "conditions": [
+          {
+            "id": "exported-adapter-point",
+            "description": "Each recognized exported adapter implementation point declares at least one port owned by its feature."
+          }
+        ],
+        "checks": [
+          {
+            "rule": "API-006",
+            "evidence": "Recognized exported adapter implementation point without a resolved own-port declaration.",
+            "limitations": "Recognized declarations do not establish type compatibility, behavior, runtime wiring, or unresolved symbol identity."
+          }
+        ],
+        "combination": "all-constraints",
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The catalog declares scope and activation; dependency recognition and rule execution provide separate evidence."
+        }
       }
     ]
   },
@@ -3726,7 +4045,7 @@
       },
       "modules": [
         "application",
-        "explicit-ports",
+        "ports-and-adapters",
         "domain",
         "composition"
       ],
@@ -3833,7 +4152,7 @@
         "workflow-state": false,
         "global-state": false,
         "global-styles": true,
-        "explicit-ports": false
+        "ports-and-adapters": false
       },
       "featureOverrides": [
         "use-case-organization",
@@ -3865,7 +4184,7 @@
         "server-cache",
         "ui-state",
         "workflow-state",
-        "explicit-ports"
+        "ports-and-adapters"
       ],
       "policies": [
         "layer-boundaries",
@@ -3891,7 +4210,8 @@
           "nodeId": "feature.backend-integration.infrastructure.api",
           "owner": "feature",
           "contentKind": "structural",
-          "presence": "required"
+          "presence": "required",
+          "responsibility": "technical-integration"
         },
         {
           "path": "{infrastructure}/api/gateway.ts",
@@ -3900,7 +4220,7 @@
           "module": "backend-integration",
           "kind": "file",
           "role": "infrastructure",
-          "description": "Implement feature application ports with configured HTTP transport.",
+          "description": "Configure technical HTTP transport and endpoint integration for this feature. Keep application-port implementations in the adapters boundary.",
           "presence": "optional",
           "contentKind": "starter",
           "templateId": "seed.starter.gateway",
@@ -4175,11 +4495,11 @@
       ],
       "nodes": []
     },
-    "explicit-ports": {
-      "label": "Explicit ports",
-      "description": "Enable a separate application/ports boundary for contracts consumed by adapters. When off, injected operation contracts stay beside use cases. Both variants retain core dependency and I/O restrictions.",
+    "ports-and-adapters": {
+      "label": "Ports and adapters",
+      "description": "Separate application-owned operation contracts, private adapter implementations, and technical integration boundaries. Pure features may use no port or adapter.",
       "scope": "feature",
-      "module": "explicit-ports",
+      "module": "ports-and-adapters",
       "default": false,
       "requires": [],
       "identity": {
@@ -4188,7 +4508,8 @@
       },
       "policies": [
         "layer-boundaries",
-        "explicit-port-contracts"
+        "explicit-port-contracts",
+        "ports-and-adapters-boundaries"
       ],
       "nodes": [
         {
@@ -4199,13 +4520,14 @@
           "owner": "feature",
           "contentKind": "structural",
           "presence": "optional",
-          "module": "explicit-ports"
+          "module": "ports-and-adapters",
+          "responsibility": "outbound-port"
         },
         {
           "path": "{application}/ports/ports.ts",
           "nodeId": "feature.ports",
           "owner": "feature",
-          "module": "explicit-ports",
+          "module": "ports-and-adapters",
           "kind": "file",
           "role": "application",
           "description": "Define named operation contracts implemented by adapters and injected through composition. This starter is optional.",
@@ -4213,7 +4535,19 @@
           "contentKind": "starter",
           "templateId": "seed.starter.ports",
           "templateVersion": 1,
-          "seedSelection": "file"
+          "seedSelection": "file",
+          "responsibility": "outbound-port"
+        },
+        {
+          "path": "{infrastructure}/adapters",
+          "role": "infrastructure",
+          "responsibility": "outbound-adapter",
+          "description": "Optional feature-owned implementations of application ports. Adapter implementations remain private to adapters and composition.",
+          "nodeId": "feature.adapters-dir",
+          "owner": "feature",
+          "contentKind": "structural",
+          "presence": "optional",
+          "module": "ports-and-adapters"
         }
       ]
     }
@@ -4652,7 +4986,7 @@
               "contentKind": "structural",
               "presence": "optional",
               "stateRole": "selector",
-              "responsibility": "Czyste funkcje wybierające dane ze stanu"
+              "responsibility": "Czyste funkcje wybieraj\u0105ce dane ze stanu"
             },
             {
               "path": "{application}/state/selectors/selectors.ts",
@@ -5274,7 +5608,7 @@
               "presence": "optional",
               "stateRole": "selector",
               "module": "ui-state",
-              "responsibility": "Czyste funkcje wybierające dane ze stanu"
+              "responsibility": "Czyste funkcje wybieraj\u0105ce dane ze stanu"
             },
             {
               "path": "{ui}/state/selectors/selectors.ts",
@@ -5341,7 +5675,7 @@
               "presence": "optional",
               "stateRole": "action",
               "module": "ui-state",
-              "responsibility": "Funkcje odpowiedzialne za aktualizację stanu"
+              "responsibility": "Funkcje odpowiedzialne za aktualizacj\u0119 stanu"
             },
             {
               "path": "{ui}/state/actions/actions.ts",
@@ -5571,14 +5905,14 @@
             {
               "nodeId": "feature.ui-model",
               "path": "{ui}/model",
-              "responsibility": "Definiuje strukturę danych dla widoku",
+              "responsibility": "Definiuje struktur\u0119 danych dla widoku",
               "role": "ui",
               "module": "ui",
               "owner": "feature",
               "contentKind": "structural",
               "presence": "optional",
               "open": true,
-              "description": "Pure presentation helpers; shared-state projections belong to their owner’s selectors.",
+              "description": "Pure presentation helpers; shared-state projections belong to their owner\u2019s selectors.",
               "rules": [
                 "PURITY-001",
                 "PURITY-002",
@@ -6000,7 +6334,7 @@
               "presence": "optional",
               "stateRole": "selector",
               "module": "global-state",
-              "responsibility": "Czyste funkcje wybierające dane ze stanu"
+              "responsibility": "Czyste funkcje wybieraj\u0105ce dane ze stanu"
             },
             {
               "path": "{source}/app/state/selectors/selectors.ts",
@@ -6429,11 +6763,11 @@
         "color": "amber"
       }
     },
-    "explicit-ports": {
-      "label": "Explicit ports",
-      "description": "Separate application-owned operation contracts from use cases. Adapters depend on these contracts; composition injects implementations. Pure features need no port or adapter.",
+    "ports-and-adapters": {
+      "label": "Ports and adapters",
+      "description": "Feature-owned application port contracts and infrastructure adapter implementations, connected by composition.",
       "scope": "feature",
-      "extension": "explicit-ports",
+      "extension": "ports-and-adapters",
       "identity": {
         "icon": "plug",
         "color": "blue"
@@ -6480,7 +6814,7 @@
         "backend-integration",
         "ui",
         "server-cache",
-        "explicit-ports"
+        "ports-and-adapters"
       ],
       "checks": [
         {
@@ -7081,10 +7415,10 @@
       ]
     },
     "explicit-port-contracts": {
-      "label": "Explicit application contracts",
+      "label": "Ports and adapters contracts",
       "description": "Keep infrastructure dependencies on application within named port contracts.",
       "modules": [
-        "explicit-ports",
+        "ports-and-adapters",
         "application",
         "composition"
       ],
@@ -7100,6 +7434,37 @@
           "kind": "review",
           "rules": [],
           "description": "Review contract meaning, adapter behavior and composition wiring. Imports do not prove interface implementation or correct effects."
+        }
+      ]
+    },
+    "ports-and-adapters-boundaries": {
+      "label": "Ports and adapters responsibilities",
+      "description": "Keep application contracts independent, technical infrastructure independent from application, concrete adapters private, and adapter declarations connected to their ports.",
+      "modules": [
+        "ports-and-adapters",
+        "application",
+        "backend-integration",
+        "server-cache",
+        "composition",
+        "ui",
+        "transport"
+      ],
+      "checks": [
+        {
+          "kind": "imports",
+          "rules": [
+            "BOUNDARY-040",
+            "BOUNDARY-041",
+            "BOUNDARY-042"
+          ],
+          "description": "Keep port, technical integration, and adapter dependency boundaries within their declared responsibilities."
+        },
+        {
+          "kind": "responsibility",
+          "rules": [
+            "API-006"
+          ],
+          "description": "Require recognized exported adapter points to declare the port they implement."
         }
       ]
     }
@@ -7349,7 +7714,7 @@
     },
     "injected-operation": {
       "label": "Injected operation",
-      "description": "Run an application operation through an injected contract and a replaceable in-memory adapter, with the contract beside the use case or in the explicit ports boundary.",
+      "description": "Run an application operation through an injected contract and replaceable memory or HTTP adapter; the ports-and-adapters choice controls whether the contract and adapter use explicit boundaries.",
       "owner": "feature",
       "nodes": [
         {
@@ -7367,31 +7732,57 @@
           "templateVersion": 1
         },
         {
-          "path": "{infrastructure}/storage/_in-memory-operation.example.ts",
+          "path": "{infrastructure}/adapters/_in-memory-operation.example.ts",
           "nodeId": "feature.example.injected-operation.adapter",
           "owner": "feature",
           "kind": "file",
           "role": "infrastructure",
-          "description": "Selected in-memory infrastructure adapter that implements the injected operation contract.",
+          "module": "ports-and-adapters",
+          "responsibility": "outbound-adapter",
+          "description": "Selected in-memory adapter implementing the injected operation through the explicit ports-and-adapters boundary.",
           "presence": "optional",
           "contentKind": "example",
           "exampleSet": "injected-operation",
           "templateId": "seed.example.injected-operation.memory-adapter",
-          "templateVersion": 1
+          "templateVersion": 1,
+          "requires": [
+            "ports-and-adapters"
+          ]
         },
         {
           "path": "{application}/ports/_injected-operation.types.example.ts",
           "nodeId": "feature.example.injected-operation.port-contract",
           "owner": "feature",
-          "module": "explicit-ports",
+          "module": "ports-and-adapters",
           "role": "application",
           "kind": "file",
-          "description": "Selected operation contract in the explicit ports boundary.",
+          "description": "Selected operation contract in the ports-and-adapters boundary.",
           "presence": "optional",
           "contentKind": "example",
           "exampleSet": "injected-operation",
-          "requires": ["explicit-ports"],
+          "requires": [
+            "ports-and-adapters"
+          ],
           "templateId": "seed.example.injected-operation.contract",
+          "templateVersion": 1
+        },
+        {
+          "path": "{infrastructure}/adapters/_http-operation.example.ts",
+          "nodeId": "feature.example.injected-operation.http-adapter",
+          "owner": "feature",
+          "module": "ports-and-adapters",
+          "kind": "file",
+          "role": "infrastructure",
+          "responsibility": "outbound-adapter",
+          "description": "Selected HTTP adapter implementing the injected operation through the declared port and configured backend integration.",
+          "presence": "optional",
+          "contentKind": "example",
+          "exampleSet": "injected-operation",
+          "requires": [
+            "ports-and-adapters",
+            "backend-integration"
+          ],
+          "templateId": "seed.example.injected-operation.http-adapter",
           "templateVersion": 1
         }
       ],
@@ -7400,6 +7791,15 @@
           "nodeId": "feature.public-entry",
           "name": "runInMemoryInjectedOperation",
           "targetNodeId": "feature.example.injected-operation.composition"
+        },
+        {
+          "nodeId": "feature.public-entry",
+          "name": "runHttpInjectedOperation",
+          "targetNodeId": "feature.example.injected-operation.composition",
+          "requires": [
+            "ports-and-adapters",
+            "backend-integration"
+          ]
         }
       ],
       "identity": {
@@ -7548,7 +7948,7 @@
       "rules": [
         "PLACEMENT-001"
       ],
-      "responsibility": "Łączy mechanizmy Reacta ze store’em i udostępnia wygodne API komponentom",
+      "responsibility": "\u0141\u0105czy mechanizmy Reacta ze store\u2019em i udost\u0119pnia wygodne API komponentom",
       "uiRole": "hooks"
     },
     "feature.application-state-root": {
@@ -7597,7 +7997,7 @@
       "presence": "optional",
       "open": true,
       "description": "Application React hooks. Managed global-state bindings have their own child boundary.",
-      "responsibility": "Łączy mechanizmy Reacta ze store’em i udostępnia wygodne API komponentom"
+      "responsibility": "\u0141\u0105czy mechanizmy Reacta ze store\u2019em i udost\u0119pnia wygodne API komponentom"
     }
   }
 }

@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
-const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-explicit-ports-"));
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-ports-and-adapters-"));
 const consumer = path.join(scratch, "consumer");
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
 const rule = "BOUNDARY-039";
@@ -108,15 +108,15 @@ try {
   // Keep two feature owners in one consumer so the feature-level switch can be
   // compared with an otherwise identical feature that remains opted out.
   const initialConfig = JSON.parse(fs.readFileSync(path.join(consumer, ".repoatlas/config.yaml"), "utf8"));
-  assert.equal(initialConfig.architecture.extensions["explicit-ports"], false,
+  assert.equal(initialConfig.architecture.extensions["ports-and-adapters"], false,
     "explicit ports must be disabled by default");
-  assert.equal(initialConfig.architecture.features.orders.extensions["explicit-ports"], false,
+  assert.equal(initialConfig.architecture.features.orders.extensions["ports-and-adapters"], false,
     "the seeded feature must inherit the disabled default");
-  assert.equal(fs.existsSync(path.join(consumer, orders, "application/ports")), false,
-    "the default seed must not add a boundary ports directory while explicit ports is off");
+    assert.equal(fs.existsSync(path.join(consumer, orders, "application/ports")), false,
+    "the default seed must not add a ports directory while ports-and-adapters is off");
   saveConfig((config) => {
     config.architecture.features.billing = structuredClone(config.architecture.features.orders);
-    config.architecture.features.billing.extensions["explicit-ports"] = false;
+    config.architecture.features.billing.extensions["ports-and-adapters"] = false;
     const importControl = config.rules["IMPORT-002"] ?? {};
     config.rules["IMPORT-002"] = {
       enabled: true,
@@ -142,20 +142,20 @@ try {
   const { createSeedDesign } = await import(pathToFileURL(
     consumerRequire.resolve("@repoatlas/analyzer/architecture")).href);
   for (const enabled of [false, true]) {
-    const seedRoot = path.join(scratch, enabled ? "seed-explicit-ports-on" : "seed-explicit-ports-off");
+    const seedRoot = path.join(scratch, enabled ? "seed-ports-and-adapters-on" : "seed-ports-and-adapters-off");
     fs.mkdirSync(seedRoot);
     run("git", ["init", "--quiet"], seedRoot);
     const design = createSeedDesign({
       runtime: "react-vite",
       featureNames: ["orders"],
-      architecture: { features: { orders: { extensions: { "explicit-ports": enabled } } } },
+      architecture: { features: { orders: { extensions: { "ports-and-adapters": enabled, "backend-integration": enabled } } } },
       selection: { examples: [{ id: "injected-operation", owner: "orders" }] },
     });
     fs.writeFileSync(path.join(seedRoot, "design.json"), `${JSON.stringify(design, null, 2)}\n`);
     command(["seed", "--design", "design.json"], 0, seedRoot);
     const seedConfig = JSON.parse(fs.readFileSync(path.join(seedRoot, ".repoatlas/config.yaml"), "utf8"));
-    assert.equal(seedConfig.architecture.features.orders.extensions["explicit-ports"], enabled,
-      `generated seed config must preserve explicit-ports=${enabled} for the feature`);
+    assert.equal(seedConfig.architecture.features.orders.extensions["ports-and-adapters"], enabled,
+      `generated seed config must preserve ports-and-adapters=${enabled} for the feature`);
     const generatedPorts = path.join(seedRoot, "client/src/features/orders/application/ports");
     assert.equal(fs.existsSync(generatedPorts), enabled,
       `generated seed must ${enabled ? "include" : "omit"} application/ports when explicit ports is ${enabled ? "on" : "off"}`);
@@ -163,13 +163,18 @@ try {
     const contract = path.join(featureRoot, enabled
       ? "application/ports/_injected-operation.types.example.ts"
       : "application/use-cases/_injected-operation.types.example.ts");
+    const adapterDirectory = enabled ? "infrastructure/adapters" : "infrastructure/storage";
     for (const generatedPath of [
       contract,
       path.join(featureRoot, "application/use-cases/_injected-operation.example.ts"),
-      path.join(featureRoot, "infrastructure/storage/_in-memory-operation.example.ts"),
+      path.join(featureRoot, adapterDirectory, "_in-memory-operation.example.ts"),
       path.join(featureRoot, "composition/_injected-operation.example.ts"),
     ]) {
       assert.ok(fs.existsSync(generatedPath), `selected seed example must generate ${path.relative(seedRoot, generatedPath)}`);
+    }
+    if (enabled) {
+      const httpAdapterPath = path.join(featureRoot, "infrastructure/adapters/_http-operation.example.ts");
+      assert.ok(fs.existsSync(httpAdapterPath), "backend integration opt-in should add the optional HTTP example adapter");
     }
 
     // Reuse the installed consumer dependency tree. This keeps both generated
@@ -179,6 +184,32 @@ try {
     const checkedSeed = command(["check"], 0, seedRoot);
     assert.deepEqual(checkedSeed.errors, [], "generated injected-operation seed must have no RepoAtlas errors");
     assert.deepEqual(checkedSeed.diagnostics, [], "generated injected-operation seed must pass installed-consumer checks");
+    const { analyzeRepository } = await import(pathToFileURL(consumerRequire.resolve("@repoatlas/analyzer")).href);
+    const analysis = await analyzeRepository({ root: seedRoot, command: "check" });
+    const graph = analysis.portsAndAdapters;
+    if (!enabled) {
+      assert.equal(graph.status, "not-run", "the ports-and-adapters graph stays not-run while the extension is off");
+    } else {
+      assert.equal(graph.status, "observed", "installed analyzer must observe selected port and adapter files");
+      const port = graph.symbols.find((symbol) => symbol.name === "OperationPort");
+      const useCase = graph.symbols.find((symbol) => symbol.name === "runInjectedOperation");
+      assert.ok(port, "observed graph must include the generated application port");
+      assert.ok(graph.relations.some((relation) => relation.kind === "declaration" && relation.target === port.id && relation.recognition === "recognized"),
+        "observed graph must recognize the application port declaration");
+      for (const name of ["createInMemoryOperationAdapter", "createHttpOperationAdapter"]) {
+        const adapter = graph.symbols.find((symbol) => symbol.name === name);
+        assert.ok(adapter, `observed graph must include ${name}`);
+        assert.ok(graph.relations.some((relation) => relation.kind === "implementation" && relation.source === adapter.id && relation.target === port.id && relation.recognition === "recognized"),
+          `observed graph must recognize ${name}'s port implementation`);
+        const compositionName = name === "createInMemoryOperationAdapter" ? "runInMemoryInjectedOperation" : "runHttpInjectedOperation";
+        const composition = graph.symbols.find((symbol) => symbol.name === compositionName);
+        assert.ok(composition, `observed graph must include ${compositionName}`);
+        assert.ok(graph.relations.some((relation) => relation.kind === "composition" && relation.source === composition.id && relation.target === adapter.id && relation.recognition === "recognized"),
+          `observed graph must recognize ${compositionName}'s adapter factory call`);
+        assert.ok(graph.relations.some((relation) => relation.kind === "composition" && relation.source === composition.id && relation.target === useCase.id && relation.provenance.startsWith("passes-adapter:") && relation.recognition === "recognized"),
+          `observed graph must recognize ${compositionName} passing its adapter to the use case`);
+      }
+    }
     const runtimeProbe = run(process.execPath, ["--input-type=module", "--eval", `
       import assert from "node:assert/strict";
       import path from "node:path";
@@ -189,6 +220,45 @@ try {
           path.resolve("client/src/features/orders/index.ts")).split(path.sep).join("/");
         const feature = await server.ssrLoadModule("/" + featureEntry);
         assert.equal(await feature.runInMemoryInjectedOperation(), "injected operation");
+        ${enabled ? `
+        const httpPath = path.relative(server.config.root,
+          path.resolve("client/src/features/orders/infrastructure/adapters/_http-operation.example.ts")).split(path.sep).join("/");
+        const { createHttpOperationAdapter } = await server.ssrLoadModule("/" + httpPath);
+        const useCasePath = path.relative(server.config.root,
+          path.resolve("client/src/features/orders/application/use-cases/_injected-operation.example.ts")).split(path.sep).join("/");
+        const memoryPath = path.relative(server.config.root,
+          path.resolve("client/src/features/orders/infrastructure/adapters/_in-memory-operation.example.ts")).split(path.sep).join("/");
+        const { runInjectedOperation } = await server.ssrLoadModule("/" + useCasePath);
+        const { createInMemoryOperationAdapter } = await server.ssrLoadModule("/" + memoryPath);
+        const input = { key: "http", value: "operation" };
+        const runContract = async (port) => {
+          await runInjectedOperation(port, input);
+          await assert.rejects(runInjectedOperation(port, { key: "empty", value: "" }), /value must not be empty/);
+          const controller = new AbortController();
+          const pending = runInjectedOperation(port, { key: "cancelled", value: "must not persist" }, { signal: controller.signal });
+          controller.abort();
+          await assert.rejects(pending, { name: "AbortError" });
+        };
+        const memory = createInMemoryOperationAdapter();
+        await runContract(memory);
+        assert.equal(memory.read({ key: input.key }), input.value);
+        assert.equal(memory.read({ key: "cancelled" }), undefined, "cancellation must not persist the in-flight memory write");
+        let successfulRequestOptions;
+        let observedSignal;
+        const http = createHttpOperationAdapter(async (_url, options) => {
+          observedSignal = options.signal;
+          if (options.signal) return new Promise((_resolve, reject) => {
+            options.signal.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")), { once: true });
+          });
+          successfulRequestOptions = options;
+          return { ok: true, status: 204 };
+        });
+        await runContract(http);
+        assert.deepEqual(JSON.parse(successfulRequestOptions.body), input);
+        assert.ok(observedSignal instanceof AbortSignal, "HTTP cancellation must pass its signal to the request adapter");
+        const failed = createHttpOperationAdapter(async () => ({ ok: false, status: 503 }));
+        await assert.rejects(runInjectedOperation(failed, input), /status 503/);
+        ` : ""}
       } finally {
         await server.close();
       }
@@ -197,11 +267,15 @@ try {
   }
 
   const useCasePath = `${orders}/application/use-cases/load-order.mjs`;
-  const validPortPath = `${orders}/application/ports/order-operations.d.ts`;
-  const validAdapterPath = `${orders}/infrastructure/storage/orders-adapter.mts`;
-  const memoryAdapterPath = `${orders}/infrastructure/storage/orders-memory-adapter.mjs`;
+  const validPortPath = `${orders}/application/ports/order-operations.ts`;
+  const validAdapterPath = `${orders}/infrastructure/adapters/orders-adapter.mts`;
+  const memoryAdapterPath = `${orders}/infrastructure/adapters/orders-memory-adapter.mjs`;
   const compositionPath = `${orders}/composition/orders.mjs`;
-  const badTypePath = `${orders}/infrastructure/storage/bad-type-import.mts`;
+  const badTypePath = `${orders}/infrastructure/adapters/bad-type-import.mts`;
+  const portDependencyPath = `${orders}/application/ports/bad-application-dependency.mts`;
+  const technicalDependencyPath = `${orders}/infrastructure/api/bad-port-dependency.mts`;
+  const privateAdapterPath = `${orders}/ui/components/private-adapter-import.ts`;
+  const undeclaredAdapterPath = `${orders}/infrastructure/adapters/undeclared-adapter.ts`;
   const offTypePath = `${billing}/infrastructure/storage/type-import.mts`;
   const reverseOrdersPath = `${orders}/application/use-cases/reverse-import.mjs`;
   const reverseBillingPath = `${billing}/application/use-cases/reverse-import.mjs`;
@@ -225,7 +299,7 @@ export const ordersAdapter: OrderOperations = {
 }
 `);
   write(compositionPath, `import { loadOrder } from "../application/use-cases/load-order.mjs";
-import { createMemoryOrdersAdapter } from "../infrastructure/storage/orders-memory-adapter.mjs";
+import { createMemoryOrdersAdapter } from "../infrastructure/adapters/orders-memory-adapter.mjs";
 
 export function createOrdersComposition() {
   const adapter = createMemoryOrdersAdapter();
@@ -235,10 +309,22 @@ export function createOrdersComposition() {
   write(badTypePath, `import type { loadOrder } from "../../application/use-cases/load-order.mjs";
 export type WrongApplicationContract = typeof loadOrder;
 `);
+  write(portDependencyPath, `import type { loadOrder } from "../use-cases/load-order.mjs";
+export type PortMustNotImportUseCase = typeof loadOrder;
+`);
+  write(technicalDependencyPath, `import type { OrderOperations } from "../../application/ports/order-operations.js";
+export type TechnicalClientMustNotImportPort = OrderOperations;
+`);
+  assert.ok(fs.existsSync(path.join(consumer, validPortPath)), "technical API dependency fixture must target an existing application port");
+  write(privateAdapterPath, `import { createUndeclaredAdapter } from "../../infrastructure/adapters/undeclared-adapter.js";
+export const leakedAdapter = createUndeclaredAdapter();
+`);
+  write(undeclaredAdapterPath, `export function createUndeclaredAdapter(): { readonly ready: boolean } { return { ready: true }; }
+`);
   write(offTypePath, `import type { loadOrder } from "../../application/use-cases/load-order.mjs";
 export type ExistingApplicationType = typeof loadOrder;
 `);
-  write(reverseOrdersPath, `import { createMemoryOrdersAdapter } from "../../infrastructure/storage/orders-memory-adapter.mjs";
+  write(reverseOrdersPath, `import { createMemoryOrdersAdapter } from "../../infrastructure/adapters/orders-memory-adapter.mjs";
 export const adapter = createMemoryOrdersAdapter();
 `);
   write(`${billing}/infrastructure/storage/billing-adapter.mjs`, `export const billingAdapter = {};
@@ -250,28 +336,29 @@ export const adapter = billingAdapter;
   const requestPath = "configure-orders-ports.request.json";
   const planPath = "configure-orders-ports.plan.json";
   write(requestPath, `${JSON.stringify({
-    kind: "configure-ports",
+    kind: "configure-ports-and-adapters",
     feature: "orders",
-    extensions: { "explicit-ports": true },
+    extensions: { "ports-and-adapters": true },
   }, null, 2)}\n`);
   const beforePreview = snapshotFiles();
   const plan = command(["plan", requestPath, "--save", planPath]);
   assert.equal(plan.status, "requires-work", "port configuration is a preview that leaves mechanical changes for M3");
   assert.deepEqual(plan.operations, [], "M2 port configuration must not plan file mutations");
   const transition = plan.portTransition;
-  assert.equal(transition.apiVersion, "repoatlas.ports-transition-preview/v1");
+  assert.equal(transition.apiVersion, "repoatlas.ports-and-adapters-transition-preview/v1");
   assert.equal(transition.direction, "off-to-on");
   assert.equal(transition.targetEnabled, true);
   assert.deepEqual(transition.targetContract, {
-    extension: { id: "explicit-ports", enabled: true },
+    extension: { id: "ports-and-adapters", enabled: true },
     portsDirectory: `${orders}/application/ports`,
+    adaptersDirectory: `${orders}/infrastructure/adapters`,
   });
   assert.ok(Array.isArray(transition.boundaryChanges));
   assert.ok(Array.isArray(transition.policyChanges));
   assert.ok(Array.isArray(transition.policyControls));
   assert.equal(transition.observation.afterBasis, "same-observation-no-automatic-operation");
   assert.ok(Array.isArray(transition.preservedFiles));
-  assertSameSnapshot(beforePreview, snapshotFiles(new Set([planPath])), "configure-ports preview");
+  assertSameSnapshot(beforePreview, snapshotFiles(new Set([planPath])), "configure-ports-and-adapters preview");
 
   const runtimeProbe = run(process.execPath, ["--input-type=module", "--eval", `
     import assert from "node:assert/strict";
@@ -284,24 +371,34 @@ export const adapter = billingAdapter;
   // Model the accepted configuration directly to exercise the analyzer in this
   // M2 consumer. The request above stays preview-only; execution belongs to M3.
   saveConfig((config) => {
-    config.architecture.features.orders.extensions["explicit-ports"] = true;
+    config.architecture.features.orders.extensions["ports-and-adapters"] = true;
+    config.architecture.features.orders.extensions["backend-integration"] = true;
+    config.architecture.features.orders.decisions["api-operations"] = "flat";
+    config.architecture.features.orders.decisions["api-contracts"] = "dto";
   });
   const enabledConfig = JSON.parse(fs.readFileSync(path.join(consumer, ".repoatlas/config.yaml"), "utf8"));
-  assert.equal(enabledConfig.architecture.extensions["explicit-ports"], false,
+  assert.equal(enabledConfig.architecture.extensions["ports-and-adapters"], false,
     "feature opt-in must not enable the repository-wide default");
-  assert.equal(enabledConfig.architecture.features.orders.extensions["explicit-ports"], true);
-  assert.equal(enabledConfig.architecture.features.billing.extensions["explicit-ports"], false);
+  assert.equal(enabledConfig.architecture.features.orders.extensions["ports-and-adapters"], true);
+  assert.equal(enabledConfig.architecture.features.orders.extensions["backend-integration"], true,
+    "the technical API fixture needs its optional backend-integration boundary selected");
+  assert.equal(enabledConfig.architecture.features.billing.extensions["ports-and-adapters"], false);
 
   let result = lint(1);
   assert.deepEqual(diagnosticsFor(result, badTypePath).map(({ ruleId }) => ruleId), [rule],
     "infrastructure type imports from application use cases must violate the enabled explicit-port boundary");
+  assertOneRule(result, portDependencyPath, "BOUNDARY-040");
+  assertOneRule(result, technicalDependencyPath, "BOUNDARY-041");
+  assert.deepEqual(diagnosticsFor(result, privateAdapterPath).map(({ ruleId }) => ruleId).sort(), ["BOUNDARY-006", "BOUNDARY-042"],
+    "adapter privacy should add BOUNDARY-042 while the existing UI-to-infrastructure BOUNDARY-006 remains active");
+  assertOneRule(result, undeclaredAdapterPath, "API-006");
   assertExecution(result, badTypePath, "observed");
   assert.deepEqual(diagnosticsFor(result, validAdapterPath), [],
     "infrastructure may import a type from the owning feature application/ports directory");
   assert.deepEqual(diagnosticsFor(result, useCasePath), [],
     "the policy must not require an interface, an adapter, or runtime implementation proof");
-  assert.deepEqual(diagnosticsFor(result, reverseOrdersPath).map(({ ruleId }) => ruleId), ["BOUNDARY-004"],
-    "application-to-infrastructure imports keep the existing BOUNDARY-004 result, without BOUNDARY-039");
+  assert.deepEqual(diagnosticsFor(result, reverseOrdersPath).map(({ ruleId }) => ruleId).sort(), ["BOUNDARY-004", "BOUNDARY-042"],
+    "application-to-infrastructure imports keep BOUNDARY-004 and adapter privacy adds BOUNDARY-042, without BOUNDARY-039");
   assert.deepEqual(diagnosticsFor(result, offTypePath), [],
     "the same application type import remains permitted when its feature extension is off");
   assert.deepEqual(diagnosticsFor(result, reverseBillingPath).map(({ ruleId }) => ruleId), ["BOUNDARY-004"],
@@ -325,7 +422,7 @@ export const adapter = billingAdapter;
   assertOneRule(result, axiosPath, "BOUNDARY-036");
   assertOneRule(result, badTypePath, rule);
   const legacyRules = new Set([
-    "BOUNDARY-004", "BOUNDARY-005", "BOUNDARY-008", "BOUNDARY-013", "API-001",
+    "BOUNDARY-004", "BOUNDARY-005", "BOUNDARY-006", "BOUNDARY-008", "BOUNDARY-013", "API-001",
     "BOUNDARY-035", "BOUNDARY-036", "BOUNDARY-037", "BOUNDARY-038",
   ]);
   const enabledLegacyResults = result.diagnostics.filter(({ ruleId }) => legacyRules.has(ruleId))
@@ -333,21 +430,26 @@ export const adapter = billingAdapter;
 
   // The same type dependency becomes permitted when the target feature opts out.
   saveConfig((config) => {
-    config.architecture.features.orders.extensions["explicit-ports"] = false;
+    config.architecture.features.orders.extensions["ports-and-adapters"] = false;
   });
   result = lint(1);
   assert.deepEqual(diagnosticsFor(result, badTypePath), [], "the explicit-port diagnostic must disappear when disabled");
+  for (const relativePath of [portDependencyPath, technicalDependencyPath, privateAdapterPath, undeclaredAdapterPath]) {
+    const expected = relativePath === privateAdapterPath ? ["BOUNDARY-006"] : [];
+    assert.deepEqual(diagnosticsFor(result, relativePath).map(({ ruleId }) => ruleId), expected,
+      `ports-and-adapters controls must be inactive for ${relativePath}`);
+  }
   assert.deepEqual(diagnosticsFor(result, offTypePath), []);
   assertOneRule(result, reactPath, "BOUNDARY-035");
   assertOneRule(result, axiosPath, "BOUNDARY-036");
   const disabledLegacyResults = result.diagnostics.filter(({ ruleId }) => legacyRules.has(ruleId))
     .map(({ ruleId, location, severity, message }) => ({ ruleId, file: location?.file, severity, message }));
   assert.deepEqual(disabledLegacyResults, enabledLegacyResults,
-    "existing BOUNDARY-004/005/008/013, API-001, and BOUNDARY-035–038 results must not change with this extension");
+    "existing BOUNDARY-004/005/006/008/013, API-001, and BOUNDARY-035–038 results must not change with this extension");
 
   // Enable again to exercise the full consumer-facing controls and inspection.
   saveConfig((config) => {
-    config.architecture.features.orders.extensions["explicit-ports"] = true;
+    config.architecture.features.orders.extensions["ports-and-adapters"] = true;
   });
   const inspected = command(["inspect-rule", rule]);
   assert.match(JSON.stringify(inspected), new RegExp(rule));
@@ -384,7 +486,7 @@ export const adapter = billingAdapter;
   assert.deepEqual(diagnosticsFor(result, badTypePath), [], "disabled BOUNDARY-039 must not report diagnostics");
 
   passed = true;
-  console.log("Installed explicit-ports consumer acceptance passed.");
+  console.log("Installed ports-and-adapters consumer acceptance passed.");
 } finally {
   if (process.env.REPOATLAS_ACCEPTANCE_KEEP === "1" || !passed) console.log(`Consumer and evidence retained at ${scratch}`);
   else fs.rmSync(scratch, { recursive: true, force: true });

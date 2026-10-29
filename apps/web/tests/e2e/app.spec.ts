@@ -506,7 +506,7 @@ test.describe("repository structure explorer", () => {
   test("shows checks from the selected boundary instead of every related policy", async ({ page }) => {
     await page.goto(STRUCTURE_URL);
     await selectConfigurationCategory(page, "Application");
-    await setSwitchState(page, "Explicit ports", true);
+    await setSwitchState(page, "Ports and adapters", true);
     const tree = page.getByRole("main", { name: "Repository explorer" });
     const inspector = page.getByRole("complementary", { name: "Inspector" });
     for (const [path, present, absent] of [

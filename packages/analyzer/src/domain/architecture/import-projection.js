@@ -2,6 +2,7 @@ import { modelDependencyForbidden } from "#src/domain/architecture/ui-model-cont
 import { createImportBoundaryEvaluator } from "#src/domain/architecture/import-boundary-policies.js";
 import { evaluateFeatureImportPolicy } from "#src/domain/architecture/feature-import-policy.js";
 import { evaluateExplicitPortDependencyEffect } from "#src/domain/architecture/explicit-port-contract.js";
+import { evaluatePortAdapterEffect } from "#src/domain/architecture/port-adapter-contract.js";
 
 const unique = (values) => [...new Set(values)];
 const limitations = [
@@ -10,7 +11,13 @@ const limitations = [
   "Workspace package exports, external dependencies, assets and test source ownership require additional context.",
 ];
 
-function evaluatePair(from, to, targetPath, evaluate, explicitPortPolicy) {
+const portAdapterRuleIds = Object.freeze({
+  "port-application-dependencies": "BOUNDARY-040",
+  "technical-application-dependencies": "BOUNDARY-041",
+  "adapter-privacy": "BOUNDARY-042",
+});
+
+function evaluatePair(from, to, targetPath, evaluate, explicitPortPolicy, portAdapterPolicy) {
   const structural = evaluate({ from, to, profile: true, dependencyKind: "import" });
   const feature = evaluateFeatureImportPolicy({ sourceOwner: from.owner, targetOwner: to.owner,
     sourcePublicApi: from.publicApi, targetPublicApi: to.publicApi });
@@ -23,7 +30,25 @@ function evaluatePair(from, to, targetPath, evaluate, explicitPortPolicy) {
     ? [{ ruleId: "BOUNDARY-039", description: explicitPort.reason }] : [];
   const explicitPortConditional = explicitPort?.permission === "conditional"
     ? ["BOUNDARY-039"] : [];
-  const forbidden = [...structural, ...feature, ...explicitPortForbidden];
+  const portAdapterResults = portAdapterPolicy ? Object.values(portAdapterPolicy.effects)
+    .filter((effect) => Object.hasOwn(portAdapterRuleIds, effect.definitionId))
+    .map((effect) => {
+      const sourceNode = portAdapterPolicy.reference.nodes.find((node) => node.owner === from.owner && node.nodeId === from.nodeId) ?? {
+        owner: from.owner, role: from.role, nodeId: from.nodeId, module: from.module,
+        responsibility: from.responsibility, path: from.boundaryPath,
+      };
+      return { effect, evaluation: evaluatePortAdapterEffect(effect, {
+        reference: portAdapterPolicy.reference,
+        node: sourceNode,
+        path: from.boundaryPath ?? sourceNode.path,
+        facts: { targetPath },
+      }) };
+    }) : [];
+  const portAdapterForbidden = portAdapterResults.filter(({ evaluation }) => evaluation.permission === "forbidden")
+    .map(({ effect, evaluation }) => ({ ruleId: portAdapterRuleIds[effect.definitionId], description: evaluation.reason }));
+  const portAdapterConditional = portAdapterResults.filter(({ evaluation }) => ["conditional", "unknown"].includes(evaluation.permission))
+    .map(({ effect }) => portAdapterRuleIds[effect.definitionId]);
+  const forbidden = [...structural, ...feature, ...explicitPortForbidden, ...portAdapterForbidden];
   if (forbidden.length) return { status: "forbidden", ruleIds: unique(forbidden.map((policy) => policy.ruleId)),
     reasons: unique(forbidden.map((policy) => policy.description)) };
   const exports = from.publicApi ? evaluate({ from, to, profile: true, dependencyKind: "export" }) : [];
@@ -45,9 +70,9 @@ function evaluatePair(from, to, targetPath, evaluate, explicitPortPolicy) {
     ...(to.statePolicy?.module === "global-state" && targetResponsibility === "store" ? ["BOUNDARY-026"] : []),
     ...(from.statePolicy || to.statePolicy ? ["STATE-006", "STATE-007", "STATE-008"] : []),
   ];
-  if (stateRules.length || exports.length || explicitPortConditional.length) return { status: "conditional",
-    ruleIds: unique([...exports.map((policy) => policy.ruleId), ...stateRules, ...explicitPortConditional]),
-    reasons: unique([...exports.map((policy) => policy.description), ...(modelRestricted ? ["Presentation helpers may import these contracts as types only; runtime values violate their responsibility."] : []), ...(from.statePolicy || to.statePolicy
+  if (stateRules.length || exports.length || explicitPortConditional.length || portAdapterConditional.length) return { status: "conditional",
+    ruleIds: unique([...exports.map((policy) => policy.ruleId), ...stateRules, ...explicitPortConditional, ...portAdapterConditional]),
+    reasons: unique([...exports.map((policy) => policy.description), ...portAdapterResults.filter(({ evaluation }) => ["conditional", "unknown"].includes(evaluation.permission)).map(({ evaluation }) => evaluation.reason), ...(modelRestricted ? ["Presentation helpers may import these contracts as types only; runtime values violate their responsibility."] : []), ...(from.statePolicy || to.statePolicy
       ? ["State imports depend on the selected owner and responsibility, imported symbols and type/value usage."] : [])]) };
   return { status: "allowed", ruleIds: [], reasons: ["Permitted by the resolved architectural import direction policies."] };
 }
@@ -62,15 +87,17 @@ function summarize(results) {
 }
 
 function semanticContext(context) {
-  return { ...context, owner: context.owner === "repository" ? "repository" : "feature" };
+  const rest = Object.fromEntries(Object.entries(context)
+    .filter(([key]) => key !== "boundaryPath" && key !== "explicitPortBoundary"));
+  return { ...rest, owner: context.owner === "repository" ? "repository" : "feature" };
 }
 
 function groupSources(contexts) {
   const groups = new Map();
   for (const context of contexts) {
     const key = JSON.stringify(semanticContext(context));
-    if (!groups.has(key)) groups.set(key, { context, owners: new Set() });
-    groups.get(key).owners.add(context.owner);
+    if (!groups.has(key)) groups.set(key, { contexts: new Map() });
+    groups.get(key).contexts.set(context.owner, context);
   }
   return [...groups.values()];
 }
@@ -79,11 +106,11 @@ function groupSources(contexts) {
 // names. At most one same-owner and one other-owner representative is needed
 // per semantic group, even for a source containing hundreds of features.
 function sourceRepresentatives(group, targetOwner) {
-  const representatives = group.owners.has(targetOwner) ? [{ ...group.context, owner: targetOwner }] : [];
-  const owners = group.owners.values();
-  const first = owners.next().value;
-  const other = first === targetOwner ? owners.next().value : first;
-  if (other !== undefined) representatives.push({ ...group.context, owner: other });
+  const representatives = [];
+  const sameOwner = group.contexts.get(targetOwner);
+  if (sameOwner) representatives.push(sameOwner);
+  const otherOwner = [...group.contexts].find(([owner]) => owner !== targetOwner)?.[1];
+  if (otherOwner) representatives.push(otherOwner);
   return representatives;
 }
 
@@ -101,9 +128,10 @@ export function getArchitectureImportProjection(model, sourcePath) {
     if (!targetCache.has(targetKey)) {
       const results = sources.flatMap((group) => sourceRepresentatives(group, to.owner).map((from) => {
         const explicitPortPolicy = from.role === "infrastructure" ? model.explicitPortPolicies?.[from.owner] ?? null : null;
+        const portAdapterPolicy = model.portAdapterPolicies?.[from.owner] ?? null;
         const pairKey = JSON.stringify([semanticContext(from), semanticContext(to), from.owner === to.owner,
           from.role === "infrastructure" && from.owner === to.owner ? from.owner : null, targetPath]);
-        if (!cache.has(pairKey)) cache.set(pairKey, evaluatePair(from, to, targetPath, evaluate, explicitPortPolicy));
+        if (!cache.has(pairKey)) cache.set(pairKey, evaluatePair(from, to, targetPath, evaluate, explicitPortPolicy, portAdapterPolicy));
         return cache.get(pairKey);
       }));
       targetCache.set(targetKey, summarize(results));

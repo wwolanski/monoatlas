@@ -49,7 +49,7 @@ describe("architecture seed projection", () => {
     ]));
     expect(plan.entries.map((entry) => entry.path)).not.toContain("src/features/orders/application/ports/ports.ts");
     const portsReference = createReferenceArchitecture({ featureName: "orders", architecture: {
-      extensions: { "explicit-ports": true },
+      extensions: { "ports-and-adapters": true },
     } });
     const portsPlan = getArchitectureSeedPlan(portsReference);
     expect(portsPlan.entries.map((entry) => entry.path)).toEqual(expect.arrayContaining([

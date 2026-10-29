@@ -36,7 +36,7 @@ test("keeps check status inside the right-hand icon tooltip on hover and focus",
 test("remembers the inspector tab across folders, files, a technical file and view switches", async ({ page }) => {
   await page.goto("/structure.html");
   await page.getByRole("tab", { name: "Application", exact: true }).click();
-  await setSwitchState(page, "Explicit ports", true);
+  await setSwitchState(page, "Ports and adapters", true);
   const inspector = page.getByRole("complementary", { name: "Inspector" });
   const tree = page.getByRole("main", { name: "Repository explorer" });
   const search = page.getByRole("textbox", { name: "Search structure" });

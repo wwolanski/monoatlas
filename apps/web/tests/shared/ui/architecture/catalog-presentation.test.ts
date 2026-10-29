@@ -4,7 +4,7 @@ import { catalog, semanticIcons } from "@web/shared/ui/architecture/model/catalo
 
 describe("catalog semantic icon presentation", () => {
   it("maps the Explicit ports extension and injected-operation example icons", () => {
-    expect(semanticIcons[catalog.extensions["explicit-ports"].identity.icon]).toBeDefined();
+    expect(semanticIcons[catalog.extensions["ports-and-adapters"].identity.icon]).toBeDefined();
     expect(semanticIcons[catalog.examples["injected-operation"].identity.icon]).toBeDefined();
   });
 });

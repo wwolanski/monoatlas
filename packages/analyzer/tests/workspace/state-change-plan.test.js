@@ -32,7 +32,7 @@ describe("controlled state configuration lifecycle", () => {
       paths: resolveApplicationPaths(current.applications, current.paths, { allowResolved: true }),
       featureNames: ["orders", "billing"], featureName: "orders", decision: "ui-state-selectors", value: "directory" });
     const plan = planRepositoryChange({ root, change: { kind: "configure-state", feature: "orders", decisions: { "ui-state-selectors": "directory" } } });
-    expect(plan.apiVersion).toBe("repoatlas.change-plan/v2");
+    expect(plan.apiVersion).toBe("repoatlas.change-plan/v3");
     expect(plan.comparison.applications).toEqual(preview.applications);
     expect(plan.comparison.counts).toEqual(preview.counts);
     expect(plan.comparison.consequences).toEqual(preview.consequences);

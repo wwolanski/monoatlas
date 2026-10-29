@@ -91,6 +91,7 @@ export function proposeArchitectureContract(contract, change) {
   mapping(contract, "contract");
   mapping(change, "change", ["kind", "feature", "scope", "decisions", "extensions", "presets", "policy", "moves", "testing"]);
   if (typeof change.kind !== "string" || !change.kind) throw new TypeError("change.kind is required.");
+  if (change.kind === "configure-ports") throw new TypeError('configure-ports has been replaced; use configure-ports-and-adapters with extensions: { "ports-and-adapters": <boolean> } and recompute the preview.');
   if (change.testing !== undefined && change.kind !== "configure-tests") {
     throw new TypeError("change.testing is supported only by configure-tests.");
   }
@@ -112,7 +113,7 @@ export function proposeArchitectureContract(contract, change) {
     if (change.feature !== undefined) throw new TypeError("configure-tests application scope must not include change.feature.");
   } else assertFeatureName(change.feature, "change.feature must be a single feature directory name.");
   if (!contract.architecture) throw new TypeError("Planning requires an existing feature-layered architecture contract.");
-  const supported = ["add-feature", "organize-api", "configure-library", "configure-state", "configure-ports", "configure-tests"].includes(change.kind);
+  const supported = ["add-feature", "organize-api", "configure-library", "configure-state", "configure-ports-and-adapters", "configure-tests"].includes(change.kind);
   if (change.kind === "configure-tests") {
     if (!applicationScope || change.decisions !== undefined || change.extensions !== undefined || change.presets !== undefined ||
         change.policy !== undefined || change.moves !== undefined || change.feature !== undefined) {
@@ -132,15 +133,15 @@ export function proposeArchitectureContract(contract, change) {
   if (change.kind === "configure-state" && (change.policy !== undefined || change.moves !== undefined)) {
     throw new TypeError("configure-state changes state and UI organization choices; policy changes and semantic file moves are separate work.");
   }
-  if (change.kind === "configure-ports") {
+  if (change.kind === "configure-ports-and-adapters") {
     if (change.scope !== undefined || change.decisions !== undefined || change.presets !== undefined ||
         change.policy !== undefined || change.moves !== undefined || change.testing !== undefined) {
-      throw new TypeError("configure-ports requires a feature and accepts only its explicit-ports extension choice.");
+      throw new TypeError("configure-ports-and-adapters requires a feature and accepts only its ports-and-adapters extension choice.");
     }
     mapping(change.extensions, "change.extensions");
-    if (Object.keys(change.extensions).length !== 1 || !Object.hasOwn(change.extensions, "explicit-ports") ||
-        typeof change.extensions["explicit-ports"] !== "boolean") {
-      throw new TypeError('configure-ports requires extensions: { "explicit-ports": <boolean> }.');
+    if (Object.keys(change.extensions).length !== 1 || !Object.hasOwn(change.extensions, "ports-and-adapters") ||
+        typeof change.extensions["ports-and-adapters"] !== "boolean") {
+      throw new TypeError('configure-ports-and-adapters requires extensions: { "ports-and-adapters": <boolean> }.');
     }
   }
   if (repositoryScope) {

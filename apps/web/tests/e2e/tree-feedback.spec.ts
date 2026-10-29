@@ -129,7 +129,7 @@ test("animates row positions on collapse and expand, and handles an interrupted 
   await expect(page.getByRole("button", { name: "Inspect .repoatlas/config.yaml", exact: true })).toHaveCount(1);
 
   await page.getByRole("tab", { name: "Application", exact: true }).click();
-  await setSwitchState(page, "Explicit ports", true);
+  await setSwitchState(page, "Ports and adapters", true);
   await page.getByRole("tab", { name: "State", exact: true }).click();
   await expandTreePath(page, application);
   await page.clock.runFor(240);

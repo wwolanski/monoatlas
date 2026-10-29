@@ -253,8 +253,13 @@ export function validateArchitectureCatalog(catalog, { ruleIds } = {}) {
       exampleNodeIds.add(node.nodeId);
     }
     for (const entry of example.publicExports ?? []) {
+      const exportField = `${field}.publicExports`;
+      if (!entry || typeof entry !== "object" || Array.isArray(entry)) fail(exportField, "must be a public export record");
+      for (const key of Object.keys(entry)) if (!["nodeId", "name", "targetNodeId", "requires"].includes(key)) fail(exportField, `unknown field "${key}"`);
+      if (typeof entry.nodeId !== "string" || !/^[a-z][a-z0-9.-]*$/.test(entry.nodeId)) fail(exportField, "must identify a stable public-entry node");
       if (typeof entry.name !== "string" || !/^[A-Za-z_$][\w$]*$/.test(entry.name)) fail(`${field}.publicExports`, "must declare named exports");
       if (!example.nodes.some((node) => node.nodeId === entry.targetNodeId && node.kind === "file")) fail(`${field}.publicExports`, "targetNodeId must identify an example file");
+      if (entry.requires !== undefined) refs(entry.requires, extensions, `${field}.publicExports.requires`);
     }
   }
   for (const [index, dependency] of (catalog.generationDependencies ?? []).entries()) {

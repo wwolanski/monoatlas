@@ -1,4 +1,5 @@
 import type {
+  PortAdapterGraph,
   ArchitectureRequirement,
   PolicyEffectCatalog,
   PolicyEffectInstance,
@@ -78,6 +79,7 @@ import type {
   ImportBoundaryCatalog,
   ArchitectureImportContext,
   ArchitectureImportExplicitPortPolicy,
+  ArchitectureImportPortAdapterPolicy,
   ArchitectureImportModel,
   ArchitectureImportStatus,
   ArchitectureImportTarget,
@@ -94,7 +96,7 @@ import type {
   SeedDesignOptions,
   SeedPresetMetadata,
   ArchitectureChangeRequest,
-  ConfigurePortsChangeRequest,
+  ConfigurePortsAndAdaptersChangeRequest,
   ArchitectureChangeObservation,
   ArchitectureValueChange,
   ArchitectureBoundaryShape,
@@ -116,6 +118,10 @@ import type {
 } from "#src/domain/architecture/model.js";
 import type { ArchitectureContractComparison, DecisionPreviewInput, ArchitectureDecisionCandidate, ArchitectureDecisionPreview } from "#src/composition/decision-preview.js";
 import type { RuleApplicationModel } from "#src/domain/rules/rule-applications.js";
+export type { PortAdapterGraph, PortAdapterSymbol, PortAdapterRelation, PortAdapterLocation } from "#src/domain/architecture/model.js";
+/** Declared relations of selected examples; never reads or analyzes consumer code. */
+export function getDeclaredPortAdapterRelations(reference: ReferenceArchitecture,
+  options?: { readonly examples?: readonly { readonly id: string; readonly owner: string }[] }): PortAdapterGraph;
 export type { ArchitectureContractComparison } from "#src/composition/decision-preview.js";
 type ArchitectureChangeComparison = ArchitectureChangeModelComparison<ArchitectureContractComparison>;
 export type { DecisionPreviewInput, ArchitectureDecisionCandidate, ArchitectureDecisionPreview, DecisionPreviewConflict, DecisionConfigurationChange } from "#src/composition/decision-preview.js";
@@ -217,6 +223,7 @@ export type {
   ImportBoundaryCatalog,
   ArchitectureImportContext,
   ArchitectureImportExplicitPortPolicy,
+  ArchitectureImportPortAdapterPolicy,
   ArchitectureImportModel,
   ArchitectureImportStatus,
   ArchitectureImportTarget,
@@ -233,7 +240,7 @@ export type {
   SeedDesignOptions,
   SeedPresetMetadata,
   ArchitectureChangeRequest,
-  ConfigurePortsChangeRequest,
+  ConfigurePortsAndAdaptersChangeRequest,
   ArchitectureChangeObservation,
   ArchitectureValueChange,
   ArchitectureBoundaryShape,

@@ -378,6 +378,7 @@ describe("TanStack Query runtime seed", () => {
     const content = files(project);
     const dtoTypes = exampleFile(project, "tanstack-query-orders", "orders.types", "/adapters/api/dto/")?.content;
     const writeApi = exampleFile(project, "tanstack-query-orders", "change-order-status-api")?.content;
+    const ordersAdapter = exampleFile(project, "tanstack-query-orders", "orders-api", "/adapters/")?.content;
     const events = exampleFile(project, "tanstack-query-orders", "order-events.types", "/usecases/events/")?.content;
     const eventBus = exampleFile(project, "tanstack-query-orders", "order-event-bus")?.content;
     const eventAdapter = exampleFile(project, "tanstack-query-orders", "invalidate-orders-on-event")?.content;
@@ -387,6 +388,11 @@ describe("TanStack Query runtime seed", () => {
     expect(dtoTypes).not.toContain("ChangeOrderStatusDto");
     expect(writeApi).toContain("interface ChangeOrderStatusDto");
     expect(writeApi).not.toContain("export interface ChangeOrderStatusDto");
+    expect(writeApi).not.toContain("import type { Order, OrderStatus }");
+    expect(ordersAdapter).toContain("import type { OrdersPort }");
+    expect(ordersAdapter).toContain("import type { Order }");
+    expect(exampleFile(project, "tanstack-query-orders", "orders-query-options", "/wiring/")?.content)
+      .toContain("listOrders(ordersApi, signal)");
     expect(events).toContain("export type OrderEventListener = (event: OrderStatusChangedEvent) => Promise<void>");
     expect(eventBus).toContain("export function createOrderEventBus()");
     expect(eventBus).toContain("await Promise.all([...listeners].map((listener) => listener(event)))");
@@ -397,8 +403,7 @@ describe("TanStack Query runtime seed", () => {
     const typeBlock = writeApi.slice(valueBoundary);
     expect(valueBoundary).toBeGreaterThanOrEqual(0);
     expect(typeBlock).toContain("import type { OrderDto }");
-    expect(typeBlock).toContain("import type { Order, OrderStatus }");
-    expect(typeBlock.indexOf("OrderDto")).toBeLessThan(typeBlock.indexOf("Order, OrderStatus"));
+    expect(typeBlock).not.toContain("Order, OrderStatus");
     expect(typeBlock).not.toContain("\n\nimport type");
     const providerImport = main.indexOf("@/app/providers/_query-client-provider.example.js");
     expect(providerImport).toBeGreaterThan(-1);

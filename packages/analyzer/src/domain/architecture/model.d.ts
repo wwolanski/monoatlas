@@ -173,7 +173,7 @@ export interface ArchitectureDecisionCatalog {
     readonly requires?: ArchitectureRequirement;
     readonly requiresDecisions?: Readonly<Record<string, readonly string[]>>;
     readonly nodes: readonly ArchitectureNodeContribution[];
-    readonly publicExports?: readonly { readonly nodeId: string; readonly name: string; readonly targetNodeId: string }[];
+    readonly publicExports?: readonly { readonly nodeId: string; readonly name: string; readonly targetNodeId: string; readonly requires?: readonly string[] }[];
   }>>;
 }
 
@@ -707,6 +707,45 @@ export interface DecisionReferenceArchitecture {
 
 export type ReferenceArchitecture = DecisionReferenceArchitecture;
 
+export interface PortAdapterLocation {
+  readonly file: string;
+  readonly line?: number;
+  readonly column?: number;
+}
+
+export interface PortAdapterSymbol {
+  readonly id: string;
+  readonly owner: string;
+  readonly file: string;
+  readonly name: string;
+  readonly responsibilities: readonly string[];
+  readonly location: PortAdapterLocation;
+  readonly provenance?: string;
+}
+
+export interface PortAdapterRelation {
+  readonly kind: "declaration" | "use" | "implementation" | "composition" | "binding";
+  readonly source: string;
+  readonly target: string;
+  readonly location: PortAdapterLocation;
+  readonly provenance: string;
+  readonly recognition: "recognized" | "declared";
+}
+
+export interface PortAdapterGraph {
+  readonly apiVersion: "repoatlas.ports-and-adapters/v1";
+  readonly status: "not-run" | "observed" | "unknown" | "error";
+  readonly boundaries: readonly { readonly owner: string; readonly nodeId: string; readonly path: string;
+    readonly role: string; readonly responsibility: string; readonly provenance: readonly ArchitectureOrigin[] }[];
+  readonly symbols: readonly PortAdapterSymbol[];
+  readonly relations: readonly PortAdapterRelation[];
+  readonly adapterPoints: readonly { readonly symbolId: string; readonly file: string; readonly name: string;
+    readonly location: PortAdapterLocation; readonly status: "declared" | "missing" | "invalid" | "unknown";
+    readonly ports: readonly string[]; readonly reason?: string }[];
+  readonly unknown: readonly { readonly code?: string; readonly file?: string; readonly reason?: string;
+    readonly message?: string; readonly line?: number; readonly column?: number; readonly location?: PortAdapterLocation }[];
+}
+
 export interface ImportBoundaryEndpoint {
   readonly type: string;
   readonly owner: string;
@@ -733,9 +772,14 @@ export interface ImportBoundaryCatalog {
 export interface ArchitectureImportContext extends ImportBoundaryEndpoint {
   readonly uiRole?: ArchitectureReferenceNode["uiRole"];
   readonly role?: string;
+  readonly nodeId?: string;
+  readonly module?: string;
+  readonly responsibility?: string;
+  readonly boundaryPath?: string;
   readonly statePolicy?: ArchitectureStatePolicy;
   readonly explicitPortApplicability?: PolicyEffectApplicability;
   readonly explicitPortBoundary?: string;
+  readonly portAdapterApplicability?: Readonly<Record<string, PolicyEffectApplicability>>;
 }
 
 export interface ArchitectureImportExplicitPortPolicy {
@@ -748,12 +792,22 @@ export interface ArchitectureImportExplicitPortPolicy {
   readonly node: Pick<ArchitectureReferenceNode, "owner" | "role" | "path">;
 }
 
+export interface ArchitectureImportPortAdapterPolicy {
+  readonly effects: Readonly<Record<string, Pick<PolicyEffectInstance, "definitionId" | "owner" | "applicability">>>;
+  readonly reference: {
+    readonly profile: "feature-layered";
+    readonly version: 2;
+    readonly nodes: readonly Pick<DecisionArchitectureReferenceNode, "nodeId" | "owner" | "path" | "role" | "module" | "responsibility">[];
+  };
+}
+
 /** Serializable resolved architecture, independent of rule execution settings. */
 export interface ArchitectureImportModel {
   readonly apiVersion: "repoatlas.import-model/v1";
   readonly enforcement: "not-evaluated";
   readonly policies: readonly ImportBoundaryPolicy[];
   readonly explicitPortPolicies: Readonly<Record<string, ArchitectureImportExplicitPortPolicy>>;
+  readonly portAdapterPolicies: Readonly<Record<string, ArchitectureImportPortAdapterPolicy>>;
   readonly sources: readonly string[];
   readonly nodes: readonly {
     readonly path: string;
@@ -868,7 +922,7 @@ export interface SeedPresetMetadata {
 
 export interface ArchitectureChangeRequest {
   /** Unknown kinds are retained as non-automatic work in a plan. */
-  readonly kind: "add-feature" | "organize-api" | "configure-library" | "configure-state" | "configure-ports" | "configure-tests" | (string & {});
+  readonly kind: "add-feature" | "organize-api" | "configure-library" | "configure-state" | "configure-ports-and-adapters" | "configure-tests" | (string & {});
   /** Required for feature changes; omit it for repository or application scope. */
   readonly feature?: string;
   /** State can have repository scope; testing targets an explicit application identity. */
@@ -887,11 +941,11 @@ export interface ArchitectureChangeRequest {
   };
 }
 
-/** Strict public shape for configure-ports JSON requests. */
-export interface ConfigurePortsChangeRequest {
-  readonly kind: "configure-ports";
+/** Strict public shape for configure-ports-and-adapters JSON requests. */
+export interface ConfigurePortsAndAdaptersChangeRequest {
+  readonly kind: "configure-ports-and-adapters";
   readonly feature: string;
-  readonly extensions: Readonly<{ "explicit-ports": boolean }>;
+  readonly extensions: Readonly<{ "ports-and-adapters": boolean }>;
   readonly scope?: never;
   readonly decisions?: never;
   readonly presets?: never;
@@ -901,6 +955,8 @@ export interface ConfigurePortsChangeRequest {
 }
 
 export interface ArchitectureChangeObservation {
+  readonly portsAndAdapters?: PortAdapterGraph;
+  readonly targetPortsAndAdapters?: PortAdapterGraph;
   readonly entries: readonly { readonly path: string; readonly kind: "file" | "directory" | "missing" | "other" | "blocked"; readonly fingerprint?: string; readonly code?: string }[];
   readonly imports: readonly {
     readonly path: string;
@@ -940,7 +996,7 @@ export interface ArchitectureBoundaryShape {
 }
 
 export interface ArchitectureChangeComparison<TComparison = unknown> {
-  readonly apiVersion: "repoatlas.architecture-change/v2";
+  readonly apiVersion: "repoatlas.architecture-change/v3";
   readonly comparison: TComparison;
   readonly supported: boolean;
   readonly stateChange?: {
@@ -967,12 +1023,14 @@ export interface ArchitectureChangeComparison<TComparison = unknown> {
 }
 
 export interface ArchitecturePortTransitionPreview {
-  readonly apiVersion: "repoatlas.ports-transition-preview/v1";
+  readonly relations: { readonly before: PortAdapterGraph; readonly targetAssessment: PortAdapterGraph };
+  readonly apiVersion: "repoatlas.ports-and-adapters-transition-preview/v1";
   readonly direction: "off-to-on" | "on-to-off" | "unchanged";
   readonly targetEnabled: boolean;
   readonly targetContract: {
-    readonly extension: { readonly id: "explicit-ports"; readonly enabled: boolean };
+    readonly extension: { readonly id: "ports-and-adapters"; readonly enabled: boolean };
     readonly portsDirectory: string | null;
+    readonly adaptersDirectory: string | null;
   };
   readonly boundaryChanges: readonly { readonly path: string; readonly before: ArchitectureBoundaryShape | null; readonly after: ArchitectureBoundaryShape | null }[];
   readonly policyChanges: readonly ArchitectureValueChange<ArchitecturePolicyBinding>[];

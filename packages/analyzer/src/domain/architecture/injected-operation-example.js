@@ -30,26 +30,48 @@ export function resolveInjectedOperationExamplePaths(reference) {
 
   const useCases = requiredDirectory(reference, useCaseNodeId, "use-case");
   const storage = requiredDirectory(reference, "feature.storage-dir", "infrastructure storage");
+  const portsAndAdapters = reference.extensionRecord.some((entry) => entry.id === "ports-and-adapters" && entry.enabled);
+  const adapters = portsAndAdapters
+    ? requiredDirectory(reference, "feature.adapters-dir", "outbound adapters")
+    : storage;
   const composition = requiredDirectory(reference, "feature.composition", "composition");
   const sourceRoot = reference.nodes.find((node) => node.role === "source")?.path;
   const ports = reference.nodes.find((node) => node.nodeId === "feature.ports-dir" && node.kind === "directory") ?? null;
   const contractDirectory = ports ?? useCases;
+  const backendIntegrationEnabled = reference.extensionRecord.some((entry) => entry.id === "backend-integration" && entry.enabled);
+  const httpClient = reference.decisionRecord.find((entry) => entry.id === "http-client" && entry.active)?.value ?? "shared";
+  const transportNodeId = httpClient === "shared" ? "transport.shared-http"
+    : httpClient === "feature" ? "feature.http-client.feature.infrastructure-http" : null;
+  if (portsAndAdapters && backendIntegrationEnabled && !transportNodeId) {
+    throw new TypeError(`Injected-operation example does not support HTTP client choice "${httpClient}".`);
+  }
+  const transport = portsAndAdapters && backendIntegrationEnabled
+    ? requiredDirectory(reference, transportNodeId, "HTTP transport") : null;
   const paths = {
     contract: `${contractDirectory.path}/${EXAMPLE_FILENAMES.contract}`,
     useCase: `${useCases.path}/${EXAMPLE_FILENAMES.useCase}`,
-    adapter: `${storage.path}/${EXAMPLE_FILENAMES.adapter}`,
+    adapter: `${adapters.path}/${EXAMPLE_FILENAMES.adapter}`,
     composition: `${composition.path}/${EXAMPLE_FILENAMES.composition}`,
+    ...(transport ? {
+      httpAdapter: `${adapters.path}/_http-operation.example.ts`,
+      httpTransport: `${transport.path}/_injected-operation-http.example.ts`,
+    } : {}),
   };
+  const httpTransportExportName = transport ? "requestOperation" : null;
 
   return {
     layout,
     useCaseNodeId,
     useCases,
     storage,
+    adapters,
+    portsAndAdapters,
     composition,
+    transport,
+    httpTransportExportName,
     ports,
     contractDirectory,
-    contractModule: ports ? "explicit-ports" : "application",
+    contractModule: ports ? "ports-and-adapters" : "application",
     paths,
     specifiers: Object.fromEntries(Object.entries(paths).map(([key, path]) => [key, alias(sourceRoot, path)])),
   };

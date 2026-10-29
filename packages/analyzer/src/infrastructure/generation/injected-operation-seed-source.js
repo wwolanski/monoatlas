@@ -8,6 +8,7 @@ const EXAMPLE_ID = "injected-operation";
 export function createInjectedOperationSeedSource(references, sourceEntries, selectedExamples = [], excludedNodes = []) {
   const occupied = new Set(sourceEntries.map((entry) => entry.path));
   const output = [];
+  const generatedTransportEntries = new Map();
 
   for (const reference of references) {
     const feature = reference.nodes.find((node) => node.role === "feature");
@@ -20,7 +21,7 @@ export function createInjectedOperationSeedSource(references, sourceEntries, sel
       throw new TypeError(`Injected-operation example requires its selected use-case directory "${resolved.useCaseNodeId}".`);
     }
 
-    const { contractDirectory, useCases, storage, composition, contractModule, paths, specifiers } = resolved;
+    const { contractDirectory, useCases, adapters, composition, transport, contractModule, paths, specifiers, portsAndAdapters } = resolved;
 
     const add = (node, path, filename, templateId, values, module, role) => {
       const previous = sourceEntries.find((entry) => entry.path === path);
@@ -54,10 +55,61 @@ export function createInjectedOperationSeedSource(references, sourceEntries, sel
       "seed.example.injected-operation.contract", {}, contractModule, "application");
     add(useCases, paths.useCase, "injected-operation.ts", "seed.example.injected-operation.use-case",
       { contractSpecifier: specifiers.contract }, "application", "application");
-    add(storage, paths.adapter, "in-memory-operation.ts", "seed.example.injected-operation.memory-adapter",
-      { contractSpecifier: specifiers.contract }, storage.module, "infrastructure");
+    const adapterNode = reference.nodes.find((node) => node.path === adapters.path && node.kind === "directory") ?? adapters;
+    add(adapterNode, paths.adapter, "in-memory-operation.ts", "seed.example.injected-operation.memory-adapter",
+      { contractSpecifier: specifiers.contract }, portsAndAdapters ? "ports-and-adapters" : adapters.module, "infrastructure");
+    const backendIntegrationEnabled = reference.extensionRecord.some((entry) => entry.id === "backend-integration" && entry.enabled);
+    if (portsAndAdapters && backendIntegrationEnabled) {
+      if (!transport || !paths.httpTransport || !specifiers.httpTransport) {
+        throw new TypeError("The selected HTTP example needs a resolved technical HTTP transport boundary.");
+      }
+      const previousTransport = generatedTransportEntries.get(paths.httpTransport);
+      if (previousTransport) {
+        const provenance = exampleSourceMetadata(example).provenance[0];
+        if (!previousTransport.provenance.some((item) => item.id === provenance.id && item.owner === provenance.owner)) {
+          previousTransport.provenance = [...previousTransport.provenance, provenance];
+        }
+      } else {
+        if (occupied.has(paths.httpTransport)) throw new TypeError(`Injected-operation transport conflicts with a selected seed file: ${paths.httpTransport}.`);
+        const exampleMetadata = exampleSourceMetadata(example);
+        const transportEntry = {
+          ...transport,
+          path: paths.httpTransport,
+          nodeId: `${transport.nodeId}.injected-operation-http`,
+          owner: transport.owner,
+          module: "transport",
+          role: "infrastructure",
+          kind: "file",
+          technical: true,
+          content: renderSeedTemplate("seed.runtime.injected-operation-http-transport", { templateVersion: 1 }),
+          ...exampleMetadata,
+          contentKind: "example",
+          required: false,
+          presence: "optional",
+          templateId: "seed.runtime.injected-operation-http-transport",
+          templateVersion: 1,
+          open: false,
+          allowFiles: false,
+        };
+        output.push(transportEntry);
+        occupied.add(paths.httpTransport);
+        generatedTransportEntries.set(paths.httpTransport, transportEntry);
+      }
+      add(adapterNode, paths.httpAdapter, "http-operation.ts", "seed.example.injected-operation.http-adapter",
+        { contractSpecifier: specifiers.contract, transportSpecifier: specifiers.httpTransport }, "ports-and-adapters", "infrastructure");
+    }
     add(composition, paths.composition, "_injected-operation.example.ts", "seed.example.injected-operation.composition",
-      { useCaseSpecifier: specifiers.useCase, adapterSpecifier: specifiers.adapter }, "composition", "composition");
+      {
+        contractSpecifier: specifiers.contract,
+        useCaseSpecifier: specifiers.useCase,
+        adapterSpecifier: specifiers.adapter,
+        httpAdapterImport: specifiers.httpAdapter
+          ? `import { createHttpOperationAdapter } from "${specifiers.httpAdapter}";\n`
+          : "",
+        httpAdapterComposition: specifiers.httpAdapter
+          ? `\nexport async function runHttpInjectedOperation(request?: typeof fetch): Promise<void> {\n  const adapter = createHttpOperationAdapter(request);\n  await runInjectedOperation(adapter, { key: "example", value: "injected operation" });\n}\n`
+          : "",
+      }, "composition", "composition");
   }
 
   return { entries: output };

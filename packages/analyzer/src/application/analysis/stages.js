@@ -9,6 +9,8 @@ export const analysisStages = Object.freeze([
   { id: "lint", commands: ["check", "lint", "repo"], executors: [
     executor("eslint", "command", "eslint"), executor("repoatlas", "repository-check", "type-locality"),
   ] },
+  { id: "port-adapter-relations", commands: ["check", "lint", "repo"],
+    when: ({ config }) => Boolean(config.architecture), executors: [] },
   { id: "client-testing", commands: repositoryCommands,
     when: ({ config }) => Object.hasOwn(config.testing ?? {}, "client") || (config.testing?.packages?.length ?? 0) > 0,
     executors: [

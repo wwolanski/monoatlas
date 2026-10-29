@@ -36,7 +36,7 @@ describe("CLI change plans", () => {
     const { result, output } = await run(root, ["plan", "request.json"]);
     expect(result.ok).toBe(true);
     const plan = JSON.parse(output);
-    expect(plan.apiVersion).toBe("repoatlas.change-plan/v2");
+    expect(plan.apiVersion).toBe("repoatlas.change-plan/v3");
     expect(plan.executable).toBe(false);
     const paths = resolveApplicationPaths(plan.targetContract.applications, plan.targetContract.paths, { allowResolved: true });
     const reference = createReferenceArchitecture({ architecture: plan.targetContract.architecture, paths, featureName: "billing" });

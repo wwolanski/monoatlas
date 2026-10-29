@@ -2,6 +2,7 @@ import { classifyUiModelFile } from "#src/domain/architecture/ui-model-contract.
 import { importBoundaryPolicyCatalog } from "#src/domain/architecture/import-boundary-policies.js";
 import { architectureDecisionCatalog } from "#src/domain/architecture/decisions.js";
 import { resolvePolicyEffectMetadata } from "#src/domain/architecture/policy-effect-metadata.js";
+import { hasPortAdapterPolicyEvaluator } from "#src/domain/architecture/port-adapter-contract.js";
 
 const codeFile = /\.(?:[cm]?[jt]s|[jt]sx|css)$/;
 const signature = (context) => JSON.stringify(context);
@@ -68,17 +69,21 @@ function boundaryType(node, anchors) {
   return null;
 }
 
-function directContext(node, boundary, anchors, explicitPortPolicies) {
+function directContext(node, boundary, anchors, explicitPortPolicies, portAdapterPolicies) {
   if (!boundary || node.path.endsWith("/.gitkeep")) return null;
   const type = boundaryType(boundary, anchors);
   if (!type) return null;
   if (node.kind === "directory" && !(boundary.open || boundary.allowFiles)) return null;
   const uiRole = classifyUiModelFile(boundary, node.path, node.kind).uiRole;
   const explicitPortPolicy = boundary.role === "infrastructure" ? explicitPortPolicies.get(boundary.owner) : null;
+  const portAdapterPolicy = portAdapterPolicies.get(boundary.owner);
   return { type, role: boundary.role, ...(uiRole ? { uiRole } : {}), owner: boundary.owner, publicApi: boundary.role === "public-api",
+    nodeId: boundary.nodeId, module: boundary.module, responsibility: boundary.responsibility, boundaryPath: boundary.path,
     ...(boundary.statePolicy ? { statePolicy: { ...boundary.statePolicy } } : {}),
     ...(boundary.nodeId === "feature.ports-dir" ? { explicitPortBoundary: boundary.path } : {}),
-    ...(explicitPortPolicy ? { explicitPortApplicability: explicitPortPolicy.effect.applicability } : {}) };
+    ...(explicitPortPolicy ? { explicitPortApplicability: explicitPortPolicy.effect.applicability } : {}),
+    ...(portAdapterPolicy ? { portAdapterApplicability: Object.fromEntries(Object.entries(portAdapterPolicy.effects)
+      .map(([id, effect]) => [id, effect.applicability])) } : {}) };
 }
 
 function mergeContexts(target, values) {
@@ -106,12 +111,24 @@ export function resolveArchitectureImportModel({ references = [], nodes } = {}) 
       node: { owner: infrastructure.owner, role: infrastructure.role, path: infrastructure.path },
     } : null];
   }).filter(([owner, value]) => owner && value));
+  const portAdapterPolicies = new Map(references.map((reference) => {
+    const owner = reference.nodes.find((node) => node.role === "feature")?.owner;
+    const effects = Object.fromEntries(portEffects.filter((effect) => effect.owner === owner &&
+      effect.applicability !== "out-of-scope" && hasPortAdapterPolicyEvaluator(effect.definitionId))
+      .map((effect) => [effect.definitionId, { definitionId: effect.definitionId, owner: effect.owner, applicability: effect.applicability }]));
+    const nodes = reference.nodes.map(({ nodeId, owner: nodeOwner, path, role, module, responsibility }) =>
+      ({ nodeId, owner: nodeOwner, path, role, module, responsibility }));
+    return [owner, owner && Object.keys(effects).length ? {
+      effects,
+      reference: { profile: reference.profile, version: reference.version, nodes },
+    } : null];
+  }).filter(([owner, value]) => owner && value));
   const entries = new Map();
   for (const node of nodes ?? declared.values()) {
     if (!normalizedPath(node.path) || !["file", "directory"].includes(node.kind)) throw new TypeError("Import projection entries require a normalized path and a file or directory kind.");
     if (entries.has(node.path)) throw new TypeError(`Duplicate import projection path "${node.path}".`);
     const boundary = boundaryFor(node, declared);
-    const context = directContext(node, boundary, anchors, explicitPortPolicies);
+    const context = directContext(node, boundary, anchors, explicitPortPolicies, portAdapterPolicies);
     const source = context && context.type !== "test-only" && (node.kind === "directory" || codeFile.test(node.path)) ? [context] : [];
     entries.set(node.path, { path: node.path, kind: node.kind, sources: new Map(source.map((value) => [signature(value), value])),
       targets: new Map(context ? [[signature(context), context]] : []) });
@@ -132,6 +149,7 @@ export function resolveArchitectureImportModel({ references = [], nodes } = {}) 
   return { apiVersion: "repoatlas.import-model/v1", enforcement: "not-evaluated",
     policies: importBoundaryPolicyCatalog.policies,
     explicitPortPolicies: Object.fromEntries(explicitPortPolicies),
+    portAdapterPolicies: Object.fromEntries(portAdapterPolicies),
     sources: [...entries.values()].filter((entry) => entry.kind === "directory" && entry.sources.size > 0).map((entry) => entry.path),
     nodes: [...entries.values()].map((entry) => ({ path: entry.path, kind: entry.kind,
       sourceContexts: [...entry.sources.values()], targetContexts: [...entry.targets.values()] })) };

@@ -183,14 +183,28 @@ try {
       const exampleSource = (artifact, pathHint = "") => project.entries.find((entry) => entry.exampleSet === "tanstack-query-orders" &&
         entry.owner === owner && entry.path.startsWith(featureRoot) && entry.path.includes(pathHint) &&
         entry.path.includes(`_${artifact}.example.`))?.content;
-      assert.ok(exampleSource("orders-queries")
-        .includes("listOrders(ordersApi, signal)"));
-      assert.ok(exampleSource("orders-queries")
-        .includes(`"orders", "${owner}"`));
+      const queryCore = exampleSource("orders-queries", "/infrastructure/api/cache/");
+      const queryOptions = exampleSource("orders-query-options", "/composition/");
+      const apiAdapter = exampleSource("orders-api", "/infrastructure/api/");
+      assert.ok(queryCore, "Query Core keys should remain in the infrastructure cache");
+      assert.ok(queryCore.includes(`"orders", "${owner}"`),
+        "the feature-owned cache key should retain its owner scope");
+      assert.ok(queryOptions, "React Query options should belong to composition");
+      assert.ok(queryOptions.includes("listOrders(ordersApi, signal)"),
+        "composition should bind the use case to the selected outbound adapter");
+      assert.ok(queryOptions.includes("ordersQueryKey"),
+        "composition should use the stable Query Core key");
+      assert.ok(apiAdapter, "the selected API adapter should be generated");
+      assert.match(apiAdapter, /export const ordersApi: OrdersPort/,
+        "the API-local adapter should implement the selected application port");
+      for (const apiArtifact of ["list-orders-api", "change-order-status-api"]) {
+        const apiOperation = exampleSource(apiArtifact, "/infrastructure/api/");
+        assert.ok(apiOperation, `${apiArtifact} should remain a technical API operation`);
+        assert.doesNotMatch(apiOperation, /from ["'][^"']*application\//,
+          `${apiArtifact} should not depend on application implementation paths`);
+      }
       assert.ok(exampleSource("list-orders"));
       assert.ok(exampleSource("change-order-status"));
-      assert.ok(exampleSource("list-orders-api"));
-      assert.ok(exampleSource("change-order-status-api"));
       assert.equal(Boolean(exampleSource("orders.types", "/infrastructure/api/dto/")), choice["api-contracts"] === "dto");
       assert.equal(Boolean(exampleSource("order-events.types", "/application/events/")), choice["cache-invalidation"] === "events");
       assert.equal(Boolean(exampleSource("order-composition-scope")), choice["cache-invalidation"] === "events");
@@ -212,11 +226,16 @@ try {
 
   const source = walk(path.join(consumer, "client/src/features/orders"));
   const queryModule = source.find((filename) => /_orders-queries\.example\.[cm]?[jt]sx?$/.test(filename));
+  const optionsModule = source.find((filename) => /_orders-query-options\.example\.[cm]?[jt]sx?$/.test(filename));
   const panel = source.find((filename) => /_order-list\.example\.tsx$/.test(filename));
   assert.ok(queryModule, "seed should include the feature's TanStack Query definitions");
+  assert.ok(optionsModule, "seed should include React Query options in composition");
   assert.ok(panel, "seed should include the orders UI panel");
   const queryText = fs.readFileSync(queryModule, "utf8");
-  assert.match(queryText, /queryKey|queryOptions/);
+  assert.match(queryText, /ordersQueryKey/);
+  const optionsText = fs.readFileSync(optionsModule, "utf8");
+  assert.match(optionsText, /queryKey: typeof ordersQueryKey/);
+  assert.match(optionsText, /listOrders\(ordersApi, signal\)/);
   const featureText = source.map((filename) => fs.readFileSync(filename, "utf8")).join("\n");
   assert.match(featureText, /useQuery/);
   assert.match(featureText, /useMutation/);

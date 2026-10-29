@@ -13,7 +13,7 @@ describe("browser-safe change comparison", () => {
     const before = structuredClone(contract);
     const billing = createReferenceArchitecture({ architecture: contract.architecture, featureName: "billing" });
     const result = compareArchitectureChange({ contract, change: { kind: "organize-api", feature: "orders", ...preset("advanced") } });
-    expect(result.apiVersion).toBe("repoatlas.architecture-change/v2");
+    expect(result.apiVersion).toBe("repoatlas.architecture-change/v3");
     expect(result.choices.explicit).toContainEqual({ field: "architecture.features.orders.presets.backend-integration.preset", before: "simple", after: "advanced" });
     expect(result.choices.effective).toContainEqual(expect.objectContaining({ id: "api-operations",
       after: expect.objectContaining({ value: "read-write", module: "backend-integration", scope: "feature", owner: "orders", source: "feature" }) }));

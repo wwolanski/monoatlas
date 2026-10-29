@@ -1,0 +1,520 @@
+import ts from "typescript";
+
+import { bindingNames, staticName } from "#src/infrastructure/repository/port-adapter/ast.js";
+import { moduleRecords } from "#src/infrastructure/repository/port-adapter/modules.js";
+
+const PORT_NODE = "feature.ports-dir";
+const ADAPTER_NODE = "feature.adapters-dir";
+const APP_NODE = "feature.application";
+const COMPOSITION_NODE = "feature.composition";
+
+function functionLabel(node, sourceFile) {
+  let current = node;
+  while (current && !ts.isSourceFile(current)) {
+    if ((ts.isFunctionDeclaration(current) || ts.isMethodDeclaration(current)) && current.name) {
+      return current.name.getText(sourceFile);
+    }
+    if ((ts.isArrowFunction(current) || ts.isFunctionExpression(current)) && ts.isVariableDeclaration(current.parent) && ts.isIdentifier(current.parent.name)) {
+      return current.parent.name.text;
+    }
+    current = current.parent;
+  }
+  return null;
+}
+
+function enclosingFunction(node) {
+  let current = node.parent;
+  while (current && !ts.isSourceFile(current)) {
+    if (ts.isFunctionLike(current)) return current;
+    current = current.parent;
+  }
+  return null;
+}
+
+function declaredNames(statement) {
+  if (ts.isVariableStatement(statement)) return statement.declarationList.declarations.flatMap((declaration) => bindingNames(declaration.name));
+  if ((ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement) || ts.isInterfaceDeclaration(statement) || ts.isTypeAliasDeclaration(statement)) && statement.name) {
+    return [statement.name.text];
+  }
+  return [];
+}
+
+function isShadowed(module, localName, referenceNode) {
+  let scope = referenceNode.parent;
+  while (scope && !ts.isSourceFile(scope)) {
+    if (ts.isFunctionLike(scope)) {
+      if (scope.name && ts.isIdentifier(scope.name) && scope.name.text === localName) return true;
+      if (scope.parameters.some((parameter) => bindingNames(parameter.name).includes(localName))) return true;
+    }
+    if (ts.isBlock(scope)) {
+      for (const statement of scope.statements) {
+        if (declaredNames(statement).includes(localName)) return true;
+      }
+    }
+    if (ts.isForStatement(scope) || ts.isForInStatement(scope) || ts.isForOfStatement(scope)) {
+      const initializer = scope.initializer;
+      if (ts.isVariableDeclarationList(initializer) &&
+        initializer.declarations.some((declaration) => bindingNames(declaration.name).includes(localName))) return true;
+    }
+    if (ts.isCatchClause(scope) && bindingNames(scope.variableDeclaration.name).includes(localName)) return true;
+    scope = scope.parent;
+  }
+  return false;
+}
+
+function importOrigin(collector, module, localName, referenceNode) {
+  const imported = moduleRecords(module).imports.get(localName);
+  if (referenceNode && isShadowed(module, localName, referenceNode)) return { status: "shadowed", imported };
+  if (!imported) return { status: "missing" };
+  if (imported.typeOnly) return { status: "type-only", imported };
+  const target = collector.resolveSpecifier(module.file, imported.from);
+  if (!target.file) return { status: "unknown", reason: target.reason, imported };
+  const origin = collector.resolveExport(collector.loadFile(target.file), imported.name);
+  return { ...origin, imported, targetFile: target.file };
+}
+
+function targetFunction(collector, origin, nodeId) {
+  if (origin.status !== "resolved" || !origin.declaration) return null;
+  const boundary = collector.boundary(origin.file, nodeId);
+  if (!boundary) return null;
+  return { boundary, origin };
+}
+
+function sourceSymbol(collector, file, node, responsibility, fallback) {
+  const module = collector.loadFile(file);
+  const name = functionLabel(node, module.sourceFile) ?? fallback;
+  return collector.addSymbol(collector.nodeForFile(file)?.owner ?? "repository", file, name, responsibility, node);
+}
+
+function localPortTargets(collector, module, typeNodes, owner) {
+  const resolved = collector.collectTypeTargets(module, typeNodes, owner);
+  return {
+    ...resolved,
+    targets: resolved.targets.filter((target) => target.isPort && target.sameOwner && target.symbol),
+  };
+}
+
+export function collectApplicationUses(collector) {
+  for (const file of collector.files) {
+    const boundary = collector.boundary(file, APP_NODE);
+    if (!boundary || collector.boundary(file, PORT_NODE)) continue;
+    const module = collector.loadFile(file);
+    if (!module) continue;
+    const visit = (node) => {
+      if (ts.isFunctionLike(node)) {
+        const label = functionLabel(node, module.sourceFile);
+        if (label) {
+          const symbol = collector.addSymbol(boundary.owner, file, label, "application-entry", node);
+          const docs = new Map(ts.getJSDocTags(node)
+            .filter((tag) => tag.kind === ts.SyntaxKind.JSDocParameterTag && tag.name && tag.typeExpression?.type)
+            .map((tag) => [tag.name.getText(module.sourceFile), tag.typeExpression.type]));
+          for (const [index, parameter] of node.parameters.entries()) {
+            const types = [parameter.type, docs.get(parameter.name.getText(module.sourceFile))].filter(Boolean);
+            const resolved = localPortTargets(collector, module, types, boundary.owner);
+            for (const target of resolved.targets) {
+              collector.addRelation("use", symbol.id, target.symbol.id, collector.locationForDeclaration(file, parameter), "typed-application-parameter");
+            }
+            if (resolved.unresolved && resolved.targets.length === 0) {
+              collector.addUnknown(file, parameter, "unresolved-application-port-use", { owner: boundary.owner, parameter: index, reasonDetail: resolved.unresolved });
+            }
+          }
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(module.sourceFile);
+  }
+}
+
+export function collectUiBindings(collector) {
+  for (const file of collector.files) {
+    const node = collector.nodeForFile(file);
+    if (!node || node.role !== "ui") continue;
+    const module = collector.loadFile(file);
+    if (!module) continue;
+    const visit = (current) => {
+      if (ts.isCallExpression(current) && ts.isIdentifier(current.expression)) {
+        const origin = importOrigin(collector, module, current.expression.text, current.expression);
+        const resolved = targetFunction(collector, origin, APP_NODE);
+        if (resolved && !collector.boundary(resolved.origin.file, PORT_NODE)) {
+          const app = collector.addSymbol(resolved.boundary.owner, resolved.origin.file, resolved.origin.name, "application-entry", resolved.origin.declaration);
+          const containing = enclosingFunction(current) ?? module.sourceFile;
+          const source = sourceSymbol(collector, file, containing, "inbound-adapter", `<binding@${collector.location(file, current).line}>`);
+          collector.addRelation("binding", source.id, app.id, collector.location(file, current), "direct-ui-application-call");
+        } else if (origin.status === "unknown" && origin.imported && isLocalSpecifier(collector, origin.imported.from)) {
+          collector.addUnknown(file, current, "unresolved-ui-application-binding", { reasonDetail: origin.reason });
+        }
+      }
+      ts.forEachChild(current, visit);
+    };
+    visit(module.sourceFile);
+  }
+}
+
+function isLocalSpecifier(collector, specifier) {
+  if (specifier.startsWith(".") || specifier.startsWith("#")) return true;
+  const alias = collector.settings?.alias;
+  return typeof alias === "string" && specifier.startsWith(alias);
+}
+
+function adapterPointForOrigin(collector, origin, points) {
+  if (origin.status !== "resolved") return null;
+  const boundary = collector.boundary(origin.file, ADAPTER_NODE);
+  if (!boundary) return null;
+  const id = collector.symbolId(boundary.owner, origin.file, origin.name);
+  return points.has(id) ? id : null;
+}
+
+function applicationEntryForOrigin(collector, origin) {
+  const resolved = targetFunction(collector, origin, APP_NODE);
+  if (!resolved || collector.boundary(origin.file, PORT_NODE)) return null;
+  return collector.addSymbol(resolved.boundary.owner, origin.file, origin.name, "application-entry", origin.declaration).id;
+}
+
+function hasActiveQueryIntegration(collector, boundary) {
+  const references = Array.isArray(collector.references) ? collector.references : [collector.references];
+  return references.some((reference) => {
+    const ownsComposition = reference?.nodes?.some((node) => node.owner === boundary.owner && node.nodeId === COMPOSITION_NODE);
+    const query = reference?.decisionRecord?.some((record) => record.id === "server-cache-library" &&
+      record.value === "tanstack-query" && record.active === true);
+    const cacheEnabled = reference?.extensionRecord?.some((record) => record.id === "server-cache" && record.enabled === true);
+    return ownsComposition && query && cacheEnabled;
+  });
+}
+
+function directMutationCallbackCall(call) {
+  const options = unwrap(call.arguments[0]);
+  if (!options || !ts.isObjectLiteralExpression(options)) return null;
+  const mutationFn = options.properties.find((property) =>
+    ts.isPropertyAssignment(property) && staticName(property.name) === "mutationFn");
+  if (!mutationFn) return null;
+  const callback = unwrap(mutationFn.initializer);
+  if (!callback || !(ts.isArrowFunction(callback) || ts.isFunctionExpression(callback))) return null;
+  if (!ts.isBlock(callback.body)) {
+    const expression = unwrap(callback.body);
+    return expression && ts.isCallExpression(expression) ? expression : null;
+  }
+  if (callback.body.statements.length !== 1) return null;
+  const [statement] = callback.body.statements;
+  const expression = ts.isReturnStatement(statement) ? statement.expression
+    : ts.isExpressionStatement(statement) ? statement.expression : null;
+  const direct = expression && unwrap(expression);
+  return direct && ts.isCallExpression(direct) ? direct : null;
+}
+
+function queryMutationApplication(collector, module, call, owner) {
+  const hook = importOrigin(collector, module, call.expression.text, call.expression);
+  if (hook.status === "shadowed" || hook.imported?.typeOnly || hook.imported?.from !== "@tanstack/react-query" ||
+    hook.imported.name !== "useMutation") return null;
+  const applicationCall = directMutationCallbackCall(call);
+  if (!applicationCall || !ts.isIdentifier(applicationCall.expression)) return null;
+  const origin = importOrigin(collector, module, applicationCall.expression.text, applicationCall.expression);
+  const entryId = applicationEntryForOrigin(collector, origin);
+  return entryId?.startsWith(`${owner}::`) ? { applicationCall, entryId } : null;
+}
+
+function applicationPortParameterIndices(collector, origin, owner) {
+  if (origin.status !== "resolved") return { indices: [], unresolved: origin.reason ?? null };
+  let declaration = origin.declaration;
+  let parameters = ts.isFunctionLike(declaration) ? declaration.parameters : [];
+  if (ts.isVariableDeclaration(declaration) && declaration.initializer) {
+    const initializer = unwrap(declaration.initializer);
+    if (ts.isArrowFunction(initializer) || ts.isFunctionExpression(initializer)) parameters = initializer.parameters;
+  }
+  const module = collector.loadFile(origin.file);
+  if (!module) return { indices: [], unresolved: "application-source-unavailable" };
+  const docs = new Map(ts.getJSDocTags(declaration)
+    .filter((tag) => tag.kind === ts.SyntaxKind.JSDocParameterTag && tag.name && tag.typeExpression?.type)
+    .map((tag) => [tag.name.getText(module.sourceFile), tag.typeExpression.type]));
+  const indices = [];
+  let unresolved = null;
+  for (const [index, parameter] of parameters.entries()) {
+    const types = [parameter.type, docs.get(parameter.name.getText(module.sourceFile))].filter(Boolean);
+    const resolved = collector.collectTypeTargets(module, types, owner);
+    if (resolved.targets.some((target) => target.isPort && target.sameOwner)) indices.push(index);
+    else if (resolved.unresolved) unresolved ??= resolved.unresolved;
+  }
+  return { indices, unresolved };
+}
+
+function unwrap(expression) {
+  let current = expression;
+  while (current && (ts.isParenthesizedExpression(current) || ts.isAsExpression(current) ||
+    ts.isTypeAssertionExpression(current) || ts.isSatisfiesExpression(current) || ts.isNonNullExpression(current))) {
+    current = current.expression;
+  }
+  return current;
+}
+
+function assignmentNames(scope) {
+  const names = new Set();
+  const collectTargetNames = (node) => {
+    if (ts.isIdentifier(node)) {
+      names.add(node.text);
+    } else if (ts.isParenthesizedExpression(node)) {
+      collectTargetNames(node.expression);
+    } else if (ts.isObjectLiteralExpression(node)) {
+      for (const property of node.properties) {
+        if (ts.isShorthandPropertyAssignment(property)) names.add(property.name.text);
+        else if (ts.isPropertyAssignment(property)) collectTargetNames(property.initializer);
+        else if (ts.isSpreadAssignment(property)) collectTargetNames(property.expression);
+      }
+    } else if (ts.isArrayLiteralExpression(node)) {
+      for (const element of node.elements) {
+        if (!ts.isOmittedExpression(element)) collectTargetNames(element);
+      }
+    } else if (ts.isSpreadElement(node)) {
+      collectTargetNames(node.expression);
+    } else if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
+      collectTargetNames(node.left);
+    }
+  };
+  const visit = (node) => {
+    if (node !== scope && ts.isFunctionLike(node)) return;
+    if (ts.isBinaryExpression(node) && node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
+      node.operatorToken.kind <= ts.SyntaxKind.LastAssignment) {
+      collectTargetNames(node.left);
+    }
+    if ((ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) &&
+      [ts.SyntaxKind.PlusPlusToken, ts.SyntaxKind.MinusMinusToken].includes(node.operator)) {
+      collectTargetNames(node.operand);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(scope);
+  return names;
+}
+
+function adapterVariablesAt(collector, module, referenceNode, points) {
+  const scopes = [];
+  let current = referenceNode.parent;
+  while (current) {
+    if (ts.isBlock(current) || ts.isSourceFile(current) || ts.isFunctionLike(current) ||
+      ts.isForStatement(current) || ts.isForInStatement(current) || ts.isForOfStatement(current) || ts.isCatchClause(current)) {
+      scopes.push(current);
+    }
+    current = current.parent;
+  }
+  const values = new Map();
+  const unsafe = new Set();
+  for (const scope of scopes.reverse()) {
+    if (ts.isFunctionLike(scope)) {
+      for (const parameter of scope.parameters) {
+        for (const name of bindingNames(parameter.name)) {
+          values.delete(name);
+          unsafe.delete(name);
+        }
+      }
+    } else if (ts.isForStatement(scope) || ts.isForInStatement(scope) || ts.isForOfStatement(scope)) {
+      if (ts.isVariableDeclarationList(scope.initializer)) {
+        for (const declaration of scope.initializer.declarations) {
+          for (const name of bindingNames(declaration.name)) {
+            values.delete(name);
+            unsafe.add(name);
+          }
+        }
+      }
+    } else if (ts.isCatchClause(scope)) {
+      for (const name of bindingNames(scope.variableDeclaration.name)) {
+        values.delete(name);
+        unsafe.add(name);
+      }
+    }
+    for (const statement of scope.statements ?? []) {
+      if (!ts.isVariableStatement(statement)) continue;
+      for (const declaration of statement.declarationList.declarations) {
+        if (!ts.isIdentifier(declaration.name)) continue;
+        const name = declaration.name.text;
+        let pointId = null;
+        const initializer = declaration.initializer && unwrap(declaration.initializer);
+        if (initializer && ts.isCallExpression(initializer) && ts.isIdentifier(initializer.expression)) {
+          const origin = importOrigin(collector, module, initializer.expression.text, initializer.expression);
+          pointId = adapterPointForOrigin(collector, origin, points);
+        }
+        if (pointId) {
+          values.set(name, pointId);
+          unsafe.delete(name);
+        } else {
+          values.delete(name);
+          unsafe.delete(name);
+        }
+      }
+    }
+    for (const name of assignmentNames(scope)) {
+      if (values.has(name)) {
+        values.delete(name);
+        unsafe.add(name);
+      }
+    }
+  }
+  return { values, unsafe };
+}
+
+function containsAdapterValue(collector, module, expression, points, variables) {
+  let found = false;
+  const visit = (node) => {
+    if (found) return;
+    if (ts.isIdentifier(node) && (variables.values.has(node.text) || variables.unsafe.has(node.text))) {
+      found = true;
+      return;
+    }
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
+      const origin = importOrigin(collector, module, node.expression.text, node.expression);
+      if (adapterPointForOrigin(collector, origin, points)) {
+        found = true;
+        return;
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(expression);
+  return found;
+}
+
+function callablePortMember(collector, portId, memberName) {
+  const separator = portId.indexOf("::");
+  const hash = portId.lastIndexOf("#");
+  if (separator < 0 || hash <= separator + 2) return false;
+  const relativeFile = portId.slice(separator + 2, hash);
+  const name = portId.slice(hash + 1);
+  const portModule = collector.loadFile(relativeFile);
+  if (!portModule) return false;
+  const origin = collector.resolveExport(portModule, name);
+  if (origin.status !== "resolved") return false;
+  let declaration = origin.declaration;
+  if (ts.isTypeAliasDeclaration(declaration)) declaration = declaration.type;
+  const members = ts.isInterfaceDeclaration(declaration) || ts.isTypeLiteralNode(declaration)
+    ? declaration.members
+    : [];
+  return members.some((member) => {
+    if (ts.isMethodSignature(member)) return staticName(member.name) === memberName;
+    return ts.isPropertySignature(member) && staticName(member.name) === memberName &&
+      member.type && ts.isFunctionTypeNode(member.type);
+  });
+}
+
+function adapterOperationIds(collector, adapterIds, memberName, points) {
+  return adapterIds.filter((adapterId) => {
+    const point = points.get(adapterId);
+    if (!point || point.status !== "declared") return false;
+    const separator = adapterId.indexOf("::");
+    if (separator < 0) return false;
+    const owner = adapterId.slice(0, separator);
+    return point.ports.some((portId) => portId.startsWith(`${owner}::`) &&
+      callablePortMember(collector, portId, memberName));
+  });
+}
+
+function adapterValue(collector, module, expression, points, variables) {
+  const node = unwrap(expression);
+  if (!node) return { ids: [], unknown: false };
+  if (ts.isIdentifier(node)) {
+    if (variables.values.has(node.text)) return { ids: [variables.values.get(node.text)], unknown: false };
+    return { ids: [], unknown: variables.unsafe.has(node.text) };
+  }
+  if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
+    const origin = importOrigin(collector, module, node.expression.text, node.expression);
+    const pointId = adapterPointForOrigin(collector, origin, points);
+    if (pointId) return { ids: [pointId], unknown: false };
+    return { ids: [], unknown: (origin.status === "unknown" || origin.status === "shadowed") &&
+      origin.imported && isLocalSpecifier(collector, origin.imported.from) };
+  }
+  if (ts.isPropertyAccessExpression(node)) {
+    const base = adapterValue(collector, module, node.expression, points, variables);
+    const memberName = staticName(node.name);
+    const ids = memberName ? adapterOperationIds(collector, base.ids, memberName, points) : [];
+    if (ids.length > 0) return { ids, unknown: false };
+    return {
+      ids: [],
+      unknown: base.unknown || base.ids.length > 0 || containsAdapterValue(collector, module, node, points, variables),
+    };
+  }
+  if (ts.isElementAccessExpression(node)) {
+    const base = adapterValue(collector, module, node.expression, points, variables);
+    return { ids: [], unknown: base.ids.length > 0 || base.unknown || containsAdapterValue(collector, module, node, points, variables) };
+  }
+  if (ts.isObjectLiteralExpression(node)) {
+    const ids = new Set();
+    let unknown = false;
+    for (const property of node.properties) {
+      if (ts.isPropertyAssignment(property)) {
+        const value = adapterValue(collector, module, property.initializer, points, variables);
+        value.ids.forEach((id) => ids.add(id));
+        unknown ||= value.unknown;
+      } else if (ts.isShorthandPropertyAssignment(property)) {
+        const value = adapterValue(collector, module, property.name, points, variables);
+        value.ids.forEach((id) => ids.add(id));
+        unknown ||= value.unknown;
+      } else if (ts.isSpreadAssignment(property)) {
+        unknown ||= containsAdapterValue(collector, module, property.expression, points, variables);
+      }
+    }
+    return { ids: [...ids], unknown };
+  }
+  if (ts.isCallExpression(node) || ts.isConditionalExpression(node) || ts.isAwaitExpression(node)) {
+    return { ids: [], unknown: containsAdapterValue(collector, module, node, points, variables) };
+  }
+  return { ids: [], unknown: false };
+}
+
+export function collectCompositionRelations(collector) {
+  const points = new Map(collector.adapterPoints.map((point) => [point.symbolId, point]));
+  for (const file of collector.files) {
+    const boundary = collector.boundary(file, COMPOSITION_NODE);
+    if (!boundary) continue;
+    const module = collector.loadFile(file);
+    if (!module) continue;
+    const queryIntegrationActive = hasActiveQueryIntegration(collector, boundary);
+    const composeSymbol = (node) => sourceSymbol(collector, file, node ?? module.sourceFile, "composition", "<module>");
+    const visit = (node) => {
+      if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
+        const origin = importOrigin(collector, module, node.expression.text, node.expression);
+        if (queryIntegrationActive) {
+          const queryBinding = queryMutationApplication(collector, module, node, boundary.owner);
+          const containing = enclosingFunction(node);
+          if (queryBinding && containing && functionLabel(containing, module.sourceFile)) {
+            const binding = sourceSymbol(collector, file, containing, "composition", "<module>");
+            sourceSymbol(collector, file, containing, "inbound-adapter", "<module>");
+            collector.addRelation("binding", binding.id, queryBinding.entryId,
+              collector.location(file, queryBinding.applicationCall), "direct-query-mutation-binding");
+          }
+        }
+        const pointId = adapterPointForOrigin(collector, origin, points);
+        const entryId = applicationEntryForOrigin(collector, origin);
+        if (pointId) {
+          const composition = composeSymbol(node);
+          collector.addRelation("composition", composition.id, pointId, collector.location(file, node), "direct-adapter-factory-call");
+        }
+        if (entryId) {
+          const composition = composeSymbol(node);
+          collector.addRelation("composition", composition.id, entryId, collector.location(file, node), "direct-application-factory-call");
+          const expected = applicationPortParameterIndices(collector, origin, boundary.owner);
+          for (const index of expected.indices) {
+            const argument = node.arguments[index];
+            if (!argument) {
+              collector.addUnknown(file, node, "missing-composition-port-argument", { owner: boundary.owner, targetId: entryId, parameter: index });
+              continue;
+            }
+            const variables = adapterVariablesAt(collector, module, argument, points);
+            const value = adapterValue(collector, module, argument, points, variables);
+            for (const adapterId of value.ids) {
+              collector.addRelation("composition", composition.id, entryId, collector.location(file, argument), `passes-adapter:${adapterId}`);
+            }
+            if (value.unknown || value.ids.length === 0) {
+              collector.addUnknown(file, argument, "unsupported-or-dynamic-composition-binding", { owner: boundary.owner, targetId: entryId });
+            }
+          }
+          if (expected.unresolved && expected.indices.length === 0) {
+            collector.addUnknown(file, node, "unresolved-composition-target-ports", { owner: boundary.owner, targetId: entryId, reasonDetail: expected.unresolved });
+          }
+        } else if (origin.status === "unknown" && origin.imported && isLocalSpecifier(collector, origin.imported.from)) {
+          collector.addUnknown(file, node, "unresolved-composition-call", { owner: boundary.owner, reasonDetail: origin.reason });
+        } else if (origin.status === "shadowed" && origin.imported) {
+          collector.addUnknown(file, node, "shadowed-composition-call", { owner: boundary.owner });
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(module.sourceFile);
+  }
+}

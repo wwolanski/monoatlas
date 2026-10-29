@@ -10,6 +10,7 @@ import uiModelPlacement from "#src/infrastructure/eslint/rules/architecture/ui-m
 import { uiModelPurityRules } from "#src/infrastructure/eslint/rules/architecture/ui-model-purity.js";
 import { coreBoundaryRules } from "#src/infrastructure/eslint/rules/architecture/core-boundaries.js";
 import { explicitPortDependencyRules } from "#src/infrastructure/eslint/rules/architecture/explicit-port-dependencies.js";
+import { portAdapterBoundaryRules } from "#src/infrastructure/eslint/rules/architecture/port-adapter-boundaries.js";
 import path from "node:path";
 
 import js from "@eslint/js";
@@ -121,6 +122,7 @@ const localArchitectureRules = {
     ...uiModelPurityRules,
     ...coreBoundaryRules,
     ...explicitPortDependencyRules,
+    ...portAdapterBoundaryRules,
     "ui-model-placement": uiModelPlacement,
 
     "public-entrypoint-only": publicEntrypointOnly,
@@ -394,6 +396,7 @@ export function createBaseEslintConfig({ effectiveConfig, resolverContext }) {
       ...Object.fromEntries(Object.keys(uiModelPurityRules).map((name) => [`local/${name}`, "error"])),
       ...Object.fromEntries(Object.keys(coreBoundaryRules).map((name) => [`local/${name}`, "error"])),
       "local/explicit-port-dependencies": "error",
+      ...Object.fromEntries(Object.keys(portAdapterBoundaryRules).map((name) => [`local/${name}`, "error"])),
       "local/ui-model-placement": "error",
 
       "local/no-self-public-entrypoint-import": [

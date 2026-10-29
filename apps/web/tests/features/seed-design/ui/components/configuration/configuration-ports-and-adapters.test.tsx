@@ -44,7 +44,7 @@ function ConfigurationHarness({ store }: { store: Store }): ReactElement {
   return <Theme><Configuration {...props} /></Theme>;
 }
 
-describe("explicit ports configuration", () => {
+describe("ports and adapters configuration", () => {
   it("toggles ports for the selected feature and updates its exported tree", () => {
     vi.stubGlobal("ResizeObserver", class {
       observe = vi.fn();
@@ -57,17 +57,17 @@ describe("explicit ports configuration", () => {
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Application" }), { button: 0 });
 
     const activeFeature = screen.getByRole("combobox", { name: "Active feature" });
-    expect(screen.getByRole("switch", { name: "Explicit ports" })).not.toBeChecked();
+    expect(screen.getByRole("switch", { name: "Ports and adapters" })).not.toBeChecked();
     fireEvent.change(activeFeature, { target: { value: "orders" } });
-    fireEvent.click(screen.getByRole("switch", { name: "Explicit ports" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Ports and adapters" }));
 
-    expect(store.getState().document.configuration.featureConfigurations.orders.extensions).toEqual({ "explicit-ports": true });
+    expect(store.getState().document.configuration.featureConfigurations.orders.extensions).toEqual({ "ports-and-adapters": true });
     expect(store.getState().document.configuration.featureConfigurations.billing?.extensions).toBeUndefined();
-    expect(store.getState().projection.design.architecture.features.orders.extensions).toEqual({ "explicit-ports": true });
+    expect(store.getState().projection.design.architecture.features.orders.extensions).toEqual({ "ports-and-adapters": true });
     expect(store.getState().projection.project.references.find((reference) => reference.nodes.some((node) => node.nodeId === "feature.ports-dir" && node.owner === "orders"))).toBeDefined();
     expect(store.getState().projection.project.references.find((reference) => reference.nodes.some((node) => node.owner === "billing" && node.role === "feature"))?.nodes.some((node) => node.nodeId === "feature.ports-dir")).toBe(false);
 
     fireEvent.change(activeFeature, { target: { value: "billing" } });
-    expect(screen.getByRole("switch", { name: "Explicit ports" })).not.toBeChecked();
+    expect(screen.getByRole("switch", { name: "Ports and adapters" })).not.toBeChecked();
   });
 });

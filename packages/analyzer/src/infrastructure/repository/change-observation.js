@@ -7,6 +7,7 @@ import ts from "typescript";
 import { observeRepositoryPath } from "#src/infrastructure/repository/inspect-path.js";
 import { publicEntrypointsForSettings, resolveModuleSpecifier } from "#src/infrastructure/repository/module-specifier-resolver.js";
 import { getRuleControl } from "#src/domain/rules/rule-controls.js";
+import { observePortAdapterRelations } from "#src/infrastructure/repository/port-adapter-observation.js";
 
 export const contentFingerprint = (value) => `sha256:${createHash("sha256").update(value).digest("hex")}`;
 const inside = (parent, target) => target === parent || target.startsWith(`${parent}/`);
@@ -204,7 +205,16 @@ export function observeArchitectureChange(root, config, comparison, proposed = c
       parent = path.posix.dirname(parent);
     }
   }
+  const relations = comparison.change?.kind === "configure-ports-and-adapters" ? {
+    portsAndAdapters: observePortAdapterRelations({ root, config, resolverContext, scopePath: featurePath,
+      files: [...contents.keys()].filter((file) => inside(featurePath, file)),
+      sources: new Map([...contents].map(([file, text]) => [path.resolve(root, file), text])) }),
+    targetPortsAndAdapters: observePortAdapterRelations({ root, config: proposed, resolverContext, scopePath: featurePath,
+      files: [...contents.keys()].filter((file) => inside(featurePath, file)),
+      sources: new Map([...contents].map(([file, text]) => [path.resolve(root, file), text])) }),
+  } : {};
   return {
+    ...relations,
     entries: [...relevant].sort().map((target) => entries.get(target) ?? observeChangePath(root, target)),
     imports, publicEntrypointCandidates: afterEntrypoints,
     satisfyingPublicEntrypoints: afterEntrypoints.filter((entry) => entries.get(entry)?.kind === "file"),

@@ -1,6 +1,7 @@
 import { renderSeedImportBlock as importBlock } from "#src/infrastructure/generation/seed-import-order.js";
 import { createQuerySeedTooling } from "#src/infrastructure/generation/query-seed-tooling.js";
 import { exampleFilename, exampleNodeId, exampleSourceMetadata, starterSourceMetadata } from "#src/infrastructure/generation/seed-source-metadata.js";
+import { resolveQueryExamplePaths } from "#src/domain/architecture/query-example.js";
 
 const quote = JSON.stringify;
 
@@ -32,7 +33,9 @@ export function createQuerySeedSource(design, references, sourceEntries, integra
     const isBase = metadata.contentKind === "base";
     const example = Object.hasOwn(metadata, "example") ? metadata.example : activeExample;
     const sourceFilename = example && !isBase ? exampleFilename(filename) : filename;
-    const name = `${node.path}/${sourceFilename}`;
+    const name = metadata.path ?? `${node.path}/${sourceFilename}`;
+    const entryMetadata = { ...metadata };
+    delete entryMetadata.path;
     const previous = entries.get(name);
     const canReplace = previous && ((isBase && previous.contentKind === "base") ||
       (example && !isBase && previous.exampleSet === example.id));
@@ -42,7 +45,7 @@ export function createQuerySeedSource(design, references, sourceEntries, integra
       nodeId: previous?.nodeId ?? (example && !isBase ? exampleNodeId(node.nodeId, example.id, filename) : `${node.nodeId}.seed-query-${filename.replaceAll(/[/.]/g, "-")}`),
       ...(example && !isBase ? exampleSourceMetadata(example) :
         isBase ? { contentKind: "base", required: true, presence: "required", reason: metadata.reason } : starterSourceMetadata()),
-      ...(metadata.provenance ? { provenance: metadata.provenance } : {}),
+      ...(entryMetadata.provenance ? { provenance: entryMetadata.provenance } : {}),
       templateId, templateVersion: 1, open: false, allowFiles: false };
     output.push(entry);
     entries.set(name, entry);
@@ -60,10 +63,13 @@ export function createQuerySeedSource(design, references, sourceEntries, integra
     if (!integration) continue;
     activeExample = selectedExamples.find((entry) => entry.id === integration.seed.example && entry.owner === owner) ?? null;
     if (!activeExample) continue;
+    const resolvedExample = resolveQueryExamplePaths(reference);
     const feature = getNode(reference, "feature.boundary");
     const domain = getNode(reference, "feature.domain");
     const api = getNode(reference, "feature.backend-integration.infrastructure.api");
     const cache = getNode(reference, "feature.server-cache.infrastructure.api.cache");
+    const portsAndAdapters = reference.extensionRecord.some((entry) => entry.id === "ports-and-adapters" && entry.enabled);
+    const adapters = portsAndAdapters ? getNode(reference, "feature.adapters-dir") : api;
     const ui = getNode(reference, "feature.ui-components");
     const composition = getNode(reference, "feature.composition");
     getNode(reference, "feature.public-entry");
@@ -129,13 +135,13 @@ export interface OrdersPort {
   list(signal?: AbortSignal): Promise<Order[]>;
   changeStatus(id: string, status: OrderStatus): Promise<Order>;
 }
-`);
+`, { path: resolvedExample.paths.port });
     const listUseCase = add(readOperation, "list-orders.ts", `import type { OrdersPort } from ${quote(alias(port))};
 
 export function listOrders(orders: OrdersPort, signal?: AbortSignal): ReturnType<OrdersPort["list"]> {
   return orders.list(signal);
 }
-`);
+`, { path: resolvedExample.paths.listUseCase });
     const eventMode = invalidation === "events";
     const events = eventMode ? add(getNode(reference, "feature.cache-invalidation.events.application-events"), "order-events.types.ts",
       `export interface OrderStatusChangedEvent {
@@ -168,22 +174,20 @@ export async function changeOrderStatus(orders: OrdersPort, order: Order${eventP
   const updated = await orders.changeStatus(order.id, nextOrderStatus(order.status));${eventPublish}
   return updated;
 }
-`);
+`, { path: resolvedExample.paths.changeUseCase });
 
     let dtoTypes = null;
     let dtoMapper = null;
     if (contracts === "dto") {
       const dtoDirectory = getNode(reference, "feature.api-contracts.dto.api-dto");
       const mapperDirectory = getNode(reference, "feature.api-contracts.dto.api-mappers");
-      dtoTypes = add(dtoDirectory, "orders.types.ts", `import type { OrderStatus } from ${quote(alias(model))};
-
-export interface OrderDto {
+      dtoTypes = add(dtoDirectory, "orders.types.ts", `export interface OrderDto {
   readonly id: string;
   readonly item: string;
-  readonly status: OrderStatus;
+  readonly status: "pending" | "ready";
 }
 
-`);
+`, { path: resolvedExample.paths.apiDto });
       const mapperImports = importBlock([], [
         [alias(model), `import type { Order } from ${quote(alias(model))};`],
         [alias(dtoTypes), `import type { OrderDto } from ${quote(alias(dtoTypes))};`],
@@ -200,54 +204,60 @@ export function toOrder(dto: OrderDto): Order {
     const writeOperationDirectory = apiLayout === "read-write" ? "write/" : "";
     const ordersEndpoint = `/demo-api/${feature.owner}/orders`;
     const readImports = importBlock([
-      ...(dtoMapper ? [[alias(dtoMapper), `import { toOrder } from ${quote(alias(dtoMapper))};`]] : []),
       [alias(transportClient), `import { fetchJson } from ${quote(alias(transportClient))};`],
-    ], [
-      [alias(model), `import type { Order } from ${quote(alias(model))};`],
-      ...(dtoTypes ? [[alias(dtoTypes), `import type { OrderDto } from ${quote(alias(dtoTypes))};`]] : []),
-    ]);
-    const readDeclarations = dtoTypes ? "" : `interface OrderDto { readonly id: string; readonly item: string; readonly status: Order["status"]; }
-function toOrder(dto: OrderDto): Order { return { id: dto.id, item: dto.item, status: dto.status }; }`;
+    ], dtoTypes ? [[alias(dtoTypes), `import type { OrderDto } from ${quote(alias(dtoTypes))};`]] : []);
+    const readDeclarations = dtoTypes ? "" : `interface OrderDto { readonly id: string; readonly item: string; readonly status: "pending" | "ready"; }`;
     const writeImports = importBlock([
-      ...(dtoMapper ? [[alias(dtoMapper), `import { toOrder } from ${quote(alias(dtoMapper))};`]] : []),
       [alias(transportClient), `import { fetchJson } from ${quote(alias(transportClient))};`],
     ], [
-      [alias(model), `import type { Order, OrderStatus } from ${quote(alias(model))};`],
       ...(dtoTypes ? [[alias(dtoTypes), `import type { OrderDto } from ${quote(alias(dtoTypes))};`]] : []),
     ]);
-    const writeDeclarations = dtoTypes ? `interface ChangeOrderStatusDto { readonly status: OrderStatus; }` : `interface OrderDto { readonly id: string; readonly item: string; readonly status: OrderStatus; }
-interface ChangeOrderStatusDto { readonly status: OrderStatus; }
-function toOrder(dto: OrderDto): Order { return { id: dto.id, item: dto.item, status: dto.status }; }`;
+    const writeDeclarations = dtoTypes ? `interface ChangeOrderStatusDto { readonly status: "pending" | "ready"; }` : `interface OrderDto { readonly id: string; readonly item: string; readonly status: "pending" | "ready"; }
+interface ChangeOrderStatusDto { readonly status: "pending" | "ready"; }`;
     const readApi = add(api, `${readOperationDirectory}list-orders-api.ts`, `${readImports}
 
-${readDeclarations}${readDeclarations ? "\n\n" : ""}export async function listOrdersFromApi(signal?: AbortSignal): Promise<Order[]> {
+${readDeclarations}${readDeclarations ? "\n\n" : ""}export async function listOrdersFromApi(signal?: AbortSignal): Promise<OrderDto[]> {
   const orders = await fetchJson<OrderDto[]>(${quote(ordersEndpoint)}, { signal });
-  return orders.map(toOrder);
+  return orders;
 }
-`);
+`, { path: resolvedExample.paths.listApi });
     const writeApi = add(api, `${writeOperationDirectory}change-order-status-api.ts`, `${writeImports}
 
-${writeDeclarations}${writeDeclarations ? "\n\n" : ""}export async function changeOrderStatusInApi(id: string, status: OrderStatus): Promise<Order> {
+${writeDeclarations}${writeDeclarations ? "\n\n" : ""}export async function changeOrderStatusInApi(id: string, status: "pending" | "ready"): Promise<OrderDto> {
   const order = await fetchJson<OrderDto>(${quote(`${ordersEndpoint}/`)} + encodeURIComponent(id), {
     method: "PATCH", body: JSON.stringify({ status } satisfies ChangeOrderStatusDto),
   });
-  return toOrder(order);
+  return order;
 }
-`);
-    const apiGateway = add(api, "orders-api.ts", `${importBlock([
+`, { path: resolvedExample.paths.changeApi });
+    const adapterContents = `${importBlock([
       [alias(readApi), `import { listOrdersFromApi } from ${quote(alias(readApi))};`],
       [alias(writeApi), `import { changeOrderStatusInApi } from ${quote(alias(writeApi))};`],
-    ], [[alias(port), `import type { OrdersPort } from ${quote(alias(port))};`]])}
+      ...(dtoMapper ? [[alias(dtoMapper), `import { toOrder } from ${quote(alias(dtoMapper))};`]] : []),
+    ], [
+      [alias(port), `import type { OrdersPort } from ${quote(alias(port))};`],
+      [alias(model), `import type { Order } from ${quote(alias(model))};`],
+      ...(dtoTypes ? [[alias(dtoTypes), `import type { OrderDto } from ${quote(alias(dtoTypes))};`]] : []),
+    ])}
 
-export const ordersApi: OrdersPort = { list: listOrdersFromApi, changeStatus: changeOrderStatusInApi };
+const toOrderValue = (dto: ${dtoTypes ? "OrderDto" : "{ readonly id: string; readonly item: string; readonly status: \"pending\" | \"ready\" }"}): Order => ${dtoMapper ? "toOrder(dto)" : "({ id: dto.id, item: dto.item, status: dto.status })"};
+
+export const ordersApi: OrdersPort = {
+  async list(signal) { return (await listOrdersFromApi(signal)).map(toOrderValue); },
+  async changeStatus(id, status) { return toOrderValue(await changeOrderStatusInApi(id, status)); },
+};
+`;
+    const apiGateway = add(portsAndAdapters ? adapters : api, "orders-api.ts", adapterContents,
+      { path: resolvedExample.paths.adapter });
+
+    const cacheQueries = add(cache, "orders-queries.ts", `export const ordersQueryKey = ["orders", ${quote(feature.owner)}] as const;
 `);
 
-    const cacheQueries = add(cache, "orders-queries.ts", `${importBlock([
+    const queryOptions = add(composition, "orders-query-options.ts", `${importBlock([
       [alias(listUseCase), `import { listOrders } from ${quote(alias(listUseCase))};`],
       [alias(apiGateway), `import { ordersApi } from ${quote(alias(apiGateway))};`],
+      [alias(cacheQueries), `import { ordersQueryKey } from ${quote(alias(cacheQueries))};`],
     ], [])}
-
-export const ordersQueryKey = ["orders", ${quote(feature.owner)}] as const;
 
 export function ordersQueryOptions(): {
   queryKey: typeof ordersQueryKey;
@@ -256,7 +266,7 @@ export function ordersQueryOptions(): {
 } {
   return { queryKey: ordersQueryKey, queryFn: ({ signal }) => listOrders(ordersApi, signal), retry: false };
 }
-`);
+`, { path: resolvedExample.paths.queryOptions });
     const invalidateFile = add(cache, "invalidate-orders.ts", `${importBlock([
       [alias(cacheQueries), `import { ordersQueryKey } from ${quote(alias(cacheQueries))};`],
     ], [["@tanstack/query-core", `import type { QueryClient } from "@tanstack/query-core";`]])}
@@ -381,7 +391,7 @@ export function initializeOrdersComposition(queryClient: QueryClient): () => voi
       [alias(changeUseCase), `import { changeOrderStatus } from ${quote(alias(changeUseCase))};`],
       [alias(apiGateway), `import { ordersApi } from ${quote(alias(apiGateway))};`],
       ...(!eventWire ? [[alias(invalidateFile), `import { invalidateOrders } from ${quote(alias(invalidateFile))};`]] : []),
-      [alias(cacheQueries), `import { ordersQueryOptions } from ${quote(alias(cacheQueries))};`],
+      [alias(queryOptions), `import { ordersQueryOptions } from ${quote(alias(queryOptions))};`],
       [alias(component), `import { OrderList } from ${quote(alias(component))};`],
       ...(compositionScope ? [[alias(compositionScope), `import { getOrderCompositionScope } from ${quote(alias(compositionScope))};`]] : []),
     ], [
@@ -404,7 +414,7 @@ export function OrdersFeature(): ReactElement {
     saved={mutation.isSuccess} onRetry={() => { void query.refetch(); }}
     onToggleStatus={(order) => mutation.mutate(order)} />;
 }
-`);
+`, { path: resolvedExample.paths.featureComponent });
 
     const entryPath = getNode(reference, "feature.public-entry").path;
     bindings.push({ owner: feature.owner, exportName: "OrdersFeature", key: `${feature.owner}-orders`,

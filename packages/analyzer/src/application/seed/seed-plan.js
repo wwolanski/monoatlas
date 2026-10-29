@@ -40,14 +40,25 @@ function exampleTemplateValues(node, reference) {
   if (!new Set([
     "seed.example.injected-operation.composition",
     "seed.example.injected-operation.memory-adapter",
+    "seed.example.injected-operation.http-adapter",
   ]).has(node.templateId)) return undefined;
   const { specifiers } = resolveInjectedOperationExamplePaths(reference);
   if (node.templateId === "seed.example.injected-operation.memory-adapter") {
     return { contractSpecifier: specifiers.contract };
   }
+  if (node.templateId === "seed.example.injected-operation.http-adapter") {
+    return { contractSpecifier: specifiers.contract, transportSpecifier: specifiers.httpTransport };
+  }
   return {
+    contractSpecifier: specifiers.contract,
     useCaseSpecifier: specifiers.useCase,
     adapterSpecifier: specifiers.adapter,
+    httpAdapterImport: specifiers.httpAdapter
+      ? `import { createHttpOperationAdapter } from "${specifiers.httpAdapter}";\n`
+      : "",
+    httpAdapterComposition: specifiers.httpAdapter
+      ? `\nexport async function runHttpInjectedOperation(request?: typeof fetch): Promise<void> {\n  const adapter = createHttpOperationAdapter(request);\n  await runInjectedOperation(adapter, { key: "example", value: "injected operation" });\n}\n`
+      : "",
   };
 }
 
@@ -151,6 +162,32 @@ export function getArchitectureSeedPlan(reference, { includeRoots = [], selectio
   const entries = [...selected.values()].map((node) => makeEntry(renderTemplate, node, selectedReason(node), {
     templateValues: exampleTemplateValues(node, reference),
   }));
+
+  for (const example of examples.filter((entry) => entry.id === "injected-operation")) {
+    const resolved = resolveInjectedOperationExamplePaths(reference);
+    const memory = entries.find((entry) => entry.owner === example.owner && entry.templateId === "seed.example.injected-operation.memory-adapter");
+    if (memory && memory.path !== resolved.paths.adapter) entries.splice(entries.indexOf(memory), 1);
+    if (entries.some((entry) => entry.owner === example.owner && entry.path === resolved.paths.adapter)) continue;
+    const adapterNode = {
+      ...resolved.adapters,
+      path: resolved.paths.adapter,
+      nodeId: "feature.example.injected-operation.adapter",
+      owner: example.owner,
+      module: resolved.portsAndAdapters ? "ports-and-adapters" : resolved.adapters.module,
+      role: "infrastructure",
+      kind: "file",
+      technical: false,
+      presence: "optional",
+      contentKind: "example",
+      exampleSet: example.id,
+      provenance: [{ kind: "example", id: example.id, owner: example.owner, scope: "feature", source: "catalog" }],
+      templateId: "seed.example.injected-operation.memory-adapter",
+      templateVersion: 1,
+    };
+    entries.push(makeEntry(renderTemplate, adapterNode, selectedReason(adapterNode), {
+      templateValues: { contractSpecifier: resolved.specifiers.contract },
+    }));
+  }
   for (const node of selected.values()) {
     if (node.kind !== "directory" || !node.markerTemplateId && !node.required) continue;
     const hasChildren = [...selected.keys()].some((candidate) => candidate.startsWith(`${node.path}/`));
@@ -164,6 +201,8 @@ export function getArchitectureSeedPlan(reference, { includeRoots = [], selectio
   for (const example of examples) {
     const definition = architectureDecisionCatalog.examples[example.id];
     for (const item of definition.publicExports ?? []) {
+      if ((item.requires ?? []).some((extensionId) =>
+        !reference.extensionRecord.some((extension) => extension.id === extensionId && extension.enabled))) continue;
       const entry = entries.find((candidate) => candidate.nodeId === item.nodeId && candidate.owner === example.owner);
       const target = entries.find((candidate) => candidate.nodeId === item.targetNodeId && candidate.owner === example.owner);
       if (!entry || !target) throw new TypeError(`Example "${example.id}" public export target is not in the selected plan`);

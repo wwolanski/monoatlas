@@ -108,6 +108,9 @@ export function validateExplicitArchitecture(value, { featureNames = [] } = {}) 
     issues.push(issue("architecture.extensions", "type", "Architecture extensions must be an object.", "Declare every catalog extension as true or false."));
     for (const id of extensionIds) issues.push(issue(`architecture.extensions.${id}`, "required", `Architecture must declare extension ${id}.`, "Set the extension explicitly to true or false."));
   } else {
+    if (Object.hasOwn(value.extensions, "explicit-ports")) {
+      issues.push(issue("architecture.extensions.explicit-ports", "replaced", 'Replace architecture.extensions.explicit-ports with architecture.extensions.ports-and-adapters; review the feature-scoped choice.', "Set architecture.extensions.ports-and-adapters explicitly and declare a boolean for every feature override."));
+    }
     for (const id of extensionIds) if (!Object.hasOwn(value.extensions, id)) {
       issues.push(issue(`architecture.extensions.${id}`, "required", `Architecture must declare extension ${id}.`, "Set the extension explicitly to true or false."));
     }
@@ -146,6 +149,9 @@ export function validateExplicitArchitecture(value, { featureNames = [] } = {}) 
         issues.push(issue(`${field}.decisions`, "type", "Feature decisions must be an object.", "Declare every blueprint-allowed feature decision."));
       }
       if (isMapping(feature.extensions)) {
+        if (Object.hasOwn(feature.extensions, "explicit-ports")) {
+          issues.push(issue(`${field}.extensions.explicit-ports`, "replaced", `Replace ${field}.extensions.explicit-ports with ${field}.extensions.ports-and-adapters; review this feature's choice.`, `Set ${field}.extensions.ports-and-adapters explicitly.`));
+        }
         for (const id of featureExtensionIds) if (!Object.hasOwn(feature.extensions, id)) {
           issues.push(issue(`${field}.extensions.${id}`, "required", `Feature ${name} must declare extension ${id}.`, "Set the extension explicitly to true or false."));
         }

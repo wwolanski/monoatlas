@@ -8,7 +8,7 @@ import { stateChangeTasks } from "#src/application/changes/state-change-tasks.js
 import { planClientTesting } from "#src/application/changes/plan-client-testing.js";
 import runtimeCatalog from "#src/domain/architecture/seed-runtime-catalog.json" with { type: "json" };
 
-const apiVersion = "repoatlas.change-plan/v2";
+const apiVersion = "repoatlas.change-plan/v3";
 const digest = (value, operations) => operations.contentFingerprint(canonicalJson(value));
 const inside = (parent, target) => target === parent || target.startsWith(`${parent}/`);
 
@@ -24,19 +24,26 @@ function planOperations(comparison, services) {
     return { operations, tasks, blockers };
   }
   if (change.kind === "configure-tests") return { operations, tasks, blockers };
-  if (change.kind === "configure-ports") {
+  if (change.kind === "configure-ports-and-adapters") {
     if (observed.get(scope.path)?.kind !== "directory") blockers.push({ code: "feature-not-found", path: scope.path,
-      message: "configure-ports requires an existing feature directory; add the feature before planning a ports transition." });
+      message: "configure-ports-and-adapters requires an existing feature directory; add the feature before planning a ports transition." });
     const transition = comparison.portTransition;
     const files = transition?.preservedFiles ?? [];
+    const relations = [...new Map([
+      ...(transition?.relations?.before?.relations ?? []),
+      ...(transition?.relations?.targetAssessment?.relations ?? []),
+    ].map((relation) => [`${relation.kind}:${relation.source}:${relation.target}:${relation.location.file}`, relation])).values()];
     if (transition?.direction === "off-to-on") {
       task("define-application-ports", "Identify only the operations consumed by owning adapters and define their application-owned contracts in the target ports boundary. Keep the port framework independent and leave adapter implementations in infrastructure; no empty or mandatory adapter is required.", { path: transition.targetContract.portsDirectory, files });
-      task("reconcile-port-dependencies", "Update owning infrastructure imports to target only contracts in this feature's declared ports boundary, then review composition wiring and behavior. This preview does not move files, rewrite imports, or prove adapter implementation.", { path: scope.path, files });
+      task("review-output-adapters", "Review observed and declared adapter points, name the ports each supported implementation is intended to realize, and preserve their feature ownership. The graph reports declarations and recognized relations, not type compatibility or runtime behavior.", { path: transition.targetContract.adaptersDirectory, files, relations });
+      task("review-technical-integrations", "Keep transport clients, DTOs, serialization, and mapping in their declared technical API or storage boundaries. Move no code automatically and keep technical helpers separate from adapter responsibility.", { path: scope.path, files });
+      task("reconcile-port-dependencies", "Update owning adapter imports to target only contracts in this feature's declared ports boundary, then review composition wiring and behavior. This preview does not move files, rewrite imports, or prove adapter implementation.", { path: scope.path, files, relations });
     } else if (transition?.direction === "on-to-off") {
       task("review-lightweight-contracts", "Choose which existing port contracts remain beside their use cases as lightweight injected operations, and update composition wiring to preserve behavior. Disabling the boundary does not delete or move port files.", { path: scope.path, files });
-      task("review-adapter-dependencies", "Review every observed infrastructure-to-application import and decide how each contract should be organized under the lightweight variant. Disabling this extension does not establish that semantic migration is complete or change the core dependency and I/O requirements.", { path: scope.path, files });
+      task("review-adapter-dependencies", "Review every observed infrastructure-to-application import and each recognized implementation relation, then decide how each contract should be organized under the lightweight variant. Disabling this extension does not establish that semantic migration is complete or change the core dependency and I/O requirements.", { path: scope.path, files, relations });
+      task("review-technical-integrations", "Keep transport clients, DTOs, serialization, and mapping in their declared technical API or storage boundaries. Disabling ports and adapters does not erase these responsibilities.", { path: scope.path, files });
     } else {
-      task("review-ports-transition", "The requested explicit-ports setting already matches the resolved target. Review observed contracts and imports manually; a no-op preview does not verify semantic migration, adapter implementation, or composition wiring.", { path: scope.path, files });
+      task("review-ports-transition", "The requested ports-and-adapters setting already matches the resolved target. Review the current ports, adapters, technical integration boundaries, and recognized relations manually; a no-op preview does not verify semantic migration, adapter implementation, or composition wiring.", { path: scope.path, files, relations });
     }
     return { operations, tasks, blockers, requiresWork: true };
   }
@@ -175,11 +182,11 @@ export function planRepositoryChange({ root, change } = {}, operations, comparis
     message: "Review this policy change separately from code repair. The plan does not authorize weakening enforcement." });
   const configChanged = canonicalJson(parsed) !== canonicalJson(comparison.targetContract);
   if (comparison.portTransition) comparison.portTransition.policyControls = controls.filter((control) => control.field.includes("BOUNDARY-039"));
-  if (configChanged && change.kind !== "configure-ports") work.operations.unshift({ kind: "update-config", path: ".repoatlas/config.yaml", automatic: !controls.length,
+  if (configChanged && change.kind !== "configure-ports-and-adapters") work.operations.unshift({ kind: "update-config", path: ".repoatlas/config.yaml", automatic: !controls.length,
     reason: { code: "explicit-contract-change", message: "Persist only the requested local choices and explicitly proposed policy changes; preserve unrelated configuration." } });
   if (comparison.stateChange && work.tasks.length && work.operations.length) work.requiresWork = true;
   if (change.kind === "configure-tests" && work.tasks.length && work.operations.length) work.requiresWork = true;
-  if (change.kind === "configure-ports") work.requiresWork = true;
+  if (change.kind === "configure-ports-and-adapters") work.requiresWork = true;
   const { observation } = comparison;
   const model = { ...comparison };
   for (const key of ["observation", "requirements", "supported"]) delete model[key];

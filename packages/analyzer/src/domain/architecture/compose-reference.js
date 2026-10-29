@@ -3,6 +3,7 @@ import { architectureDecisionCatalog, resolveArchitectureSelections } from "#src
 import { extensionRequirements } from "#src/domain/architecture/validate-catalog.js";
 import { resolveArchitectureEffects } from "#src/domain/architecture/resolve-effects.js";
 import { resolvePolicyEffectMetadata } from "#src/domain/architecture/policy-effect-metadata.js";
+import { evaluatePortAdapterEffect, hasPortAdapterPolicyEvaluator } from "#src/domain/architecture/port-adapter-contract.js";
 import { applyStateContracts } from "#src/domain/architecture/state-contracts.js";
 
 export function composeReferenceArchitecture({ architecture, source, features, packages, tests, featureName }) {
@@ -129,7 +130,12 @@ export function composeReferenceArchitecture({ architecture, source, features, p
     if (!ruleIds.length) continue;
     const appliesToArea = (node) => Object.entries(effect.area).every(([field, values]) => values.includes(node[field]));
     for (const node of resolvedNodes) {
-      if (node.owner === effect.owner && appliesToArea(node)) {
+      const inPolicyArea = !hasPortAdapterPolicyEvaluator(effect.definitionId) ||
+        evaluatePortAdapterEffect(effect, {
+          reference: { profile: architecture.profile, version: 2, nodes: resolvedNodes },
+          node,
+        }).permission !== "out-of-scope";
+      if (node.owner === effect.owner && appliesToArea(node) && inPolicyArea) {
         node.rules = [...new Set([...node.rules, ...ruleIds])];
       }
     }

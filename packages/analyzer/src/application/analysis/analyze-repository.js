@@ -4,6 +4,7 @@ import { lintMessageRegistry, mergeRuleRegistries, validateRuleConfiguration } f
 import { createExecutionEvidence } from "#src/application/analysis/execution-evidence.js";
 import { repositoryConfigurationScope, unavailableConfigurationScope } from "#src/application/analysis/configuration-scope.js";
 import { stageSelected } from "#src/application/analysis/stages.js";
+import { createPortAdapterGraph } from "#src/domain/architecture/port-adapter-relations.js";
 
 function configurationFailure({ command, root, format, issues }) {
   const summary = diagnosticsSummary([]);
@@ -14,6 +15,7 @@ function configurationFailure({ command, root, format, issues }) {
     execution: createExecutionEvidence(),
     coverage: null,
     configuration: unavailableConfigurationScope(command),
+    portsAndAdapters: createPortAdapterGraph(),
     summary, providerSummary: summary,
   };
 }
@@ -122,6 +124,7 @@ export async function analyzeRepository(operations, {
   const execution = createExecutionEvidence();
   const lintResults = [];
   const providerDiagnostics = [];
+  let portsAndAdapters = createPortAdapterGraph();
   const context = { root: repositoryRoot, config, command, eslintArgs, registry, workspace, resolverContext, ruleApplications };
   for (const stage of stages) {
     if (!stageSelected(stage, context)) continue;
@@ -131,6 +134,7 @@ export async function analyzeRepository(operations, {
     execution.records.push(...result.execution);
     scaffoldFiles.push(...(result.scaffoldFiles ?? []));
     lintResults.push(...(result.results ?? []));
+    if (result.portsAndAdapters) portsAndAdapters = result.portsAndAdapters;
     if (stage.id !== "lint") providerDiagnostics.push(...result.diagnostics);
   }
   const uniqueDiagnostics = deduplicateDiagnostics(diagnostics);
@@ -143,6 +147,7 @@ export async function analyzeRepository(operations, {
     execution,
     configuration: repositoryConfigurationScope(config, { command, eslintArgs }),
     scaffoldFiles,
+    portsAndAdapters,
     coverage: repositoryControlCoverage({ config, registry, execution, ruleApplications, diagnostics: uniqueDiagnostics, command, eslintArgs, extension: workspace.extension, stages }),
   };
 }

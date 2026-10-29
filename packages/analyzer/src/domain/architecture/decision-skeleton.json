@@ -384,7 +384,8 @@
     "nodeId": "feature.storage-dir",
     "owner": "feature",
     "contentKind": "structural",
-    "presence": "optional"
+    "presence": "optional",
+    "responsibility": "technical-integration"
   },
   {
     "path": "{ui}",
@@ -623,7 +624,8 @@
     "contentKind": "starter",
     "templateId": "seed.starter.storage",
     "templateVersion": 1,
-    "seedSelection": "file"
+    "seedSelection": "file",
+    "responsibility": "technical-integration"
   },
   {
     "path": "{composition}/create-feature.ts",

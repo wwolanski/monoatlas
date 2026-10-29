@@ -13,12 +13,13 @@ import { getSeedDecisionAvailability } from "@web/features/seed-design/domain/se
 import layoutStyles from "@web/features/seed-design/ui/components/configuration/configuration-layout.module.css";
 import type { ConfigurationProps } from "@web/features/seed-design/ui/components/configuration/configuration-panel.types.js";
 import styles from "@web/features/seed-design/ui/components/configuration/configuration-policy-effects.module.css";
+import { PortsAndAdaptersDeclarations } from "@web/features/seed-design/ui/components/configuration/ports-and-adapters-declarations.js";
 
 
 import type { ReactElement } from "react";
 
 
-export function ConfigurationModules({ moduleIds, options, reference, featureName, updatePreset, updateDecision, updateExtension, policyModel, onTogglePolicyEffects, policyFocus = null, attentionTarget, onAttentionAcknowledged, decisionRecord = [] }: ConfigurationProps & { moduleIds: readonly string[]; policyFocus?: { decisionId: string; owner: string } | null; attentionTarget?: ConfigurationProps["configurationTarget"]; onAttentionAcknowledged?: () => void; onTogglePolicyEffects?: (decisionId: string, owner: string, trigger: HTMLButtonElement) => void }): ReactElement {
+export function ConfigurationModules({ moduleIds, options, reference, featureName, selection, updatePreset, updateDecision, updateExtension, policyModel, onTogglePolicyEffects, policyFocus = null, attentionTarget, onAttentionAcknowledged, decisionRecord = [] }: ConfigurationProps & { moduleIds: readonly string[]; policyFocus?: { decisionId: string; owner: string } | null; attentionTarget?: ConfigurationProps["configurationTarget"]; onAttentionAcknowledged?: () => void; onTogglePolicyEffects?: (decisionId: string, owner: string, trigger: HTMLButtonElement) => void }): ReactElement {
   const activeExtensionIds = new Set(extensions.filter(([id]) => options.extensions[id]).map(([id]) => id));
   const moduleCards = moduleIds.map((id) => {
     const extension = extensions.find(([, definition]) => definition.module === id);
@@ -51,7 +52,7 @@ export function ConfigurationModules({ moduleIds, options, reference, featureNam
           module.scope === "repository" ? {} : { featureName: normalizedFeatureName });
         const extensionId = extension?.[0];
         const extensionDefinition = extension?.[1];
-        const localFeatureExtension = extensionId === "explicit-ports";
+        const localFeatureExtension = extensionId === "ports-and-adapters";
         const requested = extensionId
           ? localFeatureExtension
             ? reference.architecture.features[normalizedFeatureName]?.extensions?.[extensionId] ?? options.extensions[extensionId]
@@ -70,6 +71,7 @@ export function ConfigurationModules({ moduleIds, options, reference, featureNam
             {extensionId && extensionDefinition && <button className={`${layoutStyles["capability-switch"]}`} type="button" role="switch" aria-label={extensionDefinition.label} aria-checked={requested} disabled={!canEnable} data-color={module.identity.color} onClick={() => updateExtension(extensionId, !requested, localFeatureExtension ? normalizedFeatureName : undefined)}><span>{requested ? "On" : "Off"}</span><span className={`${layoutStyles["switch-track"]}`} aria-hidden="true"><span className={`${layoutStyles["switch-thumb"]}`} /></span></button>}
           </div>
           <p className={`${layoutStyles["module-card-description"]}`}>{module.description}</p>
+          {id === "ports-and-adapters" && requested && <PortsAndAdaptersDeclarations reference={reference} examples={selection.examples} owner={normalizedFeatureName} />}
           <p className={layoutStyles["configuration-field-hint"]}>{module.scope === "repository" ? "Repository-wide choices stay the same when you switch the active feature." : `Choices below apply to ${normalizedFeatureName}.`}</p>
           </div>
           {ownedDecisions.filter(([decisionId, definition]) => architectureRequirementsEnabled(definition.requires, options.extensions) &&

@@ -1,0 +1,563 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+import { afterEach, describe, expect, it } from "vitest";
+
+import { collectPortAdapterFacts } from "@/infrastructure/repository/port-adapter-facts.js";
+
+const roots = [];
+
+function repository() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-port-adapter-"));
+  roots.push(root);
+  return root;
+}
+
+function write(root, relative, source) {
+  const filename = path.join(root, relative);
+  fs.mkdirSync(path.dirname(filename), { recursive: true });
+  fs.writeFileSync(filename, source);
+  return filename;
+}
+
+function featureNodes(name, pathBase = `src/features/${name}`) {
+  return [
+    { nodeId: "feature.application", owner: name, path: `${pathBase}/application`, role: "application", kind: "directory" },
+    { nodeId: "feature.ports-dir", owner: name, path: `${pathBase}/application/ports`, role: "application", kind: "directory" },
+    { nodeId: "feature.infrastructure", owner: name, path: `${pathBase}/infrastructure`, role: "infrastructure", kind: "directory" },
+    { nodeId: "feature.adapters-dir", owner: name, path: `${pathBase}/infrastructure/adapters`, role: "infrastructure", kind: "directory" },
+    { nodeId: "feature.composition", owner: name, path: `${pathBase}/composition`, role: "composition", kind: "directory" },
+    { nodeId: "feature.ui", owner: name, path: `${pathBase}/ui`, role: "ui", kind: "directory" },
+  ];
+}
+
+function references(...names) {
+  return names.flatMap((name) => featureNodes(name));
+}
+
+function queryFeatureReference(name) {
+  return {
+    profile: "feature-layered",
+    version: 2,
+    decisionRecord: [{ id: "server-cache-library", value: "tanstack-query", active: true }],
+    extensionRecord: [{ id: "server-cache", enabled: true }],
+    nodes: featureNodes(name),
+  };
+}
+
+function settings(root) {
+  return { root, alias: "@", paths: { source: "src", features: "src/features" } };
+}
+
+afterEach(() => {
+  for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
+});
+
+describe("collectPortAdapterFacts", () => {
+  it("resolves named type-only re-exports and multiple explicitly declared ports", () => {
+    const root = repository();
+    const ports = write(root, "src/features/orders/application/ports/order-port.ts", `
+      export interface OrderPort { load(id: string): Promise<OrderDto>; }
+      export type AuditPort = { write(event: string): void };
+      export interface OrderDto { id: string }
+    `);
+    const barrel = write(root, "src/features/orders/application/ports/index.ts", `
+      export type { OrderPort as ReadOrderPort, AuditPort } from "./order-port.js";
+    `);
+    const adapter = write(root, "src/features/orders/infrastructure/adapters/http-order.ts", `
+      import type { ReadOrderPort, AuditPort } from "@/features/orders/application/ports/index.js";
+      export const createHttpOrderAdapter: () => ReadOrderPort & AuditPort = () => ({
+        load: async (id) => ({ id }), write: () => {},
+      });
+      export const createSatisfiesAdapter = { load: () => ({ id: "" }), write: () => {} } satisfies ReadOrderPort & AuditPort;
+      export const retryCount = 3;
+      const privateHelper = () => 1;
+    `);
+
+    const graph = collectPortAdapterFacts({
+      root,
+      settings: settings(root),
+      references: [{ profile: "feature-layered", version: 2, nodes: references("orders") }],
+      files: [ports, barrel, adapter],
+    });
+
+    expect(graph.apiVersion).toBe("repoatlas.ports-and-adapters/v1");
+    expect(graph.status).toBe("observed");
+    expect(graph.symbols.filter((symbol) => symbol.responsibilities.includes("outbound-port")).map((symbol) => symbol.name).sort())
+      .toEqual(["AuditPort", "OrderPort"]);
+    expect(graph.adapterPoints).toHaveLength(2);
+    expect(graph.adapterPoints.find((point) => point.name === "createHttpOrderAdapter")).toMatchObject({ status: "declared", ports: expect.any(Array) });
+    expect(graph.adapterPoints.find((point) => point.name === "createHttpOrderAdapter").ports).toHaveLength(2);
+    expect(graph.adapterPoints.find((point) => point.name === "createSatisfiesAdapter")?.status).toBe("declared");
+    expect(graph.relations.filter((relation) => relation.kind === "implementation")).toHaveLength(4);
+  });
+
+  it("distinguishes a missing declaration, resolved helper, foreign port, and unresolved type", () => {
+    const root = repository();
+    const orderPort = write(root, "src/features/orders/application/ports/order-port.ts", `export interface OrderPort { load(): string }`);
+    write(root, "src/features/orders/application/ports/helpers.ts", `export interface Options { retry: number }`);
+    const billingPort = write(root, "src/features/billing/application/ports/order-port.ts", `export interface BillingPort { load(): string }`);
+    const adapter = write(root, "src/features/orders/infrastructure/adapters/adapters.ts", `
+      import type { Options } from "../../application/ports/helpers.js";
+      import type { BillingPort } from "../../../billing/application/ports/order-port.js";
+      import type { MissingPort } from "../../application/ports/missing.js";
+      export function missing() { return { load() { return ""; } }; }
+      export const helperOnly: Options = { retry: 1 };
+      export const foreignOnly: BillingPort = { load: () => "" };
+      export const unresolved: MissingPort = {};
+    `);
+
+    const graph = collectPortAdapterFacts({
+      root,
+      settings: settings(root),
+      references: [{ profile: "feature-layered", version: 2, nodes: [...references("orders"), ...featureNodes("billing")] }],
+      files: [orderPort, billingPort, adapter],
+    });
+    const points = new Map(graph.adapterPoints.map((point) => [point.name, point]));
+
+    expect(points.get("missing").status).toBe("missing");
+    expect(points.get("helperOnly")).toMatchObject({ status: "invalid", ports: [] });
+    expect(points.get("foreignOnly")).toMatchObject({ status: "invalid", ports: expect.arrayContaining([expect.stringContaining("billing::")]) });
+    expect(points.get("unresolved").status).toBe("unknown");
+    expect(graph.status).toBe("unknown");
+  });
+
+  it("reports unsupported named adapter aliases as unknown without creating points", () => {
+    const root = repository();
+    const port = write(root, "src/features/orders/application/ports/order-port.ts", `export interface OrderPort { run(): void }`);
+    const adapter = write(root, "src/features/orders/infrastructure/adapters/aliases.ts", `
+      import type { OrderPort } from "../../application/ports/order-port.js";
+      const actual: OrderPort = { run() {} };
+      export const make = actual;
+    `);
+    const graph = collectPortAdapterFacts({
+      root,
+      settings: settings(root),
+      references: [{ nodes: references("orders") }],
+      files: [port, adapter],
+    });
+
+    expect(graph.adapterPoints).toEqual([]);
+    expect(graph.unknown.some((entry) => entry.reason === "unsupported-adapter-declaration" && entry.name === "make")).toBe(true);
+  });
+
+  it("traces inherited adapter contracts through local interfaces", () => {
+    const root = repository();
+    const port = write(root, "src/features/orders/application/ports/order-port.ts", `export interface OrderPort { load(): string }`);
+    const adapter = write(root, "src/features/orders/infrastructure/adapters/memory.ts", `
+      import type { OrderPort } from "../../application/ports/order-port.js";
+      interface MemoryAdapter extends OrderPort { clear(): void }
+      export function createMemoryAdapter(): MemoryAdapter { return { load: () => "", clear() {} }; }
+    `);
+    const graph = collectPortAdapterFacts({
+      root,
+      settings: settings(root),
+      references: [{ nodes: references("orders") }],
+      files: [port, adapter],
+    });
+
+    expect(graph.adapterPoints[0]).toMatchObject({ status: "declared", ports: [expect.stringContaining("orders::")] });
+    expect(graph.relations.some((relation) => relation.kind === "implementation" && relation.provenance === "explicit-exported-adapter-type")).toBe(true);
+  });
+
+  it("does not treat nested, generic, array, or union port references as adapter implementations", () => {
+    const root = repository();
+    const port = write(root, "src/features/orders/application/ports/order-port.ts", `export interface OrderPort { run(): void }`);
+    const adapter = write(root, "src/features/orders/infrastructure/adapters/wrapped.ts", `
+      import type { OrderPort } from "../../application/ports/order-port.js";
+      interface Wrapper { nested: OrderPort }
+      export function array(): OrderPort[] { return []; }
+      export function union(): OrderPort | string { return ""; }
+      export function promise(): Promise<OrderPort> { return Promise.resolve({ run() {} }); }
+      export function wrapped(): Wrapper { return { nested: { run() {} } }; }
+      export const nested: { nested: OrderPort } = { nested: { run() {} } };
+    `);
+    const graph = collectPortAdapterFacts({
+      root,
+      settings: settings(root),
+      references: [{ nodes: references("orders") }],
+      files: [port, adapter],
+    });
+    const points = new Map(graph.adapterPoints.map((point) => [point.name, point]));
+
+    expect(points.get("array")?.status).toBe("unknown");
+    expect(points.get("union")?.status).toBe("unknown");
+    expect(points.get("promise")?.status).toBe("unknown");
+    expect(points.get("wrapped")?.status).toBe("invalid");
+    expect(points.get("nested")?.status).toBe("invalid");
+    expect(graph.relations.filter((relation) => relation.kind === "implementation")).toEqual([]);
+  });
+
+  it("keeps ambiguous module targets unknown", () => {
+    const root = repository();
+    const first = write(root, "src/features/orders/application/ports/ambiguous.ts", `export interface AmbiguousPort { load(): string }`);
+    const second = write(root, "src/features/orders/application/ports/ambiguous.tsx", `export interface AmbiguousPort { load(): string }`);
+    const adapter = write(root, "src/features/orders/infrastructure/adapters/ambiguous.ts", `
+      import type { AmbiguousPort } from "../../application/ports/ambiguous.js";
+      export const createAmbiguous: AmbiguousPort = { load: () => "" };
+    `);
+    const graph = collectPortAdapterFacts({
+      root,
+      settings: settings(root),
+      references: [{ nodes: references("orders") }],
+      files: [first, second, adapter],
+    });
+
+    expect(graph.adapterPoints[0]?.status).toBe("unknown");
+    expect(graph.unknown.some((entry) => entry.reason === "unresolved-or-ambiguous-module")).toBe(true);
+  });
+
+  it("recognizes generated port example files through their owning ports boundary", () => {
+    const root = repository();
+    const examplePort = write(root, "src/features/orders/application/ports/_order-port.example.ts", `export interface OrderPort { load(): string }`);
+    const adapter = write(root, "src/features/orders/infrastructure/adapters/order-adapter.ts", `
+      import type { OrderPort } from "../../application/ports/_order-port.example.js";
+      export function createOrderAdapter(): OrderPort { return { load: () => "order" }; }
+    `);
+    const nodes = references("orders");
+    nodes.push({
+      nodeId: "feature.example.injected-operation.port-contract",
+      owner: "orders",
+      path: "src/features/orders/application/ports/_order-port.example.ts",
+      role: "application",
+      kind: "file",
+    });
+    const graph = collectPortAdapterFacts({
+      root,
+      settings: settings(root),
+      references: [{ profile: "feature-layered", version: 2, nodes }],
+      files: [examplePort, adapter],
+    });
+
+    expect(graph.adapterPoints[0].status).toBe("declared");
+    expect(graph.symbols.some((symbol) => symbol.file.endsWith("_order-port.example.ts") && symbol.responsibilities.includes("outbound-port"))).toBe(true);
+  });
+
+  it("recognizes typed application use, direct UI binding, and factory composition", () => {
+    const root = repository();
+    const port = write(root, "src/features/orders/application/ports/order-port.ts", `export interface OrderPort { load(): string }`);
+    const application = write(root, "src/features/orders/application/place-order.ts", `
+      import type { OrderPort } from "./ports/order-port.js";
+      export function placeOrder(dependencies: { order: OrderPort }, options: { signal: AbortSignal }) {
+        return dependencies.order.load();
+      }
+    `);
+    const adapter = write(root, "src/features/orders/infrastructure/adapters/memory-order.ts", `
+      import type { OrderPort } from "../../application/ports/order-port.js";
+      export function createMemoryOrder(): OrderPort { return { load: () => "order" }; }
+    `);
+    const composition = write(root, "src/features/orders/composition/create-orders.ts", `
+      import { placeOrder } from "../application/place-order.js";
+      import { createMemoryOrder } from "../infrastructure/adapters/memory-order.js";
+      export function createOrders() { return placeOrder({ order: createMemoryOrder() }); }
+    `);
+    const ui = write(root, "src/features/orders/ui/order-button.ts", `
+      import { placeOrder } from "../application/place-order.js";
+      export function onClick() { return placeOrder({ order: { load: () => "ui" } }); }
+    `);
+
+    const graph = collectPortAdapterFacts({
+      root,
+      settings: settings(root),
+      references: [{ profile: "feature-layered", version: 2, nodes: references("orders") }],
+      files: [port, application, adapter, composition, ui],
+    });
+
+    expect(graph.relations.some((relation) => relation.kind === "use" && relation.provenance === "typed-application-parameter")).toBe(true);
+    expect(graph.relations.some((relation) => relation.kind === "binding" && relation.provenance === "direct-ui-application-call")).toBe(true);
+    expect(graph.relations.some((relation) => relation.kind === "composition" && relation.provenance === "direct-adapter-factory-call")).toBe(true);
+    expect(graph.relations.some((relation) => relation.kind === "composition" && relation.provenance.startsWith("passes-adapter:"))).toBe(true);
+  });
+
+  it("recognizes direct TanStack Query mutation bindings in a user-named composition file", () => {
+    const root = repository();
+    const application = write(root, "src/features/orders/application/change-order.ts", `
+      export function changeOrderStatus(status: string) { return status; }
+    `);
+    const component = write(root, "src/features/orders/composition/order-controls.tsx", `
+      import { useMutation as useChangeOrder } from "@tanstack/react-query";
+      import { changeOrderStatus } from "../application/change-order.js";
+      export function OrdersFeature() {
+        return useChangeOrder({ mutationFn: (status: string) => changeOrderStatus(status) });
+      }
+    `);
+    const graph = collectPortAdapterFacts({
+      root,
+      settings: settings(root),
+      references: [queryFeatureReference("orders")],
+      files: [application, component],
+    });
+    const componentSymbol = graph.symbols.find((symbol) => symbol.name === "OrdersFeature");
+
+    expect(componentSymbol?.responsibilities).toEqual(expect.arrayContaining(["composition", "inbound-adapter"]));
+    expect(graph.relations.some((relation) => relation.kind === "binding" &&
+      relation.source === componentSymbol?.id && relation.target.endsWith("#changeOrderStatus") &&
+      relation.provenance === "direct-query-mutation-binding")).toBe(true);
+  });
+
+  it("does not classify a shadowed Query hook call as an inbound binding", () => {
+    const root = repository();
+    const application = write(root, "src/features/orders/application/change-order.ts", `
+      export function changeOrderStatus(status: string) { return status; }
+    `);
+    const component = write(root, "src/features/orders/composition/_orders-feature.example.tsx", `
+      import { useMutation as useChangeOrder } from "@tanstack/react-query";
+      import { changeOrderStatus } from "../application/change-order.js";
+      export function OrdersFeature(useChangeOrder: (options: unknown) => unknown) {
+        return useChangeOrder({ mutationFn: (status: string) => changeOrderStatus(status) });
+      }
+    `);
+    const graph = collectPortAdapterFacts({
+      root,
+      settings: settings(root),
+      references: [queryFeatureReference("orders")],
+      files: [application, component],
+    });
+    const componentSymbol = graph.symbols.find((symbol) => symbol.name === "OrdersFeature");
+
+    expect(componentSymbol?.responsibilities).toEqual(["composition"]);
+    expect(graph.relations.some((relation) => relation.kind === "binding" && relation.source === componentSymbol?.id)).toBe(false);
+  });
+
+  it("does not classify ordinary composition calls as inbound bindings", () => {
+    const root = repository();
+    const application = write(root, "src/features/orders/application/change-order.ts", `
+      export function changeOrderStatus(status: string) { return status; }
+    `);
+    const composition = write(root, "src/features/orders/composition/create-orders.ts", `
+      import { changeOrderStatus } from "../application/change-order.js";
+      export function createOrders() { return changeOrderStatus("pending"); }
+    `);
+    const graph = collectPortAdapterFacts({
+      root,
+      settings: settings(root),
+      references: [queryFeatureReference("orders")],
+      files: [application, composition],
+    });
+    const compositionSymbol = graph.symbols.find((symbol) => symbol.name === "createOrders");
+
+    expect(compositionSymbol?.responsibilities).toEqual(["composition"]);
+    expect(graph.relations.some((relation) => relation.kind === "binding" && relation.source === compositionSymbol?.id)).toBe(false);
+  });
+
+  it("keeps wrapped, reassigned, and shadowed composition values unknown", () => {
+    const root = repository();
+    const port = write(root, "src/features/orders/application/ports/order-port.ts", `export interface OrderPort { load(): string }`);
+    const application = write(root, "src/features/orders/application/place-order.ts", `
+      import type { OrderPort } from "./ports/order-port.js";
+      export function placeOrder(dependencies: { order: OrderPort }) { return dependencies.order.load(); }
+    `);
+    const adapter = write(root, "src/features/orders/infrastructure/adapters/memory-order.ts", `
+      import type { OrderPort } from "../../application/ports/order-port.js";
+      export function createMemoryOrder(): OrderPort { return { load: () => "order" }; }
+    `);
+    const composition = write(root, "src/features/orders/composition/create-orders.ts", `
+      import { placeOrder } from "../application/place-order.js";
+      import { createMemoryOrder } from "../infrastructure/adapters/memory-order.js";
+      export function wrapped() { return placeOrder(wrap(createMemoryOrder())); }
+      export function reassigned() {
+        let order = createMemoryOrder();
+        order = getReplacement();
+        return placeOrder({ order });
+      }
+      export function shadowed(placeOrder) { return placeOrder({ order: createMemoryOrder() }); }
+    `);
+    const graph = collectPortAdapterFacts({
+      root,
+      settings: settings(root),
+      references: [{ profile: "feature-layered", version: 2, nodes: references("orders") }],
+      files: [port, application, adapter, composition],
+    });
+
+    expect(graph.relations.some((relation) => relation.provenance.startsWith("passes-adapter:"))).toBe(false);
+    expect(graph.relations.filter((relation) => relation.kind === "composition" && relation.provenance === "direct-application-factory-call")).toHaveLength(2);
+    expect(graph.unknown.some((entry) => entry.reason === "unsupported-or-dynamic-composition-binding")).toBe(true);
+  });
+
+  it("does not prove composition through loop shadows or destructuring reassignment", () => {
+    const root = repository();
+    const port = write(root, "src/features/orders/application/ports/order-port.ts", `export interface OrderPort { load(): string }`);
+    const application = write(root, "src/features/orders/application/place-order.ts", `
+      import type { OrderPort } from "./ports/order-port.js";
+      export function placeOrder(dependencies: { order: OrderPort }) { return dependencies.order.load(); }
+    `);
+    const adapter = write(root, "src/features/orders/infrastructure/adapters/memory-order.ts", `
+      import type { OrderPort } from "../../application/ports/order-port.js";
+      export function createMemoryOrder(): OrderPort { return { load: () => "order" }; }
+    `);
+    const composition = write(root, "src/features/orders/composition/create-orders.ts", `
+      import { placeOrder } from "../application/place-order.js";
+      import { createMemoryOrder } from "../infrastructure/adapters/memory-order.js";
+      for (const placeOrder of [() => {}]) placeOrder({ order: createMemoryOrder() });
+      for (const createMemoryOrder in {}) placeOrder({ order: createMemoryOrder() });
+      for (let createMemoryOrder = () => {}; false; createMemoryOrder()) placeOrder({ order: createMemoryOrder() });
+      const sharedOrder = createMemoryOrder();
+      function parameterShadow(sharedOrder) { placeOrder({ order: sharedOrder }); }
+      for (const sharedOrder of []) placeOrder({ order: sharedOrder });
+      function reassigned() {
+        let order = createMemoryOrder();
+        ({ order } = getReplacement());
+        placeOrder({ order });
+      }
+      function arrayReassigned() {
+        let order = createMemoryOrder();
+        [order] = [getReplacement()];
+        placeOrder({ order });
+      }
+      function incremented() {
+        let order = createMemoryOrder();
+        order++;
+        placeOrder({ order });
+      }
+    `);
+    const graph = collectPortAdapterFacts({
+      root,
+      settings: settings(root),
+      references: [{ nodes: references("orders") }],
+      files: [port, application, adapter, composition],
+    });
+
+    expect(graph.relations.some((relation) => relation.provenance.startsWith("passes-adapter:"))).toBe(false);
+    expect(graph.relations.filter((relation) => relation.provenance === "direct-application-factory-call")).toHaveLength(7);
+    expect(graph.relations.some((relation) => relation.provenance === "direct-adapter-factory-call" && relation.location.line === 4)).toBe(true);
+    expect(graph.relations.some((relation) => relation.provenance === "direct-adapter-factory-call" && relation.location.line === 5)).toBe(false);
+    expect(graph.unknown.some((entry) => entry.reason === "shadowed-composition-call")).toBe(true);
+    expect(graph.unknown.some((entry) => entry.reason === "unsupported-or-dynamic-composition-binding")).toBe(true);
+  });
+
+  it("keeps nested import-type qualifiers unknown instead of matching their final name", () => {
+    const root = repository();
+    const port = write(root, "src/features/orders/application/ports/order-port.ts", `export interface OrderPort { load(): string }`);
+    const adapter = write(root, "src/features/orders/infrastructure/adapters/nested.ts", `
+      export const createNested: import("../../application/ports/order-port.js").Other.OrderPort = { load: () => "" };
+    `);
+    const graph = collectPortAdapterFacts({
+      root,
+      settings: settings(root),
+      references: [{ nodes: references("orders") }],
+      files: [port, adapter],
+    });
+
+    expect(graph.adapterPoints[0]?.status).toBe("unknown");
+    expect(graph.adapterPoints[0]?.ports).toEqual([]);
+    expect(graph.unknown.some((entry) => entry.reason === "unsupported-import-type")).toBe(true);
+  });
+
+  it("recognizes declared port operations and leaves arbitrary adapter members unknown", () => {
+    const root = repository();
+    const port = write(root, "src/features/orders/application/ports/order-port.ts", `export interface OrderPort { run(): void }`);
+    const application = write(root, "src/features/orders/application/run-order.ts", `
+      import type { OrderPort } from "./ports/order-port.js";
+      export function runOrder(input: { operation: OrderPort["run"] }) {}
+    `);
+    const adapter = write(root, "src/features/orders/infrastructure/adapters/memory.ts", `
+      import type { OrderPort } from "../../application/ports/order-port.js";
+      export const createMemoryOrder = (): OrderPort & { metadata: string } => ({ run() {}, metadata: "memory" });
+    `);
+    const composition = write(root, "src/features/orders/composition/run-order.ts", `
+      import { runOrder } from "../application/run-order.js";
+      import { createMemoryOrder } from "../infrastructure/adapters/memory.js";
+      export function validOperation() { return runOrder({ operation: createMemoryOrder().run }); }
+      export function invalidMember() { return runOrder({ operation: createMemoryOrder().metadata }); }
+    `);
+    const graph = collectPortAdapterFacts({
+      root,
+      settings: settings(root),
+      references: [{ nodes: references("orders") }],
+      files: [port, application, adapter, composition],
+    });
+
+    const passes = graph.relations.filter((relation) => relation.provenance.startsWith("passes-adapter:"));
+    expect(passes).toHaveLength(1);
+    expect(passes[0].location.line).toBe(4);
+    expect(graph.unknown.some((entry) => entry.reason === "unsupported-or-dynamic-composition-binding" && entry.line === 5)).toBe(true);
+  });
+
+  it("recognizes exported JavaScript JSDoc ports and leaves default adapter exports unknown", () => {
+    const root = repository();
+    const port = write(root, "src/features/orders/application/ports/order-port.js", `
+      /** @typedef {{ load(): void }} OrderPort */
+      export { OrderPort };
+    `);
+    const moduleScopedPort = write(root, "src/features/orders/application/ports/audit-port.js", `
+      /** @typedef {{ write(event: string): void }} AuditPort */
+      export {};
+    `);
+    const application = write(root, "src/features/orders/application/run-order.js", `
+      /** @param {import("./ports/order-port.js").OrderPort} orderPort */
+      export function runOrder(orderPort) {}
+    `);
+    const adapter = write(root, "src/features/orders/infrastructure/adapters/memory.js", `
+      /** @type {import("../../application/ports/order-port.js").OrderPort} */
+      export const createMemoryOrder = () => ({ load() {} });
+      /** @type {import("../../application/ports/audit-port.js").AuditPort} */
+      export const createAuditOrder = () => ({ write() {} });
+      const createDefaultOrder = () => ({ load() {} });
+      export { createDefaultOrder as default };
+    `);
+    const graph = collectPortAdapterFacts({
+      root,
+      settings: settings(root),
+      references: [{ nodes: references("orders") }],
+      files: [port, moduleScopedPort, application, adapter],
+    });
+
+    expect(graph.symbols.some((symbol) => symbol.name === "OrderPort" && symbol.responsibilities.includes("outbound-port"))).toBe(true);
+    expect(graph.symbols.some((symbol) => symbol.name === "AuditPort" && symbol.responsibilities.includes("outbound-port"))).toBe(true);
+    expect(graph.adapterPoints.find((point) => point.name === "createMemoryOrder")?.status).toBe("declared");
+    expect(graph.adapterPoints.find((point) => point.name === "createAuditOrder")?.status).toBe("declared");
+    expect(graph.relations.some((relation) => relation.kind === "use" && relation.provenance === "typed-application-parameter")).toBe(true);
+    expect(graph.adapterPoints.some((point) => point.name === "default")).toBe(false);
+    expect(graph.unknown.some((entry) => entry.reason === "unsupported-default-adapter-export")).toBe(true);
+  });
+
+  it("supports JSDoc port declarations from import types and preserves unsupported wrappers as unknown", () => {
+    const root = repository();
+    const port = write(root, "src/features/orders/application/ports/order-port.ts", `export interface OrderPort { load(): void }`);
+    const adapter = write(root, "src/features/orders/infrastructure/adapters/order-adapter.js", `
+      /** @type {import("../../application/ports/order-port.js").OrderPort} */
+      export const createOrderAdapter = () => ({ load() {} });
+      /** @returns {import("../../application/ports/order-port.js").OrderPort} */
+      export function createWithReturn() { return { load() {} }; }
+      /** @typedef {import("../../application/ports/order-port.js").OrderPort} OrderPort */
+      /** @type {OrderPort} */
+      export const createWithTypedef = () => ({ load() {} });
+      export const wrapped = wrap(createOrderAdapter());
+    `);
+    const graph = collectPortAdapterFacts({
+      root,
+      settings: settings(root),
+      references: [{ profile: "feature-layered", version: 2, nodes: references("orders") }],
+      files: [port, adapter],
+    });
+
+    expect(graph.adapterPoints.find((point) => point.name === "createOrderAdapter")?.status).toBe("declared");
+    expect(graph.adapterPoints.find((point) => point.name === "createWithReturn")?.status).toBe("declared");
+    expect(graph.adapterPoints.find((point) => point.name === "createWithTypedef")?.status).toBe("declared");
+    expect(graph.unknown.some((entry) => entry.reason === "unsupported-adapter-wrapper")).toBe(true);
+    expect(graph.adapterPoints.some((point) => point.name === "wrapped")).toBe(false);
+  });
+
+  it("throws on parser failures and accepts lintText source overrides", () => {
+    const root = repository();
+    const filename = path.join(root, "src/features/orders/infrastructure/adapters/broken.ts");
+    expect(() => collectPortAdapterFacts({
+      root,
+      settings: settings(root),
+      references: [{ nodes: references("orders") }],
+      files: [filename],
+      sources: new Map([[filename, "export function broken( { "]]),
+    })).toThrow(/Unable to parse/);
+
+    const lintFile = path.join(root, "src/features/orders/infrastructure/adapters/lint.ts");
+    const graph = collectPortAdapterFacts({
+      root,
+      settings: settings(root),
+      references: [{ nodes: references("orders") }],
+      files: [lintFile],
+      sources: new Map([[lintFile, "export function linted() {}"]]),
+    });
+    expect(graph.adapterPoints[0]).toMatchObject({ name: "linted", status: "missing" });
+  });
+});
