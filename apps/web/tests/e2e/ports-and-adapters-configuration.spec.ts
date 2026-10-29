@@ -9,9 +9,6 @@ test("keeps ports and adapters local to the selected feature in the tree and exp
   await configuration.getByRole("textbox", { name: "New feature name", exact: true }).fill("billing");
   await configuration.getByRole("button", { name: "Add feature", exact: true }).click();
 
-  await configuration.getByRole("tab", { name: "Seed", exact: true }).click();
-  await configuration.getByRole("checkbox", { name: "Include Injected operation example for billing", exact: true }).check();
-
   await configuration.getByRole("tab", { name: "Application", exact: true }).click();
   const activeFeature = configuration.getByRole("combobox", { name: "Active feature", exact: true });
   await expect(activeFeature).toHaveValue("billing");
@@ -19,6 +16,26 @@ test("keeps ports and adapters local to the selected feature in the tree and exp
   await expect(ports).not.toBeChecked();
   await ports.click();
   await expect(ports).toBeChecked();
+
+  const search = page.getByRole("textbox", { name: "Search structure", exact: true });
+  for (const directory of ["application/ports", "infrastructure/adapters"]) {
+    const path = `client/src/features/billing/${directory}`;
+    await search.fill(path);
+    await expect(page.getByRole("button", { name: `Inspect ${path}`, exact: true })).toBeVisible();
+  }
+  await ports.click();
+  await expect(ports).not.toBeChecked();
+  for (const directory of ["application/ports", "infrastructure/adapters"]) {
+    const path = `client/src/features/billing/${directory}`;
+    await search.fill(path);
+    await expect(page.getByRole("button", { name: `Inspect ${path}`, exact: true })).toHaveCount(0);
+  }
+  await ports.click();
+  await expect(ports).toBeChecked();
+
+  await configuration.getByRole("tab", { name: "Seed", exact: true }).click();
+  await configuration.getByRole("checkbox", { name: "Include Injected operation example for billing", exact: true }).check();
+  await configuration.getByRole("tab", { name: "Application", exact: true }).click();
   const declarations = configuration.getByTestId("ports-adapters-declarations");
   await expect(declarations).toContainText("Declared example relationships · not run");
   await expect(declarations).toContainText("implementation: createInMemoryOperationAdapter → OperationPort");
@@ -28,7 +45,6 @@ test("keeps ports and adapters local to the selected feature in the tree and exp
   await activeFeature.selectOption("billing");
   await expect(ports).toBeChecked();
 
-  const search = page.getByRole("textbox", { name: "Search structure", exact: true });
   await search.fill("client/src/features/billing/application/ports");
   await expect(page.getByRole("button", { name: "Inspect client/src/features/billing/application/ports", exact: true })).toBeVisible();
   await search.fill("client/src/features/billing/infrastructure/adapters");

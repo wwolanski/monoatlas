@@ -96,10 +96,31 @@ describe("ports and adapters capability", () => {
     const required = model.nodes.filter(({ required }) => required);
     expect(required.some(({ path }) => /\/(ports|infrastructure|composition)(\/|$)/.test(path))).toBe(false);
     const plan = getArchitectureSeedPlan(model, { selection: { starters: false, examples: [], excluded: [] } });
-    expect(plan.entries.some(({ path }) => /\/(ports|infrastructure|composition)(\/|$)/.test(path))).toBe(false);
+    expect(plan.entries.filter(({ kind, path }) => kind === "file" && /\/(ports|infrastructure|composition)(\/|$)/.test(path))
+      .every(({ path, contentKind, required }) => path.endsWith("/.gitkeep") && contentKind === "structural" && !required)).toBe(true);
     expect(model.nodes.find(({ nodeId }) => nodeId === "feature.application").rules).toEqual(expect.arrayContaining([
       "BOUNDARY-004", "BOUNDARY-005", "BOUNDARY-013", "BOUNDARY-035", "BOUNDARY-036", "BOUNDARY-038",
     ]));
+  });
+
+  it.each([true, false])("preserves both selected boundaries without examples when starters are %s", (starters) => {
+    const architecture = { features: {
+      orders: { extensions: { "ports-and-adapters": true } },
+      preview: { extensions: { "ports-and-adapters": false } },
+    } };
+    const selection = { starters, examples: [], excluded: [] };
+    const plan = getArchitectureSeedPlan(reference(architecture), { selection });
+    for (const nodeId of ["feature.ports-dir", "feature.adapters-dir"]) {
+      expect(plan.entries.find((entry) => entry.nodeId === nodeId)).toMatchObject({
+        owner: "orders", kind: "directory", presence: "optional", required: false,
+      });
+    }
+    expect(plan.entries.find(({ path }) => path === "src/features/orders/infrastructure/adapters/.gitkeep"))
+      .toMatchObject({ kind: "file", contentKind: "structural", required: false });
+    expect(plan.entries.some(({ path }) => path === "src/features/orders/application/ports/.gitkeep")).toBe(!starters);
+    expect(plan.entries.some(({ contentKind }) => contentKind === "example")).toBe(false);
+    const other = getArchitectureSeedPlan(reference(architecture, "preview"), { selection });
+    expect(other.entries.some(({ path }) => /\/(ports|adapters)(\/|$)/.test(path))).toBe(false);
   });
 
   it("keeps capability scope and contracts independent from integration and organization choices", () => {
@@ -120,8 +141,13 @@ describe("ports and adapters capability", () => {
 
   it("resolves the declared port boundary after root, feature and application renames", () => {
     const model = createReferenceArchitecture({ featureName: "renamed", paths: { source: "client", features: "client/modules" },
-      architecture: { extensions: { "ports-and-adapters": true }, layers: { application: "logic" } } });
+      architecture: { extensions: { "ports-and-adapters": true }, layers: { application: "logic", infrastructure: "integrations" } } });
     expect(ports(model)).toMatchObject({ nodeId: "feature.ports-dir", owner: "renamed", path: "client/modules/renamed/logic/ports" });
+    expect(adapters(model)).toMatchObject({ nodeId: "feature.adapters-dir", owner: "renamed", path: "client/modules/renamed/integrations/adapters" });
+    const plan = getArchitectureSeedPlan(model, { selection: { starters: false, examples: [], excluded: [] } });
+    expect(plan.entries.map(({ path }) => path)).toEqual(expect.arrayContaining([
+      "client/modules/renamed/logic/ports/.gitkeep", "client/modules/renamed/integrations/adapters/.gitkeep",
+    ]));
     expect(resolveArchitecturePath(model, "client/modules/renamed/logic/ports/load-order.ts", "file").kind).toBe("within-boundary");
     const off = reference();
     expect(resolveArchitecturePath(off, "src/features/orders/application/ports/load-order.ts", "file").kind).toBe("unrecognized");

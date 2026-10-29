@@ -141,6 +141,37 @@ try {
   const consumerRequire = createRequire(path.join(consumer, "package.json"));
   const { createSeedDesign } = await import(pathToFileURL(
     consumerRequire.resolve("@repoatlas/analyzer/architecture")).href);
+  for (const starters of [true, false]) {
+    const seedRoot = path.join(scratch, `seed-without-examples-${starters ? "starters" : "minimal"}`);
+    fs.mkdirSync(seedRoot);
+    run("git", ["init", "--quiet"], seedRoot);
+    const design = createSeedDesign({
+      runtime: "react-vite",
+      featureNames: ["orders", "billing"],
+      architecture: { features: {
+        orders: { extensions: { "ports-and-adapters": true } },
+        billing: { extensions: { "ports-and-adapters": false } },
+      } },
+      selection: { starters, examples: [] },
+    });
+    fs.writeFileSync(path.join(seedRoot, "design.json"), `${JSON.stringify(design, null, 2)}\n`);
+    command(["seed", "--design", "design.json"], 0, seedRoot);
+    for (const boundary of ["application/ports", "infrastructure/adapters"]) {
+      assert.ok(fs.statSync(path.join(seedRoot, orders, boundary)).isDirectory(),
+        `enabled ${boundary} must be generated without an example, starters=${starters}`);
+      assert.equal(fs.existsSync(path.join(seedRoot, billing, boundary)), false,
+        `disabled ${boundary} must remain absent for the other owner`);
+    }
+    assert.deepEqual(fs.readdirSync(path.join(seedRoot, orders, "infrastructure/adapters")), [".gitkeep"],
+      "the empty adapter boundary needs only a directory marker, not a fabricated implementation");
+    if (!starters) assert.deepEqual(fs.readdirSync(path.join(seedRoot, orders, "application/ports")), [".gitkeep"]);
+    fs.symlinkSync(path.join(consumer, "node_modules"), path.join(seedRoot, "node_modules"), "junction");
+    run(npm, ["run", "build"], seedRoot);
+    const checkedSeed = command(["check"], 0, seedRoot);
+    assert.deepEqual(checkedSeed.errors, []);
+    assert.deepEqual(checkedSeed.diagnostics, []);
+  }
+
   for (const enabled of [false, true]) {
     const seedRoot = path.join(scratch, enabled ? "seed-ports-and-adapters-on" : "seed-ports-and-adapters-off");
     fs.mkdirSync(seedRoot);
