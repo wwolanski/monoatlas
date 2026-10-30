@@ -99,18 +99,21 @@ try {
   const sourceBeforeCheck = fs.readFileSync(sourcePath);
   const check = command(cli, ["check"], [0, 1]);
   assert.equal(check.json.apiVersion, "repoatlas.analysis/v2");
-  assert.equal(check.json.status, "unsupported");
-  assert.ok(check.json.errors.some(({ code }) => code === "unsupported-execution"));
+  assert.equal(check.json.status, "error");
+  assert.equal(check.json.ok, false);
+  assert.ok(check.json.errors.some(({ code }) => code === "manifest-error"),
+    "a v2 analysis without declared workspace manifests must fail inventory before running tools");
   assert.deepEqual(check.json.diagnostics, []);
   assert.deepEqual(check.json.execution.records, []);
-  assert.equal(check.json.coverage, null);
+  assert.equal(check.json.coverage, null,
+    "analysis that stops during workspace inventory has not measured coverage");
   assert.deepEqual(fs.readFileSync(path.join(consumer, ".repoatlas/config.yaml")), bytesBeforeCheck,
-    "v2 check must not rewrite its configuration while execution is unsupported");
+    "v2 check must not rewrite its configuration when workspace inventory fails");
   assert.deepEqual(fs.readFileSync(sourcePath), sourceBeforeCheck,
-    "v2 check must not rewrite source files while execution is unsupported");
+    "v2 check must not rewrite source files when workspace inventory fails");
   assert.deepEqual(apiReference.analysis, { status: "not-run" }, "the public reference API remains a static projection");
 
-  console.log("PASS installed consumer v2 reference, owner inspection, options, proposal, and unsupported check contract");
+  console.log("PASS installed consumer v2 reference, owner inspection, options, proposal, and inventory failure contract");
   passed = true;
 } finally {
   if (process.env.REPOATLAS_ACCEPTANCE_KEEP === "1" || !passed) console.log(`Consumer retained at ${scratch}`);

@@ -23,6 +23,7 @@ describe("projectMessages", () => {
       "typeCheck",
       "unlistedDependencies",
       "unresolvedImports",
+      "productionDependency",
       "unusedDependencies",
       "unusedDevDependencies",
       "unusedEnumMembers",

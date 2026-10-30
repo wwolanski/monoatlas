@@ -4,7 +4,7 @@ export const circularDependencies = defineMessage({
   code: "DEPS-005",
   summary: "The configured project graph contains a dependency cycle.",
   reason:
-    "The reported import path returns to a module already in the dependency chain, creating a cycle in Knip's static graph. The cycle can couple module initialization and make changes harder to isolate.",
+    "The reported import path returns to a module already in the dependency chain, creating a cycle in the selected executor's static graph. Runtime and type-only dependency paths have distinct semantics.",
   fix: "Break the reported cycle by moving shared contracts or behavior to an appropriate lower-level module, or by reversing the dependency through an explicit interface.",
   capability: "project.dependencies.cycles",
   certainty: "static-approximation",
@@ -16,6 +16,12 @@ export const circularDependencies = defineMessage({
       provider: "knip",
       integration: "cli",
       rule: "cycles",
+    },
+    {
+      provider: "repoatlas",
+      integration: "native",
+      rule: "workspace-graph",
+      file: "src/infrastructure/repository/checks/workspace-graph.js",
     },
   ],
 });

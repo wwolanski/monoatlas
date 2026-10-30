@@ -1,0 +1,178 @@
+import fs from "node:fs";
+import path from "node:path";
+import { builtinModules } from "node:module";
+import semver from "semver";
+import { repositoryPath, workspaceNodeForPath } from "#src/infrastructure/repository/workspace-inventory.js";
+import { resolvePackageTarget } from "#src/infrastructure/repository/package-target.js";
+
+const sourceExtensions = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".d.ts", ".d.mts", ".d.cts"];
+const builtins = new Set(builtinModules.map((name) => name.replace(/^node:/, "")));
+const fileExists = (filename) => { try { return fs.statSync(filename).isFile(); } catch { return false; } };
+const inside = (parent, filename) => { const relative = path.relative(parent, filename); return !relative.startsWith("..") && !path.isAbsolute(relative); };
+const packageName = (specifier) => specifier.startsWith("@") ? specifier.split("/").slice(0, 2).join("/") : specifier.split("/")[0];
+
+function sourceCandidates(filename, host, form = "import") {
+  const extension = path.extname(filename);
+  const alternatives = { ".js": [".ts", ".tsx"], ".mjs": [".mts"], ".cjs": [".cts"] };
+  if (extension) return [filename, ...(alternatives[extension] ?? []).map((ext) => filename.slice(0, -extension.length) + ext)];
+  if (form === "require") return [filename, ...[".js", ".json", ".node"].map((ext) => filename + ext), ...[".js", ".json", ".node"].map((ext) => path.join(filename, `index${ext}`))];
+  if (host === "node") return [filename];
+  return [filename, ...sourceExtensions.map((ext) => filename + ext), ...sourceExtensions.map((ext) => path.join(filename, `index${ext}`))];
+}
+
+function sourceForOutput(target, node, projects) {
+  const candidates = new Set();
+  for (const project of projects.filter((entry) => entry.workspaceId === node?.id)) {
+    const { outDir, declarationDir, rootDir } = project.options;
+    if (!rootDir) continue;
+    for (const output of [outDir, declarationDir].filter(Boolean)) {
+      if (!inside(output, target)) continue;
+      const relative = path.relative(output, target).replace(/(?:\.d)?\.(?:[cm]?[jt]sx?)$/, "");
+      for (const extension of sourceExtensions) {
+        const filename = path.resolve(rootDir, relative + extension);
+        if (project.fileNames.includes(filename) && fileExists(filename)) candidates.add(filename);
+      }
+    }
+  }
+  return [...candidates];
+}
+
+function installedNode(root, importer, name) {
+  let directory = path.dirname(path.resolve(root, importer));
+  while (inside(root, directory)) {
+    const entry = path.join(directory, "node_modules", name);
+    const filename = path.join(entry, "package.json");
+    if (fileExists(filename)) {
+      try {
+        return { root: fs.realpathSync(entry), manifest: JSON.parse(fs.readFileSync(filename, "utf8")), manifestPath: filename };
+      } catch (error) { return { error: error.message }; }
+    }
+    const parent = path.dirname(directory);
+    if (parent === directory) break;
+    directory = parent;
+  }
+  return null;
+}
+
+function aliasTarget(specifier, importer, projects, root) {
+  const targets = new Set();
+  for (const project of projects.filter((entry) => entry.fileNames.includes(importer))) {
+    const mappings = project.options.paths ?? {};
+    const matches = Object.keys(mappings).filter((key) => key === specifier || key.includes("*") && specifier.startsWith(key.split("*")[0]) && specifier.endsWith(key.split("*")[1]));
+    const key = matches.includes(specifier) ? specifier : matches.sort((a, b) => b.indexOf("*") - a.indexOf("*") || b.length - a.length)[0];
+    if (!key) continue;
+    const [before, after = ""] = key.split("*");
+    const capture = key.includes("*") ? specifier.slice(before.length, specifier.length - after.length || undefined) : "";
+    for (const target of mappings[key]) targets.add(path.resolve(project.options.baseUrl ?? project.options.pathsBasePath ?? path.dirname(path.resolve(root, project.path)), target.replaceAll("*", capture)));
+  }
+  return [...targets];
+}
+
+/** One per-run resolver for all workspace graph observations. No install or emit. */
+export function createWorkspaceResolver({ root, inventory, projects = [], resolverContext, config }) {
+  const cache = resolverContext.cache("workspace-resolution", () => new Map());
+  const resolve = ({ path: importer, specifier, kind = "value", form = "import", host = "node" }, depth = 0) => {
+    const key = JSON.stringify([importer, specifier, kind, form, host]);
+    if (depth === 0 && cache.has(key)) return cache.get(key);
+    const finish = (result) => { if (depth === 0) cache.set(key, result); return result; };
+    if (typeof specifier !== "string" || depth > 12) return finish({ status: "unknown", reason: "Computed or recursive module target.", conditions: [] });
+    const importerNode = workspaceNodeForPath(inventory, importer);
+    const conditions = [...(kind === "type" ? ["types"] : []), host, form === "require" ? "require" : "import", "default"];
+    if (builtins.has(specifier.replace(/^node:/, ""))) return finish({ status: "builtin", target: specifier, packageName: null, conditions });
+    if (/^[a-zA-Z][\w+.-]*:/.test(specifier) || specifier.startsWith("/")) return finish({ status: "unknown", reason: "URL, absolute or custom module loader.", conditions });
+    const absoluteImporter = path.resolve(root, importer);
+    const aliases = aliasTarget(specifier, absoluteImporter, projects, root);
+    if (!aliases.length && config && specifier.startsWith(`${config.tooling.alias}/`)) {
+      const app = config.model.applications.find((entry) => entry.owner.workspaceId === importerNode.id);
+      const sourceRoot = app?.paths.source ?? (importerNode.id === "$root" ? config.tooling.paths.source : null);
+      if (sourceRoot) aliases.push(path.resolve(root, sourceRoot, specifier.slice(config.tooling.alias.length + 1)));
+    }
+    let target;
+    let via;
+    let publicEntry = null;
+    let targetNode;
+    let targetPackage;
+    let selectedConditions = conditions;
+    let external;
+    if (aliases.length) {
+      const existing = [...new Set(aliases.flatMap((filename) => sourceCandidates(filename, "browser")).filter(fileExists))];
+      if (existing.length !== 1) return finish({ status: "unknown", reason: "TS paths mapping has no unique source target.", conditions, candidates: existing });
+      target = existing[0]; via = "ts-paths";
+    } else if (specifier.startsWith(".")) {
+      target = path.resolve(path.dirname(absoluteImporter), specifier); via = "relative";
+    } else if (specifier.startsWith("#")) {
+      const selection = resolvePackageTarget(importerNode.manifest.imports, specifier, conditions, { imports: true });
+      if (selection.status !== "resolved") return finish({ ...selection, status: selection.status === "absent" ? "unresolved" : selection.status });
+      if (!selection.target.startsWith("./")) return finish({ ...resolve({ path: importer, specifier: selection.target, kind, form, host }, depth + 1), via: "package-import", conditions: selection.conditions });
+      target = path.resolve(root, importerNode.root, selection.target); via = "package-import";
+      selectedConditions = selection.conditions;
+    } else {
+      targetPackage = packageName(specifier);
+      targetNode = inventory.nodes.find((node) => node.manifest.name === targetPackage);
+      // Runtime imports from another workspace still require an installed link.
+      const installed = installedNode(root, importer, targetPackage);
+      if (installed?.error) return finish({ status: "unknown", reason: installed.error, packageName: targetPackage, conditions });
+      const declared = ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"].map((field) => importerNode.manifest[field]?.[targetPackage]).find(Boolean);
+      if (targetNode && targetNode.id !== importerNode.id) {
+        if (!installed || installed.root !== fs.realpathSync(path.resolve(root, targetNode.root))) {
+          if (installed && !/^(?:workspace|file|link):/.test(declared ?? "")) targetNode = null;
+          else {
+          return finish({ status: "unresolved", reason: "Workspace link is missing or points to another installation; run the selected package manager explicitly.", packageName: targetPackage,
+            toWorkspaceId: targetNode.id, toOwner: targetNode.owner, conditions });
+          }
+        }
+      }
+      external = targetNode ? null : installed;
+      const manifest = targetNode?.manifest ?? installed?.manifest;
+      if (!manifest) return finish({ status: "unresolved", reason: "Dependency is not installed for this importer.", packageName: targetPackage, conditions });
+      if (targetNode?.id !== importerNode.id && semver.validRange(declared) && (!semver.valid(manifest.version) || !semver.satisfies(manifest.version, declared))) {
+        return finish({ status: "unresolved", reason: `Installed ${targetPackage}@${manifest.version} does not satisfy ${declared}.`, packageName: targetPackage, conditions });
+      }
+      const subpath = specifier === targetPackage ? "." : `.${specifier.slice(targetPackage.length)}`;
+      const selection = resolvePackageTarget(manifest.exports, subpath, conditions);
+      if (!["resolved", "absent"].includes(selection.status)) return finish({ ...selection, public: selection.status === "blocked" ? false : null, packageName: targetPackage, toWorkspaceId: targetNode?.id ?? null, toOwner: targetNode?.owner ?? null });
+      let entry = selection.target;
+      if (selection.status === "absent") entry = subpath === "." ? kind === "type" ? manifest.types ?? manifest.typings ?? manifest.main ?? "./index.js" : manifest.main ?? "./index.js" : subpath;
+      const packageRoot = targetNode ? path.resolve(root, targetNode.root) : installed.root;
+      target = path.resolve(packageRoot, entry);
+      if (!inside(packageRoot, target)) return finish({ status: "unknown", reason: "Export target escapes the package.", conditions });
+      publicEntry = true; via = selection.status === "absent" ? "package-main" : "package-export"; selectedConditions = selection.conditions;
+    }
+    if (!inside(root, target) && !external) return finish({ status: "unknown", reason: "Source target escapes the repository.", conditions });
+    targetNode ??= !external && inside(root, target) ? workspaceNodeForPath(inventory, repositoryPath(root, target)) : null;
+    // A lexical alias/relative crossing into a package is legal only at a declared source entry.
+    if (targetNode?.owner?.kind === "package" && targetNode.id !== importerNode.id && publicEntry === null) {
+      const entries = targetNode.packagePolicy?.sourceEntrypoints ?? [];
+      publicEntry = entries.some((entry) => sourceCandidates(path.resolve(root, targetNode.root, entry), "browser").includes(target));
+    }
+    const candidates = sourceCandidates(target, via === "package-export" ? "node" : host,
+      via === "package-export" ? "import" : via === "package-main" ? "require" : form).filter(fileExists);
+    const direct = candidates[0];
+    const mapped = targetNode ? sourceForOutput(target, targetNode, projects) : [];
+    const sourceTarget = mapped.length === 1 ? mapped[0] : direct;
+    const base = { target: inside(root, target) ? repositoryPath(root, target) : target,
+      sourceTarget: sourceTarget && inside(root, sourceTarget) ? repositoryPath(root, sourceTarget) : null,
+      toWorkspaceId: targetNode?.id ?? null, toOwner: targetNode?.owner ?? null,
+      packageName: targetPackage ?? null, public: publicEntry, via, conditions: selectedConditions,
+      ...(external ? { installedManifest: external.manifestPath, installedVersion: external.manifest.version } : {}) };
+    if (mapped.length > 1) return finish({ ...base, status: "unknown", reason: "Output maps to multiple TS sources." });
+    const runtimeNeedsExact = host === "node" && kind === "value" && form !== "require";
+    if (!fileExists(target) && (via === "package-export" || runtimeNeedsExact && path.extname(target))) {
+      // A .js specifier in TS source names its emitted peer, not JS beside the .ts file.
+      if (via !== "package-export" && direct) {
+        const outputs = projects.filter((project) => project.fileNames.includes(direct) && project.options.rootDir && project.options.outDir)
+          .map((project) => path.resolve(project.options.outDir, path.relative(project.options.rootDir, direct).replace(/\.(?:[cm]?tsx?)$/, path.extname(target))));
+        const uniqueOutputs = [...new Set(outputs)];
+        if (uniqueOutputs.length === 1) {
+          return finish({ ...base, target: repositoryPath(root, uniqueOutputs[0]), status: fileExists(uniqueOutputs[0]) ? "resolved" : "missing-artifact",
+            reason: fileExists(uniqueOutputs[0]) ? undefined : "The emitted Node import target is absent; check does not build it." });
+        }
+        return finish({ ...base, status: "unknown", reason: "A Node source import needs an unambiguous explicit rootDir/outDir mapping." });
+      }
+      return finish({ ...base, status: mapped.length === 1 || direct ? "missing-artifact" : "unresolved", reason: "The runtime/type export target is absent; check does not build it." });
+    }
+    if (!direct) return finish({ ...base, status: "unresolved", reason: "No target file matches the selected host." });
+    return finish({ ...base, target: inside(root, direct) ? repositoryPath(root, direct) : direct, status: "resolved" });
+  };
+  return { resolve };
+}

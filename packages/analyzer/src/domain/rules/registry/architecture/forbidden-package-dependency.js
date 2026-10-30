@@ -6,6 +6,11 @@ export const forbiddenPackageDependency = defineMessage({
   summary: "{{sourcePackage}} depends on {{targetPackage}}, which is outside its allowed package dependencies.",
   reason: "This package declares an explicit dependency allowlist in packagePolicy.packages.",
   fix: "Move the required contract to an allowed package, or update allowedDependencies when the architecture intentionally permits this dependency.",
+  capability: "architecture.packages.allowed-dependencies",
+  certainty: "static-approximation",
   tags: ["packages", "dependencies"],
-  executors: [{ provider: "repoatlas", integration: "custom-eslint-rule", rule: "local/allowed-package-dependencies", file: "src/infrastructure/eslint/rules/architecture/package-boundaries.js" }],
+  executors: [
+    { provider: "repoatlas", integration: "custom-eslint-rule", rule: "local/allowed-package-dependencies", file: "src/infrastructure/eslint/rules/architecture/package-boundaries.js" },
+    { provider: "repoatlas", integration: "native", rule: "workspace-graph", file: "src/infrastructure/repository/checks/workspace-graph.js" },
+  ],
 });

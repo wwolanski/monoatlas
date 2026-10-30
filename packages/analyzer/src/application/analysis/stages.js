@@ -9,6 +9,8 @@ export const analysisStages = Object.freeze([
   { id: "lint", commands: ["check", "lint", "repo"], executors: [
     executor("eslint", "command", "eslint"), executor("repoatlas", "repository-check", "type-locality"),
   ] },
+  { id: "workspace-graph", commands: ["check", "lint", "repo"], when: ({ config }) => config.configVersion === 2,
+    executors: ["DEPS-003", "DEPS-005", "DEPS-015", "BOUNDARY-017", "BOUNDARY-018", "BOUNDARY-043", "BOUNDARY-044"].map((ruleId) => native("workspace-graph", ruleId)) },
   { id: "port-adapter-relations", commands: ["check", "lint", "repo"],
     when: ({ config }) => Boolean(config.architecture), executors: [] },
   { id: "client-testing", commands: repositoryCommands,

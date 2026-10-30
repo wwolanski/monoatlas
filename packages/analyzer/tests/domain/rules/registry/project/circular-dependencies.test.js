@@ -16,6 +16,12 @@ describe("DEPS-005 circularDependencies", () => {
           integration: "cli",
           rule: "cycles",
         },
+        {
+          provider: "repoatlas",
+          integration: "native",
+          rule: "workspace-graph",
+          file: "src/infrastructure/repository/checks/workspace-graph.js",
+        },
       ],
     });
   });

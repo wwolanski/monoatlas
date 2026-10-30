@@ -119,7 +119,15 @@ export async function runRepoAtlas({
   });
   const format = requestedFormat ?? result.format;
   if (result.apiVersion === "repoatlas.analysis/v2") {
-    write(format === "json" ? JSON.stringify(result) : ["RepoAtlas analysis — unsupported execution", ...result.errors.map(({ code, message, hint }) => `${code}: ${message}\n${hint}`), "Checks: not run; coverage unavailable."].join("\n"));
+    if (format === "json") write(JSON.stringify(result));
+    else {
+      write(`RepoAtlas workspace analysis — ${result.status}`);
+      outputDiagnostics({ diagnostics: result.diagnostics, summary: result.summary, format, write });
+      for (const error of result.errors) write(`ERROR ${error.stage}${error.field ? ` ${error.field}` : ""}\n${error.message}`);
+      for (const record of result.execution.records) write(`${JSON.stringify(record.owner)} ${record.executor.provider}/${record.executor.rule}: ${record.status} (${record.scope.coverage})`);
+      for (const limitation of result.limitations) write(typeof limitation === "string" ? limitation : limitation.message);
+      write(`Unknown imports: ${result.unknown.length}; coverage applies to selected executors and owners.`);
+    }
     return result;
   }
   if (result.errors.some((error) => error.stage === "configuration")) {

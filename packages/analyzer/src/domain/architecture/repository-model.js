@@ -76,6 +76,16 @@ export function validateRepositoryModelConfig(config) {
   for (const [field, value] of Object.entries(config.tooling.paths)) {
     if (value !== null && !repositoryPath(value)) issue(`tooling.paths.${field}`, "invalid-path", "Tool paths must stay inside the repository.");
   }
+  const toolPaths = [
+    ...config.tooling.typescript.projects.map((value, index) => [`typescript.projects.${index}`, value]),
+    ["typescript.lintProject", config.tooling.typescript.lintProject],
+    ...config.tooling.tools.typecheck.projects.map((value, index) => [`tools.typecheck.projects.${index}`, value]),
+    ["tools.knip.config", config.tooling.tools.knip.config],
+    ["tools.knip.directory", config.tooling.tools.knip.directory],
+  ];
+  for (const [field, value] of toolPaths) {
+    if (value !== null && !repositoryPath(value)) issue(`tooling.${field}`, "invalid-path", "Executor inputs must be normalized paths inside this repository.");
+  }
   return issues;
 }
 

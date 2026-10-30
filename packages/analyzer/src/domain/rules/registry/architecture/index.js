@@ -37,6 +37,7 @@ import { innerLayerToComposition } from "#src/domain/rules/registry/architecture
 import { internalReExport } from "#src/domain/rules/registry/architecture/internal-re-export.js";
 import { privatePackageImport } from "#src/domain/rules/registry/architecture/private-package-import.js";
 import { forbiddenPackageDependency } from "#src/domain/rules/registry/architecture/forbidden-package-dependency.js";
+import { applicationWorkspaceBoundary, packageApplicationBoundary } from "#src/domain/rules/registry/architecture/workspace-graph-boundaries.js";
 import { passThrough } from "#src/domain/rules/registry/architecture/pass-through.js";
 import { privateInfrastructure } from "#src/domain/rules/registry/architecture/private-infrastructure.js";
 import { productionToTests } from "#src/domain/rules/registry/architecture/production-to-tests.js";
@@ -107,6 +108,11 @@ const packageInputs = [
     description: "Enables package-specific checks for an individual workspace package.",
   },
 ];
+const workspaceGraphInputs = [
+  { path: "workspaceGraph.nodes[].owner", role: "workspace-owner", description: "Resolved application/package ownership and managed status define checked workspace boundaries." },
+  { path: "workspaceGraph.nodes[].packagePolicy.allowedDependencies", role: "package-policy", description: "Explicit package allowlists constrain package-to-package workspace edges; null leaves the package unrestricted." },
+  { path: "workspaceGraph.edges[]", role: "dependency-edge", description: "Resolved import edges include source/target workspaces, dependency kind, export visibility, and owner facts." },
+];
 
 export const architectureMessages = {
   domainToApplication: configured(domainToApplication),
@@ -138,7 +144,8 @@ export const architectureMessages = {
       description: "Additional source entrypoints when package exports cannot be mapped from build output through rootDir and outDir.",
     },
   ]),
-  privatePackageImport: withConfigurationInputs(privatePackageImport, [
+  privatePackageImport: withProjectionLimitation(privatePackageImport,
+    "This fixed package export boundary is enforced from declared exports and resolved workspace import visibility; it does not project feature-layer policy effects.", [
     ...packageInputs,
     {
       path: "packagePolicy.packages.<path>.enforcePublicImports",
@@ -150,15 +157,22 @@ export const architectureMessages = {
       role: "public-api",
       description: "Declared public import specifiers, including exported subpaths.",
     },
+    ...workspaceGraphInputs,
   ]),
-  forbiddenPackageDependency: withConfigurationInputs(forbiddenPackageDependency, [
+  forbiddenPackageDependency: withProjectionLimitation(forbiddenPackageDependency,
+    "This fixed package allowlist is enforced from package policy and resolved workspace edges; it does not project feature-layer policy effects.", [
     ...packageInputs,
     {
       path: "packagePolicy.packages.<path>.allowedDependencies",
       role: "package-policy",
       description: "Optional allowlist of workspace package names; omitted means unrestricted, [] allows none.",
     },
+    ...workspaceGraphInputs,
   ]),
+  applicationWorkspaceBoundary: withProjectionLimitation(applicationWorkspaceBoundary,
+    "This fixed application ownership boundary is evaluated from resolved workspace import edges; it has no feature-layer architecture effect.", workspaceGraphInputs),
+  packageApplicationBoundary: withProjectionLimitation(packageApplicationBoundary,
+    "This fixed package/application ownership boundary is evaluated from resolved workspace import edges; it has no feature-layer architecture effect.", workspaceGraphInputs),
   domainStateFramework: configured(domainStateFramework),
   domainApplicationStore: configured(domainApplicationStore),
   featureAppComposition: configured(featureAppComposition),

@@ -7,7 +7,7 @@ describe("DEPS-003 unlistedDependencies", () => {
   it("keeps the stable registry identity and executor contract", () => {
     expectRegistryRule(unlistedDependencies, {
       code: "DEPS-003",
-      provider: "knip",
+      provider: null,
       certainty: "static-approximation",
       defaultSeverity: "error",
       executors: [
@@ -15,6 +15,12 @@ describe("DEPS-003 unlistedDependencies", () => {
           provider: "knip",
           integration: "cli",
           rule: "unlisted",
+        },
+        {
+          provider: "repoatlas",
+          integration: "native",
+          rule: "workspace-graph",
+          file: "src/infrastructure/repository/checks/workspace-graph.js",
         },
       ],
     });

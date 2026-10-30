@@ -1,4 +1,5 @@
 import { circularDependencies } from "#src/domain/rules/registry/project/circular-dependencies.js";
+import { productionDependency } from "#src/domain/rules/registry/project/production-dependency.js";
 import { duplicateExports } from "#src/domain/rules/registry/project/duplicate-exports.js";
 import { typeCheck } from "#src/domain/rules/registry/project/typecheck.js";
 import { libraryDependencyRules } from "#src/domain/rules/registry/project/library-dependencies.js";
@@ -37,6 +38,11 @@ const knipInputs = [
     role: "working-directory",
     description: "Optional package directory from which Knip resolves dependencies.",
   },
+];
+const workspaceGraphInputs = [
+  { path: "workspaceGraph.nodes[].manifest", role: "workspace-manifest", description: "Resolved importer manifests identify the dependency declarations owned by each workspace." },
+  { path: "workspaceGraph.nodes[].owner", role: "workspace-owner", description: "Resolved application/package ownership and managed status define the checked workspace scope." },
+  { path: "workspaceGraph.edges[]", role: "dependency-edge", description: "Recognized import edges include dependency kind, package name, importer, and test-only classification." },
 ];
 const typecheckInputs = [
   {
@@ -115,9 +121,15 @@ export const projectMessages = {
   duplicateExports: knipConfigured(duplicateExports),
   unusedDependencies: knipConfigured(unusedDependencies),
   unusedDevDependencies: knipConfigured(unusedDevDependencies),
-  unlistedDependencies: knipConfigured(unlistedDependencies),
+  unlistedDependencies: withProjectionLimitation(withConfigurationInputs(unlistedDependencies, [...knipInputs, ...workspaceGraphInputs]),
+    "Knip v1 and the native workspace graph each report the same unlisted-dependency requirement from their declared evidence scopes; neither projects spatial architecture effects."),
+  productionDependency: withProjectionLimitation(withConfigurationInputs(productionDependency, workspaceGraphInputs),
+    "This fixed production manifest contract is evaluated from resolved value-import edges and workspace manifest sections; it has no spatial architecture projection."),
   unresolvedImports: knipConfigured(unresolvedImports),
-  circularDependencies: knipConfigured(circularDependencies),
+  circularDependencies: withProjectionLimitation(withConfigurationInputs(circularDependencies, [...knipInputs,
+    { path: "workspaceGraph.nodes[].owner", role: "workspace-owner", description: "Managed application/package owners select the native runtime-cycle graph." },
+    { path: "workspaceGraph.edges[]", role: "dependency-edge", description: "The native graph uses resolved value edges for runtime cycles; type-only edges remain distinct and are not reported by this executor." },
+  ]), "Knip v1 and the native workspace graph check dependency cycles within their declared scopes. The native executor reports complete cycles among managed workspaces using resolved value edges only; it does not report type-only cycles."),
   sourceDirectory: withProjectionLimitation(withConfigurationInputs(
     sourceDirectory,
     sourceDirectoryInputs,

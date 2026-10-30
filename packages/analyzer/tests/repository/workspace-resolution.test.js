@@ -1,0 +1,188 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
+import { repositoryModelConfig } from "../../../../scripts/acceptance/fixtures/repository-model.mjs";
+import { discoverWorkspaceInventory, workspaceInputFingerprint } from "../../src/infrastructure/repository/workspace-inventory.js";
+import { createWorkspaceResolver } from "../../src/infrastructure/repository/workspace-resolver.js";
+import { observeWorkspaceImports } from "../../src/infrastructure/repository/workspace-imports.js";
+import { createResolverContext } from "../../src/infrastructure/repository/resolver-context.js";
+import { resolvePackageTarget } from "../../src/infrastructure/repository/package-target.js";
+
+const roots = [];
+afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }); });
+const write = (root, filename, value) => {
+  fs.mkdirSync(path.dirname(path.join(root, filename)), { recursive: true });
+  fs.writeFileSync(path.join(root, filename), typeof value === "string" ? value : JSON.stringify(value));
+};
+function fixture(manager = "npm") {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-workspace-resolution-")); roots.push(root);
+  const config = repositoryModelConfig({ apps: [], servers: [{ id: "api", workspaceId: "api", root: "services/api", units: [] }],
+    packages: [{ id: "contracts", workspaceId: "contracts", root: "packages/nested/contracts", name: "@shop/contracts", capabilities: ["node", "browser"] }], unmanaged: [] });
+  config.model = resolveRepositoryModel(config);
+  write(root, "package.json", { name: "root", private: true, type: "module", packageManager: `${manager}@1.0.0`, workspaces: ["services/*", "packages/**"] });
+  if (manager === "pnpm") write(root, "pnpm-workspace.yaml", "packages:\n  - services/*\n  - packages/**\n");
+  write(root, "services/api/package.json", { name: "@shop/api", version: "1.0.0", dependencies: { "@shop/contracts": manager === "pnpm" ? "workspace:*" : "*" } });
+  write(root, "packages/nested/contracts/package.json", { name: "@shop/contracts", version: "1.0.0", type: "module", exports: {
+    ".": { types: "./dist/index.d.ts", browser: "./dist/browser.js", node: { import: "./dist/index.js", require: "./dist/index.cjs" } },
+    "./features/*": "./src/*.js", "./features/private/*": null,
+  }, imports: { "#local": "./src/internal.js" } });
+  write(root, "services/api/src/main.ts", "export {};\n");
+  write(root, "packages/nested/contracts/src/index.ts", "export const value = 1;\n");
+  write(root, "packages/nested/contracts/src/internal.js", "export const hidden = 1;\n");
+  write(root, "packages/nested/contracts/src/order.js", "export const order = 1;\n");
+  fs.mkdirSync(path.join(root, "node_modules/@shop"), { recursive: true });
+  fs.symlinkSync(path.join(root, "packages/nested/contracts"), path.join(root, "node_modules/@shop/contracts"), "dir");
+  const inventory = () => discoverWorkspaceInventory({ root, config });
+  const resolver = (projects = []) => createWorkspaceResolver({ root, inventory: inventory(), projects, resolverContext: createResolverContext() });
+  return { root, config, inventory, resolver };
+}
+
+describe("R2 workspace discovery", () => {
+  it("rejects executor paths that escape the declared repository", () => {
+    const config = repositoryModelConfig();
+    config.tooling.typescript.projects = ["../outside/tsconfig.json"];
+    config.tooling.tools.knip.directory = "/outside";
+    expect(() => resolveRepositoryModel(config)).toThrow(/Executor inputs must be normalized paths inside this repository/);
+  });
+  it.each(["npm", "pnpm"])("discovers %s scoped nested workspace once and permits installer symlinks", (manager) => {
+    const { inventory } = fixture(manager);
+    const observed = inventory();
+    expect(observed.issues).toEqual([]);
+    expect(observed.nodes.map((node) => node.id)).toEqual(["$root", "api", "contracts"]);
+    expect(observed.files.find((file) => file.path.endsWith("main.ts"))).toMatchObject({ workspaceId: "api", host: "node" });
+    expect(observed.manager.name).toBe(manager);
+  });
+  it("rejects duplicate installed identities, nested manifests and conflicting lockfiles", () => {
+    const { root, inventory } = fixture();
+    write(root, "services/api/package.json", { name: "@shop/contracts" });
+    write(root, "services/api/src/nested/package.json", { name: "hidden" });
+    write(root, "pnpm-lock.yaml", "lockfileVersion: 9.0");
+    expect(inventory().issues.map((issue) => issue.code)).toEqual(expect.arrayContaining(["manager-conflict", "nested-manifest", "duplicate-package-name"]));
+  });
+  it("rejects wrong workspace/link declarations and unsupported PnP without guessing", () => {
+    const { root, inventory } = fixture();
+    write(root, "services/api/package.json", { name: "api", dependencies: { missing: "workspace:*", "@shop/contracts": "file:../../elsewhere" } });
+    write(root, ".pnp.cjs", "module.exports = {};\n");
+    expect(inventory().issues.map((issue) => issue.code)).toEqual(expect.arrayContaining(["workspace-dependency", "workspace-link", "unsupported-manager"]));
+  });
+  it("detects source symlinks and fingerprints additions, edits and deletions", () => {
+    const { root, inventory } = fixture();
+    const before = workspaceInputFingerprint(root);
+    write(root, "services/api/src/new.ts", "export {};\n");
+    expect(workspaceInputFingerprint(root)).not.toBe(before);
+    fs.unlinkSync(path.join(root, "services/api/src/new.ts"));
+    expect(workspaceInputFingerprint(root)).toBe(before);
+    fs.symlinkSync(path.join(root, "packages/nested/contracts/src"), path.join(root, "services/api/src/link"), "dir");
+    expect(inventory().issues).toEqual(expect.arrayContaining([expect.objectContaining({ code: "source-symlink" })]));
+  });
+});
+
+describe("R2 conditional package targets", () => {
+  it("preserves key order, nested conditions, wildcard specificity and blocked subpaths", () => {
+    expect(resolvePackageTarget({ browser: "./browser.js", node: { import: "./node.js", require: "./node.cjs" }, default: "./default.js" }, ".", ["node", "require"]))
+      .toMatchObject({ status: "resolved", target: "./node.cjs", conditions: ["node", "require"] });
+    expect(resolvePackageTarget({ "./*": "./src/*.js", "./private/*": null }, "./private/secret", ["node"]).status).toBe("blocked");
+    expect(resolvePackageTarget({ "./features/*": "./src/*/index.js" }, "./features/nested/order", ["node"]).target).toBe("./src/nested/order/index.js");
+  });
+  it("reports custom conditions, fallback arrays and escaping targets as unknown", () => {
+    expect(resolvePackageTarget({ custom: "./special.js", default: "./normal.js" }, ".", ["node"]).status).toBe("unknown");
+    expect(resolvePackageTarget(["./a.js", "./b.js"], ".", ["node"]).status).toBe("unknown");
+    expect(resolvePackageTarget("./../private.js", ".", ["node"]).status).toBe("unknown");
+  });
+  it("skips recognized inactive React server/native conditions for the selected client host", () => {
+    expect(resolvePackageTarget({ "react-server": "./server.js", default: "./index.js" }, ".", ["browser", "import"]))
+      .toMatchObject({ status: "resolved", target: "./index.js" });
+    expect(resolvePackageTarget({ "react-native": "./native.js", import: { types: "./index.d.mts", default: "./index.mjs" } }, ".", ["browser", "import"]))
+      .toMatchObject({ status: "resolved", target: "./index.mjs" });
+  });
+});
+
+describe("R2 shared workspace resolver", () => {
+  const edge = { path: "services/api/src/main.ts", specifier: "@shop/contracts", host: "node" };
+  it("separates host conditions, type targets, emitted prerequisites and source mapping", () => {
+    const { root, resolver } = fixture();
+    const project = { path: "packages/nested/contracts/tsconfig.json", workspaceId: "contracts", options: {
+      rootDir: path.join(root, "packages/nested/contracts/src"), outDir: path.join(root, "packages/nested/contracts/dist"),
+    }, fileNames: [path.join(root, "packages/nested/contracts/src/index.ts")] };
+    expect(resolver([project]).resolve(edge)).toMatchObject({ status: "missing-artifact", sourceTarget: "packages/nested/contracts/src/index.ts", public: true, conditions: ["node", "import"] });
+    write(root, "packages/nested/contracts/dist/index.js", "export const value = 1;\n");
+    write(root, "packages/nested/contracts/dist/index.cjs", "exports.value = 1;\n");
+    write(root, "packages/nested/contracts/dist/browser.js", "export const value = 1;\n");
+    write(root, "packages/nested/contracts/dist/index.d.ts", "export declare const value: number;\n");
+    expect(resolver([project]).resolve(edge)).toMatchObject({ status: "resolved", sourceTarget: "packages/nested/contracts/src/index.ts" });
+    expect(resolver().resolve({ ...edge, form: "require" }).target).toMatch(/index\.cjs$/);
+    expect(resolver().resolve({ ...edge, host: "browser" }).target).toMatch(/browser\.js$/);
+    expect(resolver().resolve({ ...edge, kind: "type" }).target).toMatch(/index\.d\.ts$/);
+  });
+  it("handles wildcard, private null, imports # and self reference", () => {
+    const { resolver } = fixture();
+    const resolve = resolver().resolve;
+    expect(resolve({ ...edge, specifier: "@shop/contracts/features/order" })).toMatchObject({ status: "resolved", public: true });
+    expect(resolve({ ...edge, specifier: "@shop/contracts/features/private/order" })).toMatchObject({ status: "blocked", public: false });
+    expect(resolve({ ...edge, path: "packages/nested/contracts/src/index.ts", specifier: "#local" })).toMatchObject({ status: "resolved", via: "package-import" });
+    expect(resolve({ ...edge, path: "packages/nested/contracts/src/index.ts", specifier: "@shop/contracts/features/order" }).status).toBe("resolved");
+  });
+  it("retains ownership and privacy through TS paths and relative imports", () => {
+    const { root, resolver } = fixture();
+    const project = { path: "services/api/tsconfig.json", absolutePath: path.join(root, "services/api/tsconfig.json"), workspaceId: "api", fileNames: [path.join(root, edge.path)],
+      options: { baseUrl: root, paths: { "@private/*": ["packages/nested/contracts/src/*"] } } };
+    expect(resolver([project]).resolve({ ...edge, specifier: "@private/internal" })).toMatchObject({ status: "resolved", toWorkspaceId: "contracts", public: false, via: "ts-paths" });
+    expect(resolver().resolve({ ...edge, specifier: "../../../packages/nested/contracts/src/internal.js" })).toMatchObject({ status: "resolved", public: false });
+  });
+  it("separates missing install from hoisting authorization and checks installed versions", () => {
+    const { root, resolver } = fixture();
+    fs.rmSync(path.join(root, "node_modules/@shop/contracts"));
+    expect(resolver().resolve(edge)).toMatchObject({ status: "unresolved", toWorkspaceId: "contracts" });
+    write(root, "node_modules/hoisted/package.json", { name: "hoisted", version: "2.0.0", main: "index.js" });
+    write(root, "node_modules/hoisted/index.js", "exports.x = 1;\n");
+    expect(resolver().resolve({ ...edge, specifier: "hoisted" })).toMatchObject({ status: "resolved", packageName: "hoisted" });
+    write(root, "services/api/package.json", { name: "api", dependencies: { hoisted: "^1.0.0" } });
+    expect(resolver().resolve({ ...edge, specifier: "hoisted" })).toMatchObject({ status: "unresolved", reason: expect.stringContaining("does not satisfy") });
+  });
+  it("resolves common extensionless CJS loads and distinguishes installed external versions from same-name workspaces", () => {
+    const { root, resolver } = fixture();
+    write(root, "services/api/src/helper.js", "exports.value = 1;\n");
+    expect(resolver().resolve({ ...edge, form: "require", specifier: "./helper" })).toMatchObject({ status: "resolved", target: "services/api/src/helper.js" });
+    write(root, "services/api/node_modules/@shop/contracts/package.json", { name: "@shop/contracts", version: "2.0.0", main: "./index" });
+    write(root, "services/api/node_modules/@shop/contracts/index.js", "exports.value = 2;\n");
+    write(root, "services/api/package.json", { name: "api", dependencies: { "@shop/contracts": "^2.0.0" } });
+    expect(resolver().resolve({ ...edge, form: "require" })).toMatchObject({ status: "resolved", installedVersion: "2.0.0", toWorkspaceId: null });
+  });
+  it("extracts value/type/reexports/CJS while retaining computed and shadowed unknowns", () => {
+    const { root, config, inventory } = fixture();
+    write(root, "services/api/src/main.ts", "import type { A } from '@shop/contracts/features/order';\nexport { order } from '@shop/contracts/features/order';\nconst x = import(name);\nfunction wrapper(require: Function) { return require('other'); }\ntype T = import('@shop/contracts/features/order').T;\n");
+    write(root, "services/api/src/load.cts", "const value = require('@shop/contracts/features/order');\n");
+    const graph = observeWorkspaceImports({ root, config, inventory: inventory(), projects: [], resolverContext: createResolverContext() });
+    expect(graph.errors).toEqual([]);
+    expect(graph.edges.filter((item) => item.kind === "type")).toHaveLength(2);
+    expect(graph.edges).toEqual(expect.arrayContaining([expect.objectContaining({ form: "re-export", status: "resolved" }), expect.objectContaining({ form: "require", status: "resolved" })]));
+    expect(graph.unknown).toHaveLength(2);
+  });
+  it("keeps parser errors separate from unresolved imports", () => {
+    const { root, inventory } = fixture();
+    write(root, "services/api/src/main.ts", "import 'missing';\n");
+    write(root, "services/api/src/broken.ts", "const = ;\n");
+    const graph = observeWorkspaceImports({ root, inventory: inventory(), projects: [], resolverContext: createResolverContext() });
+    expect(graph.errors[0]).toMatchObject({ code: "parse-error" });
+    expect(graph.prerequisites[0]).toMatchObject({ code: "unresolved", specifier: "missing" });
+  });
+  it("retains member loader calls and shadowed destructured require as unknown", () => {
+    const { root, inventory } = fixture();
+    write(root, "services/api/src/main.ts", "module.require('@shop/contracts');\nfunction run({ require }) { require('@shop/contracts'); }\n");
+    const graph = observeWorkspaceImports({ root, inventory: inventory(), projects: [], resolverContext: createResolverContext() });
+    expect(graph.edges).toHaveLength(2);
+    expect(graph.unknown).toHaveLength(2);
+  });
+  it("keeps inline type syntax separate from verbatim emit's runtime side effects", () => {
+    const { root, inventory } = fixture();
+    write(root, "services/api/src/main.ts", "import { type Order } from '@shop/contracts/features/order';\n");
+    const observe = (projects) => observeWorkspaceImports({ root, inventory: inventory(), projects, resolverContext: createResolverContext() });
+    expect(observe([]).unknown).toHaveLength(1);
+    const project = { workspaceId: "api", path: "services/api/tsconfig.json", fileNames: [path.join(root, "services/api/src/main.ts")], options: { verbatimModuleSyntax: true } };
+    expect(observe([project]).edges[0]).toMatchObject({ kind: "type", runtime: "value", status: "resolved" });
+    project.options.verbatimModuleSyntax = false;
+    expect(observe([project]).edges[0]).toMatchObject({ kind: "type", runtime: "erased" });
+  });
+});

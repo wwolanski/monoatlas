@@ -2,13 +2,12 @@ import { defineMessage } from "#src/domain/rules/registry/define-message.js";
 
 export const unlistedDependencies = defineMessage({
   code: "DEPS-003",
-  summary: "Knip reports an unlisted dependency.",
+  summary: "An imported package is not declared in the importing workspace manifest.",
   reason:
-    "Knip found a package import that is not declared in the manifest for the importing project. The package may be available only through an undeclared workspace or hoisted dependency.",
-  fix: "Declare the imported package in the importing project's dependencies or devDependencies according to how it is used; do not rely on a transitive or hoisted installation.",
+    "A package import without a declaration depends on workspace hoisting or a transitive installation and is not reproducible from the importing workspace contract.",
+  fix: "Declare the imported package in the importing workspace manifest section appropriate to its use; do not rely on a transitive or hoisted installation.",
   capability: "project.dependencies.unlisted",
   certainty: "static-approximation",
-  provider: "knip",
   tags: ["knip"],
   defaultSeverity: "error",
   executors: [
@@ -16,6 +15,12 @@ export const unlistedDependencies = defineMessage({
       provider: "knip",
       integration: "cli",
       rule: "unlisted",
+    },
+    {
+      provider: "repoatlas",
+      integration: "native",
+      rule: "workspace-graph",
+      file: "src/infrastructure/repository/checks/workspace-graph.js",
     },
   ],
 });

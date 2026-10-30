@@ -90,7 +90,7 @@ describe("registry web data", () => {
   it("exposes package rules and their effective configuration inputs", () => {
     const rows = getRegistryRows();
     expect(rows.filter((row) => row.packageRule).map((row) => row.code).sort())
-      .toEqual(["BOUNDARY-017", "BOUNDARY-018"]);
+      .toEqual(["BOUNDARY-017", "BOUNDARY-018", "BOUNDARY-044"]);
     const inputs = (code: string): string[] => {
       const row = rows.find((candidate) => candidate.code === code);
       if (!row) throw new Error(`Missing registry rule ${code}`);

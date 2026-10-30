@@ -1,0 +1,356 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { createRequire } from "node:module";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { repositoryModelConfig } from "./fixtures/repository-model.mjs";
+
+const repository = fileURLToPath(new URL("../../", import.meta.url));
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-workspace-graph-"));
+const packageManagerBin = path.dirname(process.execPath);
+const npm = path.join(packageManagerBin, process.platform === "win32" ? "npm.cmd" : "npm");
+const corepack = path.join(packageManagerBin, process.platform === "win32" ? "corepack.cmd" : "corepack");
+const offline = process.env.REPOATLAS_ACCEPTANCE_OFFLINE !== "0";
+const managerCases = [
+  { id: "npm", executable: npm, versionArgs: ["--version"] },
+  { id: "pnpm", executable: corepack, versionArgs: ["pnpm@12.16.1", "--version"], prefix: ["pnpm@12.16.1"] },
+];
+const evidence = { offline, managers: [] };
+let passed = false;
+
+function run(executable, args, cwd, acceptedStatuses = [0]) {
+  const result = spawnSync(executable, args, {
+    cwd,
+    encoding: "utf8",
+    maxBuffer: 32 * 1024 * 1024,
+    timeout: 240_000,
+    env: { ...process.env, CI: "1", NO_COLOR: "1", npm_config_audit: "false", npm_config_fund: "false" },
+  });
+  if (result.error) throw result.error;
+  assert.ok(acceptedStatuses.includes(result.status),
+    `${executable} ${args.join(" ")} exited ${result.status}\n${result.stdout}\n${result.stderr}`);
+  return { status: result.status, stdout: result.stdout ?? "", stderr: result.stderr ?? "" };
+}
+
+function write(root, relative, contents) {
+  const filename = path.join(root, relative);
+  fs.mkdirSync(path.dirname(filename), { recursive: true });
+  fs.writeFileSync(filename, contents);
+  return filename;
+}
+
+function jsonFile(root, relative, value) {
+  return write(root, relative, `${JSON.stringify(value, null, 2)}\n`);
+}
+
+function manifest(name, extra = {}) {
+  return { name, version: "1.0.0", private: true, type: "module", ...extra };
+}
+
+function packagePolicy() {
+  return {
+    enabled: true,
+    layout: "auto",
+    layers: structuredClone(repositoryModelConfig().packages.contracts.policy.layers),
+    sourceEntrypoints: ["src/index.ts"],
+    allowedDependencies: null,
+    enforcePublicImports: true,
+    typeLocality: false,
+  };
+}
+
+function makeConfig() {
+  const config = repositoryModelConfig({
+    apps: [{ id: "client", workspaceId: "client", root: "apps/client", units: ["orders"] }],
+    servers: [{ id: "api", workspaceId: "api", root: "services/api", units: ["orders"] }],
+    packages: [
+      { id: "contracts", workspaceId: "contracts", root: "packages/contracts", name: "@example/contracts", capabilities: ["browser", "node"] },
+      { id: "pure", workspaceId: "pure", root: "packages/pure", name: "@example/pure", capabilities: ["node"] },
+    ],
+    unmanaged: [],
+  });
+  for (const entry of Object.values(config.packages)) entry.policy = packagePolicy();
+  config.tooling.tools.eslint.enabled = false;
+  config.tooling.tools.typecheck.enabled = false;
+  config.tooling.tools.knip.enabled = false;
+  config.tooling.tools.output.format = "json";
+  config.tooling.typescript.projects = [
+    "apps/client/tsconfig.json",
+    "services/api/tsconfig.json",
+    "packages/contracts/tsconfig.json",
+    "packages/pure/tsconfig.json",
+  ];
+  config.tooling.typescript.lintProject = "packages/contracts/tsconfig.json";
+  config.tooling.tools.typecheck.projects = ["packages/contracts/tsconfig.json"];
+  return config;
+}
+
+function createWorkspace(root, managerId) {
+  const rootManifest = manifest(`repoatlas-${managerId}-workspace`, {
+    workspaces: ["apps/*", "services/*", "packages/*"],
+    dependencies: { "@example/contracts": managerId === "pnpm" ? "workspace:*" : "1.0.0" },
+  });
+  jsonFile(root, "package.json", rootManifest);
+  if (managerId === "pnpm") {
+    write(root, "pnpm-workspace.yaml", "packages:\n  - apps/*\n  - services/*\n  - packages/*\n");
+    write(root, ".npmrc", "link-workspace-packages=true\nprefer-workspace-packages=true\n");
+  }
+
+  jsonFile(root, "apps/client/package.json", manifest("@example/client"));
+  jsonFile(root, "services/api/package.json", manifest("@example/api"));
+  const contracts = manifest("@example/contracts", {
+    exports: {
+      ".": { types: "./src/index.ts", import: "./src/index.js" },
+      "./private": null,
+    },
+  });
+  jsonFile(root, "packages/contracts/package.json", contracts);
+  jsonFile(root, "packages/pure/package.json", manifest("@example/pure", {
+    exports: { ".": { types: "./src/index.ts", import: "./src/index.js" } },
+  }));
+  write(root, "packages/contracts/src/index.ts", "export const contractValue: string = 'ready';\n");
+  write(root, "packages/contracts/src/index.js", "export const contractValue = 'ready';\n");
+  write(root, "packages/contracts/tsconfig.json", JSON.stringify({
+    compilerOptions: { rootDir: "src", outDir: "dist" }, include: ["src/**/*.ts"],
+  }, null, 2) + "\n");
+  write(root, "packages/pure/src/index.ts", "export const pureValue: string = 'pure';\n");
+  write(root, "packages/pure/src/index.js", "export const pureValue = 'pure';\n");
+  write(root, "packages/pure/tsconfig.json", JSON.stringify({
+    compilerOptions: { rootDir: "src", outDir: "dist" }, include: ["src/**/*.ts"],
+  }, null, 2) + "\n");
+  write(root, "apps/client/src/features/orders/domain/order.ts", 'import { contractValue } from "@example/contracts";\nexport const orderContract = contractValue;\n');
+  write(root, "services/api/src/index.ts", "export const serverReady = true;\n");
+  write(root, "services/api/src/server.js", "export const serverLintReady = true;\n");
+  for (const workspace of ["apps/client", "services/api"]) {
+    write(root, `${workspace}/tsconfig.json`, JSON.stringify({
+      compilerOptions: { rootDir: "src", outDir: "dist" }, include: ["src/**/*.ts"],
+    }, null, 2) + "\n");
+  }
+  write(root, ".repoatlas/config.yaml", `${JSON.stringify(makeConfig(), null, 2)}\n`);
+}
+
+function snapshot(root) {
+  const files = [];
+  const visit = (relative = ".") => {
+    for (const entry of fs.readdirSync(path.join(root, relative), { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      const child = relative === "." ? entry.name : `${relative}/${entry.name}`;
+      if (entry.name === "node_modules" || entry.name === ".git") continue;
+      if (entry.isDirectory()) visit(child);
+      else if (entry.isFile()) files.push([child, fs.readFileSync(path.join(root, child)).toString("base64")]);
+    }
+  };
+  visit();
+  return files;
+}
+
+function cliCommand(cli, root, cwd, args) {
+  const runResult = run(process.execPath, [cli, ...args, "--format", "json"], cwd, [0, 1]);
+  let json;
+  try {
+    json = JSON.parse(runResult.stdout);
+  } catch (error) {
+    throw new Error(`CLI did not emit JSON for ${args.join(" ")}\n${runResult.stdout}\n${runResult.stderr}`, { cause: error });
+  }
+  return { ...runResult, json };
+}
+
+function assertV2(result, enabledTools = new Set()) {
+  assert.equal(result.apiVersion, "repoatlas.analysis/v2");
+  assert.ok(["observed", "partial", "error", "unknown"].includes(result.status), `Unexpected analysis status: ${result.status}`);
+  assert.equal(typeof result.ok, "boolean");
+  assert.ok(Array.isArray(result.diagnostics));
+  assert.ok(Array.isArray(result.errors));
+  assert.ok(Array.isArray(result.execution?.records));
+  assert.equal(result.coverage?.repoWide, false, "owner-scoped work does not claim repository-wide coverage");
+  assert.ok(Array.isArray(result.graph?.edges), "v2 report exposes the resolved workspace graph");
+  assert.ok(Array.isArray(result.workspace?.nodes), "v2 report exposes managed workspace nodes");
+  for (const record of result.execution.records) {
+    assert.equal(typeof record.owner, "object");
+    assert.ok(record.executor !== undefined);
+    assert.equal(typeof record.scope, "object");
+    assert.equal(typeof record.status, "string");
+    const provider = typeof record.executor === "string" ? record.executor : record.executor?.provider ?? record.executor?.id;
+    const executor = provider === "typescript" ? "typecheck" : provider;
+    if (["eslint", "typecheck", "knip"].includes(executor) && !enabledTools.has(executor)) {
+      assert.ok(["not-run", "not-selected", "disabled"].includes(record.status),
+        `Generic tool was disabled in this fixture but recorded as executed: ${executor}/${record.status}`);
+    }
+  }
+}
+
+function assertDiagnostic(result, ruleId, file) {
+  assert.ok(result.diagnostics.some((entry) => entry.ruleId === ruleId && entry.location?.file === file),
+    `Expected ${ruleId} at ${file}; saw ${JSON.stringify(result.diagnostics)}`);
+}
+
+function assertGraphEdge(result, file, packageName, status) {
+  assert.ok(result.graph.edges.some((edge) => edge.path === file && edge.packageName === packageName && edge.status === status),
+    `Expected ${status} graph edge ${file} -> ${packageName}; saw ${JSON.stringify(result.graph.edges)}`);
+}
+
+function managerCommand(manager, args) {
+  return [...(manager.prefix ?? []), ...args];
+}
+
+try {
+  const tarballs = ["analyzer", "cli"].map((name) => {
+    const packed = JSON.parse(run(npm, ["pack", "--json", "--pack-destination", scratch],
+      path.join(repository, "packages", name)).stdout);
+    return path.join(scratch, packed[0].filename);
+  });
+
+  const toolsRoot = path.join(scratch, "tarball-consumer");
+  fs.mkdirSync(toolsRoot);
+  jsonFile(toolsRoot, "package.json", { name: "repoatlas-workspace-graph-consumer", private: true, type: "module" });
+  run(npm, ["install", ...(offline ? ["--offline"] : []), "--ignore-scripts", "--no-audit", "--no-fund", "--no-save", "--no-package-lock", ...tarballs], toolsRoot);
+  const consumerRequire = createRequire(path.join(toolsRoot, "package.json"));
+  const cli = path.join(toolsRoot, "node_modules/@repoatlas/cli/bin/repoatlas.js");
+  const analyzer = consumerRequire.resolve("@repoatlas/analyzer/architecture");
+  assert.ok(fs.existsSync(cli), "CLI must load from the installed tarball consumer");
+  assert.ok(analyzer.startsWith(path.join(toolsRoot, "node_modules", "@repoatlas", "analyzer")), "analyzer must load from the installed tarball consumer");
+
+  for (const manager of managerCases) {
+    const managerInfo = { id: manager.id };
+    managerInfo.version = run(manager.executable, manager.versionArgs, scratch).stdout.trim();
+    if (manager.id === "pnpm") assert.equal(managerInfo.version, "12.16.1");
+    const root = path.join(scratch, manager.id);
+    fs.mkdirSync(root);
+    createWorkspace(root, manager.id);
+    const installArgs = managerCommand(manager, ["install", "--ignore-scripts", ...(offline ? ["--offline"] : [])]);
+    const installed = run(manager.executable, installArgs, root);
+    managerInfo.install = { status: installed.status, offline, lockfile: manager.id === "npm" ? "package-lock.json" : "pnpm-lock.yaml" };
+
+    const linkedPackage = path.join(root, "node_modules/@example/contracts");
+    assert.ok(fs.lstatSync(linkedPackage).isSymbolicLink(), `${manager.id} must create the root-hoisted workspace package symlink`);
+    assert.equal(fs.realpathSync(linkedPackage), fs.realpathSync(path.join(root, "packages/contracts")));
+    run(process.execPath, ["--input-type=module", "--eval",
+      'import { contractValue } from "@example/contracts"; if (contractValue !== "ready") process.exitCode = 1;'], root);
+
+    const clientSource = "apps/client/src/features/orders/domain/order.ts";
+    const fromRoot = cliCommand(cli, root, root, ["check"]).json;
+    assertV2(fromRoot);
+    assert.ok(fromRoot.errors.length === 0, `${manager.id} valid fixture has analysis errors: ${JSON.stringify(fromRoot.errors)}`);
+    assertDiagnostic(fromRoot, "DEPS-003", clientSource);
+    assertGraphEdge(fromRoot, clientSource, "@example/contracts", "resolved");
+    assert.ok(fromRoot.workspace.nodes.some((node) => node.id === "client" && node.managed === true));
+    assert.ok(!fromRoot.diagnostics.some(({ ruleId }) => ruleId === "STRUCTURE-003"),
+      `${manager.id} valid workspace node_modules symlink must not be reported as STRUCTURE-003`);
+    const fromSubdirectory = cliCommand(cli, root, path.join(root, "apps/client"), ["check"]).json;
+    assert.deepEqual(fromSubdirectory, fromRoot, `${manager.id} CLI must resolve the same repository root and stable report from a workspace subdirectory`);
+    const beforeInspect = snapshot(root);
+    const inspect = cliCommand(cli, root, path.join(root, "apps/client"), ["inspect", clientSource]).json;
+    assert.equal(inspect.analysis?.status, "not-run", `${manager.id} inspect stays static and does not execute analysis`);
+    assert.deepEqual(snapshot(root), beforeInspect, `${manager.id} inspect must not mutate source or configuration files`);
+
+    const assertReadOnlyCheck = (expected) => {
+      const before = snapshot(root);
+      const result = cliCommand(cli, root, root, ["check"]).json;
+      assertV2(result);
+      assert.deepEqual(snapshot(root), before, `${manager.id} check must not mutate source or configuration files`);
+      expected(result);
+      return result;
+    };
+    assertReadOnlyCheck((result) => {
+      assertDiagnostic(result, "DEPS-003", clientSource);
+      assertGraphEdge(result, clientSource, "@example/contracts", "resolved");
+    });
+
+    const privateSource = 'import "@example/contracts/private";\nexport const privateImport = true;\n';
+    write(root, clientSource, privateSource);
+    assertReadOnlyCheck((result) => {
+      assertDiagnostic(result, "BOUNDARY-017", clientSource);
+      assertDiagnostic(result, "DEPS-003", clientSource);
+      assert.ok(result.graph.edges.some((edge) => edge.path === clientSource && edge.specifier === "@example/contracts/private" && edge.status === "blocked"),
+        `Expected blocked private subpath edge; saw ${JSON.stringify(result.graph.edges)}`);
+    });
+
+    jsonFile(root, "packages/contracts/package.json", manifest("@example/contracts", {
+      exports: { ".": { types: "./dist/index.d.ts", import: "./dist/index.js" } },
+    }));
+    write(root, clientSource, 'import { contractValue } from "@example/contracts";\nexport const orderContract = contractValue;\n');
+    const missingArtifact = assertReadOnlyCheck((result) => {
+      assert.ok(result.errors.some(({ code }) => code === "missing-artifact"),
+        `Expected missing-artifact error for an absent dist export; saw ${JSON.stringify(result.errors)}`);
+      assertGraphEdge(result, clientSource, "@example/contracts", "missing-artifact");
+    });
+
+    jsonFile(root, "packages/contracts/package.json", manifest("@example/contracts", {
+      exports: { ".": { types: "./src/index.ts", import: "./src/index.js" }, "./private": null },
+    }));
+    const configPath = ".repoatlas/config.yaml";
+    const config = JSON.parse(fs.readFileSync(path.join(root, configPath), "utf8"));
+    config.tooling.tools.typecheck.enabled = true;
+    jsonFile(root, configPath, config);
+    const beforeTypecheck = snapshot(root);
+    const typecheck = cliCommand(cli, root, root, ["typecheck"]).json;
+    assertV2(typecheck, new Set(["typecheck"]));
+    assert.deepEqual(snapshot(root), beforeTypecheck, `${manager.id} typecheck must not mutate source, config, lockfile, or emit artifacts`);
+    const contractTypecheck = typecheck.execution.records.find((record) =>
+      record.ruleId === "TYPECHECK-001" && record.executor?.provider === "typescript" &&
+      record.executor?.project === "packages/contracts/tsconfig.json");
+    assert.ok(contractTypecheck, `${manager.id} typecheck must report per-project TYPECHECK-001 evidence: ${JSON.stringify(typecheck.execution.records)}`);
+    assert.deepEqual(contractTypecheck.owner, { kind: "package", packageId: "contracts", workspaceId: "contracts" });
+    assert.equal(contractTypecheck.status, "completed");
+    assert.ok(!typecheck.errors.some(({ stage, owner }) => stage === "typecheck" && owner?.packageId === "contracts"),
+      `${manager.id} contracts project must complete without owner-scoped errors: ${JSON.stringify(typecheck.errors)}`);
+
+    config.tooling.tools.typecheck.enabled = false;
+    config.tooling.tools.eslint.enabled = true;
+    config.tooling.typescript.manifest = [
+      "apps/client/src/**/*.ts",
+      "services/api/src/**/*.ts",
+      "packages/contracts/src/**/*.ts",
+      "packages/pure/src/**/*.ts",
+    ];
+    jsonFile(root, configPath, config);
+    const serverSource = "services/api/src/server.js";
+    const beforeLint = snapshot(root);
+    const lint = cliCommand(cli, root, root, ["lint", "--eslint-only"]).json;
+    assertV2(lint, new Set(["eslint"]));
+    assert.deepEqual(snapshot(root), beforeLint, `${manager.id} lint must not mutate source, config, lockfile, or emit artifacts`);
+    const eslintRecords = lint.execution.records.filter((record) => record.executor?.provider === "eslint");
+    const serverLint = eslintRecords.find((record) => record.owner?.kind === "application" && record.owner?.applicationId === "api");
+    assert.ok(serverLint, `${manager.id} ESLint must report the server owner: ${JSON.stringify(eslintRecords)}`);
+    assert.equal(serverLint.status, "completed", `${manager.id} server ESLint scope must execute successfully: ${JSON.stringify(serverLint)}`);
+    assert.ok(serverLint.scope.paths.includes(serverSource),
+      `${manager.id} server ESLint must cover its JavaScript source path: ${JSON.stringify(serverLint.scope)}`);
+    for (const packageId of ["contracts", "pure"]) {
+      assert.ok(eslintRecords.some((record) => record.owner?.kind === "package" && record.owner?.packageId === packageId && record.status === "completed"),
+        `${manager.id} ESLint must complete package scope ${packageId}: ${JSON.stringify(eslintRecords)}`);
+    }
+    assert.ok(eslintRecords.some((record) => record.owner?.kind === "repository" && record.status === "completed"),
+      `${manager.id} ESLint must record the root scope: ${JSON.stringify(eslintRecords)}`);
+    assert.ok(!lint.errors.some(({ stage, message = "" }) => stage === "eslint" && /Cannot find (?:package|module)|ERR_MODULE_NOT_FOUND|resolve.*eslint/i.test(message)),
+      `${manager.id} installed analyzer must resolve its transitive ESLint modules: ${JSON.stringify(lint.errors)}`);
+
+    managerInfo.evidence = {
+      workspaceNodeCount: fromRoot.workspace.nodes.length,
+      edgeCount: fromRoot.graph.edges.length,
+      baselineDiagnostics: fromRoot.diagnostics.map(({ ruleId, location }) => ({ ruleId, file: location?.file })),
+      privateSubpath: "BOUNDARY-017",
+      missingArtifactCodes: missingArtifact.errors.filter(({ code }) => code === "missing-artifact").map(({ code }) => code),
+      rootAndSubdirectoryReportsEqual: true,
+      linkedWorkspaceSymlink: true,
+      genericToolsDisabled: true,
+      checkReadOnly: true,
+      typecheckOwner: contractTypecheck.owner,
+      typecheckCompleted: true,
+      typecheckReadOnly: true,
+      eslintServerScope: serverLint.scope.paths,
+      eslintGenericOwnersCompleted: ["$root", "contracts", "pure", "api"],
+      eslintReadOnly: true,
+    };
+    evidence.managers.push(managerInfo);
+    console.log(`PASS ${manager.id} ${managerInfo.version}: installed tarball, workspace linking, graph rules, missing artifact, stable root detection, read-only checks`);
+  }
+
+  passed = true;
+} finally {
+  evidence.scratch = process.env.REPOATLAS_ACCEPTANCE_KEEP === "1" || !passed ? scratch : null;
+  if (evidence.scratch) fs.writeFileSync(path.join(scratch, "evidence.json"), `${JSON.stringify(evidence, null, 2)}\n`);
+  console.log(`Workspace graph acceptance evidence: ${JSON.stringify(evidence)}`);
+  if (!evidence.scratch) fs.rmSync(scratch, { recursive: true, force: true });
+  else console.log(`Consumer retained at ${scratch}`);
+}

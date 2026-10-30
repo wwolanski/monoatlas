@@ -1,0 +1,407 @@
+import fs from "node:fs";
+import path from "node:path";
+import { minimatch } from "minimatch";
+
+import { analysisStages } from "#src/application/analysis/stages.js";
+import { createExecutionRecord } from "#src/application/analysis/execution-evidence.js";
+import { resolveRepositoryConfig } from "#src/domain/configuration/resolve-config.js";
+import { getRuleControl } from "#src/domain/rules/rule-controls.js";
+import { runWorkspaceClientLint } from "#src/infrastructure/eslint/workspace-client-lint.js";
+import { checkClientTesting } from "#src/infrastructure/repository/checks/client-testing.js";
+import { checkFileLines } from "#src/infrastructure/repository/checks/file-lines.js";
+import { checkLibraryDependencies } from "#src/infrastructure/repository/checks/library-dependencies.js";
+import { checkReactPlatform } from "#src/infrastructure/repository/checks/react-platform.js";
+import { checkReferenceStructure } from "#src/infrastructure/repository/checks/reference-structure.js";
+import { checkSourceDirectory } from "#src/infrastructure/repository/checks/source-directory.js";
+import { checkStyles } from "#src/infrastructure/repository/checks/styles.js";
+import { checkTestOnlyPublicExports } from "#src/infrastructure/repository/checks/test-only-public-exports.js";
+import { createResolverContext } from "#src/infrastructure/repository/resolver-context.js";
+
+const DEFAULT_TIMEOUT_MS = 120_000;
+const SOURCE_EXTENSIONS = new Set([".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".ts", ".tsx"]);
+const TYPESCRIPT_EXTENSIONS = new Set([".cts", ".mts", ".ts", ".tsx"]);
+const relative = (root, target) => path.relative(root, target).split(path.sep).join("/");
+const inside = (parent, child) => parent === child || child.startsWith(`${parent}${path.sep}`);
+
+function asObject(value) {
+  return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+}
+
+function rebasePattern(pattern, ownerRoot) {
+  if (pattern === ownerRoot) return ".";
+  if (pattern.startsWith(`${ownerRoot}/`)) return pattern.slice(ownerRoot.length + 1);
+  return pattern;
+}
+
+function disabledPackagePolicy() {
+  return { enabled: false, defaultLayout: "flat", typeLocality: false, packages: {} };
+}
+
+/** Build a complete v1 client view from declarations already resolved by v2. */
+export function projectWorkspaceClientConfig({ root, config, application }) {
+  const tooling = asObject(config?.tooling ?? config?.model?.tooling);
+  const repositoryRoot = path.resolve(root);
+  const ownerRoot = path.resolve(repositoryRoot, application.root);
+  const ownerRootRelative = relative(repositoryRoot, ownerRoot);
+  if (!ownerRootRelative || ownerRootRelative === "." || ownerRootRelative.startsWith("../")) {
+    throw new TypeError(`Application ${application.id} must have a non-root repository boundary.`);
+  }
+  const v2Paths = asObject(tooling.paths);
+  const v2Testing = asObject(tooling.testing);
+  const v2Typescript = asObject(tooling.typescript);
+  const testing = {
+    ...v2Testing,
+    packages: null,
+    roots: [],
+    filePatterns: v2Testing.filePatterns,
+    externalPatterns: v2Testing.externalPatterns,
+    supportPatterns: v2Testing.supportPatterns,
+  };
+  const authored = {
+    configVersion: 1,
+    applications: { [application.id]: { kind: "react-client", root: ownerRootRelative, testing: application.testing ?? null } },
+    architecture: application.architecture ?? null,
+    paths: { packages: null, tsconfig: v2Paths.tsconfig ?? null },
+    alias: tooling.alias,
+    ignores: tooling.ignores,
+    typescript: { ...v2Typescript },
+    typeLocality: tooling.typeLocality,
+    packagePolicy: disabledPackagePolicy(),
+    testing,
+    tools: tooling.tools,
+    rulePolicy: tooling.rulePolicy,
+    rules: { ...asObject(tooling.rules), ...asObject(application.rules) },
+    scaffolding: application.scaffolding ?? null,
+  };
+  const resolved = resolveRepositoryConfig(authored, repositoryRoot);
+  return { ...resolved, ownerRoot, ownerRootRelative };
+}
+
+function toClientScopedConfig(config, application) {
+  const root = config.ownerRoot;
+  const paths = Object.fromEntries(Object.entries(config.paths).map(([key, value]) => [
+    key, typeof value === "string" && value.startsWith(`${config.ownerRootRelative}/`)
+      ? value.slice(config.ownerRootRelative.length + 1) : value,
+  ]));
+  const rules = Object.fromEntries(Object.entries(config.rules).map(([ruleId, control]) => {
+    if (typeof control === "boolean") return [ruleId, control];
+    const exceptions = control.exceptions?.map((pattern) => rebasePattern(pattern, config.ownerRootRelative));
+    const options = { ...control.options };
+    if (ruleId === "STRUCTURE-001" && typeof options.directory === "string") {
+      options.directory = rebasePattern(options.directory, config.ownerRootRelative);
+    }
+    return [ruleId, { ...control, ...(exceptions ? { exceptions } : {}), options }];
+  }));
+  return { ...config, root, applications: null, paths, rules,
+    ignores: config.ignores.map((pattern) => rebasePattern(pattern, config.ownerRootRelative)),
+    typescript: { ...config.typescript, manifest: config.typescript.manifest.map((pattern) => rebasePattern(pattern, config.ownerRootRelative)) },
+    testing: {
+      ...config.testing,
+      packages: null,
+      roots: [],
+      filePatterns: config.testing.filePatterns.map((pattern) => rebasePattern(pattern, config.ownerRootRelative)),
+      externalPatterns: config.testing.externalPatterns.map((pattern) => rebasePattern(pattern, config.ownerRootRelative)),
+      supportPatterns: config.testing.supportPatterns.map((pattern) => rebasePattern(pattern, config.ownerRootRelative)),
+    },
+    owner: structuredClone(application.owner),
+  };
+}
+
+function ownerFiles({ root, ownerRoot, application, inventory }) {
+  const files = [];
+  for (const file of inventory.files ?? []) {
+    if (file.owner?.applicationId !== application.id) continue;
+    if (!new Set(["application", "business-unit"]).has(file.owner.kind)) continue;
+    if (file.owner.workspaceId && file.owner.workspaceId !== application.workspaceId) continue;
+    const absolute = path.resolve(root, file.path);
+    if (!inside(ownerRoot, absolute) || !SOURCE_EXTENSIONS.has(path.extname(absolute).toLowerCase())) continue;
+    files.push(absolute);
+  }
+  return [...new Set(files)].sort();
+}
+
+function ownedProjects({ root, ownerRoot, application, projects }) {
+  return projects.filter((project) => {
+    const projectRoot = path.resolve(root, project.path);
+    return (project.owner?.applicationId === application.id || project.workspaceId === application.workspaceId) &&
+      inside(ownerRoot, projectRoot);
+  }).sort((left, right) => left.path.localeCompare(right.path));
+}
+
+function projectFileNames(project) {
+  return project.fileNames ?? project.files ?? [];
+}
+
+function matchesManifest(ownerRoot, file, patterns) {
+  const relativeFile = relative(ownerRoot, file);
+  return patterns.some((pattern) => minimatch(relativeFile, pattern, { dot: true }));
+}
+
+function record({ executor, ruleId, application, status, paths = [], coverage = "unknown", description, error }) {
+  return {
+    ...createExecutionRecord({ executor, ruleId, status,
+      scope: { kind: "paths", paths, coverage, description }, ...(error ? { error } : {}) }),
+    owner: structuredClone(application.owner),
+  };
+}
+
+function cleanExecutor({ control, ...executor }) {
+  void control;
+  return executor;
+}
+
+function providerForStage(stageId, context, evidence) {
+  const { root, config, resolverContext } = context;
+  switch (stageId) {
+    case "client-testing":
+      return checkClientTesting(config, { onEvidence: (name, detail) => { evidence[name] = detail; } });
+    case "react-platform":
+      return checkReactPlatform({ root, paths: config.paths, ruleControls: config.rules });
+    case "reference-structure":
+      return checkReferenceStructure(config, { onEvidence: (detail) => { evidence.reference = detail; } });
+    case "style-policy":
+      return checkStyles(config, { onEvidence: ({ ruleId, paths, coverage }) => { evidence[ruleId] = { paths, coverage }; } });
+    case "source-directory":
+      return checkSourceDirectory({ root, defaultDirectory: config.paths.source, ruleControls: config.rules });
+    case "file-lines":
+      return checkFileLines({ root, ignores: config.ignores, ruleControls: config.rules });
+    case "test-public-api":
+      return checkTestOnlyPublicExports({ root, resolverContext, paths: config.paths, testing: config.testing,
+        alias: config.alias, ignores: config.ignores, ruleControls: config.rules });
+    case "library-dependencies":
+      return checkLibraryDependencies(config);
+    default:
+      throw new TypeError(`Unsupported client provider stage ${stageId}.`);
+  }
+}
+
+function stageScope(stageId, executor, evidence) {
+  const ruleEvidence = executor.ruleId ? evidence[executor.ruleId] : null;
+  if (ruleEvidence && Array.isArray(ruleEvidence.paths) && ["observed", "unknown"].includes(ruleEvidence.coverage)) {
+    return { paths: ruleEvidence.paths, coverage: ruleEvidence.coverage };
+  }
+  if (stageId === "client-testing") {
+    const category = executor.ruleId?.startsWith("TEST-") || executor.ruleId === "STRUCTURE-003" ? "layout" : "tooling";
+    const observed = evidence[category];
+    if (observed && Array.isArray(observed.paths)) return { paths: observed.paths, coverage: observed.coverage };
+  }
+  if (stageId === "reference-structure" && evidence.reference) {
+    return { paths: evidence.reference.paths, coverage: evidence.reference.coverage };
+  }
+  return { paths: [], coverage: "unknown" };
+}
+
+function rebaseDiagnostic(diagnostic, ownerRoot, ownerRootRelative) {
+  if (!diagnostic.location?.file) return diagnostic;
+  const file = path.isAbsolute(diagnostic.location.file)
+    ? relative(ownerRoot, diagnostic.location.file)
+    : diagnostic.location.file.split(path.sep).join("/");
+  const prefix = ownerRootRelative === "." ? "" : `${ownerRootRelative}/`;
+  return { ...diagnostic, location: { ...diagnostic.location, file: `${prefix}${file}` } };
+}
+
+function selectedEslint(command, eslintArgs) {
+  if (command === "repo") return false;
+  if (!["check", "lint"].includes(command)) return false;
+  return !eslintArgs.includes("--checks-only");
+}
+
+function selectedNative(command, eslintArgs) {
+  return ["check", "repo"].includes(command) && !eslintArgs.includes("--eslint-only");
+}
+
+function unsupportedEslintArgs(eslintArgs) {
+  const internal = new Set(["--checks-only", "--eslint-only"]);
+  return eslintArgs.filter((argument) => !internal.has(argument));
+}
+
+/** Execute client-owned native architecture checks and RepoAtlas ESLint rules for v2 applications. */
+export async function runWorkspaceClientAnalysis({
+  root,
+  config,
+  inventory,
+  command = "check",
+  eslintArgs = [],
+  resolverContext = createResolverContext(),
+  write = () => {},
+  writeOutput = () => {},
+  projects = [],
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+} = {}) {
+  void writeOutput;
+  if (typeof root !== "string" || !Array.isArray(inventory?.files)) {
+    throw new TypeError("Client analysis requires a repository root and resolved inventory files.");
+  }
+  const repositoryRoot = path.resolve(root);
+  const model = config?.model ?? config;
+  const applications = Array.isArray(model?.applications) ? model.applications : [];
+  const diagnostics = [];
+  const errors = [];
+  const execution = [];
+  const timeout = Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : DEFAULT_TIMEOUT_MS;
+
+  for (const application of applications.filter((entry) => entry.profile?.id === "react-client")) {
+    const ownerRoot = path.resolve(repositoryRoot, application.root);
+    const owner = application.owner ?? { kind: "application", applicationId: application.id, workspaceId: application.workspaceId };
+    let clientConfig;
+    try {
+    clientConfig = projectWorkspaceClientConfig({ root: repositoryRoot, config, application: { ...application, owner } });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      errors.push({ stage: "client-analysis", message, owner });
+      execution.push(record({ executor: { provider: "repoatlas", integration: "native", rule: "client-analysis" },
+        application: { ...application, owner }, status: "failed", description: "Client configuration could not be projected to the validated v1 checker contract.", error: message }));
+      continue;
+    }
+
+    const scopedConfig = toClientScopedConfig(clientConfig, { ...application, owner });
+
+    const ownerInventory = { files: (inventory.files ?? []).filter((file) =>
+      file.owner?.applicationId === application.id && ["application", "business-unit"].includes(file.owner.kind)) };
+    const clientFiles = ownerFiles({ root: repositoryRoot, ownerRoot, application, inventory: ownerInventory });
+    const nativeSelected = selectedNative(command, eslintArgs);
+    const eslintSelected = selectedEslint(command, eslintArgs);
+    const stages = analysisStages.filter((stage) => ["client-testing", "react-platform", "reference-structure", "style-policy",
+      "source-directory", "file-lines", "test-public-api", "library-dependencies"].includes(stage.id));
+
+    if (nativeSelected) {
+      for (const stage of stages) {
+        if (stage.id === "client-testing" && !Object.hasOwn(scopedConfig.testing, "client")) continue;
+        if (["reference-structure", "style-policy", "library-dependencies"].includes(stage.id) && !scopedConfig.architecture) {
+          for (const executor of stage.executors) execution.push(record({ executor, ruleId: executor.ruleId,
+            application: { ...application, owner }, status: "not-applicable", description: "This client has no architecture profile to evaluate." }));
+          continue;
+        }
+        write(`\n=== ${stage.id} (${application.id}) ===`);
+        const active = stage.executors.map((executor) => ({ ...executor, control: executor.ruleId ? getRuleControl(scopedConfig.rules, executor.ruleId) : null }));
+        for (const item of active.filter(({ control }) => control && !control.enabled)) {
+          const executor = cleanExecutor(item);
+          execution.push(record({ executor, ruleId: executor.ruleId, application: { ...application, owner }, status: "disabled",
+            description: `Rule ${item.ruleId} is disabled for application ${application.id}.` }));
+        }
+        const executors = active.filter(({ control }) => !control || control.enabled).map(cleanExecutor);
+        if (!executors.length) continue;
+        const evidence = {};
+        try {
+          const found = providerForStage(stage.id, { root: ownerRoot, config: scopedConfig, resolverContext }, evidence);
+          diagnostics.push(...found.map((diagnostic) => rebaseDiagnostic(diagnostic, ownerRoot, clientConfig.ownerRootRelative)));
+          for (const executor of executors) {
+            const scope = stageScope(stage.id, executor, evidence);
+            execution.push(record({ executor, ruleId: executor.ruleId, application: { ...application, owner }, status: "completed",
+              paths: scope.paths.map((file) => `${clientConfig.ownerRootRelative}/${file}`), coverage: scope.coverage,
+              description: `Executed ${stage.id} for application ${application.id}.` }));
+          }
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          errors.push({ stage: stage.id, message, owner });
+          for (const executor of executors) execution.push(record({ executor, ruleId: executor.ruleId,
+            application: { ...application, owner }, status: "failed", description: `Execution of ${stage.id} failed for application ${application.id}.`, error: message }));
+        }
+      }
+    }
+
+    if (eslintSelected) {
+      const eslintExecutor = analysisStages.find((stage) => stage.id === "lint").executors
+        .find(({ provider, integration, rule }) => provider === "eslint" && integration === "command" && rule === "eslint");
+      const rejected = unsupportedEslintArgs(eslintArgs);
+      const appProjects = ownedProjects({ root: repositoryRoot, ownerRoot, application, projects });
+      const projectForFile = new Map();
+      for (const project of appProjects) {
+        for (const file of projectFileNames(project)) {
+          const absolute = path.resolve(repositoryRoot, file);
+          if (inside(ownerRoot, absolute) && !projectForFile.has(absolute)) projectForFile.set(absolute, project);
+        }
+      }
+      const manifest = scopedConfig.typescript.manifest;
+      const eligibleFiles = [];
+      const unverifiedTypescript = [];
+      for (const file of clientFiles) {
+        if (!TYPESCRIPT_EXTENSIONS.has(path.extname(file).toLowerCase())) {
+          eligibleFiles.push(file);
+          continue;
+        }
+        if (!matchesManifest(ownerRoot, file, manifest)) {
+          unverifiedTypescript.push({ file, reason: "outside the declared typescript.manifest" });
+          continue;
+        }
+        if (!projectForFile.has(file)) {
+          unverifiedTypescript.push({ file, reason: "outside every explicit application-owned TypeScript project" });
+          continue;
+        }
+        eligibleFiles.push(file);
+      }
+      if (rejected.length) {
+        const message = `Client ESLint does not support forwarded arguments: ${rejected.join(" ")}.`;
+        errors.push({ stage: "eslint", message, owner });
+        execution.push(record({ executor: eslintExecutor, application: { ...application, owner }, status: "failed",
+          description: "ESLint arguments could not be applied by the project-specific API runner.", error: message }));
+      } else if (clientConfig.tools.eslint.enabled === false) {
+        execution.push(record({ executor: eslintExecutor, application: { ...application, owner }, status: "disabled",
+          description: `ESLint is disabled for application ${application.id}.` }));
+      } else if (clientFiles.length === 0) {
+        const message = `Inventory has no owned source files for application ${application.id}; ESLint scope is unknown.`;
+        errors.push({ stage: "eslint", message, owner });
+        execution.push(record({ executor: eslintExecutor, application: { ...application, owner }, status: "unknown",
+          description: message }));
+      } else {
+        write(`\n=== eslint (${application.id}) ===`);
+        const extensionPath = path.join(repositoryRoot, ".repoatlas", "index.js");
+        if (fs.existsSync(extensionPath)) {
+          const message = "The repository ESLint extension at .repoatlas/index.js cannot be projected safely into isolated client execution.";
+          errors.push({ stage: "eslint", message, owner });
+          execution.push(record({ executor: eslintExecutor, application: { ...application, owner }, status: "unsupported",
+            description: message, error: message }));
+          continue;
+        }
+        const scopeMessages = [];
+        for (const { file, reason } of unverifiedTypescript) {
+          const relativeFile = relative(repositoryRoot, file);
+          const message = `TypeScript file ${relativeFile} is ${reason}; it was not parsed by ESLint.`;
+          scopeMessages.push(message);
+          errors.push({ stage: "eslint", message, owner });
+          execution.push(record({ executor: { provider: "typescript", integration: "project", rule: "typescript-project-membership" },
+            application: { ...application, owner }, status: "unknown", paths: [relativeFile], description: message, error: message }));
+        }
+        const groups = new Map();
+        const untypedFiles = eligibleFiles.filter((file) => !TYPESCRIPT_EXTENSIONS.has(path.extname(file).toLowerCase()));
+        if (untypedFiles.length) groups.set(null, untypedFiles);
+        for (const file of eligibleFiles.filter((entry) => TYPESCRIPT_EXTENSIONS.has(path.extname(entry).toLowerCase()))) {
+          const project = projectForFile.get(file);
+          if (!groups.has(project)) groups.set(project, []);
+          groups.get(project).push(file);
+        }
+        const allErrors = [];
+        const observedFiles = [];
+        const expectedFiles = [...eligibleFiles];
+        for (const [project, files] of groups) {
+          const lintConfig = { ...clientConfig, typescript: { ...clientConfig.typescript,
+            lintProject: project ? relative(repositoryRoot, path.resolve(repositoryRoot, project.path)) : null } };
+          const lint = runWorkspaceClientLint({ root: repositoryRoot, config: lintConfig, files, timeoutMs: timeout });
+          diagnostics.push(...lint.diagnostics);
+          allErrors.push(...lint.errors);
+          const failedRules = lint.execution.filter(({ status }) => status === "failed");
+          if (failedRules.length) allErrors.push(`${failedRules.length} ESLint rule execution(s) failed for application ${application.id}.`);
+          observedFiles.push(...lint.paths);
+          for (const entry of lint.execution) {
+            execution.push({ ...entry, owner: structuredClone(owner), scope: { ...entry.scope, paths: entry.scope?.paths ?? [] } });
+          }
+        }
+        const observedSet = new Set(observedFiles);
+        const missingResults = expectedFiles.filter((file) => !observedSet.has(file));
+        if (missingResults.length) allErrors.push(`ESLint returned no file results for: ${missingResults.map((file) => relative(repositoryRoot, file)).join(", ")}.`);
+        if (allErrors.length) errors.push({ stage: "eslint", message: allErrors.join("\n"), owner });
+        const unknownRules = execution.some((entry) => entry.owner?.applicationId === application.id &&
+          entry.executor?.provider === "eslint" && (entry.status === "unknown" || entry.scope?.coverage === "unknown"));
+        const status = allErrors.length ? "failed" : scopeMessages.length || unknownRules ? "unknown" : "completed";
+        const files = [...new Set(observedFiles)].map((file) => relative(repositoryRoot, file));
+        execution.push(record({ executor: eslintExecutor, application: { ...application, owner }, status,
+          paths: files, coverage: status === "completed" ? "observed" : "unknown",
+          description: `ESLint returned results for ${files.length} inventory-owned files for application ${application.id}.`,
+          ...((allErrors.length || scopeMessages.length) ? { error: [...allErrors, ...scopeMessages].join("\n") } : {}) }));
+      }
+    }
+
+    // The resolved TS project graph supplies exact typed-file membership without invoking tsc.
+  }
+  return { diagnostics, errors, execution };
+}

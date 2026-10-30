@@ -54,7 +54,7 @@ function countByKind(entries) {
     .map((kind) => [kind, entries.filter(({ definition }) => definition.kind === kind).length]));
 }
 
-function buildBaseline() {
+export function buildBaseline({ expectedCounts: expectedSnapshotCounts, apiVersion }) {
   validateRuleRegistry(lintMessageRegistry);
   validatePolicyEffectRegistry(architectureDecisionCatalog, lintMessageRegistry);
 
@@ -62,8 +62,8 @@ function buildBaseline() {
     .map(({ category, name, definition }) => ({ category, name, definition }))
     .sort((left, right) => left.definition.code < right.definition.code ? -1 : left.definition.code > right.definition.code ? 1 : 0);
   const counts = { total: definitions.length, ...countByKind(definitions) };
-  if (JSON.stringify(stable(counts)) !== JSON.stringify(stable(expectedCounts))) {
-    throw new Error(`Built-in registry count changed: expected ${JSON.stringify(expectedCounts)}, received ${JSON.stringify(counts)}. Stop and review the scope before updating the baseline.`);
+  if (JSON.stringify(stable(counts)) !== JSON.stringify(stable(expectedSnapshotCounts))) {
+    throw new Error("Built-in registry count changed: expected " + JSON.stringify(expectedSnapshotCounts) + ", received " + JSON.stringify(counts) + ". Stop and review the scope before updating the baseline.");
   }
 
   const testFiles = ["packages/analyzer/tests", "packages/cli/tests", "tests/structure"]
@@ -162,7 +162,7 @@ function buildBaseline() {
   }));
 
   return stable({
-    apiVersion: "repoatlas.monorepo-r0-registry-baseline/v1",
+    apiVersion,
     source: {
       registry: "@repoatlas/analyzer/registry",
       architecture: "@repoatlas/analyzer/architecture",
@@ -197,7 +197,7 @@ function run() {
   if (write.length > 1 || (write.length === 1 && write[0] !== "--write")) {
     throw new Error("Usage: node scripts/baselines/monorepo-r0-registry.mjs [--write]");
   }
-  const serialized = `${serializeBaseline(buildBaseline())}\n`;
+  const serialized = `${serializeBaseline(buildBaseline({ expectedCounts, apiVersion: "repoatlas.monorepo-r0-registry-baseline/v1" }))}\n`;
   if (write[0] === "--write") {
     fs.mkdirSync(path.dirname(snapshotPath), { recursive: true });
     fs.writeFileSync(snapshotPath, serialized);
@@ -216,7 +216,7 @@ function run() {
 
 if (path.resolve(process.argv[1] ?? "") === scriptPath) run();
 
-function serializeBaseline(value) {
+export function serializeBaseline(value) {
   const ordered = stable(value);
   const fields = Object.entries(ordered).map(([key, item]) => {
     const serialized = key === "entries"

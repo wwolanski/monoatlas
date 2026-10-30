@@ -22,6 +22,7 @@ import { ruleApplicationReferences } from "#src/infrastructure/repository/rule-a
 import { packageRoleContexts } from "#src/infrastructure/repository/package-context.js";
 import { resolveRuleApplications } from "#src/composition/rule-applications.js";
 import { runPortAdapterObservationStage } from "#src/infrastructure/repository/port-adapter-observation.js";
+import { analyzeRepositoryWorkspace } from "#src/composition/workspace-analysis.js";
 
 const providers = {
   "client-testing": ({ config }, evidence) => checkClientTesting(config, { onEvidence: (name, value) => { evidence[name] = value; } }),
@@ -50,7 +51,7 @@ const stages = analysisStages.map((stage) => ({ ...stage,
 /** Node composition; imported lazily by the public async entrypoint. */
 export function analyzeRepository(options = {}) {
   return analyze({ createResolverContext, resolveRepositoryRoot, loadConfig, validateRepositoryLayout,
-    loadWorkspaceCustomization, repositoryControlCoverage, stages,
+    loadWorkspaceCustomization, repositoryControlCoverage, stages, analyzeWorkspace: analyzeRepositoryWorkspace,
     resolveRuleApplications: ({ config, registry }) => resolveRuleApplications({ references: ruleApplicationReferences(config), packageRoles: packageRoleContexts(config, config.root), rules: config.rules, registry }),
   }, { root: process.cwd(), ...options });
 }

@@ -1,0 +1,44 @@
+import { createDiagnostic } from "#src/domain/diagnostics/diagnostic.js";
+import { evaluateWorkspaceGraph } from "#src/domain/architecture/workspace-graph.js";
+import { collectRuleDefinitions, lintMessageRegistry } from "#src/domain/rules/registry/index.js";
+import { getRuleControl } from "#src/domain/rules/rule-controls.js";
+import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";
+
+const definitions = new Map(collectRuleDefinitions(lintMessageRegistry)
+  .map(({ definition }) => [definition.code, definition]));
+
+/** Convert workspace graph findings into controlled RepoAtlas diagnostics. */
+export function checkWorkspaceGraph({ graph, rules = {}, rulesForPath, root = process.cwd() } = {}) {
+  return evaluateWorkspaceGraph(graph).flatMap((finding) => {
+    const definition = definitions.get(finding.ruleId);
+    const pathRules = typeof rulesForPath === "function" ? (rulesForPath(finding.path) ?? rules) : rules;
+    if (!definition || !finding.path || !isRuleEnabled(pathRules, finding.ruleId, finding.path, { root })) return [];
+    const control = getRuleControl(pathRules, finding.ruleId);
+    if (Object.keys(control.options).length > 0) {
+      throw new TypeError(`rules.${finding.ruleId}.options does not accept options`);
+    }
+    const evidence = {
+      path: finding.path,
+      ...(finding.line ? { line: finding.line } : {}),
+      ...(finding.column ? { column: finding.column } : {}),
+      details: finding.details,
+      ...(finding.chain ? { chain: finding.chain } : {}),
+      ...(finding.steps ? { steps: finding.steps } : {}),
+    };
+    return [createDiagnostic({
+      ruleId: finding.ruleId,
+      capability: definition.capability ?? `repository.workspace-graph.${finding.ruleId.toLowerCase()}`,
+      provider: { id: "repoatlas", rule: "workspace-graph", version: "2" },
+      severity: control.severity ?? definition.defaultSeverity ?? "error",
+      certainty: definition.certainty ?? "static-approximation",
+      location: {
+        file: finding.path,
+        ...(finding.line ? { line: finding.line } : {}),
+        ...(finding.column ? { column: finding.column } : {}),
+      },
+      message: `${finding.details} ${definition.fix}`,
+      evidence,
+      fix: { available: false, automatic: false },
+    })];
+  });
+}

@@ -1,0 +1,162 @@
+import fs from "node:fs";
+import path from "node:path";
+import { createHash } from "node:crypto";
+import { parse } from "yaml";
+import { minimatch } from "minimatch";
+import semver from "semver";
+import { resolveRepositoryOwner } from "#src/domain/architecture/repository-model.js";
+
+const omittedDirectories = new Set(["node_modules", ".git", ".codegraph", "dist", "build", "coverage", ".cache", ".vite"]);
+const sourcePattern = /\.(?:[cm]?[jt]sx?)$/;
+const inside = (parent, child) => parent === "." || parent === child || child.startsWith(`${parent}/`);
+export const repositoryPath = (root, filename) => path.relative(root, filename).split(path.sep).join("/") || ".";
+
+function readManifest(root, filename, issues) {
+  try {
+    const manifest = JSON.parse(fs.readFileSync(path.join(root, filename), "utf8"));
+    if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) throw new Error("Expected a JSON object.");
+    return manifest;
+  } catch (error) {
+    issues.push({ field: filename, code: "manifest-error", message: error.message });
+    return {};
+  }
+}
+
+/** Never traverse source symlinks or node_modules; installer links are resolved separately. */
+function walk(root, issues, directory = ".", result = []) {
+  for (const entry of fs.readdirSync(path.resolve(root, directory), { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+    const relative = directory === "." ? entry.name : `${directory}/${entry.name}`;
+    if (omittedDirectories.has(entry.name)) continue;
+    if (entry.isSymbolicLink()) {
+      issues.push({ field: relative, code: "source-symlink", message: "A source symlink is outside workspace observation; installer links inside node_modules are permitted." });
+    } else if (entry.isDirectory()) walk(root, issues, relative, result);
+    else if (entry.isFile()) result.push(relative);
+  }
+  return result;
+}
+
+function workspacePatterns(root, manifest, issues) {
+  const manager = manifest.packageManager?.split("@")[0];
+  const locks = ["package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock"].filter((file) => fs.existsSync(path.join(root, file)));
+  const pnpmFile = path.join(root, "pnpm-workspace.yaml");
+  const pnpm = fs.existsSync(pnpmFile);
+  const detected = manager ?? (pnpm || locks.includes("pnpm-lock.yaml") ? "pnpm" : locks.includes("yarn.lock") ? "yarn" : "npm");
+  if (!["npm", "pnpm"].includes(detected) || fs.existsSync(path.join(root, ".pnp.cjs")) || fs.existsSync(path.join(root, ".pnp.js"))) {
+    issues.push({ field: "package.json#packageManager", code: "unsupported-manager", message: "R2 supports npm and pnpm with node_modules; this manager/layout is unsupported." });
+  }
+  const expectedLocks = detected === "pnpm" ? ["pnpm-lock.yaml"] : ["package-lock.json", "npm-shrinkwrap.json"];
+  if (locks.some((file) => !expectedLocks.includes(file)) || locks.length > 1 || detected === "npm" && pnpm) {
+    issues.push({ field: "package.json#packageManager", code: "manager-conflict", message: `Package manager and workspace/lockfile metadata conflict: ${detected}, ${locks.join(", ")}${pnpm ? ", pnpm-workspace.yaml" : ""}.` });
+  }
+  let patterns = manifest.workspaces;
+  if (patterns && !Array.isArray(patterns)) patterns = patterns.packages;
+  if (detected === "pnpm") {
+    try {
+      patterns = parse(fs.readFileSync(pnpmFile, "utf8"))?.packages;
+    } catch (error) {
+      issues.push({ field: "pnpm-workspace.yaml", code: "workspace-config", message: error.message });
+    }
+  }
+  if (patterns !== undefined && (!Array.isArray(patterns) || patterns.some((value) => typeof value !== "string"))) {
+    issues.push({ field: "package.json#workspaces", code: "workspace-config", message: "Workspace patterns must be an array of strings." });
+    patterns = [];
+  }
+  return { manager: { name: detected, declaration: manifest.packageManager ?? null, lockfiles: locks }, patterns: patterns ?? [] };
+}
+
+function matchesWorkspace(root, patterns) {
+  const positives = patterns.filter((pattern) => !pattern.startsWith("!"));
+  return positives.some((pattern) => minimatch(root, pattern.replace(/\/$/, ""))) &&
+    !patterns.some((pattern) => pattern.startsWith("!") && minimatch(root, pattern.slice(1).replace(/\/$/, "")));
+}
+
+export function workspaceNodeForPath(inventory, filename) {
+  return inventory.nodes.filter((node) => inside(node.root, filename)).sort((a, b) => b.root.length - a.root.length)[0] ?? null;
+}
+
+/** Manifest ownership is independent of architecture roles and install hoisting. */
+export function discoverWorkspaceInventory({ root, config }) {
+  const issues = [];
+  const allFiles = walk(root, issues);
+  const manifest = readManifest(root, "package.json", issues);
+  const { manager, patterns } = workspacePatterns(root, manifest, issues);
+  const model = config.model;
+  const nodes = [{ id: "$root", workspaceId: "$root", root: ".", manifestPath: "package.json", manifest,
+    owner: { kind: "repository" }, managed: true, packagePolicy: null }];
+  const manifests = allFiles.filter((filename) => filename.endsWith("/package.json"));
+  for (const [workspaceId, declaration] of Object.entries(config.workspaces).sort(([a], [b]) => a.localeCompare(b))) {
+    const app = model.applications.find((value) => value.owner.workspaceId === workspaceId);
+    const pkg = model.packages.find((value) => value.owner.workspaceId === workspaceId);
+    const unmanaged = model.unmanaged.find((value) => value.workspaceId === workspaceId);
+    const node = { id: workspaceId, workspaceId, ...declaration,
+      manifestPath: declaration.manifest, manifest: readManifest(root, declaration.manifest, issues),
+      owner: app?.owner ?? pkg?.owner ?? null, managed: !unmanaged,
+      profile: app?.profile ?? null, capabilities: pkg?.capabilities ?? [], packagePolicy: pkg?.policy ?? null };
+    if (pkg && node.manifest.name !== pkg.name) issues.push({ field: declaration.manifest, code: "package-name-mismatch", message: `Expected declared package name ${pkg.name}; found ${node.manifest.name ?? "no name"}.` });
+    if (!matchesWorkspace(declaration.root, patterns) && !unmanaged) issues.push({ field: declaration.manifest, code: "unregistered-workspace", message: "Managed workspace must be registered in the selected package manager workspace configuration." });
+    nodes.push(node);
+  }
+  for (const filename of manifests) {
+    if (nodes.some((node) => node.manifestPath === filename)) continue;
+    if (nodes.some((node) => !node.managed && inside(node.root, filename))) continue;
+    const directory = path.posix.dirname(filename);
+    issues.push({ field: filename, code: matchesWorkspace(directory, patterns) ? "undeclared-workspace" : "nested-manifest",
+      message: "Declare this manifest as an application, package or unmanaged workspace before analysis." });
+  }
+  const names = new Map();
+  for (const node of nodes) {
+    const name = node.manifest.name;
+    if (typeof name !== "string" || !name) {
+      if (node.managed) issues.push({ field: node.manifestPath, code: "missing-package-name", message: "Every managed manifest needs an unambiguous package name." });
+      continue;
+    }
+    if (names.has(name)) issues.push({ field: node.manifestPath, code: "duplicate-package-name", message: `Package name ${name} is also owned by ${names.get(name)}.` });
+    names.set(name, node.manifestPath);
+    if (node.id !== "$root" && node.managed) {
+      const localManager = node.manifest.packageManager?.split("@")[0];
+      const nestedLocks = ["package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock"].filter((file) => fs.existsSync(path.resolve(root, node.root, file)));
+      if (localManager && localManager !== manager.name || nestedLocks.length) issues.push({ field: node.manifestPath, code: "nested-manager", message: "A managed workspace shares the repository package manager and lockfile; declare an independent nested project unmanaged." });
+    }
+  }
+  for (const node of nodes.filter((entry) => entry.managed)) for (const field of ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"]) {
+    for (const [name, range] of Object.entries(node.manifest[field] ?? {})) {
+      if (typeof range !== "string") { issues.push({ field: `${node.manifestPath}#${field}.${name}`, code: "dependency-specifier", message: "Dependency range must be a string." }); continue; }
+      const target = nodes.find((entry) => entry.manifest.name === name);
+      if (range.startsWith("workspace:")) {
+        const version = range.slice(10);
+        if (!target || !["*", "^", "~"].includes(version) && (!semver.validRange(version) || !semver.satisfies(target.manifest.version ?? "0.0.0", version))) {
+          issues.push({ field: `${node.manifestPath}#${field}.${name}`, code: "workspace-dependency", message: "The workspace dependency must identify an existing workspace with a matching version." });
+        }
+      } else if (/^(?:file|link):/.test(range)) {
+        const location = repositoryPath(root, path.resolve(root, node.root, range.slice(range.indexOf(":") + 1)));
+        if (!target || location !== target.root) issues.push({ field: `${node.manifestPath}#${field}.${name}`, code: "workspace-link", message: "Local dependency must point to its declared workspace owner inside this repository." });
+      }
+    }
+  }
+  const inventory = { apiVersion: "repoatlas.workspace-inventory/v1", root, manager, nodes, issues, files: [], excluded: [] };
+  for (const filename of allFiles.filter((value) => sourcePattern.test(value))) {
+    const node = workspaceNodeForPath(inventory, filename);
+    const ignored = config.tooling.ignores.some((pattern) => minimatch(filename, pattern, { dot: true }));
+    if (!node?.managed || ignored) { inventory.excluded.push({ path: filename, reason: ignored ? "configured-ignore" : "unmanaged", workspaceId: node?.id ?? null }); continue; }
+    const location = resolveRepositoryOwner(model, filename);
+    inventory.files.push({ path: filename, workspaceId: node.id, owner: location.owner ?? node.owner,
+      testOnly: /(?:^|\/)(?:tests?|__tests__|fixtures|__fixtures__)(?:\/|$)|\.(?:test|spec)\.[^.]+$/.test(filename),
+      host: node.profile?.id === "react-client" || node.capabilities?.includes("browser") && !node.capabilities.includes("node") ? "browser" : "node",
+      hosts: node.capabilities?.length ? [...new Set(node.capabilities.map((capability) => capability === "browser" ? "browser" : "node"))] : [node.profile?.id === "react-client" ? "browser" : "node"] });
+  }
+  return inventory;
+}
+
+/** Re-enumeration includes additions/deletions, not just the files seen at start. */
+export function workspaceInputFingerprint(root, observedPaths = []) {
+  const files = walk(root, []).filter((filename) => sourcePattern.test(filename) || /(?:\.json|\.ya?ml|\.lock)$/.test(filename));
+  const hash = createHash("sha256");
+  for (const filename of files) hash.update(filename).update("\0").update(fs.readFileSync(path.join(root, filename))).update("\0");
+  for (const filename of [...new Set(observedPaths)].sort()) {
+    const absolute = path.resolve(root, filename);
+    hash.update(absolute).update("\0");
+    try { hash.update(fs.readFileSync(absolute)); } catch (error) { hash.update(error.code ?? error.message); }
+    hash.update("\0");
+  }
+  return hash.digest("hex");
+}
