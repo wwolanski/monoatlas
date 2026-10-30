@@ -43,7 +43,7 @@ function canonicalCycle(nodes) {
   return rotations[0].join("\u0000");
 }
 
-function runtimeCycles(nodes, edges) {
+export function runtimeCycles(nodes, edges) {
   const selected = new Set([...nodes].filter(([, node]) => node.managed === true && managedOwner(node.owner)).map(([id]) => id));
   const adjacency = new Map([...selected].map((id) => [id, []]));
   for (const edge of edges) {

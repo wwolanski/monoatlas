@@ -51,6 +51,7 @@ import { sharedToFeature } from "#src/domain/rules/registry/architecture/shared-
 import { uiToInfrastructure } from "#src/domain/rules/registry/architecture/ui-to-infrastructure.js";
 import { withConfigurationInputs } from "#src/domain/rules/registry/define-message.js";
 import { withProjectionLimitation } from "#src/domain/rules/registry/architecture-metadata.js";
+import { serverBoundaryMessages } from "#src/domain/rules/registry/architecture/server-boundaries.js";
 
 const architectureInputs = [
   {
@@ -116,6 +117,7 @@ const workspaceGraphInputs = [
 ];
 
 export const architectureMessages = {
+  ...serverBoundaryMessages,
   domainToApplication: configured(domainToApplication),
   domainToInfrastructure: configured(domainToInfrastructure),
   domainToUi: configured(domainToUi),
@@ -244,6 +246,17 @@ for (const [name, definition] of Object.entries(architectureMessages)) {
       file: "src/infrastructure/eslint/rules/architecture/package-boundaries.js",
     }],
   };
+}
+
+const serverExecutors = new Set(["BOUNDARY-001", "BOUNDARY-002", "BOUNDARY-004", "BOUNDARY-007", "BOUNDARY-008",
+  "BOUNDARY-011", "BOUNDARY-012", "BOUNDARY-013", "BOUNDARY-016", "BOUNDARY-020", "BOUNDARY-035", "BOUNDARY-036", "BOUNDARY-037",
+  "BOUNDARY-038", "BOUNDARY-039", "BOUNDARY-040", "BOUNDARY-041", "BOUNDARY-042", "API-001", "API-006"]);
+for (const [name, definition] of Object.entries(architectureMessages)) {
+  if (!serverExecutors.has(definition.code)) continue;
+  architectureMessages[name] = withConfigurationInputs({ ...definition, executors: [...definition.executors,
+    { provider: "repoatlas", integration: "native", rule: "server-architecture", file: "src/composition/workspace-server-analysis.js" }] },
+  [...definition.configuration.inputs, { path: "applications.<id>.architecture", role: "server-activation",
+    description: "The explicit module-layered server catalog activates the same requirement for qualified module owners; client UI requirements are not renamed." }]);
 }
 
 const rulesWithoutSpatialProjection = new Set([

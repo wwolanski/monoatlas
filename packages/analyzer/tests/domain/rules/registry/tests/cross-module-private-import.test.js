@@ -19,6 +19,12 @@ describe("TEST-001 crossModulePrivateImport", () => {
           rule: "local/test-module-boundary",
           file: "src/infrastructure/eslint/rules/tests/test-module-boundary.js",
         },
+        {
+          provider: "repoatlas",
+          integration: "native",
+          rule: "server-architecture",
+          file: "src/composition/workspace-server-analysis.js",
+        },
       ],
     });
     expect(crossModulePrivateImport.capability).toBe(

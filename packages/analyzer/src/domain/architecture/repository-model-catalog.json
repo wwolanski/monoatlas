@@ -12,7 +12,7 @@
     "node-server": {
       "version": 1,
       "label": "Node server",
-      "support": "contract-only",
+      "support": "architecture",
       "unitKind": "module",
       "directories": { "source": "src", "units": "src/modules", "tests": "tests" },
       "roles": { "domain": "domain", "application": "application", "infrastructure": "infrastructure", "composition": "composition", "presentation": "presentation" }

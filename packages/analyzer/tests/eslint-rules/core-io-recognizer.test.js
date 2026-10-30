@@ -2,7 +2,7 @@ import { Linter } from "eslint";
 import tseslint from "typescript-eslint";
 import { describe, expect, it } from "vitest";
 
-import { coreIoVisitors } from "@/infrastructure/eslint/rules/architecture/core-io-visitors.js";
+import { coreIoVisitors, processEnvironmentVisitors } from "@/infrastructure/eslint/rules/architecture/core-io-visitors.js";
 
 const rule = {
   meta: { messages: { fact: "{{kind}}:{{api}}", uncertain: "uncertain:{{reason}}" } },
@@ -15,10 +15,18 @@ const rule = {
   },
 };
 
-function lint(code, parser) {
+const environmentRule = {
+  meta: { messages: { fact: "env" } },
+  create(context) {
+    return processEnvironmentVisitors(context, (node, fact) =>
+      context.report({ node, messageId: "fact", data: fact }));
+  },
+};
+
+function lint(code, parser, selectedRule = rule) {
   return new Linter().verify(code, [{
     languageOptions: { ecmaVersion: "latest", sourceType: "module", ...(parser ? { parser } : {}) },
-    plugins: { io: { rules: { recognizer: rule } } },
+    plugins: { io: { rules: { recognizer: selectedRule } } },
     rules: { "io/recognizer": "error" },
   }], { filename: "example.js" }).map(({ message }) => message);
 }
@@ -27,6 +35,83 @@ const facts = (messages) => messages.filter((message) => !message.startsWith("un
 const uncertainties = (messages) => messages.filter((message) => message.startsWith("uncertain:"));
 
 describe("core IO recognizer", () => {
+  it("recognizes Node fs, network, and sqlite calls through ESM, CommonJS, and const aliases", () => {
+    expect(lint(`
+      import * as fs from "node:fs";
+      import { readFile as read } from "node:fs/promises";
+      import { request } from "http";
+      const net = require("node:net");
+      const { writeFileSync: write } = require("fs");
+      import { DatabaseSync } from "node:sqlite";
+      fs.readFileSync("x");
+      const files = fs;
+      files.writeFileSync("x", "y");
+      read("x");
+      request({ host: "example.test" });
+      net.connect(1234);
+      write("x", "y");
+      new DatabaseSync(":memory:");
+    `)).toEqual([
+      "storage:readFileSync", "storage:writeFileSync", "storage:readFile", "network:request",
+      "network:connect", "storage:writeFileSync", "storage:DatabaseSync",
+    ]);
+  });
+
+  it("does not treat local shadowing, type-only imports, or arbitrary wrappers as direct Node calls", () => {
+    expect(lint(`
+      import type { Stats } from "node:fs";
+      import type { readFileSync as typeRead } from "node:fs";
+      function local(fs, readFileSync, require) {
+        fs.readFileSync("x");
+        readFileSync("x");
+        require("node:fs").readFileSync("x");
+      }
+      const fs = { readFileSync() {} };
+      fs.readFileSync("x");
+      helper(readFileSync);
+      typeRead("x");
+    `, tseslint.parser)).toEqual([]);
+  });
+
+  it("recognizes process environment reads separately and respects local process shadowing", () => {
+    const messages = lint(`
+      import { env } from "node:process";
+      process.env.PORT;
+      process.env["DB_URL"];
+      process.env[key];
+      env.HOME;
+      env[key];
+      const { env: settings } = require("node:process");
+      settings.NODE_ENV;
+      function local(process) { return process.env.PORT; }
+    `, undefined, environmentRule);
+    expect(messages).toEqual(["env", "env", "env", "env", "env", "env"]);
+  });
+
+  it("recognizes direct CommonJS member calls and respects shadowed require", () => {
+    expect(lint(`
+      require("node:fs").readFileSync("x");
+      require("node:http").request({ host: "example.test" });
+      function local(require) {
+        require("node:fs").readFileSync("x");
+      }
+    `)).toEqual(["storage:readFileSync", "network:request"]);
+  });
+
+  it("counts environment reads and read-modify-writes but skips plain writes and deletes", () => {
+    expect(lint(`
+      import { env } from "node:process";
+      process.env.CREATED = "yes";
+      delete process.env.REMOVED;
+      env.CREATED = "yes";
+      delete env.REMOVED;
+      process.env.COUNT += 1;
+      process.env.COUNT++;
+      env.COUNT ||= "1";
+      env.COUNT;
+    `, undefined, environmentRule)).toEqual(["env", "env", "env", "env"]);
+  });
+
   it("recognizes network operations through direct globals, roots, static keys, and const aliases", () => {
     expect(lint(`
       fetch("/direct");

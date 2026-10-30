@@ -12,6 +12,7 @@ export const circularDependencies = defineMessage({
   tags: ["knip"],
   defaultSeverity: "warning",
   executors: [
+    { provider: "repoatlas", integration: "native", rule: "server-architecture", file: "src/composition/workspace-server-analysis.js" },
     {
       provider: "knip",
       integration: "cli",

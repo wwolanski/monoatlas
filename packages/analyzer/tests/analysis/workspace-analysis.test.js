@@ -19,14 +19,14 @@ function setup() {
 }
 
 describe("R2 analysis orchestration", () => {
-  it("reports per-owner selected checks without granting server architecture coverage", async () => {
+  it("reports selected workspace checks without inventing a server executor when none is supplied", async () => {
     const { operations, context, owner } = setup();
     const result = await analyzeWorkspace(operations, context);
-    expect(result).toMatchObject({ apiVersion: "repoatlas.analysis/v2", ok: true, status: "partial", coverage: { repoWide: false }, freshness: { status: "current" } });
+    expect(result).toMatchObject({ apiVersion: "repoatlas.analysis/v2", ok: true, status: "observed", coverage: { repoWide: false }, freshness: { status: "current" } });
     expect(result.execution.records).toEqual(expect.arrayContaining([
       expect.objectContaining({ owner, ruleId: "DEPS-003", status: "completed", scope: expect.objectContaining({ paths: ["api/src/main.ts"], coverage: "observed" }) }),
-      expect.objectContaining({ owner, status: "unsupported", executor: expect.objectContaining({ rule: "node-server" }) }),
     ]));
+    expect(result.execution.records.some(({ executor }) => executor.rule === "server-architecture")).toBe(false);
   });
   it("fails input conflicts before invoking any checker", async () => {
     const { operations, context, inventory } = setup();

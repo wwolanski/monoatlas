@@ -1,5 +1,6 @@
 import {
   createRepositoryDesign,
+  createServerArchitecture,
   getRepositoryModelReference,
   inspectRepositoryModelPath,
   proposeRepositoryModelConversion,
@@ -75,7 +76,7 @@ function addServer(config: RepositoryModelConfig): RepositoryModelConfig {
     workspaces: { ...config.workspaces, [id]: { root, manifest: `${root}/package.json` } },
     applications: {
       ...config.applications,
-      [id]: { workspaceId: id, profile: { id: "node-server", version: 1 }, units: [], architecture: null, testing: null, scaffolding: null, rules: {} },
+      [id]: { workspaceId: id, profile: { id: "node-server", version: 1 }, units: [], architecture: createServerArchitecture({ units: [] }), testing: null, scaffolding: null, rules: {} },
     },
   };
   getRepositoryModelReference(next);
@@ -108,7 +109,7 @@ export function RepositoryModelEditor({ project }: RepositoryModelEditorProps): 
   return <details className={styles.editor}>
     <summary className={styles.summary}>Repository ownership</summary>
     <div className={styles.content}>
-      <p className={styles.note}>This local draft supports ownership inspection. Analysis and generation from v2 ownership are pending; the runnable React seed above remains separate.</p>
+      <p className={styles.note}>Repository ownership and client/server architecture inspection are supported. Analysis and seed generation from v2 ownership remain pending; the runnable React seed above remains separate.</p>
       {draft.note && <p className={styles.note}>{draft.note}</p>}
       <label className={styles.field}>
         <span>Repository configuration</span>
@@ -133,6 +134,19 @@ export function RepositoryModelEditor({ project }: RepositoryModelEditorProps): 
             <tbody>{ownerRows(validDraft.reference).map((row) => <tr key={`${row.kind}:${row.id}`}><td>{row.kind}</td><td><code>{row.id}</code></td><td><code>{row.workspace}</code></td><td><code>{row.path}</code></td><td>{row.support}</td></tr>)}</tbody>
           </table>
         </div>
+        {validDraft.reference.applications.filter((app) => app.server).map((app) => <details className={styles.tableWrap} key={`server:${app.id}`}>
+          <summary>Server requirements · <code>{app.id}</code></summary>
+          <p className={styles.note}>Ports-and-adapters activates the port dependency, technical API/storage, adapter privacy and adapter declaration requirements for each selected module. Controls can disable a requirement or set severity and exceptions independently.</p>
+          {app.units.map((unit) => <section key={unit.id}>
+            <h3><code>{unit.id}</code> · ports-and-adapters {app.server?.architecture.modules[unit.id]?.portsAndAdapters ? "enabled" : "disabled"}</h3>
+            <ul>{Object.entries(app.server?.roles ?? {}).map(([role, directory]) => <li key={role}><code>{role}</code>: <code>{unit.path}/{directory}</code></li>)}</ul>
+          </section>)}
+          <ul>{app.server?.requirements.map((requirement) => <li key={requirement.id}>
+            <code>{requirement.ruleId}</code> · {requirement.applicability} · {requirement.controls.enabled ? "enabled" : "disabled"} · severity {requirement.controls.severity ?? "default"}
+            {requirement.controls.exceptions.length > 0 && <> · exceptions: <code>{requirement.controls.exceptions.join(", ")}</code></>}
+            {requirement.target.paths.length > 0 && <> · <code>{requirement.target.paths.join(", ")}</code></>}
+          </li>)}</ul>
+        </details>)}
         <label className={styles.field}>
           <span>Repository inspection path</span>
           <input className={styles.input} aria-label="Repository inspection path" value={inspectionPath} onChange={(event) => setInspectionPath(event.target.value)} placeholder="apps/client/src/features/orders" />

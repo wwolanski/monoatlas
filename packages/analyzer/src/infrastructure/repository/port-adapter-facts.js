@@ -12,6 +12,54 @@ import {
 
 /** Collect static, versioned ports-and-adapters facts for a repository observation. */
 export function collectPortAdapterFacts({ root, settings, references, files, sources } = {}) {
+  return collectFacts({ root, settings, references, files, sources });
+}
+
+/** Collect port and adapter facts for explicitly owned server module boundaries. */
+export function collectServerPortAdapterFacts({ root, settings, files, sources, boundaryContexts = [] } = {}) {
+  const ownerByIdentity = new Map();
+  const nodes = [];
+  for (const context of boundaryContexts) {
+    const { applicationId, unitId, workspaceId } = context ?? {};
+    if (![applicationId, unitId, workspaceId].every((value) => typeof value === "string" && value.length > 0)) {
+      throw new TypeError("Server port boundary contexts require applicationId, unitId, and workspaceId.");
+    }
+    const owner = serverOwnerIdentity(applicationId, unitId, workspaceId);
+    ownerByIdentity.set(owner, { kind: "business-unit", applicationId, unitId, workspaceId });
+    for (const boundary of context.boundaries ?? []) {
+      const nodeId = boundary.nodeId === "module.presentation" ? "feature.ui" : boundary.nodeId;
+      const role = boundary.nodeId === "module.presentation" ? "ui" : boundary.role;
+      nodes.push({ nodeId, owner, path: boundary.path, role, kind: "directory" });
+    }
+  }
+  const graph = collectFacts({ root, settings, references: [{ nodes }], files, sources });
+  graph.boundaries = boundaryContexts.flatMap((context) => {
+    const owner = serverOwnerIdentity(context.applicationId, context.unitId, context.workspaceId);
+    const repositoryOwner = ownerByIdentity.get(owner);
+    return (context.boundaries ?? []).map((boundary) => ({
+      owner,
+      nodeId: boundary.nodeId,
+      path: boundary.path,
+      role: boundary.role,
+      responsibility: boundary.responsibility ?? boundary.nodeId,
+      provenance: boundary.provenance ?? [],
+      repositoryOwner,
+    }));
+  });
+  graph.symbols = graph.symbols.map((symbol) => ({
+    ...symbol,
+    repositoryOwner: ownerByIdentity.get(symbol.owner),
+  }));
+  graph.unknown = graph.unknown.map((entry) => {
+    const owner = entry.owner ?? nodes
+      .filter((node) => entry.file === node.path || entry.file.startsWith(`${node.path}/`))
+      .sort((left, right) => right.path.length - left.path.length)[0]?.owner;
+    return owner ? { ...entry, repositoryOwner: ownerByIdentity.get(owner) } : entry;
+  });
+  return graph;
+}
+
+function collectFacts({ root, settings, references, files, sources } = {}) {
   const collector = new PortAdapterFactCollector({ root, settings, references, files, sources });
   if (collector.files.length === 0) {
     collector.addUnknown(pathRoot(root, settings), null, "no-source-files-provided");
@@ -38,6 +86,10 @@ export function collectPortAdapterFacts({ root, settings, references, files, sou
       `${left.file}:${left.line}:${left.column}:${left.reason}`
         .localeCompare(`${right.file}:${right.line}:${right.column}:${right.reason}`)),
   };
+}
+
+function serverOwnerIdentity(applicationId, unitId, workspaceId) {
+  return `server:${encodeURIComponent(JSON.stringify([applicationId, unitId, workspaceId]))}`;
 }
 
 function pathRoot(root, settings) {

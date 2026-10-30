@@ -4,6 +4,7 @@ import { validateExplicitArchitecture } from "#src/domain/architecture/explicit-
 import { seedDataFingerprint } from "#src/domain/architecture/seed-fingerprint.js";
 import { validateDeclarations } from "#src/domain/architecture/declaration-validation.js";
 import { resolvePackageRoles } from "#src/domain/architecture/package-contract.js";
+import { validateServerArchitecture, resolveServerLocation } from "#src/domain/architecture/server-architecture.js";
 
 export const repositoryModelCatalog = catalog;
 const inside = (parent, child) => parent === child || child.startsWith(`${parent}/`);
@@ -50,10 +51,11 @@ export function validateRepositoryModelConfig(config) {
   for (const [id, app] of Object.entries(config.applications)) {
     const field = `applications.${id}`;
     if (app.profile.id === "node-server") {
-      for (const key of ["architecture", "testing", "scaffolding"]) if (app[key] !== null) issue(`${field}.${key}`, "inactive-declaration", "The R1 node-server profile declares ownership and roles only; this declaration must be null until its implementation is supported.");
-      if (Object.keys(app.rules).length) issue(`${field}.rules`, "unsupported-controls", "The contract-only server profile has no rule applications or local controls yet.");
+      issues.push(...validateServerArchitecture(app.architecture, app.units).map((entry) => ({ ...entry, field: `${field}.${entry.field}` })));
+      for (const key of ["testing", "scaffolding"]) if (app[key] !== null) issue(`${field}.${key}`, "inactive-declaration", "Server testing and scaffolding declarations remain null until R5.");
     } else {
       if (app.architecture === null) issue(`${field}.architecture`, "missing-profile", "React client must explicitly declare its complete feature-layered architecture.");
+      else if (app.architecture.profile !== "feature-layered") issue(`${field}.architecture.profile`, "incompatible-profile", "React client requires the feature-layered profile.");
       else {
         issues.push(...validateExplicitArchitecture(app.architecture, { featureNames: app.units }).map((entry) => ({ ...entry, field: `${field}.${entry.field}` })));
         for (const name of Object.keys(app.architecture.features)) if (!app.units.includes(name)) issue(`${field}.architecture.features.${name}`, "unknown-unit", "Architecture choices must belong to a declared business unit in this application.");
@@ -120,7 +122,8 @@ export function resolveRepositoryModel(config) {
     const workspace = config.workspaces[app.workspaceId];
     const profile = catalog.profiles[app.profile.id];
     const owner = { kind: "application", applicationId, workspaceId: app.workspaceId };
-    const paths = Object.fromEntries(Object.entries(profile.directories).map(([key, path]) => [key, `${workspace.root}/${path}`]));
+    const directories = app.profile.id === "node-server" ? app.architecture.directories : profile.directories;
+    const paths = Object.fromEntries(Object.entries(directories).map(([key, path]) => [key, `${workspace.root}/${path}`]));
     return { ...structuredClone(app), id: applicationId, owner, root: workspace.root, paths,
       support: profile.support, unitKind: profile.unitKind,
       roles: structuredClone(app.architecture?.layers ?? profile.roles),
@@ -142,7 +145,8 @@ export function resolveRepositoryOwner(model, path) {
   if (!repositoryPath(path)) throw new TypeError("Inspection path must be normalized and repository-relative.");
   for (const app of model.applications) if (inside(app.root, path)) {
     const unit = app.units.find((entry) => inside(entry.path, path));
-    const role = unit ? Object.entries(app.roles).find(([, directory]) => inside(`${unit.path}/${directory}`, path))?.[0] ?? null : null;
+    const role = app.profile.id === "node-server" ? resolveServerLocation(app, path).role :
+      unit ? Object.entries(app.roles).find(([, directory]) => inside(`${unit.path}/${directory}`, path))?.[0] ?? null : null;
     return { status: app.support === "contract-only" ? "contract-only" : "declared", owner: unit?.owner ?? app.owner,
       scope: unit ? { kind: "business-unit", applicationId: app.id, unitId: unit.id } : { kind: "application", applicationId: app.id },
       applicationId: app.id, packageId: null, unitId: unit?.id ?? null, role, path: unit?.path ?? app.root };

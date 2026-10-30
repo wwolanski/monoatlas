@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { collectPortAdapterFacts } from "@/infrastructure/repository/port-adapter-facts.js";
+import { collectPortAdapterFacts, collectServerPortAdapterFacts } from "@/infrastructure/repository/port-adapter-facts.js";
 
 const roots = [];
 
@@ -50,11 +50,117 @@ function settings(root) {
   return { root, alias: "@", paths: { source: "src", features: "src/features" } };
 }
 
+function serverContext(applicationId, unitId, workspaceId, base) {
+  return { applicationId, unitId, workspaceId, boundaries: [
+    { nodeId: "feature.application", path: `${base}/application`, role: "application" },
+    { nodeId: "feature.ports-dir", path: `${base}/application/ports`, role: "application" },
+    { nodeId: "feature.infrastructure", path: `${base}/infrastructure`, role: "infrastructure" },
+    { nodeId: "feature.adapters-dir", path: `${base}/infrastructure/adapters`, role: "infrastructure" },
+    { nodeId: "feature.composition", path: `${base}/composition`, role: "composition" },
+    { nodeId: "module.presentation", path: `${base}/presentation`, role: "presentation" },
+  ] };
+}
+
 afterEach(() => {
   for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
 });
 
 describe("collectPortAdapterFacts", () => {
+  it("collects server memory adapter relations with qualified module ownership", () => {
+    const root = repository();
+    const base = "apps/orders/src/modules/orders";
+    const port = write(root, `${base}/application/ports/order-port.ts`, `
+      export interface OrderPort { load(id: string): string }
+      export interface AuditPort { write(event: string): void }
+    `);
+    const application = write(root, `${base}/application/place-order.ts`, `
+      import type { OrderPort } from "./ports/order-port.js";
+      export function placeOrder(port: OrderPort) { return port.load("one"); }
+    `);
+    const adapter = write(root, `${base}/infrastructure/adapters/memory.ts`, `
+      import type { OrderPort, AuditPort } from "../../application/ports/order-port.js";
+      export const createMemoryAdapter: () => OrderPort & AuditPort = () => ({
+        load: () => "one", write: () => {},
+      });
+    `);
+    const composition = write(root, `${base}/composition/orders.ts`, `
+      import { placeOrder } from "../application/place-order.js";
+      import { createMemoryAdapter } from "../infrastructure/adapters/memory.js";
+      export function runOrders() { return placeOrder(createMemoryAdapter()); }
+    `);
+    const presentation = write(root, `${base}/presentation/orders-handler.ts`, `
+      import { placeOrder } from "../application/place-order.js";
+      export function handleOrder(port: unknown) { return placeOrder(port as never); }
+    `);
+    const graph = collectServerPortAdapterFacts({
+      root,
+      settings: settings(root),
+      boundaryContexts: [serverContext("orders-app", "orders", "workspace-a", `apps/orders/src/modules/orders`)],
+      files: [port, application, adapter, composition, presentation],
+    });
+
+    expect(graph.relations.map(({ kind }) => kind)).toEqual(expect.arrayContaining([
+      "declaration", "use", "implementation", "composition", "binding",
+    ]));
+    expect(graph.adapterPoints[0].ports).toHaveLength(2);
+    expect(graph.boundaries.every((boundary) => boundary.owner.startsWith("server:") && boundary.repositoryOwner.applicationId === "orders-app")).toBe(true);
+    expect(graph.symbols.every((symbol) => symbol.id.startsWith("server:%5B%22orders-app%22") &&
+      Boolean(symbol.repositoryOwner))).toBe(true);
+    expect(graph.relations.some((relation) => relation.kind === "implementation" &&
+      relation.target.startsWith("server:%5B%22orders-app%22"))).toBe(true);
+  });
+
+  it("keeps duplicate module identifiers distinct across server applications and reports unsupported forms", () => {
+    const root = repository();
+    const firstBase = "apps/one/src/modules/catalog";
+    const secondBase = "apps/two/src/modules/catalog";
+    const firstPort = write(root, `${firstBase}/application/ports/catalog-port.ts`, `export interface CatalogPort { list(): string[] }`);
+    const secondPort = write(root, `${secondBase}/application/ports/catalog-port.ts`, `export interface CatalogPort { list(): string[] }`);
+    const firstAdapter = write(root, `${firstBase}/infrastructure/adapters/catalog.ts`, `
+      import type { CatalogPort } from "../../application/ports/catalog-port.js";
+      export class CatalogAdapter implements CatalogPort { list() { return []; } }
+      export const wrapped = <T>(value: T) => value;
+      export const dynamic = wrapped({ list: () => [] });
+    `);
+    const secondAdapter = write(root, `${secondBase}/infrastructure/adapters/catalog.ts`, `
+      import type { CatalogPort } from "../../application/ports/catalog-port.js";
+      export function createCatalogAdapter(): CatalogPort { return { list: () => [] }; }
+    `);
+    const graph = collectServerPortAdapterFacts({
+      root,
+      settings: settings(root),
+      boundaryContexts: [
+        serverContext("app-one", "catalog", "workspace", firstBase),
+        serverContext("app-two", "catalog", "workspace", secondBase),
+      ],
+      files: [firstPort, secondPort, firstAdapter, secondAdapter],
+    });
+
+    const catalogPorts = graph.symbols.filter((symbol) => symbol.name === "CatalogPort");
+    expect(catalogPorts).toHaveLength(2);
+    expect(new Set(catalogPorts.map((symbol) => symbol.id)).size).toBe(2);
+    expect(new Set(catalogPorts.map((symbol) => symbol.repositoryOwner.applicationId))).toEqual(new Set(["app-one", "app-two"]));
+    expect(graph.adapterPoints.map((point) => point.name)).toContain("createCatalogAdapter");
+    expect(graph.unknown.some((entry) => entry.reason === "class-adapter-unsupported" && entry.repositoryOwner?.applicationId === "app-one")).toBe(true);
+    expect(graph.unknown.some((entry) => entry.reason === "unsupported-adapter-wrapper" && entry.repositoryOwner?.applicationId === "app-one")).toBe(true);
+  });
+
+  it("allows a clean server application without synthesizing port declarations", () => {
+    const root = repository();
+    const base = "apps/catalog/src/modules/catalog";
+    const application = write(root, `${base}/application/list-catalog.ts`, `export function listCatalog() { return []; }`);
+    const graph = collectServerPortAdapterFacts({
+      root,
+      settings: settings(root),
+      boundaryContexts: [serverContext("catalog-app", "catalog", "workspace", base)],
+      files: [application],
+    });
+
+    expect(graph.relations).toEqual([]);
+    expect(graph.adapterPoints).toEqual([]);
+    expect(graph.unknown).toEqual([]);
+  });
+
   it("resolves named type-only re-exports and multiple explicitly declared ports", () => {
     const root = repository();
     const ports = write(root, "src/features/orders/application/ports/order-port.ts", `

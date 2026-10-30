@@ -116,10 +116,11 @@ import type {
   LibraryIntegrationCatalog,
   ResolvedLibraryIntegration,
 } from "#src/domain/architecture/model.js";
-import type { RepositoryModel, RepositoryLocation, RepositoryModelConfig, RepositoryModelReference, RepositoryModelInspection, RepositoryDesign, RepositoryModelIssue } from "#src/domain/architecture/repository-model.js";
-export type { RepositoryOwner, RepositoryScope, RepositoryWorkspace, RepositoryApplication, RepositoryPackage, PackageCapability, PackageContract, RepositoryBusinessUnit, ResolvedRepositoryApplication, RepositoryModel, RepositoryLocation, RepositoryModelConfig, RepositoryModelReference, RepositoryModelInspection, RepositoryDesign, RepositoryModelIssue } from "#src/domain/architecture/repository-model.js";
+import type { RepositoryModel, RepositoryLocation, RepositoryModelConfig, RepositoryModelReference, RepositoryModelInspection, RepositoryDesign, RepositoryModelIssue, ServerArchitectureConfig } from "#src/domain/architecture/repository-model.js";
+export type { RepositoryOwner, RepositoryScope, RepositoryWorkspace, RepositoryApplication, RepositoryPackage, PackageCapability, PackageContract, RepositoryBusinessUnit, ResolvedRepositoryApplication, RepositoryModel, RepositoryLocation, RepositoryModelConfig, RepositoryModelReference, RepositoryModelInspection, RepositoryDesign, RepositoryModelIssue, ServerArchitectureConfig, RepositoryServerArchitectureReference, ServerArchitectureEffect, ServerArchitectureOptions, ServerInspectionNode } from "#src/domain/architecture/repository-model.js";
 export const repositoryModelCatalog: { readonly version: 1; readonly profiles: Readonly<Record<string, { readonly version: 1; readonly label: string; readonly support: "architecture" | "contract-only"; readonly unitKind: "feature" | "module"; readonly directories: Readonly<Record<string, string>>; readonly roles: Readonly<Record<string, string>> }>> };
 export const repositoryModelConfigSchema: Readonly<Record<string, unknown>>;
+export function createServerArchitecture(input?: { readonly units?: readonly string[]; readonly portsAndAdapters?: boolean }): ServerArchitectureConfig;
 export function validateRepositoryModelConfig(config: unknown): readonly RepositoryModelIssue[];
 export function resolveRepositoryModel(config: unknown): RepositoryModel;
 export function resolveRepositoryOwner(model: RepositoryModel, path: string): RepositoryLocation;

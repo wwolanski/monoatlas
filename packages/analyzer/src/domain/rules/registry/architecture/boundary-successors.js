@@ -102,10 +102,10 @@ export const applicationTransportBoundary = coreBoundary({
   activationValues: ["application"],
   effects: ["application-transport-boundary"],
   executor: "application-transport-boundary",
-  summary: "Application code must not depend on concrete transport or persistence packages, including their types.",
+  summary: "Application code must not depend on client or server transport and persistence packages, including their types.",
   reason: "Use cases should depend on operations and data contracts while adapters own the concrete network and storage technologies.",
   fix: "Move concrete clients and persistence libraries into adapters, then inject application-owned operations and types into use cases.",
-  details: ["Recognizes the fixed transport and persistence package roots and subpaths, including type-only dependencies; selected integrations retain their own activation and role rules.", "Applies to resolved feature application roles and the application role of enabled layered or active auto packages."],
+  details: ["Recognizes a bounded catalog of client and server HTTP frameworks, Node I/O builtins, database drivers, ORMs and persistence clients, including package subpaths and type-only dependencies; selected integrations retain their own activation and role rules.", "Applies to resolved feature application roles and the application role of enabled layered or active auto packages."],
 });
 
 export const coreDirectIo = coreBoundary({

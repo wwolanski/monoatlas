@@ -1,0 +1,148 @@
+import { classifyCoreDependency } from "#src/domain/architecture/core-boundary-contract.js";
+import { resolveServerLocation, serverPathInside as inside } from "#src/domain/architecture/server-architecture.js";
+import { runtimeCycles } from "#src/domain/architecture/workspace-graph.js";
+
+// Fixed meanings are owned by registry. This catalog owns server activation and paths.
+const roleRules = {
+  domain: ["BOUNDARY-001", "BOUNDARY-002", "BOUNDARY-011", "BOUNDARY-012", "BOUNDARY-013", "BOUNDARY-037", "BOUNDARY-049", "BOUNDARY-054"],
+  application: ["BOUNDARY-004", "BOUNDARY-013", "BOUNDARY-035", "BOUNDARY-036", "BOUNDARY-038", "BOUNDARY-050", "BOUNDARY-055"],
+  infrastructure: ["BOUNDARY-013", "BOUNDARY-048"],
+  presentation: ["BOUNDARY-013", "BOUNDARY-047"],
+};
+export const serverRuleIds = Object.freeze([...new Set([...Object.values(roleRules).flat(),
+  "BOUNDARY-007", "BOUNDARY-008", "BOUNDARY-016", "BOUNDARY-020", "BOUNDARY-039", "BOUNDARY-040",
+  "BOUNDARY-041", "BOUNDARY-042", "BOUNDARY-051", "BOUNDARY-052", "BOUNDARY-053", "BOUNDARY-056", "API-001", "API-006", "TEST-001", "DEPS-005"])]);
+
+/** Executable applications and inspection derive their activation from this one catalog. */
+export function serverRuleApplications(app) {
+  const entries = [];
+  const add = (ruleId, paths, unit = null, activation = "module-layered") => entries.push({ ruleId, paths,
+    activation, repositoryOwner: unit?.owner ?? app.owner,
+    repositoryScope: unit ? { kind: "business-unit", applicationId: app.id, unitId: unit.id } : { kind: "application", applicationId: app.id } });
+  for (const unit of app.units) {
+    for (const [role, rules] of Object.entries(roleRules)) for (const ruleId of rules) add(ruleId, [`${unit.path}/${app.roles[role]}`], unit, role);
+    for (const ruleId of ["BOUNDARY-007", "BOUNDARY-008", "BOUNDARY-016", "BOUNDARY-053"]) add(ruleId, [unit.path], unit);
+    add("API-001", Object.values(app.architecture.entries).map((entry) => `${unit.path}/${entry}`), unit);
+    if (app.architecture.modules[unit.id].portsAndAdapters) {
+      add("BOUNDARY-039", [`${unit.path}/${app.roles.infrastructure}`], unit, "ports-and-adapters");
+      add("BOUNDARY-040", [`${unit.path}/${app.roles.application}/ports`], unit, "ports-and-adapters");
+      add("BOUNDARY-041", ["api", "storage"].map((part) => `${unit.path}/${app.roles.infrastructure}/${part}`), unit, "ports-and-adapters");
+      add("API-006", [`${unit.path}/${app.roles.infrastructure}/adapters`], unit, "ports-and-adapters");
+    }
+  }
+  for (const ruleId of ["BOUNDARY-007", "BOUNDARY-008", "BOUNDARY-051", "BOUNDARY-056", "TEST-001"]) add(ruleId, [app.paths.source, app.paths.tests]);
+  if (app.units.some((unit) => app.architecture.modules[unit.id].portsAndAdapters)) add("BOUNDARY-042", [app.paths.source, app.paths.tests], null, "ports-and-adapters");
+  for (const ruleId of ["BOUNDARY-020", "BOUNDARY-052"]) add(ruleId, [app.paths.shared]);
+  add("DEPS-005", [app.paths.units]);
+  return entries;
+}
+
+const fastify = (name) => name === "fastify" || name?.startsWith("fastify/") || name === "fastify-plugin" || name?.startsWith("@fastify/");
+const finding = (ruleId, fact, details) => ({ ruleId, path: fact.path, line: fact.line, column: fact.column, details });
+const sameUnit = (left, right) => left.unit && right.unit && left.unit.id === right.unit.id;
+const privateLayers = new Set(["domain", "application", "infrastructure", "presentation"]);
+
+function testUnit(app, path, source) {
+  if (source.unit) return source.unit.id;
+  if (!inside(app.paths.tests, path)) return null;
+  const relative = path.slice(app.paths.tests.length + 1);
+  return app.units.find((unit) => relative.startsWith(`${unit.id}/`) || relative.startsWith(`modules/${unit.id}/`))?.id ?? null;
+}
+
+/** Evaluate independent requirements against resolved imports, effects and adapter points. */
+export function evaluateServerArchitecture({ application: app, graph, effects = [], portsAndAdapters = {}, testPaths = [] }) {
+  const findings = [];
+  const unknown = [];
+  const edges = (graph?.edges ?? []).filter((edge) => inside(app.root, edge.path));
+  const tests = new Set([...testPaths, ...edges.filter((edge) => edge.testOnly).map((edge) => edge.path)]);
+  const add = (id, fact, detail, templateData) => findings.push({ ...finding(id, fact, detail), ...(templateData ? { templateData } : {}) });
+  const dependency = (fact, source, specifier) => {
+    const category = classifyCoreDependency(specifier);
+    if (source.role === "domain" && category === "presentation") add("BOUNDARY-011", fact, "Domain depends on a presentation framework, including its types.");
+    if (source.role === "domain" && category === "transport") add("BOUNDARY-012", fact, "Domain depends on a recognized transport or persistence provider, including its types.");
+    if (source.role === "application" && category === "transport") add("BOUNDARY-036", fact, "Application depends on a recognized transport or persistence provider, including its types.");
+    if (source.role === "application" && category === "presentation") add("BOUNDARY-035", fact, "Application depends on a presentation framework, including its types.");
+    if (source.role === "presentation" && category === "transport" && !fastify(specifier)) add("BOUNDARY-047", fact, "Presentation depends on a concrete transport or persistence provider; inject an application operation.");
+    if (fastify(specifier) && !["domain", "application", "presentation", "composition", "app-bootstrap", "app-assembly", "app-plugins"].includes(source.role)) add("BOUNDARY-056", fact, "Fastify is owned by presentation, module composition and declared application wiring roles.");
+  };
+  for (const edge of edges) {
+    if (edge.status === "unknown") { unknown.push(edge); continue; }
+    const source = resolveServerLocation(app, edge.path);
+    const targetPath = edge.sourceTarget ?? edge.target;
+    const target = typeof targetPath === "string" && inside(app.root, targetPath) ? resolveServerLocation(app, targetPath) : null;
+    const own = target && sameUnit(source, target);
+    const isTest = edge.testOnly === true;
+    if (target?.unit) {
+      const cross = !own;
+      if (cross && !target.entryRole) {
+        const testOwner = isTest ? testUnit(app, edge.path, source) : null;
+        if (isTest && testOwner !== target.unit.id) add("TEST-001", edge, "This test imports another module's private implementation; consume its public contract.");
+        else if (!isTest) add("BOUNDARY-007", edge, "The target module is accessible through its declared assembly or application facade.",
+          { entrypoint: Object.values(app.architecture.entries).map((entry) => `${target.unit.path}/${entry}`).join(" or ") });
+      }
+      if (cross && target.role === "infrastructure" && (!isTest || testUnit(app, edge.path, source) !== target.unit.id)) add("BOUNDARY-008", edge, "Infrastructure belongs to another module.");
+      if (!isTest && target.entryRole) {
+        if (own) add("BOUNDARY-016", edge, "Module internals import their own facade; use the underlying owned contract.");
+        const allowed = target.entryRole === "assembly"
+          ? ["app-bootstrap", "app-assembly", "app-plugins"].includes(source.role)
+          : cross && source.isAdapter && source.portsAndAdapters;
+        if (!own && !allowed) add("BOUNDARY-051", edge, `The ${target.entryRole} entry is not available to this consumer role; compose through assembly or implement an inter-module port through the application facade.`);
+      }
+      if (target.isAdapter && target.portsAndAdapters && (!own || !source.isAdapter && source.role !== "composition") &&
+          (!isTest || testUnit(app, edge.path, source) !== target.unit.id)) add("BOUNDARY-042", edge, "Keep concrete adapters private to their owning adapters, composition and tests.");
+    }
+    if (isTest) continue;
+    if (target) {
+      if (source.role === "shared" && target.unit) add("BOUNDARY-052", edge, "Server shared code must not depend on a business module.");
+      if (source.role === "shared" && target.role?.startsWith("app-")) add("BOUNDARY-020", edge, "Shared code must not depend on application wiring.");
+      if (source.unit && target.role?.startsWith("app-")) add("BOUNDARY-053", edge, "Keep application wiring outside the business module; supply the required capability at composition.");
+      if (own) {
+        if (source.role === "domain" && target.role === "application") add("BOUNDARY-001", edge, "Domain depends on application implementation.");
+        if (source.role === "domain" && target.role === "infrastructure") add("BOUNDARY-002", edge, "Domain depends on infrastructure.");
+        if (source.role === "application" && target.role === "infrastructure") add("BOUNDARY-004", edge, "Application depends on infrastructure.");
+        if (source.role === "presentation" && target.role === "infrastructure") add("BOUNDARY-047", edge, "Presentation depends on concrete infrastructure; inject an application operation.");
+        if (source.role === "infrastructure" && target.role === "presentation") add("BOUNDARY-048", edge, "Infrastructure depends on the transport presentation layer.");
+        if (source.role === "domain" && target.role === "presentation") add("BOUNDARY-054", edge, "Domain depends on presentation.");
+        if (source.role === "application" && target.role === "presentation") add("BOUNDARY-055", edge, "Application depends on presentation.");
+        if (privateLayers.has(source.role) && target.role === "composition") add("BOUNDARY-013", edge, "An inner layer depends on module composition.");
+        if (source.portsAndAdapters) {
+          if (source.role === "infrastructure" && target.role === "application" && !target.isPort) add("BOUNDARY-039", edge, "Infrastructure must consume its own application through declared ports.");
+          if (source.isPort && target.role === "application" && !target.isPort) add("BOUNDARY-040", edge, "A port depends on its own application implementation.");
+          if (source.technical && target.role === "application") add("BOUNDARY-041", edge, "Technical API/storage code depends on application; implement the operation in an adapter.");
+        }
+      }
+    }
+    dependency(edge, source, edge.specifier ?? edge.packageName);
+    if (source.entryRole && edge.form === "re-export" && target?.role === "infrastructure") add("API-001", edge, "The public facade exposes infrastructure; export an operation assembled by composition.");
+  }
+  for (const effect of effects) {
+    if (tests.has(effect.path)) continue;
+    const source = resolveServerLocation(app, effect.path);
+    if (effect.dependencyPackage) dependency(effect, source, effect.dependencyPackage);
+    if (source.entryRole && effect.dependencyForm === "re-export" && typeof effect.dependencyPath === "string" &&
+        inside(app.root, effect.dependencyPath) && resolveServerLocation(app, effect.dependencyPath).role === "infrastructure") {
+      add("API-001", effect, "The public facade exposes infrastructure through a recognized re-export chain.");
+    }
+    if (effect.directIo && source.role === "domain") add("BOUNDARY-037", effect, `Domain performs direct I/O through ${effect.api}.`);
+    if (effect.directIo && source.role === "application") add("BOUNDARY-038", effect, `Application performs direct I/O through ${effect.api}; inject the operation.`);
+    if (effect.processEnvironment && source.role === "domain") add("BOUNDARY-049", effect, "Domain reads process environment; pass a validated value explicitly.");
+    if (effect.processEnvironment && source.role === "application") add("BOUNDARY-050", effect, "Application reads process environment; inject validated configuration.");
+    if (effect.directIo && source.role === "presentation") add("BOUNDARY-047", effect, "Presentation performs direct storage/network I/O; inject an application operation.");
+  }
+  for (const point of portsAndAdapters.adapterPoints ?? []) {
+    if (!inside(app.root, point.file)) continue;
+    if (["missing", "invalid"].includes(point.status)) add("API-006", { path: point.file, ...point.location }, point.reason);
+  }
+  const nodeId = (unit) => `${app.id}:${unit.id}`;
+  const cycleNodes = new Map(app.units.map((unit) => [nodeId(unit), { managed: true, owner: unit.owner }]));
+  const cycleEdges = edges.filter((edge) => !edge.testOnly).flatMap((edge) => {
+    const from = resolveServerLocation(app, edge.path).unit;
+    const target = edge.sourceTarget ?? edge.target;
+    const to = typeof target === "string" ? resolveServerLocation(app, target).unit : null;
+    return from && to ? [{ ...edge, fromWorkspaceId: nodeId(from), toWorkspaceId: nodeId(to) }] : [];
+  });
+  findings.push(...runtimeCycles(cycleNodes, cycleEdges).map((item) => ({ ...item,
+    details: item.details.replace("workspace dependency cycle", "module dependency cycle") })));
+  unknown.push(...(portsAndAdapters.unknown ?? []).filter((item) => inside(app.root, item.path ?? item.file)));
+  return { findings: [...new Map(findings.map((item) => [`${item.ruleId}:${item.path}:${item.line ?? 0}:${item.column ?? 0}`, item])).values()], unknown };
+}

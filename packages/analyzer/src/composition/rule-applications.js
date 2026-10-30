@@ -52,6 +52,7 @@ export function resolveRuleApplications({ references = [], packageRoles = [], ru
   }
   for (const definition of definitions) {
     if (mapped.has(definition.code)) continue;
+    if (definition.executors.length && definition.executors.every((executor) => executor.rule === "server-architecture")) continue;
     const inputs = definition.configuration.inputs.filter(({ path }) => path === "architecture" || path.startsWith("architecture."));
     if (definition.configuration.architecture.status === "declared") inputs.push({ path: "architecture.profile", role: "activation", description: "A resolved architecture reference is required." });
     const options = definition.configuration.optionsSchema.properties ?? {};

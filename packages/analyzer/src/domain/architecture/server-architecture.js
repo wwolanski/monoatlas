@@ -1,0 +1,87 @@
+/** Explicit server proposal. Readers validate it; they never supply these values. */
+export function createServerArchitecture({ units = [], portsAndAdapters = true } = {}) {
+  return { profile: "module-layered", version: 1,
+    directories: { source: "src", units: "src/modules", tests: "tests", shared: "src/shared",
+      bootstrap: "src/app/bootstrap", assembly: "src/app/assembly", plugins: "src/app/plugins" },
+    layers: { domain: "domain", application: "application", infrastructure: "infrastructure",
+      composition: "composition", presentation: "presentation" },
+    modules: Object.fromEntries(units.map((id) => [id, { portsAndAdapters }])),
+    entries: { assembly: "index.ts", application: "application/index.ts" } };
+}
+
+const text = { type: "string", minLength: 1 };
+const object = (properties) => ({ type: "object", additionalProperties: false, required: Object.keys(properties), properties });
+const paths = (keys) => object(Object.fromEntries(keys.map((key) => [key, text])));
+export const serverArchitectureSchema = object({ profile: { const: "module-layered" }, version: { const: 1 },
+  directories: paths(["source", "units", "tests", "shared", "bootstrap", "assembly", "plugins"]),
+  layers: paths(["domain", "application", "infrastructure", "composition", "presentation"]),
+  modules: { type: "object", additionalProperties: object({ portsAndAdapters: { type: "boolean" } }) },
+  entries: paths(["assembly", "application"]),
+});
+
+export const serverPathInside = (parent, child) => typeof child === "string" && typeof parent === "string" &&
+  (child === parent || child.startsWith(`${parent}/`));
+const normalized = (value) => typeof value === "string" && value.length > 0 &&
+  !/[\\:*?{}\u005B\u005D]/.test(value) && value.split("/").every((part) => part && part !== "." && part !== ".." && !part.startsWith(".") && !["node_modules", "dist", "coverage"].includes(part));
+const overlaps = (left, right) => serverPathInside(left, right) || serverPathInside(right, left);
+
+/** Semantic validation following structural validation; no filesystem observations. */
+export function validateServerArchitecture(architecture, units) {
+  const issues = [];
+  const issue = (field, message) => issues.push({ field: `architecture.${field}`, code: "invalid-server-architecture", message });
+  if (!architecture || architecture.profile !== "module-layered") {
+    issue("profile", "Node server requires an explicit module-layered architecture."); return issues;
+  }
+  for (const group of ["directories", "layers", "entries"]) for (const [key, value] of Object.entries(architecture[group])) {
+    if (!normalized(value)) issue(`${group}.${key}`, "Use a normalized relative path without traversal or glob segments.");
+  }
+  const dirs = architecture.directories;
+  for (const key of ["units", "shared", "bootstrap", "assembly", "plugins"]) {
+    if (!serverPathInside(dirs.source, dirs[key]) || dirs[key] === dirs.source) issue(`directories.${key}`, "This role must be strictly inside the source root.");
+  }
+  const disjoint = (entries, field) => {
+    for (let index = 0; index < entries.length; index += 1) for (const [key, value] of entries.slice(index + 1)) {
+      const [left, path] = entries[index];
+      if (overlaps(path, value)) issue(`${field}.${key}`, `Role paths ${left} and ${key} must not overlap.`);
+    }
+  };
+  disjoint(Object.entries(dirs).filter(([key]) => key !== "source"), "directories");
+  disjoint(Object.entries(architecture.layers), "layers");
+  if (units.some((id) => !Object.hasOwn(architecture.modules, id)) ||
+      Object.keys(architecture.modules).some((id) => !units.includes(id))) issue("modules", "Declare portsAndAdapters for every owned module, and only declared modules.");
+  if (!serverPathInside(architecture.layers.application, architecture.entries.application)) issue("entries.application", "The application facade must be inside the application role.");
+  if (Object.values(architecture.layers).some((layer) => serverPathInside(layer, architecture.entries.assembly))) issue("entries.assembly", "The assembly facade must be outside private layer directories.");
+  if (Object.values(architecture.entries).some((path) => !/\.[cm]?[jt]s$/.test(path))) issue("entries", "Public entries must be concrete JavaScript or TypeScript files.");
+  return issues;
+}
+
+/** Role resolution is shared by inspection, graph evaluation and port observation. */
+export function resolveServerLocation(app, path) {
+  const unit = app.units.find((entry) => serverPathInside(entry.path, path));
+  if (unit) {
+    const role = Object.entries(app.roles).find(([, directory]) => serverPathInside(`${unit.path}/${directory}`, path))?.[0] ?? null;
+    const entryRole = Object.entries(app.architecture.entries).find(([, entry]) => path === `${unit.path}/${entry}`)?.[0] ?? null;
+    return { unit, role, entryRole, portsAndAdapters: app.architecture.modules[unit.id].portsAndAdapters,
+      isPort: serverPathInside(`${unit.path}/${app.roles.application}/ports`, path),
+      isAdapter: serverPathInside(`${unit.path}/${app.roles.infrastructure}/adapters`, path),
+      technical: ["api", "storage"].some((part) => serverPathInside(`${unit.path}/${app.roles.infrastructure}/${part}`, path)),
+      path: role ? `${unit.path}/${app.roles[role]}` : unit.path };
+  }
+  const directory = Object.entries(app.architecture.directories).find(([key, value]) =>
+    !["source", "units", "tests"].includes(key) && serverPathInside(`${app.root}/${value}`, path));
+  return { unit: null, role: directory?.[0] === "shared" ? "shared" : directory ? `app-${directory[0]}` : null,
+    entryRole: null, portsAndAdapters: false, isPort: false, isAdapter: false, technical: false,
+    path: directory ? `${app.root}/${directory[1]}` : app.root };
+}
+
+export function serverPortBoundaryContexts(app) {
+  return app.units.filter((unit) => app.architecture.modules[unit.id].portsAndAdapters).map((unit) => ({
+    applicationId: app.id, workspaceId: app.workspaceId, unitId: unit.id,
+    boundaries: [
+      ...Object.entries(app.roles).map(([role, directory]) => ({ role, path: `${unit.path}/${directory}`,
+        nodeId: role === "presentation" ? "module.presentation" : `feature.${role}` })),
+      { nodeId: "feature.ports-dir", path: `${unit.path}/${app.roles.application}/ports`, role: "application" },
+      { nodeId: "feature.adapters-dir", path: `${unit.path}/${app.roles.infrastructure}/adapters`, role: "infrastructure" },
+    ],
+  }));
+}

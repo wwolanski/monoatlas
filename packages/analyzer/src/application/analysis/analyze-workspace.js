@@ -90,7 +90,10 @@ export async function analyzeWorkspace(operations, context) {
   result.graph = graph;
   const observedPaths = [...(graph.edges ?? []).flatMap((edge) => [edge.target, edge.installedManifest].filter((filename) => filename && !filename.startsWith("node:") && !edge.status.includes("builtin"))),
     ...(graph.packageContractFacts?.observedPaths ?? []),
-    ...discovered.projects.flatMap((project) => [project.path, ...project.fileNames])];
+    ...discovered.projects.flatMap((project) => [project.path, ...project.fileNames]),
+    ...(selected ? result.workspace.files.filter((file) => file.owner?.kind === "application" || file.owner?.kind === "business-unit")
+      .filter((file) => config.model.applications.some((app) => app.profile?.id === "node-server" && app.id === file.owner?.applicationId))
+      .map((file) => file.path) : [])];
   try { observedBefore = operations.fingerprint(root, observedPaths); }
   catch (error) { result.errors.push({ stage: "workspace-inputs", code: "input-error", message: error.message }); }
   result.errors.push(...graph.errors, ...graph.prerequisites);
@@ -99,7 +102,7 @@ export async function analyzeWorkspace(operations, context) {
   } catch (error) { result.errors.push({ stage: "workspace-graph", code: "evaluation-error", message: error.message }); }
   result.unknown.push(...graph.unknown);
   result.execution.records.push(...nativeRecords(result.workspace, graph, rulesForPath, selected));
-  for (const run of [operations.runTools, operations.runClients]) {
+  for (const run of [operations.runTools, operations.runClients, operations.runServers].filter((operation) => typeof operation === "function")) {
     try {
       const output = await run({ ...context, inventory: result.workspace, graph, projects: discovered.projects });
       result.diagnostics.push(...output.diagnostics);
@@ -107,16 +110,16 @@ export async function analyzeWorkspace(operations, context) {
       result.execution.records.push(...output.execution);
       result.limitations.push(...(output.limitations ?? []));
       if (output.projects) graph.typecheckProjects = output.projects;
+      if (output.server) {
+        result.server = output.server;
+        result.unknown.push(...(output.unknown ?? []));
+      }
     } catch (error) {
       result.errors.push({ stage: "workspace-execution", code: "provider-error", message: error.message });
-      result.execution.records.push({ executor: { provider: "repoatlas", integration: "composition", rule: run === operations.runTools ? "workspace-tools" : "workspace-clients" },
+      const integration = run === operations.runTools ? "workspace-tools" : run === operations.runClients ? "workspace-clients" : "workspace-servers";
+      result.execution.records.push({ executor: { provider: "repoatlas", integration: "composition", rule: integration },
         owner: { kind: "repository" }, status: "failed", scope: { kind: "repository", paths: [], coverage: "unknown", description: "Provider failed before returning owner records." }, error: { message: error.message } });
     }
-  }
-  for (const app of config.model.applications.filter((entry) => entry.support === "contract-only")) {
-    result.limitations.push({ owner: app.owner, code: "server-architecture-not-run", message: "R2 observes imports and runs configured tools; server architecture and Fastify recognition are delivered in R4–R5." });
-    result.execution.records.push({ executor: { provider: "repoatlas", integration: "architecture", rule: "node-server" }, owner: app.owner,
-      status: "unsupported", scope: { kind: "paths", paths: [app.root], coverage: "unknown", description: "Contract-only architecture profile; no client rules assigned." } });
   }
   try {
     const after = operations.fingerprint(root);

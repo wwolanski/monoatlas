@@ -28,7 +28,7 @@ describe("explicit repository ownership model", () => {
     expect(reference.applications[0].units).toEqual([]);
     expect(reference.applications[0].policy.effects.every(({ owner }) => owner === "repository")).toBe(true);
   });
-  it("projects two clients, contract-only servers, packages, and repeated unit IDs without collisions", () => {
+  it("projects clients, explicit server architectures, packages, and repeated unit IDs without collisions", () => {
     const config = repositoryModelConfig();
     const reference = getRepositoryModelReference(config);
     const storefront = reference.applications.find(({ id }) => id === "storefront");
@@ -49,9 +49,12 @@ describe("explicit repository ownership model", () => {
       id.startsWith("storefront:") && repositoryScope.applicationId === "storefront")).toBe(true);
     expect(admin.ruleApplications.every(({ id, repositoryScope }) =>
       id.startsWith("admin:") && repositoryScope.applicationId === "admin")).toBe(true);
-    expect(api).toMatchObject({ support: "contract-only", references: [], policy: null, ruleApplications: [] });
-    expect(worker).toMatchObject({ support: "contract-only", units: [{ id: "orders", kind: "module",
-      owner: { kind: "business-unit", applicationId: "worker", unitId: "orders", workspaceId: "worker" } }], ruleApplications: [] });
+    expect(api).toMatchObject({ support: "architecture", references: [], policy: null,
+      server: { profile: "module-layered", roles: { domain: "domain", presentation: "presentation" } } });
+    expect(api.ruleApplications.some(({ ruleId }) => ruleId === "BOUNDARY-037")).toBe(true);
+    expect(worker).toMatchObject({ support: "architecture", units: [{ id: "orders", kind: "module",
+      owner: { kind: "business-unit", applicationId: "worker", unitId: "orders", workspaceId: "worker" } }] });
+    expect(worker.ruleApplications.some(({ ruleId }) => ruleId === "BOUNDARY-038")).toBe(true);
     expect(worker.units[0].path).not.toBe(api.units[0].path);
 
     expect(resolveRepositoryOwner(reference, "apps/storefront/src/features/orders/domain/order.ts")).toMatchObject({
@@ -69,8 +72,10 @@ describe("explicit repository ownership model", () => {
 
     const serverInspection = inspectRepositoryModelPath(config, "services/api/src/modules/orders/domain/order.js");
     expect(serverInspection).toMatchObject({
-      status: "contract-only", applicationId: "api", unitId: "orders", profile: { id: "node-server", version: 1 },
-      ruleApplications: [], analysis: { status: "not-run" }, coverage: null,
+      status: "declared", applicationId: "api", unitId: "orders", role: "domain", profile: { id: "node-server", version: 1 },
+      node: { module: "domain", role: "domain" }, context: { rules: expect.arrayContaining(["BOUNDARY-037"]) },
+      ruleApplications: expect.arrayContaining([expect.objectContaining({ ruleId: "BOUNDARY-037" })]),
+      analysis: { status: "not-run" }, coverage: null,
     });
     expect(() => resolveRepositoryOwner({ ...reference, catalogVersion: 9 },
       "apps/storefront/src/features/orders/domain/order.ts"))
@@ -81,7 +86,7 @@ describe("explicit repository ownership model", () => {
     const serverOnly = repositoryModelConfig({ apps: [], packages: [], unmanaged: [],
       servers: [{ id: "api", workspaceId: "api", root: "services/api", units: ["orders"] }] });
     expect(resolveRepositoryModel(serverOnly).applications).toHaveLength(1);
-    expect(getRepositoryModelReference(serverOnly).applications[0].ruleApplications).toEqual([]);
+    expect(getRepositoryModelReference(serverOnly).applications[0].ruleApplications.length).toBeGreaterThan(0);
 
     const packagesOnly = repositoryModelConfig({ apps: [], servers: [], unmanaged: [],
       packages: [{ id: "money", workspaceId: "money", root: "packages/money", name: "@example/money", capabilities: ["node"] }] });
@@ -226,7 +231,7 @@ describe("explicit repository ownership model", () => {
     ]));
   });
 
-  it("rejects incompatible local preset versions and non-null server controls", () => {
+  it("rejects incompatible local preset versions and preserves explicit server controls", () => {
     const stalePreset = repositoryModelConfig();
     stalePreset.applications.storefront.architecture.features.orders.presets["ui-state"] = {
       preset: "encapsulated", version: 999,
@@ -254,9 +259,9 @@ describe("explicit repository ownership model", () => {
     serverControls.applications.api.rules["BOUNDARY-001"] = materializeRepositoryConfig({
       rules: { "BOUNDARY-001": true },
     }).rules["BOUNDARY-001"];
-    expect(validateRepositoryModelConfig(serverControls)).toEqual(expect.arrayContaining([
-      expect.objectContaining({ code: "unsupported-controls", field: "applications.api.rules" }),
-    ]));
+    expect(validateRepositoryModelConfig(serverControls)).toEqual([]);
+    expect(getRepositoryModelReference(serverControls).applications.find(({ id }) => id === "api")
+      .ruleApplications.find(({ ruleId }) => ruleId === "BOUNDARY-001").controls.enabled).toBe(true);
   });
 
   it("keeps the published schema aligned with runtime validation for key contract errors", () => {

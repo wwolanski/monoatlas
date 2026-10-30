@@ -1,4 +1,5 @@
 import { defineMessage, defineRepoExtension } from "@repoatlas/analyzer/extension";
+import globals from "globals";
 
 import webFeatureIsolation from "./rules/web-feature-isolation.js";
 
@@ -43,4 +44,8 @@ export default defineRepoExtension({
     },
   },
   checks: [],
+  extendConfig: ({ config }) => [...config, {
+    files: ["docs/archive/**/*.mjs"],
+    languageOptions: { globals: globals.node },
+  }],
 });

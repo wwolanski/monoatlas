@@ -9,6 +9,118 @@ import { packageContractRuleIds } from "#src/domain/architecture/package-contrac
 import { composeRuleApplications } from "#src/domain/rules/rule-applications.js";
 import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
 import { inspectPackageContext } from "#src/domain/architecture/package-inspection.js";
+import { resolveServerLocation } from "#src/domain/architecture/server-architecture.js";
+import { serverRuleApplications } from "#src/domain/architecture/server-boundary-contract.js";
+
+const definitions = () => Object.values(lintMessageRegistry).flatMap(Object.values);
+
+function serverApplications(model, app) {
+  const entries = serverRuleApplications(app);
+  const groups = new Map();
+  for (const entry of entries) {
+    const unitId = entry.repositoryScope.kind === "business-unit" ? entry.repositoryScope.unitId : null;
+    const key = `${entry.ruleId}:${unitId ?? "repository"}`;
+    if (!groups.has(key)) groups.set(key, { ...entry, paths: new Set(), unitId });
+    const group = groups.get(key);
+    for (const targetPath of entry.paths) group.paths.add(targetPath);
+  }
+  const sources = [...groups.values()].map((entry) => {
+    const ruleId = entry.ruleId;
+    const parameters = ruleId === "BOUNDARY-039" ? { contract: "ports-and-adapters" }
+      : ["BOUNDARY-035", "BOUNDARY-036", "BOUNDARY-037", "BOUNDARY-038"].includes(ruleId)
+        ? { activation: entry.activation }
+        : ["BOUNDARY-040", "BOUNDARY-041", "BOUNDARY-042", "API-006"].includes(ruleId)
+          ? { activation: "ports-and-adapters" }
+          : /^BOUNDARY-0(?:4[7-9]|5[0-6])$/.test(ruleId) ? { activation: entry.activation } : {};
+    const scope = entry.repositoryScope.kind === "business-unit" ? "feature" : "repository";
+    const owner = entry.unitId ?? "repository";
+    return {
+      ruleId, scope, owner, applicability: "applicable", parameters,
+      target: { id: `server:${app.id}:${entry.unitId ?? "application"}:${ruleId}`, owner: app.id, paths: [...entry.paths].sort() },
+      origins: [{ kind: "server-architecture", applicationId: app.id, ...(entry.unitId ? { unitId: entry.unitId } : {}), activation: entry.activation }],
+    };
+  });
+  const rules = { ...model.tooling.rules, ...app.rules };
+  const applications = composeRuleApplications({ definitions: definitions(), sources, rules }).applications;
+  return applications.map((application) => {
+    const entry = entries.find(({ ruleId, repositoryScope }) => ruleId === application.ruleId &&
+      (application.scope === "feature" ? repositoryScope.kind === "business-unit" && repositoryScope.unitId === application.owner
+        : repositoryScope.kind === "application"));
+    return { ...application, id: `${app.id}:${application.id}`,
+      repositoryOwner: entry?.repositoryOwner ?? app.owner,
+      repositoryScope: entry?.repositoryScope ?? { kind: "application", applicationId: app.id } };
+  });
+}
+
+function serverReference(model, app) {
+  const requirements = serverApplications(model, app);
+  const activations = serverRuleApplications(app);
+  return { ...app, references: [], policy: null, ruleApplications: requirements,
+    server: { profile: app.architecture.profile, version: app.architecture.version, architecture: app.architecture,
+      roles: app.roles, activations, requirements,
+      effects: activations.map((activation) => ({
+        id: JSON.stringify(["server-effect", app.id, app.workspaceId, activation.ruleId,
+          activation.repositoryScope.unitId ?? null, activation.activation]),
+        definitionId: `server:${activation.ruleId}`,
+        ruleId: activation.ruleId,
+        owner: activation.repositoryOwner,
+        scope: activation.repositoryScope,
+        module: "server-architecture",
+        affects: Object.hasOwn(app.roles, activation.activation) ? [activation.activation] : Object.keys(app.roles),
+        paths: [...activation.paths],
+        checks: [{ rule: activation.ruleId }],
+        activation: activation.activation,
+        execution: { status: "not-run" },
+      })) } };
+}
+
+function serverOptions(app, location, ruleApplications, tooling) {
+  const unit = location.unit;
+  const current = unit ? app.architecture.modules[unit.id].portsAndAdapters : null;
+  const scope = unit
+    ? { kind: "business-unit", applicationId: app.id, unitId: unit.id }
+    : { kind: "application", applicationId: app.id };
+  const candidate = unit ? { ...app, architecture: { ...app.architecture, modules: {
+    ...app.architecture.modules, [unit.id]: { portsAndAdapters: true },
+  } } } : null;
+  const enabledPorts = candidate ? serverApplications({ tooling }, candidate).filter((application) =>
+    ["BOUNDARY-039", "BOUNDARY-040", "BOUNDARY-041", "BOUNDARY-042", "API-006"].includes(application.ruleId) &&
+    (application.repositoryScope.unitId === unit.id || application.ruleId === "BOUNDARY-042"))
+    .map(({ id, ruleId, controls, applicability }) => ({ id, ruleId, controls, applicability })) : [];
+  return {
+    apiVersion: "repoatlas.server-architecture-options/v1",
+    decisions: unit ? [{
+      id: "portsAndAdapters",
+      label: "Ports and adapters",
+      description: "Activate port dependencies, technical API/storage, adapter privacy and adapter declaration requirements for this module.",
+      module: "ports-and-adapters",
+      scope: "business-unit",
+      current: { value: current, source: "architecture" },
+      affects: ["application", "infrastructure", "composition", "presentation"],
+      options: [false, true].map((value) => ({ value, available: true, reasons: [] })),
+    }] : [],
+    options: {
+      scope,
+      choices: unit ? [{
+        id: "portsAndAdapters",
+        label: "Ports and adapters",
+        description: "Activate port dependencies, technical API/storage, adapter privacy and adapter declaration requirements for this module.",
+        current,
+        source: "architecture",
+        options: [false, true].map((value) => ({
+          value,
+          source: "architecture",
+          description: value
+            ? "Require application ports for infrastructure dependencies and keep concrete adapters private."
+            : "Use the module-layered role boundaries without ports-and-adapters requirements.",
+          ruleApplications: value ? enabledPorts : [],
+        })),
+      }] : [],
+    },
+    context: { path: location.path, role: location.role, module: location.role ?? "server-architecture" },
+    controls: ruleApplications,
+  };
+}
 
 function packageApplications(model, pkg) {
   const sources = (pkg.policy.enabled ? packageContractRuleIds(pkg) : []).map((ruleId) => ({
@@ -27,6 +139,7 @@ export function getRepositoryModelReference(config) {
   return { ...model, packages: model.packages.map((pkg) => ({ ...pkg,
     ruleApplications: packageApplications(model, pkg) })), applications: model.applications.map((app) => {
     if (app.support === "contract-only") return { ...app, references: [], policy: null, ruleApplications: [] };
+    if (app.profile.id === "node-server") return serverReference(model, app);
     const paths = { source: app.paths.source, features: app.paths.units, tests: app.paths.tests, packages: null, tsconfig: null };
     const references = (app.units.length ? app.units.map(({ id }) => id) : [null]).map((unitId) =>
       createReferenceArchitecture({ architecture: app.architecture, paths, ...(unitId ? { featureName: unitId } : {}) }));
@@ -72,6 +185,24 @@ export function inspectRepositoryModelPath(config, path, { directories = null } 
   const location = resolveRepositoryOwner(reference, path);
   const pkg = reference.packages.find(({ id }) => id === location.packageId);
   const app = reference.applications.find(({ id }) => id === location.applicationId);
+  if (app?.profile.id === "node-server") {
+    const ruleApplications = app.ruleApplications.filter((application) => application.target.paths.some((target) =>
+      target === "." || path === target || path.startsWith(`${target}/`)));
+    const serverLocation = resolveServerLocation(app, path);
+    const rules = [...new Set(ruleApplications.map(({ ruleId }) => ruleId))];
+    const node = location.status === "declared" ? {
+      id: `${app.id}:${location.unitId ?? "application"}:${serverLocation.role ?? "root"}`,
+      owner: location.unitId ?? "repository", module: serverLocation.role ?? "server-architecture", path: serverLocation.path,
+      role: serverLocation.role, kind: "directory", rules,
+    } : null;
+    const effects = app.server.effects.filter((effect) => effect.paths.some((target) =>
+      target === "." || path === target || path.startsWith(`${target}/`)));
+    return { apiVersion: "repoatlas.repository-path-inspection/v1", fingerprint: reference.fingerprint,
+      ...location, path, boundaryPath: location.path, profile: app.profile, node, module: node?.module ?? null,
+      context: node ? getNodeInspection(node, [], [], [], []) : null,
+      options: serverOptions(app, serverLocation, ruleApplications, reference.tooling),
+      ruleApplications, server: { ...app.server, effects }, analysis: { status: "not-run" }, coverage: null };
+  }
   const unitReference = app?.references.find((item) => item.nodes.some((node) => node.owner === location.unitId)) ?? app?.references[0];
   const match = unitReference ? resolveArchitecturePath(unitReference, path, "unknown") : null;
   const node = match?.node ?? null;

@@ -1,4 +1,5 @@
 import { createBrowserEffectOrigin } from "#src/infrastructure/eslint/rules/architecture/browser-effect-origin.js";
+import { nodeIoVisitors, processEnvironmentVisitors as nodeProcessEnvironmentVisitors } from "#src/infrastructure/eslint/rules/architecture/node-effect-visitors.js";
 import { propertyName, unwrap, variableFor } from "#src/infrastructure/eslint/rules/architecture/state-context.js";
 
 const globalRoots = new Set(["globalThis", "window", "self"]);
@@ -254,7 +255,7 @@ export function coreIoVisitors(context, report, uncertain = () => {}) {
     return true;
   }
 
-  return {
+  const browserVisitors = {
     VariableDeclarator: declarationVisitor,
     Identifier(node) {
       if (isDeclaredIdentifier(node) || isPropertyName(node)) return;
@@ -348,4 +349,24 @@ export function coreIoVisitors(context, report, uncertain = () => {}) {
       else emit(node, { api: api.api, kind: "storage" });
     },
   };
+  const nodeVisitors = nodeIoVisitors(context, report, uncertain);
+  return {
+    ...browserVisitors,
+    CallExpression(node) {
+      browserVisitors.CallExpression(node);
+      nodeVisitors.CallExpression(node);
+    },
+    NewExpression(node) {
+      browserVisitors.NewExpression(node);
+      nodeVisitors.NewExpression(node);
+    },
+  };
+}
+
+/** Recognize process environment reads as a fact separate from network/storage I/O. */
+export function processEnvironmentVisitors(context, report) {
+  return nodeProcessEnvironmentVisitors(context, (_node, fact) => report(_node, {
+    ...fact,
+    processEnvironment: true,
+  }));
 }

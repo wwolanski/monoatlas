@@ -45,7 +45,8 @@ const clientMessages = Object.fromEntries(Object.entries(clientTestRules).map(([
 const testMessages = {
   ...clientMessages,
   crossModulePrivateImport: withConfigurationInputs(
-    crossModulePrivateImport,
+    { ...crossModulePrivateImport, executors: [...crossModulePrivateImport.executors,
+      { provider: "repoatlas", integration: "native", rule: "server-architecture", file: "src/composition/workspace-server-analysis.js" }] },
     testInputs,
   ),
   testOnlyPublicExport: withConfigurationInputs(testOnlyPublicExport, [

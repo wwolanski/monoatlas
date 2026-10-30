@@ -1,0 +1,99 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import { createServerArchitecture, resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
+import { runWorkspaceServerAnalysis } from "../../src/composition/workspace-server-analysis.js";
+import { repositoryModelConfig } from "../../../../scripts/acceptance/fixtures/repository-model.mjs";
+
+const rules = ["BOUNDARY-047", "BOUNDARY-048", "BOUNDARY-049", "BOUNDARY-050", "BOUNDARY-051",
+  "BOUNDARY-052", "BOUNDARY-053", "BOUNDARY-054", "BOUNDARY-055", "BOUNDARY-056"];
+const appRoot = "services/api";
+const sourceRoot = `${appRoot}/src/modules`;
+const files = {
+  "BOUNDARY-047": `${sourceRoot}/orders/presentation/route.ts`,
+  "BOUNDARY-048": `${sourceRoot}/orders/infrastructure/impl.ts`,
+  "BOUNDARY-049": `${sourceRoot}/orders/domain/config.ts`,
+  "BOUNDARY-050": `${sourceRoot}/orders/application/config.ts`,
+  "BOUNDARY-051": `${sourceRoot}/orders/domain/private-use.ts`,
+  "BOUNDARY-052": `${appRoot}/src/shared/common.ts`,
+  "BOUNDARY-053": `${sourceRoot}/orders/domain/wiring.ts`,
+  "BOUNDARY-054": `${sourceRoot}/orders/domain/presentation.ts`,
+  "BOUNDARY-055": `${sourceRoot}/orders/application/presentation.ts`,
+  "BOUNDARY-056": `${sourceRoot}/orders/infrastructure/server.ts`,
+};
+const targets = {
+  "BOUNDARY-047": `${sourceRoot}/orders/infrastructure/db.ts`,
+  "BOUNDARY-048": `${sourceRoot}/orders/presentation/route.ts`,
+  "BOUNDARY-051": `${sourceRoot}/billing/application/index.ts`,
+  "BOUNDARY-052": `${sourceRoot}/orders/domain/order.ts`,
+  "BOUNDARY-053": `${appRoot}/src/app/assembly/index.ts`,
+  "BOUNDARY-054": `${sourceRoot}/orders/presentation/view.ts`,
+  "BOUNDARY-055": `${sourceRoot}/orders/presentation/view.ts`,
+};
+
+let root;
+let application;
+let inventory;
+let graph;
+
+function run(ruleControls = {}) {
+  return runWorkspaceServerAnalysis({ root,
+    config: { model: { applications: [application] }, tooling: { rules: ruleControls, ignores: [] } },
+    inventory, graph, command: "repo" });
+}
+
+describe("workspace server rule controls", () => {
+  beforeAll(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-server-controls-"));
+    const raw = repositoryModelConfig({ apps: [], servers: [{ id: "api", workspaceId: "api", root: appRoot, units: ["orders", "billing"] }], packages: [], unmanaged: [] });
+    raw.applications.api.architecture = createServerArchitecture({ units: ["orders", "billing"], portsAndAdapters: false });
+    application = resolveRepositoryModel(raw).applications[0];
+    const owner = (unitId) => ({ kind: "business-unit", applicationId: "api", unitId, workspaceId: "api" });
+    inventory = { files: Object.values(files).map((file) => ({ path: file, workspaceId: "api",
+      owner: file.includes("/shared/") ? owner("orders") : owner(file.includes("/billing/") ? "billing" : "orders") })) };
+    for (const file of Object.values(files)) {
+      const absolute = path.join(root, file);
+      fs.mkdirSync(path.dirname(absolute), { recursive: true });
+      const source = file === files["BOUNDARY-049"]
+        ? "export const endpoint = process.env.API_ENDPOINT;\n"
+        : file === files["BOUNDARY-050"]
+          ? "export const retries = process.env.RETRY_COUNT;\n"
+          : file === files["BOUNDARY-056"]
+            ? 'import fastify from "fastify";\nexport const server = fastify();\n'
+            : "export const value = 1;\n";
+      fs.writeFileSync(absolute, source);
+    }
+    graph = { edges: [
+      ...Object.entries(targets).map(([ruleId, target]) => ({ path: files[ruleId], sourceTarget: target, target,
+        specifier: "./target.js", status: "resolved", kind: "value", runtime: "value", line: 1, column: 1 })),
+      { path: files["BOUNDARY-056"], specifier: "fastify", status: "resolved", kind: "value", runtime: "value", line: 1, column: 1 },
+    ], unknown: [] };
+  });
+
+  afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  it("produces real import and effect facts for each newly split rule", () => {
+    const result = run();
+    const observed = new Set(result.diagnostics.map(({ ruleId }) => ruleId));
+    for (const ruleId of rules) expect(observed.has(ruleId), `${ruleId} should be active`).toBe(true);
+  });
+
+  it.each(rules)("honors disable, warning, and file exception controls for %s", (ruleId) => {
+    const baseline = run();
+    const baselineForRule = baseline.diagnostics.filter((diagnostic) => diagnostic.ruleId === ruleId);
+    expect(baselineForRule.length).toBeGreaterThan(0);
+
+    const disabled = run({ [ruleId]: { enabled: false } });
+    expect(disabled.diagnostics.some((diagnostic) => diagnostic.ruleId === ruleId)).toBe(false);
+    expect(disabled.diagnostics.some((diagnostic) => diagnostic.ruleId !== ruleId)).toBe(true);
+
+    const warning = run({ [ruleId]: { severity: "warning" } });
+    expect(warning.diagnostics.find((diagnostic) => diagnostic.ruleId === ruleId)?.severity).toBe("warning");
+
+    const excepted = run({ [ruleId]: { exceptions: [files[ruleId]] } });
+    expect(excepted.diagnostics.some((diagnostic) => diagnostic.ruleId === ruleId)).toBe(false);
+    expect(excepted.diagnostics.some((diagnostic) => diagnostic.ruleId !== ruleId)).toBe(true);
+  });
+});

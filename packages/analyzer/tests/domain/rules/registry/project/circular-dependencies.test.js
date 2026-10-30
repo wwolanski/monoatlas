@@ -12,6 +12,12 @@ describe("DEPS-005 circularDependencies", () => {
       defaultSeverity: "warning",
       executors: [
         {
+          provider: "repoatlas",
+          integration: "native",
+          rule: "server-architecture",
+          file: "src/composition/workspace-server-analysis.js",
+        },
+        {
           provider: "knip",
           integration: "cli",
           rule: "cycles",

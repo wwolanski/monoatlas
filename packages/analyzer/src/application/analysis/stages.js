@@ -1,4 +1,5 @@
 import { getRuleControl } from "#src/domain/rules/rule-controls.js";
+import { serverRuleIds } from "#src/domain/architecture/server-boundary-contract.js";
 
 const executor = (provider, integration, rule, ruleId) => ({ provider, integration, rule, ...(ruleId ? { ruleId } : {}) });
 const native = (rule, ruleId) => executor("repoatlas", "native", rule, ruleId);
@@ -14,6 +15,9 @@ export const analysisStages = Object.freeze([
       "BOUNDARY-010", "BOUNDARY-045", "BOUNDARY-046", "API-007", "DEPS-016"].map((ruleId) => native("workspace-graph", ruleId)) },
   { id: "port-adapter-relations", commands: ["check", "lint", "repo"],
     when: ({ config }) => Boolean(config.architecture), executors: [] },
+  { id: "server-architecture", commands: ["check", "lint", "repo"],
+    when: ({ config }) => config.configVersion === 2,
+    executors: serverRuleIds.map((ruleId) => native("server-architecture", ruleId)) },
   { id: "client-testing", commands: repositoryCommands,
     when: ({ config }) => Object.hasOwn(config.testing ?? {}, "client") || (config.testing?.packages?.length ?? 0) > 0,
     executors: [

@@ -19,7 +19,13 @@ export function repositoryControlCoverage({ config, rules, reviews = [], path = 
   registry = lintMessageRegistry, execution = null, diagnostics = [], command = null,
   extension = null, stages = analysisStages, ruleApplications = null, eslintArgs = [] } = {}) {
   const builtinExecutors = new Set(availableStageExecutors(stages).map(executorKey));
-  const definitions = collectRuleDefinitions(registry).map(({ definition }) => definition);
+  // A v1 client projection cannot select the v2 server executor. Keep it out
+  // of this coverage join rather than letting its not-run state mask ESLint.
+  const definitions = collectRuleDefinitions(registry).map(({ definition }) => definition)
+    .filter((definition) => config.configVersion !== 1 || !definition.executors.length ||
+      definition.executors.some((executor) => executor.rule !== "server-architecture"))
+    .map((definition) => config.configVersion === 1 ? { ...definition,
+      executors: definition.executors.filter((executor) => executor.rule !== "server-architecture") } : definition);
   const controls = {};
   const exceptedRules = [];
   const availableExecutors = [];
@@ -42,7 +48,7 @@ export function repositoryControlCoverage({ config, rules, reviews = [], path = 
   const ignored = path !== null && isIgnoredPath(path, config.ignores);
   const ignoredRules = ignored ? definitions.filter((definition) => definition.executors.length > 0 && definition.executors.every((executor) =>
     eslintIntegrations.has(executor.integration) || executor.provider === "knip" ||
-    executor.integration === "native" && ["reference-structure", "style-policy", "file-lines", "test-only-public-export", "client-test-layout", "client-test-required-files", "client-test-tooling", "repository-symlink", "library-dependencies"].includes(executor.rule)))
+    executor.integration === "native" && ["reference-structure", "style-policy", "file-lines", "test-only-public-export", "client-test-layout", "client-test-required-files", "client-test-tooling", "repository-symlink", "library-dependencies", "server-architecture"].includes(executor.rule)))
     .map((definition) => definition.code) : [];
   return getControlCoverage({ rules: rules ?? definitions.map((definition) => definition.code), reviews,
     path, definitions, controls, exceptedRules, ignoredRules, availableExecutors, unknownExecutors, providerStates, execution, diagnostics, ruleApplications });

@@ -2,6 +2,7 @@ import {
   materializeArchitecture,
   materializeRepositoryConfig,
   repositoryModelConfigSchema,
+  createServerArchitecture,
 } from "@repoatlas/analyzer/architecture";
 
 const copy = (value) => structuredClone(value);
@@ -54,7 +55,7 @@ export function repositoryModelConfig({
       workspaceId: server.workspaceId,
       profile: { id: "node-server", version: 1 },
       units: [...server.units],
-      architecture: null,
+      architecture: createServerArchitecture({ units: server.units }),
       testing: null,
       scaffolding: null,
       rules: {},

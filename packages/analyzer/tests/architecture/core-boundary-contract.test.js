@@ -46,6 +46,13 @@ describe("fixed core boundary contract", () => {
     expect(classifyCoreDependency("@supabase/supabase-js/client")).toBe("transport");
     expect(classifyCoreDependency("@supabase/custom-adapter")).toBe("transport");
     expect(classifyCoreDependency("axios/lib/adapter")).toBe("transport");
+    for (const dependency of [
+      "fastify", "@fastify/cors", "express", "koa", "pg", "mysql2/promise", "better-sqlite3",
+      "@prisma/client/runtime", "prisma", "typeorm", "sequelize", "mongoose", "mongodb",
+      "drizzle-orm/pg-core", "knex", "redis", "ioredis", "node:fs/promises", "fs/promises",
+      "node:http", "http", "node:https", "node:net", "node:tls", "node:dgram", "node:dns",
+      "node:sqlite", "node:child_process",
+    ]) expect(classifyCoreDependency(dependency)).toBe("transport");
     expect(classifyCoreDependency("@tanstack/react-query")).toBeNull();
     expect(classifyCoreDependency("not-a-package/")).toBeNull();
     expect(corePresentationDependencyPatterns).toEqual(expect.arrayContaining([
@@ -54,6 +61,8 @@ describe("fixed core boundary contract", () => {
     ]));
     expect(domainInfrastructureDependencyPatterns).toEqual(expect.arrayContaining([
       "axios", "axios/**", "@supabase/**", "idb/**", "@tanstack/*query*", "@tanstack/*query*/**",
+      "fastify/**", "@fastify/**", "express/**", "koa/**", "pg/**", "mysql2/**", "@prisma/client/**",
+      "node:fs/**", "node:http/**", "node:sqlite/**",
     ]));
   });
 

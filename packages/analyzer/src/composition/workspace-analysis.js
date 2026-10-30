@@ -5,9 +5,10 @@ import { checkWorkspaceGraph } from "#src/infrastructure/repository/checks/works
 import { discoverWorkspaceProjects } from "#src/infrastructure/typescript/workspace-projects.js";
 import { runWorkspaceTools } from "#src/composition/workspace-tools.js";
 import { runWorkspaceClientAnalysis } from "#src/composition/workspace-client-analysis.js";
+import { runWorkspaceServerAnalysis } from "#src/composition/workspace-server-analysis.js";
 
 export function analyzeRepositoryWorkspace(context) {
   return analyzeWorkspace({ discover: discoverWorkspaceInventory, fingerprint: workspaceInputFingerprint,
     discoverProjects: discoverWorkspaceProjects, observe: observeWorkspaceImports, evaluate: checkWorkspaceGraph,
-    runTools: runWorkspaceTools, runClients: runWorkspaceClientAnalysis }, context);
+    runTools: runWorkspaceTools, runClients: runWorkspaceClientAnalysis, runServers: runWorkspaceServerAnalysis }, context);
 }

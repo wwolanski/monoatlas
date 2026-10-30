@@ -1,0 +1,348 @@
+import assert from "node:assert/strict";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { createRequire } from "node:module";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { repositoryModelConfig } from "./fixtures/repository-model.mjs";
+
+const repository = fileURLToPath(new URL("../../", import.meta.url));
+const analyzerRequire = createRequire(path.join(repository, "packages/analyzer/package.json"));
+const { parse: parseYaml, stringify: stringifyYaml } = analyzerRequire("yaml");
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-server-architecture-"));
+const startedAt = Date.now();
+const consumer = path.join(scratch, "consumer");
+const npm = process.platform === "win32" ? "npm.cmd" : "npm";
+const appRoot = "apps/api";
+const orders = `${appRoot}/src/modules/orders`;
+const billing = `${appRoot}/src/modules/billing`;
+const rules = new Set([
+  "BOUNDARY-004", "BOUNDARY-007", "BOUNDARY-008", "BOUNDARY-012", "BOUNDARY-036", "BOUNDARY-039",
+  "BOUNDARY-040", "BOUNDARY-041", "BOUNDARY-042", "BOUNDARY-047", "BOUNDARY-048",
+  "BOUNDARY-049", "BOUNDARY-050", "BOUNDARY-051", "BOUNDARY-052", "BOUNDARY-053",
+  "BOUNDARY-054", "BOUNDARY-055", "BOUNDARY-056", "API-006", "DEPS-005",
+]);
+let cli = path.join(repository, "packages/cli/bin/repoatlas.js");
+let passed = false;
+const scenarioIds = [
+  "server-boundary-positives", "server-port-adapter-observation", "server-module-boundaries",
+  "server-cross-module-privacy", "server-api-006-control", "server-extension-off", "server-inspect-options-read-only",
+];
+const assertions = [];
+
+function run(executable, args, cwd = consumer, status = 0) {
+  const result = spawnSync(executable, args, {
+    cwd,
+    encoding: "utf8",
+    maxBuffer: 16 * 1024 * 1024,
+    timeout: 180_000,
+    env: { ...process.env, CI: "1", NO_COLOR: "1" },
+  });
+  if (result.error) throw result.error;
+  assert.equal(result.status, status, `${executable} ${args.join(" ")}\n${result.stdout}\n${result.stderr}`);
+  return result.stdout;
+}
+
+function write(relative, contents) {
+  const target = path.join(consumer, relative);
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  fs.writeFileSync(target, contents);
+  return relative;
+}
+
+function command(args, status = 0) {
+  return JSON.parse(run(process.execPath, [cli, ...args, "--format", "json"], consumer, status));
+}
+
+function saveConfig(mutator) {
+  const target = path.join(consumer, ".repoatlas/config.yaml");
+  const config = parseYaml(fs.readFileSync(target, "utf8"));
+  mutator(config);
+  fs.writeFileSync(target, stringifyYaml(config));
+  return config;
+}
+
+function snapshot() {
+  const files = new Map();
+  const visit = (directory) => {
+    for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+      if ([".git", "node_modules"].includes(entry.name)) continue;
+      const target = path.join(directory, entry.name);
+      if (entry.isDirectory()) visit(target);
+      else files.set(path.relative(consumer, target), fs.readFileSync(target));
+    }
+  };
+  visit(consumer);
+  return files;
+}
+
+function assertSameSnapshot(before, after, label) {
+  assert.deepEqual([...after.keys()].sort(), [...before.keys()].sort(), `${label} must not create or remove files`);
+  for (const [file, contents] of before) assert.deepEqual(after.get(file), contents, `${label} must preserve ${file}`);
+}
+
+function diagnosticsAt(result, file) {
+  return result.diagnostics.filter(({ location }) => location?.file === file);
+}
+
+function oneRule(result, file, rule) {
+  const actual = diagnosticsAt(result, file);
+  assert.ok(actual.length > 0, `expected ${rule} at ${file}`);
+  assert.deepEqual([...new Set(actual.map(({ ruleId }) => ruleId))], [rule],
+    `expected only ${rule} at ${file}, got ${JSON.stringify(actual)}`);
+  return actual[0];
+}
+
+function includesRules(result, file, expected) {
+  const actual = diagnosticsAt(result, file).map(({ ruleId }) => ruleId).sort();
+  assert.deepEqual(actual, [...expected].sort(), `expected ${expected.join(" + ")} at ${file}, got ${JSON.stringify(actual)}`);
+}
+
+try {
+  fs.mkdirSync(consumer);
+  fs.writeFileSync(path.join(consumer, "package.json"), JSON.stringify({
+    name: "repoatlas-server-architecture-consumer", private: true, type: "module",
+    workspaces: ["apps/*"],
+  }));
+  write(`${appRoot}/package.json`, JSON.stringify({ name: "@example/api", private: true, type: "module" }));
+
+  const tarballs = ["analyzer", "cli"].map((name) => {
+    const packed = JSON.parse(run(npm, ["pack", "--json", "--pack-destination", scratch], path.join(repository, "packages", name)));
+    return path.join(scratch, packed[0].filename);
+  });
+  run(npm, ["install", "--no-audit", "--no-fund", "--no-save", "--no-package-lock",
+    ...(process.env.REPOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []), ...tarballs]);
+  cli = path.join(consumer, "node_modules/@repoatlas/cli/bin/repoatlas.js");
+  assert.ok(fs.existsSync(cli), "acceptance must use the installed CLI package");
+
+  const consumerRequire = createRequire(path.join(consumer, "package.json"));
+  const architectureEntry = consumerRequire.resolve("@repoatlas/analyzer/architecture");
+  assert.equal(architectureEntry, path.join(consumer, "node_modules/@repoatlas/analyzer/src/public/architecture.js"));
+  const { createServerArchitecture } = await import(pathToFileURL(architectureEntry).href);
+  const architecture = createServerArchitecture({ units: ["orders", "billing"], portsAndAdapters: true });
+  const config = repositoryModelConfig({
+    apps: [],
+    servers: [{ id: "api", workspaceId: "api", root: appRoot, units: ["orders", "billing"] }],
+    packages: [],
+    unmanaged: [],
+  });
+  config.applications.api.architecture = architecture;
+  for (const name of ["eslint", "typecheck", "knip"]) config.tooling.tools[name].enabled = false;
+  config.tooling.typescript.projects = [`${appRoot}/tsconfig.json`];
+  config.tooling.typescript.lintProject = null;
+  config.tooling.tools.typecheck.projects = [];
+  config.tooling.rules["DEPS-003"] = false;
+  fs.mkdirSync(path.join(consumer, ".repoatlas"), { recursive: true });
+  fs.writeFileSync(path.join(consumer, ".repoatlas/config.yaml"), stringifyYaml(config));
+  write(`${appRoot}/tsconfig.json`, JSON.stringify({ compilerOptions: { rootDir: "./src", outDir: "./dist" }, include: ["src/**/*.ts"] }));
+
+  const cleanDomain = write(`${orders}/domain/order-value.ts`, `export function orderTotal(lines: readonly number[]): number { return lines.reduce((sum, value) => sum + value, 0); }\n`);
+  const orderPort = write(`${orders}/application/ports/order-port.ts`, `
+    export interface OrderPort { load(id: string): Promise<Order> }
+    export interface AuditPort { record(message: string): void }
+    export interface Order { id: string; total: number }
+  `);
+  const useCase = write(`${orders}/application/place-order.ts`, `
+    import type { OrderPort } from "./ports/order-port.ts";
+    export async function placeOrder(port: OrderPort, id: string) { return port.load(id); }
+  `);
+  const memoryAdapter = write(`${orders}/infrastructure/adapters/memory-orders.ts`, `
+    import type { AuditPort, OrderPort } from "../../application/ports/order-port.ts";
+    const orders = new Map<string, { id: string; total: number }>();
+    export const createMemoryOrderAdapter: () => OrderPort & AuditPort = () => ({
+      load: async (id) => orders.get(id)!, record: () => {},
+    });
+  `);
+  const composition = write(`${orders}/composition/orders.ts`, `
+    import { placeOrder } from "../application/place-order.ts";
+    import { createMemoryOrderAdapter } from "../infrastructure/adapters/memory-orders.ts";
+    export function runOrders(id: string) { return placeOrder(createMemoryOrderAdapter(), id); }
+  `);
+  const presentation = write(`${orders}/presentation/order-routes.ts`, `
+    import { placeOrder } from "../application/place-order.ts";
+    export function getOrder(port: Parameters<typeof placeOrder>[0], id: string) { return placeOrder(port, id); }
+  `);
+  write(`${orders}/application/index.ts`, `export { placeOrder } from "./place-order.ts";\n`);
+  write(`${orders}/index.ts`, `export { runOrders } from "./composition/orders.ts";\n`);
+  write(`${billing}/application/index.ts`, `export function chargeOrder(orderId: string): string { return orderId; }\n`);
+  write(`${billing}/index.ts`, `export function runBilling(): string { return "ok"; }\n`);
+
+  const domainFastify = write(`${orders}/domain/fastify.ts`, `import type { FastifyRequest } from "fastify"; export type Request = FastifyRequest;\n`);
+  const applicationFastify = write(`${orders}/application/fastify.ts`, `import type { FastifyRequest } from "fastify"; export type Request = FastifyRequest;\n`);
+  const infraFastify = write(`${orders}/infrastructure/fastify-plugin.ts`, `import type { FastifyInstance } from "fastify"; export function configure(server: FastifyInstance): void { void server; }\n`);
+  write(`${orders}/infrastructure/adapters/postgres.ts`, `export class PostgresOrderAdapter { async load(id: string) { return { id, total: 1 }; } }\n`);
+  const presentationAdapter = write(`${orders}/presentation/direct-db.ts`, `import { PostgresOrderAdapter } from "../infrastructure/adapters/postgres.ts"; export const adapter = PostgresOrderAdapter;\n`);
+  const infrastructurePresentation = write(`${orders}/infrastructure/presentation-import.ts`, `import { getOrder } from "../presentation/order-routes.ts"; export const handler = getOrder;\n`);
+  const domainEnvironment = write(`${orders}/domain/environment.ts`, `export const region = process.env.REGION;\n`);
+  const applicationEnvironment = write(`${orders}/application/environment.ts`, `export const region = process.env.REGION;\n`);
+  const applicationImplementation = write(`${orders}/application/internal/order-logic.ts`, `export function calculate(): number { return 1; }\n`);
+  const portImportsApplication = write(`${orders}/application/ports/leaky-port.ts`, `import { calculate } from "../internal/order-logic.ts"; export interface LeakyPort { value(): number } export const value = calculate;\n`);
+  const infrastructureImportsApplication = write(`${orders}/infrastructure/adapters/leaky-adapter.ts`, `import { placeOrder } from "../../application/place-order.ts"; export const useCase = placeOrder;\n`);
+  const technicalHelper = write(`${orders}/infrastructure/storage/database-helper.ts`, `import { placeOrder } from "../../application/place-order.ts"; export const useCase = placeOrder;\n`);
+  const sharedImportsModule = write(`${appRoot}/src/shared/order-helper.ts`, `import { runOrders } from "../modules/orders/index.ts"; export const useCase = runOrders;\n`);
+  const assemblyImportsModule = write(`${appRoot}/src/app/assembly/register.ts`, `import { runOrders } from "../../modules/orders/index.ts"; export const register = runOrders;\n`);
+  const moduleImportsApp = write(`${orders}/application/app-import.ts`, `import { register } from "../../../app/assembly/register.ts"; export const bootstrap = register;\n`);
+  const domainImportsPresentation = write(`${orders}/domain/presentation-import.ts`, `import { getOrder } from "../presentation/order-routes.ts"; export const handler = getOrder;\n`);
+  const applicationImportsPresentation = write(`${orders}/application/presentation-import.ts`, `import { getOrder } from "../presentation/order-routes.ts"; export const handler = getOrder;\n`);
+  const applicationImportsAdapter = write(`${orders}/application/adapter-import.ts`, `import { createMemoryOrderAdapter } from "../infrastructure/adapters/memory-orders.ts"; export const adapter = createMemoryOrderAdapter;\n`);
+  const adapterImportsAssembly = write(`${orders}/infrastructure/adapters/wrong-module-entry.ts`, `import { runBilling } from "../../../billing/index.ts"; export const assemble = runBilling;\n`);
+  const crossModulePrivate = write(`${billing}/application/private-order-import.ts`, `import { placeOrder } from "../../orders/application/place-order.ts"; export const imported = placeOrder;\n`);
+  const crossModulePrivateType = write(`${billing}/application/private-order-type.ts`, `import type { PostgresOrderAdapter } from "../../orders/infrastructure/adapters/postgres.ts"; export type ImportedAdapter = PostgresOrderAdapter;\n`);
+  const crossModuleAdapter = write(`${billing}/application/private-adapter.ts`, `import { PostgresOrderAdapter } from "../../orders/infrastructure/adapters/postgres.ts"; export const adapter = PostgresOrderAdapter;\n`);
+  const crossModuleFacade = write(`${billing}/infrastructure/adapters/public-order-import.ts`, `import { placeOrder } from "../../../orders/application/index.ts"; export const charge = placeOrder;\n`);
+  const missingPortAdapter = write(`${orders}/infrastructure/adapters/untyped.ts`, `export function createUntypedAdapter() { return { load() { return null; } }; }\n`);
+  write(`${orders}/infrastructure/adapters/dynamic.ts`, `
+    import type { OrderPort } from "../../application/ports/order-port.ts";
+    export class DynamicOrderAdapter implements OrderPort { async load(id: string) { return { id, total: 0 }; } }
+    const wrap = <T>(value: T): T => value;
+    export const createWrappedOrderAdapter = wrap({ load: async (id: string) => ({ id, total: 0 }) });
+  `);
+  write("node_modules/fastify/package.json", JSON.stringify({ name: "fastify", version: "0.0.0-acceptance", types: "index.d.ts" }));
+  write("node_modules/fastify/index.d.ts", `export interface FastifyRequest { url: string } export interface FastifyInstance { get(path: string, handler: () => void): void }\n`);
+
+  const result = command(["repo"], 1);
+  assert.deepEqual(result.errors, [], "server analysis must complete without tool errors");
+  assert.deepEqual(result.diagnostics.filter(({ ruleId }) => !rules.has(ruleId)), [], "fixtures must avoid unrelated diagnostics");
+  assert.deepEqual(diagnosticsAt(result, cleanDomain), [], "a pure server domain must pass");
+  assert.deepEqual(diagnosticsAt(result, orderPort), [], "declared local ports must pass");
+  assert.deepEqual(diagnosticsAt(result, useCase), [], "an injected port use case must pass");
+  assert.deepEqual(diagnosticsAt(result, memoryAdapter), [], "a typed memory adapter must pass");
+  assert.deepEqual(diagnosticsAt(result, composition), [], "composition may connect use case and adapters");
+  assert.deepEqual(diagnosticsAt(result, presentation), [], "presentation may call the application entry");
+  assertions.push("pure-domain-port-use-memory-adapter-composition-presentation-pass");
+
+  const { analyzeRepository } = await import(pathToFileURL(consumerRequire.resolve("@repoatlas/analyzer")).href);
+  const analysis = await analyzeRepository({ root: consumer, command: "repo" });
+  const graph = analysis.server.portsAndAdapters;
+  assert.equal(graph.status, "unknown",
+    "the graph must preserve uncertainty for the included unsupported class and generic wrapper fixtures");
+  const port = graph.symbols.find((symbol) => symbol.name === "OrderPort");
+  const use = graph.symbols.find((symbol) => symbol.name === "placeOrder");
+  const adapter = graph.symbols.find((symbol) => symbol.name === "createMemoryOrderAdapter");
+  assert.ok(port && use && adapter, "server observation should include the port, use case, and adapter");
+  assert.equal(port.owner, `server:${encodeURIComponent(JSON.stringify(["api", "orders", "api"]))}`,
+    "server symbols must be qualified by application, module, and workspace identity");
+  assert.deepEqual(port.repositoryOwner, { kind: "business-unit", applicationId: "api", unitId: "orders", workspaceId: "api" });
+  assert.ok(graph.boundaries.every((boundary) => boundary.repositoryOwner?.applicationId === "api"),
+    "observed server boundaries must retain their repository owner identity");
+  for (const kind of ["declaration", "use", "implementation", "composition", "binding"]) {
+    assert.ok(graph.relations.some((relation) => relation.kind === kind), `expected observed ${kind} relation`);
+  }
+  assert.equal(graph.adapterPoints.find((point) => point.name === "createMemoryOrderAdapter")?.ports.length, 2,
+    "one adapter may implement multiple explicitly declared ports");
+  assertions.push("owner-qualified-relations-and-multiple-ports-observed");
+
+  const violations = command(["repo"], 1);
+  assert.deepEqual(violations.errors, []);
+  for (const [file, rule] of [
+    [domainFastify, "BOUNDARY-012"],
+    [applicationFastify, "BOUNDARY-036"],
+    [infrastructurePresentation, "BOUNDARY-048"],
+    [domainEnvironment, "BOUNDARY-049"],
+    [applicationEnvironment, "BOUNDARY-050"],
+    [moduleImportsApp, "BOUNDARY-053"],
+    [domainImportsPresentation, "BOUNDARY-054"],
+    [applicationImportsPresentation, "BOUNDARY-055"],
+    [infrastructureImportsApplication, "BOUNDARY-039"],
+    [infraFastify, "BOUNDARY-056"],
+    [crossModulePrivate, "BOUNDARY-007"],
+    [portImportsApplication, "BOUNDARY-040"],
+  ]) oneRule(violations, file, rule);
+  includesRules(violations, sharedImportsModule, ["BOUNDARY-051", "BOUNDARY-052"]);
+  includesRules(violations, presentationAdapter, ["BOUNDARY-042", "BOUNDARY-047"]);
+  includesRules(violations, technicalHelper, ["BOUNDARY-039", "BOUNDARY-041"]);
+  oneRule(violations, adapterImportsAssembly, "BOUNDARY-051");
+  includesRules(violations, applicationImportsAdapter, ["BOUNDARY-004", "BOUNDARY-042"]);
+  includesRules(violations, crossModuleAdapter, ["BOUNDARY-007", "BOUNDARY-008", "BOUNDARY-042", "DEPS-005"]);
+  includesRules(violations, crossModulePrivateType, ["BOUNDARY-007", "BOUNDARY-008", "BOUNDARY-042"]);
+  assert.ok(!diagnosticsAt(violations, crossModulePrivateType).some(({ ruleId }) => ruleId === "DEPS-005"),
+    "type-only imports must not create runtime module cycles");
+  assert.deepEqual(diagnosticsAt(violations, crossModuleFacade).map(({ ruleId }) => ruleId), [],
+    "a module may use a sibling module's declared public application entry");
+  assert.deepEqual(diagnosticsAt(violations, assemblyImportsModule).map(({ ruleId }) => ruleId), [],
+    "application assembly may import the module's declared assembly entry");
+  assert.deepEqual(diagnosticsAt(violations, missingPortAdapter).map(({ ruleId }) => ruleId), ["API-006"]);
+  const postViolations = await analyzeRepository({ root: consumer, command: "repo" });
+  assert.ok(postViolations.server.portsAndAdapters.unknown.some((entry) => entry.reason === "class-adapter-unsupported"),
+    "unsupported adapter classes must remain unknown rather than produce an implementation edge");
+  assert.ok(postViolations.server.portsAndAdapters.unknown.some((entry) => entry.reason === "unsupported-adapter-wrapper"),
+    "unsupported generic wrappers must remain unknown rather than produce an implementation edge");
+  assert.ok(postViolations.server.portsAndAdapters.relations.every((relation) => relation.recognition === "recognized"),
+    "only statically recognized port relations count as edges");
+  assert.ok(applicationImplementation);
+  assertions.push("server-layer-import-environment-and-entry-boundaries-enforced");
+  assertions.push("cross-module-private-runtime-type-and-adapter-boundaries-enforced");
+  assertions.push("runtime-module-cycle-reported-by-DEPS-005");
+
+  const pureOnly = snapshot();
+  const inspect = command(["inspect", `${orders}/application/ports/order-port.ts`]);
+  assert.equal(inspect.applicationId, "api");
+  assert.equal(inspect.unitId, "orders");
+  assert.equal(inspect.analysis.status, "not-run");
+  assert.ok(inspect.node && inspect.context && inspect.options && inspect.ruleApplications,
+    "server inspect should expose the shared node, context, options, and rule applications");
+  assert.equal(inspect.options.options.scope.kind, "business-unit");
+  assertSameSnapshot(pureOnly, snapshot(), "inspect");
+  const options = command(["options", `${orders}/application/ports/order-port.ts`]);
+  assert.equal(options.analysis.status, "not-run");
+  assert.equal(options.scope.kind, "business-unit");
+  assertSameSnapshot(pureOnly, snapshot(), "options");
+  assertions.push("inspect-options-remain-read-only-and-analysis-not-run");
+
+  const controlsOff = saveConfig((config) => { config.tooling.rules["API-006"] = false; });
+  assert.ok(controlsOff.applications.api.architecture.modules.orders.portsAndAdapters,
+    "a rule control must not deactivate the server module extension");
+  const controlled = command(["repo"], 1);
+  assert.deepEqual(diagnosticsAt(controlled, missingPortAdapter), [],
+    "an explicit rule control must disable only the configured port declaration requirement");
+  const controlledAnalysis = await analyzeRepository({ root: consumer, command: "repo" });
+  assert.equal(controlledAnalysis.server.portsAndAdapters.status, "unknown",
+    "disabling one rule must leave server port observation active and retain unsupported-source uncertainty");
+  assertions.push("api-006-control-does-not-disable-server-observation");
+
+  // S-080: extension activation and its rule controls remain independent.
+  const disabled = saveConfig((config) => {
+    config.applications.api.architecture = createServerArchitecture({ units: ["orders", "billing"], portsAndAdapters: false });
+    config.tooling.rules["API-006"] = true;
+  });
+  assert.ok(disabled.tooling.rules && disabled.applications.api.architecture,
+    "server controls must remain explicit in the complete config");
+  const disabledGraph = await analyzeRepository({ root: consumer, command: "repo" });
+  assert.equal(disabledGraph.server.portsAndAdapters.status, "not-run",
+    "turning off the server ports extension must leave its observation stage inactive");
+  assert.ok(rules.has("BOUNDARY-042"));
+  assertions.push("server-ports-extension-off-is-not-run");
+
+  const reportPath = process.env.REPOATLAS_SERVER_REPORT;
+  if (reportPath) {
+    const report = {
+      schemaVersion: 1,
+      consumer: "installed-cli-and-analyzer-tarballs",
+      profile: "module-layered",
+      scenarioIds,
+      assertions,
+      tarballs: tarballs.map((filename) => ({
+        filename: path.basename(filename),
+        sha256: crypto.createHash("sha256").update(fs.readFileSync(filename)).digest("hex"),
+      })),
+      versions: {
+        node: process.version,
+        npm: run(npm, ["--version"], consumer).trim(),
+        analyzer: JSON.parse(fs.readFileSync(path.join(repository, "packages/analyzer/package.json"), "utf8")).version,
+        cli: JSON.parse(fs.readFileSync(path.join(repository, "packages/cli/package.json"), "utf8")).version,
+      },
+      elapsedMs: Date.now() - startedAt,
+    };
+    fs.mkdirSync(path.dirname(path.resolve(reportPath)), { recursive: true });
+    fs.writeFileSync(path.resolve(reportPath), `${JSON.stringify(report, null, 2)}\n`);
+  }
+
+  passed = true;
+} finally {
+  if (process.env.REPOATLAS_ACCEPTANCE_KEEP === "1" || !passed) process.stdout.write(`Consumer retained at ${scratch}\n`);
+  else fs.rmSync(scratch, { recursive: true, force: true });
+}
+
+if (passed) process.stdout.write(`Server architecture installed-consumer acceptance passed${process.env.REPOATLAS_SERVER_REPORT ? `; report: ${path.resolve(process.env.REPOATLAS_SERVER_REPORT)}` : ""}.\n`);
