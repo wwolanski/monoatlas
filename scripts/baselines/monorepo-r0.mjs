@@ -14,7 +14,7 @@ if (!relativeOutput || (!relativeOutput.startsWith(`..${path.sep}`) && !path.isA
 if (existsSync(output) && readdirSync(output).length > 0) {
   throw new Error(`Evidence directory must be empty: ${output}`);
 }
-const costs = JSON.parse(readFileSync(new URL("../../docs/plans/monorepo-1.0.0/r0-test-costs.json", import.meta.url), "utf8"));
+const costs = JSON.parse(readFileSync(new URL("../../docs/plans/monorepo-1.0.0/implementation/r0-test-costs.json", import.meta.url), "utf8"));
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 function git(...args) {
@@ -24,7 +24,7 @@ function fingerprint() {
   const files = git("ls-files", "--cached", "--others", "--exclude-standard", "-z").split("\0")
     .filter((name) => name && !name.startsWith("docs/") && !name.startsWith(".agents/")
       && !name.startsWith(".codegraph/") && name !== "AGENTS.md");
-  files.push("docs/plans/monorepo-1.0.0/r0-test-costs.json", "docs/plans/monorepo-1.0.0/r0-registry-baseline.json");
+  files.push("docs/plans/monorepo-1.0.0/implementation/r0-test-costs.json", "docs/plans/monorepo-1.0.0/implementation/r0-registry-baseline.json");
   const entries = [...new Set(files)].sort().map((name) => ({
     path: name, sha256: existsSync(path.join(root, name)) ? sha256(readFileSync(path.join(root, name))) : null,
   }));

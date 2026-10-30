@@ -31,3 +31,8 @@ export { applicationCatalog, applicationsConfigSchema, normalizeApplications, re
 
 export { normalizeSeedSelection, normalizeScaffolding } from "#src/domain/architecture/scaffolding.js";
 export { getSeedPresets } from "#src/application/seed/seed-presets.js";
+export { repositoryModelCatalog, resolveRepositoryModel, resolveRepositoryOwner, validateRepositoryModelConfig } from "#src/domain/architecture/repository-model.js";
+export { repositoryModelConfigSchema } from "#src/domain/architecture/repository-model-schema.js";
+export { createRepositoryDesign, readRepositoryDesign } from "#src/domain/architecture/repository-design.js";
+export { proposeRepositoryModelConversion } from "#src/application/changes/propose-repository-model.js";
+export { getRepositoryModelReference, inspectRepositoryModelPath } from "#src/composition/repository-model.js";

@@ -16,7 +16,7 @@ import {
 
 const scriptPath = fileURLToPath(import.meta.url);
 const repositoryRoot = path.resolve(path.dirname(scriptPath), "../..");
-const snapshotPath = path.join(repositoryRoot, "docs/plans/monorepo-1.0.0/r0-registry-baseline.json");
+const snapshotPath = path.join(repositoryRoot, "docs/plans/monorepo-1.0.0/implementation/r0-registry-baseline.json");
 const expectedCounts = { total: 200, rule: 199, "project-validation": 1 };
 const acceptanceCorpusFiles = [
   ["core-boundaries", "scripts/acceptance/core-boundaries.mjs", "Core module-boundary installed-consumer scenarios."],

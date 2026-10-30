@@ -7,7 +7,7 @@ import {
   validateExplicitRepositoryConfig,
   validateRepositoryConfigValues,
 } from "@repoatlas/analyzer/config";
-import { resolveClientApplication, resolveApplicationPaths, validateExplicitArchitecture } from "@repoatlas/analyzer/architecture";
+import { resolveClientApplication, resolveApplicationPaths, validateExplicitArchitecture, proposeRepositoryModelConversion } from "@repoatlas/analyzer/architecture";
 
 const apiVersion = "repoatlas.config-proposal/v1";
 const isMapping = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -123,6 +123,24 @@ export function runConfigCommand({ command = "config", root, repositoryRoot, for
   }
   if (state.parsed === undefined) {
     const result = resultError(command, "CONFIG_MISSING", "No .repoatlas/config.yaml exists to propose from.", `Run \`repoatlas init\` in \`${state.directory}\` to prepare the repository, then review its detected configuration.`);
+    write(format === "text" ? formatText(result) : JSON.stringify(result));
+    return result;
+  }
+
+  const versionFlags = forwarded.filter((argument) => argument.startsWith("--to-version"));
+  if (versionFlags.length) {
+    const index = forwarded.indexOf(versionFlags[0]);
+    const version = versionFlags[0].split("=")[1] ?? forwarded[index + 1];
+    if (versionFlags.length !== 1 || version !== "2") throw new TypeError("--to-version supports only 2, as a read-only conversion proposal from a complete v1 configuration.");
+    const conversion = proposeRepositoryModelConversion(state.parsed);
+    write(format === "json" ? JSON.stringify(conversion) : ["RepoAtlas v1 → v2 conversion proposal", conversion.status,
+      ...conversion.tasks.map(({ field, message }) => `${field}: ${message}`), ...conversion.notes,
+      ...(conversion.candidate ? [JSON.stringify(conversion.candidate, null, 2)] : [])].join("\n"));
+    return { ok: conversion.status === "proposed", command, diagnostics: [], errors: [], conversion };
+  }
+  if (state.parsed.configVersion === 2) {
+    resolveRepositoryConfig(state.parsed, state.directory);
+    const result = { apiVersion, command, ok: true, proposal: state.parsed, introducedDeclarations: [], originalContractIssues: [], errors: [] };
     write(format === "text" ? formatText(result) : JSON.stringify(result));
     return result;
   }

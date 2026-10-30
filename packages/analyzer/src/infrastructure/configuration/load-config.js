@@ -2,7 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { parse } from "yaml";
 import { resolveRepositoryRoot } from "#src/infrastructure/repository/repository-root.js";
-import { CONFIG_FILE_NAME, resolveRepositoryConfig } from "#src/domain/configuration/repository-config.js";
+import { CONFIG_FILE_NAME } from "#src/domain/configuration/repository-config.js";
+import { resolveRepositoryConfig } from "#src/domain/configuration/resolve-config.js";
 
 function configError(message) {
   return new Error(`${CONFIG_FILE_NAME}: ${message}`);

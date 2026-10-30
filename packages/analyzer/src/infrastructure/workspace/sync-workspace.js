@@ -180,6 +180,7 @@ export function syncWorkspace(root = process.cwd(), { dryRun = false } = {}) {
   // Validate the input before planning writes. Layout validation is deliberately
   // deferred: stale paths are precisely what synchronization can repair.
   const resolvedConfig = loadConfig(repositoryRoot);
+  if (resolvedConfig.configVersion === 2) throw new TypeError("Workspace synchronization for configuration v2 requires the monorepo discovery/change contract. No files were written; inspect or edit the explicit repository design.");
   const statePath = path.join(directory, SYNC_STATE_FILE);
   const stateSource = fs.existsSync(statePath) ? fs.readFileSync(statePath, "utf8") : null;
   const previous = readState(statePath, stateSource);

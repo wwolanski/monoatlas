@@ -1,7 +1,7 @@
 import path from "node:path";
 import fs from "node:fs";
 
-import { createReferenceArchitecture, createSeedDesignFromPreset, getSeedPresets } from "@repoatlas/analyzer/architecture";
+import { createReferenceArchitecture, createSeedDesignFromPreset, getSeedPresets, getRepositoryModelReference } from "@repoatlas/analyzer/architecture";
 import { readRepositoryConfig, resolveRepositoryConfig } from "@repoatlas/analyzer/config";
 import { seedWorkspace } from "@repoatlas/analyzer/workspace";
 import { architectureDecisionCatalog } from "@repoatlas/analyzer/architecture";
@@ -184,6 +184,18 @@ export function runArchitectureCommand({ command, root, repositoryRoot, forwarde
     return { ok: true, command, diagnostics: [], errors: [], seed };
   }
   const state = readRepositoryConfig(repositoryRoot);
+  if (state.parsed?.configVersion === 2) {
+    if (forwarded.length) throw new TypeError("Configuration v2 reference uses each declared application and unit. Edit their explicit choices in the repository design instead of supplying unqualified feature overrides.");
+    const reference = getRepositoryModelReference(state.parsed);
+    write(format === "json" ? JSON.stringify(reference) : [
+      `RepoAtlas repository model v1 — ${reference.fingerprint}`,
+      ...reference.applications.map((app) => `Application ${app.id}: ${app.profile.id}@${app.profile.version}; workspace ${app.workspaceId}; ${app.root}; ${app.support}\n${app.units.map((unit) => `  ${app.id}/${unit.id}: ${unit.path}`).join("\n")}`),
+      ...reference.packages.map((pkg) => `Package ${pkg.id}: ${pkg.name}; workspace ${pkg.workspaceId}; ${pkg.root}; ${pkg.capabilities.join(", ")}`),
+      ...reference.unmanaged.map((entry) => `Unmanaged ${entry.workspaceId}: ${entry.root}; ${entry.reason}`),
+      "Checks: not run.",
+    ].join("\n"));
+    return { ok: true, command, diagnostics: [], errors: [], reference };
+  }
   const config = state.parsed === undefined ? null : resolveRepositoryConfig(state.parsed, state.directory);
   const architecture = mergeArchitecture(config?.architecture, options.architecture);
   const reference = createReferenceArchitecture({ ...options, architecture, ...(config?.architecture ? { paths: config.paths } : {}) });

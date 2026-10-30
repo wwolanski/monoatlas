@@ -6,6 +6,7 @@ import { StatusBadge } from "@web/shared/ui/components/fields.js";
 
 import layoutStyles from "@web/features/seed-design/ui/components/configuration/configuration-layout.module.css";
 import type { ConfigurationProps } from "@web/features/seed-design/ui/components/configuration/configuration-panel.types.js";
+import { RepositoryModelEditor } from "@web/features/seed-design/ui/components/configuration/repository-model-editor.js";
 
 export function ConfigurationProject({ featureNames, featureName, setFeatureName, selectFeatureName, addFeature, removeFeature, applications, paths, project, setRootEnabled, setApplicationIdentity, setApplicationRoot, projectionError }: ConfigurationProps): ReactElement {
   const [newFeatureName, setNewFeatureName] = useState("");
@@ -39,5 +40,6 @@ export function ConfigurationProject({ featureNames, featureName, setFeatureName
       <div className={`${layoutStyles["profile-card"]}`}><div><strong>React + Vite + TypeScript</strong><span>Runnable application foundation</span></div><StatusBadge>fixed</StatusBadge></div>
       <p className={layoutStyles["configuration-field-hint"]}>Every seed includes this application platform. Architecture choices and optional integrations remain configurable.</p>
     </section>
+    <RepositoryModelEditor project={project} />
   </>;
 }

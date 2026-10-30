@@ -71,6 +71,11 @@ export async function analyzeRepository(operations, {
     });
   }
 
+  if (config.configVersion === 2) {
+    const result = configurationFailure({ command, root: repositoryRoot, format: config.tooling.tools.output.format,
+      issues: [{ field: "configVersion", code: "unsupported-execution", message: "Configuration v2 ownership is supported; per-owner analysis requires the R2 workspace executors. No checks have run.", hint: "Use reference, inspect or options to review the v2 model. Existing v1 analysis remains available for its declared client scope." }] });
+    return { ...result, apiVersion: "repoatlas.analysis/v2", status: "unsupported", configuration: { status: "resolved", fingerprint: config.model.fingerprint }, repository: config.model };
+  }
   const format = config.tools.output.format;
   const layoutIssues = validateRepositoryLayout(config, { command });
   if (layoutIssues.length > 0) {

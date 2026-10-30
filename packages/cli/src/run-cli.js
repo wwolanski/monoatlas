@@ -118,6 +118,10 @@ export async function runRepoAtlas({
     writeOutput: (message, stream) => events.push({ type: "output", message, stream }),
   });
   const format = requestedFormat ?? result.format;
+  if (result.apiVersion === "repoatlas.analysis/v2") {
+    write(format === "json" ? JSON.stringify(result) : ["RepoAtlas analysis — unsupported execution", ...result.errors.map(({ code, message, hint }) => `${code}: ${message}\n${hint}`), "Checks: not run; coverage unavailable."].join("\n"));
+    return result;
+  }
   if (result.errors.some((error) => error.stage === "configuration")) {
     return configurationFailure({
       command,

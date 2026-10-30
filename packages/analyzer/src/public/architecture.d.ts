@@ -116,6 +116,23 @@ import type {
   LibraryIntegrationCatalog,
   ResolvedLibraryIntegration,
 } from "#src/domain/architecture/model.js";
+import type { RepositoryModel, RepositoryLocation, RepositoryModelConfig, RepositoryModelReference, RepositoryModelInspection, RepositoryDesign, RepositoryModelIssue } from "#src/domain/architecture/repository-model.js";
+export type { RepositoryOwner, RepositoryScope, RepositoryWorkspace, RepositoryApplication, RepositoryPackage, RepositoryBusinessUnit, ResolvedRepositoryApplication, RepositoryModel, RepositoryLocation, RepositoryModelConfig, RepositoryModelReference, RepositoryModelInspection, RepositoryDesign, RepositoryModelIssue } from "#src/domain/architecture/repository-model.js";
+export const repositoryModelCatalog: { readonly version: 1; readonly profiles: Readonly<Record<string, { readonly version: 1; readonly label: string; readonly support: "architecture" | "contract-only"; readonly unitKind: "feature" | "module"; readonly directories: Readonly<Record<string, string>>; readonly roles: Readonly<Record<string, string>> }>> };
+export const repositoryModelConfigSchema: Readonly<Record<string, unknown>>;
+export function validateRepositoryModelConfig(config: unknown): readonly RepositoryModelIssue[];
+export function resolveRepositoryModel(config: unknown): RepositoryModel;
+export function resolveRepositoryOwner(model: RepositoryModel, path: string): RepositoryLocation;
+export function getRepositoryModelReference(config: unknown): RepositoryModelReference;
+export function inspectRepositoryModelPath(config: unknown, path: string): RepositoryModelInspection;
+export function createRepositoryDesign(config: unknown): RepositoryDesign;
+export function readRepositoryDesign(design: unknown): RepositoryModelConfig;
+export function proposeRepositoryModelConversion(config: unknown): {
+  readonly apiVersion: "repoatlas.repository-conversion/v1"; readonly status: "proposed" | "requires-work";
+  readonly candidate: RepositoryModelConfig | null;
+  readonly tasks: readonly { readonly field: string; readonly message: string }[]; readonly notes: readonly string[];
+  readonly source: Readonly<Record<string, unknown>>;
+};
 import type { ArchitectureContractComparison, DecisionPreviewInput, ArchitectureDecisionCandidate, ArchitectureDecisionPreview } from "#src/composition/decision-preview.js";
 import type { RuleApplicationModel } from "#src/domain/rules/rule-applications.js";
 export type { PortAdapterGraph, PortAdapterSymbol, PortAdapterRelation, PortAdapterLocation } from "#src/domain/architecture/model.js";

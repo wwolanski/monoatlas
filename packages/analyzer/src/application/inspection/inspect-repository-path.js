@@ -20,8 +20,9 @@ function unsupportedArchitecture(architecture) {
  * Observation validates the target and returns its canonical repository-relative
  * address, existence and raw configuration. Feature lookup uses a fresh resolver.
  */
-export function inspectRepositoryPath({ root, target }, { observeInspectionTarget, locateInspectionFeature, locateInspectionPackage, repositoryControlCoverage, inspectArchitecturePolicies, inspectPackageApplications }) {
+export function inspectRepositoryPath({ root, target }, { observeInspectionTarget, locateInspectionFeature, locateInspectionPackage, repositoryControlCoverage, inspectArchitecturePolicies, inspectPackageApplications, inspectRepositoryModelPath }) {
   const { repositoryRoot, absoluteTarget, existence, directory, parsed, relativePath } = observeInspectionTarget({ root, target });
+  if (parsed?.configVersion === 2) return { ...inspectRepositoryModelPath(parsed, relativePath), root: repositoryRoot, existence };
   const unsupported = unsupportedArchitecture(parsed?.architecture);
   const result = {
     apiVersion: "repoatlas.path-inspection/v3",

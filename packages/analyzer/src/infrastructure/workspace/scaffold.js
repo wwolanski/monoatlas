@@ -6,6 +6,7 @@ import { resolveRepositoryRoot } from "#src/infrastructure/repository/repository
 import { createScaffoldState, SYNC_STATE_FILE } from "#src/infrastructure/workspace/scaffold-state.js";
 import { createScaffoldConfig, createScaffoldEslintTsconfig, createScaffoldTsconfig, isLegacyScaffoldTsconfig } from "#src/infrastructure/generation/discovered-tooling.js";
 import { detectRepositoryLayout } from "#src/infrastructure/configuration/repository-layout.js";
+import { readRepositoryConfig } from "#src/infrastructure/configuration/load-config.js";
 
 export const CUSTOM_RULES_DIR = ".repoatlas";
 
@@ -313,6 +314,7 @@ export function ensureCustomRulesScaffold(
   { installScripts = false } = {},
 ) {
   const repositoryRoot = resolveRepositoryRoot(root);
+  if (readRepositoryConfig(repositoryRoot).parsed?.configVersion === 2) throw new TypeError("Configuration v2 already declares repository ownership. V1 init cannot generate tooling for this model; no files were written.");
   const directory = path.resolve(repositoryRoot, CUSTOM_RULES_DIR);
   const layout = detectRepositoryLayout(repositoryRoot);
   fs.mkdirSync(directory, { recursive: true });

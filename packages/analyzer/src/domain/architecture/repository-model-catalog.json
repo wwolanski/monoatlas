@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "profiles": {
+    "react-client": {
+      "version": 1,
+      "label": "React client",
+      "support": "architecture",
+      "unitKind": "feature",
+      "directories": { "source": "src", "units": "src/features", "tests": "tests" },
+      "roles": { "domain": "domain", "application": "application", "infrastructure": "infrastructure", "composition": "composition", "ui": "ui" }
+    },
+    "node-server": {
+      "version": 1,
+      "label": "Node server",
+      "support": "contract-only",
+      "unitKind": "module",
+      "directories": { "source": "src", "units": "src/modules", "tests": "tests" },
+      "roles": { "domain": "domain", "application": "application", "infrastructure": "infrastructure", "composition": "composition", "presentation": "presentation" }
+    }
+  }
+}

@@ -4,6 +4,15 @@ import { configurationFailure } from "#cli/presentation/diagnostics.js";
 import { portsAndAdaptersText } from "#cli/presentation/ports-and-adapters.js";
 
 function inspectionText(inspection) {
+  if (inspection.apiVersion === "repoatlas.repository-path-inspection/v1") return [
+    `RepoAtlas repository path inspection — ${inspection.status}`,
+    `Path: ${inspection.path}`, `Owner: ${JSON.stringify(inspection.owner)}`, `Scope: ${JSON.stringify(inspection.scope)}`,
+    `Profile: ${inspection.profile ? `${inspection.profile.id}@${inspection.profile.version}` : "none"}`,
+    `Role: ${inspection.role ?? "unclassified"}; catalog module: ${inspection.module ?? "none"}`,
+    ...inspection.ruleApplications.map((application) => `Requirement: ${application.ruleId}; ${application.applicability}; enabled: ${application.controls.enabled}; owner: ${JSON.stringify(application.repositoryOwner)}`),
+    ...(inspection.options?.decisions ?? []).map((decision) => `Options: ${decision.id}: ${decision.options.map(({ value }) => value).join(" | ")}`),
+    "Checks: not run; coverage unavailable.",
+  ].join("\n");
   const { node, context } = inspection;
   const lines = [
     `RepoAtlas path inspection — ${inspection.status}`,

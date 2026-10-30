@@ -238,6 +238,7 @@ function getRequirements(config, command) {
  * repositories that do not use that concept.
  */
 export function validateRepositoryLayout(config, { command = "check" } = {}) {
+  if (config.configVersion === 2) return [{ field: "configVersion", code: "unsupported-execution", message: "Per-owner filesystem and executor validation for configuration v2 requires R2; no checks have run." }];
   const root = path.resolve(config.root ?? process.cwd());
   const issues = [];
   for (const [field, requirement] of getRequirements(config, command)) {

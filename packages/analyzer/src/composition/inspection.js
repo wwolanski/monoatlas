@@ -7,6 +7,7 @@ import { previewArchitectureDecision } from "#src/composition/decision-preview.j
 import { resolveRuleApplications } from "#src/composition/rule-applications.js";
 import { ruleApplicationReferences } from "#src/infrastructure/repository/rule-application-context.js";
 import { packageRoleContexts } from "#src/infrastructure/repository/package-context.js";
+import { inspectRepositoryModelPath } from "#src/composition/repository-model.js";
 
 function inspectPackageApplications({ config, packageContext, path }) {
   const packageRoles = packageRoleContexts(config, config.root).filter((context) => context.packagePath === packageContext.path &&
@@ -29,12 +30,13 @@ function inspectArchitecturePolicies({ reference, path, kind, coverage, feature,
 
 /** Synchronous inspection observes repository state without executing checks or extensions. */
 export function inspectRepositoryPath({ root = process.cwd(), target } = {}) {
-  return inspect({ root, target }, { observeInspectionTarget, locateInspectionFeature, locateInspectionPackage, repositoryControlCoverage, inspectArchitecturePolicies, inspectPackageApplications });
+  return inspect({ root, target }, { observeInspectionTarget, locateInspectionFeature, locateInspectionPackage, repositoryControlCoverage, inspectArchitecturePolicies, inspectPackageApplications, inspectRepositoryModelPath });
 }
 
 /** Read the persisted configuration and identify an owner without loading extensions. */
 export function previewRepositoryDecision({ root = process.cwd(), target, decision, value } = {}) {
   const observed = observeInspectionTarget({ root, target });
+  if (observed.parsed?.configVersion === 2) throw new TypeError("Decision mutation previews for configuration v2 require the R8 change contract. Use options without --decision/--value to inspect the current owner.");
   const config = resolveRepositoryConfig(observed.parsed, observed.directory);
   const { feature, validFeature } = locateInspectionFeature({ ...observed, config });
   const featureNames = ruleApplicationReferences(config).flatMap(({ nodes }) => nodes.filter(({ role }) => role === "feature").map(({ owner }) => owner));

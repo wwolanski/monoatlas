@@ -22,6 +22,7 @@ validateArchitectureCatalog(architectureDecisionCatalog, {
 });
 
 function resolveExplicitConfig(config) {
+  if (config.configVersion === 2) throw new TypeError("ESLint execution for configuration v2 requires the R2 per-owner executor contract; no client rules have been assigned to other profiles.");
   assertExplicitRepositoryConfig(config, { resolved: true });
   const authored = { ...config, paths: { ...config.paths }, testing: { ...config.testing }, tools: { ...config.tools, typecheck: { ...config.tools.typecheck } } };
   delete authored.root;
