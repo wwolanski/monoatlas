@@ -1,5 +1,6 @@
 import { circularDependencies } from "#src/domain/rules/registry/project/circular-dependencies.js";
 import { productionDependency } from "#src/domain/rules/registry/project/production-dependency.js";
+import { publishedTypesDependency } from "#src/domain/rules/registry/project/published-types-dependency.js";
 import { duplicateExports } from "#src/domain/rules/registry/project/duplicate-exports.js";
 import { typeCheck } from "#src/domain/rules/registry/project/typecheck.js";
 import { libraryDependencyRules } from "#src/domain/rules/registry/project/library-dependencies.js";
@@ -125,6 +126,11 @@ export const projectMessages = {
     "Knip v1 and the native workspace graph each report the same unlisted-dependency requirement from their declared evidence scopes; neither projects spatial architecture effects."),
   productionDependency: withProjectionLimitation(withConfigurationInputs(productionDependency, workspaceGraphInputs),
     "This fixed production manifest contract is evaluated from resolved value-import edges and workspace manifest sections; it has no spatial architecture projection."),
+  publishedTypesDependency: withProjectionLimitation(withConfigurationInputs(publishedTypesDependency, [
+    { path: "repositoryModel.packages[].contract.distribution", role: "distribution-contract", description: "Only explicitly publishable packages activate this public declaration dependency requirement." },
+    { path: "package.json#exports", role: "public-api", description: "Published public entry targets select the declaration files whose external type dependencies are checked." },
+    ...workspaceGraphInputs,
+  ]), "This fixed published declaration manifest contract is evaluated from public type edges and dependency sections; it has no spatial architecture projection."),
   unresolvedImports: knipConfigured(unresolvedImports),
   circularDependencies: withProjectionLimitation(withConfigurationInputs(circularDependencies, [...knipInputs,
     { path: "workspaceGraph.nodes[].owner", role: "workspace-owner", description: "Managed application/package owners select the native runtime-cycle graph." },

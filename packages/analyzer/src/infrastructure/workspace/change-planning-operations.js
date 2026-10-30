@@ -10,6 +10,7 @@ import { createClientTestingSeed } from "#src/infrastructure/generation/client-t
 import { repositoryLibraryIntegrations, resolveLibraryIntegrationNode } from "#src/infrastructure/eslint/library-integration-settings.js";
 import { resolveRepositoryRoot } from "#src/infrastructure/repository/repository-root.js";
 import { assertSafeWriteTargets } from "#src/infrastructure/workspace/safe-write.js";
+import { addNpmWorkspaceTarget, addPnpmWorkspaceTarget, addTypeScriptReference } from "#src/infrastructure/workspace/package-creation-documents.js";
 
 const catalogFiles = [
   "decision-catalog.json",
@@ -138,6 +139,10 @@ export function createChangePlanningOperations() {
     dependencyLiterals,
     repositoryLibraryIntegrations,
     resolveLibraryIntegrationNode,
+    addNpmWorkspaceTarget,
+    addPnpmWorkspaceTarget,
+    addTypeScriptReference: (source, file, packageRoot, repositoryRoot) =>
+      addTypeScriptReference(source, file, packageRoot, repositoryRoot, path.posix),
     findNearestPackageManifest,
     listDirectory: (root, relative) => fs.readdirSync(path.join(root, relative), { withFileTypes: true }),
     readText: (root, relative) => fs.readFileSync(path.join(root, relative), "utf8"),

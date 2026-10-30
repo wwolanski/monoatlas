@@ -8,10 +8,41 @@ import { expandOperations } from "#src/application/changes/change-execution-poli
 
 const configPath = ".repoatlas/config.yaml";
 
+function appendReviewedSequence(document, path, targetValues, allowedAddition) {
+  const sequence = document.getIn(path, true);
+  let currentValues = document.toJS();
+  for (const key of path) currentValues = currentValues?.[key];
+  if (!Array.isArray(currentValues) || !Array.isArray(targetValues) ||
+      !Array.isArray(sequence?.items) || typeof sequence.add !== "function") {
+    throw new TypeError(`Configuration field ${path.join(".")} must remain a YAML sequence.`);
+  }
+  if (targetValues.length < currentValues.length || currentValues.some((value, index) =>
+    canonicalJson(value) !== canonicalJson(targetValues[index]))) {
+    throw new Error(`Configuration update would replace existing values in ${path.join(".")}. Recompute the plan.`);
+  }
+  const additions = targetValues.slice(currentValues.length);
+  if (additions.length > 1 || additions.some((value) => value !== allowedAddition)) {
+    throw new Error(`Configuration update contains an unreviewed value in ${path.join(".")}. Recompute the plan.`);
+  }
+  for (const value of additions) sequence.add(value);
+}
+
 function setTargetConfiguration(document, plan) {
   if (plan.change.kind === "configure-tests") {
     const applicationId = plan.change.scope.application;
     document.setIn(["applications", applicationId, "testing"], plan.targetContract.applications[applicationId].testing);
+    return;
+  }
+  if (plan.change.kind === "add-package") {
+    document.setIn(["workspaces", plan.change.workspaceId], plan.targetContract.workspaces[plan.change.workspaceId]);
+    document.setIn(["packages", plan.change.packageId], plan.targetContract.packages[plan.change.packageId]);
+    const tsconfigPath = `${plan.change.root}/tsconfig.json`;
+    appendReviewedSequence(document, ["tooling", "typescript", "projects"],
+      plan.targetContract.tooling.typescript.projects, tsconfigPath);
+    appendReviewedSequence(document, ["tooling", "typescript", "manifest"],
+      plan.targetContract.tooling.typescript.manifest, `${plan.change.root}/src/**/*.ts`);
+    appendReviewedSequence(document, ["tooling", "tools", "typecheck", "projects"],
+      plan.targetContract.tooling.tools.typecheck.projects, tsconfigPath);
     return;
   }
   if (plan.scope.kind === "repository") {

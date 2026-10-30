@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { analyzeWorkspace } from "../../src/application/analysis/analyze-workspace.js";
 import { repositoryModelConfig } from "../../../../scripts/acceptance/fixtures/repository-model.mjs";
 import { resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
+import { checkWorkspaceGraph } from "../../src/infrastructure/repository/checks/workspace-graph.js";
 
 function setup() {
   const config = repositoryModelConfig({ apps: [], packages: [], unmanaged: [], servers: [{ id: "api", workspaceId: "api", root: "api", units: ["orders"] }] });
@@ -65,5 +66,44 @@ describe("R2 analysis orchestration", () => {
     expect(operations.observe).toHaveBeenCalledTimes(1);
     expect(result.execution.records.find(({ ruleId }) => ruleId === "DEPS-003").status).toBe("not-selected");
     expect(result.graph.status).toBe("not-run");
+  });
+
+  it.each(["missing-artifact", "blocked"])('marks native app coverage unknown when a production graph reaches a %s edge', async (status) => {
+    const { operations, context, inventory } = setup();
+    const source = "api/src/main.ts";
+    const owner = inventory.nodes[0].owner;
+    const graph = { apiVersion: "repoatlas.workspace-graph/v1", nodes: inventory.nodes, errors: [], prerequisites: [], unknown: [],
+      edges: [{ path: source, host: "node", kind: "value", runtime: "value", status, reason: `No evidence beyond ${status}`,
+        fromWorkspaceId: "api", toWorkspaceId: "missing", packageName: "@shop/missing", specifier: "@shop/missing", target: "packages/missing/src/index.js" }],
+      packageContractFacts: { productionRoots: [{ workspaceId: "api", owner, path: source, host: "node" }] } };
+    operations.observe.mockReturnValue(graph);
+    operations.evaluate.mockImplementation((input) => checkWorkspaceGraph(input));
+
+    const result = await analyzeWorkspace(operations, context);
+
+    expect(result.unknown).toEqual(expect.arrayContaining([expect.objectContaining({ rule: "BOUNDARY-046", workspaceId: "api", path: source })]));
+    expect(result.execution.records).toEqual(expect.arrayContaining([
+      expect.objectContaining({ owner, ruleId: "BOUNDARY-046", scope: expect.objectContaining({ coverage: "unknown" }) }),
+      expect.objectContaining({ owner, ruleId: "BOUNDARY-010", scope: expect.objectContaining({ coverage: "unknown" }) }),
+    ]));
+  });
+
+  it("includes resolved declaration artifacts in public type rule execution scopes", async () => {
+    const { operations, context, inventory } = setup();
+    const owner = { kind: "package", packageId: "contracts", workspaceId: "contracts" };
+    const contract = { kind: "contracts", distribution: "publishable", entries: { ".": { source: "src/index.ts", capabilities: ["node"], kind: "types" } } };
+    const pkg = { id: "contracts", root: "packages/contracts", owner, managed: true, packageContract: contract };
+    inventory.nodes.push(pkg);
+    inventory.files.push({ path: "packages/contracts/src/index.ts", workspaceId: "contracts", owner });
+    const declaration = "packages/contracts/dist/index.d.ts";
+    operations.observe.mockReturnValue({ nodes: inventory.nodes, edges: [], manifests: [], projects: [], unknown: [], errors: [], prerequisites: [],
+      packageContractFacts: { declarationEntries: [{ workspaceId: "contracts", target: declaration, sourceTarget: "packages/contracts/src/index.ts" }],
+        declarationEdges: [{ surfaceWorkspaceId: "contracts", path: declaration }], observedPaths: [declaration] } });
+
+    const result = await analyzeWorkspace(operations, context);
+    const apiScope = result.execution.records.find(({ owner: recordOwner, ruleId }) => recordOwner?.packageId === "contracts" && ruleId === "API-007").scope.paths;
+    const depsScope = result.execution.records.find(({ owner: recordOwner, ruleId }) => recordOwner?.packageId === "contracts" && ruleId === "DEPS-016").scope.paths;
+    expect(apiScope).toContain(declaration);
+    expect(depsScope).toContain(declaration);
   });
 });

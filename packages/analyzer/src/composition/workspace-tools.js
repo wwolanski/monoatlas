@@ -5,6 +5,7 @@ import { runWorkspaceKnip } from "#src/infrastructure/knip/workspace-knip.js";
 import { DEFAULT_WORKSPACE_TOOL_TIMEOUT_MS, relativeWorkspacePath, workspaceToolConfig, workspaceToolStatusRecord } from "#src/infrastructure/repository/workspace-tool-support.js";
 import { runWorkspaceTypecheck } from "#src/infrastructure/typescript/workspace-typecheck.js";
 import { discoverWorkspaceProjects } from "#src/infrastructure/typescript/workspace-projects.js";
+import { runWorkspacePackageAnalysis } from "#src/composition/workspace-package-analysis.js";
 
 function selectedTools(command, eslintArgs = []) {
   if (["lint", "check"].includes(command) && eslintArgs.includes("--eslint-only")) return new Set(["eslint"]);
@@ -54,9 +55,13 @@ export async function runWorkspaceTools({ root, config, inventory, graph, projec
       const projectDescriptors = discovered.projects.map(({ path: projectPath, fileNames }) => ({ id: projectPath, files: fileNames.map((file) => relativeWorkspacePath(absoluteRoot, file)) }));
       const result = runWorkspaceEslint({ root: absoluteRoot, inventory, tooling, projects: projectDescriptors, timeoutMs: effectiveTimeoutMs });
       diagnostics.push(...result.diagnostics); errors.push(...result.errors); execution.push(...result.records);
-      limitations.push("Generic ESLint covers repository, server, and tooling-package owners only; React-client owners are handled by the client analyzer. This executor emits only registry-mapped IDs, does not load consumer .repoatlas extensions, and does not apply owner-specific architecture rules.");
+      limitations.push("Generic ESLint covers repository and server owners only; React-client owners use the client analyzer and package owners use the package policy projection. This executor emits only registry-mapped IDs, does not load consumer .repoatlas extensions, and does not apply owner-specific architecture rules.");
     }
   }
+  const packageResult = runWorkspacePackageAnalysis({ root: absoluteRoot, config, inventory, projects: discovered.projects,
+    command, eslintArgs, timeoutMs: effectiveTimeoutMs });
+  diagnostics.push(...packageResult.diagnostics); errors.push(...packageResult.errors);
+  execution.push(...packageResult.execution); limitations.push(...packageResult.limitations);
   if (selected.has("knip")) {
     const result = runWorkspaceKnip(absoluteRoot, config, inventory, effectiveTimeoutMs);
     diagnostics.push(...result.diagnostics); errors.push(...result.errors); execution.push(...result.records);

@@ -5,6 +5,7 @@ import { parse } from "yaml";
 import { minimatch } from "minimatch";
 import semver from "semver";
 import { resolveRepositoryOwner } from "#src/domain/architecture/repository-model.js";
+import { resolvePackageRoles } from "#src/domain/architecture/package-contract.js";
 
 const omittedDirectories = new Set(["node_modules", ".git", ".codegraph", "dist", "build", "coverage", ".cache", ".vite"]);
 const sourcePattern = /\.(?:[cm]?[jt]sx?)$/;
@@ -23,13 +24,16 @@ function readManifest(root, filename, issues) {
 }
 
 /** Never traverse source symlinks or node_modules; installer links are resolved separately. */
-function walk(root, issues, directory = ".", result = []) {
+function walk(root, issues, directory = ".", result = [], directories = []) {
   for (const entry of fs.readdirSync(path.resolve(root, directory), { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
     const relative = directory === "." ? entry.name : `${directory}/${entry.name}`;
     if (omittedDirectories.has(entry.name)) continue;
     if (entry.isSymbolicLink()) {
       issues.push({ field: relative, code: "source-symlink", message: "A source symlink is outside workspace observation; installer links inside node_modules are permitted." });
-    } else if (entry.isDirectory()) walk(root, issues, relative, result);
+    } else if (entry.isDirectory()) {
+      directories.push(relative);
+      walk(root, issues, relative, result, directories);
+    }
     else if (entry.isFile()) result.push(relative);
   }
   return result;
@@ -77,7 +81,8 @@ export function workspaceNodeForPath(inventory, filename) {
 /** Manifest ownership is independent of architecture roles and install hoisting. */
 export function discoverWorkspaceInventory({ root, config }) {
   const issues = [];
-  const allFiles = walk(root, issues);
+  const directories = [];
+  const allFiles = walk(root, issues, ".", [], directories);
   const manifest = readManifest(root, "package.json", issues);
   const { manager, patterns } = workspacePatterns(root, manifest, issues);
   const model = config.model;
@@ -91,7 +96,9 @@ export function discoverWorkspaceInventory({ root, config }) {
     const node = { id: workspaceId, workspaceId, ...declaration,
       manifestPath: declaration.manifest, manifest: readManifest(root, declaration.manifest, issues),
       owner: app?.owner ?? pkg?.owner ?? null, managed: !unmanaged,
-      profile: app?.profile ?? null, capabilities: pkg?.capabilities ?? [], packagePolicy: pkg?.policy ?? null };
+      profile: app?.profile ?? null, sourceRoot: app?.paths.source ?? null,
+      capabilities: pkg?.capabilities ?? [], packagePolicy: pkg?.policy ?? null,
+      packageContract: pkg?.contract ?? null };
     if (pkg && node.manifest.name !== pkg.name) issues.push({ field: declaration.manifest, code: "package-name-mismatch", message: `Expected declared package name ${pkg.name}; found ${node.manifest.name ?? "no name"}.` });
     if (!matchesWorkspace(declaration.root, patterns) && !unmanaged) issues.push({ field: declaration.manifest, code: "unregistered-workspace", message: "Managed workspace must be registered in the selected package manager workspace configuration." });
     nodes.push(node);
@@ -134,12 +141,14 @@ export function discoverWorkspaceInventory({ root, config }) {
     }
   }
   const inventory = { apiVersion: "repoatlas.workspace-inventory/v1", root, manager, nodes, issues, files: [], excluded: [] };
+  const observedModel = { ...model, packages: model.packages.map((pkg) => ({ ...pkg, observedRoles: resolvePackageRoles(pkg, directories) })) };
+  inventory.directories = directories;
   for (const filename of allFiles.filter((value) => sourcePattern.test(value))) {
     const node = workspaceNodeForPath(inventory, filename);
     const ignored = config.tooling.ignores.some((pattern) => minimatch(filename, pattern, { dot: true }));
     if (!node?.managed || ignored) { inventory.excluded.push({ path: filename, reason: ignored ? "configured-ignore" : "unmanaged", workspaceId: node?.id ?? null }); continue; }
-    const location = resolveRepositoryOwner(model, filename);
-    inventory.files.push({ path: filename, workspaceId: node.id, owner: location.owner ?? node.owner,
+    const location = resolveRepositoryOwner(observedModel, filename);
+    inventory.files.push({ path: filename, workspaceId: node.id, owner: location.owner ?? node.owner, role: location.role,
       testOnly: /(?:^|\/)(?:tests?|__tests__|fixtures|__fixtures__)(?:\/|$)|\.(?:test|spec)\.[^.]+$/.test(filename),
       host: node.profile?.id === "react-client" || node.capabilities?.includes("browser") && !node.capabilities.includes("node") ? "browser" : "node",
       hosts: node.capabilities?.length ? [...new Set(node.capabilities.map((capability) => capability === "browser" ? "browser" : "node"))] : [node.profile?.id === "react-client" ? "browser" : "node"] });
@@ -149,8 +158,10 @@ export function discoverWorkspaceInventory({ root, config }) {
 
 /** Re-enumeration includes additions/deletions, not just the files seen at start. */
 export function workspaceInputFingerprint(root, observedPaths = []) {
-  const files = walk(root, []).filter((filename) => sourcePattern.test(filename) || /(?:\.json|\.ya?ml|\.lock)$/.test(filename));
+  const directories = [];
+  const files = walk(root, [], ".", [], directories).filter((filename) => sourcePattern.test(filename) || /(?:\.json|\.ya?ml|\.lock)$/.test(filename));
   const hash = createHash("sha256");
+  for (const directory of directories) hash.update(`directory:${directory}\0`);
   for (const filename of files) hash.update(filename).update("\0").update(fs.readFileSync(path.join(root, filename))).update("\0");
   for (const filename of [...new Set(observedPaths)].sort()) {
     const absolute = path.resolve(root, filename);

@@ -930,6 +930,15 @@ export interface ArchitectureChangeRequest {
   /** State and global style transitions can have repository scope; testing targets an application. */
   readonly scope?: { readonly kind: "repository" } | { readonly kind: "application"; readonly application: string };
   readonly testing?: ClientTestingOptions;
+  /** Complete explicit add-package fields; Node planning validates them together. */
+  readonly packageId?: string;
+  readonly workspaceId?: string;
+  readonly name?: string;
+  readonly root?: string;
+  readonly blueprint?: "contracts" | "pure" | "browser" | "node" | "tooling";
+  readonly distribution?: "source" | "publishable";
+  readonly examples?: boolean;
+  readonly consumers?: readonly string[];
   /** A null entry removes the explicit selection and restores inheritance. */
   readonly decisions?: Readonly<Record<string, string | null>>;
   readonly extensions?: Readonly<Record<string, boolean | null>>;
@@ -1007,7 +1016,7 @@ export interface ArchitectureChangeComparison<TComparison = unknown> {
     readonly after: readonly (ArchitectureStatePolicy & { readonly nodeId: string; readonly path: string; readonly kind: ArchitectureNodeKind; readonly role: string })[];
   };
   readonly change: ArchitectureChangeRequest;
-  readonly scope: { readonly kind: "repository" | "feature" | "application"; readonly application?: string; readonly feature?: string; readonly path: string; readonly module: string };
+  readonly scope: { readonly kind: "repository" | "feature" | "application" | "package"; readonly application?: string; readonly feature?: string; readonly packageId?: string; readonly path: string; readonly module: string };
   readonly targetContract: Readonly<Record<string, unknown>>;
   readonly choices: {
     readonly explicit: readonly { readonly field: string; readonly before: unknown; readonly after: unknown }[];

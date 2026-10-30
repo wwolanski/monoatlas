@@ -1,5 +1,5 @@
 import { createDiagnostic } from "#src/domain/diagnostics/diagnostic.js";
-import { evaluateWorkspaceGraph } from "#src/domain/architecture/workspace-graph.js";
+import { evaluateWorkspaceGraphResult } from "#src/domain/architecture/workspace-graph.js";
 import { collectRuleDefinitions, lintMessageRegistry } from "#src/domain/rules/registry/index.js";
 import { getRuleControl } from "#src/domain/rules/rule-controls.js";
 import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";
@@ -9,7 +9,11 @@ const definitions = new Map(collectRuleDefinitions(lintMessageRegistry)
 
 /** Convert workspace graph findings into controlled RepoAtlas diagnostics. */
 export function checkWorkspaceGraph({ graph, rules = {}, rulesForPath, root = process.cwd() } = {}) {
-  return evaluateWorkspaceGraph(graph).flatMap((finding) => {
+  const evaluation = evaluateWorkspaceGraphResult(graph);
+  if (graph && Array.isArray(graph.unknown)) {
+    graph.unknown = [...new Map([...graph.unknown, ...evaluation.unknown].map((item) => [JSON.stringify(item), item])).values()];
+  }
+  return evaluation.findings.flatMap((finding) => {
     const definition = definitions.get(finding.ruleId);
     const pathRules = typeof rulesForPath === "function" ? (rulesForPath(finding.path) ?? rules) : rules;
     if (!definition || !finding.path || !isRuleEnabled(pathRules, finding.ruleId, finding.path, { root })) return [];

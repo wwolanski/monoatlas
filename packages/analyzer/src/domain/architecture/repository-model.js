@@ -3,6 +3,7 @@ import { repositoryModelConfigSchema } from "#src/domain/architecture/repository
 import { validateExplicitArchitecture } from "#src/domain/architecture/explicit-architecture.js";
 import { seedDataFingerprint } from "#src/domain/architecture/seed-fingerprint.js";
 import { validateDeclarations } from "#src/domain/architecture/declaration-validation.js";
+import { resolvePackageRoles } from "#src/domain/architecture/package-contract.js";
 
 export const repositoryModelCatalog = catalog;
 const inside = (parent, child) => parent === child || child.startsWith(`${parent}/`);
@@ -71,6 +72,28 @@ export function validateRepositoryModelConfig(config) {
       if (overlap(path, otherPath)) issue(`${field}.policy.layers.${role}`, "overlapping-roles", `Package roles ${role} and ${otherRole} overlap.`, [`${field}.policy.layers.${otherRole}`]);
     }
     for (const [index, path] of pkg.policy.sourceEntrypoints.entries()) if (!normalizedPath(path)) issue(`${field}.policy.sourceEntrypoints.${index}`, "invalid-path", "Source entrypoints must remain inside their package workspace.");
+    if (pkg.contract) {
+      for (const [subpath, entry] of Object.entries(pkg.contract.entries)) {
+        const entryField = `${field}.contract.entries.${subpath}`;
+        if (subpath !== "." && (!subpath.startsWith("./") || !repositoryPath(subpath.slice(2)))) {
+          issue(entryField, "invalid-subpath", "Use an exact public subpath such as . or ./browser, without traversal or wildcard segments.");
+        }
+        if (!normalizedPath(entry.source)) issue(`${entryField}.source`, "invalid-path", "Entry sources must stay inside their package workspace.");
+        if (entry.capabilities.some((capability) => !pkg.capabilities.includes(capability))) {
+          issue(`${entryField}.capabilities`, "undeclared-capability", "Entry capabilities must be included in the package capabilities.");
+        }
+        if (["contracts", "pure"].includes(pkg.contract.kind) && entry.kind === "runtime" &&
+            (!entry.capabilities.includes("browser") || !entry.capabilities.includes("node"))) {
+          issue(`${entryField}.capabilities`, "portable-entry-required", "Pure and contracts runtime entries must declare both browser and node hosts.");
+        }
+        if (entry.kind === "tooling" && !entry.capabilities.includes("tooling")) {
+          issue(`${entryField}.capabilities`, "tooling-capability-required", "A tooling entry must explicitly declare the tooling capability.");
+        }
+        if (entry.kind === "runtime" && !entry.capabilities.some((capability) => ["browser", "node"].includes(capability))) {
+          issue(`${entryField}.capabilities`, "runtime-host-required", "A runtime entry must declare browser or node; use the tooling entry kind for build-time code.");
+        }
+      }
+    }
   }
   if (!["text", "json"].includes(config.tooling.tools.output.format)) issue("tooling.tools.output.format", "invalid-format", "Choose text or json.");
   for (const [field, value] of Object.entries(config.tooling.paths)) {
@@ -126,7 +149,7 @@ export function resolveRepositoryOwner(model, path) {
   }
   for (const pkg of model.packages) if (inside(pkg.root, path)) {
     // auto requires observed directories in R2/R3; a file's name cannot establish a role.
-    const role = pkg.policy.layout === "layered" ? Object.entries(pkg.policy.layers).find(([, directory]) => inside(`${pkg.root}/${directory}`, path))?.[0] ?? null : null;
+    const role = Object.entries(pkg.observedRoles ?? resolvePackageRoles(pkg)).find(([, directory]) => inside(`${pkg.root}/${directory}`, path))?.[0] ?? null;
     return { status: "declared", owner: pkg.owner, scope: { kind: "package", packageId: pkg.id }, applicationId: null, packageId: pkg.id, unitId: null, role, path: pkg.root };
   }
   const unmanaged = model.unmanaged.find((entry) => inside(entry.root, path));

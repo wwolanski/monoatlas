@@ -107,7 +107,7 @@ function executeEslintScope({ root, owner, node, files, projectFiles, modules, i
 export function runWorkspaceEslint({ root, inventory, tooling, projects = [], timeoutMs }) {
   const projectFiles = new Set(projects.flatMap((node) => node.files).map((file) => path.resolve(root, file)));
   const manifestPatterns = Array.isArray(tooling.typescript?.manifest) ? tooling.typescript.manifest : [];
-  const owners = inventory.nodes.filter((node) => node.managed !== false && node.profile?.id !== "react-client" &&
+  const owners = inventory.nodes.filter((node) => node.managed !== false && node.owner?.kind !== "package" && node.profile?.id !== "react-client" &&
     (node.profile || !inventory.applications?.some?.((app) => app.workspaceId === node.workspaceId && app.profile?.id === "react-client")))
     .sort((a, b) => absoluteWorkspaceNodeRoot(root, a).localeCompare(absoluteWorkspaceNodeRoot(root, b)));
   const records = [];

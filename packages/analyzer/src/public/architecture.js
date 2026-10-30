@@ -36,3 +36,4 @@ export { repositoryModelConfigSchema } from "#src/domain/architecture/repository
 export { createRepositoryDesign, readRepositoryDesign } from "#src/domain/architecture/repository-design.js";
 export { proposeRepositoryModelConversion } from "#src/application/changes/propose-repository-model.js";
 export { getRepositoryModelReference, inspectRepositoryModelPath } from "#src/composition/repository-model.js";
+export { renderPackageBlueprint } from "#src/domain/architecture/package-blueprints.js";

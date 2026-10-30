@@ -1,3 +1,5 @@
+import { evaluatePackageContractGraph } from "#src/domain/architecture/package-contract-graph.js";
+
 const RULE = Object.freeze({
   unlisted: "DEPS-003",
   cycles: "DEPS-005",
@@ -110,8 +112,8 @@ function knownOwnedTarget(edge) {
 }
 
 /** Evaluate fixed workspace contracts from an already-resolved dependency graph. Unknown facts stay unknown. */
-export function evaluateWorkspaceGraph(graph) {
-  if (!object(graph) || !Array.isArray(graph.nodes) || !Array.isArray(graph.edges)) return [];
+export function evaluateWorkspaceGraphResult(graph) {
+  if (!object(graph) || !Array.isArray(graph.nodes) || !Array.isArray(graph.edges)) return { findings: [], unknown: [] };
   const nodes = new Map(graph.nodes.filter((node) => object(node) && text(node.id)).map((node) => [node.id, node]));
   const edges = graph.edges.filter((edge) => object(edge));
   const findings = [];
@@ -162,5 +164,11 @@ export function evaluateWorkspaceGraph(graph) {
   }
 
   findings.push(...runtimeCycles(nodes, edges));
-  return findings;
+  const packageContracts = evaluatePackageContractGraph(graph);
+  findings.push(...packageContracts.findings);
+  return { findings, unknown: packageContracts.unknown };
+}
+
+export function evaluateWorkspaceGraph(graph) {
+  return evaluateWorkspaceGraphResult(graph).findings;
 }

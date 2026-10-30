@@ -1,5 +1,5 @@
 import { inspectRepositoryPath as inspect } from "#src/application/inspection/inspect-repository-path.js";
-import { observeInspectionTarget, locateInspectionFeature, locateInspectionPackage } from "#src/infrastructure/repository/path-inspection.js";
+import { observeInspectionTarget, locateInspectionFeature, locateInspectionPackage, observePackageRoleDirectories } from "#src/infrastructure/repository/path-inspection.js";
 import { repositoryControlCoverage } from "#src/infrastructure/repository/control-coverage.js";
 import { resolveArchitecturePolicyModel, getArchitecturePolicyInspection } from "#src/composition/policy-effects.js";
 import { resolveRepositoryConfig } from "#src/domain/configuration/repository-config.js";
@@ -30,7 +30,7 @@ function inspectArchitecturePolicies({ reference, path, kind, coverage, feature,
 
 /** Synchronous inspection observes repository state without executing checks or extensions. */
 export function inspectRepositoryPath({ root = process.cwd(), target } = {}) {
-  return inspect({ root, target }, { observeInspectionTarget, locateInspectionFeature, locateInspectionPackage, repositoryControlCoverage, inspectArchitecturePolicies, inspectPackageApplications, inspectRepositoryModelPath });
+  return inspect({ root, target }, { observeInspectionTarget, locateInspectionFeature, locateInspectionPackage, observePackageRoleDirectories, repositoryControlCoverage, inspectArchitecturePolicies, inspectPackageApplications, inspectRepositoryModelPath });
 }
 
 /** Read the persisted configuration and identify an owner without loading extensions. */

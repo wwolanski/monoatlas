@@ -168,8 +168,8 @@ describe("lint message registry", () => {
 
   it("keeps deterministic metadata for deterministic registry rules", () => {
     const exceptions = new Set([
-      "BOUNDARY-017", "BOUNDARY-018", "BOUNDARY-043", "BOUNDARY-044", "DEPS-015",
-      "BOUNDARY-033", "BOUNDARY-039", "BOUNDARY-040", "BOUNDARY-041", "BOUNDARY-042", "API-006",
+      "BOUNDARY-017", "BOUNDARY-018", "BOUNDARY-043", "BOUNDARY-044", "BOUNDARY-045", "BOUNDARY-046", "DEPS-015", "DEPS-016",
+      "BOUNDARY-033", "BOUNDARY-039", "BOUNDARY-040", "BOUNDARY-041", "BOUNDARY-042", "API-006", "API-007",
       "BOUNDARY-034",
       "BOUNDARY-035", "BOUNDARY-036", "BOUNDARY-037", "BOUNDARY-038",
       "DEAD-001", "DEAD-002", "DEAD-003", "DEAD-004", "DEAD-005",

@@ -19,10 +19,21 @@ export interface RepositoryApplication {
   readonly scaffolding: Readonly<Record<string, unknown>> | null;
   readonly rules: Readonly<Record<string, unknown>>;
 }
+export type PackageCapability = "browser" | "node" | "tooling";
+export interface PackageContract {
+  readonly kind: "contracts" | "pure" | "browser" | "node" | "tooling";
+  readonly distribution: "source" | "publishable";
+  readonly entries: Readonly<Record<string, {
+    readonly source: string;
+    readonly capabilities: readonly PackageCapability[];
+    readonly kind: "runtime" | "types" | "asset" | "test-support" | "tooling";
+  }>>;
+}
 export interface RepositoryPackage {
   readonly workspaceId: string;
   readonly name: string;
   readonly capabilities: readonly ("browser" | "node" | "tooling")[];
+  readonly contract?: PackageContract;
   readonly policy: {
     readonly enabled: boolean; readonly layout: "flat" | "layered" | "auto";
     readonly layers: Readonly<Record<"domain" | "application" | "infrastructure" | "ui" | "composition", string>>;
@@ -68,6 +79,7 @@ export interface RepositoryRuleApplication {
   readonly execution: { readonly status: "not-run" };
 }
 export interface RepositoryModelReference extends Omit<RepositoryModel, "applications"> {
+  readonly packages: readonly (RepositoryModel["packages"][number] & { readonly ruleApplications: readonly RepositoryRuleApplication[] })[];
   readonly applications: readonly (ResolvedRepositoryApplication & {
     readonly references: readonly DecisionReferenceArchitecture[];
     readonly policy: ArchitecturePolicyModel | null;
@@ -88,6 +100,10 @@ export interface RepositoryModelInspection extends RepositoryLocation {
   readonly node: ArchitectureReferenceNode | null; readonly module: string | null;
   readonly context: ArchitectureNodeInspection | null; readonly options: ArchitectureOptions | null;
   readonly ruleApplications: readonly RepositoryRuleApplication[];
+  readonly package?: { readonly status: "declared" | "undeclared"; readonly enabled: boolean;
+    readonly capabilities: readonly PackageCapability[]; readonly contract: PackageContract | null;
+    readonly layout: RepositoryPackage["policy"]["layout"]; readonly roles: Readonly<Record<string, string>>;
+    readonly roleActivation: "unobserved" | "observed"; readonly analysis: { readonly status: "not-run" }; readonly coverage: null };
   readonly analysis: { readonly status: "not-run" }; readonly coverage: null;
 }
 export interface RepositoryDesign {

@@ -3,28 +3,55 @@ import { deduplicateDiagnostics } from "#src/domain/diagnostics/deduplicate.js";
 import { getRuleControl } from "#src/domain/rules/rule-controls.js";
 import { lintMessageRegistry, validateRuleConfiguration } from "#src/domain/rules/registry/index.js";
 import { analysisStages } from "#src/application/analysis/stages.js";
+import { packageContractRuleIds } from "#src/domain/architecture/package-contract-graph.js";
 
 const nativeRules = analysisStages.find((stage) => stage.id === "workspace-graph").executors.map((executor) => executor.ruleId);
-const ownerRules = (node) => nativeRules.filter((id) => {
+const ownerRules = (node, graph) => nativeRules.filter((id) => {
   if (["DEPS-003", "DEPS-005"].includes(id)) return true;
   if (id === "DEPS-015") return node.owner?.kind !== "repository";
   if (id === "BOUNDARY-017") return true;
   if (id === "BOUNDARY-018") return node.owner?.kind === "package" && node.packagePolicy?.enabled && node.packagePolicy.allowedDependencies !== null;
   if (id === "BOUNDARY-043") return node.owner?.kind === "application";
+  if (["BOUNDARY-010", "BOUNDARY-045", "BOUNDARY-046", "API-007", "DEPS-016"].includes(id)) {
+    if (id === "BOUNDARY-045" && node.owner?.kind !== "package") {
+      return graph.packageContractFacts?.browserRoots?.some((entry) => entry.workspaceId === node.id) ?? false;
+    }
+    if (["BOUNDARY-010", "BOUNDARY-046"].includes(id) && node.owner?.kind !== "package") {
+      return graph.packageContractFacts?.productionRoots?.some((entry) => entry.workspaceId === node.id) ?? false;
+    }
+    return packageContractRuleIds(node).includes(id);
+  }
   return node.owner?.kind === "package";
 });
 
 function nativeRecords(inventory, graph, rulesForPath, selected) {
-  return inventory.nodes.filter((node) => node.managed).flatMap((node) => ownerRules(node).map((ruleId) => {
+  return inventory.nodes.filter((node) => node.managed).flatMap((node) => ownerRules(node, graph).map((ruleId) => {
     const enabled = getRuleControl(rulesForPath(node.root), ruleId).enabled;
-    const failed = graph.errors.some((error) => inventory.files.some((file) => file.workspaceId === node.id && file.path === error.field));
-    const unknown = graph.unknown.some((edge) => edge.fromWorkspaceId === node.id);
+    const contractRule = ["BOUNDARY-010", "BOUNDARY-045", "BOUNDARY-046", "API-007", "DEPS-016"].includes(ruleId);
+    const failed = graph.errors.some((error) => error.workspaceId === node.id ||
+      inventory.files.some((file) => file.workspaceId === node.id && file.path === error.field) ||
+      contractRule && typeof error.field === "string" && (error.field === node.root || error.field.startsWith(`${node.root}/`)));
+    const unknown = contractRule
+      ? graph.unknown.some((item) => item.workspaceId === node.id || item.fromWorkspaceId === node.id || item.rule === ruleId)
+      : graph.unknown.some((edge) => edge.fromWorkspaceId === node.id);
+    const unresolvedEntry = contractRule && graph.prerequisites.some((item) => item.stage?.startsWith("package-contract-") && item.workspaceId === node.id);
+    const declarationPaths = [
+      ...(graph.packageContractFacts?.declarationEntries ?? []).filter((entry) => entry.workspaceId === node.id).flatMap((entry) => [entry.target, entry.sourceTarget]),
+      ...(graph.packageContractFacts?.declarationEdges ?? []).filter((edge) => edge.surfaceWorkspaceId === node.id).map((edge) => edge.path),
+      ...(graph.packageContractFacts?.typeLeaks ?? []).filter((leak) => leak.workspaceId === node.id).map((leak) => leak.path),
+    ].filter((path) => typeof path === "string" && path.length > 0);
+    const paths = [...new Set([
+      ...(selected ? inventory.files.filter((file) => file.workspaceId === node.id).map((file) => file.path) : []),
+      ...(selected && ["API-007", "DEPS-016"].includes(ruleId) ? declarationPaths : []),
+    ])];
     return {
     executor: { provider: "repoatlas", integration: "native", rule: "workspace-graph" }, ruleId, owner: node.owner,
     status: !selected ? "not-selected" : !enabled ? "disabled" : failed ? "failed" : "completed",
-    scope: { kind: "paths", paths: selected ? inventory.files.filter((file) => file.workspaceId === node.id).map((file) => file.path) : [],
-      coverage: selected && enabled && !failed && !unknown ? "observed" : "unknown",
-      description: "Recognized workspace import facts only; runtime and type edges remain separate. This record does not cover package capabilities or server architecture." },
+    scope: { kind: "paths", paths,
+      coverage: selected && enabled && !failed && !unknown && !unresolvedEntry ? "observed" : "unknown",
+      description: contractRule
+        ? "Declared package-contract entries or production application roots activate this rule. Coverage follows resolved host-specific entries and recognized import/declaration facts; missing artifacts and unknown resolution stay outside observed coverage."
+        : "Recognized workspace import facts only; runtime and type edges remain separate. This record does not cover package capabilities or server architecture." },
   }; }));
 }
 
@@ -62,14 +89,15 @@ export async function analyzeWorkspace(operations, context) {
   };
   result.graph = graph;
   const observedPaths = [...(graph.edges ?? []).flatMap((edge) => [edge.target, edge.installedManifest].filter((filename) => filename && !filename.startsWith("node:") && !edge.status.includes("builtin"))),
+    ...(graph.packageContractFacts?.observedPaths ?? []),
     ...discovered.projects.flatMap((project) => [project.path, ...project.fileNames])];
   try { observedBefore = operations.fingerprint(root, observedPaths); }
   catch (error) { result.errors.push({ stage: "workspace-inputs", code: "input-error", message: error.message }); }
   result.errors.push(...graph.errors, ...graph.prerequisites);
-  result.unknown.push(...graph.unknown);
   try {
     if (selected) result.diagnostics.push(...operations.evaluate({ graph, root, rulesForPath }));
   } catch (error) { result.errors.push({ stage: "workspace-graph", code: "evaluation-error", message: error.message }); }
+  result.unknown.push(...graph.unknown);
   result.execution.records.push(...nativeRecords(result.workspace, graph, rulesForPath, selected));
   for (const run of [operations.runTools, operations.runClients]) {
     try {

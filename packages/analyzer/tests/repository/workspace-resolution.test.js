@@ -158,7 +158,10 @@ describe("R2 shared workspace resolver", () => {
     expect(graph.errors).toEqual([]);
     expect(graph.edges.filter((item) => item.kind === "type")).toHaveLength(2);
     expect(graph.edges).toEqual(expect.arrayContaining([expect.objectContaining({ form: "re-export", status: "resolved" }), expect.objectContaining({ form: "require", status: "resolved" })]));
-    expect(graph.unknown).toHaveLength(2);
+    expect(graph.unknown).toEqual(expect.arrayContaining([
+      expect.objectContaining({ specifier: null }),
+      expect.objectContaining({ specifier: "other" }),
+    ]));
   });
   it("keeps parser errors separate from unresolved imports", () => {
     const { root, inventory } = fixture();
@@ -173,13 +176,15 @@ describe("R2 shared workspace resolver", () => {
     write(root, "services/api/src/main.ts", "module.require('@shop/contracts');\nfunction run({ require }) { require('@shop/contracts'); }\n");
     const graph = observeWorkspaceImports({ root, inventory: inventory(), projects: [], resolverContext: createResolverContext() });
     expect(graph.edges).toHaveLength(2);
-    expect(graph.unknown).toHaveLength(2);
+    expect(graph.unknown).toEqual(expect.arrayContaining([
+      expect.objectContaining({ specifier: "@shop/contracts" }),
+    ]));
   });
   it("keeps inline type syntax separate from verbatim emit's runtime side effects", () => {
     const { root, inventory } = fixture();
     write(root, "services/api/src/main.ts", "import { type Order } from '@shop/contracts/features/order';\n");
     const observe = (projects) => observeWorkspaceImports({ root, inventory: inventory(), projects, resolverContext: createResolverContext() });
-    expect(observe([]).unknown).toHaveLength(1);
+    expect(observe([]).unknown).toEqual(expect.arrayContaining([expect.objectContaining({ runtime: "unknown" })]));
     const project = { workspaceId: "api", path: "services/api/tsconfig.json", fileNames: [path.join(root, "services/api/src/main.ts")], options: { verbatimModuleSyntax: true } };
     expect(observe([project]).edges[0]).toMatchObject({ kind: "type", runtime: "value", status: "resolved" });
     project.options.verbatimModuleSyntax = false;

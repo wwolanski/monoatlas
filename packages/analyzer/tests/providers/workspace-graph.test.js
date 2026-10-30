@@ -85,4 +85,22 @@ describe("workspace graph diagnostic adapter", () => {
     expect(() => checkWorkspaceGraph({ graph, rules: { "DEPS-015": { options: { scope: "all" } } } }))
       .toThrow(/DEPS-015.*options does not accept options/);
   });
+
+  it("applies BOUNDARY-045 controls and reports the browser-to-builtin chain", () => {
+    const browserPackage = { ...nodes[2], capabilities: ["browser"], packageContract: { kind: "browser", distribution: "source", entries: {
+      ".": { source: "src/index.js", capabilities: ["browser"], kind: "runtime" },
+    } } };
+    const browserGraph = { nodes: [browserPackage], edges: [{ path: "packages/contracts/src/index.js", line: 2, host: "browser", kind: "value",
+      runtime: "value", status: "builtin", specifier: "node:fs", target: "node:fs", packageName: null }], packageContractFacts: {
+      entries: [{ workspaceId: "contracts", key: ".", host: "browser", resolverHost: "browser", entry: browserPackage.packageContract.entries["."],
+        sourceTarget: "packages/contracts/src/index.js", status: "resolved" }],
+    } };
+    const diagnostic = checkWorkspaceGraph({ graph: browserGraph, root: "/repo" });
+    expect(diagnostic).toHaveLength(1);
+    expect(diagnostic[0]).toMatchObject({ ruleId: "BOUNDARY-045", location: { file: "packages/contracts/src/index.js", line: 2 },
+      evidence: { chain: [{ path: "packages/contracts/src/index.js", specifier: "node:fs" }] } });
+    expect(checkWorkspaceGraph({ graph: browserGraph, root: "/repo", rules: { "BOUNDARY-045": false } })).toEqual([]);
+    expect(checkWorkspaceGraph({ graph: browserGraph, root: "/repo", rules: { "BOUNDARY-045": { severity: "warning" } } })[0].severity).toBe("warning");
+    expect(checkWorkspaceGraph({ graph: browserGraph, root: "/repo", rules: { "BOUNDARY-045": { exceptions: ["packages/contracts/**"] } } })).toEqual([]);
+  });
 });

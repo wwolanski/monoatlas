@@ -117,14 +117,31 @@ import type {
   ResolvedLibraryIntegration,
 } from "#src/domain/architecture/model.js";
 import type { RepositoryModel, RepositoryLocation, RepositoryModelConfig, RepositoryModelReference, RepositoryModelInspection, RepositoryDesign, RepositoryModelIssue } from "#src/domain/architecture/repository-model.js";
-export type { RepositoryOwner, RepositoryScope, RepositoryWorkspace, RepositoryApplication, RepositoryPackage, RepositoryBusinessUnit, ResolvedRepositoryApplication, RepositoryModel, RepositoryLocation, RepositoryModelConfig, RepositoryModelReference, RepositoryModelInspection, RepositoryDesign, RepositoryModelIssue } from "#src/domain/architecture/repository-model.js";
+export type { RepositoryOwner, RepositoryScope, RepositoryWorkspace, RepositoryApplication, RepositoryPackage, PackageCapability, PackageContract, RepositoryBusinessUnit, ResolvedRepositoryApplication, RepositoryModel, RepositoryLocation, RepositoryModelConfig, RepositoryModelReference, RepositoryModelInspection, RepositoryDesign, RepositoryModelIssue } from "#src/domain/architecture/repository-model.js";
 export const repositoryModelCatalog: { readonly version: 1; readonly profiles: Readonly<Record<string, { readonly version: 1; readonly label: string; readonly support: "architecture" | "contract-only"; readonly unitKind: "feature" | "module"; readonly directories: Readonly<Record<string, string>>; readonly roles: Readonly<Record<string, string>> }>> };
 export const repositoryModelConfigSchema: Readonly<Record<string, unknown>>;
 export function validateRepositoryModelConfig(config: unknown): readonly RepositoryModelIssue[];
 export function resolveRepositoryModel(config: unknown): RepositoryModel;
 export function resolveRepositoryOwner(model: RepositoryModel, path: string): RepositoryLocation;
 export function getRepositoryModelReference(config: unknown): RepositoryModelReference;
-export function inspectRepositoryModelPath(config: unknown, path: string): RepositoryModelInspection;
+export function inspectRepositoryModelPath(config: unknown, path: string, observation?: { readonly directories?: readonly string[] | null }): RepositoryModelInspection;
+export interface AddPackageChangeRequest {
+  readonly kind: "add-package";
+  readonly packageId: string;
+  readonly workspaceId: string;
+  readonly name: string;
+  readonly root: string;
+  readonly blueprint: import("#src/domain/architecture/repository-model.js").PackageContract["kind"];
+  readonly distribution: "source" | "publishable";
+  readonly examples: boolean;
+  readonly consumers: readonly string[];
+}
+export function renderPackageBlueprint(input: Pick<AddPackageChangeRequest, "name" | "blueprint" | "distribution" | "examples">): {
+  readonly capabilities: readonly import("#src/domain/architecture/repository-model.js").PackageCapability[];
+  readonly contract: import("#src/domain/architecture/repository-model.js").PackageContract;
+  readonly policy: import("#src/domain/architecture/repository-model.js").RepositoryPackage["policy"];
+  readonly files: readonly { readonly path: string; readonly contents: string }[];
+};
 export function createRepositoryDesign(config: unknown): RepositoryDesign;
 export function readRepositoryDesign(design: unknown): RepositoryModelConfig;
 export function proposeRepositoryModelConversion(config: unknown): {

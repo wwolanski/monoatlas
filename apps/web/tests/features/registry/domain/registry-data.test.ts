@@ -90,7 +90,7 @@ describe("registry web data", () => {
   it("exposes package rules and their effective configuration inputs", () => {
     const rows = getRegistryRows();
     expect(rows.filter((row) => row.packageRule).map((row) => row.code).sort())
-      .toEqual(["BOUNDARY-017", "BOUNDARY-018", "BOUNDARY-044"]);
+      .toEqual(["API-007", "BOUNDARY-017", "BOUNDARY-018", "BOUNDARY-044", "BOUNDARY-045", "BOUNDARY-046", "DEPS-016"]);
     const inputs = (code: string): string[] => {
       const row = rows.find((candidate) => candidate.code === code);
       if (!row) throw new Error(`Missing registry rule ${code}`);
@@ -99,6 +99,26 @@ describe("registry web data", () => {
     expect(inputs("API-005")).toContain("packagePolicy.packages.<path>.sourceEntrypoints");
     expect(inputs("BOUNDARY-017")).toContain("packagePolicy.packages.<path>.enforcePublicImports");
     expect(inputs("BOUNDARY-018")).toContain("packagePolicy.packages.<path>.allowedDependencies");
+    expect(inputs("BOUNDARY-045")).toEqual(expect.arrayContaining([
+      "repositoryModel.packages[].contract.entries",
+      "workspaceGraph.edges[]",
+    ]));
+    expect(inputs("BOUNDARY-046")).toEqual(expect.arrayContaining([
+      "repositoryModel.packages[].contract.entries",
+      "workspaceGraph.edges[]",
+    ]));
+    expect(inputs("API-007")).toEqual(expect.arrayContaining([
+      "repositoryModel.packages[].contract.kind",
+      "package.json#exports",
+      "workspaceGraph.edges[]",
+    ]));
+    expect(inputs("DEPS-016")).toEqual(expect.arrayContaining([
+      "repositoryModel.packages[].contract.distribution",
+      "package.json#exports",
+      "workspaceGraph.nodes[].manifest",
+      "workspaceGraph.nodes[].owner",
+      "workspaceGraph.edges[]",
+    ]));
     expect(inputs("TYPE-001")).toContain("packagePolicy.typeLocality");
     expect(inputs("DEAD-002")).toContain(".repoatlas/knip.json#workspaces");
     expect(rows.find((row) => row.code === "BOUNDARY-017")?.configuration).toMatchObject({

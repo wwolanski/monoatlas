@@ -42,3 +42,12 @@ export function locateInspectionPackage({ absoluteTarget, repositoryRoot, config
     boundary, enabled: entry.policy.enabled, enforcePublicImports: entry.policy.enforcePublicImports,
     allowedDependencies: entry.policy.allowedDependencies };
 }
+
+/** Inspect declared role directories only; a file with a role's name is insufficient. */
+export function observePackageRoleDirectories(repositoryRoot, config) {
+  return Object.values(config.packages).flatMap((pkg) => {
+    const root = config.workspaces[pkg.workspaceId].root;
+    return Object.values(pkg.policy.layers).map((directory) => `${root}/${directory}`)
+      .filter((directory) => observeRepositoryPath(repositoryRoot, path.resolve(repositoryRoot, directory)).kind === "directory");
+  });
+}

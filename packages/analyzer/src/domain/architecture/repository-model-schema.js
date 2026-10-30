@@ -12,6 +12,19 @@ const tooling = object(Object.fromEntries(repositoryToolingFields.map((key) => [
 // Tool paths describe executor inputs, never architecture ownership.
 tooling.properties.paths = repositoryConfigSchema.properties.paths.oneOf[1];
 const policy = repositoryConfigSchema.properties.packagePolicy.properties.packages.additionalProperties;
+const capabilities = { type: "array", minItems: 1, uniqueItems: true, items: { enum: ["browser", "node", "tooling"] } };
+const packageContract = object({
+  kind: { enum: ["contracts", "pure", "browser", "node", "tooling"] },
+  distribution: { enum: ["source", "publishable"] },
+  entries: { type: "object", minProperties: 1,
+    propertyNames: { type: "string", pattern: "^(\\.|\\./[a-zA-Z0-9_./-]+)$" },
+    additionalProperties: object({ source: text, capabilities,
+      kind: { enum: ["runtime", "types", "asset", "test-support", "tooling"] } }) },
+});
+const packageDeclaration = object({ workspaceId: id,
+  name: { type: "string", pattern: "^(?:@[a-z0-9._-]+/)?[a-z0-9][a-z0-9._-]*$" }, capabilities, policy });
+// A contract is explicit when present; readers never synthesize a blueprint.
+packageDeclaration.properties.contract = packageContract;
 
 export const repositoryModelConfigSchema = {
   $schema: "http://json-schema.org/draft-07/schema#",
@@ -27,8 +40,7 @@ export const repositoryModelConfigSchema = {
       scaffolding: repositoryConfigSchema.properties.scaffolding,
       rules,
     })),
-    packages: record(object({ workspaceId: id, name: { type: "string", pattern: "^(?:@[a-z0-9._-]+/)?[a-z0-9][a-z0-9._-]*$" },
-      capabilities: { type: "array", minItems: 1, uniqueItems: true, items: { enum: ["browser", "node", "tooling"] } }, policy })),
+    packages: record(packageDeclaration),
     unmanaged: record(object({ workspaceId: id, reason: text })),
     tooling,
   }),

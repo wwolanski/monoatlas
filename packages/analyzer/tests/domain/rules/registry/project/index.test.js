@@ -24,6 +24,7 @@ describe("projectMessages", () => {
       "unlistedDependencies",
       "unresolvedImports",
       "productionDependency",
+      "publishedTypesDependency",
       "unusedDependencies",
       "unusedDevDependencies",
       "unusedEnumMembers",
@@ -31,5 +32,12 @@ describe("projectMessages", () => {
       "unusedFiles",
       "unusedTypes",
     ].sort());
+  });
+
+  it("activates the published declaration dependency requirement as a native repository check", () => {
+    expect(projectMessages.publishedTypesDependency).toMatchObject({
+      code: "DEPS-016", subject: "dependency-edge",
+      executors: expect.arrayContaining([expect.objectContaining({ provider: "repoatlas", integration: "native", rule: "workspace-graph" })]),
+    });
   });
 });

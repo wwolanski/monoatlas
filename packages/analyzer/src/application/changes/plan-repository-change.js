@@ -7,6 +7,7 @@ import { planApiMigration } from "#src/application/changes/plan-api-migration.js
 import { planLibraryIntegration } from "#src/application/changes/plan-library-integration.js";
 import { stateChangeTasks } from "#src/application/changes/state-change-tasks.js";
 import { planClientTesting } from "#src/application/changes/plan-client-testing.js";
+import { planPackageCreation } from "#src/application/changes/plan-package-creation.js";
 import runtimeCatalog from "#src/domain/architecture/seed-runtime-catalog.json" with { type: "json" };
 
 const apiVersion = "repoatlas.change-plan/v3";
@@ -149,6 +150,7 @@ function planOperations(comparison, services) {
  * injected infrastructure operation object; this policy never writes files.
  */
 export function planRepositoryChange({ root, change } = {}, operations, comparisonOwners) {
+  if (change?.kind === "add-package") return planPackageCreation({ root, change }, operations);
   const repositoryRoot = operations.resolveRepositoryRoot(root);
   const configState = operations.observeChangePath(repositoryRoot, ".repoatlas/config.yaml");
   if (configState.kind !== "file") throw new TypeError("Planning requires .repoatlas/config.yaml as a regular file. Run `repoatlas init` to prepare the repository.");

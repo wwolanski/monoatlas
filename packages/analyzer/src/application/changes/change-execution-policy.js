@@ -10,7 +10,22 @@ export function eligible(plan, contentFingerprint) {
   const { id, ...body } = plan ?? {};
   if (plan?.apiVersion !== "repoatlas.change-plan/v3") return [issue("unsupported-plan-version", "Expected repoatlas.change-plan/v3; recompute and review the plan.")];
   if (id !== contentFingerprint(canonicalJson(body))) return [issue("plan-modified", "Plan contents differ from its identifier; recompute and review the plan.")];
-  if (!["add-feature", "organize-api", "configure-library", "configure-state", "configure-tests", "configure-ports-and-adapters", "configure-architecture"].includes(plan.change?.kind)) return [issue("unsupported-application", "This executor supports reviewed feature, API organization, state, library, and client testing plans.")];
+  if (!["add-feature", "add-package", "organize-api", "configure-library", "configure-state", "configure-tests", "configure-ports-and-adapters", "configure-architecture"].includes(plan.change?.kind)) return [issue("unsupported-application", "This executor supports reviewed feature, package, API organization, state, library, and client testing plans.")];
+  const packageCreation = plan.change.kind === "add-package" ? plan.packageCreation : null;
+  if (plan.change.kind === "add-package" && (packageCreation?.apiVersion !== "repoatlas.package-creation/v1" ||
+      packageCreation.packageId !== plan.change.packageId || packageCreation.workspaceId !== plan.change.workspaceId ||
+      packageCreation.name !== plan.change.name || packageCreation.blueprint !== plan.change.blueprint ||
+      packageCreation.distribution !== plan.change.distribution || packageCreation.examples !== plan.change.examples ||
+      packageCreation.root !== plan.scope?.path || plan.scope?.kind !== "package" || plan.scope.packageId !== plan.change.packageId ||
+      !Array.isArray(packageCreation.consumers) || !Array.isArray(packageCreation.generatedFiles) ||
+      !Array.isArray(packageCreation.generatedDirectories) || !Array.isArray(packageCreation.externalCreates) || !Array.isArray(packageCreation.externalUpdates) ||
+      !Array.isArray(packageCreation.configurationPaths) ||
+      canonicalJson(packageCreation.configurationPaths) !== canonicalJson([
+        `packages.${plan.change.packageId}`, `workspaces.${plan.change.workspaceId}`, "tooling.typescript.projects",
+        "tooling.typescript.manifest", "tooling.tools.typecheck.projects",
+      ]))) {
+    return [issue("unsupported-operation", "Package creation operations require complete reviewed blueprint and update metadata.")];
+  }
   if (plan.change.kind === "organize-api" && !plan.operations?.some((op) => op.kind === "move-file")) {
     return [issue("unsupported-application", "This API organization plan has no explicit file moves. Review and resolve its manual tasks before applying it.")];
   }
@@ -18,6 +33,7 @@ export function eligible(plan, contentFingerprint) {
     return [issue("policy-review-required", "Apply does not change rule or provider controls. Review policy changes separately with the repository owner.")];
   }
   const requiresWork = plan.status === "requires-work" && (
+    plan.packageCreation?.apiVersion === "repoatlas.package-creation/v1" && plan.change.kind === "add-package" ||
     plan.libraryIntegration?.apiVersion === "repoatlas.library-change/v1" && ["configure-library", "add-feature"].includes(plan.change.kind) ||
     plan.stateChange?.apiVersion === "repoatlas.state-change/v1" && ["configure-state", "add-feature"].includes(plan.change.kind) ||
     plan.change.kind === "configure-tests" && Boolean(plan.clientTesting) ||
@@ -34,6 +50,7 @@ export function eligible(plan, contentFingerprint) {
   const outputs = new Set();
   const sources = new Set();
   const directories = new Set();
+  let configurationUpdates = 0;
   let clientTesting = null;
   if (plan.change.kind === "configure-tests") {
     try {
@@ -56,7 +73,12 @@ export function eligible(plan, contentFingerprint) {
         (op.kind === "create-directory" ? entry.kind === "directory" :
           op.kind === "create-file" && entry.kind === "file" && entry.content === op.contents));
     if (op.kind === "update-config") {
-      if (op.path !== configPath) return [issue("unsupported-operation", "Configuration operations may only update .repoatlas/config.yaml.")];
+      if (op.path !== configPath || packageCreation &&
+          (op.reason?.code !== "package-model-addition" || ++configurationUpdates > 1 ||
+           !packageCreation.configurationPaths.includes(`packages.${plan.change.packageId}`) ||
+           !packageCreation.configurationPaths.includes(`workspaces.${plan.change.workspaceId}`))) {
+        return [issue("unsupported-operation", "Configuration operations may only update the exact reviewed configuration paths.")];
+      }
       continue;
     }
     if (op.kind === "create-directory") {
@@ -66,17 +88,29 @@ export function eligible(plan, contentFingerprint) {
       const styleParent = plan.contractTransition?.id === "global-styles" && plan.scope.kind === "repository" &&
         inside(op.path, plan.scope.path) && inside(plan.scope.path.slice(0, -"/shared/ui/styles".length), op.path) &&
         op.path !== plan.scope.path.slice(0, -"/shared/ui/styles".length) && op.reason?.code === "required-parent";
-      if (!inside(plan.scope.path, op.path) && !integrationStructure && !activatedRepositoryRequirement && !styleParent) return [issue("unsupported-operation", "Created directories must stay inside the planned feature or a declared repository requirement activated by this change.")];
+      const packageDirectory = packageCreation?.generatedDirectories.includes(op.path) && op.reason?.code === "package-creation-directory" &&
+        preconditions.get(op.path)?.kind === "missing";
+      if (packageCreation ? !packageDirectory :
+          !inside(plan.scope.path, op.path) && !integrationStructure && !activatedRepositoryRequirement && !styleParent) {
+        return [issue("unsupported-operation", "Created directories must stay inside the planned feature, package, or an explicitly reviewed package parent.")];
+      }
       if (directories.has(op.path)) return [issue("unsupported-operation", "The plan contains duplicate directory operations.")];
       directories.add(op.path);
       continue;
     }
     if (!migration && op.kind === "create-file") {
       const allowedClientTestingFile = clientTesting && (op.path === "vitest.config.js" || op.path === clientTesting.setupFile);
+      const generatedPackageFile = packageCreation?.generatedFiles.find((entry) => entry.path === op.path &&
+        entry.contentFingerprint === op.contentFingerprint) && op.reason?.code === "package-blueprint" && inside(plan.scope.path, op.path);
+      const generatedConsumerImporter = packageCreation?.externalCreates.find((entry) => entry.path === op.path &&
+        entry.contentFingerprint === op.contentFingerprint && entry.reasonCode === op.reason?.code) && op.reason?.code === "package-public-importer";
       if (clientTesting && (!allowedClientTestingFile || op.reason?.code !== "client-testing-seed")) {
         return [issue("unsupported-operation", "Client testing may create only its reviewed Vitest configuration and setup files.")];
       }
-      if ((!inside(plan.scope.path, op.path) && !allowedClientTestingFile && !activatedRepositoryRequirement) || typeof op.contents !== "string" || op.contentFingerprint !== contentFingerprint(op.contents)) {
+      if ((!inside(plan.scope.path, op.path) && !allowedClientTestingFile && !activatedRepositoryRequirement && !generatedPackageFile && !generatedConsumerImporter) ||
+          packageCreation && !(generatedPackageFile || generatedConsumerImporter) ||
+          packageCreation && preconditions.get(op.path)?.kind !== "missing" ||
+          typeof op.contents !== "string" || op.contentFingerprint !== contentFingerprint(op.contents)) {
         return [issue("unsupported-operation", "Created files must match their reviewed contents and stay inside the planned feature boundary.")];
       }
       if (outputs.has(op.path)) return [issue("unsupported-operation", "The plan contains conflicting writes to one path.")];
@@ -122,10 +156,27 @@ export function eligible(plan, contentFingerprint) {
       outputs.add(op.path);
       continue;
     }
+    if (packageCreation && op.kind === "update-file") {
+      const precondition = preconditions.get(op.path);
+      const update = packageCreation.externalUpdates.find((entry) => entry.path === op.path &&
+        entry.sourceFingerprint === op.sourceFingerprint && entry.contentFingerprint === op.contentFingerprint &&
+        entry.reasonCode === op.reason?.code);
+      if (!update || typeof op.contents !== "string" || op.contentFingerprint !== contentFingerprint(op.contents) ||
+          !/^sha256:[a-f0-9]{64}$/.test(op.sourceFingerprint ?? "") || precondition?.kind !== "file" ||
+          precondition.fingerprint !== op.sourceFingerprint || !["root-package-manifest", "root-workspace-config", "consumer-package-manifest", "typescript-project-config"].includes(update.kind)) {
+        return [issue("unsupported-operation", "Package manifest and project-config updates must match their reviewed path, role and source/content fingerprints.")];
+      }
+      if (outputs.has(op.path) || sources.has(op.path)) return [issue("unsupported-operation", "The plan contains conflicting package integration updates.")];
+      outputs.add(op.path);
+      continue;
+    }
     return [issue("unsupported-operation", "This plan contains an operation the reviewed executor does not support.")];
   }
   if (migration && [...outputs].some((target) => sources.has(target))) {
     return [issue("unsupported-operation", "A moved file cannot also be a destination or importer update in the same plan.")];
+  }
+  if (packageCreation && configurationUpdates !== 1) {
+    return [issue("unsupported-operation", "Package creation must include exactly one reviewed v2 package/workspace configuration update.")];
   }
   return [];
 }

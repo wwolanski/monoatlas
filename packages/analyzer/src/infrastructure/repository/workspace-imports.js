@@ -3,6 +3,7 @@ import path from "node:path";
 import ts from "typescript";
 import { createWorkspaceResolver } from "#src/infrastructure/repository/workspace-resolver.js";
 import { resolveRepositoryOwner } from "#src/domain/architecture/repository-model.js";
+import { collectPackageContractFacts } from "#src/infrastructure/repository/package-contract-facts.js";
 
 const typeDeclaration = /\.d\.[cm]?ts$/;
 const literalText = (node) => ts.isStringLiteralLike(node) ? node.text : null;
@@ -86,11 +87,13 @@ export function observeWorkspaceImports({ root, config, inventory, projects, res
     Object.entries(node.manifest[kind] ?? {}).map(([name, range]) => ({ fromWorkspaceId: node.id,
       toWorkspaceId: inventory.nodes.find((target) => target.manifest.name === name)?.id ?? null,
       name, range, kind, manifest: node.manifestPath }))));
+  const packageContractFacts = collectPackageContractFacts({ root, inventory, resolver, edges });
   return { apiVersion: "repoatlas.workspace-graph/v1", adapterVersion: 1,
-    nodes: inventory.nodes, edges, manifests: manifestEdges, errors,
-    unknown: edges.filter((edge) => edge.status === "unknown" || edge.runtime === "unknown"),
-    prerequisites: edges.filter((edge) => ["missing-artifact", "unresolved"].includes(edge.status)).map((edge) => ({ stage: "workspace-resolver",
+    nodes: inventory.nodes, edges, manifests: manifestEdges, errors: [...errors, ...packageContractFacts.errors], packageContractFacts,
+    unknown: [...edges.filter((edge) => edge.status === "unknown" || edge.runtime === "unknown"), ...packageContractFacts.unknown],
+    prerequisites: [...edges.filter((edge) => ["missing-artifact", "unresolved"].includes(edge.status)).map((edge) => ({ stage: "workspace-resolver",
       code: edge.status, field: edge.path, line: edge.line, specifier: edge.specifier, message: edge.reason, conditions: edge.conditions })),
+      ...packageContractFacts.prerequisites],
     projects: projects.map((project) => ({ path: project.path, workspaceId: project.workspaceId, owner: project.owner, references: project.references })),
   };
 }

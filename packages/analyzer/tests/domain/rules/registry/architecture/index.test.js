@@ -11,6 +11,16 @@ describe("architectureMessages", () => {
       "BOUNDARY-033", "BOUNDARY-034", "PURITY-001", "PURITY-002", "PLACEMENT-002",
       "BOUNDARY-014", "BOUNDARY-015", "BOUNDARY-021", "BOUNDARY-022", "BOUNDARY-023",
       "BOUNDARY-024", "BOUNDARY-025",
+      "BOUNDARY-045", "BOUNDARY-046", "API-007",
     ]));
+  });
+
+  it("keeps package contract requirements atomic and native", () => {
+    expect(architectureMessages.browserPackageBoundary).toMatchObject({
+      code: "BOUNDARY-045", subject: "dependency-edge",
+      executors: expect.arrayContaining([expect.objectContaining({ provider: "repoatlas", integration: "native", rule: "workspace-graph" })]),
+    });
+    expect(architectureMessages.productionToolingPackageBoundary.code).toBe("BOUNDARY-046");
+    expect(architectureMessages.publicContractTypeBoundary).toMatchObject({ code: "API-007", subject: "export-declaration" });
   });
 });
