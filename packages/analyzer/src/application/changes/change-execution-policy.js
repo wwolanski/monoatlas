@@ -1,4 +1,5 @@
 import { canonicalJson } from "#src/domain/architecture/canonical-json.js";
+import { eligibleMonorepoPlan } from "#src/application/changes/monorepo-execution-policy.js";
 import { resolveClientTesting } from "#src/domain/architecture/client-testing.js";
 import { resolveApplicationPaths, resolveClientApplication } from "#src/domain/architecture/applications.js";
 
@@ -10,6 +11,7 @@ export function eligible(plan, contentFingerprint) {
   const { id, ...body } = plan ?? {};
   if (plan?.apiVersion !== "repoatlas.change-plan/v3") return [issue("unsupported-plan-version", "Expected repoatlas.change-plan/v3; recompute and review the plan.")];
   if (id !== contentFingerprint(canonicalJson(body))) return [issue("plan-modified", "Plan contents differ from its identifier; recompute and review the plan.")];
+  if (plan.monorepoChange) return eligibleMonorepoPlan(plan, contentFingerprint);
   if (!["add-feature", "add-package", "organize-api", "configure-library", "configure-state", "configure-tests", "configure-ports-and-adapters", "configure-architecture"].includes(plan.change?.kind)) return [issue("unsupported-application", "This executor supports reviewed feature, package, API organization, state, library, and client testing plans.")];
   const packageCreation = plan.change.kind === "add-package" ? plan.packageCreation : null;
   if (plan.change.kind === "add-package" && (packageCreation?.apiVersion !== "repoatlas.package-creation/v1" ||

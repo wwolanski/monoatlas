@@ -77,11 +77,16 @@ export const commandCatalog = {
   },
   init: {
     group: "Set up a repository",
-    summary: "Detect an existing repository and create missing .repoatlas files.",
+    summary: "Propose read-only adoption or create missing .repoatlas files.",
     arguments: [],
-    options: { "--no-install-scripts": { description: "Do not add a missing package.json check script." } },
-    examples: ["repoatlas init", "repoatlas init --no-install-scripts"],
-    notes: ["Writes missing configuration files and adds a missing check script by default; preserves user-edited files.",
+    options: {
+      "--proposal": { description: "Inspect existing workspaces and propose adoption without writing files." },
+      "--format": textFormat,
+      "--no-install-scripts": { description: "Do not add a missing package.json check script during normal initialization." },
+    },
+    examples: ["repoatlas init --proposal", "repoatlas init --proposal --format json", "repoatlas init --no-install-scripts"],
+    notes: ["--proposal is read-only and does not require an existing RepoAtlas configuration.",
+      "Without --proposal, writes missing configuration files and adds a missing check script by default; preserves user-edited files.",
       "In application configs, source, feature and test paths derive from applications.<id>.root; paths.packages and paths.tsconfig remain configurable in .repoatlas/config.yaml."],
   },
   config: {

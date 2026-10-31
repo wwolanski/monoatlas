@@ -8,6 +8,10 @@ import { planLibraryIntegration } from "#src/application/changes/plan-library-in
 import { stateChangeTasks } from "#src/application/changes/state-change-tasks.js";
 import { planClientTesting } from "#src/application/changes/plan-client-testing.js";
 import { planPackageCreation } from "#src/application/changes/plan-package-creation.js";
+import { planMonorepoAddition } from "#src/application/changes/plan-monorepo-additions.js";
+import { planMonorepoContract } from "#src/application/changes/plan-monorepo-contract.js";
+import { planMonorepoMigration } from "#src/application/changes/plan-monorepo-migration.js";
+import { planMonorepoTesting } from "#src/application/changes/plan-monorepo-testing.js";
 import runtimeCatalog from "#src/domain/architecture/seed-runtime-catalog.json" with { type: "json" };
 
 const apiVersion = "repoatlas.change-plan/v3";
@@ -151,10 +155,14 @@ function planOperations(comparison, services) {
  */
 export function planRepositoryChange({ root, change } = {}, operations, comparisonOwners) {
   if (change?.kind === "add-package") return planPackageCreation({ root, change }, operations);
+  if (["add-server", "add-module"].includes(change?.kind)) return planMonorepoAddition({ root, change }, operations);
+  if (["add-subpath", "configure-package", "configure-server"].includes(change?.kind)) return planMonorepoContract({ root, change }, operations);
+  if (["rename-owner", "extract-package"].includes(change?.kind)) return planMonorepoMigration({ root, change }, operations);
   const repositoryRoot = operations.resolveRepositoryRoot(root);
   const configState = operations.observeChangePath(repositoryRoot, ".repoatlas/config.yaml");
   if (configState.kind !== "file") throw new TypeError("Planning requires .repoatlas/config.yaml as a regular file. Run `repoatlas init` to prepare the repository.");
   const { parsed } = operations.readRepositoryConfig(repositoryRoot);
+  if (parsed.configVersion === 2 && change?.kind === "configure-tests") return planMonorepoTesting({ root: repositoryRoot, change }, operations);
   const config = resolveRepositoryConfig(parsed, repositoryRoot);
   const comparison = compareArchitectureChange({ contract: parsed, change, paths: config.paths, featureNames: comparisonOwners ?? operations.architectureFeatureNames(config) }, {
     getArchitectureSeedPlan: operations.getArchitectureSeedPlan,

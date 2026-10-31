@@ -28,6 +28,16 @@ function appendReviewedSequence(document, path, targetValues, allowedAddition) {
 }
 
 function setTargetConfiguration(document, plan) {
+  if (plan.monorepoChange?.apiVersion === "repoatlas.monorepo-change/v1") {
+    for (const keys of plan.monorepoChange.configurationPaths) {
+      if (!Array.isArray(keys) || !keys.length || keys.some((key) => typeof key !== "string" || ["__proto__", "constructor", "prototype"].includes(key))) throw new TypeError("Invalid reviewed configuration path.");
+      let value = plan.targetContract;
+      for (const key of keys) value = value?.[key];
+      if (value === undefined) document.deleteIn(keys);
+      else document.setIn(keys, value);
+    }
+    return;
+  }
   if (plan.change.kind === "configure-tests") {
     const applicationId = plan.change.scope.application;
     document.setIn(["applications", applicationId, "testing"], plan.targetContract.applications[applicationId].testing);

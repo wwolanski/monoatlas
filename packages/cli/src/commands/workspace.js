@@ -1,5 +1,6 @@
 import {
   ensureCustomRulesScaffold,
+  proposeWorkspaceAdoption,
   syncWorkspace,
 } from "@repoatlas/analyzer/workspace";
 
@@ -77,13 +78,40 @@ function describeInitialization(scaffold, repositoryRoot) {
   return messages.join("\n");
 }
 
-function runInit({ repositoryRoot, forwarded, write }) {
-  const allowed = new Set(["--no-install-scripts"]);
+function formatAdoptionProposal(proposal) {
+  const lines = [
+    "RepoAtlas workspace adoption proposal",
+    `Root: ${proposal.root}`,
+    `Package manager: ${proposal.inventory.packageManager.name}`,
+    `Discovered workspaces: ${Object.keys(proposal.suggestedWorkspaces).length}`,
+    "",
+    "Review each workspace assignment before completing configuration:",
+    ...Object.values(proposal.suggestedWorkspaces).map(({ root, packageName, workspacePatternMatch, assignment }) =>
+      `- ${root} (${packageName ?? "unnamed"}; ${workspacePatternMatch ? "matches workspace patterns" : "outside workspace patterns"}; ${assignment?.kind ?? "role unassigned"}${assignment?.profile ? `/${assignment.profile}` : ""})`),
+    "",
+    "Required tasks:",
+    ...proposal.tasks.map(({ message, workspace }) => `- ${workspace ? `${workspace}: ` : ""}${message}`),
+    "",
+    "No configuration files were written. The configuration candidate remains incomplete until declarations are reviewed.",
+  ];
+  return lines.join("\n");
+}
+
+function runInit({ repositoryRoot, forwarded, format, write }) {
+  const proposalMode = forwarded.includes("--proposal");
+  const allowed = new Set(["--proposal", "--no-install-scripts"]);
   const unknown = forwarded.filter((argument) => !allowed.has(argument));
   if (unknown.length > 0) {
     throw new Error(
       `Unknown repoatlas init option: ${unknown[0]}. Use --no-install-scripts to preserve package.json scripts.`,
     );
+  }
+  if (format !== undefined && !proposalMode) throw new Error("repoatlas init --format requires --proposal. Run repoatlas init --help for proposal output options.");
+  if (proposalMode) {
+    const proposal = proposeWorkspaceAdoption({ root: repositoryRoot });
+    const result = { ...proposal, command: "init", ok: true };
+    write(format === "json" ? JSON.stringify(result) : formatAdoptionProposal(proposal));
+    return { ok: true, command: "init", diagnostics: [], errors: [], proposal };
   }
   const scaffold = ensureCustomRulesScaffold(repositoryRoot, {
     installScripts: !forwarded.includes("--no-install-scripts"),
@@ -137,7 +165,7 @@ export function runWorkspaceCommand({
   write,
 }) {
   if (command === "init") {
-    return runInit({ repositoryRoot, forwarded, write });
+    return runInit({ repositoryRoot, forwarded, format, write });
   }
   if (command === "sync") {
     return runSync({ repositoryRoot, forwarded, format, write });

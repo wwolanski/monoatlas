@@ -268,6 +268,14 @@ export function planPackageCreation({ root, change } = {}, operations) {
   }
 
   const managerRange = hasPnpm || isPnpmRoot ? "workspace:*" : "^0.1.0";
+  task("install-dependencies", rootManifestPath,
+    `Run ${hasPnpm || isPnpmRoot ? "pnpm" : "npm"} install explicitly after applying the reviewed manifests to reconcile dependencies and the lockfile; apply never installs packages.`);
+  if (parsed.tooling.tools.eslint.enabled && parsed.tooling.typescript.lintProject) {
+    task("review-package-lint-project", parsed.tooling.typescript.lintProject,
+      `Include ${targetRoot}/tsconfig.json and its source in the declared lint project where required; preserve existing owners and verify typed coverage explicitly.`);
+  }
+  if (parsed.tooling.tools.knip.enabled) task("configure-package-knip", parsed.tooling.tools.knip.config ?? ".repoatlas/knip.json",
+    `Add or verify the ${targetRoot} Knip workspace with its public src/index.ts and test entries and source project; preserve existing workspace scopes and verify the unused-code result.`);
   const consumerWorkspaces = change.consumers.map((id) => resolved.model.workspaces[id] && [id, resolved.model.workspaces[id]]).filter(Boolean);
   for (const [consumerId, workspace] of consumerWorkspaces) {
     const owner = managedConsumer(resolved.model, consumerId);
@@ -300,7 +308,7 @@ export function planPackageCreation({ root, change } = {}, operations) {
       externalCreates.push({ path: importerPath, workspaceId: consumerId, ownerKind: owner.kind,
         contentFingerprint, reasonCode: "package-public-importer" });
       task("wire-package-consumer", importerPath,
-        `Import packageApi from this public importer at the intended business boundary, add behavior tests, then run the package build and test scripts separately.`);
+        "Wire the package's public API at a real business boundary; replace or remove this temporary importer when redundant, add behavior tests, then run the package build and test scripts separately.");
     } else if (importerState.kind === "file") {
       task("package-public-importer-collision", importerPath,
         `Preserve the existing importer and review whether it already exports ${change.name}; add or adjust the public namespace manually if needed.`);
@@ -368,6 +376,10 @@ export function planPackageCreation({ root, change } = {}, operations) {
       "tooling.tools.typecheck.projects",
     ],
   };
+  const observation = operations.observeMonorepoChange(repositoryRoot, parsed, {
+    scope: { kind: "package", packageId: change.packageId, path: targetRoot }, change,
+  });
+  for (const entry of observation.entries) if (!observed.has(entry.path)) observed.set(entry.path, entry);
   const preconditions = [...observed.values()].sort((a, b) => a.path.localeCompare(b.path));
   const body = {
     apiVersion,
@@ -385,8 +397,8 @@ export function planPackageCreation({ root, change } = {}, operations) {
     boundaries: [],
     moduleBoundaries: { before: [], after: [] },
     policies: { controls: [], requiresSeparateReview: false },
-    impact: { publicEntrypoints: [], imports: [], analysis: "not-run" },
-    limitations: [],
+    impact: { publicEntrypoints: [], imports: observation.imports, consumers: observation.consumers, analysis: "not-run" },
+    limitations: observation.limitations,
     fingerprints: {
       configuration: digest(parsed, operations),
       catalog: operations.catalogFingerprint(),

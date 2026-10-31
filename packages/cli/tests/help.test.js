@@ -86,9 +86,11 @@ describe("CLI help", () => {
     expect(seed).toMatch(/--feature-decision[\s\S]*requires --feature/);
 
     const init = await helpText(["init", "--help"]);
+    expect(init).toContain("--proposal");
     expect(init).toContain("--no-install-scripts");
-    expect(init).not.toContain("--format");
-    expect(init).toMatch(/writes missing configuration/i);
+    expect(init).toContain("--format");
+    expect(init).toMatch(/--proposal is read-only/i);
+    expect(init).toMatch(/without --proposal[\s\S]*writes missing configuration/i);
 
     expect(seed).toMatch(/writes source, package and configuration files/i);
     const reference = await helpText(["reference", "--help"]);

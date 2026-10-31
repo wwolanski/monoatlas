@@ -11,6 +11,7 @@ import { repositoryLibraryIntegrations, resolveLibraryIntegrationNode } from "#s
 import { resolveRepositoryRoot } from "#src/infrastructure/repository/repository-root.js";
 import { assertSafeWriteTargets } from "#src/infrastructure/workspace/safe-write.js";
 import { addNpmWorkspaceTarget, addPnpmWorkspaceTarget, addTypeScriptReference } from "#src/infrastructure/workspace/package-creation-documents.js";
+import { planMonorepoMigrationReferences } from "#src/infrastructure/repository/monorepo-migration-references.js";
 
 const catalogFiles = [
   "decision-catalog.json",
@@ -132,6 +133,7 @@ export function createChangePlanningOperations() {
       nodes.filter((node) => node.role === "feature" && node.owner !== "repository").map((node) => node.owner)))].sort(),
     observeChangePath,
     observeArchitectureChange,
+    planMonorepoMigrationReferences,
     contentFingerprint,
     catalogFingerprint,
     createClientTestingSeed,

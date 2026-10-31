@@ -5,7 +5,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { seedWorkspace } from "@repoatlas/analyzer/workspace";
-import { createReferenceArchitecture, getArchitectureSeedPlan, resolveApplicationPaths } from "@repoatlas/analyzer/architecture";
+import { createReferenceArchitecture, createServerSeedDesign, getArchitectureSeedPlan, resolveApplicationPaths } from "@repoatlas/analyzer/architecture";
 import { runRepoAtlas } from "@cli/run-cli.js";
 
 const roots = [];
@@ -30,6 +30,21 @@ function tree(root) {
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { force: true, recursive: true })));
 
 describe("CLI change plans", () => {
+  it("renders monorepo scope, tasks and verification commands without feature-only fields", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-monorepo-plan-text-"));
+    roots.push(root);
+    seedWorkspace(root, { design: createServerSeedDesign({ applicationId: "api", root: "services/api", units: ["orders"], starters: false }) });
+    fs.writeFileSync(path.join(root, "request.json"), JSON.stringify({ kind: "add-module", application: "api", unit: "billing", starters: false }));
+    const before = tree(root);
+    const { result, output } = await run(root, ["plan", "request.json", "--format", "text"]);
+    expect(result.ok).toBe(true);
+    expect(output).toContain("application: api");
+    expect(output).toContain("Manual task: wire-server-module");
+    expect(output).toContain("Verify explicitly:");
+    expect(output).not.toContain("undefined");
+    expect(tree(root)).toEqual(before);
+  });
+
   it("returns one deterministic JSON document without writes or extension execution", async () => {
     const root = fixture();
     const before = tree(root);

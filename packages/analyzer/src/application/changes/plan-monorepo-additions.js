@@ -1,0 +1,376 @@
+import { normalizeServerSeedDesign } from "#src/domain/architecture/server-seed.js";
+import { createMonorepoPlanContext, finishMonorepoPlan } from "#src/application/changes/monorepo-plan.js";
+
+const configPath = ".repoatlas/config.yaml";
+const packageNamePattern = /^(?:@[a-z0-9._-]+\/)?[a-z0-9][a-z0-9._-]*$/;
+const applicationIdPattern = /^[a-z][a-z0-9-]*$/;
+const inside = (parent, target) => target === parent || target.startsWith(`${parent}/`);
+const defaultPackageName = (applicationId) => `@repoatlas/${applicationId}`;
+
+function closedRecord(value, label, keys) {
+  if (!value || typeof value !== "object" || Array.isArray(value) ||
+      ![Object.prototype, null].includes(Object.getPrototypeOf(value))) {
+    throw new TypeError(`${label} must be a plain object.`);
+  }
+  for (const key of Reflect.ownKeys(value)) {
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    if (typeof key !== "string" || !keys.includes(key) || !descriptor?.enumerable || !Object.hasOwn(descriptor, "value")) {
+      throw new TypeError(`Unknown or unsupported ${label} field "${String(key)}".`);
+    }
+  }
+  for (const key of keys) if (!Object.hasOwn(value, key)) throw new TypeError(`${label} requires "${key}".`);
+}
+
+function validateRequest(change) {
+  if (!change || typeof change !== "object") throw new TypeError("A monorepo addition change is required.");
+  if (change.kind === "add-server") {
+    closedRecord(change, "add-server change", ["kind", "design", "name"]);
+    const design = normalizeServerSeedDesign(change.design);
+    if (typeof change.name !== "string" || !packageNamePattern.test(change.name)) {
+      throw new TypeError("name must be a valid npm package name.");
+    }
+    return { kind: change.kind, design, name: change.name };
+  }
+  if (change.kind === "add-module") {
+    closedRecord(change, "add-module change", ["kind", "application", "unit", "starters"]);
+    if (typeof change.application !== "string" || !applicationIdPattern.test(change.application)) {
+      throw new TypeError("application must be a lowercase kebab-case application ID.");
+    }
+    if (typeof change.unit !== "string") throw new TypeError("unit must be a server module ID.");
+    if (typeof change.starters !== "boolean") throw new TypeError("starters must be a boolean.");
+    return { ...change };
+  }
+  throw new TypeError('Monorepo additions support only "add-server" and "add-module" changes.');
+}
+
+function jsonObject(source, label) {
+  let value;
+  try { value = JSON.parse(source); } catch (error) { throw new TypeError(`${label} is not valid JSON: ${error.message}`); }
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new TypeError(`${label} must contain a JSON object.`);
+  return value;
+}
+
+function addUnique(array, value) {
+  if (!Array.isArray(array)) throw new TypeError("The explicit monorepo tooling list must be an array.");
+  if (!array.includes(value)) array.push(value);
+}
+
+function addServerTooling(context, root) {
+  const tooling = context.target.tooling;
+  const tsconfig = `${root}/tsconfig.json`;
+  addUnique(tooling.typescript.projects, tsconfig);
+  addUnique(tooling.tools.typecheck.projects, tsconfig);
+  addUnique(tooling.typescript.manifest, `${root}/src/**/*.ts`);
+  addUnique(tooling.typescript.manifest, `${root}/tests/**/*.ts`);
+  const testsRoot = `${root}/tests`;
+  if (!Array.isArray(tooling.testing.roots)) throw new TypeError("The explicit monorepo test roots must be an array.");
+  if (!tooling.testing.roots.some((entry) => entry.path === testsRoot)) {
+    tooling.testing.roots.push({ path: testsRoot, ownership: "external" });
+  }
+}
+
+function addRootScripts(source, packageName, applicationId, usePnpm) {
+  const manifest = jsonObject(source, "Root package.json");
+  const command = (script) => usePnpm
+    ? `pnpm --filter ${packageName} run ${script}`
+    : `npm run ${script} --workspace ${packageName}`;
+  const requested = {
+    [`build:${applicationId}`]: command("build"),
+    [`test:${applicationId}`]: command("test"),
+  };
+  if (manifest.scripts === undefined) manifest.scripts = {};
+  if (!manifest.scripts || typeof manifest.scripts !== "object" || Array.isArray(manifest.scripts)) {
+    return { contents: source, conflicts: Object.keys(requested) };
+  }
+  const conflicts = [];
+  let changed = false;
+  for (const [name, value] of Object.entries(requested)) {
+    if (Object.hasOwn(manifest.scripts, name)) {
+      if (manifest.scripts[name] !== value) conflicts.push(name);
+    } else {
+      manifest.scripts[name] = value;
+      changed = true;
+    }
+  }
+  return { contents: changed ? `${JSON.stringify(manifest, null, 2)}\n` : source, conflicts };
+}
+
+function updateNpmWorkspace(context, operations, root, useNpm) {
+  const state = context.observe("package.json");
+  if (state.kind !== "file") {
+    context.block("root-manifest-unavailable", "package.json", `Root package.json must be a regular file; it is ${state.kind}.`);
+    return { source: null };
+  }
+  let source = context.read("package.json");
+  if (useNpm) {
+    try {
+      const result = operations.addNpmWorkspaceTarget(source, root);
+      if (result.excluded) context.block("workspace-excluded", root, "The root npm workspace patterns exclude the requested server path.");
+      source = result.contents;
+    } catch (error) {
+      context.block("workspace-manifest-invalid", "package.json", error.message);
+    }
+  }
+  return { source };
+}
+
+function addServerWorkspaceIntegration(context, operations, design, name, generatedKnip) {
+  const pnpmState = context.observe("pnpm-workspace.yaml");
+  const usePnpm = pnpmState.kind === "file";
+  if (usePnpm) {
+    try {
+      const before = context.read("pnpm-workspace.yaml");
+      const result = operations.addPnpmWorkspaceTarget(before, design.root);
+      if (result.excluded) context.block("workspace-excluded", design.root, "The pnpm workspace patterns exclude the requested server path.");
+      else if (result.changed) context.update("pnpm-workspace.yaml", result.contents, "monorepo-workspace");
+    } catch (error) {
+      context.block("workspace-manifest-invalid", "pnpm-workspace.yaml", error.message);
+    }
+  }
+
+  const rootManifest = updateNpmWorkspace(context, operations, design.root, !usePnpm);
+  if (rootManifest.source !== null) {
+    const scripts = addRootScripts(rootManifest.source, name, design.applicationId, usePnpm);
+    for (const script of scripts.conflicts) {
+      context.block("root-script-conflict", `package.json:scripts.${script}`, `Preserve the existing root script ${script} and resolve its command before planning.`);
+    }
+    if (scripts.contents !== context.read("package.json")) context.update("package.json", scripts.contents, "monorepo-workspace");
+  }
+
+  const tsconfigState = context.observe("tsconfig.json");
+  if (tsconfigState.kind !== "file") {
+    context.block("typescript-config-unavailable", "tsconfig.json", `Root tsconfig.json must be a regular file; it is ${tsconfigState.kind}.`);
+  } else {
+    try {
+      const before = context.read("tsconfig.json");
+      const result = operations.addTypeScriptReference(before, "tsconfig.json", design.root, context.root);
+      if (result.changed) context.update("tsconfig.json", result.contents, "monorepo-typescript-reference");
+    } catch (error) {
+      context.block("typescript-reference-review", "tsconfig.json", `Add the server project reference manually after resolving the TypeScript configuration: ${error.message}`);
+    }
+  }
+
+  const knipPath = context.target.tooling.tools.knip?.config;
+  const generatedWorkspace = generatedKnip?.workspaces?.[design.root];
+  if (typeof knipPath !== "string" || !generatedWorkspace) {
+    context.task("configure-server-knip", typeof knipPath === "string" ? knipPath : ".repoatlas/knip.json",
+      "Add the server bootstrap, tests and source files to the repository Knip workspace configuration.");
+    return;
+  }
+  const knipState = context.observe(knipPath);
+  if (knipState.kind !== "file") {
+    context.block("knip-config-unavailable", knipPath, `The configured Knip file must be a regular file; it is ${knipState.kind}.`);
+    return;
+  }
+  try {
+    const knip = jsonObject(context.read(knipPath), knipPath);
+    if (!knip.workspaces || typeof knip.workspaces !== "object" || Array.isArray(knip.workspaces)) {
+      context.block("knip-config-shape", knipPath, "The configured Knip file must declare a workspaces object before adding a server.");
+    } else if (Object.hasOwn(knip.workspaces, design.root)) {
+      context.block("knip-workspace-conflict", knipPath, `Knip already declares workspace ${design.root}; preserve its settings and merge the generated server entries manually.`);
+    } else {
+      knip.workspaces[design.root] = generatedWorkspace;
+      context.update(knipPath, `${JSON.stringify(knip, null, 2)}\n`, "monorepo-knip-workspace");
+    }
+  } catch (error) {
+    context.block("knip-config-invalid", knipPath, error.message);
+  }
+}
+
+function checkServerCollisions(context, design, name) {
+  const parsed = context.parsed;
+  const id = design.applicationId;
+  if (Object.hasOwn(parsed.applications, id)) context.block("application-id-exists", `applications.${id}`, "Preserve the declared application and choose an unused application ID.");
+  if (Object.hasOwn(parsed.workspaces, id)) context.block("workspace-id-exists", `workspaces.${id}`, "Preserve the declared workspace and choose an unused workspace ID.");
+  for (const [workspaceId, workspace] of Object.entries(parsed.workspaces)) {
+    if (workspace.root === design.root || inside(workspace.root, design.root) || inside(design.root, workspace.root)) {
+      context.block("workspace-root-conflict", design.root, `The requested server root overlaps workspace ${workspaceId} at ${workspace.root}.`);
+    }
+    const state = context.observe(workspace.manifest);
+    if (state.kind === "file") {
+      try {
+        const manifest = jsonObject(context.read(workspace.manifest), workspace.manifest);
+        if (manifest.name === name) context.block("package-name-exists", workspace.manifest, `Package name ${name} is already used by workspace ${workspaceId}.`);
+      } catch (error) {
+        context.block("workspace-manifest-invalid", workspace.manifest, error.message);
+      }
+    }
+  }
+  for (const [packageId, pkg] of Object.entries(parsed.packages)) {
+    if (pkg.name === name) context.block("package-name-exists", `packages.${packageId}.name`, `Package name ${name} is already declared.`);
+  }
+  const rootManifestState = context.observe("package.json");
+  if (rootManifestState.kind === "file") {
+    try {
+      const manifest = jsonObject(context.read("package.json"), "package.json");
+      if (manifest.name === name) context.block("package-name-exists", "package.json", `Package name ${name} is already used by the repository root.`);
+    } catch (error) {
+      context.block("root-manifest-invalid", "package.json", error.message);
+    }
+  }
+}
+
+function planServer(context, change, operations) {
+  const { design, name } = change;
+  if (context.parsed?.configVersion !== 2) throw new TypeError("add-server requires the explicit configVersion 2 repository model.");
+  if (typeof operations.createServerSeedProject !== "function") throw new TypeError("add-server requires the server seed project renderer.");
+  const project = operations.createServerSeedProject(design);
+  const configEntry = project.entries.find((entry) => entry.path === configPath && entry.kind === "file");
+  const knipEntry = project.entries.find((entry) => entry.path === ".repoatlas/knip.json" && entry.kind === "file");
+  if (!configEntry || !knipEntry) throw new TypeError("The server seed renderer must include its complete config and Knip workspace declarations.");
+  const generatedConfig = jsonObject(configEntry.content, configPath);
+  const generatedKnip = jsonObject(knipEntry.content, ".repoatlas/knip.json");
+  checkServerCollisions(context, design, name);
+  const rootState = context.observe(design.root);
+  if (rootState.kind !== "missing") {
+    context.block(rootState.kind === "symlink" ? "symlink-target" : "server-root-collision", design.root,
+      `The requested server root is ${rootState.kind}; preserve existing files and choose an unused root.`);
+  }
+  if (context.blockers.length) {
+    return finishMonorepoPlan(context, {
+      change,
+      scope: { kind: "application", application: design.applicationId, module: null, path: design.root },
+      summary: { kind: "add-server", application: design.applicationId, name, root: design.root, units: design.units },
+    });
+  }
+
+  if (!Object.hasOwn(context.target.workspaces, design.applicationId)) {
+    context.target.workspaces[design.applicationId] = structuredClone(generatedConfig.workspaces[design.applicationId]);
+  }
+  if (!Object.hasOwn(context.target.applications, design.applicationId)) {
+    context.target.applications[design.applicationId] = structuredClone(generatedConfig.applications[design.applicationId]);
+  }
+  addServerTooling(context, design.root);
+  addServerWorkspaceIntegration(context, operations, design, name, generatedKnip);
+
+  const oldName = defaultPackageName(design.applicationId);
+  for (const entry of project.entries) {
+    if (entry.kind === "directory") {
+      if (entry.path === design.root || entry.path.startsWith(`${design.root}/`)) context.mkdir(entry.path);
+      continue;
+    }
+    if (entry.kind !== "file" || entry.path === "package.json" || entry.path === configPath || entry.path === ".repoatlas/knip.json") continue;
+    let contents = entry.content.replaceAll(oldName, name);
+    if (entry.path === `${design.root}/package.json`) {
+      const manifest = jsonObject(contents, entry.path);
+      manifest.name = name;
+      contents = `${JSON.stringify(manifest, null, 2)}\n`;
+    } else if (entry.path === `${design.root}/tsconfig.json`) {
+      const tsconfig = jsonObject(contents, entry.path);
+      tsconfig.compilerOptions ??= {};
+      tsconfig.compilerOptions.composite = true;
+      contents = `${JSON.stringify(tsconfig, null, 2)}\n`;
+    }
+    if (entry.path.startsWith(`${design.root}/`)) context.create(entry.path, contents, "server-seed");
+  }
+  return finishMonorepoPlan(context, {
+    change,
+    scope: { kind: "application", application: design.applicationId, module: null, path: design.root },
+    summary: { kind: "add-server", application: design.applicationId, name, root: design.root, units: design.units },
+  });
+}
+
+function remapModuleEntry(entry, design, unit, application) {
+  const defaultBase = `${design.root}/src/modules/${unit}`;
+  const targetBase = `${design.root}/${application.architecture.directories.units}/${unit}`;
+  if (entry.path !== defaultBase && !entry.path.startsWith(`${defaultBase}/`)) return null;
+  const suffix = entry.path.slice(defaultBase.length).replace(/^\//, "");
+  const parts = suffix ? suffix.split("/") : [];
+  if (parts[0] === "index.ts") parts[0] = application.architecture.entries.assembly;
+  else if (parts[0] && Object.hasOwn(application.architecture.layers, parts[0])) {
+    parts[0] = application.architecture.layers[parts[0]];
+  }
+  const relative = parts.join("/");
+  const targetPath = relative ? `${targetBase}/${relative}` : targetBase;
+  let contents = entry.content;
+  if (entry.kind === "file" && suffix === "index.ts") {
+    contents = contents.replace("./composition/fastify-plugin.js", `./${application.architecture.layers.composition}/fastify-plugin.js`);
+  }
+  return { ...entry, path: targetPath, content: contents };
+}
+
+function planModule(context, change, operations) {
+  if (context.parsed?.configVersion !== 2) throw new TypeError("add-module requires the explicit configVersion 2 repository model.");
+  const application = context.target.applications?.[change.application];
+  const workspace = context.parsed.workspaces?.[application?.workspaceId];
+  if (!application || !workspace) {
+    context.block("application-unknown", `applications.${change.application}`, "Choose an application declared in the explicit repository configuration.");
+    return finishMonorepoPlan(context, {
+      change,
+      scope: { kind: "application", application: change.application, module: change.unit, path: "" },
+      summary: { kind: "add-module", application: change.application, unit: change.unit, starters: change.starters },
+    });
+  }
+  if (application.profile?.id !== "node-server" || application.architecture?.profile !== "module-layered" || !application.architecture.fastify) {
+    context.block("application-not-server", `applications.${change.application}`, "add-module requires an application with the declared Node server architecture and Fastify registration contract.");
+    return finishMonorepoPlan(context, {
+      change,
+      scope: { kind: "application", application: change.application, module: change.unit, path: workspace.root },
+      summary: { kind: "add-module", application: change.application, unit: change.unit, starters: change.starters },
+    });
+  }
+  const design = normalizeServerSeedDesign({
+    apiVersion: "repoatlas.server-seed-design/v1",
+    applicationId: change.application,
+    root: workspace.root,
+    units: [change.unit],
+    starters: change.starters,
+    example: false,
+    registration: application.architecture.fastify.registration,
+  });
+  if (application.units.includes(change.unit)) context.block("module-exists", `applications.${change.application}.units`, `Module ${change.unit} is already declared; preserve its files and choose an unused module ID.`);
+  if (Object.hasOwn(application.architecture.modules, change.unit)) context.block("module-architecture-exists", `applications.${change.application}.architecture.modules.${change.unit}`, "Preserve the existing module architecture declaration and resolve its ownership before planning.");
+  const targetRoot = `${workspace.root}/${application.architecture.directories.units}/${change.unit}`;
+  const rootState = context.observe(targetRoot);
+  if (rootState.kind !== "missing") {
+    context.block(rootState.kind === "symlink" ? "symlink-target" : "module-path-collision", targetRoot,
+      `The new module path is ${rootState.kind}; preserve existing files and choose another module ID.`);
+  }
+  if (context.blockers.length) {
+    return finishMonorepoPlan(context, {
+      change,
+      scope: { kind: "application", application: change.application, module: change.unit, path: targetRoot },
+      summary: { kind: "add-module", application: change.application, unit: change.unit, root: workspace.root, starters: change.starters },
+    });
+  }
+
+  const generated = operations.createServerSeedProject(design);
+  const generatedArchitecture = generated.architecture;
+  const moduleDeclaration = generatedArchitecture.modules[change.unit];
+  const moduleEntry = generatedArchitecture.fastify.modules[change.unit];
+  if (!moduleDeclaration || !moduleEntry) throw new TypeError("The server seed renderer did not return the requested module contract.");
+
+  application.units = [...new Set([...application.units, change.unit])].sort();
+  application.architecture.modules[change.unit] = structuredClone(moduleDeclaration);
+  application.architecture.fastify.modules[change.unit] = `${application.architecture.directories.units}/${change.unit}/${application.architecture.entries.assembly}`;
+  if (application.architecture.fastify.registration === "autoload") {
+    const autoloadPath = `${application.architecture.directories.units}/*/${application.architecture.entries.assembly}`;
+    application.architecture.fastify.autoloadEntries ??= [];
+    if (!application.architecture.fastify.autoloadEntries.includes(autoloadPath)) application.architecture.fastify.autoloadEntries.push(autoloadPath);
+  }
+
+  const entries = generated.entries.map((entry) => remapModuleEntry(entry, design, change.unit, application)).filter(Boolean)
+    .sort((left, right) => left.path.split("/").length - right.path.split("/").length || left.path.localeCompare(right.path));
+  for (const entry of entries) {
+    if (entry.kind === "directory") context.mkdir(entry.path);
+    else context.create(entry.path, entry.content, "server-seed-module");
+  }
+  const wiringPath = `${workspace.root}/${application.architecture.directories.assembly}/${application.architecture.entries.assembly}`;
+  context.task("wire-server-module", wiringPath,
+    `Register the new module through the existing Fastify application assembly, or verify that the declared autoload configuration discovers ${change.unit}.`);
+
+  return finishMonorepoPlan(context, {
+    change,
+    scope: { kind: "application", application: change.application, module: change.unit, path: targetRoot },
+    summary: { kind: "add-module", application: change.application, unit: change.unit, root: workspace.root, starters: change.starters },
+  });
+}
+
+/** Plan a server workspace or a module addition inside an existing server application. */
+export function planMonorepoAddition(input = {}, operations) {
+  const change = validateRequest(input.change);
+  const context = createMonorepoPlanContext({ root: input.root, change: input.change }, operations);
+  return change.kind === "add-server"
+    ? planServer(context, change, operations)
+    : planModule(context, change, operations);
+}

@@ -6,6 +6,8 @@ import {
 } from "#src/application/changes/plan-repository-change.js";
 import { getArchitectureSeedPlan } from "#src/composition/architecture.js";
 import { createChangePlanningOperations } from "#src/infrastructure/workspace/change-planning-operations.js";
+import { createServerSeedProject } from "#src/composition/server-seed.js";
+import { observeMonorepoChange } from "#src/composition/monorepo-change-observation.js";
 
 /**
  * @typedef {ReturnType<typeof createChangePlanningOperations> & {
@@ -14,7 +16,7 @@ import { createChangePlanningOperations } from "#src/infrastructure/workspace/ch
  * }} ChangePlanningOperations
  */
 /** @type {ChangePlanningOperations} */
-const operations = { ...createChangePlanningOperations(), getArchitectureSeedPlan, compareArchitectureContracts };
+const operations = { ...createChangePlanningOperations(), getArchitectureSeedPlan, compareArchitectureContracts, createServerSeedProject, observeMonorepoChange };
 
 /** Compose synchronous repository observations with the browser-safe planner. */
 export function planRepositoryChange(input = {}) {

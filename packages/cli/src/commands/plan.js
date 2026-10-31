@@ -11,7 +11,9 @@ function planText(plan) {
       ? plan.operations.length ? "Execution: mechanical operations can be applied; semantic tasks remain and verification will not run"
         : "Execution: semantic tasks remain; no mechanical operations to apply"
       : "Execution: unavailable";
-  const scopeLabel = plan.scope.kind === "repository" ? `Repository (${plan.scope.path})` : `Feature: ${plan.scope.feature} (${plan.scope.path})`;
+  const identity = plan.scope.feature ?? plan.scope.application ?? plan.scope.packageId ?? plan.scope.owner?.id ?? "repository";
+  const scopeLabel = plan.scope.kind === "repository" ? `Repository (${plan.scope.path})` :
+    `${plan.scope.kind === "feature" ? "Feature" : plan.scope.kind}: ${identity} (${plan.scope.path ?? "declared contract"})`;
   const lines = [`RepoAtlas change plan — ${plan.status}`, `Plan: ${plan.id}`, scopeLabel,
     `${execution}; this is a review document. Checks: not run.`];
   if (plan.comparison) lines.push(comparisonText(plan.comparison));
@@ -32,13 +34,15 @@ function planText(plan) {
     lines.push(...portsAndAdaptersText("Recognized relations under target assessment", transition.relations?.targetAssessment));
     lines.push("Before and after file/import lists show the same current filesystem; the preview performs no migration or semantic verification.");
   }
-  for (const choice of plan.choices.explicit) lines.push(`Explicit: ${choice.field}: ${JSON.stringify(choice.before)} -> ${JSON.stringify(choice.after)}`);
+  for (const choice of plan.choices.explicit ?? []) lines.push(`Explicit: ${choice.field}: ${JSON.stringify(choice.before)} -> ${JSON.stringify(choice.after)}`);
   for (const choice of plan.choices.effective) lines.push(`Effective: ${choice.id}: ${choice.before?.value ?? "none"} -> ${choice.after?.value ?? "none"} (module: ${choice.after?.module}; scope: ${choice.after?.scope}; source: ${choice.after?.source})`);
-  for (const operation of plan.operations) lines.push(`Operation: ${operation.kind} ${operation.path}${operation.to ? ` -> ${operation.to}` : ""} (${operation.automatic ? "mechanical" : "manual"}) — ${operation.reason.message}`);
-  for (const binding of plan.policies.bindings) lines.push(`Declared policy: ${binding.id} (checks not run)`);
+  for (const operation of plan.operations) lines.push(`Operation: ${operation.kind} ${operation.path}${operation.to ? ` -> ${operation.to}` : ""} (${operation.automatic ? "mechanical" : "manual"}) — ${operation.reason.message ?? operation.reason.code}`);
+  for (const binding of plan.policies.bindings ?? []) lines.push(`Declared policy: ${binding.id} (checks not run)`);
   for (const control of plan.policies.controls) lines.push(`Policy change: ${control.field}; weakening: ${control.weakening}; ${control.reasons.join(", ")}; before: ${JSON.stringify(control.before)}; after: ${JSON.stringify(control.after)}`);
   for (const entrypoint of plan.impact.publicEntrypoints) lines.push(`Public entrypoint: ${entrypoint}`);
   for (const dependency of plan.impact.imports) lines.push(`Import: ${dependency.path} -> ${dependency.specifier} (${dependency.status}; target: ${dependency.target ?? "unknown"})`);
+  for (const consumer of plan.impact.consumers ?? []) lines.push(`Affected consumer: ${consumer}`);
+  for (const command of plan.monorepoChange?.verification.commands ?? []) lines.push(`Verify explicitly: ${command}`);
   for (const blocker of plan.blockers) lines.push(`Blocker: ${blocker.code} ${blocker.path ?? ""} — ${blocker.message}`);
   for (const task of plan.tasks) {
     lines.push(`Manual task: ${task.code} ${task.path ?? task.field ?? ""} — ${task.message}`);

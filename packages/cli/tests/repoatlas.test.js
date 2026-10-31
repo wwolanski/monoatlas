@@ -162,6 +162,39 @@ describe("repoatlas CLI", () => {
     expect(fs.readFileSync(configPath, "utf8")).toBe("rules: {}\n");
   });
 
+  it("proposes workspace adoption in JSON and text without requiring config or writing files", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-cli-adoption-"));
+    roots.push(root);
+    const manifest = '{\n  "name": "existing-root",\n  "workspaces": ["apps/*"]\n}\n';
+    fs.writeFileSync(path.join(root, "package.json"), manifest);
+    fs.mkdirSync(path.join(root, "apps/server/src"), { recursive: true });
+    fs.writeFileSync(path.join(root, "apps/server/package.json"), JSON.stringify({ name: "existing-server" }));
+    const before = snapshot(root);
+
+    const jsonOutput = [];
+    const jsonResult = await runRepoAtlas({
+      root,
+      argv: ["init", "--proposal", "--format", "json"],
+      write: (line) => jsonOutput.push(line),
+    });
+    const proposal = JSON.parse(jsonOutput.join(""));
+    expect(jsonResult).toMatchObject({ ok: true, command: "init" });
+    expect(proposal).toMatchObject({
+      apiVersion: "repoatlas.workspace-adoption-proposal/v1",
+      command: "init",
+      ok: true,
+      configCandidate: null,
+      suggestedWorkspaces: { "apps/server": { assignment: null } },
+    });
+    expect(snapshot(root)).toEqual(before);
+
+    const textOutput = [];
+    await runRepoAtlas({ root, argv: ["init", "--proposal", "--format", "text"], write: (line) => textOutput.push(line) });
+    expect(textOutput.join("\n")).toContain("RepoAtlas workspace adoption proposal");
+    expect(textOutput.join("\n")).toContain("configuration candidate remains incomplete");
+    expect(snapshot(root)).toEqual(before);
+  });
+
   it("reports v1 config without writes and lets explicit init recreate config while preserving manual files", async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-cli-v1-reinit-"));
     roots.push(root);

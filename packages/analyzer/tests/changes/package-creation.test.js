@@ -158,8 +158,8 @@ describe("add-package change planning", () => {
     expect(manifest.private).toBe(source ? true : undefined);
     const entry = planned.operations.find((operation) => operation.path === "packages/money/src/index.ts");
     expect(entry.contents).toBe("export {};\n");
-    expect(planned.tasks).toEqual([]);
-    expect(planned.status).toBe("reviewable");
+    expect(planned.tasks).toContainEqual(expect.objectContaining({ code: "install-dependencies", automatic: false }));
+    expect(planned.status).toBe("requires-work");
   });
 
   it("rejects unknown request fields and blocks duplicate IDs, roots, and names", () => {
