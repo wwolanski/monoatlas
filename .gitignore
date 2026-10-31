@@ -6,3 +6,4 @@ playwright-report/
 coverage/
 *.tgz
 .kilo/
+tmp/
