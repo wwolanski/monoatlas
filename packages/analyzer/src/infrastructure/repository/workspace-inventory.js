@@ -9,6 +9,7 @@ import { resolvePackageRoles } from "#src/domain/architecture/package-contract.j
 
 const omittedDirectories = new Set(["node_modules", ".git", ".codegraph", "dist", "build", "coverage", ".cache", ".vite"]);
 const sourcePattern = /\.(?:[cm]?[jt]sx?)$/;
+const rootViteConfigPattern = /^vite\.config\.[cm]?[jt]sx?$/i;
 const inside = (parent, child) => parent === "." || parent === child || child.startsWith(`${parent}/`);
 export const repositoryPath = (root, filename) => path.relative(root, filename).split(path.sep).join("/") || ".";
 
@@ -149,6 +150,8 @@ export function discoverWorkspaceInventory({ root, config }) {
     if (!node?.managed || ignored) { inventory.excluded.push({ path: filename, reason: ignored ? "configured-ignore" : "unmanaged", workspaceId: node?.id ?? null }); continue; }
     const location = resolveRepositoryOwner(observedModel, filename);
     inventory.files.push({ path: filename, workspaceId: node.id, owner: location.owner ?? node.owner, role: location.role,
+      toolingConfig: path.posix.dirname(path.posix.relative(node.root, filename)) === "." &&
+        rootViteConfigPattern.test(path.posix.basename(filename)),
       testOnly: /(?:^|\/)(?:tests?|__tests__|fixtures|__fixtures__)(?:\/|$)|\.(?:test|spec)\.[^.]+$/.test(filename),
       host: node.profile?.id === "react-client" || node.capabilities?.includes("browser") && !node.capabilities.includes("node") ? "browser" : "node",
       hosts: node.capabilities?.length ? [...new Set(node.capabilities.map((capability) => capability === "browser" ? "browser" : "node"))] : [node.profile?.id === "react-client" ? "browser" : "node"] });

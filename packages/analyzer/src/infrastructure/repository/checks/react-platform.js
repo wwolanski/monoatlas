@@ -6,6 +6,7 @@ import semver from "semver";
 import runtimeCatalog from "#src/domain/architecture/seed-runtime-catalog.json" with { type: "json" };
 import { createDiagnostic } from "#src/domain/diagnostics/diagnostic.js";
 import { getRuleControl } from "#src/domain/rules/rule-controls.js";
+import { resolveRepositoryRoot } from "#src/infrastructure/repository/repository-root.js";
 import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";
 
 const RULE_IDS = ["DEPS-008", "DEPS-009", "DEPS-010", "DEPS-011", "DEPS-012", "DEPS-013"];
@@ -139,7 +140,8 @@ function packageProblems(packageName, supportedVersion, manifest, installedVersi
 
 /** Require React and React DOM in the package that owns the configured source root. */
 export function checkReactPlatform({ root = process.cwd(), paths = {}, ruleControls = {} } = {}) {
-  const absoluteRoot = fs.realpathSync(path.resolve(root));
+  const scopeRoot = fs.realpathSync(path.resolve(root));
+  const absoluteRoot = fs.realpathSync(resolveRepositoryRoot(scopeRoot));
   const controls = Object.fromEntries(RULE_IDS.map((ruleId) => [ruleId, getRuleControl(ruleControls, ruleId)]));
   for (const [ruleId, control] of Object.entries(controls)) {
     if (Object.keys(control.options).length > 0) throw new TypeError(`rules.${ruleId}.options does not accept options`);
@@ -147,8 +149,8 @@ export function checkReactPlatform({ root = process.cwd(), paths = {}, ruleContr
   if (RULE_IDS.every((ruleId) => !controls[ruleId].enabled)) return [];
 
   const source = typeof paths.source === "string" && paths.source !== ""
-    ? path.resolve(absoluteRoot, paths.source)
-    : absoluteRoot;
+    ? path.resolve(scopeRoot, paths.source)
+    : scopeRoot;
   const manifestPath = packageManifestPath(absoluteRoot, source);
   const relativeManifest = path.relative(absoluteRoot, manifestPath).split(path.sep).join("/") || "package.json";
   if (RULE_IDS.every((ruleId) => !controls[ruleId].enabled || !isRuleEnabled(ruleControls, ruleId, relativeManifest, { root: absoluteRoot }))) return [];

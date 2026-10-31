@@ -129,7 +129,7 @@ export function evaluateWorkspaceGraphResult(graph) {
     }
 
     if (text(edge.packageName) && !sameWorkspaceReference && from?.managed === true && managedOwner(from.owner) &&
-        (edge.runtime ?? edge.kind) === "value" && edge.testOnly !== true && object(from.manifest) &&
+        (edge.runtime ?? edge.kind) === "value" && edge.testOnly !== true && edge.toolingConfig !== true && object(from.manifest) &&
         declaredIn(from.manifest, ["devDependencies"], edge.packageName) &&
         !declaredIn(from.manifest, productionSections, edge.packageName)) {
       findings.push(finding(RULE.productionDependency, edge, `Production value import "${edge.packageName}" is declared only as a devDependency. Declare the runtime contract in dependencies, or use a role-appropriate peerDependencies or optionalDependencies entry.`));

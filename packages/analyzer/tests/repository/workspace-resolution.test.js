@@ -9,6 +9,7 @@ import { createWorkspaceResolver } from "../../src/infrastructure/repository/wor
 import { observeWorkspaceImports } from "../../src/infrastructure/repository/workspace-imports.js";
 import { createResolverContext } from "../../src/infrastructure/repository/resolver-context.js";
 import { resolvePackageTarget } from "../../src/infrastructure/repository/package-target.js";
+import { evaluateWorkspaceGraphResult } from "../../src/domain/architecture/workspace-graph.js";
 
 const roots = [];
 afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }); });
@@ -189,5 +190,25 @@ describe("R2 shared workspace resolver", () => {
     expect(observe([project]).edges[0]).toMatchObject({ kind: "type", runtime: "value", status: "resolved" });
     project.options.verbatimModuleSyntax = false;
     expect(observe([project]).edges[0]).toMatchObject({ kind: "type", runtime: "erased" });
+  });
+
+  it("treats Vite config imports as tooling while preserving production dependency findings", () => {
+    const { root, config, inventory } = fixture();
+    write(root, "services/api/package.json", {
+      name: "@shop/api", version: "1.0.0", devDependencies: { vite: "^6.0.0" },
+    });
+    write(root, "services/api/vite.config.ts", 'import { defineConfig } from "vite";\nexport default defineConfig({});\n');
+    write(root, "services/api/src/runtime.ts", 'import { defineConfig } from "vite";\nvoid defineConfig({});\n');
+    write(root, "node_modules/vite/package.json", { name: "vite", version: "6.0.0", main: "index.js" });
+    write(root, "node_modules/vite/index.js", "exports.defineConfig = (config) => config;\n");
+
+    const graph = observeWorkspaceImports({ root, config, inventory: inventory(), projects: [], resolverContext: createResolverContext() });
+    const configEdge = graph.edges.find((edge) => edge.path === "services/api/vite.config.ts");
+    const productionEdge = graph.edges.find((edge) => edge.path === "services/api/src/runtime.ts");
+
+    expect(configEdge).toMatchObject({ status: "resolved", toolingConfig: true, packageName: "vite" });
+    expect(productionEdge).toMatchObject({ status: "resolved", toolingConfig: false, packageName: "vite" });
+    expect(evaluateWorkspaceGraphResult(graph).findings.map(({ ruleId, path }) => ({ ruleId, path })))
+      .toEqual([{ ruleId: "DEPS-015", path: "services/api/src/runtime.ts" }]);
   });
 });

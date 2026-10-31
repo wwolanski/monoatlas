@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { normalizeKnipReport } from "#src/infrastructure/knip/knip.js";
+import { normalizeKnipReport, resolveKnipRuntime } from "#src/infrastructure/knip/knip.js";
 import {
   invokeWorkspaceTool, workspaceOwnerForPath, workspaceToolConfig, workspaceToolErrorMessage,
   workspaceToolRequireFrom, workspaceToolStatusRecord,
@@ -21,9 +21,7 @@ export function runWorkspaceKnip(root, config, inventory, timeoutMs) {
   }
   try {
     const require = workspaceToolRequireFrom(import.meta.url);
-    const packagePath = require.resolve("knip/package.json");
-    const manifest = JSON.parse(fs.readFileSync(packagePath, "utf8"));
-    const bin = path.resolve(path.dirname(packagePath), typeof manifest.bin === "string" ? manifest.bin : manifest.bin.knip);
+    const { bin, version } = resolveKnipRuntime(require);
     const ruleControls = tooling.rules ?? {};
     // Native v2 workspace graph owns DEPS-003/005; Knip must not duplicate them.
     const issueTypes = ["files", "exports", "types", "enumMembers", "duplicates", "dependencies", "devDependencies", "unresolved"];
@@ -37,7 +35,7 @@ export function runWorkspaceKnip(root, config, inventory, timeoutMs) {
     }
     if (result.signal || ![0, 1].includes(result.status)) throw new Error((result.stderr || result.stdout || `Knip terminated (${result.signal ?? result.status}).`).trim());
     const report = JSON.parse(result.stdout ?? "");
-    const normalized = normalizeKnipReport(report, { root, ruleControls, ignores: tooling.ignores ?? [], version: manifest.version });
+    const normalized = normalizeKnipReport(report, { root, ruleControls, ignores: tooling.ignores ?? [], version });
     const reportedOwners = new Set((report.issues ?? []).map((entry) => entry.file && workspaceOwnerForPath(root, inventory, path.resolve(root, entry.file))).filter(Boolean).map((node) => node.id));
     const records = [workspaceToolStatusRecord({ executor, owner, status: "completed", kind: "repository", coverage: "unknown", paths: [], description: "Knip completed; JSON provides issue locations but does not prove complete per-owner project coverage." })];
     return { diagnostics: normalized.diagnostics, errors: [], records, reportedOwners: [...reportedOwners].sort() };

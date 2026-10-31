@@ -82,15 +82,14 @@ export const KNIP_ISSUE_RULES = Object.freeze({
   },
 });
 
-function resolveKnipRuntime() {
-  const require = createRequire(import.meta.url);
+export function resolveKnipRuntime(require = createRequire(import.meta.url)) {
   const entry = require.resolve("knip");
   const packageRoot = path.resolve(path.dirname(entry), "..");
   const manifest = JSON.parse(
     fs.readFileSync(path.join(packageRoot, "package.json"), "utf8"),
   );
   return {
-    bin: path.join(packageRoot, "bin", "knip.js"),
+    bin: path.resolve(packageRoot, typeof manifest.bin === "string" ? manifest.bin : manifest.bin.knip),
     version: manifest.version,
   };
 }

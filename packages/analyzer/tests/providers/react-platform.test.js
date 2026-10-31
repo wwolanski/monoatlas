@@ -68,6 +68,13 @@ describe("React package dependency requirements", () => {
     expect(checkReactPlatform({ root, paths: { source: "apps/web/src" } })).toEqual([]);
   });
 
+  it("resolves installed React from the repository root for a scoped workspace check", () => {
+    const root = createRoot({ appDependencies: supportedDependencies, versions: reactVersions });
+    fs.mkdirSync(path.join(root, ".repoatlas"));
+
+    expect(checkReactPlatform({ root: path.join(root, "apps/web"), paths: { source: "src" } })).toEqual([]);
+  });
+
   it("does not resolve React from node_modules above the repository root", () => {
     const parentDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-react-parent-"));
     roots.push(parentDirectory);

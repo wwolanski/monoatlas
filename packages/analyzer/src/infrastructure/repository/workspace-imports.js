@@ -80,7 +80,8 @@ export function observeWorkspaceImports({ root, config, inventory, projects, res
       const typeResolution = fact.kind === "type" && runtime === "value" ? resolver.resolve({ ...file, ...fact, host }) : null;
       if (config && resolution.sourceTarget && !resolution.sourceTarget.startsWith("..")) resolution.toOwner = resolveRepositoryOwner(config.model, resolution.sourceTarget).owner ?? resolution.toOwner;
       edges.push({ ...fact, ...resolution, runtime, ...(typeResolution ? { typeResolution } : {}), ...(runtime === "unknown" ? { runtimeReason: "Inline type modifiers need an unambiguous compiler emit mode; verbatimModuleSyntax can retain an empty runtime import/re-export." } : {}),
-        path: file.path, host, fromWorkspaceId: file.workspaceId, fromOwner: file.owner, testOnly: file.testOnly });
+        path: file.path, host, fromWorkspaceId: file.workspaceId, fromOwner: file.owner,
+        testOnly: file.testOnly, toolingConfig: file.toolingConfig === true });
     }
   }
   const manifestEdges = inventory.nodes.flatMap((node) => ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"].flatMap((kind) =>
