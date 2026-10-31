@@ -11,14 +11,16 @@ const r3Path = path.join(repositoryRoot, "docs/plans/monorepo-1.0.0/implementati
 const r4Path = path.join(repositoryRoot, "docs/plans/monorepo-1.0.0/implementation/r4-registry-baseline.json");
 const r5Path = path.join(repositoryRoot, "docs/plans/monorepo-1.0.0/implementation/r5-registry-baseline.json");
 const r6Path = path.join(repositoryRoot, "docs/plans/monorepo-1.0.0/implementation/r6-registry-baseline.json");
+const r7Path = path.join(repositoryRoot, "docs/plans/monorepo-1.0.0/implementation/r7-registry-baseline.json");
 const currentCounts = { total: 234, rule: 233, "project-validation": 1 };
-const currentApiVersion = "repoatlas.monorepo-r6-registry-baseline/v1";
+const currentApiVersion = "repoatlas.monorepo-r7-registry-baseline/v1";
 const acceptanceCorpora = [["server-runtime", "scripts/acceptance/server-runtime.mjs",
   "Fastify seed, static transport requirements and emitted process lifecycle installed-consumer scenarios."],
-["system-runtime", "scripts/acceptance/system-runtime.mjs", "Client/server contracts, real browser transport, integration activation and durable PostgreSQL installed-consumer scenarios."]];
+["system-runtime", "scripts/acceptance/system-runtime.mjs", "Client/server contracts, real browser transport, integration activation and durable PostgreSQL installed-consumer scenarios."],
+["quality-tools", "scripts/acceptance/quality-knip.mjs", "Knip analysis modes, configuration, workspace/source mapping and execution integrity installed-consumer scenarios."]];
 
 describe("stage-specific registry baselines", () => {
-  it("keeps R0 through R5 historical while checking current R6 registry counts", () => {
+  it("keeps R0 through R6 historical while checking current R7 registry counts", () => {
     const r0 = JSON.parse(fs.readFileSync(r0Path, "utf8"));
     expect(r0.apiVersion).toBe("repoatlas.monorepo-r0-registry-baseline/v1");
     expect(r0.counts).toEqual({ total: 200, rule: 199, "project-validation": 1 });
@@ -35,6 +37,9 @@ describe("stage-specific registry baselines", () => {
     const r5 = JSON.parse(fs.readFileSync(r5Path, "utf8"));
     expect(r5.apiVersion).toBe("repoatlas.monorepo-r5-registry-baseline/v1");
     expect(r5.counts).toEqual({ total: 228, rule: 227, "project-validation": 1 });
+    const r6 = JSON.parse(fs.readFileSync(r6Path, "utf8"));
+    expect(r6.apiVersion).toBe("repoatlas.monorepo-r6-registry-baseline/v1");
+    expect(r6.counts).toEqual(currentCounts);
 
     const current = buildBaseline({ expectedCounts: currentCounts, apiVersion: currentApiVersion,
       additionalAcceptanceCorpora: acceptanceCorpora });
@@ -47,8 +52,8 @@ describe("stage-specific registry baselines", () => {
       .toThrow(/Built-in registry count changed/);
   });
 
-  it("keeps the R6 snapshot synchronized with the shared builder", () => {
-    const snapshot = fs.readFileSync(r6Path, "utf8");
+  it("keeps the R7 snapshot synchronized with the shared builder", () => {
+    const snapshot = fs.readFileSync(r7Path, "utf8");
     const current = buildBaseline({ expectedCounts: currentCounts, apiVersion: currentApiVersion,
       additionalAcceptanceCorpora: acceptanceCorpora });
     expect(snapshot).toBe(serializeBaseline(current) + "\n");

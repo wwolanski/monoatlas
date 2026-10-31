@@ -101,6 +101,20 @@ function projectForFile({ root, packageRoot, pkg, projects, file }) {
   return null;
 }
 
+function packageRuntimeScopes(root, pkg, files, inventory) {
+  const groups = new Map();
+  for (const file of files) {
+    const filename = relative(root, file);
+    const fact = inventory.files.find((entry) => entry.path === filename);
+    const entries = Object.values(pkg.contract?.entries ?? {}).filter((entry) => path.posix.join(pkg.root, entry.source) === filename);
+    const capabilities = fact?.toolingConfig ? ["node"] : entries.length ? [...new Set(entries.flatMap((entry) => entry.capabilities))] : pkg.capabilities;
+    const key = [...capabilities].sort().join(":");
+    if (!groups.has(key)) groups.set(key, { files: [], capabilities });
+    groups.get(key).files.push(filename);
+  }
+  return [...groups.values()];
+}
+
 function membershipIssue({ root, file, owner, reason }) {
   const filePath = relative(root, file);
   const message = `TypeScript file ${filePath} is ${reason}; it was not parsed by ESLint.`;
@@ -261,7 +275,8 @@ export function runWorkspacePackageAnalysis({
       const lintConfig = { ...packageConfig, typescript: { ...packageConfig.typescript,
         lintProject: project ? relative(repositoryRoot, path.resolve(repositoryRoot, project.path)) : null } };
       try {
-        const lint = runWorkspaceClientLint({ root: repositoryRoot, config: lintConfig, files: groupFiles, timeoutMs });
+        const lint = runWorkspaceClientLint({ root: repositoryRoot, config: lintConfig, files: groupFiles, timeoutMs, clientRuntime: false,
+          packageRuntime: packageRuntimeScopes(repositoryRoot, pkg, groupFiles, inventory) });
         const result = addLintResult({ root: repositoryRoot, owner, files: groupFiles, lint, diagnostics, execution });
         lintMessages.push(...result.messages);
         observedFiles.push(...result.observedPaths);

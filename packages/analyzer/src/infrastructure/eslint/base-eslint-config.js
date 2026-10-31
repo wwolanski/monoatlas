@@ -57,6 +57,7 @@ import {
   publicEntrypointOptions,
 } from "#src/infrastructure/eslint/eslint-rule-options.js";
 import { testFilePatterns } from "#src/infrastructure/repository/test-policy.js";
+import { resolveClientTesting } from "#src/domain/architecture/client-testing.js";
 import { normalizeRuleControls } from "#src/domain/rules/rule-controls.js";
 import { adaptTypeScriptRuleConfig } from "#src/infrastructure/eslint/typescript-rule-adapter.js";
 
@@ -165,7 +166,7 @@ export function hasBuiltinEslintExecutor(executor) {
     typeof plugins[namespace]?.rules?.[executor.rule.slice(separator + 1)]?.create === "function";
 }
 
-export function createBaseEslintConfig({ effectiveConfig, resolverContext }) {
+export function createBaseEslintConfig({ effectiveConfig, resolverContext, clientRuntime = true, packageRuntime = null }) {
   const architecture = normalizeArchitecture(effectiveConfig.architecture);
   if (architecture) createReferenceArchitecture({ architecture, paths: effectiveConfig.paths });
   const { paths, typescript } = effectiveConfig;
@@ -207,6 +208,21 @@ export function createBaseEslintConfig({ effectiveConfig, resolverContext }) {
   const sourceTypeScriptFiles = nestedGlob(source, "**/*.{cts,mts,ts,tsx}");
   const packageTypeScriptFiles = nestedGlob(packages, "**/*.{cts,mts,ts,tsx}");
   const testOnlyFilePatterns = testFilePatterns(paths, testing);
+  const clientTesting = clientRuntime && testing.client
+    ? resolveClientTesting(paths, testing.client)
+    : null;
+  const nodeToolingPatterns = [
+    "scripts/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}",
+    ".repoatlas/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}",
+    "*.config.{cjs,cts,js,mjs,mts,ts}",
+  ];
+  const clientRuntimePatterns = clientRuntime
+    ? compact([
+        sourceModuleFiles,
+        ...(clientTesting ? clientTesting.include : []),
+        ...(clientTesting ? [nestedGlob(clientTesting.e2eRoot, "**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}")] : []),
+      ])
+    : [];
   const disabledFeaturePath = "__repoatlas_features_disabled__";
   const featurePath = (suffix) =>
     features
@@ -648,7 +664,6 @@ export function createBaseEslintConfig({ effectiveConfig, resolverContext }) {
     files: ["**/*.{js,jsx,mjs}"],
     languageOptions: {
       ecmaVersion: "latest",
-      globals: { ...globals.browser },
       parserOptions: {
         ecmaVersion: "latest",
         ecmaFeatures: { jsx: true },
@@ -659,6 +674,11 @@ export function createBaseEslintConfig({ effectiveConfig, resolverContext }) {
       ...coreJavaScriptRules,
     },
   },
+  ...(clientRuntimePatterns.length ? [{
+    files: clientRuntimePatterns,
+    ignores: compact([packageFiles, "**/*.{cjs,cts}", ...nodeToolingPatterns]),
+    languageOptions: { globals: { ...globals.browser } },
+  }] : []),
   {
     files: ["**/*.cjs"],
     languageOptions: {
@@ -674,8 +694,9 @@ export function createBaseEslintConfig({ effectiveConfig, resolverContext }) {
       ...coreJavaScriptRules,
     },
   },
-  {
-    files: ["**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}"],
+  ...(clientRuntimePatterns.length ? [{
+    files: clientRuntimePatterns,
+    ignores: compact([packageFiles, ...nodeToolingPatterns]),
     settings: { react: { version: "detect" } },
     plugins: {
       react,
@@ -695,7 +716,14 @@ export function createBaseEslintConfig({ effectiveConfig, resolverContext }) {
         { allowConstantExport: true },
       ],
     },
-  },
+  }] : []),
+  ...(packageRuntime ?? (packageFiles ? [{ files: [packageFiles], capabilities: ["node"] }] : [])).map(({ files, capabilities }) => ({
+    files,
+    languageOptions: { globals: {
+      ...(capabilities.includes("browser") ? globals.browser : {}),
+      ...(capabilities.some((capability) => capability === "node" || capability === "tooling") ? globals.node : {}),
+    } },
+  })),
   {
     files: ["**/*.{cts,mts,ts,tsx}"],
     rules: {
@@ -715,11 +743,7 @@ export function createBaseEslintConfig({ effectiveConfig, resolverContext }) {
     },
   },
   {
-    files: [
-      "scripts/**/*.{js,mjs,mts}",
-      ".repoatlas/**/*.{js,mjs}",
-      "*.config.js",
-    ],
+    files: nodeToolingPatterns,
     languageOptions: {
       globals: globals.node,
     },

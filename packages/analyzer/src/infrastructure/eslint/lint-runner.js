@@ -18,6 +18,7 @@ import {
 } from "#src/infrastructure/extensions/extension-check.js";
 import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";
 import { resolveRepositoryRoot } from "#src/infrastructure/repository/repository-root.js";
+import { eslintSuppressionErrors, excludeSuppressedEslintEvidence } from "#src/infrastructure/eslint/result-integrity.js";
 
 export function resolveEslintBin() {
   const require = createRequire(import.meta.url);
@@ -96,9 +97,17 @@ export function runLint({
   const forwardedEslintArgs = eslintArgs.filter(
     (argument) => !["--checks-only", "--eslint-only"].includes(argument),
   );
-  const ownedOptions = ["--config", "-c", "--format", "-f", "--output-file", "-o", "--max-warnings", "--quiet"];
-  if (forwardedEslintArgs.some((argument) => ownedOptions.some((flag) => argument === flag || argument.startsWith(`${flag}=`) || (flag.length === 2 && argument.startsWith(flag))))) {
-    throw new Error("RepoAtlas owns the ESLint configuration, diagnostic format and failure policy; configure rules through .repoatlas.");
+  const flags = new Set(["--fix", "--fix-dry-run", "--cache", "--no-inline-config"]);
+  const valuedOptions = new Set(["--fix-type", "--cache-location", "--cache-strategy"]);
+  for (let index = 0; index < forwardedEslintArgs.length; index += 1) {
+    const argument = forwardedEslintArgs[index];
+    if (flags.has(argument)) continue;
+    const equals = argument.indexOf("=");
+    if (valuedOptions.has(equals === -1 ? argument : argument.slice(0, equals))) {
+      if (equals !== -1 && argument.slice(equals + 1)) continue;
+      if (equals === -1 && forwardedEslintArgs[index + 1] && !forwardedEslintArgs[index + 1].startsWith("-")) { index += 1; continue; }
+    }
+    throw new Error("RepoAtlas owns the ESLint configuration, scope, diagnostic format and failure policy; configure rules through .repoatlas. Only --fix, --fix-dry-run, --fix-type, --cache, --cache-location and --cache-strategy can be forwarded.");
   }
   const checker = fileURLToPath(
     new URL("../repository/check-type-locality.mjs", import.meta.url),
@@ -121,6 +130,7 @@ export function runLint({
         resolveEslintConfig(),
         "--format",
         resolveEvidenceFormatter(repositoryRoot),
+        "--no-inline-config",
         ...forwardedEslintArgs,
       ],
     },
@@ -183,6 +193,7 @@ export function runLint({
         }
         eslintResults = payload.results;
         formatterExecution = normalizeExecutionRecords(payload.execution);
+        formatterExecution = excludeSuppressedEslintEvidence(eslintResults, formatterExecution, repositoryRoot);
       }
       const parserErrors = command.kind === "eslint" ? fatalParserErrors(eslintResults) : [];
       const businessResults = parserErrors.length
@@ -192,11 +203,12 @@ export function runLint({
         }))
         : eslintResults;
       found = lintDiagnostics(businessResults, { kind: command.kind === "eslint" ? "eslint" : command.name, root: repositoryRoot, registry, ruleControls });
+      const suppressedErrors = command.kind === "eslint" ? eslintSuppressionErrors(eslintResults, repositoryRoot) : [];
       const reportedError = command.kind === "eslint"
         ? businessResults.some((file) => file.messages.some((message) => message.severity === 2))
         : found.some((diagnostic) => diagnostic.severity === "error");
-      if (parserErrors.length) {
-        failure = { stage: command.name, message: parserErrors.join("\n") };
+      if (parserErrors.length || suppressedErrors.length) {
+        failure = { stage: command.name, message: [...parserErrors, ...suppressedErrors].join("\n") };
       } else if (command.kind === "eslint" && formatterExecution.some((record) => record.status === "failed")) {
         const failed = formatterExecution.filter((record) => record.status === "failed");
         failure = {

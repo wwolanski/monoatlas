@@ -41,13 +41,15 @@ function resolveExplicitConfig(config) {
   return resolveRepositoryConfig(authored, config.root ?? process.cwd());
 }
 
-export function createConfig({ config = {}, extension = null } = {}) {
+export function createConfig({ config = {}, extension = null, clientRuntime = true, packageRuntime = null } = {}) {
   if (extension !== null) extension = defineRepoExtension(extension);
   const resolverContext = createResolverContext();
   const effectiveConfig = resolveExplicitConfig(config);
   const { baseConfig, extensionContext } = createBaseEslintConfig({
     effectiveConfig,
     resolverContext,
+    clientRuntime,
+    packageRuntime,
   });
   const extensionRuleConfig = createExtensionRuleConfig(extension?.rules ?? {});
   const configBeforeExtension = [

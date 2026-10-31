@@ -64,7 +64,8 @@ export function runProviderStage(stage, context, run, { write = () => {} } = {})
         : scopes[index];
       // Providers without per-rule observations keep their scope unknown; a
       // rule-specific observation can attribute the shared scan safely.
-      return createExecutionRecord({ executor: identity, ruleId, status: "completed", scope });
+      return createExecutionRecord({ executor: identity, ruleId, status: "completed",
+        scope: typeof evidence.scopeDescription === "string" ? { ...scope, description: evidence.scopeDescription } : scope });
     });
     if (result.scaffoldFiles?.length) write(`\n${result.scaffoldFiles.length} base files await implementation; these contain comments only.`);
     return { ...result, errors: [], execution };

@@ -7,6 +7,7 @@ import { getRuleControl } from "#src/domain/rules/rule-controls.js";
 import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
 import { isIgnoredPath } from "#src/infrastructure/repository/ignored-path.js";
 import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";
+import { eslintSuppressionErrors } from "#src/infrastructure/eslint/result-integrity.js";
 import {
   absoluteWorkspaceNodeRoot, invokeWorkspaceTool, normalizeWorkspaceOwner, relativeWorkspacePath,
   workspaceOwnerForPath, workspaceToolRequireFrom, workspaceToolStatusRecord, walkWorkspaceSourceFiles,
@@ -41,7 +42,7 @@ const overrideConfig = [
   ...(patterns.length ? [{ files: patterns, languageOptions: { globals: environment === "client" ? globals.browser : globals.node } }] : []),
   ...(ignored.length ? [{ ignores: ignored }] : []),
 ];
-const eslint = new ESLint({ cwd: process.cwd(), overrideConfigFile: true, overrideConfig, fix: false, errorOnUnmatchedPattern: false });
+const eslint = new ESLint({ cwd: process.cwd(), overrideConfigFile: true, overrideConfig, fix: false, errorOnUnmatchedPattern: false, allowInlineConfig: false });
 const results = await eslint.lintFiles(files);
 process.stdout.write(JSON.stringify(results.map((result) => ({
   filePath: result.filePath,
@@ -49,6 +50,7 @@ process.stdout.write(JSON.stringify(results.map((result) => ({
   messages: result.messages.map(({ ruleId, messageId, severity, message, line, column, endLine, endColumn, fatal }) => ({
     ruleId, messageId, severity, message, line, column, endLine, endColumn, fatal,
   })),
+  suppressedMessages: result.suppressedMessages,
 }))));
 `;
 
@@ -66,6 +68,8 @@ function executeEslintScope({ root, owner, node, files, projectFiles, modules, i
     }
     if (result.signal || result.status !== 0) throw new Error((result.stderr || result.stdout || `ESLint terminated (${result.signal ?? result.status}).`).trim());
     const payload = JSON.parse(result.stdout ?? "[]");
+    const suppressions = eslintSuppressionErrors(payload, root);
+    if (suppressions.length) throw new Error(suppressions.join("\n"));
     const ignoredFiles = payload.filter((file) => file.ignored).map((file) => path.resolve(file.filePath));
     const observedFiles = payload.filter((file) => !file.ignored).map((file) => path.resolve(file.filePath));
     if (observedFiles.some((file) => !files.includes(file))) throw new Error("ESLint returned a file outside the owner invocation scope.");

@@ -37,7 +37,8 @@ const providers = {
     paths: config.paths, testing: config.testing, alias: config.alias, ignores: config.ignores, ruleControls: config.rules }),
   "library-dependencies": ({ config }) => checkLibraryDependencies(config),
   typecheck: ({ root, config }) => runTypecheck({ root, ...config.tools.typecheck, ruleControls: config.rules }),
-  "dead-code": ({ root, config }) => runKnip({ root, ...config.tools.knip, ruleControls: config.rules, ignores: config.ignores, repositoryConfig: config }),
+  "dead-code": ({ root, config }, evidence) => runKnip({ root, ...config.tools.knip, ruleControls: config.rules, ignores: config.ignores, repositoryConfig: config,
+    onEvidence: ({ version, mode }) => { evidence.scopeDescription = `Knip ${version} completed in ${mode} mode using ${config.tools.knip.config}; command outcome only, per-path coverage is not reported.`; } }),
 };
 
 const stages = analysisStages.map((stage) => ({ ...stage,

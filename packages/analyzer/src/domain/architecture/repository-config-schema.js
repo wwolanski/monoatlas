@@ -57,6 +57,15 @@ typecheckToolSchema.allOf = [{
 const knipToolSchema = objectSchema(repositoryCatalog.defaults.tools.knip, {
   enabled: { type: "boolean" }, config: nullableString, directory: nullableString,
   project: nullableString,
+  analysis: {
+    ...objectSchema({ production: false, strict: false }, {
+      production: { type: "boolean" }, strict: { type: "boolean" },
+    }),
+    allOf: [{
+      if: { properties: { strict: { const: true } }, required: ["strict"] },
+      then: { properties: { production: { const: true } } },
+    }],
+  },
 });
 knipToolSchema.allOf = [{
   if: { properties: { enabled: { const: true } }, required: ["enabled"] },

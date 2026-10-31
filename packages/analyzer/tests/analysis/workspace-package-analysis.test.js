@@ -72,6 +72,44 @@ afterEach(() => {
   for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
 });
 
+describe("R7 package runtime globals", () => {
+  it.each([
+    { capabilities: ["browser"], source: "export const runtime = window.location;\n", missing: null },
+    { capabilities: ["browser"], source: "export const runtime = process.version;\n", missing: "process" },
+    { capabilities: ["node"], source: "export const runtime = process.version;\n", missing: null },
+    { capabilities: ["node"], source: "export const runtime = window.location;\n", missing: "window" },
+    { capabilities: ["browser", "node"], source: "export const runtime = [window.location, process.version];\n", missing: null },
+  ])("uses declared package capabilities without React runtime: %j", ({ capabilities, source, missing }) => {
+    const root = makeRoot();
+    const { config, inventory } = setup([{ id: "runtime", root: "packages/runtime", capabilities, packagePolicy: { layout: "flat" } }]);
+    writePackageManifest(root, "runtime");
+    const file = "packages/runtime/src/runtime.js";
+    write(root, file, source);
+    addFile(inventory, config.model, "runtime", file);
+    const result = analyze(root, config, inventory);
+    assert.deepEqual(result.errors, [], JSON.stringify(result));
+    const undefinedNames = result.diagnostics.filter(({ ruleId }) => ruleId === "no-undef");
+    if (missing) assert.ok(undefinedNames.some(({ message }) => message.includes(missing)), JSON.stringify(result));
+    else assert.deepEqual(undefinedNames, [], JSON.stringify(result));
+    assert.ok(!result.diagnostics.some(({ ruleId }) => ruleId.startsWith("REACT-") || ruleId.startsWith("react")));
+  });
+
+  it("uses an exact entry capability before the permissive package-level fallback", () => {
+    const root = makeRoot();
+    const { config, inventory } = setup([{ id: "runtime", root: "packages/runtime", capabilities: ["browser", "node"], packagePolicy: { layout: "flat" } }]);
+    config.model.packages[0].contract = { kind: "node", distribution: "source", entries: {
+      ".": { source: "src/runtime.js", capabilities: ["node"], kind: "runtime" },
+    } };
+    writePackageManifest(root, "runtime");
+    const file = "packages/runtime/src/runtime.js";
+    write(root, file, "export const runtime = window.location;\n");
+    addFile(inventory, config.model, "runtime", file);
+    const result = analyze(root, config, inventory);
+    assert.deepEqual(result.errors, [], JSON.stringify(result));
+    assert.ok(result.diagnostics.some(({ ruleId, message }) => ruleId === "no-undef" && message.includes("window")), JSON.stringify(result));
+  });
+});
+
 describe("workspace package policy analysis", () => {
   it("projects custom layered roots and reports domain-to-infrastructure imports as BOUNDARY-002", () => {
     const root = makeRoot();

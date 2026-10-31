@@ -5,6 +5,7 @@ import { pathToFileURL } from "node:url";
 
 import { lintMessageRegistry } from "#src/domain/rules/registry/index.js";
 import { lintDiagnostics } from "#src/infrastructure/eslint/lint-diagnostics.js";
+import { eslintSuppressionErrors, excludeSuppressedEslintEvidence } from "#src/infrastructure/eslint/result-integrity.js";
 
 const require = createRequire(import.meta.url);
 const ESLINT_URL = pathToFileURL(require.resolve("eslint")).href;
@@ -17,17 +18,17 @@ const { ESLint } = await import(process.env.REPOATLAS_ESLINT_URL);
 const input = JSON.parse(fs.readFileSync(0, "utf8"));
 const { createConfig } = await import(process.env.REPOATLAS_CREATE_CONFIG_URL);
 const { drainRuleObservations } = await import(process.env.REPOATLAS_OBSERVATION_URL);
-const eslint = new ESLint({ cwd: input.root, overrideConfig: createConfig({ config: input.config }), overrideConfigFile: true });
+const eslint = new ESLint({ cwd: input.root, overrideConfig: createConfig({ config: input.config, clientRuntime: input.clientRuntime, packageRuntime: input.packageRuntime }), overrideConfigFile: true, allowInlineConfig: false });
 const results = await eslint.lintFiles(input.files);
 process.stdout.write(JSON.stringify({ results, execution: drainRuleObservations() }));
 `;
 
-function runChild({ root, config, files, timeoutMs }) {
+function runChild({ root, config, files, timeoutMs, clientRuntime, packageRuntime }) {
   if (!files.length) return { results: [], execution: [], errors: [] };
   const result = spawnSync(process.execPath, ["--input-type=module", "-e", ESLINT_WORKER], {
     cwd: root,
     encoding: "utf8",
-    input: JSON.stringify({ root, config, files }),
+    input: JSON.stringify({ root, config, files, clientRuntime, packageRuntime }),
     timeout: timeoutMs,
     maxBuffer: 32 * 1024 * 1024,
     env: {
@@ -55,14 +56,14 @@ function runChild({ root, config, files, timeoutMs }) {
 }
 
 /** Run one owner's files through RepoAtlas ESLint and normalize diagnostics/evidence. */
-export function runWorkspaceClientLint({ root, config, files, timeoutMs }) {
+export function runWorkspaceClientLint({ root, config, files, timeoutMs, clientRuntime = true, packageRuntime = null }) {
   const internalKeys = new Set(["ownerRoot", "ownerRootRelative", "owner"]);
   const resolvedConfig = Object.fromEntries(Object.entries(config).filter(([key]) => !internalKeys.has(key)));
-  const child = runChild({ root, config: resolvedConfig, files, timeoutMs });
+  const child = runChild({ root, config: resolvedConfig, files, timeoutMs, clientRuntime, packageRuntime });
   const parserErrors = child.results.flatMap((file) => (file.messages ?? [])
     .filter((message) => message.fatal === true)
     .map((message) => `${file.filePath}${Number.isInteger(message.line) ? `:${message.line}${Number.isInteger(message.column) ? `:${message.column}` : ""}` : ""}: ${message.message}`));
-  const errors = [...child.errors, ...parserErrors];
+  const errors = [...child.errors, ...parserErrors, ...eslintSuppressionErrors(child.results, root)];
   const results = parserErrors.length
     ? child.results.filter((file) => !(file.messages ?? []).some((message) => message.fatal === true))
     : child.results;
@@ -74,7 +75,7 @@ export function runWorkspaceClientLint({ root, config, files, timeoutMs }) {
       errors.push(error instanceof Error ? error.message : String(error));
     }
   }
-  return { diagnostics, errors, execution: child.execution, paths: child.results
+  return { diagnostics, errors, execution: excludeSuppressedEslintEvidence(child.results, child.execution, root), paths: child.results
     .filter((file) => typeof file.filePath === "string")
     .map((file) => path.resolve(file.filePath)) };
 }

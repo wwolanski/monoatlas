@@ -36,8 +36,10 @@ export function validateExplicitRepositoryConfig(config, { resolved = false } = 
   }
   if (config.tools !== undefined && fields(config.tools, "tools", Object.keys(repositoryConfigurationCatalog.defaults.tools))) {
     for (const [key, defaults] of Object.entries(repositoryConfigurationCatalog.defaults.tools)) {
-      if (config.tools[key] !== undefined) fields(config.tools[key], `tools.${key}`, Object.keys(defaults), resolved && key === "typecheck" ? ["project"] : []);
+      if (config.tools[key] !== undefined) fields(config.tools[key], `tools.${key}`, Object.keys(defaults),
+        key === "knip" ? ["analysis"] : resolved && key === "typecheck" ? ["project"] : []);
     }
+    if (config.tools.knip?.analysis !== undefined) fields(config.tools.knip.analysis, "tools.knip.analysis", ["production", "strict"]);
   }
   if (mapping(config.packagePolicy?.packages)) for (const [name, entry] of Object.entries(config.packagePolicy.packages)) {
     if (fields(entry, `packagePolicy.packages.${name}`, ["enabled", "layout", "layers", "sourceEntrypoints", "allowedDependencies", "enforcePublicImports", "typeLocality"]) && entry.layers !== undefined) {

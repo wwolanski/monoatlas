@@ -88,7 +88,7 @@ const RECURSIVE_IGNORE_DIRECTORIES = new Set([
 const TOOL_CONFIG_KEYS = {
   eslint: new Set(["enabled", "maxOldSpaceSizeMb"]),
   typecheck: new Set(["enabled", "project", "projects"]),
-  knip: new Set(["enabled", "config", "directory", "project"]),
+  knip: new Set(["enabled", "config", "directory", "project", "analysis"]),
   output: new Set(["format"]),
 };
 
@@ -296,6 +296,18 @@ function validateToolMapping(name, value) {
 
   if (name === "knip" && value.enabled === true && value.config === null) {
     throw configError("tools.knip.config must name a configuration file when Knip is enabled. Disable Knip only when dead-code analysis is deliberately managed elsewhere.");
+  }
+
+  if (name === "knip" && value.analysis !== undefined) {
+    const analysis = value.analysis;
+    if (!analysis || typeof analysis !== "object" || Array.isArray(analysis) ||
+        Object.keys(analysis).some((key) => !["production", "strict"].includes(key)) ||
+        typeof analysis.production !== "boolean" || typeof analysis.strict !== "boolean") {
+      throw configError("tools.knip.analysis must explicitly declare production and strict booleans");
+    }
+    if (analysis.strict && !analysis.production) {
+      throw configError("tools.knip.analysis.strict requires production: true; strict is a production dependency-isolation mode");
+    }
   }
 
   if (value.format !== undefined && !["text", "json"].includes(value.format)) {

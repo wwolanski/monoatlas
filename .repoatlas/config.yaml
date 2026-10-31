@@ -207,6 +207,9 @@ ignores:
   - packages/**
   - tests/**
   - scripts/**
+  # Historical review scripts and local scratch consumers are outside web dogfood.
+  - docs/archive/**
+  - tmp/**
   - "*.config.js"
   - apps/web/*.config.ts
   - .repoatlas/**

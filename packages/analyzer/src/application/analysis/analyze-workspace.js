@@ -93,6 +93,18 @@ export async function analyzeWorkspace(operations, context) {
     execution: { apiVersion: "repoatlas.execution/v2", records: [] }, coverage: null,
     configuration: { status: "resolved", fingerprint: config.model.fingerprint }, repository: config.model,
     limitations: [], unknown: [], freshness: { status: "unknown", fingerprint: null } };
+  if (["lint", "check"].includes(command)) {
+    const unsupported = eslintArgs.filter((argument) => !["--checks-only", "--eslint-only"].includes(argument));
+    if (unsupported.length || eslintArgs.includes("--checks-only") && eslintArgs.includes("--eslint-only")) {
+      const message = unsupported.length
+        ? `Workspace analysis does not support forwarded ESLint arguments: ${unsupported.join(" ")}. Configure scope and rule controls in .repoatlas; workspace execution supports --checks-only or --eslint-only.`
+        : "--checks-only and --eslint-only cannot be used together.";
+      result.errors.push({ stage: "eslint", code: "unsupported-arguments", message });
+      result.execution.records.push({ executor: { provider: "eslint", integration: "command", rule: "eslint" },
+        owner: { kind: "repository" }, status: "failed", scope: { kind: "repository", paths: [], coverage: "unknown", description: message }, error: { message } });
+      return result;
+    }
+  }
   let before;
   let observedBefore;
   try {

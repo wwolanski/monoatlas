@@ -14,7 +14,7 @@ import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";
 import { requiredIntegrationDependencies } from "#src/infrastructure/repository/checks/library-integration-manifests.js";
 import { resolveClientTesting, resolvePackageTesting } from "#src/domain/architecture/client-testing.js";
 
-const KNIP_NO_TSCONFIG = ".repoatlas/.repoatlas-no-tsconfig.json";
+export const KNIP_NO_TSCONFIG = ".repoatlas/.repoatlas-no-tsconfig.json";
 
 const ISSUE_GUIDANCE = Object.freeze({
   files: "Verify actual runtime and framework entrypoints. Remove the file if it has no intended consumer; retain it only with a real use or an accurately configured runtime entrypoint.",
@@ -94,7 +94,7 @@ export function resolveKnipRuntime(require = createRequire(import.meta.url)) {
   };
 }
 
-function parseKnipJson(output) {
+export function parseKnipJson(output) {
   const lines = output.trim().split(/\r?\n/).filter(Boolean);
   for (let index = lines.length - 1; index >= 0; index -= 1) {
     try {
@@ -105,6 +105,30 @@ function parseKnipJson(output) {
     }
   }
   throw new Error("Knip did not produce a valid JSON report.");
+}
+
+/** Resolve the explicit analysis scope declared for a Knip run. */
+export function normalizeKnipAnalysis(value) {
+  if (value === undefined) return { production: false, strict: false, mode: "comprehensive" };
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    throw new TypeError("tools.knip.analysis must be a mapping with production and strict booleans");
+  }
+  for (const key of Object.keys(value)) {
+    if (!["production", "strict"].includes(key)) {
+      throw new TypeError(`tools.knip.analysis has unknown key "${key}"`);
+    }
+  }
+  if (typeof value.production !== "boolean" || typeof value.strict !== "boolean") {
+    throw new TypeError("tools.knip.analysis requires production and strict booleans");
+  }
+  if (value.strict && !value.production) {
+    throw new TypeError("tools.knip.analysis.strict requires production to be true");
+  }
+  return {
+    production: value.production,
+    strict: value.strict,
+    mode: value.strict ? "strict" : value.production ? "production" : "comprehensive",
+  };
 }
 
 function flattenItems(items) {
@@ -291,9 +315,11 @@ export function runKnip({
   config = ".repoatlas/knip.json",
   directory = null,
   project = DEFAULT_REPOATLAS_TSCONFIG,
+  analysis,
   ruleControls = {},
   ignores = [],
   repositoryConfig = null,
+  onEvidence = () => {},
   execute = spawnSync,
 } = {}) {
   const enabledIssueTypes = Object.entries(KNIP_ISSUE_RULES)
@@ -319,6 +345,9 @@ export function runKnip({
     "--include",
     enabledIssueTypes.join(","),
   ];
+  const analysisScope = normalizeKnipAnalysis(analysis);
+  if (analysisScope.strict) args.push("--strict");
+  else if (analysisScope.production) args.push("--production");
   // A monorepo may keep package.json and node_modules below the repository
   // root. Run Knip from that package when init detected one, while keeping
   // repository-relative config and project paths explicit.
@@ -367,6 +396,7 @@ export function runKnip({
       includeRoots: ["packages", "tests"].filter((role) => repositoryConfig.paths[role] !== null),
     }
     : null;
+  onEvidence({ version: runtime.version, mode: analysisScope.mode });
   return normalizeKnipReport(report, {
     root,
     ruleControls,
