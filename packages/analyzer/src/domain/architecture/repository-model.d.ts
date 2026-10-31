@@ -67,6 +67,21 @@ export interface RepositoryPackage {
     readonly enforcePublicImports: boolean; readonly typeLocality: boolean;
   };
 }
+export interface RepositorySystemConfig {
+  readonly version: 1;
+  readonly contracts: Readonly<Record<string, { readonly owner: string; readonly publicEntry: string; readonly version: string;
+    readonly schemas: Readonly<Record<string, { readonly export: string; readonly source: string }>> }>>;
+  readonly operations: Readonly<Record<string, { readonly owner: string; readonly method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "OPTIONS" | "HEAD";
+    readonly path: string; readonly source: string; readonly routeExport: string;
+    readonly contract: { readonly id: string; readonly responseStatuses: readonly number[];
+      readonly schemas: Partial<Readonly<Record<"body" | "response", string>>> } }>>;
+  readonly consumers: Readonly<Record<string, { readonly owner: string; readonly contract: string; readonly publicEntry: string; readonly version: string }>>;
+  readonly artifacts: Readonly<Record<string, { readonly owner: string; readonly path: string; readonly sources: readonly string[]; readonly sourceFingerprint: string }>>;
+  readonly environment: { readonly keys: Readonly<Record<string, { readonly classification: "public" | "private" | "secret";
+    readonly browserExports: readonly string[]; readonly browserUses: readonly string[] }>> };
+  readonly authentication: { readonly applications: Readonly<Record<string, { readonly active: boolean }>>;
+    readonly routes: Readonly<Record<string, { readonly access: "public" | "authenticated" | "role-based" }>> };
+}
 export interface RepositoryModelConfig {
   readonly configVersion: 2;
   readonly catalogVersion: 1;
@@ -76,6 +91,7 @@ export interface RepositoryModelConfig {
   readonly unmanaged: Readonly<Record<string, { readonly workspaceId: string; readonly reason: string }>>;
   /** Explicit repository-relative executor inputs; they do not assign architecture owners. */
   readonly tooling: Readonly<Record<string, unknown>>;
+  readonly system?: RepositorySystemConfig;
 }
 export interface RepositoryBusinessUnit {
   readonly id: string; readonly kind: "feature" | "module"; readonly path: string; readonly owner: RepositoryOwner;
@@ -96,6 +112,7 @@ export interface RepositoryModel {
   readonly packages: readonly (RepositoryPackage & { readonly id: string; readonly root: string; readonly owner: RepositoryOwner })[];
   readonly unmanaged: readonly { readonly id: string; readonly workspaceId: string; readonly root: string; readonly reason: string }[];
   readonly tooling: RepositoryModelConfig["tooling"];
+  readonly system?: RepositorySystemConfig;
   readonly analysis: { readonly status: "not-run" };
 }
 export interface RepositoryRuleApplication {
@@ -105,7 +122,8 @@ export interface RepositoryRuleApplication {
   readonly controls: { readonly enabled: boolean; readonly severity: string; readonly exceptions: readonly string[]; readonly options: Readonly<Record<string, unknown>> };
   readonly execution: { readonly status: "not-run" };
 }
-export interface RepositoryModelReference extends Omit<RepositoryModel, "applications"> {
+export interface RepositoryModelReference extends Omit<RepositoryModel, "applications" | "system"> {
+  readonly system?: RepositorySystemConfig & { readonly ruleApplications: readonly RepositoryRuleApplication[] };
   readonly packages: readonly (RepositoryModel["packages"][number] & { readonly ruleApplications: readonly RepositoryRuleApplication[] })[];
   readonly applications: readonly (ResolvedRepositoryApplication & {
     readonly references: readonly DecisionReferenceArchitecture[];

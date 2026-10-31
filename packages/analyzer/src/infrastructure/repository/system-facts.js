@@ -1,0 +1,532 @@
+import fs from "node:fs";
+import path from "node:path";
+import ts from "typescript";
+
+import { seedContentFingerprint } from "#src/domain/architecture/seed-fingerprint.js";
+import { resolvePackageTarget } from "#src/infrastructure/repository/package-target.js";
+
+const SOURCE_EXTENSIONS = new Set([".js", ".jsx", ".ts", ".tsx", ".mjs", ".mts", ".cjs", ".cts"]);
+const VITE_BUILT_INS = new Set(["MODE", "BASE_URL", "DEV", "PROD", "SSR"]);
+const HTTP_METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"]);
+const inside = (parent, candidate) => candidate === parent || candidate.startsWith(`${parent}/`);
+const isTestSource = (filename) => /(?:^|\/)(?:__tests__|tests?)(?:\/|$)/i.test(filename) ||
+  /\.(?:test|spec)\.[cm]?[jt]sx?$/i.test(filename) || /\.d\.[cm]?ts$/i.test(filename);
+const modifiers = (node) => ts.canHaveModifiers(node) ? ts.getModifiers(node) ?? [] : [];
+const exported = (node) => modifiers(node).some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword);
+const textArgument = (node) => ts.isStringLiteralLike(node) ? node.text : null;
+
+function factError(code, field, message, cause) {
+  const error = new Error(message, { cause });
+  error.systemFactError = true;
+  error.code = code;
+  error.field = field;
+  return error;
+}
+
+function captureFact(run) {
+  try { return run(); }
+  catch (error) {
+    if (!error?.systemFactError) throw error;
+    return { status: "error", error: { code: error.code, field: error.field, message: error.message } };
+  }
+}
+
+function readText(root, relative, observedPaths) {
+  observedPaths.add(relative);
+  try {
+    return { status: "read", text: fs.readFileSync(path.resolve(root, relative), "utf8") };
+  } catch (error) {
+    if (error.code === "ENOENT" || error.code === "ENOTDIR") return { status: "missing", error };
+    throw factError("read-error", relative, `Could not read ${relative}: ${error.message}`, error);
+  }
+}
+
+function parseSource(text, filename) {
+  const extension = path.extname(filename).toLowerCase();
+  const kind = extension === ".tsx" ? ts.ScriptKind.TSX : extension === ".jsx" ? ts.ScriptKind.JSX :
+    [".js", ".mjs", ".cjs"].includes(extension) ? ts.ScriptKind.JS : ts.ScriptKind.TS;
+  const source = ts.createSourceFile(filename, text, ts.ScriptTarget.Latest, true, kind);
+  if (source.parseDiagnostics.length) {
+    const detail = ts.flattenDiagnosticMessageText(source.parseDiagnostics[0].messageText, " ");
+    throw factError("source-parse-error", filename, `Could not parse ${filename}: ${detail}`);
+  }
+  return { source };
+}
+
+function readJson(root, relative, observedPaths) {
+  const loaded = readText(root, relative, observedPaths);
+  if (loaded.status !== "read") return loaded;
+  try { return { ...loaded, status: "parsed", value: JSON.parse(loaded.text) }; }
+  catch (error) { throw factError("source-parse-error", relative, `Could not parse ${relative} as JSON: ${error.message}`, error); }
+}
+
+function forEachNode(node, callback) {
+  callback(node);
+  ts.forEachChild(node, (child) => forEachNode(child, callback));
+}
+
+function importBindings(source) {
+  const bindings = [];
+  for (const statement of source.statements) {
+    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteralLike(statement.moduleSpecifier)) continue;
+    const named = statement.importClause?.namedBindings;
+    if (named && ts.isNamespaceImport(named)) {
+      bindings.push({ module: statement.moduleSpecifier.text, local: named.name.text, namespace: true,
+        typeOnly: statement.importClause.isTypeOnly });
+      continue;
+    }
+    if (!named || !ts.isNamedImports(named)) continue;
+    for (const element of named.elements) bindings.push({
+      module: statement.moduleSpecifier.text,
+      imported: element.propertyName?.text ?? element.name.text,
+      local: element.name.text,
+      typeOnly: statement.importClause.isTypeOnly || element.isTypeOnly,
+    });
+  }
+  return bindings;
+}
+
+function moduleReferences(source) {
+  const references = source.statements.flatMap((statement) => {
+    if (ts.isImportDeclaration(statement) && ts.isStringLiteralLike(statement.moduleSpecifier)) return [statement.moduleSpecifier.text];
+    if (ts.isExportDeclaration(statement) && statement.moduleSpecifier && ts.isStringLiteralLike(statement.moduleSpecifier)) return [statement.moduleSpecifier.text];
+    return [];
+  });
+  const computedDynamic = [];
+  forEachNode(source, (node) => {
+    if (!ts.isCallExpression(node)) return;
+    if (node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+      if (node.arguments.length === 1 && ts.isStringLiteralLike(node.arguments[0])) references.push(node.arguments[0].text);
+      else computedDynamic.push(node);
+    } else if (ts.isIdentifier(node.expression) && node.expression.text === "require" &&
+        node.arguments.length === 1 && ts.isStringLiteralLike(node.arguments[0])) references.push(node.arguments[0].text);
+  });
+  return { references, computedDynamic };
+}
+
+function exportedFunction(source, name) {
+  for (const statement of source.statements) {
+    if (ts.isFunctionDeclaration(statement) && statement.name?.text === name && exported(statement)) return statement;
+    if (!ts.isVariableStatement(statement) || !exported(statement)) continue;
+    const declaration = statement.declarationList.declarations.find((entry) => entry.name.getText(source) === name);
+    if (declaration && declaration.initializer &&
+        (ts.isArrowFunction(declaration.initializer) || ts.isFunctionExpression(declaration.initializer))) return declaration.initializer;
+  }
+  return null;
+}
+
+function schemaValue(schema, role) {
+  if (!ts.isObjectLiteralExpression(schema)) return { status: "unknown" };
+  if (schema.properties.some((entry) => !ts.isPropertyAssignment(entry) || ts.isComputedPropertyName(entry.name))) {
+    return { status: "unknown" };
+  }
+  const matching = schema.properties.filter((entry) => ts.isPropertyAssignment(entry) &&
+    ((ts.isIdentifier(entry.name) || ts.isStringLiteralLike(entry.name)) && entry.name.text === role));
+  if (matching.length > 1) return { status: "unknown" };
+  return matching.length ? { status: "found", value: matching[0].initializer } : { status: "absent" };
+}
+
+function routeSchema(call, role) {
+  const options = call.arguments.slice(1, -1);
+  if (options.length === 0) return { status: "absent" };
+  if (options.length !== 1 || !ts.isObjectLiteralExpression(options[0])) return { status: "unknown" };
+  const option = options[0];
+  if (option.properties.some((entry) => !ts.isPropertyAssignment(entry) || ts.isComputedPropertyName(entry.name))) {
+    return { status: "unknown" };
+  }
+  const schemaProperties = option.properties.filter((entry) => ts.isPropertyAssignment(entry) &&
+    ((ts.isIdentifier(entry.name) || ts.isStringLiteralLike(entry.name)) && entry.name.text === "schema"));
+  if (schemaProperties.length === 0) return { status: "absent" };
+  if (schemaProperties.length !== 1) return { status: "unknown" };
+  return schemaValue(schemaProperties[0].initializer, role);
+}
+
+function unwrapExpression(value) {
+  while (value && (ts.isParenthesizedExpression(value) || ts.isAsExpression(value) ||
+      ts.isTypeAssertionExpression(value) || ts.isNonNullExpression(value) ||
+      ts.isSatisfiesExpression(value))) value = value.expression;
+  return value;
+}
+
+function bindingContains(name, expected) {
+  if (ts.isIdentifier(name)) return name.text === expected;
+  return (ts.isObjectBindingPattern(name) || ts.isArrayBindingPattern(name)) &&
+    name.elements.some((element) => ts.isBindingElement(element) && bindingContains(element.name, expected));
+}
+
+function isShadowedInRoute(routeFunction, expected) {
+  let shadowed = false;
+  forEachNode(routeFunction, (node) => {
+    if (shadowed) return;
+    if (ts.isParameter(node) || ts.isVariableDeclaration(node) || ts.isFunctionDeclaration(node) ||
+        ts.isFunctionExpression(node) || ts.isClassDeclaration(node) || ts.isClassExpression(node) ||
+        ts.isCatchClause(node)) {
+      const name = ts.isCatchClause(node) ? node.variableDeclaration?.name : node.name;
+      if (name && bindingContains(name, expected)) shadowed = true;
+    }
+  });
+  return shadowed;
+}
+
+function aliasMayReferToImport(source, identifier, expected) {
+  let possibleAlias = false;
+  forEachNode(source, (node) => {
+    if (!ts.isVariableDeclaration(node) || !ts.isIdentifier(node.name) || node.name.text !== identifier || !node.initializer) return;
+    const initializer = unwrapExpression(node.initializer);
+    if (ts.isIdentifier(initializer) && initializer.text === expected) possibleAlias = true;
+  });
+  return possibleAlias;
+}
+
+function importedSchemaStatus(node, { expected, source, routeFunction }) {
+  if (isShadowedInRoute(routeFunction, expected)) return "unknown";
+  if (node.text === expected) return "matched";
+  if (aliasMayReferToImport(source, node.text, expected)) return "unknown";
+  return "absent";
+}
+
+function propertyName(name) {
+  if (ts.isIdentifier(name) || ts.isStringLiteralLike(name) || ts.isNumericLiteral(name)) return name.text;
+  return null;
+}
+
+function responseSchemaStatus(value, { expected, source, routeFunction, responseStatuses }) {
+  if (!Array.isArray(responseStatuses) || responseStatuses.length === 0 ||
+      responseStatuses.some((status) => !Number.isInteger(status) || status < 100 || status > 599)) return "unknown";
+  const expression = unwrapExpression(value);
+  if (!ts.isObjectLiteralExpression(expression)) {
+    return ts.isIdentifier(expression) || ts.isCallExpression(expression) || ts.isConditionalExpression(expression) ||
+      ts.isPropertyAccessExpression(expression) || ts.isElementAccessExpression(expression) ? "unknown" : "absent";
+  }
+
+  const branches = new Map();
+  for (const property of expression.properties) {
+    if (!ts.isPropertyAssignment(property) || ts.isComputedPropertyName(property.name)) return "unknown";
+    const name = propertyName(property.name);
+    if (name === null) return "unknown";
+    branches.set(name, property.initializer);
+  }
+
+  for (const status of responseStatuses) {
+    const exact = String(status);
+    let branch;
+    if (branches.has(exact)) branch = branches.get(exact);
+    else if (branches.has(`${Math.floor(status / 100)}xx`)) return "unknown";
+    else if (branches.has("default")) branch = branches.get("default");
+    else return "absent";
+
+    const selected = unwrapExpression(branch);
+    let selectedStatus;
+    if (ts.isIdentifier(selected)) {
+      selectedStatus = importedSchemaStatus(selected, { expected, source, routeFunction });
+    } else if (ts.isObjectLiteralExpression(selected)) {
+      selectedStatus = selected.properties.some((entry) => !ts.isPropertyAssignment(entry) ||
+        ts.isComputedPropertyName(entry.name)) ? "unknown" : "absent";
+    } else if (ts.isCallExpression(selected) || ts.isConditionalExpression(selected) ||
+        ts.isPropertyAccessExpression(selected) || ts.isElementAccessExpression(selected)) {
+      selectedStatus = "unknown";
+    } else selectedStatus = "absent";
+    if (selectedStatus !== "matched") return selectedStatus;
+  }
+  return "matched";
+}
+
+function schemaValueStatus(value, { role, expected, source, routeFunction, responseStatuses }) {
+  const expression = unwrapExpression(value);
+  if (role === "response") {
+    return responseSchemaStatus(expression, { expected, source, routeFunction, responseStatuses });
+  }
+  if (ts.isIdentifier(expression)) return importedSchemaStatus(expression, { expected, source, routeFunction });
+  return ts.isCallExpression(expression) || ts.isConditionalExpression(expression) ||
+    ts.isPropertyAccessExpression(expression) || ts.isElementAccessExpression(expression) ? "unknown" : "absent";
+}
+
+function canonicalEntrySpecifier(pkg, publicEntry) {
+  return publicEntry === "." ? pkg.name : `${pkg.name}${publicEntry.slice(1)}`;
+}
+
+function manifestExports(manifest, publicEntry) {
+  if (!manifest || !Object.hasOwn(manifest, "exports")) return false;
+  const types = resolvePackageTarget(manifest.exports, publicEntry, ["types", "import"]);
+  const browser = resolvePackageTarget(manifest.exports, publicEntry, ["browser", "import"]);
+  if ([types, browser].some((target) => target.status === "blocked")) return false;
+  if (types.status === "resolved" && browser.status === "resolved") return true;
+  return null;
+}
+
+function packageHasDependency(manifest, name) {
+  return [manifest?.dependencies, manifest?.devDependencies, manifest?.optionalDependencies, manifest?.peerDependencies]
+    .some((dependencies) => dependencies && Object.hasOwn(dependencies, name));
+}
+
+function actualContractSchemaFacts({ root, model, contract, routeSource, operation, observedPaths }) {
+  const pkg = model.packages.find(({ id }) => id === contract.owner);
+  const packageEntry = pkg?.contract?.entries?.[contract.publicEntry];
+  const expectedSpecifier = pkg ? canonicalEntrySpecifier(pkg, contract.publicEntry) : null;
+  const manifestPath = pkg ? `${pkg.root}/package.json` : null;
+  const packageManifest = manifestPath ? readJson(root, manifestPath, observedPaths) : { status: "missing" };
+  if (packageManifest.status === "missing") return { status: "violation", reason: `Contract package manifest ${manifestPath} is missing.` };
+  const exportStatus = manifestExports(packageManifest.value, contract.publicEntry);
+  if (exportStatus === false) return { status: "violation", reason: `Contract package manifest does not publish a usable browser and types target for ${contract.publicEntry}.` };
+  if (exportStatus === null) return { status: "unknown", reason: `Contract package manifest targets for ${contract.publicEntry} use unsupported export conditions.` };
+  const expectedByRole = Object.entries(operation.contract.schemas);
+  const exportedSchemaNames = new Set();
+  for (const schema of Object.values(contract.schemas)) {
+    if (!expectedByRole.some(([, exportedName]) => schema.export === exportedName)) continue;
+    const sourceFact = readText(root, schema.source, observedPaths);
+    if (sourceFact.status !== "read") return { status: "violation", reason: `The declared canonical schema source ${schema.source} is missing.` };
+    const parsed = parseSource(sourceFact.text, schema.source);
+    const names = new Set();
+    for (const statement of parsed.source.statements) {
+      if (ts.isVariableStatement(statement) && exported(statement)) for (const declaration of statement.declarationList.declarations) {
+        if (ts.isIdentifier(declaration.name)) names.add(declaration.name.text);
+      }
+      if ((ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement) || ts.isInterfaceDeclaration(statement) || ts.isTypeAliasDeclaration(statement)) &&
+          exported(statement) && statement.name) names.add(statement.name.text);
+      if (ts.isExportDeclaration(statement) && statement.exportClause && ts.isNamedExports(statement.exportClause)) {
+        for (const element of statement.exportClause.elements) names.add(element.name.text);
+      }
+    }
+    if (!names.has(schema.export)) return { status: "violation", reason: `Canonical contract source ${schema.source} does not export ${schema.export}.` };
+    exportedSchemaNames.add(schema.export);
+  }
+  if (!packageEntry?.source) return { status: "unknown", reason: `The public entry ${contract.publicEntry} has no declared source file.` };
+  const entrySourcePath = path.posix.join(pkg.root, packageEntry.source);
+  const entryFact = readText(root, entrySourcePath, observedPaths);
+  if (entryFact.status !== "read") return { status: "violation", reason: `The public entry source ${entrySourcePath} is missing.` };
+  const entryParsed = parseSource(entryFact.text, entrySourcePath);
+  const entryExports = new Set();
+  let hasWildcardExport = false;
+  for (const statement of entryParsed.source.statements) {
+    if (ts.isVariableStatement(statement) && exported(statement)) for (const declaration of statement.declarationList.declarations) {
+      if (ts.isIdentifier(declaration.name)) entryExports.add(declaration.name.text);
+    }
+    if ((ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement) || ts.isInterfaceDeclaration(statement) || ts.isTypeAliasDeclaration(statement)) &&
+        exported(statement) && statement.name) entryExports.add(statement.name.text);
+    if (ts.isExportDeclaration(statement)) {
+      if (!statement.exportClause) hasWildcardExport = true;
+      else if (ts.isNamedExports(statement.exportClause)) for (const element of statement.exportClause.elements) entryExports.add(element.name.text);
+    }
+  }
+  const expectedNames = expectedByRole.map(([, exportedName]) => exportedName);
+  const missingFromEntry = expectedNames.filter((name) => !entryExports.has(name));
+  if (missingFromEntry.length && hasWildcardExport) return { status: "unknown", reason: "The public entry uses wildcard re-exports whose schema names cannot be resolved by this bounded checker." };
+  if (missingFromEntry.length) return { status: "violation", reason: `The public entry ${contract.publicEntry} does not export declared schemas: ${missingFromEntry.join(", ")}.` };
+  if (!routeSource || routeSource.status === "missing") return { status: "violation", reason: `The declared route source ${operation.source} is missing.` };
+  const parsed = parseSource(routeSource.text, operation.source);
+  const routeFunction = exportedFunction(parsed.source, operation.routeExport);
+  if (!routeFunction) return { status: "unknown", reason: `Could not recognize exported route function ${operation.routeExport}.` };
+  let routeCall = null;
+  let routeShapeUnknown = false;
+  let recognizedRouteCall = false;
+  forEachNode(routeFunction, (node) => {
+    if (!ts.isCallExpression(node) || !ts.isPropertyAccessExpression(node.expression)) return;
+    const method = node.expression.name.text.toUpperCase();
+    if (!HTTP_METHODS.has(method)) return;
+    recognizedRouteCall = true;
+    if (!node.arguments.length || textArgument(node.arguments[0]) === null) { routeShapeUnknown = true; return; }
+    if (method !== operation.method) return;
+    if (textArgument(node.arguments[0]) === operation.path) routeCall = node;
+  });
+  if (!routeCall) return routeShapeUnknown
+    ? { status: "unknown", reason: "The route method or full path is computed and cannot be matched statically." }
+    : !recognizedRouteCall ? { status: "unknown", reason: "No directly recognized HTTP method registration was found in the declared route function." }
+    : { status: "violation", reason: `The exported route does not register ${operation.method} ${operation.path}.` };
+  const bindings = importBindings(parsed.source);
+  const expectedBindings = new Map();
+  for (const [role, exportedName] of expectedByRole) {
+    const canonicalDeclared = Object.values(contract.schemas).some(({ export: name }) => name === exportedName);
+    if (!canonicalDeclared || !exportedSchemaNames.has(exportedName)) {
+      return { status: "violation", reason: `Canonical contract source does not export ${exportedName}.` };
+    }
+    const local = bindings.find((binding) => !binding.typeOnly && binding.module === expectedSpecifier && binding.imported === exportedName)?.local;
+    const namespace = bindings.find((binding) => !binding.typeOnly && binding.namespace && binding.module === expectedSpecifier);
+    if (!local && namespace) return { status: "unknown",
+      reason: `The route uses namespace import ${namespace.local} from ${expectedSpecifier}; member identity is outside this bounded checker.` };
+    if (local) expectedBindings.set(role, local);
+  }
+  const actual = {};
+  for (const role of expectedBindings.keys()) {
+    const schema = routeSchema(routeCall, role);
+    if (schema.status === "unknown") return { status: "unknown", reason: `The route's schema.${role} binding cannot be recognized statically.`,
+      ...(role === "response" ? { responseStatuses: operation.contract.responseStatuses } : {}) };
+    actual[role] = schema.status === "absent" ? "absent" : schemaValueStatus(schema.value,
+      { role, expected: expectedBindings.get(role), source: parsed.source, routeFunction,
+        responseStatuses: operation.contract.responseStatuses });
+    if (actual[role] === "unknown") {
+      return { status: "unknown",
+        reason: role === "response"
+          ? `The route response schema for declared status branches ${operation.contract.responseStatuses.join(", ")} cannot be proven statically.`
+          : `The route schema.${role} uses a shadowed or indirect binding that cannot be proven statically.`,
+        ...(role === "response" ? { responseStatuses: operation.contract.responseStatuses } : {}) };
+    }
+  }
+  const absent = expectedByRole.filter(([role]) => !expectedBindings.has(role));
+  const unbound = expectedByRole.filter(([role]) => expectedBindings.has(role) && actual[role] !== "matched");
+  return absent.length || unbound.length
+    ? { status: "violation", reason: `Route schema bindings must use canonical imports from ${expectedSpecifier}: ${[...absent, ...unbound]
+      .map(([role, name]) => role === "response"
+        ? `response[${operation.contract.responseStatuses.join(", ")}] must use ${name}`
+        : `${role}=${name}`).join(", ")}.`, responseStatuses: operation.contract.responseStatuses }
+    : { status: "passed", expectedSpecifier, publicEntrySource: packageEntry?.source ?? null,
+      responseStatuses: operation.contract.responseStatuses };
+}
+
+function operationFacts({ root, model, operation, observedPaths }) {
+  const loaded = readText(root, operation.source, observedPaths);
+  return actualContractSchemaFacts({ root, model, contract: model.system.contracts[operation.contract.id],
+    routeSource: loaded.status === "read" ? loaded : null, operation, observedPaths });
+}
+
+function consumerFacts({ root, model, inventory, consumerId, consumer, observedPaths, shouldReadPath }) {
+  const contract = model.system.contracts[consumer.contract];
+  const pkg = model.packages.find(({ id }) => id === contract?.owner);
+  const app = model.applications.find(({ id }) => id === consumer.owner);
+  const reasons = [];
+  const unknown = [];
+  const manifestPath = pkg ? `${pkg.root}/package.json` : null;
+  const consumerManifestPath = app ? `${app.root}/package.json` : null;
+  const contractManifest = manifestPath && shouldReadPath("API-009", consumerId, consumer.owner, manifestPath)
+    ? readJson(root, manifestPath, observedPaths) : { status: "excluded" };
+  const clientManifest = consumerManifestPath && shouldReadPath("API-009", consumerId, consumer.owner, consumerManifestPath)
+    ? readJson(root, consumerManifestPath, observedPaths) : { status: "excluded" };
+  if (contractManifest.status === "parsed") {
+    const exportStatus = manifestExports(contractManifest.value, contract.publicEntry);
+    if (exportStatus === false) reasons.push(`Contract package manifest does not publish a usable browser and types target for ${contract.publicEntry}.`);
+    else if (exportStatus === null) unknown.push(`Contract package manifest targets for ${contract.publicEntry} use unsupported export conditions.`);
+  } else if (contractManifest.status === "missing") reasons.push(`Contract package manifest ${manifestPath} is missing.`);
+  else unknown.push(`Contract package manifest ${manifestPath} is excepted from this check.`);
+  if (clientManifest.status === "parsed") {
+    if (!packageHasDependency(clientManifest.value, pkg?.name)) reasons.push(`Consumer manifest does not declare ${pkg?.name} as a dependency.`);
+  } else if (clientManifest.status === "missing") reasons.push(`Consumer manifest ${consumerManifestPath} is missing.`);
+  else unknown.push(`Consumer package manifest ${consumerManifestPath} is excepted from this check.`);
+  if (consumer.version !== contract.version) reasons.push(`Consumer declares contract version ${consumer.version}; the supported version is ${contract.version}.`);
+  if (consumer.publicEntry !== contract.publicEntry) reasons.push(`Consumer declares public entry ${consumer.publicEntry}; the supported entry is ${contract.publicEntry}.`);
+  const expectedSpecifier = pkg ? canonicalEntrySpecifier(pkg, contract.publicEntry) : null;
+  const allowedSpecifiers = new Set(Object.values(model.system.consumers)
+    .filter((entry) => entry.owner === consumer.owner)
+    .map((entry) => model.system.contracts[entry.contract])
+    .filter((entry) => entry?.owner === contract?.owner)
+    .map((entry) => canonicalEntrySpecifier(pkg, entry.publicEntry)));
+  const observedSpecifiers = [];
+  let hasComputedDynamicImport = false;
+  const consumerSources = inventory.files.filter((entry) => app && inside(app.root, entry.path) &&
+    SOURCE_EXTENSIONS.has(path.extname(entry.path).toLowerCase()) && !entry.testOnly && !isTestSource(entry.path));
+  const eligibleSources = consumerSources.filter((entry) => shouldReadPath("API-009", consumerId, consumer.owner, entry.path));
+  for (const file of eligibleSources) {
+    const loaded = readText(root, file.path, observedPaths);
+    if (loaded.status !== "read") throw factError("input-missing", file.path, `Consumer source ${file.path} disappeared during system analysis.`);
+    const parsed = parseSource(loaded.text, file.path);
+    const references = moduleReferences(parsed.source);
+    hasComputedDynamicImport ||= references.computedDynamic.length > 0;
+    observedSpecifiers.push(...references.references.filter((specifier) => specifier === pkg?.name || specifier.startsWith(`${pkg?.name}/`)));
+  }
+  if (observedSpecifiers.some((specifier) => !allowedSpecifiers.has(specifier))) {
+    reasons.push(`Consumer source references a non-canonical contract package path: ${observedSpecifiers.filter((specifier) => !allowedSpecifiers.has(specifier)).join(", ")}.`);
+  } else if (!observedSpecifiers.includes(expectedSpecifier) && !hasComputedDynamicImport && eligibleSources.length) {
+    reasons.push(`Consumer source must reference the contract through ${expectedSpecifier}.`);
+  }
+  if (!eligibleSources.length && consumerSources.length) unknown.push("All consumer source files are excepted from this check.");
+  if (hasComputedDynamicImport) unknown.push("Consumer source contains a computed dynamic import whose package target cannot be checked statically.");
+  return { status: reasons.length ? "violation" : unknown.length ? "unknown" : "passed", reasons, unknown,
+    expectedSpecifier, observedSpecifiers: [...new Set(observedSpecifiers)], consumerId };
+}
+
+function artifactFacts({ root, artifact, artifactId, observedPaths, shouldReadPath }) {
+  const sources = [];
+  for (const sourcePath of [...artifact.sources].sort()) {
+    if (!shouldReadPath("ARTIFACT-001", artifactId, artifact.owner, sourcePath)) {
+      return { status: "unknown", reason: `Declared fingerprint input ${sourcePath} is excepted from this check.` };
+    }
+    const loaded = readText(root, sourcePath, observedPaths);
+    if (loaded.status !== "read") return { status: "violation", reasonCode: "missing-source",
+      reason: `Declared fingerprint input ${sourcePath} is missing.` };
+    sources.push({ path: sourcePath, content: loaded.text });
+  }
+  const computed = `sha256:${seedContentFingerprint(JSON.stringify(sources))}`;
+  if (!shouldReadPath("ARTIFACT-001", artifactId, artifact.owner, artifact.path)) {
+    return { status: "unknown", reason: `Generated artifact ${artifact.path} is excepted from this check.`, computed };
+  }
+  const loadedArtifact = readText(root, artifact.path, observedPaths);
+  if (loadedArtifact.status === "missing") return { status: "violation", reasonCode: "missing-artifact",
+    reason: `Generated artifact ${artifact.path} is missing.`, computed };
+  if (loadedArtifact.status !== "read") return { status: "unknown", reason: `Generated artifact ${artifact.path} cannot be read.`, computed };
+  let document;
+  try { document = JSON.parse(loadedArtifact.text); }
+  catch {
+    return { status: "violation", reasonCode: "malformed-artifact",
+      reason: `Generated artifact ${artifact.path} is not valid JSON.`, computed, declared: artifact.sourceFingerprint };
+  }
+  const embedded = document && typeof document === "object" && !Array.isArray(document)
+    ? document.sourceFingerprint ?? null : null;
+  if (typeof embedded !== "string" || !/^sha256:[0-9a-f]{64}$/.test(embedded)) {
+    return { status: "violation", reasonCode: "malformed-artifact",
+      reason: `Generated artifact ${artifact.path} does not contain a valid sourceFingerprint.`, computed,
+      declared: artifact.sourceFingerprint, embedded };
+  }
+  const drifted = artifact.sourceFingerprint !== computed || embedded !== computed;
+  return { status: drifted ? "violation" : "passed", reasonCode: drifted ? "artifact-drift" : null,
+    reason: drifted ? "The declared or embedded artifact fingerprint does not match current inputs." : null,
+    computed, declared: artifact.sourceFingerprint, embedded };
+}
+
+function isImportMetaEnv(node) {
+  return ts.isPropertyAccessExpression(node) && node.name.text === "env" && ts.isMetaProperty(node.expression) &&
+    node.expression.keywordToken === ts.SyntaxKind.ImportKeyword && node.expression.name.text === "meta";
+}
+
+function environmentFacts({ root, model, inventory, observedPaths, environmentApplications, shouldReadPath }) {
+  const applications = {};
+  for (const app of model.applications.filter(({ id, profile }) => profile.id === "react-client" &&
+      (!environmentApplications || environmentApplications.has(id)))) {
+    applications[app.id] = captureFact(() => {
+    const uses = [];
+    const unknown = [];
+    const sources = inventory.files.filter((entry) => inside(app.root, entry.path) &&
+      SOURCE_EXTENSIONS.has(path.extname(entry.path).toLowerCase()) && !entry.testOnly && !isTestSource(entry.path));
+    const eligibleSources = sources.filter((entry) => shouldReadPath("ENV-002", app.id, app.id, entry.path));
+    for (const file of eligibleSources) {
+      const loaded = readText(root, file.path, observedPaths);
+      if (loaded.status !== "read") throw factError("input-missing", file.path, `Browser source ${file.path} disappeared during system analysis.`);
+      const parsed = parseSource(loaded.text, file.path);
+      forEachNode(parsed.source, (node) => {
+        if (ts.isPropertyAccessExpression(node) && isImportMetaEnv(node.expression)) {
+          uses.push({ key: node.name.text, builtIn: VITE_BUILT_INS.has(node.name.text), path: file.path, line: parsed.source.getLineAndCharacterOfPosition(node.getStart(parsed.source)).line + 1 });
+        } else if (ts.isElementAccessExpression(node) && isImportMetaEnv(node.expression)) {
+          const key = node.argumentExpression && textArgument(node.argumentExpression);
+          if (key) uses.push({ key, builtIn: VITE_BUILT_INS.has(key), path: file.path, line: parsed.source.getLineAndCharacterOfPosition(node.getStart(parsed.source)).line + 1 });
+          else unknown.push({ path: file.path, reason: "Computed import.meta.env access has no statically known key.", line: parsed.source.getLineAndCharacterOfPosition(node.getStart(parsed.source)).line + 1 });
+        } else if (isImportMetaEnv(node)) {
+          const parent = node.parent;
+          const directAccess = ts.isPropertyAccessExpression(parent) && parent.expression === node ||
+            ts.isElementAccessExpression(parent) && parent.expression === node;
+          if (!directAccess) unknown.push({ path: file.path,
+            reason: "import.meta.env is used through an alias or object-level operation outside direct member access.",
+            line: parsed.source.getLineAndCharacterOfPosition(node.getStart(parsed.source)).line + 1 });
+        }
+      });
+    }
+    if (!eligibleSources.length && sources.length) unknown.push({ path: app.root,
+      reason: "All browser source files are excepted from this check." });
+    return { uses: [...new Map(uses.map((use) => [`${use.path}:${use.key}`, use])).values()], unknown };
+    });
+  }
+  return applications;
+}
+
+/** Collect bounded static facts only. This adapter never imports or executes repository code. */
+export function collectRepositorySystemFacts({ root, model, inventory, scopes } = {}) {
+  if (!model?.system) return { apiVersion: "repoatlas.system-facts/v1", operations: {}, consumers: {}, artifacts: {}, environment: {}, unknown: [], errors: [], observedPaths: [] };
+  const observedPaths = new Set();
+  const includes = (kind, id) => !scopes || scopes[kind]?.has(id);
+  const shouldReadPath = scopes?.shouldReadPath ?? (() => true);
+  const operations = Object.fromEntries(Object.entries(model.system.operations).filter(([id]) => includes("operations", id)).map(([id, operation]) => [id,
+    captureFact(() => operationFacts({ root, model, operation, observedPaths }))]));
+  const consumers = Object.fromEntries(Object.entries(model.system.consumers).filter(([id]) => includes("consumers", id)).map(([id, consumer]) => [id,
+    captureFact(() => consumerFacts({ root, model, inventory, consumerId: id, consumer, observedPaths, shouldReadPath }))]));
+  const artifacts = Object.fromEntries(Object.entries(model.system.artifacts).filter(([id]) => includes("artifacts", id)).map(([id, artifact]) => [id,
+    captureFact(() => artifactFacts({ root, artifact, artifactId: id, observedPaths, shouldReadPath }))]));
+  return { apiVersion: "repoatlas.system-facts/v1", operations, consumers, artifacts,
+    environment: environmentFacts({ root, model, inventory, observedPaths, environmentApplications: scopes?.environmentApplications, shouldReadPath }),
+    unknown: [], errors: [], observedPaths: [...observedPaths].sort() };
+}

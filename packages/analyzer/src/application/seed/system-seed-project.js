@@ -1,0 +1,56 @@
+import { normalizeSystemSeedDesign } from "#src/domain/architecture/system-seed.js";
+import { seedContentFingerprint, seedDataFingerprint } from "#src/domain/architecture/seed-fingerprint.js";
+
+const lexical = (left, right) => left < right ? -1 : left > right ? 1 : 0;
+
+/** One projection is used by browser preview, CLI dry-run and the workspace writer. */
+export function createSystemSeedProject(input, { createSystemRuntime, createServerArchitecture }) {
+  const design = normalizeSystemSeedDesign(input);
+  const architecture = createServerArchitecture({ units: ["notes"], portsAndAdapters: true });
+  const runtime = createSystemRuntime(design, architecture);
+  const byPath = new Map();
+  for (const entry of runtime.entries) {
+    if (entry.kind !== "file" || typeof entry.content !== "string" || typeof entry.path !== "string" ||
+        entry.path.startsWith("/") || /[\\:]/.test(entry.path) || entry.path.split("/").some((part) => !part || part === "." || part === "..")) {
+      throw new TypeError("System runtime must return normalized relative file paths and string content.");
+    }
+    if (byPath.has(entry.path)) throw new TypeError(`Duplicate system runtime path ${entry.path}.`);
+    byPath.set(entry.path, { ...entry, technical: true, contentFingerprint: seedContentFingerprint(entry.content),
+      reason: { code: "system-seed", message: `Generated system project file ${entry.path}.` } });
+  }
+  for (const entry of [...byPath.values()]) {
+    const segments = entry.path.split("/");
+    for (let index = 1; index < segments.length; index += 1) {
+      const parent = segments.slice(0, index).join("/");
+      if (byPath.get(parent)?.kind === "file") throw new TypeError(`System path is both a file and directory: ${parent}.`);
+      if (!byPath.has(parent)) byPath.set(parent, { path: parent, kind: "directory", technical: true,
+        reason: { code: "system-seed", message: `Parent directory for ${entry.path}.` } });
+    }
+  }
+  const entries = [...byPath.values()].sort((left, right) => left.path.split("/").length - right.path.split("/").length || lexical(left.path, right.path));
+  return { apiVersion: "repoatlas.seed-project/v1", design, architecture: { profile: "full-system", version: 1 },
+    config: runtime.config, entries, fingerprint: seedDataFingerprint(entries) };
+}
+
+/** Reviewable proposal only; environment tasks and installation are never executed. */
+export function createSystemIntegrationPlan(before, after, operations) {
+  const previous = createSystemSeedProject(before, operations);
+  const candidate = createSystemSeedProject(after, operations);
+  const oldFiles = new Map(previous.entries.filter(({ kind }) => kind === "file").map((entry) => [entry.path, entry]));
+  const newFiles = new Map(candidate.entries.filter(({ kind }) => kind === "file").map((entry) => [entry.path, entry]));
+  const changes = [...new Set([...oldFiles.keys(), ...newFiles.keys()])].sort(lexical).flatMap((path) => {
+    const oldFile = oldFiles.get(path), newFile = newFiles.get(path);
+    if (oldFile?.content === newFile?.content) return [];
+    return [{ kind: !oldFile ? "create" : !newFile ? "delete" : "update", path,
+      beforeFingerprint: oldFile?.contentFingerprint ?? null, afterFingerprint: newFile?.contentFingerprint ?? null,
+      ...(newFile ? { content: newFile.content } : {}) }];
+  });
+  const tasks = changes.length ? ["Review each proposed file against existing consumer edits.", "Install the reviewed dependency changes explicitly.",
+    "Build, run contract tests and verify the enabled integrations in the deployment environment."] : [];
+  if (candidate.design.integrations.auth && !previous.design.integrations.auth) tasks.push("Provision JWT_SECRET and issue tenant-scoped credentials outside the plan.");
+  if (candidate.design.persistence === "postgres" && previous.design.persistence !== "postgres") tasks.push("Provision DATABASE_URL and run the explicit database migration as a deployment task.");
+  return { apiVersion: "repoatlas.system-integration-plan/v1", beforeFingerprint: previous.fingerprint, afterFingerprint: candidate.fingerprint,
+    status: changes.length ? "requires-work" : "unchanged", operations: changes, tasks,
+    execution: "not-run", limitations: ["Template comparison does not read a consumer filesystem; reconcile user edits before applying changes.",
+      "Repository-wide adoption, journaled apply and recovery belong to the monorepo change workflow."] };
+}

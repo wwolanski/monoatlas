@@ -1,0 +1,113 @@
+const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
+const file = (path, content) => ({ kind: "file", path, content });
+
+export function createSystemClientRuntime(design) {
+  return [
+    file("apps/client/package.json", json({ name: "@example/client", version: "1.0.0", private: true, type: "module",
+      scripts: { build: "tsc --noEmit && vite build", dev: "vite --host 127.0.0.1", typecheck: "tsc --noEmit" },
+      dependencies: { "@example/contracts": "1.0.0", "@example/core": "1.0.0", react: "19.3.1", "react-dom": "19.3.1" },
+      devDependencies: { "@types/node": "24.19.2", "@types/react": "19.3.0", "@types/react-dom": "19.3.0", typescript: "5.9.3", vite: "6.4.4" } })),
+    file("apps/client/tsconfig.json", json({ compilerOptions: { target: "ES2022", module: "ESNext", moduleResolution: "Bundler",
+      jsx: "react-jsx", strict: true, noEmit: true, lib: ["ES2022", "DOM", "DOM.Iterable"], types: ["vite/client", "node"],
+      skipLibCheck: true }, include: ["src/**/*.ts", "src/**/*.tsx", "vite.config.ts"] })),
+    file("apps/client/vite.config.ts", `import { defineConfig } from "vite";
+export default defineConfig({
+  optimizeDeps: { exclude: ["@example/contracts", "@example/core"] },
+  server: { port: Number(process.env.CLIENT_PORT ?? 5173), strictPort: true,${design.http === "proxy" ? '\n    proxy: { "/api": { target: process.env.API_PROXY_TARGET ?? "http://127.0.0.1:3000", changeOrigin: true } },' : ""}
+  },
+});
+`),
+    file("apps/client/.env.example", `VITE_API_URL=${design.http === "cors" ? "http://127.0.0.1:3000" : ""}\n`),
+    file("apps/client/index.html", '<!doctype html>\n<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Notes</title></head><body><div id="root"></div><script type="module" src="/src/app/main.tsx"></script></body></html>\n'),
+    file("apps/client/src/app/main.tsx", `import { createRoot } from "react-dom/client";
+import { Notes } from "../features/notes/index.js";
+const root = document.getElementById("root");
+if (!root) throw new Error("Missing application root");
+createRoot(root).render(<Notes />);
+`),
+    file("apps/client/src/shared/README.md", "# Shared technical code\n\nKeep feature behavior in its owning feature.\n"),
+    file("apps/client/src/features/notes/index.ts", 'export { Notes } from "./composition/notes.js";\n'),
+    file("apps/client/src/features/notes/application/use-cases/notes-api.types.ts", `import type { CreateNoteBody, NoteDto, NotesResponse } from "@example/contracts/v1";
+export interface NotesApi {
+  list(signal?: AbortSignal): Promise<NotesResponse>;
+  create(input: CreateNoteBody, key: string, signal?: AbortSignal): Promise<NoteDto>;
+}
+`),
+    file("apps/client/src/features/notes/infrastructure/api/notes-http.ts", `import type { CreateNoteBody, NoteDto, NotesResponse } from "@example/contracts/v1";
+import { requestJson } from "../http/client.js";
+import type { NotesApi } from "../../application/use-cases/notes-api.types.js";
+export function createNotesHttp(baseUrl: string, token = ""): NotesApi {
+  async function request<T>(method: string, body?: CreateNoteBody, key?: string, signal?: AbortSignal): Promise<T> {
+    return requestJson<T>(baseUrl + "/api/v1/notes", { method, credentials: "omit", signal,
+      headers: { ...(body ? { "content-type": "application/json" } : {}), ...(token ? { authorization: "Bearer " + token } : {}),
+        ...(key ? { "idempotency-key": key } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
+  }
+  return { list: (signal) => request<NotesResponse>("GET", undefined, undefined, signal),
+    create: (body, key, signal) => request<NoteDto>("POST", body, key, signal) };
+}
+`),
+    file("apps/client/src/features/notes/infrastructure/http/client.ts", `export async function requestJson<T>(url: string, options: RequestInit): Promise<T> {
+  const response = await fetch(url, options);
+  if (!response.ok) throw new Error("Request failed (" + response.status + ")");
+  return await response.json() as T;
+}
+`),
+    file("apps/client/src/features/notes/composition/notes-api.ts", `import { createNotesHttp } from "../infrastructure/api/notes-http.js";
+import type { NotesApi } from "../application/use-cases/notes-api.types.js";
+export function notesApi(token = ""): NotesApi { return createNotesHttp(import.meta.env.VITE_API_URL ?? "", token); }
+`),
+    file("apps/client/src/features/notes/composition/notes.tsx", `import { NotesView } from "../ui/components/notes.js";
+import { notesApi } from "./notes-api.js";
+export function Notes() { return <NotesView createApi={notesApi} />; }
+`),
+    file("apps/client/src/features/notes/ui/components/notes.tsx", `import { useEffect, useRef, useState } from "react";
+import type { NoteDto } from "@example/contracts/v1";
+import { normalizeTitle } from "@example/core";
+import type { NotesApi } from "../../application/use-cases/notes-api.types.js";
+export function NotesView({ createApi }: { createApi: (token: string) => NotesApi }) {
+  const [notes, setNotes] = useState<NoteDto[]>([]);
+  const [title, setTitle] = useState("");
+  const [token, setToken] = useState("");
+  const [error, setError] = useState("");
+  const context = useRef<AbortController | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    context.current = controller;
+    setNotes([]); setError("");
+    createApi(token).list(controller.signal).then((result) => {
+      if (controller.signal.aborted || context.current !== controller) return;
+      setNotes((previous) => {
+        if (controller.signal.aborted || context.current !== controller) return previous;
+        const merged = new Map(result.map((note) => [note.id, note]));
+        for (const note of previous) merged.set(note.id, note);
+        return [...merged.values()];
+      });
+      setError("");
+    }).catch((reason: unknown) => {
+      if (!controller.signal.aborted && context.current === controller) setError(reason instanceof Error ? reason.message : "Request failed");
+    });
+    return () => { controller.abort(); if (context.current === controller) context.current = null; };
+  }, [token, createApi]);
+  function changeToken(value: string) {
+    if (value === token) return;
+    context.current?.abort(); setNotes([]); setError(""); setToken(value);
+  }
+  async function add(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setError("");
+    const controller = context.current;
+    if (!controller || controller.signal.aborted) return;
+    try { const created = await createApi(token).create({ title: normalizeTitle(title) }, crypto.randomUUID(), controller.signal);
+      if (controller.signal.aborted || context.current !== controller) return;
+      setNotes((previous) => controller.signal.aborted || context.current !== controller ? previous : [...previous.filter((note) => note.id !== created.id), created]); setTitle("");
+    } catch (reason) {
+      if (!controller.signal.aborted && context.current === controller) setError(reason instanceof Error ? reason.message : "Request failed");
+    }
+  }
+  return <main><h1>Notes</h1>${design.integrations.auth ? '<label>Access token<input value={token} onChange={(event) => changeToken(event.target.value)} /></label>' : ""}
+    <form onSubmit={(event) => { void add(event); }}><label>Title<input value={title} onChange={(event) => setTitle(event.target.value)} required /></label><button>Add note</button></form>
+    {error && <p role="alert">{error}</p>}<ul>{notes.map((note) => <li key={note.id}>{note.title}</li>)}</ul>
+  </main>;
+}
+`),
+  ];
+}

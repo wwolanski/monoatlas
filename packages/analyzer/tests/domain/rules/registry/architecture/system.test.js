@@ -1,0 +1,25 @@
+import { describe, expect, it } from "vitest";
+
+import { validateRuleRegistry } from "@/domain/rules/registry/inspect-rule.js";
+import { lintMessageRegistry } from "@/domain/rules/registry/message-registry.js";
+import { systemMessages } from "@/domain/rules/registry/architecture/system.js";
+
+describe("system contract rule registry", () => {
+  it("registers separate public contracts for canonical imports, consumer versions, artifact drift, environment and auth intent", () => {
+    expect(Object.keys(systemMessages).sort()).toEqual([
+      "API-008", "API-009", "ARTIFACT-001", "AUTH-001", "ENV-001", "ENV-002",
+    ]);
+    expect(systemMessages["AUTH-001"].details.join(" ")).toMatch(/does not verify authentication middleware/i);
+    expect(systemMessages["API-008"].summary).toMatch(/canonical schema exports/i);
+    expect(systemMessages["API-009"].summary).toMatch(/supported contract version/i);
+    expect(systemMessages["ARTIFACT-001"].summary).toMatch(/current fingerprint/i);
+    expect(systemMessages["ENV-001"].summary).toMatch(/secret environment key/i);
+    expect(systemMessages["ENV-002"].summary).toMatch(/environment keys declared public/i);
+    expect(systemMessages["HTTP-007"]).toBeUndefined();
+  });
+
+  it("satisfies the complete registry contract without adding a new subject enum", () => {
+    expect(() => validateRuleRegistry(lintMessageRegistry)).not.toThrow();
+    expect(new Set(Object.values(systemMessages).map(({ subject }) => subject)).size).toBeGreaterThan(0);
+  });
+});

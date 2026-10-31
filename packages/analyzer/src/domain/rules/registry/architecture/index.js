@@ -1,5 +1,6 @@
 import { stateRequirementMessages } from "#src/domain/rules/registry/architecture/state-requirements.js";
 import { fastifyMessages } from "#src/domain/rules/registry/architecture/fastify.js";
+import { systemMessages } from "#src/domain/rules/registry/architecture/system.js";
 import { selectorRuntimeDependencies, selectorExternalEffects, selectorInputMutation } from "#src/domain/rules/registry/architecture/state-selectors.js";
 import {
   domainStateFramework,
@@ -119,6 +120,7 @@ const workspaceGraphInputs = [
 
 export const architectureMessages = {
   ...serverBoundaryMessages,
+  ...systemMessages,
   domainToApplication: configured(domainToApplication),
   domainToInfrastructure: configured(domainToInfrastructure),
   domainToUi: configured(domainToUi),

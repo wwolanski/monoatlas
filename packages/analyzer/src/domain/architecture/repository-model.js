@@ -5,6 +5,7 @@ import { seedDataFingerprint } from "#src/domain/architecture/seed-fingerprint.j
 import { validateDeclarations } from "#src/domain/architecture/declaration-validation.js";
 import { resolvePackageRoles } from "#src/domain/architecture/package-contract.js";
 import { validateServerArchitecture, resolveServerLocation } from "#src/domain/architecture/server-architecture.js";
+import { validateRepositorySystemConfig } from "#src/domain/architecture/system-model.js";
 
 export const repositoryModelCatalog = catalog;
 const inside = (parent, child) => parent === child || child.startsWith(`${parent}/`);
@@ -121,6 +122,7 @@ export function validateRepositoryModelConfig(config) {
   for (const [field, value] of toolPaths) {
     if (value !== null && !repositoryPath(value)) issue(`tooling.${field}`, "invalid-path", "Executor inputs must be normalized paths inside this repository.");
   }
+  issues.push(...validateRepositorySystemConfig(config));
   return issues;
 }
 
@@ -145,7 +147,8 @@ export function resolveRepositoryModel(config) {
   const unmanaged = Object.entries(config.unmanaged).map(([id, value]) => ({ id, ...value, root: config.workspaces[value.workspaceId].root }));
   return { apiVersion: "repoatlas.repository-model/v1", configVersion: 2, catalogVersion: catalog.version,
     fingerprint: seedDataFingerprint(config), workspaces: structuredClone(config.workspaces), applications, packages, unmanaged,
-    tooling: structuredClone(config.tooling), analysis: { status: "not-run" } };
+    tooling: structuredClone(config.tooling), ...(config.system === undefined ? {} : { system: structuredClone(config.system) }),
+    analysis: { status: "not-run" } };
 }
 
 /** A path outside declared boundaries stays unmanaged, regardless of its directory name. */

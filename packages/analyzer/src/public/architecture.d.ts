@@ -121,7 +121,7 @@ export type { RepositoryOwner, RepositoryScope, RepositoryWorkspace, RepositoryA
 export const repositoryModelCatalog: { readonly version: 1; readonly profiles: Readonly<Record<string, { readonly version: 1; readonly label: string; readonly support: "architecture" | "contract-only"; readonly unitKind: "feature" | "module"; readonly directories: Readonly<Record<string, string>>; readonly roles: Readonly<Record<string, string>> }>> };
 export const repositoryModelConfigSchema: Readonly<Record<string, unknown>>;
 export function createServerArchitecture(input?: { readonly units?: readonly string[]; readonly portsAndAdapters?: boolean }): ServerArchitectureConfig;
-export type { FastifyArchitectureConfig, ServerTestingConfig } from "#src/domain/architecture/repository-model.js";
+export type { FastifyArchitectureConfig, ServerTestingConfig, RepositorySystemConfig } from "#src/domain/architecture/repository-model.js";
 export interface ServerSeedOptions {
   readonly applicationId?: string; readonly root?: string; readonly units?: readonly string[];
   readonly starters?: boolean; readonly example?: boolean; readonly registration?: "explicit" | "autoload";
@@ -130,6 +130,34 @@ export interface ServerSeedDesign extends Required<ServerSeedOptions> {
   readonly apiVersion: "repoatlas.server-seed-design/v1";
 }
 export function createServerSeedDesign(input?: ServerSeedOptions): ServerSeedDesign;
+export type SystemIntegrationId = "auth" | "cors" | "rateLimit" | "headers" | "multipart" | "openapi" | "logger";
+export interface SystemSeedOptions {
+  readonly http?: "proxy" | "cors";
+  readonly persistence?: "memory" | "postgres";
+  readonly integrations?: Partial<Readonly<Record<SystemIntegrationId, boolean>>>;
+}
+export interface SystemSeedDesign {
+  readonly apiVersion: "repoatlas.system-seed-design/v1";
+  readonly http: "proxy" | "cors";
+  readonly persistence: "memory" | "postgres";
+  readonly integrations: Readonly<Record<SystemIntegrationId, boolean>>;
+}
+export function createSystemSeedDesign(input?: SystemSeedOptions): SystemSeedDesign;
+export function createSystemSeedProject(input: SystemSeedDesign): {
+  readonly apiVersion: "repoatlas.seed-project/v1"; readonly design: SystemSeedDesign;
+  readonly architecture: { readonly profile: "full-system"; readonly version: 1 };
+  readonly config: RepositoryModelConfig;
+  readonly entries: readonly { readonly kind: "file" | "directory"; readonly path: string; readonly content?: string; readonly contentFingerprint?: string; readonly technical: true; readonly reason: { readonly code: string; readonly message: string } }[];
+  readonly fingerprint: string;
+};
+export function createSystemIntegrationPlan(before: SystemSeedDesign, after: SystemSeedDesign): {
+  readonly apiVersion: "repoatlas.system-integration-plan/v1";
+  readonly beforeFingerprint: string; readonly afterFingerprint: string;
+  readonly status: "requires-work" | "unchanged";
+  readonly operations: readonly { readonly kind: "create" | "update" | "delete"; readonly path: string; readonly beforeFingerprint: string | null; readonly afterFingerprint: string | null; readonly content?: string }[];
+  readonly tasks: readonly string[]; readonly execution: "not-run"; readonly limitations: readonly string[];
+};
+export const systemIntegrationCatalog: Readonly<Record<string, unknown>>;
 export function createServerSeedProject(input: ServerSeedDesign): {
   readonly apiVersion: "repoatlas.seed-project/v1"; readonly design: ServerSeedDesign;
   readonly architecture: ServerArchitectureConfig; readonly fingerprint: string;

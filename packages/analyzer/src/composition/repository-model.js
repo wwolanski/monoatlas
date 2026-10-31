@@ -11,6 +11,7 @@ import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry
 import { inspectPackageContext } from "#src/domain/architecture/package-inspection.js";
 import { resolveServerLocation } from "#src/domain/architecture/server-architecture.js";
 import { serverRuleApplications } from "#src/domain/architecture/server-boundary-contract.js";
+import { composeSystemRuleApplications } from "#src/composition/system-rule-applications.js";
 
 const definitions = () => Object.values(lintMessageRegistry).flatMap(Object.values);
 
@@ -138,10 +139,17 @@ function packageApplications(model, pkg) {
 /** Resolve each application's catalog in isolation; attach qualified identity at the boundary. */
 export function getRepositoryModelReference(config) {
   const model = resolveRepositoryModel(config);
-  return { ...model, packages: model.packages.map((pkg) => ({ ...pkg,
-    ruleApplications: packageApplications(model, pkg) })), applications: model.applications.map((app) => {
-    if (app.support === "contract-only") return { ...app, references: [], policy: null, ruleApplications: [] };
-    if (app.profile.id === "node-server") return serverReference(model, app);
+  const systemRuleApplications = composeSystemRuleApplications(model);
+  const withSystemApplications = (entry, ownerId) => ({ ...entry,
+    ruleApplications: [...(entry.ruleApplications ?? []), ...systemRuleApplications.filter((application) =>
+      application.repositoryScope.kind === "application" ? application.repositoryScope.applicationId === ownerId
+        : application.repositoryScope.packageId === ownerId)] });
+  return { ...model, ...(model.system ? { system: { ...model.system, ruleApplications: systemRuleApplications } } : {}),
+    packages: model.packages.map((pkg) => withSystemApplications({ ...pkg,
+      ruleApplications: packageApplications(model, pkg) }, pkg.id)),
+    applications: model.applications.map((app) => {
+    if (app.support === "contract-only") return withSystemApplications({ ...app, references: [], policy: null, ruleApplications: [] }, app.id);
+    if (app.profile.id === "node-server") return withSystemApplications(serverReference(model, app), app.id);
     const paths = { source: app.paths.source, features: app.paths.units, tests: app.paths.tests, packages: null, tsconfig: null };
     const references = (app.units.length ? app.units.map(({ id }) => id) : [null]).map((unitId) =>
       createReferenceArchitecture({ architecture: app.architecture, paths, ...(unitId ? { featureName: unitId } : {}) }));
@@ -174,9 +182,9 @@ export function getRepositoryModelReference(config) {
       policy.nodes = policy.nodes.filter(({ path }) => declaredPaths.has(path));
       policy.effects = policy.effects.map((effect) => ({ ...effect, locations: effect.locations.filter(({ path }) => declaredPaths.has(path)) }));
     }
-    return { ...app, references, policy,
+    return withSystemApplications({ ...app, references, policy,
       ruleApplications: ruleApplications.filter(({ owner, ruleId }) =>
-        !["API-007", "DEPS-016"].includes(ruleId) && (owner === "repository" || app.units.some(({ id }) => id === owner))) };
+        !["API-007", "DEPS-016"].includes(ruleId) && (owner === "repository" || app.units.some(({ id }) => id === owner))) }, app.id);
   }) };
 }
 

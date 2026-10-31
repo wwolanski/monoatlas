@@ -2,6 +2,7 @@ import { repositoryConfigSchema } from "#src/domain/architecture/repository-conf
 import { architectureConfigSchema } from "#src/domain/architecture/schema.js";
 import catalog from "#src/domain/architecture/repository-model-catalog.json" with { type: "json" };
 import { serverArchitectureSchema } from "#src/domain/architecture/server-architecture.js";
+import { repositorySystemSchema } from "#src/domain/architecture/system-model-schema.js";
 
 const object = (properties) => ({ type: "object", additionalProperties: false, required: Object.keys(properties), properties });
 const text = { type: "string", minLength: 1 };
@@ -48,3 +49,4 @@ export const repositoryModelConfigSchema = {
     tooling,
   }),
 };
+repositoryModelConfigSchema.properties.system = repositorySystemSchema;

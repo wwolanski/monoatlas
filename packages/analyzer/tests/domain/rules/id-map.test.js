@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 
 import { lintMessageRegistry } from "@/domain/rules/registry/index.js";
 import { RULE_SUBJECTS } from "@/domain/rules/registry/rule-contract.js";
+import { systemRuleIds } from "@/domain/architecture/system-rule-applications.js";
 
 const repositoryRoot = fileURLToPath(new URL("../../../../..", import.meta.url));
 const mapRoot = path.join(repositoryRoot, "docs/archive/vision/implementation/atomic-rule-model");
@@ -132,7 +133,9 @@ describe("M1 reserved public rule ID map", () => {
       expect(definition.subject, mapping.id).toBe(mapping.subject);
       expect(definition.kind, mapping.id).toBe(mapping.id === "TYPECHECK-001" ? "project-validation" : "rule");
     }
-    expect(definitionsById.size).toBe(228);
+    expect(definitionsById.size).toBe(234);
+    expect(systemRuleIds).toHaveLength(6);
+    for (const id of systemRuleIds) expect(definitionsById.has(id), id).toBe(true);
     expect(idMap.mappings.find(({ id }) => id === "WEB-001")).toMatchObject({
       family: "BOUNDARY",
       subject: "dependency-edge",

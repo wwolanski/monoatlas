@@ -10,13 +10,15 @@ const r2Path = path.join(repositoryRoot, "docs/plans/monorepo-1.0.0/implementati
 const r3Path = path.join(repositoryRoot, "docs/plans/monorepo-1.0.0/implementation/r3-registry-baseline.json");
 const r4Path = path.join(repositoryRoot, "docs/plans/monorepo-1.0.0/implementation/r4-registry-baseline.json");
 const r5Path = path.join(repositoryRoot, "docs/plans/monorepo-1.0.0/implementation/r5-registry-baseline.json");
-const r5Counts = { total: 228, rule: 227, "project-validation": 1 };
-const r5ApiVersion = "repoatlas.monorepo-r5-registry-baseline/v1";
-const r5AcceptanceCorpora = [["server-runtime", "scripts/acceptance/server-runtime.mjs",
-  "Fastify seed, static transport requirements and emitted process lifecycle installed-consumer scenarios."]];
+const r6Path = path.join(repositoryRoot, "docs/plans/monorepo-1.0.0/implementation/r6-registry-baseline.json");
+const currentCounts = { total: 234, rule: 233, "project-validation": 1 };
+const currentApiVersion = "repoatlas.monorepo-r6-registry-baseline/v1";
+const acceptanceCorpora = [["server-runtime", "scripts/acceptance/server-runtime.mjs",
+  "Fastify seed, static transport requirements and emitted process lifecycle installed-consumer scenarios."],
+["system-runtime", "scripts/acceptance/system-runtime.mjs", "Client/server contracts, real browser transport, integration activation and durable PostgreSQL installed-consumer scenarios."]];
 
 describe("stage-specific registry baselines", () => {
-  it("keeps R0 through R4 historical while checking current R5 registry counts", () => {
+  it("keeps R0 through R5 historical while checking current R6 registry counts", () => {
     const r0 = JSON.parse(fs.readFileSync(r0Path, "utf8"));
     expect(r0.apiVersion).toBe("repoatlas.monorepo-r0-registry-baseline/v1");
     expect(r0.counts).toEqual({ total: 200, rule: 199, "project-validation": 1 });
@@ -30,21 +32,25 @@ describe("stage-specific registry baselines", () => {
     const r4 = JSON.parse(fs.readFileSync(r4Path, "utf8"));
     expect(r4.apiVersion).toBe("repoatlas.monorepo-r4-registry-baseline/v1");
     expect(r4.counts).toEqual({ total: 217, rule: 216, "project-validation": 1 });
+    const r5 = JSON.parse(fs.readFileSync(r5Path, "utf8"));
+    expect(r5.apiVersion).toBe("repoatlas.monorepo-r5-registry-baseline/v1");
+    expect(r5.counts).toEqual({ total: 228, rule: 227, "project-validation": 1 });
 
-    const current = buildBaseline({ expectedCounts: r5Counts, apiVersion: r5ApiVersion,
-      additionalAcceptanceCorpora: r5AcceptanceCorpora });
-    expect(current.counts).toEqual(r5Counts);
-    expect(current.apiVersion).toBe(r5ApiVersion);
+    const current = buildBaseline({ expectedCounts: currentCounts, apiVersion: currentApiVersion,
+      additionalAcceptanceCorpora: acceptanceCorpora });
+    expect(current.counts).toEqual(currentCounts);
+    expect(current.apiVersion).toBe(currentApiVersion);
     expect(current.acceptanceCorpora.map(({ id }) => id)).toContain("server-runtime");
-    expect(() => buildBaseline({ expectedCounts: { ...r5Counts, total: 200 }, apiVersion: r5ApiVersion,
-      additionalAcceptanceCorpora: r5AcceptanceCorpora }))
+    expect(current.acceptanceCorpora.map(({ id }) => id)).toContain("system-runtime");
+    expect(() => buildBaseline({ expectedCounts: { ...currentCounts, total: 200 }, apiVersion: currentApiVersion,
+      additionalAcceptanceCorpora: acceptanceCorpora }))
       .toThrow(/Built-in registry count changed/);
   });
 
-  it("keeps the R5 snapshot synchronized with the shared builder", () => {
-    const snapshot = fs.readFileSync(r5Path, "utf8");
-    const current = buildBaseline({ expectedCounts: r5Counts, apiVersion: r5ApiVersion,
-      additionalAcceptanceCorpora: r5AcceptanceCorpora });
+  it("keeps the R6 snapshot synchronized with the shared builder", () => {
+    const snapshot = fs.readFileSync(r6Path, "utf8");
+    const current = buildBaseline({ expectedCounts: currentCounts, apiVersion: currentApiVersion,
+      additionalAcceptanceCorpora: acceptanceCorpora });
     expect(snapshot).toBe(serializeBaseline(current) + "\n");
   });
 });

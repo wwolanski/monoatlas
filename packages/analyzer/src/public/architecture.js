@@ -35,6 +35,8 @@ export { repositoryModelCatalog, resolveRepositoryModel, resolveRepositoryOwner,
 export { repositoryModelConfigSchema } from "#src/domain/architecture/repository-model-schema.js";
 export { createServerArchitecture } from "#src/domain/architecture/server-architecture.js";
 export { createServerSeedDesign, createServerSeedProject } from "#src/composition/server-seed.js";
+export { createSystemSeedDesign, createSystemSeedProject, createSystemIntegrationPlan } from "#src/composition/system-seed.js";
+export { default as systemIntegrationCatalog } from "#src/domain/architecture/system-integration-catalog.json" with { type: "json" };
 export { createRepositoryDesign, readRepositoryDesign } from "#src/domain/architecture/repository-design.js";
 export { proposeRepositoryModelConversion } from "#src/application/changes/propose-repository-model.js";
 export { getRepositoryModelReference, inspectRepositoryModelPath } from "#src/composition/repository-model.js";

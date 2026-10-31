@@ -1,0 +1,701 @@
+import systemIntegrationCatalog from "#src/domain/architecture/system-integration-catalog.json" with { type: "json" };
+import serverRuntimeCatalog from "#src/domain/architecture/server-runtime-catalog.json" with { type: "json" };
+import {
+  renderCreateNoteUseCaseSource,
+  renderDomainNoteSource,
+  renderListNotesUseCaseSource,
+  renderMemoryRepositorySource,
+  renderMigrationScriptSource,
+  renderMigrationSqlSource,
+  renderNoteDtoMapperSource,
+  renderPostgresRepositorySource,
+  renderRepositoryPortSource,
+} from "#src/infrastructure/generation/system-server-data-source.js";
+import {
+  renderNotesTestsSource,
+  renderPostgresContractTestsSource,
+  renderRepositoryContractTestsSource,
+} from "#src/infrastructure/generation/system-server-test-source.js";
+
+const API_ROOT = "apps/api";
+const NOTE_MODULE = API_ROOT + "/src/modules/notes";
+const INTEGRATION_IDS = ["auth", "cors", "rateLimit", "headers", "multipart", "openapi", "logger"];
+
+function file(path, content) {
+  return { kind: "file", path, content };
+}
+
+function source(lines) {
+  return lines.join("\n") + "\n";
+}
+
+function resolveDesign(design) {
+  if (!design || typeof design !== "object") throw new TypeError("System server design is required.");
+  if (!["memory", "postgres"].includes(design.persistence)) {
+    throw new TypeError("System server persistence must be memory or postgres.");
+  }
+  if (!["proxy", "cors"].includes(design.http)) {
+    throw new TypeError("System server HTTP mode must be proxy or cors.");
+  }
+  const integrations = {};
+  for (const id of INTEGRATION_IDS) {
+    const enabled = design.integrations?.[id] ?? false;
+    if (typeof enabled !== "boolean") throw new TypeError("System integration selections must be booleans.");
+    integrations[id] = enabled;
+  }
+  if (design.http === "cors" && !integrations.cors) {
+    throw new TypeError("HTTP CORS mode requires the CORS integration.");
+  }
+  return { integrations, persistence: design.persistence, http: design.http };
+}
+
+function dependencyContributions(selection) {
+  const dependencies = {
+    ...serverRuntimeCatalog.dependencies,
+    "@example/contracts": "*",
+    "@example/core": "*",
+  };
+  const devDependencies = { ...serverRuntimeCatalog.devDependencies };
+  const active = [
+    ...Object.entries(selection.integrations).filter(([, enabled]) => enabled).map(([id]) => id),
+    selection.persistence,
+  ];
+  for (const id of active) {
+    const definition = systemIntegrationCatalog.integrations[id];
+    if (!definition) throw new TypeError("System integration catalog is missing " + id + ".");
+    Object.assign(dependencies, definition.dependencies);
+    Object.assign(devDependencies, definition.devDependencies);
+  }
+  return {
+    dependencies: Object.fromEntries(Object.entries(dependencies).sort(([a], [b]) => a.localeCompare(b))),
+    devDependencies: Object.fromEntries(Object.entries(devDependencies).sort(([a], [b]) => a.localeCompare(b))),
+  };
+}
+
+function fastifyTypes(auth) {
+  const lines = [
+    "import \"fastify\";",
+    "import type { NotesRepository } from \"../../modules/notes/index.js\";",
+    "",
+    "declare module \"fastify\" {",
+    "  interface FastifyInstance {",
+    "    notesRepository: NotesRepository;",
+    "  }",
+    "  interface FastifyRequest {",
+    "    tenantId: string | null;",
+    "  }",
+    "}",
+  ];
+  if (auth) {
+    lines.push(
+      "",
+      "declare module \"@fastify/jwt\" {",
+      "  interface FastifyJWT {",
+      "    payload: { sub: string; tenantId: string };",
+      "    user: { sub: string; tenantId: string };",
+      "  }",
+      "}",
+    );
+  }
+  return source(lines);
+}
+
+function notesRoutes(auth) {
+  const security = auth ? ["      security: [{ bearerAuth: [] }],"] : [];
+  return source([
+    "import type { FastifyPluginAsync } from \"fastify\";",
+    "import type { JsonSchemaToTsProvider } from \"@fastify/type-provider-json-schema-to-ts\";",
+    "import { createNoteBodySchema, errorSchema, noteResponseSchema, notesResponseSchema } from \"@example/contracts/v1\";",
+    "import type { CreateNoteBody, ErrorDto } from \"@example/contracts/v1\";",
+    "import { IdempotencyConflictError, InvalidNoteError, RequestAbortedError } from \"../../domain/note.js\";",
+    "import { PersistenceUnavailableError } from \"../../application/ports/notes-repository.js\";",
+    "import type { CreateNoteCommand } from \"../../application/use-cases/create-note.js\";",
+    "import { toNoteDto } from \"../mappers/note-dto-mapper.js\";",
+    "",
+    "export interface NotesRoutesOptions {",
+    "  createNote: (command: CreateNoteCommand) => Promise<{ note: import(\"../../domain/note.js\").Note; replayed: boolean }>;",
+    "  listNotes: (tenantId: string, signal: AbortSignal) => Promise<import(\"../../domain/note.js\").Note[]>;",
+    "}",
+    "",
+    "function errorBody(code: ErrorDto[\"code\"], message: string): ErrorDto {",
+    "  return { code, message };",
+    "}",
+    "",
+    "function tenantIdFor(value: string | null): string {",
+    "  if (value === null) {",
+    "    throw new InvalidNoteError(\"A valid tenant context is required.\");",
+    "  }",
+    "  return value;",
+    "}",
+    "",
+    "function requestSignal(request: import(\"fastify\").FastifyRequest, reply: import(\"fastify\").FastifyReply) {",
+    "  const controller = new AbortController();",
+    "  const onRequestClose = () => {",
+    "    if (request.raw.aborted) controller.abort(new RequestAbortedError());",
+    "  };",
+    "  const onResponseClose = () => {",
+    "    if (!reply.raw.writableEnded) controller.abort(new RequestAbortedError());",
+    "  };",
+    "  request.raw.once(\"close\", onRequestClose);",
+    "  reply.raw.once(\"close\", onResponseClose);",
+    "  onRequestClose();",
+    "  return {",
+    "    signal: controller.signal,",
+    "    dispose: () => {",
+    "      request.raw.removeListener(\"close\", onRequestClose);",
+    "      reply.raw.removeListener(\"close\", onResponseClose);",
+    "    },",
+    "  };",
+    "}",
+    "",
+    "function requestKeyFor(value: string | string[] | undefined): string | null {",
+    "  if (value === undefined) return null;",
+    "  if (Array.isArray(value) || value.length === 0 || value.length > 200 || value.trim() !== value) {",
+    "    throw new InvalidNoteError(\"The idempotency key is invalid.\");",
+    "  }",
+    "  return value;",
+    "}",
+    "",
+    "function requestError(error: unknown): ErrorDto {",
+    "  if (error instanceof InvalidNoteError) {",
+    "    return errorBody(\"INVALID_REQUEST\", \"The request is invalid.\");",
+    "  }",
+    "  if (error instanceof IdempotencyConflictError) return errorBody(\"IDEMPOTENCY_CONFLICT\", \"The idempotency key was already used for a different note.\");",
+    "  return errorBody(\"INTERNAL_ERROR\", \"The request could not be completed.\");",
+    "}",
+    "",
+    "export const registerNotesRoutes: FastifyPluginAsync<NotesRoutesOptions> = async (app, options) => {",
+    "  const typedApp = app.withTypeProvider<JsonSchemaToTsProvider>();",
+    "  typedApp.get(\"/api/v1/notes\", {",
+    "    schema: {",
+    "      response: {",
+    "        200: notesResponseSchema,",
+    "        400: errorSchema,",
+    "        401: errorSchema,",
+    "        403: errorSchema,",
+    "        409: errorSchema,",
+    "        413: errorSchema,",
+    "        429: errorSchema,",
+    "        500: errorSchema,",
+    "        503: errorSchema,",
+    "      },",
+    ...security,
+    "    },",
+    "  }, async (request, reply) => {",
+    "    const context = requestSignal(request, reply);",
+    "    try {",
+    "      const notes = await options.listNotes(tenantIdFor(request.tenantId), context.signal);",
+    "      return notes.map(toNoteDto);",
+    "    } catch (error) {",
+    "      if (error instanceof RequestAbortedError || request.raw.aborted) return reply;",
+    "      if (error instanceof PersistenceUnavailableError) {",
+    "        return reply.code(503).send(errorBody(\"DEPENDENCY_UNAVAILABLE\", \"The persistence service is unavailable.\"));",
+    "      }",
+    "      const body = requestError(error);",
+    "      return reply.code(body.code === \"INVALID_REQUEST\" ? 400 : 500).send(body);",
+    "    } finally {",
+    "      context.dispose();",
+    "    }",
+    "  });",
+    "",
+    "  typedApp.post(\"/api/v1/notes\", {",
+    "    schema: {",
+    "      body: createNoteBodySchema,",
+    "      response: {",
+    "        200: noteResponseSchema,",
+    "        201: noteResponseSchema,",
+    "        400: errorSchema,",
+    "        401: errorSchema,",
+    "        403: errorSchema,",
+    "        409: errorSchema,",
+    "        413: errorSchema,",
+    "        429: errorSchema,",
+    "        500: errorSchema,",
+    "        503: errorSchema,",
+    "      },",
+    ...security,
+    "    },",
+    "  }, async (request, reply) => {",
+    "    const context = requestSignal(request, reply);",
+    "    try {",
+    "      const command: CreateNoteCommand = {",
+    "        tenantId: tenantIdFor(request.tenantId),",
+    "        title: (request.body as CreateNoteBody).title,",
+    "        tag: (request.body as CreateNoteBody).tag ?? null,",
+    "        requestKey: requestKeyFor(request.headers[\"idempotency-key\"]),",
+    "        signal: context.signal,",
+    "      };",
+    "      const result = await options.createNote(command);",
+    "      const response = toNoteDto(result.note);",
+    "      return result.replayed ? reply.code(200).send(response) : reply.code(201).send(response);",
+    "    } catch (error) {",
+    "      if (error instanceof RequestAbortedError || request.raw.aborted) return reply;",
+    "      if (error instanceof PersistenceUnavailableError) {",
+    "        return reply.code(503).send(errorBody(\"DEPENDENCY_UNAVAILABLE\", \"The persistence service is unavailable.\"));",
+    "      }",
+    "      const body = requestError(error);",
+    "      return reply.code(body.code === \"INVALID_REQUEST\" ? 400 : body.code === \"IDEMPOTENCY_CONFLICT\" ? 409 : 500).send(body);",
+    "    } finally {",
+    "      context.dispose();",
+    "    }",
+    "  });",
+    "};",
+    "",
+    "export default registerNotesRoutes;",
+  ]);
+}
+
+function notesComposition() {
+  return source([
+    "import type { FastifyPluginAsync } from \"fastify\";",
+    "",
+    "import { createCreateNote } from \"../application/use-cases/create-note.js\";",
+    "import { createListNotes } from \"../application/use-cases/list-notes.js\";",
+    "import type { NotesRepository } from \"../application/ports/notes-repository.js\";",
+    "import { registerNotesRoutes } from \"../presentation/http/notes-routes.js\";",
+    "",
+    "export interface NotesModuleOptions {",
+    "  repository: NotesRepository;",
+    "}",
+    "",
+    "const registerNotesModule: FastifyPluginAsync<NotesModuleOptions> = async (app, options) => {",
+    "  await app.register(registerNotesRoutes, {",
+    "    createNote: createCreateNote(options.repository),",
+    "    listNotes: createListNotes(options.repository),",
+    "  });",
+    "};",
+    "",
+    "export default registerNotesModule;",
+  ]);
+}
+
+function notesRepositoryFactory(postgres) {
+  const imports = [
+    "import type { Note } from \"../domain/note.js\";",
+    "import type { NotesRepository } from \"../application/ports/notes-repository.js\";",
+    "import { createMemoryNotesRepository as createMemoryAdapter } from \"../infrastructure/adapters/in-memory-notes-repository.js\";",
+  ];
+  if (postgres) imports.push("import { createPostgresNotesRepository as createPostgresAdapter } from \"../infrastructure/adapters/postgres-notes-repository.js\";");
+  const lines = [
+    ...imports,
+    "",
+    "export interface MemoryNotesRepositoryOptions {",
+    "  beforeCommit?: (note: Note, signal: AbortSignal) => void | Promise<void>;",
+    "}",
+    "",
+    "export function createMemoryNotesRepository(options: MemoryNotesRepositoryOptions = {}): NotesRepository {",
+    "  return createMemoryAdapter(options);",
+    "}",
+  ];
+  if (postgres) {
+    lines.push(
+      "",
+      "export interface PostgresNotesRepositoryOptions {",
+      "  connectionString: string;",
+      "  beforeCommit?: (note: Note, signal: AbortSignal) => void | Promise<void>;",
+      "}",
+      "",
+      "export function createPostgresNotesRepository(options: PostgresNotesRepositoryOptions): NotesRepository {",
+      "  return createPostgresAdapter(options);",
+      "}",
+    );
+  }
+  return source(lines);
+}
+
+function notesModuleFacade(postgres) {
+  return source([
+    "export { default } from \"./composition/fastify-plugin.js\";",
+    "export { default as registerNotesModule } from \"./composition/fastify-plugin.js\";",
+    "export type { NotesModuleOptions } from \"./composition/fastify-plugin.js\";",
+    "export type { CreateNoteRecord, CreateNoteResult, NotesRepository } from \"./application/ports/notes-repository.js\";",
+    "export type { Note } from \"./domain/note.js\";",
+    "export { PersistenceUnavailableError } from \"./application/ports/notes-repository.js\";",
+    "export { IdempotencyConflictError, InvalidNoteError, RequestAbortedError } from \"./domain/note.js\";",
+    "export { createMemoryNotesRepository } from \"./composition/repository.js\";",
+    ...(postgres ? ["export { createPostgresNotesRepository } from \"./composition/repository.js\";"] : []),
+  ]);
+}
+
+function healthPlugin() {
+  return source([
+    "import type { FastifyPluginAsync } from \"fastify\";",
+    "import type { JsonSchemaToTsProvider } from \"@fastify/type-provider-json-schema-to-ts\";",
+    "import type { NotesRepository } from \"../../modules/notes/index.js\";",
+    "",
+    "export interface HealthPluginOptions {",
+    "  repository: Pick<NotesRepository, \"ready\">;",
+    "}",
+    "",
+    "const healthResponse = {",
+    "  type: \"object\",",
+    "  properties: { status: { type: \"string\", enum: [\"ok\"] } },",
+    "  required: [\"status\"],",
+    "  additionalProperties: false,",
+    "} as const;",
+    "",
+    "const readyResponse = {",
+    "  type: \"object\",",
+    "  properties: { status: { type: \"string\", enum: [\"ready\"] } },",
+    "  required: [\"status\"],",
+    "  additionalProperties: false,",
+    "} as const;",
+    "",
+    "const errorResponse = {",
+    "  type: \"object\",",
+    "  properties: { code: { type: \"string\" }, message: { type: \"string\" } },",
+    "  required: [\"code\", \"message\"],",
+    "  additionalProperties: false,",
+    "} as const;",
+    "",
+    "const healthPlugin: FastifyPluginAsync<HealthPluginOptions> = async (app, options) => {",
+    "  const typedApp = app.withTypeProvider<JsonSchemaToTsProvider>();",
+    "  typedApp.get(\"/health\", { schema: { response: { 200: healthResponse } } }, async () => ({ status: \"ok\" as const }));",
+    "  typedApp.get(\"/ready\", { schema: { response: { 200: readyResponse, 503: errorResponse } } }, async (_request, reply) => {",
+    "    try {",
+    "      await options.repository.ready();",
+    "      return { status: \"ready\" as const };",
+    "    } catch {",
+    "      return reply.code(503).send({ code: \"DEPENDENCY_UNAVAILABLE\", message: \"The service is not ready.\" });",
+    "    }",
+    "  });",
+    "};",
+    "",
+    "export default healthPlugin;",
+  ]);
+}
+
+function buildAppSource(selection) {
+  const auth = selection.integrations.auth;
+  const integrations = selection.integrations;
+  const imports = [
+    "import Fastify, { type FastifyInstance, type FastifyServerOptions } from \"fastify\";",
+    "import type { JsonSchemaToTsProvider } from \"@fastify/type-provider-json-schema-to-ts\";",
+    "import type { ErrorDto } from \"@example/contracts/v1\";",
+    "import registerNotesModule from \"../../modules/notes/index.js\";",
+    "import { createMemoryNotesRepository, IdempotencyConflictError, InvalidNoteError, PersistenceUnavailableError, type NotesRepository } from \"../../modules/notes/index.js\";",
+    "import healthPlugin from \"../plugins/health.js\";",
+  ];
+  if (selection.persistence === "postgres") {
+    imports.push("import { createPostgresNotesRepository } from \"../../modules/notes/index.js\";");
+  }
+  if (integrations.auth) imports.push("import fastifyJwt from \"@fastify/jwt\";");
+  if (integrations.cors) imports.push("import fastifyCors from \"@fastify/cors\";");
+  if (integrations.rateLimit) imports.push("import fastifyRateLimit from \"@fastify/rate-limit\";");
+  if (integrations.headers) imports.push("import fastifyHelmet from \"@fastify/helmet\";");
+  if (integrations.multipart) imports.push("import fastifyMultipart from \"@fastify/multipart\";");
+  if (integrations.openapi) imports.push("import fastifySwagger from \"@fastify/swagger\";");
+
+  const pluginRegistration = [];
+  if (integrations.cors) {
+    pluginRegistration.push(
+      "  app.register(fastifyCors, { origin: corsOrigin, credentials: false });",
+      "  app.addHook(\"onRequest\", async (request, reply) => {",
+      "    const origin = request.headers.origin;",
+      "    if (origin !== undefined && origin !== corsOrigin) {",
+      "      return reply.code(403).send({ code: \"CORS_ORIGIN_DENIED\", message: \"The request origin is not allowed.\" });",
+      "    }",
+      "  });",
+    );
+  }
+  if (integrations.rateLimit) {
+    pluginRegistration.push(
+      "  app.register(fastifyRateLimit, {",
+      "    max: options.rateLimit?.max ?? 100,",
+      "    timeWindow: options.rateLimit?.timeWindow ?? \"1 minute\",",
+      "    errorResponseBuilder: () => ({ statusCode: 429, code: \"RATE_LIMITED\", message: \"Too many requests.\" }),",
+      "  });",
+    );
+  }
+  if (integrations.headers) pluginRegistration.push("  app.register(fastifyHelmet);");
+  if (integrations.multipart) {
+    pluginRegistration.push(
+      "  app.register(fastifyMultipart, {",
+      "    throwFileSizeLimit: true,",
+      "    limits: { fileSize: 1_048_576, files: 1, fields: 10, parts: 11, fieldSize: 16_384, fieldNameSize: 100 },",
+      "  });",
+    );
+  }
+  if (integrations.openapi) {
+    pluginRegistration.push(
+      "  app.register(fastifySwagger, {",
+      "    openapi: {",
+      "      info: { title: \"Example API\", version: \"1.0.0\" },",
+      "      components: {",
+      "        securitySchemes: { bearerAuth: { type: \"http\", scheme: \"bearer\" } },",
+      "      },",
+      "    },",
+      "  });",
+    );
+  }
+
+  const options = [
+    "export interface AppOptions {",
+    "  repository?: NotesRepository;",
+    "  environment?: NodeJS.ProcessEnv;",
+    "  logger?: FastifyServerOptions[\"logger\"];",
+    "  rateLimit?: { max?: number; timeWindow?: number | string };",
+    "  bodyLimit?: number;",
+    "}",
+    "",
+    "const LOGGER_REDACTIONS = [",
+    "  \"req.headers.authorization\",",
+    "  \"req.headers.cookie\",",
+    "  \"req.headers.x-api-key\",",
+    "  \"*.password\",",
+    "  \"*.token\",",
+    "  \"*.secret\",",
+    "  \"*.connectionString\",",
+    "];",
+    "",
+    "const messages = {",
+    "  INVALID_REQUEST: \"The request is invalid.\",",
+    "  UNAUTHORIZED: \"Authentication is required.\",",
+    "  CORS_ORIGIN_DENIED: \"The request origin is not allowed.\",",
+    "  NOT_FOUND: \"Route not found.\",",
+    "  PAYLOAD_TOO_LARGE: \"The request payload is too large.\",",
+    "  RATE_LIMITED: \"Too many requests.\",",
+    "  DEPENDENCY_UNAVAILABLE: \"The persistence service is unavailable.\",",
+    "  IDEMPOTENCY_CONFLICT: \"The idempotency key was already used for a different note.\",",
+    "  INTERNAL_ERROR: \"The request could not be completed.\",",
+    "} as const satisfies Record<string, string>;",
+    "",
+    "function errorBody(code: string, message?: string): ErrorDto {",
+    "  const safeCode = Object.hasOwn(messages, code) ? code as keyof typeof messages : \"INTERNAL_ERROR\";",
+    "  return { code: safeCode, message: message ?? messages[safeCode] };",
+    "}",
+    "",
+    "function statusCodeFor(error: unknown): number {",
+    "  if (error instanceof InvalidNoteError) return 400;",
+    "  if (error instanceof IdempotencyConflictError) return 409;",
+    "  if (error instanceof PersistenceUnavailableError) return 503;",
+    "  if (typeof error !== \"object\" || error === null || !(\"statusCode\" in error)) return 500;",
+    "  const value = error.statusCode;",
+    "  return typeof value === \"number\" && Number.isInteger(value) && value >= 400 && value <= 599 ? value : 500;",
+    "}",
+    "",
+    "function publicCodeFor(error: unknown, status: number): string {",
+    "  if (error instanceof InvalidNoteError) return \"INVALID_REQUEST\";",
+    "  if (error instanceof IdempotencyConflictError) return \"IDEMPOTENCY_CONFLICT\";",
+    "  if (error instanceof PersistenceUnavailableError) return \"DEPENDENCY_UNAVAILABLE\";",
+    "  if (typeof error === \"object\" && error !== null && \"code\" in error &&",
+    "      typeof error.code === \"string\" && Object.hasOwn(messages, error.code)) return error.code;",
+    "  if (status === 400) return \"INVALID_REQUEST\";",
+    "  if (status === 401) return \"UNAUTHORIZED\";",
+    "  if (status === 403) return \"CORS_ORIGIN_DENIED\";",
+    "  if (status === 404) return \"NOT_FOUND\";",
+    "  if (status === 413) return \"PAYLOAD_TOO_LARGE\";",
+    "  if (status === 429) return \"RATE_LIMITED\";",
+    "  if (status === 503) return \"DEPENDENCY_UNAVAILABLE\";",
+    "  return \"INTERNAL_ERROR\";",
+    "}",
+    "",
+    "function validTenantId(value: unknown): value is string {",
+    "  return typeof value === \"string\" && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(value);",
+    "}",
+    "",
+    "function requiredSecret(environment: NodeJS.ProcessEnv): string {",
+    "  const secret = environment.JWT_SECRET;",
+    "  if (typeof secret !== \"string\" || Buffer.byteLength(secret, \"utf8\") < 32) {",
+    "    throw new TypeError(\"JWT_SECRET must contain at least 32 bytes when authentication is enabled.\");",
+    "  }",
+    "  return secret;",
+    "}",
+    "",
+    "function requiredCorsOrigin(environment: NodeJS.ProcessEnv): string {",
+    "  const origin = environment.CORS_ORIGIN;",
+    "  if (typeof origin !== \"string\" || origin.length === 0) {",
+    "    throw new TypeError(\"CORS_ORIGIN is required when CORS is enabled.\");",
+    "  }",
+    "  try {",
+    "    const parsed = new URL(origin);",
+    "    if (![\"http:\", \"https:\"].includes(parsed.protocol) || parsed.origin !== origin || parsed.username || parsed.password) {",
+    "      throw new TypeError();",
+    "    }",
+    "  } catch {",
+    "    throw new TypeError(\"CORS_ORIGIN must be one explicit HTTP or HTTPS origin.\");",
+    "  }",
+    "  return origin;",
+    "}",
+  ];
+  const openApiRoute = integrations.openapi ? [
+    "  app.get(\"/openapi.json\", { schema: { hide: true } }, async () => app.swagger());",
+  ] : [];
+  const notesRegistration = auth ? [
+    "  app.register(async function authenticatedNotesScope(scope: FastifyInstance) {",
+    "    await scope.register(fastifyJwt, { secret: jwtSecret });",
+    "    scope.addHook(\"preHandler\", async (request, reply) => {",
+    "      try {",
+    "        await request.jwtVerify();",
+    "      } catch {",
+    "        return reply.code(401).send(errorBody(\"UNAUTHORIZED\"));",
+    "      }",
+    "      if (!request.user || typeof request.user.sub !== \"string\" || !validTenantId(request.user.tenantId)) {",
+    "        return reply.code(401).send(errorBody(\"UNAUTHORIZED\"));",
+    "      }",
+    "      request.tenantId = request.user.tenantId;",
+    "    });",
+    "    await scope.register(registerNotesModule, { repository });",
+    "  });",
+  ] : [
+    "  app.register(registerNotesModule, { repository });",
+  ];
+  const repositorySetup = selection.persistence === "postgres" ? [
+    "  const repository = options.repository ?? (() => {",
+    "    const databaseUrl = environment.DATABASE_URL;",
+    "    if (typeof databaseUrl !== \"string\" || databaseUrl.length === 0) {",
+    "      throw new TypeError(\"DATABASE_URL is required for PostgreSQL persistence.\");",
+    "    }",
+    "    let parsedDatabaseUrl: URL;",
+    "    try { parsedDatabaseUrl = new URL(databaseUrl); } catch { throw new TypeError(\"DATABASE_URL must be a valid PostgreSQL URL.\"); }",
+    "    if (![\"postgres:\", \"postgresql:\"].includes(parsedDatabaseUrl.protocol)) {",
+    "      throw new TypeError(\"DATABASE_URL must use the PostgreSQL protocol.\");",
+    "    }",
+    "    return createPostgresNotesRepository({ connectionString: databaseUrl });",
+    "  })();",
+  ] : ["  const repository = options.repository ?? createMemoryNotesRepository();"];
+
+  return source([
+    ...imports,
+    "",
+    ...options,
+    "",
+    "export function buildApp(options: AppOptions = {}): FastifyInstance {",
+    "  const environment = options.environment ?? process.env;",
+    "  const bodyLimit = options.bodyLimit ?? 1_048_576;",
+    "  if (!Number.isSafeInteger(bodyLimit) || bodyLimit < 1) throw new TypeError(\"bodyLimit must be a positive safe integer.\");",
+    auth ? "  const jwtSecret = requiredSecret(environment);" : "",
+    integrations.cors ? "  const corsOrigin = requiredCorsOrigin(environment);" : "",
+    integrations.logger ? [
+      "  const configuredLogger = options.logger && typeof options.logger === \"object\" ? options.logger : {};",
+      "  const logger = {",
+      "    ...configuredLogger,",
+      "    level: environment.LOG_LEVEL ?? configuredLogger.level ?? \"info\",",
+      "    redact: { paths: LOGGER_REDACTIONS, censor: \"[Redacted]\" },",
+      "  };",
+    ].join("\n") : "  const logger = false;",
+    "  const app = Fastify({ bodyLimit, logger, ajv: { customOptions: { removeAdditional: false } } }).withTypeProvider<JsonSchemaToTsProvider>();",
+    ...repositorySetup,
+    "  app.decorate(\"notesRepository\", repository);",
+    "  app.decorateRequest(\"tenantId\", null);",
+    "  app.addHook(\"onClose\", async () => repository.close());",
+    "  app.addHook(\"onRequest\", async (request) => {",
+    "    const header = request.headers[\"x-tenant-id\"];",
+    "    request.tenantId = header === undefined ? \"public\" : validTenantId(header) ? header : null;",
+    "  });",
+    "  app.setErrorHandler((error, request, reply) => {",
+    "    if (request.raw.aborted) return reply;",
+    "    const status = statusCodeFor(error);",
+    "    const code = publicCodeFor(error, status);",
+    integrations.logger
+      ? "    if (status >= 500) request.log.error({ errorCode: code, requestId: request.id }, \"Request failed.\");"
+      : "",
+    "    return reply.code(status).send(errorBody(code));",
+    "  });",
+    "  app.setNotFoundHandler((_request, reply) => reply.code(404).send(errorBody(\"NOT_FOUND\")));",
+    ...pluginRegistration,
+    "  app.register(healthPlugin, { repository });",
+    ...openApiRoute,
+    ...notesRegistration,
+    "  return app;",
+    "}",
+  ].filter((line) => line !== ""));
+}
+
+function bootstrapSource() {
+  return source([
+    "import { pathToFileURL } from \"node:url\";",
+    "",
+    "import { buildApp } from \"../assembly/build-app.js\";",
+    "",
+    "export interface RuntimeConfig {",
+    "  host: string;",
+    "  port: number;",
+    "}",
+    "",
+    "export function readRuntimeConfig(environment: NodeJS.ProcessEnv = process.env): RuntimeConfig {",
+    "  const host = environment.HOST ?? \"127.0.0.1\";",
+    "  if (host.length === 0 || host.trim() !== host || /\\s/.test(host)) {",
+    "    throw new TypeError(\"HOST must be a non-empty host name or address without whitespace.\");",
+    "  }",
+    "  const rawPort = environment.PORT ?? \"3000\";",
+    "  if (!/^\\d+$/.test(rawPort)) throw new TypeError(\"PORT must be an integer between 1 and 65535.\");",
+    "  const port = Number(rawPort);",
+    "  if (!Number.isSafeInteger(port) || port < 1 || port > 65535) {",
+    "    throw new TypeError(\"PORT must be an integer between 1 and 65535.\");",
+    "  }",
+    "  return { host, port };",
+    "}",
+    "",
+    "export async function startServer(config: RuntimeConfig = readRuntimeConfig()) {",
+    "  const app = buildApp();",
+    "  try {",
+    "    await app.listen(config);",
+    "  } catch {",
+    "    try { await app.close(); } catch { /* cleanup is best effort after startup failure */ }",
+    "    throw new Error(\"Server startup failed.\");",
+    "  }",
+    "  let closing: Promise<void> | null = null;",
+    "  const removeSignalHandlers = () => {",
+    "    process.removeListener(\"SIGINT\", onSignal);",
+    "    process.removeListener(\"SIGTERM\", onSignal);",
+    "  };",
+    "  const close = () => {",
+    "    closing ??= app.close().finally(removeSignalHandlers);",
+    "    return closing;",
+    "  };",
+    "  const onSignal = () => {",
+    "    void close().catch(() => {",
+    "      process.stderr.write(\"Server shutdown failed.\\n\");",
+    "      process.exitCode = 1;",
+    "    });",
+    "  };",
+    "  process.once(\"SIGINT\", onSignal);",
+    "  process.once(\"SIGTERM\", onSignal);",
+    "  return { app, close };",
+    "}",
+    "",
+    "const isMain = process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href;",
+    "if (isMain) {",
+    "  try {",
+    "    await startServer(readRuntimeConfig(process.env));",
+    "  } catch {",
+    "    process.stderr.write(\"Server startup failed.\\n\");",
+    "    process.exitCode = 1;",
+    "  }",
+    "}",
+  ]);
+}
+
+/** Render the API application boundary and persistence adapters for the system seed. */
+export function createSystemServerRuntime(design) {
+  const selection = resolveDesign(design);
+  const dependencies = dependencyContributions(selection);
+  const entries = [
+    file(`${NOTE_MODULE}/domain/note.ts`, renderDomainNoteSource()),
+    file(`${NOTE_MODULE}/application/ports/notes-repository.ts`, renderRepositoryPortSource()),
+    file(`${NOTE_MODULE}/application/use-cases/create-note.ts`, renderCreateNoteUseCaseSource()),
+    file(`${NOTE_MODULE}/application/use-cases/list-notes.ts`, renderListNotesUseCaseSource()),
+    file(`${NOTE_MODULE}/presentation/mappers/note-dto-mapper.ts`, renderNoteDtoMapperSource()),
+    file(`${NOTE_MODULE}/presentation/http/notes-routes.ts`, notesRoutes(selection.integrations.auth)),
+    file(`${NOTE_MODULE}/infrastructure/adapters/in-memory-notes-repository.ts`, renderMemoryRepositorySource()),
+    file(`${NOTE_MODULE}/composition/fastify-plugin.ts`, notesComposition()),
+    file(`${NOTE_MODULE}/composition/repository.ts`, notesRepositoryFactory(selection.persistence === "postgres")),
+    file(`${NOTE_MODULE}/index.ts`, notesModuleFacade(selection.persistence === "postgres")),
+    file(`${API_ROOT}/src/app/assembly/fastify.types.d.ts`, fastifyTypes(selection.integrations.auth)),
+    file(`${API_ROOT}/src/app/plugins/health.ts`, healthPlugin()),
+    file(`${API_ROOT}/src/app/assembly/build-app.ts`, buildAppSource(selection)),
+    file(`${API_ROOT}/src/app/bootstrap/main.ts`, bootstrapSource()),
+    file(`${API_ROOT}/tests/support/notes-repository-contract.ts`, renderRepositoryContractTestsSource()),
+    file(`${API_ROOT}/tests/notes.test.ts`, renderNotesTestsSource(selection)),
+  ];
+  if (selection.persistence === "postgres") {
+    entries.push(
+      file(`${NOTE_MODULE}/infrastructure/adapters/postgres-notes-repository.ts`, renderPostgresRepositorySource()),
+      file(`${API_ROOT}/migrations/001-notes.sql`, renderMigrationSqlSource()),
+      file(`${API_ROOT}/scripts/migrate.ts`, renderMigrationScriptSource()),
+      file(`${API_ROOT}/tests/postgres.contract.ts`, renderPostgresContractTestsSource()),
+    );
+  }
+  return { entries, ...dependencies };
+}

@@ -1,0 +1,155 @@
+{
+  "apiVersion": "repoatlas.system-integrations/v1",
+  "integrations": {
+    "auth": {
+      "label": "Bearer JWT authentication",
+      "activation": {
+        "path": "integrations.auth",
+        "value": true
+      },
+      "activationScope": "apps/api",
+      "requires": [],
+      "conflicts": [],
+      "dependencies": {
+        "@fastify/jwt": "10.2.6"
+      },
+      "devDependencies": {}
+    },
+    "cors": {
+      "label": "Cross-origin requests",
+      "activation": {
+        "path": "integrations.cors",
+        "value": true
+      },
+      "activationScope": "apps/api",
+      "requires": [],
+      "conflicts": [],
+      "dependencies": {
+        "@fastify/cors": "11.3.1"
+      },
+      "devDependencies": {}
+    },
+    "rateLimit": {
+      "label": "Request rate limiting",
+      "activation": {
+        "path": "integrations.rateLimit",
+        "value": true
+      },
+      "activationScope": "apps/api",
+      "requires": [],
+      "conflicts": [],
+      "dependencies": {
+        "@fastify/rate-limit": "11.2.1"
+      },
+      "devDependencies": {}
+    },
+    "headers": {
+      "label": "HTTP security headers",
+      "activation": {
+        "path": "integrations.headers",
+        "value": true
+      },
+      "activationScope": "apps/api",
+      "requires": [],
+      "conflicts": [],
+      "dependencies": {
+        "@fastify/helmet": "13.2.0"
+      },
+      "devDependencies": {}
+    },
+    "multipart": {
+      "label": "Bounded multipart parsing",
+      "activation": {
+        "path": "integrations.multipart",
+        "value": true
+      },
+      "activationScope": "apps/api",
+      "requires": [],
+      "conflicts": [],
+      "dependencies": {
+        "@fastify/multipart": "10.1.6"
+      },
+      "devDependencies": {}
+    },
+    "openapi": {
+      "label": "OpenAPI generation",
+      "activation": {
+        "path": "integrations.openapi",
+        "value": true
+      },
+      "activationScope": "apps/api",
+      "requires": [],
+      "conflicts": [],
+      "dependencies": {
+        "@fastify/swagger": "9.9.2"
+      },
+      "devDependencies": {}
+    },
+    "logger": {
+      "label": "Redacted structured logging",
+      "activation": {
+        "path": "integrations.logger",
+        "value": true
+      },
+      "activationScope": "apps/api",
+      "requires": [],
+      "conflicts": [],
+      "dependencies": {},
+      "devDependencies": {}
+    },
+    "postgres": {
+      "label": "PostgreSQL persistence",
+      "activation": {
+        "path": "persistence",
+        "value": "postgres"
+      },
+      "activationScope": "apps/api",
+      "requires": [],
+      "conflicts": [
+        "memory"
+      ],
+      "dependencies": {
+        "pg": "8.23.1"
+      },
+      "devDependencies": {
+        "@types/pg": "8.23.1"
+      }
+    },
+    "memory": {
+      "label": "In-memory persistence",
+      "activation": {
+        "path": "persistence",
+        "value": "memory"
+      },
+      "activationScope": "apps/api",
+      "requires": [],
+      "conflicts": [
+        "postgres"
+      ],
+      "dependencies": {},
+      "devDependencies": {}
+    }
+  },
+  "httpModes": {
+    "proxy": {
+      "activation": {
+        "path": "http",
+        "value": "proxy"
+      },
+      "activationScope": "apps/client",
+      "requires": [],
+      "conflicts": []
+    },
+    "cors": {
+      "activation": {
+        "path": "http",
+        "value": "cors"
+      },
+      "activationScope": "apps/client",
+      "requires": [
+        "cors"
+      ],
+      "conflicts": []
+    }
+  }
+}

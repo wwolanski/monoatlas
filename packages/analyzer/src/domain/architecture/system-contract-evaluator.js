@@ -1,0 +1,94 @@
+const applicationId = (entry) => entry.origins?.[0]?.id ?? entry.target?.id?.split(":").at(-1);
+const outcome = (ruleId, path, message, evidence, certainty = "static-approximation") => ({
+  ruleId, path, message, evidence, certainty,
+});
+
+function factOutcome(ruleId, path, fact, unknown, errors, application, label) {
+  if (!fact) {
+    unknown.push({ ruleId, path, reason: `No static facts were collected for ${label}.` });
+  } else if (fact.status === "violation") {
+    const reason = fact.reason ?? fact.reasons?.join(" ") ?? `The ${label} does not satisfy its declaration.`;
+    return outcome(ruleId, path, reason, fact);
+  } else if (fact.status === "unknown") {
+    unknown.push({ ruleId, path, reason: fact.reason ?? fact.unknown?.join(" ") ?? `The ${label} could not be recognized statically.` });
+  } else if (fact.status === "error") {
+    errors.push({ ruleId, ruleApplicationId: application.id, field: fact.error?.field ?? path,
+      code: fact.error?.code ?? "checker-error", message: fact.error?.message ?? `Could not collect facts for ${label}.` });
+  }
+  return null;
+}
+
+/** Pure policy evaluation over resolved declarations and bounded adapter facts. */
+export function evaluateSystemContracts({ model, applications = [], facts } = {}) {
+  const system = model?.system;
+  if (!system) return { findings: [], unknown: [], errors: [] };
+  const findings = [];
+  const unknown = [...(facts?.unknown ?? [])];
+  const errors = [];
+
+  for (const application of applications) {
+    if (application.applicability !== "applicable") continue;
+    const id = applicationId(application);
+    const path = application.target.paths?.[0] ?? null;
+    let finding = null;
+    switch (application.ruleId) {
+      case "API-008":
+        finding = factOutcome(application.ruleId, path, facts?.operations?.[id], unknown, errors, application, `operation ${id}`);
+        break;
+      case "API-009":
+        finding = factOutcome(application.ruleId, path, facts?.consumers?.[id], unknown, errors, application, `consumer ${id}`);
+        for (const reason of facts?.consumers?.[id]?.unknown ?? []) unknown.push({ ruleId: application.ruleId, path, reason });
+        break;
+      case "ARTIFACT-001":
+        finding = factOutcome(application.ruleId, system.artifacts[id]?.path ?? path, facts?.artifacts?.[id],
+          unknown, errors, application, `artifact ${id}`);
+        break;
+      case "ENV-001": {
+        const declaration = system.environment.keys[id];
+        const appId = application.target.owner;
+        if (declaration?.classification === "secret" && declaration.browserExports.includes(appId)) {
+          finding = outcome(application.ruleId, path,
+            `Secret environment key ${id} is declared for browser export to application ${appId}.`,
+            { key: id, applicationId: appId, classification: declaration.classification }, "deterministic");
+        }
+        break;
+      }
+      case "ENV-002": {
+        const appId = application.target.owner;
+        const browser = facts?.environment?.[appId];
+        if (browser?.status === "error") {
+          errors.push({ ruleId: application.ruleId, ruleApplicationId: application.id,
+            field: browser.error?.field ?? path, code: browser.error?.code ?? "checker-error",
+            message: browser.error?.message ?? `Could not collect browser environment facts for ${appId}.` });
+          break;
+        }
+        for (const item of browser?.unknown ?? []) unknown.push({ ruleId: application.ruleId, ...item });
+        for (const use of browser?.uses ?? []) {
+          if (use.builtIn) continue;
+          const declaration = system.environment.keys[use.key];
+          const permitted = declaration?.classification === "public" &&
+            declaration.browserExports.includes(appId) && declaration.browserUses.includes(appId);
+          if (!permitted) findings.push(outcome(application.ruleId, use.path,
+            declaration
+              ? `Browser application ${appId} uses environment key ${use.key}, which is not declared public for both export and use.`
+              : `Browser application ${appId} uses undeclared environment key ${use.key}.`,
+            { ...use, applicationId: appId, declaration: declaration ?? null }));
+        }
+        break;
+      }
+      case "AUTH-001": {
+        const operation = system.operations[id];
+        const access = system.authentication.routes[id]?.access;
+        if (operation && !access) findings.push(outcome(application.ruleId, operation.source,
+          `Route ${operation.method} ${operation.path} has no explicit access declaration while authentication is active for ${operation.owner}.`,
+          { operationId: id, applicationId: operation.owner, authenticationActive: true }, "deterministic"));
+        break;
+      }
+      default:
+        unknown.push({ ruleId: application.ruleId, path, reason: "No system contract evaluator is registered for this rule." });
+    }
+    if (finding) findings.push(finding);
+  }
+
+  return { findings, unknown, errors };
+}

@@ -4,6 +4,7 @@ import { getRuleControl } from "#src/domain/rules/rule-controls.js";
 import { lintMessageRegistry, validateRuleConfiguration } from "#src/domain/rules/registry/index.js";
 import { analysisStages } from "#src/application/analysis/stages.js";
 import { packageContractRuleIds } from "#src/domain/architecture/package-contract-graph.js";
+import { repositorySystemInputPaths } from "#src/domain/architecture/system-model.js";
 
 const nativeRules = analysisStages.find((stage) => stage.id === "workspace-graph").executors.map((executor) => executor.ruleId);
 const ownerRules = (node, graph) => nativeRules.filter((id) => {
@@ -55,6 +56,30 @@ function nativeRecords(inventory, graph, rulesForPath, selected) {
   }; }));
 }
 
+function systemObservedPaths(model, inventory) {
+  if (!model.system) return [];
+  const roots = new Set(model.applications.filter(({ profile }) => profile?.id === "react-client").map(({ root }) => root));
+  for (const operation of Object.values(model.system.operations)) {
+    const app = model.applications.find(({ id }) => id === operation.owner);
+    if (app) roots.add(app.root);
+  }
+  for (const consumer of Object.values(model.system.consumers)) {
+    const app = model.applications.find(({ id }) => id === consumer.owner);
+    if (app) roots.add(app.root);
+  }
+  for (const contract of Object.values(model.system.contracts)) {
+    const pkg = model.packages.find(({ id }) => id === contract.owner);
+    if (pkg) roots.add(pkg.root);
+  }
+  for (const artifact of Object.values(model.system.artifacts)) {
+    const owner = model.applications.find(({ id }) => id === artifact.owner) ?? model.packages.find(({ id }) => id === artifact.owner);
+    if (owner) roots.add(owner.root);
+  }
+  const paths = new Set(repositorySystemInputPaths(model.system));
+  for (const file of inventory.files) if ([...roots].some((root) => file.path === root || file.path.startsWith(`${root}/`))) paths.add(file.path);
+  return [...paths].sort();
+}
+
 /** Ownership, observation, evaluation and execution remain separate injected operations. */
 export async function analyzeWorkspace(operations, context) {
   const { root, config, command, eslintArgs = [] } = context;
@@ -93,7 +118,8 @@ export async function analyzeWorkspace(operations, context) {
     ...discovered.projects.flatMap((project) => [project.path, ...project.fileNames]),
     ...(selected ? result.workspace.files.filter((file) => file.owner?.kind === "application" || file.owner?.kind === "business-unit")
       .filter((file) => config.model.applications.some((app) => app.profile?.id === "node-server" && app.id === file.owner?.applicationId))
-      .map((file) => file.path) : [])];
+      .map((file) => file.path) : []),
+    ...(selected ? systemObservedPaths(config.model, result.workspace) : [])];
   try { observedBefore = operations.fingerprint(root, observedPaths); }
   catch (error) { result.errors.push({ stage: "workspace-inputs", code: "input-error", message: error.message }); }
   result.errors.push(...graph.errors, ...graph.prerequisites);
@@ -102,7 +128,7 @@ export async function analyzeWorkspace(operations, context) {
   } catch (error) { result.errors.push({ stage: "workspace-graph", code: "evaluation-error", message: error.message }); }
   result.unknown.push(...graph.unknown);
   result.execution.records.push(...nativeRecords(result.workspace, graph, rulesForPath, selected));
-  for (const run of [operations.runTools, operations.runClients, operations.runServers].filter((operation) => typeof operation === "function")) {
+  for (const run of [operations.runTools, operations.runClients, operations.runServers, operations.runSystem].filter((operation) => typeof operation === "function")) {
     try {
       const output = await run({ ...context, inventory: result.workspace, graph, projects: discovered.projects });
       result.diagnostics.push(...output.diagnostics);
@@ -110,13 +136,13 @@ export async function analyzeWorkspace(operations, context) {
       result.execution.records.push(...output.execution);
       result.limitations.push(...(output.limitations ?? []));
       if (output.projects) graph.typecheckProjects = output.projects;
-      if (output.server) {
-        result.server = output.server;
-        result.unknown.push(...(output.unknown ?? []));
-      }
+      if (output.server) result.server = output.server;
+      if (output.system) result.system = output.system;
+      result.unknown.push(...(output.unknown ?? []));
     } catch (error) {
       result.errors.push({ stage: "workspace-execution", code: "provider-error", message: error.message });
-      const integration = run === operations.runTools ? "workspace-tools" : run === operations.runClients ? "workspace-clients" : "workspace-servers";
+      const integration = run === operations.runTools ? "workspace-tools" : run === operations.runClients ? "workspace-clients"
+        : run === operations.runServers ? "workspace-servers" : "workspace-system";
       result.execution.records.push({ executor: { provider: "repoatlas", integration: "composition", rule: integration },
         owner: { kind: "repository" }, status: "failed", scope: { kind: "repository", paths: [], coverage: "unknown", description: "Provider failed before returning owner records." }, error: { message: error.message } });
     }
