@@ -6,6 +6,24 @@ export interface ServerArchitectureConfig {
   readonly layers: Readonly<Record<"domain" | "application" | "infrastructure" | "composition" | "presentation", string>>;
   readonly modules: Readonly<Record<string, { readonly portsAndAdapters: boolean }>>;
   readonly entries: Readonly<Record<"assembly" | "application", string>>;
+  readonly fastify?: FastifyArchitectureConfig;
+}
+
+export interface FastifyArchitectureConfig {
+  readonly version: 1; readonly registration: "explicit" | "autoload";
+  readonly entry: { readonly file: string; readonly export: string };
+  readonly modules: Readonly<Record<string, string>>;
+  readonly autoloadEntries: readonly string[];
+  readonly routes: readonly {
+    readonly file: string; readonly kind: "technical" | "business";
+    readonly method: "GET" | "HEAD" | "POST" | "PUT" | "DELETE" | "OPTIONS" | "PATCH" | "TRACE";
+    readonly url: string; readonly body: boolean; readonly query: boolean;
+    readonly success: readonly { readonly status: number; readonly contentType: string }[];
+    readonly errors: readonly { readonly status: number; readonly contentType: string }[];
+  }[];
+}
+export interface ServerTestingConfig {
+  readonly runner: "node-test"; readonly environment: "node"; readonly files: readonly string[];
 }
 
 export type RepositoryOwner =
@@ -23,7 +41,7 @@ export interface RepositoryApplication {
   readonly profile: { readonly id: "react-client" | "node-server"; readonly version: 1 };
   readonly units: readonly string[];
   readonly architecture: ExplicitArchitecture | ServerArchitectureConfig | null;
-  readonly testing: Required<ClientTestingOptions> | null;
+  readonly testing: Required<ClientTestingOptions> | ServerTestingConfig | null;
   readonly scaffolding: Readonly<Record<string, unknown>> | null;
   readonly rules: Readonly<Record<string, unknown>>;
 }

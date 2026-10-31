@@ -42,6 +42,10 @@ function readWorkspaceTsProject(root, inventory, configPath) {
   if (!isInside(path.resolve(root), absoluteConfig)) throw new Error(`TypeScript project path escapes the repository root: ${configPath}.`);
   if (!fs.existsSync(absoluteConfig)) throw new Error(`TypeScript project "${relative(root, absoluteConfig)}" does not exist.`);
   const typescript = loadTypeScript(absoluteConfig);
+  if (typeof typescript.sys?.readFile !== "function" || typeof typescript.readConfigFile !== "function" ||
+      typeof typescript.parseJsonConfigFileContent !== "function") {
+    throw new Error(`TypeScript for "${relative(root, absoluteConfig)}" does not expose the compiler API required for project discovery. The Node server reference uses TypeScript 5.9.3.`);
+  }
   const read = typescript.readConfigFile(absoluteConfig, typescript.sys.readFile);
   if (read.error) throw new Error(typescript.flattenDiagnosticMessageText(read.error.messageText, "\n"));
   const parsed = typescript.parseJsonConfigFileContent(read.config, typescript.sys, path.dirname(absoluteConfig), undefined, absoluteConfig);

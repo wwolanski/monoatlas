@@ -52,8 +52,18 @@ export function validateRepositoryModelConfig(config) {
     const field = `applications.${id}`;
     if (app.profile.id === "node-server") {
       issues.push(...validateServerArchitecture(app.architecture, app.units).map((entry) => ({ ...entry, field: `${field}.${entry.field}` })));
-      for (const key of ["testing", "scaffolding"]) if (app[key] !== null) issue(`${field}.${key}`, "inactive-declaration", "Server testing and scaffolding declarations remain null until R5.");
+      if (app.testing !== null && (app.testing.runner !== "node-test" || app.testing.environment !== "node")) {
+        issue(`${field}.testing`, "incompatible-testing", "Server testing requires an explicit node-test runner and Node environment.");
+      }
+      if (app.testing?.runner === "node-test") for (const [index, pattern] of app.testing.files.entries()) {
+        if (!app.architecture?.directories?.tests || !pattern.startsWith(`${app.architecture.directories.tests}/`) || /[\\:]/.test(pattern) ||
+            pattern.split("/").some((part) => !part || part === "." || part === "..")) {
+          issue(`${field}.testing.files.${index}`, "invalid-test-path", "Server test patterns must stay under the declared application test root.");
+        }
+      }
+      if (app.scaffolding !== null) issue(`${field}.scaffolding`, "inactive-declaration", "Server generation is represented by the complete server seed design; scaffolding remains null.");
     } else {
+      if (app.testing?.runner === "node-test") issue(`${field}.testing`, "incompatible-testing", "React client requires the client testing contract.");
       if (app.architecture === null) issue(`${field}.architecture`, "missing-profile", "React client must explicitly declare its complete feature-layered architecture.");
       else if (app.architecture.profile !== "feature-layered") issue(`${field}.architecture.profile`, "incompatible-profile", "React client requires the feature-layered profile.");
       else {

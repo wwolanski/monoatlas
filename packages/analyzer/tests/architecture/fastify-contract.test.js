@@ -1,0 +1,466 @@
+import { describe, expect, it } from "vitest";
+import { evaluateFastifyArchitecture, fastifyRuleApplications, fastifyRuleIds } from "@/domain/architecture/fastify-contract.js";
+
+const root = "services/api";
+const source = `${root}/src`;
+const unitPath = (id) => `${source}/modules/${id}`;
+const moduleEntry = (id) => `src/modules/${id}/index.ts`;
+
+function application(fastify = {}) {
+  return {
+    id: "api",
+    owner: "platform",
+    root,
+    paths: { source },
+    units: [
+      { id: "orders", owner: "commerce", path: unitPath("orders") },
+      { id: "billing", owner: "finance", path: unitPath("billing") },
+    ],
+    roles: {
+      domain: "domain", application: "application", infrastructure: "infrastructure",
+      composition: "composition", presentation: "presentation",
+    },
+    architecture: {
+      directories: {
+        source: "src", units: "src/modules", tests: "tests", shared: "src/shared",
+        bootstrap: "src/app/bootstrap", assembly: "src/app/assembly", plugins: "src/app/plugins",
+      },
+      modules: { orders: { portsAndAdapters: false }, billing: { portsAndAdapters: false } },
+      entries: { assembly: "index.ts", application: "application/index.ts" },
+      fastify: fastify === null ? null : {
+        version: 1,
+        entry: { file: "src/app/assembly/index.ts", export: "buildApp" },
+        registration: "explicit",
+        modules: {},
+        autoloadEntries: [],
+        routes: [],
+        ...fastify,
+      },
+    },
+  };
+}
+
+function routeContract(overrides = {}) {
+  return {
+    file: "src/modules/orders/presentation/routes.ts",
+    kind: "business",
+    method: "GET",
+    url: "/orders",
+    body: false,
+    query: false,
+    success: [],
+    errors: [],
+    ...overrides,
+  };
+}
+
+function routeFact(overrides = {}) {
+  return {
+    path: `${unitPath("orders")}/presentation/routes.ts`,
+    line: 4,
+    column: 3,
+    method: "GET",
+    url: "/orders",
+    schema: { body: null, params: null, querystring: null, response: null },
+    reachable: true,
+    ...overrides,
+  };
+}
+
+const evaluate = (app, facts, options = {}) => evaluateFastifyArchitecture({ application: app, facts, ...options });
+const ids = (result) => result.findings.map(({ ruleId }) => ruleId);
+
+describe("Fastify architecture contract", () => {
+  it("does not activate any checks when the application has no explicit Fastify contract", () => {
+    expect(fastifyRuleApplications(application(null))).toEqual([]);
+    expect(evaluate(application(null), {
+      routes: [routeFact()],
+      lifecycle: [{ path: `${source}/app/assembly/index.ts`, kind: "listen" }],
+    })).toEqual({ findings: [], unknown: [] });
+  });
+
+  it("exports the fixed Fastify rule family and assigns route applications to the owning module", () => {
+    const declared = routeContract({
+      method: "POST", url: "/orders/:id", body: true, query: true,
+      success: [{ status: 200, contentType: "application/json" }],
+      errors: [{ status: 400, contentType: "application/json" }],
+    });
+    const app = application({ routes: [declared, routeContract({
+      file: "src/modules/billing/presentation/routes.ts", method: "GET", url: "/billing", body: false, query: false,
+    })] });
+    const applications = fastifyRuleApplications(app);
+
+    expect(fastifyRuleIds).toHaveLength(11);
+    for (const ruleId of ["HTTP-002", "HTTP-003", "HTTP-004", "HTTP-005", "HTTP-006"]) {
+      const entry = applications.find((candidate) => candidate.ruleId === ruleId);
+      expect(entry).toMatchObject({
+        paths: [`${unitPath("orders")}/presentation/routes.ts`],
+        repositoryOwner: "commerce",
+        repositoryScope: { kind: "business-unit", applicationId: "api", unitId: "orders" },
+        parameters: { activation: "declared-route", routes: [declared] },
+      });
+    }
+    expect(applications.some((candidate) => candidate.ruleId === "HTTP-003" && candidate.repositoryOwner === "finance")).toBe(false);
+    expect(applications).toContainEqual(expect.objectContaining({
+      ruleId: "HTTP-001", paths: [`${source}/modules/billing`], repositoryOwner: "finance",
+    }));
+    expect(applications).toContainEqual(expect.objectContaining({
+      ruleId: "HTTP-001", paths: [source], repositoryOwner: "platform",
+    }));
+  });
+
+  it("allows route declarations only in module presentation and application assembly/plugins", () => {
+    const app = application({ routes: [
+      routeContract(),
+      routeContract({ file: "src/app/assembly/routes.ts", kind: "technical", url: "/admin" }),
+      routeContract({ file: "src/app/plugins/routes.ts", kind: "technical", url: "/metrics" }),
+      routeContract({ file: "src/app/assembly/business.ts", kind: "business", url: "/wrong-business" }),
+      routeContract({ file: "src/modules/orders/presentation/technical.ts", kind: "technical", url: "/wrong-location" }),
+    ] });
+    const facts = {
+      routes: [
+        routeFact(),
+        routeFact({ path: `${source}/app/assembly/routes.ts`, url: "/admin" }),
+        routeFact({ path: `${source}/app/plugins/routes.ts`, url: "/metrics" }),
+        routeFact({ path: `${unitPath("orders")}/composition/routes.ts`, url: "/wrong-composition" }),
+        routeFact({ path: `${source}/app/bootstrap/routes.ts`, url: "/wrong-bootstrap" }),
+        routeFact({ path: `${source}/app/assembly/business.ts`, url: "/wrong-business" }),
+        routeFact({ path: `${source}/app/plugins/unconfigured.ts`, url: "/unconfigured" }),
+        routeFact({ path: `${unitPath("orders")}/presentation/technical.ts`, url: "/wrong-location" }),
+      ],
+    };
+
+    expect(ids(evaluate(app, facts))).toEqual(["HTTP-001", "HTTP-001", "HTTP-001", "HTTP-001", "HTTP-001"]);
+    expect(evaluate(app, facts).findings.map(({ path }) => path)).toEqual([
+      `${unitPath("orders")}/composition/routes.ts`, `${source}/app/bootstrap/routes.ts`,
+      `${source}/app/assembly/business.ts`, `${source}/app/plugins/unconfigured.ts`,
+      `${unitPath("orders")}/presentation/technical.ts`,
+    ]);
+  });
+
+  it("checks only declared body, params and query requirements and diagnoses recognized absence independently", () => {
+    const declared = routeContract({ url: "/orders/:id", body: true, query: true });
+    const app = application({ routes: [declared] });
+    const fact = routeFact({ url: declared.url, schema: {
+      body: null,
+      params: { type: "object", required: ["id"] },
+      querystring: null,
+      response: {},
+    } });
+
+    expect(ids(evaluate(app, { routes: [fact] }))).toEqual(["HTTP-002", "HTTP-004"]);
+    expect(ids(evaluate(application({ routes: [routeContract({ body: false, query: false, success: [], errors: [] })] }), {
+      routes: [routeFact({ schema: { body: null, params: null, querystring: null, response: null } })],
+    }))).toEqual([]);
+  });
+
+  it("recognizes Fastify named and wildcard path parameters and leaves unsupported patterns unknown", () => {
+    const named = routeContract({ url: "/files/file-:id(\\d+)" });
+    const namedResult = evaluate(application({ routes: [named] }), { routes: [routeFact({ url: named.url, schema: {
+      body: null, params: null, querystring: null, response: null,
+    } })] });
+    expect(ids(namedResult)).toEqual(["HTTP-003"]);
+
+    const wildcard = routeContract({ url: "/files/*" });
+    expect(fastifyRuleApplications(application({ routes: [wildcard] })).some(({ ruleId }) => ruleId === "HTTP-003")).toBe(true);
+
+    const unsupported = routeContract({ url: "/files/{id}" });
+    const unsupportedResult = evaluate(application({ routes: [unsupported] }), { routes: [routeFact({ url: unsupported.url })] });
+    expect(ids(unsupportedResult)).toEqual([]);
+    expect(unsupportedResult.unknown).toContainEqual(expect.objectContaining({ ruleIds: ["HTTP-003"] }));
+  });
+
+  it("does not diagnose a schema whose binding is unknown, and keeps that uncertainty separate from other rules", () => {
+    const app = application({ routes: [routeContract({ body: true, query: true })] });
+    const fact = routeFact({ schema: { body: { unknown: true }, params: null, querystring: null, response: null } });
+    const result = evaluate(app, { routes: [fact], unknown: [{
+      path: fact.path, line: fact.line, column: fact.column, ruleIds: ["HTTP-002"], reason: "dynamic schema binding",
+    }] });
+
+    expect(ids(result)).toEqual(["HTTP-004"]);
+    expect(result.unknown).toEqual(expect.arrayContaining([
+      expect.objectContaining({ ruleIds: ["HTTP-002"], path: fact.path }),
+    ]));
+    expect(result.unknown.filter(({ ruleIds }) => ruleIds.includes("HTTP-002"))).toHaveLength(1);
+  });
+
+  it("preserves known missing body and response findings beside unresolved routes in the same file", () => {
+    const file = "src/modules/orders/presentation/routes.ts";
+    const app = application({ routes: [
+      routeContract({ file, method: "POST", url: "/dynamic", body: true, success: [
+        { status: 200, contentType: "application/json" },
+      ] }),
+      routeContract({ file, method: "POST", url: "/missing", body: true, success: [
+        { status: 200, contentType: "application/json" },
+      ] }),
+    ] });
+    const path = `${unitPath("orders")}/presentation/routes.ts`;
+    const result = evaluate(app, {
+      routes: [
+        routeFact({ path, line: 4, column: 3, method: "POST", url: "/dynamic", schema: {
+          body: { unknown: true }, params: null, querystring: null, response: { unknown: true },
+        } }),
+        routeFact({ path, line: 20, column: 3, method: "POST", url: "/missing", schema: {
+          body: null, params: null, querystring: null, response: null,
+        } }),
+      ],
+      unknown: [
+        { path, line: 4, column: 3, ruleIds: ["HTTP-002"], reason: "dynamic body schema" },
+        { path, line: 4, column: 3, ruleIds: ["HTTP-005"], reason: "dynamic response schema" },
+      ],
+    });
+
+    expect(ids(result)).toEqual(["HTTP-002", "HTTP-005"]);
+    expect(result.findings.map(({ line }) => line)).toEqual([20, 20]);
+    expect(result.unknown.map(({ ruleIds, line }) => [ruleIds[0], line])).toEqual([
+      ["HTTP-002", 4], ["HTTP-005", 4],
+    ]);
+  });
+
+  it("does not let a different source location's unknown suppress route placement or lifecycle findings", () => {
+    const compositionPath = `${unitPath("orders")}/composition/routes.ts`;
+    const serverPath = `${unitPath("orders")}/presentation/server.ts`;
+    const result = evaluate(application(), {
+      routes: [routeFact({ path: compositionPath, line: 20 })],
+      lifecycle: [{ path: serverPath, line: 20, column: 3, kind: "listen" }],
+      unknown: [
+        { path: compositionPath, line: 2, column: 3, ruleIds: ["HTTP-001"], reason: "unresolved route" },
+        { path: serverPath, line: 2, column: 3, ruleIds: ["SERVER-001"], reason: "unresolved call" },
+      ],
+    });
+
+    expect(ids(result)).toEqual(["HTTP-001", "SERVER-001"]);
+  });
+
+  it("checks success and error response schemas against each declared status and content type", () => {
+    const app = application({ routes: [routeContract({
+      success: [{ status: 200, contentType: "application/json" }],
+      errors: [{ status: 400, contentType: "application/problem+json" }],
+    })] });
+    const fact = routeFact({ schema: { body: null, params: null, querystring: null, response: {
+      200: { content: { "application/json": { schema: { type: "object" } } } },
+      400: { content: { "application/json": { schema: { type: "object" } } } },
+    } } });
+
+    expect(ids(evaluate(app, { routes: [fact] }))).toEqual(["HTTP-006"]);
+    expect(ids(evaluate(application({ routes: [routeContract({
+      success: [{ status: 200, contentType: "application/json" }],
+      errors: [{ status: 400, contentType: "application/json" }],
+    })] }), { routes: [routeFact({ schema: { body: null, params: null, querystring: null, response: null } })] })))
+      .toEqual(["HTTP-005", "HTTP-006"]);
+  });
+
+  it("keeps unresolved response bindings unknown for both response obligations", () => {
+    const app = application({ routes: [routeContract({
+      success: [{ status: 200, contentType: "application/json" }],
+      errors: [{ status: 400, contentType: "application/json" }],
+    })] });
+    const result = evaluate(app, { routes: [routeFact({
+      schema: { body: null, params: null, querystring: null, response: { unknown: true } },
+    })] });
+
+    expect(ids(result)).toEqual([]);
+    expect(result.unknown.map(({ ruleIds }) => ruleIds[0])).toEqual(["HTTP-005", "HTTP-006"]);
+  });
+
+  it("accepts matching response schemas under Fastify status-class and default keys", () => {
+    const app = application({ routes: [routeContract({
+      success: [{ status: 201, contentType: "application/json" }],
+      errors: [{ status: 503, contentType: "application/problem+json" }],
+    })] });
+    const fact = routeFact({ schema: { body: null, params: null, querystring: null, response: {
+      "2xx": { type: "object" },
+      default: { content: { "application/problem+json": { schema: { type: "object" } } } },
+    } } });
+
+    expect(ids(evaluate(app, { routes: [fact] }))).toEqual([]);
+  });
+
+  it("accepts Fastify response shorthand as JSON and respects exact status precedence", () => {
+    const declared = routeContract({ success: [{ status: 200, contentType: "application/json" }] });
+    const app = application({ routes: [declared] });
+    const shorthand = routeFact({ schema: { body: null, params: null, querystring: null, response: {
+      200: { type: "object", properties: { ok: { type: "boolean" } } },
+    } } });
+    expect(ids(evaluate(app, { routes: [shorthand] }))).toEqual([]);
+
+    const exactEmptyWithStatusClass = routeFact({ schema: { body: null, params: null, querystring: null, response: {
+      200: { content: { "text/plain": { schema: { type: "string" } } } }, "2xx": { type: "object" },
+    } } });
+    expect(ids(evaluate(app, { routes: [exactEmptyWithStatusClass] }))).toEqual(["HTTP-005"]);
+  });
+
+  it("treats an unresolved nested response content schema as unknown", () => {
+    const app = application({ routes: [routeContract({
+      success: [{ status: 200, contentType: "application/json" }],
+    })] });
+    const result = evaluate(app, { routes: [routeFact({
+      schema: { body: null, params: null, querystring: null, response: {
+        200: { content: { "application/json": { schema: { unknown: true } } } },
+      } },
+    })] });
+
+    expect(ids(result)).toEqual([]);
+    expect(result.unknown.map(({ ruleIds }) => ruleIds[0])).toEqual(["HTTP-005"]);
+  });
+
+  it("reports duplicate reachable method/full-URL pairs and ignores unreachable duplicates", () => {
+    const app = application();
+    const first = routeFact({ url: "/shared", line: 2 });
+    const second = routeFact({ path: `${unitPath("billing")}/presentation/routes.ts`, method: "get", url: "/shared", line: 7 });
+    const unreachable = routeFact({ path: `${unitPath("billing")}/presentation/private.ts`, url: "/shared", reachable: false, line: 9 });
+    const result = evaluate(app, { routes: [first, second, unreachable] });
+
+    expect(ids(result)).toEqual(["HTTP-007"]);
+    expect(result.findings[0]).toMatchObject({ ruleId: "HTTP-007", path: second.path, line: second.line });
+  });
+
+  it("requires explicit module entries to be reached through the nested registration tree", () => {
+    const modules = { orders: moduleEntry("orders"), billing: moduleEntry("billing") };
+    const app = application({ modules });
+    const ordersEntry = `${root}/${moduleEntry("orders")}`;
+    const billingEntry = `${root}/${moduleEntry("billing")}`;
+    const ordersImplementation = `${unitPath("orders")}/fastify-plugin.ts`;
+    const billingImplementation = `${unitPath("billing")}/fastify-plugin.ts`;
+    const facts = { registrations: [
+      { path: `${source}/app/assembly/index.ts`, line: 1, column: 1, target: ordersEntry, implementationTarget: ordersImplementation, prefix: "/orders", scope: "application" },
+      { path: ordersImplementation, line: 3, column: 1, target: billingEntry, implementationTarget: billingImplementation, prefix: "/billing", scope: `${ordersImplementation}#register` },
+    ] };
+
+    expect(ids(evaluate(app, facts))).toEqual([]);
+    expect(ids(evaluate(app, { registrations: [
+      { path: `${source}/app/assembly/index.ts`, line: 1, column: 1, target: ordersEntry, scope: "application" },
+      { path: `${root}/src/plugins/orphan.ts`, line: 2, column: 1, target: billingEntry, scope: `${root}/src/plugins/orphan.ts#register` },
+    ] }))).toContain("HTTP-008");
+  });
+
+  it("counts public facade registrations but does not count direct private implementation registration", () => {
+    const facade = `${root}/${moduleEntry("orders")}`;
+    const implementation = `${unitPath("orders")}/fastify-plugin.ts`;
+    const app = application({ modules: { orders: moduleEntry("orders") } });
+    const result = evaluate(app, { registrations: [{
+      path: `${source}/app/assembly/index.ts`, line: 1, column: 1,
+      target: implementation, implementationTarget: implementation, scope: "application",
+    }] });
+
+    expect(result.findings).toContainEqual(expect.objectContaining({ ruleId: "HTTP-008", path: facade }));
+  });
+
+  it("counts a statically registered facade with unknown prefix while preserving HTTP-007 uncertainty", () => {
+    const facade = `${root}/${moduleEntry("orders")}`;
+    const app = application({ modules: { orders: moduleEntry("orders") } });
+    const result = evaluate(app, {
+      registrations: [{
+        path: `${source}/app/assembly/index.ts`, line: 1, column: 1,
+        target: facade, implementationTarget: `${unitPath("orders")}/fastify-plugin.ts`,
+        prefix: null, prefixKnown: false, scope: "application",
+      }],
+      unknown: [{
+        path: `${source}/app/assembly/index.ts`, reachable: true,
+        ruleIds: ["HTTP-007"], reason: "dynamic registration prefix",
+      }],
+    });
+
+    expect(ids(result)).not.toContain("HTTP-008");
+    expect(result.unknown).toContainEqual(expect.objectContaining({ ruleIds: ["HTTP-007"] }));
+  });
+
+  it("keeps dynamic module registration unknown without letting another HTTP unknown hide a violation", () => {
+    const app = application({ modules: { orders: moduleEntry("orders"), billing: moduleEntry("billing") } });
+    const result = evaluate(app, {
+      registrations: [],
+      unknown: [{ path: `${source}/app/assembly/index.ts`, line: 2, column: 1, ruleIds: ["HTTP-008"], reason: "dynamic plugin target" }],
+    });
+    expect(ids(result)).not.toContain("HTTP-008");
+    expect(result.unknown).toContainEqual(expect.objectContaining({ ruleIds: ["HTTP-008"] }));
+
+    const unrelated = evaluate(app, {
+      registrations: [],
+      unknown: [{ path: `${source}/app/assembly/index.ts`, line: 2, column: 1, ruleIds: ["HTTP-002"], reason: "schema binding" }],
+    });
+    expect(ids(unrelated)).toEqual(["HTTP-008", "HTTP-008"]);
+  });
+
+  it("does not let unreachable local unknowns change application duplicate or registration checks", () => {
+    const app = application({ modules: { orders: moduleEntry("orders") } });
+    const result = evaluate(app, {
+      routes: [routeFact({ url: "/same" }), routeFact({
+        path: `${unitPath("billing")}/presentation/routes.ts`, url: "/same", reachable: true,
+      })],
+      registrations: [],
+      unknown: [
+        { path: `${source}/modules/orders/local-plugin.ts`, reachable: false, ruleIds: ["HTTP-008"], reason: "local dynamic registration" },
+        { path: `${source}/modules/billing/presentation/routes.ts`, reachable: false, ruleIds: ["HTTP-007"], reason: "unreachable local route" },
+      ],
+    });
+
+    expect(ids(result)).toEqual(["HTTP-007", "HTTP-008"]);
+    expect(result.unknown).toEqual([]);
+  });
+
+  it("treats absent autoload registrations as unknown and checks available Knip entry evidence", () => {
+    const app = application({
+      registration: "autoload",
+      modules: { orders: moduleEntry("orders"), billing: moduleEntry("billing") },
+      autoloadEntries: ["src/modules/*/index.ts"],
+    });
+    const unavailable = evaluate(app, { registrations: [] });
+    expect(ids(unavailable)).not.toContain("HTTP-008");
+    expect(unavailable.unknown.map(({ ruleIds }) => ruleIds[0])).toEqual(["HTTP-008", "HTTP-008", "TOOLING-010"]);
+
+    const missing = evaluate(app, { registrations: [] }, { knipEntries: [] });
+    expect(ids(missing)).toContain("TOOLING-010");
+    expect(missing.unknown.some(({ ruleIds }) => ruleIds.includes("TOOLING-010"))).toBe(false);
+
+    const globNotExact = evaluate(app, { registrations: [] }, { knipEntries: ["src/modules/orders/index.ts", "src/modules/billing/index.ts"] });
+    expect(ids(globNotExact)).not.toContain("TOOLING-010");
+    expect(globNotExact.unknown.some(({ ruleIds }) => ruleIds.includes("TOOLING-010"))).toBe(true);
+
+    const concreteMissing = evaluate(app, { registrations: [] }, { knipEntries: ["src/modules/orders/other.ts"] });
+    expect(ids(concreteMissing)).toContain("TOOLING-010");
+    expect(concreteMissing.unknown.some(({ ruleIds }) => ruleIds.includes("TOOLING-010"))).toBe(true);
+
+    const exactPattern = evaluate(app, { registrations: [] }, { knipEntries: ["src/modules/*/index.ts"] });
+    expect(ids(exactPattern)).not.toContain("TOOLING-010");
+    expect(exactPattern.unknown.some(({ ruleIds }) => ruleIds.includes("TOOLING-010"))).toBe(false);
+
+    const broad = application({ registration: "autoload", autoloadEntries: ["src/**/*"] });
+    const broadResult = evaluate(broad, { registrations: [] }, { knipEntries: ["src/**/*"] });
+    expect(broadResult.unknown.some(({ ruleIds }) => ruleIds.includes("TOOLING-010"))).toBe(true);
+  });
+
+  it("accepts a statically observed autoload registration for the configured module entry", () => {
+    const entry = moduleEntry("orders");
+    const app = application({ registration: "autoload", modules: { orders: entry }, autoloadEntries: ["src/modules/*/index.ts"] });
+    const result = evaluate(app, { registrations: [{
+      path: `${source}/app/assembly/index.ts`, line: 5, column: 3,
+      target: `${root}/${entry}`, scope: "application",
+    }] }, { knipEntries: ["src/modules/*/index.ts"] });
+
+    expect(ids(result)).toEqual([]);
+    expect(result.unknown).toEqual([]);
+  });
+
+  it("keeps listening and SIGINT/SIGTERM lifecycle handling in app bootstrap", () => {
+    const app = application();
+    const result = evaluate(app, { lifecycle: [
+      { path: `${unitPath("orders")}/presentation/server.ts`, line: 9, column: 1, kind: "listen", reachable: true },
+      { path: `${source}/app/bootstrap/server.ts`, line: 10, column: 1, kind: "listen", reachable: true },
+      { path: `${source}/app/assembly/shutdown.ts`, line: 11, column: 1, kind: "signal", signal: "SIGTERM", reachable: true },
+      { path: `${source}/app/bootstrap/shutdown.ts`, line: 12, column: 1, kind: "signal", signal: "SIGINT", reachable: true },
+      { path: `${source}/app/assembly/other.ts`, line: 13, column: 1, kind: "signal", signal: "SIGHUP", reachable: true },
+      { path: `${unitPath("orders")}/presentation/local.ts`, line: 14, column: 1, kind: "listen", reachable: false },
+    ] });
+
+    expect(ids(result)).toEqual(["SERVER-001", "SERVER-002", "SERVER-001"]);
+  });
+
+  it("excludes explicitly classified test paths from Fastify source requirements", () => {
+    const testFile = `${unitPath("orders")}/presentation/routes.test.ts`;
+    const app = application({ routes: [routeContract({ file: "src/modules/orders/presentation/routes.test.ts", body: true })] });
+    const result = evaluate(app, { routes: [routeFact({ path: testFile, schema: { body: null, params: null, querystring: null, response: null } })] }, { testPaths: [testFile] });
+
+    expect(ids(result)).toEqual([]);
+    expect(result.unknown).toEqual([]);
+  });
+});

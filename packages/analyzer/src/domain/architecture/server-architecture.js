@@ -1,3 +1,5 @@
+import { fastifyConfigSchema, validateFastifyConfig } from "#src/domain/architecture/fastify-config.js";
+
 /** Explicit server proposal. Readers validate it; they never supply these values. */
 export function createServerArchitecture({ units = [], portsAndAdapters = true } = {}) {
   return { profile: "module-layered", version: 1,
@@ -18,6 +20,7 @@ export const serverArchitectureSchema = object({ profile: { const: "module-layer
   modules: { type: "object", additionalProperties: object({ portsAndAdapters: { type: "boolean" } }) },
   entries: paths(["assembly", "application"]),
 });
+serverArchitectureSchema.properties.fastify = fastifyConfigSchema;
 
 export const serverPathInside = (parent, child) => typeof child === "string" && typeof parent === "string" &&
   (child === parent || child.startsWith(`${parent}/`));
@@ -52,7 +55,7 @@ export function validateServerArchitecture(architecture, units) {
   if (!serverPathInside(architecture.layers.application, architecture.entries.application)) issue("entries.application", "The application facade must be inside the application role.");
   if (Object.values(architecture.layers).some((layer) => serverPathInside(layer, architecture.entries.assembly))) issue("entries.assembly", "The assembly facade must be outside private layer directories.");
   if (Object.values(architecture.entries).some((path) => !/\.[cm]?[jt]s$/.test(path))) issue("entries", "Public entries must be concrete JavaScript or TypeScript files.");
-  return issues;
+  return [...issues, ...validateFastifyConfig(architecture, units)];
 }
 
 /** Role resolution is shared by inspection, graph evaluation and port observation. */

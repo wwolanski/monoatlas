@@ -1,0 +1,463 @@
+import { resolveServerLocation, serverPathInside as inside } from "#src/domain/architecture/server-architecture.js";
+
+export const fastifyRuleIds = Object.freeze([
+  "HTTP-001", "HTTP-002", "HTTP-003", "HTTP-004", "HTTP-005", "HTTP-006", "HTTP-007", "HTTP-008",
+  "SERVER-001", "SERVER-002", "TOOLING-010",
+]);
+
+const slash = (value) => typeof value === "string" ? value.replaceAll("\\", "/").replace(/\/{2,}/g, "/").replace(/^\.\//, "").replace(/\/$/, "") : "";
+const hasOwn = (value, key) => value !== null && typeof value === "object" && Object.hasOwn(value, key);
+const unknownValue = (value) => value?.unknown === true;
+const routeMethod = (route) => typeof route?.method === "string" ? route.method.toUpperCase() : "";
+const routeUrl = (route) => typeof route?.url === "string" ? route.url : "";
+function pathParameterKind(url) {
+  const pathname = url.split(/[?#]/, 1)[0];
+  const segments = pathname.split("/");
+  if (segments.some((segment) => segment.includes("{") || segment.includes("}"))) return "unknown";
+  if (segments.some((segment) => segment.includes("*"))) return "dynamic";
+  const named = /:([A-Za-z_$][A-Za-z0-9_$]*)(?:\([^/]*\))?\??/;
+  if (segments.some((segment) => named.test(segment))) return "dynamic";
+  if (segments.some((segment) => segment.includes(":"))) return "unknown";
+  return "static";
+}
+
+function joinAppPath(app, relative) {
+  const root = slash(app?.root).replace(/\/$/, "");
+  const file = slash(relative).replace(/^\/+/, "");
+  return slash(`${root}/${file}`);
+}
+
+function sourcePath(app) {
+  return slash(app?.paths?.source) || joinAppPath(app, app?.architecture?.directories?.source ?? "src");
+}
+
+function locationOwner(app, file) {
+  const unit = resolveServerLocation(app, file).unit;
+  return unit ?? null;
+}
+
+function ruleApplication(app, ruleId, paths, unit, activation, parameters = {}) {
+  return {
+    ruleId,
+    paths,
+    activation,
+    parameters: { activation, ...parameters },
+    repositoryOwner: unit?.owner ?? app.owner,
+    repositoryScope: unit
+      ? { kind: "business-unit", applicationId: app.id, unitId: unit.id }
+      : { kind: "application", applicationId: app.id },
+  };
+}
+
+function uniqueApplications(entries) {
+  const seen = new Set();
+  return entries.filter((entry) => {
+    const key = JSON.stringify([entry.ruleId, entry.paths, entry.repositoryOwner, entry.repositoryScope, entry.parameters]);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+/** Application scopes for Fastify requirements; route contracts stay explicit and owner-scoped. */
+export function fastifyRuleApplications(app) {
+  const contract = app?.architecture?.fastify;
+  if (!contract || contract.version !== 1) return [];
+
+  const entries = [];
+  const appSource = sourcePath(app);
+  const appScope = (ruleId, activation = "fastify") => entries.push(ruleApplication(app, ruleId, [appSource], null, activation));
+  const unitScope = (ruleId, unit, activation = "fastify") => entries.push(ruleApplication(app, ruleId, [unit.path], unit, activation));
+
+  appScope("HTTP-001");
+  for (const unit of app.units ?? []) unitScope("HTTP-001", unit);
+
+  for (const route of contract.routes ?? []) {
+    const file = joinAppPath(app, route.file);
+    const owner = locationOwner(app, file);
+    const parameters = { activation: "declared-route", routes: [route] };
+    if (route.body === true) entries.push(ruleApplication(app, "HTTP-002", [file], owner, "declared-route", parameters));
+    if (pathParameterKind(routeUrl(route)) !== "static") entries.push(ruleApplication(app, "HTTP-003", [file], owner, "declared-route", parameters));
+    if (route.query === true) entries.push(ruleApplication(app, "HTTP-004", [file], owner, "declared-route", parameters));
+    if (route.success?.length) entries.push(ruleApplication(app, "HTTP-005", [file], owner, "declared-route", parameters));
+    if (route.errors?.length) entries.push(ruleApplication(app, "HTTP-006", [file], owner, "declared-route", parameters));
+  }
+
+  appScope("HTTP-007");
+  for (const unit of app.units ?? []) unitScope("HTTP-007", unit);
+
+  for (const [unitId, entry] of Object.entries(contract.modules ?? {})) {
+    const unit = app.units?.find((candidate) => candidate.id === unitId) ?? null;
+    const activation = contract.registration === "autoload" ? "autoload" : "explicit-registration";
+    entries.push(ruleApplication(app, "HTTP-008", [joinAppPath(app, entry)], unit, activation));
+  }
+
+  for (const ruleId of ["SERVER-001", "SERVER-002"]) {
+    appScope(ruleId);
+    for (const unit of app.units ?? []) unitScope(ruleId, unit);
+  }
+
+  if (contract.registration === "autoload" && (contract.autoloadEntries ?? []).length) {
+    appScope("TOOLING-010", "autoload");
+  }
+
+  return uniqueApplications(entries);
+}
+
+const factPath = (fact) => slash(fact?.path);
+const hasRuleUnknown = (facts, ruleId, observation) => {
+  const fact = typeof observation === "string" ? { path: observation } : observation ?? {};
+  return (facts?.unknown ?? []).some((item) =>
+    Array.isArray(item?.ruleIds) && item.ruleIds.includes(ruleId) &&
+    (!["HTTP-007", "HTTP-008"].includes(ruleId) || item.reachable !== false) &&
+    (!item.path || slash(item.path) === slash(fact.path)) &&
+    (item.line === undefined || fact.line === undefined || item.line === fact.line) &&
+    (item.column === undefined || fact.column === undefined || item.column === fact.column));
+};
+
+function makeUnknown(ruleId, fact, reason) {
+  return {
+    ruleIds: [ruleId],
+    path: factPath(fact),
+    ...(Number.isInteger(fact?.line) ? { line: fact.line } : {}),
+    ...(Number.isInteger(fact?.column) ? { column: fact.column } : {}),
+    reason,
+  };
+}
+
+function makeFinding(ruleId, fact, details) {
+  return {
+    ruleId,
+    path: factPath(fact),
+    line: fact?.line,
+    column: fact?.column,
+    details,
+  };
+}
+
+function missingSchema(ruleId, fact, field, findings, unknown) {
+  const schema = fact?.schema;
+  const value = schema?.[field];
+  if (unknownValue(schema) || unknownValue(value)) {
+    unknown.push(makeUnknown(ruleId, fact, `The ${field} schema binding is unresolved.`));
+    return;
+  }
+  if (!schema || !hasOwn(schema, field) || value === undefined) {
+    unknown.push(makeUnknown(ruleId, fact, `The ${field} schema observation is unavailable.`));
+    return;
+  }
+  if (value === null) findings.push(makeFinding(ruleId, fact, `Declare the ${field} schema required by the Fastify route contract.`));
+}
+
+function responseStatusSchema(response, statusValue) {
+  const status = String(statusValue);
+  const statusClass = /^\d{3}$/.test(status) ? `${status[0]}xx` : null;
+  if (hasOwn(response, status)) return response[status];
+  if (statusClass && hasOwn(response, statusClass)) return response[statusClass];
+  return hasOwn(response, "default") ? response.default : null;
+}
+
+function normalizedContentType(value) {
+  return String(value ?? "").split(";", 1)[0].trim().toLowerCase();
+}
+
+function responseSchemaState(response, requirement) {
+  if (!response || typeof response !== "object") return "missing";
+  const statusSchema = responseStatusSchema(response, requirement.status);
+  if (statusSchema === null || statusSchema === undefined) return "missing";
+  if (unknownValue(statusSchema)) return "unknown";
+  if (!statusSchema || typeof statusSchema !== "object") return "missing";
+
+  const expectedType = normalizedContentType(requirement.contentType);
+  if (hasOwn(statusSchema, "content")) {
+    const content = statusSchema.content;
+    if (unknownValue(content)) return "unknown";
+    if (!content || typeof content !== "object") return "missing";
+    const contentType = Object.keys(content).find((key) => normalizedContentType(key) === expectedType) ??
+      (hasOwn(content, "*/*") ? "*/*" : null);
+    if (!contentType) return "missing";
+    const contentSchema = content[contentType];
+    if (unknownValue(contentSchema) || unknownValue(contentSchema?.schema)) return "unknown";
+    if (!contentSchema || typeof contentSchema !== "object" || !hasOwn(contentSchema, "schema") ||
+        contentSchema.schema === null || contentSchema.schema === undefined) return "missing";
+    return "covered";
+  }
+
+  // Fastify's response shorthand serializes a raw status schema as JSON.
+  return expectedType === "application/json" ? "covered" : "missing";
+}
+
+function applyResponseContract(ruleId, route, fact, findings, unknown) {
+  const response = fact?.schema?.response;
+  if (unknownValue(fact?.schema) || unknownValue(response)) {
+    unknown.push(makeUnknown(ruleId, fact, "The Fastify response schema binding is unresolved."));
+    return;
+  }
+  if (!fact?.schema || !hasOwn(fact.schema, "response") || response === undefined) {
+    unknown.push(makeUnknown(ruleId, fact, "The Fastify response schema observation is unavailable."));
+    return;
+  }
+  const requirements = ruleId === "HTTP-005" ? route.success ?? [] : route.errors ?? [];
+  for (const requirement of requirements) {
+    const state = response === null ? "missing" : responseSchemaState(response, requirement);
+    if (state === "unknown") {
+      unknown.push(makeUnknown(ruleId, fact, `The response schema binding for status ${requirement.status} is unresolved.`));
+    } else if (state === "missing") {
+      findings.push(makeFinding(ruleId, fact,
+        `Declare a response schema for status ${requirement.status} and content type ${requirement.contentType}.`));
+    }
+  }
+}
+
+function routeKey(route) {
+  return JSON.stringify([factPath(route), routeMethod(route), routeUrl(route)]);
+}
+
+function declaredRouteKey(app, route) {
+  return JSON.stringify([joinAppPath(app, route.file), routeMethod(route), routeUrl(route)]);
+}
+
+function declaredRouteRules(route) {
+  return [
+    ...(route.body === true ? ["HTTP-002"] : []),
+    ...(pathParameterKind(routeUrl(route)) !== "static" ? ["HTTP-003"] : []),
+    ...(route.query === true ? ["HTTP-004"] : []),
+    ...(route.success?.length ? ["HTTP-005"] : []),
+    ...(route.errors?.length ? ["HTTP-006"] : []),
+  ];
+}
+
+function normalizePath(value) {
+  const parts = slash(value).split("/");
+  const normalized = [];
+  for (const part of parts) {
+    if (!part || part === ".") continue;
+    if (part === "..") normalized.pop();
+    else normalized.push(part);
+  }
+  return normalized.join("/");
+}
+
+function globRegex(pattern) {
+  const source = slash(pattern);
+  let regex = "^";
+  for (let index = 0; index < source.length; index += 1) {
+    const character = source[index];
+    if ("{}[]!".includes(character)) throw new TypeError("Unsupported glob syntax");
+    if (character === "*" && source[index + 1] === "*") {
+      regex += ".*";
+      index += 1;
+    } else if (character === "*") regex += "[^/]*";
+    else if (character === "?") regex += "[^/]";
+    else if ("\\^$+?.()|{}[]".includes(character)) regex += `\\${character}`;
+    else regex += character;
+  }
+  return new RegExp(`${regex}$`);
+}
+
+function matchesGlob(pattern, candidate) {
+  try { return globRegex(pattern).test(slash(candidate)); } catch { return null; }
+}
+
+function broadKnipPattern(app, pattern) {
+  let normalized = normalizePath(pattern);
+  const prefix = normalizePath(app.root);
+  if (prefix && normalized.startsWith(`${prefix}/`)) normalized = normalized.slice(prefix.length + 1);
+  return normalized === "**/*" || normalized === "src/**/*" || normalized === "src/**" ||
+    normalized === "src/*" || normalized === "src/**/*.*";
+}
+
+function evaluateKnipCoverage(app, contract, knipEntries, facts, findings, unknown) {
+  const autoloadEntries = contract.autoloadEntries ?? [];
+  if (!autoloadEntries.length) return;
+  const sourceFact = { path: sourcePath(app) };
+  if (!Array.isArray(knipEntries)) {
+    for (const entry of autoloadEntries) unknown.push(makeUnknown("TOOLING-010", { path: joinAppPath(app, entry) },
+      "Knip explicit entries are unavailable, so Fastify autoload coverage cannot be established."));
+    return;
+  }
+
+  const knip = new Set(knipEntries.map((entry) => normalizePath(joinAppPath(app, entry))));
+  const discovered = [...new Set([
+    ...(facts?.registrations ?? []).map((fact) => typeof fact.target === "string" ? normalizePath(fact.target) : null),
+    ...Object.values(contract.modules ?? {}).map((entry) => normalizePath(joinAppPath(app, entry))),
+  ].filter(Boolean))];
+  for (const pattern of autoloadEntries) {
+    const normalizedPattern = normalizePath(joinAppPath(app, pattern));
+    const hasGlob = /[*?{}()[\]]/.test(normalizedPattern);
+    if (knip.has(normalizedPattern) && !broadKnipPattern(app, normalizedPattern)) continue;
+    if (knipEntries.length === 0) {
+      findings.push(makeFinding("TOOLING-010", { path: normalizedPattern },
+        "Add the Fastify autoload entry to Knip's explicit entries."));
+      continue;
+    }
+    const concreteMatches = discovered.filter((entry) => matchesGlob(normalizedPattern, entry) === true);
+    for (const entry of concreteMatches) {
+      const coverage = [...knip].map((knipPattern) => broadKnipPattern(app, knipPattern) ? false : matchesGlob(knipPattern, entry));
+      const covered = coverage.some((match) => match === true);
+      const unresolved = coverage.some((match) => match === null);
+      if (!covered && !unresolved) findings.push(makeFinding("TOOLING-010", { path: entry },
+        `Add the discovered Fastify autoload file ${entry} to Knip's explicit entries.`));
+      if (unresolved) unknown.push(makeUnknown("TOOLING-010", { path: entry },
+        `Cannot establish whether Knip's unsupported glob syntax covers ${entry}.`));
+    }
+    if (hasGlob) unknown.push(makeUnknown("TOOLING-010", sourceFact,
+      `Cannot establish full coverage for Fastify autoload glob ${pattern} from nonidentical Knip entries.`));
+    else if (!concreteMatches.length && !knip.has(normalizedPattern)) {
+      findings.push(makeFinding("TOOLING-010", { path: normalizedPattern },
+        "Add the Fastify autoload entry to Knip's explicit entries."));
+    }
+  }
+}
+
+/** Evaluate declared Fastify requirements against facts collected by the server adapter. */
+export function evaluateFastifyArchitecture({ application: app, facts, testPaths = [], knipEntries } = {}) {
+  const contract = app?.architecture?.fastify;
+  if (!contract || contract.version !== 1) return { findings: [], unknown: [] };
+
+  const findings = [];
+  const unknown = [];
+  const tests = new Set(testPaths.map(slash));
+  const inApplication = (fact) => inside(app.root, factPath(fact)) && !tests.has(factPath(fact));
+  const addUnknown = (ruleId, fact, reason) => unknown.push(makeUnknown(ruleId, fact, reason));
+
+  const routeFacts = (facts?.routes ?? []).filter((fact) => inApplication(fact));
+  const declaredRoutes = new Map((contract.routes ?? []).map((route) => [declaredRouteKey(app, route), route]));
+  for (const fact of routeFacts) {
+    const location = resolveServerLocation(app, fact.path);
+    if (hasRuleUnknown(facts, "HTTP-001", fact)) continue;
+    const declaration = declaredRoutes.get(routeKey(fact));
+    const modulePresentation = location.role === "presentation" && Boolean(location.unit);
+    const appTechnicalRoute = ["app-assembly", "app-plugins"].includes(location.role) &&
+      declaration?.kind === "technical";
+    const allowed = modulePresentation && declaration?.kind !== "technical" || appTechnicalRoute;
+    if (!allowed) findings.push(makeFinding("HTTP-001", fact,
+      modulePresentation
+        ? "Declare technical Fastify routes in application assembly/plugins with kind 'technical'."
+        : "Declare business Fastify routes in module presentation; app assembly/plugins routes require an exact kind 'technical' contract."));
+  }
+
+  const observedByKey = new Map();
+  for (const fact of routeFacts) {
+    const key = routeKey(fact);
+    observedByKey.set(key, [...(observedByKey.get(key) ?? []), fact]);
+  }
+  for (const route of contract.routes ?? []) {
+    const declarationPath = joinAppPath(app, route.file);
+    if (tests.has(declarationPath)) continue;
+    const key = JSON.stringify([declarationPath, routeMethod(route), routeUrl(route)]);
+    const matching = observedByKey.get(key) ?? [];
+    const requirements = declaredRouteRules(route);
+    if (!matching.length) {
+      for (const ruleId of requirements) addUnknown(ruleId, { path: declarationPath },
+        "No matching Fastify route observation is available for the declared contract.");
+      continue;
+    }
+    for (const fact of matching) {
+      if (route.body === true) missingSchema("HTTP-002", fact, "body", findings, unknown);
+      const paramsKind = pathParameterKind(routeUrl(route));
+      if (paramsKind === "dynamic") missingSchema("HTTP-003", fact, "params", findings, unknown);
+      else if (paramsKind === "unknown") addUnknown("HTTP-003", fact,
+        "The declared route pattern is outside the recognized Fastify path parameter syntax.");
+      if (route.query === true) missingSchema("HTTP-004", fact, "querystring", findings, unknown);
+      if (route.success?.length) applyResponseContract("HTTP-005", route, fact, findings, unknown);
+      if (route.errors?.length) applyResponseContract("HTTP-006", route, fact, findings, unknown);
+    }
+  }
+
+  const reachableRoutes = new Map();
+  for (const fact of routeFacts) {
+    if (fact.reachable === true && routeMethod(fact) && routeUrl(fact)) {
+      const key = JSON.stringify([routeMethod(fact), routeUrl(fact)]);
+      reachableRoutes.set(key, [...(reachableRoutes.get(key) ?? []), fact]);
+    } else if (fact.reachable !== false && !hasRuleUnknown(facts, "HTTP-007", fact)) {
+      addUnknown("HTTP-007", fact, "Route reachability or its full method and URL are unresolved.");
+    }
+  }
+  for (const routes of reachableRoutes.values()) {
+    if (routes.length < 2) continue;
+    for (const duplicate of routes.slice(1)) {
+      findings.push(makeFinding("HTTP-007", duplicate,
+        `A reachable ${routeMethod(duplicate)} ${routeUrl(duplicate)} route duplicates another route in the application.`));
+    }
+  }
+
+  const registrations = (facts?.registrations ?? []).filter((fact) => fact.reachable !== false && inApplication(fact));
+  const reachedTargets = new Set();
+  const reachedImplementations = new Set();
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const registration of registrations) {
+      const scope = typeof registration.scope === "string" ? registration.scope : "";
+      const target = typeof registration.target === "string" ? normalizePath(registration.target) : "";
+      const implementation = typeof registration.implementationTarget === "string"
+        ? normalizePath(registration.implementationTarget)
+        : target;
+      const reached = scope === "application" ||
+        [...reachedImplementations].some((path) => scope.startsWith(`${path}#`));
+      if (!reached) continue;
+      if (target && !reachedTargets.has(target)) {
+        reachedTargets.add(target);
+        changed = true;
+      }
+      if (implementation && !reachedImplementations.has(implementation)) {
+        reachedImplementations.add(implementation);
+        changed = true;
+      }
+    }
+  }
+  const registrationUnknown = (facts?.unknown ?? []).filter((item) =>
+    Array.isArray(item.ruleIds) && item.ruleIds.includes("HTTP-008") &&
+    item.reachable !== false &&
+    (!item.path || inside(app.root, slash(item.path))));
+  for (const [unitId, entry] of Object.entries(contract.modules ?? {})) {
+    const expected = normalizePath(joinAppPath(app, entry));
+    if (reachedTargets.has(expected)) continue;
+    if (registrationUnknown.length) {
+      addUnknown("HTTP-008", { path: expected }, `Registration of module ${unitId} is unresolved.`);
+    } else if (contract.registration === "autoload") {
+      addUnknown("HTTP-008", { path: expected }, `Autoload registration of module ${unitId} is not statically observed.`);
+    } else {
+      findings.push(makeFinding("HTTP-008", { path: expected },
+        `Register the declared Fastify assembly entry for module ${unitId}.`));
+    }
+  }
+
+  for (const fact of facts?.lifecycle ?? []) {
+    if (!inApplication(fact)) continue;
+    const location = resolveServerLocation(app, fact.path);
+    if (fact.kind === "listen" && location.role !== "app-bootstrap" && !hasRuleUnknown(facts, "SERVER-001", fact)) {
+      findings.push(makeFinding("SERVER-001", fact, "Keep Fastify server listening in the application bootstrap."));
+    }
+    if (fact.kind === "signal") {
+      if (["SIGINT", "SIGTERM"].includes(fact.signal) && location.role !== "app-bootstrap" &&
+          !hasRuleUnknown(facts, "SERVER-002", fact)) {
+        findings.push(makeFinding("SERVER-002", fact, "Keep SIGINT and SIGTERM shutdown handling in the application bootstrap."));
+      } else if (!fact.signal && !hasRuleUnknown(facts, "SERVER-002", fact)) {
+        addUnknown("SERVER-002", fact, "The handled process signal is unresolved.");
+      }
+    }
+  }
+
+  const activeRules = new Set(["HTTP-001", "HTTP-007", "SERVER-001", "SERVER-002"]);
+  for (const route of contract.routes ?? []) for (const ruleId of declaredRouteRules(route)) activeRules.add(ruleId);
+  if (Object.keys(contract.modules ?? {}).length) activeRules.add("HTTP-008");
+  if (contract.registration === "autoload" && (contract.autoloadEntries ?? []).length) activeRules.add("TOOLING-010");
+  for (const item of facts?.unknown ?? []) {
+    if (!Array.isArray(item.ruleIds) || !inApplication(item)) continue;
+    for (const ruleId of item.ruleIds) {
+      if (["HTTP-007", "HTTP-008"].includes(ruleId) && item.reachable === false) continue;
+      if (["HTTP-002", "HTTP-003", "HTTP-004", "HTTP-005", "HTTP-006"].includes(ruleId)) continue;
+      if (activeRules.has(ruleId)) addUnknown(ruleId, item, item.reason ?? "The Fastify adapter could not establish this fact.");
+    }
+  }
+
+  if (contract.registration === "autoload") evaluateKnipCoverage(app, contract, knipEntries, facts, findings, unknown);
+
+  const dedupe = (items, key) => [...new Map(items.map((item) => [key(item), item])).values()];
+  return {
+    findings: dedupe(findings, (item) => JSON.stringify([item.ruleId, item.path, item.line ?? 0, item.column ?? 0, item.details])),
+    unknown: dedupe(unknown, (item) => JSON.stringify([item.ruleIds, item.path, item.line ?? 0, item.column ?? 0, item.reason])),
+  };
+}

@@ -1,0 +1,59 @@
+const object = (properties) => ({ type: "object", additionalProperties: false, required: Object.keys(properties), properties });
+const text = { type: "string", minLength: 1 };
+const responses = (minimum, maximum) => ({ type: "array", uniqueItems: true, items: object({
+  status: { type: "integer", minimum, maximum }, contentType: { type: "string", pattern: "^[a-zA-Z0-9!#$&^_.+-]+/[a-zA-Z0-9!#$&^_.+-]+$" },
+}) });
+
+/** Local transport policy. No API contract identity or reader defaults. */
+export const fastifyConfigSchema = object({
+  version: { const: 1 }, registration: { enum: ["explicit", "autoload"] },
+  entry: object({ file: text, export: text }),
+  modules: { type: "object", additionalProperties: text },
+  autoloadEntries: { type: "array", uniqueItems: true, items: text },
+  routes: { type: "array", items: object({ file: text, kind: { enum: ["technical", "business"] },
+    method: { enum: ["GET", "HEAD", "POST", "PUT", "DELETE", "OPTIONS", "PATCH", "TRACE"] },
+    url: { type: "string", pattern: "^/" }, body: { type: "boolean" }, query: { type: "boolean" },
+    success: responses(200, 399), errors: responses(400, 599),
+  }) },
+});
+
+const relative = (value, glob = false) => typeof value === "string" && value.length > 0 &&
+  !/[\\:]/.test(value) && (glob || !/[*?{}\u005B\u005D]/.test(value)) &&
+  value.split("/").every((part) => part && part !== "." && part !== ".." && !part.startsWith(".") && !["node_modules", "dist", "coverage"].includes(part));
+
+export function validateFastifyConfig(architecture, units) {
+  const config = architecture.fastify;
+  if (!config) return [];
+  const issues = [];
+  const issue = (field, message) => issues.push({ field: `architecture.fastify.${field}`, code: "invalid-fastify-policy", message });
+  if (!relative(config.entry.file) || !config.entry.file.startsWith(`${architecture.directories.source}/`) || !/\.[cm]?[jt]s$/.test(config.entry.file)) issue("entry.file", "Declare a concrete application-relative source file for the app factory.");
+  if (!/^(?:default|[A-Za-z_$][\w$]*)$/.test(config.entry.export)) issue("entry.export", "Declare the exported app factory name.");
+  for (const [unit, file] of Object.entries(config.modules)) {
+    if (!units.includes(unit)) issue(`modules.${unit}`, "Registration must belong to a declared business module.");
+    if (!relative(file)) issue(`modules.${unit}`, "Use a normalized application-relative registration file.");
+    if (units.includes(unit) && file !== `${architecture.directories.units}/${unit}/${architecture.entries.assembly}`) {
+      issue(`modules.${unit}`, "Register the module through its declared public assembly entry.");
+    }
+  }
+  for (const unit of units) if (!Object.hasOwn(config.modules, unit)) issue(`modules.${unit}`, "Declare the registration entry for every owned module.");
+  for (const [index, file] of config.autoloadEntries.entries()) if (!relative(file, true)) issue(`autoloadEntries.${index}`, "Discovery entries must stay inside the application.");
+  if (config.registration === "explicit" && config.autoloadEntries.length) issue("autoloadEntries", "Explicit registration does not declare autoload entries.");
+  if (config.registration === "autoload" && !config.autoloadEntries.length) issue("autoloadEntries", "Autoload requires explicit discovery entries for the tool graph.");
+  const keys = new Set();
+  for (const [index, route] of config.routes.entries()) {
+    if (!relative(route.file)) issue(`routes.${index}.file`, "Route files must be normalized application-relative source paths.");
+    if (!route.file.startsWith(`${architecture.directories.source}/`)) issue(`routes.${index}.file`, "A route declaration must belong to this application's source tree.");
+    const key = `${route.method}:${route.url}`;
+    if (keys.has(key)) issue(`routes.${index}`, "Declare each method/full URL policy once; duplicate implementation routes are checked separately.");
+    keys.add(key);
+    for (const group of ["success", "errors"]) {
+      const responses = new Set();
+      for (const response of route[group]) {
+        const responseKey = `${response.status}:${response.contentType}`;
+        if (responses.has(responseKey)) issue(`routes.${index}.${group}`, "Response status and content type must be unique within this route policy.");
+        responses.add(responseKey);
+      }
+    }
+  }
+  return issues;
+}

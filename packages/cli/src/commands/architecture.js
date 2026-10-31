@@ -1,7 +1,7 @@
 import path from "node:path";
 import fs from "node:fs";
 
-import { createReferenceArchitecture, createSeedDesignFromPreset, getSeedPresets, getRepositoryModelReference } from "@repoatlas/analyzer/architecture";
+import { createReferenceArchitecture, createSeedDesignFromPreset, createServerSeedDesign, getSeedPresets, getRepositoryModelReference } from "@repoatlas/analyzer/architecture";
 import { readRepositoryConfig, resolveRepositoryConfig } from "@repoatlas/analyzer/config";
 import { seedWorkspace } from "@repoatlas/analyzer/workspace";
 import { architectureDecisionCatalog } from "@repoatlas/analyzer/architecture";
@@ -29,12 +29,16 @@ function parseOptions(command, args) {
       continue;
     }
     if (!["--feature", "--layer", "--blueprint", "--decision", "--feature-decision", "--extension", "--preset",
-      ...(command === "seed" ? ["--design", "--seed-preset"] : [])].includes(flag)) {
+      ...(command === "seed" ? ["--design", "--seed-preset", "--profile"] : [])].includes(flag)) {
       throw new Error(`Unknown repoatlas ${command} option: ${args[index]}`);
     }
     const value = inline ?? args[++index];
     if (!value || value.startsWith("--")) throw new Error(`${flag} requires a value`);
-    if (flag === "--design") {
+    if (flag === "--profile") {
+      if (options.profile !== undefined) throw new Error("Duplicate --profile option");
+      if (value !== "node-server") throw new Error("--profile supports node-server; omit it for the default React client seed.");
+      options.profile = value;
+    } else if (flag === "--design") {
       if (options.designFile !== undefined) throw new Error("Duplicate --design option");
       options.designFile = value;
     } else if (flag === "--seed-preset") {
@@ -71,6 +75,9 @@ function parseOptions(command, args) {
   }
   if ((options.presets || Object.keys(featureDecisions).length) && !options.featureName) {
     throw new Error(`${options.presets ? "--preset" : "--feature-decision"} requires an explicit --feature NAME`);
+  }
+  if (options.profile && (options.listPresets || options.seedPreset || options.designFile !== undefined || options.featureName || options.presets || Object.keys(options.architecture).length)) {
+    throw new Error("--profile node-server combines only with --dry-run and --format. Customize a server seed through createServerSeedDesign and --design.");
   }
   if (options.listPresets && (options.seedPreset || options.designFile !== undefined || options.featureName || options.presets ||
       Object.keys(options.architecture).length || options.dryRun)) {
@@ -158,7 +165,9 @@ export function runArchitectureCommand({ command, root, repositoryRoot, forwarde
       return { ok: true, command, diagnostics: [], errors: [], presets };
     }
     let seedOptions;
-    if (options.designFile !== undefined) {
+    if (options.profile === "node-server") {
+      seedOptions = { design: createServerSeedDesign(), ...(options.dryRun === undefined ? {} : { dryRun: options.dryRun }) };
+    } else if (options.designFile !== undefined) {
       seedOptions = { design: readDesign(root, options.designFile), ...(options.dryRun === undefined ? {} : { dryRun: options.dryRun }) };
     } else if (options.seedPreset) {
       const presetId = options.seedPreset;
@@ -178,9 +187,11 @@ export function runArchitectureCommand({ command, root, repositoryRoot, forwarde
     }
     const seed = seedWorkspace(path.resolve(root), seedOptions);
     write(format === "json" ? JSON.stringify({ command, ...seed }) :
-      `${seed.dryRun ? "Planned" : "Created"} feature-layered v${seed.architecture.version} seed in ${path.resolve(root)}\n` +
+      `${seed.dryRun ? "Planned" : "Created"} ${seed.architecture.profile} v${seed.architecture.version} seed in ${path.resolve(root)}\n` +
       seed.entries.map((entry) => `  ${entry.path}${entry.kind === "directory" ? "/" : ""} — ${entry.reason.message}`).join("\n") +
-      "\nNext: npm install; npx playwright install chromium; npm run dev. Verify: npm test; npm run build; npm run check. Dependencies are not installed by seed.");
+      (seed.design.apiVersion === "repoatlas.server-seed-design/v1"
+        ? "\nNext: npm install; npm run build; npm test; npm start. Development: npm run dev. Dependencies are not installed by seed."
+        : "\nNext: npm install; npx playwright install chromium; npm run dev. Verify: npm test; npm run build; npm run check. Dependencies are not installed by seed."));
     return { ok: true, command, diagnostics: [], errors: [], seed };
   }
   const state = readRepositoryConfig(repositoryRoot);

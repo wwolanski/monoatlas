@@ -1,4 +1,5 @@
 import { stateRequirementMessages } from "#src/domain/rules/registry/architecture/state-requirements.js";
+import { fastifyMessages } from "#src/domain/rules/registry/architecture/fastify.js";
 import { selectorRuntimeDependencies, selectorExternalEffects, selectorInputMutation } from "#src/domain/rules/registry/architecture/state-selectors.js";
 import {
   domainStateFramework,
@@ -211,6 +212,7 @@ export const architectureMessages = {
   sharedToFeature: configured(sharedToFeature),
   sharedToApp: configured(sharedToApp),
   ...stateRequirementMessages,
+  ...fastifyMessages,
   selectorRuntimeDependencies: configured(selectorRuntimeDependencies),
   selectorExternalEffects: configured(selectorExternalEffects),
   selectorInputMutation: configured(selectorInputMutation),

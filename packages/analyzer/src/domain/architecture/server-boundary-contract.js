@@ -1,6 +1,7 @@
 import { classifyCoreDependency } from "#src/domain/architecture/core-boundary-contract.js";
 import { resolveServerLocation, serverPathInside as inside } from "#src/domain/architecture/server-architecture.js";
 import { runtimeCycles } from "#src/domain/architecture/workspace-graph.js";
+import { fastifyRuleApplications, fastifyRuleIds } from "#src/domain/architecture/fastify-contract.js";
 
 // Fixed meanings are owned by registry. This catalog owns server activation and paths.
 const roleRules = {
@@ -11,7 +12,7 @@ const roleRules = {
 };
 export const serverRuleIds = Object.freeze([...new Set([...Object.values(roleRules).flat(),
   "BOUNDARY-007", "BOUNDARY-008", "BOUNDARY-016", "BOUNDARY-020", "BOUNDARY-039", "BOUNDARY-040",
-  "BOUNDARY-041", "BOUNDARY-042", "BOUNDARY-051", "BOUNDARY-052", "BOUNDARY-053", "BOUNDARY-056", "API-001", "API-006", "TEST-001", "DEPS-005"])]);
+  "BOUNDARY-041", "BOUNDARY-042", "BOUNDARY-051", "BOUNDARY-052", "BOUNDARY-053", "BOUNDARY-056", "API-001", "API-006", "TEST-001", "DEPS-005", ...fastifyRuleIds])]);
 
 /** Executable applications and inspection derive their activation from this one catalog. */
 export function serverRuleApplications(app) {
@@ -34,7 +35,7 @@ export function serverRuleApplications(app) {
   if (app.units.some((unit) => app.architecture.modules[unit.id].portsAndAdapters)) add("BOUNDARY-042", [app.paths.source, app.paths.tests], null, "ports-and-adapters");
   for (const ruleId of ["BOUNDARY-020", "BOUNDARY-052"]) add(ruleId, [app.paths.shared]);
   add("DEPS-005", [app.paths.units]);
-  return entries;
+  return [...entries, ...fastifyRuleApplications(app)];
 }
 
 const fastify = (name) => name === "fastify" || name?.startsWith("fastify/") || name === "fastify-plugin" || name?.startsWith("@fastify/");

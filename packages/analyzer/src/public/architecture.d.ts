@@ -121,6 +121,21 @@ export type { RepositoryOwner, RepositoryScope, RepositoryWorkspace, RepositoryA
 export const repositoryModelCatalog: { readonly version: 1; readonly profiles: Readonly<Record<string, { readonly version: 1; readonly label: string; readonly support: "architecture" | "contract-only"; readonly unitKind: "feature" | "module"; readonly directories: Readonly<Record<string, string>>; readonly roles: Readonly<Record<string, string>> }>> };
 export const repositoryModelConfigSchema: Readonly<Record<string, unknown>>;
 export function createServerArchitecture(input?: { readonly units?: readonly string[]; readonly portsAndAdapters?: boolean }): ServerArchitectureConfig;
+export type { FastifyArchitectureConfig, ServerTestingConfig } from "#src/domain/architecture/repository-model.js";
+export interface ServerSeedOptions {
+  readonly applicationId?: string; readonly root?: string; readonly units?: readonly string[];
+  readonly starters?: boolean; readonly example?: boolean; readonly registration?: "explicit" | "autoload";
+}
+export interface ServerSeedDesign extends Required<ServerSeedOptions> {
+  readonly apiVersion: "repoatlas.server-seed-design/v1";
+}
+export function createServerSeedDesign(input?: ServerSeedOptions): ServerSeedDesign;
+export function createServerSeedProject(input: ServerSeedDesign): {
+  readonly apiVersion: "repoatlas.seed-project/v1"; readonly design: ServerSeedDesign;
+  readonly architecture: ServerArchitectureConfig; readonly fingerprint: string;
+  readonly entries: readonly { readonly kind: "file" | "directory"; readonly path: string;
+    readonly content?: string; readonly technical: boolean; readonly reason: { readonly code: string; readonly message: string } }[];
+};
 export function validateRepositoryModelConfig(config: unknown): readonly RepositoryModelIssue[];
 export function resolveRepositoryModel(config: unknown): RepositoryModel;
 export function resolveRepositoryOwner(model: RepositoryModel, path: string): RepositoryLocation;

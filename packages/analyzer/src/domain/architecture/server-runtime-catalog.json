@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "node": { "reference": "24.22.0", "engines": ">=24.22.0 <25" },
+  "dependencies": { "fastify": "5.12.7" },
+  "optionalDependencies": { "@fastify/autoload": "6.5.1" },
+  "rootDevDependencies": { "knip": "6.44.0" },
+  "devDependencies": {
+    "@fastify/type-provider-json-schema-to-ts": "5.0.1",
+    "@types/node": "24.19.2",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3"
+  }
+}

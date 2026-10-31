@@ -1,0 +1,106 @@
+const DESIGN_API_VERSION = "repoatlas.server-seed-design/v1";
+const OPTION_KEYS = ["applicationId", "root", "units", "starters", "example", "registration"];
+const DESIGN_KEYS = ["apiVersion", ...OPTION_KEYS];
+const RESERVED_IDS = new Set(["__proto__", "constructor", "prototype", "repository", "feature-template"]);
+const RESERVED_PATHS = new Set([".git", "node_modules", "dist", "coverage"]);
+const lexical = (left, right) => left < right ? -1 : left > right ? 1 : 0;
+
+function closedRecord(value, label, allowed, required = []) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new TypeError(`${label} must be a plain object.`);
+  }
+  const prototype = Object.getPrototypeOf(value);
+  if (prototype !== Object.prototype && prototype !== null) {
+    throw new TypeError(`${label} must be a plain object.`);
+  }
+  for (const key of Reflect.ownKeys(value)) {
+    if (typeof key !== "string" || !allowed.includes(key)) {
+      throw new TypeError(`Unknown ${label} field "${String(key)}".`);
+    }
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    if (!descriptor?.enumerable || !Object.hasOwn(descriptor, "value")) {
+      throw new TypeError(`${label}.${key} must be an enumerable data field.`);
+    }
+  }
+  for (const key of required) {
+    if (!Object.hasOwn(value, key)) throw new TypeError(`${label} requires "${key}".`);
+  }
+}
+
+function identifier(value, label) {
+  if (typeof value !== "string" || !/^[a-z][a-z0-9-]*$/.test(value) || RESERVED_IDS.has(value)) {
+    throw new TypeError(`${label} must be a lowercase kebab-case identifier.`);
+  }
+  return value;
+}
+
+function repositoryPath(value, label) {
+  if (typeof value !== "string" || value.length === 0 || value.startsWith("/") || value.endsWith("/") || value.includes("\\")) {
+    throw new TypeError(`${label} must be a normalized repository-relative path.`);
+  }
+  const parts = value.split("/");
+  if (parts.some((part) => !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(part) || RESERVED_PATHS.has(part))) {
+    throw new TypeError(`${label} must not contain traversal or reserved path segments.`);
+  }
+  return value;
+}
+
+function units(value) {
+  if (!Array.isArray(value) || Object.getPrototypeOf(value) !== Array.prototype || Reflect.ownKeys(value).length !== value.length + 1 ||
+      !value.every((unit) => typeof unit === "string")) {
+    throw new TypeError("units must be a dense array of module identifiers.");
+  }
+  const result = value.map((unit) => {
+    if (!/^[A-Za-z][A-Za-z0-9_-]*$/.test(unit) || RESERVED_IDS.has(unit)) {
+      throw new TypeError("units entries must be valid module identifiers.");
+    }
+    return unit;
+  });
+  if (new Set(result).size !== result.length) throw new TypeError("units cannot contain duplicates.");
+  return result.sort(lexical);
+}
+
+function normalizeOptions(value, label, { requireAll = false } = {}) {
+  closedRecord(value, label, requireAll ? DESIGN_KEYS : OPTION_KEYS,
+    requireAll ? DESIGN_KEYS : []);
+  if (requireAll && value.apiVersion !== DESIGN_API_VERSION) {
+    throw new TypeError(`Expected ${DESIGN_API_VERSION}.`);
+  }
+  const defaults = {
+    applicationId: "api",
+    root: "server",
+    units: [],
+    starters: true,
+    example: false,
+    registration: "explicit",
+  };
+  const field = (key) => Object.hasOwn(value, key) ? value[key] : defaults[key];
+  const normalized = {
+    applicationId: identifier(field("applicationId"), `${label}.applicationId`),
+    root: repositoryPath(field("root"), `${label}.root`),
+    units: units(field("units")),
+    starters: field("starters"),
+    example: field("example"),
+    registration: field("registration"),
+  };
+  for (const key of ["starters", "example"]) {
+    if (typeof normalized[key] !== "boolean") throw new TypeError(`${label}.${key} must be a boolean.`);
+  }
+  if (normalized.example && normalized.units.length === 0) {
+    throw new TypeError(`${label}.example requires at least one declared unit.`);
+  }
+  if (!new Set(["explicit", "autoload"]).has(normalized.registration)) {
+    throw new TypeError(`${label}.registration must be "explicit" or "autoload".`);
+  }
+  return normalized;
+}
+
+/** Create a closed, portable declaration for a Node server seed. */
+export function createServerSeedDesign(options = {}) {
+  return { apiVersion: DESIGN_API_VERSION, ...normalizeOptions(options, "server seed options") };
+}
+
+/** Revalidate an imported design and return its canonical, sorted form. */
+export function normalizeServerSeedDesign(input) {
+  return { apiVersion: DESIGN_API_VERSION, ...normalizeOptions(input, "server seed design", { requireAll: true }) };
+}

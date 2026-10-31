@@ -92,7 +92,7 @@ describe("lint message registry", () => {
       selectorExternalEffects: "PURITY-001",
       selectorInputMutation: "PURITY-002",
     };
-    const publicFamilies = new Set(["API", "BOUNDARY", "PLACEMENT", "PURITY", "STATE", "STYLE"]);
+    const publicFamilies = new Set(["API", "BOUNDARY", "HTTP", "PLACEMENT", "PURITY", "SERVER", "STATE", "STYLE", "TOOLING"]);
     for (const [name, definition] of Object.entries(lintMessageRegistry.architecture)) {
       if (Object.hasOwn(selectorCodes, name)) {
         expect(definition.code).toBe(selectorCodes[name]);
@@ -174,6 +174,8 @@ describe("lint message registry", () => {
       "BOUNDARY-033", "BOUNDARY-039", "BOUNDARY-040", "BOUNDARY-041", "BOUNDARY-042", "API-006", "API-007",
       "BOUNDARY-034",
       "BOUNDARY-035", "BOUNDARY-036", "BOUNDARY-037", "BOUNDARY-038",
+      "HTTP-001", "HTTP-002", "HTTP-003", "HTTP-004", "HTTP-005", "HTTP-006", "HTTP-007", "HTTP-008",
+      "SERVER-001", "SERVER-002", "TOOLING-010",
       "DEAD-001", "DEAD-002", "DEAD-003", "DEAD-004", "DEAD-005",
       "DEPS-001", "DEPS-002", "DEPS-003", "DEPS-004", "DEPS-005",
       "PLACEMENT-002",

@@ -111,6 +111,7 @@ export const commandCatalog = {
       "--seed-preset": { value: "ID[@VERSION]", description: "Expand a versioned project recipe, such as warehouse-management@1; this is separate from feature-local --preset." },
       "--list-presets": { description: "List available versioned seed recipes and their initial examples." },
       "--design": { value: "FILE|-", description: "Generate the complete versioned design exported by web; use - for JSON on standard input." },
+      "--profile": { value: "node-server", description: "Generate the minimal Node/Fastify/TypeScript server; customize it through createServerSeedDesign and --design." },
       ...architectureOptions, "--format": textFormat },
     examples: ["repoatlas seed --feature orders --dry-run", "repoatlas seed --feature orders", "repoatlas seed --dry-run", "repoatlas seed --design design.json --dry-run",
       "repoatlas seed --seed-preset warehouse-management@1 --dry-run", "repoatlas seed --list-presets",

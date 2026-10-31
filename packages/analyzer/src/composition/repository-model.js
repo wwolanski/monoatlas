@@ -20,18 +20,20 @@ function serverApplications(model, app) {
   for (const entry of entries) {
     const unitId = entry.repositoryScope.kind === "business-unit" ? entry.repositoryScope.unitId : null;
     const key = `${entry.ruleId}:${unitId ?? "repository"}`;
-    if (!groups.has(key)) groups.set(key, { ...entry, paths: new Set(), unitId });
+    if (!groups.has(key)) groups.set(key, { ...entry, parameters: entry.parameters ? structuredClone(entry.parameters) : undefined, paths: new Set(), unitId });
     const group = groups.get(key);
+    if (entry.parameters?.routes && group.parameters) group.parameters.routes = [...new Map(
+      [...(group.parameters.routes ?? []), ...entry.parameters.routes].map((route) => [JSON.stringify(route), route])).values()];
     for (const targetPath of entry.paths) group.paths.add(targetPath);
   }
   const sources = [...groups.values()].map((entry) => {
     const ruleId = entry.ruleId;
-    const parameters = ruleId === "BOUNDARY-039" ? { contract: "ports-and-adapters" }
+    const parameters = entry.parameters ?? (ruleId === "BOUNDARY-039" ? { contract: "ports-and-adapters" }
       : ["BOUNDARY-035", "BOUNDARY-036", "BOUNDARY-037", "BOUNDARY-038"].includes(ruleId)
         ? { activation: entry.activation }
         : ["BOUNDARY-040", "BOUNDARY-041", "BOUNDARY-042", "API-006"].includes(ruleId)
           ? { activation: "ports-and-adapters" }
-          : /^BOUNDARY-0(?:4[7-9]|5[0-6])$/.test(ruleId) ? { activation: entry.activation } : {};
+          : /^BOUNDARY-0(?:4[7-9]|5[0-6])$/.test(ruleId) ? { activation: entry.activation } : {});
     const scope = entry.repositoryScope.kind === "business-unit" ? "feature" : "repository";
     const owner = entry.unitId ?? "repository";
     return {

@@ -54,7 +54,7 @@ function countByKind(entries) {
     .map((kind) => [kind, entries.filter(({ definition }) => definition.kind === kind).length]));
 }
 
-export function buildBaseline({ expectedCounts: expectedSnapshotCounts, apiVersion }) {
+export function buildBaseline({ expectedCounts: expectedSnapshotCounts, apiVersion, additionalAcceptanceCorpora = [] }) {
   validateRuleRegistry(lintMessageRegistry);
   validatePolicyEffectRegistry(architectureDecisionCatalog, lintMessageRegistry);
 
@@ -72,7 +72,7 @@ export function buildBaseline({ expectedCounts: expectedSnapshotCounts, apiVersi
     path: path.relative(repositoryRoot, filename).split(path.sep).join("/"),
     source: fs.readFileSync(filename, "utf8"),
   }));
-  const acceptanceCorpora = acceptanceCorpusFiles.map(([id, relativePath, description]) => {
+  const acceptanceCorpora = [...acceptanceCorpusFiles, ...additionalAcceptanceCorpora].map(([id, relativePath, description]) => {
     const filename = path.join(repositoryRoot, relativePath);
     if (!fs.existsSync(filename)) throw new Error(`Acceptance corpus is missing: ${relativePath}`);
     const source = fs.readFileSync(filename, "utf8");

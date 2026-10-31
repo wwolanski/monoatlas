@@ -1,0 +1,1161 @@
+import fs from "node:fs";
+import path from "node:path";
+import ts from "typescript";
+import { resolveServerLocation } from "#src/domain/architecture/server-architecture.js";
+import { resolveModuleSpecifier } from "#src/infrastructure/repository/module-specifier-resolver.js";
+
+const SOURCE_EXTENSIONS = new Set([".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".ts", ".tsx"]);
+const ROUTE_SCHEMA_RULES = {
+  body: ["HTTP-002"],
+  params: ["HTTP-003"],
+  querystring: ["HTTP-004"],
+  response: ["HTTP-005", "HTTP-006"],
+};
+const ALL_SCHEMA_RULES = Object.values(ROUTE_SCHEMA_RULES).flat();
+const routeMethods = new Set(["get", "post", "put", "patch", "delete", "head", "options"]);
+const slash = (value) => value.split(path.sep).join("/");
+const identifier = (node) => ts.isIdentifier(node) ? node.text : null;
+
+function unwrap(node) {
+  while (node && (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isTypeAssertionExpression(node) ||
+    ts.isSatisfiesExpression(node) || ts.isNonNullExpression(node)) ) node = node.expression;
+  return node;
+}
+
+function propertyName(node) {
+  if (ts.isIdentifier(node) || ts.isStringLiteral(node) || ts.isNumericLiteral(node)) return node.text;
+  if (ts.isComputedPropertyName(node) && ts.isStringLiteral(node.expression)) return node.expression.text;
+  return null;
+}
+
+function declarationName(node) {
+  if (ts.isVariableDeclaration(node) || ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node)) return identifier(node.name);
+  return null;
+}
+
+class Environment {
+  constructor(parent = null, scope = null) {
+    this.parent = parent;
+    this.scope = scope;
+    this.values = new Map();
+  }
+
+  set(name, value) { if (name) this.values.set(name, value); }
+
+  get(name) {
+    if (!name) return undefined;
+    if (this.values.has(name)) return this.values.get(name);
+    return this.parent?.get(name);
+  }
+}
+
+/** Collect bounded Fastify syntax facts without executing application code. */
+export function collectFastifyFacts({ root, files, application, graph, settings = {} } = {}) {
+  void graph; // Accepted for the stable adapter contract; source imports are resolved directly in this pass.
+  const routes = [];
+  const registrations = [];
+  const lifecycle = [];
+  const unknown = [];
+  const errors = [];
+  if (typeof root !== "string" || !Array.isArray(files) || !application || typeof application !== "object") {
+    return { routes, registrations, lifecycle, unknown, errors: [{ path: "", message: "A repository root, file path array, and resolved application are required." }] };
+  }
+
+  const repositoryRoot = path.resolve(root);
+  const knownFiles = new Set();
+  const sourceCache = new Map();
+  const moduleCache = new Map();
+  const parseFailed = new Set();
+  const visitedPlugins = new Set();
+  const activePlugins = new Set();
+  const unknownKeys = new Set();
+  const routeKeys = new Set();
+  const registrationKeys = new Set();
+  const lifecycleKeys = new Set();
+
+  const relative = (file) => slash(path.relative(repositoryRoot, path.resolve(file)));
+  const emitUnknown = (file, node, reason, ruleIds, reachable = true) => {
+    const start = node?.getStart?.(sourceCache.get(file)?.source) ?? node?.pos ?? 0;
+    const location = node?.getSourceFile?.() ?? sourceCache.get(file)?.source;
+    const { line, character } = location?.getLineAndCharacterOfPosition(start) ?? { line: 0, character: 0 };
+    const row = { path: relative(file), line: line + 1, column: character + 1, reason,
+      ruleIds: [...new Set(ruleIds)], reachable };
+    const key = `${row.path}:${row.line}:${row.column}:${row.ruleIds.join(",")}:${reason}:${reachable}`;
+    if (!unknownKeys.has(key)) { unknownKeys.add(key); unknown.push(row); }
+  };
+
+  const emitEntryUnknown = (reason) => {
+    const row = { path: application.root ?? "", line: 1, column: 1, reason,
+      ruleIds: ["HTTP-007", "HTTP-008"], reachable: true };
+    const key = `${row.path}:1:1:${row.ruleIds.join(",")}:${reason}`;
+    if (!unknownKeys.has(key)) { unknownKeys.add(key); unknown.push(row); }
+  };
+
+  function loadSource(file, requestedBy = file) {
+    const absolute = path.resolve(file);
+    if (sourceCache.has(absolute)) return sourceCache.get(absolute);
+    try {
+      const text = fs.readFileSync(absolute, "utf8");
+      const ext = path.extname(absolute).toLowerCase();
+      const scriptKind = ext === ".tsx" ? ts.ScriptKind.TSX : ext === ".jsx" ? ts.ScriptKind.JSX
+        : [".ts", ".mts", ".cts"].includes(ext) ? ts.ScriptKind.TS : ts.ScriptKind.JS;
+      const source = ts.createSourceFile(absolute, text, ts.ScriptTarget.Latest, true, scriptKind);
+      const record = { file: absolute, source, text };
+      sourceCache.set(absolute, record);
+      for (const diagnostic of source.parseDiagnostics ?? []) {
+        parseFailed.add(absolute);
+        const pos = Number.isInteger(diagnostic.start) ? diagnostic.start : 0;
+        const { line, character } = source.getLineAndCharacterOfPosition(pos);
+        errors.push({ path: relative(absolute), line: line + 1, column: character + 1,
+          message: ts.flattenDiagnosticMessageText(diagnostic.messageText, " ") });
+      }
+      return record;
+    } catch (error) {
+      const row = { path: relative(absolute), message: `Could not read Fastify source: ${error.message}` };
+      errors.push(row);
+      if (requestedBy !== absolute) emitUnknown(requestedBy, null, `Imported source ${relative(absolute)} could not be read.`, ["HTTP-008"]);
+      sourceCache.set(absolute, null);
+      return null;
+    }
+  }
+
+  function importTarget(importer, specifier) {
+    const result = resolveModuleSpecifier({ importerPath: importer, specifier, settings: { ...settings, root: repositoryRoot }, cwd: repositoryRoot });
+    if (!result || result.kind === "package") return null;
+    if (!result.target) return null;
+    const target = path.resolve(result.target);
+    return target.startsWith(`${repositoryRoot}${path.sep}`) ? target : null;
+  }
+
+  function moduleInfo(file) {
+    const absolute = path.resolve(file);
+    if (moduleCache.has(absolute)) return moduleCache.get(absolute);
+    const record = loadSource(absolute);
+    if (!record || parseFailed.has(absolute)) return null;
+    const imports = new Map();
+    const declarations = new Map();
+    const exports = new Map();
+    const starExports = [];
+    const module = { file: absolute, record, imports, declarations, exports, starExports };
+    moduleCache.set(absolute, module);
+
+    for (const statement of record.source.statements) {
+      if (ts.isImportDeclaration(statement) && ts.isStringLiteral(statement.moduleSpecifier)) {
+        const specifier = statement.moduleSpecifier.text;
+        const clause = statement.importClause;
+        if (!clause) continue;
+        if (clause.name) imports.set(clause.name.text, { specifier, name: "default", typeOnly: clause.isTypeOnly });
+        if (clause.namedBindings && ts.isNamespaceImport(clause.namedBindings)) {
+          imports.set(clause.namedBindings.name.text, { specifier, name: "*", namespace: true, typeOnly: clause.isTypeOnly });
+        } else if (clause.namedBindings && ts.isNamedImports(clause.namedBindings)) {
+          for (const item of clause.namedBindings.elements) imports.set(item.name.text,
+            { specifier, name: (item.propertyName ?? item.name).text, typeOnly: clause.isTypeOnly || item.isTypeOnly });
+        }
+      }
+      const declaration = ts.isVariableStatement(statement) ? statement.declarationList.declarations
+        : [statement].filter((node) => ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node));
+      for (const node of declaration) {
+        const name = declarationName(node);
+        if (name) declarations.set(name, node);
+      }
+      if (ts.isExportDeclaration(statement)) {
+        const from = statement.moduleSpecifier && ts.isStringLiteral(statement.moduleSpecifier) ? statement.moduleSpecifier.text : null;
+        if (!statement.exportClause && from) starExports.push({ kind: "star", specifier: from });
+        else if (statement.exportClause && ts.isNamedExports(statement.exportClause)) {
+          for (const item of statement.exportClause.elements) exports.set(item.name.text,
+            from ? { kind: "reexport", specifier: from, name: (item.propertyName ?? item.name).text }
+              : { kind: "local", name: (item.propertyName ?? item.name).text });
+        }
+      }
+      const mods = statement.modifiers ?? [];
+      const isExported = mods.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword);
+      const isDefault = mods.some((modifier) => modifier.kind === ts.SyntaxKind.DefaultKeyword);
+      if (isExported) {
+        if (ts.isVariableStatement(statement)) for (const node of statement.declarationList.declarations) {
+          const name = declarationName(node);
+          if (name) exports.set(isDefault ? "default" : name, { kind: "local", name });
+        } else if ((ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement)) && statement.name) {
+          exports.set(isDefault ? "default" : statement.name.text, { kind: "local", name: statement.name.text });
+        }
+      }
+      if (ts.isExportAssignment(statement) && !statement.isExportEquals) exports.set("default", { kind: "expression", node: statement.expression });
+    }
+    return module;
+  }
+
+  function resolveLocal(file, name, seen = new Set()) {
+    const result = resolveLocalResult(file, name, seen);
+    return result.status === "resolved" ? result.value : null;
+  }
+
+  function resolveLocalResult(file, name, seen = new Set()) {
+    const absolute = path.resolve(file);
+    const key = `${absolute}:${name}`;
+    if (seen.has(key)) return { status: "unknown" };
+    const next = new Set(seen).add(key);
+    const module = moduleInfo(absolute);
+    if (!module) return { status: "unknown" };
+    if (module.declarations.has(name)) {
+      return { status: "resolved", value: { file: module.file, node: module.declarations.get(name), name } };
+    }
+    const imported = module.imports.get(name);
+    if (!imported) return { status: "missing" };
+    if (imported.specifier === "fastify" && imported.name !== "*") {
+      return { status: "resolved", value: { kind: "fastify-import", file: module.file, name: imported.name } };
+    }
+    const target = importTarget(absolute, imported.specifier);
+    return target ? resolveExportResult(target, imported.name, next) : { status: "unknown" };
+  }
+
+  function exportIdentity(value) {
+    return `${path.resolve(value.file)}:${value.name ?? ""}:${value.node?.pos ?? ""}:${value.kind ?? ""}`;
+  }
+
+  function resolveExportResult(file, name, seen = new Set()) {
+    const key = `${path.resolve(file)}:export:${name}`;
+    if (seen.has(key)) return { status: "unknown" };
+    const next = new Set(seen).add(key);
+    const module = moduleInfo(file);
+    if (!module) return { status: "unknown" };
+    const exported = module.exports.get(name);
+    if (exported?.kind === "local") return resolveLocalResult(file, exported.name, next);
+    if (exported?.kind === "expression") return { status: "resolved", value: { file: module.file, node: exported.node, name: "default" } };
+    if (exported?.kind === "reexport") {
+      const target = importTarget(file, exported.specifier);
+      return target ? resolveExportResult(target, exported.name, next) : { status: "unknown" };
+    }
+
+    // ECMAScript export-star declarations never forward a module's default export.
+    if (name === "default") return { status: "missing" };
+    if (!module.starExports.length) return { status: "missing" };
+    const matches = new Map();
+    let uncertain = false;
+    for (const star of module.starExports) {
+      const target = importTarget(file, star.specifier);
+      if (!target) {
+        uncertain = true;
+        continue;
+      }
+      const result = resolveExportResult(target, name, next);
+      if (result.status === "resolved") matches.set(exportIdentity(result.value), result.value);
+      else if (result.status === "unknown") uncertain = true;
+    }
+    if (matches.size > 1 || uncertain) return { status: "unknown" };
+    if (matches.size === 1) return { status: "resolved", value: matches.values().next().value };
+    return { status: "missing" };
+  }
+
+  function resolveExport(file, name, seen = new Set()) {
+    const result = resolveExportResult(file, name, seen);
+    return result.status === "resolved" ? result.value : null;
+  }
+
+  function moduleEnvironment(file, parent = null) {
+    const module = moduleInfo(file);
+    const env = new Environment(parent, relative(file));
+    if (!module) return env;
+    for (const [name, imported] of module.imports) {
+      if (imported.specifier === "fastify") {
+        env.set(name, imported.namespace ? { kind: "fastify-namespace" } :
+          imported.name === "default" || imported.name === "fastify" ? { kind: "fastify-factory" } : { kind: "fastify-type", name: imported.name });
+      } else env.set(name, { kind: "import", file: module.file, name: imported.name, specifier: imported.specifier, typeOnly: imported.typeOnly });
+    }
+    for (const [name, node] of module.declarations) env.set(name, { kind: "declaration", file: module.file, node });
+    return env;
+  }
+
+  function localTypeImport(name, state) {
+    const direct = state.env.get(name);
+    if (direct?.kind === "fastify-type") return direct.name;
+    if (direct?.kind === "import" && direct.specifier === "fastify") return direct.name;
+    return null;
+  }
+
+  function fastifyType(type, expected, state, seen = new Set()) {
+    if (!type) return false;
+    if (ts.isParenthesizedTypeNode(type)) return fastifyType(type.type, expected, state, seen);
+    if (ts.isIntersectionTypeNode(type) || ts.isUnionTypeNode(type)) return type.types.some((item) => fastifyType(item, expected, state, seen));
+    if (!ts.isTypeReferenceNode(type)) return false;
+    const name = ts.isIdentifier(type.typeName) ? type.typeName.text
+      : ts.isQualifiedName(type.typeName) ? type.typeName.right.text : null;
+    if (!name) return false;
+    const imported = localTypeImport(name, state);
+    if (imported && expected.includes(imported)) return true;
+    const local = resolveLocal(state.file, name);
+    if (!local?.node || !ts.isTypeAliasDeclaration(local.node)) return false;
+    const key = `${local.file}:${name}`;
+    if (seen.has(key)) return false;
+    return fastifyType(local.node.type, expected, { ...state, file: local.file, env: moduleEnvironment(local.file) }, new Set(seen).add(key));
+  }
+
+  function staticValue(node, state, seen = new Set()) {
+    node = unwrap(node);
+    if (!node) return { known: false };
+    if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return { known: true, value: node.text };
+    if (ts.isNumericLiteral(node)) return { known: true, value: Number(node.text) };
+    if (node.kind === ts.SyntaxKind.TrueKeyword) return { known: true, value: true };
+    if (node.kind === ts.SyntaxKind.FalseKeyword) return { known: true, value: false };
+    if (node.kind === ts.SyntaxKind.NullKeyword) return { known: true, value: null };
+    if (ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.MinusToken && ts.isNumericLiteral(node.operand)) {
+      return { known: true, value: -Number(node.operand.text) };
+    }
+    if (ts.isArrayLiteralExpression(node)) {
+      const value = [];
+      for (const item of node.elements) {
+        if (ts.isSpreadElement(item)) {
+          const expanded = staticValue(item.expression, state, seen);
+          if (!expanded.known || !Array.isArray(expanded.value)) return { known: false };
+          value.push(...expanded.value);
+        } else {
+          const itemValue = staticValue(item, state, seen);
+          if (!itemValue.known) return { known: false };
+          value.push(itemValue.value);
+        }
+      }
+      return { known: true, value };
+    }
+    if (ts.isObjectLiteralExpression(node)) {
+      const value = {};
+      for (const property of node.properties) {
+        if (ts.isSpreadAssignment(property)) {
+          const spread = staticValue(property.expression, state, seen);
+          if (!spread.known || !spread.value || typeof spread.value !== "object" || Array.isArray(spread.value)) return { known: false };
+          Object.assign(value, spread.value);
+          continue;
+        }
+        const key = propertyName(property.name);
+        if (key === null) return { known: false };
+        let item;
+        if (ts.isPropertyAssignment(property)) item = staticValue(property.initializer, state, seen);
+        else if (ts.isShorthandPropertyAssignment(property)) item = staticValue(property.name, state, seen);
+        else return { known: false };
+        if (!item.known) return { known: false };
+        value[key] = item.value;
+      }
+      return { known: true, value };
+    }
+    if (ts.isIdentifier(node)) {
+      const binding = state.env.get(node.text);
+      if (binding?.kind === "value") {
+        const key = `${binding.file}:${node.text}:${binding.node.pos}`;
+        if (seen.has(key)) return { known: false };
+        return staticValue(binding.node, { ...state, file: binding.file, env: binding.env }, new Set(seen).add(key));
+      }
+      if (binding?.kind === "declaration") {
+        const expression = declarationExpression(binding.node);
+        if (!expression) return { known: false };
+        const key = `${binding.file}:${node.text}:${binding.node.pos}`;
+        if (seen.has(key)) return { known: false };
+        return staticValue(expression, { ...state, file: binding.file }, new Set(seen).add(key));
+      }
+      if (binding?.kind === "import") {
+        const resolved = importedSymbol(binding);
+        if (!resolved) return { known: false };
+        const key = `${resolved.file}:${binding.name}:${resolved.node.pos}`;
+        if (seen.has(key)) return { known: false };
+        return staticValue(resolved.node, { ...state, file: resolved.file, env: moduleEnvironment(resolved.file) }, new Set(seen).add(key));
+      }
+      if (binding?.kind === "unknown") return { known: false };
+      const resolved = resolveLocal(state.file, node.text);
+      if (resolved?.node) {
+        const expression = declarationExpression(resolved.node);
+        if (expression) return staticValue(expression, { ...state, file: resolved.file, env: moduleEnvironment(resolved.file) }, seen);
+      }
+      return { known: false };
+    }
+    return { known: false };
+  }
+
+  function declarationExpression(node) {
+    if (ts.isVariableDeclaration(node)) return node.initializer ? unwrap(node.initializer) : null;
+    if (ts.isExportAssignment(node)) return unwrap(node.expression);
+    return null;
+  }
+
+  function resolveSymbolNode(file, name, seen = new Set()) {
+    const resolved = resolveExport(file, name, seen);
+    if (!resolved?.node) return null;
+    let node = resolved.node;
+    const key = `${resolved.file}:${name}:${node.pos}`;
+    if (seen.has(key)) return null;
+    const next = new Set(seen).add(key);
+    if (ts.isIdentifier(unwrap(node))) {
+      const localName = unwrap(node).text;
+      return resolveLocal(resolved.file, localName, next)?.node ? resolveLocal(resolved.file, localName, next) : null;
+    }
+    if (ts.isVariableDeclaration(node) && node.initializer) node = unwrap(node.initializer);
+    return { file: resolved.file, node, name };
+  }
+
+  function importedSymbol(binding) {
+    const target = importTarget(binding.file, binding.specifier);
+    return target ? resolveSymbolNode(target, binding.name) : null;
+  }
+
+  function expressionBinding(node, state, seen = new Set()) {
+    node = unwrap(node);
+    if (!node) return null;
+    if (ts.isAwaitExpression(node)) return expressionBinding(node.expression, state, seen);
+    if (ts.isIdentifier(node)) {
+      const binding = state.env.get(node.text);
+      if (binding?.kind === "fastify-factory" || binding?.kind === "fastify-namespace" || binding?.kind === "fastify-dynamic-namespace" ||
+        binding?.kind === "fastify-dynamic-factory" || binding?.kind === "instance" ||
+        binding?.kind === "unresolved-instance" ||
+        binding?.kind === "plugin" || binding?.kind === "method" || binding?.kind === "unknown") return binding;
+      if (binding?.kind === "value") {
+        const key = `${binding.file}:${node.text}:${binding.node.pos}`;
+        if (seen.has(key)) return null;
+        return expressionBinding(binding.node, { ...state, file: binding.file, env: binding.env }, new Set(seen).add(key));
+      }
+      if (binding?.kind === "declaration") {
+        if (ts.isFunctionDeclaration(binding.node)) return { kind: "plugin", file: binding.file, node: binding.node, name: node.text };
+        const expression = declarationExpression(binding.node);
+        return expression ? expressionBinding(expression, { ...state, file: binding.file }, seen) : null;
+      }
+      if (binding?.kind === "import") {
+        if (binding.specifier === "fastify") return binding.name === "default" || binding.name === "fastify" ? { kind: "fastify-factory" } : null;
+        const target = importedSymbol(binding);
+        return target ? expressionBinding(target.node, { ...state, file: target.file, env: moduleEnvironment(target.file) }, seen, target) :
+          { kind: "import-function", file: importTarget(binding.file, binding.specifier), name: binding.name };
+      }
+      const resolved = resolveLocal(state.file, node.text);
+      if (resolved?.node) return expressionBinding(resolved.node, { ...state, file: resolved.file, env: moduleEnvironment(resolved.file) }, seen);
+      return null;
+    }
+    if (ts.isPropertyAccessExpression(node)) {
+      const object = expressionBinding(node.expression, state, seen);
+      if (object?.kind === "fastify-namespace" && ["default", "fastify"].includes(node.name.text)) return { kind: "fastify-factory" };
+      if (object?.kind === "fastify-dynamic-namespace" && ["default", "fastify"].includes(node.name.text)) return { kind: "fastify-dynamic-factory" };
+      if (object?.kind === "instance" || object?.kind === "unresolved-instance") return { kind: "method", method: node.name.text.toLowerCase(), instance: object };
+      return null;
+    }
+    if (ts.isCallExpression(node)) {
+      if (node.expression.kind === ts.SyntaxKind.ImportKeyword && ts.isStringLiteral(node.arguments[0]) && node.arguments[0].text === "fastify") {
+        return { kind: "fastify-dynamic-namespace", file: state.file };
+      }
+      if (ts.isIdentifier(node.expression) && node.expression.text === "require" && state.env.get("require") === undefined &&
+          ts.isStringLiteral(node.arguments[0]) && node.arguments[0].text === "fastify") return { kind: "fastify-factory" };
+      const callee = expressionBinding(node.expression, state, seen);
+      if (callee?.kind === "fastify-factory") return { kind: "instance", scope: state.scope, schemas: state.context.schemas };
+      if (callee?.kind === "fastify-dynamic-factory") return { kind: "unresolved-instance", file: state.file, reason: "dynamic-fastify-import" };
+      if (callee?.kind === "method" && callee.method === "withtypeprovider" && callee.instance?.kind === "instance") return callee.instance;
+      if (callee?.kind === "method" && callee.method === "withtypeprovider" && callee.instance?.kind === "unresolved-instance") return callee.instance;
+      const fn = functionFromExpression(node.expression, state);
+      const returnKey = fn ? `${path.resolve(fn.file)}:${fn.node?.pos ?? fn.name}:factory-return` : null;
+      if (fn && !fn.unresolvedExport && !state.factoryReturnSeen?.has(returnKey) &&
+          functionReturnsFastifyInstance(fn, state, node.arguments, state.factoryReturnSeen ?? new Set())) {
+        return { kind: "unresolved-instance", file: fn.file, name: fn.name };
+      }
+      return null;
+    }
+    if (ts.isArrowFunction(node) || ts.isFunctionExpression(node) || ts.isFunctionDeclaration(node)) {
+      return { kind: "plugin", file: state.file, node, name: node.name?.text ?? "anonymous", state };
+    }
+    return null;
+  }
+
+  function propertyExpression(node, key, state, seen = new Set()) {
+    node = unwrap(node);
+    if (!node) return { found: false, known: false };
+    if (ts.isIdentifier(node)) {
+      const binding = state.env.get(node.text);
+      if (binding?.kind === "value") {
+        const id = `${binding.file}:${node.text}:${binding.node.pos}`;
+        if (seen.has(id)) return { found: false, known: false };
+        return propertyExpression(binding.node, key, { ...state, file: binding.file, env: binding.env }, new Set(seen).add(id));
+      }
+      if (binding?.kind === "declaration") return propertyExpression(binding.node, key, { ...state, file: binding.file }, seen);
+      if (binding?.kind === "import") {
+        const resolved = importedSymbol(binding);
+        if (resolved) return propertyExpression(resolved.node, key, { ...state, file: resolved.file, env: moduleEnvironment(resolved.file) }, seen);
+        return { found: false, known: false };
+      }
+      if (binding?.kind === "unknown") return { found: false, known: false };
+      const resolved = resolveLocal(state.file, node.text);
+      return resolved?.node ? propertyExpression(resolved.node, key, { ...state, file: resolved.file, env: moduleEnvironment(resolved.file) }, seen) : { found: false, known: false };
+    }
+    if (ts.isVariableDeclaration(node)) return node.initializer ? propertyExpression(node.initializer, key, state, seen) : { found: false, known: false };
+    if (ts.isObjectLiteralExpression(node)) {
+      for (const property of [...node.properties].reverse()) {
+        if (ts.isSpreadAssignment(property)) {
+          const spread = propertyExpression(property.expression, key, state, seen);
+          if (spread.found || !spread.known) return spread;
+          continue;
+        }
+        if (propertyName(property.name) !== key) continue;
+        if (ts.isPropertyAssignment(property)) return { found: true, known: true, node: property.initializer };
+        if (ts.isShorthandPropertyAssignment(property)) return { found: true, known: true, node: property.name };
+        return { found: true, known: false };
+      }
+      return { found: false, known: true };
+    }
+    return { found: false, known: false };
+  }
+
+  function findFunction(node, file, seen = new Set()) {
+    node = unwrap(node);
+    if (!node) return null;
+    if (ts.isArrowFunction(node) || ts.isFunctionExpression(node) || ts.isFunctionDeclaration(node)) return { file, node, name: node.name?.text ?? "anonymous" };
+    if (ts.isVariableDeclaration(node) && node.initializer) return findFunction(node.initializer, file, seen);
+    if (ts.isExportAssignment(node)) return findFunction(node.expression, file, seen);
+    if (ts.isIdentifier(node)) {
+      const key = `${file}:${node.text}`;
+      if (seen.has(key)) return null;
+      const resolved = resolveLocal(file, node.text, seen);
+      return resolved?.node ? findFunction(resolved.node, resolved.file, new Set(seen).add(key)) : null;
+    }
+    return null;
+  }
+
+  function functionFromExpression(node, state) {
+    node = unwrap(node);
+    if (ts.isIdentifier(node)) {
+      const binding = state.env.get(node.text);
+      if (binding?.kind === "plugin") return binding;
+      if (binding?.kind === "import") {
+        const resolved = importedSymbol(binding);
+        if (resolved) {
+          const fn = findFunction(resolved.node, resolved.file);
+          const registrationTarget = importTarget(binding.file, binding.specifier);
+          return fn ? { ...fn, name: binding.name === "default" ? fn.name : binding.name, registrationTarget } : null;
+        }
+        const target = importTarget(binding.file, binding.specifier);
+        return target ? { file: target, name: binding.name, unresolvedExport: true } : null;
+      }
+      if (binding?.kind === "value") return functionFromExpression(binding.node, { ...state, file: binding.file, env: binding.env });
+      const local = resolveLocal(state.file, node.text);
+      return local ? findFunction(local.node, local.file) : null;
+    }
+    return findFunction(node, state.file);
+  }
+
+  function functionReturnsFastifyInstance(fn, parentState, args = [], seen = new Set()) {
+    if (!fn?.node || !fn.file) return false;
+    const key = `${path.resolve(fn.file)}:${fn.node.pos}:factory-return`;
+    if (seen.has(key)) return false;
+    const nextSeen = new Set(seen).add(key);
+    const context = { ...parentState.context, isEntry: false };
+    const state = stateForFunction(fn, parentState, context, null, args);
+    if (!state) return false;
+    state.factoryReturnSeen = nextSeen;
+
+    const isFastifyValue = (expression, currentState) => {
+      const binding = expressionBinding(expression, currentState);
+      return binding?.kind === "instance" || binding?.kind === "unresolved-instance";
+    };
+    const scanStatement = (statement, currentState) => {
+      if (!statement) return false;
+      if (ts.isReturnStatement(statement)) return Boolean(statement.expression && isFastifyValue(statement.expression, currentState));
+      if (ts.isVariableStatement(statement)) {
+        for (const declaration of statement.declarationList.declarations) {
+          const name = identifier(declaration.name);
+          if (!name || !declaration.initializer) continue;
+          const binding = expressionBinding(declaration.initializer, currentState);
+          if (binding) currentState.env.set(name, binding);
+        }
+        return false;
+      }
+      if (ts.isBlock(statement)) {
+        const blockState = { ...currentState, env: new Environment(currentState.env, currentState.context.scope) };
+        predeclare(statement, blockState.env);
+        return statement.statements.some((child) => scanStatement(child, blockState));
+      }
+      if (ts.isIfStatement(statement)) {
+        const condition = staticValue(statement.expression, currentState);
+        if (condition.known && typeof condition.value === "boolean") {
+          return scanStatement(condition.value ? statement.thenStatement : statement.elseStatement, currentState);
+        }
+        const thenState = { ...currentState, env: new Environment(currentState.env, currentState.context.scope) };
+        const elseState = { ...currentState, env: new Environment(currentState.env, currentState.context.scope) };
+        return scanStatement(statement.thenStatement, thenState) || Boolean(statement.elseStatement && scanStatement(statement.elseStatement, elseState));
+      }
+      if (ts.isFunctionLike(statement)) return false;
+      let found = false;
+      ts.forEachChild(statement, (child) => { if (!found && scanStatement(child, currentState)) found = true; });
+      return found;
+    };
+
+    if (ts.isBlock(fn.node.body)) return fn.node.body.statements.some((statement) => scanStatement(statement, state));
+    return isFastifyValue(fn.node.body, state);
+  }
+
+  function joinUrl(prefix, routePath) {
+    const left = prefix === "/" ? "" : prefix.replace(/\/+$/, "");
+    const right = routePath === "/" ? "" : routePath.startsWith("/") ? routePath : `/${routePath}`;
+    const result = `${left}${right}` || "/";
+    return result.startsWith("/") ? result : `/${result}`;
+  }
+
+  function dereference(value, schemas, seen = new Set()) {
+    if (Array.isArray(value)) return value.map((item) => dereference(item, schemas, seen));
+    if (!value || typeof value !== "object") return value;
+    if (typeof value.$ref === "string") {
+      const ref = value.$ref;
+      const hash = ref.indexOf("#");
+      const id = hash < 0 ? ref : ref.slice(0, hash);
+      const fragment = hash < 0 ? "" : ref.slice(hash + 1);
+      const target = schemas.get(id);
+      if (!target || seen.has(ref)) return null;
+      let resolved = target;
+      if (fragment.startsWith("/")) {
+        for (const part of fragment.slice(1).split("/")) {
+          const key = part.replaceAll("~1", "/").replaceAll("~0", "~");
+          if (!resolved || typeof resolved !== "object" || !Object.hasOwn(resolved, key)) return null;
+          resolved = resolved[key];
+        }
+      }
+      const expanded = dereference(resolved, schemas, new Set(seen).add(ref));
+      if (!expanded || typeof expanded !== "object" || Array.isArray(expanded)) return null;
+      const siblings = Object.fromEntries(Object.entries(value).filter(([key]) => key !== "$ref"));
+      return { ...expanded, ...dereference(siblings, schemas, new Set(seen).add(ref)) };
+    }
+    const output = {};
+    for (const [key, item] of Object.entries(value)) {
+      const resolved = dereference(item, schemas, seen);
+      if (resolved === null && item && typeof item === "object" && Object.hasOwn(item, "$ref")) return null;
+      output[key] = resolved;
+    }
+    return output;
+  }
+
+  function routeSchema(routeOptions, state, node) {
+    const result = {};
+    if (!routeOptions) {
+      for (const field of Object.keys(ROUTE_SCHEMA_RULES)) result[field] = null;
+      return result;
+    }
+    const schemasNode = propertyExpression(routeOptions, "schema", state);
+    if (!schemasNode.found && schemasNode.known) {
+      for (const field of Object.keys(ROUTE_SCHEMA_RULES)) result[field] = null;
+      return result;
+    }
+    if (!schemasNode.found || !schemasNode.known) {
+      for (const field of Object.keys(ROUTE_SCHEMA_RULES)) result[field] = { unknown: true };
+      emitUnknown(state.file, node, "The route schema binding or spread is dynamic.", ALL_SCHEMA_RULES, state.context.reachable);
+      return result;
+    }
+    for (const field of Object.keys(ROUTE_SCHEMA_RULES)) {
+      const valueNode = propertyExpression(schemasNode.node, field, state);
+      if (!valueNode.found && valueNode.known) { result[field] = null; continue; }
+      if (!valueNode.found || !valueNode.known) {
+        result[field] = { unknown: true };
+        emitUnknown(state.file, node, `The route ${field} schema is dynamic or unresolved.`, ROUTE_SCHEMA_RULES[field], state.context.reachable);
+        continue;
+      }
+      const value = staticValue(valueNode.node, state);
+      if (value.known && value.value === null) { result[field] = null; continue; }
+      const dereferenced = value.known ? dereference(value.value, state.context.schemas) : null;
+      if (!value.known || dereferenced === null || !dereferenced || typeof dereferenced !== "object") {
+        result[field] = { unknown: true };
+        emitUnknown(state.file, node, `The route ${field} schema could not be resolved statically.`, ROUTE_SCHEMA_RULES[field], state.context.reachable);
+      } else result[field] = dereferenced;
+    }
+    return result;
+  }
+
+  function sourceLocation(file, node) {
+    const source = sourceCache.get(file)?.source ?? node.getSourceFile();
+    const { line, character } = source.getLineAndCharacterOfPosition(node.getStart(source));
+    return { path: relative(file), line: line + 1, column: character + 1 };
+  }
+
+  function addRoute(file, node, method, url, options, state, reachable = state.context.reachable) {
+    const location = sourceLocation(file, node);
+    const serverLocation = Array.isArray(application.units) && application.roles && application.architecture
+      ? resolveServerLocation(application, location.path)
+      : null;
+    const row = { ...location, method, url, reachable,
+      schema: routeSchema(options, state, node),
+      owner: structuredClone(serverLocation?.unit?.owner ?? application.owner ??
+        { kind: "application", applicationId: application.id, workspaceId: application.workspaceId }) };
+    const registrationId = reachable ? state.context.registrationId ?? state.context.scope : "detached-source";
+    const key = `${row.path}:${row.line}:${row.column}:${method}:${url}:${reachable}:${registrationId}`;
+    if (!routeKeys.has(key)) { routeKeys.add(key); routes.push(row); }
+  }
+
+  function staticPrefix(options, state) {
+    if (!options) return { known: true, value: "" };
+    const prefix = propertyExpression(options, "prefix", state);
+    if (!prefix.found && prefix.known) return { known: true, value: "" };
+    if (!prefix.found || !prefix.known) return { known: false };
+    const value = staticValue(prefix.node, state);
+    return value.known && typeof value.value === "string" ? { known: true, value: value.value } : { known: false };
+  }
+
+  function registerCall(call, state, receiver) {
+    const args = call.arguments;
+    const pluginExpr = args[0];
+    const options = args[1];
+    const prefix = staticPrefix(options, state);
+    const plugin = functionFromExpression(pluginExpr, state);
+    if (!plugin || plugin.unresolvedExport) {
+      emitUnknown(state.file, call, "A Fastify register target is dynamic or cannot be resolved.", ["HTTP-007", "HTTP-008"], state.context.reachable);
+      return;
+    }
+    const targetFile = path.resolve(plugin.registrationTarget ?? plugin.file);
+    const implementationFile = path.resolve(plugin.file);
+    if (!targetFile.startsWith(`${repositoryRoot}${path.sep}`) || !implementationFile.startsWith(`${repositoryRoot}${path.sep}`)) {
+      emitUnknown(state.file, call, "A Fastify plugin target is outside the statically indexed application source.", ["HTTP-007", "HTTP-008"], state.context.reachable);
+      return;
+    }
+    const location = sourceLocation(state.file, call);
+    const childScope = `${relative(implementationFile)}#${plugin.name ?? "plugin"}`;
+    const row = { ...location, target: relative(targetFile), ...(implementationFile !== targetFile ? { implementationTarget: relative(implementationFile) } : {}),
+      prefix: prefix.known ? prefix.value : null, prefixKnown: prefix.known, scope: state.context.scope, reachable: state.context.reachable };
+    const key = `${row.path}:${row.line}:${row.column}:${row.target}:${row.implementationTarget ?? ""}:${row.prefix}:${row.scope}`;
+    if (!registrationKeys.has(key)) { registrationKeys.add(key); registrations.push(row); }
+    if (!prefix.known) emitUnknown(state.file, call, "A statically resolved Fastify plugin has a dynamic registration prefix, so full route URLs and duplicate coverage are unresolved.", ["HTTP-007"], state.context.reachable);
+    const registrationId = `${state.context.registrationId ?? "application"}>${location.path}:${location.line}:${location.column}`;
+    const childPrefix = prefix.known ? joinUrl(state.context.prefix, prefix.value) : state.context.prefix;
+    const expansionKey = `${implementationFile}:${plugin.node?.pos ?? plugin.name}:${prefix.known ? childPrefix : "<dynamic-prefix>"}:${state.context.reachable}:${location.path}:${location.line}:${location.column}`;
+    if (activePlugins.has(expansionKey)) {
+      emitUnknown(state.file, call, "A Fastify plugin registration cycle prevents complete route expansion.", ["HTTP-007", "HTTP-008"], state.context.reachable);
+      return;
+    }
+    if (visitedPlugins.has(expansionKey)) return;
+    activePlugins.add(expansionKey);
+    visitedPlugins.add(expansionKey);
+    const schemas = new Map(state.context.schemas);
+    const childContext = { ...state.context, prefix: childPrefix, prefixKnown: state.context.prefixKnown && prefix.known, scope: childScope, registrationId, schemas };
+    const childState = stateForFunction(plugin, state, childContext, receiver);
+    if (childState) walkFunction(plugin.node, childState);
+    activePlugins.delete(expansionKey);
+  }
+
+  function isProcessGlobal(node, state) {
+    return ts.isIdentifier(node) && node.text === "process" && state.env.get("process") === undefined;
+  }
+
+  function signalCall(call, state) {
+    const expression = unwrap(call.expression);
+    if (!ts.isPropertyAccessExpression(expression) || !isProcessGlobal(expression.expression, state) || !["on", "once", "addListener"].includes(expression.name.text)) return false;
+    const signal = staticValue(call.arguments[0], state);
+    if (!signal.known || !["SIGINT", "SIGTERM"].includes(signal.value)) {
+      if (!signal.known) emitUnknown(state.file, call, "A process signal name is dynamic.", ["SERVER-002"], state.context.reachable);
+      return true;
+    }
+    const handler = call.arguments[1];
+    if (handler) {
+      const location = sourceLocation(state.file, call);
+      const reachable = state.context.reachable;
+      const key = `${location.path}:${location.line}:${location.column}:signal:${signal.value}:${reachable}`;
+      if (!lifecycleKeys.has(key)) { lifecycleKeys.add(key); lifecycle.push({ ...location, kind: "signal", signal: signal.value, reachable }); }
+    }
+    return true;
+  }
+
+  function routeCall(call, state, receiver, property) {
+    let method;
+    let config;
+    let routePath;
+    if (property === "route") {
+      config = call.arguments[0];
+      const urlNode = propertyExpression(config, "url", state);
+      const pathNode = urlNode.found ? urlNode : propertyExpression(config, "path", state);
+      const url = pathNode.found && pathNode.known ? staticValue(pathNode.node, state) : { known: false };
+      if (!url.known || typeof url.value !== "string") {
+        emitUnknown(state.file, call, "A Fastify route URL is dynamic or cannot be resolved.", ["HTTP-001"], state.context.reachable);
+        return;
+      }
+      routePath = url.value;
+      const methodNode = propertyExpression(config, "method", state);
+      const methodValue = methodNode.found && methodNode.known ? staticValue(methodNode.node, state) : { known: false };
+      if (!methodValue.known) {
+        emitUnknown(state.file, call, "A Fastify route method is dynamic or cannot be resolved.", ["HTTP-001"], state.context.reachable);
+        return;
+      }
+      const methods = Array.isArray(methodValue.value) ? methodValue.value : [methodValue.value];
+      if (!methods.length || methods.some((value) => typeof value !== "string")) {
+        emitUnknown(state.file, call, "A Fastify route method is not a static string or string array.", ["HTTP-001"], state.context.reachable);
+        return;
+      }
+      method = methods.map((value) => value.toUpperCase());
+    } else {
+      method = [property.toUpperCase()];
+      const url = staticValue(call.arguments[0], state);
+      if (!url.known || typeof url.value !== "string") {
+        emitUnknown(state.file, call, "A Fastify route URL is dynamic or cannot be resolved.", ["HTTP-001"], state.context.reachable);
+        return;
+      }
+      routePath = url.value;
+      config = call.arguments[1];
+      if (config && (ts.isArrowFunction(unwrap(config)) || ts.isFunctionExpression(unwrap(config)))) config = null;
+      else if (config && ts.isIdentifier(unwrap(config)) && functionFromExpression(config, state)) config = null;
+      if (config && (ts.isArrowFunction(unwrap(config)) || ts.isFunctionExpression(unwrap(config)))) config = null;
+      else if (config && ts.isIdentifier(unwrap(config)) && functionFromExpression(config, state)) config = null;
+    }
+    if (!state.context.prefixKnown) {
+      emitUnknown(state.file, call, "The enclosing Fastify registration prefix is dynamic, so this route's full URL is unresolved.", ["HTTP-001", "HTTP-007"], state.context.reachable);
+      return;
+    }
+    for (const value of method) addRoute(state.file, call, value, joinUrl(state.context.prefix, routePath), config, state);
+  }
+
+  function processCall(call, state) {
+    if (signalCall(call, state)) return;
+    const expression = unwrap(call.expression);
+    if (ts.isPropertyAccessExpression(expression)) {
+      const receiver = expressionBinding(expression.expression, state);
+      const property = expression.name.text.toLowerCase();
+      if (receiver?.kind === "instance") {
+        if (property === "register") { registerCall(call, state, receiver); return; }
+        if (routeMethods.has(property) || property === "route") { routeCall(call, state, receiver, property); return; }
+        if (property === "listen") {
+          const location = sourceLocation(state.file, call);
+          const reachable = state.context.reachable;
+          const key = `${location.path}:${location.line}:${location.column}:listen:${reachable}`;
+          if (!lifecycleKeys.has(key)) { lifecycleKeys.add(key); lifecycle.push({ ...location, kind: "listen", reachable }); }
+          return;
+        }
+        if (property === "addschema") {
+          const value = staticValue(call.arguments[0], state);
+          const id = value.known && value.value && typeof value.value === "object" ? value.value.$id : null;
+          if (typeof id === "string" && value.known) state.context.schemas.set(id, value.value);
+          else if (!value.known || !id) emitUnknown(state.file, call, "A Fastify shared schema or its $id is dynamic.", ALL_SCHEMA_RULES, state.context.reachable);
+          return;
+        }
+        // Hooks and decorations are intentionally consumed only as scope boundaries here.
+        if (["addhook", "decorate", "decoraterequest", "decoratereply"].includes(property)) return;
+      }
+      if (receiver?.kind === "method" && receiver.method === "register") {
+        if (receiver.instance?.kind === "unresolved-instance") {
+          emitUnknown(state.file, call, "A Fastify-derived receiver comes from an unsupported factory, so its registration graph cannot be resolved.", ["HTTP-007", "HTTP-008"], state.context.reachable);
+          return;
+        }
+        const fake = { ...receiver.instance, kind: "instance" };
+        registerCall(call, state, fake);
+        return;
+      }
+      if (receiver?.kind === "method" && (routeMethods.has(receiver.method) || receiver.method === "route")) {
+        if (receiver.instance?.kind === "unresolved-instance") {
+          emitUnknown(state.file, call, "A Fastify-derived receiver comes from an unsupported factory, so route placement and schema bindings cannot be resolved.",
+            ["HTTP-001", ...ALL_SCHEMA_RULES, "HTTP-007"], state.context.reachable);
+          return;
+        }
+        routeCall(call, state, receiver.instance, receiver.method);
+        return;
+      }
+      if (receiver?.kind === "unresolved-instance") {
+        if (property === "register") {
+          emitUnknown(state.file, call, "A Fastify-derived receiver comes from an unsupported factory, so its registration graph cannot be resolved.", ["HTTP-007", "HTTP-008"], state.context.reachable);
+          return;
+        }
+        if (routeMethods.has(property) || property === "route") {
+          emitUnknown(state.file, call, "A Fastify-derived receiver comes from an unsupported factory, so route placement and schema bindings cannot be resolved.",
+            ["HTTP-001", ...ALL_SCHEMA_RULES, "HTTP-007"], state.context.reachable);
+          return;
+        }
+        if (property === "listen") {
+          const location = sourceLocation(state.file, call);
+          const key = `${location.path}:${location.line}:${location.column}:listen:${state.context.reachable}`;
+          if (!lifecycleKeys.has(key)) lifecycle.push({ ...location, kind: "listen", reachable: state.context.reachable });
+          return;
+        }
+      }
+    }
+    const callee = expressionBinding(expression, state);
+    if (callee?.kind === "method" && callee.instance?.kind === "instance") {
+      if (callee.method === "register") { registerCall(call, state, callee.instance); return; }
+      if (routeMethods.has(callee.method) || callee.method === "route") { routeCall(call, state, callee.instance, callee.method); return; }
+    }
+    if (callee?.kind === "method" && callee.instance?.kind === "unresolved-instance") {
+      if (callee.method === "register") emitUnknown(state.file, call, "A Fastify-derived receiver comes from an unsupported factory, so its registration graph cannot be resolved.", ["HTTP-007", "HTTP-008"], state.context.reachable);
+      else if (routeMethods.has(callee.method) || callee.method === "route") emitUnknown(state.file, call,
+        "A Fastify-derived receiver comes from an unsupported factory, so route placement and schema bindings cannot be resolved.",
+        ["HTTP-001", ...ALL_SCHEMA_RULES, "HTTP-007"], state.context.reachable);
+      return;
+    }
+    if (callee?.kind === "fastify-factory") return;
+    const fn = functionFromExpression(expression, state);
+    if (fn && !fn.unresolvedExport && (state.context.isEntry || call.arguments.some((argument) => expressionBinding(argument, state)?.kind === "instance"))) {
+      const expansionKey = `${fn.file}:${fn.node.pos}:${state.context.prefix}:${state.context.reachable}:${state.file}:${call.pos}:call`;
+      if (!activePlugins.has(expansionKey) && !visitedPlugins.has(expansionKey)) {
+        activePlugins.add(expansionKey);
+        visitedPlugins.add(expansionKey);
+        const childState = stateForFunction(fn, state, state.context, null, call.arguments);
+        if (childState) walkFunction(fn.node, childState);
+        activePlugins.delete(expansionKey);
+      }
+    }
+  }
+
+  function predeclare(node, env) {
+    const add = (declaration) => {
+      const name = declarationName(declaration);
+      if (!name || env.values.has(name)) return;
+      env.set(name, ts.isFunctionDeclaration(declaration)
+        ? { kind: "plugin", file: declaration.getSourceFile().fileName, node: declaration, name }
+        : { kind: "unknown" });
+    };
+    for (const statement of node.statements ?? []) {
+      if (ts.isVariableStatement(statement)) for (const declaration of statement.declarationList.declarations) add(declaration);
+      else if (ts.isFunctionDeclaration(statement)) add(statement);
+    }
+  }
+
+  function functionName(node) { return node.name?.text ?? "anonymous"; }
+
+  function stateForFunction(fn, parentState, context, receiver, args = []) {
+    if (!fn?.node || !fn.file) return null;
+    const file = path.resolve(fn.file);
+    const env = moduleEnvironment(file, parentState.env);
+    const state = { ...parentState, file, env, context, scope: fn.name ?? functionName(fn.node) };
+    for (const parameter of fn.node.parameters ?? []) {
+      const name = identifier(parameter.name);
+      if (!name) continue;
+      const index = fn.node.parameters.indexOf(parameter);
+      let value = { kind: "unknown" };
+      if (index === 0 && (receiver || fastifyType(parameter.type, ["FastifyInstance"], state))) {
+        value = receiver?.kind === "instance" ? receiver : { kind: "instance", scope: context.scope, schemas: context.schemas };
+      } else if (args[index] && expressionBinding(args[index], parentState)?.kind === "instance") value = expressionBinding(args[index], parentState);
+      env.set(name, value);
+    }
+    if (ts.isBlock(fn.node.body)) predeclare(fn.node.body, env);
+    return state;
+  }
+
+  function processVariable(statement, state) {
+    for (const declaration of statement.declarationList.declarations) {
+      const name = identifier(declaration.name);
+      if (!name) continue;
+      const typeSaysPlugin = fastifyType(declaration.type, ["FastifyPluginAsync", "FastifyPluginCallback", "FastifyPlugin"], state);
+      const valueNode = unwrap(declaration.initializer);
+      let binding = valueNode ? expressionBinding(valueNode, state) : { kind: "unknown" };
+      if (typeSaysPlugin && valueNode && (ts.isArrowFunction(valueNode) || ts.isFunctionExpression(valueNode))) {
+        binding = { kind: "plugin", file: state.file, node: valueNode, name };
+      }
+      if (binding?.kind === "instance") {
+        binding = { ...binding, scope: state.scope, schemas: state.context.schemas };
+        if (state.context.isEntry) state.context.roots.add(binding);
+      }
+      if (binding?.kind === "fastify-factory" && valueNode) binding = { kind: "value", file: state.file, node: valueNode, env: state.env };
+      if (!binding && valueNode && (ts.isArrowFunction(valueNode) || ts.isFunctionExpression(valueNode))) binding = { kind: "plugin", file: state.file, node: valueNode, name };
+      if (binding && !["value"].includes(binding.kind) && typeSaysPlugin && binding.kind === "unknown") binding = { kind: "plugin", file: state.file, node: valueNode, name };
+      if (valueNode && !["instance", "unresolved-instance", "fastify-factory", "fastify-namespace", "fastify-dynamic-namespace",
+        "fastify-dynamic-factory", "plugin", "method", "import-function"].includes(binding?.kind)) {
+        binding = { kind: "value", file: state.file, node: valueNode, env: state.env };
+      }
+      state.env.set(name, binding ?? { kind: "unknown" });
+      if (declaration.initializer) walkExpression(declaration.initializer, state);
+      if (valueNode && (ts.isArrowFunction(valueNode) || ts.isFunctionExpression(valueNode))) {
+        const fn = { file: state.file, node: valueNode, name };
+        const child = stateForFunction(fn, state, { ...state.context, reachable: false, isEntry: false }, null);
+        if (child) walkFunction(valueNode, child);
+      }
+    }
+  }
+
+  function walkBlock(block, state) {
+    const blockEnv = new Environment(state.env, state.context.scope);
+    const blockState = { ...state, env: blockEnv };
+    predeclare(block, blockEnv);
+    for (const statement of block.statements) walkStatement(statement, blockState);
+  }
+
+  function walkFunction(node, state) {
+    if (ts.isBlock(node.body)) walkBlock(node.body, state);
+    else walkExpression(node.body, state);
+  }
+
+  function hasGraphOperation(node, state, seenFunctions = new Set()) {
+    if (!node || ts.isFunctionLike(node)) return false;
+    if (ts.isCallExpression(node)) {
+      const expression = unwrap(node.expression);
+      if (ts.isPropertyAccessExpression(expression)) {
+        const receiver = expressionBinding(expression.expression, state);
+        const method = expression.name.text.toLowerCase();
+        if ((receiver?.kind === "instance" || receiver?.kind === "unresolved-instance") &&
+            (method === "register" || method === "route" || routeMethods.has(method))) return true;
+      }
+      const callee = expressionBinding(expression, state);
+      if (callee?.kind === "method" && (callee.instance?.kind === "instance" || callee.instance?.kind === "unresolved-instance") &&
+          (callee.method === "register" || callee.method === "route" || routeMethods.has(callee.method))) return true;
+
+      const fn = functionFromExpression(expression, state);
+      const functionKey = fn?.node ? `${path.resolve(fn.file)}:${fn.node.pos}` : null;
+      if (fn?.node && !seenFunctions.has(functionKey)) {
+        const child = stateForFunction(fn, state, state.context, null, node.arguments);
+        if (child && hasGraphOperation(fn.node.body, child, new Set(seenFunctions).add(functionKey))) return true;
+      }
+      for (const argument of node.arguments) if (hasGraphOperation(argument, state, seenFunctions)) return true;
+      return false;
+    }
+    if (ts.isBlock(node)) {
+      const blockState = { ...state, env: new Environment(state.env, state.context.scope) };
+      predeclare(node, blockState.env);
+      return node.statements.some((statement) => hasGraphOperation(statement, blockState, seenFunctions));
+    }
+    if (ts.isVariableStatement(node)) {
+      for (const declaration of node.declarationList.declarations) {
+        const name = identifier(declaration.name);
+        if (!name) continue;
+        if (declaration.initializer && hasGraphOperation(declaration.initializer, state, seenFunctions)) return true;
+        const binding = declaration.initializer ? expressionBinding(declaration.initializer, state) : null;
+        if (binding) state.env.set(name, binding);
+      }
+      return false;
+    }
+    let found = false;
+    ts.forEachChild(node, (child) => { if (!found && hasGraphOperation(child, state, seenFunctions)) found = true; });
+    return found;
+  }
+
+  function walkStatement(statement, state) {
+    if (!statement) return;
+    if (ts.isVariableStatement(statement)) { processVariable(statement, state); return; }
+    if (ts.isFunctionDeclaration(statement)) {
+      const name = statement.name?.text;
+      if (name) {
+        const typeSaysPlugin = statement.type && fastifyType(statement.type, ["FastifyPluginAsync", "FastifyPluginCallback", "FastifyPlugin"], state);
+        const isTyped = statement.parameters[0] && fastifyType(statement.parameters[0].type, ["FastifyInstance"], state);
+        state.env.set(name, { kind: "plugin", file: state.file, node: statement, name, isFastifyPlugin: Boolean(typeSaysPlugin || isTyped) });
+      }
+      const fn = { file: state.file, node: statement, name: statement.name?.text ?? "anonymous" };
+      const child = stateForFunction(fn, state, { ...state.context, reachable: false, isEntry: false }, null);
+      if (child) walkFunction(statement, child);
+      return;
+    }
+    if (ts.isBlock(statement)) { walkBlock(statement, state); return; }
+    if (ts.isIfStatement(statement)) {
+      const condition = staticValue(statement.expression, state);
+      if (condition.known) {
+        walkStatement(condition.value ? statement.thenStatement : statement.elseStatement, state);
+        return;
+      }
+      const affectsGraph = hasGraphOperation(statement.thenStatement, state) || hasGraphOperation(statement.elseStatement, state);
+      if (state.context.reachable && affectsGraph) emitUnknown(state.file, statement, "A dynamic conditional may select different Fastify route or registration branches.", ["HTTP-007", "HTTP-008"], true);
+      const branchState = { ...state, env: new Environment(state.env, state.context.scope),
+        context: { ...state.context, reachable: false, schemas: new Map(state.context.schemas) } };
+      walkStatement(statement.thenStatement, branchState);
+      if (statement.elseStatement) walkStatement(statement.elseStatement, { ...branchState, env: new Environment(state.env, state.context.scope) });
+      return;
+    }
+    if (ts.isForStatement(statement) || ts.isForInStatement(statement) || ts.isForOfStatement(statement) ||
+        ts.isWhileStatement(statement) || ts.isDoStatement(statement)) {
+      if (state.context.reachable && hasGraphOperation(statement.statement, state)) emitUnknown(state.file, statement, "A loop may repeat or skip Fastify routes and registrations, so graph completeness is unresolved.", ["HTTP-007", "HTTP-008"], true);
+      const bodyState = { ...state, env: new Environment(state.env, state.context.scope),
+        context: { ...state.context, reachable: false, schemas: new Map(state.context.schemas) } };
+      walkStatement(statement.statement, bodyState);
+      return;
+    }
+    walkExpression(statement, state);
+  }
+
+  function walkExpression(node, state) {
+    if (!node) return;
+    node = unwrap(node);
+    if (ts.isConditionalExpression(node)) {
+      const condition = staticValue(node.condition, state);
+      if (condition.known) {
+        walkExpression(condition.value ? node.whenTrue : node.whenFalse, state);
+        return;
+      }
+      const affectsGraph = hasGraphOperation(node.whenTrue, state) || hasGraphOperation(node.whenFalse, state);
+      if (state.context.reachable && affectsGraph) emitUnknown(state.file, node, "A dynamic conditional may select different Fastify route or registration branches.", ["HTTP-007", "HTTP-008"], true);
+      const branchState = { ...state, env: new Environment(state.env, state.context.scope),
+        context: { ...state.context, reachable: false, schemas: new Map(state.context.schemas) } };
+      walkExpression(node.whenTrue, branchState);
+      walkExpression(node.whenFalse, { ...branchState, env: new Environment(state.env, state.context.scope) });
+      return;
+    }
+    if (ts.isCallExpression(node)) processCall(node, state);
+    if (ts.isFunctionLike(node)) return;
+    ts.forEachChild(node, (child) => walkExpression(child, state));
+  }
+
+  for (const file of files) {
+    if (typeof file !== "string" || !file.trim()) { errors.push({ path: "", message: "A non-empty repository-relative file path is required." }); continue; }
+    const absolute = path.resolve(repositoryRoot, file);
+    if (!absolute.startsWith(`${repositoryRoot}${path.sep}`)) { errors.push({ path: file, message: "Fastify source path escapes the repository root." }); continue; }
+    if (!SOURCE_EXTENSIONS.has(path.extname(absolute).toLowerCase())) continue;
+    knownFiles.add(absolute);
+    loadSource(absolute);
+    moduleInfo(absolute);
+  }
+
+  // Traverse only the configured app factory export. Directories and filenames do not prove reachability.
+  const appEntry = application.architecture?.fastify?.entry;
+  const entryFile = typeof appEntry?.file === "string"
+    ? path.resolve(repositoryRoot, application.root ?? "", appEntry.file)
+    : null;
+  let entryFunction = null;
+  if (!entryFile || !entryFile.startsWith(`${repositoryRoot}${path.sep}`) || typeof appEntry?.export !== "string" || !appEntry.export) {
+    emitEntryUnknown("The Fastify application entry file/export is missing or invalid; registration and duplicate-route coverage is incomplete.");
+  } else {
+    loadSource(entryFile);
+    const resolved = resolveExport(entryFile, appEntry.export);
+    entryFunction = resolved ? findFunction(resolved.node, resolved.file) : null;
+    if (!entryFunction || parseFailed.has(entryFile)) {
+      emitUnknown(entryFile, null, `The configured Fastify entry export ${appEntry.export} could not be resolved as a static factory function.`, ["HTTP-007", "HTTP-008"]);
+      entryFunction = null;
+    }
+  }
+  const emptyContext = { prefix: "", prefixKnown: true, scope: "application", registrationId: "application", schemas: new Map(), reachable: true, roots: new Set(), isEntry: true };
+  if (entryFunction) {
+    const module = moduleInfo(entryFunction.file);
+    if (module) {
+      const env = moduleEnvironment(entryFunction.file);
+      const state = { file: entryFunction.file, env,
+        context: { ...emptyContext, schemas: new Map(), roots: new Set() }, scope: "application" };
+      predeclare(module.record.source, env);
+      const child = stateForFunction(entryFunction, state, state.context, null);
+      if (child) walkFunction(entryFunction.node, child);
+    }
+  }
+
+  // Other source syntax is useful as a local fact, but it cannot establish app reachability.
+  for (const file of knownFiles) {
+    const module = moduleInfo(file);
+    if (!module) continue;
+    const env = moduleEnvironment(file);
+    const state = { file, env, context: { prefix: "", prefixKnown: true, scope: relative(file), registrationId: relative(file), schemas: new Map(), reachable: false, roots: new Set(), isEntry: false }, scope: relative(file) };
+    predeclare(module.record.source, env);
+    for (const statement of module.record.source.statements) walkStatement(statement, state);
+    for (const statement of module.record.source.statements) {
+      if (ts.isFunctionDeclaration(statement)) {
+        const fn = { file, node: statement, name: statement.name?.text ?? "anonymous" };
+        const child = stateForFunction(fn, state, state.context, null);
+        if (child) walkFunction(statement, child);
+      } else if (ts.isVariableStatement(statement)) {
+        for (const declaration of statement.declarationList.declarations) {
+          const value = unwrap(declaration.initializer);
+          if (value && (ts.isArrowFunction(value) || ts.isFunctionExpression(value))) {
+            const fn = { file, node: value, name: identifier(declaration.name) ?? "anonymous" };
+            const typeSaysPlugin = fastifyType(declaration.type, ["FastifyPluginAsync", "FastifyPluginCallback", "FastifyPlugin"], state);
+            const receiver = typeSaysPlugin ? { kind: "instance", scope: state.context.scope, schemas: state.context.schemas } : null;
+            const child = stateForFunction(fn, state, state.context, receiver);
+            if (child) walkFunction(value, child);
+          }
+        }
+      }
+    }
+  }
+
+  // Registered plugin declarations may also have appeared in the detached source scan.
+  const reachableSites = new Set(routes.filter((route) => route.reachable).map((route) => `${route.path}:${route.line}:${route.column}:${route.method}`));
+  for (let index = routes.length - 1; index >= 0; index -= 1) {
+    const route = routes[index];
+    if (!route.reachable && reachableSites.has(`${route.path}:${route.line}:${route.column}:${route.method}`)) routes.splice(index, 1);
+  }
+  const reachableRegistrations = new Set(registrations.filter((registration) => registration.reachable)
+    .map((registration) => `${registration.path}:${registration.line}:${registration.column}:${registration.target}:${registration.prefix}`));
+  for (let index = registrations.length - 1; index >= 0; index -= 1) {
+    const registration = registrations[index];
+    if (!registration.reachable && reachableRegistrations.has(`${registration.path}:${registration.line}:${registration.column}:${registration.target}:${registration.prefix}`)) registrations.splice(index, 1);
+  }
+  const reachableRouteSites = new Set(routes.filter((route) => route.reachable).map((route) => `${route.path}:${route.line}:${route.column}`));
+  const reachableUnknownSites = new Set(unknown.filter((entry) => entry.reachable === true)
+    .map((entry) => `${entry.path}:${entry.line}:${entry.column}:${entry.ruleIds.join(",")}:${entry.reason}`));
+  for (let index = unknown.length - 1; index >= 0; index -= 1) {
+    const entry = unknown[index];
+    const key = `${entry.path}:${entry.line}:${entry.column}:${entry.ruleIds.join(",")}:${entry.reason}`;
+    if (entry.reachable === false && (reachableRouteSites.has(`${entry.path}:${entry.line}:${entry.column}`) || reachableUnknownSites.has(key))) unknown.splice(index, 1);
+  }
+  const reachableLifecycleSites = new Set(lifecycle.filter((fact) => fact.reachable)
+    .map((fact) => `${fact.path}:${fact.line}:${fact.column}:${fact.kind}:${fact.signal ?? ""}`));
+  for (let index = lifecycle.length - 1; index >= 0; index -= 1) {
+    const fact = lifecycle[index];
+    if (!fact.reachable && reachableLifecycleSites.has(`${fact.path}:${fact.line}:${fact.column}:${fact.kind}:${fact.signal ?? ""}`)) lifecycle.splice(index, 1);
+  }
+  return { routes, registrations, lifecycle, unknown, errors };
+}

@@ -18,7 +18,9 @@ export function validateDeclarations(schema, value, field = "") {
   if (schema.enum && !schema.enum.includes(value)) issue("enum", `Choose one of ${schema.enum.map((entry) => JSON.stringify(entry)).join(", ")}.`);
   if (schema.not && matches(schema.not)) issue("not", "This declaration is reserved or incompatible with the selected contract.");
   if (schema.anyOf && !schema.anyOf.some(matches)) {
-    const branch = schema.anyOf.find((candidate) => candidate.type && [].concat(candidate.type).some((type) => typeMatches(value, type)));
+    const candidates = schema.anyOf.filter((candidate) => candidate.type && [].concat(candidate.type).some((type) => typeMatches(value, type)));
+    const branch = candidates.find((candidate) => value && typeof value === "object" &&
+      Object.entries(candidate.properties ?? {}).some(([key, property]) => Object.hasOwn(property, "const") && value[key] === property.const)) ?? candidates[0];
     if (branch) issues.push(...validateDeclarations(branch, value, field));
     else issue("anyOf", "Declaration does not match an allowed shape.");
   }
