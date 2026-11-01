@@ -192,6 +192,87 @@ describe("R2 shared workspace resolver", () => {
     expect(observe([project]).edges[0]).toMatchObject({ kind: "type", runtime: "erased" });
   });
 
+  it("reuses only parsed syntax facts while resolving changed exports and host conditions afresh", () => {
+    const { root, config, inventory } = fixture();
+    const cacheParent = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-import-facts-"));
+    roots.push(cacheParent);
+    const cacheDirectory = path.join(cacheParent, "cache");
+    write(root, "packages/nested/contracts/src/next.ts", "export const order = 1;\n");
+    write(root, "packages/nested/contracts/src/browser.ts", "export const order = 2;\n");
+    const contractProject = { path: "packages/nested/contracts/tsconfig.json", workspaceId: "contracts",
+      options: { rootDir: path.join(root, "packages/nested/contracts/src"), outDir: path.join(root, "packages/nested/contracts/dist") },
+      fileNames: ["index.ts", "next.ts", "browser.ts"].map((name) => path.join(root, "packages/nested/contracts/src", name)) };
+    const observe = (sourceInventory = inventory()) => observeWorkspaceImports({ root, config, inventory: sourceInventory,
+      projects: [contractProject], resolverContext: createResolverContext(), cacheDirectory });
+    write(root, "services/api/src/main.ts", "import { order } from '@shop/contracts';\nvoid order;\n");
+
+    const cold = observe();
+    const warm = observe();
+    expect(cold.edges).toEqual(warm.edges);
+    expect(cold.cache).toMatchObject({ kind: "import-syntax", misses: expect.any(Number), writes: expect.any(Number) });
+    expect(warm.cache.hits).toBeGreaterThan(0);
+    const firstEdge = warm.edges.find((edge) => edge.path === "services/api/src/main.ts");
+    expect(firstEdge.status).toBe("missing-artifact");
+
+    write(root, "packages/nested/contracts/package.json", { name: "@shop/contracts", version: "1.0.0", type: "module",
+      exports: { ".": { types: "./dist/index.d.ts", browser: "./dist/browser.js", node: { import: "./dist/next.js", require: "./dist/index.cjs" } },
+        "./features/*": "./src/*.js", "./features/private/*": null }, imports: { "#local": "./src/internal.js" } });
+    write(root, "packages/nested/contracts/dist/next.js", "export const order = 1;\n");
+    write(root, "packages/nested/contracts/dist/browser.js", "export const order = 2;\n");
+    const nodeGraph = observe();
+    expect(nodeGraph.edges.find((edge) => edge.path === "services/api/src/main.ts"))
+      .toMatchObject({ status: "resolved", target: "packages/nested/contracts/dist/next.js" });
+
+    const browserInventory = inventory();
+    browserInventory.files.find((file) => file.path === "services/api/src/main.ts").hosts = ["browser"];
+    const browserGraph = observe(browserInventory);
+    expect(browserGraph.edges.find((edge) => edge.path === "services/api/src/main.ts"))
+      .toMatchObject({ status: "resolved", target: "packages/nested/contracts/dist/browser.js" });
+  });
+
+  it("keys syntax facts by source bytes even when a source file keeps its mtime", () => {
+    const { root, config, inventory } = fixture();
+    const cacheParent = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-import-facts-"));
+    roots.push(cacheParent);
+    const cacheDirectory = path.join(cacheParent, "cache");
+    const observe = () => observeWorkspaceImports({ root, config, inventory: inventory(), projects: [],
+      resolverContext: createResolverContext(), cacheDirectory });
+    const filename = path.join(root, "services/api/src/main.ts");
+    write(root, "services/api/src/main.ts", "import './first.js';\n");
+    const initial = fs.statSync(filename);
+    const first = observe();
+    write(root, "services/api/src/main.ts", "import './other.js';\n");
+    fs.utimesSync(filename, initial.atime, initial.mtime);
+    const edited = observe();
+    expect(edited.edges.find((edge) => edge.path === "services/api/src/main.ts").specifier).toBe("./other.js");
+    expect(edited.cache.misses).toBeGreaterThan(0);
+    expect(first.edges.find((edge) => edge.path === "services/api/src/main.ts").specifier).toBe("./first.js");
+  });
+
+  it("re-resolves cached syntax after project path configuration changes", () => {
+    const { root, config, inventory } = fixture();
+    const cacheParent = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-import-facts-"));
+    roots.push(cacheParent);
+    const cacheDirectory = path.join(cacheParent, "cache");
+    const importer = path.join(root, "services/api/src/main.ts");
+    write(root, "services/api/src/main.ts", "import { value } from '@local/value';\nvoid value;\n");
+    write(root, "services/api/src/first/value.ts", "export const value = 1;\n");
+    write(root, "services/api/src/second/value.ts", "export const value = 2;\n");
+    const project = { path: "services/api/tsconfig.json", workspaceId: "api", fileNames: [importer],
+      options: { baseUrl: root, paths: { "@local/*": ["services/api/src/first/*"] } } };
+    const observe = () => observeWorkspaceImports({ root, config, inventory: inventory(), projects: [project],
+      resolverContext: createResolverContext(), cacheDirectory });
+
+    const first = observe();
+    const firstEdge = first.edges.find((edge) => edge.path === "services/api/src/main.ts");
+    expect(firstEdge).toMatchObject({ status: "resolved", target: "services/api/src/first/value.ts" });
+    project.options.paths["@local/*"] = ["services/api/src/second/*"];
+    const second = observe();
+    expect(second.cache.hits).toBeGreaterThan(0);
+    expect(second.edges.find((edge) => edge.path === "services/api/src/main.ts"))
+      .toMatchObject({ status: "resolved", target: "services/api/src/second/value.ts" });
+  });
+
   it("treats Vite config imports as tooling while preserving production dependency findings", () => {
     const { root, config, inventory } = fixture();
     write(root, "services/api/package.json", {

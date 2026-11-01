@@ -5,6 +5,7 @@ import { minimatch } from "minimatch";
 import { analysisStages } from "#src/application/analysis/stages.js";
 import { createExecutionRecord } from "#src/application/analysis/execution-evidence.js";
 import { resolveRepositoryConfig } from "#src/domain/configuration/resolve-config.js";
+import { providerCompatibilityIssue } from "#src/domain/architecture/provider-compatibility.js";
 import { getRuleControl } from "#src/domain/rules/rule-controls.js";
 import { runWorkspaceClientLint } from "#src/infrastructure/eslint/workspace-client-lint.js";
 import { checkClientTesting } from "#src/infrastructure/repository/checks/client-testing.js";
@@ -227,6 +228,7 @@ export async function runWorkspaceClientAnalysis({
   writeOutput = () => {},
   projects = [],
   timeoutMs = DEFAULT_TIMEOUT_MS,
+  toolchain,
 } = {}) {
   void writeOutput;
   if (typeof root !== "string" || !Array.isArray(inventory?.files)) {
@@ -338,6 +340,11 @@ export async function runWorkspaceClientAnalysis({
       } else if (clientConfig.tools.eslint.enabled === false) {
         execution.push(record({ executor: eslintExecutor, application: { ...application, owner }, status: "disabled",
           description: `ESLint is disabled for application ${application.id}.` }));
+      } else if (providerCompatibilityIssue(toolchain, "eslint")) {
+        const message = providerCompatibilityIssue(toolchain, "eslint");
+        errors.push({ stage: "eslint", code: "unsupported-provider", message, owner });
+        execution.push(record({ executor: eslintExecutor, application: { ...application, owner }, status: "failed",
+          description: "ESLint could not run because the selected provider is unsupported.", error: message }));
       } else if (clientFiles.length === 0) {
         const message = `Inventory has no owned source files for application ${application.id}; ESLint scope is unknown.`;
         errors.push({ stage: "eslint", message, owner });

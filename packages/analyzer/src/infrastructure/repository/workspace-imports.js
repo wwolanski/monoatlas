@@ -1,17 +1,19 @@
 import fs from "node:fs";
 import path from "node:path";
+import { createHash } from "node:crypto";
 import ts from "typescript";
 import { createWorkspaceResolver } from "#src/infrastructure/repository/workspace-resolver.js";
 import { resolveRepositoryOwner } from "#src/domain/architecture/repository-model.js";
 import { collectPackageContractFacts } from "#src/infrastructure/repository/package-contract-facts.js";
+import { createImportFactsCache } from "#src/infrastructure/repository/import-facts-cache.js";
 
 const typeDeclaration = /\.d\.[cm]?ts$/;
 const literalText = (node) => ts.isStringLiteralLike(node) ? node.text : null;
 const typeOnlyBindings = (clause) => clause?.isTypeOnly || !clause?.name && clause?.namedBindings && ts.isNamedImports(clause.namedBindings) &&
   clause.namedBindings.elements.length > 0 && clause.namedBindings.elements.every((element) => element.isTypeOnly);
 
-function importsInFile(source, filename) {
-  const sourceFile = ts.createSourceFile(filename, source, ts.ScriptTarget.Latest, true);
+function importsInFile(source, filename, scriptKind) {
+  const sourceFile = ts.createSourceFile(filename, source, ts.ScriptTarget.Latest, true, scriptKind);
   const imports = [];
   let requireShadowed = false;
   const requireAliases = new Set();
@@ -59,14 +61,29 @@ function importsInFile(source, filename) {
   })) };
 }
 
+const importFactsRecognizerDigest = createHash("sha256").update([
+  importsInFile.toString(), typeDeclaration.toString(), literalText.toString(), typeOnlyBindings.toString(),
+].join("\0")).digest("hex");
+
 /** Adapter facts retain unknown candidates instead of inventing resolved edges. */
-export function observeWorkspaceImports({ root, config, inventory, projects, resolverContext }) {
+export function observeWorkspaceImports({ root, config, inventory, projects, resolverContext, cacheDirectory }) {
   const resolver = createWorkspaceResolver({ root, config, inventory, projects, resolverContext });
+  const cache = cacheDirectory ? createImportFactsCache({ root, cacheDirectory,
+    recognizerDigest: importFactsRecognizerDigest, typescriptVersion: ts.version }) : null;
   const edges = [];
   const errors = [];
   for (const file of inventory.files) {
     let parsed;
-    try { parsed = importsInFile(fs.readFileSync(path.resolve(root, file.path), "utf8"), file.path); }
+    try {
+      const source = fs.readFileSync(path.resolve(root, file.path), "utf8");
+      const scriptKind = ts.getScriptKindFromFileName(file.path);
+      const cached = cache?.get({ relativePath: file.path, scriptKind, source });
+      if (cached?.facts) parsed = { imports: cached.facts, errors: [] };
+      else {
+        parsed = importsInFile(source, file.path, scriptKind);
+        if (cache && parsed.errors.length === 0 && !parsed.imports.some((fact) => fact.unknown)) cache.set(cached.key, parsed.imports);
+      }
+    }
     catch (error) { errors.push({ stage: "workspace-imports", code: "read-error", field: file.path, message: error.message }); continue; }
     errors.push(...parsed.errors);
     if (parsed.errors.length) continue;
@@ -96,5 +113,6 @@ export function observeWorkspaceImports({ root, config, inventory, projects, res
       code: edge.status, field: edge.path, line: edge.line, specifier: edge.specifier, message: edge.reason, conditions: edge.conditions })),
       ...packageContractFacts.prerequisites],
     projects: projects.map((project) => ({ path: project.path, workspaceId: project.workspaceId, owner: project.owner, references: project.references })),
+    ...(cache ? { cache: { ...cache.stats } } : {}),
   };
 }

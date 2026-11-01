@@ -3,6 +3,7 @@ import path from "node:path";
 import { minimatch } from "minimatch";
 
 import { createExecutionRecord } from "#src/application/analysis/execution-evidence.js";
+import { providerCompatibilityIssue } from "#src/domain/architecture/provider-compatibility.js";
 import { resolveRepositoryConfig } from "#src/domain/configuration/resolve-config.js";
 import { isIgnoredPath } from "#src/infrastructure/repository/ignored-path.js";
 import { runWorkspaceClientLint } from "#src/infrastructure/eslint/workspace-client-lint.js";
@@ -159,6 +160,7 @@ export function runWorkspacePackageAnalysis({
   command = "check",
   eslintArgs = [],
   timeoutMs = 120_000,
+  toolchain,
 } = {}) {
   if (typeof root !== "string") {
     throw new TypeError("Package analysis requires a repository root.");
@@ -195,6 +197,13 @@ export function runWorkspacePackageAnalysis({
     if (pkg.policy?.enabled === false) {
       execution.push(record({ owner, status: "disabled", paths: relativeFiles,
         description: `Package policy is disabled for package ${owner.packageId}.` }));
+      continue;
+    }
+    const compatibilityIssue = providerCompatibilityIssue(toolchain, "eslint");
+    if (compatibilityIssue) {
+      errors.push({ stage: "eslint", code: "unsupported-provider", message: compatibilityIssue, owner: structuredClone(owner) });
+      execution.push(record({ owner, status: "failed", paths: relativeFiles,
+        description: "ESLint could not run because the selected provider is unsupported.", error: compatibilityIssue }));
       continue;
     }
     if (rejectedArguments.length) {

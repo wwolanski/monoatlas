@@ -1,6 +1,12 @@
+import path from "node:path";
 import { commandCatalog, commandUsage } from "#cli/command-catalog.js";
 
 const ownedFlags = new Set(Object.values(commandCatalog).flatMap(({ options }) => Object.keys(options)));
+const analysisCommands = new Set(["check", "lint", "repo", "typecheck", "dead-code"]);
+const analysisValueFlags = new Set([
+  "--owner", "--affected", "--workers", "--memory-budget", "--worker-memory", "--timeout", "--analysis-cache",
+]);
+const positiveIntegerFlags = new Set(["--workers", "--memory-budget", "--worker-memory", "--timeout"]);
 
 function argumentError(command, message) {
   const ruleHint = command === "rules" ? " Use repoatlas inspect-rule <ID> for full rule metadata." : "";
@@ -34,6 +40,10 @@ export function parseArguments(argv) {
   const definition = commandCatalog[command];
   let format;
   const forwarded = [];
+  const owners = [];
+  const affectedPaths = [];
+  const execution = {};
+  let cacheDirectory;
   for (let index = 0; index < args.length; index += 1) {
     const argument = args[index];
     if (argument === "--" && definition.passthrough) {
@@ -64,11 +74,41 @@ export function parseArguments(argv) {
     const value = inline ?? args[++index];
     if (!value || (value.startsWith("-") && !(flag === "--design" && value === "-"))) throw argumentError(command, `${flag} requires ${option.value}`);
     if (flag === "--format") format = value;
-    else if (inline === undefined) forwarded.push(argument, value);
+    else if (analysisCommands.has(command) && analysisValueFlags.has(flag)) {
+      if (positiveIntegerFlags.has(flag)) {
+        if (!/^[1-9]\d*$/.test(value) || !Number.isSafeInteger(Number(value))) {
+          throw argumentError(command, `${flag} must be a positive integer`);
+        }
+        const property = {
+          "--workers": "concurrency",
+          "--memory-budget": "memoryBudgetMb",
+          "--worker-memory": "workerMemoryMb",
+          "--timeout": "timeoutMs",
+        }[flag];
+        if (Object.hasOwn(execution, property)) throw argumentError(command, `${flag} may only be specified once`);
+        execution[property] = Number(value);
+      } else if (flag === "--owner") owners.push(value);
+      else if (flag === "--affected") affectedPaths.push(value);
+      else if (flag === "--analysis-cache") {
+        if (cacheDirectory !== undefined) throw argumentError(command, `${flag} may only be specified once`);
+        cacheDirectory = path.resolve(process.cwd(), value);
+      }
+    } else if (inline === undefined) forwarded.push(argument, value);
     else forwarded.push(argument);
   }
   if (format !== undefined && !["text", "json"].includes(format)) {
     throw argumentError(command, '--format must be either "text" or "json"');
   }
-  return { command, format, forwarded };
+  if (owners.length && affectedPaths.length) {
+    throw argumentError(command, "--owner and --affected are mutually exclusive");
+  }
+  const scope = owners.length ? { mode: "selected", owners } : affectedPaths.length ? { mode: "affected", paths: affectedPaths } : undefined;
+  return {
+    command,
+    format,
+    forwarded,
+    scope,
+    execution: Object.keys(execution).length ? execution : undefined,
+    cacheDirectory,
+  };
 }

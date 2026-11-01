@@ -7,10 +7,15 @@ import { runWorkspaceTools } from "#src/composition/workspace-tools.js";
 import { runWorkspaceClientAnalysis } from "#src/composition/workspace-client-analysis.js";
 import { runWorkspaceServerAnalysis } from "#src/composition/workspace-server-analysis.js";
 import { runWorkspaceSystemAnalysis } from "#src/composition/workspace-system-analysis.js";
+import { runWorkspaceProviderPool } from "#src/infrastructure/repository/provider-pool.js";
+import { measureAnalysisStage, fingerprintAnalysisEvidence } from "#src/infrastructure/repository/analysis-measurement.js";
+import { describeAnalysisToolchain } from "#src/infrastructure/repository/analysis-toolchain.js";
 
 export function analyzeRepositoryWorkspace(context) {
   return analyzeWorkspace({ discover: discoverWorkspaceInventory, fingerprint: workspaceInputFingerprint,
     discoverProjects: discoverWorkspaceProjects, observe: observeWorkspaceImports, evaluate: checkWorkspaceGraph,
     runTools: runWorkspaceTools, runClients: runWorkspaceClientAnalysis, runServers: runWorkspaceServerAnalysis,
-    runSystem: runWorkspaceSystemAnalysis }, context);
+    runSystem: runWorkspaceSystemAnalysis, runProviders: runWorkspaceProviderPool,
+    measure: measureAnalysisStage, describeToolchain: describeAnalysisToolchain,
+    evidenceFingerprint: fingerprintAnalysisEvidence }, context);
 }

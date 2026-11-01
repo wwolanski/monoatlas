@@ -180,6 +180,13 @@ function assertV2(result, enabledTools = new Set()) {
   }
 }
 
+function canonicalRepositoryReport(report) {
+  const canonical = structuredClone(report);
+  delete canonical.performance;
+  if (canonical.graph && typeof canonical.graph === "object") delete canonical.graph.cache;
+  return canonical;
+}
+
 function assertDiagnostic(result, ruleId, file) {
   assert.ok(result.diagnostics.some((entry) => entry.ruleId === ruleId && entry.location?.file === file),
     `Expected ${ruleId} at ${file}; saw ${JSON.stringify(result.diagnostics)}`);
@@ -238,7 +245,10 @@ try {
     assert.ok(!fromRoot.diagnostics.some(({ ruleId }) => ruleId === "STRUCTURE-003"),
       `${manager.id} valid workspace node_modules symlink must not be reported as STRUCTURE-003`);
     const fromSubdirectory = cliCommand(cli, root, path.join(root, "apps/client"), ["check"]).json;
-    assert.deepEqual(fromSubdirectory, fromRoot, `${manager.id} CLI must resolve the same repository root and stable report from a workspace subdirectory`);
+    assert.equal(fromSubdirectory.evidenceFingerprint, fromRoot.evidenceFingerprint,
+      `${manager.id} CLI root discovery must preserve the evidence fingerprint from a workspace subdirectory`);
+    assert.deepEqual(canonicalRepositoryReport(fromSubdirectory), canonicalRepositoryReport(fromRoot),
+      `${manager.id} CLI must resolve the same full report from a workspace subdirectory, excluding only root performance and graph.cache`);
     const beforeInspect = snapshot(root);
     const inspect = cliCommand(cli, root, path.join(root, "apps/client"), ["inspect", clientSource]).json;
     assert.equal(inspect.analysis?.status, "not-run", `${manager.id} inspect stays static and does not execute analysis`);

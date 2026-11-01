@@ -18,12 +18,16 @@ export async function runRepoAtlas({
   argv = [],
   write = (message) => console.log(message),
   writeOutput,
+  signal,
 } = {}) {
   const {
     command,
     helpCommand,
     format: requestedFormat,
     forwarded,
+    scope,
+    execution,
+    cacheDirectory,
   } = parseArguments(argv);
 
   if (command === "help") {
@@ -110,13 +114,37 @@ export async function runRepoAtlas({
 
   // Keep writes from the analyzer in their original order across both streams.
   const events = [];
-  const result = await analyzeRepository({
-    root: repositoryRoot,
-    command,
-    eslintArgs: forwarded,
-    write: (message) => events.push({ type: "line", message }),
-    writeOutput: (message, stream) => events.push({ type: "output", message, stream }),
-  });
+  const abortController = execution && !signal ? new AbortController() : null;
+  const abortOnSignal = (name) => {
+    const reason = new Error(`Received ${name}`);
+    reason.name = "AbortError";
+    abortController?.abort(reason);
+  };
+  const onSigint = () => abortOnSignal("SIGINT");
+  const onSigterm = () => abortOnSignal("SIGTERM");
+  if (abortController) {
+    process.on("SIGINT", onSigint);
+    process.on("SIGTERM", onSigterm);
+  }
+  let result;
+  try {
+    result = await analyzeRepository({
+      root: repositoryRoot,
+      command,
+      eslintArgs: forwarded,
+      ...(scope ? { scope } : {}),
+      ...(execution ? { execution } : {}),
+      ...(cacheDirectory ? { cacheDirectory } : {}),
+      ...(signal || abortController ? { signal: signal ?? abortController.signal } : {}),
+      write: (message) => events.push({ type: "line", message }),
+      writeOutput: (message, stream) => events.push({ type: "output", message, stream }),
+    });
+  } finally {
+    if (abortController) {
+      process.removeListener("SIGINT", onSigint);
+      process.removeListener("SIGTERM", onSigterm);
+    }
+  }
   const format = requestedFormat ?? result.format;
   if (result.apiVersion === "repoatlas.analysis/v2") {
     if (format === "json") write(JSON.stringify(result));
@@ -126,6 +154,16 @@ export async function runRepoAtlas({
       for (const error of result.errors) write(`ERROR ${error.stage}${error.field ? ` ${error.field}` : ""}\n${error.message}`);
       for (const record of result.execution.records) write(`${JSON.stringify(record.owner)} ${record.executor.provider}/${record.executor.rule}: ${record.status} (${record.scope.coverage})`);
       for (const limitation of result.limitations) write(typeof limitation === "string" ? limitation : limitation.message);
+      const analysisScope = result.scope;
+      if (!analysisScope || analysisScope.mode === "full" && analysisScope.requested == null) {
+        write("Analysis scope: full (scope omitted)");
+      } else {
+        const selected = analysisScope.selectedWorkspaceIds ?? analysisScope.selected ?? [];
+        write(`Analysis scope: ${analysisScope.mode ?? "unknown"}${selected.length ? `; selected owners: ${selected.join(", ")}` : ""}`);
+      }
+      for (const reason of analysisScope?.fallbackReasons ?? []) {
+        write(`Scope fallback: ${typeof reason === "string" ? reason : reason.message ?? JSON.stringify(reason)}`);
+      }
       write(`Unknown imports: ${result.unknown.length}; coverage applies to selected executors and owners.`);
     }
     return result;

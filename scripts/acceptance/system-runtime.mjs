@@ -954,7 +954,9 @@ async function verifyBrowserNotes(fixture, server, { authToken, apiUrl, expected
   try {
     const response = await page.goto(server.clientOrigin, { waitUntil: "networkidle" });
     assert.equal(response?.status(), 200, "Vite must serve the installed consumer application");
-    assert.equal(await page.getByLabel("Title").count(), 1, "notes form needs an accessible Title label");
+    const titleInput = page.getByLabel("Title");
+    await titleInput.first().waitFor({ state: "visible", timeout: 15_000 });
+    assert.equal(await titleInput.count(), 1, "notes form needs an accessible Title label");
     assert.equal(await page.getByRole("button", { name: "Add note" }).count(), 1);
     if (authToken) {
       assert.equal(await page.getByLabel("Access token").count(), 1, "auth-enabled client must expose an Access token label");
@@ -962,7 +964,7 @@ async function verifyBrowserNotes(fixture, server, { authToken, apiUrl, expected
     } else {
       assert.equal(await page.getByLabel("Access token").count(), 0, "auth-disabled client must not expose token configuration");
     }
-    await page.getByLabel("Title").fill("S093 browser note");
+    await titleInput.fill("S093 browser note");
     const tagInput = page.getByLabel(/tag/i);
     const hasTagInput = await tagInput.count() > 0;
     if (hasTagInput) await tagInput.fill("browser");
@@ -1848,6 +1850,129 @@ async function verifyStartProcess(fixture) {
   }
 }
 
+function copyProductionFiles(fixture, artifactRoot) {
+  const rootManifest = readJson(path.join(fixture.root, "package.json"));
+  const workspacePaths = ["apps/api", "packages/contracts", "packages/core"];
+  const allowedFiles = new Set(["package.json"]);
+  const productionRoot = {
+    name: "repoatlas-system-production-artifact",
+    version: rootManifest.version,
+    private: true,
+    type: "module",
+    ...(rootManifest.engines ? { engines: rootManifest.engines } : {}),
+    workspaces: workspacePaths,
+    scripts: { start: "npm start --workspace @example/api" },
+  };
+  jsonFile(artifactRoot, "package.json", productionRoot);
+  for (const relative of workspacePaths) {
+    const sourceManifest = readJson(path.join(fixture.root, relative, "package.json"));
+    const manifest = { ...sourceManifest };
+    delete manifest.devDependencies;
+    delete manifest.scripts?.build;
+    delete manifest.scripts?.dev;
+    delete manifest.scripts?.test;
+    delete manifest.scripts?.typecheck;
+    delete manifest.scripts?.generate;
+    jsonFile(artifactRoot, `${relative}/package.json`, manifest);
+    allowedFiles.add(`${relative}/package.json`);
+    const sourceDist = path.join(fixture.root, relative, "dist");
+    const targetDist = path.join(artifactRoot, relative, "dist");
+    assert.ok(fs.statSync(sourceDist).isDirectory(), `${relative} must have emitted production files`);
+    const collect = (directory, target, prefix) => {
+      for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+        const child = path.posix.join(prefix, entry.name);
+        if (entry.name === "tests") continue;
+        if (entry.isDirectory()) collect(path.join(directory, entry.name), path.join(target, entry.name), child);
+        else if (entry.isFile()) {
+          if (entry.name.endsWith(".map")) continue;
+          fs.mkdirSync(target, { recursive: true });
+          fs.copyFileSync(path.join(directory, entry.name), path.join(target, entry.name));
+          allowedFiles.add(child);
+        }
+        else assert.fail(`Production artifact cannot contain a non-file output: ${child}`);
+      }
+    };
+    collect(sourceDist, targetDist, `${relative}/dist`);
+  }
+  const actualFiles = [];
+  const visit = (directory, prefix = "") => {
+    for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+      const child = path.posix.join(prefix, entry.name);
+      if (entry.isDirectory()) visit(path.join(directory, entry.name), child);
+      else if (entry.isFile()) actualFiles.push(child);
+      else assert.fail(`Production artifact cannot contain a non-file output: ${child}`);
+    }
+  };
+  visit(artifactRoot);
+  assert.deepEqual(actualFiles.sort(), [...allowedFiles].sort(), "production artifact must contain only package manifests and emitted dist files");
+  assert.ok(!actualFiles.some((filename) => !filename.split("/").includes("dist") && /(^|\/)(?:src|tests|scripts|node_modules)\//.test(filename)),
+    "production artifact must not contain source, tests, scripts, or preinstalled dependencies");
+  return actualFiles;
+}
+
+async function verifyProductionArtifact(fixture) {
+  const artifactRoot = path.join(scratch, "production-artifact");
+  fs.mkdirSync(artifactRoot);
+  const files = copyProductionFiles(fixture, artifactRoot);
+  const beforeInstall = files.map((relative) => ({ path: relative, sha256: sha256(fs.readFileSync(path.join(artifactRoot, relative))) }));
+  run(npm, ["install", "--omit=dev", "--no-audit", "--no-fund"], artifactRoot, { timeoutMs: 300_000 });
+  const installedRequire = createRequire(path.join(artifactRoot, "package.json"));
+  assert.ok(installedRequire.resolve("fastify"), "production install must include the API's runtime framework");
+  assert.throws(() => installedRequire.resolve("typescript"), "production install must omit build tooling");
+  assert.throws(() => installedRequire.resolve("@repoatlas/cli"), "production install must not depend on RepoAtlas at runtime");
+
+  const port = await availablePort();
+  const apiUrl = `http://127.0.0.1:${port}`;
+  const child = startProcess(npm, ["run", "start"], artifactRoot, { HOST: "127.0.0.1", PORT: String(port) }, { detached: true });
+  children.add(child);
+  try {
+    const health = await waitForHttp(child, `${apiUrl}/health`);
+    assert.equal(health.status, 200, "production artifact health endpoint must respond");
+    const created = await fetch(`${apiUrl}/api/v1/notes`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ title: "production artifact note", tag: "smoke" }),
+    });
+    assert.equal(created.status, 201, "production artifact must complete a business write");
+    const note = await created.json();
+    assertNoteDto(note, { title: "production artifact note", tag: "smoke" });
+    const listed = await fetch(`${apiUrl}/api/v1/notes`);
+    assert.equal(listed.status, 200);
+    assert.ok((await listed.json()).some(({ id }) => id === note.id), "production artifact must read back the created business record");
+    const stopped = await stopProcess(child, "SIGTERM", 20_000, { processGroup: true });
+    children.delete(child);
+    assert.ok(stopped.code === 0 || stopped.signal === "SIGTERM", `production process should stop cleanly: ${JSON.stringify(stopped)}\n${child.stderrText}`);
+    await assertHttpUnavailable(`${apiUrl}/health`);
+  } finally {
+    if (child.exitCode === null && child.signalCode === null) {
+      await stopProcess(child, "SIGKILL", 5_000, { processGroup: true }).catch(() => {});
+      children.delete(child);
+    }
+  }
+  const installedFiles = [];
+  const visit = (directory, prefix = "") => {
+    for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+      const childPath = path.posix.join(prefix, entry.name);
+      if (childPath === "node_modules") continue;
+      if (entry.isDirectory()) visit(path.join(directory, entry.name), childPath);
+      else if (entry.isFile()) installedFiles.push(childPath);
+    }
+  };
+  visit(artifactRoot);
+  assert.ok(!installedFiles.some((filename) => !filename.split("/").includes("dist") && /(^|\/)(?:src|tests|scripts)\//.test(filename)),
+    "production install and runtime must not require source files");
+  record("R10 production artifact", {
+    sourceCheckout: false,
+    copiedContents: "package manifests and emitted dist only",
+    install: "npm install --omit=dev",
+    buildToolsPresent: false,
+    healthStatus: 200,
+    businessFlow: "POST note and GET read-back passed",
+    shutdown: "SIGTERM and port closure passed",
+    files: beforeInstall,
+  });
+}
+
 async function verifyDatabaseUnavailable(fixture, server, cluster, validToken) {
   stopPostgres(cluster);
   try {
@@ -1952,6 +2077,13 @@ async function main() {
   const basePackages = assertIntegrationManifest(base, makeIntegrations());
   assert.ok(!Object.hasOwn(basePackages, "@fastify/jwt"));
   runBuildChecks(base);
+  await verifyProductionArtifact(base);
+  if (process.env.REPOATLAS_SYSTEM_ARTIFACT_ONLY === "1") {
+    successful = true;
+    evidence.scratch = keepScratch ? scratch : "removed-on-exit";
+    process.stdout.write(`${JSON.stringify(evidence, null, 2)}\n`);
+    return;
+  }
   verifyBaseSystemRuleProbes(installed, base);
   const emittedBundles = fs.readdirSync(path.join(base.root, "apps/client/dist/assets"))
     .map((name) => path.join(base.root, "apps/client/dist/assets", name)).filter((filename) => fs.statSync(filename).isFile());

@@ -162,9 +162,11 @@ export function discoverWorkspaceInventory({ root, config }) {
 /** Re-enumeration includes additions/deletions, not just the files seen at start. */
 export function workspaceInputFingerprint(root, observedPaths = []) {
   const directories = [];
-  const files = walk(root, [], ".", [], directories).filter((filename) => sourcePattern.test(filename) || /(?:\.json|\.ya?ml|\.lock)$/.test(filename));
+  const issues = [];
+  const files = walk(root, issues, ".", [], directories);
   const hash = createHash("sha256");
   for (const directory of directories) hash.update(`directory:${directory}\0`);
+  for (const issue of issues) hash.update(`unobserved:${issue.code}:${issue.field}\0`);
   for (const filename of files) hash.update(filename).update("\0").update(fs.readFileSync(path.join(root, filename))).update("\0");
   for (const filename of [...new Set(observedPaths)].sort()) {
     const absolute = path.resolve(root, filename);

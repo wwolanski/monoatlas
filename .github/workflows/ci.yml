@@ -1,0 +1,92 @@
+name: RepoAtlas CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  full-linux:
+    name: Full gates and scale performance (Node 24, Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.x
+          cache: npm
+      - name: Install pinned Corepack workspace runner
+        run: npm install --global --no-audit --no-fund corepack@0.35.0
+      - name: Install locked workspace
+        run: npm ci
+      - name: Install browser and database prerequisites
+        run: |
+          npx playwright install --with-deps chromium
+          sudo apt-get update
+          sudo apt-get install -y postgresql-16
+      - name: Build web prerequisites
+        run: npm run build:web
+      - name: Run repository check
+        env:
+          REPOATLAS_ACCEPTANCE_OFFLINE: '0'
+        run: set -o pipefail; npm run check 2>&1 | tee "$RUNNER_TEMP/check.log"
+      - name: Run full installed-consumer acceptance
+        env:
+          REPOATLAS_ACCEPTANCE_OFFLINE: '0'
+          REPOATLAS_SCALING_ACCEPTANCE_RECEIPT: ${{ runner.temp }}/r10-scaling.json
+          REPOATLAS_SYSTEM_ACCEPTANCE_RECEIPT: ${{ runner.temp }}/r10-system.json
+          REPOATLAS_PILOT_REPORT: ${{ runner.temp }}/r10-pilot.json
+        run: set -o pipefail; npm run test:acceptance 2>&1 | tee "$RUNNER_TEMP/acceptance.log"
+      - name: Measure generated v2 scale corpora
+        run: set -o pipefail; node scripts/performance/benchmark.mjs --verify-repeat --output "$RUNNER_TEMP/r10-performance.json" 2>&1 | tee "$RUNNER_TEMP/performance.log"
+      - name: Upload CI evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: r10-evidence-node24-linux
+          path: |
+            ${{ runner.temp }}/r10-*.json
+            ${{ runner.temp }}/check.log
+            ${{ runner.temp }}/acceptance.log
+            ${{ runner.temp }}/performance.log
+          if-no-files-found: warn
+          retention-days: 90
+
+  compatibility-smoke:
+    name: Compatibility smoke (${{ matrix.lane }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - lane: Node 22 compatibility
+            os: ubuntu-latest
+            node: 22.x
+          - lane: Node 26 candidate (R11 support pending)
+            os: ubuntu-latest
+            node: 26.x
+          - lane: macOS Node 24
+            os: macos-latest
+            node: 24.x
+          - lane: Windows Node 24
+            os: windows-latest
+            node: 24.x
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - name: Install locked workspace
+        run: npm ci
+      - name: Install pinned Corepack workspace runner
+        run: npm install --global --no-audit --no-fund corepack@0.35.0
+      - name: Build web prerequisites
+        run: npm run build:web
+      - name: Run workspace and installed-consumer smoke
+        run: npm run test:acceptance:workspace-graph

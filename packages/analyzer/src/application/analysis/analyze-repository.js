@@ -45,6 +45,10 @@ export async function analyzeRepository(operations, {
   root,
   command = "check",
   eslintArgs = [],
+  scope,
+  execution: executionOptions,
+  cacheDirectory,
+  signal,
   write = () => {},
   writeOutput = () => {},
 } = {}) {
@@ -72,7 +76,12 @@ export async function analyzeRepository(operations, {
   }
 
   if (config.configVersion === 2) {
-    return operations.analyzeWorkspace({ root: repositoryRoot, config, command, eslintArgs, resolverContext, write, writeOutput });
+    return operations.analyzeWorkspace({ root: repositoryRoot, config, command, eslintArgs, resolverContext, write, writeOutput,
+      scope, execution: executionOptions, cacheDirectory, signal });
+  }
+  if (scope !== undefined || executionOptions !== undefined || cacheDirectory !== undefined || signal !== undefined) {
+    return configurationFailure({ command, root: repositoryRoot, format: config.tools.output.format,
+      issues: [{ field: "analysis", message: "Owner/affected scope, isolated execution, cancellation and import-syntax cache require repository configVersion: 2." }] });
   }
   const format = config.tools.output.format;
   const layoutIssues = validateRepositoryLayout(config, { command });

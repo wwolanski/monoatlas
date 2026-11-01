@@ -5,6 +5,9 @@ import { lintMessageRegistry, validateRuleConfiguration } from "#src/domain/rule
 import { analysisStages } from "#src/application/analysis/stages.js";
 import { packageContractRuleIds } from "#src/domain/architecture/package-contract-graph.js";
 import { repositorySystemInputPaths } from "#src/domain/architecture/system-model.js";
+import { resolveWorkspaceAnalysisScope } from "#src/domain/architecture/analysis-scope.js";
+import { analysisEvidenceData } from "#src/domain/architecture/analysis-evidence.js";
+import { seedDataFingerprint } from "#src/domain/architecture/seed-fingerprint.js";
 
 const nativeRules = analysisStages.find((stage) => stage.id === "workspace-graph").executors.map((executor) => executor.ruleId);
 const ownerRules = (node, graph) => nativeRules.filter((id) => {
@@ -25,8 +28,9 @@ const ownerRules = (node, graph) => nativeRules.filter((id) => {
   return node.owner?.kind === "package";
 });
 
-function nativeRecords(inventory, graph, rulesForPath, selected) {
+function nativeRecords(inventory, graph, rulesForPath, commandSelected, scope) {
   return inventory.nodes.filter((node) => node.managed).flatMap((node) => ownerRules(node, graph).map((ruleId) => {
+    const selected = commandSelected && scope.selectedWorkspaceIds.includes(node.id);
     const enabled = getRuleControl(rulesForPath(node.root), ruleId).enabled;
     const contractRule = ["BOUNDARY-010", "BOUNDARY-045", "BOUNDARY-046", "API-007", "DEPS-016"].includes(ruleId);
     const failed = graph.errors.some((error) => error.workspaceId === node.id ||
@@ -54,6 +58,21 @@ function nativeRecords(inventory, graph, rulesForPath, selected) {
         ? "Declared package-contract entries or production application roots activate this rule. Coverage follows resolved host-specific entries and recognized import/declaration facts; missing artifacts and unknown resolution stay outside observed coverage."
         : "Recognized workspace import facts only; runtime and type edges remain separate. This record does not cover package capabilities or server architecture." },
   }; }));
+}
+
+function scopedContext(context, analysisScope, id) {
+  if (analysisScope.full || !["clients", "servers"].includes(id)) return { ...context, analysisScope };
+  const selected = new Set(analysisScope.selectedWorkspaceIds);
+  return { ...context, analysisScope, config: { ...context.config, model: { ...context.config.model,
+    applications: context.config.model.applications.filter((app) => selected.has(app.workspaceId ?? app.owner?.workspaceId)) } } };
+}
+
+function diagnosticSelected(diagnostic, scope, inventory) {
+  if (scope.full || !diagnostic.location?.file) return true;
+  const file = diagnostic.location.file.replaceAll("\\", "/");
+  const node = [...inventory.nodes].sort((a, b) => b.root.length - a.root.length)
+    .find((node) => node.root === "." || file === node.root || file.startsWith(`${node.root}/`));
+  return !node || scope.selectedWorkspaceIds.includes(node.id);
 }
 
 function systemObservedPaths(model, inventory) {
@@ -93,6 +112,13 @@ export async function analyzeWorkspace(operations, context) {
     execution: { apiVersion: "repoatlas.execution/v2", records: [] }, coverage: null,
     configuration: { status: "resolved", fingerprint: config.model.fingerprint }, repository: config.model,
     limitations: [], unknown: [], freshness: { status: "unknown", fingerprint: null } };
+  result.performance = { apiVersion: "repoatlas.analysis-performance/v1", stages: [], counts: {}, inputFingerprint: null,
+    memoryMetric: "Per-process lifetime maxRSS in KiB; CPU excludes descendants. Provider reservations and heap caps do not bound aggregate process-tree RSS." };
+  const measure = (name, operation) => operations.measure ? operations.measure(name, operation, result.performance.stages) : operation();
+  const fingerprint = () => {
+    result.evidenceFingerprint = measure("serialize-and-fingerprint", () => operations.evidenceFingerprint?.(result) ?? seedDataFingerprint(analysisEvidenceData(result)));
+    return result;
+  };
   if (["lint", "check"].includes(command)) {
     const unsupported = eslintArgs.filter((argument) => !["--checks-only", "--eslint-only"].includes(argument));
     if (unsupported.length || eslintArgs.includes("--checks-only") && eslintArgs.includes("--eslint-only")) {
@@ -102,7 +128,7 @@ export async function analyzeWorkspace(operations, context) {
       result.errors.push({ stage: "eslint", code: "unsupported-arguments", message });
       result.execution.records.push({ executor: { provider: "eslint", integration: "command", rule: "eslint" },
         owner: { kind: "repository" }, status: "failed", scope: { kind: "repository", paths: [], coverage: "unknown", description: message }, error: { message } });
-      return result;
+      return fingerprint();
     }
   }
   let before;
@@ -110,21 +136,48 @@ export async function analyzeWorkspace(operations, context) {
   try {
     validateRuleConfiguration(lintMessageRegistry, config.tooling.rules);
     for (const app of config.model.applications) validateRuleConfiguration(lintMessageRegistry, app.rules);
-    before = operations.fingerprint(root);
-    result.workspace = operations.discover(context);
+    before = measure("fingerprint-before", () => operations.fingerprint(root));
+    result.workspace = measure("discovery", () => operations.discover(context));
   } catch (error) {
     result.errors.push({ stage: "workspace-discovery", code: "input-error", message: error.message });
-    return result;
+    return fingerprint();
   }
   result.errors.push(...result.workspace.issues.map((issue) => ({ stage: "workspace-discovery", ...issue })));
-  if (result.errors.length) return result;
-  const discovered = operations.discoverProjects({ ...context, inventory: result.workspace });
+  if (result.errors.length) return fingerprint();
+  let discovered;
+  try { discovered = measure("projects", () => operations.discoverProjects({ ...context, inventory: result.workspace })); }
+  catch (error) {
+    result.errors.push({ stage: "workspace-projects", code: "provider-error", message: error.message });
+    return fingerprint();
+  }
   result.errors.push(...discovered.errors);
+  if (operations.describeToolchain) {
+    try {
+      result.toolchain = measure("toolchain", () => operations.describeToolchain({ ...context, inventory: result.workspace, projects: discovered.projects }));
+      result.errors.push(...(result.toolchain.errors ?? []).map((error) => ({ stage: "toolchain", ...error })));
+    }
+    catch (error) { result.errors.push({ stage: "toolchain", code: "identity-error", message: error.message }); }
+  }
   const selected = ["check", "repo", "lint"].includes(command) && !eslintArgs.includes("--eslint-only");
-  const graph = selected ? operations.observe({ ...context, inventory: result.workspace, projects: discovered.projects }) : {
-    apiVersion: "repoatlas.workspace-graph/v1", nodes: result.workspace.nodes, edges: [], manifests: [], projects: [], errors: [], unknown: [], prerequisites: [], status: "not-run",
-  };
+  // Affected scope needs the full dependency graph even for a tool-only command.
+  let graph;
+  try {
+    graph = selected || context.scope?.mode === "affected" ? measure("observe", () => operations.observe({ ...context, inventory: result.workspace, projects: discovered.projects })) : {
+      apiVersion: "repoatlas.workspace-graph/v1", nodes: result.workspace.nodes, edges: [], manifests: [], projects: [], errors: [], unknown: [], prerequisites: [], status: "not-run",
+    };
+  } catch (error) {
+    result.errors.push({ stage: "workspace-imports", code: "provider-error", message: error.message });
+    return fingerprint();
+  }
   result.graph = graph;
+  try { result.scope = resolveWorkspaceAnalysisScope({ request: context.scope, inventory: result.workspace, graph, model: config.model }); }
+  catch (error) {
+    result.errors.push({ stage: "analysis-scope", code: "invalid-scope", message: error.message });
+    return fingerprint();
+  }
+  result.performance.counts = { files: result.workspace.files.length, workspaces: result.workspace.nodes.length,
+    edges: graph.edges.length, projects: discovered.projects.length };
+  result.performance.inputFingerprint = before;
   const observedPaths = [...(graph.edges ?? []).flatMap((edge) => [edge.target, edge.installedManifest].filter((filename) => filename && !filename.startsWith("node:") && !edge.status.includes("builtin"))),
     ...(graph.packageContractFacts?.observedPaths ?? []),
     ...discovered.projects.flatMap((project) => [project.path, ...project.fileNames]),
@@ -136,13 +189,35 @@ export async function analyzeWorkspace(operations, context) {
   catch (error) { result.errors.push({ stage: "workspace-inputs", code: "input-error", message: error.message }); }
   result.errors.push(...graph.errors, ...graph.prerequisites);
   try {
-    if (selected) result.diagnostics.push(...operations.evaluate({ graph, root, rulesForPath }));
+    if (selected) result.diagnostics.push(...measure("evaluate", () => operations.evaluate({ graph, root, rulesForPath }))
+      .filter((diagnostic) => diagnosticSelected(diagnostic, result.scope, result.workspace)));
   } catch (error) { result.errors.push({ stage: "workspace-graph", code: "evaluation-error", message: error.message }); }
   result.unknown.push(...graph.unknown);
-  result.execution.records.push(...nativeRecords(result.workspace, graph, rulesForPath, selected));
-  for (const run of [operations.runTools, operations.runClients, operations.runServers, operations.runSystem].filter((operation) => typeof operation === "function")) {
+  result.execution.records.push(...nativeRecords(result.workspace, graph, rulesForPath, selected, result.scope));
+  const baseContext = { ...context, inventory: result.workspace, graph, projects: discovered.projects,
+    timeoutMs: context.execution?.timeoutMs, toolchain: result.toolchain };
+  const providers = [["tools", operations.runTools], ["clients", operations.runClients], ["servers", operations.runServers], ["system", operations.runSystem]]
+    .filter(([, run]) => typeof run === "function");
+  let outputs;
+  if ((context.execution !== undefined || context.signal !== undefined) && operations.runProviders) {
     try {
-      const output = await run({ ...context, inventory: result.workspace, graph, projects: discovered.projects });
+      outputs = await operations.runProviders({ execution: context.execution, signal: context.signal,
+        tasks: providers.map(([id]) => ({ id, context: scopedContext(baseContext, result.scope, id) })) });
+    } catch (error) {
+      outputs = providers.map(([id]) => ({ id, error: { code: "invalid-execution", message: error.message } }));
+    }
+  } else {
+    outputs = [];
+    for (const [id, run] of providers) {
+      try { outputs.push({ id, output: await measure(id, () => run(scopedContext(baseContext, result.scope, id))) }); }
+      catch (error) { outputs.push({ id, error: { code: "provider-error", message: error.message } }); }
+    }
+  }
+  for (const item of outputs) {
+    if (item.performance) result.performance.stages.push(item.performance);
+    if (!item.error) {
+      const output = item.output;
+      result.performance.stages.push(...(output.performance?.stages ?? []));
       result.diagnostics.push(...output.diagnostics);
       result.errors.push(...output.errors);
       result.execution.records.push(...output.execution);
@@ -151,21 +226,24 @@ export async function analyzeWorkspace(operations, context) {
       if (output.server) result.server = output.server;
       if (output.system) result.system = output.system;
       result.unknown.push(...(output.unknown ?? []));
-    } catch (error) {
-      result.errors.push({ stage: "workspace-execution", code: "provider-error", message: error.message });
-      const integration = run === operations.runTools ? "workspace-tools" : run === operations.runClients ? "workspace-clients"
-        : run === operations.runServers ? "workspace-servers" : "workspace-system";
+    } else {
+      const error = item.error;
+      result.errors.push({ stage: "workspace-execution", provider: item.id, code: error.code, message: error.message });
+      const integration = `workspace-${item.id}`;
       result.execution.records.push({ executor: { provider: "repoatlas", integration: "composition", rule: integration },
         owner: { kind: "repository" }, status: "failed", scope: { kind: "repository", paths: [], coverage: "unknown", description: "Provider failed before returning owner records." }, error: { message: error.message } });
     }
   }
   try {
-    const after = operations.fingerprint(root);
-    const observedAfter = operations.fingerprint(root, observedPaths);
-    const current = before === after && observedBefore === observedAfter;
-    result.freshness = { status: current ? "current" : "stale", fingerprint: before, observedFingerprint: after, dependenciesFingerprint: observedBefore };
+    const [after, observedAfter] = measure("fingerprint-after", () => [operations.fingerprint(root), operations.fingerprint(root, observedPaths)]);
+    const toolchainBefore = result.toolchain ? seedDataFingerprint(result.toolchain) : null;
+    const toolchainAfter = result.toolchain ? seedDataFingerprint(measure("toolchain-after", () => operations.describeToolchain({ ...context, inventory: result.workspace, projects: discovered.projects }))) : null;
+    const current = before === after && observedBefore === observedAfter && toolchainBefore === toolchainAfter;
+    result.freshness = { status: current ? "current" : "stale", fingerprint: before, observedFingerprint: after, dependenciesFingerprint: observedBefore,
+      ...(result.toolchain ? { toolchainFingerprint: toolchainBefore, observedToolchainFingerprint: toolchainAfter } : {}) };
     if (!current) result.errors.push({ stage: "workspace-inputs", code: "stale-inputs", message: "Repository inputs changed during analysis; run analysis again against stable inputs." });
   } catch (error) { result.errors.push({ stage: "workspace-inputs", code: "input-error", message: error.message }); }
+  measure("aggregation", () => {
   result.diagnostics = deduplicateDiagnostics(result.diagnostics).sort((a, b) =>
     `${a.location?.file ?? ""}:${String(a.location?.line ?? 0).padStart(8, "0")}:${a.ruleId}`.localeCompare(`${b.location?.file ?? ""}:${String(b.location?.line ?? 0).padStart(8, "0")}:${b.ruleId}`));
   result.summary = diagnosticsSummary(result.diagnostics);
@@ -174,10 +252,13 @@ export async function analyzeWorkspace(operations, context) {
   result.coverage = { apiVersion: "repoatlas.workspace-coverage/v1", repoWide: false,
     repositoryExecutors: result.execution.records.filter((record) => record.owner?.kind === "repository"),
     owners: result.workspace.nodes.filter((node) => node.managed).map((node) => ({ owner: node.owner, workspaceId: node.id,
+      selected: result.scope.selectedWorkspaceIds.includes(node.id),
+      status: result.scope.selectedWorkspaceIds.includes(node.id) ? "selected" : "not-selected",
       declared: result.workspace.files.filter((file) => file.workspaceId === node.id).map((file) => file.path),
       records: result.execution.records.filter((record) => record.owner?.workspaceId === node.id || node.id === "$root" && record.owner?.kind === "repository") })),
     excluded: result.workspace.excluded,
     description: "Coverage describes selected executors and observed files per owner; it is not a repository-wide architecture pass." };
-  result.status = result.errors.length || result.summary.errors ? "error" : result.unknown.length ? "unknown" : result.limitations.length || result.execution.records.some((record) => record.status !== "completed" || record.scope.coverage === "unknown") ? "partial" : "observed";
-  return result;
+  result.status = result.errors.length || result.summary.errors ? "error" : result.unknown.length ? "unknown" : !result.scope.full || result.limitations.length || result.execution.records.some((record) => record.status !== "completed" || record.scope.coverage === "unknown") ? "partial" : "observed";
+  });
+  return fingerprint();
 }

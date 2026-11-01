@@ -7,8 +7,7 @@ import { getRuleControl } from "#src/domain/rules/rule-controls.js";
 import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";
 import {
   absoluteWorkspaceNodeRoot, invokeWorkspaceTool, normalizeWorkspaceOwner, relativeWorkspacePath,
-  workspaceOwnerForPath, workspaceToolConfig, workspaceToolErrorMessage, workspaceToolStatusRecord,
-  walkWorkspaceSourceFiles,
+  workspaceOwnerForPath, workspaceToolConfig, workspaceToolErrorMessage, workspaceToolStatusRecord, walkWorkspaceSourceFiles,
 } from "#src/infrastructure/repository/workspace-tool-support.js";
 import { buildWorkspaceProjectGraph, resolveWorkspaceTsc, workspaceReferenceOutputsExist } from "#src/infrastructure/typescript/workspace-projects.js";
 
@@ -36,7 +35,7 @@ function parseTypeScriptOutput(output, root, projectPath, version) {
   }));
 }
 
-export function runWorkspaceTypecheck(root, config, inventory, timeoutMs) {
+export function runWorkspaceTypecheck(root, config, inventory, timeoutMs, selectedWorkspaceIds = null, toolchain) {
   const tooling = workspaceToolConfig(config);
   const tool = tooling.tools?.typecheck ?? {};
   const projectsInput = tool.projects ?? tooling.typescript?.projects ?? [];
@@ -71,9 +70,22 @@ export function runWorkspaceTypecheck(root, config, inventory, timeoutMs) {
     const typecheckControl = getRuleControl(controls, "TYPECHECK-001");
     const projectFiles = project.files.filter((file) => TS_EXTENSIONS.has(path.extname(file).toLowerCase()));
     for (const file of projectFiles) covered.add(file);
+    if (selectedWorkspaceIds && !selectedWorkspaceIds.has(project.ownerNode.id)) {
+      records.push(workspaceToolStatusRecord({ executor: { ...typecheckExecutor, project: project.id }, owner, status: "not-selected", kind: "projects", projects: [project.id],
+        paths: [], description: "TypeScript project owner is outside the requested analysis scope." }));
+      continue;
+    }
     if (!typecheckControl.enabled) {
       records.push(workspaceToolStatusRecord({ executor: { ...typecheckExecutor, project: project.id }, owner, status: "disabled", kind: "projects", projects: [project.id],
         paths: projectFiles.map((file) => relativeWorkspacePath(root, file)), description: "TYPECHECK-001 is disabled for this project's owner." }));
+      continue;
+    }
+    const identity = toolchain?.providers.find((entry) => entry.name === "typescript" && entry.project === project.id);
+    if (identity && (identity.compatible === false || identity.status === "unavailable")) {
+      const message = identity.error ?? `TypeScript ${identity.version} for ${project.id} is unsupported; expected ${identity.requiredRange}. Install a supported compiler before running analysis.`;
+      errors.push({ stage: "typecheck", code: "unsupported-provider", message, owner, project: project.id });
+      records.push(workspaceToolStatusRecord({ executor: { ...typecheckExecutor, project: project.id }, owner, status: "failed", kind: "projects", projects: [project.id],
+        paths: [], description: message, error: { kind: "version", message } }));
       continue;
     }
     const missing = project.references.map((reference) => graph.projects.get(reference)).filter(Boolean).filter((reference) => workspaceReferenceOutputsExist(reference) === false);
@@ -114,8 +126,12 @@ export function runWorkspaceTypecheck(root, config, inventory, timeoutMs) {
     }
   }
   for (const ownerNode of inventory.nodes.filter((node) => node.managed !== false)) {
-    const absolute = absoluteWorkspaceNodeRoot(root, ownerNode);
-    const sourceTs = walkWorkspaceSourceFiles(absolute, SOURCE_EXTENSIONS, SKIP_DIRECTORIES).filter((file) => TS_EXTENSIONS.has(path.extname(file).toLowerCase()) && workspaceOwnerForPath(root, inventory, file)?.id === ownerNode.id);
+    if (selectedWorkspaceIds && !selectedWorkspaceIds.has(ownerNode.id)) continue;
+    const sourceTs = Array.isArray(inventory.files)
+      ? [...inventory.files, ...(inventory.excluded ?? []).filter((file) => file.reason === "configured-ignore")]
+        .filter((file) => file.workspaceId === ownerNode.id && TS_EXTENSIONS.has(path.extname(file.path).toLowerCase())).map((file) => path.resolve(root, file.path))
+      : walkWorkspaceSourceFiles(absoluteWorkspaceNodeRoot(root, ownerNode), SOURCE_EXTENSIONS, SKIP_DIRECTORIES)
+        .filter((file) => TS_EXTENSIONS.has(path.extname(file).toLowerCase()) && workspaceOwnerForPath(root, inventory, file)?.id === ownerNode.id);
     const outside = sourceTs.filter((file) => !covered.has(file));
     if (outside.length) {
       const owner = normalizeWorkspaceOwner(ownerNode);

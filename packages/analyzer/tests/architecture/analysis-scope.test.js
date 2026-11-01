@@ -1,0 +1,152 @@
+import { describe, expect, it } from "vitest";
+import { resolveWorkspaceAnalysisScope } from "@/domain/architecture/analysis-scope.js";
+
+const owner = (kind, id) => ({ kind, workspaceId: id, ...(kind === "application" ? { applicationId: id } : { packageId: id }) });
+const nodes = [
+  { id: "$root", root: ".", managed: true, owner: { kind: "repository" }, manifest: { name: "repo" } },
+  { id: "contracts", root: "packages/contracts", managed: true, owner: owner("package", "contracts"),
+    manifest: { name: "@shop/contracts", dependencies: {} },
+    packageContract: { entries: { ".": { source: "src/index.ts" } } } },
+  { id: "api", root: "apps/api", managed: true, owner: owner("application", "api"),
+    manifest: { name: "@shop/api", dependencies: { "@shop/contracts": "workspace:*" } } },
+  { id: "web", root: "apps/web", managed: true, owner: owner("application", "web"),
+    manifest: { name: "@shop/web", dependencies: {} } },
+  { id: "shell", root: "apps/shell", managed: true, owner: owner("application", "shell"),
+    manifest: { name: "@shop/shell", dependencies: {} } },
+  { id: "other", root: "packages/other", managed: true, owner: owner("package", "other"),
+    manifest: { name: "@shop/other", dependencies: {} } },
+  { id: "legacy", root: "legacy", managed: false, owner: null, manifest: { name: "legacy" } },
+];
+const inventory = { nodes };
+const graph = {
+  nodes,
+  edges: [
+    { status: "resolved", runtime: "erased", kind: "type", fromWorkspaceId: "api", toWorkspaceId: "contracts" },
+    { status: "resolved", runtime: "value", kind: "value", fromWorkspaceId: "web", toWorkspaceId: "api" },
+    { status: "resolved", runtime: "value", kind: "value", fromWorkspaceId: "shell", toWorkspaceId: "web" },
+  ],
+  manifests: [{ fromWorkspaceId: "api", toWorkspaceId: "contracts", name: "@shop/contracts" }],
+  unknown: [], errors: [], prerequisites: [],
+};
+
+describe("workspace analysis scope", () => {
+  it("defaults to full and keeps the repository owner selected separately", () => {
+    const scope = resolveWorkspaceAnalysisScope({ inventory, graph });
+    expect(scope).toMatchObject({
+      apiVersion: "repoatlas.workspace-analysis-scope/v1", mode: "full", requested: null,
+      selectedWorkspaceIds: ["$root", "api", "contracts", "other", "shell", "web"],
+      omittedWorkspaceIds: [], fallbackReasons: [], full: true,
+    });
+  });
+
+  it("selects only explicit managed owners and reports omitted owners", () => {
+    const scope = resolveWorkspaceAnalysisScope({ request: { mode: "selected", owners: ["web"] }, inventory });
+    expect(scope.selectedWorkspaceIds).toEqual(["$root", "web"]);
+    expect(scope.omittedWorkspaceIds).toEqual(["api", "contracts", "other", "shell"]);
+    expect(scope.full).toBe(false);
+  });
+
+  it("closes transitively over type/runtime imports and manifest dependencies", () => {
+    const scope = resolveWorkspaceAnalysisScope({ request: { mode: "affected", paths: ["packages/contracts/src/types.ts"] }, inventory, graph });
+    expect(scope.selectedWorkspaceIds).toEqual(["$root", "api", "contracts", "shell", "web"]);
+    expect(scope.omittedWorkspaceIds).toEqual(["other"]);
+    expect(scope.fallbackReasons).toEqual([]);
+  });
+
+  it("adds declared public operation and contract consumers without requiring a source edge", () => {
+    const model = {
+      packages: [{ id: "contracts", root: "packages/contracts", workspaceId: "contracts",
+        contract: { entries: { ".": { source: "src/index.ts" } } } }],
+      applications: [{ id: "api", workspaceId: "api" }, { id: "web", workspaceId: "web" }],
+      system: {
+        contracts: { notes: { owner: "contracts", publicEntry: "." } },
+        operations: { create: { owner: "api", contract: { id: "notes" } } },
+        consumers: { list: { owner: "web", contract: "notes", publicEntry: "." } },
+      },
+    };
+    const sparseGraph = { ...graph, edges: [], manifests: [] };
+    const scope = resolveWorkspaceAnalysisScope({ request: { mode: "affected", paths: ["apps/api/src/route.ts"] }, inventory, graph: sparseGraph, model });
+    expect(scope.selectedWorkspaceIds).toEqual(["$root", "api", "contracts", "web"]);
+    expect(scope.omittedWorkspaceIds).toEqual(["other", "shell"]);
+  });
+
+  it("includes registered consumers when an affected path is a public system contract source", () => {
+    const model = {
+      packages: [{ id: "contracts", root: "packages/contracts", workspaceId: "contracts",
+        contract: { entries: { ".": { source: "src/index.ts" } } } }],
+      applications: [{ id: "api", workspaceId: "api" }, { id: "web", workspaceId: "web" }],
+      system: {
+        contracts: { notes: { owner: "contracts", publicEntry: ".", schemas: { note: { source: "packages/contracts/schemas/note.json" } } } },
+        operations: { create: { owner: "api", contract: { id: "notes" } } },
+        consumers: { list: { owner: "web", contract: "notes", publicEntry: "." } },
+      },
+    };
+    const sparseGraph = { ...graph, edges: [], manifests: [] };
+    const scope = resolveWorkspaceAnalysisScope({ request: { mode: "affected", paths: ["packages/contracts/src/index.ts"] }, inventory, graph: sparseGraph, model });
+    expect(scope.selectedWorkspaceIds).toEqual(["$root", "api", "contracts", "web"]);
+    expect(scope.omittedWorkspaceIds).toEqual(["other", "shell"]);
+  });
+
+  it.each([
+    ["packages/contracts/package.json", "workspace-manifest-change"],
+    ["pnpm-lock.yaml", "lockfile-change"],
+    ["apps/api/tsconfig.json", "configuration-or-tooling-change"],
+    ["packages/other/tsconfig.build.json", "configuration-or-tooling-change"],
+    ["apps/web/webpack.config.js", "configuration-or-tooling-change"],
+    ["apps/web/babel.config.cjs", "configuration-or-tooling-change"],
+    [".repoatlas/config.yaml", "configuration-or-tooling-change"],
+  ])("falls back to full for broad input %s", (path, reason) => {
+    const scope = resolveWorkspaceAnalysisScope({ request: { mode: "affected", paths: [path] }, inventory, graph });
+    expect(scope.full).toBe(true);
+    expect(scope.selectedWorkspaceIds).toEqual(["$root", "api", "contracts", "other", "shell", "web"]);
+    expect(scope.fallbackReasons).toContain(reason);
+  });
+
+  it.each([
+    [{ unknown: [{ reason: "computed import" }] }, "workspace-graph-has-unknown-facts"],
+    [{ errors: [{ code: "read-error" }] }, "workspace-graph-has-errors"],
+    [{ prerequisites: [{ code: "missing-artifact" }] }, "workspace-graph-has-prerequisites"],
+    [{ edges: [{ status: "resolved", fromWorkspaceId: "web", toWorkspaceId: "vanished" }] }, "workspace-graph-has-unknown-target"],
+    [{ edges: [{ status: "unresolved", fromWorkspaceId: "web", toWorkspaceId: null, packageName: "unresolved-external" }] }, "workspace-graph-has-unknown-target"],
+  ])("falls back to full when graph evidence is incomplete (%s)", (change, reason) => {
+    const scope = resolveWorkspaceAnalysisScope({ request: { mode: "affected", paths: ["apps/web/src/page.ts"] }, inventory, graph: { ...graph, ...change } });
+    expect(scope.full).toBe(true);
+    expect(scope.fallbackReasons).toContain(reason);
+  });
+
+  it("normalizes separators and Unicode to NFC while preserving case-sensitive paths", () => {
+    const unicodeInventory = { nodes: [
+      { id: "$root", root: ".", managed: true },
+      { id: "cafe", root: "packages/café", managed: true },
+      { id: "other", root: "packages/other", managed: true },
+    ] };
+    const unicodeGraph = { nodes: unicodeInventory.nodes, edges: [], manifests: [], unknown: [], errors: [], prerequisites: [] };
+    const normalized = resolveWorkspaceAnalysisScope({ request: { mode: "affected", paths: ["packages\\cafe\u0301\\src\\index.ts"] }, inventory: unicodeInventory, graph: unicodeGraph });
+    expect(normalized.selectedWorkspaceIds).toEqual(["$root", "cafe"]);
+    const caseMismatch = resolveWorkspaceAnalysisScope({ request: { mode: "affected", paths: ["Packages/café/src/index.ts"] }, inventory: unicodeInventory, graph: unicodeGraph });
+    expect(caseMismatch.full).toBe(true);
+    expect(caseMismatch.fallbackReasons).toContain("changed-path-case-mismatch");
+  });
+
+  it("falls back for unknown and unmanaged path ownership, including deleted paths", () => {
+    const unknown = resolveWorkspaceAnalysisScope({ request: { mode: "affected", paths: ["new-app/src/index.ts"] }, inventory, graph });
+    const unmanaged = resolveWorkspaceAnalysisScope({ request: { mode: "affected", paths: ["legacy/src/index.ts"] }, inventory, graph });
+    expect(unknown.fallbackReasons).toContain("changed-path-owner-unknown");
+    expect(unmanaged.fallbackReasons).toContain("changed-path-owner-unknown");
+    // No filesystem lookup is used: a deleted path still resolves lexically to its declared owner.
+    const deleted = resolveWorkspaceAnalysisScope({ request: { mode: "affected", paths: ["apps/web/src/deleted.ts"] }, inventory, graph });
+    expect(deleted.selectedWorkspaceIds).toContain("web");
+  });
+
+  it.each(["../outside.ts", "/absolute/file.ts", "C:\\outside.ts", "apps/./web.ts", "apps//web.ts", ""]) (
+    "rejects invalid changed path %j", (path) => {
+      expect(() => resolveWorkspaceAnalysisScope({ request: { mode: "affected", paths: [path] }, inventory, graph }))
+        .toThrow(/repository-relative|traversal|empty/);
+    });
+
+  it("rejects malformed scope requests and unknown selected owners", () => {
+    expect(() => resolveWorkspaceAnalysisScope({ request: { mode: "affected", paths: [] }, inventory, graph })).toThrow(/non-empty paths/);
+    expect(() => resolveWorkspaceAnalysisScope({ request: { mode: "selected", owners: ["api", "api"] }, inventory })).toThrow(/unique/);
+    expect(() => resolveWorkspaceAnalysisScope({ request: { mode: "selected", owners: ["missing"] }, inventory })).toThrow(/unknown managed workspace/);
+  });
+});

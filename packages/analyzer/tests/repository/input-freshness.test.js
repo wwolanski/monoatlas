@@ -1,0 +1,77 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+import { afterEach, describe, expect, it } from "vitest";
+
+import { workspaceInputFingerprint } from "../../src/infrastructure/repository/workspace-inventory.js";
+
+const roots = [];
+function makeRoot() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-input-freshness-"));
+  roots.push(root);
+  return root;
+}
+function write(root, relative, contents) {
+  const filename = path.join(root, relative);
+  fs.mkdirSync(path.dirname(filename), { recursive: true });
+  fs.writeFileSync(filename, contents);
+  return filename;
+}
+
+afterEach(() => {
+  for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
+});
+
+describe("workspace input freshness", () => {
+  it("detects same-mtime edits to arbitrary files and extensionless assets", () => {
+    const root = makeRoot();
+    const asset = write(root, "assets/theme", "blue");
+    const before = workspaceInputFingerprint(root);
+    const stamp = fs.statSync(asset).mtime;
+    fs.writeFileSync(asset, "green");
+    fs.utimesSync(asset, stamp, stamp);
+    expect(workspaceInputFingerprint(root)).not.toBe(before);
+  });
+
+  it("detects added and deleted filenames", () => {
+    const root = makeRoot();
+    write(root, "source.js", "export {};");
+    const before = workspaceInputFingerprint(root);
+    write(root, "new arbitrary.data", "new");
+    const afterAdd = workspaceInputFingerprint(root);
+    expect(afterAdd).not.toBe(before);
+    fs.rmSync(path.join(root, "new arbitrary.data"));
+    expect(workspaceInputFingerprint(root)).toBe(before);
+  });
+
+  it("hashes names of symlinks without following their targets", () => {
+    const root = makeRoot();
+    write(root, "target.txt", "target");
+    const before = workspaceInputFingerprint(root);
+    try {
+      fs.symlinkSync("target.txt", path.join(root, "alias.txt"));
+    } catch (error) {
+      if (["EPERM", "EACCES", "ENOTSUP", "EOPNOTSUPP"].includes(error.code)) return;
+      throw error;
+    }
+    expect(workspaceInputFingerprint(root)).not.toBe(before);
+  });
+
+  it("includes external observed artifacts and omitted output only when observed", () => {
+    const root = makeRoot();
+    const omitted = write(root, "dist/generated.js", "first");
+    const baseline = workspaceInputFingerprint(root);
+    const observedBefore = workspaceInputFingerprint(root, ["dist/generated.js"]);
+    fs.writeFileSync(omitted, "second");
+    expect(workspaceInputFingerprint(root)).toBe(baseline);
+    expect(workspaceInputFingerprint(root, ["dist/generated.js"])).not.toBe(observedBefore);
+
+    const externalRoot = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-observed-artifact-"));
+    roots.push(externalRoot);
+    const artifact = write(externalRoot, "artifact.bin", "one");
+    const before = workspaceInputFingerprint(root, [artifact]);
+    fs.writeFileSync(artifact, "two");
+    expect(workspaceInputFingerprint(root, [artifact])).not.toBe(before);
+  });
+});
