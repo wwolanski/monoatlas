@@ -109,7 +109,8 @@ export function RepositoryModelEditor({ project }: RepositoryModelEditorProps): 
   return <details className={styles.editor}>
     <summary className={styles.summary}>Repository ownership</summary>
     <div className={styles.content}>
-      <p className={styles.note}>Repository ownership and client/server architecture inspection are supported. Analysis and seed generation from v2 ownership remain pending; the runnable React seed above remains separate.</p>
+      <p className={styles.note}>Inspect declared client/server ownership here, or open the repository designer for multiple applications, packages, seed preview and imported evidence. Analysis is not run in the browser.</p>
+      <a href="./structure.html?view=repository">Open repository designer</a>
       {draft.note && <p className={styles.note}>{draft.note}</p>}
       <label className={styles.field}>
         <span>Repository configuration</span>

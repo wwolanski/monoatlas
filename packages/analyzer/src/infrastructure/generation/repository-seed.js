@@ -1,0 +1,347 @@
+import { canonicalJson } from "#src/domain/architecture/canonical-json.js";
+import { seedContentFingerprint, seedDataFingerprint } from "#src/domain/architecture/seed-fingerprint.js";
+
+const lexical = (left, right) => left < right ? -1 : left > right ? 1 : 0;
+const json = (value) => JSON.stringify(value, null, 2) + "\n";
+const ownerRef = (owner) => ({ kind: owner.kind, id: owner.id, workspaceId: owner.workspaceId });
+const entryFor = (path, content, owners, code, message, technical = true) => ({ kind: "file", path, content,
+  technical, repositoryOwners: owners, reason: { code, message } });
+
+function assertNormalizedEntryPath(entry) {
+  const value = entry?.path;
+  if (typeof value !== "string" || value.startsWith("/") || /[\\:]/.test(value) ||
+      value.split("/").some((part) => !part || part === "." || part === "..")) {
+    throw new TypeError(`Repository seed entry path "${String(value)}" must be a normalized repository-relative path without dot or traversal segments.`);
+  }
+}
+
+function stableOwners(values) {
+  const result = new Map();
+  for (const owner of values || []) result.set([owner.kind, owner.id, owner.workspaceId].join("\0"), owner);
+  return [...result.values()].sort((a, b) => lexical(a.kind, b.kind) || lexical(a.id, b.id) || lexical(a.workspaceId, b.workspaceId));
+}
+
+function replacePrefix(value, prefix) {
+  if (typeof value !== "string") return value;
+  if (value === prefix) return ".";
+  return value.startsWith(prefix + "/") ? value.slice(prefix.length + 1) : value;
+}
+
+function mapStrings(value, map) {
+  if (typeof value === "string") return map(value);
+  if (Array.isArray(value)) return value.map((entry) => mapStrings(entry, map));
+  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, mapStrings(entry, map)]));
+  return value;
+}
+
+function parseJson(content, label) {
+  try { return JSON.parse(content); }
+  catch { throw new TypeError("Generated " + label + " is not valid JSON; the repository seed cannot preserve it safely."); }
+}
+
+function makeClientEntries(owner, entries) {
+  const output = [];
+  const knipConfigs = [];
+  const typeConfigs = [];
+  const ignores = [];
+  for (const entry of entries) {
+    if (entry.kind === "directory") {
+      output.push({ ...entry, repositoryOwners: [ownerRef(owner)] });
+      continue;
+    }
+    const path = entry.path;
+    if (path === ".repoatlas/config.yaml" || path === ".repoatlas/sync-state.json") continue;
+    if (path === ".gitignore") {
+      ignores.push(...entry.content.split(/\r?\n/));
+      continue;
+    }
+    if (path === ".repoatlas/knip.json") {
+      const config = parseJson(entry.content, path);
+      const local = { ...config,
+        project: (config.project || []).map((item) => replacePrefix(item, owner.root)),
+        entry: (config.entry || []).map((item) => replacePrefix(item, owner.root)) };
+      output.push({ ...entry, path: owner.root + "/.repoatlas/knip.json", content: json(local), repositoryOwners: [ownerRef(owner)] });
+      knipConfigs.push({ root: owner.root, config: local });
+      continue;
+    }
+    if (path === ".repoatlas/tsconfig.eslint.json") {
+      const config = parseJson(entry.content, path);
+      const local = { ...config, extends: "../tsconfig.json",
+        include: (config.include || []).map((item) => "../" + replacePrefix(item.replace(/^\.\.\//, ""), owner.root)),
+        exclude: (config.exclude || []).map((item) => item.replace(/^\.\.\//, "../")) };
+      output.push({ ...entry, path: owner.root + "/.repoatlas/tsconfig.eslint.json", content: json(local), repositoryOwners: [ownerRef(owner)] });
+      typeConfigs.push({ root: owner.root, config: local });
+      continue;
+    }
+    if (path.startsWith(".repoatlas/")) {
+      output.push({ ...entry, path: owner.root + "/" + path, repositoryOwners: [ownerRef(owner)] });
+      continue;
+    }
+    if (path === "package.json") {
+      const manifest = parseJson(entry.content, path);
+      manifest.name = "@repoatlas/" + owner.id;
+      manifest.private = true;
+      output.push({ ...entry, path: owner.root + "/package.json", content: json(manifest), repositoryOwners: [ownerRef(owner)] });
+      continue;
+    }
+    if (path === "README.md") {
+      output.push({ ...entry, path: owner.root + "/README.md", content: entry.content.replaceAll(owner.root + "/", ""), repositoryOwners: [ownerRef(owner)] });
+      continue;
+    }
+    if (["index.html", "vite.config.js", "playwright.config.js", "vitest.config.js", "tsconfig.json"].includes(path)) {
+      let content = entry.content.replaceAll(owner.root + "/", "").replaceAll("/" + owner.root + "/", "/");
+      if (path === "tsconfig.json") {
+        const config = parseJson(content, path);
+        typeConfigs.push({ root: owner.root, config });
+        config.compilerOptions = config.compilerOptions || {};
+        if (config.compilerOptions.paths) {
+          config.compilerOptions.paths = mapStrings(config.compilerOptions.paths, (item) => replacePrefix(item, owner.root));
+        }
+        config.include = (config.include || []).map((item) => item.replaceAll(owner.id + "/", ""));
+        content = json(config);
+      }
+      output.push({ ...entry, path: owner.root + "/" + path, content, repositoryOwners: [ownerRef(owner)] });
+      continue;
+    }
+    output.push({ ...entry, repositoryOwners: [ownerRef(owner)] });
+  }
+  return { entries: output, knipConfigs, typeConfigs, ignores };
+}
+
+function compareVersion(left, right) {
+  for (let index = 0; index < 3; index += 1) {
+    const difference = (left[index] || 0) - (right[index] || 0);
+    if (difference) return difference;
+  }
+  return 0;
+}
+
+function parseEngine(range) {
+  if (typeof range !== "string") return null;
+  const lower = range.match(/(?:^|\s)>=\s*(\d+(?:\.\d+){0,2})/);
+  const upper = range.match(/(?:^|\s)<\s*(\d+(?:\.\d+){0,2})/);
+  if (!lower && !upper) return null;
+  const parse = (value) => value.split(".").map(Number);
+  return { lower: lower ? parse(lower[1]) : [0, 0, 0], upper: upper ? parse(upper[1]) : null };
+}
+
+function combinedEngine(ranges) {
+  const parsed = ranges.map(parseEngine).filter(Boolean);
+  if (!parsed.length) return undefined;
+  const lower = parsed.map((entry) => entry.lower).sort(compareVersion).at(-1);
+  const upper = parsed.filter((entry) => entry.upper).map((entry) => entry.upper).sort(compareVersion)[0] || null;
+  if (upper && compareVersion(lower, upper) >= 0) {
+    throw new TypeError("Generated workspace Node engine ranges do not intersect; align owner runtime requirements before seeding.");
+  }
+  const version = (parts) => [parts[0], parts[1] || 0, parts[2] || 0].join(".");
+  return ">=" + version(lower) + (upper ? " <" + version(upper) : "");
+}
+
+function aggregateKnip(owners, knipConfigs) {
+  const workspaces = {};
+  for (const item of knipConfigs) {
+    const localWorkspaces = item.config.workspaces || { [item.root]: item.config };
+    for (const [key, value] of Object.entries(localWorkspaces)) {
+      const workspace = key === "." ? item.root : replacePrefix(key, item.root);
+      workspaces[workspace] = value;
+    }
+  }
+  for (const owner of owners) {
+    if (owner.kind === "package") workspaces[owner.root] = { entry: ["src/index.ts"], project: ["src/**/*.ts", "tests/**/*.mjs"] };
+    if (owner.kind === "server" && !workspaces[owner.root]) {
+      workspaces[owner.root] = { entry: ["src/app/bootstrap/main.ts", "tests/**/*.test.ts"], project: ["src/**/*.ts", "tests/**/*.ts"] };
+    }
+  }
+  return { $schema: "https://unpkg.com/knip@6/schema.json",
+    workspaces: Object.fromEntries(Object.entries(workspaces).sort(([a], [b]) => lexical(a, b))) };
+}
+
+function aggregateTypes(owners, typeConfigs) {
+  const includes = new Set();
+  const pathAliases = new Map();
+  const types = new Set();
+  for (const owner of owners) {
+    for (const extension of ["ts", "tsx", "mts", "cts"]) includes.add(owner.root + "/**/*." + extension);
+  }
+  for (const { root, config } of typeConfigs) {
+    for (const [alias, values] of Object.entries(config.compilerOptions?.paths || {})) {
+      const candidates = (Array.isArray(values) ? values : [values]).map((value) => {
+        const normalized = replacePrefix(value.replace(/^\.\//, ""), ".");
+        return root + "/" + normalized;
+      });
+      pathAliases.set(alias, [...new Set([...(pathAliases.get(alias) || []), ...candidates])].sort(lexical));
+    }
+    for (const type of config.compilerOptions?.types || []) types.add(type);
+  }
+  const compilerOptions = {
+    target: "ES2022", module: "NodeNext", moduleResolution: "NodeNext", jsx: "react-jsx",
+    lib: ["ES2023", "DOM", "DOM.Iterable"], noEmit: true, strict: true, skipLibCheck: true, baseUrl: ".",
+    ...(pathAliases.size ? { paths: Object.fromEntries([...pathAliases].sort(([a], [b]) => lexical(a, b))) } : {}),
+    ...(types.size ? { types: [...types].sort(lexical) } : {}),
+  };
+  const project = { $schema: "https://json.schemastore.org/tsconfig",
+    compilerOptions,
+    include: [...includes].sort(lexical), exclude: ["**/node_modules/**", "**/dist/**", "**/coverage/**"] };
+  const lintIncludes = typeConfigs.flatMap(({ root, config }) =>
+    (config.include || []).map((path) => root + "/" + path.replace(/^\.\.\//, "").replace(/^\//, "")));
+  return { project, lint: { $schema: project.$schema, extends: "./tsconfig.json",
+    compilerOptions: { noEmit: true }, include: [...new Set([...lintIncludes, ...project.include])].sort(lexical), exclude: project.exclude } };
+}
+
+function relativeConfigPath(fromFile, toFile) {
+  const from = fromFile.split("/").slice(0, -1);
+  const to = toFile.split("/");
+  let common = 0;
+  while (common < from.length && common < to.length && from[common] === to[common]) common += 1;
+  const result = [...from.slice(common).map(() => ".."), ...to.slice(common)].join("/");
+  return result.startsWith(".") ? result : "./" + result;
+}
+
+function placeTypeProject(project, target, baseProjectPath = null) {
+  if (target === ".") throw new TypeError("Repository tooling TypeScript path cannot be the repository directory; choose a configuration file path.");
+  const parentDepth = target.split("/").length - 1;
+  const prefix = "../".repeat(parentDepth);
+  const placed = {
+    ...project,
+    ...(project.include ? { include: project.include.map((entry) => prefix + entry) } : {}),
+    ...(project.exclude ? { exclude: project.exclude.map((entry) => prefix + entry) } : {}),
+  };
+  if (project.compilerOptions) placed.compilerOptions = { ...project.compilerOptions,
+    baseUrl: parentDepth ? Array.from({ length: parentDepth }, () => "..").join("/") : "." };
+  if (baseProjectPath && Object.hasOwn(placed, "extends")) placed.extends = relativeConfigPath(target, baseProjectPath);
+  return placed;
+}
+
+function addParents(entries) {
+  const byPath = new Map(entries.map((entry) => [entry.path, entry]));
+  for (const entry of [...byPath.values()]) {
+    const segments = entry.path.split("/");
+    for (let index = 1; index < segments.length; index += 1) {
+      const path = segments.slice(0, index).join("/");
+      const parent = byPath.get(path);
+      if (parent && parent.kind === "file") throw new TypeError("Repository seed path is both a file and directory: " + path + ".");
+      if (!parent) byPath.set(path, { kind: "directory", path, technical: true,
+        repositoryOwners: entry.repositoryOwners || [], reason: { code: "repository-seed-directory", message: "Parent directory for " + entry.path + "." } });
+      else parent.repositoryOwners = stableOwners([...(parent.repositoryOwners || []), ...(entry.repositoryOwners || [])]);
+    }
+  }
+  return [...byPath.values()].sort((a, b) => a.path.split("/").length - b.path.split("/").length || lexical(a.path, b.path));
+}
+
+/** Combine independently rendered owners into one browser-safe repository projection. */
+export function composeRepositorySeed({ config, owners }) {
+  const projected = [];
+  const knipConfigs = [];
+  const typeConfigs = [];
+  const ignores = new Set(["node_modules/", "dist/", "coverage/", "test-results/", "playwright-report/", ".repoatlas/plans/", ".repoatlas/transactions/"]);
+  const manifests = [];
+  for (const owner of owners) {
+    let result;
+    if (owner.kind === "application" && owner.profile === "react-client") {
+      result = makeClientEntries(owner, owner.entries);
+      knipConfigs.push(...result.knipConfigs);
+      typeConfigs.push(...result.typeConfigs);
+      result.ignores.forEach((line) => { if (line.trim()) ignores.add(line); });
+    } else if (owner.kind === "server") {
+      result = { entries: [], knipConfigs: [], typeConfigs: [], ignores: [] };
+      for (const entry of owner.entries) {
+        if (entry.path === "package.json") { manifests.push(parseJson(entry.content, entry.path)); continue; }
+        if (entry.path === ".repoatlas/config.yaml") continue;
+        if (entry.path === owner.root + "/tsconfig.json") {
+          typeConfigs.push({ root: owner.root, config: parseJson(entry.content, entry.path) });
+        }
+        if (entry.path === ".repoatlas/knip.json") {
+          knipConfigs.push({ root: owner.root, config: parseJson(entry.content, entry.path) });
+          continue;
+        }
+        result.entries.push({ ...entry, repositoryOwners: [ownerRef(owner)] });
+      }
+    } else result = { entries: owner.entries.map((entry) => ({ ...entry, repositoryOwners: [ownerRef(owner)] })),
+      knipConfigs: [], typeConfigs: [], ignores: [] };
+
+    for (const entry of result.entries) {
+      if (entry.path === ".gitignore") { entry.content.split(/\r?\n/).filter(Boolean).forEach((line) => ignores.add(line)); continue; }
+      if (entry.path.endsWith("/package.json")) manifests.push(parseJson(entry.content, entry.path));
+      projected.push(entry);
+    }
+  }
+  const workspaceRoots = owners.map((owner) => owner.root).sort(lexical);
+  const scripts = {};
+  const engines = [];
+  const rootDependencies = new Map();
+  const conflictedDependencies = new Set();
+  for (const manifest of manifests) {
+    if (manifest.engines && manifest.engines.node) engines.push(manifest.engines.node);
+    for (const [name, version] of Object.entries(manifest.devDependencies || {})) {
+      if (!rootDependencies.has(name) && !conflictedDependencies.has(name)) rootDependencies.set(name, version);
+      else if (rootDependencies.get(name) !== version) {
+        rootDependencies.delete(name);
+        conflictedDependencies.add(name);
+      }
+    }
+  }
+  const manifestByRoot = new Map(projected.filter((entry) => entry.path.endsWith("/package.json"))
+    .map((entry) => [entry.path.slice(0, -"/package.json".length), parseJson(entry.content, entry.path)]));
+  const namesByWorkspace = new Map();
+  for (const owner of owners) {
+    const manifest = manifestByRoot.get(owner.root);
+    if (!manifest) continue;
+    const previous = namesByWorkspace.get(manifest.name);
+    if (previous) throw new TypeError(`Rendered workspaces ${previous} and ${owner.root} both use npm package name ${manifest.name}. Rename the package declaration or application ID before seeding.`);
+    namesByWorkspace.set(manifest.name, owner.root);
+    for (const name of Object.keys(manifest.scripts || {})) {
+      scripts[name + ":" + owner.kind + ":" + owner.id] = "npm run " + name + " --workspace " + manifest.name;
+    }
+  }
+  const hasScript = (name) => owners.some((owner) => Object.hasOwn(manifestByRoot.get(owner.root)?.scripts || {}, name));
+  const rootPackage = { name: "repoatlas-repository", private: true, type: "module", workspaces: workspaceRoots,
+    scripts: {
+      ...(hasScript("build") ? { build: "npm run build --workspaces --if-present" } : {}),
+      ...(hasScript("test") ? { test: "npm run test --workspaces --if-present" } : {}),
+      ...Object.fromEntries(Object.entries(scripts).sort(([a], [b]) => lexical(a, b))),
+    },
+    ...(rootDependencies.size ? { devDependencies: Object.fromEntries([...rootDependencies].sort(([a], [b]) => lexical(a, b))) } : {}),
+    ...(engines.length ? { engines: { node: combinedEngine(engines) } } : {}) };
+  const allOwners = owners.map(ownerRef);
+  projected.push(entryFor(".repoatlas/config.yaml", canonicalJson(config) + "\n", allOwners, "repository-design-config",
+    "Complete explicit repository model v2 configuration supplied by the repository design."));
+  projected.push(entryFor("package.json", json(rootPackage), allOwners, "repository-root-manifest",
+    "Deterministic root workspace manifest composed from the declared owners."));
+  projected.push(entryFor("README.md", "# RepoAtlas repository seed\n\nGenerated from the complete explicit RepoAtlas repository design.\n\nRun npm run build and npm test to invoke available workspace scripts.\n",
+    allOwners, "repository-root-readme", "Repository overview for the composed workspace.", false));
+  projected.push(entryFor(".gitignore", [...ignores].sort(lexical).join("\n") + "\n", allOwners, "repository-root-gitignore",
+    "Union of generated ignore entries from the rendered workspaces."));
+  const knipPath = config.tooling.tools?.knip?.config || ".repoatlas/knip.json";
+  const typescriptPath = config.tooling.paths?.tsconfig || ".repoatlas/tsconfig.json";
+  const lintPath = config.tooling.typescript?.lintProject || ".repoatlas/tsconfig.eslint.json";
+  const toolingTargets = [[knipPath, "Knip config"], [typescriptPath, "TypeScript project"], [lintPath, "ESLint TypeScript project"]];
+  for (const [target, label] of toolingTargets) {
+    const owner = owners.find((item) => target === item.root || target.startsWith(item.root + "/"));
+    if (owner) throw new TypeError(`Repository ${label} path ${target} is inside workspace ${owner.root}; choose a repository-level tooling path so the generated aggregate does not overwrite workspace configuration.`);
+  }
+  projected.push(entryFor(knipPath, json(aggregateKnip(owners, knipConfigs)), allOwners,
+    "repository-root-knip-config", "Merged Knip workspace entries from all rendered owners."));
+  const types = aggregateTypes(owners, typeConfigs);
+  projected.push(entryFor(typescriptPath, json(placeTypeProject(types.project, typescriptPath)), allOwners,
+    "repository-root-typescript-config", "Deterministic TypeScript project covering all generated owner workspaces."));
+  if (lintPath !== typescriptPath) projected.push(entryFor(lintPath, json(placeTypeProject(types.lint, lintPath, typescriptPath)), allOwners,
+    "repository-root-eslint-typescript-config", "Deterministic ESLint TypeScript project covering all generated owner workspaces."));
+
+  for (const entry of projected) assertNormalizedEntryPath(entry);
+
+  const byPath = new Map();
+  for (const entry of projected) {
+    const previous = byPath.get(entry.path);
+    if (previous && previous.kind !== entry.kind) throw new TypeError("Repository seed path " + entry.path + " is both a file and directory.");
+    if (previous && previous.kind === "file" && previous.content !== entry.content) {
+      throw new TypeError("Rendered owners produce different content at " + entry.path + ". Give each owner a distinct workspace root or use a supported renderer preset.");
+    }
+    if (previous) {
+      previous.repositoryOwners = stableOwners([...(previous.repositoryOwners || []), ...(entry.repositoryOwners || [])]);
+      previous.technical = Boolean(previous.technical || entry.technical);
+    } else byPath.set(entry.path, { ...entry, repositoryOwners: stableOwners(entry.repositoryOwners) });
+  }
+  const entries = addParents([...byPath.values()]).map((entry) => entry.kind === "file"
+    ? { ...entry, contentFingerprint: seedContentFingerprint(entry.content) } : entry);
+  return { entries, fingerprint: seedDataFingerprint(entries) };
+}

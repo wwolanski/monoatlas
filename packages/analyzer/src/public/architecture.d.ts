@@ -116,7 +116,7 @@ import type {
   LibraryIntegrationCatalog,
   ResolvedLibraryIntegration,
 } from "#src/domain/architecture/model.js";
-import type { RepositoryModel, RepositoryLocation, RepositoryModelConfig, RepositoryModelReference, RepositoryModelInspection, RepositoryDesign, RepositoryModelIssue, ServerArchitectureConfig } from "#src/domain/architecture/repository-model.js";
+import type { RepositoryModel, RepositoryLocation, RepositoryModelConfig, RepositoryModelReference, RepositoryModelInspection, RepositoryDesign, RepositoryModelIssue, RepositoryOwner, ServerArchitectureConfig } from "#src/domain/architecture/repository-model.js";
 export type { RepositoryOwner, RepositoryScope, RepositoryWorkspace, RepositoryApplication, RepositoryPackage, PackageCapability, PackageContract, RepositoryBusinessUnit, ResolvedRepositoryApplication, RepositoryModel, RepositoryLocation, RepositoryModelConfig, RepositoryModelReference, RepositoryModelInspection, RepositoryDesign, RepositoryModelIssue, ServerArchitectureConfig, RepositoryServerArchitectureReference, ServerArchitectureEffect, ServerArchitectureOptions, ServerInspectionNode } from "#src/domain/architecture/repository-model.js";
 export const repositoryModelCatalog: { readonly version: 1; readonly profiles: Readonly<Record<string, { readonly version: 1; readonly label: string; readonly support: "architecture" | "contract-only"; readonly unitKind: "feature" | "module"; readonly directories: Readonly<Record<string, string>>; readonly roles: Readonly<Record<string, string>> }>> };
 export const repositoryModelConfigSchema: Readonly<Record<string, unknown>>;
@@ -188,6 +188,20 @@ export function renderPackageBlueprint(input: Pick<AddPackageChangeRequest, "nam
 };
 export function createRepositoryDesign(config: unknown): RepositoryDesign;
 export function readRepositoryDesign(design: unknown): RepositoryModelConfig;
+export interface RepositorySeedProject {
+  readonly apiVersion: "repoatlas.seed-project/v1";
+  readonly design: RepositoryDesign;
+  readonly config: RepositoryModelConfig;
+  readonly architecture: { readonly profile: "repository-model"; readonly version: 2 } | { readonly profile: "full-system"; readonly version: 1 };
+  readonly entries: readonly {
+    readonly kind: "file" | "directory"; readonly path: string; readonly content?: string;
+    readonly contentFingerprint?: string; readonly technical?: boolean;
+    readonly repositoryOwners?: readonly { readonly kind: "application" | "server" | "package"; readonly id: string; readonly workspaceId: string }[];
+    readonly reason: { readonly code: string; readonly message: string };
+  }[];
+  readonly fingerprint: string;
+}
+export function createRepositorySeedProject(design: RepositoryDesign): RepositorySeedProject;
 export function proposeRepositoryModelConversion(config: unknown): {
   readonly apiVersion: "repoatlas.repository-conversion/v1"; readonly status: "proposed" | "requires-work";
   readonly candidate: RepositoryModelConfig | null;
@@ -510,3 +524,117 @@ export function resolveArchitecturePath(
   path: string,
   kind?: ArchitectureNodeKind | "unknown",
 ): ArchitecturePathResolution;
+
+export type ReviewEvidenceStatus = "observed" | "not-run" | "unknown" | "error" | "disabled" | "excepted" | "stale";
+export interface AnalysisReviewFingerprintComparison {
+  readonly status: "current" | "stale" | "unknown";
+  readonly expected: string | null;
+  readonly actual: string | null;
+}
+export interface AnalysisReviewGraphs {
+  readonly imports: {
+    readonly apiVersion: "repoatlas.review-import-graph/v1";
+    readonly status: ReviewEvidenceStatus;
+    readonly edges: readonly Readonly<Record<string, unknown>>[];
+    readonly unknown: readonly unknown[];
+    readonly errors: readonly unknown[];
+    readonly provenance: "analysis.graph.edges" | null;
+  };
+  readonly allowedDependencies: {
+    readonly apiVersion: "repoatlas.review-allowed-dependencies/v1";
+    readonly status: "declared" | "unknown";
+    readonly declarations: readonly {
+      readonly owner: RepositoryOwner;
+      readonly packageId: string | null;
+      readonly packageName: string | null;
+      readonly allowedDependencies: readonly string[] | null;
+      readonly status: "declared" | "unrestricted" | "unknown";
+      readonly provenance: string;
+    }[];
+  };
+  readonly ports: {
+    readonly apiVersion: "repoatlas.review-ports-graph/v1";
+    readonly status: ReviewEvidenceStatus;
+    readonly sources: readonly { readonly provenance: string; readonly graph: Readonly<Record<string, unknown>> }[];
+  };
+  readonly api: {
+    readonly apiVersion: "repoatlas.review-api-graph/v1";
+    readonly status: ReviewEvidenceStatus;
+    readonly entries: readonly unknown[];
+    readonly declarationEntries: readonly unknown[];
+    readonly unknown: readonly unknown[];
+    readonly errors: readonly unknown[];
+    readonly provenance: "analysis.graph.packageContractFacts" | null;
+  };
+}
+export interface AnalysisReviewProjection {
+  readonly apiVersion: "repoatlas.analysis-review/v1";
+  readonly status: string;
+  readonly validation: { readonly status: "valid" | "invalid"; readonly issues: readonly { readonly code: string; readonly field: string; readonly message: string }[] };
+  /** The original CLI report object, preserved without normalization or mutation. */
+  readonly report: unknown;
+  /** Original input text when imported from a CLI JSON file; identical to report for object input. */
+  readonly original: unknown;
+  readonly source: {
+    readonly apiVersion: string | null;
+    readonly analyzerVersion: string | null;
+    readonly configFingerprint: string | null;
+    readonly inputFingerprint: string | null;
+    readonly freshness?: string;
+  };
+  readonly freshness: { readonly status: "current" | "stale" | "unknown"; readonly configuration: AnalysisReviewFingerprintComparison; readonly input: AnalysisReviewFingerprintComparison };
+  readonly graphs: AnalysisReviewGraphs | null;
+  readonly analysis: {
+    readonly status: string;
+    readonly errors: readonly unknown[];
+    readonly diagnostics: readonly unknown[];
+    readonly execution: unknown;
+    readonly coverage: unknown;
+    readonly unknown: readonly unknown[];
+    readonly limitations: readonly unknown[];
+    readonly freshness: unknown;
+  } | null;
+  readonly execution: { readonly status: "not-run" };
+}
+export function readAnalysisReviewReport(
+  report: unknown,
+  expected?: { readonly expectedConfigFingerprint?: string; readonly expectedInputRevision?: string },
+): AnalysisReviewProjection;
+export interface RepositoryDesignComparison {
+  readonly apiVersion: "repoatlas.repository-design-comparison/v1";
+  readonly status: "changed" | "unchanged";
+  readonly beforeFingerprint: string;
+  readonly afterFingerprint: string;
+  readonly changes: readonly Readonly<Record<string, unknown>>[];
+  readonly affectedOwners: readonly { readonly kind: string; readonly id: string; readonly owner?: RepositoryOwner; readonly before: RepositoryOwner | null; readonly after: RepositoryOwner | null }[];
+  readonly consumers: { readonly before: { readonly status: ReviewEvidenceStatus; readonly edges: readonly Readonly<Record<string, unknown>>[] }; readonly after: { readonly status: ReviewEvidenceStatus; readonly edges: readonly Readonly<Record<string, unknown>>[] } };
+  readonly systemImpact: {
+    readonly before: { readonly side: "before"; readonly status: "declared" | "not-applicable"; readonly operations: readonly Readonly<Record<string, unknown>>[]; readonly consumers: readonly Readonly<Record<string, unknown>>[] };
+    readonly after: { readonly side: "after"; readonly status: "declared" | "not-applicable"; readonly operations: readonly Readonly<Record<string, unknown>>[]; readonly consumers: readonly Readonly<Record<string, unknown>>[] };
+  };
+  readonly manualTasks: readonly { readonly owner: { readonly kind: string; readonly id?: string; readonly owner?: RepositoryOwner }; readonly status: "planned"; readonly reason: string }[];
+  readonly execution: { readonly status: "not-run" };
+}
+export function compareRepositoryDesigns(
+  before: RepositoryModelConfig | RepositoryDesign,
+  after: RepositoryModelConfig | RepositoryDesign,
+  options?: { readonly beforeReport?: unknown; readonly afterReport?: unknown; readonly beforeInputRevision?: string; readonly afterInputRevision?: string },
+): RepositoryDesignComparison;
+export interface RepositoryDesignGraphs {
+  readonly apiVersion: "repoatlas.repository-design-graphs/v1";
+  readonly imports: { readonly status: "not-run"; readonly edges: readonly []; readonly unknown: readonly []; readonly provenance: null };
+  readonly allowedDependencies: { readonly status: "declared" | "unknown"; readonly declarations: AnalysisReviewGraphs["allowedDependencies"]["declarations"] };
+  readonly ports: {
+    readonly status: "not-run";
+    readonly unitGraphs: readonly { readonly owner: RepositoryOwner; readonly applicationId: string; readonly unitId: string; readonly graph: PortAdapterGraph; readonly provenance: string }[];
+    readonly serverDeclarations: readonly { readonly owner: RepositoryOwner; readonly applicationId: string; readonly unitId: string; readonly enabled: boolean; readonly provenance: string }[];
+  };
+  readonly api: {
+    readonly status: "declared" | "not-applicable";
+    readonly nodes: readonly Readonly<Record<string, unknown>>[];
+    readonly edges: readonly { readonly kind: "operation-contract" | "consumer-contract"; readonly source: string; readonly target: string; readonly provenance: string }[];
+    readonly provenance: "config.system" | null;
+  };
+  readonly execution: { readonly status: "not-run" };
+}
+export function getRepositoryDesignGraphs(config: RepositoryModelConfig): RepositoryDesignGraphs;

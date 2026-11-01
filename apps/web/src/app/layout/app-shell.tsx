@@ -44,6 +44,7 @@ export function AppShell({ page, sidebar, toolbar, inspector, children, footer, 
       <span className={styles.topbarDivider} />
       <nav className={styles.appNav} aria-label="Main navigation">
         <a href="./structure.html" aria-current={page === "structure" ? "page" : undefined}><StackIcon />Structure</a>
+        <a href="./structure.html?view=repository">Repository</a>
         <a href="./index.html" aria-current={page === "rules" ? "page" : undefined}><FileTextIcon />Rules</a>
       </nav>
       <div className={styles.topbarEnd}><span className={styles.localIndicator} /><span>Architecture workspace</span></div>

@@ -38,6 +38,9 @@ export { createServerSeedDesign, createServerSeedProject } from "#src/compositio
 export { createSystemSeedDesign, createSystemSeedProject, createSystemIntegrationPlan } from "#src/composition/system-seed.js";
 export { default as systemIntegrationCatalog } from "#src/domain/architecture/system-integration-catalog.json" with { type: "json" };
 export { createRepositoryDesign, readRepositoryDesign } from "#src/domain/architecture/repository-design.js";
+export { createRepositorySeedProject } from "#src/composition/repository-seed.js";
+export { readAnalysisReviewReport, compareRepositoryDesigns } from "#src/domain/architecture/repository-review.js";
+export { getRepositoryDesignGraphs } from "#src/composition/repository-review.js";
 export { proposeRepositoryModelConversion } from "#src/application/changes/propose-repository-model.js";
 export { getRepositoryModelReference, inspectRepositoryModelPath } from "#src/composition/repository-model.js";
 export { renderPackageBlueprint } from "#src/domain/architecture/package-blueprints.js";

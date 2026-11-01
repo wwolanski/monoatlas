@@ -195,6 +195,8 @@ export function runArchitectureCommand({ command, root, repositoryRoot, forwarde
         ? "\nNext: npm install; npm run build; npm test; npm run dev. Verify: npm run check. Provision selected integrations and run any database migration as explicit deployment tasks. Dependencies are not installed by seed."
         : seed.design.apiVersion === "repoatlas.server-seed-design/v1"
         ? "\nNext: npm install; npm run build; npm test; npm start. Development: npm run dev. Dependencies are not installed by seed."
+        : seed.design.apiVersion === "repoatlas.repository-design/v1"
+        ? "\nNext: npm install; npm run build; npm test. Each application has an owner-specific dev script in the root package.json. Dependencies are not installed by seed."
         : "\nNext: npm install; npx playwright install chromium; npm run dev. Verify: npm test; npm run build; npm run check. Dependencies are not installed by seed."));
     return { ok: true, command, diagnostics: [], errors: [], seed };
   }

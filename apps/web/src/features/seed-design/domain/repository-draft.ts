@@ -1,0 +1,93 @@
+import { createRepositoryDesign, createSeedDesign, createSeedProject, createServerArchitecture, getRepositoryModelReference, materializeArchitecture, proposeRepositoryModelConversion, readRepositoryDesign, renderPackageBlueprint, repositoryModelConfigSchema } from "@repoatlas/analyzer/architecture";
+
+import type { RepositoryDraftProjection } from "@web/features/seed-design/domain/repository-draft.types.js";
+
+import type { PackageContract, RepositoryApplication, RepositoryModelConfig, RepositoryModelReference } from "@repoatlas/analyzer/architecture";
+
+interface RepositoryNavigationEntry {
+  path: string;
+  label: string;
+  kind: string;
+  depth: number;
+}
+
+export function initialRepositoryConfig(): RepositoryModelConfig {
+  const project = createSeedProject(createSeedDesign());
+  const file = project.entries.find((entry) => entry.path === ".repoatlas/config.yaml");
+  if (!file?.content) throw new Error("The seed has no configuration to propose.");
+  const proposal = proposeRepositoryModelConversion(JSON.parse(file.content));
+  if (!proposal.candidate) throw new Error(proposal.tasks.map((task) => task.message).join(" "));
+  return proposal.candidate;
+}
+
+export function projectRepositoryDraft(text: string): RepositoryDraftProjection {
+  try {
+    const input: unknown = JSON.parse(text);
+    const config = input && typeof input === "object" && "apiVersion" in input ? readRepositoryDesign(input) : input as RepositoryModelConfig;
+    return { config, reference: getRepositoryModelReference(config), error: null };
+  } catch (error) {
+    return { config: null, reference: null, error: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+export function repositoryNavigation(reference: RepositoryModelReference): RepositoryNavigationEntry[] {
+  const entries = [{ path: ".", label: "Repository", kind: "repository", depth: 0 }];
+  for (const app of reference.applications) {
+    entries.push({ path: app.root, label: app.id, kind: app.profile.id, depth: 1 });
+    for (const unit of app.units) {
+      entries.push({ path: unit.path, label: unit.id, kind: unit.kind, depth: 2 });
+      for (const [role, directory] of Object.entries(app.roles)) entries.push({ path: `${unit.path}/${directory}`, label: role, kind: "role", depth: 3 });
+    }
+  }
+  for (const pkg of reference.packages) {
+    entries.push({ path: pkg.root, label: pkg.id, kind: `package · ${pkg.contract?.kind ?? "undeclared contract"}`, depth: 1 });
+    if (pkg.policy.layout === "layered") for (const [role, directory] of Object.entries(pkg.policy.layers)) entries.push({ path: `${pkg.root}/${directory}`, label: role, kind: "role", depth: 2 });
+  }
+  for (const owner of reference.unmanaged) entries.push({ path: owner.root, label: owner.id, kind: "unmanaged", depth: 1 });
+  return entries;
+}
+
+export function addRepositoryApplication(config: RepositoryModelConfig, id: string, profile: RepositoryApplication["profile"]["id"]): RepositoryModelConfig {
+  if (Object.hasOwn(config.workspaces, id)) throw new Error(`Workspace ${id} already exists. Choose a unique identity.`);
+  const root = `apps/${id}`;
+  return { ...config, workspaces: { ...config.workspaces, [id]: { root, manifest: `${root}/package.json` } },
+    applications: { ...config.applications, [id]: { workspaceId: id, profile: { id: profile, version: 1 }, units: [],
+      architecture: profile === "node-server" ? createServerArchitecture() : materializeArchitecture({}), testing: null, scaffolding: null, rules: {} } } };
+}
+
+export function addRepositoryPackage(config: RepositoryModelConfig, id: string, kind: PackageContract["kind"]): RepositoryModelConfig {
+  if (Object.hasOwn(config.workspaces, id)) throw new Error(`Workspace ${id} already exists. Choose a unique identity.`);
+  const root = `packages/${id}`;
+  const blueprint = renderPackageBlueprint({ name: `@example/${id}`, blueprint: kind, distribution: "publishable", examples: false });
+  return { ...config, workspaces: { ...config.workspaces, [id]: { root, manifest: `${root}/package.json` } },
+    packages: { ...config.packages, [id]: { workspaceId: id, name: `@example/${id}`, capabilities: blueprint.capabilities, contract: blueprint.contract, policy: blueprint.policy } } };
+}
+
+export function updateRepositoryUnits(config: RepositoryModelConfig, applicationId: string, units: string[]): RepositoryModelConfig {
+  const app = config.applications[applicationId];
+  if (!app) throw new Error("Select a declared application.");
+  const architecture = app.architecture;
+  const nextArchitecture = architecture?.profile === "module-layered"
+    ? { ...architecture, modules: Object.fromEntries(units.map((id) => [id, architecture.modules[id] ?? { portsAndAdapters: true }])) }
+    : materializeArchitecture(architecture, { featureNames: units });
+  // Removed feature records must leave the explicit contract as well.
+  const normalized = nextArchitecture?.profile === "feature-layered" ? { ...nextArchitecture, features: Object.fromEntries(Object.entries(nextArchitecture.features).filter(([id]) => units.includes(id))) } : nextArchitecture;
+  return { ...config, applications: { ...config.applications, [applicationId]: { ...app, units, architecture: normalized } } };
+}
+
+export function updateRepositoryChoice(config: RepositoryModelConfig, applicationId: string, unitId: string | null, collection: "decisions" | "extensions" | "presets", id: string, value: unknown): RepositoryModelConfig {
+  const app = config.applications[applicationId];
+  if (!app || app.architecture?.profile !== "feature-layered") throw new Error("Select a React architecture choice.");
+  const previous = app.architecture;
+  const architecture = unitId ? { ...previous, features: { ...previous.features, [unitId]: { ...previous.features[unitId], [collection]: { ...previous.features[unitId]?.[collection], [id]: value } } } }
+    : collection === "presets" ? previous : { ...previous, [collection]: { ...previous[collection], [id]: value } };
+  return { ...config, applications: { ...config.applications, [applicationId]: { ...app, architecture: materializeArchitecture(architecture, { featureNames: app.units }) } } };
+}
+
+/** Options come from the public configuration schema, rather than a UI-owned catalog. */
+export function repositoryPackageKinds(): PackageContract["kind"][] {
+  const schema = repositoryModelConfigSchema as { properties: { packages: { additionalProperties: { properties: { contract: { properties: { kind: { enum: PackageContract["kind"][] } } } } } } } };
+  return [...schema.properties.packages.additionalProperties.properties.contract.properties.kind.enum];
+}
+
+export function exportRepositoryJson(config: RepositoryModelConfig): string { return JSON.stringify(createRepositoryDesign(config), null, 2); }

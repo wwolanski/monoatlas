@@ -1,0 +1,298 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { createRequire } from "node:module";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { repositoryModelConfig } from "./fixtures/repository-model.mjs";
+
+const repository = fileURLToPath(new URL("../../", import.meta.url));
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-repository-review-"));
+const toolsRoot = path.join(scratch, "installed-consumer");
+const npm = path.join(path.dirname(process.execPath), process.platform === "win32" ? "npm.cmd" : "npm");
+const offline = process.env.REPOATLAS_ACCEPTANCE_OFFLINE === "1";
+const keepScratch = process.env.REPOATLAS_KEEP_REPOSITORY_REVIEW === "1";
+const evidence = {
+  apiVersion: "repoatlas.repository-review-acceptance/v1",
+  installedConsumer: toolsRoot,
+  offline,
+  artifacts: [],
+  scenarios: [],
+};
+
+function run(executable, args, cwd, acceptedStatuses = [0], timeout = 600_000) {
+  const result = spawnSync(executable, args, {
+    cwd,
+    encoding: "utf8",
+    maxBuffer: 48 * 1024 * 1024,
+    timeout,
+    env: { ...process.env, CI: "1", NO_COLOR: "1", npm_config_audit: "false", npm_config_fund: "false" },
+  });
+  if (result.error) throw result.error;
+  assert.ok(acceptedStatuses.includes(result.status),
+    `${executable} ${args.join(" ")} exited ${result.status}\nstdout:\n${result.stdout ?? ""}\nstderr:\n${result.stderr ?? ""}`);
+  return { status: result.status, stdout: result.stdout ?? "", stderr: result.stderr ?? "" };
+}
+
+function write(root, relative, contents) {
+  const filename = path.join(root, relative);
+  fs.mkdirSync(path.dirname(filename), { recursive: true });
+  fs.writeFileSync(filename, contents);
+  return filename;
+}
+
+function jsonFile(root, relative, value) {
+  return write(root, relative, `${JSON.stringify(value, null, 2)}\n`);
+}
+
+function record(id, detail = {}) {
+  evidence.scenarios.push({ id, status: "passed", ...detail });
+}
+
+function sha256(filename) {
+  return createHash("sha256").update(fs.readFileSync(filename)).digest("hex");
+}
+
+function installConsumer() {
+  fs.mkdirSync(toolsRoot, { recursive: true });
+  jsonFile(toolsRoot, "package.json", { name: "repoatlas-repository-review-consumer", version: "1.0.0", private: true, type: "module" });
+  const tarballs = ["analyzer", "cli"].map((name) => {
+    const packed = JSON.parse(run(npm, ["pack", "--json", "--pack-destination", scratch],
+      path.join(repository, "packages", name)).stdout)[0];
+    const filename = path.join(scratch, packed.filename);
+    assert.ok(fs.existsSync(filename), `npm pack did not create ${name} tarball`);
+    return { name, filename, sha256: sha256(filename), size: fs.statSync(filename).size, files: (packed.files ?? []).map(({ path: file }) => file) };
+  });
+  run(npm, ["install", ...(offline ? ["--offline"] : []), "--ignore-scripts", "--no-audit", "--no-fund", "--no-save", "--no-package-lock",
+    ...tarballs.map(({ filename }) => filename)], toolsRoot);
+  const consumerRequire = createRequire(path.join(toolsRoot, "package.json"));
+  const analyzerPackage = path.join(toolsRoot, "node_modules/@repoatlas/analyzer/package.json");
+  const cli = path.join(toolsRoot, "node_modules/@repoatlas/cli/bin/repoatlas.js");
+  const architecture = consumerRequire.resolve("@repoatlas/analyzer/architecture");
+  assert.ok(fs.existsSync(cli), "CLI must load from installed tarball");
+  assert.ok(architecture.startsWith(path.join(toolsRoot, "node_modules/@repoatlas/analyzer")), "architecture API must resolve inside installed consumer");
+  evidence.artifacts.push(...tarballs.map(({ name, filename, sha256: digest, size, files }) => ({
+    name, filename: path.basename(filename), sha256: digest, size, fileCount: files.length,
+  })));
+  evidence.versions = {
+    node: process.version,
+    npm: run(npm, ["--version"], toolsRoot).stdout.trim(),
+    analyzer: JSON.parse(fs.readFileSync(analyzerPackage, "utf8")).version,
+    cli: JSON.parse(fs.readFileSync(path.join(toolsRoot, "node_modules/@repoatlas/cli/package.json"), "utf8")).version,
+  };
+  return { cli, architecture, tarballs: tarballs.map(({ filename }) => filename) };
+}
+
+function configForFixture() {
+  const config = repositoryModelConfig({
+    apps: [{ id: "client", workspaceId: "client", root: "apps/client", units: ["orders"] }],
+    servers: [{ id: "api", workspaceId: "api", root: "services/api", units: ["orders"] }],
+    packages: [{ id: "contracts", workspaceId: "contracts", root: "packages/contracts", name: "@example/contracts", capabilities: ["browser", "node"] }],
+    unmanaged: [],
+  });
+  for (const tool of ["eslint", "typecheck", "knip"]) config.tooling.tools[tool].enabled = false;
+  config.tooling.tools.output.format = "json";
+  config.tooling.typescript.projects = ["apps/client/tsconfig.json", "services/api/tsconfig.json", "packages/contracts/tsconfig.json"];
+  config.tooling.typescript.lintProject = "packages/contracts/tsconfig.json";
+  config.tooling.tools.typecheck.projects = ["packages/contracts/tsconfig.json"];
+  return config;
+}
+
+function createAnalysisWorkspace(root, config) {
+  jsonFile(root, "package.json", {
+    name: "repoatlas-review-analysis-fixture", version: "1.0.0", private: true, type: "module",
+    workspaces: ["apps/*", "services/*", "packages/*"], dependencies: { "@example/contracts": "1.0.0" },
+  });
+  for (const [relative, name] of [["apps/client", "@example/client"], ["services/api", "@example/api"], ["packages/contracts", "@example/contracts"]]) {
+    const manifest = { name, version: "1.0.0", private: true, type: "module" };
+    if (relative === "packages/contracts") manifest.exports = { ".": { types: "./dist/index.d.ts", import: "./dist/index.js" } };
+    jsonFile(root, `${relative}/package.json`, manifest);
+    jsonFile(root, `${relative}/tsconfig.json`, { compilerOptions: { rootDir: "src", outDir: "dist" }, include: ["src/**/*.ts"] });
+  }
+  write(root, "apps/client/src/features/orders/domain/order.ts",
+    'import { OrderContract } from "@example/contracts";\nexport const orderId: string = \'ready\';\n' +
+    "export const loadOptional = (specifier: string) => import(specifier);\nvoid (null as unknown as OrderContract);\n");
+  write(root, "services/api/src/index.ts", "export const serverReady: boolean = true;\n");
+  write(root, "packages/contracts/src/index.ts", "export interface OrderContract { readonly id: string }\n");
+  jsonFile(root, ".repoatlas/config.yaml", config);
+}
+
+function cliJson(cli, cwd, args, acceptedStatuses = [0, 1]) {
+  const result = run(process.execPath, [cli, ...args, "--format", "json"], cwd, acceptedStatuses);
+  try { return { ...result, json: JSON.parse(result.stdout) }; }
+  catch (error) { throw new Error(`Installed CLI did not emit JSON for ${args.join(" ")}\n${result.stdout}\n${result.stderr}`, { cause: error }); }
+}
+
+function configForSeed(api) {
+  const config = repositoryModelConfig({
+    apps: [
+      { id: "storefront", workspaceId: "storefront", root: "apps/storefront", units: ["orders"] },
+      { id: "admin", workspaceId: "admin", root: "apps/admin", units: ["users"] },
+    ],
+    servers: [{ id: "api", workspaceId: "api", root: "services/api", units: ["orders"] }],
+    packages: [{ id: "contracts", workspaceId: "contracts", root: "packages/contracts", name: "@example/contracts", capabilities: ["browser", "node"] }],
+    unmanaged: [],
+  });
+  const blueprint = api.renderPackageBlueprint({ name: "@example/contracts", blueprint: "contracts", distribution: "source", examples: false });
+  config.packages.contracts.contract = blueprint.contract;
+  config.packages.contracts.capabilities = blueprint.capabilities;
+  config.packages.contracts.policy = blueprint.policy;
+  for (const tool of ["eslint", "typecheck", "knip"]) config.tooling.tools[tool].enabled = false;
+  return config;
+}
+
+function snapshot(root) {
+  const entries = new Map();
+  const visit = (directory) => {
+    for (const entry of fs.readdirSync(directory, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      if (["node_modules", ".git"].includes(entry.name)) continue;
+      const filename = path.join(directory, entry.name);
+      if (entry.isDirectory()) visit(filename);
+      else entries.set(path.relative(root, filename), fs.readFileSync(filename));
+    }
+  };
+  visit(root);
+  return entries;
+}
+
+try {
+  const { cli, architecture, tarballs } = installConsumer();
+  const api = await import(pathToFileURL(architecture).href);
+  for (const name of ["readAnalysisReviewReport", "compareRepositoryDesigns", "getRepositoryDesignGraphs", "createRepositoryDesign", "createRepositorySeedProject"]) {
+    assert.equal(typeof api[name], "function", `installed architecture API must export ${name}`);
+  }
+  assert.equal(api.createRepositoryDesign instanceof Function, true);
+  record("installed browser-safe architecture exports resolve from tarball", { exports: ["readAnalysisReviewReport", "compareRepositoryDesigns", "getRepositoryDesignGraphs", "createRepositorySeedProject"] });
+
+  const fixtureRoot = path.join(scratch, "analysis-workspace");
+  fs.mkdirSync(fixtureRoot);
+  createAnalysisWorkspace(fixtureRoot, configForFixture());
+  run(npm, ["install", "--ignore-scripts", "--no-audit", "--no-fund", ...(offline ? ["--offline"] : [])], fixtureRoot);
+  const check = cliJson(cli, fixtureRoot, ["check"]);
+  const report = check.json;
+  assert.equal(report.apiVersion, "repoatlas.analysis/v2");
+  assert.ok(report.configuration?.fingerprint, "real CLI analysis report must include configuration fingerprint");
+  assert.ok(report.freshness && Object.hasOwn(report.freshness, "fingerprint"), "real CLI analysis report must include input fingerprint evidence");
+  assert.ok(Array.isArray(report.diagnostics) && Array.isArray(report.errors) && Array.isArray(report.unknown));
+  assert.ok(Array.isArray(report.execution?.records));
+  assert.ok(report.errors.some(({ code }) => code === "missing-artifact"), "fixture must produce a real workspace graph error");
+  assert.ok(report.graph.unknown.length > 0, "fixture must produce real unknown import evidence");
+  for (const tool of ["eslint", "knip", "typecheck"]) {
+    assert.ok(report.execution.records.some((record) => {
+      const provider = record.executor?.provider === "typescript" ? "typecheck" : record.executor?.provider;
+      return provider === tool && ["disabled", "not-run", "not-selected"].includes(record.status);
+    }),
+      `CLI report must preserve disabled ${tool} control evidence: ${JSON.stringify(report.execution.records)}`);
+  }
+  assert.ok(report.graph?.nodes?.length && report.graph.edges, "CLI check must produce observed v2 workspace graph");
+  const imported = api.readAnalysisReviewReport(report);
+  assert.equal(imported.validation.status, "valid", JSON.stringify(imported.validation));
+  assert.equal(imported.source.apiVersion, "repoatlas.analysis/v2");
+  assert.equal(imported.source.analyzerVersion, report.analyzerVersion ?? null);
+  assert.equal(imported.source.configFingerprint, report.configuration.fingerprint);
+  assert.equal(imported.source.inputFingerprint, report.freshness.fingerprint);
+  assert.deepEqual(imported.analysis.diagnostics, report.diagnostics);
+  assert.deepEqual(imported.analysis.errors, report.errors);
+  assert.deepEqual(imported.analysis.unknown, report.unknown);
+  assert.deepEqual(imported.analysis.execution, report.execution);
+  assert.deepEqual(imported.graphs.imports.edges, report.graph.edges);
+  assert.deepEqual(imported.graphs.imports.unknown, report.graph.unknown);
+  assert.deepEqual(imported.graphs.imports.errors, report.graph.errors);
+  record("installed report importer accepts real CLI analysis/v2", {
+    status: report.status,
+    configFingerprint: report.configuration.fingerprint,
+    inputFingerprint: report.freshness.fingerprint,
+    diagnostics: report.diagnostics.length,
+    errors: report.errors.length,
+    unknown: report.unknown.length,
+    controls: report.execution.records.filter((record) => ["disabled", "not-run", "not-selected"].includes(record.status)).length,
+  });
+
+  const withoutRevision = api.readAnalysisReviewReport(report, { expectedConfigFingerprint: report.configuration.fingerprint });
+  assert.equal(withoutRevision.freshness.configuration.status, "current");
+  assert.equal(withoutRevision.freshness.input.status, "unknown", "input freshness cannot be asserted without an independent revision");
+  assert.equal(withoutRevision.freshness.status, "unknown");
+  const staleConfig = api.readAnalysisReviewReport(report, { expectedConfigFingerprint: "changed-config-fingerprint" });
+  assert.equal(staleConfig.freshness.configuration.status, "stale");
+  assert.equal(staleConfig.freshness.status, "stale");
+  const explicitUnknown = api.readAnalysisReviewReport({ ...report, freshness: { status: "unknown", fingerprint: null } }, {
+    expectedConfigFingerprint: report.configuration.fingerprint,
+  });
+  assert.equal(explicitUnknown.freshness.status, "unknown");
+  assert.deepEqual(explicitUnknown.analysis.errors, report.errors);
+  assert.deepEqual(explicitUnknown.analysis.unknown, report.unknown);
+  record("report freshness requires independent input revision and detects config changes");
+
+  const seedRoot = path.join(scratch, "seed-workspace");
+  fs.mkdirSync(seedRoot);
+  const seedConfig = configForSeed(api);
+  const design = api.createRepositoryDesign(seedConfig);
+  assert.equal(design.apiVersion, "repoatlas.repository-design/v1");
+  const declaredGraphs = api.getRepositoryDesignGraphs(seedConfig);
+  assert.equal(declaredGraphs.imports.status, "not-run");
+  assert.equal(declaredGraphs.execution.status, "not-run");
+  const changedConfig = structuredClone(seedConfig);
+  changedConfig.packages.contracts.policy.enabled = false;
+  const comparison = api.compareRepositoryDesigns(design, api.createRepositoryDesign(changedConfig));
+  assert.equal(comparison.status, "changed");
+  assert.equal(comparison.consumers.before.status, "unknown");
+  const apiProject = api.createRepositorySeedProject(design);
+  assert.deepEqual(apiProject.config, seedConfig);
+  assert.ok(apiProject.fingerprint);
+  assert.ok(apiProject.entries.some(({ repositoryOwners }) => repositoryOwners?.some(({ kind }) => kind === "application")));
+  assert.ok(apiProject.entries.some(({ repositoryOwners }) => repositoryOwners?.some(({ kind }) => kind === "server")));
+  assert.ok(apiProject.entries.some(({ repositoryOwners }) => repositoryOwners?.some(({ kind }) => kind === "package")));
+  jsonFile(seedRoot, "design.json", design);
+  const beforeDryRun = snapshot(seedRoot);
+  const dryRunOutput = cliJson(cli, seedRoot, ["seed", "--design", "design.json", "--dry-run"]).json;
+  const dryRun = dryRunOutput.seed ?? dryRunOutput;
+  assert.deepEqual(snapshot(seedRoot), beforeDryRun, "seed dry-run must not write project entries");
+  assert.equal(dryRun.fingerprint, apiProject.fingerprint);
+  assert.deepEqual(dryRun.design.config, apiProject.config);
+  assert.deepEqual(dryRun.projection, apiProject.entries);
+  assert.deepEqual(dryRun.entries, apiProject.entries);
+  const writtenOutput = cliJson(cli, seedRoot, ["seed", "--design", "design.json"]).json;
+  const written = writtenOutput.seed ?? writtenOutput;
+  assert.equal(written.fingerprint, apiProject.fingerprint);
+  assert.deepEqual(written.design.config, apiProject.config);
+  assert.deepEqual(written.projection, apiProject.entries);
+  assert.deepEqual(written.entries, apiProject.entries);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(seedRoot, ".repoatlas/config.yaml"), "utf8")), apiProject.config);
+  for (const entry of apiProject.entries.filter(({ kind }) => kind === "file")) {
+    assert.equal(fs.readFileSync(path.join(seedRoot, entry.path), "utf8"), entry.content, `seed writer must write ${entry.path}`);
+  }
+  run(npm, ["install", ...(offline ? ["--offline"] : []), "--no-audit", "--no-fund", "--no-save", "--no-package-lock", ...tarballs], seedRoot);
+  run(npm, ["run", "build"], seedRoot);
+  run(npm, ["test"], seedRoot);
+  const tsc = path.join(seedRoot, "node_modules/typescript/bin/tsc");
+  run(process.execPath, [tsc, "--noEmit", "-p", seedConfig.tooling.paths.tsconfig], seedRoot);
+  run(process.execPath, [tsc, "--noEmit", "-p", seedConfig.tooling.typescript.lintProject], seedRoot);
+  record("multi-owner installed seed builds, tests and typechecks", { clients: 2, servers: 1, packages: 1,
+    build: "passed", tests: "passed", rootTypecheck: "passed", lintProjectTypecheck: "passed" });
+  const protectedEntry = apiProject.entries.find(({ kind, path: relative }) => kind === "file" && relative !== ".repoatlas/config.yaml");
+  assert.ok(protectedEntry, "seed projection must include a generated file to protect");
+  write(seedRoot, protectedEntry.path, "user-owned content\n");
+  const beforeRejectedOverwrite = snapshot(seedRoot);
+  const overwrite = run(process.execPath, [cli, "seed", "--design", "design.json", "--format", "json"], seedRoot, [1]);
+  assert.match(overwrite.stderr + overwrite.stdout, /exist|overwrite|already/i, "seed must reject overwriting existing project entries");
+  assert.deepEqual(snapshot(seedRoot), beforeRejectedOverwrite, "rejected seed must preserve the conflicting user file");
+  record("multi-owner repository design API and installed CLI seed agree", {
+    owners: ["client applications", "server", "package"], entries: apiProject.entries.length, fingerprint: apiProject.fingerprint,
+    dryRunAndWriteMatch: true, overwriteRejected: true, designComparison: comparison.status,
+  });
+
+  const help = run(process.execPath, [cli, "help", "seed"], seedRoot, [0]);
+  assert.match(help.stdout + help.stderr, /seed --design|--design/i);
+  const badArgs = run(process.execPath, [cli, "seed", "--unsupported-r9-flag"], seedRoot, [1]);
+  assert.match(badArgs.stderr + badArgs.stdout, /unknown|option|usage/i);
+  record("installed CLI seed help and argument errors are scoped");
+
+  console.log(JSON.stringify({ ...evidence, status: "passed" }, null, 2));
+} catch (error) {
+  console.error(JSON.stringify({ ...evidence, status: "failed", error: error.stack ?? String(error) }, null, 2));
+  process.exitCode = 1;
+} finally {
+  if (!keepScratch) fs.rmSync(scratch, { recursive: true, force: true });
+}

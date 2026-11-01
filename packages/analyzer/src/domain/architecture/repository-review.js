@@ -1,0 +1,366 @@
+import { resolveRepositoryModel } from "#src/domain/architecture/repository-model.js";
+import { readRepositoryDesign } from "#src/domain/architecture/repository-design.js";
+
+const ANALYSIS_API_VERSION = "repoatlas.analysis/v2";
+const object = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+const nonEmpty = (value) => typeof value === "string" && value.length > 0;
+
+function stable(value) {
+  if (Array.isArray(value)) return `[${value.map(stable).join(",")}]`;
+  if (!object(value)) return JSON.stringify(value);
+  return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${stable(value[key])}`).join(",")}}`;
+}
+
+function graphStatus(graph, fallback = "unknown") {
+  if (!object(graph)) return fallback;
+  if (Array.isArray(graph.errors) && graph.errors.length) return "error";
+  if (Array.isArray(graph.unknown) && graph.unknown.length) return "unknown";
+  if (["observed", "not-run", "unknown", "error", "disabled", "excepted", "stale"].includes(graph.status)) return graph.status;
+  return fallback;
+}
+
+function compareFingerprint(actual, expected) {
+  if (!nonEmpty(expected)) return { status: "unknown", expected: expected ?? null, actual: nonEmpty(actual) ? actual : null };
+  if (!nonEmpty(actual)) return { status: "unknown", expected, actual: null };
+  return { status: actual === expected ? "current" : "stale", expected, actual };
+}
+
+function validateAnalysisReport(report) {
+  const issues = [];
+  const add = (code, field, message) => issues.push({ code, field, message });
+  if (!object(report)) return [{ code: "invalid-report", field: "$", message: "Analysis report must be a JSON object." }];
+  if (report.apiVersion !== ANALYSIS_API_VERSION) add("unsupported-version", "apiVersion", `Expected ${ANALYSIS_API_VERSION}.`);
+  if (report.analyzerVersion !== undefined && !nonEmpty(report.analyzerVersion)) add("invalid-analyzer-version", "analyzerVersion", "Analyzer version must be a non-empty string when supplied.");
+  for (const field of ["unknown", "limitations"]) if (report[field] !== undefined && !Array.isArray(report[field])) {
+    add("invalid-evidence-array", field, `Expected ${field} to be an array.`);
+  }
+  if (!Array.isArray(report.diagnostics)) add("invalid-diagnostics", "diagnostics", "Expected an array of analysis diagnostics.");
+  else report.diagnostics.forEach((diagnostic, index) => {
+    if (!object(diagnostic) || !nonEmpty(diagnostic.ruleId)) add("invalid-diagnostic", `diagnostics.${index}`, "Each diagnostic must be an object with a ruleId.");
+  });
+  if (!Array.isArray(report.errors)) add("invalid-errors", "errors", "Expected an array of analysis errors.");
+  else report.errors.forEach((error, index) => {
+    if (!object(error) || !nonEmpty(error.message)) add("invalid-error", `errors.${index}`, "Each analysis error must be an object with a message.");
+  });
+  if (!object(report.configuration) || !nonEmpty(report.configuration.fingerprint)) {
+    add("invalid-config-fingerprint", "configuration.fingerprint", "Expected a non-empty configuration fingerprint.");
+  }
+  if (object(report.repository) && nonEmpty(report.repository.fingerprint) && nonEmpty(report.configuration?.fingerprint) &&
+      report.repository.fingerprint !== report.configuration.fingerprint) {
+    add("config-fingerprint-mismatch", "repository.fingerprint", "Repository and configuration fingerprints must match.");
+  }
+  if (report.repository !== undefined) {
+    if (!object(report.repository)) add("invalid-repository", "repository", "Repository model must be an object.");
+    else if (!Array.isArray(report.repository.packages)) add("invalid-repository-packages", "repository.packages", "Repository packages must be an array.");
+    else report.repository.packages.forEach((pkg, index) => {
+      if (!object(pkg)) add("invalid-repository-package", `repository.packages.${index}`, "Each repository package must be an object.");
+      else {
+        if (pkg.policy !== undefined && !object(pkg.policy)) add("invalid-package-policy", `repository.packages.${index}.policy`, "Package policy must be an object.");
+        const allowed = pkg.policy?.allowedDependencies;
+        if (allowed !== undefined && allowed !== null && (!Array.isArray(allowed) || allowed.some((name) => !nonEmpty(name)))) {
+          add("invalid-allowed-dependencies", `repository.packages.${index}.policy.allowedDependencies`, "Allowed dependencies must be null or an array of non-empty package names.");
+        }
+      }
+    });
+  }
+  if (report.execution !== undefined && (!object(report.execution) || !Array.isArray(report.execution.records))) {
+    add("invalid-execution", "execution.records", "Execution evidence must contain a records array.");
+  }
+  if (report.freshness !== undefined && (!object(report.freshness) ||
+      !["current", "stale", "unknown"].includes(report.freshness.status) ||
+      report.freshness.fingerprint !== null && !nonEmpty(report.freshness.fingerprint))) {
+    add("invalid-freshness", "freshness", "Freshness must declare current, stale, or unknown and a string or null fingerprint.");
+  }
+  if (report.graph !== undefined) {
+    const graph = report.graph;
+    if (!object(graph)) add("invalid-graph", "graph", "Workspace graph must be an object.");
+    else for (const field of ["nodes", "edges", "errors", "unknown"]) {
+      if (!Array.isArray(graph[field])) add("invalid-graph-field", `graph.${field}`, `Expected graph.${field} to be an array.`);
+      else if (["nodes", "edges"].includes(field)) graph[field].forEach((entry, index) => {
+        if (!object(entry)) add("invalid-graph-entry", `graph.${field}.${index}`, `Expected graph.${field}.${index} to be an object.`);
+      });
+    }
+    if (object(graph) && graph.packageContractFacts !== undefined) {
+      if (!object(graph.packageContractFacts)) add("invalid-package-contract-facts", "graph.packageContractFacts", "Package contract facts must be an object.");
+      else for (const field of ["entries", "declarationEntries", "unknown", "errors"]) {
+        if (!Array.isArray(graph.packageContractFacts[field])) add("invalid-package-contract-field", `graph.packageContractFacts.${field}`, `Expected packageContractFacts.${field} to be an array.`);
+        else if (["entries", "declarationEntries"].includes(field)) graph.packageContractFacts[field].forEach((entry, index) => {
+          if (!object(entry)) add("invalid-package-contract-entry", `graph.packageContractFacts.${field}.${index}`, "Package contract entries must be objects.");
+        });
+      }
+    }
+  }
+  return issues;
+}
+
+function reviewGraphs(report) {
+  const observed = object(report.graph) ? report.graph : null;
+  const observedStatus = observed?.apiVersion === "repoatlas.workspace-graph/v1" && observed.adapterVersion === 1 ? "observed" : "unknown";
+  const imports = observed
+    ? { apiVersion: "repoatlas.review-import-graph/v1", status: graphStatus(observed, observedStatus), edges: observed.edges ?? [], unknown: observed.unknown ?? [], errors: observed.errors ?? [], provenance: "analysis.graph.edges" }
+    : { apiVersion: "repoatlas.review-import-graph/v1", status: "unknown", edges: [], unknown: [], errors: [], provenance: null };
+
+  const repository = object(report.repository) ? report.repository : null;
+  const packages = Array.isArray(repository?.packages) ? repository.packages : [];
+  const allowedDependencies = packages.map((pkg) => ({
+    owner: pkg.owner ?? { kind: "package", packageId: pkg.id ?? null },
+    packageId: pkg.id ?? null,
+    packageName: pkg.name ?? null,
+    allowedDependencies: Array.isArray(pkg.policy?.allowedDependencies) ? pkg.policy.allowedDependencies : null,
+    status: Array.isArray(pkg.policy?.allowedDependencies) ? "declared"
+      : Object.hasOwn(pkg.policy ?? {}, "allowedDependencies") ? "unrestricted" : "unknown",
+    provenance: `repository.packages.${pkg.id ?? "?"}.policy.allowedDependencies`,
+  }));
+
+  const contractFacts = observed?.packageContractFacts ?? null;
+  const api = contractFacts
+    ? { apiVersion: "repoatlas.review-api-graph/v1", status: graphStatus(contractFacts, observedStatus),
+      entries: contractFacts.entries ?? [], declarationEntries: contractFacts.declarationEntries ?? [],
+      unknown: contractFacts.unknown ?? [], errors: contractFacts.errors ?? [], provenance: "analysis.graph.packageContractFacts" }
+    : { apiVersion: "repoatlas.review-api-graph/v1", status: "unknown", entries: [], declarationEntries: [], unknown: [], errors: [], provenance: null };
+
+  const portsSources = [
+    ["analysis.portsAndAdapters", report.portsAndAdapters],
+    ["analysis.server.portsAndAdapters", report.server?.portsAndAdapters],
+    ["analysis.system.portsAndAdapters", report.system?.portsAndAdapters],
+  ].filter(([, graph]) => object(graph));
+  const portStatuses = portsSources.map(([, graph]) => graphStatus(graph));
+  const ports = portsSources.length
+    ? { apiVersion: "repoatlas.review-ports-graph/v1", status: ["error", "stale", "disabled", "excepted", "not-run", "unknown"].find((status) =>
+        portStatuses.includes(status)) ?? (portStatuses.includes("observed") ? "observed" : "unknown"),
+      sources: portsSources.map(([provenance, graph]) => ({ provenance, graph })) }
+    : { apiVersion: "repoatlas.review-ports-graph/v1", status: "unknown", sources: [] };
+
+  return {
+    imports,
+    allowedDependencies: { apiVersion: "repoatlas.review-allowed-dependencies/v1", status: packages.length ? "declared" : "unknown", declarations: allowedDependencies },
+    ports,
+    api,
+  };
+}
+
+/** Validate and project an imported CLI analysis/v2 report without filesystem access. */
+export function readAnalysisReviewReport(report, { expectedConfigFingerprint, expectedInputRevision } = {}) {
+  const original = report;
+  if (typeof report === "string") {
+    try { report = JSON.parse(report); }
+    catch { report = null; }
+  }
+  const issues = typeof original === "string" && report === null
+    ? [{ code: "invalid-json", field: "$", message: "Analysis report must contain valid JSON." }]
+    : validateAnalysisReport(report);
+  if (issues.length) return {
+    apiVersion: "repoatlas.analysis-review/v1", status: "error", validation: { status: "invalid", issues },
+    report: original, source: { apiVersion: report?.apiVersion ?? null, analyzerVersion: report?.analyzerVersion ?? null,
+      configFingerprint: report?.configuration?.fingerprint ?? null, inputFingerprint: report?.freshness?.fingerprint ?? null },
+    original,
+    freshness: { status: "unknown", configuration: compareFingerprint(null, expectedConfigFingerprint), input: compareFingerprint(null, expectedInputRevision) },
+    graphs: null, analysis: null, execution: { status: "not-run" },
+  };
+
+  const configFingerprint = report.configuration?.fingerprint ?? null;
+  const inputFingerprint = report.freshness?.fingerprint ?? null;
+  const configuration = compareFingerprint(configFingerprint, expectedConfigFingerprint);
+  const input = compareFingerprint(inputFingerprint, expectedInputRevision);
+  const inherited = report.freshness?.status;
+  const freshnessStatus = configuration.status === "stale" || input.status === "stale" || inherited === "stale" ? "stale"
+    : configuration.status === "unknown" || input.status === "unknown" || !["current", "stale"].includes(inherited) ? "unknown" : "current";
+  const graphs = reviewGraphs(report);
+  return {
+    apiVersion: "repoatlas.analysis-review/v1",
+    status: report.status === "error" || (Array.isArray(report.errors) && report.errors.length) ? "error" : report.status ?? "unknown",
+    validation: { status: "valid", issues: [] },
+    report,
+    original,
+    source: { apiVersion: report.apiVersion, analyzerVersion: report.analyzerVersion ?? null,
+      configFingerprint, inputFingerprint, freshness: inherited ?? "unknown" },
+    freshness: { status: freshnessStatus, configuration, input },
+    graphs,
+    analysis: { status: report.status, errors: report.errors, diagnostics: report.diagnostics,
+      execution: report.execution ?? null, coverage: report.coverage ?? null,
+      unknown: report.unknown ?? [], limitations: report.limitations ?? [], freshness: report.freshness ?? null },
+    execution: { status: "not-run" },
+  };
+}
+
+function unwrapDesign(value) {
+  return value?.apiVersion === "repoatlas.repository-design/v1" ? readRepositoryDesign(value) : value;
+}
+
+function keyedOwners(config, model) {
+  const result = new Map();
+  for (const [id, app] of Object.entries(config.applications ?? {})) {
+    const resolved = model.applications.find((entry) => entry.id === id);
+    const owner = resolved?.owner ?? null;
+    result.set(`application:${id}`, { kind: "application", id, workspaceId: app.workspaceId, owner, value: app });
+    for (const unitId of app.units ?? []) {
+      const unit = resolved?.units.find((entry) => entry.id === unitId);
+      const detail = app.architecture?.features?.[unitId] ?? app.architecture?.modules?.[unitId] ?? null;
+      result.set(`business-unit:${id}:${unitId}`, { kind: "business-unit", id: `${id}/${unitId}`,
+        workspaceId: app.workspaceId, owner: unit?.owner ?? null, value: { unitId, architecture: detail } });
+    }
+    for (const [role, directory] of Object.entries(app.architecture?.layers ?? {})) {
+      result.set(`role:application:${id}:${role}`, { kind: "role", id: `${id}:${role}`, workspaceId: app.workspaceId,
+        owner, value: directory });
+    }
+  }
+  for (const [id, pkg] of Object.entries(config.packages ?? {})) {
+    const resolved = model.packages.find((entry) => entry.id === id);
+    result.set(`package:${id}`, { kind: "package", id, workspaceId: pkg.workspaceId, owner: resolved?.owner ?? null, value: pkg });
+    for (const [role, directory] of Object.entries(pkg.policy?.layers ?? {})) {
+      result.set(`role:package:${id}:${role}`, { kind: "role", id: `${id}:${role}`, workspaceId: pkg.workspaceId,
+        owner: resolved?.owner ?? null, value: directory });
+    }
+  }
+  for (const [id, entry] of Object.entries(config.unmanaged ?? {})) {
+    result.set(`unmanaged:${id}`, { kind: "unmanaged", id, workspaceId: entry.workspaceId, owner: null, value: entry });
+  }
+  for (const [id, contract] of Object.entries(config.system?.contracts ?? {})) {
+    const pkg = model.packages.find(({ id: packageId }) => packageId === contract.owner);
+    result.set(`system:contract:${id}`, { kind: "contract", id, workspaceId: pkg?.workspaceId ?? null,
+      owner: pkg?.owner ?? null, value: contract });
+  }
+  for (const [id, operation] of Object.entries(config.system?.operations ?? {})) {
+    const app = model.applications.find(({ id: applicationId }) => applicationId === operation.owner);
+    result.set(`system:operation:${id}`, { kind: "operation", id, workspaceId: app?.workspaceId ?? null,
+      owner: app?.owner ?? null, value: operation });
+  }
+  for (const [id, consumer] of Object.entries(config.system?.consumers ?? {})) {
+    const app = model.applications.find(({ id: applicationId }) => applicationId === consumer.owner);
+    result.set(`system:consumer:${id}`, { kind: "consumer", id, workspaceId: app?.workspaceId ?? null,
+      owner: app?.owner ?? null, value: consumer });
+  }
+  for (const [id, artifact] of Object.entries(config.system?.artifacts ?? {})) {
+    const resolved = model.applications.find(({ id: appId }) => appId === artifact.owner) ??
+      model.packages.find(({ id: packageId }) => packageId === artifact.owner);
+    result.set(`system:artifact:${id}`, { kind: "artifact", id, workspaceId: resolved?.workspaceId ?? null,
+      owner: resolved?.owner ?? null, value: artifact });
+  }
+  for (const [id, key] of Object.entries(config.system?.environment?.keys ?? {})) {
+    const relatedApplications = [...new Set([...(key.browserExports ?? []), ...(key.browserUses ?? [])])]
+      .map((applicationId) => model.applications.find((app) => app.id === applicationId)?.owner).filter(Boolean);
+    const relatedWorkspaceIds = [...new Set(relatedApplications.map((owner) =>
+      model.applications.find((app) => app.owner === owner)?.workspaceId).filter(Boolean))];
+    result.set(`system:environment:${id}`, { kind: "environment", id, workspaceId: null,
+      owner: null, relatedOwners: relatedApplications, relatedWorkspaceIds, value: key });
+  }
+  for (const [id, integration] of Object.entries(config.system?.authentication?.applications ?? {})) {
+    const app = model.applications.find(({ id: appId }) => appId === id);
+    result.set(`system:authentication-application:${id}`, { kind: "authentication", id, workspaceId: app?.workspaceId ?? null,
+      owner: app?.owner ?? null, value: integration });
+  }
+  for (const [id, access] of Object.entries(config.system?.authentication?.routes ?? {})) {
+    const operation = config.system?.operations?.[id];
+    const app = model.applications.find(({ id: appId }) => appId === operation?.owner);
+    result.set(`system:authentication-route:${id}`, { kind: "authentication-route", id, workspaceId: app?.workspaceId ?? null,
+      owner: app?.owner ?? null, value: access });
+  }
+  return result;
+}
+
+function observedConsumers(report, model, changedWorkspaceIds, expectedInputRevision) {
+  const imported = report?.apiVersion === "repoatlas.analysis-review/v1" ? report.report : report;
+  const projection = readAnalysisReviewReport(imported, {
+    expectedConfigFingerprint: model.fingerprint,
+    expectedInputRevision,
+  });
+  if (projection.validation.status !== "valid" || projection.freshness.configuration.status !== "current") {
+    return { status: "unknown", edges: [] };
+  }
+  const graph = projection.report?.graph;
+  if (!object(graph) || graph.status === "not-run" || !Array.isArray(graph.edges)) return { status: "unknown", edges: [] };
+  const edges = graph.edges.filter((edge) => changedWorkspaceIds.has(edge.toWorkspaceId))
+    .map((edge) => ({ ...edge, provenance: "analysis.graph.edges" }));
+  const unresolved = edges.some((edge) => edge.status === "unknown" || edge.runtime === "unknown");
+  const freshnessStatus = projection.freshness.status;
+  const observedStatus = graph.apiVersion === "repoatlas.workspace-graph/v1" && graph.adapterVersion === 1 ? "observed" : "unknown";
+  const status = freshnessStatus === "stale" ? "stale" : freshnessStatus === "unknown" || unresolved ? "unknown" : graphStatus(graph, observedStatus);
+  return { status, edges };
+}
+
+/** Compare two validated repository designs using declared ownership and optional observed import graphs. */
+export function compareRepositoryDesigns(beforeInput, afterInput, {
+  beforeReport = null, afterReport = null, beforeInputRevision, afterInputRevision,
+} = {}) {
+  const before = unwrapDesign(beforeInput);
+  const after = unwrapDesign(afterInput);
+  const beforeModel = resolveRepositoryModel(before);
+  const afterModel = resolveRepositoryModel(after);
+  const beforeOwners = keyedOwners(before, beforeModel);
+  const afterOwners = keyedOwners(after, afterModel);
+  const changes = [];
+  const affectedOwners = new Map();
+  for (const key of new Set([...beforeOwners.keys(), ...afterOwners.keys()])) {
+    const previous = beforeOwners.get(key);
+    const next = afterOwners.get(key);
+    if (stable(previous?.value ?? null) === stable(next?.value ?? null)) continue;
+    const entry = { id: key, before: previous?.value ?? null, after: next?.value ?? null,
+      workspaceIds: [...new Set([previous?.workspaceId, next?.workspaceId,
+        ...(previous?.relatedWorkspaceIds ?? []), ...(next?.relatedWorkspaceIds ?? [])].filter(Boolean))], provenance: "repository-design.config" };
+    changes.push(entry);
+    for (const owner of [previous?.owner, next?.owner, ...(previous?.relatedOwners ?? []), ...(next?.relatedOwners ?? [])].filter(Boolean)) {
+      const ownerId = owner.kind === "business-unit" ? `${owner.applicationId}/${owner.unitId}` : owner.applicationId ?? owner.packageId ?? owner.kind;
+      affectedOwners.set(stable(owner), { kind: owner.kind, id: ownerId,
+        owner, before: previous?.owner ?? null, after: next?.owner ?? null });
+    }
+  }
+  const workspacesChanged = stable(before.workspaces) !== stable(after.workspaces);
+  const toolingChanged = stable(before.tooling) !== stable(after.tooling);
+  const repositoryChanged = workspacesChanged || toolingChanged;
+  if (repositoryChanged) {
+    const workspaceIds = new Set();
+    if (workspacesChanged) for (const id of new Set([...Object.keys(before.workspaces), ...Object.keys(after.workspaces)])) {
+      if (stable(before.workspaces[id] ?? null) !== stable(after.workspaces[id] ?? null)) workspaceIds.add(id);
+    }
+    if (toolingChanged) for (const id of new Set([...Object.keys(before.workspaces), ...Object.keys(after.workspaces)])) workspaceIds.add(id);
+    changes.push({ id: "repository", before: { workspaces: before.workspaces, tooling: before.tooling },
+      after: { workspaces: after.workspaces, tooling: after.tooling }, workspaceIds: [...workspaceIds], provenance: "repository-design.config" });
+    affectedOwners.set("repository", { kind: "repository", id: "repository", before: null, after: null });
+    for (const owner of afterOwners.values()) if (owner.owner) affectedOwners.set(stable(owner.owner), {
+      kind: owner.owner.kind, id: owner.owner.applicationId ?? owner.owner.packageId ?? owner.owner.kind,
+      owner: owner.owner, before: beforeOwners.get(`${owner.kind}:${owner.id}`)?.owner ?? null, after: owner.owner,
+    });
+  }
+  const changedContracts = new Set(changes.filter(({ id }) => id.startsWith("system:contract:")).map(({ id }) => id.slice("system:contract:".length)));
+  for (const change of changes.filter(({ id }) => id.startsWith("system:operation:"))) {
+    for (const operation of [change.before, change.after]) if (operation?.contract?.id) changedContracts.add(operation.contract.id);
+  }
+  const declaredSystemImpact = (config, side, model) => {
+    const system = config.system;
+    if (!system || !changedContracts.size) return { side, status: system ? "declared" : "not-applicable", operations: [], consumers: [] };
+    const operations = Object.entries(system.operations).filter(([, entry]) => changedContracts.has(entry.contract.id)).map(([id, entry]) => ({
+      id, contractId: entry.contract.id, owner: model.applications.find(({ id: appId }) => appId === entry.owner)?.owner ?? null,
+      provenance: `config.system.operations.${id}.contract.id`,
+    }));
+    const consumers = Object.entries(system.consumers).filter(([, entry]) => changedContracts.has(entry.contract)).map(([id, entry]) => ({
+      id, contractId: entry.contract, owner: model.applications.find(({ id: appId }) => appId === entry.owner)?.owner ?? null,
+      provenance: `config.system.consumers.${id}.contract`,
+    }));
+    return { side, status: "declared", operations, consumers };
+  };
+  const systemImpact = {
+    before: declaredSystemImpact(before, "before", beforeModel),
+    after: declaredSystemImpact(after, "after", afterModel),
+  };
+  for (const impacted of [...systemImpact.before.operations, ...systemImpact.before.consumers,
+    ...systemImpact.after.operations, ...systemImpact.after.consumers]) if (impacted.owner) {
+    affectedOwners.set(stable(impacted.owner), { kind: impacted.owner.kind,
+      id: impacted.owner.applicationId ?? impacted.owner.packageId ?? impacted.owner.kind,
+      owner: impacted.owner, before: impacted.owner, after: impacted.owner });
+  }
+  const changedWorkspaceIds = new Set(changes.flatMap(({ workspaceIds }) => workspaceIds));
+  const consumers = {
+    before: observedConsumers(beforeReport, beforeModel, changedWorkspaceIds, beforeInputRevision),
+    after: observedConsumers(afterReport, afterModel, changedWorkspaceIds, afterInputRevision),
+  };
+  const manualTasks = changes.length ? [...affectedOwners.values()].map((owner) => ({ owner, status: "planned",
+    reason: "Review implementation, tests, runtime behavior, and public consumers for this design change; design comparison does not inspect source files." })) : [];
+  if (changes.length && (consumers.before.status === "unknown" || consumers.after.status === "unknown")) {
+    manualTasks.push({ owner: { kind: "repository" }, status: "planned",
+      reason: "Import graphs were not supplied for both revisions; identify affected source consumers before applying this design." });
+  }
+  return { apiVersion: "repoatlas.repository-design-comparison/v1", status: changes.length ? "changed" : "unchanged",
+    beforeFingerprint: beforeModel.fingerprint, afterFingerprint: afterModel.fingerprint,
+    changes, affectedOwners: [...affectedOwners.values()], consumers, systemImpact, manualTasks,
+    execution: { status: "not-run" } };
+}
