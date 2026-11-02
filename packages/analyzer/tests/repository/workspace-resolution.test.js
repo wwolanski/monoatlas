@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { isBuiltin } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -67,6 +68,96 @@ describe("R2 workspace discovery", () => {
     write(root, "services/api/package.json", { name: "api", dependencies: { missing: "workspace:*", "@shop/contracts": "file:../../elsewhere" } });
     write(root, ".pnp.cjs", "module.exports = {};\n");
     expect(inventory().issues.map((issue) => issue.code)).toEqual(expect.arrayContaining(["workspace-dependency", "workspace-link", "unsupported-manager"]));
+  });
+  it.each(["tgz", "tar.gz"]) ("treats an installed file: .%s package archive as external", (suffix) => {
+    const { root, inventory, resolver } = fixture();
+    const archiveRoot = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas tarball-ąż-")); roots.push(archiveRoot);
+    const archive = path.join(archiveRoot, `repoatlas-analyzer-2.0.0.${suffix}`);
+    // Inventory recognizes the package-manager artifact by path and file type; it never parses archive contents.
+    fs.writeFileSync(archive, "not parsed as source or ownership data");
+    write(root, "services/api/package.json", { name: "@shop/api", version: "1.0.0",
+      dependencies: { "@repoatlas/analyzer": `file:${archive}` } });
+    write(root, "node_modules/@repoatlas/analyzer/package.json", { name: "@repoatlas/analyzer", version: "2.0.0",
+      exports: { ".": "./index.js", "./private/*": null } });
+    write(root, "node_modules/@repoatlas/analyzer/index.js", "export {};\n");
+
+    expect(inventory().issues).toEqual([]);
+    expect(resolver().resolve({ path: "services/api/src/main.ts", specifier: "@repoatlas/analyzer" }))
+      .toMatchObject({ status: "resolved", packageName: "@repoatlas/analyzer", toWorkspaceId: null, installedVersion: "2.0.0" });
+    expect(resolver().resolve({ path: "services/api/src/main.ts", specifier: "@repoatlas/analyzer/private/internal" }))
+      .toMatchObject({ status: "blocked", public: false });
+  });
+  it("fails closed for a missing local tarball and a missing installed tarball package", () => {
+    const { root, inventory, resolver } = fixture();
+    const archive = path.join(os.tmpdir(), "repoatlas-missing-local-package-2.0.0.tgz");
+    write(root, "services/api/package.json", { name: "@shop/api", version: "1.0.0",
+      dependencies: { "@repoatlas/analyzer": `file:${archive}` } });
+    expect(inventory().issues).toEqual(expect.arrayContaining([expect.objectContaining({ code: "dependency-tarball" })]));
+
+    const archiveRoot = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas tarball-")); roots.push(archiveRoot);
+    const presentArchive = path.join(archiveRoot, "repoatlas-analyzer-2.0.0.tgz");
+    fs.writeFileSync(presentArchive, "opaque tarball bytes");
+    write(root, "services/api/package.json", { name: "@shop/api", version: "1.0.0",
+      dependencies: { "@repoatlas/analyzer": `file:${presentArchive}` } });
+    expect(inventory().issues).toEqual([]);
+    expect(resolver().resolve({ path: "services/api/src/main.ts", specifier: "@repoatlas/analyzer" }))
+      .toMatchObject({ status: "unresolved", reason: expect.stringContaining("not installed") });
+  });
+  it("does not treat unsupported file archive suffixes as package tarballs", () => {
+    const { root, inventory } = fixture();
+    const archiveRoot = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas unsupported-archive-")); roots.push(archiveRoot);
+    const archive = path.join(archiveRoot, "repoatlas-analyzer-2.0.0.tar");
+    fs.writeFileSync(archive, "opaque archive bytes");
+    write(root, "services/api/package.json", { name: "@shop/api", version: "1.0.0",
+      dependencies: { "@repoatlas/analyzer": `file:${archive}` } });
+    expect(inventory().issues).toEqual(expect.arrayContaining([expect.objectContaining({
+      code: "workspace-link",
+      field: "services/api/package.json#dependencies.@repoatlas/analyzer",
+    })]));
+  });
+  it.each(["file", "link"]) ("continues to reject %s: directories outside the repository as workspace ownership links", (protocol) => {
+    const { root, inventory } = fixture();
+    const externalDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-external-workspace-")); roots.push(externalDirectory);
+    write(root, "services/api/package.json", { name: "@shop/api", version: "1.0.0",
+      dependencies: { "@shop/contracts": `${protocol}:${externalDirectory}` } });
+    expect(inventory().issues).toEqual(expect.arrayContaining([expect.objectContaining({
+      code: "workspace-link",
+      field: "services/api/package.json#dependencies.@shop/contracts",
+    })]));
+  });
+  it("checks installed tarball package name and semantic version", () => {
+    const { root, inventory, resolver } = fixture();
+    const archiveRoot = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas tarball-")); roots.push(archiveRoot);
+    const archive = path.join(archiveRoot, "repoatlas-analyzer-2.0.0.tgz");
+    fs.writeFileSync(archive, "opaque tarball bytes");
+    write(root, "services/api/package.json", { name: "@shop/api", version: "1.0.0",
+      dependencies: { "@repoatlas/analyzer": `file:${archive}` } });
+    write(root, "node_modules/@repoatlas/analyzer/package.json", { name: "@wrong/analyzer", version: "not-semver",
+      exports: { ".": "./index.js" } });
+    write(root, "node_modules/@repoatlas/analyzer/index.js", "export {};\n");
+    expect(inventory().issues).toEqual([]);
+    expect(resolver().resolve({ path: "services/api/src/main.ts", specifier: "@repoatlas/analyzer" }))
+      .toMatchObject({ status: "unresolved", reason: expect.stringContaining("identity") });
+
+    write(root, "node_modules/@repoatlas/analyzer/package.json", { name: "@repoatlas/analyzer", version: "not-semver",
+      exports: { ".": "./index.js" } });
+    expect(resolver().resolve({ path: "services/api/src/main.ts", specifier: "@repoatlas/analyzer" }))
+      .toMatchObject({ status: "unresolved", reason: expect.stringContaining("invalid or missing version") });
+  });
+  it("does not let an external tarball replace a declared workspace owner", () => {
+    const { root, inventory, resolver } = fixture();
+    const archiveRoot = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas tarball-")); roots.push(archiveRoot);
+    const archive = path.join(archiveRoot, "shop-contracts-1.0.0.tgz");
+    fs.writeFileSync(archive, "opaque tarball bytes");
+    write(root, "services/api/package.json", { name: "@shop/api", version: "1.0.0",
+      dependencies: { "@shop/contracts": `file:${archive}` } });
+    fs.rmSync(path.join(root, "node_modules/@shop/contracts"), { recursive: true, force: true });
+    write(root, "node_modules/@shop/contracts/package.json", { name: "@shop/contracts", version: "1.0.0",
+      exports: { ".": "./index.js", "./private/*": null } });
+    write(root, "node_modules/@shop/contracts/index.js", "export {};\n");
+    expect(inventory().issues).toEqual([]);
+    expect(resolver().resolve({ path: "services/api/src/main.ts", specifier: "@shop/contracts/private/order" }))
+      .toMatchObject({ status: "unresolved", toWorkspaceId: "contracts", reason: expect.stringContaining("Workspace link is missing") });
   });
   it("detects source symlinks and fingerprints additions, edits and deletions", () => {
     const { root, inventory } = fixture();
@@ -163,6 +254,24 @@ describe("R2 shared workspace resolver", () => {
       expect.objectContaining({ specifier: null }),
       expect.objectContaining({ specifier: "other" }),
     ]));
+  });
+  it("recognizes runtime-reported node: builtins and keeps nonexistent prefixed modules unknown", () => {
+    const { root, config, inventory } = fixture();
+    const builtins = ["node:test", "node:test/reporters", "node:sea"].filter(isBuiltin);
+    expect(builtins).toContain("node:test");
+    write(root, "services/api/src/main.ts", [
+      ...builtins.map((specifier) => `import ${JSON.stringify(specifier)};`),
+      "import 'node:nonexistent';",
+    ].join("\n"));
+
+    const graph = observeWorkspaceImports({ root, config, inventory: inventory(), projects: [], resolverContext: createResolverContext() });
+    expect(graph.errors).toEqual([]);
+    for (const specifier of builtins) {
+      expect(graph.edges).toContainEqual(expect.objectContaining({ specifier, status: "builtin", target: specifier }));
+    }
+    expect(graph.unknown).toContainEqual(expect.objectContaining({
+      specifier: "node:nonexistent", status: "unknown", reason: "URL, absolute or custom module loader.",
+    }));
   });
   it("keeps parser errors separate from unresolved imports", () => {
     const { root, inventory } = fixture();

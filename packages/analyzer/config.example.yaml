@@ -5,8 +5,9 @@ paths:
   # All paths are relative to the repository root, not to .repoatlas/.
   # Production code scanned by ESLint and architecture checks.
   source: src
-  # Optional feature scope. Use null if features are not a separate directory.
-  features: null
+  # Required by the feature-layered architecture profile below. The directory
+  # does not need to exist yet; change this path to match the consumer layout.
+  features: src/features
   # Optional workspace/package scope. Use null if packages/ does not exist.
   packages: null
   # Optional dedicated test directory: usually test, tests, or __tests__.

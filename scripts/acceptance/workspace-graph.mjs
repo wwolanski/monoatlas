@@ -5,23 +5,26 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { resolvePackageManager } from "./package-manager.mjs";
 import { repositoryModelConfig } from "./fixtures/repository-model.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-workspace-graph-"));
-const packageManagerBin = path.dirname(process.execPath);
-const npm = path.join(packageManagerBin, process.platform === "win32" ? "npm.cmd" : "npm");
-const corepack = path.join(packageManagerBin, process.platform === "win32" ? "corepack.cmd" : "corepack");
+const npm = resolvePackageManager("npm");
+const corepack = resolvePackageManager("corepack");
 const offline = process.env.REPOATLAS_ACCEPTANCE_OFFLINE !== "0";
 const managerCases = [
-  { id: "npm", executable: npm, versionArgs: ["--version"] },
-  { id: "pnpm", executable: corepack, versionArgs: ["pnpm@12.16.1", "--version"], prefix: ["pnpm@12.16.1"] },
+  { id: "npm", command: npm, versionArgs: ["--version"] },
+  { id: "pnpm", command: corepack, versionArgs: ["pnpm@12.16.1", "--version"], prefix: ["pnpm@12.16.1"] },
 ];
 const evidence = { offline, managers: [] };
 let passed = false;
 
-function run(executable, args, cwd, acceptedStatuses = [0]) {
-  const result = spawnSync(executable, args, {
+function run(command, args, cwd, acceptedStatuses = [0]) {
+  const descriptor = typeof command === "object";
+  const executable = descriptor ? command.executable : command;
+  const commandArgs = descriptor ? [...command.args, ...args] : args;
+  const result = spawnSync(executable, commandArgs, {
     cwd,
     encoding: "utf8",
     maxBuffer: 32 * 1024 * 1024,
@@ -30,7 +33,7 @@ function run(executable, args, cwd, acceptedStatuses = [0]) {
   });
   if (result.error) throw result.error;
   assert.ok(acceptedStatuses.includes(result.status),
-    `${executable} ${args.join(" ")} exited ${result.status}\n${result.stdout}\n${result.stderr}`);
+    `${executable} ${commandArgs.join(" ")} exited ${result.status}\n${result.stdout}\n${result.stderr}`);
   return { status: result.status, stdout: result.stdout ?? "", stderr: result.stderr ?? "" };
 }
 
@@ -220,13 +223,13 @@ try {
 
   for (const manager of managerCases) {
     const managerInfo = { id: manager.id };
-    managerInfo.version = run(manager.executable, manager.versionArgs, scratch).stdout.trim();
+    managerInfo.version = run(manager.command, manager.versionArgs, scratch).stdout.trim();
     if (manager.id === "pnpm") assert.equal(managerInfo.version, "12.16.1");
     const root = path.join(scratch, manager.id);
     fs.mkdirSync(root);
     createWorkspace(root, manager.id);
     const installArgs = managerCommand(manager, ["install", "--ignore-scripts", ...(offline ? ["--offline"] : [])]);
-    const installed = run(manager.executable, installArgs, root);
+    const installed = run(manager.command, installArgs, root);
     managerInfo.install = { status: installed.status, offline, lockfile: manager.id === "npm" ? "package-lock.json" : "pnpm-lock.yaml" };
 
     const linkedPackage = path.join(root, "node_modules/@example/contracts");

@@ -10,14 +10,14 @@ permissions:
 
 jobs:
   full-linux:
-    name: Full gates and scale performance (Node 24, Linux)
+    name: R11 full gates and scale performance (Node 24, Linux)
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: 24.x
+          node-version: 24.22.1
           cache: npm
       - name: Install pinned Corepack workspace runner
         run: npm install --global --no-audit --no-fund corepack@0.35.0
@@ -28,30 +28,25 @@ jobs:
           npx playwright install --with-deps chromium
           sudo apt-get update
           sudo apt-get install -y postgresql-16
-      - name: Build web prerequisites
-        run: npm run build:web
-      - name: Run repository check
-        env:
-          REPOATLAS_ACCEPTANCE_OFFLINE: '0'
-        run: set -o pipefail; npm run check 2>&1 | tee "$RUNNER_TEMP/check.log"
-      - name: Run full installed-consumer acceptance
+      - name: Run R11 full lane with installed-consumer receipts
         env:
           REPOATLAS_ACCEPTANCE_OFFLINE: '0'
           REPOATLAS_SCALING_ACCEPTANCE_RECEIPT: ${{ runner.temp }}/r10-scaling.json
           REPOATLAS_SYSTEM_ACCEPTANCE_RECEIPT: ${{ runner.temp }}/r10-system.json
           REPOATLAS_PILOT_REPORT: ${{ runner.temp }}/r10-pilot.json
-        run: set -o pipefail; npm run test:acceptance 2>&1 | tee "$RUNNER_TEMP/acceptance.log"
+        run: node scripts/release/run-lane.mjs --output "${{ runner.temp }}/r11-linux-node24.json"
       - name: Measure generated v2 scale corpora
         run: set -o pipefail; node scripts/performance/benchmark.mjs --verify-repeat --output "$RUNNER_TEMP/r10-performance.json" 2>&1 | tee "$RUNNER_TEMP/performance.log"
       - name: Upload CI evidence
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: r10-evidence-node24-linux
+          name: r11-evidence-node24-linux
           path: |
             ${{ runner.temp }}/r10-*.json
-            ${{ runner.temp }}/check.log
-            ${{ runner.temp }}/acceptance.log
+            ${{ runner.temp }}/r11-*.json
+            ${{ runner.temp }}/linux-node24-*.json
+            ${{ runner.temp }}/linux-node24-*.log
             ${{ runner.temp }}/performance.log
           if-no-files-found: warn
           retention-days: 90
@@ -66,16 +61,16 @@ jobs:
         include:
           - lane: Node 22 compatibility
             os: ubuntu-latest
-            node: 22.x
+            node: 22.23.4
           - lane: Node 26 candidate (R11 support pending)
             os: ubuntu-latest
-            node: 26.x
+            node: 26.12.1
           - lane: macOS Node 24
             os: macos-latest
-            node: 24.x
+            node: 24.22.1
           - lane: Windows Node 24
             os: windows-latest
-            node: 24.x
+            node: 24.22.1
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -86,7 +81,21 @@ jobs:
         run: npm ci
       - name: Install pinned Corepack workspace runner
         run: npm install --global --no-audit --no-fund corepack@0.35.0
-      - name: Build web prerequisites
-        run: npm run build:web
-      - name: Run workspace and installed-consumer smoke
-        run: npm run test:acceptance:workspace-graph
+      - name: Run R11 workspace and beta smoke with receipts
+        env:
+          REPOATLAS_ACCEPTANCE_OFFLINE: '0'
+        run: node scripts/release/run-lane.mjs --output "${{ runner.temp }}/r11-compatibility.json"
+      - name: Upload compatibility evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: r11-compatibility-${{ matrix.os }}-node${{ matrix.node }}
+          path: |
+            ${{ runner.temp }}/r11-compatibility.json
+            ${{ runner.temp }}/*-beta.json
+            ${{ runner.temp }}/*-check-contract.log
+            ${{ runner.temp }}/*-check-readiness.log
+            ${{ runner.temp }}/*-build-web.log
+            ${{ runner.temp }}/*-test-acceptance-*.log
+          if-no-files-found: warn
+          retention-days: 90

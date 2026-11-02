@@ -11,6 +11,7 @@ const omittedDirectories = new Set(["node_modules", ".git", ".codegraph", "dist"
 const sourcePattern = /\.(?:[cm]?[jt]sx?)$/;
 const rootViteConfigPattern = /^vite\.config\.[cm]?[jt]sx?$/i;
 const inside = (parent, child) => parent === "." || parent === child || child.startsWith(`${parent}/`);
+const localTarballPattern = /\.(?:tgz|tar\.gz)$/i;
 export const repositoryPath = (root, filename) => path.relative(root, filename).split(path.sep).join("/") || ".";
 
 function readManifest(root, filename, issues) {
@@ -136,7 +137,18 @@ export function discoverWorkspaceInventory({ root, config }) {
           issues.push({ field: `${node.manifestPath}#${field}.${name}`, code: "workspace-dependency", message: "The workspace dependency must identify an existing workspace with a matching version." });
         }
       } else if (/^(?:file|link):/.test(range)) {
-        const location = repositoryPath(root, path.resolve(root, node.root, range.slice(range.indexOf(":") + 1)));
+        const localPath = range.slice(range.indexOf(":") + 1);
+        const absolute = path.resolve(root, node.root, localPath);
+        if (range.startsWith("file:") && localTarballPattern.test(localPath)) {
+          let isFile = false;
+          try { isFile = fs.statSync(absolute).isFile(); } catch {
+            // Missing or unreadable tarballs are reported as an inventory issue.
+          }
+          if (!isFile) issues.push({ field: `${node.manifestPath}#${field}.${name}`, code: "dependency-tarball",
+            message: `Local package tarball must exist as a regular .tgz or .tar.gz file: ${localPath}.` });
+          continue;
+        }
+        const location = repositoryPath(root, absolute);
         if (!target || location !== target.root) issues.push({ field: `${node.manifestPath}#${field}.${name}`, code: "workspace-link", message: "Local dependency must point to its declared workspace owner inside this repository." });
       }
     }

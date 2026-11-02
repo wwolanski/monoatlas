@@ -1,12 +1,12 @@
 import fs from "node:fs";
+import { isBuiltin } from "node:module";
 import path from "node:path";
-import { builtinModules } from "node:module";
 import semver from "semver";
 import { repositoryPath, workspaceNodeForPath } from "#src/infrastructure/repository/workspace-inventory.js";
 import { resolvePackageTarget } from "#src/infrastructure/repository/package-target.js";
 
 const sourceExtensions = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".d.ts", ".d.mts", ".d.cts"];
-const builtins = new Set(builtinModules.map((name) => name.replace(/^node:/, "")));
+const localTarballPattern = /\.(?:tgz|tar\.gz)$/i;
 const fileExists = (filename) => { try { return fs.statSync(filename).isFile(); } catch { return false; } };
 const inside = (parent, filename) => { const relative = path.relative(parent, filename); return !relative.startsWith("..") && !path.isAbsolute(relative); };
 const packageName = (specifier) => specifier.startsWith("@") ? specifier.split("/").slice(0, 2).join("/") : specifier.split("/")[0];
@@ -78,7 +78,7 @@ export function createWorkspaceResolver({ root, inventory, projects = [], resolv
     if (typeof specifier !== "string" || depth > 12) return finish({ status: "unknown", reason: "Computed or recursive module target.", conditions: [] });
     const importerNode = workspaceNodeForPath(inventory, importer);
     const conditions = [...(kind === "type" ? ["types"] : []), host, form === "require" ? "require" : "import", "default"];
-    if (builtins.has(specifier.replace(/^node:/, ""))) return finish({ status: "builtin", target: specifier, packageName: null, conditions });
+    if (isBuiltin(specifier)) return finish({ status: "builtin", target: specifier, packageName: null, conditions });
     if (/^[a-zA-Z][\w+.-]*:/.test(specifier) || specifier.startsWith("/")) return finish({ status: "unknown", reason: "URL, absolute or custom module loader.", conditions });
     const absoluteImporter = path.resolve(root, importer);
     const aliases = aliasTarget(specifier, absoluteImporter, projects, root);
@@ -113,6 +113,7 @@ export function createWorkspaceResolver({ root, inventory, projects = [], resolv
       const installed = installedNode(root, importer, targetPackage);
       if (installed?.error) return finish({ status: "unknown", reason: installed.error, packageName: targetPackage, conditions });
       const declared = ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"].map((field) => importerNode.manifest[field]?.[targetPackage]).find(Boolean);
+      const localTarball = typeof declared === "string" && declared.startsWith("file:") && localTarballPattern.test(declared.slice("file:".length));
       if (targetNode && targetNode.id !== importerNode.id) {
         if (!installed || installed.root !== fs.realpathSync(path.resolve(root, targetNode.root))) {
           if (installed && !/^(?:workspace|file|link):/.test(declared ?? "")) targetNode = null;
@@ -125,6 +126,12 @@ export function createWorkspaceResolver({ root, inventory, projects = [], resolv
       external = targetNode ? null : installed;
       const manifest = targetNode?.manifest ?? installed?.manifest;
       if (!manifest) return finish({ status: "unresolved", reason: "Dependency is not installed for this importer.", packageName: targetPackage, conditions });
+      if (external && localTarball && manifest.name !== targetPackage) {
+        return finish({ status: "unresolved", reason: `Installed package identity ${manifest.name ?? "<missing>"} does not match ${targetPackage}.`, packageName: targetPackage, conditions });
+      }
+      if (external && localTarball && !semver.valid(manifest.version)) {
+        return finish({ status: "unresolved", reason: `Installed ${targetPackage} has an invalid or missing version: ${manifest.version ?? "<missing>"}.`, packageName: targetPackage, conditions });
+      }
       if (targetNode?.id !== importerNode.id && semver.validRange(declared) && (!semver.valid(manifest.version) || !semver.satisfies(manifest.version, declared))) {
         return finish({ status: "unresolved", reason: `Installed ${targetPackage}@${manifest.version} does not satisfy ${declared}.`, packageName: targetPackage, conditions });
       }
