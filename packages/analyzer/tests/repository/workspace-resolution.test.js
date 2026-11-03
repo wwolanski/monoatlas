@@ -179,7 +179,9 @@ describe("R2 conditional package targets", () => {
     expect(resolvePackageTarget({ "./features/*": "./src/*/index.js" }, "./features/nested/order", ["node"]).target).toBe("./src/nested/order/index.js");
   });
   it("reports custom conditions, fallback arrays and escaping targets as unknown", () => {
-    expect(resolvePackageTarget({ custom: "./special.js", default: "./normal.js" }, ".", ["node"]).status).toBe("unknown");
+    expect(resolvePackageTarget({ custom: "./special.js", default: "./normal.js" }, ".", ["node"]))
+      .toMatchObject({ status: "resolved", target: "./normal.js" });
+    expect(resolvePackageTarget({ custom: "./special.js", default: "./normal.js" }, ".", ["custom", "node"]).status).toBe("unknown");
     expect(resolvePackageTarget(["./a.js", "./b.js"], ".", ["node"]).status).toBe("unknown");
     expect(resolvePackageTarget("./../private.js", ".", ["node"]).status).toBe("unknown");
   });

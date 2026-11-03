@@ -4,6 +4,7 @@ import { validateExplicitArchitecture } from "#src/domain/architecture/explicit-
 import { seedDataFingerprint } from "#src/domain/architecture/seed-fingerprint.js";
 import { validateDeclarations } from "#src/domain/architecture/declaration-validation.js";
 import { resolvePackageRoles } from "#src/domain/architecture/package-contract.js";
+import { validateExternalPackageContracts } from "#src/domain/architecture/external-package-contract.js";
 import { validateServerArchitecture, resolveServerLocation } from "#src/domain/architecture/server-architecture.js";
 import { validateRepositorySystemConfig } from "#src/domain/architecture/system-model.js";
 
@@ -13,6 +14,13 @@ const overlap = (left, right) => inside(left, right) || inside(right, left);
 const repositoryPath = (value) => value === "." || typeof value === "string" && value.length > 0 && !/[\\:*?{}\u005B\u005D]/.test(value) && value.split("/").every((part) => part && part !== "." && part !== "..");
 const normalizedPath = (value) => repositoryPath(value) && value !== "." &&
   value.split("/").every((part) => part && part !== "." && part !== ".." && !part.startsWith(".") && !["node_modules", "dist", "coverage"].includes(part));
+
+function isRepositoryMetadataWorkspace(config, id, workspace) {
+  if (workspace.root !== ".repoatlas" || workspace.manifest !== ".repoatlas/package.json") return false;
+  const owners = ["applications", "packages", "unmanaged"].flatMap((kind) =>
+    Object.values(config[kind]).filter((entry) => entry.workspaceId === id).map(() => kind));
+  return owners.length === 1 && owners[0] === "unmanaged";
+}
 
 export class RepositoryModelError extends TypeError {
   constructor(issues) {
@@ -31,8 +39,9 @@ export function validateRepositoryModelConfig(config) {
     hint: "Correct the declarations at their owning workspace/application; configuration readers never infer or rewrite them." });
   const workspaces = Object.entries(config.workspaces);
   for (const [id, workspace] of workspaces) {
-    if (!normalizedPath(workspace.root)) issue(`workspaces.${id}.root`, "invalid-path", "Use a normalized repository-relative workspace directory.");
-    if (!normalizedPath(workspace.manifest) || workspace.manifest !== `${workspace.root}/package.json`) {
+    const metadataWorkspace = isRepositoryMetadataWorkspace(config, id, workspace);
+    if (!normalizedPath(workspace.root) && !metadataWorkspace) issue(`workspaces.${id}.root`, "invalid-path", "Use a normalized repository-relative workspace directory.");
+    if ((!normalizedPath(workspace.manifest) && !metadataWorkspace) || workspace.manifest !== `${workspace.root}/package.json`) {
       issue(`workspaces.${id}.manifest`, "invalid-manifest", "The workspace manifest must be package.json directly inside its declared root.");
     }
   }
@@ -122,6 +131,7 @@ export function validateRepositoryModelConfig(config) {
   for (const [field, value] of toolPaths) {
     if (value !== null && !repositoryPath(value)) issue(`tooling.${field}`, "invalid-path", "Executor inputs must be normalized paths inside this repository.");
   }
+  issues.push(...validateExternalPackageContracts(config));
   issues.push(...validateRepositorySystemConfig(config));
   return issues;
 }
@@ -148,6 +158,7 @@ export function resolveRepositoryModel(config) {
   return { apiVersion: "repoatlas.repository-model/v1", configVersion: 2, catalogVersion: catalog.version,
     fingerprint: seedDataFingerprint(config), workspaces: structuredClone(config.workspaces), applications, packages, unmanaged,
     tooling: structuredClone(config.tooling), ...(config.system === undefined ? {} : { system: structuredClone(config.system) }),
+    ...(config.externalPackages === undefined ? {} : { externalPackages: structuredClone(config.externalPackages) }),
     analysis: { status: "not-run" } };
 }
 

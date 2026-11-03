@@ -117,6 +117,10 @@ const workspaceGraphInputs = [
   { path: "workspaceGraph.nodes[].packagePolicy.allowedDependencies", role: "package-policy", description: "Explicit package allowlists constrain package-to-package workspace edges; null leaves the package unrestricted." },
   { path: "workspaceGraph.edges[]", role: "dependency-edge", description: "Resolved import edges include source/target workspaces, dependency kind, export visibility, and owner facts." },
 ];
+const externalPackageInputs = [
+  { path: "externalPackages.<name>.version", role: "installed-version-contract", description: "Reviewed external capability metadata applies only when this exact version matches the resolved installed package version." },
+  { path: "externalPackages.<name>.entries.<subpath>", role: "external-entry-contract", description: "Explicit capabilities and kind describe only this reviewed public entry; absent declarations and undeclared subpaths remain unknown." },
+];
 
 export const architectureMessages = {
   ...serverBoundaryMessages,
@@ -141,6 +145,7 @@ export const architectureMessages = {
   }] }, [
     { path: "workspaceGraph.packageContractFacts.productionRoots[]", role: "production-scope", description: "Production application source files seed native value-dependency traversal." },
     { path: "workspaceGraph.packageContractFacts.testOnlyPaths[]", role: "test-classification", description: "Recognized test-only source targets are reused for this existing production-to-test requirement." },
+    ...externalPackageInputs,
     { path: "workspaceGraph.edges[]", role: "dependency-edge", description: "Resolved value edges provide the reachability chain; type-only and unknown edges remain distinct." },
   ]),
   domainToUiFramework: configured(domainToUiFramework),
@@ -187,10 +192,12 @@ export const architectureMessages = {
     "This fixed package/application ownership boundary is evaluated from resolved workspace import edges; it has no feature-layer architecture effect.", workspaceGraphInputs),
   browserPackageBoundary: withProjectionLimitation(withConfigurationInputs(browserPackageBoundary, [
     { path: "repositoryModel.packages[].contract.entries", role: "public-entry-contract", description: "Explicit public package entries declare browser capability and source ownership." },
+    ...externalPackageInputs,
     { path: "workspaceGraph.edges[]", role: "value-dependency-graph", description: "Resolved host-specific value edges are followed from each declared browser entry; unknown edges remain unknown." },
   ]), "This fixed browser boundary is evaluated from explicit browser package entries, browser application roots, and resolved value edges; it has no feature-layer architecture effect."),
   productionToolingPackageBoundary: withProjectionLimitation(withConfigurationInputs(productionToolingPackageBoundary, [
     { path: "repositoryModel.packages[].contract.entries", role: "public-entry-contract", description: "Explicit runtime and tooling entry kinds define production and tooling package boundaries." },
+    ...externalPackageInputs,
     { path: "workspaceGraph.edges[]", role: "value-dependency-graph", description: "Resolved value edges are followed from production runtime entries; unknown edges remain unknown." },
   ]), "This fixed production boundary is evaluated from declared runtime package entries, production application roots, and resolved value edges; it has no feature-layer architecture effect."),
   publicContractTypeBoundary: withProjectionLimitation(withConfigurationInputs(publicContractTypeBoundary, [

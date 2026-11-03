@@ -12,7 +12,8 @@ import { measureAnalysisStage, fingerprintAnalysisEvidence } from "#src/infrastr
 import { describeAnalysisToolchain } from "#src/infrastructure/repository/analysis-toolchain.js";
 
 export function analyzeRepositoryWorkspace(context) {
-  return analyzeWorkspace({ discover: discoverWorkspaceInventory, fingerprint: workspaceInputFingerprint,
+  return analyzeWorkspace({ discover: discoverWorkspaceInventory,
+    fingerprint: (root, observedPaths = []) => workspaceInputFingerprint(root, observedPaths, context.config),
     discoverProjects: discoverWorkspaceProjects, observe: observeWorkspaceImports, evaluate: checkWorkspaceGraph,
     runTools: runWorkspaceTools, runClients: runWorkspaceClientAnalysis, runServers: runWorkspaceServerAnalysis,
     runSystem: runWorkspaceSystemAnalysis, runProviders: runWorkspaceProviderPool,

@@ -1,4 +1,5 @@
 import { recognizedContractTypeProviders } from "#src/domain/architecture/package-contract.js";
+import { resolveExternalPackageContract } from "#src/domain/architecture/external-package-contract.js";
 
 const RULES = Object.freeze({
   browserNode: "BOUNDARY-045",
@@ -101,10 +102,25 @@ function graphWalk({ root, workspaceId, owner, host, graph, nodes, predicate, st
         continue;
       }
       if (edge.status !== "resolved" && edge.status !== "missing-artifact") continue;
+      // Explicit bundler asset imports observe a file, without executing its source.
+      if (edge.asset === true) continue;
       const targetNode = nodes.get(edge.toWorkspaceId);
       if (!targetNode && text(edge.packageName)) {
-        unknown.push({ rule: ruleId, workspaceId, owner, host, path: edge.path, chain,
-          reason: `Capability metadata for external package "${edge.packageName}" is not declared in the workspace model.` });
+        const external = resolveExternalPackageContract(graph.externalPackages, edge);
+        if (external.status !== "declared") {
+          unknown.push({ rule: ruleId, workspaceId, owner, host, path: edge.path, chain, reason: external.reason });
+          continue;
+        }
+        step.externalContract = external.provenance;
+        const externalRule = ruleId === RULES.browserNode && external.entry.capabilities.includes("node") && !external.entry.capabilities.includes("browser")
+          ? RULES.browserNode : ruleId === RULES.productionTooling && external.entry.kind === "tooling" ? RULES.productionTooling
+            : ruleId === RULES.productionTooling && external.entry.kind === "test-support" ? "BOUNDARY-010" : null;
+        if (externalRule) findings.push(finding(externalRule, edge,
+          externalRule === RULES.browserNode
+            ? `Browser value graph reaches external package "${external.name}" through a declared Node-only entry. Add a browser-capable target entry or remove the value dependency.`
+            : externalRule === "BOUNDARY-010"
+              ? `Production code reaches declared external test-support entry "${edge.specifier}". Keep test support outside the production dependency graph.`
+              : `Production runtime reaches declared external tooling entry "${edge.specifier}". Move the dependency to a tooling entry.`, chain));
         continue;
       }
       const targetPath = edge.sourceTarget ?? edge.target;

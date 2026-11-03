@@ -50,3 +50,16 @@ export const repositoryModelConfigSchema = {
   }),
 };
 repositoryModelConfigSchema.properties.system = repositorySystemSchema;
+// Optional catalog: an absent declaration never supplies capability evidence.
+// Every present package and selected entry remains complete and version-specific.
+repositoryModelConfigSchema.properties.externalPackages = {
+  type: "object",
+  propertyNames: { type: "string", pattern: "^(?:@[a-z0-9._-]+/)?[a-z0-9][a-z0-9._-]*$" },
+  additionalProperties: object({
+    version: { type: "string", pattern: "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$" },
+    entries: { type: "object", minProperties: 1,
+      propertyNames: { type: "string", pattern: "^(\\.|\\./[a-zA-Z0-9_./-]+)$" },
+      additionalProperties: object({ capabilities, kind: { enum: ["runtime", "types", "asset", "test-support", "tooling"] } }),
+    },
+  }),
+};

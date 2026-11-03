@@ -21,8 +21,8 @@ function select(value, conditions, capture, selected) {
   if (!value || typeof value !== "object") return { status: "unknown", reason: "Invalid package target.", conditions: selected };
   // Key order is semantic. A custom branch before a selected branch cannot be guessed.
   for (const [condition, target] of Object.entries(value)) {
-    if (!knownConditions.has(condition)) return { status: "unknown", reason: `Unrecognized package condition: ${condition}.`, conditions: [...selected, condition] };
     if (condition !== "default" && !conditions.includes(condition)) continue;
+    if (!knownConditions.has(condition)) return { status: "unknown", reason: `Unrecognized package condition: ${condition}.`, conditions: [...selected, condition] };
     const result = select(target, conditions, capture, [...selected, condition]);
     if (result.status !== "unmatched") return result;
   }

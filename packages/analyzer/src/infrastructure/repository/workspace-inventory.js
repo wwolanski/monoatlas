@@ -8,11 +8,31 @@ import { resolveRepositoryOwner } from "#src/domain/architecture/repository-mode
 import { resolvePackageRoles } from "#src/domain/architecture/package-contract.js";
 
 const omittedDirectories = new Set(["node_modules", ".git", ".codegraph", "dist", "build", "coverage", ".cache", ".vite"]);
+const neverTraverseDirectories = new Set(["node_modules", ".git", ".codegraph"]);
 const sourcePattern = /\.(?:[cm]?[jt]sx?)$/;
 const rootViteConfigPattern = /^vite\.config\.[cm]?[jt]sx?$/i;
 const inside = (parent, child) => parent === "." || parent === child || child.startsWith(`${parent}/`);
 const localTarballPattern = /\.(?:tgz|tar\.gz)$/i;
+const lockfileNames = new Set(["package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock"]);
 export const repositoryPath = (root, filename) => path.relative(root, filename).split(path.sep).join("/") || ".";
+
+function ignoredPath(filename, patterns) {
+  let current = filename.replace(/\/$/, "");
+  while (current && current !== ".") {
+    const probe = `${current}/__repoatlas_ignore_probe__`;
+    if (patterns.some((pattern) => minimatch(current, pattern, { dot: true, matchBase: false }) ||
+        minimatch(probe, pattern, { dot: true, matchBase: false }))) return true;
+    current = path.posix.dirname(current);
+  }
+  return false;
+}
+
+function mayMatchBelow(directory, pattern) {
+  if (pattern.startsWith("!")) return false;
+  const prefix = pattern.split(/[*!?[]/, 1)[0].replace(/\/$/, "");
+  if (!prefix) return true;
+  return inside(directory, prefix) || inside(prefix, directory);
+}
 
 function readManifest(root, filename, issues) {
   try {
@@ -26,17 +46,30 @@ function readManifest(root, filename, issues) {
 }
 
 /** Never traverse source symlinks or node_modules; installer links are resolved separately. */
-function walk(root, issues, directory = ".", result = [], directories = []) {
+function walk(root, issues, directory = ".", result = [], directories = [], options = {}) {
   for (const entry of fs.readdirSync(path.resolve(root, directory), { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
     const relative = directory === "." ? entry.name : `${directory}/${entry.name}`;
-    if (omittedDirectories.has(entry.name)) continue;
+    if (entry.isDirectory() && neverTraverseDirectories.has(entry.name)) continue;
+    const declaredBelow = options.declaredRoots?.some((workspaceRoot) => inside(relative, workspaceRoot)) ?? false;
+    const requiredBelow = options.requiredPaths?.some((filename) => inside(relative, filename)) ?? false;
+    const requiredPatternBelow = options.requiredPatterns?.some((pattern) => mayMatchBelow(relative, pattern)) ?? false;
+    const ignoredDirectory = entry.isDirectory() && options.ignorePatterns?.length > 0 && ignoredPath(relative, options.ignorePatterns);
+    if (entry.isDirectory() && (omittedDirectories.has(entry.name) || ignoredDirectory) && !declaredBelow && !requiredBelow && !requiredPatternBelow) continue;
     if (entry.isSymbolicLink()) {
-      issues.push({ field: relative, code: "source-symlink", message: "A source symlink is outside workspace observation; installer links inside node_modules are permitted." });
+      const requiredSymlink = options.requiredPaths?.some((filename) => filename === relative || inside(relative, filename)) ||
+        options.requiredPatterns?.some((pattern) => minimatch(relative, pattern, { dot: true }) || mayMatchBelow(relative, pattern));
+      if (!options.filterIgnoredFiles || !ignoredPath(relative, options.ignorePatterns ?? []) || requiredSymlink) {
+        issues.push({ field: relative, code: "source-symlink", message: "A source symlink is outside workspace observation; installer links inside node_modules are permitted." });
+      }
     } else if (entry.isDirectory()) {
-      directories.push(relative);
-      walk(root, issues, relative, result, directories);
+      if (!options.filterIgnoredFiles || !ignoredDirectory) directories.push(relative);
+      walk(root, issues, relative, result, directories, options);
     }
-    else if (entry.isFile()) result.push(relative);
+    else if (entry.isFile()) {
+      const ignored = options.ignorePatterns?.length > 0 && ignoredPath(relative, options.ignorePatterns);
+      const isRequired = options.requiredPaths?.includes(relative) || options.requiredPatterns?.some((pattern) => minimatch(relative, pattern, { dot: true }));
+      if (!options.filterIgnoredFiles || !ignored || isRequired) result.push(relative);
+    }
   }
   return result;
 }
@@ -84,13 +117,19 @@ export function workspaceNodeForPath(inventory, filename) {
 export function discoverWorkspaceInventory({ root, config }) {
   const issues = [];
   const directories = [];
-  const allFiles = walk(root, issues, ".", [], directories);
+  const declaredRoots = Object.values(config.workspaces).map((workspace) => workspace.root);
+  const allFiles = walk(root, issues, ".", [], directories, {
+    declaredRoots,
+    ignorePatterns: config.tooling.ignores,
+  });
   const manifest = readManifest(root, "package.json", issues);
   const { manager, patterns } = workspacePatterns(root, manifest, issues);
   const model = config.model;
   const nodes = [{ id: "$root", workspaceId: "$root", root: ".", manifestPath: "package.json", manifest,
     owner: { kind: "repository" }, managed: true, packagePolicy: null }];
-  const manifests = allFiles.filter((filename) => filename.endsWith("/package.json"));
+  const declaredManifests = new Set(["package.json", ...Object.values(config.workspaces).map((workspace) => workspace.manifest)]);
+  const manifests = allFiles.filter((filename) => filename.endsWith("/package.json") &&
+    (declaredManifests.has(filename) || !ignoredPath(filename, config.tooling.ignores)));
   for (const [workspaceId, declaration] of Object.entries(config.workspaces).sort(([a], [b]) => a.localeCompare(b))) {
     const app = model.applications.find((value) => value.owner.workspaceId === workspaceId);
     const pkg = model.packages.find((value) => value.owner.workspaceId === workspaceId);
@@ -171,11 +210,42 @@ export function discoverWorkspaceInventory({ root, config }) {
   return inventory;
 }
 
+function fingerprintInputs(root, observedPaths, config) {
+  const workspaceRoots = Object.values(config?.workspaces ?? {}).map((workspace) => workspace.root);
+  const requiredPaths = new Set(["package.json", ".repoatlas/config.yaml"]);
+  const requiredPatterns = new Set();
+  for (const workspace of Object.values(config?.workspaces ?? {})) {
+    requiredPaths.add(workspace.manifest);
+    for (const filename of lockfileNames) requiredPaths.add(`${workspace.root}/${filename}`);
+  }
+  for (const filename of lockfileNames) requiredPaths.add(filename);
+  const tooling = config?.tooling;
+  const projectPatterns = [
+    ...(tooling?.typescript?.projects ?? []),
+    tooling?.typescript?.lintProject,
+    ...(tooling?.tools?.typecheck?.projects ?? []),
+    tooling?.tools?.typecheck?.project,
+  ].filter((value) => typeof value === "string" && value.length > 0);
+  for (const pattern of projectPatterns) {
+    if (/[*!?[]/.test(pattern)) requiredPatterns.add(pattern);
+    else requiredPaths.add(pattern);
+  }
+  for (const filename of observedPaths) {
+    if (typeof filename !== "string") continue;
+    const absolute = path.resolve(root, filename);
+    const relative = repositoryPath(root, absolute);
+    if (relative !== ".." && !relative.startsWith("../") && !path.isAbsolute(relative)) requiredPaths.add(relative);
+  }
+  return { declaredRoots: workspaceRoots, requiredPaths: [...requiredPaths], requiredPatterns: [...requiredPatterns],
+    ignorePatterns: tooling?.ignores ?? [], filterIgnoredFiles: Boolean(tooling?.ignores?.length) };
+}
+
 /** Re-enumeration includes additions/deletions, not just the files seen at start. */
-export function workspaceInputFingerprint(root, observedPaths = []) {
+export function workspaceInputFingerprint(root, observedPaths = [], config = null) {
   const directories = [];
   const issues = [];
-  const files = walk(root, issues, ".", [], directories);
+  const options = fingerprintInputs(root, observedPaths, config);
+  const files = walk(root, issues, ".", [], directories, options);
   const hash = createHash("sha256");
   for (const directory of directories) hash.update(`directory:${directory}\0`);
   for (const issue of issues) hash.update(`unobserved:${issue.code}:${issue.field}\0`);

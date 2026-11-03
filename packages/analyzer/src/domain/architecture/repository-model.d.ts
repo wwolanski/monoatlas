@@ -67,6 +67,14 @@ export interface RepositoryPackage {
     readonly enforcePublicImports: boolean; readonly typeLocality: boolean;
   };
 }
+export interface ExternalPackageContract {
+  /** Exact installed version; metadata for another version does not establish evidence. */
+  readonly version: string;
+  readonly entries: Readonly<Record<string, {
+    readonly capabilities: readonly PackageCapability[];
+    readonly kind: "runtime" | "types" | "asset" | "test-support" | "tooling";
+  }>>;
+}
 export interface RepositorySystemConfig {
   readonly version: 1;
   readonly contracts: Readonly<Record<string, { readonly owner: string; readonly publicEntry: string; readonly version: string;
@@ -92,6 +100,7 @@ export interface RepositoryModelConfig {
   /** Explicit repository-relative executor inputs; they do not assign architecture owners. */
   readonly tooling: Readonly<Record<string, unknown>>;
   readonly system?: RepositorySystemConfig;
+  readonly externalPackages?: Readonly<Record<string, ExternalPackageContract>>;
 }
 export interface RepositoryBusinessUnit {
   readonly id: string; readonly kind: "feature" | "module"; readonly path: string; readonly owner: RepositoryOwner;
@@ -113,6 +122,7 @@ export interface RepositoryModel {
   readonly unmanaged: readonly { readonly id: string; readonly workspaceId: string; readonly root: string; readonly reason: string }[];
   readonly tooling: RepositoryModelConfig["tooling"];
   readonly system?: RepositorySystemConfig;
+  readonly externalPackages?: RepositoryModelConfig["externalPackages"];
   readonly analysis: { readonly status: "not-run" };
 }
 export interface RepositoryRuleApplication {
