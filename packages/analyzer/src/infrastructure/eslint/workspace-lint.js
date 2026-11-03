@@ -87,7 +87,9 @@ function executeEslintScope({ root, owner, node, files, projectFiles, modules, i
       const executorRule = message.ruleId?.replace(/--repoatlas-(?:error|warning)$/, "");
       const candidates = definitions.filter((definition) => definition.executors?.some((executor) => executor.rule === executorRule && (!executor.messageIds || executor.messageIds.includes(message.messageId))));
       if (candidates.length !== 1) {
-        unsupported.push(`${message.ruleId ?? "unknown"}/${message.messageId ?? "no-message-id"}`);
+        const location = [relativeWorkspacePath(root, file.filePath), message.line, message.column]
+          .filter((value) => value !== undefined && value !== null).join(":");
+        unsupported.push(`${location}: ${message.ruleId ?? "unknown"}/${message.messageId ?? "no-message-id"}: ${message.message}`);
         continue;
       }
       const definition = candidates[0];
@@ -98,7 +100,11 @@ function executeEslintScope({ root, owner, node, files, projectFiles, modules, i
         message: message.message, location: { file: filePath, ...(message.line ? { line: message.line } : {}), ...(message.column ? { column: message.column } : {}) },
         evidence: { messageId: message.messageId ?? null }, fix: { available: false, automatic: false } }));
     }
-    if (unsupported.length) throw new Error(`ESLint returned unregistered diagnostics: ${[...new Set(unsupported)].join(", ")}.`);
+    if (unsupported.length) {
+      const message = `ESLint returned unregistered diagnostics:\n${unsupported.join("\n")}`;
+      return { diagnostics, errors: [{ stage: "eslint", message, owner }], record: workspaceToolStatusRecord({ executor, owner, status: "failed", kind: "paths",
+        paths: observedFiles.map((file) => relativeWorkspacePath(root, file)), description: "ESLint returned findings without an unambiguous registry mapping; owner coverage is incomplete.", error: { kind: "execution", message } }) };
+    }
     return { diagnostics, errors: [], record: workspaceToolStatusRecord({ executor, owner, status: "completed", kind: "paths",
       paths: observedFiles.map((file) => relativeWorkspacePath(root, file)), description: `Explicit ${environment} owner file list returned results from ESLint.` }) };
   } catch (error) {
