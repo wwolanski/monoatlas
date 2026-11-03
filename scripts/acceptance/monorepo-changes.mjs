@@ -126,6 +126,68 @@ function writeRepositoryFixture(root) {
   write(root, "packages/contracts/src/http.ts", "export const httpContract = true;\n");
 }
 
+function writeV2FeatureFixture(root) {
+  const config = repositoryModelConfig({
+    apps: [
+      { id: "storefront", workspaceId: "storefront", root: "apps/storefront", units: ["orders"] },
+      { id: "admin", workspaceId: "admin", root: "apps/admin", units: ["users"] },
+    ],
+    servers: [],
+    packages: [{ id: "contracts", workspaceId: "contracts", root: "packages/contracts", name: "@example/contracts", capabilities: ["browser", "node"] }],
+    unmanaged: [],
+  });
+  config.packages.contracts.contract = {
+    kind: "contracts",
+    distribution: "source",
+    entries: { ".": { source: "src/index.ts", capabilities: ["browser", "node"], kind: "types" } },
+  };
+  config.tooling.tools.knip.config = ".repoatlas/knip.json";
+  writeJson(root, ".repoatlas/config.yaml", config);
+  writeJson(root, ".repoatlas/knip.json", { $schema: "https://unpkg.com/knip@6/schema.json", workspaces: {} });
+  writeJson(root, "package.json", {
+    name: "v2-feature-consumer", version: "1.0.0", private: true, type: "module", packageManager: "npm@10.0.0",
+    workspaces: ["apps/*", "packages/*"], scripts: {},
+  });
+  writeJson(root, "tsconfig.json", { files: [], references: [] });
+  for (const app of [
+    { id: "storefront", root: "apps/storefront", feature: "orders" },
+    { id: "admin", root: "apps/admin", feature: "users" },
+  ]) {
+    writeJson(root, `${app.root}/package.json`, { name: `@example/${app.id}`, private: true, type: "module" });
+    writeJson(root, `${app.root}/tsconfig.json`, { compilerOptions: { composite: true, jsx: "react-jsx" }, files: [] });
+    write(root, `${app.root}/src/app/main.ts`, "export {};\n");
+    write(root, `${app.root}/src/shared/ui/styles/globals.css`, "/* app styles */\n");
+    write(root, `${app.root}/src/features/${app.feature}/index.ts`, "export {};\n");
+  }
+  writeJson(root, "packages/contracts/package.json", {
+    name: "@example/contracts", private: true, type: "module",
+    exports: { ".": { types: "./src/index.ts", import: "./src/index.ts", default: "./src/index.ts" } },
+  });
+  write(root, "packages/contracts/src/index.ts", "export type ContractId = string;\n");
+}
+
+function verifyInstalledChangeRequestTypes() {
+  const fixture = [
+    'import type { ArchitectureChangeRequest, ArchitectureChangeScope } from "@repoatlas/analyzer/architecture";',
+    'const addFeatureV2: ArchitectureChangeRequest = { kind: "add-feature", feature: "billing", scope: { kind: "application", applicationId: "storefront" } };',
+    'const configureTestsV1: ArchitectureChangeRequest = { kind: "configure-tests", scope: { kind: "application", application: "storefront" } };',
+    'const legacyScope: ArchitectureChangeScope = { kind: "application", application: "storefront" };',
+    '// @ts-expect-error applicationId is supported only by v2 add-feature.',
+    'const invalidConfigureTests: ArchitectureChangeRequest = { kind: "configure-tests", scope: { kind: "application", applicationId: "storefront" } };',
+    '// @ts-expect-error v2 add-feature does not use the legacy application field.',
+    'const invalidLegacyFeatureScope: ArchitectureChangeRequest = { kind: "add-feature", feature: "billing", scope: { kind: "application", application: "storefront" } };',
+    '// @ts-expect-error applicationId cannot select owners for unrelated feature operations.',
+    'const invalidOtherFeatureScope: ArchitectureChangeRequest = { kind: "organize-api", feature: "billing", scope: { kind: "application", applicationId: "storefront" } };',
+    'void [addFeatureV2, configureTestsV1, legacyScope, invalidConfigureTests, invalidLegacyFeatureScope, invalidOtherFeatureScope];',
+    "",
+  ].join("\n");
+  write(consumer, "change-request-types.ts", fixture);
+  const tsc = path.join(consumer, "node_modules/typescript/bin/tsc");
+  const result = run(process.execPath, [tsc, "--noEmit", "--strict", "--skipLibCheck", "false", "--target", "ES2022",
+    "--module", "NodeNext", "--moduleResolution", "NodeNext", "change-request-types.ts"], consumer);
+  evidence.verification.push({ id: "installed-change-request-types", status: "passed", output: result.stdout.trim() });
+}
+
 async function verifyCleanExtraction({ workspace, architecture, cliPath }) {
   const root = path.join(scratch, "clean-extraction-repository");
   fs.mkdirSync(root, { recursive: true });
@@ -244,11 +306,51 @@ async function applyChange(api, root, change, label) {
 
 async function main() {
   const installed = packAndInstall();
+  verifyInstalledChangeRequestTypes();
+  const { parse: parseYaml } = createRequire(path.join(consumer, "package.json"))("yaml");
   const workspace = await import(pathToFileURL(installed.workspaceEntry).href);
   const analyzer = await import(pathToFileURL(installed.analyzerEntry).href);
   const architecture = await import(pathToFileURL(installed.architectureEntry).href);
   const changes = { ...workspace, ...analyzer };
   await verifyCleanExtraction({ workspace: changes, architecture, cliPath: installed.cliPath });
+  const featureRoot = path.join(scratch, "v2-feature-repository");
+  fs.mkdirSync(featureRoot, { recursive: true });
+  writeV2FeatureFixture(featureRoot);
+  const featureConfigBefore = parseYaml(fs.readFileSync(path.join(featureRoot, ".repoatlas/config.yaml"), "utf8"));
+  const adminManifestBefore = fs.readFileSync(path.join(featureRoot, "apps/admin/package.json"), "utf8");
+  const rootManifestBefore = fs.readFileSync(path.join(featureRoot, "package.json"), "utf8");
+  const featureChange = { kind: "add-feature", feature: "billing",
+    scope: { kind: "application", applicationId: "storefront" }, decisions: { "ui-state-engine": "zustand" } };
+  const featurePlan = changes.planRepositoryChange({ root: featureRoot, change: featureChange });
+  assert.equal(featurePlan.status, "requires-work", JSON.stringify({ blockers: featurePlan.blockers, tasks: featurePlan.tasks }, null, 2));
+  assert.deepEqual(featurePlan.change, featureChange);
+  assert.equal(featurePlan.scope.application, "storefront");
+  assert.ok(featurePlan.operations.some(({ kind, path: item }) => kind === "update-file" && item === "apps/storefront/package.json"),
+    "selected UI-state dependency must be declared by the selected application");
+  assert.equal(changes.validateRepositoryChangePlan({ root: featureRoot, plan: featurePlan }).valid, true,
+    "installed v2 add-feature plan must pass public revalidation");
+  const beforeFeaturePreview = snapshot(featureRoot);
+  const featurePreview = await changes.applyRepositoryChangePlan({ root: featureRoot, plan: featurePlan, dryRun: true });
+  assert.equal(featurePreview.status, "dry-run", JSON.stringify({ featurePreview, planStatus: featurePlan.status,
+    blockers: featurePlan.blockers, tasks: featurePlan.tasks, operations: featurePlan.operations }, null, 2));
+  assert.deepEqual(snapshot(featureRoot), beforeFeaturePreview, "installed v2 add-feature preview must not write");
+  const featureApplied = await changes.applyRepositoryChangePlan({ root: featureRoot, plan: featurePlan });
+  assert.equal(featureApplied.ok, true);
+  assert.equal(featureApplied.status, "requires-work");
+  const featureConfigAfter = parseYaml(fs.readFileSync(path.join(featureRoot, ".repoatlas/config.yaml"), "utf8"));
+  const storefrontManifestAfter = JSON.parse(fs.readFileSync(path.join(featureRoot, "apps/storefront/package.json"), "utf8"));
+  assert.ok(featureConfigAfter.applications.storefront.units.includes("billing"));
+  assert.equal(featureConfigAfter.applications.storefront.architecture.features.billing.decisions["ui-state-engine"], "zustand");
+  assert.deepEqual(featureConfigAfter.applications.admin, featureConfigBefore.applications.admin);
+  assert.deepEqual(featureConfigAfter.packages, featureConfigBefore.packages);
+  assert.deepEqual(fs.readFileSync(path.join(featureRoot, "apps/admin/package.json"), "utf8"), adminManifestBefore);
+  assert.deepEqual(fs.readFileSync(path.join(featureRoot, "package.json"), "utf8"), rootManifestBefore);
+  assert.equal(storefrontManifestAfter.dependencies.zustand, "5.0.15");
+  assert.ok(fs.existsSync(path.join(featureRoot, "apps/storefront/src/features/billing")));
+  evidence.outcomes.push({ id: "installed-v2-add-feature-application", status: featurePlan.status,
+    selectedApplication: "storefront", validate: "passed", preview: featurePreview.status, apply: featureApplied.status,
+    preservedOwners: ["admin", "contracts"] });
+
   const root = path.join(scratch, "adoption-repository");
   fs.mkdirSync(path.join(root, "apps/web/src"), { recursive: true });
   fs.mkdirSync(path.join(root, "packages/shared/src"), { recursive: true });

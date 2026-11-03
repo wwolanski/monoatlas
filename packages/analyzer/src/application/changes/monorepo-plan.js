@@ -1,7 +1,7 @@
 import { canonicalJson } from "#src/domain/architecture/canonical-json.js";
 import { resolveRepositoryConfig } from "#src/domain/configuration/resolve-config.js";
 
-export const monorepoChangeKinds = ["add-server", "add-module", "rename-owner", "extract-package", "add-subpath", "configure-package", "configure-server", "configure-tests"];
+export const monorepoChangeKinds = ["add-server", "add-module", "add-feature", "rename-owner", "extract-package", "add-subpath", "configure-package", "configure-server", "configure-tests"];
 export const inside = (parent, target) => target === parent || target.startsWith(`${parent}/`);
 
 export function assertChangeFields(change, fields, required = fields) {
@@ -13,7 +13,7 @@ export function assertChangeFields(change, fields, required = fields) {
 export function assertRepositoryPath(value) {
   if (typeof value !== "string" || !value.split("/").every((part, index, parts) =>
     (/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(part) || index === 0 && part === ".repoatlas" ||
-      index === parts.length - 1 && [".env.example", ".node-version"].includes(part)) &&
+      index === parts.length - 1 && [".env.example", ".node-version", ".gitkeep"].includes(part)) &&
       !["node_modules", "dist", "coverage"].includes(part))) throw new TypeError("Use a normalized repository-relative path without traversal or unsupported hidden files.");
 }
 
@@ -89,14 +89,15 @@ function needsInstallation(context, operation) {
   } catch { return true; }
 }
 
-export function finishMonorepoPlan(context, { change, scope, summary = {}, impact, limitations = [], verification = {} }) {
+export function finishMonorepoPlan(context, { change, scope, summary = {}, impact, limitations = [], verification = {},
+  observation: observedChange, architectureReview, policies, configurationAutomatic = true }) {
   if (!change || typeof change !== "object" || !monorepoChangeKinds.includes(change.kind)) throw new TypeError("A monorepo plan must retain its complete change request.");
   const { adapter, parsed, target, root, operations, tasks, blockers, observed } = context;
   try { resolveRepositoryConfig(target, root); }
   catch (error) { context.block("target-contract-invalid", ".repoatlas/config.yaml", error.message); }
   const configurationPaths = configurationChanges(parsed, target);
-  if (configurationPaths.length) operations.push({ kind: "update-config", path: ".repoatlas/config.yaml", automatic: true, reason: { code: "monorepo-contract" } });
-  const observation = adapter.observeMonorepoChange(root, parsed, { scope, change });
+  if (configurationPaths.length) operations.push({ kind: "update-config", path: ".repoatlas/config.yaml", automatic: configurationAutomatic, reason: { code: "monorepo-contract" } });
+  const observation = observedChange ?? adapter.observeMonorepoChange(root, parsed, { scope, change });
   const consumers = [...new Set([...observation.consumers, ...(impact?.consumers ?? [])])].sort();
   for (const entry of observation.entries) if (!observed.has(entry.path)) observed.set(entry.path, entry);
   const allLimitations = [...limitations, ...observation.limitations];
@@ -117,8 +118,12 @@ export function finishMonorepoPlan(context, { change, scope, summary = {}, impac
     monorepoChange: { ...summary, apiVersion: "repoatlas.monorepo-change/v1", kind: change.kind, configurationPaths,
       consumers, verification: { commands: [...new Set([...(observation.verification?.commands ?? []), ...(verification.commands ?? [])])] } },
     status: blockers.length ? "blocked" : tasks.length ? operations.length ? "requires-work" : "manual" : "reviewable",
-    operations, tasks, blockers, choices: { effective: [] }, boundaries: [], moduleBoundaries: { before: [], after: [] },
-    policies: { controls: [], requiresSeparateReview: false },
+    operations, tasks, blockers,
+    choices: architectureReview?.choices ?? { effective: [] },
+    boundaries: architectureReview?.boundaries ?? [],
+    moduleBoundaries: architectureReview?.moduleBoundaries ?? { before: [], after: [] },
+    ...(architectureReview ? { architectureReview } : {}),
+    policies: policies ?? { controls: [], requiresSeparateReview: false },
     impact: { ...impact, publicEntrypoints: impact?.publicEntrypoints ?? [], imports: observation.imports, consumers, analysis: "not-run" },
     limitations: allLimitations,
     fingerprints: { configuration: digest(parsed), catalog: adapter.catalogFingerprint(), files: digest(preconditions) }, preconditions,

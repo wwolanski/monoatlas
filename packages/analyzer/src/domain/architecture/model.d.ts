@@ -563,7 +563,7 @@ export interface ArchitectureReferenceNode {
   /** False starts a separate check boundary instead of inheriting parent rules. */
   readonly inheritRules?: boolean;
   readonly coverage: ArchitectureCoverage;
-  readonly provenance?: ArchitectureOrigin[];
+  readonly provenance?: readonly ArchitectureOrigin[];
   readonly policyIds?: string[];
   readonly template?: boolean;
 }
@@ -922,13 +922,17 @@ export interface SeedPresetMetadata {
   readonly selection: Partial<SeedSelection>;
 }
 
-export interface ArchitectureChangeRequest {
-  /** Unknown kinds are retained as non-automatic work in a plan. */
-  readonly kind: "add-feature" | "organize-api" | "configure-library" | "configure-state" | "configure-ports-and-adapters" | "configure-architecture" | "configure-tests" | (string & {});
-  /** Required for feature changes; omit it for repository or application scope. */
-  readonly feature?: string;
-  /** State and global style transitions can have repository scope; testing targets an application. */
-  readonly scope?: { readonly kind: "repository" } | { readonly kind: "application"; readonly application: string };
+/** Legacy/application testing scope. V2 feature creation uses `applicationId` only on its own request kind. */
+export type ArchitectureChangeScope =
+  | { readonly kind: "repository" }
+  | { readonly kind: "application"; readonly application: string };
+
+export interface AddFeatureApplicationScope {
+  readonly kind: "application";
+  readonly applicationId: string;
+}
+
+interface ArchitectureChangeRequestFields {
   readonly testing?: ClientTestingOptions;
   /** Complete explicit add-package fields; Node planning validates them together. */
   readonly packageId?: string;
@@ -951,6 +955,35 @@ export interface ArchitectureChangeRequest {
     readonly tools?: Readonly<Partial<Record<"eslint" | "typecheck" | "knip", { readonly enabled: boolean }>>>;
   };
 }
+
+/** Unknown kinds remain representable, but cannot claim an application owner scope. */
+export type ArchitectureChangeRequest =
+  | (ArchitectureChangeRequestFields & {
+      readonly kind: "add-feature";
+      readonly feature: string;
+      /** Required at runtime for v2; omitted for the legacy v1 feature contract. */
+      readonly scope?: AddFeatureApplicationScope;
+    })
+  | (ArchitectureChangeRequestFields & {
+      readonly kind: "configure-tests";
+      readonly feature?: never;
+      readonly scope: { readonly kind: "application"; readonly application: string };
+    })
+  | (ArchitectureChangeRequestFields & {
+      readonly kind: "configure-state" | "configure-architecture";
+      readonly feature?: string;
+      readonly scope?: { readonly kind: "repository" };
+    })
+  | (ArchitectureChangeRequestFields & {
+      readonly kind: "organize-api" | "configure-library" | "configure-ports-and-adapters";
+      readonly feature: string;
+      readonly scope?: never;
+    })
+  | (ArchitectureChangeRequestFields & {
+      readonly kind: string & {};
+      readonly feature?: string;
+      readonly scope?: never;
+    });
 
 /** Strict public shape for configure-ports-and-adapters JSON requests. */
 export interface ConfigurePortsAndAdaptersChangeRequest {

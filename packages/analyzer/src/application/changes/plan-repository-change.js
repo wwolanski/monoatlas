@@ -8,10 +8,12 @@ import { planLibraryIntegration } from "#src/application/changes/plan-library-in
 import { stateChangeTasks } from "#src/application/changes/state-change-tasks.js";
 import { planClientTesting } from "#src/application/changes/plan-client-testing.js";
 import { planPackageCreation } from "#src/application/changes/plan-package-creation.js";
+import { planFeatureOperations } from "#src/application/changes/plan-feature-operations.js";
 import { planMonorepoAddition } from "#src/application/changes/plan-monorepo-additions.js";
 import { planMonorepoContract } from "#src/application/changes/plan-monorepo-contract.js";
 import { planMonorepoMigration } from "#src/application/changes/plan-monorepo-migration.js";
 import { planMonorepoTesting } from "#src/application/changes/plan-monorepo-testing.js";
+import { planApplicationFeature } from "#src/application/changes/plan-application-feature.js";
 import runtimeCatalog from "#src/domain/architecture/seed-runtime-catalog.json" with { type: "json" };
 
 const apiVersion = "repoatlas.change-plan/v3";
@@ -30,6 +32,7 @@ function planOperations(comparison, services) {
     return { operations, tasks, blockers };
   }
   if (change.kind === "configure-tests") return { operations, tasks, blockers };
+  if (change.kind === "add-feature") return planFeatureOperations(comparison, services);
   if (comparison.contractTransition) {
     tasks.push(...comparison.contractTransition.tasks);
     if (scope.kind === "feature" && observed.get(scope.path)?.kind !== "directory") {
@@ -39,7 +42,6 @@ function planOperations(comparison, services) {
   }
 
   const feature = observed.get(scope.path);
-  if (change.kind === "add-feature" && feature.kind !== "missing") blockers.push({ code: "feature-already-exists", path: scope.path, message: "Adding a feature requires an absent target; preserve the existing feature and plan its evolution separately." });
   if (change.kind === "organize-api" && feature.kind !== "directory") blockers.push({ code: "feature-not-found", path: scope.path, message: "API organization requires an existing feature directory." });
   if (change.kind === "configure-library" && feature.kind !== "directory") blockers.push({ code: "feature-not-found", path: scope.path, message: "Library configuration requires an existing feature directory; add the feature before configuring its library choice." });
   if (change.kind === "configure-state" && scope.kind === "feature" && feature.kind !== "directory") blockers.push({ code: "feature-not-found", path: scope.path, message: "State configuration requires an existing feature directory; add the feature before configuring its state boundaries." });
@@ -78,7 +80,7 @@ function planOperations(comparison, services) {
       blockers.push({ code: "path-collision", path: entryPath, expected: entry.kind, actual: actual.kind, message: "Preserve the existing element and resolve this kind conflict before applying a plan." });
       continue;
     }
-    const activatedRepositoryRequirement = ["add-feature", "configure-library"].includes(change.kind) &&
+    const activatedRepositoryRequirement = change.kind === "configure-library" &&
       comparison.repositoryRequirements.some((node) => node.path === entryPath);
     if (!inside(scope.path, entryPath) && !activatedRepositoryRequirement) {
       if (entry.required) blockers.push({ code: "repository-foundation-missing", path: entryPath, message: "A required repository boundary is missing. Prepare that boundary explicitly before adding or reorganizing this feature." });
@@ -158,6 +160,13 @@ export function planRepositoryChange({ root, change } = {}, operations, comparis
   if (["add-server", "add-module"].includes(change?.kind)) return planMonorepoAddition({ root, change }, operations);
   if (["add-subpath", "configure-package", "configure-server"].includes(change?.kind)) return planMonorepoContract({ root, change }, operations);
   if (["rename-owner", "extract-package"].includes(change?.kind)) return planMonorepoMigration({ root, change }, operations);
+  if (change?.kind === "add-feature") {
+    const repositoryRoot = operations.resolveRepositoryRoot(root);
+    const configState = operations.observeChangePath(repositoryRoot, ".repoatlas/config.yaml");
+    if (configState.kind !== "file") throw new TypeError("Planning requires .repoatlas/config.yaml as a regular file. Run `repoatlas init` to prepare the repository.");
+    const { parsed } = operations.readRepositoryConfig(repositoryRoot);
+    if (parsed.configVersion === 2) return planApplicationFeature({ root: repositoryRoot, change }, operations);
+  }
   const repositoryRoot = operations.resolveRepositoryRoot(root);
   const configState = operations.observeChangePath(repositoryRoot, ".repoatlas/config.yaml");
   if (configState.kind !== "file") throw new TypeError("Planning requires .repoatlas/config.yaml as a regular file. Run `repoatlas init` to prepare the repository.");
