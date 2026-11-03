@@ -17,6 +17,7 @@ import { checkSourceDirectory } from "#src/infrastructure/repository/checks/sour
 import { checkStyles } from "#src/infrastructure/repository/checks/styles.js";
 import { checkTestOnlyPublicExports } from "#src/infrastructure/repository/checks/test-only-public-exports.js";
 import { createResolverContext } from "#src/infrastructure/repository/resolver-context.js";
+import { hasGeneratedNoopExtension } from "#src/infrastructure/extensions/generated-noop-extension.js";
 
 const DEFAULT_TIMEOUT_MS = 120_000;
 const SOURCE_EXTENSIONS = new Set([".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".ts", ".tsx"]);
@@ -353,7 +354,7 @@ export async function runWorkspaceClientAnalysis({
       } else {
         write(`\n=== eslint (${application.id}) ===`);
         const extensionPath = path.join(repositoryRoot, ".repoatlas", "index.js");
-        if (fs.existsSync(extensionPath)) {
+        if (fs.existsSync(extensionPath) && !hasGeneratedNoopExtension(repositoryRoot)) {
           const message = "The repository ESLint extension at .repoatlas/index.js cannot be projected safely into isolated client execution.";
           errors.push({ stage: "eslint", message, owner });
           execution.push(record({ executor: eslintExecutor, application: { ...application, owner }, status: "unsupported",

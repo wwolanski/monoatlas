@@ -317,6 +317,13 @@ try {
       "packages/contracts/src/**/*.ts",
       "packages/pure/src/**/*.ts",
     ];
+    write(root, ".repoatlas/index.js", `// Keep repository-owned rules and checks here when the repository needs them.
+export default {
+  name: "repository-custom-rules",
+  rules: {},
+  checks: [],
+};
+`);
     jsonFile(root, configPath, config);
     const serverSource = "services/api/src/server.js";
     const beforeLint = snapshot(root);
@@ -329,14 +336,42 @@ try {
     assert.equal(serverLint.status, "completed", `${manager.id} server ESLint scope must execute successfully: ${JSON.stringify(serverLint)}`);
     assert.ok(serverLint.scope.paths.includes(serverSource),
       `${manager.id} server ESLint must cover its JavaScript source path: ${JSON.stringify(serverLint.scope)}`);
+    const clientLint = eslintRecords.find((record) => record.owner?.kind === "application" && record.owner?.applicationId === "client");
+    assert.ok(clientLint, `${manager.id} ESLint must report the client owner: ${JSON.stringify(eslintRecords)}`);
+    assert.equal(clientLint.status, "completed", `${manager.id} historical static no-op must allow client ESLint: ${JSON.stringify(clientLint)}`);
     for (const packageId of ["contracts", "pure"]) {
-      assert.ok(eslintRecords.some((record) => record.owner?.kind === "package" && record.owner?.packageId === packageId && record.status === "completed"),
-        `${manager.id} ESLint must complete package scope ${packageId}: ${JSON.stringify(eslintRecords)}`);
+      const packageLint = eslintRecords.find((record) => record.owner?.kind === "package" && record.owner?.packageId === packageId);
+      assert.ok(packageLint, `${manager.id} ESLint must report package scope ${packageId}: ${JSON.stringify(eslintRecords)}`);
+      assert.equal(packageLint.status, "completed",
+        `${manager.id} historical static no-op must allow package ESLint ${packageId}: ${JSON.stringify(packageLint)}`);
     }
     assert.ok(eslintRecords.some((record) => record.owner?.kind === "repository" && record.status === "completed"),
       `${manager.id} ESLint must record the root scope: ${JSON.stringify(eslintRecords)}`);
     assert.ok(!lint.errors.some(({ stage, message = "" }) => stage === "eslint" && /Cannot find (?:package|module)|ERR_MODULE_NOT_FOUND|resolve.*eslint/i.test(message)),
       `${manager.id} installed analyzer must resolve its transitive ESLint modules: ${JSON.stringify(lint.errors)}`);
+
+    const extensionMarker = path.join(root, ".repoatlas/extension-executed");
+    write(root, ".repoatlas/index.js", `import fs from "node:fs";
+fs.writeFileSync(new URL("./extension-executed", import.meta.url), "executed");
+export default {
+  name: "repository-custom-rules",
+  rules: { custom: {} },
+  checks: [],
+};
+`);
+    const beforeUnsupportedLint = snapshot(root);
+    const unsupportedLint = cliCommand(cli, root, root, ["lint", "--eslint-only"]).json;
+    assertV2(unsupportedLint, new Set(["eslint"]));
+    assert.deepEqual(snapshot(root), beforeUnsupportedLint,
+      `${manager.id} unsupported custom extension recognition must not mutate source, config, lockfile, or emit artifacts`);
+    assert.ok(!fs.existsSync(extensionMarker), `${manager.id} custom extension code must not run while isolated owners are recognized`);
+    const unsupportedRecords = unsupportedLint.execution.records.filter((record) =>
+      record.executor?.provider === "eslint" &&
+      (record.owner?.applicationId === "client" || ["contracts", "pure"].includes(record.owner?.packageId)));
+    assert.equal(unsupportedRecords.length, 3,
+      `${manager.id} unsupported custom extension must report each isolated client/package owner: ${JSON.stringify(unsupportedLint.execution.records)}`);
+    assert.ok(unsupportedRecords.every((record) => record.status === "unsupported"),
+      `${manager.id} meaningful extension must remain unsupported for isolated client/package ESLint: ${JSON.stringify(unsupportedRecords)}`);
 
     managerInfo.evidence = {
       workspaceNodeCount: fromRoot.workspace.nodes.length,
@@ -354,6 +389,9 @@ try {
       eslintServerScope: serverLint.scope.paths,
       eslintGenericOwnersCompleted: ["$root", "contracts", "pure", "api"],
       eslintReadOnly: true,
+      historicalNoopClientAndPackagesCompleted: true,
+      customExtensionOwnersUnsupported: unsupportedRecords.map(({ owner }) => owner),
+      customExtensionNotExecuted: !fs.existsSync(extensionMarker),
     };
     evidence.managers.push(managerInfo);
     console.log(`PASS ${manager.id} ${managerInfo.version}: installed tarball, workspace linking, graph rules, missing artifact, stable root detection, read-only checks`);

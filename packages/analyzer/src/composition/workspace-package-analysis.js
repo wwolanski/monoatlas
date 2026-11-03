@@ -7,6 +7,7 @@ import { providerCompatibilityIssue } from "#src/domain/architecture/provider-co
 import { resolveRepositoryConfig } from "#src/domain/configuration/resolve-config.js";
 import { isIgnoredPath } from "#src/infrastructure/repository/ignored-path.js";
 import { runWorkspaceClientLint } from "#src/infrastructure/eslint/workspace-client-lint.js";
+import { hasGeneratedNoopExtension } from "#src/infrastructure/extensions/generated-noop-extension.js";
 
 const SOURCE_EXTENSIONS = new Set([".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".ts", ".tsx"]);
 const TYPESCRIPT_EXTENSIONS = new Set([".cts", ".mts", ".ts", ".tsx"]);
@@ -213,7 +214,7 @@ export function runWorkspacePackageAnalysis({
         description: "ESLint arguments could not be applied by the project-specific API runner.", error: message }));
       continue;
     }
-    if (fs.existsSync(extensionPath)) {
+    if (fs.existsSync(extensionPath) && !hasGeneratedNoopExtension(repositoryRoot)) {
       const message = "The repository ESLint extension at .repoatlas/index.js cannot be projected safely into isolated package execution.";
       errors.push({ stage: "eslint", message, owner: structuredClone(owner) });
       execution.push(record({ owner, status: "unsupported", paths: relativeFiles,

@@ -1,0 +1,152 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+const { spawnSync } = vi.hoisted(() => ({ spawnSync: vi.fn() }));
+vi.mock("node:child_process", () => ({ spawnSync }));
+
+import { resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
+import { repositoryModelConfig } from "../../../../scripts/acceptance/fixtures/repository-model.mjs";
+import { runWorkspaceClientAnalysis } from "../../src/composition/workspace-client-analysis.js";
+import { runWorkspacePackageAnalysis } from "../../src/composition/workspace-package-analysis.js";
+import { GENERATED_NOOP_EXTENSION_SOURCE } from "../../src/domain/rules/extensions.js";
+import { hasGeneratedNoopExtension } from "../../src/infrastructure/extensions/generated-noop-extension.js";
+
+const roots = [];
+
+function makeRoot() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-cs2-extension-"));
+  roots.push(root);
+  return root;
+}
+
+function write(root, file, contents) {
+  const target = path.join(root, file);
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  fs.writeFileSync(target, contents);
+  return target;
+}
+
+function mockedLint(_command, _args, options) {
+  const input = JSON.parse(options.input);
+  return {
+    status: 0,
+    stdout: JSON.stringify({
+      results: input.files.map((filePath) => ({ filePath, messages: [] })),
+      execution: [],
+    }),
+    stderr: "",
+  };
+}
+
+afterEach(() => {
+  spawnSync.mockReset();
+  for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
+});
+
+describe("F22 generated no-op extension isolation", () => {
+  it("recognizes only a neutral empty literal without importing candidate code", () => {
+    const root = makeRoot();
+    const marker = path.join(root, "executed");
+    const variants = [
+      `globalThis.__repoatlasSideEffect = true;\n${GENERATED_NOOP_EXTENSION_SOURCE}`,
+      'const rules = {}; Object.defineProperty(rules, "x", { get() { return {}; } }); export default { name: "repository-custom-rules", rules, checks: [] };\n',
+      'const rules = { ...{} }; export default { name: "repository-custom-rules", rules, checks: [] };\n',
+      'import "./side-effect.js"; export default { name: "repository-custom-rules", rules: {}, checks: [] };\n',
+      'export default { name: "repository-custom-rules", rules: { custom: {} }, checks: [] };\n',
+      'export default { name: "repository-custom-rules", rules: {}, checks: [() => { globalThis.__repoatlasSideEffect = true; }] };\n',
+    ];
+    const historical = `// Keep repository-owned rules and checks here when the repository needs them.
+export default {
+  name: "repository-custom-rules",
+  rules: {},
+  checks: [],
+};
+`;
+    const formatted = `// Formatting and comments do not change this static no-op.
+export default {
+  "name": 'repository-custom-rules',
+  "rules": {},
+  'checks': [],
+};
+`;
+
+    write(root, ".repoatlas/index.js", GENERATED_NOOP_EXTENSION_SOURCE);
+    expect(hasGeneratedNoopExtension(root)).toBe(true);
+    write(root, ".repoatlas/index.js", historical);
+    expect(hasGeneratedNoopExtension(root)).toBe(true);
+    write(root, ".repoatlas/index.js", formatted);
+    expect(hasGeneratedNoopExtension(root)).toBe(true);
+    for (const source of variants) {
+      write(root, ".repoatlas/index.js", source.replaceAll("SIDE_EFFECT_FILE", marker));
+      expect(hasGeneratedNoopExtension(root)).toBe(false);
+    }
+    expect(globalThis.__repoatlasSideEffect).toBeUndefined();
+  });
+
+  it("allows isolated client lint for the generated no-op and rejects custom extension code", async () => {
+    const root = makeRoot();
+    const repository = repositoryModelConfig({
+      apps: [{ id: "renderer", workspaceId: "renderer", root: "apps/renderer", units: ["orders"] }],
+      servers: [], packages: [], unmanaged: [],
+    });
+    repository.tooling.typescript.lintProject = null;
+    const config = { ...repository, model: resolveRepositoryModel(repository) };
+    const application = config.model.applications[0];
+    const file = "apps/renderer/src/main.js";
+    write(root, file, "export {};\n");
+    write(root, ".repoatlas/index.js", GENERATED_NOOP_EXTENSION_SOURCE);
+    const inventory = { files: [{ path: file, workspaceId: application.workspaceId,
+      owner: { ...application.owner, kind: "business-unit" } }] };
+    spawnSync.mockImplementation(mockedLint);
+
+    const allowed = await runWorkspaceClientAnalysis({ root, config, inventory, command: "lint", projects: [] });
+    expect(spawnSync).toHaveBeenCalledOnce();
+    expect(allowed.errors).not.toEqual(expect.arrayContaining([
+      expect.objectContaining({ message: expect.stringContaining("cannot be projected safely") }),
+    ]));
+
+    spawnSync.mockClear();
+    write(root, ".repoatlas/index.js", 'export default { ...{ name: "repository-custom-rules", rules: {}, checks: [] } };\n');
+    const rejected = await runWorkspaceClientAnalysis({ root, config, inventory, command: "lint", projects: [] });
+    expect(spawnSync).not.toHaveBeenCalled();
+    expect(rejected.execution).toEqual(expect.arrayContaining([
+      expect.objectContaining({ status: "unsupported", scope: expect.objectContaining({ description: expect.stringContaining("cannot be projected safely") }) }),
+    ]));
+  });
+
+  it("allows isolated package lint for the generated no-op and keeps meaningful extensions unsupported", () => {
+    const root = makeRoot();
+    const repository = repositoryModelConfig({ apps: [], servers: [], unmanaged: [], packages: [
+      { id: "shared", workspaceId: "shared", root: "packages/shared", name: "@example/shared", capabilities: ["node"] },
+    ] });
+    repository.tooling.tools.eslint.enabled = true;
+    repository.tooling.typescript.projects = [];
+    repository.tooling.typescript.lintProject = null;
+    repository.tooling.typescript.manifest = [];
+    repository.tooling.tools.typecheck.projects = [];
+    const config = { ...repository, model: resolveRepositoryModel(repository) };
+    const pkg = config.model.packages[0];
+    const file = "packages/shared/src/index.js";
+    write(root, "packages/shared/package.json", JSON.stringify({ name: "@example/shared", version: "1.0.0", type: "module" }));
+    write(root, file, "export {};\n");
+    write(root, ".repoatlas/index.js", GENERATED_NOOP_EXTENSION_SOURCE);
+    const inventory = { files: [{ path: file, workspaceId: pkg.workspaceId, owner: pkg.owner }] };
+    spawnSync.mockImplementation(mockedLint);
+
+    const allowed = runWorkspacePackageAnalysis({ root, config, inventory, command: "lint" });
+    expect(spawnSync).toHaveBeenCalledOnce();
+    expect(allowed.errors).not.toEqual(expect.arrayContaining([
+      expect.objectContaining({ message: expect.stringContaining("cannot be projected safely") }),
+    ]));
+
+    spawnSync.mockClear();
+    write(root, ".repoatlas/index.js", 'export default { name: "repository-custom-rules", rules: { check: {} }, checks: [] };\n');
+    const rejected = runWorkspacePackageAnalysis({ root, config, inventory, command: "lint" });
+    expect(spawnSync).not.toHaveBeenCalled();
+    expect(rejected.execution).toEqual(expect.arrayContaining([
+      expect.objectContaining({ status: "unsupported", scope: expect.objectContaining({ description: expect.stringContaining("cannot be projected safely") }) }),
+    ]));
+  });
+});

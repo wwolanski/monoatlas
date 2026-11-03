@@ -7,6 +7,7 @@ import { createScaffoldState, SYNC_STATE_FILE } from "#src/infrastructure/worksp
 import { createScaffoldConfig, createScaffoldEslintTsconfig, createScaffoldTsconfig, isLegacyScaffoldTsconfig } from "#src/infrastructure/generation/discovered-tooling.js";
 import { detectRepositoryLayout } from "#src/infrastructure/configuration/repository-layout.js";
 import { readRepositoryConfig } from "#src/infrastructure/configuration/load-config.js";
+import { GENERATED_NOOP_EXTENSION_SOURCE } from "#src/domain/rules/extensions.js";
 
 export const CUSTOM_RULES_DIR = ".repoatlas";
 
@@ -118,16 +119,7 @@ rules:
       - src/legacy/domain/**
 \`\`\`
 `,
-  "index.js": `// This default extension intentionally has no RepoAtlas import. It lets
-// repoatlas init and repoatlas check work from a monorepo root even when
-// the CLI package is installed in a nested workspace such as client/.
-export default {
-  name: "repository-custom-rules",
-  rules: {},
-  checks: [],
-};
-
-`,
+  "index.js": GENERATED_NOOP_EXTENSION_SOURCE,
   "package.json": `{
   "private": true,
   "type": "module"

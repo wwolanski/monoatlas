@@ -14,6 +14,17 @@ const EXTENSION_KEYS = new Set([
 const DEFAULT_RULE_FILES = Object.freeze(["**/*.{js,jsx,ts,tsx}"]);
 const VALID_SEVERITIES = new Set(["off", "warn", "error", 0, 1, 2]);
 
+export const GENERATED_NOOP_EXTENSION_SOURCE = `// This default extension intentionally has no RepoAtlas import. It lets
+// repoatlas init and repoatlas check work from a monorepo root even when
+// the CLI package is installed in a nested workspace such as client/.
+export default {
+  name: "repository-custom-rules",
+  rules: {},
+  checks: [],
+};
+
+`;
+
 function extensionError(message) {
   return new TypeError(`RepoAtlas extension.rules: ${message}`);
 }
