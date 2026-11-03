@@ -2,9 +2,11 @@ import ts from "typescript";
 
 import { bindingNames, staticName } from "#src/infrastructure/repository/port-adapter/ast.js";
 import { moduleRecords } from "#src/infrastructure/repository/port-adapter/modules.js";
+import { isConfiguredAliasSpecifier } from "#src/infrastructure/repository/module-specifier-resolver.js";
 
 const PORT_NODE = "feature.ports-dir";
 const ADAPTER_NODE = "feature.adapters-dir";
+const INFRASTRUCTURE_NODE = "feature.infrastructure";
 const APP_NODE = "feature.application";
 const COMPOSITION_NODE = "feature.composition";
 
@@ -152,17 +154,21 @@ export function collectUiBindings(collector) {
 }
 
 function isLocalSpecifier(collector, specifier) {
+  if (typeof specifier !== "string") return false;
   if (specifier.startsWith(".") || specifier.startsWith("#")) return true;
-  const alias = collector.settings?.alias;
-  return typeof alias === "string" && specifier.startsWith(alias);
+  return isConfiguredAliasSpecifier(specifier, collector.settings?.alias);
 }
 
 function adapterPointForOrigin(collector, origin, points) {
   if (origin.status !== "resolved") return null;
-  const boundary = collector.boundary(origin.file, ADAPTER_NODE);
+  const adapterBoundary = collector.boundary(origin.file, ADAPTER_NODE);
+  const boundary = adapterBoundary ?? collector.boundary(origin.file, INFRASTRUCTURE_NODE);
   if (!boundary) return null;
   const id = collector.symbolId(boundary.owner, origin.file, origin.name);
-  return points.has(id) ? id : null;
+  const point = points.get(id);
+  if (!point) return null;
+  if (adapterBoundary) return id;
+  return point.provenance === "explicit-infrastructure-port-type" ? id : null;
 }
 
 function applicationEntryForOrigin(collector, origin) {
@@ -213,8 +219,74 @@ function queryMutationApplication(collector, module, call, owner) {
   return entryId?.startsWith(`${owner}::`) ? { applicationCall, entryId } : null;
 }
 
-function applicationPortParameterIndices(collector, origin, owner) {
-  if (origin.status !== "resolved") return { indices: [], unresolved: origin.reason ?? null };
+function dependencyPortFields(collector, module, typeNodes, owner) {
+  const fields = new Map();
+  const seen = new Set();
+  const addProperties = (currentModule, members) => {
+    for (const member of members) {
+      if (!ts.isPropertySignature(member) || !member.type) continue;
+      const name = staticName(member.name);
+      if (!name) continue;
+      const resolved = collector.collectTypeTargets(currentModule, [member.type], owner);
+      const portIds = [...new Set(resolved.targets
+        .filter((target) => target.isPort && target.sameOwner && target.symbol)
+        .map((target) => target.symbol.id))];
+      if (resolved.unresolved || portIds.length !== 1) continue;
+      const existing = fields.get(name) ?? [];
+      fields.set(name, [...new Set([...existing, ...portIds])]);
+    }
+  };
+  const visit = (currentModule, node) => {
+    if (!node) return;
+    if (ts.isParenthesizedTypeNode(node)) {
+      visit(currentModule, node.type);
+      return;
+    }
+    if (ts.isIntersectionTypeNode(node)) {
+      for (const part of node.types) visit(currentModule, part);
+      return;
+    }
+    if (ts.isTypeLiteralNode(node)) {
+      addProperties(currentModule, node.members);
+      return;
+    }
+    if (!ts.isTypeReferenceNode(node) || !ts.isIdentifier(node.typeName)) return;
+
+    const records = moduleRecords(currentModule);
+    const name = node.typeName.text;
+    const imported = records.imports.get(name);
+    let origin;
+    if (imported) {
+      origin = collector.resolveExportFrom(currentModule, imported.name, imported);
+    } else {
+      const local = records.declarations.get(name);
+      if (local?.kind === "type") {
+        origin = { status: "resolved", file: currentModule.file, name, declaration: local.declaration };
+      }
+    }
+    if (!origin || origin.status !== "resolved" || !origin.declaration) return;
+    const marker = `${origin.file}#${origin.name}`;
+    if (seen.has(marker)) return;
+    seen.add(marker);
+    if (collector.isPortTarget(origin.file, origin.declaration, owner).isPort) return;
+
+    const originModule = collector.loadFile(origin.file);
+    if (!originModule) return;
+    if (ts.isTypeAliasDeclaration(origin.declaration)) {
+      visit(originModule, origin.declaration.type);
+    } else if (ts.isInterfaceDeclaration(origin.declaration)) {
+      addProperties(originModule, origin.declaration.members);
+      for (const heritage of origin.declaration.heritageClauses ?? []) {
+        for (const type of heritage.types) visit(originModule, type);
+      }
+    }
+  };
+  for (const node of typeNodes) visit(module, node);
+  return [...fields].map(([name, portIds]) => ({ name, portIds }));
+}
+
+function applicationPortParameterBindings(collector, origin, owner) {
+  if (origin.status !== "resolved") return { parameters: [], unresolved: origin.reason ?? null };
   let declaration = origin.declaration;
   let parameters = ts.isFunctionLike(declaration) ? declaration.parameters : [];
   if (ts.isVariableDeclaration(declaration) && declaration.initializer) {
@@ -222,19 +294,27 @@ function applicationPortParameterIndices(collector, origin, owner) {
     if (ts.isArrowFunction(initializer) || ts.isFunctionExpression(initializer)) parameters = initializer.parameters;
   }
   const module = collector.loadFile(origin.file);
-  if (!module) return { indices: [], unresolved: "application-source-unavailable" };
+  if (!module) return { parameters: [], unresolved: "application-source-unavailable" };
   const docs = new Map(ts.getJSDocTags(declaration)
     .filter((tag) => tag.kind === ts.SyntaxKind.JSDocParameterTag && tag.name && tag.typeExpression?.type)
     .map((tag) => [tag.name.getText(module.sourceFile), tag.typeExpression.type]));
-  const indices = [];
+  const boundParameters = [];
   let unresolved = null;
   for (const [index, parameter] of parameters.entries()) {
     const types = [parameter.type, docs.get(parameter.name.getText(module.sourceFile))].filter(Boolean);
     const resolved = collector.collectTypeTargets(module, types, owner);
-    if (resolved.targets.some((target) => target.isPort && target.sameOwner)) indices.push(index);
-    else if (resolved.unresolved) unresolved ??= resolved.unresolved;
+    const portIds = [...new Set(resolved.targets
+      .filter((target) => target.isPort && target.sameOwner && target.symbol)
+      .map((target) => target.symbol.id))];
+    if (portIds.length > 0) {
+      boundParameters.push({
+        index,
+        portIds,
+        fields: dependencyPortFields(collector, module, types, owner),
+      });
+    } else if (resolved.unresolved) unresolved ??= resolved.unresolved;
   }
-  return { indices, unresolved };
+  return { parameters: boundParameters, unresolved };
 }
 
 function unwrap(expression) {
@@ -457,8 +537,64 @@ function adapterValue(collector, module, expression, points, variables) {
   return { ids: [], unknown: false };
 }
 
-export function collectCompositionRelations(collector) {
+function objectPropertyValue(expression, name) {
+  const node = unwrap(expression);
+  if (!node || !ts.isObjectLiteralExpression(node)) return null;
+  let value = null;
+  for (const property of node.properties) {
+    if (ts.isPropertyAssignment(property) && staticName(property.name)) {
+      if (staticName(property.name) === name) value = property.initializer;
+    } else if (ts.isShorthandPropertyAssignment(property)) {
+      if (property.name.text === name) value = property.name;
+    } else {
+      return null;
+    }
+  }
+  return value;
+}
+
+function adaptersForPorts(adapterIds, portIds, points) {
+  if (!portIds.length) return [];
+  return adapterIds.filter((adapterId) => {
+    const point = points.get(adapterId);
+    return point?.status === "declared" && portIds.every((portId) => point.ports.includes(portId));
+  });
+}
+
+function compositionAdapterPoints(collector) {
   const points = new Map(collector.adapterPoints.map((point) => [point.symbolId, point]));
+  const implementations = new Map();
+  for (const relation of collector.relations) {
+    if (relation.kind !== "implementation" || relation.provenance !== "explicit-infrastructure-port-type" ||
+      relation.recognition !== "recognized") continue;
+    const source = collector.symbols.get(relation.source);
+    const target = collector.symbols.get(relation.target);
+    if (!source?.responsibilities.includes("outbound-adapter") || !target?.responsibilities.includes("outbound-port") ||
+      source.owner !== target.owner || !target.id.startsWith(`${source.owner}::`)) continue;
+    const sourceFile = collector.files.find((file) => collector.symbolId(source.owner, file, source.name) === source.id);
+    const boundary = sourceFile && collector.boundary(sourceFile, INFRASTRUCTURE_NODE);
+    if (!boundary || boundary.owner !== source.owner || collector.boundary(sourceFile, ADAPTER_NODE)) continue;
+    const ports = implementations.get(source.id) ?? new Set();
+    ports.add(target.id);
+    implementations.set(source.id, ports);
+  }
+  for (const [symbolId, ports] of implementations) {
+    const symbol = collector.symbols.get(symbolId);
+    points.set(symbolId, {
+      symbolId,
+      file: symbol.file,
+      name: symbol.name,
+      location: symbol.location,
+      status: "declared",
+      ports: [...ports],
+      provenance: "explicit-infrastructure-port-type",
+    });
+  }
+  return points;
+}
+
+export function collectCompositionRelations(collector) {
+  const points = compositionAdapterPoints(collector);
   for (const file of collector.files) {
     const boundary = collector.boundary(file, COMPOSITION_NODE);
     if (!boundary) continue;
@@ -488,23 +624,51 @@ export function collectCompositionRelations(collector) {
         if (entryId) {
           const composition = composeSymbol(node);
           collector.addRelation("composition", composition.id, entryId, collector.location(file, node), "direct-application-factory-call");
-          const expected = applicationPortParameterIndices(collector, origin, boundary.owner);
-          for (const index of expected.indices) {
+          const expected = applicationPortParameterBindings(collector, origin, boundary.owner);
+          for (const parameter of expected.parameters) {
+            const { index } = parameter;
             const argument = node.arguments[index];
             if (!argument) {
               collector.addUnknown(file, node, "missing-composition-port-argument", { owner: boundary.owner, targetId: entryId, parameter: index });
               continue;
             }
             const variables = adapterVariablesAt(collector, module, argument, points);
-            const value = adapterValue(collector, module, argument, points, variables);
-            for (const adapterId of value.ids) {
-              collector.addRelation("composition", composition.id, entryId, collector.location(file, argument), `passes-adapter:${adapterId}`);
-            }
-            if (value.unknown || value.ids.length === 0) {
-              collector.addUnknown(file, argument, "unsupported-or-dynamic-composition-binding", { owner: boundary.owner, targetId: entryId });
+            if (parameter.fields.length > 0) {
+              for (const field of parameter.fields) {
+                const fieldValue = objectPropertyValue(argument, field.name);
+                if (!fieldValue) {
+                  collector.addUnknown(file, argument, "unsupported-or-dynamic-composition-binding", {
+                    owner: boundary.owner, targetId: entryId, parameter: index, dependency: field.name,
+                  });
+                  continue;
+                }
+                const value = adapterValue(collector, module, fieldValue, points, variables);
+                const matched = adaptersForPorts(value.ids, field.portIds, points);
+                for (const adapterId of matched) {
+                  collector.addRelation("composition", composition.id, entryId, collector.location(file, fieldValue), `passes-adapter:${adapterId}`);
+                }
+                if (value.unknown || matched.length === 0) {
+                  collector.addUnknown(file, fieldValue, "unsupported-or-dynamic-composition-binding", {
+                    owner: boundary.owner, targetId: entryId, parameter: index, dependency: field.name,
+                  });
+                }
+              }
+            } else if (ts.isObjectLiteralExpression(unwrap(argument))) {
+              collector.addUnknown(file, argument, "unsupported-or-dynamic-composition-binding", {
+                owner: boundary.owner, targetId: entryId, parameter: index,
+              });
+            } else {
+              const value = adapterValue(collector, module, argument, points, variables);
+              const matched = adaptersForPorts(value.ids, parameter.portIds, points);
+              for (const adapterId of matched) {
+                collector.addRelation("composition", composition.id, entryId, collector.location(file, argument), `passes-adapter:${adapterId}`);
+              }
+              if (value.unknown || matched.length === 0) {
+                collector.addUnknown(file, argument, "unsupported-or-dynamic-composition-binding", { owner: boundary.owner, targetId: entryId, parameter: index });
+              }
             }
           }
-          if (expected.unresolved && expected.indices.length === 0) {
+          if (expected.unresolved && expected.parameters.length === 0) {
             collector.addUnknown(file, node, "unresolved-composition-target-ports", { owner: boundary.owner, targetId: entryId, reasonDetail: expected.unresolved });
           }
         } else if (origin.status === "unknown" && origin.imported && isLocalSpecifier(collector, origin.imported.from)) {

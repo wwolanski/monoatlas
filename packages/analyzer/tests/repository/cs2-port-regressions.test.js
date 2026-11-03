@@ -1,0 +1,264 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+import { afterEach, describe, expect, it } from "vitest";
+
+import { collectPortAdapterFacts } from "@/infrastructure/repository/port-adapter-facts.js";
+
+const roots = [];
+
+function repository() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-cs2-port-regressions-"));
+  roots.push(root);
+  return root;
+}
+
+function write(root, relative, source) {
+  const filename = path.join(root, relative);
+  fs.mkdirSync(path.dirname(filename), { recursive: true });
+  fs.writeFileSync(filename, source);
+  return filename;
+}
+
+function featureNodes(name, base = `src/features/${name}`) {
+  return [
+    { nodeId: "feature.application", owner: name, path: `${base}/application`, role: "application", kind: "directory" },
+    { nodeId: "feature.ports-dir", owner: name, path: `${base}/application/ports`, role: "application", kind: "directory" },
+    { nodeId: "feature.infrastructure", owner: name, path: `${base}/infrastructure`, role: "infrastructure", kind: "directory" },
+    { nodeId: "feature.adapters-dir", owner: name, path: `${base}/infrastructure/adapters`, role: "infrastructure", kind: "directory" },
+    { nodeId: "feature.composition", owner: name, path: `${base}/composition`, role: "composition", kind: "directory" },
+    { nodeId: "feature.ui", owner: name, path: `${base}/ui`, role: "ui", kind: "directory" },
+  ];
+}
+
+function settings(root) {
+  return { root, alias: "@", paths: { source: "src", features: "src/features" } };
+}
+
+afterEach(() => {
+  for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
+});
+
+describe("cs2 ports-and-adapters regressions", () => {
+  it("keeps scoped packages external while retaining exact and slash alias boundaries", () => {
+    const root = repository();
+    const base = "src/features/orders";
+    const port = write(root, `${base}/application/ports/order-port.ts`, `
+      export interface OrderPort { load(): string }
+    `);
+    const application = write(root, `${base}/application/service.ts`, `
+      import type { ExternalModel } from "@lineup/library-domain";
+      import type { MissingPort } from "@/features/orders/application/ports/missing.js";
+      export function acceptsExternal(value: ExternalModel): void {}
+      export function acceptsMissing(value: MissingPort): void {}
+    `);
+    const composition = write(root, `${base}/composition/register.ts`, `
+      import { createExternalThing } from "@lineup/library-domain";
+      export function registerExternal() { return createExternalThing(); }
+    `);
+
+    const graph = collectPortAdapterFacts({
+      root,
+      settings: settings(root),
+      references: [{ nodes: featureNodes("orders") }],
+      files: [port, application, composition],
+    });
+
+    expect(graph.unknown.some((entry) => entry.reasonDetail === "external-module")).toBe(false);
+    expect(graph.unknown.some((entry) => entry.reasonDetail === "unresolved-local-module" ||
+      entry.reasonDetail === "unresolved-or-ambiguous-module")).toBe(true);
+    expect(graph.unknown.some((entry) => entry.reason === "unresolved-composition-call")).toBe(false);
+  });
+
+  it("recognizes ReadonlyMap, Uint8Array, and in-scope generic parameters without hiding missing types", () => {
+    const root = repository();
+    const base = "src/features/library";
+    const port = write(root, `${base}/application/ports/store-port.ts`, `
+      export interface StorePort { read(): string }
+    `);
+    const application = write(root, `${base}/application/service.ts`, `
+      import type { StorePort } from "./ports/store-port.js";
+      export function consume<T>(
+        store: StorePort,
+        values: ReadonlyMap<string, Uint8Array>,
+        bytes: Uint8Array,
+        transform: (value: T) => T,
+        value: T,
+      ): T {
+        return transform(value);
+      }
+      export function consumeConstrained<T extends StorePort>(value: T): void {}
+      export function consumeUnconstrained<T>(value: T): void {}
+      export function consumeMissingConstraint<T extends MissingConstraint>(value: T): void {}
+      export function consumeNestedBuiltin(values: ReadonlyMap<string, StorePort>): void {}
+      export function unresolved(value: MissingPort): void {}
+    `);
+
+    const graph = collectPortAdapterFacts({
+      root,
+      settings: settings(root),
+      references: [{ nodes: featureNodes("library") }],
+      files: [port, application],
+    });
+
+    const applicationUnknown = graph.unknown.filter((entry) => entry.reason === "unresolved-application-port-use");
+    expect(applicationUnknown.some((entry) => entry.reasonDetail === "unresolved-type:ReadonlyMap")).toBe(false);
+    expect(applicationUnknown.some((entry) => entry.reasonDetail === "unresolved-type:Uint8Array")).toBe(false);
+    expect(applicationUnknown.some((entry) => entry.reasonDetail === "unresolved-type:T")).toBe(false);
+    expect(applicationUnknown.some((entry) => entry.reasonDetail === "unresolved-type:MissingPort")).toBe(true);
+    expect(applicationUnknown.some((entry) => entry.reasonDetail === "unresolved-type:MissingConstraint")).toBe(true);
+    expect(applicationUnknown).toHaveLength(2);
+    expect(graph.relations).toContainEqual(expect.objectContaining({
+      kind: "use",
+      source: expect.stringContaining("#consumeConstrained"),
+      target: expect.stringContaining("#StorePort"),
+      provenance: "typed-application-parameter",
+    }));
+    expect(graph.relations).toContainEqual(expect.objectContaining({
+      kind: "use",
+      source: expect.stringContaining("#consumeNestedBuiltin"),
+      target: expect.stringContaining("#StorePort"),
+      provenance: "typed-application-parameter",
+    }));
+  });
+
+  it("recognizes an own operation-bearing intersection port without widening unsupported declarations", () => {
+    const root = repository();
+    const capture = "src/features/capture";
+    const other = "src/features/other";
+    const ports = write(root, `${capture}/application/ports/capture-port.types.ts`, `
+      import type { CaptureBridge, CaptureSourceSelection } from "@lineup/desktop-contracts";
+      type CaptureState = { shortcuts: { enabled: boolean } };
+      export type CaptureHostPort = CaptureBridge & {
+        shortcuts(): Promise<CaptureState["shortcuts"]>;
+        getSavedSource?(): Promise<CaptureSourceSelection | null>;
+        subscribeSettings?(listener: (settings: { source: CaptureSourceSelection | null }) => void): () => void;
+      };
+      export type DataIntersection = CaptureBridge & { name: string };
+      export type UnionContract = { load(): void } | { save(): void };
+      export type GenericIntersection<T> = T & { load(): void };
+    `);
+    const foreignPort = write(root, `${other}/application/ports/foreign-port.ts`, `
+      export interface ForeignPort { persist(): void }
+    `);
+    const adapters = write(root, `${capture}/infrastructure/adapters/host-adapters.ts`, `
+      import type { CaptureHostPort, DataIntersection, GenericIntersection, UnionContract } from "../../application/ports/capture-port.types.js";
+      import type { CaptureBridge } from "@lineup/desktop-contracts";
+      import type { ForeignPort } from "../../../other/application/ports/foreign-port.js";
+      export function createCaptureHostAdapter(bridge: CaptureBridge): CaptureHostPort { return bridge as CaptureHostPort; }
+      export function createDataAdapter(): DataIntersection { return {} as DataIntersection; }
+      export function createUnionAdapter(): UnionContract { throw new Error(); }
+      export function createGenericAdapter(): GenericIntersection<CaptureBridge> { throw new Error(); }
+      export function createForeignAdapter(): ForeignPort { throw new Error(); }
+    `);
+
+    const graph = collectPortAdapterFacts({
+      root,
+      settings: settings(root),
+      references: [{ nodes: [...featureNodes("capture"), ...featureNodes("other")] }],
+      files: [ports, foreignPort, adapters],
+    });
+    const point = (name) => graph.adapterPoints.find((entry) => entry.name === name);
+
+    expect(point("createCaptureHostAdapter")).toMatchObject({ status: "declared", ports: [expect.stringContaining("#CaptureHostPort")] });
+    expect(point("createDataAdapter")).toMatchObject({ status: "invalid", ports: [] });
+    expect(point("createUnionAdapter")).toMatchObject({ status: "unknown", reason: "unsupported-adapter-type-wrapper" });
+    expect(point("createGenericAdapter")).toMatchObject({ status: "unknown", reason: "unsupported-adapter-type-wrapper" });
+    expect(point("createForeignAdapter")).toMatchObject({ status: "invalid", reason: "The declared port belongs to another feature." });
+    expect(graph.relations.some((relation) => relation.kind === "declaration" && relation.target.endsWith("#DataIntersection"))).toBe(false);
+    expect(graph.relations.some((relation) => relation.kind === "declaration" && relation.target.endsWith("#UnionContract"))).toBe(false);
+    expect(graph.relations.some((relation) => relation.kind === "declaration" && relation.target.endsWith("#GenericIntersection"))).toBe(false);
+  });
+
+  it("binds static typed dependency fields and preserves dynamic or incompatible cases as unknown", () => {
+    const root = repository();
+    const base = "src/features/library";
+    const port = write(root, `${base}/application/ports/library-ports.ts`, `
+      export interface StorePort { read(): string }
+      export interface BundlePort { readBundle(id: string): Uint8Array }
+    `);
+    const application = write(root, `${base}/application/service.ts`, `
+      import type { BundlePort, StorePort } from "./ports/library-ports.js";
+      export function createLibraryService(dependencies: {
+        store: StorePort;
+        bundles: BundlePort;
+        name: string;
+      }) { return dependencies; }
+      export function createStoreService(store: StorePort) { return store; }
+      export function createDynamicService(dependencies: { store: StorePort }) { return dependencies; }
+      export function createWrongStoreService(dependencies: { store: StorePort }) { return dependencies; }
+    `);
+    const adapters = write(root, `${base}/infrastructure/library-adapters.ts`, `
+      import type { BundlePort, StorePort } from "../application/ports/library-ports.js";
+      export function createStoreAdapter(): StorePort { return { read: () => "store" }; }
+      export function createBundleAdapter(): BundlePort { return { readBundle: () => new Uint8Array() }; }
+      export function createWrongAdapter(): BundlePort { return { readBundle: () => new Uint8Array() }; }
+    `);
+    const composition = write(root, `${base}/composition/library.ts`, `
+      import {
+        createDynamicService,
+        createLibraryService,
+        createStoreService,
+        createWrongStoreService,
+      } from "../application/service.js";
+      import { createBundleAdapter, createStoreAdapter, createWrongAdapter } from "../infrastructure/library-adapters.js";
+
+      export function registerLibrary() {
+        const store = createStoreAdapter();
+        const bundles = createBundleAdapter();
+        return createLibraryService({ store, bundles, name: "library" });
+      }
+      export function registerDirectControl() {
+        return createStoreService(createStoreAdapter());
+      }
+      export function registerDynamic(dependencies: { store: import("../application/ports/library-ports.js").StorePort }) {
+        return createDynamicService(dependencies);
+      }
+      export function registerWrongStore() {
+        return createWrongStoreService({ store: createWrongAdapter() });
+      }
+    `);
+
+    const graph = collectPortAdapterFacts({
+      root,
+      settings: settings(root),
+      references: [{ nodes: featureNodes("library") }],
+      files: [port, application, adapters, composition],
+    });
+
+    const implementation = (name) => graph.relations.find((relation) => relation.kind === "implementation" &&
+      relation.provenance === "explicit-infrastructure-port-type" && relation.source.endsWith(`#${name}`));
+    const storeAdapter = implementation("createStoreAdapter");
+    const bundleAdapter = implementation("createBundleAdapter");
+    const wrongAdapter = implementation("createWrongAdapter");
+    expect(storeAdapter).toBeDefined();
+    expect(bundleAdapter).toBeDefined();
+    expect(wrongAdapter).toBeDefined();
+    expect(graph.adapterPoints.some((point) => ["createStoreAdapter", "createBundleAdapter", "createWrongAdapter"].includes(point.name))).toBe(false);
+
+    expect(graph.relations).toContainEqual(expect.objectContaining({
+      kind: "composition",
+      target: expect.stringContaining("#createLibraryService"),
+      provenance: `passes-adapter:${storeAdapter.source}`,
+    }));
+    expect(graph.relations).toContainEqual(expect.objectContaining({
+      kind: "composition",
+      target: expect.stringContaining("#createLibraryService"),
+      provenance: `passes-adapter:${bundleAdapter.source}`,
+    }));
+    expect(graph.relations).toContainEqual(expect.objectContaining({
+      kind: "composition",
+      target: expect.stringContaining("#createStoreService"),
+      provenance: `passes-adapter:${storeAdapter.source}`,
+    }));
+    expect(graph.relations.some((relation) => relation.target.endsWith("#createWrongStoreService") &&
+      relation.provenance === `passes-adapter:${wrongAdapter.source}`)).toBe(false);
+
+    expect(graph.unknown.some((entry) => entry.reason === "unsupported-or-dynamic-composition-binding" &&
+      entry.targetId?.endsWith("#createDynamicService"))).toBe(true);
+    expect(graph.unknown.some((entry) => entry.reason === "unsupported-or-dynamic-composition-binding" &&
+      entry.targetId?.endsWith("#createWrongStoreService"))).toBe(true);
+    expect(graph.unknown.some((entry) => entry.targetId?.endsWith("#createLibraryService"))).toBe(false);
+  });
+});

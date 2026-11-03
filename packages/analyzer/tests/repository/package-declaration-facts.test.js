@@ -195,7 +195,7 @@ describe("public package declaration facts", () => {
     ]));
   });
 
-  it("inspects explicit source-distribution entries and marks inferred signatures unknown", () => {
+  it("gives actionable guidance for inferred signatures in source distributions", () => {
     const sourceEntry = { ...entry, target: "packages/contracts/src/index.ts" };
     const { collect } = fixture({ distribution: "source", declarations: {
       "packages/contracts/src/index.ts": "export function makePublicValue(input: string) { return { input }; }\n",
@@ -203,8 +203,24 @@ describe("public package declaration facts", () => {
 
     const facts = collect([sourceEntry]);
     expect(facts.unknown).toEqual(expect.arrayContaining([
-      expect.objectContaining({ rule: "API-007", workspaceId: "contracts", host: "node", path: sourceEntry.target, reason: expect.stringMatching(/inferred signature/i) }),
+      expect.objectContaining({ rule: "API-007", workspaceId: "contracts", host: "node", path: sourceEntry.target,
+        reason: expect.stringMatching(/explicit type annotation.*public signature.*deliberately change the package contract.*building declarations alone does not change a source distribution/i) }),
     ]));
+    expect(facts.errors).toEqual([]);
+  });
+
+  it("accepts an explicit source signature without requiring an emitted declaration", () => {
+    const sourceEntry = { ...entry, target: "packages/contracts/src/index.ts" };
+    const { collect } = fixture({ distribution: "source", declarations: {
+      "packages/contracts/src/index.ts": [
+        "export interface PublicValue { input: string }",
+        "export function makePublicValue(input: string): PublicValue { return { input }; }",
+        "",
+      ].join("\n"),
+    } });
+
+    const facts = collect([sourceEntry]);
+    expect(facts.unknown.filter((item) => item.rule === "API-007")).toEqual([]);
     expect(facts.errors).toEqual([]);
   });
 

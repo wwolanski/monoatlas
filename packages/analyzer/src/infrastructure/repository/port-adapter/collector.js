@@ -5,17 +5,30 @@ import ts from "typescript";
 import { normalizeRepositoryTarget } from "#src/infrastructure/repository/inspect-path.js";
 import { createSourceLoader, sourceLocation } from "#src/infrastructure/repository/port-adapter/ast.js";
 import { moduleRecords, resolveExport } from "#src/infrastructure/repository/port-adapter/modules.js";
-import { resolveModuleSpecifier } from "#src/infrastructure/repository/module-specifier-resolver.js";
+import {
+  isConfiguredAliasSpecifier,
+  resolveModuleSpecifier,
+} from "#src/infrastructure/repository/module-specifier-resolver.js";
 
 const PORT_NODE = "feature.ports-dir";
 const BUILTIN_TYPES = new Set([
   "AbortSignal", "any", "bigint", "boolean", "never", "number", "object", "string", "symbol", "unknown", "void",
-  "Array", "Date", "Error", "Function", "Map", "Promise", "ReadonlyArray", "Record", "Set",
+  "Array", "Date", "Error", "Function", "Map", "Promise", "ReadonlyArray", "ReadonlyMap", "Record", "Set",
+  "Uint8Array",
   "Partial", "Pick", "Omit", "Required", "Readonly", "Exclude", "Extract", "NonNullable", "Parameters", "ReturnType",
 ]);
 
 const slash = (value) => value.replaceAll(path.sep, "/");
 const within = (file, boundary) => file === boundary || file.startsWith(`${boundary}/`);
+
+function lexicalTypeParameter(node, name) {
+  for (let current = node.parent; current; current = current.parent) {
+    const parameter = current.typeParameters?.find((candidate) =>
+      ts.isIdentifier(candidate.name) && candidate.name.text === name);
+    if (parameter) return parameter;
+  }
+  return null;
+}
 
 function normalizeReferences(references) {
   if (!references) return [];
@@ -91,6 +104,9 @@ function portDeclaration(declaration) {
   if (!declaration) return false;
   const operation = (member) => ts.isMethodSignature(member) || ts.isCallSignatureDeclaration(member) ||
     ts.isConstructSignatureDeclaration(member) || ts.isPropertySignature(member) && member.type && ts.isFunctionTypeNode(member.type);
+  const operationBearingType = (type) => ts.isFunctionTypeNode(type) ||
+    ts.isTypeLiteralNode(type) && type.members.some(operation) ||
+    ts.isIntersectionTypeNode(type) && type.types.some(operationBearingType);
   if (ts.isInterfaceDeclaration(declaration)) return declaration.members.some(operation);
   if (ts.isTypeLiteralNode(declaration)) return declaration.members.some(operation);
   if (ts.isFunctionTypeNode(declaration)) return true;
@@ -98,6 +114,9 @@ function portDeclaration(declaration) {
   const type = declaration.type;
   if (ts.isFunctionTypeNode(type)) return true;
   if (ts.isTypeLiteralNode(type)) return type.members.some(operation);
+  if (ts.isIntersectionTypeNode(type)) {
+    return (declaration.typeParameters?.length ?? 0) === 0 && operationBearingType(type);
+  }
   return false;
 }
 
@@ -169,7 +188,7 @@ export class PortAdapterFactCollector {
     if (!resolution) {
       const alias = this.settings?.alias;
       const local = specifier.startsWith(".") || specifier.startsWith("#") || path.isAbsolute(specifier) ||
-        typeof alias === "string" && specifier.startsWith(alias);
+        isConfiguredAliasSpecifier(specifier, alias);
       return { file: null, reason: local ? "unresolved-local-module" : "external-module" };
     }
     if (!resolution.target) return { file: null, reason: "unresolved-or-ambiguous-module" };
@@ -232,6 +251,7 @@ export class PortAdapterFactCollector {
     const targets = [];
     let unresolved = null;
     const seen = new Set();
+    const activeTypeParameters = new Set();
     const adapterMode = mode === "adapter";
     const markUnknown = (reason) => { unresolved ??= reason; };
     const visitOrigin = (origin) => {
@@ -301,6 +321,7 @@ export class PortAdapterFactCollector {
         return;
       }
       if (ts.isTypeReferenceNode(node) || ts.isExpressionWithTypeArguments(node)) {
+        for (const argument of node.typeArguments ?? []) visit(argument, currentModule);
         if (adapterMode && node.typeArguments?.length) {
           markUnknown("unsupported-adapter-type-wrapper");
           return;
@@ -322,6 +343,22 @@ export class PortAdapterFactCollector {
           return;
         }
         const name = parts[0];
+        const typeParameter = lexicalTypeParameter(node, name);
+        if (typeParameter) {
+          if (typeParameter.constraint) {
+            if (activeTypeParameters.has(typeParameter)) {
+              markUnknown("recursive-type-parameter-constraint");
+              return;
+            }
+            activeTypeParameters.add(typeParameter);
+            try {
+              visit(typeParameter.constraint, currentModule);
+            } finally {
+              activeTypeParameters.delete(typeParameter);
+            }
+          }
+          return;
+        }
         const imported = records.imports.get(name);
         if (imported) {
           const origin = this.resolveExportFrom(currentModule, imported.name, imported);

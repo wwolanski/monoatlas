@@ -125,7 +125,7 @@ export function collectPublicDeclarationFacts({ root, inventory, declarationEntr
         noteUnknown(node, "Conditional, mapped, and inferred type transformations require semantic review beyond bounded public symbol tracing.");
       }
       if (sourceDistribution && (ts.isFunctionDeclaration(node) && !node.type || ts.isVariableDeclaration(node) && !node.type)) {
-        noteUnknown(node, "The source export has an inferred signature; build explicit declarations to inspect its complete public type surface.");
+        noteUnknown(node, "The source export has an inferred signature. Add an explicit type annotation that preserves its intended public signature, or deliberately change the package contract and export to publish the emitted .d.ts surface; building declarations alone does not change a source distribution.");
       }
       if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument) && ts.isStringLiteralLike(node.argument.literal)) {
         dependency(node.argument.literal.text, node, chain);

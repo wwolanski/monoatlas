@@ -38,7 +38,7 @@ function makeWorkspace({ apps = [{ id: "api", root: "services/api", routeSource:
       routes: routeContracts,
     };
     config.applications[id].architecture = {
-      ...createServerArchitecture({ units: ["orders"], portsAndAdapters: false }), fastify: contract,
+      ...createServerArchitecture({ units: ["orders"], portsAndAdapters: app.portsAndAdapters ?? false }), fastify: contract,
     };
     config.applications[id].rules = Object.fromEntries(Object.entries(controls[id] ?? {}).map(([ruleId, control]) =>
       [ruleId, { enabled: true, severity: "error", exceptions: [], options: {}, ...control }]));
@@ -52,6 +52,7 @@ function makeWorkspace({ apps = [{ id: "api", root: "services/api", routeSource:
     const sources = new Map([
       [moduleFile, moduleSource],
       ...routeFixtures.map(({ file, source }) => [`${appRoot}/${file}`, source]),
+      ...(app.additionalSources ?? []).map(({ file, source }) => [`${appRoot}/${file}`, source]),
       [assemblyFile, app.assemblySource ?? `import Fastify from "fastify";\nimport routes from "${moduleImport}";\nexport function buildApp() { const app = Fastify(); app.register(routes); return app; }\n`],
     ]);
     for (const [file, source] of sources) {
@@ -117,6 +118,30 @@ describe("workspace Fastify analysis", () => {
     } } } }).run();
     expect(excepted.diagnostics.some(({ ruleId }) => ruleId === "HTTP-002")).toBe(false);
     expect(excepted.diagnostics.some(({ ruleId }) => ruleId === "HTTP-003")).toBe(true);
+  });
+
+  it("scopes file-only composition uncertainty away from unrelated HTTP execution evidence", () => {
+    const workspace = makeWorkspace({ apps: [{ id: "api", root: "services/api", portsAndAdapters: true,
+      routeSource: 'import type { FastifyInstance } from "fastify";\nexport default async function routes(app: FastifyInstance) { app.post("/orders/:id", async (request, reply) => reply.send({ ok: true })); }\n',
+      additionalSources: [
+        { file: "src/modules/orders/application/ports/order-port.ts", source: "export interface OrderPort { load(): string }\n" },
+        { file: "src/modules/orders/application/place-order.ts", source:
+          'import type { OrderPort } from "./ports/order-port.js";\nexport function placeOrder(dependencies: { order: OrderPort }) { return dependencies.order.load(); }\n' },
+        { file: "src/modules/orders/composition/index.ts", source:
+          'import { placeOrder } from "../application/place-order.js";\nexport function register() { return placeOrder({}); }\n' },
+      ],
+    }] });
+
+    const result = workspace.run();
+    expect(result.server.portsAndAdapters.unknown).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        file: "services/api/src/modules/orders/composition/index.ts",
+        reason: "unsupported-or-dynamic-composition-binding",
+      }),
+    ]));
+    for (const ruleId of ["HTTP-001", "HTTP-003", "HTTP-005", "HTTP-006", "HTTP-007"]) {
+      expect(result.execution.find(({ ruleId: actual }) => actual === ruleId)).toMatchObject({ status: "completed" });
+    }
   });
 
   it("keeps dynamic schema uncertainty attributed to its rule and reports parse failures as failed execution", () => {

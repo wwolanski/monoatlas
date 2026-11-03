@@ -180,6 +180,7 @@ export function runWorkspaceServerAnalysis({ root, config, inventory, graph, com
         ...[...evaluation.unknown, ...fastifyFacts.unknown, ...fastifyEvaluation.unknown, ...knipFacts.unknown].map((entry) => ({ ...entry, applicationId: app.id })));
       errors.push(...[...effectFacts.errors, ...fastifyFacts.errors, ...knipFacts.errors].map((error) => ({ ...error, owner })));
       const failedPaths = effectFacts.errors.map((error) => error.field).filter(Boolean);
+      const portAdapterUnknown = new Set(portsAndAdapters.unknown ?? []);
       for (const application of applicationsForRules) {
         const isFastify = fastifyRuleIds.includes(application.ruleId);
         const transportErrors = isFastify ? [...fastifyFacts.errors, ...knipFacts.errors].filter((error) =>
@@ -196,10 +197,15 @@ export function runWorkspaceServerAnalysis({ root, config, inventory, graph, com
                 ? "failed" : "completed";
         const scopedUnknown = [...appUnknown.filter((entry) => unknownAppliesToRule(entry, application)), ...sourceUnknown,
           ...(application.activation === "ports-and-adapters" ? (portsAndAdapters.unknown ?? []).filter((entry) => unknownAppliesToRule(entry, application)) : []),
-          ...(effectFacts.unknown ?? []).filter((entry) => !entry.path || activePaths.includes(entry.path)),
-          ...(portsAndAdapters.unknown ?? []).filter((entry) => unknownAppliesToRule(entry, application) &&
-            (!entry.file || activePaths.includes(entry.file))),
-          ...(evaluation.unknown ?? []).filter((entry) => !entry.path || activePaths.includes(entry.path)),
+          ...(effectFacts.unknown ?? []).filter((entry) => {
+            const file = entry.path ?? entry.file;
+            return !file || activePaths.includes(file);
+          }),
+          ...(evaluation.unknown ?? []).filter((entry) => {
+            if (portAdapterUnknown.has(entry)) return false;
+            const file = entry.path ?? entry.file;
+            return !file || activePaths.includes(file);
+          }),
           ...(isFastify ? [...fastifyFacts.unknown, ...fastifyEvaluation.unknown, ...knipFacts.unknown].filter((entry) =>
             unknownAppliesToRule(entry, application) && (!(entry.path ?? entry.file) ||
               activePaths.some((file) => inside(entry.path ?? entry.file, file) || inside(file, entry.path ?? entry.file)))) : [])];

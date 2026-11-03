@@ -83,6 +83,16 @@ describe("ports-and-adapters dependency rules", () => {
     const declared = 'import type { OrderPort } from "../../application/ports/order-port.js"; export function createAdapter(): OrderPort { return { load() {} }; }';
     expect(lint(declared, { location: "client/modules/orders/infrastructure/adapters/memory.ts" }))
       .not.toContain("local/adapter-port-declaration");
+
+    file("client/modules/orders/application/ports/order-port.ts", `
+      import type { CaptureBridge } from "@lineup/desktop-contracts";
+      export type OrderPort = CaptureBridge & { load(): Promise<void> };
+    `);
+    const intersection = 'import type { OrderPort } from "../../application/ports/order-port.js"; export function createAdapter(): OrderPort { throw new Error(); }';
+    expect(lint(intersection, { location: "client/modules/orders/infrastructure/adapters/memory.ts" }))
+      .not.toContain("local/adapter-port-declaration");
+    expect(lint(missing, { location: "client/modules/orders/infrastructure/adapters/memory.ts" }))
+      .toContain("local/adapter-port-declaration");
   });
 
   it("keeps the requirements inactive when the feature extension is off", () => {
