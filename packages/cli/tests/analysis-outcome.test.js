@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { runRepoAtlas } from "@cli/run-cli.js";
 import { materializeRepositoryConfig } from "@repoatlas/analyzer/config";
+import { repositoryModelConfig } from "../../../scripts/acceptance/fixtures/repository-model.mjs";
 import { prepareReactPlatformFixture } from "./helpers/react-platform-fixture.js";
 
 const roots = [];
@@ -81,5 +82,36 @@ describe("consistent public analysis outcomes", () => {
     expect(textOutput.join("\n")).toContain(`applications.${appId}.testing`);
     expect(textOutput.join("\n")).toContain("**/generated-output/**");
     expect(textOutput.join("\n")).toContain("typecheck");
+  }, 30000);
+
+  it("reports unknown facts and unknown execution records as separate v2 metrics", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-unknown-metrics-"));
+    roots.push(root);
+    fs.mkdirSync(path.join(root, ".repoatlas"), { recursive: true });
+    const config = repositoryModelConfig({
+      apps: [{ id: "renderer", workspaceId: "renderer", root: "apps/renderer", units: ["orders"] }],
+      servers: [], packages: [], unmanaged: [],
+    });
+    config.tooling.tools.eslint.enabled = false;
+    config.tooling.tools.knip.enabled = false;
+    config.tooling.tools.typecheck.enabled = false;
+    fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "fixture", private: true, workspaces: ["apps/*"] }));
+    fs.mkdirSync(path.join(root, "apps/renderer"), { recursive: true });
+    fs.writeFileSync(path.join(root, "apps/renderer/package.json"), JSON.stringify({ name: "@fixture/renderer", private: true, type: "module" }));
+    fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(config));
+    fs.mkdirSync(path.join(root, "apps/renderer/src"), { recursive: true });
+    fs.writeFileSync(path.join(root, "apps/renderer/src/main.js"), 'import "./missing.js";\n');
+
+    const output = [];
+    const result = await runRepoAtlas({ root, argv: ["check"], write: (value) => output.push(value) });
+
+    expect(result.apiVersion).toBe("repoatlas.analysis/v2");
+    const unknownExecutionRecords = result.execution.records.filter((record) => record.status === "unknown").length;
+    expect(result.unknown.length).toBeGreaterThan(0);
+    expect(unknownExecutionRecords).toBe(0);
+    expect(result.ok).toBe(false);
+    expect(output.join("\n")).toContain(`Unknown facts: ${result.unknown.length}; unknown execution records: ${unknownExecutionRecords}.`);
+    expect(output.join("\n")).toContain(`RepoAtlas workspace analysis — ${result.status}`);
+    expect(output.join("\n")).not.toContain("Unknown imports:");
   }, 30000);
 });

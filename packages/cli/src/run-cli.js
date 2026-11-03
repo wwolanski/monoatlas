@@ -164,7 +164,8 @@ export async function runRepoAtlas({
       for (const reason of analysisScope?.fallbackReasons ?? []) {
         write(`Scope fallback: ${typeof reason === "string" ? reason : reason.message ?? JSON.stringify(reason)}`);
       }
-      write(`Unknown imports: ${result.unknown.length}; coverage applies to selected executors and owners.`);
+      const unknownExecutionRecords = result.execution.records.filter((record) => record.status === "unknown").length;
+      write(`Unknown facts: ${result.unknown.length}; unknown execution records: ${unknownExecutionRecords}. Coverage applies to selected executors and owners.`);
     }
     return result;
   }

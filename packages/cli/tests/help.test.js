@@ -138,12 +138,23 @@ describe("CLI help", () => {
     const lint = await helpText(["lint", "--help"]);
     expect(lint).toContain("--fix");
     expect(lint).toContain("--cache");
+    expect(lint).toContain("V1 example: repoatlas lint --eslint-only --fix");
+    expect(lint).toContain("Workspace v2 example: repoatlas lint --eslint-only");
+    expect(lint).toContain("Workspace v2 accepts only --checks-only and --eslint-only");
 
     const check = await helpText(["check", "--help"]);
     expect(check).toContain("--checks-only");
     expect(check).toContain("--eslint-only");
     expect(check).toContain("--fix");
     expect(check).toContain("--cache");
+  });
+
+  it("shows the application selector shape for v2 add-feature plans", async () => {
+    const plan = await helpText(["plan", "--help"]);
+    expect(plan).toContain('"applicationId":"renderer"');
+    expect(plan).toContain("repoatlas plan feature.request.json");
+    expect(plan).toContain("even when the repository has one application");
+    expect(plan).toContain('"kind":"add-feature","feature":"billing"');
   });
 
   it("rejects unknown help targets and extra help arguments with usage", async () => {

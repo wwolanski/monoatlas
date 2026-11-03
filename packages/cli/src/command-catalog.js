@@ -34,8 +34,10 @@ const analysisNotes = [
   "Analysis does not create or update RepoAtlas configuration files.",
 ];
 const eslintNotes = [
-  "Additional file patterns and ESLint options, e.g. --fix or --cache, are forwarded to ESLint only.",
-  "--fix modifies only findings with an ESLint autofix; other findings still require the repair described in their diagnostics. RepoAtlas owns ESLint config, reporting and failure policy.",
+  "V1 example: repoatlas lint --eslint-only --fix. Workspace v2 example: repoatlas lint --eslint-only.",
+  "In v1, additional file patterns and ESLint options such as --fix or --cache are forwarded to ESLint only.",
+  "Workspace v2 accepts only --checks-only and --eslint-only; options such as --fix, --cache and additional file patterns are rejected before execution.",
+  "In v1, --fix modifies only findings with an ESLint autofix; other findings still require the repair described in their diagnostics. RepoAtlas owns ESLint config, reporting and failure policy.",
   "--checks-only and --eslint-only are mutually exclusive; they select only the lint portion of a check.",
 ];
 const pathArgument = [{ name: "<path>", description: "Repository path, relative to the current directory or absolute inside the repository." }];
@@ -57,7 +59,7 @@ export const commandCatalog = {
     arguments: [],
     passthrough: true,
     options: { "--format": diagnosticFormat, ...analysisOptions, ...eslintOptions },
-    examples: ["repoatlas lint", "repoatlas lint --eslint-only --fix"],
+    examples: ["repoatlas lint", "repoatlas lint --eslint-only"],
     notes: [...analysisNotes, ...eslintNotes],
   },
   repo: {
@@ -181,6 +183,10 @@ export const commandCatalog = {
         request: { kind: "add-feature", feature: "billing" },
       },
       {
+        description: "Add a feature to a selected v2 application",
+        request: { kind: "add-feature", feature: "billing", scope: { kind: "application", applicationId: "renderer" } },
+      },
+      {
         description: "Add a feature with a local backend-integration preset",
         request: { kind: "add-feature", feature: "billing", extensions: { "backend-integration": true },
           presets: { "backend-integration": { preset: "advanced", version: 1 } } },
@@ -219,6 +225,7 @@ export const commandCatalog = {
       },
     ],
     notes: ["Calculation is read-only. Requires an existing architecture in .repoatlas/config.yaml; does not load extensions or run checks.",
+      "V2 add-feature always requires an explicit application selector, even when the repository has one application. Set scope.kind=application and scope.applicationId; for example {\"kind\":\"add-feature\",\"feature\":\"billing\",\"scope\":{\"kind\":\"application\",\"applicationId\":\"renderer\"}}. Run repoatlas plan feature.request.json; v1 requests may use the unscoped example above.",
       "Supported kinds: add-feature, organize-api, configure-library, configure-state, configure-architecture, configure-ports-and-adapters, and configure-tests. Flat to read-write API migrations require explicit {from, to} moves; mixed responsibilities require a prepared code split.",
       "configure-library accepts one library decision from the integration catalog and optional boolean choices for that library's prerequisite extensions. It plans configuration, required structures, and package declarations while listing source or runtime work for review.",
       "Feature configure-state accepts feature state choices and UI-local ui-hooks/ui-model choices. Repository configure-state uses scope: { kind: repository } and accepts only repository global-state choices. Both forms plan required directories and configuration changes while listing consumer/lifecycle work; neither rewrites or wires existing state code.",
