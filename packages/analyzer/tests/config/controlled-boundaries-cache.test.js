@@ -1,10 +1,16 @@
 import { describe, expect, it } from "vitest";
+import { DEPENDENCY_RELATIONSHIPS_MAP, ORIGINS_MAP } from "@boundaries/elements";
 
 import {
   createControlledBoundariesRule,
 } from "@/infrastructure/eslint/controlled-boundaries.js";
 
 describe("controlled boundaries no-op fast path", () => {
+  it("keeps the upstream dependency markers used by the policy adapter", () => {
+    expect(ORIGINS_MAP.LOCAL).toBe("local");
+    expect(DEPENDENCY_RELATIONSHIPS_MAP.INTERNAL).toBe("internal");
+  });
+
   it("returns an empty visitor when all policies are filtered from an allowing rule", () => {
     const rule = createControlledBoundariesRule({
       root: process.cwd(),
