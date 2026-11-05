@@ -37,6 +37,42 @@ describe("workspace client owner context", () => {
     expect(projected.applications).toBeUndefined();
   });
 
+  it("uses the owning nonstandard TypeScript project for native style imports", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-client-style-alias-"));
+    roots.push(root);
+    const repository = repositoryModelConfig({
+      apps: [{ id: "admin", workspaceId: "admin", root: "apps/admin", units: ["orders"] }],
+      servers: [], packages: [], unmanaged: [],
+    });
+    repository.tooling.alias = "@client/src";
+    const config = { ...repository, model: resolveRepositoryModel(repository) };
+    const application = config.model.applications[0];
+    const source = "apps/admin/src/app/main.tsx";
+    const sourcePath = path.join(root, source);
+    const globals = path.join(root, "apps/admin/src/shared/ui/styles/globals.css");
+    fs.mkdirSync(path.dirname(sourcePath), { recursive: true });
+    fs.mkdirSync(path.dirname(globals), { recursive: true });
+    fs.writeFileSync(sourcePath, 'import "@admin/shared/ui/styles/globals.css";\n');
+    fs.writeFileSync(globals, ":root { color-scheme: light; }\n");
+    const projectPath = "apps/admin/tsconfig.app.json";
+    fs.writeFileSync(path.join(root, projectPath), JSON.stringify({
+      compilerOptions: { paths: { "@admin/*": ["./src/*"] } }, include: ["src/**/*.tsx"],
+    }));
+    const inventory = { files: [{ path: source, workspaceId: application.workspaceId,
+      owner: { ...application.owner, kind: "business-unit" } }] };
+    const result = await runWorkspaceClientAnalysis({ root, config, inventory, command: "repo",
+      projects: [{ path: projectPath, workspaceId: application.workspaceId, owner: application.owner,
+        fileNames: [sourcePath] }] });
+
+    expect(result.errors.filter(({ stage }) => stage === "style-policy")).toEqual([]);
+    expect(result.diagnostics.filter(({ provider }) => provider?.rule === "style-policy")).toEqual([]);
+    for (const ruleId of ["STYLE-005", "STYLE-006"]) {
+      expect(result.execution.find((entry) => entry.ruleId === ruleId)).toMatchObject({
+        status: "completed", scope: { coverage: "observed" }, owner: application.owner,
+      });
+    }
+  });
+
   it("limits ESLint to source files owned by the current application", async () => {
     const repository = repositoryModelConfig({
       apps: [

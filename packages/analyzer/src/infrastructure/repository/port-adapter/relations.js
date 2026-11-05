@@ -2,7 +2,6 @@ import ts from "typescript";
 
 import { bindingNames, staticName } from "#src/infrastructure/repository/port-adapter/ast.js";
 import { moduleRecords } from "#src/infrastructure/repository/port-adapter/modules.js";
-import { isConfiguredAliasSpecifier } from "#src/infrastructure/repository/module-specifier-resolver.js";
 
 const PORT_NODE = "feature.ports-dir";
 const ADAPTER_NODE = "feature.adapters-dir";
@@ -143,7 +142,7 @@ export function collectUiBindings(collector) {
           const containing = enclosingFunction(current) ?? module.sourceFile;
           const source = sourceSymbol(collector, file, containing, "inbound-adapter", `<binding@${collector.location(file, current).line}>`);
           collector.addRelation("binding", source.id, app.id, collector.location(file, current), "direct-ui-application-call");
-        } else if (origin.status === "unknown" && origin.imported && isLocalSpecifier(collector, origin.imported.from)) {
+        } else if (origin.status === "unknown" && origin.imported && isLocalSpecifier(collector, module, origin.imported.from)) {
           collector.addUnknown(file, current, "unresolved-ui-application-binding", { reasonDetail: origin.reason });
         }
       }
@@ -153,10 +152,10 @@ export function collectUiBindings(collector) {
   }
 }
 
-function isLocalSpecifier(collector, specifier) {
+function isLocalSpecifier(collector, module, specifier) {
   if (typeof specifier !== "string") return false;
   if (specifier.startsWith(".") || specifier.startsWith("#")) return true;
-  return isConfiguredAliasSpecifier(specifier, collector.settings?.alias);
+  return collector.resolveSpecifier(module.file, specifier).reason !== "external-module";
 }
 
 function adapterPointForOrigin(collector, origin, points) {
@@ -497,7 +496,7 @@ function adapterValue(collector, module, expression, points, variables) {
     const pointId = adapterPointForOrigin(collector, origin, points);
     if (pointId) return { ids: [pointId], unknown: false };
     return { ids: [], unknown: (origin.status === "unknown" || origin.status === "shadowed") &&
-      origin.imported && isLocalSpecifier(collector, origin.imported.from) };
+      origin.imported && isLocalSpecifier(collector, module, origin.imported.from) };
   }
   if (ts.isPropertyAccessExpression(node)) {
     const base = adapterValue(collector, module, node.expression, points, variables);
@@ -671,7 +670,7 @@ export function collectCompositionRelations(collector) {
           if (expected.unresolved && expected.parameters.length === 0) {
             collector.addUnknown(file, node, "unresolved-composition-target-ports", { owner: boundary.owner, targetId: entryId, reasonDetail: expected.unresolved });
           }
-        } else if (origin.status === "unknown" && origin.imported && isLocalSpecifier(collector, origin.imported.from)) {
+        } else if (origin.status === "unknown" && origin.imported && isLocalSpecifier(collector, module, origin.imported.from)) {
           collector.addUnknown(file, node, "unresolved-composition-call", { owner: boundary.owner, reasonDetail: origin.reason });
         } else if (origin.status === "shadowed" && origin.imported) {
           collector.addUnknown(file, node, "shadowed-composition-call", { owner: boundary.owner });

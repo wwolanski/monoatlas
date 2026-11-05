@@ -39,13 +39,16 @@ function projectedCandidates(importer, specifier, root, config) {
   return resolution?.candidates.map((entry) => slash(path.relative(root, entry))) ?? [];
 }
 
-function generatedSpecifier(root, config, importer, target, original, kind) {
+function generatedSpecifier(root, config, importer, target, original, kind, aliasSource, previousTarget) {
   const sourceRoot = path.resolve(root, config.paths?.source ?? ".");
   const targetAbsolute = path.resolve(root, target);
   const alias = typeof config.alias === "string" ? config.alias.replace(/\/+$/, "") : "";
   const suffix = original.slice(cleanSpecifier(original).length);
   let base;
-  if (kind === "alias" && alias && inside(sourceRoot, targetAbsolute)) {
+  if (kind === "alias" && aliasSource === "typescript-paths") {
+    base = path.posix.join(path.posix.dirname(cleanSpecifier(original)),
+      path.posix.relative(path.posix.dirname(previousTarget), target));
+  } else if (kind === "alias" && alias && inside(sourceRoot, targetAbsolute)) {
     base = `${alias}/${slash(path.relative(sourceRoot, targetAbsolute))}`;
   } else {
     base = slash(path.relative(path.dirname(path.resolve(root, importer)), targetAbsolute));
@@ -246,7 +249,13 @@ export function planMigrationReferences({ root, config, moves = [], observation 
       blockers.push(blocker("shadowed-require", importer, "A local binding named require makes this call ambiguous; review it before rewriting.", { specifier: edge.specifier, position: edge.position }));
       continue;
     }
-    let nextSpecifier = generatedSpecifier(absoluteRoot, config, movedImporter, nextTarget, edge.specifier, resolved.kind);
+    let nextSpecifier = resolved.aliasSource === "typescript-paths" &&
+      checkProjectedResolution(absoluteRoot, config, movedImporter, edge.specifier, nextTarget, projectedFileExists)
+      ? edge.specifier : generatedSpecifier(absoluteRoot, config, movedImporter, nextTarget, edge.specifier, resolved.kind, resolved.aliasSource, target);
+    if (resolved.aliasSource === "typescript-paths" &&
+        !checkProjectedResolution(absoluteRoot, config, movedImporter, nextSpecifier, nextTarget, projectedFileExists)) {
+      nextSpecifier = generatedSpecifier(absoluteRoot, config, movedImporter, nextTarget, edge.specifier, "relative");
+    }
     if (!checkProjectedResolution(absoluteRoot, config, movedImporter, nextSpecifier, nextTarget, projectedFileExists)) {
       const clean = cleanSpecifier(nextSpecifier);
       if (!path.posix.extname(cleanSpecifier(edge.specifier)) && path.posix.basename(nextTarget).startsWith("index.")) {

@@ -102,6 +102,34 @@ try {
   run(npm, ["run", "build"]);
   console.log("PASS installed React seed imports the generated global stylesheet and builds");
 
+  {
+    const { analyzeRepository } = await import(pathToFileURL(installedRequire.resolve("@repoatlas/analyzer")).href);
+    const projectFile = path.join(consumer, "client/tsconfig.json");
+    const originalProject = fs.readFileSync(projectFile, "utf8");
+    const originalBootstrap = fs.readFileSync(path.join(consumer, bootstrap), "utf8");
+    const project = JSON.parse(originalProject);
+    project.compilerOptions = { ...project.compilerOptions,
+      baseUrl: "..", paths: { "@/*": ["./client/src/*"], "@client/*": ["./client/*"] } };
+    fs.writeFileSync(projectFile, JSON.stringify(project));
+    const aliasedBootstrap = originalBootstrap.replace("@/shared/ui/styles/globals.css", "@client/src/shared/ui/styles/globals.css");
+    write(consumer, bootstrap, aliasedBootstrap);
+    const aliasResult = await analyzeRepository({ root: consumer, command: "repo" });
+    assert.deepEqual(aliasResult.errors, []);
+    assert.deepEqual(aliasResult.diagnostics.filter(({ ruleId }) => ["STYLE-005", "STYLE-006"].includes(ruleId)), []);
+    const probe = "client/src/app/layout/style-probe.ts";
+    write(consumer, bootstrap, aliasedBootstrap.replace(/^import ["']@client\/src\/shared\/ui\/styles\/globals\.css["'];?\s*$/m, ""));
+    write(consumer, probe, 'import "@client/src/shared/ui/styles/globals.css";\n');
+    const invalidAliasResult = await analyzeRepository({ root: consumer, command: "repo" });
+    assert.deepEqual(invalidAliasResult.errors, []);
+    for (const ruleId of ["STYLE-005", "STYLE-006"]) {
+      assert.ok(invalidAliasResult.diagnostics.some((entry) => entry.ruleId === ruleId), `${ruleId} must still reject an alias import outside the bootstrap`);
+    }
+    fs.rmSync(path.join(consumer, probe));
+    fs.writeFileSync(projectFile, originalProject);
+    write(consumer, bootstrap, originalBootstrap);
+    console.log("PASS installed analyzer resolves secondary TypeScript style aliases and retains bootstrap enforcement");
+  }
+
   const noStyles = path.join(scratch, "no-global-styles");
   fs.mkdirSync(noStyles);
   fs.symlinkSync(modules, path.join(noStyles, "node_modules"), "junction");

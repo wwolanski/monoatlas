@@ -66,8 +66,6 @@ export default {
     const check = (source) => {
       const specifier = source.value;
       if (typeof specifier !== "string") return;
-      if (!isLocalSpecifier(specifier, settings.alias)) return;
-
       const resolution = resolveModuleSpecifier({
         importerPath: filename,
         specifier,
@@ -75,6 +73,7 @@ export default {
         extensionMap,
         cwd,
       });
+      if (!resolution && !isLocalSpecifier(specifier, settings.alias)) return;
       const cleanSpecifier = stripSpecifierQueryAndHash(specifier);
       const specifierExtension = path.posix.extname(cleanSpecifier);
 

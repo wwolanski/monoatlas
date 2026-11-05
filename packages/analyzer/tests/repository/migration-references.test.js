@@ -37,6 +37,44 @@ function setup(files) {
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
 
 describe("planMigrationReferences", () => {
+  it("observes incoming TypeScript aliases distinct from the configured source alias", () => {
+    const { root, config } = setup({
+      "tsconfig.json": JSON.stringify({ compilerOptions: { paths: { "@admin/*": ["./src/*"] } } }),
+      "src/features/orders/api.ts": "export const api = 1;\n",
+      "src/shared/consumer.ts": 'import { api } from "@admin/features/orders/api.js";\n',
+    });
+    const observation = observeArchitectureChange(root, { ...config, alias: "@client/src",
+      paths: { source: "src", packages: null, tests: null }, testing: { roots: [] }, rules: {},
+    }, { scope: { path: "src/features/orders" }, requirements: [], boundaries: [] });
+
+    expect(observation.imports).toContainEqual(expect.objectContaining({
+      path: "src/shared/consumer.ts", specifier: "@admin/features/orders/api.js",
+      target: "src/features/orders/api.ts", status: "resolved",
+    }));
+  });
+
+  it("never rewrites a TypeScript alias using another application's tooling alias", () => {
+    const importer = "src/app/main.ts";
+    const original = 'import { api } from "@admin/features/orders/api.js";\n';
+    const { root, config, entries } = setup({
+      "tsconfig.json": JSON.stringify({ compilerOptions: { paths: { "@admin/*": ["./src/*"] } } }),
+      "src/features/orders/api.ts": "export const api = 1;\n",
+      [importer]: original,
+    });
+    config.alias = "@client/src";
+    const observation = { entries, imports: dependencyLiterals(importer, original).dependencies.map((dependency) => ({ path: importer, ...dependency })) };
+    const movedImporter = planMigrationReferences({ root, config, observation,
+      moves: [{ from: importer, to: "src/app/bootstrap/main.ts" }] });
+    expect(movedImporter.blockers).toEqual([]);
+    expect(movedImporter.updates).toEqual([]);
+
+    const movedTarget = planMigrationReferences({ root, config, observation,
+      moves: [{ from: "src/features/orders/api.ts", to: "src/features/orders/data/api.ts" }] });
+    expect(movedTarget.blockers).toEqual([]);
+    expect(movedTarget.updates).toMatchObject([{ path: importer,
+      contents: 'import { api } from "@admin/features/orders/data/api.js";\n' }]);
+  });
+
   it.each([
     "import { api }",
     "import type { Api }",

@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createResolverContext } from "#src/infrastructure/repository/resolver-context.js";
+import { typeScriptPathsForFile, typeScriptPathTargets } from "#src/infrastructure/repository/typescript-paths.js";
 
 export const DEFAULT_EXTENSION_MAP = Object.freeze({
   ".ts": ".js",
@@ -141,9 +142,15 @@ function stableSerialize(value, seen = new Set()) {
   return serialized;
 }
 
-function settingsCacheValue(settings) {
+function settingsCacheValue(settings, state) {
+  const projects = settings?.moduleResolutionProjects;
+  if (projects && !state.projectSettingsKeys.has(projects)) {
+    state.projectSettingsKeys.set(projects, ++state.nextProjectSettingsKey);
+  }
   return {
     root: settings?.root,
+    repositoryRoot: settings?.repositoryRoot,
+    moduleResolutionProjects: projects ? state.projectSettingsKeys.get(projects) : null,
     source: settings?.paths?.source,
     features: settings?.paths?.features,
     packages: settings?.paths?.packages,
@@ -160,6 +167,8 @@ const FEATURE_CONTEXT = Symbol("repoatlas.resolverContext");
 function resolverState(resolverContext) {
   return resolverContext.cache("module-specifier-resolver", () => ({
     settingsKeyCache: new WeakMap(),
+    projectSettingsKeys: new WeakMap(),
+    nextProjectSettingsKey: 0,
     statCache: createLruCache(CACHE_LIMITS.stat),
     resolveCache: createLruCache(CACHE_LIMITS.resolve),
     sourceRootCache: createLruCache(CACHE_LIMITS.sourceRoot),
@@ -185,7 +194,7 @@ function settingsCacheKey(settings, cwd, resolverContext) {
       state.settingsKeyCache.set(settings, keysByCwd);
     }
     const cached = keysByCwd.get(cwd);
-    const currentValue = settingsCacheValue(settings);
+    const currentValue = settingsCacheValue(settings, state);
     if (cached && sameSettingsCacheValue(cached.value, currentValue)) {
       return cached.key;
     }
@@ -195,7 +204,7 @@ function settingsCacheKey(settings, cwd, resolverContext) {
     return key;
   }
 
-  return stableSerialize({ cwd, settings: settingsCacheValue(settings) });
+  return stableSerialize({ cwd, settings: settingsCacheValue(settings, state) });
 }
 
 function contextForSettings(settings) {
@@ -494,6 +503,20 @@ export function moduleSpecifierCandidates({
     return { kind: "package-import", cleanSpecifier, unresolved, candidates: sourceCandidates(unresolved, extension, extensionMap) };
   }
   const alias = normalizeAlias(settings?.alias);
+  if (!isRelativeSpecifier(cleanSpecifier) && !isSchemeSpecifier(cleanSpecifier)) {
+    const importer = absolutePath(importerPath, cwd);
+    const root = path.resolve(cwd, settings?.repositoryRoot ?? settings?.root ?? ".");
+    const projects = importer ? typeScriptPathsForFile(importer, root, resolverContext,
+      (settings?.moduleResolutionProjects ?? []).map((project) => typeof project === "string"
+        ? { path: path.resolve(root, project) }
+        : { path: path.resolve(root, project.path), fileNames: project.fileNames })) : [];
+    const targets = [...new Set(projects.flatMap((project) => typeScriptPathTargets(cleanSpecifier, project.options, project.configPath)))];
+    if (targets.length) {
+      const extension = path.posix.extname(cleanSpecifier);
+      return { kind: "alias", aliasSource: "typescript-paths", cleanSpecifier, unresolved: targets[0],
+        candidates: [...new Set(targets.flatMap((target) => sourceCandidates(target, path.extname(target) || extension, extensionMap)))] };
+    }
+  }
   const kind = specifierKind(cleanSpecifier, alias);
   if (!kind) return null;
 
@@ -565,7 +588,8 @@ export function resolveModuleSpecifier({
   const target = uniqueExistingFile(resolution.candidates, namespace, state);
   // Preserve the lexical destination even when no unique source file exists.
   // Impact inventories need it to retain unresolved incoming dependencies.
-  const result = { kind: resolution.kind, cleanSpecifier: resolution.cleanSpecifier, target, unresolved: resolution.unresolved };
+  const result = { kind: resolution.kind, cleanSpecifier: resolution.cleanSpecifier, target, unresolved: resolution.unresolved,
+    ...(resolution.aliasSource ? { aliasSource: resolution.aliasSource } : {}) };
   state.resolveCache.set(cacheKey, result);
   return { ...result };
 }

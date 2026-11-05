@@ -4,6 +4,7 @@ import path from "node:path";
 import semver from "semver";
 import { repositoryPath, workspaceNodeForPath } from "#src/infrastructure/repository/workspace-inventory.js";
 import { resolvePackageTarget } from "#src/infrastructure/repository/package-target.js";
+import { typeScriptPathTargets } from "#src/infrastructure/repository/typescript-paths.js";
 
 const sourceExtensions = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".d.ts", ".d.mts", ".d.cts"];
 const localTarballPattern = /\.(?:tgz|tar\.gz)$/i;
@@ -57,13 +58,7 @@ function installedNode(root, importer, name) {
 function aliasTarget(specifier, importer, projects, root) {
   const targets = new Set();
   for (const project of projects.filter((entry) => entry.fileNames.includes(importer))) {
-    const mappings = project.options.paths ?? {};
-    const matches = Object.keys(mappings).filter((key) => key === specifier || key.includes("*") && specifier.startsWith(key.split("*")[0]) && specifier.endsWith(key.split("*")[1]));
-    const key = matches.includes(specifier) ? specifier : matches.sort((a, b) => b.indexOf("*") - a.indexOf("*") || b.length - a.length)[0];
-    if (!key) continue;
-    const [before, after = ""] = key.split("*");
-    const capture = key.includes("*") ? specifier.slice(before.length, specifier.length - after.length || undefined) : "";
-    for (const target of mappings[key]) targets.add(path.resolve(project.options.baseUrl ?? project.options.pathsBasePath ?? path.dirname(path.resolve(root, project.path)), target.replaceAll("*", capture)));
+    for (const target of typeScriptPathTargets(specifier, project.options, path.resolve(root, project.path))) targets.add(target);
   }
   return [...targets];
 }

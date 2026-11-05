@@ -41,6 +41,31 @@ afterEach(() => {
 });
 
 describe("cs2 ports-and-adapters regressions", () => {
+  it("observes ports and unresolved composition calls through a TypeScript alias distinct from tooling.alias", () => {
+    const root = repository();
+    write(root, "tsconfig.json", JSON.stringify({ compilerOptions: {
+      baseUrl: ".", paths: { "@admin-panel/*": ["./*"] },
+    } }));
+    const base = "src/features/orders";
+    const port = write(root, `${base}/application/ports/order-port.ts`,
+      "export interface OrderPort { load(): string }\n");
+    const application = write(root, `${base}/application/service.ts`, `
+      import type { OrderPort } from "@admin-panel/${base}/application/ports/order-port.js";
+      export function loadOrder(port: OrderPort) { return port.load(); }
+    `);
+    const composition = write(root, `${base}/composition/register.ts`, `
+      import { missingFactory } from "@admin-panel/${base}/infrastructure/adapters/missing.js";
+      export function register() { return missingFactory(); }
+    `);
+    const graph = collectPortAdapterFacts({ root, settings: settings(root),
+      references: [{ nodes: featureNodes("orders") }], files: [port, application, composition] });
+
+    expect(graph.relations.some((relation) => relation.kind === "use" && relation.target.endsWith("#OrderPort"))).toBe(true);
+    expect(graph.unknown.filter((entry) => entry.reason === "unresolved-application-port-use")).toEqual([]);
+    expect(graph.unknown).toContainEqual(expect.objectContaining({ reason: "unresolved-composition-call",
+      reasonDetail: "unresolved-or-ambiguous-module" }));
+  });
+
   it("keeps scoped packages external while retaining exact and slash alias boundaries", () => {
     const root = repository();
     const base = "src/features/orders";

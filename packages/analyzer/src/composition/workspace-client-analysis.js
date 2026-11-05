@@ -51,6 +51,7 @@ export function projectWorkspaceClientConfig({ root, config, application }) {
   });
   return {
     root: repositoryRoot,
+    repositoryRoot,
     architecture: application.architecture ?? null,
     paths,
     alias: tooling.alias,
@@ -262,6 +263,8 @@ export async function runWorkspaceClientAnalysis({
       file.owner?.applicationId === application.id && ["application", "business-unit"].includes(file.owner.kind)) };
     const clientFiles = ownerFiles({ root: repositoryRoot, ownerRoot, application, inventory: ownerInventory });
     const appProjects = ownedProjects({ root: repositoryRoot, ownerRoot, application, projects });
+    scopedConfig.moduleResolutionProjects = appProjects.map((project) => ({ path: path.resolve(repositoryRoot, project.path),
+      fileNames: projectFileNames(project).map((file) => path.resolve(repositoryRoot, file)) }));
     const clientFileSet = new Set(clientFiles.map((file) => path.resolve(repositoryRoot, file)));
     const sourceRoot = path.resolve(repositoryRoot, application.paths?.source ?? application.root);
     const typeSourceFiles = clientFiles.filter((file) => inside(sourceRoot, file) &&

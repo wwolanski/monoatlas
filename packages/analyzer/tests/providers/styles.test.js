@@ -117,6 +117,25 @@ describe("native style policy provider", () => {
     expect(violations(inline.diagnostics, "STYLE-006")).toHaveLength(1);
   });
 
+  it("resolves the application's TypeScript alias for both bootstrap and CSS fragment imports", () => {
+    const root = createRoot({ bootstrap: 'import "@admin-panel/src/shared/ui/styles/globals.css";\n' });
+    put(root, "tsconfig.json", JSON.stringify({ extends: "./tsconfig.paths.json" }));
+    put(root, "tsconfig.paths.json", JSON.stringify({ compilerOptions: {
+      baseUrl: ".", paths: { "@admin-panel/*": ["./*"] },
+    } }));
+    put(root, "src/shared/ui/styles/globals.css", '@import "@admin-panel/src/shared/ui/styles/tokens.css";\n');
+    put(root, "src/shared/ui/styles/tokens.css", ":root { --space: 1rem; }\n");
+    const overrides = { alias: "@client/src", architecture: { version: 2, decisions: { "global-style-organization": "split" } } };
+
+    expect(run(root, overrides).diagnostics).toEqual([]);
+
+    put(root, "src/app/main.tsx", "export {};\n");
+    put(root, "src/app/layout/Layout.tsx", 'import "@admin-panel/src/shared/ui/styles/globals.css";\n');
+    const rejected = run(root, overrides).diagnostics;
+    expect(violations(rejected, "STYLE-005")).toMatchObject([{ location: { file: "src/app/main.tsx" } }]);
+    expect(violations(rejected, "STYLE-006")).toMatchObject([{ location: { file: "src/app/layout/Layout.tsx" } }]);
+  });
+
   it("STYLE-006 limits global imports to the bootstrap and its CSS import chain", () => {
     const root = createRoot();
     put(root, "src/features/orders/ui/components/OrderCard.module.css", '@import "../../../../shared/ui/styles/globals.css";\n.card { color: black; }\n');

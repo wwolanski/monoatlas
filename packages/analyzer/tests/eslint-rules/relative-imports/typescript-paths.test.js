@@ -1,0 +1,55 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { Linter } from "eslint";
+import tseslint from "typescript-eslint";
+import { afterEach, describe, expect, it } from "vitest";
+
+import relativeImportExtension from "@/infrastructure/eslint/rules/relative-imports/relative-import-extension.js";
+import { explicitPortDependencyRules } from "@/infrastructure/eslint/rules/architecture/explicit-port-dependencies.js";
+
+const roots = [];
+afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
+
+function fixture() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-eslint-ts-paths-"));
+  roots.push(root);
+  const write = (file, contents) => {
+    const filename = path.join(root, file);
+    fs.mkdirSync(path.dirname(filename), { recursive: true });
+    fs.writeFileSync(filename, contents);
+    return filename;
+  };
+  write("tsconfig.json", JSON.stringify({ compilerOptions: { paths: { "@admin/*": ["./src/*"] } } }));
+  write("src/features/orders/application/ports/order-port.ts", "export interface OrderPort { load(): void }\n");
+  write("src/features/orders/application/use-cases/load.ts", "export const load = () => {};\n");
+  const filename = write("src/features/orders/infrastructure/adapters/store.ts", "export {};\n");
+  const settings = { root, alias: "@client/src", paths: { source: "src", features: "src/features" },
+    architecture: { version: 2, extensions: { "ports-and-adapters": true } } };
+  return (code, rule) => new Linter({ cwd: root }).verify(code, [{
+    files: ["**/*.ts"], languageOptions: { parser: tseslint.parser },
+    settings: { repoatlas: settings },
+    plugins: { local: { rules: { "relative-import-extension": relativeImportExtension, ...explicitPortDependencyRules } } },
+    rules: { [`local/${rule}`]: "error" },
+  }], { filename });
+}
+
+describe("custom ESLint checks with application TypeScript aliases", () => {
+  it("checks emitted extensions on mapped aliases, including unresolved local imports", () => {
+    const lint = fixture();
+    const rule = "relative-import-extension";
+    expect(lint('import "@admin/features/orders/application/ports/order-port.js";', rule)).toEqual([]);
+    expect(lint('import "@scope/package";', rule)).toEqual([]);
+    for (const specifier of ["@admin/features/orders/application/ports/order-port", "@admin/missing"]) {
+      expect(lint(`import "${specifier}";`, rule)).toMatchObject([{ messageId: "missingExtension" }]);
+    }
+  });
+
+  it("enforces port boundaries on mapped aliases instead of treating them as external", () => {
+    const lint = fixture();
+    const rule = "explicit-port-dependencies";
+    expect(lint('import type { OrderPort } from "@admin/features/orders/application/ports/order-port.js";', rule)).toEqual([]);
+    expect(lint('import { load } from "@admin/features/orders/application/use-cases/load.js";', rule))
+      .toMatchObject([{ messageId: "violation" }]);
+  });
+});
