@@ -86,14 +86,13 @@ function packagePolicyChanged(parsed, target) {
   return canonicalJson(parsed) !== canonicalJson(target);
 }
 
-/** Plan a new declared v2 package and its bounded workspace integrations. */
+/** Plan a new declared package and its bounded workspace integrations. */
 export function planPackageCreation({ root, change } = {}, operations) {
   validateRequest(change);
   const repositoryRoot = operations.resolveRepositoryRoot(root);
   const configState = operations.observeChangePath(repositoryRoot, configPath);
   if (configState.kind !== "file") throw new TypeError("Package creation requires .repoatlas/config.yaml as a regular file.");
   const { parsed } = operations.readRepositoryConfig(repositoryRoot);
-  if (parsed?.configVersion !== 2) throw new TypeError("add-package requires the explicit configVersion 2 repository model.");
   const resolved = resolveRepositoryConfig(parsed, repositoryRoot);
   const rendered = renderPackageBlueprint(change);
   const targetContract = structuredClone(parsed);
@@ -157,7 +156,7 @@ export function planPackageCreation({ root, change } = {}, operations) {
   catch (error) { block("package-contract-invalid", "packages", error.message); }
 
   for (const consumer of change.consumers) {
-    if (!Object.hasOwn(parsed.workspaces, consumer)) block("consumer-workspace-unknown", consumer, `Workspace ${consumer} is not declared in the current v2 configuration.`);
+    if (!Object.hasOwn(parsed.workspaces, consumer)) block("consumer-workspace-unknown", consumer, `Workspace ${consumer} is not declared in the current repository configuration.`);
   }
 
   const desiredFiles = rendered.files.map(({ path, contents }) => ({ path: `${targetRoot}/${path}`, contents }));
@@ -348,7 +347,7 @@ export function planPackageCreation({ root, change } = {}, operations) {
 
   const configurationChanged = packagePolicyChanged(parsed, targetContract);
   if (configurationChanged) operationsList.push({ kind: "update-config", path: configPath, automatic: true,
-    reason: { code: "package-model-addition", message: "Add only the explicitly requested package and workspace declarations to the v2 repository model." } });
+    reason: { code: "package-model-addition", message: "Add only the explicitly requested package and workspace declarations to the repository model." } });
   const order = { "create-directory": 0, "create-file": 1, "update-file": 2, "update-config": 3 };
   operationsList.sort((left, right) => order[left.kind] - order[right.kind] || left.path.localeCompare(right.path));
 

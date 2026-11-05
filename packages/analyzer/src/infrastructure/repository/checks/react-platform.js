@@ -44,11 +44,12 @@ function packageManifestPath(root, directory) {
   return path.join(physicalRoot, "package.json");
 }
 
-export function reactPlatformScope({ root = process.cwd(), paths = {} } = {}) {
-  const absoluteRoot = fs.realpathSync(path.resolve(root));
+export function reactPlatformScope({ root = process.cwd(), repositoryRoot, paths = {} } = {}) {
+  const scopeRoot = fs.realpathSync(path.resolve(root));
+  const absoluteRoot = fs.realpathSync(path.resolve(repositoryRoot ?? root));
   const source = typeof paths.source === "string" && paths.source !== ""
-    ? path.resolve(absoluteRoot, paths.source)
-    : absoluteRoot;
+    ? path.resolve(scopeRoot, paths.source)
+    : scopeRoot;
   let manifestPath;
   try {
     manifestPath = packageManifestPath(absoluteRoot, source);
@@ -139,9 +140,9 @@ function packageProblems(packageName, supportedVersion, manifest, installedVersi
 }
 
 /** Require React and React DOM in the package that owns the configured source root. */
-export function checkReactPlatform({ root = process.cwd(), paths = {}, ruleControls = {} } = {}) {
+export function checkReactPlatform({ root = process.cwd(), repositoryRoot, paths = {}, ruleControls = {} } = {}) {
   const scopeRoot = fs.realpathSync(path.resolve(root));
-  const absoluteRoot = fs.realpathSync(resolveRepositoryRoot(scopeRoot));
+  const absoluteRoot = fs.realpathSync(path.resolve(repositoryRoot ?? resolveRepositoryRoot(scopeRoot)));
   const controls = Object.fromEntries(RULE_IDS.map((ruleId) => [ruleId, getRuleControl(ruleControls, ruleId)]));
   for (const [ruleId, control] of Object.entries(controls)) {
     if (Object.keys(control.options).length > 0) throw new TypeError(`rules.${ruleId}.options does not accept options`);
@@ -156,6 +157,7 @@ export function checkReactPlatform({ root = process.cwd(), paths = {}, ruleContr
   if (RULE_IDS.every((ruleId) => !controls[ruleId].enabled || !isRuleEnabled(ruleControls, ruleId, relativeManifest, { root: absoluteRoot }))) return [];
 
   const manifest = readManifest(manifestPath);
+  const ownerRelativeManifest = path.relative(scopeRoot, manifestPath).split(path.sep).join("/") || "package.json";
   const installedVersions = Object.fromEntries(Object.keys(RUNTIME.dependencies).map((packageName) => [
     packageName,
     resolveInstalledVersion(absoluteRoot, manifestPath, packageName),
@@ -176,7 +178,7 @@ export function checkReactPlatform({ root = process.cwd(), paths = {}, ruleContr
       diagnostics.push(createDiagnostic({
         ruleId, capability: "project.dependencies.required-packages",
         provider: { id: "repoatlas", rule: "react-platform", version: "2" },
-        severity: control.severity ?? "error", certainty: "deterministic", location: { file: relativeManifest },
+        severity: control.severity ?? "error", certainty: "deterministic", location: { file: ownerRelativeManifest },
         message: `The package owning paths.source must use React as its UI runtime. ${findings.map(({ reason }) => reason).join("; ")}. Resolve ${packageName} in ${relativeManifest} for the supported v${supportedMajor} runtime.`,
         evidence: { package: packageName, manifest: relativeManifest, declaredRange: manifest.dependencies?.[packageName] ?? null, installedVersion, supportedMajor, findings, kind: findings[0].kind },
         fix: { available: false, automatic: false },
@@ -191,7 +193,7 @@ export function checkReactPlatform({ root = process.cwd(), paths = {}, ruleContr
     diagnostics.push(createDiagnostic({
       ruleId: "DEPS-013", capability: "project.ui.react-runtime",
       provider: { id: "repoatlas", rule: "react-platform", version: "2" }, severity: control.severity ?? "error",
-      certainty: "deterministic", location: { file: relativeManifest },
+      certainty: "deterministic", location: { file: ownerRelativeManifest },
       message: `Installed React version ${react} and React DOM version ${reactDom} must match exactly. Install the same exact version of both packages in ${relativeManifest}.`,
       evidence: { kind: "react-runtime-version-mismatch", manifest: relativeManifest, reactVersion: react, reactDomVersion: reactDom },
       fix: { available: false, automatic: false },

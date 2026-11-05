@@ -139,7 +139,7 @@ describe("official Query rules through createConfig", () => {
     expect(result.messages.filter(({ ruleId }) => ruleId === "@tanstack/query/no-void-query-fn")).toEqual([]);
   });
 
-  it("keeps QUERY-006 coverage unknown when typed parser services are unavailable", async () => {
+  it("does not fabricate QUERY-006 execution evidence when typed parser services are unavailable", async () => {
     const root = createRoot();
     fs.rmSync(path.join(root, "src/features/__fixtures__"), { recursive: true, force: true });
     const filePath = path.join(root, "src/features/orders/composition/query.ts");
@@ -178,8 +178,12 @@ describe("official Query rules through createConfig", () => {
 
     const result = await analyzeRepository({ root, command: "lint" });
     expect(result.errors).toEqual([]);
-    const queryCoverage = result.coverage.rules.find(({ ruleId }) => ruleId === "QUERY-006");
-    expect(queryCoverage.status).toBe("unknown");
-    expect(queryCoverage.executors[0].status).toBe("unknown");
+    const ownerCoverage = result.coverage.owners.find(({ owner }) => owner.applicationId === "client");
+    expect(ownerCoverage).toMatchObject({ selected: true, status: "selected" });
+    expect(ownerCoverage.records.some(({ ruleId }) => ruleId === "QUERY-006")).toBe(false);
+    expect(ownerCoverage.records).toContainEqual(expect.objectContaining({
+      executor: expect.objectContaining({ rule: "eslint" }), status: "completed",
+      scope: expect.objectContaining({ coverage: "observed" }),
+    }));
   });
 });

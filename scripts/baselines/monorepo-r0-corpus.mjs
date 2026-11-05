@@ -74,16 +74,11 @@ function materializeVariant(root, variant) {
 
   const packagePath = path.join(root, "package.json");
   const rootPackage = JSON.parse(fs.readFileSync(packagePath, "utf8"));
-  const clientPackage = {
-    name: "@r0/client",
-    version: "0.0.0",
-    private: true,
-    type: "module",
-    dependencies: {
-      ...rootPackage.dependencies,
-      "@r0/pure": "0.0.0",
-    },
-  };
+  const clientPackagePath = path.join(root, "apps/client/package.json");
+  const clientPackage = JSON.parse(fs.readFileSync(clientPackagePath, "utf8"));
+  clientPackage.name = "@r0/client";
+  clientPackage.version = "0.0.0";
+  clientPackage.dependencies = { ...clientPackage.dependencies, "@r0/pure": "0.0.0" };
   writeFile(root, "apps/client/package.json", `${JSON.stringify(clientPackage, null, 2)}\n`);
 
   rootPackage.workspaces = ["apps/client", "packages/contracts", "packages/pure", "packages/server"];

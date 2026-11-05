@@ -110,6 +110,25 @@ describe("planMigrationReferences", () => {
     expect(result.updates[0].contents).toContain("./data/read/index");
   });
 
+  it.each(["src", "client/src"])("observes unchanged alias targets outside the selected feature under %s", (source) => {
+    const from = `${source}/features/orders/api.ts`;
+    const shared = `${source}/shared/http/fetch-json.ts`;
+    const contents = 'import { fetchJson } from "@/shared/http/fetch-json.js";\nexport const api = fetchJson;\n';
+    const { root, config } = setup({
+      [from]: contents,
+      [shared]: "export const fetchJson = () => [];\n",
+    });
+    config.paths.source = source;
+    const result = planMigrationReferences({ root, config,
+      observation: { entries: [{ path: from, kind: "file" }], imports: [] },
+      moves: [{ from, to: `${source}/features/orders/read/api.ts` }],
+    });
+    expect(result.blockers).toEqual([]);
+    expect(result.entries).toContainEqual(expect.objectContaining({ path: shared, kind: "file" }));
+    expect(result.updates).toEqual([]);
+    expect(fs.readFileSync(path.join(root, from), "utf8")).toBe(contents);
+  });
+
   it("blocks computed dependencies in moved sources and unresolved local references", () => {
     const { root, config, entries } = setup({
       "src/features/orders/service.ts": "const path = './missing.js'; import(path);\n",
@@ -125,18 +144,23 @@ describe("planMigrationReferences", () => {
     expect(result.updates).toEqual([]);
   });
 
-  it("blocks ambiguous incoming runtime-extension references", () => {
+  it("blocks incoming runtime-extension references that become ambiguous after a move", () => {
     const { root, config, entries } = setup({
       "src/features/orders/fetch.ts": "export {}\n",
-      "src/features/orders/fetch.js": "export {}\n",
+      "src/features/orders/data/fetch.js": "export {}\n",
       "src/features/orders/consumer.ts": "import './fetch.js';\n",
     });
     const importer = "src/features/orders/consumer.ts";
+    const contents = fs.readFileSync(path.join(root, importer), "utf8");
     const result = planMigrationReferences({
-      root, config, observation: { entries, imports: [{ path: importer, specifier: "./fetch.js", position: 7, target: null, status: "unresolved" }] },
+      root, config,
+      observation: { entries, imports: dependencyLiterals(importer, contents).dependencies.map((reference) => ({ path: importer, ...reference })) },
       moves: [{ from: "src/features/orders/fetch.ts", to: "src/features/orders/data/fetch.ts" }],
     });
-    expect(result.blockers).toContainEqual(expect.objectContaining({ code: "unresolved-reference", path: importer, specifier: "./fetch.js" }));
+    expect(result.blockers).toContainEqual(expect.objectContaining({
+      code: "projected-resolution-ambiguous", path: importer, specifier: "./fetch.js",
+      proposedSpecifier: "./data/fetch.js", target: "src/features/orders/data/fetch.ts",
+    }));
   });
 
   it("accepts an empty source and blocks invalid UTF-8 bytes", () => {

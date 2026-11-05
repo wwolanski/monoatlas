@@ -139,5 +139,5 @@ export function createRepositorySeedProject(input, operations) {
   });
   const projection = operations.composeRepositorySeed({ config, owners });
   return { apiVersion: "repoatlas.seed-project/v1", design: structuredClone(input), config: structuredClone(config),
-    architecture: { profile: "repository-model", version: 2 }, entries: projection.entries, fingerprint: projection.fingerprint };
+    architecture: { profile: "repository-model" }, entries: projection.entries, fingerprint: projection.fingerprint };
 }

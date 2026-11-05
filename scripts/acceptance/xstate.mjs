@@ -5,6 +5,7 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { assertSeedProviderOutcome } from "./fixtures/seed-provider-outcome.mjs";
 
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
@@ -47,7 +48,7 @@ function materialize(project, directory, installedModules) {
   run("git", ["init", "--quiet"], directory);
 }
 
-function check(directory, cli) {
+function check(directory, cli, projection, unusedDependencies = []) {
   const execution = spawnSync(process.execPath, [cli, "check", "--format", "json"], {
     cwd: directory,
     encoding: "utf8",
@@ -59,10 +60,27 @@ function check(directory, cli) {
   assert.ok(execution.status === 0 || execution.status === 1,
     `RepoAtlas check exited ${execution.status}\n${execution.stderr}`);
   const result = JSON.parse(execution.stdout);
-  assert.deepEqual(result.errors, [], `RepoAtlas check errors in ${path.basename(directory)}`);
-  const diagnostics = result.diagnostics.map(({ ruleId, location, message }) =>
-    ({ ruleId, file: location?.file, message }));
-  assert.deepEqual(diagnostics, [], `RepoAtlas diagnostics in ${path.basename(directory)}\n${JSON.stringify(diagnostics, null, 2)}`);
+  const unused = result.diagnostics.filter(({ ruleId }) => ["DEPS-001", "DEPS-002"].includes(ruleId))
+    .map(({ ruleId, severity, location, provider, evidence }) =>
+      [location?.file, ruleId, severity, provider?.id, provider?.rule, evidence?.issueType, evidence?.item?.name]);
+  const expected = unusedDependencies.map(({ file, name, development }) => [file,
+    development ? "DEPS-002" : "DEPS-001", "warning", "knip",
+    development ? "devDependencies" : "dependencies", development ? "devDependencies" : "dependencies", name]);
+  assert.deepEqual(unused.sort(), expected.sort(), "only explicitly expected unconsumed starter dependencies may be reported");
+  assertSeedProviderOutcome(result, { root: directory, projections: [projection],
+    additionalDiagnosticKeys: expected.map(([file, rule]) => `${file}:${rule}`) });
+}
+
+function noStarterDependencies(project, { examples = false } = {}) {
+  assert.equal(project.design.selection.starters, false);
+  const file = `${project.design.applications.client.root}/package.json`;
+  const manifest = JSON.parse(project.entries.find((entry) => entry.path === file).content);
+  const integrations = new Set(["@tanstack/query-core", "@tanstack/react-query", "@xstate/react", "xstate", "zustand"]);
+  return [
+    ...(!examples ? Object.keys(manifest.dependencies).filter((name) => integrations.has(name))
+      .map((name) => ({ file, name, development: false })) : []),
+    { file, name: "@testing-library/user-event", development: true },
+  ];
 }
 
 const workflowArchitecture = {
@@ -103,15 +121,15 @@ try {
     installerRequire.resolve("@repoatlas/analyzer/architecture")).href);
   const project = createSeedProject(createInstalledSeedDesign(designOptions));
   const files = sources(project);
-  const dependencies = JSON.parse(files["package.json"]).dependencies;
+  const dependencies = JSON.parse(files["client/package.json"]).dependencies;
   for (const name of ["xstate", "@xstate/react", "zustand", "@tanstack/react-query"]) assert.ok(dependencies[name]);
   assert.match(files["client/src/features/orders/ui/components/_order-fulfillment.example.tsx"], /Fulfill order 1042/);
   assert.match(files["client/src/features/orders/infrastructure/workflow-effects/_submit-order.example.ts"], /Inventory confirmation timed out/);
   materialize(project, appRoot, installedModules);
   run(npm, ["run", "build"], appRoot);
-  check(appRoot, installedCli);
-  run(npm, ["test"], appRoot);
-  run(npm, ["run", "test:e2e"], appRoot);
+  check(appRoot, installedCli, project.entries);
+  run(npm, ["test", "--workspace", "@repoatlas/client", "--", "--maxWorkers=1"], appRoot);
+  run(npm, ["run", "test:e2e", "--workspace", "@repoatlas/client", "--", "--workers=1"], appRoot);
   console.log("PASS installed XState, Zustand and Query examples build, check, and preserve the greeting behavior");
 
   const applications = { client: { kind: "react-client", root: "web/client" } };
@@ -121,7 +139,7 @@ try {
     architecture: { ...workflowArchitecture, layers },
   }));
   const noDemoFiles = sources(noDemoProject);
-  const standaloneDependencies = JSON.parse(noDemoFiles["package.json"]).dependencies;
+  const standaloneDependencies = JSON.parse(noDemoFiles["web/client/package.json"]).dependencies;
   assert.ok(standaloneDependencies.xstate);
   assert.ok(standaloneDependencies["@xstate/react"]);
   for (const name of ["zustand", "@tanstack/react-query", "@tanstack/query-core"]) {
@@ -139,7 +157,7 @@ try {
   const noDemoRoot = path.join(scratch, "no-demo");
   materialize(noDemoProject, noDemoRoot, installedModules);
   run(npm, ["run", "build"], noDemoRoot);
-  check(noDemoRoot, installedCli);
+  check(noDemoRoot, installedCli, noDemoProject.entries);
   console.log("PASS XState alone generates its runtime without demos, Query or Zustand and builds/checks with custom paths and layers");
 
   const noStarterDesign = createInstalledSeedDesign({
@@ -166,7 +184,7 @@ try {
   const noStarterRoot = path.join(scratch, "active-integrations-no-starters");
   materialize(noStarterProject, noStarterRoot, installedModules);
   run(npm, ["run", "build"], noStarterRoot);
-  check(noStarterRoot, installedCli);
+  check(noStarterRoot, installedCli, noStarterProject.entries, noStarterDependencies(noStarterProject));
   console.log("PASS active Query, Zustand, XState and repository-state selections build/check with starters and examples disabled");
 
   for (const preset of getSeedPresets()) {
@@ -178,7 +196,7 @@ try {
     const presetRoot = path.join(scratch, `preset-${preset.id}-no-starters`);
     materialize(presetProject, presetRoot, installedModules);
     run(npm, ["run", "build"], presetRoot);
-    check(presetRoot, installedCli);
+    check(presetRoot, installedCli, presetProject.entries, noStarterDependencies(presetProject));
     console.log(`PASS ${preset.id} preset builds/checks without starters or examples`);
 
     const examplesOnlyProject = createSeedProject(createSeedDesignFromPreset(preset.id, {
@@ -198,21 +216,22 @@ try {
     const examplesOnlyRoot = path.join(scratch, `preset-${preset.id}-examples-no-starters`);
     materialize(examplesOnlyProject, examplesOnlyRoot, installedModules);
     run(npm, ["run", "build"], examplesOnlyRoot);
-    check(examplesOnlyRoot, installedCli);
+    check(examplesOnlyRoot, installedCli, examplesOnlyProject.entries, noStarterDependencies(examplesOnlyProject, { examples: true }));
     console.log(`PASS ${preset.id} selected examples build/check without starter content`);
   }
 
   const preservedSources = new Map(Object.entries(noDemoFiles).filter(([relative]) => relative.startsWith("web/client/")));
-  const manifestPath = path.join(noDemoRoot, "package.json");
+  const manifestPath = path.join(noDemoRoot, "web/client/package.json");
   for (const engine of ["custom", "xstate"]) {
     if (engine === "xstate") {
       const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
       delete manifest.dependencies.xstate;
       delete manifest.dependencies["@xstate/react"];
-      write(noDemoRoot, "package.json", JSON.stringify(manifest, null, 2));
+      write(noDemoRoot, "web/client/package.json", JSON.stringify(manifest, null, 2));
     }
     write(noDemoRoot, "configure-state.request.json", JSON.stringify({
-      kind: "configure-state", feature: "orders", decisions: { "workflow-engine": engine },
+      kind: "configure-state", scope: { kind: "application", applicationId: "client" },
+      feature: "orders", decisions: { "workflow-engine": engine },
     }, null, 2));
     const command = (args) => JSON.parse(run(process.execPath, [installedCli, ...args, "--format", "json"], noDemoRoot));
     const configPath = path.join(noDemoRoot, ".repoatlas/config.yaml");
@@ -429,8 +448,8 @@ test("cancel, remount and unmount abort in-flight effects and ignore late resolu
 });
 `);
   run(npm, ["run", "build"], appRoot);
-  check(appRoot, installedCli);
-  run(npm, ["run", "test:e2e", "--", "client/tests/e2e/xstate-runtime.spec.ts"], appRoot);
+  check(appRoot, installedCli, project.entries);
+  run(npm, ["run", "test:e2e", "--workspace", "@repoatlas/client", "--", "--workers=1", "tests/e2e/xstate-runtime.spec.ts"], appRoot);
   console.log("PASS browser transitions, instance isolation, Query/Zustand independence, AbortSignal cleanup and ignored late completions");
   passed = true;
 } finally {

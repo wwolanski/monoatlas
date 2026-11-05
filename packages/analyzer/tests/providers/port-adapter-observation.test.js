@@ -6,15 +6,18 @@ import { materializeRepositoryConfig } from "@repoatlas/analyzer/architecture";
 import { resolveRepositoryConfig } from "@repoatlas/analyzer/config";
 import { observePortAdapterRelations, runPortAdapterObservationStage } from "../../src/infrastructure/repository/port-adapter-observation.js";
 import { createResolverContext } from "../../src/infrastructure/repository/resolver-context.js";
+import { explicitFixtureConfig } from "../support/explicit-fixture-config.js";
 
 const roots = [];
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
 function fixture(extra = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-pa-observation-"));
   roots.push(root);
-  const config = resolveRepositoryConfig(materializeRepositoryConfig({ paths: { source: "src", features: "src/features" }, architecture: { features: {
+  const authored = explicitFixtureConfig({ paths: { source: "src", features: "src/features" }, architecture: { features: {
     orders: { extensions: { "ports-and-adapters": true } }, preview: { extensions: { "ports-and-adapters": false } },
-  } }, ...extra }), root);
+  } }, ...extra });
+  const resolved = resolveRepositoryConfig(materializeRepositoryConfig(authored), root);
+  const config = resolved;
   const put = (file, contents) => {
     fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
     fs.writeFileSync(path.join(root, file), contents);
@@ -56,8 +59,8 @@ describe("port and adapter observation stage", () => {
     expect(graph.symbols).toEqual([]);
   });
 
-  it("retains not-run when architecture is unmanaged", () => {
-    const context = fixture({ architecture: null });
+  it("retains not-run when application architecture has no active ports-and-adapters extension", () => {
+    const context = fixture({ architecture: { extensions: { "ports-and-adapters": false } } });
     expect(observePortAdapterRelations(context)).toMatchObject({ status: "not-run", symbols: [], relations: [] });
   });
 

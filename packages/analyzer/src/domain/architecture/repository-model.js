@@ -7,10 +7,12 @@ import { resolvePackageRoles } from "#src/domain/architecture/package-contract.j
 import { validateExternalPackageContracts } from "#src/domain/architecture/external-package-contract.js";
 import { validateServerArchitecture, resolveServerLocation } from "#src/domain/architecture/server-architecture.js";
 import { validateRepositorySystemConfig } from "#src/domain/architecture/system-model.js";
+import { validateRepositoryToolingValues } from "#src/domain/architecture/repository-tooling-validation.js";
 
 export const repositoryModelCatalog = catalog;
-const inside = (parent, child) => parent === child || child.startsWith(`${parent}/`);
+const inside = (parent, child) => parent === "." || parent === child || child.startsWith(`${parent}/`);
 const overlap = (left, right) => inside(left, right) || inside(right, left);
+const workspacePath = (root, relative) => root === "." ? relative : `${root}/${relative}`;
 const repositoryPath = (value) => value === "." || typeof value === "string" && value.length > 0 && !/[\\:*?{}\u005B\u005D]/.test(value) && value.split("/").every((part) => part && part !== "." && part !== "..");
 const normalizedPath = (value) => repositoryPath(value) && value !== "." &&
   value.split("/").every((part) => part && part !== "." && part !== ".." && !part.startsWith(".") && !["node_modules", "dist", "coverage"].includes(part));
@@ -40,14 +42,14 @@ export function validateRepositoryModelConfig(config) {
   const workspaces = Object.entries(config.workspaces);
   for (const [id, workspace] of workspaces) {
     const metadataWorkspace = isRepositoryMetadataWorkspace(config, id, workspace);
-    if (!normalizedPath(workspace.root) && !metadataWorkspace) issue(`workspaces.${id}.root`, "invalid-path", "Use a normalized repository-relative workspace directory.");
-    if ((!normalizedPath(workspace.manifest) && !metadataWorkspace) || workspace.manifest !== `${workspace.root}/package.json`) {
+    if (workspace.root !== "." && !normalizedPath(workspace.root) && !metadataWorkspace) issue(`workspaces.${id}.root`, "invalid-path", "Use a normalized repository-relative workspace directory or . for an explicitly owned root workspace.");
+    if ((!normalizedPath(workspace.manifest) && !metadataWorkspace) || workspace.manifest !== workspacePath(workspace.root, "package.json")) {
       issue(`workspaces.${id}.manifest`, "invalid-manifest", "The workspace manifest must be package.json directly inside its declared root.");
     }
   }
   for (let index = 0; index < workspaces.length; index += 1) for (const [otherId, other] of workspaces.slice(index + 1)) {
     const [id, workspace] = workspaces[index];
-    if (overlap(workspace.root, other.root)) issue(`workspaces.${id}.root`, "overlapping-roots", `Workspace roots conflict: ${workspace.root} and ${other.root}.`, [`workspaces.${otherId}.root`]);
+    if (workspace.root === other.root || workspace.root !== "." && other.root !== "." && overlap(workspace.root, other.root)) issue(`workspaces.${id}.root`, "overlapping-roots", `Workspace roots conflict: ${workspace.root} and ${other.root}.`, [`workspaces.${otherId}.root`]);
     if (workspace.manifest === other.manifest) issue(`workspaces.${id}.manifest`, "duplicate-manifest", `Manifest is already declared by workspace ${otherId}.`, [`workspaces.${otherId}.manifest`]);
   }
   const assignments = new Map();
@@ -133,6 +135,7 @@ export function validateRepositoryModelConfig(config) {
   }
   issues.push(...validateExternalPackageContracts(config));
   issues.push(...validateRepositorySystemConfig(config));
+  issues.push(...validateRepositoryToolingValues(config));
   return issues;
 }
 
@@ -145,7 +148,7 @@ export function resolveRepositoryModel(config) {
     const profile = catalog.profiles[app.profile.id];
     const owner = { kind: "application", applicationId, workspaceId: app.workspaceId };
     const directories = app.profile.id === "node-server" ? app.architecture.directories : profile.directories;
-    const paths = Object.fromEntries(Object.entries(directories).map(([key, path]) => [key, `${workspace.root}/${path}`]));
+    const paths = Object.fromEntries(Object.entries(directories).map(([key, path]) => [key, workspacePath(workspace.root, path)]));
     return { ...structuredClone(app), id: applicationId, owner, root: workspace.root, paths,
       support: profile.support, unitKind: profile.unitKind,
       roles: structuredClone(app.architecture?.layers ?? profile.roles),
@@ -155,7 +158,7 @@ export function resolveRepositoryModel(config) {
   const packages = Object.entries(config.packages).map(([packageId, pkg]) => ({ ...structuredClone(pkg), id: packageId,
     root: config.workspaces[pkg.workspaceId].root, owner: { kind: "package", packageId, workspaceId: pkg.workspaceId } }));
   const unmanaged = Object.entries(config.unmanaged).map(([id, value]) => ({ id, ...value, root: config.workspaces[value.workspaceId].root }));
-  return { apiVersion: "repoatlas.repository-model/v1", configVersion: 2, catalogVersion: catalog.version,
+  return { apiVersion: "repoatlas.repository-model/v1", catalogVersion: catalog.version,
     fingerprint: seedDataFingerprint(config), workspaces: structuredClone(config.workspaces), applications, packages, unmanaged,
     tooling: structuredClone(config.tooling), ...(config.system === undefined ? {} : { system: structuredClone(config.system) }),
     ...(config.externalPackages === undefined ? {} : { externalPackages: structuredClone(config.externalPackages) }),
@@ -165,9 +168,12 @@ export function resolveRepositoryModel(config) {
 /** A path outside declared boundaries stays unmanaged, regardless of its directory name. */
 export function resolveRepositoryOwner(model, path) {
   if (model?.apiVersion !== "repoatlas.repository-model/v1") throw new RepositoryModelError([{ field: "apiVersion", code: "unsupported-version", message: "Expected repoatlas.repository-model/v1." }]);
-  if (model.catalogVersion !== catalog.version || model.configVersion !== 2) throw new RepositoryModelError([{ field: "catalogVersion", code: "unsupported-version", message: "Repository reports require configVersion 2 and catalogVersion 1." }]);
+  if (model.catalogVersion !== catalog.version) throw new RepositoryModelError([{ field: "catalogVersion", code: "unsupported-version", message: `Repository reports require catalogVersion ${catalog.version}.` }]);
   if (!repositoryPath(path)) throw new TypeError("Inspection path must be normalized and repository-relative.");
-  for (const app of model.applications) if (inside(app.root, path)) {
+  const owningWorkspaceId = Object.entries(model.workspaces)
+    .filter(([, workspace]) => inside(workspace.root, path))
+    .sort(([, left], [, right]) => (right.root === "." ? 0 : right.root.length) - (left.root === "." ? 0 : left.root.length))[0]?.[0];
+  for (const app of model.applications) if (app.workspaceId === owningWorkspaceId) {
     const unit = app.units.find((entry) => inside(entry.path, path));
     const role = app.profile.id === "node-server" ? resolveServerLocation(app, path).role :
       unit ? Object.entries(app.roles).find(([, directory]) => inside(`${unit.path}/${directory}`, path))?.[0] ?? null : null;
@@ -175,12 +181,12 @@ export function resolveRepositoryOwner(model, path) {
       scope: unit ? { kind: "business-unit", applicationId: app.id, unitId: unit.id } : { kind: "application", applicationId: app.id },
       applicationId: app.id, packageId: null, unitId: unit?.id ?? null, role, path: unit?.path ?? app.root };
   }
-  for (const pkg of model.packages) if (inside(pkg.root, path)) {
+  for (const pkg of model.packages) if (pkg.workspaceId === owningWorkspaceId) {
     // auto requires observed directories in R2/R3; a file's name cannot establish a role.
-    const role = Object.entries(pkg.observedRoles ?? resolvePackageRoles(pkg)).find(([, directory]) => inside(`${pkg.root}/${directory}`, path))?.[0] ?? null;
+    const role = Object.entries(pkg.observedRoles ?? resolvePackageRoles(pkg)).find(([, directory]) => inside(workspacePath(pkg.root, directory), path))?.[0] ?? null;
     return { status: "declared", owner: pkg.owner, scope: { kind: "package", packageId: pkg.id }, applicationId: null, packageId: pkg.id, unitId: null, role, path: pkg.root };
   }
-  const unmanaged = model.unmanaged.find((entry) => inside(entry.root, path));
+  const unmanaged = model.unmanaged.find((entry) => entry.workspaceId === owningWorkspaceId);
   return { status: path === "." ? "repository" : "unmanaged", owner: path === "." ? { kind: "repository" } : null,
     scope: { kind: "repository" }, applicationId: null, packageId: null, unitId: null, role: null, path: unmanaged?.root ?? path,
     ...(unmanaged ? { workspaceId: unmanaged.workspaceId, reason: unmanaged.reason } : {}) };

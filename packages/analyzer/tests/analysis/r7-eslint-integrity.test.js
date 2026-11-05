@@ -2,8 +2,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { materializeRepositoryConfig } from "@repoatlas/analyzer/architecture";
 import { resolveRepositoryConfig } from "@repoatlas/analyzer/config";
+import { explicitFixtureConfig } from "../support/explicit-fixture-config.js";
 import { runLint } from "@/infrastructure/eslint/lint-runner.js";
 import { runWorkspaceClientLint } from "@/infrastructure/eslint/workspace-client-lint.js";
 import { runWorkspaceEslint } from "@/infrastructure/eslint/workspace-lint.js";
@@ -17,10 +17,12 @@ function fixture(file, source) {
   roots.push(root);
   fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
   fs.writeFileSync(path.join(root, file), source);
-  const config = materializeRepositoryConfig({
+  const config = explicitFixtureConfig({
+    applicationRoot: ".",
     paths: { tsconfig: null }, typescript: { manifest: [], projects: [], lintProject: null },
     tools: { typecheck: { enabled: false }, knip: { enabled: false } },
   });
+  fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "r7-integrity-fixture", type: "module" }));
   fs.mkdirSync(path.join(root, ".repoatlas"));
   fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(config));
   return { root, config: resolveRepositoryConfig(config, root) };

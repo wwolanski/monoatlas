@@ -4,7 +4,7 @@ export { materializeArchitecture, validateExplicitArchitecture } from "#src/doma
 export { materializeRepositoryConfig, repositoryConfigurationCatalog } from "#src/domain/architecture/repository-configuration.js";
 export { validateArchitectureCatalog } from "#src/domain/architecture/validate-catalog.js";
 export { architectureConfigSchema } from "#src/domain/architecture/schema.js";
-export { repositoryConfigSchema } from "#src/domain/architecture/repository-config-schema.js";
+export { repositoryModelConfigSchema as repositoryConfigSchema } from "#src/domain/architecture/repository-model-schema.js";
 export { getNodeInspection, resolveArchitecturePath } from "#src/domain/architecture/node-inspection.js";
 export { importBoundaryPolicyCatalog, validateImportBoundaryCatalog, evaluateImportBoundaryPolicies } from "#src/domain/architecture/import-boundary-policies.js";
 export { resolveArchitectureImportModel } from "#src/domain/architecture/import-model.js";
@@ -41,6 +41,5 @@ export { createRepositoryDesign, readRepositoryDesign } from "#src/domain/archit
 export { createRepositorySeedProject } from "#src/composition/repository-seed.js";
 export { readAnalysisReviewReport, compareRepositoryDesigns } from "#src/domain/architecture/repository-review.js";
 export { getRepositoryDesignGraphs } from "#src/composition/repository-review.js";
-export { proposeRepositoryModelConversion } from "#src/application/changes/propose-repository-model.js";
 export { getRepositoryModelReference, inspectRepositoryModelPath } from "#src/composition/repository-model.js";
 export { renderPackageBlueprint } from "#src/domain/architecture/package-blueprints.js";

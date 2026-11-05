@@ -51,8 +51,9 @@ describe("XState seed runtime", () => {
     expect(output[`${base}/ui/components/workflow-panel.tsx`]).toContain('actor.send({ type: "START", request: "example" })');
     const panel = generated({ examples: false }).entries.find((entry) => entry.path === `${base}/ui/components/workflow-panel.tsx`);
     expect(panel).toMatchObject({ contentKind: "starter", required: false, presence: "optional" });
-    expect(JSON.parse(output[".repoatlas/knip.json"]).entry).toContain(`${base}/ui/hooks/workflow-state/use-workflow.ts`);
-    expect(JSON.parse(output["package.json"]).dependencies).toMatchObject({ xstate: "5.33.3", "@xstate/react": "6.1.0" });
+    expect(JSON.parse(output[".repoatlas/knip.json"]).workspaces.client.entry)
+      .toContain("src/features/orders/ui/hooks/workflow-state/use-workflow.ts");
+    expect(JSON.parse(output["client/package.json"]).dependencies).toMatchObject({ xstate: "5.33.3", "@xstate/react": "6.1.0" });
   });
 
   it("namespaces and attributes the explicitly selected order-fulfillment example", () => {
@@ -99,7 +100,7 @@ describe("XState seed runtime", () => {
     const scope = output["client/src/features/orders/composition/state-scope.tsx"];
     expect(scope).toContain("WorkflowProvider");
     expect(scope).toContain("ApplicationStateProvider");
-    expect(JSON.parse(output["package.json"]).dependencies).toMatchObject({
+    expect(JSON.parse(output["client/package.json"]).dependencies).toMatchObject({
       xstate: "5.33.3", zustand: "5.0.15", "@tanstack/react-query": expect.any(String),
     });
     expect(output["client/src/features/orders/application/state/workflows/workflow.ts"]).not.toMatch(/zustand|tanstack/);

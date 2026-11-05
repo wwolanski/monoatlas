@@ -51,8 +51,8 @@ describe("Zustand seed runtime", () => {
     expect(project.entries.filter((entry) => entry.templateId === "seed.runtime.zustand")
       .every((entry) => entry.contentKind === "starter" && entry.required === false && entry.exampleSet === undefined)).toBe(true);
     const knip = JSON.parse(output[".repoatlas/knip.json"]);
-    expect(knip.entry).toContain("client/src/features/orders/ui/hooks/application-state/use-application-state.ts");
-    expect(JSON.parse(output["package.json"]).dependencies.zustand).toBe("5.0.15");
+    expect(knip.workspaces.client.entry).toContain("src/features/orders/ui/hooks/application-state/use-application-state.ts");
+    expect(JSON.parse(output["client/package.json"]).dependencies.zustand).toBe("5.0.15");
   });
 
   it.each(["colocated", "directory"].flatMap((selector) => ["hooks", "direct"].flatMap((binding) =>
@@ -149,7 +149,7 @@ describe("Zustand seed runtime", () => {
     const output = files(generated({ examples: false, root: "web/client" }));
     expect(output["web/client/src/features/orders/ui/providers/application-state/application-state-provider.tsx"])
       .toContain('from "@/features/orders/application/state/store/store.js"');
-    expect(JSON.parse(output[".repoatlas/knip.json"]).entry)
-      .toContain("web/client/src/features/orders/ui/hooks/application-state/use-application-state.ts");
+    expect(JSON.parse(output[".repoatlas/knip.json"]).workspaces["web/client"].entry)
+      .toContain("src/features/orders/ui/hooks/application-state/use-application-state.ts");
   });
 });

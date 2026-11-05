@@ -1,15 +1,28 @@
 import { diagnosticsSummary } from "#src/domain/diagnostics/diagnostic.js";
 import { deduplicateDiagnostics } from "#src/domain/diagnostics/deduplicate.js";
 import { getRuleControl } from "#src/domain/rules/rule-controls.js";
-import { lintMessageRegistry, validateRuleConfiguration } from "#src/domain/rules/registry/index.js";
+import { lintMessageRegistry, mergeRuleRegistries, validateRuleConfiguration } from "#src/domain/rules/registry/index.js";
 import { analysisStages } from "#src/application/analysis/stages.js";
 import { packageContractRuleIds } from "#src/domain/architecture/package-contract-graph.js";
 import { repositorySystemInputPaths } from "#src/domain/architecture/system-model.js";
+import { resolveRepositoryOwner } from "#src/domain/architecture/repository-model.js";
 import { resolveWorkspaceAnalysisScope } from "#src/domain/architecture/analysis-scope.js";
 import { analysisEvidenceData } from "#src/domain/architecture/analysis-evidence.js";
 import { seedDataFingerprint } from "#src/domain/architecture/seed-fingerprint.js";
 
 const nativeRules = analysisStages.find((stage) => stage.id === "workspace-graph").executors.map((executor) => executor.ruleId);
+function errorBelongsToWorkspace(error, node, model, inventory, contractRule) {
+  if (error.workspaceId === node.id) return true;
+  if (inventory.files.some((file) => file.workspaceId === node.id && file.path === error.field)) return true;
+  if (!contractRule || typeof error.field !== "string") return false;
+  const candidate = error.field.split("#", 1)[0];
+  try {
+    return resolveRepositoryOwner(model, candidate).owner?.workspaceId === node.id;
+  } catch {
+    return false;
+  }
+}
+
 const ownerRules = (node, graph) => nativeRules.filter((id) => {
   if (["DEPS-003", "DEPS-005"].includes(id)) return true;
   if (id === "DEPS-015") return node.owner?.kind !== "repository";
@@ -28,14 +41,12 @@ const ownerRules = (node, graph) => nativeRules.filter((id) => {
   return node.owner?.kind === "package";
 });
 
-function nativeRecords(inventory, graph, rulesForPath, commandSelected, scope) {
+function nativeRecords(inventory, graph, rulesForPath, commandSelected, scope, configModel) {
   return inventory.nodes.filter((node) => node.managed).flatMap((node) => ownerRules(node, graph).map((ruleId) => {
     const selected = commandSelected && scope.selectedWorkspaceIds.includes(node.id);
-    const enabled = getRuleControl(rulesForPath(node.root), ruleId).enabled;
+    const enabled = getRuleControl(rulesForPath(node.root, node.owner), ruleId).enabled;
     const contractRule = ["BOUNDARY-010", "BOUNDARY-045", "BOUNDARY-046", "API-007", "DEPS-016"].includes(ruleId);
-    const failed = graph.errors.some((error) => error.workspaceId === node.id ||
-      inventory.files.some((file) => file.workspaceId === node.id && file.path === error.field) ||
-      contractRule && typeof error.field === "string" && (error.field === node.root || error.field.startsWith(`${node.root}/`)));
+    const failed = graph.errors.some((error) => errorBelongsToWorkspace(error, node, configModel, inventory, contractRule));
     const unknown = contractRule
       ? graph.unknown.some((item) => item.workspaceId === node.id || item.fromWorkspaceId === node.id || item.rule === ruleId)
       : graph.unknown.some((edge) => edge.fromWorkspaceId === node.id);
@@ -77,33 +88,41 @@ function diagnosticSelected(diagnostic, scope, inventory) {
 
 function systemObservedPaths(model, inventory) {
   if (!model.system) return [];
-  const roots = new Set(model.applications.filter(({ profile }) => profile?.id === "react-client").map(({ root }) => root));
+  const owners = new Set(model.applications.filter(({ profile }) => profile?.id === "react-client").map(({ id }) => `application:${id}`));
   for (const operation of Object.values(model.system.operations)) {
     const app = model.applications.find(({ id }) => id === operation.owner);
-    if (app) roots.add(app.root);
+    if (app) owners.add(`application:${app.id}`);
   }
   for (const consumer of Object.values(model.system.consumers)) {
     const app = model.applications.find(({ id }) => id === consumer.owner);
-    if (app) roots.add(app.root);
+    if (app) owners.add(`application:${app.id}`);
   }
   for (const contract of Object.values(model.system.contracts)) {
     const pkg = model.packages.find(({ id }) => id === contract.owner);
-    if (pkg) roots.add(pkg.root);
+    if (pkg) owners.add(`package:${pkg.id}`);
   }
   for (const artifact of Object.values(model.system.artifacts)) {
     const owner = model.applications.find(({ id }) => id === artifact.owner) ?? model.packages.find(({ id }) => id === artifact.owner);
-    if (owner) roots.add(owner.root);
+    if (owner) owners.add(`${model.applications.includes(owner) ? "application" : "package"}:${owner.id}`);
   }
   const paths = new Set(repositorySystemInputPaths(model.system));
-  for (const file of inventory.files) if ([...roots].some((root) => file.path === root || file.path.startsWith(`${root}/`))) paths.add(file.path);
+  for (const file of inventory.files) {
+    const resolved = resolveRepositoryOwner(model, file.path);
+    const key = resolved.applicationId ? `application:${resolved.applicationId}` : resolved.packageId ? `package:${resolved.packageId}` : null;
+    if (key && owners.has(key)) paths.add(file.path);
+  }
   return [...paths].sort();
 }
 
 /** Ownership, observation, evaluation and execution remain separate injected operations. */
 export async function analyzeWorkspace(operations, context) {
   const { root, config, command, eslintArgs = [] } = context;
-  const rulesForPath = (filename) => {
-    const app = config.model.applications.find((entry) => filename === entry.root || filename.startsWith(`${entry.root}/`));
+  const rulesForPath = (filename, owner) => {
+    if (owner?.kind === "repository") return config.tooling.rules;
+    const resolved = owner?.applicationId ? owner : resolveRepositoryOwner(config.model, filename);
+    const app = resolved.applicationId
+      ? config.model.applications.find(({ id }) => id === resolved.applicationId)
+      : null;
     return { ...config.tooling.rules, ...(app?.rules ?? {}) };
   };
   const result = { apiVersion: "repoatlas.analysis/v2", ok: false, status: "error", command, root,
@@ -134,15 +153,20 @@ export async function analyzeWorkspace(operations, context) {
   let before;
   let observedBefore;
   try {
-    validateRuleConfiguration(lintMessageRegistry, config.tooling.rules);
-    for (const app of config.model.applications) validateRuleConfiguration(lintMessageRegistry, app.rules);
+    const registry = mergeRuleRegistries(lintMessageRegistry, context.extension?.registry ?? context.extensionRegistry ?? {});
+    operations.validateExtensionRegistry?.(registry);
+    validateRuleConfiguration(registry, config.tooling.rules);
+    for (const app of config.model.applications) validateRuleConfiguration(registry, app.rules);
     before = measure("fingerprint-before", () => operations.fingerprint(root));
     result.workspace = measure("discovery", () => operations.discover(context));
   } catch (error) {
+    result.configuration = { status: "invalid", fingerprint: null };
     result.errors.push({ stage: "workspace-discovery", code: "input-error", message: error.message });
     return fingerprint();
   }
-  result.errors.push(...result.workspace.issues.map((issue) => ({ stage: "workspace-discovery", ...issue })));
+  const deferredSymlinkIssues = result.workspace.issues.filter((issue) => issue.code === "source-symlink");
+  result.errors.push(...result.workspace.issues.filter((issue) => issue.code !== "source-symlink")
+    .map((issue) => ({ stage: "workspace-discovery", ...issue })));
   if (result.errors.length) return fingerprint();
   let discovered;
   try { discovered = measure("projects", () => operations.discoverProjects({ ...context, inventory: result.workspace })); }
@@ -193,8 +217,22 @@ export async function analyzeWorkspace(operations, context) {
       .filter((diagnostic) => diagnosticSelected(diagnostic, result.scope, result.workspace)));
   } catch (error) { result.errors.push({ stage: "workspace-graph", code: "evaluation-error", message: error.message }); }
   result.unknown.push(...graph.unknown);
-  result.execution.records.push(...nativeRecords(result.workspace, graph, rulesForPath, selected, result.scope));
-  const baseContext = { ...context, inventory: result.workspace, graph, projects: discovered.projects,
+  result.execution.records.push(...nativeRecords(result.workspace, graph, rulesForPath, selected, result.scope, config.model));
+  const { extension, ...providerContext } = context;
+  if (typeof operations.runExtensionChecks === "function") {
+    try {
+      const extensionResult = await measure("extension-checks", () => operations.runExtensionChecks({
+        root, config, extension, command, eslintArgs,
+      }));
+      result.diagnostics.push(...extensionResult.diagnostics);
+      result.errors.push(...extensionResult.errors);
+      result.execution.records.push(...extensionResult.execution);
+    } catch (error) {
+      result.errors.push({ stage: "extension-check", code: "provider-error", message: error.message });
+    }
+  }
+  const baseContext = { ...providerContext, extensionRegistry: extension?.registry ?? context.extensionRegistry ?? {},
+    inventory: result.workspace, graph, projects: discovered.projects,
     timeoutMs: context.execution?.timeoutMs, toolchain: result.toolchain };
   const providers = [["tools", operations.runTools], ["clients", operations.runClients], ["servers", operations.runServers], ["system", operations.runSystem]]
     .filter(([, run]) => typeof run === "function");
@@ -233,6 +271,11 @@ export async function analyzeWorkspace(operations, context) {
       result.execution.records.push({ executor: { provider: "repoatlas", integration: "composition", rule: integration },
         owner: { kind: "repository" }, status: "failed", scope: { kind: "repository", paths: [], coverage: "unknown", description: "Provider failed before returning owner records." }, error: { message: error.message } });
     }
+  }
+  for (const issue of deferredSymlinkIssues) {
+    const checked = result.diagnostics.some((diagnostic) => diagnostic.ruleId === "STRUCTURE-003" &&
+      diagnostic.location?.file === issue.field);
+    if (!checked) result.errors.push({ stage: "workspace-discovery", ...issue });
   }
   try {
     const [after, observedAfter] = measure("fingerprint-after", () => [operations.fingerprint(root), operations.fingerprint(root, observedPaths)]);

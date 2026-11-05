@@ -5,6 +5,7 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { assertSeedProviderOutcome } from "./fixtures/seed-provider-outcome.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-query-acceptance-"));
@@ -33,9 +34,9 @@ function check(status = 0) {
   assert.deepEqual(result.errors, []);
   return result;
 }
-function clean() {
+function clean(projections) {
   const result = check();
-  assert.deepEqual(result.diagnostics, []);
+  assertSeedProviderOutcome(result, { root: consumer, projections });
   return result;
 }
 function write(relative, contents) {
@@ -79,7 +80,7 @@ try {
     selection: { examples: [{ id: "tanstack-query-orders", owner: "orders" }] },
   });
   write("design.json", `${JSON.stringify(design, null, 2)}\n`);
-  command(["seed", "--design", "design.json"]);
+  const consumerSeed = command(["seed", "--design", "design.json"]);
   assert.equal(fs.existsSync(installedModules), false);
 
   // Install the packed analyzer and CLI, then resolve dependencies only from this consumer.
@@ -110,10 +111,9 @@ try {
     fs.symlinkSync(installedModules, path.join(directory, "node_modules"), "junction");
     run("git", ["init", "--quiet"], directory);
   };
-  const checkProject = (directory) => {
+  const checkProject = (directory, project) => {
     const result = JSON.parse(run(process.execPath, [installedCli, "check", "--format", "json"], directory));
-    assert.deepEqual(result.errors, [], `RepoAtlas check errors in ${path.basename(directory)}`);
-    assert.deepEqual(result.diagnostics, [], `RepoAtlas diagnostics in ${path.basename(directory)}`);
+    assertSeedProviderOutcome(result, { root: directory, projections: [project.entries] });
   };
 
   const noDemo = createInstalledSeedProject(createInstalledSeedDesign({
@@ -127,7 +127,7 @@ try {
   assert.equal(noDemoProvider?.reason.code, "runtime-starter");
   const noDemoFiles = Object.fromEntries(noDemo.entries.filter((entry) => entry.kind === "file")
     .map((entry) => [entry.path, entry.content]));
-  const noDemoDependencies = JSON.parse(noDemoFiles["package.json"]).dependencies;
+  const noDemoDependencies = JSON.parse(noDemoFiles["client/package.json"]).dependencies;
   assert.ok(noDemoDependencies["@tanstack/query-core"]);
   assert.ok(noDemoDependencies["@tanstack/react-query"]);
   assert.match(noDemoFiles["client/src/app/providers/query-client-provider.tsx"], /new QueryClient\(\)/);
@@ -140,8 +140,30 @@ try {
   const noDemoDirectory = path.join(scratch, "query-no-demo");
   materialize(noDemo, noDemoDirectory);
   run(npm, ["run", "build"], noDemoDirectory);
-  checkProject(noDemoDirectory);
+  checkProject(noDemoDirectory, noDemo);
   console.log("PASS active Query integration builds and checks without selecting the Orders demo");
+
+  const libraryPlanningProject = createInstalledSeedProject(createInstalledSeedDesign({ featureNames: ["orders"] }));
+  const libraryPlanningDirectory = path.join(scratch, "query-library-planner");
+  materialize(libraryPlanningProject, libraryPlanningDirectory);
+  fs.writeFileSync(path.join(libraryPlanningDirectory, "configure-library.request.json"), `${JSON.stringify({
+    kind: "configure-library",
+    scope: { kind: "application", applicationId: "client" },
+    feature: "orders",
+    extensions: { "backend-integration": true, "server-cache": true },
+    decisions: { "server-cache-library": "tanstack-query" },
+  }, null, 2)}\n`);
+  const libraryPlan = JSON.parse(run(process.execPath, [installedCli, "plan", "configure-library.request.json",
+    "--save", "configure-library.plan.json", "--format", "json"], libraryPlanningDirectory));
+  assert.equal(libraryPlan.status, "requires-work");
+  assert.equal(libraryPlan.scope.application, "client",
+    "the installed library planner must report the explicitly selected application");
+  assert.deepEqual(libraryPlan.change.scope, { kind: "application", applicationId: "client" });
+  assert.equal(JSON.parse(run(process.execPath, [installedCli, "validate-plan", "configure-library.plan.json",
+    "--format", "json"], libraryPlanningDirectory)).valid, true);
+  assert.equal(JSON.parse(run(process.execPath, [installedCli, "apply", "configure-library.plan.json", "--dry-run",
+    "--format", "json"], libraryPlanningDirectory)).status, "dry-run");
+  console.log("PASS installed configure-library planning retains explicit application scope");
 
   let matrixFeatureCount = 0;
   for (const httpClient of matrixValues["http-client"]) {
@@ -213,16 +235,16 @@ try {
     const matrixDirectory = path.join(scratch, `matrix-${httpClient}`);
     materialize(project, matrixDirectory);
     run(npm, ["run", "build"], matrixDirectory);
-    checkProject(matrixDirectory);
+    checkProject(matrixDirectory, project);
     console.log(`PASS generated ${httpClient} HTTP consumer builds and checks all 16 application/API/DTO/invalidation combinations`);
   }
   assert.equal(matrixFeatureCount, 32);
 
-  clean();
+  clean([consumerSeed.projection]);
   run(npm, ["run", "build"]);
-  run(npm, ["test"]);
-  run(npm, ["run", "test:e2e"]);
-  console.log("PASS installed consumer seeds the orders query flow; dependencies install explicitly; build, tests, and check pass");
+  run(npm, ["test", "--workspace", "@repoatlas/client", "--", "--maxWorkers=1"]);
+  run(npm, ["run", "test:e2e", "--workspace", "@repoatlas/client", "--", "--workers=1"]);
+  console.log("PASS installed consumer seeds the orders query flow; dependencies install explicitly; build/tests pass and check has only expected seed placeholder warnings");
 
   const source = walk(path.join(consumer, "client/src/features/orders"));
   const queryModule = source.find((filename) => /_orders-queries\.example\.[cm]?[jt]sx?$/.test(filename));
@@ -256,35 +278,45 @@ try {
   assert.ok(result.diagnostics.some(({ ruleId, location }) => ruleId === "BOUNDARY-025" && location?.file === forbidden),
     "TanStack Query imports outside an allowed role should report BOUNDARY-025");
   fs.rmSync(path.join(consumer, forbidden));
-  clean();
+  clean([consumerSeed.projection]);
   console.log("PASS BOUNDARY-025 detects a misplaced TanStack Query import");
 
-  const manifestPath = path.join(consumer, "package.json");
+  const repositoryManifest = fs.readFileSync(path.join(consumer, "package.json"), "utf8");
+  const manifestPath = path.join(consumer, "client/package.json");
   const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
   const dependencies = manifest.dependencies;
   const queryRange = dependencies?.["@tanstack/react-query"];
   assert.ok(queryRange, "generated manifest should declare @tanstack/react-query");
   delete dependencies["@tanstack/react-query"];
-  write("package.json", `${JSON.stringify(manifest, null, 2)}\n`);
+  write("client/package.json", `${JSON.stringify(manifest, null, 2)}\n`);
   result = check(1);
   assert.ok(result.diagnostics.some(({ ruleId, message }) => ruleId === "DEPS-008" && message.includes("@tanstack/react-query")),
     "DEPS-008 should report a missing declared TanStack dependency");
   manifest.dependencies = dependencies;
   manifest.dependencies["@tanstack/react-query"] = "^4.0.0";
-  write("package.json", `${JSON.stringify(manifest, null, 2)}\n`);
-  result = check(1);
+  write("client/package.json", `${JSON.stringify(manifest, null, 2)}\n`);
+  result = command(["check"], 1);
+  assert.deepEqual(result.errors.map(({ stage, code, field, specifier, message }) =>
+    ({ stage, code, field, specifier, message })).sort((left, right) => left.field.localeCompare(right.field)), [
+    "client/src/app/providers/_query-client-provider.example.tsx",
+    "client/src/features/orders/composition/_orders-feature.example.tsx",
+  ].map((field) => ({ stage: "workspace-resolver", code: "unresolved", field,
+    specifier: "@tanstack/react-query", message: `Installed @tanstack/react-query@${queryRange} does not satisfy ^4.0.0.` })),
+  "only the two known Query imports should reject the incompatible installed dependency");
   assert.ok(result.diagnostics.some(({ ruleId, message }) => ruleId === "DEPS-010" &&
     message.includes("@tanstack/react-query") && /4\.0\.0/.test(message)),
   "DEPS-010 should report an unsupported declared TanStack version");
-  write("package.json", `${JSON.stringify({ ...manifest,
+  write("client/package.json", `${JSON.stringify({ ...manifest,
     dependencies: { ...manifest.dependencies, "@tanstack/react-query": queryRange } }, null, 2)}\n`);
-  clean();
+  assert.equal(fs.readFileSync(path.join(consumer, "package.json"), "utf8"), repositoryManifest);
+  clean([consumerSeed.projection]);
   console.log("PASS DEPS-008 and DEPS-010 identify missing and unsupported TanStack Query declarations");
 
   const apiRoot = path.dirname(apiFile);
   const relative = (filename) => path.relative(consumer, filename).split(path.sep).join("/");
   const apiRelative = path.relative(consumer, apiRoot).split(path.sep).join("/");
   write("organize-api.request.json", JSON.stringify({ kind: "organize-api", feature: "orders",
+    scope: { kind: "application", applicationId: "client" },
     decisions: { "api-operations": "read-write" }, moves: [
       { from: relative(readApi), to: `${apiRelative}/read/list-orders-api.ts` },
       { from: relative(writeApi), to: `${apiRelative}/write/change-order-status-api.ts` },
@@ -299,12 +331,21 @@ try {
   "reviewable plan contents should preserve the configured import order after moving the adapters");
   assert.ok(plan.limitations.some((limitation) => limitation.code === "import-initialization-order-review"),
     "plan should disclose that reordering static imports may change module initialization order");
+  const movedPaths = new Map(plan.operations.filter(({ kind }) => kind === "move-file")
+    .map(({ path: source, to }) => [source, to]));
+  for (const source of movedPaths.keys()) {
+    assert.ok(consumerSeed.projection.some((entry) => entry.path === source),
+      `planned move source ${source} must come from the known seed projection`);
+  }
+  const organizedProjection = consumerSeed.projection.map((entry) => movedPaths.has(entry.path)
+    ? { ...entry, path: movedPaths.get(entry.path) }
+    : entry);
   assert.equal(command(["validate-plan", "organize-api.plan.json"]).valid, true);
   assert.equal(command(["apply", "organize-api.plan.json"]).ok, true);
   run(npm, ["run", "build"]);
-  run(npm, ["test"]);
-  run(npm, ["run", "test:e2e"]);
-  clean();
+  run(npm, ["test", "--workspace", "@repoatlas/client", "--", "--maxWorkers=1"]);
+  run(npm, ["run", "test:e2e", "--workspace", "@repoatlas/client", "--", "--workers=1"]);
+  clean([organizedProjection]);
   write(forbidden, 'import { useQuery } from "@tanstack/react-query";\nvoid useQuery;\n');
   const uiImportViolation = "client/src/features/orders/ui/components/forbidden-infrastructure.ts";
   write(uiImportViolation, 'import * as forbidden from "@/features/orders/infrastructure/api/read/list-orders-api.js";\nvoid forbidden;\n');
@@ -315,8 +356,8 @@ try {
     "BOUNDARY-006 should continue to block UI imports from the moved infrastructure API");
   fs.rmSync(path.join(consumer, forbidden));
   fs.rmSync(path.join(consumer, uiImportViolation));
-  clean();
-  console.log("PASS explicit flat-to-read/write plan preserves build/tests/check, BOUNDARY-006 and BOUNDARY-025");
+  clean([organizedProjection]);
+  console.log("PASS explicit flat-to-read/write plan passes check with only expected seed placeholder warnings and preserves BOUNDARY-006/BOUNDARY-025");
 
   const customConsumer = path.join(scratch, "custom-consumer");
   fs.mkdirSync(customConsumer);
@@ -356,12 +397,12 @@ try {
     ] },
   });
   write("design.json", `${JSON.stringify(customDesign, null, 2)}\n`);
-  command(["seed", "--design", "design.json"]);
+  const customSeed = command(["seed", "--design", "design.json"]);
   fs.symlinkSync(installedModules, path.join(consumer, "node_modules"), "junction");
-  clean();
+  clean([customSeed.projection]);
   run(npm, ["run", "build"]);
-  run(npm, ["test"]);
-  run(npm, ["run", "test:e2e"]);
+  run(npm, ["test", "--workspace", "@repoatlas/client", "--", "--maxWorkers=1"]);
+  run(npm, ["run", "test:e2e", "--workspace", "@repoatlas/client", "--", "--workers=1"]);
   const customSources = walk(path.join(consumer, "web/client/src/features/orders"));
   assert.ok(customSources.some((filename) => /_orders-queries\.example\.ts$/.test(filename)));
   assert.ok(customSources.some((filename) => /_order-list\.example\.tsx$/.test(filename)));
@@ -468,9 +509,9 @@ const container = document.getElementById("root");
 if (!container) throw new Error("The lifecycle test root is missing.");
 createRoot(container).render(<StrictMode><main><TestApplication appId="app-a" /><TestApplication appId="app-b" /></main></StrictMode>);
 `);
-  write("query-lifecycle.html", `<!doctype html>
+  write("web/client/query-lifecycle.html", `<!doctype html>
 <html lang="en"><head><meta charset="UTF-8" /><title>Query lifecycle acceptance</title></head>
-<body><div id="root"></div><script type="module" src="/web/client/src/app/query-lifecycle-test.tsx"></script></body></html>
+<body><div id="root"></div><script type="module" src="/src/app/query-lifecycle-test.tsx"></script></body></html>
 `);
   const testRoot = `${customDesign.paths.tests}/e2e`;
   write(`${testRoot}/query-lifecycle.spec.ts`, `import { expect, test } from "@playwright/test";
@@ -555,11 +596,12 @@ test("disconnects the app composition scope when its provider unmounts during a 
 });
 `);
   const knipConfig = JSON.parse(fs.readFileSync(path.join(consumer, ".repoatlas/knip.json"), "utf8"));
-  knipConfig.entry = [...new Set([...knipConfig.entry, "web/client/src/app/query-lifecycle-test.tsx"])];
+  const clientKnipConfig = knipConfig.workspaces["web/client"];
+  clientKnipConfig.entry = [...new Set([...clientKnipConfig.entry, "src/app/query-lifecycle-test.tsx"])];
   write(".repoatlas/knip.json", `${JSON.stringify(knipConfig, null, 2)}\n`);
   run(npm, ["run", "build"]);
-  run(npm, ["test"]);
-  run(npm, ["run", "test:e2e"]);
+  run(npm, ["test", "--workspace", "@repoatlas/client", "--", "--maxWorkers=1"]);
+  run(npm, ["run", "test:e2e", "--workspace", "@repoatlas/client", "--", "--workers=1"]);
   console.log("PASS generated React modules preserve delayed event writes across feature unmounts, isolate clients/features, clean up provider scope, and forward cancellation");
 
   const billingQuery = "web/client/src/features/billing/model/forbidden-query.ts";
@@ -568,7 +610,7 @@ test("disconnects the app composition scope when its provider unmounts during a 
   assert.ok(result.diagnostics.some(({ ruleId, location }) => ruleId === "BOUNDARY-024" && location?.file === billingQuery),
     "TanStack Query should remain scoped to the feature that selected it with custom paths and layers");
   fs.rmSync(path.join(consumer, billingQuery));
-  clean();
+  clean([customSeed.projection]);
   console.log("PASS custom paths/layers build, and a second feature does not inherit the Query decision");
 
   passed = true;

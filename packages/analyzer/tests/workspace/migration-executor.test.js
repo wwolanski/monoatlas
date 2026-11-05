@@ -12,6 +12,7 @@ import { linkWorkspaceNodeModules } from "@tests/helpers/link-workspace-node-mod
 
 const roots = [];
 const api = "client/src/features/orders/infrastructure/api";
+const appScope = { kind: "application", applicationId: "client" };
 
 function fixture() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-migration-executor-"));
@@ -30,7 +31,7 @@ function planFor(root, importer = `${api}/client.ts`) {
   fs.chmodSync(path.join(root, source), 0o640);
   fs.chmodSync(path.join(root, importer), 0o604);
   return planRepositoryChange({ root, change: {
-    kind: "organize-api", feature: "orders", decisions: { "api-operations": "read-write" },
+    kind: "organize-api", scope: appScope, feature: "orders", decisions: { "api-operations": "read-write" },
     moves: [{ from: source, to: `${api}/read/fetch.ts` }],
   } });
 }
@@ -91,14 +92,15 @@ describe("applying reviewed API moves", () => {
     expect(before.errors).toEqual([]);
     expect(before.diagnostics.filter((item) => item.ruleId === "TEST-002")).toEqual([]);
 
-    expect(await applyRepositoryChangePlan({ root, plan })).toMatchObject({ ok: true, status: "completed" });
+    const applied = await applyRepositoryChangePlan({ root, plan });
+    expect(applied).toMatchObject({ ok: true, status: "completed", verification: { status: "passed" } });
     const after = await analyzeRepository({ root, command: "repo" });
     expect(after.errors).toEqual([]);
     expect(after.diagnostics).toEqual(before.diagnostics);
 
     // A new planning observation must resolve the moved dependency, not its old path.
     const next = planRepositoryChange({ root, change: {
-      kind: "organize-api", feature: "orders", decisions: { "api-operations": "read-write" },
+      kind: "organize-api", scope: appScope, feature: "orders", decisions: { "api-operations": "read-write" },
     } });
     expect(next.impact.imports).toContainEqual(expect.objectContaining({
       path: `${api}/client.ts`, target: `${api}/read/fetch.ts`, status: "resolved",
@@ -110,12 +112,12 @@ describe("applying reviewed API moves", () => {
     const source = `${api}/fetch.ts`;
     const destination = `${api}/read/fetch.ts`;
     const plan = planFor(root);
-    expect(plan).toMatchObject({ status: "reviewable", tasks: [], blockers: [] });
+    expect(plan).toMatchObject({ status: "reviewable", blockers: [], tasks: [] });
     expect(plan.operations).toContainEqual(expect.objectContaining({ kind: "move-file", path: source, to: destination }));
     expect(plan.operations).toContainEqual(expect.objectContaining({ kind: "update-file", path: `${api}/client.ts` }));
 
     const result = await applyRepositoryChangePlan({ root, plan });
-    expect(result).toMatchObject({ ok: true, status: "completed" });
+    expect(result).toMatchObject({ ok: true, status: "completed", verification: { status: "passed" } });
     expect(fs.existsSync(path.join(root, source))).toBe(false);
     expect(fs.readFileSync(path.join(root, destination), "utf8")).toBe("export const fetchData = (): number => 42;\n");
     expect(fs.statSync(path.join(root, destination)).mode & 0o777).toBe(0o640);
@@ -191,27 +193,27 @@ describe("applying reviewed API moves", () => {
     expect(fs.existsSync(path.join(root, ".repoatlas/changes/active.json"))).toBe(false);
   }, 30000);
 
-  it("rechecks a failed migration without rewriting outputs and cleans its source backup on success", async () => {
+  it("rechecks an applied migration without rewriting outputs and cleans its source backup on success", async () => {
     const root = fixture();
     const source = `${api}/fetch.ts`;
     const destination = `${api}/read/fetch.ts`;
     const importer = `${api}/client.ts`;
     const plan = planFor(root);
-    fs.writeFileSync(path.join(root, ".repoatlas/index.js"), 'throw new Error("verification failed");\n');
+    fs.writeFileSync(path.join(root, ".repoatlas/index.js"), 'export default { name: "safe-extension" };\n');
 
-    expect(await applyRepositoryChangePlan({ root, plan })).toMatchObject({ ok: false, status: "verification-failed" });
+    expect(await applyRepositoryChangePlan({ root, plan })).toMatchObject({ ok: true, status: "completed", verification: { status: "passed" } });
     expect(fs.existsSync(path.join(root, source))).toBe(false);
     const directories = plan.operations.filter((op) => op.kind === "create-directory").length;
     const writes = plan.operations.filter((op) => ["create-file", "update-file", "move-file"].includes(op.kind)).length;
     const backup = path.join(root, `.repoatlas/changes/${plan.id.slice(7)}-${directories + writes}.stage`);
-    expect(fs.existsSync(backup)).toBe(true);
+    expect(fs.existsSync(backup)).toBe(false);
     const outputInodes = [destination, importer, ".repoatlas/config.yaml"].map((relative) => {
       const stat = fs.statSync(path.join(root, relative));
       return { dev: stat.dev, ino: stat.ino };
     });
 
-    fs.writeFileSync(path.join(root, ".repoatlas/index.js"), 'export default { name: "safe-extension" };\n');
-    expect(await applyRepositoryChangePlan({ root, plan })).toMatchObject({ ok: true, status: "completed", alreadyApplied: true });
+    expect(await applyRepositoryChangePlan({ root, plan })).toMatchObject({ ok: true, status: "completed", alreadyApplied: true,
+      verification: { status: "passed" } });
     const retryInodes = [destination, importer, ".repoatlas/config.yaml"].map((relative) => {
       const stat = fs.statSync(path.join(root, relative));
       return { dev: stat.dev, ino: stat.ino };

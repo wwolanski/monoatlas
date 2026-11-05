@@ -1,5 +1,5 @@
 import { createRepositorySeedProject as project } from "#src/application/seed/repository-seed-project.js";
-import { createSeedDesign, createSeedProject } from "#src/composition/architecture.js";
+import { createSeedDesign, createClientSeedProject } from "#src/composition/architecture.js";
 import { createServerArchitecture } from "#src/domain/architecture/server-architecture.js";
 import { renderPackageBlueprint } from "#src/domain/architecture/package-blueprints.js";
 import { createServerSeedProject } from "#src/composition/server-seed.js";
@@ -16,7 +16,7 @@ const operations = {
       paths: { packages: null },
       ...(scaffolding ? { selection: scaffolding.selection } : {}),
     });
-    return createSeedProject(design);
+    return createClientSeedProject(design);
   },
   createServerArchitecture,
   createServerSeedProject,

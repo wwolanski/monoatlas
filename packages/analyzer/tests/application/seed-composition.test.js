@@ -4,6 +4,7 @@ import { getArchitectureSeedPlan as getApplicationSeedPlan } from "@/application
 import { createSeedProject as createApplicationSeedProject } from "@/application/seed/seed-project.js";
 import { createSeedTooling } from "@/infrastructure/generation/seed-tooling.js";
 import { createSeedRuntime } from "@/infrastructure/generation/seed-runtime.js";
+import { composeRepositorySeed } from "@/infrastructure/generation/repository-seed.js";
 import { seedRuntimeAdapters } from "@/infrastructure/generation/seed-runtime-adapters.js";
 import {
   createReferenceArchitecture,
@@ -17,6 +18,7 @@ const applicationOperations = {
   getSeedCatalogFingerprint,
   getArchitectureSeedPlan,
   createSeedTooling,
+  composeRepositorySeed,
   createSeedRuntime: (design, references, entries, tooling) =>
     createSeedRuntime(design, references, entries, tooling, seedRuntimeAdapters),
 };
@@ -47,6 +49,59 @@ describe("seed application composition", () => {
     expect(applicationProject).toEqual(composedProject);
   });
 
+  it("keeps the custom-rule scaffold at the repository root without nested metadata manifests", () => {
+    const project = createComposedSeedProject(createSeedDesign({ featureNames: ["orders"] }));
+    const entries = project.entries.filter((entry) => entry.kind === "file");
+    const extension = entries.filter((entry) => entry.path === ".repoatlas/index.js");
+
+    expect(extension).toHaveLength(1);
+    expect(extension[0].repositoryOwners).toContainEqual({
+      kind: "application", id: "client", workspaceId: "client",
+    });
+    expect(extension[0]).toMatchObject({ owner: "repository", nodeId: "tooling..repoatlas/index.js" });
+    const config = JSON.parse(entries.find((entry) => entry.path === ".repoatlas/config.yaml").content);
+    expect(config).not.toHaveProperty("configVersion");
+    expect(config.workspaces.client).toMatchObject({ root: "client", manifest: "client/package.json" });
+    expect(config.tooling.paths.source).toBe("client/src");
+    expect(config.tooling.typescript.projects).toEqual(["client/tsconfig.json"]);
+    expect(config.tooling.tools.typecheck.projects).toEqual(["client/tsconfig.json"]);
+    expect(config.externalPackages).toEqual({
+      react: { version: "19.3.1", entries: {
+        ".": { capabilities: ["browser"], kind: "runtime" },
+        "./jsx-runtime": { capabilities: ["browser"], kind: "runtime" },
+      } },
+      "react-dom": { version: "19.3.1", entries: {
+        "./client": { capabilities: ["browser"], kind: "runtime" },
+      } },
+    });
+    expect(entries.some((entry) => entry.path === ".repoatlas/package.json")).toBe(false);
+    expect(entries.some((entry) => ["client/.repoatlas/index.js", "client/.repoatlas/package.json"]
+      .includes(entry.path))).toBe(false);
+    const rootManifest = JSON.parse(entries.find((entry) => entry.path === "package.json").content);
+    expect(rootManifest.type).toBe("module");
+    expect(rootManifest).not.toHaveProperty("devDependencies");
+    const knip = JSON.parse(entries.find((entry) => entry.path === ".repoatlas/knip.json").content);
+    const syncStateEntries = entries.filter((entry) => entry.path === ".repoatlas/sync-state.json");
+    expect(syncStateEntries).toHaveLength(1);
+    expect(syncStateEntries[0]).toMatchObject({
+      owner: "repository", contentKind: "base", role: "repository-metadata", rules: [],
+      coverage: "guidance", provenance: [], technical: true,
+    });
+    const syncState = JSON.parse(syncStateEntries[0].content);
+    expect(syncState.files["config.yaml"].tooling.paths).toEqual({});
+    expect(syncState.files["knip.json"]).toEqual({});
+    expect(entries.find((entry) => entry.path === "client/vite.config.js").content)
+      .toContain('import { URL, fileURLToPath } from "node:url";');
+    expect(entries.find((entry) => entry.path === "client/vitest.config.js").content)
+      .toContain('import { URL, fileURLToPath } from "node:url";');
+    expect(knip.$schema).toBe("https://unpkg.com/knip@6/schema.json");
+    expect(knip.rules.files).toBe("warn");
+    expect(knip.workspaces.client.project).toContain("src/**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts}");
+    expect(knip.workspaces.client).not.toHaveProperty("$schema");
+    expect(knip.workspaces.client).not.toHaveProperty("rules");
+    expect(knip.workspaces["."].entry).toContain(".repoatlas/index.js");
+  });
+
   it("keeps the global style entry required and bootstrapped while making its extension and split starters explicit", () => {
     const create = (options) => createComposedSeedProject(createSeedDesign({ featureNames: ["orders"], ...options }));
     const files = (project) => Object.fromEntries(project.entries.filter((entry) => entry.kind === "file")
@@ -72,5 +127,23 @@ describe("seed application composition", () => {
     const disabled = files(create({ architecture: { extensions: { "global-styles": false } } }));
     expect(disabled[globalsPath]).toBeUndefined();
     expect(disabled[bootstrapPath]).not.toMatch(/globals\.css/);
+  });
+
+  it("declares only browser packages and public entries selected by the generated architecture", () => {
+    const design = createSeedDesign({ featureNames: ["orders"], architecture: {
+      extensions: { "backend-integration": true, "server-cache": true },
+      decisions: { "server-cache-library": "tanstack-query" },
+    } });
+    const project = createComposedSeedProject(design);
+    const config = JSON.parse(project.entries.find((entry) => entry.path === ".repoatlas/config.yaml").content);
+
+    expect(config.externalPackages["@tanstack/query-core"]).toEqual({ version: "5.104.5", entries: {
+      ".": { capabilities: ["browser"], kind: "runtime" },
+    } });
+    expect(config.externalPackages["@tanstack/react-query"]).toEqual({ version: "5.104.5", entries: {
+      ".": { capabilities: ["browser"], kind: "runtime" },
+    } });
+    expect(config.externalPackages).not.toHaveProperty("zustand");
+    expect(config.externalPackages).not.toHaveProperty("xstate");
   });
 });

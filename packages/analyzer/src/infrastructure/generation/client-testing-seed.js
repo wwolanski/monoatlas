@@ -10,7 +10,7 @@ export function createClientTestingSeed(design, subjects, client = {}, { starter
   const alias = (name) => `@/${name.slice(design.paths.source.length + 1).replace(/\.tsx?$/, ".js")}`;
   const owners = {};
   const files = {
-    "vitest.config.js": `import { fileURLToPath } from "node:url";
+    "vitest.config.js": `import { URL, fileURLToPath } from "node:url";
 
 import { defineConfig, mergeConfig } from "vitest/config";
 

@@ -11,7 +11,7 @@ describe("explicitly disabled application Vitest testing", () => {
 
     const project = createSeedProject(design);
     const files = Object.fromEntries(project.entries.filter((entry) => entry.kind === "file").map((entry) => [entry.path, entry.content]));
-    const manifest = JSON.parse(files["package.json"]);
+    const manifest = JSON.parse(files["client/package.json"]);
     expect(parse(files[".repoatlas/config.yaml"]).applications.client.testing).toBeNull();
     expect(files["vitest.config.js"]).toBeUndefined();
     expect(Object.keys(files).some((name) => name.includes(".test."))).toBe(false);
@@ -21,9 +21,9 @@ describe("explicitly disabled application Vitest testing", () => {
     expect(manifest.scripts).not.toHaveProperty("test:coverage");
     expect(manifest.scripts["test:e2e"]).toBe("playwright test");
     expect(manifest.devDependencies).toHaveProperty("@playwright/test");
-    expect(files["playwright.config.js"]).toContain("client/tests/e2e");
+    expect(files["client/playwright.config.js"]).toContain("tests/e2e");
     expect(files["client/tests/e2e/application.spec.ts"]).toBeDefined();
     expect(files["README.md"]).not.toContain("npm test");
-    expect(files["README.md"]).toContain("No optional Vitest test files are included");
+    expect(files["client/README.md"]).toContain("No optional Vitest test files are included");
   });
 });

@@ -13,15 +13,19 @@ import { collectFastifyKnipEntries } from "#src/infrastructure/repository/fastif
 import { collectServerPortAdapterFacts } from "#src/infrastructure/repository/port-adapter-facts.js";
 import { isIgnoredPath } from "#src/infrastructure/repository/ignored-path.js";
 import { createExecutionRecord } from "#src/application/analysis/execution-evidence.js";
+import { TYPE_LOCALITY_EXECUTOR, TYPE_LOCALITY_RULE_IDS, runWorkspaceTypeLocality } from "#src/composition/workspace-type-locality.js";
 
 const SOURCE_EXTENSIONS = new Set([".js", ".jsx", ".ts", ".tsx", ".mjs", ".mts", ".cjs", ".cts"]);
 const definitions = new Map(collectRuleDefinitions(lintMessageRegistry).map(({ definition }) => [definition.code, definition]));
-const inside = (parent, child) => child === parent || child.startsWith(`${parent}/`);
+const inside = (parent, child) => child === parent || (parent === "."
+  ? typeof child === "string" && child.length > 0 && !child.startsWith("/") && !child.split("/").some((part) => part === "." || part === "..")
+  : typeof child === "string" && child.startsWith(`${parent}/`));
+const joinWorkspacePath = (parent, child) => parent === "." ? child : `${parent}/${child}`;
 const nativeSelected = (command, eslintArgs) => ["check", "repo", "lint"].includes(command) && !eslintArgs.includes("--eslint-only");
 
-function record({ ruleId, owner, status, paths, description, error }) {
+function record({ ruleId, owner, status, paths, description, error, executor = { provider: "repoatlas", integration: "native", rule: "server-architecture" } }) {
   return { ...createExecutionRecord({
-    executor: { provider: "repoatlas", integration: "native", rule: "server-architecture" },
+    executor,
     ruleId, status,
     scope: { kind: "paths", paths, coverage: status === "completed" ? "observed" : "unknown", description },
     ...(error ? { error: { message: error } } : {}),
@@ -98,7 +102,7 @@ function asDiagnostic(finding, control) {
 }
 
 /** Analyze server-owned sources and keep each finding attached to its declared owner/rule. */
-export function runWorkspaceServerAnalysis({ root, config, inventory, graph, command = "check", eslintArgs = [], resolverContext } = {}) {
+export function runWorkspaceServerAnalysis({ root, config, inventory, graph, projects = [], command = "check", eslintArgs = [], resolverContext } = {}) {
   if (typeof root !== "string" || !Array.isArray(inventory?.files)) {
     throw new TypeError("Server analysis requires a repository root and resolved inventory files.");
   }
@@ -130,8 +134,60 @@ export function runWorkspaceServerAnalysis({ root, config, inventory, graph, com
     let fastifyFacts = { routes: [], registrations: [], lifecycle: [], unknown: [], errors: [] };
     let fastifyEvaluation = { findings: [], unknown: [] };
     let knipFacts = { entries: undefined, unknown: [], errors: [] };
-    const testsRoot = app.paths?.tests ?? `${app.root}/${app.architecture?.directories?.tests ?? "tests"}`;
+    const testsRoot = app.paths?.tests ?? joinWorkspacePath(app.root, app.architecture?.directories?.tests ?? "tests");
     const testPaths = ownerFiles.filter((file) => file.testOnly || inside(testsRoot, file.path)).map((file) => file.path);
+
+    const typeSelected = ["check", "repo", "lint"].includes(command) && !eslintArgs.includes("--eslint-only");
+    const typeFiles = ownerFiles.filter((file) => !file.testOnly && !inside(testsRoot, file.path) &&
+      [".cts", ".mts", ".ts", ".tsx"].includes(path.extname(file.path).toLowerCase())).map((file) => file.path);
+    const typeFileSet = new Set(typeFiles.map((file) => path.resolve(repositoryRoot, file)));
+    const appProjects = projects.filter((project) => {
+      const projectRoot = path.resolve(repositoryRoot, project.path);
+      return (project.owner?.applicationId === app.id || project.workspaceId === app.workspaceId) &&
+        inside(app.root, project.path) && inside(path.resolve(repositoryRoot, app.root), projectRoot);
+    });
+    const eligibleTypeFiles = [...new Set(appProjects.flatMap((project) => project.fileNames ?? project.files ?? [])
+      .map((file) => path.resolve(repositoryRoot, file)).filter((file) => typeFileSet.has(file)))];
+    const eligibleTypeFileSet = new Set(eligibleTypeFiles);
+    const typeRules = { ...tooling.rules, ...app.rules };
+    const typeConfig = { ...tooling, ...config, typeLocality: tooling.typeLocality ?? config?.typeLocality, rules: typeRules };
+    const enabledTypeRules = TYPE_LOCALITY_RULE_IDS.filter((ruleId) => getRuleControl(typeRules, ruleId).enabled);
+    let typeResult;
+    let typeError;
+    if (typeSelected && enabledTypeRules.length && typeFiles.length && eligibleTypeFiles.length) {
+      try {
+        const sourceRoot = app.paths?.source ?? joinWorkspacePath(app.root, app.architecture?.directories?.source ?? "src");
+        const publicApiFiles = [...new Set((app.units ?? []).flatMap((unit) =>
+          Object.values(app.architecture?.entries ?? {}).filter((entry) => typeof entry === "string")
+            .map((entry) => path.resolve(repositoryRoot, unit.path, entry)))
+          .filter((file) => {
+            const relativeFile = path.relative(repositoryRoot, file).split(path.sep).join("/");
+            return typeFileSet.has(file) && eligibleTypeFileSet.has(file) && inside(app.root, relativeFile);
+          }))];
+        typeResult = runWorkspaceTypeLocality({ root: repositoryRoot, repositoryRoot, config: typeConfig,
+          projects: appProjects, eligibleFiles: eligibleTypeFiles, requiredFiles: typeFiles, sourceRoots: [sourceRoot],
+          publicApiFiles, evidence: {} });
+        diagnostics.push(...typeResult.diagnostics);
+      } catch (error) {
+        typeError = error instanceof Error ? error.message : String(error);
+      }
+    }
+    for (const ruleId of TYPE_LOCALITY_RULE_IDS) {
+      const control = getRuleControl(typeRules, ruleId);
+      const typePaths = typeFiles;
+      const description = `Type-locality for server application ${app.id}.`;
+      if (!typeSelected) execution.push(record({ ruleId, owner, status: "not-selected", paths: typePaths, description: `Type-locality was not selected for command "${command}".`, executor: TYPE_LOCALITY_EXECUTOR }));
+      else if (!control.enabled) execution.push(record({ ruleId, owner, status: "disabled", paths: typePaths, description: `Rule ${ruleId} is disabled for application ${app.id}.`, executor: TYPE_LOCALITY_EXECUTOR }));
+      else if (!typeFiles.length) execution.push(record({ ruleId, owner, status: "not-applicable", paths: [], description: "No server-owned TypeScript source files are in scope.", executor: TYPE_LOCALITY_EXECUTOR }));
+      else if (!eligibleTypeFiles.length) {
+        const message = `Server application ${app.id} has TypeScript source files but no explicit owned TypeScript project; type-locality coverage is unknown.`;
+        errors.push({ stage: "type-locality", message, owner: structuredClone(owner) });
+        execution.push(record({ ruleId, owner, status: "failed", paths: typePaths, description, error: message, executor: TYPE_LOCALITY_EXECUTOR }));
+      } else if (typeError) {
+        errors.push({ stage: "type-locality", message: typeError, owner: structuredClone(owner) });
+        execution.push(record({ ruleId, owner, status: "failed", paths: typePaths, description, error: typeError, executor: TYPE_LOCALITY_EXECUTOR }));
+      } else execution.push(record({ ruleId, owner, status: "completed", paths: typeResult?.evidence[ruleId]?.paths ?? [], description, executor: TYPE_LOCALITY_EXECUTOR }));
+    }
 
     if (!selected) {
       for (const application of applicationsForRules) {

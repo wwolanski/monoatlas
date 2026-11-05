@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { seedWorkspace, planRepositoryChange } from "@repoatlas/analyzer/workspace";
 
 const roots = [];
+const appScope = { kind: "application", applicationId: "client" };
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
 function fixture(architecture = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-global-library-plan-"));
@@ -12,7 +13,7 @@ function fixture(architecture = {}) {
   seedWorkspace(root, { featureName: "orders", architecture });
   return root;
 }
-const globalRequest = { kind: "configure-state", scope: { kind: "repository" }, extensions: { "global-state": true },
+const globalRequest = { kind: "configure-state", scope: appScope, extensions: { "global-state": true },
   decisions: { "global-state-engine": "zustand" } };
 
 describe("global library ownership in state plans", () => {
@@ -20,7 +21,7 @@ describe("global library ownership in state plans", () => {
     const root = fixture();
     const plan = planRepositoryChange({ root, change: globalRequest });
     expect(plan.blockers).toEqual([]);
-    const manifest = plan.operations.find((entry) => entry.path === "package.json");
+    const manifest = plan.operations.find((entry) => entry.path === "client/package.json");
     expect(JSON.parse(manifest.contents).dependencies.zustand).toBe("5.0.15");
     expect(plan.libraryIntegration.manifests[0].packages).toContainEqual(expect.objectContaining({ name: "zustand", requiredBy: ["repository"], action: "add" }));
     expect(plan.tasks.map((entry) => entry.code)).toContain("verify-library-runtime");
@@ -28,19 +29,19 @@ describe("global library ownership in state plans", () => {
   it("retains the global dependency and skips global import migration when disabling feature state", () => {
     const root = fixture({ extensions: { "global-state": true, "client-state": true },
       decisions: { "global-state-engine": "zustand", "state-engine": "zustand" } });
-    const plan = planRepositoryChange({ root, change: { kind: "configure-state", feature: "orders", extensions: { "client-state": false } } });
+    const plan = planRepositoryChange({ root, change: { kind: "configure-state", scope: appScope, feature: "orders", extensions: { "client-state": false } } });
     expect(plan.blockers).toEqual([]);
     expect(plan.libraryIntegration.existingRequirements).toContainEqual(expect.objectContaining({ name: "zustand", requiredBy: ["repository"] }));
     expect(plan.tasks.filter((entry) => entry.code === "migrate-library-import").some((entry) => entry.path.startsWith("src/app/state/"))).toBe(false);
-    expect(plan.targetContract.architecture.extensions["global-state"]).toBe(true);
+    expect(plan.targetContract.applications.client.architecture.extensions["global-state"]).toBe(true);
   });
   it("retains a feature dependency and skips feature import migration when disabling global state", () => {
     const root = fixture({ extensions: { "global-state": true, "client-state": true },
       decisions: { "global-state-engine": "zustand", "state-engine": "zustand" } });
-    const plan = planRepositoryChange({ root, change: { kind: "configure-state", scope: { kind: "repository" }, extensions: { "global-state": false } } });
+    const plan = planRepositoryChange({ root, change: { kind: "configure-state", scope: appScope, extensions: { "global-state": false } } });
     expect(plan.blockers).toEqual([]);
     expect(plan.libraryIntegration.existingRequirements).toContainEqual(expect.objectContaining({ name: "zustand", requiredBy: ["orders"] }));
     expect(plan.tasks.filter((entry) => entry.code === "migrate-library-import").some((entry) => entry.path.startsWith("src/features/orders/"))).toBe(false);
-    expect(plan.targetContract.architecture.extensions["client-state"]).toBe(true);
+    expect(plan.targetContract.applications.client.architecture.extensions["client-state"]).toBe(true);
   });
 });

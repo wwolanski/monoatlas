@@ -5,24 +5,29 @@ import { spawn } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import postcss from "postcss";
-import { parse } from "yaml";
+import { parse, stringify } from "yaml";
 import { applyRepositoryChangePlan } from "@repoatlas/analyzer";
-import { compareArchitectureChange } from "@repoatlas/analyzer/architecture";
-import { planRepositoryChange, recoverRepositoryChangePlan, seedWorkspace, validateRepositoryChangePlan } from "@repoatlas/analyzer/workspace";
-import { linkWorkspaceNodeModules } from "@tests/helpers/link-workspace-node-modules.js";
+import { materializeArchitecture, materializeRepositoryConfig } from "@repoatlas/analyzer/architecture";
+import { planRepositoryChange, recoverRepositoryChangePlan, validateRepositoryChangePlan } from "@repoatlas/analyzer/workspace";
 
 const roots = [];
 
 function createRoot(options = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-configure-architecture-"));
   roots.push(root);
-  seedWorkspace(root, {
-    featureName: "orders",
-    applications: { client: { kind: "react-client", root: "client" } },
-    architecture: { version: 2, extensions: { "global-styles": false }, features: { orders: {} } },
-    ...options,
-  });
-  linkWorkspaceNodeModules(root);
+  const applications = { client: { workspaceId: "client", profile: { id: "react-client", version: 1 },
+    units: ["orders"], architecture: materializeArchitecture({ extensions: { "global-styles": false } }, { featureNames: ["orders"] }),
+    testing: null, scaffolding: null, rules: {} } };
+  const config = materializeRepositoryConfig({ workspaces: { client: { root: "client", manifest: "client/package.json" } },
+    applications, packages: {}, unmanaged: {} });
+  if (options.architecture) config.applications.client.architecture = materializeArchitecture(options.architecture, { featureNames: ["orders"] });
+  write(root, ".repoatlas/config.yaml", stringify(config));
+  write(root, "package.json", `${JSON.stringify({ name: "fixture", private: true, type: "module", workspaces: ["client"] }, null, 2)}\n`);
+  write(root, "client/package.json", `${JSON.stringify({ name: "@example/client", private: true, type: "module" }, null, 2)}\n`);
+  write(root, "client/tsconfig.json", `${JSON.stringify({ compilerOptions: { composite: true, jsx: "react-jsx" }, include: ["src"] }, null, 2)}\n`);
+  write(root, "client/src/main.tsx", "export {};\n");
+  write(root, "client/src/app/main.tsx", "export {};\n");
+  write(root, "client/src/features/orders/index.ts", "export {};\n");
   return root;
 }
 
@@ -57,23 +62,10 @@ function snapshot(root) {
 function stylesRequest(extension, organization) {
   return {
     kind: "configure-architecture",
-    scope: { kind: "repository" },
+    scope: { kind: "application", applicationId: "client" },
     ...(extension === undefined ? {} : { extensions: { "global-styles": extension } }),
     ...(organization === undefined ? {} : { decisions: { "global-style-organization": organization } }),
   };
-}
-
-function compareAgainstPlan(root, plan) {
-  const comparison = compareArchitectureChange({
-    contract: readConfig(root),
-    change: plan.change,
-    observation: {
-      entries: plan.preconditions,
-      imports: plan.impact.imports,
-      limitations: plan.limitations,
-    },
-  });
-  return comparison;
 }
 
 async function interruptAfterGlobalStylesFile(root, plan) {
@@ -105,7 +97,7 @@ describe("configure-architecture repository transitions", () => {
     const globalsPath = "client/src/shared/ui/styles/globals.css";
     const operation = plan.operations.find((entry) => entry.kind === "create-file" && entry.path === globalsPath);
 
-    expect(plan.contractTransition).toMatchObject({ id: "global-styles" });
+    expect(plan.architectureReview.contractTransition).toMatchObject({ id: "global-styles" });
     expect(plan.scope.path).toBe("client/src/shared/ui/styles");
     expect(operation?.contents).toEqual(expect.any(String));
     expect(() => postcss.parse(operation.contents, { from: globalsPath })).not.toThrow();
@@ -121,7 +113,7 @@ describe("configure-architecture repository transitions", () => {
 
     expect(await applyRepositoryChangePlan({ root, plan })).toMatchObject({ ok: true, status: "requires-work" });
     expect(fs.readFileSync(path.join(root, globalsPath), "utf8")).toBe(operation.contents);
-    expect(readConfig(root).architecture.decisions["global-style-organization"]).toBe("split");
+    expect(readConfig(root).applications.client.architecture.decisions["global-style-organization"]).toBe("split");
   }, 30000);
 
   it("preserves existing CSS across single-to-split, split-to-single, and disable transitions", async () => {
@@ -138,47 +130,42 @@ describe("configure-architecture repository transitions", () => {
     expect(await applyRepositoryChangePlan({ root, plan: enable })).toMatchObject({ ok: true, status: "requires-work" });
 
     const unchanged = planRepositoryChange({ root, change: stylesRequest(true, "single-file") });
-    expect(unchanged.status).toBe("requires-work");
+    expect(unchanged.status).toBe("manual");
     expect(unchanged.operations).toEqual([]);
     expect(unchanged.tasks.map((entry) => entry.code)).toEqual(expect.arrayContaining([
       "review-global-style-ownership", "reconcile-global-style-imports", "verify-style-behavior",
     ]));
 
     const split = planRepositoryChange({ root, change: stylesRequest(undefined, "split") });
-    expect(split.contractTransition).toMatchObject({ id: "global-styles" });
+    expect(split.architectureReview.contractTransition).toMatchObject({ id: "global-styles" });
     expect(split.operations.map((entry) => entry.kind)).toEqual(["update-config"]);
     expect(await applyRepositoryChangePlan({ root, plan: split })).toMatchObject({ ok: true, status: "requires-work" });
 
     const single = planRepositoryChange({ root, change: stylesRequest(undefined, "single-file") });
     expect(single.operations.map((entry) => entry.kind)).toEqual(["update-config"]);
     expect(await applyRepositoryChangePlan({ root, plan: single })).toMatchObject({ ok: true, status: "requires-work" });
-    expect(readConfig(root).architecture.decisions["global-style-organization"]).toBe("single-file");
+    expect(readConfig(root).applications.client.architecture.decisions["global-style-organization"]).toBe("single-file");
 
     const disable = planRepositoryChange({ root, change: stylesRequest(false) });
     expect(disable.operations.map((entry) => entry.kind)).toEqual(["update-config"]);
     expect(await applyRepositoryChangePlan({ root, plan: disable })).toMatchObject({ ok: true, status: "requires-work" });
-    expect(readConfig(root).architecture.extensions["global-styles"]).toBe(false);
+    expect(readConfig(root).applications.client.architecture.extensions["global-styles"]).toBe(false);
     for (const [file, bytes] of expected) expect(fs.readFileSync(path.join(root, file)).equals(bytes), file).toBe(true);
   }, 30000);
 
-  it("uses the same contract-transition tasks as the pure comparison for the supplied observation", () => {
+  it("uses observed imports and required boundaries when planning the global stylesheet", () => {
     const root = createRoot();
     const imported = "client/src/shared/ui/styles/custom.css";
     write(root, imported, ".custom { color: teal; }\n");
     write(root, "client/src/main.tsx", 'import "./shared/ui/styles/custom.css";\n');
     const plan = planRepositoryChange({ root, change: stylesRequest(true, "split") });
-    const comparison = compareAgainstPlan(root, plan);
-    expect(comparison.contractTransition.tasks).toEqual(plan.contractTransition.tasks);
-
-    const requirements = comparison.requirements.filter((entry) => entry.required);
-    for (const requirement of requirements) {
-      const created = plan.operations.find((operation) => operation.path === requirement.path &&
-        operation.kind === (requirement.kind === "directory" ? "create-directory" : "create-file"));
-      if (requirement.path === "client/src/shared/ui/styles/globals.css") {
-        expect(created).toMatchObject({ contents: requirement.content, automatic: true });
-      }
-    }
-    expect(requirements.some((entry) => entry.path === "client/src/shared/ui/styles/globals.css")).toBe(true);
+    expect(plan.preconditions.map((entry) => entry.path)).toContain(imported);
+    expect(plan.impact.imports).toContainEqual(expect.objectContaining({
+      path: "client/src/main.tsx", specifier: "./shared/ui/styles/custom.css",
+    }));
+    expect(plan.operations).toContainEqual(expect.objectContaining({
+      kind: "create-file", path: "client/src/shared/ui/styles/globals.css", automatic: true,
+    }));
   });
 
   it("invalidates plans for CSS or incoming importer changes and rejects target path collisions", async () => {
@@ -224,8 +211,8 @@ describe("configure-architecture repository transitions", () => {
     expect(await applyRepositoryChangePlan({ root, plan })).toMatchObject({ ok: true, status: "requires-work" });
     const configPath = path.join(root, ".repoatlas/config.yaml");
     const managed = readConfig(root);
-    managed.architecture.decisions["global-style-organization"] = "single-file";
-    fs.writeFileSync(configPath, JSON.stringify(managed, null, 2) + "\n");
+    managed.applications.client.architecture.decisions["global-style-organization"] = "single-file";
+    fs.writeFileSync(configPath, stringify(managed));
     const applied = fs.readFileSync(configPath, "utf8");
     const replay = await applyRepositoryChangePlan({ root, plan });
     expect(replay).toMatchObject({ ok: false, status: "rejected" });

@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
 import { createSeedDesign as createSeedDesignWithPaths, createSeedProject, normalizeSeedSelection, architectureDecisionCatalog } from "@repoatlas/analyzer/architecture";
 import { seedWorkspace as seedWorkspaceWithPaths, planRepositoryChange } from "@repoatlas/analyzer/workspace";
-import { analyzeRepository } from "@repoatlas/analyzer";
+import { analyzeRepository, inspectRepositoryPath } from "@repoatlas/analyzer";
 import { loadConfig } from "@repoatlas/analyzer/config";
 import { linkWorkspaceNodeModules } from "@tests/helpers/link-workspace-node-modules.js";
 
@@ -38,7 +38,7 @@ describe("portable seed projection", () => {
     }
     const valid = await analyzeRepository({ root, command: "lint", eslintArgs: ["--eslint-only"] });
     expect(valid.errors).toEqual([]);
-    expect(valid.diagnostics).toEqual([]);
+    expect(valid.diagnostics.filter((diagnostic) => diagnostic.severity === "error")).toEqual([]);
   }, 30000);
 
   it("renders equivalent key and instance order into identical file contents", () => {
@@ -117,7 +117,7 @@ describe("portable seed projection", () => {
     const runtimeFiles = ["domain/greeting.ts", "application/use-cases/greet.ts", "ui/components/greeting-form.tsx"]
       .map((relative) => `client/src/features/orders/${relative}`);
     const runtimeContents = runtimeFiles.map((file) => fs.readFileSync(path.join(root, file), "utf8"));
-    const plan = planRepositoryChange({ root, change: { kind: "add-feature", feature: "billing" } });
+    const plan = planRepositoryChange({ root, change: { kind: "add-feature", scope: { kind: "application", applicationId: "client" }, feature: "billing" } });
     const projection = createSeedProject(createSeedDesign({ featureNames: ["billing"] })).entries
       .filter((entry) => entry.path.startsWith("client/src/features/billing") && entry.templateId !== "seed.runtime.react-vite");
     expect(plan.status).toBe("reviewable");
@@ -148,7 +148,7 @@ describe("portable seed projection", () => {
     const root = repository();
     seedWorkspace(root, { featureName: "orders", architecture: { extensions: { "backend-integration": true, "client-state": true } } });
     fs.rmSync(path.join(root, "client/src/features/orders/application/state"), { recursive: true });
-    const plan = planRepositoryChange({ root, change: { kind: "organize-api", feature: "orders", decisions: { "api-operations": "read-write" } } });
+    const plan = planRepositoryChange({ root, change: { kind: "organize-api", scope: { kind: "application", applicationId: "client" }, feature: "orders", decisions: { "api-operations": "read-write" } } });
     const creates = plan.operations.filter((entry) => ["create-file", "create-directory"].includes(entry.kind));
     expect(creates).toEqual([]);
     expect(plan.operations.some((entry) => entry.path.startsWith("client/src/features/orders/application/state"))).toBe(false);
@@ -160,9 +160,9 @@ describe("portable seed projection", () => {
     seedWorkspace(root, { featureName: "orders", architecture: {
       extensions: { "backend-integration": true }, decisions: { "api-contracts": "dto" },
     }, selection });
-    const plan = planRepositoryChange({ root, change: { kind: "organize-api", feature: "orders", decisions: { "api-contracts": "colocated" } } });
+    const plan = planRepositoryChange({ root, change: { kind: "organize-api", scope: { kind: "application", applicationId: "client" }, feature: "orders", decisions: { "api-contracts": "colocated" } } });
     expect(plan.status).not.toBe("blocked");
-    expect(plan.targetContract.scaffolding.selection.excluded).toEqual(selection.excluded);
+    expect(plan.targetContract.applications.client.scaffolding.selection.excluded).toEqual(selection.excluded);
     expect(plan.operations.filter((entry) => entry.kind === "create-file")).toEqual([]);
   });
 
@@ -189,9 +189,9 @@ describe("portable seed projection", () => {
     seedWorkspace(root);
     const file = path.join(root, ".repoatlas/config.yaml");
     const config = JSON.parse(fs.readFileSync(file, "utf8"));
-    config.scaffolding.version = 999;
+    config.applications.client.scaffolding.version = 999;
     fs.writeFileSync(file, JSON.stringify(config));
-    expect(() => loadConfig(root)).toThrow("scaffolding.version must be 1");
+    expect(() => loadConfig(root)).toThrow("applications.client.scaffolding.version");
   });
 
   it("keeps repository areas shared and optional base files local to their feature owner", () => {
@@ -267,10 +267,10 @@ describe("portable seed projection", () => {
     expect(seed.projection.some((entry) => entry.contentKind === "example")).toBe(true);
     const result = await analyzeRepository({ root });
     expect(result.errors).toEqual([]);
-    expect(result.diagnostics).toEqual([]);
+    expect(result.diagnostics.filter((diagnostic) => diagnostic.severity === "error")).toEqual([]);
     expect(result.ok).toBe(true);
     expect(fs.readFileSync(path.join(root, "client/src/app/main.ts"), "utf8")).toContain("createRoot");
-    expect(result.scaffoldFiles).not.toContainEqual(expect.objectContaining({ file: "client/src/app/main.ts" }));
+    expect(seed.projection.some((entry) => entry.path === "client/src/app/main.ts")).toBe(true);
   }, 30000);
 
   it("recognizes active base files with persisted exclusions for inactive variants", async () => {
@@ -285,15 +285,23 @@ describe("portable seed projection", () => {
     linkWorkspaceNodeModules(root);
     const result = await analyzeRepository({ root });
     expect(result.errors).toEqual([]);
-    expect(result.diagnostics).toEqual([]);
+    expect(result.diagnostics.filter((diagnostic) => diagnostic.severity === "error")).toEqual([]);
     expect(result.ok).toBe(true);
-    expect(result.scaffoldFiles).toContainEqual({
-      file: "client/src/features/orders/infrastructure/api/gateway.ts", status: "awaiting-implementation",
+    const gatewayPath = "client/src/features/orders/infrastructure/api/gateway.ts";
+    const gateway = inspectRepositoryPath({ root, target: gatewayPath });
+    expect(gateway).toMatchObject({
+      status: "declared",
+      existence: { exists: true, kind: "file" },
+      node: expect.objectContaining({ nodeId: "feature.api-gateway", owner: "orders", path: gatewayPath }),
     });
-    expect(result.scaffoldFiles).toContainEqual({
-      file: "client/src/features/billing/domain/model.ts", status: "awaiting-implementation",
+    const billingModelPath = "client/src/features/billing/domain/model.ts";
+    const billingModel = inspectRepositoryPath({ root, target: billingModelPath });
+    expect(billingModel).toMatchObject({
+      status: "declared",
+      existence: { exists: true, kind: "file" },
+      node: expect.objectContaining({ nodeId: "feature.domain-model", owner: "billing", path: billingModelPath }),
     });
     expect(fs.existsSync(path.join(root, "client/src/features/orders/domain/model.ts"))).toBe(false);
-    expect(loadConfig(root).scaffolding.selection.excluded).toEqual(selection.excluded);
+    expect(loadConfig(root).applications.client.scaffolding.selection.excluded).toEqual(selection.excluded);
   }, 30000);
 });

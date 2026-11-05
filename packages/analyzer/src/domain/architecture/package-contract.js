@@ -3,7 +3,7 @@ export function resolvePackageRoles(pkg, directories = null) {
   if (!pkg.policy.enabled || pkg.policy.layout === "flat") return {};
   const layers = Object.entries(pkg.policy.layers);
   if (pkg.policy.layout === "auto" && (!directories || layers.filter(([, directory]) =>
-    directories.includes(`${pkg.root}/${directory}`)).length < 2)) return {};
+    directories.includes(pkg.root === "." ? directory : `${pkg.root}/${directory}`)).length < 2)) return {};
   return { ...pkg.policy.layers };
 }
 

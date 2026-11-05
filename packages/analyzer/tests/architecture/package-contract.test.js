@@ -111,6 +111,6 @@ describe("explicit package contracts", () => {
     expect(result.role).toBe("domain");
     expect(result.package.contract.kind).toBe("pure");
     expect(result.analysis.status).toBe("not-run");
-    expect(result.coverage).toBeNull();
+    expect(result.coverage).toMatchObject({ apiVersion: "repoatlas.control-coverage/v1", analysis: { status: "not-run" } });
   });
 });

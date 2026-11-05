@@ -22,7 +22,7 @@ function fixture() {
       features: { orders: { decisions: { "api-operations": "flat" } } },
     },
   });
-  prepareReactPlatformFixture(root);
+  prepareReactPlatformFixture(root, "client/src");
   fs.writeFileSync(path.join(root, "client/src/app/main.ts"), [
     'import { createElement } from "react";',
     'import { createRoot } from "react-dom/client";',
@@ -49,16 +49,16 @@ function fixture() {
   // This migration fixture deliberately exercises a legacy colocated test.
   // It uses generic test ownership, rather than opting into the mirrored contract.
   config.applications.client.testing = null;
-  config.testing.roots = [{ path: "client/tests/features", ownership: "mirrored" }];
-  config.rules["BOUNDARY-007"] = { enabled: true, severity: null, options: { entrypoints: ["index.mjs", "index.ts"] }, exceptions: [] };
-  config.alias = "@migration/source";
+  config.tooling.testing.roots = [{ path: "client/tests/features", ownership: "mirrored" }];
+  config.applications.client.rules["BOUNDARY-007"] = { enabled: true, severity: null, options: { entrypoints: ["index.mjs", "index.ts"] }, exceptions: [] };
+  config.tooling.alias = "@migration/source";
   fs.writeFileSync(configPath, `${JSON.stringify(config, null, 2)}\n`);
 
-  const packagePath = path.join(root, "package.json");
-  const packageData = JSON.parse(fs.readFileSync(packagePath, "utf8"));
-  packageData.name = "@migration/source";
-  packageData.exports = { "./*": "./client/src/*" };
-  fs.writeFileSync(packagePath, `${JSON.stringify(packageData, null, 2)}\n`);
+  const applicationManifestPath = path.join(root, "client/package.json");
+  const applicationManifest = JSON.parse(fs.readFileSync(applicationManifestPath, "utf8"));
+  applicationManifest.name = "@migration/source";
+  applicationManifest.exports = { "./*": "./src/*" };
+  fs.writeFileSync(applicationManifestPath, `${JSON.stringify(applicationManifest, null, 2)}\n`);
   const tsconfigPath = path.join(root, "tsconfig.json");
   const tsconfig = JSON.parse(fs.readFileSync(tsconfigPath, "utf8"));
   tsconfig.compilerOptions.paths = { "@migration/source/*": ["./client/src/*"] };
@@ -104,7 +104,7 @@ function fixture() {
 }
 
 function run(root, ...args) {
-  return spawnSync(process.execPath, [cli, ...args], { cwd: root, encoding: "utf8" });
+  return spawnSync(process.execPath, [cli, ...args], { cwd: root, encoding: "utf8", timeout: 30000, maxBuffer: 32 * 1024 * 1024 });
 }
 
 function snapshot(root) {
@@ -122,6 +122,7 @@ function publicBehavior(root) {
 
 const request = {
   kind: "organize-api",
+  scope: { kind: "application", applicationId: "client" },
   feature: "orders",
   decisions: { "api-operations": "read-write" },
   moves: [
@@ -141,11 +142,12 @@ afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { force: true,
 describe("CLI API migration", () => {
   it("plans, validates, previews and applies explicit API file assignments through the CLI", () => {
     const root = fixture();
-    expect(publicBehavior(root).status).toBe(0);
-    expect(publicBehavior(root).stdout.trim()).toBe('["order:7","saved:7"]');
+    const initialBehavior = publicBehavior(root);
+    expect(initialBehavior.status, initialBehavior.stderr).toBe(0);
+    expect(initialBehavior.stdout.trim()).toBe('["order:7","saved:7"]');
     const billing = path.join(root, "client/src/features/billing");
     const billingBefore = snapshot(billing);
-    const manifestsBefore = ["package.json", "tsconfig.json"].map((name) => [name, fs.readFileSync(path.join(root, name))]);
+    const manifestsBefore = ["package.json", "client/package.json", "tsconfig.json"].map((name) => [name, fs.readFileSync(path.join(root, name))]);
     fs.writeFileSync(path.join(root, "request.json"), JSON.stringify(request));
 
     const planned = run(root, "plan", "request.json", "--save", "migration.json");
@@ -190,10 +192,10 @@ describe("CLI API migration", () => {
 
     const inspected = run(root, "inspect", "client/src/features/orders/infrastructure/api/read", "--format", "json");
     expect(inspected.status).toBe(0);
-    expect(JSON.parse(inspected.stdout)).toMatchObject({ apiVersion: "repoatlas.path-inspection/v3", status: "declared" });
+    expect(JSON.parse(inspected.stdout)).toMatchObject({ apiVersion: "repoatlas.repository-path-inspection/v1", status: "declared" });
     const checked = run(root, "check", "--format", "json");
     expect(checked.status).toBe(0);
-    expect(JSON.parse(checked.stdout)).toMatchObject({ apiVersion: "repoatlas.analysis/v1", command: "check" });
+    expect(JSON.parse(checked.stdout)).toMatchObject({ apiVersion: "repoatlas.analysis/v2", command: "check" });
   }, 30000);
 
   it.each(["ambiguous-import", "destination-collision"])("blocks %s without writing", (scenario) => {

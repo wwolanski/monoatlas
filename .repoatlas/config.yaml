@@ -1,272 +1,343 @@
-# Dogfood the feature-layered contract against the desktop application.
-# Node package boundaries and runtime cycles are checked by check:architecture.
+# One explicit repository model; web dogfood and separately checked JavaScript workspaces.
+catalogVersion: 1
+workspaces:
+  web:
+    root: apps/web
+    manifest: apps/web/package.json
+  analyzer:
+    root: packages/analyzer
+    manifest: packages/analyzer/package.json
+  cli:
+    root: packages/cli
+    manifest: packages/cli/package.json
 applications:
   web:
-    kind: react-client
-    root: apps/web
+    workspaceId: web
+    profile:
+      id: react-client
+      version: 1
+    units:
+      - architecture-explorer
+      - contract-changes
+      - registry
+      - seed-design
+    architecture:
+      profile: feature-layered
+      version: 2
+      blueprint: feature-layered
+      layers:
+        domain: domain
+        application: application
+        infrastructure: infrastructure
+        ui: ui
+        composition: composition
+      decisions:
+        global-style-organization: single-file
+        use-case-organization: flat
+        http-client: shared
+        api-operations: null
+        api-contracts: null
+        state-selectors: null
+        cache-invalidation: null
+        server-cache-library: null
+        state-engine: null
+        state-binding: null
+        state-access: null
+        ui-state-engine: null
+        ui-state-binding: null
+        ui-state-access: null
+        ui-state-selectors: null
+        ui-state-actions: null
+        workflow-engine: null
+        ui-hooks: directory
+        ui-model: directory
+        ui-model-mappers: colocated
+        ui-model-formatters: colocated
+        ui-local-state: components-and-hooks
+        state-subscriptions: null
+        ui-state-subscriptions: null
+        global-state-engine: null
+        global-state-selectors: null
+        global-state-binding: null
+        global-state-access: null
+        global-state-subscriptions: null
+      extensions:
+        ports-and-adapters: false
+        global-styles: true
+        backend-integration: false
+        client-state: false
+        server-cache: false
+        ui-state: false
+        workflow-state: false
+        global-state: false
+      features:
+        architecture-explorer:
+          decisions:
+            use-case-organization: flat
+            api-operations: null
+            api-contracts: null
+            state-selectors: null
+            cache-invalidation: null
+            server-cache-library: null
+            state-engine: null
+            state-binding: null
+            state-access: null
+            ui-state-engine: react
+            ui-state-binding: hooks
+            ui-state-access: actions
+            ui-state-selectors: directory
+            ui-state-actions: colocated
+            workflow-engine: null
+            ui-hooks: directory
+            ui-model: directory
+            ui-model-mappers: colocated
+            ui-model-formatters: colocated
+            ui-local-state: components-and-hooks
+            state-subscriptions: null
+            ui-state-subscriptions: selected
+          extensions:
+            ports-and-adapters: false
+            backend-integration: false
+            client-state: false
+            server-cache: false
+            ui-state: true
+            workflow-state: false
+          presets:
+            ui-state:
+              preset: encapsulated
+              version: 2
+        contract-changes:
+          decisions:
+            use-case-organization: flat
+            api-operations: null
+            api-contracts: null
+            state-selectors: null
+            cache-invalidation: null
+            server-cache-library: null
+            state-engine: null
+            state-binding: null
+            state-access: null
+            ui-state-engine: null
+            ui-state-binding: null
+            ui-state-access: null
+            ui-state-selectors: null
+            ui-state-actions: null
+            workflow-engine: null
+            ui-hooks: directory
+            ui-model: directory
+            ui-model-mappers: colocated
+            ui-model-formatters: colocated
+            ui-local-state: components-and-hooks
+            state-subscriptions: null
+            ui-state-subscriptions: null
+          extensions:
+            ports-and-adapters: false
+            backend-integration: false
+            client-state: false
+            server-cache: false
+            ui-state: false
+            workflow-state: false
+          presets: {}
+        registry:
+          decisions:
+            use-case-organization: flat
+            api-operations: null
+            api-contracts: null
+            state-selectors: null
+            cache-invalidation: null
+            server-cache-library: null
+            state-engine: null
+            state-binding: null
+            state-access: null
+            ui-state-engine: null
+            ui-state-binding: null
+            ui-state-access: null
+            ui-state-selectors: null
+            ui-state-actions: null
+            workflow-engine: null
+            ui-hooks: directory
+            ui-model: directory
+            ui-model-mappers: colocated
+            ui-model-formatters: colocated
+            ui-local-state: components-and-hooks
+            state-subscriptions: null
+            ui-state-subscriptions: null
+          extensions:
+            ports-and-adapters: false
+            backend-integration: false
+            client-state: false
+            server-cache: false
+            ui-state: false
+            workflow-state: false
+          presets: {}
+        seed-design:
+          decisions:
+            use-case-organization: flat
+            api-operations: null
+            api-contracts: null
+            state-selectors: directory
+            cache-invalidation: null
+            server-cache-library: null
+            state-engine: zustand
+            state-binding: hooks
+            state-access: actions
+            ui-state-engine: null
+            ui-state-binding: null
+            ui-state-access: null
+            ui-state-selectors: null
+            ui-state-actions: null
+            workflow-engine: null
+            ui-hooks: directory
+            ui-model: directory
+            ui-model-mappers: colocated
+            ui-model-formatters: colocated
+            ui-local-state: components-and-hooks
+            state-subscriptions: atomic
+            ui-state-subscriptions: null
+          extensions:
+            ports-and-adapters: false
+            backend-integration: false
+            client-state: true
+            server-cache: false
+            ui-state: false
+            workflow-state: false
+          presets: {}
     testing:
       runner: vitest
       layout: mirrored
       environment: jsdom
       coverage: v8
-
-paths:
-  packages: null
-  tsconfig: apps/web/tsconfig.json
-
-alias: "@web"
-
-architecture:
-  profile: feature-layered
-  version: 2
-  blueprint: feature-layered
-  layers:
-    domain: domain
-    application: application
-    infrastructure: infrastructure
-    ui: ui
-    composition: composition
-  decisions:
-    global-style-organization: single-file
-    use-case-organization: flat
-    http-client: shared
-    api-operations: null
-    api-contracts: null
-    state-selectors: null
-    cache-invalidation: null
-    server-cache-library: null
-    state-engine: null
-    state-binding: null
-    state-access: null
-    ui-state-engine: null
-    ui-state-binding: null
-    ui-state-access: null
-    ui-state-selectors: null
-    ui-state-actions: null
-    workflow-engine: null
-    ui-hooks: directory
-    ui-model: directory
-    ui-model-mappers: colocated
-    ui-model-formatters: colocated
-    ui-local-state: components-and-hooks
-    state-subscriptions: null
-    ui-state-subscriptions: null
-    global-state-engine: null
-    global-state-selectors: null
-    global-state-binding: null
-    global-state-access: null
-    global-state-subscriptions: null
-  extensions:
-    ports-and-adapters: false
-    global-styles: true
-    backend-integration: false
-    client-state: false
-    server-cache: false
-    ui-state: false
-    workflow-state: false
-    global-state: false
-  features:
-    architecture-explorer:
-      decisions:
-        use-case-organization: flat
-        api-operations: null
-        api-contracts: null
-        state-selectors: null
-        cache-invalidation: null
-        server-cache-library: null
-        state-engine: null
-        state-binding: null
-        state-access: null
-        ui-state-engine: react
-        ui-state-binding: hooks
-        ui-state-access: actions
-        ui-state-selectors: directory
-        ui-state-actions: colocated
-        workflow-engine: null
-        ui-hooks: directory
-        ui-model: directory
-        ui-model-mappers: colocated
-        ui-model-formatters: colocated
-        ui-local-state: components-and-hooks
-        state-subscriptions: null
-        ui-state-subscriptions: selected
-      extensions:
-        ports-and-adapters: false
-        backend-integration: false
-        client-state: false
-        server-cache: false
-        ui-state: true
-        workflow-state: false
-      presets:
-        ui-state:
-          preset: encapsulated
-          version: 2
-    contract-changes:
-      decisions:
-        use-case-organization: flat
-        api-operations: null
-        api-contracts: null
-        state-selectors: null
-        cache-invalidation: null
-        server-cache-library: null
-        state-engine: null
-        state-binding: null
-        state-access: null
-        ui-state-engine: null
-        ui-state-binding: null
-        ui-state-access: null
-        ui-state-selectors: null
-        ui-state-actions: null
-        workflow-engine: null
-        ui-hooks: directory
-        ui-model: directory
-        ui-model-mappers: colocated
-        ui-model-formatters: colocated
-        ui-local-state: components-and-hooks
-        state-subscriptions: null
-        ui-state-subscriptions: null
-      extensions:
-        ports-and-adapters: false
-        backend-integration: false
-        client-state: false
-        server-cache: false
-        ui-state: false
-        workflow-state: false
-      presets: {}
-    registry:
-      decisions:
-        use-case-organization: flat
-        api-operations: null
-        api-contracts: null
-        state-selectors: null
-        cache-invalidation: null
-        server-cache-library: null
-        state-engine: null
-        state-binding: null
-        state-access: null
-        ui-state-engine: null
-        ui-state-binding: null
-        ui-state-access: null
-        ui-state-selectors: null
-        ui-state-actions: null
-        workflow-engine: null
-        ui-hooks: directory
-        ui-model: directory
-        ui-model-mappers: colocated
-        ui-model-formatters: colocated
-        ui-local-state: components-and-hooks
-        state-subscriptions: null
-        ui-state-subscriptions: null
-      extensions:
-        ports-and-adapters: false
-        backend-integration: false
-        client-state: false
-        server-cache: false
-        ui-state: false
-        workflow-state: false
-      presets: {}
-    seed-design:
-      decisions:
-        use-case-organization: flat
-        api-operations: null
-        api-contracts: null
-        state-selectors: directory
-        cache-invalidation: null
-        server-cache-library: null
-        state-engine: zustand
-        state-binding: hooks
-        state-access: actions
-        ui-state-engine: null
-        ui-state-binding: null
-        ui-state-access: null
-        ui-state-selectors: null
-        ui-state-actions: null
-        workflow-engine: null
-        ui-hooks: directory
-        ui-model: directory
-        ui-model-mappers: colocated
-        ui-model-formatters: colocated
-        ui-local-state: components-and-hooks
-        state-subscriptions: atomic
-        ui-state-subscriptions: null
-      extensions:
-        ports-and-adapters: false
-        backend-integration: false
-        client-state: true
-        server-cache: false
-        ui-state: false
-        workflow-state: false
-      presets: {}
-
-ignores:
-  - "**/coverage/**"
-  - "**/dist/**"
-  - "**/node_modules/**"
-  - "**/test-results/**"
-  - "**/playwright-report/**"
-  - packages/**
-  - tests/**
-  - scripts/**
-  # Historical review scripts and local scratch consumers are outside web dogfood.
-  - docs/archive/**
-  - tmp/**
-  - "*.config.js"
-  - apps/web/*.config.ts
-  - .repoatlas/**
-
-typescript:
-  manifest:
-    - apps/web/src/**/*.ts
-    - apps/web/src/**/*.tsx
-    - apps/web/tests/**/*.ts
-    - apps/web/tests/**/*.tsx
-  defaultProjectFiles: []
-  projects:
-    - apps/web/tsconfig.json
-    - apps/web/tsconfig.tools.json
-  lintProject: .repoatlas/tsconfig.eslint.json
-
-typeLocality:
-  ignoredPrefixes: []
-
-testing:
-  packages: null
-  roots: []
-  filePatterns:
-    - "**/__tests__/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}"
-    - "**/{test,tests}/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}"
-    - "**/*.{test,spec}.{cjs,cts,js,jsx,mjs,mts,ts,tsx}"
-  externalPatterns:
-    - "**/{integration,e2e,contract,contracts,acceptance}/**/*.{cjs,cts,js,jsx,\
-      mjs,mts,ts,tsx}"
-    - "**/*.{integration,e2e,contract,acceptance}.{test,spec}.{cjs,cts,js,jsx,m\
-      js,mts,ts,tsx}"
-  supportPatterns:
-    - "**/{fixtures,mocks,__mocks__,testing}/**/*.{cjs,cts,js,jsx,mjs,mts,ts,ts\
-      x}"
-
-tools:
-  eslint:
-    enabled: true
-    maxOldSpaceSizeMb: 1536
-  typecheck:
-    enabled: true
+    scaffolding: null
+    rules: {}
+packages: {}
+unmanaged:
+  analyzer:
+    workspaceId: analyzer
+    reason: Analyzer JavaScript boundaries and tests are enforced by the repository
+      architecture and JS checks.
+  cli:
+    workspaceId: cli
+    reason: CLI JavaScript boundaries and tests are enforced by the repository
+      architecture and JS checks.
+tooling:
+  paths:
+    source: apps/web/src
+    features: apps/web/src/features
+    packages: null
+    tests: apps/web/tests
+    tsconfig: apps/web/tsconfig.json
+  alias: "@web"
+  ignores:
+    - "**/coverage/**"
+    - "**/dist/**"
+    - "**/node_modules/**"
+    - "**/test-results/**"
+    - "**/playwright-report/**"
+    - packages/**
+    - tests/**
+    - scripts/**
+    - docs/archive/**
+    - tmp/**
+    - "*.config.js"
+    - apps/web/*.config.ts
+    - .repoatlas/**
+  typescript:
+    manifest:
+      - apps/web/src/**/*.ts
+      - apps/web/src/**/*.tsx
+      - apps/web/tests/**/*.ts
+      - apps/web/tests/**/*.tsx
+    defaultProjectFiles: []
     projects:
       - apps/web/tsconfig.json
       - apps/web/tsconfig.tools.json
-  knip:
-    enabled: false
-    config: knip.config.js
-    directory: null
-    project: auto
-  output:
-    format: text
-packagePolicy:
-  enabled: true
-  defaultLayout: flat
-  typeLocality: false
-  packages: {}
-rulePolicy: registry
-rules: {}
-scaffolding: null
-configVersion: 1
+    lintProject: .repoatlas/tsconfig.eslint.json
+  typeLocality:
+    ignoredPrefixes: []
+  testing:
+    packages: null
+    roots: []
+    filePatterns:
+      - "**/__tests__/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}"
+      - "**/{test,tests}/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}"
+      - "**/*.{test,spec}.{cjs,cts,js,jsx,mjs,mts,ts,tsx}"
+    externalPatterns:
+      - "**/{integration,e2e,contract,contracts,acceptance}/**/*.{cjs,cts,js,js\
+        x,mjs,mts,ts,tsx}"
+      - "**/*.{integration,e2e,contract,acceptance}.{test,spec}.{cjs,cts,js,jsx\
+        ,mjs,mts,ts,tsx}"
+    supportPatterns:
+      - "**/{fixtures,mocks,__mocks__,testing}/**/*.{cjs,cts,js,jsx,mjs,mts,ts,\
+        tsx}"
+  tools:
+    eslint:
+      enabled: true
+      maxOldSpaceSizeMb: 1536
+    typecheck:
+      enabled: true
+      projects:
+        - apps/web/tsconfig.json
+        - apps/web/tsconfig.tools.json
+    knip:
+      enabled: false
+      config: knip.config.js
+      directory: null
+      project: auto
+    output:
+      format: text
+  rulePolicy: registry
+  rules: {}
+externalPackages:
+  "@radix-ui/react-icons":
+    version: 1.3.2
+    entries:
+      .:
+        capabilities:
+          - browser
+        kind: runtime
+  "@radix-ui/themes":
+    version: 3.3.0
+    entries:
+      .:
+        capabilities:
+          - browser
+        kind: runtime
+  lucide-react:
+    version: 1.59.0
+    entries:
+      .:
+        capabilities:
+          - browser
+        kind: runtime
+  motion:
+    version: 14.4.0
+    entries:
+      ./react:
+        capabilities:
+          - browser
+        kind: runtime
+  react:
+    version: 19.3.1
+    entries:
+      .:
+        capabilities:
+          - browser
+        kind: runtime
+  react-dom:
+    version: 19.3.1
+    entries:
+      ./client:
+        capabilities:
+          - browser
+        kind: runtime
+  zustand:
+    version: 5.0.15
+    entries:
+      .:
+        capabilities:
+          - browser
+        kind: runtime
+      ./vanilla:
+        capabilities:
+          - browser
+        kind: runtime

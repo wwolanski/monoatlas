@@ -30,14 +30,16 @@ describe("candidate public contract freeze", () => {
     expect(first.packages["@repoatlas/analyzer"].manifest.exports).toBeDefined();
     expect(first.packages["@repoatlas/cli"].manifest.analyzerDependency).toBe("2.0.0");
     expect(first.packages["@repoatlas/analyzer"].publicFiles["packages/analyzer/src/public/architecture.d.ts"]).toContain("ArchitecturePolicyModel");
-    expect(first.schemas.repositoryModelConfigSchema.properties.configVersion.const).toBe(2);
+    expect(first.schemas.repositoryModelConfigSchema.properties.catalogVersion.const).toBe(1);
     expect(first.catalogs.seedRuntime["react-vite"].engines.node).toBe(">=22.23.4");
     expect(first.catalogs.serverRuntime.node.engines).toBe(">=22.23.4");
     expect(first.catalogs.serverRuntime.node.reference).toBe("24.22.1");
     expect(first.modelVersions.runtime).toMatchObject({
-      analysisV2: "repoatlas.analysis/v2",
+      analysis: "repoatlas.analysis/v2",
+      execution: "repoatlas.execution/v2",
       repositoryModel: "repoatlas.repository-model/v1",
       repositoryDesign: "repoatlas.repository-design/v1",
+      repositoryPathInspection: "repoatlas.repository-path-inspection/v1",
       changePlan: "repoatlas.change-plan/v3",
     });
     expect(first.modelVersions.declaredInPublicTypes).toContain("repoatlas.server-seed-design/v1");
@@ -45,7 +47,7 @@ describe("candidate public contract freeze", () => {
 
   it.each([
     ["manifest", (snapshot) => { snapshot.packages["@repoatlas/analyzer"].manifest.engines.node = ">=999.0.0"; }],
-    ["schema", (snapshot) => { snapshot.schemas.repositoryModelConfigSchema.properties.configVersion.const = 99; }],
+    ["schema", (snapshot) => { snapshot.schemas.repositoryModelConfigSchema.properties.catalogVersion.const = 99; }],
     ["runtime catalog", (snapshot) => { snapshot.catalogs.serverRuntime.node.reference = "99.0.0"; }],
     ["model API version", (snapshot) => { snapshot.modelVersions.runtime.repositoryDesign = "repoatlas.repository-design/v99"; }],
     ["registry atom", (snapshot) => { snapshot.registry.find(({ id }) => id === "TYPECHECK-001").remediation += " Review the project config."; }],

@@ -457,5 +457,6 @@ export function OrdersFeature(): ReactElement {
   }
 
   return { entries: output, features, bindings, providers,
-    tooling: createQuerySeedTooling(`${design.paths.tests}/e2e`, features, selectedExamples[0]?.id) };
+    tooling: createQuerySeedTooling(`${design.paths.tests}/e2e`, features, selectedExamples[0]?.id,
+      Object.values(design.applications ?? {})[0]?.root ?? ".") };
 }

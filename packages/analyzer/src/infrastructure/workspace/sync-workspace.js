@@ -86,18 +86,6 @@ function readState(file, source) {
   return state;
 }
 
-// An older initialization has no discovery history. Only fill missing/null
-// scopes and add discovered entries; never infer that existing values are generated.
-function legacyConfigBaseline(current) {
-  return {
-    ...(current.paths ? {
-      paths: Object.fromEntries(["features", "packages", "tests"]
-        .filter((key) => current.paths[key] === null)
-        .map((key) => [key, null])),
-    } : {}),
-  };
-}
-
 function updateYamlNode(document, keys, value) {
   const node = document.getIn(keys, true);
   if (value === undefined) {
@@ -180,30 +168,43 @@ export function syncWorkspace(root = process.cwd(), { dryRun = false } = {}) {
   // Validate the input before planning writes. Layout validation is deliberately
   // deferred: stale paths are precisely what synchronization can repair.
   const resolvedConfig = loadConfig(repositoryRoot);
-  if (resolvedConfig.configVersion === 2) throw new TypeError("Workspace synchronization for configuration v2 requires the monorepo discovery/change contract. No files were written; inspect or edit the explicit repository design.");
   const statePath = path.join(directory, SYNC_STATE_FILE);
   const stateSource = fs.existsSync(statePath) ? fs.readFileSync(statePath, "utf8") : null;
   const previous = readState(statePath, stateSource);
   const configSource = fs.readFileSync(configPath, "utf8");
   const currentConfig = parseScaffoldFile("config.yaml", configSource);
-  const hasApplications = currentConfig.applications !== null && Object.hasOwn(currentConfig, "applications");
-  const detected = detectRepositoryLayout(repositoryRoot, hasApplications ? { paths: resolvedConfig.paths } : {});
+  // Tooling paths are explicit repository-relative executor inputs. Omit null
+  // values while discovering metadata so newly present scopes can be proposed;
+  // architecture ownership never supplies or guesses these paths.
+  const detectedPaths = Object.fromEntries(Object.entries(resolvedConfig.tooling.paths)
+    .filter(([, value]) => value !== null));
+  // Owner roots are explicit metadata scopes, independent of optional tooling
+  // paths. Unmanaged and undeclared workspaces do not supply TS projects.
+  const managedWorkspaceRoots = [
+    ...resolvedConfig.model.applications,
+    ...resolvedConfig.model.packages,
+  ].map(({ root: workspaceRoot }) => workspaceRoot);
+  const detected = detectRepositoryLayout(repositoryRoot, {
+    paths: detectedPaths,
+    managedWorkspaceRoots,
+  });
   const initialFiles = getScaffoldFiles(repositoryRoot, detected);
   const initialState = createScaffoldState(initialFiles);
-  const baseline = previous.files["config.yaml"] ?? legacyConfigBaseline(currentConfig);
-  const effectivePaths = reconcile(currentConfig.paths, baseline.paths, initialState.files["config.yaml"].paths);
-  if (hasApplications) {
-    for (const key of ["source", "features", "tests"]) effectivePaths[key] = resolvedConfig.paths[key];
-  }
-  const layout = detectRepositoryLayout(repositoryRoot, { paths: effectivePaths });
+  const baseline = previous.files["config.yaml"] ?? {};
+  const effectivePaths = reconcile(currentConfig.tooling.paths, baseline.tooling?.paths, initialState.files["config.yaml"].tooling.paths);
+  const layout = detectRepositoryLayout(repositoryRoot, {
+    paths: { ...detectedPaths, ...effectivePaths },
+    managedWorkspaceRoots,
+  });
   const knipPath = path.join(directory, "knip.json");
   const currentKnip = fs.existsSync(knipPath)
     ? parseScaffoldFile("knip.json", fs.readFileSync(knipPath, "utf8")) : {};
   layout.unmanagedScopes = [...new Set([
     ...layout.unmanagedScopes,
+    ...resolvedConfig.model.unmanaged.map(({ root: workspaceRoot }) => workspaceRoot),
     ...layout.workspaceDirectories.filter((workspace) =>
       (currentKnip.ignoreWorkspaces ?? []).some((pattern) => minimatch(workspace, pattern)) ||
-      (currentConfig.ignores ?? []).some((pattern) =>
+      (currentConfig.tooling.ignores ?? []).some((pattern) =>
         minimatch(`${workspace}/`, pattern) && minimatch(`${workspace}/src/index.ts`, pattern)),
     ),
   ])];
@@ -213,8 +214,8 @@ export function syncWorkspace(root = process.cwd(), { dryRun = false } = {}) {
     ...Object.keys(state.files).map((name) => `.repoatlas/${name}`),
     `.repoatlas/${SYNC_STATE_FILE}`,
   ], { allowMissingParents: true });
-  // Remember detected defaults for paths, not the user's custom scope choices.
-  state.files["config.yaml"].paths = initialState.files["config.yaml"].paths;
+  // Remember detected tooling defaults, not owner or architecture declarations.
+  state.files["config.yaml"].tooling.paths = initialState.files["config.yaml"].tooling.paths;
   const changes = [];
   const writes = [];
   const preserved = [];
@@ -232,16 +233,13 @@ export function syncWorkspace(root = process.cwd(), { dryRun = false } = {}) {
     const before = previous.files[name] ?? (name === "config.yaml" ? baseline : {});
     const fileChanges = [];
     const merged = structuredClone(current);
-    const fields = name === "config.yaml" && hasApplications
-      ? managedFields(name).flatMap((keys) => keys.length === 1 && keys[0] === "paths"
-        ? [["paths", "packages"], ["paths", "tsconfig"]] : [keys])
-      : managedFields(name);
+    const fields = managedFields(name);
     for (const keys of fields) {
       const value = getValue(current, keys);
       const generated = getValue(next, keys);
       const after = name === "knip.json"
         ? reconcileWorkspaces(value, getValue(before, keys), generated)
-        : name === "config.yaml" && keys.join(".") === "tools.typecheck.projects" &&
+        : name === "config.yaml" && keys.join(".") === "tooling.tools.typecheck.projects" &&
             Array.isArray(value) && Array.isArray(getValue(before, keys)) &&
             !equal(value, getValue(before, keys)) &&
             value.every((project) => !(getValue(before, keys) ?? []).includes(project))
@@ -314,6 +312,6 @@ export function syncWorkspace(root = process.cwd(), { dryRun = false } = {}) {
     changes,
     files: writes.map(({ name }) => `.repoatlas/${name}`),
     preserved,
-    legacy: !previous.files["config.yaml"],
+    baselineMissing: !previous.files["config.yaml"],
   };
 }

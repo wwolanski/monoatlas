@@ -144,12 +144,12 @@ const planScenarios = [
     seed: { featureName: "orders", applications: APPLICATIONS,
       architecture: { extensions: { "ports-and-adapters": enabled } },
       selection: { starters: false, examples: [] } },
-    change: { kind: "configure-ports-and-adapters", feature: "orders", extensions: { "ports-and-adapters": !enabled } },
+    change: { kind: "configure-ports-and-adapters", scope: { kind: "application", applicationId: "client" }, feature: "orders", extensions: { "ports-and-adapters": !enabled } },
   })),
   {
     id: "add-feature",
     seed: { featureName: "orders", applications: APPLICATIONS, selection: { starters: false, examples: [] } },
-    change: { kind: "add-feature", feature: "billing" },
+    change: { kind: "add-feature", scope: { kind: "application", applicationId: "client" }, feature: "billing" },
   },
   {
     id: "organize-api",
@@ -163,18 +163,18 @@ const planScenarios = [
       write(root, "client/src/features/orders/application/list-orders.ts", 'import { loadOrders } from "../infrastructure/api/orders.js";\nexport const listOrders = () => loadOrders();\n');
       write(root, "client/src/features/billing/infrastructure/api/read-orders.ts", 'import { loadOrders } from "@/features/orders/infrastructure/api/orders.js";\nexport const readOrders = () => loadOrders();\n');
     },
-    change: { kind: "organize-api", feature: "orders", decisions: { "api-operations": "read-write" } },
+    change: { kind: "organize-api", scope: { kind: "application", applicationId: "client" }, feature: "orders", decisions: { "api-operations": "read-write" } },
   },
   {
     id: "configure-state",
     seed: { featureName: "orders", applications: APPLICATIONS, selection: { starters: false, examples: [] } },
-    change: { kind: "configure-state", feature: "orders", extensions: { "ui-state": true }, decisions: { "ui-state-engine": "zustand" } },
+    change: { kind: "configure-state", scope: { kind: "application", applicationId: "client" }, feature: "orders", extensions: { "ui-state": true }, decisions: { "ui-state-engine": "zustand" } },
   },
   {
     id: "configure-library",
     seed: { featureName: "orders", applications: APPLICATIONS, selection: { starters: false, examples: [] } },
     change: {
-      kind: "configure-library", feature: "orders",
+      kind: "configure-library", scope: { kind: "application", applicationId: "client" }, feature: "orders",
       extensions: { "backend-integration": true, "server-cache": true },
       decisions: { "server-cache-library": "tanstack-query" },
     },
@@ -265,9 +265,9 @@ export function collectProjectionBaseline() {
   } finally {
     for (const root of roots.reverse()) fs.rmSync(root, { recursive: true, force: true });
   }
-  return {
+  return JSON.parse(JSON.stringify({
     apiVersion: "repoatlas.projection-baseline/v1", catalogFingerprint: getSeedCatalogFingerprint(), seedEntryFields, seeds, plans,
-  };
+  }));
 }
 
 function formatBaseline(value, depth = 0, key = null) {

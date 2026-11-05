@@ -5,6 +5,7 @@ import path from "node:path";
 import { afterEach, describe, it } from "vitest";
 import { ESLint } from "eslint";
 import { createConfig } from "@repoatlas/analyzer/eslint";
+import { loadConfig } from "@repoatlas/analyzer/config";
 import { materializeR0Corpus, r0ScenarioManifest } from "../../scripts/baselines/monorepo-r0-corpus.mjs";
 
 const temporaryRoots = [];
@@ -38,19 +39,21 @@ describe("R0 monorepo corpus", () => {
     assert.deepEqual(root.workspaces, ["apps/client", "packages/contracts", "packages/pure", "packages/server"]);
     assert.equal(root.name, "repoatlas-r0-root");
     assert.equal(root.dependencies, undefined);
-    assert.ok(root.devDependencies.vite);
-    assert.equal(root.scripts.dev, "vite");
-    assert.equal(root.scripts.build, "tsc --noEmit && vite build");
-    assert.equal(root.scripts.test, "vitest run --config vitest.config.js");
+    assert.equal(root.devDependencies, undefined);
+    assert.equal(root.scripts.build, "npm run build --workspaces --if-present");
+    assert.equal(root.scripts.test, "npm run test --workspaces --if-present");
     assert.deepEqual(json(first, "reference/packages/pure/package.json").dependencies, { "@r0/contracts": "0.0.0" });
     const clientPackage = json(first, "reference/apps/client/package.json");
     assert.equal(clientPackage.name, "@r0/client");
     assert.equal(clientPackage.version, "0.0.0");
     assert.equal(clientPackage.private, true);
     assert.equal(clientPackage.type, "module");
-    assert.equal(clientPackage.scripts, undefined);
     assert.equal(clientPackage.description, undefined);
-    assert.equal(clientPackage.engines, undefined);
+    assert.equal(clientPackage.engines.node, ">=22.23.4");
+    assert.equal(clientPackage.scripts.dev, "vite");
+    assert.equal(clientPackage.scripts.build, "tsc --noEmit && vite build");
+    assert.equal(clientPackage.scripts.test, "vitest run --config vitest.config.js");
+    assert.ok(clientPackage.devDependencies.vite);
     const clientDependencies = clientPackage.dependencies;
     assert.equal(clientDependencies["@r0/pure"], "0.0.0");
     assert.equal(clientDependencies.zustand, "5.0.15");
@@ -68,12 +71,13 @@ describe("R0 monorepo corpus", () => {
     const adoptionRoot = path.join(root, "adoption");
     const makeEslint = (projectRoot) => {
       const generatedConfig = json(projectRoot, ".repoatlas/config.yaml");
-      const config = { ...generatedConfig, root: projectRoot };
+      fs.writeFileSync(path.join(projectRoot, ".repoatlas/config.yaml"), JSON.stringify(generatedConfig));
+      const config = loadConfig(projectRoot);
       return {
         config,
         eslint: new ESLint({
           cwd: projectRoot,
-          overrideConfig: createConfig({ config }),
+          overrideConfig: createConfig({ config, applicationId: "client" }),
           overrideConfigFile: true,
         }),
       };

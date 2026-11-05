@@ -1,23 +1,34 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { analyzeWorkspace } from "../../src/application/analysis/analyze-workspace.js";
 import { repositoryModelConfig } from "../../../../scripts/acceptance/fixtures/repository-model.mjs";
+import { analyzeRepository as analyzePublicRepository } from "@repoatlas/analyzer";
 import { resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
+import { explicitFixtureConfig } from "../support/explicit-fixture-config.js";
 
 function setup({ scope, command = "check", apps, servers, packages, graphChanges = {} } = {}) {
+  const declaredApps = apps ?? [{ id: "storefront", workspaceId: "storefront", root: "apps/storefront", units: ["orders"] },
+    { id: "admin", workspaceId: "admin", root: "apps/admin", units: ["users"] }];
   const config = repositoryModelConfig({
-    apps: apps ?? [{ id: "storefront", workspaceId: "storefront", root: "apps/storefront", units: ["orders"] },
-      { id: "admin", workspaceId: "admin", root: "apps/admin", units: ["users"] }],
+    apps: declaredApps,
     servers: servers ?? [{ id: "api", workspaceId: "api", root: "services/api", units: ["orders"] }],
     packages: packages ?? [], unmanaged: [],
   });
+  for (const app of declaredApps) if (app.rules) config.applications[app.id].rules = app.rules;
+  for (const app of declaredApps) {
+    if (app.root === ".") config.workspaces[app.workspaceId].manifest = "package.json";
+  }
   config.model = resolveRepositoryModel(config);
   const nodes = [
     { id: "$root", workspaceId: "$root", root: ".", owner: { kind: "repository" }, managed: true,
       manifestPath: "package.json", manifest: { name: "fixture" } },
     ...config.model.applications.map((app) => ({ id: app.workspaceId, workspaceId: app.workspaceId, root: app.root,
-      owner: app.owner, managed: true, manifestPath: `${app.root}/package.json`, manifest: { name: `@fixture/${app.id}` } })),
+      owner: app.owner, managed: true,
+      manifestPath: app.root === "." ? "package.json" : `${app.root}/package.json`, manifest: { name: `@fixture/${app.id}` } })),
   ];
-  const files = config.model.applications.map((app) => ({ path: `${app.root}/src/main.ts`, workspaceId: app.workspaceId, owner: app.owner }));
+  const files = config.model.applications.map((app) => ({ path: app.root === "." ? "src/main.ts" : `${app.root}/src/main.ts`, workspaceId: app.workspaceId, owner: app.owner }));
   const inventory = { nodes, files, excluded: [], issues: [] };
   const graph = { apiVersion: "repoatlas.workspace-graph/v1", nodes, edges: [], manifests: [], projects: [],
     unknown: [], errors: [], prerequisites: [], ...graphChanges };
@@ -37,6 +48,30 @@ function setup({ scope, command = "check", apps, servers, packages, graphChanges
 const ids = (apps) => apps.map((app) => app.id).sort();
 
 describe("R10 workspace analysis execution and scope", () => {
+  it("resolves native rule controls from the deepest declared owner, including a root application", async () => {
+    const { operations, context } = setup({ apps: [
+      { id: "root-app", workspaceId: "root-app", root: ".", units: ["orders"], rules: { "DEPS-003": false } },
+      { id: "nested-app", workspaceId: "nested-app", root: "apps/admin", units: ["users"], rules: { "DEPS-003": true } },
+    ] });
+
+    const result = await analyzeWorkspace(operations, context);
+    const statusByOwner = Object.fromEntries(result.execution.records.filter(({ ruleId }) => ruleId === "DEPS-003")
+      .map(({ owner, status }) => [owner.workspaceId, status]));
+
+    expect(statusByOwner).toMatchObject({ "root-app": "disabled", "nested-app": "completed" });
+  });
+
+  it("retains a source-symlink discovery issue when no native checker produced STRUCTURE-003", async () => {
+    const { operations, context, inventory } = setup();
+    inventory.issues.push({ field: "apps/storefront/src/link", code: "source-symlink", message: "Source symlink was not traversed." });
+
+    const result = await analyzeWorkspace(operations, context);
+
+    expect(result.errors).toEqual(expect.arrayContaining([
+      expect.objectContaining({ stage: "workspace-discovery", field: "apps/storefront/src/link", code: "source-symlink" }),
+    ]));
+  });
+
   it("narrows client/server inputs to selected apps and marks omitted owners not-selected", async () => {
     const { operations, context } = setup({ scope: { mode: "selected", owners: ["storefront", "api"] } });
     operations.runClients.mockImplementation(async ({ config }) => ({ diagnostics: [], errors: [], execution: [],
@@ -47,6 +82,11 @@ describe("R10 workspace analysis execution and scope", () => {
     const result = await analyzeWorkspace(operations, context);
 
     expect(operations.runClients.mock.results[0].value).toBeInstanceOf(Promise);
+    expect(result).toMatchObject({
+      apiVersion: "repoatlas.analysis/v2",
+      execution: { apiVersion: "repoatlas.execution/v2" },
+      coverage: { apiVersion: "repoatlas.workspace-coverage/v1" },
+    });
     const owners = Object.fromEntries(result.coverage.owners.map(({ workspaceId, status }) => [workspaceId, status]));
     expect(owners).toMatchObject({ storefront: "selected", api: "selected", admin: "not-selected" });
     expect(result.execution.records).toEqual(expect.arrayContaining([
@@ -199,5 +239,39 @@ describe("R10 workspace analysis execution and scope", () => {
       message: expect.stringContaining("unknown managed workspace") })]));
     expect(result.ok).toBe(false);
     expect(result.coverage).toBeNull();
+  });
+
+  it("reports a test-root symlink through native execution without failing discovery", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-r10-symlink-"));
+    try {
+      fs.mkdirSync(path.join(root, ".repoatlas"));
+      fs.mkdirSync(path.join(root, "tests"));
+      fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "symlink-fixture", type: "module" }));
+      fs.writeFileSync(path.join(root, "tsconfig.json"), JSON.stringify({ include: ["src/**/*.ts"] }));
+      fs.writeFileSync(path.join(root, "outside.test.js"), "export {};\n");
+      fs.symlinkSync("../outside.test.js", path.join(root, "tests", "linked.test.js"));
+      const config = explicitFixtureConfig({
+        applicationRoot: ".",
+        paths: { tsconfig: "tsconfig.json" },
+        testing: { client: { runner: "vitest", layout: "mirrored", environment: "jsdom", coverage: "v8" } },
+        tools: { typecheck: { enabled: false }, knip: { enabled: false } },
+      });
+      fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(config));
+
+      const result = await analyzePublicRepository({ root, command: "repo" });
+
+      expect(result.errors).toEqual([]);
+      expect(result.diagnostics).toContainEqual(expect.objectContaining({
+        ruleId: "STRUCTURE-003", evidence: { path: "tests/linked.test.js", kind: "symbolic-link" },
+      }));
+      expect(result.execution.records).toContainEqual(expect.objectContaining({
+        executor: expect.objectContaining({ provider: "repoatlas", integration: "native", rule: "repository-symlink" }),
+        ruleId: "STRUCTURE-003", owner: expect.objectContaining({ kind: "application", applicationId: "client" }),
+        status: "completed", scope: expect.objectContaining({ coverage: "observed",
+          paths: expect.arrayContaining([expect.stringMatching(/(?:^|\/)tests\/linked\.test\.js$/)]) }),
+      }));
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   });
 });

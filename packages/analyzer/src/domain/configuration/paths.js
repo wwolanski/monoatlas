@@ -1,5 +1,5 @@
 /** Lexical POSIX paths for configuration values; never consult the host filesystem. */
-export function isAbsolutePath(value) {
+function isAbsolutePath(value) {
   return value.startsWith("/");
 }
 

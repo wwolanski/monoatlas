@@ -2,6 +2,7 @@ import semver from "semver";
 
 import { createReferenceArchitecture } from "#src/domain/architecture/reference.js";
 import { libraryIntegrationCatalog, resolveLibraryIntegrations } from "#src/domain/architecture/library-integrations.js";
+import { generatedBrowserPackageContracts } from "#src/domain/architecture/generated-external-packages.js";
 
 const omittedDirectories = new Set(["node_modules", ".git", "dist", "coverage", ".repoatlas"]);
 const sourceFile = /\.[cm]?[jt]sx?$/i;
@@ -168,6 +169,65 @@ function addStructureOperations(root, structures, plannedOperations, blockers, o
         reason: { code: "library-integration-structure", message: `Create the required ${structure.role} boundary for ${structure.integration}.` } });
     }
   }
+}
+
+/** Add only exact generated package contracts supported by the reviewed manifest plan. */
+export function authorApplicationExternalPackageContracts(context, comparison) {
+  const libraryPlan = comparison.libraryIntegration;
+  const transitions = libraryPlan?.transitions;
+  if (!Array.isArray(transitions)) return;
+  const selected = new Set(transitions.filter((entry) => entry.after).flatMap(({ id }) =>
+    (libraryIntegrationCatalog.integrations[id]?.packages ?? [])
+      .filter((entry) => entry.manifestFields.includes("dependencies")).map((entry) => entry.name)));
+  if (!selected.size) return;
+
+  const generated = generatedBrowserPackageContracts(comparison.targetContract.architecture);
+  const packagePlans = (libraryPlan.manifests ?? []).flatMap((manifest) => manifest.packages ?? []);
+  const declarations = new Map();
+  for (const entry of packagePlans) {
+    const range = entry.action === "add" ? entry.declaration?.range
+      : entry.action === "preserve" && entry.declarations?.length === 1 ? entry.declarations[0].range : null;
+    const versions = declarations.get(entry.name) ?? new Set();
+    versions.add(range);
+    declarations.set(entry.name, versions);
+  }
+  const target = context.target;
+  let externalPackages = target.externalPackages;
+  for (const name of selected) {
+    const desired = generated[name];
+    if (!desired) continue;
+    const plannedVersions = [...(declarations.get(name) ?? [])];
+    const plannedVersion = plannedVersions.length === 1 ? plannedVersions[0] : null;
+    if (plannedVersion !== desired.version) {
+      context.task("external-package-version-review", `externalPackages.${name}`,
+        `The selected integration plans ${JSON.stringify(plannedVersion ?? "no exact version")} for ${name}; review its installed version before declaring generated browser capabilities for ${desired.version}.`);
+      continue;
+    }
+
+    externalPackages ??= {};
+    const current = externalPackages[name];
+    if (!current) {
+      externalPackages[name] = structuredClone(desired);
+      continue;
+    }
+    if (current.version !== desired.version) {
+      context.task("external-package-contract-review", `externalPackages.${name}`,
+        `The existing ${name} capability declaration uses version ${current.version}, while the reviewed package plan requires ${desired.version}; preserve the authored declaration and reconcile it with the installed package.`);
+      continue;
+    }
+    for (const [entryPath, entry] of Object.entries(desired.entries)) {
+      const authored = current.entries[entryPath];
+      if (!authored) current.entries[entryPath] = structuredClone(entry);
+      else if (authored.kind !== entry.kind || JSON.stringify(authored.capabilities) !== JSON.stringify(entry.capabilities)) {
+        const entryField = entryPath === "."
+          ? `externalPackages.${name}.entries["."]`
+          : `externalPackages.${name}.entries.${entryPath}`;
+        context.task("external-package-contract-review", entryField,
+          `The existing ${name} entry ${entryPath} declares different capabilities; preserve it and review the installed entry contract.`);
+      }
+    }
+  }
+  if (externalPackages && externalPackages !== target.externalPackages) target.externalPackages = externalPackages;
 }
 
 /** Plan package declarations and import evidence for the selected architectural scope. */

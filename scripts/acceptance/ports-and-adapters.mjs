@@ -112,17 +112,17 @@ try {
   // Keep two feature owners in one consumer so the feature-level switch can be
   // compared with an otherwise identical feature that remains opted out.
   const initialConfig = parseYaml(fs.readFileSync(path.join(consumer, ".repoatlas/config.yaml"), "utf8"));
-  assert.equal(initialConfig.architecture.extensions["ports-and-adapters"], false,
+  assert.equal(initialConfig.applications.client.architecture.extensions["ports-and-adapters"], false,
     "explicit ports must be disabled by default");
-  assert.equal(initialConfig.architecture.features.orders.extensions["ports-and-adapters"], false,
+  assert.equal(initialConfig.applications.client.architecture.features.orders.extensions["ports-and-adapters"], false,
     "the seeded feature must inherit the disabled default");
     assert.equal(fs.existsSync(path.join(consumer, orders, "application/ports")), false,
     "the default seed must not add a ports directory while ports-and-adapters is off");
   saveConfig((config) => {
-    config.architecture.features.billing = structuredClone(config.architecture.features.orders);
-    config.architecture.features.billing.extensions["ports-and-adapters"] = false;
-    const importControl = config.rules["IMPORT-002"] ?? {};
-    config.rules["IMPORT-002"] = {
+    config.applications.client.architecture.features.billing = structuredClone(config.applications.client.architecture.features.orders);
+    config.applications.client.architecture.features.billing.extensions["ports-and-adapters"] = false;
+    const importControl = config.tooling.rules["IMPORT-002"] ?? {};
+    config.tooling.rules["IMPORT-002"] = {
       enabled: true,
       severity: "error",
       exceptions: [],
@@ -189,7 +189,7 @@ try {
     fs.writeFileSync(path.join(seedRoot, "design.json"), `${JSON.stringify(design, null, 2)}\n`);
     command(["seed", "--design", "design.json"], 0, seedRoot);
     const seedConfig = parseYaml(fs.readFileSync(path.join(seedRoot, ".repoatlas/config.yaml"), "utf8"));
-    assert.equal(seedConfig.architecture.features.orders.extensions["ports-and-adapters"], enabled,
+    assert.equal(seedConfig.applications.client.architecture.features.orders.extensions["ports-and-adapters"], enabled,
       `generated seed config must preserve ports-and-adapters=${enabled} for the feature`);
     const generatedPorts = path.join(seedRoot, "client/src/features/orders/application/ports");
     assert.equal(fs.existsSync(generatedPorts), enabled,
@@ -373,6 +373,7 @@ export const adapter = billingAdapter;
   write(requestPath, `${JSON.stringify({
     kind: "configure-ports-and-adapters",
     feature: "orders",
+    scope: { kind: "application", applicationId: "client" },
     extensions: { "ports-and-adapters": true },
   }, null, 2)}\n`);
   const beforePlan = snapshotFiles();
@@ -395,10 +396,10 @@ export const adapter = billingAdapter;
   assert.equal(application.status, "requires-work");
   assert.equal(application.verification.status, "not-run");
   const appliedConfig = parseYaml(fs.readFileSync(path.join(consumer, ".repoatlas/config.yaml"), "utf8"));
-  assert.equal(appliedConfig.architecture.extensions["ports-and-adapters"], false,
+  assert.equal(appliedConfig.applications.client.architecture.extensions["ports-and-adapters"], false,
     "feature opt-in must not enable the repository-wide default");
-  assert.equal(appliedConfig.architecture.features.orders.extensions["ports-and-adapters"], true);
-  assert.equal(appliedConfig.architecture.features.billing.extensions["ports-and-adapters"], false,
+  assert.equal(appliedConfig.applications.client.architecture.features.orders.extensions["ports-and-adapters"], true);
+  assert.equal(appliedConfig.applications.client.architecture.features.billing.extensions["ports-and-adapters"], false,
     "applying one feature transition must preserve its opted-out sibling");
   const afterApply = snapshotFiles(new Set([planPath, ".repoatlas/changes"]));
   assert.deepEqual([...afterApply.keys()].sort(), [...beforePlan.keys()].sort(),
@@ -426,17 +427,17 @@ export const adapter = billingAdapter;
   // Select unrelated API options needed by the boundary fixtures. The port
   // extension itself was enabled through the installed consumer change lifecycle.
   saveConfig((config) => {
-    config.architecture.features.orders.extensions["backend-integration"] = true;
-    config.architecture.features.orders.decisions["api-operations"] = "flat";
-    config.architecture.features.orders.decisions["api-contracts"] = "dto";
+    config.applications.client.architecture.features.orders.extensions["backend-integration"] = true;
+    config.applications.client.architecture.features.orders.decisions["api-operations"] = "flat";
+    config.applications.client.architecture.features.orders.decisions["api-contracts"] = "dto";
   });
   const enabledConfig = parseYaml(fs.readFileSync(path.join(consumer, ".repoatlas/config.yaml"), "utf8"));
-  assert.equal(enabledConfig.architecture.extensions["ports-and-adapters"], false,
+  assert.equal(enabledConfig.applications.client.architecture.extensions["ports-and-adapters"], false,
     "feature opt-in must not enable the repository-wide default");
-  assert.equal(enabledConfig.architecture.features.orders.extensions["ports-and-adapters"], true);
-  assert.equal(enabledConfig.architecture.features.orders.extensions["backend-integration"], true,
+  assert.equal(enabledConfig.applications.client.architecture.features.orders.extensions["ports-and-adapters"], true);
+  assert.equal(enabledConfig.applications.client.architecture.features.orders.extensions["backend-integration"], true,
     "the technical API fixture needs its optional backend-integration boundary selected");
-  assert.equal(enabledConfig.architecture.features.billing.extensions["ports-and-adapters"], false);
+  assert.equal(enabledConfig.applications.client.architecture.features.billing.extensions["ports-and-adapters"], false);
 
   let result = lint(1);
   assert.deepEqual(diagnosticsFor(result, badTypePath).map(({ ruleId }) => ruleId), [rule],
@@ -486,6 +487,7 @@ export const adapter = billingAdapter;
   write("disable-orders-ports.request.json", `${JSON.stringify({
     kind: "configure-ports-and-adapters",
     feature: "orders",
+    scope: { kind: "application", applicationId: "client" },
     extensions: { "ports-and-adapters": false },
   }, null, 2)}\n`);
   const disablePlan = command(["plan", "disable-orders-ports.request.json", "--save", "disable-orders-ports.plan.json"]);
@@ -503,8 +505,8 @@ export const adapter = billingAdapter;
   assert.equal(disableApplication.status, "requires-work");
   assert.equal(disableApplication.verification.status, "not-run");
   const disabledConfig = parseYaml(fs.readFileSync(path.join(consumer, ".repoatlas/config.yaml"), "utf8"));
-  assert.equal(disabledConfig.architecture.features.orders.extensions["ports-and-adapters"], false);
-  assert.equal(disabledConfig.architecture.features.billing.extensions["ports-and-adapters"], false);
+  assert.equal(disabledConfig.applications.client.architecture.features.orders.extensions["ports-and-adapters"], false);
+  assert.equal(disabledConfig.applications.client.architecture.features.billing.extensions["ports-and-adapters"], false);
   const afterDisable = snapshotFiles(new Set(["disable-orders-ports.plan.json", ".repoatlas/changes"]));
   assert.deepEqual([...afterDisable.keys()].sort(), [...beforeDisableFiles.keys()].sort());
   for (const [relative, contents] of beforeDisableFiles) {
@@ -528,7 +530,7 @@ export const adapter = billingAdapter;
 
   // Enable again to exercise the full consumer-facing controls and inspection.
   saveConfig((config) => {
-    config.architecture.features.orders.extensions["ports-and-adapters"] = true;
+    config.applications.client.architecture.features.orders.extensions["ports-and-adapters"] = true;
   });
   const inspected = command(["inspect-rule", rule]);
   assert.match(JSON.stringify(inspected), new RegExp(rule));
@@ -541,7 +543,7 @@ export const adapter = billingAdapter;
 
   const warningPath = badTypePath;
   saveConfig((config) => {
-    config.rules[rule] = {
+    config.tooling.rules[rule] = {
       enabled: true,
       severity: "warning",
       options: {},
@@ -552,14 +554,14 @@ export const adapter = billingAdapter;
   assert.equal(assertOneRule(result, warningPath, rule).severity, "warning",
     "the public rule severity control must be honored");
   saveConfig((config) => {
-    config.rules[rule].severity = "error";
-    config.rules[rule].exceptions = [badTypePath];
+    config.tooling.rules[rule].severity = "error";
+    config.tooling.rules[rule].exceptions = [badTypePath];
   });
   result = lint(1);
   assert.deepEqual(diagnosticsFor(result, badTypePath), [], "the configured path exception must suppress BOUNDARY-039");
   saveConfig((config) => {
-    config.rules[rule].enabled = false;
-    config.rules[rule].exceptions = [];
+    config.tooling.rules[rule].enabled = false;
+    config.tooling.rules[rule].exceptions = [];
   });
   result = lint(1);
   assert.deepEqual(diagnosticsFor(result, badTypePath), [], "disabled BOUNDARY-039 must not report diagnostics");

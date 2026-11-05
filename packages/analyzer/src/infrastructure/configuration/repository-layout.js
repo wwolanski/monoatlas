@@ -329,7 +329,7 @@ function sourcePackageDirectory(source, packageDirectories) {
   );
 }
 
-export function detectRepositoryLayout(root, { paths = {} } = {}) {
+export function detectRepositoryLayout(root, { paths = {}, managedWorkspaceRoots } = {}) {
   const workspacePatterns = packageWorkspacePatterns(root);
   const workspaceDirectories = workspacePackageDirectories(root, workspacePatterns);
   const source = paths.source ?? detectSourceDirectory(root, workspaceDirectories);
@@ -371,7 +371,11 @@ export function detectRepositoryLayout(root, { paths = {} } = {}) {
       tsconfigFilesInDirectory(root, testRoot.path),
     ),
   ]);
-  const packageProjects = collectPackageTsconfigs(root, packages);
+  const packageProjects = managedWorkspaceRoots === undefined
+    ? collectPackageTsconfigs(root, packages)
+    : unique(managedWorkspaceRoots.flatMap((workspaceRoot) =>
+      tsconfigFilesInDirectory(root, workspaceRoot),
+    )).sort();
   const typescriptProjects = unique([...frontendProjects, ...packageProjects]);
   const primaryTsconfig = hasExistingConfiguredTsconfig
     ? configuredTsconfig

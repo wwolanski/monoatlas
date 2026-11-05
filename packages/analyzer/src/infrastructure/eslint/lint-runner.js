@@ -109,9 +109,6 @@ export function runLint({
     }
     throw new Error("RepoAtlas owns the ESLint configuration, scope, diagnostic format and failure policy; configure rules through .repoatlas. Only --fix, --fix-dry-run, --fix-type, --cache, --cache-location and --cache-strategy can be forwarded.");
   }
-  const checker = fileURLToPath(
-    new URL("../repository/check-type-locality.mjs", import.meta.url),
-  );
   const extensionChecker = fileURLToPath(
     new URL("../extensions/run-extension-check.mjs", import.meta.url),
   );
@@ -133,11 +130,6 @@ export function runLint({
         "--no-inline-config",
         ...forwardedEslintArgs,
       ],
-    },
-    {
-      name: "type-locality",
-      kind: "check",
-      args: [checker, "--format=json"],
     },
     ...validatedExtensionChecks
       .filter((check) => isRuleEnabled(ruleControls, check.ruleId))

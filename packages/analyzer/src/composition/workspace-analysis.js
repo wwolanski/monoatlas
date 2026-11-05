@@ -10,6 +10,8 @@ import { runWorkspaceSystemAnalysis } from "#src/composition/workspace-system-an
 import { runWorkspaceProviderPool } from "#src/infrastructure/repository/provider-pool.js";
 import { measureAnalysisStage, fingerprintAnalysisEvidence } from "#src/infrastructure/repository/analysis-measurement.js";
 import { describeAnalysisToolchain } from "#src/infrastructure/repository/analysis-toolchain.js";
+import { validatePolicyEffectRegistry } from "#src/composition/policy-effects.js";
+import { runWorkspaceExtensionChecks } from "#src/composition/workspace-extension-checks.js";
 
 export function analyzeRepositoryWorkspace(context) {
   return analyzeWorkspace({ discover: discoverWorkspaceInventory,
@@ -17,6 +19,8 @@ export function analyzeRepositoryWorkspace(context) {
     discoverProjects: discoverWorkspaceProjects, observe: observeWorkspaceImports, evaluate: checkWorkspaceGraph,
     runTools: runWorkspaceTools, runClients: runWorkspaceClientAnalysis, runServers: runWorkspaceServerAnalysis,
     runSystem: runWorkspaceSystemAnalysis, runProviders: runWorkspaceProviderPool,
+    runExtensionChecks: runWorkspaceExtensionChecks,
     measure: measureAnalysisStage, describeToolchain: describeAnalysisToolchain,
+    validateExtensionRegistry: (registry) => validatePolicyEffectRegistry(undefined, registry),
     evidenceFingerprint: fingerprintAnalysisEvidence }, context);
 }

@@ -24,8 +24,8 @@ const report = {
 };
 
 function setup() {
-  const config = { configVersion: 2, fingerprint: "cfg-1" };
-  const baseline = { configVersion: 2, fingerprint: "baseline" };
+  const config = { catalogVersion: 1, fingerprint: "cfg-1" };
+  const baseline = { catalogVersion: 1, fingerprint: "baseline" };
   resolveRepositoryModel.mockImplementation((value: { fingerprint: string }) => ({
     fingerprint: value.fingerprint,
     applications: [{ id: "store", root: "apps/store", owner: { kind: "application", applicationId: "store", workspaceId: "store" }, units: [

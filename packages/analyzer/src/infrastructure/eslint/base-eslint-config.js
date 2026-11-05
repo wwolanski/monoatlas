@@ -344,16 +344,19 @@ export function createBaseEslintConfig({ effectiveConfig, resolverContext, clien
     root: repositoryRoot,
   });
 
-  const typeScriptResolver = parserProject
-    ? {
-        "import-x/resolver-next": [
-          createTypeScriptImportResolver({
-            extensionAlias: { ".js": [".ts", ".tsx", ".js", ".jsx"] },
-            project: parserProject,
-          }),
-        ],
-      }
-    : {};
+  const applicationAlias = effectiveConfig.owner?.kind === "application"
+    ? { [alias]: [path.resolve(repositoryRoot, source)] } : null;
+  const typeScriptResolver = parserProject || applicationAlias ? {
+    "import-x/resolver-next": [
+      createTypeScriptImportResolver({
+        extensionAlias: { ".js": [".ts", ".tsx", ".js", ".jsx"] },
+        ...(parserProject ? { project: parserProject } : {}),
+        // JavaScript uses the explicit application alias without needing
+        // membership in a TypeScript parser program.
+        ...(applicationAlias ? { alias: applicationAlias } : {}),
+      }),
+    ],
+  } : {};
 
   const baseConfig = [
   {

@@ -6,8 +6,8 @@ import { materializeArchitecture } from "#src/domain/architecture/explicit-archi
 export const repositoryConfigurationCatalog = catalog;
 const clone = (value) => structuredClone(value);
 
-/** Authoring operation: propose a complete, reviewable document. Never called by the config reader. */
-export function materializeRepositoryConfig(input = {}, { featureNames = [] } = {}) {
+/** Private projection used by generators that still need application-local tooling values. */
+export function materializeRepositoryTooling(input = {}, { featureNames = [] } = {}) {
   const defaults = clone(catalog.defaults);
   const applications = input.applications == null ? null : normalizeApplications(input.applications);
   if (applications) for (const app of Object.values(applications)) app.testing ??= null;
@@ -43,8 +43,35 @@ export function materializeRepositoryConfig(input = {}, { featureNames = [] } = 
     selection: { starters: true, excluded: [], examples: [], ...input.scaffolding.selection },
     runtime: input.scaffolding.runtime ?? "react-vite",
   };
-  return { ...defaults, ...input, configVersion: catalog.version, applications, paths, typescript, tools, packagePolicy, testing,
+  return { ...defaults, ...input, applications, paths, typescript, tools, packagePolicy, testing,
     typeLocality: { ...defaults.typeLocality, ...input.typeLocality }, rules, scaffolding,
     architecture: materializeArchitecture(input.architecture ?? null, { featureNames }),
+  };
+}
+
+/** Authoring operation: propose a complete, reviewable repository ownership document. */
+export function materializeRepositoryConfig(input = {}) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    throw new TypeError("repository configuration proposal must be a mapping.");
+  }
+  const allowed = ["catalogVersion", "workspaces", "applications", "packages", "unmanaged", "tooling", "system", "externalPackages"];
+  for (const key of Object.keys(input)) {
+    if (!allowed.includes(key)) throw new TypeError(`repository configuration proposal has unknown field "${key}".`);
+  }
+  if (Object.hasOwn(input, "catalogVersion") && input.catalogVersion !== catalog.version) {
+    throw new TypeError(`repository configuration proposal catalogVersion must be ${catalog.version}.`);
+  }
+  const toolingProjection = materializeRepositoryTooling(input.tooling ?? {});
+  const tooling = Object.fromEntries(["paths", "alias", "ignores", "typescript", "typeLocality", "testing", "tools", "rulePolicy", "rules"]
+    .map((field) => [field, structuredClone(toolingProjection[field])]));
+  return {
+    catalogVersion: catalog.version,
+    workspaces: structuredClone(input.workspaces ?? {}),
+    applications: structuredClone(input.applications ?? {}),
+    packages: structuredClone(input.packages ?? {}),
+    unmanaged: structuredClone(input.unmanaged ?? {}),
+    tooling,
+    ...(input.system === undefined ? {} : { system: structuredClone(input.system) }),
+    ...(input.externalPackages === undefined ? {} : { externalPackages: structuredClone(input.externalPackages) }),
   };
 }

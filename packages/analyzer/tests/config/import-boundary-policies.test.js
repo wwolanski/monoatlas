@@ -59,6 +59,7 @@ fs.writeFileSync(path.join(root, "tsconfig.json"), JSON.stringify({
 const layers = { domain: "business", application: "usecases", infrastructure: "adapters", ui: "ui", composition: "wiring" };
 const baseConfig = {
   root,
+  featureNames: ["orders", "billing"],
   architecture: { profile: "feature-layered", version: 2, layers },
   paths: { source, features: `${source}/features`, packages: null, tests: "tests", tsconfig: "tsconfig.json" },
   typescript: { manifest: [] },
@@ -243,16 +244,8 @@ describe("structural import policy catalog", () => {
     ));
     expect(disabled.map(({ message }) => message.match(/^ARCH-\d{3}/)?.[0])).not.toContain("BOUNDARY-002");
 
-    const noProfile = eslintFor({ ...baseConfig, architecture: undefined, rules: {} });
-    const profileOnly = caseFor(
-      importBoundaryPolicyCatalog.policies.find(({ id }) => id === "profile-feature-depends-on-app"),
-      "feature-domain",
-      "app-composition",
-    );
-    const [result] = await noProfile.lintText(`import '@/${profileOnly.to}';\n`, {
-      filePath: path.join(root, source, "features/orders/domain/value.js"),
-    });
-    expect(result.messages.filter(({ message }) => message.startsWith("BOUNDARY-021:"))).toEqual([]);
+    expect(() => eslintFor({ ...baseConfig, architecture: null, rules: {} }))
+      .toThrow(/complete feature-layered architecture/);
   });
 
   it.each([

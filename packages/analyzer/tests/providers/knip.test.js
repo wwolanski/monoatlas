@@ -5,6 +5,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { stringify } from "yaml";
 import { materializeRepositoryConfig } from "@repoatlas/analyzer/config";
+import { explicitFixtureConfig } from "../support/explicit-fixture-config.js";
 
 import { normalizeKnipReport, runKnip } from "@/infrastructure/knip/knip.js";
 
@@ -374,10 +375,11 @@ describe("Knip provider", () => {
       project: ["src/**/*.{js,ts}"],
       rules: { dependencies: "warn" },
     }));
-    const config = materializeRepositoryConfig({
+    const config = materializeRepositoryConfig(explicitFixtureConfig({
       paths: { source: "src", features: "src/features", packages: null, tests: null },
       architecture: queryArchitecture,
-    }, { featureNames: ["orders"] });
+      featureNames: ["orders"],
+    }));
     fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), stringify(config));
     fs.writeFileSync(path.join(root, "src/main.js"), "export {};\n");
 

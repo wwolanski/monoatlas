@@ -3,19 +3,44 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { inspectRepositoryPath } from "@repoatlas/analyzer";
+import { inspectRepositoryModelPath } from "@repoatlas/analyzer/architecture";
 import { explicitFixtureConfig } from "../support/explicit-fixture-config.js";
 
 const roots = [];
 
-function fixture({ packages = {}, rules = {} } = {}) {
+function fixture({ packages = {}, rules = {}, applications } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-package-inspection-"));
   roots.push(root);
   const config = explicitFixtureConfig({
+    ...(applications ? { applications } : {}),
     paths: { source: "client/src", features: "client/src/features", packages: "packages", tests: null, tsconfig: null },
     architecture: { profile: "feature-layered", version: 2, extensions: {}, decisions: {}, features: {} },
-    packagePolicy: { enabled: true, defaultLayout: "layered", packages },
     rules,
   });
+  for (const [packageRoot, declaration] of Object.entries(packages)) {
+    const id = packageRoot === "." ? "root-package" : packageRoot.split("/").filter(Boolean).join("-");
+    config.workspaces[id] = { root: packageRoot, manifest: packageRoot === "." ? "package.json" : `${packageRoot}/package.json` };
+    config.packages[id] = {
+      workspaceId: id,
+      name: declaration.name ?? `@acme/${id}`,
+      capabilities: ["browser", "node"],
+      contract: { kind: "pure", distribution: "source", entries: {
+        ".": { source: "src/index.js", capabilities: ["browser", "node"], kind: "runtime" },
+      } },
+      policy: {
+        enabled: declaration.enabled ?? true,
+        layout: declaration.layout ?? "flat",
+        layers: {
+          domain: "src/domain", application: "src/application", infrastructure: "src/infrastructure",
+          ui: "src/ui", composition: "src/composition", ...declaration.layers,
+        },
+        sourceEntrypoints: [],
+        allowedDependencies: declaration.allowedDependencies ?? null,
+        enforcePublicImports: true,
+        typeLocality: false,
+      },
+    };
+  }
   fs.mkdirSync(path.join(root, ".repoatlas"), { recursive: true });
   fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(config));
   fs.writeFileSync(path.join(root, ".repoatlas/index.js"), 'throw new Error("Inspection must not execute repository code");\n');
@@ -39,10 +64,11 @@ describe("package repository path inspection", () => {
   it("projects custom layered package roots and semantic reviews without feature choices or execution", () => {
     const packagePath = "packages/domain-kit";
     const root = fixture({ packages: { [packagePath]: {
+      name: "@acme/domain-kit",
       layout: "layered",
       layers: { domain: "src/model", application: "src/use-cases" },
       allowedDependencies: ["date-fns"],
-    } }, rules: { "BOUNDARY-001": false, "BOUNDARY-011": { exceptions: [`${packagePath}/src/model`] } } });
+    } }, rules: { "BOUNDARY-010": false, "BOUNDARY-045": { exceptions: [`${packagePath}/src/model`] } } });
     writePackage(root, packagePath, "@acme/domain-kit", {
       "src/model/order.ts": "export {};\n",
       "src/use-cases/submit-order.ts": "export {};\n",
@@ -50,28 +76,33 @@ describe("package repository path inspection", () => {
 
     const before = fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8");
     const result = inspectRepositoryPath({ root, target: `${packagePath}/src/model` });
+    const authoredConfig = JSON.parse(before);
+    const pureResult = inspectRepositoryModelPath(authoredConfig, `${packagePath}/src/model`);
 
     expect(result).toMatchObject({
       status: "declared",
-      package: { name: "@acme/domain-kit", path: packagePath, layout: "layered", role: "domain",
-        boundary: `${packagePath}/src/model`, enabled: true, enforcePublicImports: true, allowedDependencies: ["date-fns"] },
+      package: { status: "declared", enabled: true, capabilities: ["browser", "node"], layout: "layered",
+        roles: { domain: "src/model", application: "src/use-cases" }, roleActivation: "observed",
+        contract: { kind: "pure", distribution: "source", entries: { ".": { source: "src/index.js", capabilities: ["browser", "node"], kind: "runtime" } } } },
       node: { owner: "@acme/domain-kit", role: "domain", path: `${packagePath}/src/model` },
-      feature: null,
       options: null,
       analysis: { status: "not-run" },
-      applications: { apiVersion: "repoatlas.rule-applications/v1" },
+      ruleApplications: expect.arrayContaining([
+        expect.objectContaining({ ruleId: "BOUNDARY-010", controls: expect.objectContaining({ enabled: false }) }),
+        expect.objectContaining({ ruleId: "BOUNDARY-045", controls: expect.objectContaining({ exceptions: [`${packagePath}/src/model`] }) }),
+      ]),
     });
     expect(result.context.reviews).toEqual(expect.arrayContaining([
       expect.objectContaining({ id: "package-consumer-contract" }),
       expect.objectContaining({ id: "domain-responsibility-review-0" }),
     ]));
+    expect(pureResult.context.reviews).toEqual(result.context.reviews);
+    expect(pureResult.context.reviews.map(({ id }) => id)).toContain("domain-responsibility-review-0");
     expect(result.context.decisions).toEqual([]);
     expect(result.context.presets).toEqual([]);
-    expect(result.applications.applications.some(({ owner }) => owner === "example")).toBe(false);
-    expect(result.applications.applications.every(({ execution }) => execution.status === "not-run")).toBe(true);
-    expect(result.coverage.analysis.status).toBe("not-run");
-    expect(result.coverage.rules.find(({ ruleId }) => ruleId === "BOUNDARY-001").configuration.enabled).toBe(false);
-    expect(result.coverage.rules.find(({ ruleId }) => ruleId === "BOUNDARY-011").status).toBe("excepted");
+    expect(result.ruleApplications.every(({ execution }) => execution.status === "not-run")).toBe(true);
+    expect(result.coverage.rules.find(({ ruleId }) => ruleId === "BOUNDARY-010").configuration.enabled).toBe(false);
+    expect(result.coverage.rules.find(({ ruleId }) => ruleId === "BOUNDARY-045").status).toBe("excepted");
     expect(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8")).toBe(before);
   });
 
@@ -91,30 +122,32 @@ describe("package repository path inspection", () => {
     const activeAuto = inspectRepositoryPath({ root, target: "packages/auto-layered/src/domain" });
     const inactiveAuto = inspectRepositoryPath({ root, target: "packages/auto-flat/src/domain" });
 
-    expect(flat.package).toMatchObject({ name: "@acme/flat-lib", layout: "flat", role: null, boundary: "packages/flat-lib" });
+    expect(flat.package).toMatchObject({ status: "declared", capabilities: ["browser", "node"], layout: "flat", roles: {}, roleActivation: "observed" });
     expect(flat.context.reviews.map(({ id }) => id)).toContain("package-consumer-contract");
-    expect(activeAuto.package).toMatchObject({ name: "@acme/auto-layered", layout: "auto", role: "domain" });
-    expect(inactiveAuto.package).toMatchObject({ name: "@acme/auto-flat", layout: "auto", role: null });
+    expect(flat.context.reviews.map(({ id }) => id)).not.toContain("domain-responsibility-review-0");
+    expect(activeAuto.package).toMatchObject({ status: "declared", layout: "auto", roles: expect.objectContaining({ domain: "src/domain" }), roleActivation: "observed" });
+    expect(inactiveAuto.package).toMatchObject({ status: "declared", layout: "auto", roles: {}, roleActivation: "observed" });
   });
 
   it("uses the deepest nested package as owner and reports disabled package policy without applications", () => {
-    const root = fixture({ packages: {
-      "packages/parent": { layout: "layered" },
-      "packages/parent/src/domain/nested": { enabled: false, layout: "layered" },
+    const root = fixture({ applications: {}, packages: {
+      ".": { name: "@acme/parent", layout: "layered", layers: { domain: "src/domain" } },
+      "packages/nested": { name: "@acme/nested", enabled: false, layout: "layered" },
     } });
-    writePackage(root, "packages/parent", "@acme/parent", { "src/domain/root.ts": "export {};\n" });
-    writePackage(root, "packages/parent/src/domain/nested", "@acme/nested", { "src/domain/inner.ts": "export {};\n" });
+    writePackage(root, ".", "@acme/parent", { "src/domain/root.ts": "export {};\n" });
+    writePackage(root, "packages/nested", "@acme/nested", { "src/domain/inner.ts": "export {};\n" });
 
-    const outer = inspectRepositoryPath({ root, target: "packages/parent/src/domain" });
-    const nested = inspectRepositoryPath({ root, target: "packages/parent/src/domain/nested" });
+    const outer = inspectRepositoryPath({ root, target: "src/domain" });
+    const nested = inspectRepositoryPath({ root, target: "packages/nested" });
 
-    expect(outer.package).toMatchObject({ name: "@acme/parent", path: "packages/parent", role: "domain" });
-    expect(outer.applications.applications.find(({ ruleId }) => ruleId === "BOUNDARY-011").target.excludedPaths)
-      .toContain("packages/parent/src/domain/nested");
-    expect(nested.package).toMatchObject({ name: "@acme/nested", path: "packages/parent/src/domain/nested", role: null, enabled: false });
+    expect(outer.package).toMatchObject({ status: "declared", layout: "layered", roles: expect.objectContaining({ domain: "src/domain" }) });
+    expect(outer.node).toMatchObject({ owner: "@acme/parent", path: "src/domain" });
+    expect(outer.context.reviews.map(({ id }) => id)).toEqual(["package-consumer-contract"]);
+    expect(nested.node).toMatchObject({ owner: "@acme/nested", path: "packages/nested" });
+    expect(nested.package).toMatchObject({ status: "declared", enabled: false, layout: "layered", roles: {} });
     expect(nested.context.rules).toEqual([]);
     expect(nested.context.reviews).toEqual([]);
-    expect(nested.applications.applications).toEqual([]);
-    expect(nested.coverage.analysis.status).toBe("not-run");
+    expect(nested.ruleApplications).toEqual([]);
+    expect(nested.analysis.status).toBe("not-run");
   });
 });

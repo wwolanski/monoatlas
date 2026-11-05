@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -14,8 +15,17 @@ const consumer = path.join(scratch, "consumer");
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
 const offline = process.env.REPOATLAS_ACCEPTANCE_OFFLINE !== "0";
 const timeout = Number(process.env.REPOATLAS_ACCEPTANCE_TIMEOUT_MS ?? 240_000);
+const sourceRevision = execFileSync("git", ["rev-parse", "HEAD"], { cwd: repository, encoding: "utf8" }).trim();
+const dirtyPaths = execFileSync("git", ["status", "--porcelain"], { cwd: repository, encoding: "utf8" })
+  .split("\n").filter(Boolean);
 const evidence = {
   acceptance: "R8 installed monorepo change planning and adoption",
+  command: "npm run test:acceptance:monorepo-changes",
+  capturedAt: new Date().toISOString(),
+  sourceRevision,
+  workingTree: { dirty: dirtyPaths.length > 0, changedPathCount: dirtyPaths.length,
+    note: "The installed consumer was packed from the shared working tree; HEAD identifies its base revision, while working-tree edits are represented only by the tarball hashes." },
+  publicationOrAdoption: "not performed",
   offline,
   artifacts: [],
   outcomes: [],
@@ -79,7 +89,9 @@ function packAndInstall() {
     const metadata = JSON.parse(result.stdout)[0];
     const filename = path.join(scratch, metadata.filename);
     assert.ok(fs.existsSync(filename), `npm pack did not create ${name}`);
-    evidence.artifacts.push({ name, filename: metadata.filename, size: fs.statSync(filename).size, files: metadata.files.length });
+    const tarball = fs.readFileSync(filename);
+    evidence.artifacts.push({ name, filename: metadata.filename, size: tarball.length,
+      sha256: createHash("sha256").update(tarball).digest("hex"), files: metadata.files.length });
     return filename;
   });
   run(npm, ["install", "--ignore-scripts", "--no-audit", "--no-fund", "--no-save", "--no-package-lock",
@@ -126,7 +138,7 @@ function writeRepositoryFixture(root) {
   write(root, "packages/contracts/src/http.ts", "export const httpContract = true;\n");
 }
 
-function writeV2FeatureFixture(root) {
+function writeScopedFeatureFixture(root) {
   const config = repositoryModelConfig({
     apps: [
       { id: "storefront", workspaceId: "storefront", root: "apps/storefront", units: ["orders"] },
@@ -136,6 +148,7 @@ function writeV2FeatureFixture(root) {
     packages: [{ id: "contracts", workspaceId: "contracts", root: "packages/contracts", name: "@example/contracts", capabilities: ["browser", "node"] }],
     unmanaged: [],
   });
+  config.applications.storefront.architecture.features.orders.decisions["ui-local-state"] = "components-and-hooks";
   config.packages.contracts.contract = {
     kind: "contracts",
     distribution: "source",
@@ -145,7 +158,7 @@ function writeV2FeatureFixture(root) {
   writeJson(root, ".repoatlas/config.yaml", config);
   writeJson(root, ".repoatlas/knip.json", { $schema: "https://unpkg.com/knip@6/schema.json", workspaces: {} });
   writeJson(root, "package.json", {
-    name: "v2-feature-consumer", version: "1.0.0", private: true, type: "module", packageManager: "npm@10.0.0",
+    name: "scoped-feature-consumer", version: "1.0.0", private: true, type: "module", packageManager: "npm@10.0.0",
     workspaces: ["apps/*", "packages/*"], scripts: {},
   });
   writeJson(root, "tsconfig.json", { files: [], references: [] });
@@ -168,17 +181,17 @@ function writeV2FeatureFixture(root) {
 
 function verifyInstalledChangeRequestTypes() {
   const fixture = [
-    'import type { ArchitectureChangeRequest, ArchitectureChangeScope } from "@repoatlas/analyzer/architecture";',
-    'const addFeatureV2: ArchitectureChangeRequest = { kind: "add-feature", feature: "billing", scope: { kind: "application", applicationId: "storefront" } };',
-    'const configureTestsV1: ArchitectureChangeRequest = { kind: "configure-tests", scope: { kind: "application", application: "storefront" } };',
-    'const legacyScope: ArchitectureChangeScope = { kind: "application", application: "storefront" };',
-    '// @ts-expect-error applicationId is supported only by v2 add-feature.',
-    'const invalidConfigureTests: ArchitectureChangeRequest = { kind: "configure-tests", scope: { kind: "application", applicationId: "storefront" } };',
-    '// @ts-expect-error v2 add-feature does not use the legacy application field.',
-    'const invalidLegacyFeatureScope: ArchitectureChangeRequest = { kind: "add-feature", feature: "billing", scope: { kind: "application", application: "storefront" } };',
-    '// @ts-expect-error applicationId cannot select owners for unrelated feature operations.',
-    'const invalidOtherFeatureScope: ArchitectureChangeRequest = { kind: "organize-api", feature: "billing", scope: { kind: "application", applicationId: "storefront" } };',
-    'void [addFeatureV2, configureTestsV1, legacyScope, invalidConfigureTests, invalidLegacyFeatureScope, invalidOtherFeatureScope];',
+    'import type { ArchitectureChangeRequest } from "@repoatlas/analyzer/architecture";',
+    'const addFeature: ArchitectureChangeRequest = { kind: "add-feature", feature: "billing", scope: { kind: "application", applicationId: "storefront" } };',
+    'const configureState: ArchitectureChangeRequest = { kind: "configure-state", feature: "orders", scope: { kind: "application", applicationId: "storefront" }, decisions: { "state-engine": "zustand" } };',
+    'const configureTests: ArchitectureChangeRequest = { kind: "configure-tests", scope: { kind: "application", applicationId: "storefront" }, testing: { runner: "vitest", layout: "mirrored", environment: "jsdom", coverage: "v8" } };',
+    'const configureLibrary: ArchitectureChangeRequest = { kind: "configure-library", feature: "orders", scope: { kind: "application", applicationId: "storefront" }, decisions: { "server-cache-library": "tanstack-query" } };',
+    'const organizeApi: ArchitectureChangeRequest = { kind: "organize-api", feature: "orders", scope: { kind: "application", applicationId: "storefront" }, decisions: { "api-operations": "read-write" }, moves: [] };',
+    '// @ts-expect-error planner requests require an explicit application scope.',
+    'const unscopedFeature: ArchitectureChangeRequest = { kind: "add-feature", feature: "billing" };',
+    '// @ts-expect-error application scope uses applicationId.',
+    'const invalidScopeAlias: ArchitectureChangeRequest = { kind: "add-feature", feature: "billing", scope: { kind: "application", application: "storefront" } };',
+    'void [addFeature, configureState, configureTests, configureLibrary, organizeApi, unscopedFeature, invalidScopeAlias];',
     "",
   ].join("\n");
   write(consumer, "change-request-types.ts", fixture);
@@ -304,6 +317,223 @@ async function applyChange(api, root, change, label) {
   return { plan, result };
 }
 
+async function verifyInterruptedStateRecovery(api, root, plan) {
+  const before = snapshot(root);
+  const configPath = path.join(root, ".repoatlas/config.yaml");
+  const originalConfig = fs.readFileSync(configPath, "utf8");
+  const analyzerEntry = createRequire(path.join(consumer, "package.json")).resolve("@repoatlas/analyzer");
+  const probe = `import fs from "node:fs";
+const rename = fs.renameSync;
+fs.renameSync = (from, to) => {
+  const result = rename(from, to);
+  if (to === ${JSON.stringify(configPath)}) process.exit(71);
+  return result;
+};
+const api = await import(${JSON.stringify(pathToFileURL(analyzerEntry).href)});
+await api.applyRepositoryChangePlan({ root: ${JSON.stringify(root)}, plan: ${JSON.stringify(plan)} });`;
+  const probePath = write(scratch, `interrupt-state-${plan.id.slice(7)}.mjs`, probe);
+  run(process.execPath, [probePath], root, [71]);
+  assert.notEqual(fs.readFileSync(configPath, "utf8"), originalConfig,
+    "the installed process must actually commit configuration before interruption");
+  const deadLease = ".repoatlas/.change-execution.lock";
+  const interrupted = snapshot(root).filter(([file]) => file !== deadLease && !file.startsWith(`${deadLease}/`));
+  const resumed = await api.applyRepositoryChangePlan({ root, plan });
+  assert.equal(resumed.status, "recovery-required");
+  assert.equal(fs.existsSync(path.join(root, deadLease)), false, "apply reclaims the dead process lease");
+  assert.deepEqual(snapshot(root), interrupted, "apply must preserve an interrupted transaction for recovery");
+  const preview = api.recoverRepositoryChangePlan({ root, plan, dryRun: true });
+  assert.equal(preview.status, "dry-run");
+  assert.deepEqual(snapshot(root), interrupted, "recovery dry-run must preserve interrupted writes");
+  const recovered = api.recoverRepositoryChangePlan({ root, plan });
+  assert.equal(recovered.status, "rolled-back", JSON.stringify(recovered));
+  assert.deepEqual(snapshot(root), before, "recovery must restore the full repository and all owners");
+  evidence.outcomes.push({ id: "installed-interrupted-configure-state-recovery",
+    scope: plan.change.scope, feature: plan.change.feature ?? null, planId: plan.id,
+    interruptedExitCode: 71, resumedApply: resumed.status, dryRun: preview.status,
+    recovery: recovered.status, fullTreeRestored: true });
+}
+
+async function verifyScopedStateLifecycle(api, root, parseYaml) {
+  const change = {
+    kind: "configure-state",
+    scope: { kind: "application", applicationId: "storefront" },
+    feature: "orders",
+    extensions: { "ui-state": true },
+    decisions: { "ui-state-engine": "react", "ui-local-state": "components" },
+  };
+  const initialSnapshot = snapshot(root);
+  const configBefore = parseYaml(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8"));
+  const adminManifestBefore = fs.readFileSync(path.join(root, "apps/admin/package.json"), "utf8");
+  const packageManifestBefore = fs.readFileSync(path.join(root, "packages/contracts/package.json"), "utf8");
+  const plan = api.planRepositoryChange({ root, change });
+  assert.equal(plan.status, "requires-work", JSON.stringify({ blockers: plan.blockers, tasks: plan.tasks }, null, 2));
+  assert.deepEqual(plan.change, change);
+  assert.equal(plan.scope.application, "storefront");
+  assert.equal(plan.targetContract.catalogVersion, 1);
+  assert.equal(Object.hasOwn(plan.targetContract, "configVersion"), false);
+  assert.equal(plan.targetContract.applications.storefront.architecture.features.orders.decisions["ui-local-state"], "components");
+  assert.deepEqual(plan.targetContract.applications.admin, configBefore.applications.admin);
+  assert.deepEqual(plan.targetContract.packages, configBefore.packages);
+  assert.equal(api.validateRepositoryChangePlan({ root, plan }).valid, true,
+    "installed application-scoped state plan must pass public revalidation");
+
+  for (const [label, invalidChange] of [
+    ["missing scope", { kind: "configure-state", feature: "orders", decisions: { "ui-local-state": "components" } }],
+    ["invalid scope", { ...change, scope: { kind: "package", packageId: "contracts" } }],
+  ]) {
+    assert.throws(() => api.planRepositoryChange({ root, change: invalidChange }), undefined, label);
+    assert.deepEqual(snapshot(root), initialSnapshot, label + " request must not write files");
+  }
+  for (const [label, invalidChange] of [
+    ["unknown application", { ...change, scope: { kind: "application", applicationId: "missing" } }],
+    ["unknown feature", { ...change, feature: "missing" }],
+  ]) {
+    const invalidPlan = api.planRepositoryChange({ root, change: invalidChange });
+    assert.equal(invalidPlan.status, "blocked", label + " request must remain blocked");
+    assert.deepEqual(snapshot(root), initialSnapshot, label + " request must not write files");
+  }
+
+  await verifyInterruptedStateRecovery(api, root, plan);
+  const beforePreview = snapshot(root);
+  const preview = await api.applyRepositoryChangePlan({ root, plan, dryRun: true });
+  assert.equal(preview.status, "dry-run");
+  assert.deepEqual(snapshot(root), beforePreview, "state plan dry-run must preserve every owner");
+
+  const directory = plan.operations.find(({ kind }) => kind === "create-directory")?.path;
+  assert.ok(directory, "state plan must include a safe directory operation for collision coverage");
+  write(root, directory, "user-owned file blocks planned directory creation\n");
+  const beforeCollisionApply = snapshot(root);
+  const collision = await api.applyRepositoryChangePlan({ root, plan });
+  assert.equal(collision.status, "rejected", "a file colliding with a planned directory must reject apply");
+  assert.deepEqual(snapshot(root), beforeCollisionApply, "collision rejection must preserve the colliding file and owners");
+  fs.rmSync(path.join(root, directory));
+
+  const sourcePath = "apps/storefront/src/features/orders/index.ts";
+  const originalSource = fs.readFileSync(path.join(root, sourcePath), "utf8");
+  write(root, sourcePath, "// Changed after review.\n" + originalSource);
+  const afterUserEdit = snapshot(root);
+  const stale = await api.applyRepositoryChangePlan({ root, plan });
+  assert.equal(stale.status, "rejected", "a changed observed source file must reject stale apply");
+  assert.ok(stale.issues.length > 0);
+  assert.deepEqual(snapshot(root), afterUserEdit, "stale apply must preserve the user's edited source and every owner");
+
+  const reviewedAgain = api.planRepositoryChange({ root, change });
+  assert.equal(reviewedAgain.status, "requires-work");
+  assert.equal(api.validateRepositoryChangePlan({ root, plan: reviewedAgain }).valid, true);
+  const beforeReviewedPreview = snapshot(root);
+  const reviewedPreview = await api.applyRepositoryChangePlan({ root, plan: reviewedAgain, dryRun: true });
+  assert.equal(reviewedPreview.status, "dry-run");
+  assert.deepEqual(snapshot(root), beforeReviewedPreview);
+  const applied = await api.applyRepositoryChangePlan({ root, plan: reviewedAgain });
+  assert.equal(applied.ok, true);
+  assert.equal(applied.status, "requires-work");
+  const configAfter = parseYaml(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8"));
+  assert.equal(configAfter.catalogVersion, 1);
+  assert.equal(Object.hasOwn(configAfter, "configVersion"), false);
+  assert.equal(configAfter.applications.storefront.architecture.features.orders.decisions["ui-local-state"], "components");
+  assert.equal(configAfter.applications.storefront.architecture.features.orders.extensions["ui-state"], true);
+  assert.deepEqual(configAfter.applications.admin, configBefore.applications.admin);
+  assert.deepEqual(configAfter.packages, configBefore.packages);
+  assert.equal(fs.readFileSync(path.join(root, "apps/admin/package.json"), "utf8"), adminManifestBefore);
+  assert.equal(fs.readFileSync(path.join(root, "packages/contracts/package.json"), "utf8"), packageManifestBefore);
+  assert.ok(fs.existsSync(path.join(root, "apps/storefront/src/features/orders/ui/state/store")));
+
+  const beforeRecovery = snapshot(root);
+  const recovery = await api.recoverRepositoryChangePlan({ root, plan: reviewedAgain });
+  assert.equal(recovery.status, "requires-work");
+  assert.deepEqual(snapshot(root), beforeRecovery,
+    "recovery recognizes a completed requires-work plan without treating it as proof of interrupted rollback");
+  evidence.outcomes.push({
+    id: "installed-scoped-configure-state-lifecycle",
+    selectedApplication: "storefront",
+    feature: "orders",
+    requestedPolicy: "components",
+    validation: "passed",
+    dryRunPreserved: true,
+    collisionApply: collision.status,
+    staleApply: stale.status,
+    apply: applied.status,
+    recovery: recovery.status,
+    preservedOwners: ["admin", "contracts"],
+    interruptedRecovery: "rolled-back; full repository restored",
+    limitation: "Semantic integration tasks remain explicitly unverified at runtime.",
+  });
+}
+
+async function verifyApplicationStateLifecycle(api, root, parseYaml) {
+  const change = {
+    kind: "configure-state",
+    scope: { kind: "application", applicationId: "storefront" },
+    extensions: { "global-state": true },
+    decisions: {
+      "global-state-engine": "react",
+      "global-state-access": "actions",
+      "global-state-binding": "hooks",
+      "global-state-subscriptions": "selected",
+      "global-state-selectors": "directory",
+    },
+  };
+  const beforeSnapshot = snapshot(root);
+  const before = parseYaml(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8"));
+  const adminManifest = fs.readFileSync(path.join(root, "apps/admin/package.json"), "utf8");
+  const packageManifest = fs.readFileSync(path.join(root, "packages/contracts/package.json"), "utf8");
+  const requestFingerprint = createHash("sha256").update(JSON.stringify(change)).digest("hex");
+  const plan = api.planRepositoryChange({ root, change });
+  assert.equal(plan.status, "requires-work", JSON.stringify({ blockers: plan.blockers, tasks: plan.tasks }, null, 2));
+  assert.ok(plan.tasks.length > 0, "application-wide state changes must disclose their semantic integration work");
+  assert.deepEqual(plan.change, change);
+  assert.equal(Object.hasOwn(plan.change, "feature"), false, "the request must target the application-wide catalog owner");
+  assert.equal(plan.scope.application, "storefront");
+  const expectedStorefront = structuredClone(before.applications.storefront);
+  expectedStorefront.architecture.extensions["global-state"] = true;
+  Object.assign(expectedStorefront.architecture.decisions, change.decisions);
+  assert.deepEqual(plan.targetContract.applications.storefront, expectedStorefront,
+    "the plan must preserve every other authored choice for its selected application");
+  assert.deepEqual(plan.targetContract.applications.admin, before.applications.admin);
+  assert.deepEqual(plan.targetContract.packages, before.packages);
+  assert.equal(api.validateRepositoryChangePlan({ root, plan }).valid, true,
+    "installed application-wide state plan must pass public revalidation");
+
+  await verifyInterruptedStateRecovery(api, root, plan);
+  const dryRun = await api.applyRepositoryChangePlan({ root, plan, dryRun: true });
+  assert.equal(dryRun.status, "dry-run");
+  assert.deepEqual(snapshot(root), beforeSnapshot, "application-wide state dry-run must not write");
+  const applied = await api.applyRepositoryChangePlan({ root, plan });
+  assert.equal(applied.ok, true);
+  assert.equal(applied.status, "requires-work");
+  assert.equal(applied.verification.status, "not-run",
+    "semantic integration tasks remain; configuration application does not claim runtime verification");
+  const after = parseYaml(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8"));
+  assert.deepEqual(after.applications.storefront, expectedStorefront);
+  assert.deepEqual(after.applications.admin, before.applications.admin);
+  assert.deepEqual(after.packages, before.packages);
+  assert.deepEqual(fs.readFileSync(path.join(root, "apps/admin/package.json"), "utf8"), adminManifest);
+  assert.deepEqual(fs.readFileSync(path.join(root, "packages/contracts/package.json"), "utf8"), packageManifest);
+
+  const afterSnapshot = snapshot(root);
+  const recovery = await api.recoverRepositoryChangePlan({ root, plan });
+  assert.equal(recovery.status, "requires-work");
+  assert.deepEqual(snapshot(root), afterSnapshot,
+    "recovery preserves the completed global-state contract while semantic work remains");
+  evidence.outcomes.push({
+    id: "installed-application-global-state-lifecycle",
+    request: change,
+    requestFingerprint,
+    planId: plan.id,
+    planFingerprints: plan.fingerprints,
+    planStatus: plan.status,
+    validation: "valid",
+    dryRun: dryRun.status,
+    apply: applied.status,
+    verification: applied.verification.status,
+    recovery: recovery.status,
+    preservedOwners: ["admin", "contracts"],
+    preservedApplicationUnits: true,
+    semanticRuntimeVerified: false,
+    limitation: "The public lifecycle applies and recovers the application-wide configuration; remaining semantic integration tasks are explicitly not runtime verification.",
+  });
+}
+
 async function main() {
   const installed = packAndInstall();
   verifyInstalledChangeRequestTypes();
@@ -313,9 +543,9 @@ async function main() {
   const architecture = await import(pathToFileURL(installed.architectureEntry).href);
   const changes = { ...workspace, ...analyzer };
   await verifyCleanExtraction({ workspace: changes, architecture, cliPath: installed.cliPath });
-  const featureRoot = path.join(scratch, "v2-feature-repository");
+  const featureRoot = path.join(scratch, "scoped-feature-repository");
   fs.mkdirSync(featureRoot, { recursive: true });
-  writeV2FeatureFixture(featureRoot);
+  writeScopedFeatureFixture(featureRoot);
   const featureConfigBefore = parseYaml(fs.readFileSync(path.join(featureRoot, ".repoatlas/config.yaml"), "utf8"));
   const adminManifestBefore = fs.readFileSync(path.join(featureRoot, "apps/admin/package.json"), "utf8");
   const rootManifestBefore = fs.readFileSync(path.join(featureRoot, "package.json"), "utf8");
@@ -328,12 +558,12 @@ async function main() {
   assert.ok(featurePlan.operations.some(({ kind, path: item }) => kind === "update-file" && item === "apps/storefront/package.json"),
     "selected UI-state dependency must be declared by the selected application");
   assert.equal(changes.validateRepositoryChangePlan({ root: featureRoot, plan: featurePlan }).valid, true,
-    "installed v2 add-feature plan must pass public revalidation");
+    "installed scoped add-feature plan must pass public revalidation");
   const beforeFeaturePreview = snapshot(featureRoot);
   const featurePreview = await changes.applyRepositoryChangePlan({ root: featureRoot, plan: featurePlan, dryRun: true });
   assert.equal(featurePreview.status, "dry-run", JSON.stringify({ featurePreview, planStatus: featurePlan.status,
     blockers: featurePlan.blockers, tasks: featurePlan.tasks, operations: featurePlan.operations }, null, 2));
-  assert.deepEqual(snapshot(featureRoot), beforeFeaturePreview, "installed v2 add-feature preview must not write");
+  assert.deepEqual(snapshot(featureRoot), beforeFeaturePreview, "installed scoped add-feature preview must not write");
   const featureApplied = await changes.applyRepositoryChangePlan({ root: featureRoot, plan: featurePlan });
   assert.equal(featureApplied.ok, true);
   assert.equal(featureApplied.status, "requires-work");
@@ -347,7 +577,9 @@ async function main() {
   assert.deepEqual(fs.readFileSync(path.join(featureRoot, "package.json"), "utf8"), rootManifestBefore);
   assert.equal(storefrontManifestAfter.dependencies.zustand, "5.0.15");
   assert.ok(fs.existsSync(path.join(featureRoot, "apps/storefront/src/features/billing")));
-  evidence.outcomes.push({ id: "installed-v2-add-feature-application", status: featurePlan.status,
+  await verifyScopedStateLifecycle(changes, featureRoot, parseYaml);
+  await verifyApplicationStateLifecycle(changes, featureRoot, parseYaml);
+  evidence.outcomes.push({ id: "installed-scoped-add-feature-application", status: featurePlan.status,
     selectedApplication: "storefront", validate: "passed", preview: featurePreview.status, apply: featureApplied.status,
     preservedOwners: ["admin", "contracts"] });
 
@@ -382,8 +614,8 @@ async function main() {
   });
   await applyChange(changes, changeRoot, { kind: "add-server", design: serverDesign, name: "@example/api" }, "add-server");
   await applyChange(changes, changeRoot, { kind: "add-module", application: "api", unit: "billing", starters: false }, "add-module");
-  await applyChange(changes, changeRoot, { kind: "configure-tests", scope: { kind: "application", application: "api" },
-    testing: { runner: "node-test", environment: "node", files: ["tests/**/*.spec.ts"] } }, "configure-tests-v2");
+  await applyChange(changes, changeRoot, { kind: "configure-tests", scope: { kind: "application", applicationId: "api" },
+    testing: { runner: "node-test", environment: "node", files: ["tests/**/*.spec.ts"] } }, "configure-tests-application-scope");
   const subpath = await applyChange(changes, changeRoot, { kind: "add-subpath", packageId: "contracts", subpath: "./http",
     entry: { source: "src/http.ts", capabilities: ["browser", "node"], kind: "runtime" } }, "add-subpath");
   assert.ok(subpath.plan.operations.some(({ path: item }) => item === "packages/contracts/package.json"));
@@ -456,6 +688,10 @@ async function main() {
     "completed migration must close its active recovery journal");
   evidence.limitations = reviewedAgain.tasks.map(({ code, message }) => ({ code, message }));
   evidence.result = "passed-with-review-tasks";
+  const receipt = path.join(repository, "docs/plans/single-repository-model/acceptance-monorepo-changes.json");
+  fs.mkdirSync(path.dirname(receipt), { recursive: true });
+  evidence.receiptPath = path.relative(repository, receipt);
+  fs.writeFileSync(receipt, `${JSON.stringify(evidence, null, 2)}\n`);
   console.log(JSON.stringify(evidence, null, 2));
   passed = true;
 }

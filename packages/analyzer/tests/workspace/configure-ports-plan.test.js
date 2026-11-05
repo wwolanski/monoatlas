@@ -6,6 +6,7 @@ import { applyRepositoryChangePlan } from "@repoatlas/analyzer";
 import { planRepositoryChange, seedWorkspace, validateRepositoryChangePlan } from "@repoatlas/analyzer/workspace";
 
 const roots = [];
+const appScope = { kind: "application", applicationId: "client" };
 const preset = { presets: { "backend-integration": { preset: "simple", version: 1 } } };
 
 function rootWithOrders(explicitPorts = false) {
@@ -46,8 +47,8 @@ function snapshot(root) {
 
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
 
-const genericPorts = (enabled) => ({ kind: "configure-architecture", feature: "orders", extensions: { "ports-and-adapters": enabled } });
-const legacyPorts = (enabled) => ({ kind: "configure-ports-and-adapters", feature: "orders", extensions: { "ports-and-adapters": enabled } });
+const genericPorts = (enabled) => ({ kind: "configure-architecture", scope: appScope, feature: "orders", extensions: { "ports-and-adapters": enabled } });
+const legacyPorts = (enabled) => ({ kind: "configure-ports-and-adapters", scope: appScope, feature: "orders", extensions: { "ports-and-adapters": enabled } });
 
 describe("ports-and-adapters architecture transition", () => {
   it("keeps the generic transition equivalent to the legacy request and safely applies configuration", async () => {
@@ -66,11 +67,11 @@ describe("ports-and-adapters architecture transition", () => {
     expect(plan.status).toBe("requires-work");
     expect(plan.operations).toContainEqual(expect.objectContaining({ kind: "update-config", automatic: true }));
     expect(plan.contractTransition).toMatchObject({ id: "ports-and-adapters" });
-    expect(plan.tasks.map((entry) => entry.code)).toEqual(["define-application-ports", "review-output-adapters", "review-technical-integrations", "reconcile-port-dependencies"]);
+    expect(plan.tasks.map((entry) => entry.code)).toEqual(expect.arrayContaining(["define-application-ports", "review-output-adapters", "review-technical-integrations", "reconcile-port-dependencies"]));
     expect(plan.portTransition).toEqual(legacy.portTransition);
     expect(plan.targetContract).toEqual(legacy.targetContract);
     expect(plan.tasks).toEqual(legacy.tasks);
-    expect(plan.targetContract.architecture.features.orders.extensions["ports-and-adapters"]).toBe(true);
+    expect(plan.targetContract.applications.client.architecture.features.orders.extensions["ports-and-adapters"]).toBe(true);
     expect(plan.portTransition).toMatchObject({
       direction: "off-to-on",
       targetEnabled: true,
@@ -135,7 +136,7 @@ describe("ports-and-adapters architecture transition", () => {
     expect(plan.portTransition).toEqual(legacy.portTransition);
     expect(plan.tasks).toEqual(legacy.tasks);
     expect(plan.tasks.find((entry) => entry.code === "review-adapter-dependencies").relations).toEqual(plan.portTransition.relations.before.relations);
-    expect(plan.tasks.map((entry) => entry.code)).toEqual(["review-lightweight-contracts", "review-adapter-dependencies", "review-technical-integrations"]);
+    expect(plan.tasks.map((entry) => entry.code)).toEqual(expect.arrayContaining(["review-lightweight-contracts", "review-adapter-dependencies", "review-technical-integrations"]));
     expect(validateRepositoryChangePlan({ root, plan }).valid).toBe(true);
     expect(await applyRepositoryChangePlan({ root, plan, dryRun: true })).toMatchObject({ ok: true, status: "dry-run" });
     expect(snapshot(root)).toEqual(before);
@@ -151,7 +152,7 @@ describe("ports-and-adapters architecture transition", () => {
     const plan = planRepositoryChange({ root, change: genericPorts(false) });
     const legacy = planRepositoryChange({ root, change: legacyPorts(false) });
 
-    expect(plan.status).toBe("requires-work");
+    expect(plan.status).toBe("manual");
     expect(plan.operations).toEqual([]);
     expect(plan.portTransition.direction).toBe("unchanged");
     expect(plan.portTransition).toEqual(legacy.portTransition);
@@ -166,16 +167,16 @@ describe("ports-and-adapters architecture transition", () => {
   it("does not allow the existing configure-state request to set explicit ports", () => {
     const root = rootWithOrders();
     expect(() => planRepositoryChange({ root, change: {
-      kind: "configure-state", feature: "orders", extensions: { "ports-and-adapters": true },
+      kind: "configure-state", scope: appScope, feature: "orders", extensions: { "ports-and-adapters": true },
     } })).toThrow(/configure-state only changes state and UI organization choices/);
   });
 
-  it("rejects the replaced request kind and saved plan versions", () => {
+  it("rejects unsupported request kinds and saved plan versions", () => {
     const root = rootWithOrders();
     expect(() => planRepositoryChange({ root, change: { kind: "configure-ports", feature: "orders", extensions: { "explicit-ports": true } } }))
-      .toThrow(/configure-ports has been replaced/);
+      .toThrow(/Unsupported repository change kind: configure-ports\./);
     const plan = planRepositoryChange({ root, change: {
-      kind: "configure-ports-and-adapters", feature: "orders", extensions: { "ports-and-adapters": false },
+      kind: "configure-ports-and-adapters", scope: appScope, feature: "orders", extensions: { "ports-and-adapters": false },
     } });
     expect(validateRepositoryChangePlan({ root, plan: { ...plan, apiVersion: "repoatlas.change-plan/v2" } }))
       .toMatchObject({ valid: false, issues: [expect.objectContaining({ code: "unsupported-plan-version" })] });

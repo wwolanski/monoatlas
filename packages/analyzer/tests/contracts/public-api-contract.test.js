@@ -70,9 +70,9 @@ describe("public API contracts", () => {
     synchronous(validateExplicitRepositoryConfig(state.parsed));
     synchronous(validateRepositoryConfigValues(state.parsed));
     expect(synchronous(validateRepositoryLayout(config))).toEqual([]);
-    expect(Array.isArray(synchronous(createConfig({ config })))).toBe(true);
+    expect(Array.isArray(synchronous(createConfig({ config, applicationId: "client" })))).toBe(true);
     expect(synchronous(inspectRepositoryPath({ root, target: "client/src/features/example" })).apiVersion)
-      .toBe("repoatlas.path-inspection/v3");
+      .toBe("repoatlas.repository-path-inspection/v1");
 
     const design = synchronous(createSeedDesign({ selection: { starters: false } }));
     expect(synchronous(createSeedProject(design)).apiVersion).toBe("repoatlas.seed-project/v1");
@@ -109,7 +109,7 @@ describe("public API contracts", () => {
       apiVersion: "repoatlas.rule-architecture-metadata/v3", projection: { support: expect.any(String) },
     });
     expect(synchronous(syncWorkspace(root, { dryRun: true })).dryRun).toBe(true);
-    const plan = synchronous(planRepositoryChange({ root, change: { kind: "add-feature", feature: "billing" } }));
+    const plan = synchronous(planRepositoryChange({ root, change: { kind: "add-feature", scope: { kind: "application", applicationId: "client" }, feature: "billing" } }));
     expect(synchronous(validateRepositoryChangePlan({ root, plan })).valid).toBe(true);
     synchronous(recoverRepositoryChangePlan({ root, plan, dryRun: true }));
     synchronous(saveRepositoryChangePlan({ root, plan, target: "reviewed-plan.json" }));
@@ -127,7 +127,7 @@ describe("public API contracts", () => {
 
     const root = temporaryRoot();
     seedWorkspace(root, { selection: { starters: false } });
-    const plan = planRepositoryChange({ root, change: { kind: "add-feature", feature: "billing" } });
+    const plan = planRepositoryChange({ root, change: { kind: "add-feature", scope: { kind: "application", applicationId: "client" }, feature: "billing" } });
     const application = applyRepositoryChangePlan({ root, plan, dryRun: true });
     expect(typeof application.then).toBe("function");
     expect(await application).toMatchObject({ dryRun: true });

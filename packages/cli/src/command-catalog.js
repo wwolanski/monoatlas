@@ -34,10 +34,10 @@ const analysisNotes = [
   "Analysis does not create or update RepoAtlas configuration files.",
 ];
 const eslintNotes = [
-  "V1 example: repoatlas lint --eslint-only --fix. Workspace v2 example: repoatlas lint --eslint-only.",
-  "In v1, additional file patterns and ESLint options such as --fix or --cache are forwarded to ESLint only.",
-  "Workspace v2 accepts only --checks-only and --eslint-only; options such as --fix, --cache and additional file patterns are rejected before execution.",
-  "In v1, --fix modifies only findings with an ESLint autofix; other findings still require the repair described in their diagnostics. RepoAtlas owns ESLint config, reporting and failure policy.",
+      "Example: repoatlas lint --eslint-only --fix.",
+  "Additional file patterns and ESLint options such as --fix or --cache are forwarded to ESLint only.",
+  "The repository model accepts only --checks-only and --eslint-only; options such as --fix, --cache and additional file patterns are rejected before execution.",
+  "--fix modifies only findings with an ESLint autofix; other findings still require the repair described in their diagnostics. RepoAtlas owns ESLint config, reporting and failure policy.",
   "--checks-only and --eslint-only are mutually exclusive; they select only the lint portion of a check.",
 ];
 const pathArgument = [{ name: "<path>", description: "Repository path, relative to the current directory or absolute inside the repository." }];
@@ -102,22 +102,21 @@ export const commandCatalog = {
   },
   config: {
     group: "Set up a repository",
-    summary: "Review a complete proposal for an existing repository configuration.",
+    summary: "Validate and display the canonical repository configuration.",
     arguments: [],
-    options: { "--proposal": { description: "Materialize and display a complete configuration proposal; never writes files." },
-      "--to-version": { value: "2", description: "Propose explicit v1 → v2 repository ownership conversion; missing package facts remain tasks. V2 execution is not supported in R1." }, "--format": jsonFormat },
+    options: { "--proposal": { description: "Validate and display the canonical model; never writes files." }, "--format": jsonFormat },
     examples: ["repoatlas config --proposal", "repoatlas config --proposal --format text"],
     notes: ["Requires --proposal. The command never writes configuration files.",
-      "Detected defaults and completed declarations are proposals only; review every choice before saving or using the document.",
+      "Displays the declared configuration and its resolved model after validation; it does not add missing declarations.",
       "Run repoatlas init when .repoatlas/config.yaml is missing."],
   },
   sync: {
     group: "Set up a repository",
-    summary: "Refresh detected paths, TypeScript projects and Knip workspaces.",
+    summary: "Reconcile declared tooling metadata with detected paths, TypeScript projects and Knip workspaces.",
     arguments: [],
     options: { "--dry-run": { description: "Preview changes without writing files." }, "--format": textFormat },
     examples: ["repoatlas sync --dry-run", "repoatlas sync"],
-    notes: ["Requires .repoatlas/config.yaml. Updates detected settings while preserving manual configuration."],
+    notes: ["Requires .repoatlas/config.yaml. Reconciles declared tooling settings while preserving authored values and owner assignments."],
   },
   seed: {
     group: "Set up a repository",
@@ -183,7 +182,7 @@ export const commandCatalog = {
         request: { kind: "add-feature", feature: "billing" },
       },
       {
-        description: "Add a feature to a selected v2 application",
+        description: "Add a feature to a selected application",
         request: { kind: "add-feature", feature: "billing", scope: { kind: "application", applicationId: "renderer" } },
       },
       {
@@ -225,7 +224,7 @@ export const commandCatalog = {
       },
     ],
     notes: ["Calculation is read-only. Requires an existing architecture in .repoatlas/config.yaml; does not load extensions or run checks.",
-      "V2 add-feature always requires an explicit application selector, even when the repository has one application. Set scope.kind=application and scope.applicationId; for example {\"kind\":\"add-feature\",\"feature\":\"billing\",\"scope\":{\"kind\":\"application\",\"applicationId\":\"renderer\"}}. Run repoatlas plan feature.request.json; v1 requests may use the unscoped example above.",
+      "Add-feature requests require an explicit application selector, even when the repository has one application. Set scope.kind=application and scope.applicationId; for example {\"kind\":\"add-feature\",\"feature\":\"billing\",\"scope\":{\"kind\":\"application\",\"applicationId\":\"renderer\"}}. Run repoatlas plan feature.request.json.",
       "Supported kinds: add-feature, organize-api, configure-library, configure-state, configure-architecture, configure-ports-and-adapters, and configure-tests. Flat to read-write API migrations require explicit {from, to} moves; mixed responsibilities require a prepared code split.",
       "configure-library accepts one library decision from the integration catalog and optional boolean choices for that library's prerequisite extensions. It plans configuration, required structures, and package declarations while listing source or runtime work for review.",
       "Feature configure-state accepts feature state choices and UI-local ui-hooks/ui-model choices. Repository configure-state uses scope: { kind: repository } and accepts only repository global-state choices. Both forms plan required directories and configuration changes while listing consumer/lifecycle work; neither rewrites or wires existing state code.",

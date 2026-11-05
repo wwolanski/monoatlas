@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { createServerSeedDesign, createServerSeedProject } from "@repoatlas/analyzer/architecture";
+import { createServerSeedDesign, createServerSeedProject, validateRepositoryModelConfig } from "@repoatlas/analyzer/architecture";
 
 const fileAt = (project, path) => project.entries.find((entry) => entry.kind === "file" && entry.path === path);
 const contentAt = (project, path) => fileAt(project, path)?.content;
@@ -20,6 +20,9 @@ describe("server seed project renderer", () => {
     const baseTsconfig = JSON.parse(contentAt(project, "server/tsconfig.json"));
     const buildTsconfig = JSON.parse(contentAt(project, "server/tsconfig.build.json"));
     const config = JSON.parse(contentAt(project, ".repoatlas/config.yaml"));
+    expect(config).not.toHaveProperty("configVersion");
+    expect(config.catalogVersion).toBe(1);
+    expect(validateRepositoryModelConfig(config)).toEqual([]);
     expect(rootManifest.scripts.knip).toBe("knip --config .repoatlas/knip.json");
     expect(rootManifest.devDependencies.knip).toBe("6.44.0");
     expect(rootManifest.engines.node).toBe(">=22.23.4");

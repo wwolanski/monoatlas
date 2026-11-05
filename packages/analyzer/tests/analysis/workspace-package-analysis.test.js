@@ -3,11 +3,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { afterEach, describe, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import { resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
 import { repositoryModelConfig } from "../../../../scripts/acceptance/fixtures/repository-model.mjs";
-import { runWorkspacePackageAnalysis, projectWorkspacePackageConfig } from "../../src/composition/workspace-package-analysis.js";
+import { runWorkspacePackageAnalysis } from "../../src/composition/workspace-package-analysis.js";
 import { runWorkspaceTools } from "../../src/composition/workspace-tools.js";
 
 const roots = [];
@@ -44,7 +44,10 @@ function setup(packages) {
       id, workspaceId: id, root, name, capabilities,
     })),
   });
-  for (const entry of packages) repository.packages[entry.id].policy = policy(entry.packagePolicy);
+  for (const entry of packages) {
+    repository.packages[entry.id].policy = policy(entry.packagePolicy);
+    if (entry.contract) repository.packages[entry.id].contract = structuredClone(entry.contract);
+  }
   repository.tooling.tools.eslint.enabled = true;
   repository.tooling.typescript.projects = [];
   repository.tooling.typescript.lintProject = null;
@@ -57,6 +60,12 @@ function setup(packages) {
     owner: pkg.owner, managed: true, packagePolicy: pkg.policy });
   const inventory = { nodes, files: [] };
   return { config: { ...repository, model }, inventory };
+}
+
+function resolveAuthoredConfig(config) {
+  const authored = structuredClone(config);
+  delete authored.model;
+  return resolveRepositoryModel(authored);
 }
 
 function addFile(inventory, model, packageId, file) {
@@ -111,7 +120,7 @@ describe("R7 package runtime globals", () => {
 });
 
 describe("workspace package policy analysis", () => {
-  it("projects custom layered roots and reports domain-to-infrastructure imports as BOUNDARY-002", () => {
+  it("uses the canonical package owner context for custom layers and reports BOUNDARY-002", () => {
     const root = makeRoot();
     const { config, inventory } = setup([{ id: "core", root: "packages/core", packagePolicy: {
       layout: "layered", layers: { domain: "lib/core", infrastructure: "lib/adapters" },
@@ -122,16 +131,11 @@ describe("workspace package policy analysis", () => {
     addFile(inventory, config.model, "core", "packages/core/lib/core/model.js");
     addFile(inventory, config.model, "core", "packages/core/lib/adapters/store.js");
 
-    const projected = projectWorkspacePackageConfig({ root, config, pkg: config.model.packages[0] });
     const result = analyze(root, config, inventory);
 
-    assert.equal(projected.configVersion, 1);
-    assert.equal(projected.architecture, null);
-    assert.equal(projected.applications, null);
-    assert.equal(projected.paths.packages, "packages/core");
-    assert.equal(projected.packagePolicy.typeLocality, config.model.packages[0].policy.typeLocality);
     assert.ok(result.diagnostics.some(({ ruleId, location }) => ruleId === "BOUNDARY-002" && location.file === "packages/core/lib/core/model.js"), JSON.stringify(result));
-    assert.equal(result.execution.some(({ ruleId }) => ruleId === "BOUNDARY-002"), false, "the shared layer rule does not emit per-rule observations");
+    assert.ok(result.execution.some(({ owner, status, ruleId }) => owner?.packageId === "core" && status === "completed" && ruleId === undefined),
+      "the package ESLint executor completes in the selected owner context");
   });
 
   it("keeps a flat package with domain-named folders outside layered role checks", () => {
@@ -200,9 +204,11 @@ describe("workspace package policy analysis", () => {
     addFile(inventory, config.model, "controlled", "packages/controlled/src/domain/model.js");
     addFile(inventory, config.model, "controlled", "packages/controlled/src/infrastructure/store.js");
     config.tooling.rules["BOUNDARY-002"] = { enabled: true, severity: "warning", options: {}, exceptions: [] };
+    config.model = resolveAuthoredConfig(config);
 
     const warning = analyze(root, config, inventory);
     config.tooling.rules["BOUNDARY-002"].exceptions = ["packages/controlled/src/domain/**"];
+    config.model = resolveAuthoredConfig(config);
     const excepted = analyze(root, config, inventory);
 
     assert.equal(warning.diagnostics.find(({ ruleId }) => ruleId === "BOUNDARY-002")?.severity, "warning");
@@ -242,6 +248,98 @@ describe("workspace package policy analysis", () => {
     assert.equal(result.errors.some(({ message }) => message.includes("Parsing error")), false);
   });
 
+  it("executes package type-locality only for opted-in owned projects and honors exceptions", () => {
+    const root = makeRoot();
+    const { config, inventory } = setup([{ id: "typed", root: "packages/typed", packagePolicy: { layout: "flat", typeLocality: true } }]);
+    writePackageManifest(root, "typed");
+    const source = "packages/typed/src/public/model.ts";
+    const absoluteSource = write(root, source, "export interface PublicShape { value: string; }\n");
+    const tsconfig = "packages/typed/tsconfig.json";
+    write(root, tsconfig, JSON.stringify({ compilerOptions: { strict: true, noEmit: true }, include: ["src/**/*.ts"] }));
+    addFile(inventory, config.model, "typed", source);
+    config.tooling.typescript.projects = [tsconfig];
+    config.tooling.typescript.manifest = ["packages/typed/**/*.ts"];
+    const project = { path: tsconfig, workspaceId: "typed", owner: config.model.packages[0].owner, fileNames: [absoluteSource] };
+    config.tooling.rules["TYPE-003"] = { enabled: true, severity: "error", options: {}, exceptions: [] };
+    const runChecks = () => runWorkspacePackageAnalysis({ root, config, inventory, projects: [project], command: "check", eslintArgs: ["--checks-only"] });
+
+    const active = runChecks();
+    expect(active.diagnostics.some(({ ruleId, location }) => ruleId === "TYPE-003" && location.file === source)).toBe(true);
+    expect(active.execution.find(({ owner, ruleId }) => owner.packageId === "typed" && ruleId === "TYPE-003"))
+      .toMatchObject({ status: "completed", scope: { coverage: "observed", paths: [source] } });
+
+    config.model.packages[0].policy.typeLocality = false;
+    const disabled = runChecks();
+    expect(disabled.diagnostics.some(({ ruleId }) => ruleId === "TYPE-003")).toBe(false);
+    expect(disabled.execution.find(({ owner, ruleId }) => owner.packageId === "typed" && ruleId === "TYPE-003").status).toBe("disabled");
+
+    config.model.packages[0].policy.typeLocality = true;
+    config.tooling.rules["TYPE-003"].exceptions = [source];
+    const excepted = runChecks();
+    expect(excepted.diagnostics.some(({ ruleId }) => ruleId === "TYPE-003")).toBe(false);
+    expect(excepted.execution.find(({ owner, ruleId }) => owner.packageId === "typed" && ruleId === "TYPE-003"))
+      .toMatchObject({ status: "completed", scope: { coverage: "observed", paths: [source] } });
+  });
+
+  it("treats declared runtime package entries as public type APIs", () => {
+    const root = makeRoot();
+    const source = "packages/public-api/src/index.ts";
+    const contract = { kind: "pure", distribution: "source", entries: {
+      ".": { source: "src/index.ts", capabilities: ["browser", "node"], kind: "runtime" },
+    } };
+    const { config, inventory } = setup([{ id: "public-api", root: "packages/public-api", capabilities: ["browser", "node"], packagePolicy: {
+      layout: "flat", typeLocality: true,
+    }, contract }]);
+    writePackageManifest(root, "public-api");
+    const absoluteSource = write(root, source, "export interface PublicShape { value: string; }\n");
+    addFile(inventory, config.model, "public-api", source);
+    const tsconfig = "packages/public-api/tsconfig.json";
+    write(root, tsconfig, JSON.stringify({ compilerOptions: { strict: true, noEmit: true }, include: ["src/**/*.ts"] }));
+    config.tooling.typescript.projects = [tsconfig];
+    config.tooling.typescript.manifest = ["packages/public-api/**/*.ts"];
+    for (const ruleId of ["TYPE-001", "TYPE-003", "TYPE-004"]) {
+      config.tooling.rules[ruleId] = { enabled: true, severity: "error", options: {}, exceptions: [] };
+    }
+    const project = { path: tsconfig, workspaceId: "public-api", owner: config.model.packages[0].owner, fileNames: [absoluteSource] };
+
+    const result = runWorkspacePackageAnalysis({ root, config, inventory, projects: [project], command: "check", eslintArgs: ["--checks-only"] });
+
+    expect(result.errors).toEqual([]);
+    expect(result.diagnostics.some(({ ruleId, location }) => ruleId === "TYPE-001" && location.file === source)).toBe(true);
+    expect(result.diagnostics.some(({ ruleId }) => ["TYPE-003", "TYPE-004"].includes(ruleId))).toBe(false);
+  });
+
+  it("recognizes a dedicated type declaration re-exported from a declared runtime entry", () => {
+    const root = makeRoot();
+    const index = "packages/public-types/src/index.ts";
+    const source = "packages/public-types/src/public.types.ts";
+    const contract = { kind: "pure", distribution: "source", entries: {
+      ".": { source: "src/index.ts", capabilities: ["browser", "node"], kind: "runtime" },
+    } };
+    const { config, inventory } = setup([{ id: "public-types", root: "packages/public-types", capabilities: ["browser", "node"], packagePolicy: {
+      layout: "flat", typeLocality: true,
+    }, contract }]);
+    writePackageManifest(root, "public-types");
+    const absoluteIndex = write(root, index, 'export type { PublicShape } from "./public.types.js";\n');
+    const absoluteSource = write(root, source, "export interface PublicShape { value: string; }\n");
+    addFile(inventory, config.model, "public-types", index);
+    addFile(inventory, config.model, "public-types", source);
+    const tsconfig = "packages/public-types/tsconfig.json";
+    write(root, tsconfig, JSON.stringify({ compilerOptions: { strict: true, noEmit: true }, include: ["src/**/*.ts"] }));
+    config.tooling.typescript.projects = [tsconfig];
+    config.tooling.typescript.manifest = ["packages/public-types/**/*.ts"];
+    for (const ruleId of ["TYPE-001", "TYPE-003", "TYPE-004"]) {
+      config.tooling.rules[ruleId] = { enabled: true, severity: "error", options: {}, exceptions: [] };
+    }
+    const project = { path: tsconfig, workspaceId: "public-types", owner: config.model.packages[0].owner,
+      fileNames: [absoluteIndex, absoluteSource] };
+
+    const result = runWorkspacePackageAnalysis({ root, config, inventory, projects: [project], command: "check", eslintArgs: ["--checks-only"] });
+
+    expect(result.errors).toEqual([]);
+    expect(result.diagnostics.some(({ ruleId }) => ["TYPE-001", "TYPE-003", "TYPE-004"].includes(ruleId))).toBe(false);
+  });
+
   it("reports unknown package scope instead of aborting when inventory file facts are unavailable", () => {
     const root = makeRoot();
     const { config, inventory } = setup([{ id: "missing", root: "packages/missing" }]);
@@ -250,7 +348,7 @@ describe("workspace package policy analysis", () => {
 
     assert.equal(result.errors.length, 1);
     assert.match(result.errors[0].message, /inventory file facts are unavailable/);
-    assert.equal(result.execution.find(({ owner }) => owner.packageId === "missing")?.status, "unknown");
+    assert.equal(result.execution.find(({ owner, executor }) => owner.packageId === "missing" && executor.rule === "eslint")?.status, "unknown");
   });
 
   it("keeps package sources out of generic ESLint and records per-package projection once", async () => {

@@ -16,6 +16,7 @@ describe("local TYPE rules flat config integration", () => {
       overrideConfig: createConfig({
         config: {
           root: projectRoot,
+          featureNames: ["canvas"],
           paths: { tsconfig: "tsconfig.json" },
           typescript: { manifest: ["src/**/*.ts"], defaultProjectFiles: [] },
         },

@@ -1,12 +1,5 @@
-import { recordContractTransitionObservation } from "#src/application/changes/contract-transition.js";
-import { compareArchitectureChange, recordPortTransitionObservation } from "#src/application/changes/change-comparison.js";
 import { canonicalJson } from "#src/domain/architecture/canonical-json.js";
-import { resolveRepositoryConfig } from "#src/domain/configuration/repository-config.js";
-import { comparePolicyControls } from "#src/domain/rules/change-policy.js";
-import { planApiMigration } from "#src/application/changes/plan-api-migration.js";
-import { planLibraryIntegration } from "#src/application/changes/plan-library-integration.js";
 import { stateChangeTasks } from "#src/application/changes/state-change-tasks.js";
-import { planClientTesting } from "#src/application/changes/plan-client-testing.js";
 import { planPackageCreation } from "#src/application/changes/plan-package-creation.js";
 import { planFeatureOperations } from "#src/application/changes/plan-feature-operations.js";
 import { planMonorepoAddition } from "#src/application/changes/plan-monorepo-additions.js";
@@ -14,6 +7,7 @@ import { planMonorepoContract } from "#src/application/changes/plan-monorepo-con
 import { planMonorepoMigration } from "#src/application/changes/plan-monorepo-migration.js";
 import { planMonorepoTesting } from "#src/application/changes/plan-monorepo-testing.js";
 import { planApplicationFeature } from "#src/application/changes/plan-application-feature.js";
+import { planApplicationArchitectureChange } from "#src/application/changes/plan-application-architecture-change.js";
 import runtimeCatalog from "#src/domain/architecture/seed-runtime-catalog.json" with { type: "json" };
 
 const apiVersion = "repoatlas.change-plan/v3";
@@ -155,64 +149,17 @@ function planOperations(comparison, services) {
  * Compute a reviewable plan. Repository reads and fingerprints come from the
  * injected infrastructure operation object; this policy never writes files.
  */
-export function planRepositoryChange({ root, change } = {}, operations, comparisonOwners) {
+export function planRepositoryChange({ root, change } = {}, operations) {
   if (change?.kind === "add-package") return planPackageCreation({ root, change }, operations);
   if (["add-server", "add-module"].includes(change?.kind)) return planMonorepoAddition({ root, change }, operations);
   if (["add-subpath", "configure-package", "configure-server"].includes(change?.kind)) return planMonorepoContract({ root, change }, operations);
   if (["rename-owner", "extract-package"].includes(change?.kind)) return planMonorepoMigration({ root, change }, operations);
-  if (change?.kind === "add-feature") {
-    const repositoryRoot = operations.resolveRepositoryRoot(root);
-    const configState = operations.observeChangePath(repositoryRoot, ".repoatlas/config.yaml");
-    if (configState.kind !== "file") throw new TypeError("Planning requires .repoatlas/config.yaml as a regular file. Run `repoatlas init` to prepare the repository.");
-    const { parsed } = operations.readRepositoryConfig(repositoryRoot);
-    if (parsed.configVersion === 2) return planApplicationFeature({ root: repositoryRoot, change }, operations);
+  if (change?.kind === "configure-tests") return planMonorepoTesting({ root, change }, operations);
+  if (change?.kind === "add-feature") return planApplicationFeature({ root, change }, operations);
+  if (["configure-state", "configure-architecture", "configure-library", "organize-api", "configure-ports-and-adapters"].includes(change?.kind)) {
+    return planApplicationArchitectureChange({ root, change }, operations, planOperations);
   }
-  const repositoryRoot = operations.resolveRepositoryRoot(root);
-  const configState = operations.observeChangePath(repositoryRoot, ".repoatlas/config.yaml");
-  if (configState.kind !== "file") throw new TypeError("Planning requires .repoatlas/config.yaml as a regular file. Run `repoatlas init` to prepare the repository.");
-  const { parsed } = operations.readRepositoryConfig(repositoryRoot);
-  if (parsed.configVersion === 2 && change?.kind === "configure-tests") return planMonorepoTesting({ root: repositoryRoot, change }, operations);
-  const config = resolveRepositoryConfig(parsed, repositoryRoot);
-  const comparison = compareArchitectureChange({ contract: parsed, change, paths: config.paths, featureNames: comparisonOwners ?? operations.architectureFeatureNames(config) }, {
-    getArchitectureSeedPlan: operations.getArchitectureSeedPlan,
-    compareArchitectureContracts: operations.compareArchitectureContracts,
-  });
-  const proposed = resolveRepositoryConfig(comparison.targetContract, repositoryRoot);
-  comparison.observation = change.kind === "configure-tests"
-    ? { entries: [], publicEntrypoints: [], satisfyingPublicEntrypoints: [], publicEntrypointCandidates: [], imports: [], limitations: [] }
-    : operations.observeArchitectureChange(repositoryRoot, config, comparison, proposed);
-  recordPortTransitionObservation(comparison);
-  recordContractTransitionObservation(comparison);
-  const work = planOperations(comparison, operations);
-  const clientTesting = planClientTesting({ root: repositoryRoot, config, proposed, comparison, work, operations });
-  if (clientTesting) comparison.clientTesting = clientTesting;
-  if (change.kind === "organize-api" && change.moves !== undefined) planApiMigration(repositoryRoot, config, comparison, work, operations);
-  const libraryIntegration = planLibraryIntegration({ root: repositoryRoot, config, proposed, comparison, work, operations });
-  if (libraryIntegration) comparison.libraryIntegration = libraryIntegration;
-  const controls = comparePolicyControls(config, proposed);
-  for (const control of controls) work.tasks.push({ code: "policy-change", field: control.field, automatic: false,
-    message: "Review this policy change separately from code repair. The plan does not authorize weakening enforcement." });
-  const configChanged = canonicalJson(parsed) !== canonicalJson(comparison.targetContract);
-  if (comparison.portTransition) comparison.portTransition.policyControls = controls.filter((control) => control.field.includes("BOUNDARY-039"));
-  if (configChanged) work.operations.unshift({ kind: "update-config", path: ".repoatlas/config.yaml", automatic: !controls.length,
-    reason: { code: "explicit-contract-change", message: "Persist only the requested local choices and explicitly proposed policy changes; preserve unrelated configuration." } });
-  if (comparison.stateChange && work.tasks.length && work.operations.length) work.requiresWork = true;
-  if (change.kind === "configure-tests" && work.tasks.length && work.operations.length) work.requiresWork = true;
-  if (comparison.contractTransition) work.requiresWork = true;
-  const { observation } = comparison;
-  const model = { ...comparison };
-  for (const key of ["observation", "requirements", "supported"]) delete model[key];
-  const body = {
-    ...model, apiVersion, root: repositoryRoot, executable: false,
-    status: work.blockers.length ? "blocked" : work.requiresWork ? "requires-work" : work.tasks.length ? "manual" : "reviewable",
-    ...work,
-    policies: { ...model.policies, controls, requiresSeparateReview: controls.length > 0 },
-    impact: { publicEntrypoints: observation.publicEntrypoints, imports: observation.imports, analysis: "not-run" },
-    limitations: observation.limitations,
-    fingerprints: { configuration: digest(parsed, operations), catalog: operations.catalogFingerprint(), files: digest(observation.entries, operations) },
-    preconditions: observation.entries,
-  };
-  return { ...body, id: digest(body, operations) };
+  throw new TypeError(`Unsupported repository change kind: ${change?.kind ?? "<missing>"}.`);
 }
 
 /** Recompute scope and fingerprints; a valid plan remains a review document, not permission to execute. */
@@ -225,10 +172,7 @@ export function validateRepositoryChangePlan({ root, plan } = {}, operations) {
     // A local migration retains its reviewed comparison context: discovering an
     // unrelated sibling adds no constraints to the selected owner's transition.
     // Repository-wide changes still discover every owner on each validation.
-    const owners = plan.scope?.kind === "feature" ? plan.comparison?.comparedOwners.filter((owner) => owner !== "repository" &&
-      (plan.change.kind !== "add-feature" || owner !== plan.change.feature ||
-        plan.preconditions.some((entry) => entry.path === plan.scope.path && entry.kind === "directory"))) : undefined;
-    const current = planRepositoryChange({ root, change: plan.change }, operations, owners);
+    const current = planRepositoryChange({ root, change: plan.change }, operations);
     if (current.root !== plan.root) issues.push({ code: "repository-changed", message: "The plan belongs to a different repository root." });
     for (const field of ["configuration", "catalog", "files"]) {
       if (current.fingerprints[field] !== plan.fingerprints?.[field]) issues.push({ code: `${field}-changed`, message: `${field} fingerprint changed; recompute and review the plan.` });

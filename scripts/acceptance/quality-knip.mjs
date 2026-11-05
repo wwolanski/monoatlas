@@ -13,7 +13,7 @@ const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-quality-knip-")
 const consumer = path.join(scratch, "consumer");
 const fixtureRoot = path.join(scratch, "fixture");
 const vitestPluginRoot = path.join(scratch, "vitest-plugin");
-const browserRuntimeRoot = path.join(scratch, "browser-runtime-v2");
+const browserRuntimeRoot = path.join(scratch, "browser-runtime-canonical");
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
 const timeoutMs = Number(process.env.REPOATLAS_ACCEPTANCE_TIMEOUT_MS ?? 180_000);
 let passed = false;
@@ -137,27 +137,42 @@ function installConsumer() {
 }
 
 function configForMode(materializeRepositoryConfig, analysis, { eslintEnabled = false } = {}) {
-  return materializeRepositoryConfig({
-    architecture: null,
-    paths: {
-      source: "apps/client/src",
-      features: null,
-      tests: "apps/client/tests",
-      packages: null,
-      tsconfig: null,
-    },
-    typescript: { projects: [], lintProject: null },
-    tools: {
-      eslint: { enabled: eslintEnabled },
-      typecheck: { enabled: false },
-      knip: {
-        enabled: true,
-        config: ".repoatlas/knip.jsonc",
-        project: "auto",
-        analysis,
+  const tooling = materializeRepositoryConfig({
+    tooling: {
+      paths: {
+        source: "apps/client/src",
+        features: null,
+        tests: "apps/client/tests",
+        packages: null,
+        tsconfig: null,
+      },
+      typescript: { projects: [], lintProject: null },
+      tools: {
+        eslint: { enabled: eslintEnabled },
+        typecheck: { enabled: false },
+        knip: {
+          enabled: true,
+          config: ".repoatlas/knip.jsonc",
+          project: "auto",
+          analysis,
+        },
       },
     },
+  }).tooling;
+  const config = repositoryModelConfig({
+    apps: [],
+    servers: [],
+    packages: eslintEnabled ? [{ id: "client", workspaceId: "client", root: "apps/client",
+      name: "@r7/client", capabilities: ["browser"] }] : [],
+    unmanaged: [
+      { id: "root", workspaceId: "root", root: ".", reason: "Repository-level Knip provider fixture." },
+      ...(!eslintEnabled ? [{ id: "client", workspaceId: "client", root: "apps/client", reason: "Knip provider fixture." }] : []),
+      { id: "shared", workspaceId: "shared", root: "packages/shared", reason: "Knip provider fixture." },
+    ],
+    tooling,
   });
+  if (eslintEnabled) config.packages.client.policy.layout = "flat";
+  return config;
 }
 
 function writeConsumerConfig(materializeRepositoryConfig, analysis, options) {
@@ -206,7 +221,7 @@ try {
   assert.ok(!ignoredAndExcepted.diagnostics.some(({ location }) => location?.file === "apps/client/src/unused.js" || location?.file === "apps/client/tests/unused.js"));
   assert.ok(ignoredAndExcepted.diagnostics.some(({ ruleId, location }) => ruleId === "DEAD-001" && location?.file === "packages/shared/src/unused.js"));
 
-  // Exercise the real v1 configuration reader and CLI with the installed tarballs.
+  // Exercise the canonical configuration reader and CLI with the installed tarballs.
   write(fixtureRoot, ".repoatlas/knip.jsonc", `// Knip accepts JSONC config files.\n${JSON.stringify(JSON.parse(fs.readFileSync(path.join(fixtureRoot, ".repoatlas/knip.json"), "utf8")), null, 2)}\n`);
   writeConsumerConfig(materializeRepositoryConfig, { production: false, strict: false });
   const cliComprehensive = cliDeadCode(cliPath);
@@ -245,9 +260,12 @@ try {
   const lintRun = run(process.execPath, [cliPath, "lint", "--eslint-only", "--format", "json"], fixtureRoot, [0, 1]);
   const cliLint = JSON.parse(lintRun.stdout);
   assert.notEqual(lintRun.status, 0, "inline disable directives must not silence the configured lint finding");
-  const eslintOutput = JSON.parse(cliLint.lint.find(({ name }) => name === "eslint").stdout);
-  assert.ok(eslintOutput.results.flatMap(({ messages = [] }) => messages).some(({ ruleId, message }) =>
-    ruleId === "no-unused-vars" && /unused/.test(message)));
+  assert.deepEqual(cliLint.errors, []);
+  assert.ok(cliLint.diagnostics.some(({ ruleId, location, message }) => ruleId === "no-unused-vars" &&
+    location?.file === "apps/client/src/suppressed.js" && /unused/.test(message)));
+  assert.ok(cliLint.execution.records.some(({ executor, owner, status, scope }) => executor.provider === "eslint" &&
+    owner.kind === "package" && owner.packageId === "client" && status === "completed" && scope.coverage === "observed" &&
+    scope.paths.includes("apps/client/src/suppressed.js")), "the declared package must have actual ESLint execution evidence");
 
   write(fixtureRoot, "apps/client/src/index.js", 'import { shared } from "@r7/shared";\nimport "./missing.js";\nexport const start = shared;\n');
   const withUnresolved = analyze();
@@ -379,7 +397,7 @@ try {
       apiVersion: "repoatlas.quality-knip-consumer/v1",
       status: "passed",
       versions: { node: process.version, npm: npmVersion, analyzer: analyzerVersion, cli: cliVersion, knip: version },
-      checks: ["installed-v1-cli-config-reader", "comprehensive", "production", "strict", "mode-and-runtime-version-ledger",
+      checks: ["installed-canonical-cli-config-reader", "comprehensive", "production", "strict", "mode-and-runtime-version-ledger",
         "partial-analysis-rejected-before-execution",
         "jsonc-config", "workspace-tool-jsonc-comments-and-trailing-commas", "root-and-workspace-diagnostics", "source-mapping", "generated-output-excluded", "unresolved-and-unused",
         "rule-exception-and-ignore-suppression", "autoload-entry-override", "vitest-plugin-default-entry",

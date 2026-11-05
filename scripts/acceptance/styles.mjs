@@ -5,6 +5,7 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { assertSeedProviderOutcome } from "./fixtures/seed-provider-outcome.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const analyzerRequire = createRequire(path.join(repository, "packages/analyzer/package.json"));
@@ -43,12 +44,17 @@ function check(root, status = 0) {
   return result.diagnostics;
 }
 
+function clean(root, projection, operations = []) {
+  const result = command(root, ["check"]);
+  assertSeedProviderOutcome(result, { root, projections: [projection], operations });
+}
+
 function setRule(root, ruleId, control) {
   const configPath = path.join(root, ".repoatlas/config.yaml");
   const config = parseYaml(fs.readFileSync(configPath, "utf8"));
-  config.rules ??= {};
-  if (control === null) delete config.rules[ruleId];
-  else config.rules[ruleId] = control;
+  config.tooling.rules ??= {};
+  if (control === null) delete config.tooling.rules[ruleId];
+  else config.tooling.rules[ruleId] = control;
   fs.writeFileSync(configPath, stringifyYaml(config));
 }
 
@@ -74,7 +80,7 @@ function snapshotFiles(root, ignoredPaths = new Set()) {
 try {
   fs.mkdirSync(consumer);
   run("git", ["init", "--quiet"]);
-  command(consumer, ["seed", "--feature", "orders"]);
+  const seed = command(consumer, ["seed", "--feature", "orders"]);
   const bootstrap = "client/src/app/main.ts";
   const globals = "client/src/shared/ui/styles/globals.css";
   assert.ok(fs.existsSync(path.join(consumer, globals)), "the default design must seed shared global styles");
@@ -92,7 +98,7 @@ try {
   const { createSeedDesign } = await import(pathToFileURL(
     installedRequire.resolve("@repoatlas/analyzer/architecture")).href);
   const modules = path.join(consumer, "node_modules");
-  assert.deepEqual(check(consumer), []);
+  clean(consumer, seed.projection);
   run(npm, ["run", "build"]);
   console.log("PASS installed React seed imports the generated global stylesheet and builds");
 
@@ -103,10 +109,10 @@ try {
   write(noStyles, "design.json", JSON.stringify(createSeedDesign({
     featureNames: ["orders"], architecture: { extensions: { "global-styles": false } },
   })));
-  command(noStyles, ["seed", "--design", "design.json"]);
+  const noStylesSeed = command(noStyles, ["seed", "--design", "design.json"]);
   assert.equal(fs.existsSync(path.join(noStyles, globals)), false);
   assert.doesNotMatch(fs.readFileSync(path.join(noStyles, bootstrap), "utf8"), /globals\.css/);
-  assert.deepEqual(check(noStyles), []);
+  clean(noStyles, noStylesSeed.projection);
   const legacyStylesheet = "client/src/app.css";
   const legacyStylesheetBytes = Buffer.from(".app { color: navy; }\n");
   write(noStyles, legacyStylesheet, legacyStylesheetBytes);
@@ -115,7 +121,7 @@ try {
 
   write(noStyles, "configure-global-styles.request.json", JSON.stringify({
     kind: "configure-architecture",
-    scope: { kind: "repository" },
+    scope: { kind: "application", applicationId: "client" },
     extensions: { "global-styles": true },
     decisions: { "global-style-organization": "split" },
   }));
@@ -167,8 +173,8 @@ try {
   assert.deepEqual(fs.readFileSync(path.join(noStyles, bootstrap)), bootstrapBytes,
     "applying the style transition must preserve existing bootstrap import bytes");
   const enabledStyleConfig = parseYaml(fs.readFileSync(path.join(noStyles, ".repoatlas/config.yaml"), "utf8"));
-  assert.equal(enabledStyleConfig.architecture.extensions["global-styles"], true);
-  assert.equal(enabledStyleConfig.architecture.decisions["global-style-organization"], "split");
+  assert.equal(enabledStyleConfig.applications.client.architecture.extensions["global-styles"], true);
+  assert.equal(enabledStyleConfig.applications.client.architecture.decisions["global-style-organization"], "split");
   const styleDiagnostics = check(noStyles, 1);
   assert.ok(styleDiagnostics.some(({ ruleId, location }) => ruleId === "STYLE-005" && location.file === bootstrap),
     "the installed checker must continue to report the uncompleted bootstrap integration");
@@ -210,7 +216,7 @@ try {
 
   write(split, "disable-global-styles.request.json", JSON.stringify({
     kind: "configure-architecture",
-    scope: { kind: "repository" },
+    scope: { kind: "application", applicationId: "client" },
     extensions: { "global-styles": false },
   }));
   const disableStylePlan = command(split, ["plan", "disable-global-styles.request.json", "--save", "disable-global-styles.plan.json"]);
@@ -230,8 +236,8 @@ try {
   assert.equal(disableStyleApplication.status, "requires-work");
   assert.equal(disableStyleApplication.verification.status, "not-run");
   const disabledStyleConfig = parseYaml(fs.readFileSync(path.join(split, ".repoatlas/config.yaml"), "utf8"));
-  assert.equal(disabledStyleConfig.architecture.extensions["global-styles"], false);
-  assert.equal(disabledStyleConfig.architecture.decisions["global-style-organization"], null,
+  assert.equal(disabledStyleConfig.applications.client.architecture.extensions["global-styles"], false);
+  assert.equal(disabledStyleConfig.applications.client.architecture.decisions["global-style-organization"], null,
     "disabling global styles retires the selected organization decision");
   assert.ok(fs.existsSync(path.join(split, globals)));
   for (const fragment of ["reset.css", "tokens.css"]) {
@@ -281,11 +287,12 @@ try {
 
   const privateTarget = "client/src/features/billing/ui/components/target.module.css";
   const crossOwner = "client/src/features/orders/ui/components/cross-owner.module.css";
-  write(consumer, "add-billing.request.json", JSON.stringify({ kind: "add-feature", feature: "billing" }));
+  write(consumer, "add-billing.request.json", JSON.stringify({ kind: "add-feature", feature: "billing",
+    scope: { kind: "application", applicationId: "client" } }));
   const change = command(consumer, ["plan", "add-billing.request.json", "--save", "add-billing.plan.json"]);
   assert.equal(change.status, "reviewable");
   assert.equal(command(consumer, ["apply", "add-billing.plan.json"]).ok, true);
-  assert.deepEqual(check(consumer), []);
+  clean(consumer, seed.projection, change.operations);
   write(consumer, privateTarget, ".target { color: red; }\n");
   write(consumer, crossOwner, '@import "@/features/billing/ui/components/target.module.css";\n.root { color: red; }\n');
   diagnostics = check(consumer, 1);
@@ -305,7 +312,7 @@ try {
   diagnostics = check(consumer, 1);
   assert.ok(diagnostics.some(({ ruleId, location }) => ruleId === "STYLE-005" && location.file === bootstrap));
   write(consumer, bootstrap, originalBootstrap);
-  assert.deepEqual(check(consumer), []);
+  clean(consumer, seed.projection, change.operations);
   console.log("PASS installed checker enforces selector scope, ownership, global import ownership and bootstrap loading");
   passed = true;
   console.log("Style consumer acceptance passed.");

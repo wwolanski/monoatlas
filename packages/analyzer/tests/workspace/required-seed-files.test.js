@@ -34,19 +34,28 @@ it("generates exact required files only within selected parents and the checker 
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-required-seed-"));
   roots.push(root);
   const applications = { client: { kind: "react-client", root: "client" } };
-  const preview = seedWorkspace(root, { applications, dryRun: true });
+  const options = { applications, featureNames: ["example"] };
+  const preview = seedWorkspace(root, { ...options, dryRun: true });
   expect(preview.entries).toContainEqual(expect.objectContaining({ path: "client/src/app/contract.ts", reason: expect.objectContaining({ code: "required-file" }) }));
   expect(preview.files).toContain("client/src/app/main.ts");
   expect(preview.files).toContain("client/src/features/example/domain/contract.ts");
   expect(fs.readdirSync(root)).toEqual([]);
-  seedWorkspace(root, { applications });
+  seedWorkspace(root, options);
   expect(fs.readFileSync(path.join(root, "client/src/app/contract.ts"), "utf8")).toContain("Start the application");
   expect(fs.readFileSync(path.join(root, "client/src/app/main.ts"), "utf8")).toContain("createRoot");
   expect(fs.readFileSync(path.join(root, "client/src/features/example/domain/contract.ts"), "utf8")).toContain("Define this feature's values");
   const config = loadConfig(root);
-  expect(checkReferenceStructure(config)).toEqual([]);
+  const application = config.applications.client;
+  const check = () => checkReferenceStructure({
+    root,
+    architecture: application.architecture,
+    paths: config.tooling.paths,
+    testing: application.testing,
+    rules: application.rules,
+  });
+  expect(check()).toEqual([]);
   fs.rmSync(path.join(root, "client/src/app/contract.ts"));
-  expect(checkReferenceStructure(config)).toContainEqual(expect.objectContaining({
+  expect(check()).toContainEqual(expect.objectContaining({
     ruleId: "STRUCTURE-004", location: { file: "client/src/app/contract.ts" }, evidence: expect.objectContaining({ expected: "file" }),
   }));
 });

@@ -164,7 +164,8 @@ async function verifyResult(result, verify, root) {
     result.ok = analysis.ok === true;
     result.status = result.ok ? "completed" : "verification-failed";
     result.verification = { status: result.ok ? "passed" : "failed", command: "check", diagnostics: analysis.diagnostics,
-      errors: analysis.errors, summary: analysis.summary, providerSummary: analysis.providerSummary, execution: analysis.execution, coverage: analysis.coverage };
+      errors: analysis.errors, unknown: analysis.unknown ?? [], summary: analysis.summary, providerSummary: analysis.providerSummary,
+      execution: analysis.execution, coverage: analysis.coverage };
     if (!result.ok) result.issues.push(issue("verification-failed", "Repository check did not pass. Inspect its diagnostics and errors; the change remains incomplete. Fix and reapply to verify, or recover the plan."));
   } catch (error) {
     result.status = "verification-failed";

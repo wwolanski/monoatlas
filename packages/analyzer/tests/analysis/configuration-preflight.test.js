@@ -13,10 +13,9 @@ describe("structured configuration preflight", () => {
   it("preserves every resolver issue and returns before checks execute", async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-config-preflight-"));
     roots.push(root);
-    const config = materializeRepositoryConfig({ architecture: {} });
-    delete config.configVersion;
-    delete config.alias;
-    delete config.ignores;
+    const config = materializeRepositoryConfig();
+    delete config.tooling.alias;
+    delete config.tooling.ignores;
     fs.mkdirSync(path.join(root, ".repoatlas"), { recursive: true });
     fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(config));
     const output = [];
@@ -24,9 +23,8 @@ describe("structured configuration preflight", () => {
     const result = await analyzeRepository({ root, command: "typecheck", write: (message) => output.push(message) });
 
     expect(result.errors.map(({ field, code }) => ({ field, code }))).toEqual([
-      { field: "configVersion", code: "missing-declaration" },
-      { field: "alias", code: "missing-declaration" },
-      { field: "ignores", code: "missing-declaration" },
+      { field: "tooling.alias", code: "required" },
+      { field: "tooling.ignores", code: "required" },
     ]);
     expect(result).toMatchObject({ ok: false, diagnostics: [], execution: { records: [] }, coverage: null, configuration: { status: "invalid" } });
     expect(output).toEqual([]);
@@ -68,7 +66,8 @@ export default {
     expect(result).toMatchObject({ ok: false, diagnostics: [], execution: { records: [] }, coverage: null, configuration: { status: "invalid" } });
     expect(result.errors).toEqual(expect.arrayContaining([
       expect.objectContaining({
-        field: ".repoatlas/config.yaml",
+        stage: "workspace-discovery",
+        code: "input-error",
         message: expect.stringContaining("Effect ui-model-input-purity does not reference rule CUSTOM-997"),
       }),
     ]));

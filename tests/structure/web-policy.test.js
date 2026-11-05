@@ -17,7 +17,7 @@ const { extension } = await loadWorkspaceCustomization(repositoryRoot);
 const eslint = new ESLint({
   cwd: repositoryRoot,
   overrideConfigFile: true,
-  overrideConfig: createConfig({ config: repositoryConfig, extension }),
+  overrideConfig: createConfig({ config: repositoryConfig, applicationId: "web", extension }),
 });
 
 async function lintWeb(file, source) {
@@ -43,8 +43,8 @@ function expectControl(messages, executorRule, code, message) {
 
 function featureReference(name) {
   return createReferenceArchitecture({
-    architecture: repositoryConfig.architecture,
-    paths: repositoryConfig.paths,
+    architecture: repositoryConfig.applications.web.architecture,
+    paths: repositoryConfig.tooling.paths,
     featureName: name,
   });
 }

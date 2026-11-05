@@ -16,6 +16,7 @@ describe("React rules for TypeScript", () => {
       overrideConfig: createConfig({
         config: {
           root: projectRoot,
+          featureNames: ["canvas"],
           paths: { tsconfig: "tsconfig.json" },
           typescript: {
             lintProject: "tsconfig.json",

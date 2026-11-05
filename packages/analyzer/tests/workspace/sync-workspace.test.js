@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { loadConfig } from "@/infrastructure/configuration/load-config.js";
 import { seedWorkspace } from "@/composition/seed-workspace.js";
+import { repositoryConfigurationCatalog } from "@/domain/architecture/repository-configuration.js";
 import { ensureCustomRulesScaffold } from "@/infrastructure/workspace/scaffold.js";
 import { syncWorkspace } from "@/infrastructure/workspace/sync-workspace.js";
 
@@ -51,6 +52,36 @@ function addPackage(root, name) {
   write(root, `packages/${name}/tsconfig.json`, { include: ["src/**/*.ts"] });
 }
 
+function declarePackageOwner(root, name, packageRoot = `packages/${name}`, packageName = `@example/${name}`) {
+  editConfig(root, (config) => {
+    config.workspaces[name] = {
+      root: packageRoot,
+      manifest: `${packageRoot}/package.json`,
+    };
+    config.packages[name] = {
+      workspaceId: name,
+      name: packageName,
+      capabilities: ["node"],
+      policy: {
+        enabled: true,
+        layout: "flat",
+        layers: structuredClone(repositoryConfigurationCatalog.packageLayers),
+        sourceEntrypoints: [],
+        allowedDependencies: null,
+        enforcePublicImports: true,
+        typeLocality: false,
+      },
+    };
+  });
+}
+
+function setPriorToolingPaths(root, paths) {
+  const statePath = path.join(root, ".repoatlas/sync-state.json");
+  const state = JSON.parse(fs.readFileSync(statePath, "utf8"));
+  state.files["config.yaml"].tooling.paths = paths;
+  write(root, ".repoatlas/sync-state.json", state);
+}
+
 function snapshot(root) {
   return Object.fromEntries(fs.readdirSync(path.join(root, ".repoatlas")).map((name) => [name, {
     source: read(root, name),
@@ -60,26 +91,30 @@ function snapshot(root) {
 }
 
 describe("workspace synchronization", () => {
-  it("keeps application-derived paths out of persisted config during sync", () => {
+  it("preserves declared application ownership and tooling paths during sync", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-sync-application-"));
     roots.push(root);
     seedWorkspace(root, { featureName: "orders", applications: { storefront: { kind: "react-client", root: "apps/storefront" } } });
     const before = parse(read(root, "config.yaml"));
-    expect(before.applications).toMatchObject({ storefront: { kind: "react-client", root: "apps/storefront" } });
-    expect(before.paths).not.toHaveProperty("source");
-    expect(before.paths).not.toHaveProperty("features");
-    expect(before.paths).not.toHaveProperty("tests");
+    expect(before.workspaces.storefront).toEqual({ root: "apps/storefront", manifest: "apps/storefront/package.json" });
+    expect(before.applications.storefront).toMatchObject({
+      workspaceId: "storefront",
+      profile: { id: "react-client", version: 1 },
+      units: ["orders"],
+    });
+    expect(before.tooling.paths).toMatchObject({
+      source: "apps/storefront/src",
+      features: "apps/storefront/src/features",
+      tests: "apps/storefront/tests",
+    });
 
     syncWorkspace(root);
 
     const after = parse(read(root, "config.yaml"));
     expect(after.applications).toEqual(before.applications);
-    expect(after.paths).not.toHaveProperty("source");
-    expect(after.paths).not.toHaveProperty("features");
-    expect(after.paths).not.toHaveProperty("tests");
-    expect(loadConfig(root).paths).toMatchObject({
+    expect(after.tooling.paths).toEqual(before.tooling.paths);
+    expect(loadConfig(root).model.applications[0].paths).toMatchObject({
       source: "apps/storefront/src",
-      features: "apps/storefront/src/features",
       tests: "apps/storefront/tests",
     });
   });
@@ -87,19 +122,20 @@ describe("workspace synchronization", () => {
   it("does not rewrite an unchanged initialization", () => {
     const root = createRoot();
     const before = snapshot(root);
-    expect(syncWorkspace(root)).toMatchObject({ files: [], changes: [], legacy: false });
+    expect(syncWorkspace(root)).toMatchObject({ files: [], changes: [], baselineMissing: false });
     expect(snapshot(root)).toEqual(before);
   });
 
   it("adds new packages to paths, both TS project lists, typed ESLint and Knip", () => {
     const root = createRoot();
     addPackage(root, "contract");
+    declarePackageOwner(root, "contract");
     const sync = syncWorkspace(root);
     const config = loadConfig(root);
-    expect(config.paths.packages).toBe("packages");
-    expect(config.typescript.projects).toContain("packages/contract/tsconfig.json");
-    expect(config.tools.typecheck.projects).toContain("packages/contract/tsconfig.json");
-    expect(config.typescript.manifest).toContain("packages/**/*.mts");
+    expect(config.tooling.paths.packages).toBe("packages");
+    expect(config.tooling.typescript.projects).toContain("packages/contract/tsconfig.json");
+    expect(config.tooling.tools.typecheck.projects).toContain("packages/contract/tsconfig.json");
+    expect(config.tooling.typescript.manifest).toContain("packages/**/*.mts");
     expect(JSON.parse(read(root, "knip.json")).workspaces["packages/contract"].entry).toEqual(["src/index.ts"]);
     expect(ts.parseConfigFileTextToJson("lint.json", read(root, "tsconfig.eslint.json")).config.include)
       .toContain("../packages/contract/src/**/*.ts");
@@ -107,35 +143,99 @@ describe("workspace synchronization", () => {
     expect(syncWorkspace(root).files).toEqual([]);
   });
 
+  it("discovers declared package TS metadata when the optional packages path stays null", () => {
+    const root = createRoot();
+    addPackage(root, "contract");
+    declarePackageOwner(root, "contract");
+    write(root, "package.json", { private: true, workspaces: ["client", "apps/*", "packages/*"] });
+    write(root, "apps/admin/package.json", { name: "@example/admin", dependencies: { react: "*" } });
+    write(root, "apps/admin/src/main.tsx", "export {};\n");
+    write(root, "apps/admin/tsconfig.json", { include: ["src/**/*.tsx"] });
+    editConfig(root, (config) => {
+      config.tooling.paths.packages = null;
+      config.workspaces.admin = { root: "apps/admin", manifest: "apps/admin/package.json" };
+      config.applications.admin = { ...structuredClone(config.applications.client), workspaceId: "admin" };
+    });
+    // Match a prior baseline with no packages path, where null is an authored choice.
+    setPriorToolingPaths(root, {});
+    const before = loadConfig(root).model;
+
+    syncWorkspace(root);
+
+    const config = loadConfig(root);
+    for (const key of ["workspaces", "applications", "packages", "unmanaged"]) {
+      expect(config.model[key]).toEqual(before[key]);
+    }
+    expect(config.tooling.paths.packages).toBeNull();
+    expect(config.tooling.typescript.projects).toContain("apps/admin/tsconfig.json");
+    expect(config.tooling.tools.typecheck.projects).toContain("apps/admin/tsconfig.json");
+    expect(config.tooling.typescript.projects).toContain("packages/contract/tsconfig.json");
+    expect(config.tooling.tools.typecheck.projects).toContain("packages/contract/tsconfig.json");
+    expect(config.tooling.typescript.manifest).toContain("packages/contract/src/**/*.ts");
+  });
+
+  it("does not adopt unmanaged or undeclared package TS projects from the packages path", () => {
+    const root = createRoot();
+    for (const name of ["contract", "legacy", "orphan"]) addPackage(root, name);
+    declarePackageOwner(root, "contract");
+    editConfig(root, (config) => {
+      config.workspaces.legacy = {
+        root: "packages/legacy",
+        manifest: "packages/legacy/package.json",
+      };
+      config.unmanaged.legacy = { workspaceId: "legacy", reason: "Outside managed architecture." };
+      config.tooling.paths.packages = "packages";
+    });
+
+    syncWorkspace(root);
+
+    const config = loadConfig(root);
+    for (const projects of [config.tooling.typescript.projects, config.tooling.tools.typecheck.projects]) {
+      expect(projects).toContain("packages/contract/tsconfig.json");
+      expect(projects).not.toContain("packages/legacy/tsconfig.json");
+      expect(projects).not.toContain("packages/orphan/tsconfig.json");
+    }
+    expect(config.tooling.typescript.manifest).toContain("packages/contract/src/**/*.ts");
+    expect(config.tooling.typescript.manifest).not.toContain("packages/legacy/src/**/*.ts");
+    expect(config.tooling.typescript.manifest).not.toContain("packages/orphan/src/**/*.ts");
+  });
+
   it("removes generated projects and workspaces after a package is renamed or removed", () => {
     const root = createRoot();
     addPackage(root, "old");
+    declarePackageOwner(root, "old");
     syncWorkspace(root);
     fs.rmSync(path.join(root, "packages/old"), { recursive: true });
     addPackage(root, "new");
+    editConfig(root, (config) => {
+      delete config.packages.old;
+      delete config.workspaces.old;
+    });
+    declarePackageOwner(root, "new");
     syncWorkspace(root);
-    expect(loadConfig(root).tools.typecheck.projects).toEqual(["client/tsconfig.json", "packages/new/tsconfig.json"]);
+    expect(loadConfig(root).tooling.tools.typecheck.projects).toEqual(["client/tsconfig.json", "packages/new/tsconfig.json"]);
     expect(JSON.parse(read(root, "knip.json")).workspaces).not.toHaveProperty("packages/old");
     fs.rmSync(path.join(root, "packages"), { recursive: true });
     syncWorkspace(root);
-    expect(loadConfig(root).paths.packages).toBeNull();
-    expect(loadConfig(root).typescript.manifest.some((pattern) => pattern.startsWith("packages/"))).toBe(false);
+    // An authored repository-relative tooling path remains selected even when
+    // its directory temporarily disappears.
+    expect(loadConfig(root).tooling.paths.packages).toBe("packages");
+    expect(loadConfig(root).tooling.typescript.manifest.some((pattern) => pattern.startsWith("packages/"))).toBe(true);
     expect(syncWorkspace(root).files).toEqual([]);
   });
 
   it("preserves policy, switches, comments, custom projects and extension files", () => {
     const root = createRoot();
     editConfig(root, (config) => {
-      config.alias = "~";
-      config.ignores.push("custom/**");
-      config.rules["QUALITY-001"].options.maxLines = 500;
-      config.rules["BOUNDARY-001"] = false;
-      config.packagePolicy.defaultLayout = "layered";
-      config.tools.typecheck.enabled = false;
-      config.tools.eslint.maxOldSpaceSizeMb = 8192;
-      config.tools.knip.project = "auto";
-      config.typescript.projects.push("custom/tsconfig.json");
-      config.tools.typecheck.projects.push("custom/tsconfig.json");
+      config.tooling.alias = "~";
+      config.tooling.ignores.push("custom/**");
+      config.tooling.rules["QUALITY-001"].options.maxLines = 500;
+      config.tooling.rules["BOUNDARY-001"] = false;
+      config.tooling.tools.typecheck.enabled = false;
+      config.tooling.tools.eslint.maxOldSpaceSizeMb = 8192;
+      config.tooling.tools.knip.project = "auto";
+      config.tooling.typescript.projects.push("custom/tsconfig.json");
+      config.tooling.tools.typecheck.projects.push("custom/tsconfig.json");
     });
     write(root, ".repoatlas/index.js", "// Custom extension\nexport default { name: 'custom' };\n");
     const before = loadConfig(root);
@@ -144,11 +244,11 @@ describe("workspace synchronization", () => {
     addPackage(root, "new");
     syncWorkspace(root);
     const after = loadConfig(root);
-    for (const key of ["rules", "packagePolicy", "alias", "ignores"]) expect(after[key]).toEqual(before[key]);
-    expect(after.tools.typecheck.enabled).toBe(false);
-    expect(after.tools.eslint.maxOldSpaceSizeMb).toBe(8192);
-    expect(after.tools.knip.project).toBe("auto");
-    expect(after.typescript.projects).toContain("custom/tsconfig.json");
+    for (const key of ["rules", "alias", "ignores"]) expect(after.tooling[key]).toEqual(before.tooling[key]);
+    expect(after.tooling.tools.typecheck.enabled).toBe(false);
+    expect(after.tooling.tools.eslint.maxOldSpaceSizeMb).toBe(8192);
+    expect(after.tooling.tools.knip.project).toBe("auto");
+    expect(after.tooling.typescript.projects).toContain("custom/tsconfig.json");
     expect(read(root, "config.yaml")).toContain("# Repository policy");
     expect(read(root, "config.yaml")).toContain("# custom alias");
     expect(read(root, "index.js")).toContain("name: 'custom'");
@@ -157,13 +257,15 @@ describe("workspace synchronization", () => {
   it("does not restore entries deliberately removed from generated lists", () => {
     const root = createRoot();
     addPackage(root, "excluded");
+    declarePackageOwner(root, "excluded");
     syncWorkspace(root);
     editConfig(root, (config) => {
-      config.tools.typecheck.projects = ["client/tsconfig.json"];
+      config.tooling.tools.typecheck.projects = ["client/tsconfig.json"];
     });
     addPackage(root, "new");
+    declarePackageOwner(root, "new");
     syncWorkspace(root);
-    expect(loadConfig(root).tools.typecheck.projects).toEqual(["client/tsconfig.json", "packages/new/tsconfig.json"]);
+    expect(loadConfig(root).tooling.tools.typecheck.projects).toEqual(["client/tsconfig.json", "packages/new/tsconfig.json"]);
   });
 
   it("preserves custom Knip scopes and entries while discovering new workspaces", () => {
@@ -246,7 +348,7 @@ describe("workspace synchronization", () => {
     const knip = JSON.parse(read(root, "knip.json"));
     knip.ignoreWorkspaces = ["packages/ignored"];
     write(root, ".repoatlas/knip.json", knip);
-    editConfig(root, (config) => { config.ignores.push("packages/hidden/**"); });
+    editConfig(root, (config) => { config.tooling.ignores.push("packages/hidden/**"); });
     addPackage(root, "ignored");
     addPackage(root, "hidden");
     addPackage(root, "visible");
@@ -262,24 +364,25 @@ describe("workspace synchronization", () => {
     const root = createRoot();
     write(root, "libraries/custom/package.json", { name: "custom" });
     write(root, "libraries/custom/tsconfig.json", { include: ["src/**/*.ts"] });
+    declarePackageOwner(root, "custom", "libraries/custom", "custom");
     write(root, "custom/source/main.ts", "export {};\n");
     write(root, "custom/tsconfig.json", { include: ["source/**/*.ts"] });
     editConfig(root, (config) => {
-      config.paths.source = "custom/source";
-      config.paths.packages = "libraries";
-      config.paths.tsconfig = "custom/tsconfig.json";
-      config.typescript.lintProject = null;
+      config.tooling.paths.source = "custom/source";
+      config.tooling.paths.packages = "libraries";
+      config.tooling.paths.tsconfig = "custom/tsconfig.json";
+      config.tooling.typescript.lintProject = null;
     });
     addPackage(root, "new");
     syncWorkspace(root);
     const config = loadConfig(root);
-    expect(config.paths.source).toBe("custom/source");
-    expect(config.paths.packages).toBe("libraries");
-    expect(config.paths.tsconfig).toBe("custom/tsconfig.json");
-    expect(config.typescript.lintProject).toBeNull();
-    expect(config.typescript.projects).toContain("libraries/custom/tsconfig.json");
-    expect(config.typescript.projects).toContain("custom/tsconfig.json");
-    expect(config.typescript.projects).not.toContain("packages/new/tsconfig.json");
+    expect(config.tooling.paths.source).toBe("custom/source");
+    expect(config.tooling.paths.packages).toBe("libraries");
+    expect(config.tooling.paths.tsconfig).toBe("custom/tsconfig.json");
+    expect(config.tooling.typescript.lintProject).toBeNull();
+    expect(config.tooling.typescript.projects).toContain("libraries/custom/tsconfig.json");
+    expect(config.tooling.typescript.projects).toContain("custom/tsconfig.json");
+    expect(config.tooling.typescript.projects).not.toContain("packages/new/tsconfig.json");
     expect(syncWorkspace(root).files).toEqual([]);
   });
 
@@ -287,15 +390,15 @@ describe("workspace synchronization", () => {
     const root = createRoot();
     write(root, "tests/unit/example.test.ts", "export {};\n");
     syncWorkspace(root);
-    editConfig(root, (config) => { config.testing.roots[0].ownership = "external"; });
+    editConfig(root, (config) => { config.tooling.testing.roots[0].ownership = "external"; });
     write(root, "client/e2e/example.spec.ts", "export {};\n");
     syncWorkspace(root);
-    expect(loadConfig(root).testing.roots).toEqual([
+    expect(loadConfig(root).tooling.testing.roots).toEqual([
       { path: "tests", ownership: "external" }, { path: "client/e2e", ownership: "external" },
     ]);
     fs.rmSync(path.join(root, "client/e2e"), { recursive: true });
     syncWorkspace(root);
-    expect(loadConfig(root).testing.roots).toEqual([{ path: "tests", ownership: "external" }]);
+    expect(loadConfig(root).tooling.testing.roots).toEqual([{ path: "tests", ownership: "external" }]);
   });
 
   it("updates standalone fallback scope while preserving JSONC comments and compiler choices", () => {
@@ -310,7 +413,7 @@ describe("workspace synchronization", () => {
     expect(parsed.config.compilerOptions.strict).toBe(false);
     expect(source).toContain("// custom compiler setting");
     expect(source).toContain("// This project is intentionally standalone");
-    expect(loadConfig(root).tools.typecheck.enabled).toBe(false);
+    expect(loadConfig(root).tooling.tools.typecheck.enabled).toBe(false);
   });
 
   it("adopts a real frontend project after fallback initialization without enabling tools", () => {
@@ -318,10 +421,10 @@ describe("workspace synchronization", () => {
     write(root, "client/tsconfig.json", { include: ["src/**/*.tsx"] });
     syncWorkspace(root);
     const config = loadConfig(root);
-    expect(config.paths.tsconfig).toBe("client/tsconfig.json");
-    expect(config.typescript.lintProject).toBe(".repoatlas/tsconfig.eslint.json");
-    expect(config.tools.typecheck.projects).toEqual(["client/tsconfig.json"]);
-    expect(config.tools.typecheck.enabled).toBe(false);
+    expect(config.tooling.paths.tsconfig).toBe("client/tsconfig.json");
+    expect(config.tooling.typescript.lintProject).toBe(".repoatlas/tsconfig.eslint.json");
+    expect(config.tooling.tools.typecheck.projects).toEqual(["client/tsconfig.json"]);
+    expect(config.tooling.tools.typecheck.enabled).toBe(false);
     expect(fs.existsSync(path.join(root, ".repoatlas/tsconfig.eslint.json"))).toBe(true);
   });
 
@@ -331,8 +434,8 @@ describe("workspace synchronization", () => {
     write(root, "tsconfig.json", { include: ["src/web/**/*.tsx"] });
     fs.rmSync(path.join(root, ".repoatlas/tsconfig.json"));
     editConfig(root, (config) => {
-      config.paths.source = "src/web";
-      config.paths.tsconfig = "tsconfig.json";
+      config.tooling.paths.source = "src/web";
+      config.tooling.paths.tsconfig = "tsconfig.json";
     });
 
     const sync = syncWorkspace(root, { dryRun: true });
@@ -341,27 +444,28 @@ describe("workspace synchronization", () => {
     expect(sync.changes).not.toContainEqual(
       expect.objectContaining({ file: ".repoatlas/tsconfig.json", action: "create" }),
     );
-    expect(loadConfig(root).paths.tsconfig).toBe("tsconfig.json");
+    expect(loadConfig(root).tooling.paths.tsconfig).toBe("tsconfig.json");
   });
 
-  it("migrates older configs additively and preserves custom Knip and primary settings", () => {
+  it("reconciles without a saved baseline and preserves custom Knip and primary settings", () => {
     const root = createRoot();
     fs.unlinkSync(path.join(root, ".repoatlas/sync-state.json"));
     editConfig(root, (config) => {
-      config.tools.knip.project = "auto";
-      config.tools.typecheck.projects.push("custom/tsconfig.json");
+      config.tooling.tools.knip.project = "auto";
+      config.tooling.tools.typecheck.projects.push("custom/tsconfig.json");
     });
     const knip = JSON.parse(read(root, "knip.json"));
     knip.workspaces.client.project = ["src/**/*.tsx"];
     write(root, ".repoatlas/knip.json", knip);
     addPackage(root, "new");
-    expect(syncWorkspace(root).legacy).toBe(true);
-    expect(loadConfig(root).tools.typecheck.projects).toEqual([
+    declarePackageOwner(root, "new");
+    expect(syncWorkspace(root).baselineMissing).toBe(true);
+    expect(loadConfig(root).tooling.tools.typecheck.projects).toEqual([
       "client/tsconfig.json", "custom/tsconfig.json", "packages/new/tsconfig.json",
     ]);
-    expect(loadConfig(root).tools.knip.project).toBe("auto");
+    expect(loadConfig(root).tooling.tools.knip.project).toBe("auto");
     expect(JSON.parse(read(root, "knip.json")).workspaces.client.project).toEqual(["src/**/*.tsx"]);
-    expect(syncWorkspace(root)).toMatchObject({ files: [], legacy: false });
+    expect(syncWorkspace(root)).toMatchObject({ files: [], baselineMissing: false });
   });
 
   it("fills missing properties in a legacy JSONC project with valid syntax", () => {
@@ -396,20 +500,20 @@ describe("workspace synchronization", () => {
     write(root, "client/tsconfig.json", { include: ["src/**/*.tsx"] });
     syncWorkspace(root);
     const config = loadConfig(root);
-    expect(config.paths.tsconfig).toBe(".repoatlas/tsconfig.json");
-    expect(config.typescript.lintProject).toBe(".repoatlas/tsconfig.json");
-    expect(config.tools.typecheck.projects).toContain("client/tsconfig.json");
-    expect(config.tools.typecheck.enabled).toBe(false);
+    expect(config.tooling.paths.tsconfig).toBe(".repoatlas/tsconfig.json");
+    expect(config.tooling.typescript.lintProject).toBe(".repoatlas/tsconfig.json");
+    expect(config.tooling.tools.typecheck.projects).toContain("client/tsconfig.json");
+    expect(config.tooling.tools.typecheck.enabled).toBe(false);
   });
 
   it("does not replace a single explicitly selected typecheck project with discovered projects", () => {
     const root = createRoot();
     editConfig(root, (config) => {
-      config.tools.typecheck.projects = ["custom/tsconfig.json"];
+      config.tooling.tools.typecheck.projects = ["custom/tsconfig.json"];
     });
     addPackage(root, "new");
     syncWorkspace(root);
-    expect(loadConfig(root).tools.typecheck.projects).toEqual(["custom/tsconfig.json"]);
+    expect(loadConfig(root).tooling.tools.typecheck.projects).toEqual(["custom/tsconfig.json"]);
   });
 
   it("dry-run leaves contents, timestamps, manifests and discovery history unchanged", () => {

@@ -2,7 +2,7 @@ import { resolveRepositoryModel, resolveRepositoryOwner } from "#src/domain/arch
 import { createReferenceArchitecture } from "#src/domain/architecture/reference.js";
 import { resolveArchitecturePath, getNodeInspection } from "#src/domain/architecture/node-inspection.js";
 import { getArchitectureOptions } from "#src/domain/architecture/decision-options.js";
-import { resolveArchitecturePolicyModel } from "#src/composition/policy-effects.js";
+import { resolveArchitecturePolicyModel, getArchitecturePolicyInspection } from "#src/composition/policy-effects.js";
 import { resolveRuleApplications } from "#src/composition/rule-applications.js";
 import { inspectPackageContract, resolvePackageRoles } from "#src/domain/architecture/package-contract.js";
 import { packageContractRuleIds } from "#src/domain/architecture/package-contract-graph.js";
@@ -12,6 +12,9 @@ import { inspectPackageContext } from "#src/domain/architecture/package-inspecti
 import { resolveServerLocation } from "#src/domain/architecture/server-architecture.js";
 import { serverRuleApplications } from "#src/domain/architecture/server-boundary-contract.js";
 import { composeSystemRuleApplications } from "#src/composition/system-rule-applications.js";
+
+import { systemRuleIds } from "#src/domain/architecture/system-rule-applications.js";
+import { createPortAdapterGraph, getDeclaredPortAdapterRelations } from "#src/domain/architecture/port-adapter-relations.js";
 
 const definitions = () => Object.values(lintMessageRegistry).flatMap(Object.values);
 
@@ -184,12 +187,12 @@ export function getRepositoryModelReference(config) {
     }
     return withSystemApplications({ ...app, references, policy,
       ruleApplications: ruleApplications.filter(({ owner, ruleId }) =>
-        !["API-007", "DEPS-016"].includes(ruleId) && (owner === "repository" || app.units.some(({ id }) => id === owner))) }, app.id);
+        !["API-007", "DEPS-016", ...systemRuleIds].includes(ruleId) && (owner === "repository" || app.units.some(({ id }) => id === owner))) }, app.id);
   }) };
 }
 
 /** Same read-only projection in Node, CLI and the browser; execution is always not-run. */
-export function inspectRepositoryModelPath(config, path, { directories = null } = {}) {
+export function inspectRepositoryModelPath(config, path, { directories = null, resolveCoverage = null } = {}) {
   const reference = getRepositoryModelReference(config);
   reference.packages = reference.packages.map((pkg) => ({ ...pkg, observedRoles: resolvePackageRoles(pkg, directories) }));
   const location = resolveRepositoryOwner(reference, path);
@@ -216,19 +219,49 @@ export function inspectRepositoryModelPath(config, path, { directories = null } 
   const unitReference = app?.references.find((item) => item.nodes.some((node) => node.owner === location.unitId)) ?? app?.references[0];
   const match = unitReference ? resolveArchitecturePath(unitReference, path, "unknown") : null;
   const node = match?.node ?? null;
-  const ruleApplications = [...(app?.ruleApplications ?? []), ...(pkg?.ruleApplications ?? [])].filter((application) =>
-    application.target.paths.some((target) => target === "." || path === target || path.startsWith(`${target}/`)));
+  const packagePolicies = reference.applications.filter(({ profile }) => profile.id === "react-client")
+    .flatMap(({ references = [] }) => references.flatMap(({ policyBindings = [] }) => policyBindings))
+    .filter((policy) => policy.checks.every((check) => check.kind === "review") &&
+      policy.origins.length > 0 && policy.origins.every((origin) => origin.kind === "blueprint") &&
+      (policy.modules.includes(location.role) || policy.nodeIds?.includes(`feature.${location.role}`)));
   const packageInspection = pkg ? inspectPackageContext({ name: pkg.name, path: pkg.root, role: location.role,
-    boundary: location.role ? `${pkg.root}/${pkg.observedRoles[location.role]}` : pkg.root,
+    boundary: location.role ? (pkg.root === "." ? pkg.observedRoles[location.role] : `${pkg.root}/${pkg.observedRoles[location.role]}`) : pkg.root,
     enabled: pkg.policy.enabled, enforcePublicImports: pkg.policy.enforcePublicImports,
-    allowedDependencies: pkg.policy.allowedDependencies }) : null;
+    allowedDependencies: pkg.policy.allowedDependencies }, packagePolicies) : null;
+  const repositoryOrigin = (origin) => origin.kind === "blueprint" || origin.scope === "repository";
+  const context = packageInspection?.context ?? (node ? getNodeInspection(node,
+    location.unitId ? unitReference.decisionRecord : unitReference.decisionRecord.filter((entry) => entry.scope === "repository"),
+    location.unitId ? unitReference.policyBindings : unitReference.policyBindings.map((entry) =>
+      ({ ...entry, origins: entry.origins.filter(repositoryOrigin) })).filter((entry) => entry.origins.length),
+    location.unitId ? unitReference.flows : unitReference.flows.map((entry) =>
+      ({ ...entry, origins: entry.origins.filter(repositoryOrigin) })).filter((entry) => entry.origins.length),
+    location.unitId ? unitReference.presetRecord : []) : null);
+  const relatedRules = [...new Set([...(context?.rules ?? []), ...(unitReference?.nodes ?? [])
+    .filter((boundary) => path === boundary.path || path.startsWith(`${boundary.path}/`))
+    .flatMap((boundary) => boundary.rules ?? [])])];
+  const ruleApplications = [...(app?.ruleApplications ?? []), ...(pkg?.ruleApplications ?? [])].filter((application) =>
+    application.target.paths.some((target) => target === "." || path === target || path.startsWith(`${target}/`)) &&
+    !application.target.excludedPaths?.some((target) => path === target || path.startsWith(`${target}/`)) &&
+    // Registry fallbacks describe unresolved catalogue activation. They are
+    // relevant here only when this boundary names the requirement; they must
+    // not make unrelated paths appear to activate every architecture rule.
+    (application.applicability !== "unknown" ||
+      !application.origins.every((origin) => origin.kind === "registry") || relatedRules.includes(application.ruleId)));
   if (packageInspection) packageInspection.context.rules.push(...ruleApplications.map(({ ruleId }) => ruleId)
     .filter((ruleId) => !packageInspection.context.rules.includes(ruleId)));
+  const rules = { ...reference.tooling.rules, ...(app?.rules ?? {}) };
+  const coverage = resolveCoverage?.({ path, ruleApplications, rules, relatedRules, tooling: reference.tooling, architecture: app?.architecture ?? null }) ?? null;
+  let options = node ? getArchitectureOptions(unitReference, node, location.unitId ? { featureName: location.unitId } : {}) : null;
+  if (!options && app && !location.unitId && (path === `${app.paths.source}/app/state` || path.startsWith(`${app.paths.source}/app/state/`))) {
+    const applicationNode = unitReference.nodes.find((entry) => entry.nodeId === "repository.app");
+    if (applicationNode) options = getArchitectureOptions(unitReference, applicationNode);
+  }
+  const policy = app?.policy ? getArchitecturePolicyInspection(app.policy, { path, coverage }) : null;
   return { apiVersion: "repoatlas.repository-path-inspection/v1", fingerprint: reference.fingerprint, ...location, path, boundaryPath: location.path,
     profile: app?.profile ?? null, node: node ?? packageInspection?.node ?? null, module: node?.module ?? null,
-    context: packageInspection?.context ?? (node ? getNodeInspection(node, unitReference.decisionRecord, unitReference.policyBindings, unitReference.flows, unitReference.presetRecord) : null),
-    options: node ? getArchitectureOptions(unitReference, node, location.unitId ? { featureName: location.unitId } : {}) : null,
+    context, options, policy,
+    portsAndAdapters: location.unitId ? getDeclaredPortAdapterRelations(unitReference) : createPortAdapterGraph(),
     ruleApplications, ...(pkg ? { package: { ...inspectPackageContract(pkg), layout: pkg.policy.layout,
       roles: pkg.observedRoles, roleActivation: pkg.policy.layout === "auto" && directories === null ? "unobserved" : "observed" } } : {}),
-    analysis: { status: "not-run" }, coverage: null };
+    analysis: { status: "not-run" }, coverage };
 }

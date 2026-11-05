@@ -1,8 +1,17 @@
-import { createConfig as createRawConfig } from "@/infrastructure/eslint/create-config.js";
-import { explicitFixtureConfig } from "./explicit-fixture-config.js";
+import { createConfig as createRawConfig } from "@repoatlas/analyzer/eslint";
+import { resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
+import { authoredFixtureConfig, explicitFixtureConfig } from "./explicit-fixture-config.js";
 
 /** Build ESLint config from a complete authored fixture document. */
 export function createConfig(options = {}) {
-  return createRawConfig({ ...options, config: explicitFixtureConfig(options.config ?? {}) });
+  const authored = explicitFixtureConfig(authoredFixtureConfig(options.config ?? {}));
+  const root = options.root ?? options.config?.root;
+  // Keep reader-derived root/model out of the authored config document.
+  const config = {
+    ...authored,
+    model: resolveRepositoryModel(authored),
+    ...(root ? { root } : {}),
+  };
+  return createRawConfig({ ...options, config });
 }
 

@@ -1,4 +1,4 @@
-import { materializeRepositoryConfig } from "#src/domain/architecture/repository-configuration.js";
+import { materializeRepositoryConfig, materializeRepositoryTooling } from "#src/domain/architecture/repository-configuration.js";
 import { repositoryToolingFields } from "#src/domain/architecture/repository-model-schema.js";
 import runtimeCatalog from "#src/domain/architecture/server-runtime-catalog.json" with { type: "json" };
 
@@ -57,7 +57,7 @@ function serverConfig(design, architecture) {
     tests: `${root}/tests`,
     tsconfig: `${root}/tsconfig.json`,
   };
-  const materialized = materializeRepositoryConfig({
+  const materialized = materializeRepositoryTooling({
     paths,
     typescript: { projects: [paths.tsconfig], lintProject: paths.tsconfig },
     testing: { roots: [{ path: `${root}/tests`, ownership: "external" }] },
@@ -67,9 +67,7 @@ function serverConfig(design, architecture) {
       knip: { enabled: true, config: ".repoatlas/knip.json", project: paths.tsconfig },
     },
   });
-  return {
-    configVersion: 2,
-    catalogVersion: 1,
+  return materializeRepositoryConfig({
     workspaces: { [design.applicationId]: { root, manifest: `${root}/package.json` } },
     applications: {
       [design.applicationId]: {
@@ -85,7 +83,7 @@ function serverConfig(design, architecture) {
     packages: {},
     unmanaged: {},
     tooling: Object.fromEntries(repositoryToolingFields.map((field) => [field, materialized[field]])),
-  };
+  });
 }
 
 function knipConfig(design, architecture) {

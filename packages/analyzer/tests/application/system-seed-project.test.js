@@ -5,6 +5,8 @@ import { createSystemSeedDesign, createSystemSeedProject, createSystemIntegratio
 describe("full system seed", () => {
   it("projects a complete repository contract with public emitted package boundaries", () => {
     const project = createSystemSeedProject(createSystemSeedDesign());
+    expect(project.config).not.toHaveProperty("configVersion");
+    expect(project.config.catalogVersion).toBe(1);
     const files = new Map(project.entries.filter(({ kind }) => kind === "file").map(({ path, content }) => [path, content]));
     expect(validateRepositoryModelConfig(project.config)).toEqual([]);
     expect(project.config.workspaces).toEqual({

@@ -4,7 +4,7 @@ import { runWorkspaceEslint } from "#src/infrastructure/eslint/workspace-lint.js
 import { runWorkspaceKnip } from "#src/infrastructure/knip/workspace-knip.js";
 import { DEFAULT_WORKSPACE_TOOL_TIMEOUT_MS, relativeWorkspacePath, workspaceToolConfig, workspaceToolStatusRecord } from "#src/infrastructure/repository/workspace-tool-support.js";
 import { runWorkspaceTypecheck } from "#src/infrastructure/typescript/workspace-typecheck.js";
-import { discoverWorkspaceProjects } from "#src/infrastructure/typescript/workspace-projects.js";
+import { discoverWorkspaceLintProject, discoverWorkspaceProjects } from "#src/infrastructure/typescript/workspace-projects.js";
 import { runWorkspacePackageAnalysis } from "#src/composition/workspace-package-analysis.js";
 import { measureAnalysisStage } from "#src/infrastructure/repository/analysis-measurement.js";
 import { providerCompatibilityIssue } from "#src/domain/architecture/provider-compatibility.js";
@@ -20,7 +20,7 @@ function selectedTools(command, eslintArgs = []) {
 }
 
 /** Compose the repository tool adapters for a workspace analysis command. */
-export async function runWorkspaceTools({ root, config, inventory, graph, projects = null, timeoutMs = DEFAULT_WORKSPACE_TOOL_TIMEOUT_MS, command = "check", eslintArgs = [], resolverContext, analysisScope, toolchain, write = () => {}, writeOutput = () => {} } = {}) {
+export async function runWorkspaceTools({ root, config, inventory, graph, projects = null, timeoutMs = DEFAULT_WORKSPACE_TOOL_TIMEOUT_MS, command = "check", eslintArgs = [], resolverContext, analysisScope, toolchain, extensionPath, write = () => {}, writeOutput = () => {} } = {}) {
   void graph; void resolverContext; void write; void writeOutput;
   if (typeof root !== "string" || !Array.isArray(inventory?.nodes)) throw new TypeError("Workspace tools require a root and resolved inventory nodes.");
   const absoluteRoot = path.resolve(root);
@@ -67,14 +67,19 @@ export async function runWorkspaceTools({ root, config, inventory, graph, projec
         status: "failed", kind: "repository", description: versionIssue, error: { kind: "version", message: versionIssue } }));
     }
     else {
-      const projectDescriptors = discovered.projects.map(({ path: projectPath, fileNames }) => ({ id: projectPath, files: fileNames.map((file) => relativeWorkspacePath(absoluteRoot, file)) }));
+      const lintProject = discoverWorkspaceLintProject({ root: absoluteRoot, config });
+      errors.push(...lintProject.errors);
+      const projectDescriptors = [
+        ...discovered.projects.map(({ path: projectPath, fileNames }) => ({ id: projectPath, files: fileNames.map((file) => relativeWorkspacePath(absoluteRoot, file)) })),
+        ...(lintProject.files.length ? [{ id: tooling.typescript.lintProject, files: lintProject.files.map((file) => relativeWorkspacePath(absoluteRoot, file)) }] : []),
+      ];
       const result = measure("eslint", () => runWorkspaceEslint({ root: absoluteRoot, inventory: scopedInventory, tooling, projects: projectDescriptors, timeoutMs: effectiveTimeoutMs }));
       diagnostics.push(...result.diagnostics); errors.push(...result.errors); execution.push(...result.records);
       limitations.push("Generic ESLint covers repository and server owners only; React-client owners use the client analyzer and package owners use the package policy projection. This executor emits only registry-mapped IDs, does not load consumer .repoatlas extensions, and does not apply owner-specific architecture rules.");
     }
   }
   const packageResult = measure("packages", () => runWorkspacePackageAnalysis({ root: absoluteRoot, config: packageConfig, inventory: scopedInventory, projects: discovered.projects,
-    command, eslintArgs, timeoutMs: effectiveTimeoutMs, toolchain }));
+    command, eslintArgs, timeoutMs: effectiveTimeoutMs, toolchain, extensionPath }));
   diagnostics.push(...packageResult.diagnostics); errors.push(...packageResult.errors);
   execution.push(...packageResult.execution); limitations.push(...packageResult.limitations);
   if (selected.has("knip")) {

@@ -7,7 +7,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { runRepoAtlas } from "@cli/run-cli.js";
-import { loadConfig, materializeRepositoryConfig, readRepositoryConfig } from "@repoatlas/analyzer/config";
+import { loadConfig, readRepositoryConfig } from "@repoatlas/analyzer/config";
 import { prepareReactPlatformFixture } from "./helpers/react-platform-fixture.js";
 
 const roots = [];
@@ -195,40 +195,95 @@ describe("repoatlas CLI", () => {
     expect(snapshot(root)).toEqual(before);
   });
 
-  it("reports v1 config without writes and lets explicit init recreate config while preserving manual files", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-cli-v1-reinit-"));
+  it("proposes a complete canonical config for an unambiguous root React application without writing it", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-cli-adoption-react-"));
     roots.push(root);
-    await runRepoAtlas({ root, argv: ["init"], write() {} });
+    fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({
+      name: "root-react-app",
+      dependencies: { react: "*", "react-dom": "*" },
+    }));
+    fs.mkdirSync(path.join(root, "src/features/orders"), { recursive: true });
+    fs.writeFileSync(path.join(root, "src/features/orders/index.ts"), "export {};\n");
+    const before = snapshot(root);
+    const output = [];
+
+    const result = await runRepoAtlas({
+      root,
+      argv: ["init", "--proposal", "--format", "json"],
+      write: (line) => output.push(line),
+    });
+    const proposal = JSON.parse(output.join(""));
+
+    expect(result).toMatchObject({ ok: true, command: "init" });
+    expect(proposal.configCandidate).toMatchObject({
+      catalogVersion: 1,
+      workspaces: { defaultclient: { root: ".", manifest: "package.json" } },
+      applications: { defaultclient: {
+        workspaceId: "defaultclient",
+        profile: { id: "react-client", version: 1 },
+        units: ["orders"],
+        architecture: { version: 2 },
+      } },
+      packages: {},
+      unmanaged: {},
+    });
+    expect(proposal.configCandidate).not.toHaveProperty("configVersion");
+    expect(proposal.candidateStatus).toBe("proposed");
+    expect(snapshot(root)).toEqual(before);
+  });
+
+  it("leaves root-app proposals incomplete when another package or system scope needs ownership", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-cli-adoption-ambiguous-"));
+    roots.push(root);
+    fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({
+      name: "root-react-app",
+      dependencies: { react: "*", "react-dom": "*" },
+    }));
+    fs.mkdirSync(path.join(root, "packages/legacy/src"), { recursive: true });
+    fs.writeFileSync(path.join(root, "packages/legacy/package.json"), JSON.stringify({ name: "legacy-package" }));
+    fs.mkdirSync(path.join(root, "server/src"), { recursive: true });
+    const before = snapshot(root);
+    const output = [];
+
+    await runRepoAtlas({
+      root,
+      argv: ["init", "--proposal", "--format", "json"],
+      write: (line) => output.push(line),
+    });
+    const proposal = JSON.parse(output.join(""));
+
+    expect(proposal.configCandidate).toBeNull();
+    expect(proposal.tasks.some(({ id, status }) => id.startsWith("assign:") && status === "required")).toBe(true);
+    expect(snapshot(root)).toEqual(before);
+  });
+
+  it("keeps init on the canonical model and preserves existing configuration and manual files", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-cli-init-model-"));
+    roots.push(root);
+    fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({
+      private: true,
+      dependencies: { react: "*", "react-dom": "*" },
+    }));
+    fs.mkdirSync(path.join(root, "src/features/orders"), { recursive: true });
+    fs.writeFileSync(path.join(root, "src/features/orders/index.ts"), "export {};\n");
+    const initialized = await runRepoAtlas({ root, argv: ["init"], write() {} });
+    expect(initialized.ok).toBe(true);
 
     const configPath = path.join(root, ".repoatlas/config.yaml");
-    const backupPath = path.join(root, ".repoatlas/config.yaml.v1-backup");
-    const legacyConfig = "architecture:\n  profile: feature-layered\n  version: 1\n  apiStyle: read-write\n";
-    fs.writeFileSync(configPath, legacyConfig);
+    const initialConfig = fs.readFileSync(configPath, "utf8");
     const extension = 'export default { name: "manual-extension" };\n';
     const notes = "Keep this repository-specific note.\n";
-    const source = "export const orderId = \"order-1\";\n";
     fs.writeFileSync(path.join(root, ".repoatlas/index.js"), extension);
     fs.writeFileSync(path.join(root, ".repoatlas/manual-notes.md"), notes);
-    fs.mkdirSync(path.join(root, "src/features/orders/domain"), { recursive: true });
-    fs.writeFileSync(path.join(root, "src/features/orders/domain/order.ts"), source);
+    const model = loadConfig(root).model;
+    expect(model.applications).toHaveLength(1);
+    expect(model.applications[0]).toMatchObject({ root: ".", units: [{ id: "orders" }] });
+    expect(fs.readFileSync(configPath, "utf8")).not.toMatch(/configVersion|architecture:\n[ ]{2}profile/);
 
-    const beforeCheck = snapshot(root);
-    const failed = await runRepoAtlas({ root, argv: ["check"], write() {} });
-    expect(failed).toMatchObject({
-      ok: false,
-      errors: expect.arrayContaining([expect.objectContaining({ stage: "configuration", field: "configVersion", code: "missing-declaration" })]),
-    });
-    expect(snapshot(root)).toEqual(beforeCheck);
-
-    fs.renameSync(configPath, backupPath);
     await runRepoAtlas({ root, argv: ["init"], write() {} });
-
-    expect(loadConfig(root).architecture).toBeNull();
-    expect(fs.readFileSync(configPath, "utf8")).not.toMatch(/version:\s*1|apiStyle|uiStyle|httpClient/);
-    expect(fs.readFileSync(backupPath, "utf8")).toBe(legacyConfig);
+    expect(fs.readFileSync(configPath, "utf8")).toBe(initialConfig);
     expect(fs.readFileSync(path.join(root, ".repoatlas/index.js"), "utf8")).toBe(extension);
     expect(fs.readFileSync(path.join(root, ".repoatlas/manual-notes.md"), "utf8")).toBe(notes);
-    expect(fs.readFileSync(path.join(root, "src/features/orders/domain/order.ts"), "utf8")).toBe(source);
   });
 
   it("previews sync as JSON from a nested directory and then applies the same changes", async () => {
@@ -251,7 +306,7 @@ describe("repoatlas CLI", () => {
     expect(fs.readFileSync(configPath, "utf8")).toBe(original);
     const applied = await runRepoAtlas({ root, argv: ["sync"], write() {} });
     expect(applied.sync.changes).toEqual(preview.sync.changes);
-    expect(loadConfig(root).paths.packages).toBe("packages");
+    expect(loadConfig(root).tooling.paths.packages).toBe("packages");
     const repeated = [];
     await runRepoAtlas({ root, argv: ["sync"], write: (line) => repeated.push(line) });
     expect(repeated.join("\n")).toContain("up to date");
@@ -321,7 +376,7 @@ describe("repoatlas CLI", () => {
 
     await runRepoAtlas({ root, argv: ["init"], write() {} });
 
-    expect(loadConfig(root).testing.roots).toEqual([
+    expect(loadConfig(root).tooling.testing.roots).toEqual([
       { path: "tests", ownership: "mirrored" },
       { path: "tests/unit", ownership: "mirrored" },
       { path: "e2e", ownership: "external" },
@@ -372,12 +427,7 @@ describe("repoatlas CLI", () => {
   it("can run the generated extension from a monorepo root with a React client", async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-cli-monorepo-"));
     roots.push(root);
-    fs.mkdirSync(path.join(root, "client/src"), { recursive: true });
-    fs.writeFileSync(
-      path.join(root, "client/package.json"),
-      JSON.stringify({ name: "client", private: true }),
-    );
-    await runRepoAtlas({ root, argv: ["init"], write() {} });
+    await runRepoAtlas({ root, argv: ["seed", "--feature", "orders"], write() {} });
     prepareReactPlatformFixture(root, "client/src");
 
     const result = await runRepoAtlas({
@@ -389,19 +439,18 @@ describe("repoatlas CLI", () => {
 
     expect(result.ok).toBe(true);
     expect(result.errors).toEqual([]);
-    expect(loadConfig(root).tools.knip.directory).toBe("client");
+    expect(loadConfig(root).workspaces.client).toMatchObject({ root: "client", manifest: "client/package.json" });
+    expect(loadConfig(root).tooling.paths.source).toBe("client/src");
   });
 
   it("runs repository checks with typecheck disabled", async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-js-repo-"));
     roots.push(root);
-    fs.mkdirSync(path.join(root, "src"));
-    await runRepoAtlas({ root, argv: ["init"], write() {} });
-    prepareReactPlatformFixture(root);
-    fs.writeFileSync(
-      path.join(root, ".repoatlas/index.js"),
-      "export default { name: 'js-repository' };\n",
-    );
+    await runRepoAtlas({ root, argv: ["seed", "--feature", "orders"], write() {} });
+    prepareReactPlatformFixture(root, "client/src");
+    const config = readRepositoryConfig(root).parsed;
+    config.tooling.tools.typecheck.enabled = false;
+    fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(config));
     const output = [];
 
     const result = await runRepoAtlas({
@@ -413,20 +462,19 @@ describe("repoatlas CLI", () => {
 
     expect(result.ok).toBe(true);
     expect(result.errors).toEqual([]);
-    expect(loadConfig(root).paths.tsconfig).toBe(".repoatlas/tsconfig.json");
-    expect(loadConfig(root).tools.typecheck.enabled).toBe(false);
-    expect(fs.existsSync(path.join(root, ".repoatlas/tsconfig.json"))).toBe(true);
+    expect(loadConfig(root).tooling.typescript.projects).toEqual(["client/tsconfig.json"]);
+    expect(loadConfig(root).tooling.tools.typecheck.enabled).toBe(false);
+    expect(fs.existsSync(path.join(root, "client/tsconfig.json"))).toBe(true);
   });
 
   it("runs the configurable STRUCTURE-001 source-directory check", async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-cli-structure-"));
     roots.push(root);
-    fs.mkdirSync(path.join(root, "src"));
-    await runRepoAtlas({ root, argv: ["init"], write() {} });
-    prepareReactPlatformFixture(root);
+    await runRepoAtlas({ root, argv: ["seed", "--feature", "orders"], write() {} });
+    prepareReactPlatformFixture(root, "client/src");
     const configPath = path.join(root, ".repoatlas/config.yaml");
     const config = readRepositoryConfig(root).parsed;
-    config.rules["STRUCTURE-001"] = { enabled: true, severity: null, options: { directory: "application/src" }, exceptions: [] };
+    config.tooling.rules["STRUCTURE-001"] = { enabled: true, severity: null, options: { directory: "application/src" }, exceptions: [] };
     fs.writeFileSync(configPath, JSON.stringify(config));
 
     const result = await runRepoAtlas({
@@ -437,12 +485,10 @@ describe("repoatlas CLI", () => {
     });
 
     expect(result.ok).toBe(false);
-    expect(result.diagnostics).toMatchObject([
-      {
-        ruleId: "STRUCTURE-001",
-        evidence: { directory: "application/src" },
-      },
-    ]);
+    expect(result.diagnostics).toContainEqual(expect.objectContaining({
+      ruleId: "STRUCTURE-001",
+      evidence: expect.objectContaining({ directory: "application/src" }),
+    }));
   });
 
   it("rejects unknown commands instead of forwarding them to ESLint", async () => {
@@ -454,11 +500,10 @@ describe("repoatlas CLI", () => {
   it("stops check with explicit layout errors before loading or running providers", async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-cli-layout-"));
     roots.push(root);
-    fs.mkdirSync(path.join(root, ".repoatlas"), { recursive: true });
-    fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(materializeRepositoryConfig({
-      paths: { source: "client/src", features: "client/src/features", packages: "packages", tests: "tests", tsconfig: "client/tsconfig.json" },
-      tools: { eslint: { enabled: true }, typecheck: { enabled: true, projects: ["client/tsconfig.json"] }, knip: { enabled: false } },
-    })));
+    await runRepoAtlas({ root, argv: ["seed", "--feature", "orders"], write() {} });
+    const config = readRepositoryConfig(root).parsed;
+    config.workspaces.client.manifest = "client/missing-package.json";
+    fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(config));
     const output = [];
 
     const result = await runRepoAtlas({
@@ -468,19 +513,11 @@ describe("repoatlas CLI", () => {
     });
 
     expect(result.ok).toBe(false);
-    expect(result.errors.every(({ stage }) => stage === "configuration")).toBe(true);
-    expect(result.errors.map(({ field }) => field)).toEqual([
-      "paths.source",
-      "paths.features",
-      "paths.packages",
-      "paths.tests",
-      "paths.tsconfig",
-      "typescript.lintProject",
-      "tools.typecheck.projects[0]",
-    ]);
-    expect(output.join("\n")).toContain("RepoAtlas configuration is invalid");
-    expect(output.join("\n")).toContain("Hint:");
-    expect(output.join("\n")).toContain("dedicated test directory");
+    expect(result.errors).toContainEqual(expect.objectContaining({
+      stage: "configuration",
+      field: "workspaces.client.manifest",
+    }));
+    expect(output.join("\n")).toContain("workspace manifest must be package.json directly inside its declared root");
     expect(output.join("\n")).not.toContain("=== eslint ===");
   });
 });

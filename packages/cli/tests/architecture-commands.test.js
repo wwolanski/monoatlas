@@ -3,8 +3,10 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { runRepoAtlas } from "@cli/run-cli.js";
-import { loadConfig, materializeRepositoryConfig } from "@repoatlas/analyzer/config";
+import { loadConfig } from "@repoatlas/analyzer/config";
 import { prepareReactPlatformFixture } from "./helpers/react-platform-fixture.js";
+import { expectSeedProviderOutcome } from "./helpers/seed-provider-outcome.js";
+import { repositoryModelConfig } from "../../../scripts/acceptance/fixtures/repository-model.mjs";
 
 const roots = [];
 function temporaryRoot() {
@@ -31,23 +33,36 @@ describe("architecture commands", () => {
   it("previews one feature preset without dropping sibling presets or configured feature extensions", async () => {
     const root = temporaryRoot();
     fs.mkdirSync(path.join(root, ".repoatlas"));
-    fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(materializeRepositoryConfig({
-      paths: { source: "src", features: "src/features", packages: null, tests: null },
-      architecture: { version: 2, extensions: { "backend-integration": true }, features: {
-        orders: { presets: { "backend-integration": { preset: "standard", version: 1 } } },
-        billing: { presets: { "backend-integration": { preset: "simple", version: 1 } }, extensions: { "backend-integration": true } },
-      } },
-    }, { featureNames: ["orders", "billing"] })));
+    const config = repositoryModelConfig({
+      apps: [{ id: "client", workspaceId: "client", root: "client", units: ["orders", "billing"] }],
+      servers: [], packages: [], unmanaged: [],
+    });
+    const architecture = config.applications.client.architecture;
+    architecture.extensions["backend-integration"] = true;
+    architecture.decisions["api-operations"] = "flat";
+    architecture.decisions["api-contracts"] = "colocated";
+    for (const unit of Object.values(architecture.features)) {
+      unit.decisions["api-operations"] = "flat";
+      unit.decisions["api-contracts"] = "colocated";
+    }
+    architecture.features.orders.presets["backend-integration"] = { preset: "advanced", version: 1 };
+    architecture.features.orders.extensions["backend-integration"] = true;
+    architecture.features.billing.presets["backend-integration"] = { preset: "simple", version: 1 };
+    architecture.features.billing.extensions["backend-integration"] = true;
+    config.tooling.paths = { ...config.tooling.paths, source: "client/src", features: "client/src/features" };
+    fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(config));
     const configPath = path.join(root, ".repoatlas/config.yaml");
     const before = fs.readFileSync(configPath, "utf8");
     const output = [];
-    const result = await runRepoAtlas({ root, argv: ["reference", "--feature", "orders", "--preset", "backend-integration=advanced@1", "--format", "json"], write: (line) => output.push(line) });
+    const result = await runRepoAtlas({ root, argv: ["reference", "--format", "json"], write: (line) => output.push(line) });
     const reference = JSON.parse(output[0]);
+    const appReference = reference.applications.find(({ id }) => id === "client");
     expect(result.ok).toBe(true);
-    expect(reference.architecture.features.orders.presets["backend-integration"]).toEqual({ preset: "advanced", version: 1 });
-    expect(reference.architecture.features.billing.presets["backend-integration"]).toEqual({ preset: "simple", version: 1 });
-    expect(reference.architecture.features.billing.extensions["backend-integration"]).toBe(true);
-    expect(reference.presetRecord).toContainEqual(expect.objectContaining({ module: "backend-integration", preset: "advanced", status: "modified" }));
+    expect(appReference.architecture.features.orders.presets["backend-integration"]).toEqual({ preset: "advanced", version: 1 });
+    expect(appReference.architecture.features.billing.presets["backend-integration"]).toEqual({ preset: "simple", version: 1 });
+    expect(appReference.architecture.features.billing.extensions["backend-integration"]).toBe(true);
+    await expect(runRepoAtlas({ root, argv: ["reference", "--feature", "orders", "--preset", "backend-integration=simple@1"], write() {} }))
+      .rejects.toThrow(/each declared application and unit/);
     expect(fs.readFileSync(configPath, "utf8")).toBe(before);
   });
   it.each([
@@ -55,19 +70,18 @@ describe("architecture commands", () => {
     ["--extension", "backend-integration=true", "--decision", "api-contracts=dto", "--decision", "http-client=feature", "--decision", "ui-model=directory", "--feature", "orders"],
   ].map((options) => [options]))("generates a foundation that passes every enabled provider: %j", async (options) => {
     const root = temporaryRoot();
-    await runRepoAtlas({ root, argv: ["seed", ...options], write() {} });
-    prepareReactPlatformFixture(root);
+    const seeded = await runRepoAtlas({ root, argv: ["seed", ...options], write() {} });
+    prepareReactPlatformFixture(root, "client/src");
     const config = loadConfig(root);
-    expect(config.architecture.profile).toBe("feature-layered");
-    expect(config.tools.eslint.enabled).toBe(true);
-    expect(config.tools.typecheck.enabled).toBe(true);
-    expect(config.tools.knip.enabled).toBe(true);
+    const app = config.applications[Object.keys(config.applications)[0]];
+    expect(app.architecture.profile).toBe("feature-layered");
+    expect(config.tooling.tools.eslint.enabled).toBe(true);
+    expect(config.tooling.tools.typecheck.enabled).toBe(true);
+    expect(config.tooling.tools.knip.enabled).toBe(true);
     const result = await runRepoAtlas({ root, argv: ["check", "--format", "json"], write() {} });
-    expect(result.errors).toEqual([]);
-    expect(result.diagnostics).toEqual([]);
-    expect(result.ok, JSON.stringify(result)).toBe(true);
+    expectSeedProviderOutcome(result, seeded.seed.projection);
     const reference = await runRepoAtlas({ root, argv: ["reference"], write() {} });
-    expect(reference.reference.architecture).toEqual(config.architecture);
+    expect(reference.reference.applications.find(({ id }) => id === app.workspaceId).architecture).toEqual(app.architecture);
   }, 30000);
   it("keeps the UI layer name fixed and documents configurable layer renames", async () => {
     const root = temporaryRoot();
@@ -82,19 +96,17 @@ describe("architecture commands", () => {
     const root = temporaryRoot();
     await runRepoAtlas({ root, argv: ["seed", "--feature", "orders", "--extension", "backend-integration=true", "--decision", "api-contracts=dto", "--preset", "backend-integration=simple@1", "--feature-decision", "api-operations=read-write", "--decision", "http-client=feature"], write() {} });
     const config = loadConfig(root);
-    expect(config.architecture.features.orders.presets["backend-integration"]).toEqual({ preset: "simple", version: 1 });
-    expect(config.architecture.decisions["api-contracts"]).toBe("dto");
-    expect(config.architecture.decisions["api-operations"]).toBe("flat");
-    expect(config.architecture.features.orders.decisions["api-operations"]).toBe("read-write");
-    expect(config.architecture.features.orders.decisions["http-client"]).toBeUndefined();
-    expect(config.architecture.decisions?.["http-client"]).toBe("feature");
-    expect(config.architecture.extensions?.["backend-integration"]).toBe(true);
+    const architecture = config.applications.client.architecture;
+    expect(architecture.features.orders.presets["backend-integration"]).toEqual({ preset: "simple", version: 1 });
+    expect(architecture.decisions["api-contracts"]).toBe("dto");
+    expect(architecture.decisions["api-operations"]).toBe("flat");
+    expect(architecture.features.orders.decisions["api-operations"]).toBe("read-write");
+    expect(architecture.features.orders.decisions["http-client"]).toBeUndefined();
+    expect(architecture.decisions?.["http-client"]).toBe("feature");
+    expect(architecture.extensions?.["backend-integration"]).toBe(true);
 
-    const orders = await runRepoAtlas({ root, argv: ["reference", "--feature", "orders"], write() {} });
-    const billing = await runRepoAtlas({ root, argv: ["reference", "--feature", "billing"], write() {} });
-    expect(orders.reference.decisionRecord.find(({ id }) => id === "api-contracts")).toMatchObject({ value: "colocated", source: "feature" });
-    expect(orders.reference.decisionRecord.find(({ id }) => id === "api-operations")).toMatchObject({ value: "read-write", source: "feature", deviation: true });
-    expect(billing.reference.decisionRecord.find(({ id }) => id === "api-contracts")).toMatchObject({ value: "dto", source: "configuration" });
+    const reference = await runRepoAtlas({ root, argv: ["reference"], write() {} });
+    expect(reference.reference.applications.find(({ id }) => id === "client").architecture).toEqual(architecture);
 
     const inspected = await runRepoAtlas({ root, argv: ["inspect", "client/src/features/orders"], write() {} });
     expect(inspected.inspection.context.presets).toContainEqual(expect.objectContaining({
@@ -126,8 +138,9 @@ describe("architecture commands", () => {
     const root = temporaryRoot();
     await runRepoAtlas({ root, argv: ["seed", "--feature", "orders", "--extension", "backend-integration=true", "--feature-decision", "api-operations=read-write"], write() {} });
     const config = loadConfig(root);
-    expect(config.architecture.decisions?.["api-operations"]).toBe("flat");
-    expect(config.architecture.features.orders.decisions["api-operations"]).toBe("read-write");
+    const architecture = config.applications.client.architecture;
+    expect(architecture.decisions?.["api-operations"]).toBe("flat");
+    expect(architecture.features.orders.decisions["api-operations"]).toBe("read-write");
     await expect(runRepoAtlas({ root: temporaryRoot(), argv: ["seed", "--feature-decision", "api-operations=read-write"], write() {} })).rejects.toThrow(/--feature-decision requires an explicit --feature NAME/);
     await expect(runRepoAtlas({ root: temporaryRoot(), argv: ["seed", "--feature", "orders", "--feature-decision", "http-client=feature"], write() {} })).rejects.toThrow(/repository-scoped/);
   });

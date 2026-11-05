@@ -4,8 +4,12 @@ import { seedContentFingerprint, seedDataFingerprint } from "#src/domain/archite
 const lexical = (left, right) => left < right ? -1 : left > right ? 1 : 0;
 const json = (value) => JSON.stringify(value, null, 2) + "\n";
 const ownerRef = (owner) => ({ kind: owner.kind, id: owner.id, workspaceId: owner.workspaceId });
-const entryFor = (path, content, owners, code, message, technical = true) => ({ kind: "file", path, content,
-  technical, repositoryOwners: owners, reason: { code, message } });
+const entryFor = (path, content, owners, code, message, technical = true) => ({
+  kind: "file", path, content, nodeId: `repository.seed.${code}`, owner: "repository",
+  contentKind: "base", role: "repository-metadata", description: message, open: false,
+  required: true, rules: [], coverage: "guidance", provenance: [], technical,
+  repositoryOwners: owners, reason: { code, message },
+});
 
 function assertNormalizedEntryPath(entry) {
   const value = entry?.path;
@@ -51,6 +55,14 @@ function makeClientEntries(owner, entries) {
     }
     const path = entry.path;
     if (path === ".repoatlas/config.yaml" || path === ".repoatlas/sync-state.json") continue;
+    // Repository extensions are shared repository metadata. Their no-op
+    // scaffold is identical for every React owner, so leave it at the root;
+    // composeRepositorySeed merges identical entries and combines owners.
+    if (path === ".repoatlas/package.json") continue;
+    if (path === ".repoatlas/index.js") {
+      output.push({ ...entry, repositoryOwners: [ownerRef(owner)] });
+      continue;
+    }
     if (path === ".gitignore") {
       ignores.push(...entry.content.split(/\r?\n/));
       continue;
@@ -139,11 +151,30 @@ function combinedEngine(ranges) {
 
 function aggregateKnip(owners, knipConfigs) {
   const workspaces = {};
+  let schema;
+  let rules;
+  const addRules = (value) => {
+    if (value === undefined) return;
+    if (rules && canonicalJson(rules) !== canonicalJson(value)) {
+      throw new TypeError("Rendered owners declare different Knip rules; align the owner configurations before seeding.");
+    }
+    rules = value;
+  };
   for (const item of knipConfigs) {
-    const localWorkspaces = item.config.workspaces || { [item.root]: item.config };
+    if (item.config.$schema !== undefined) {
+      if (schema && schema !== item.config.$schema) throw new TypeError("Rendered owners declare different Knip schemas.");
+      schema = item.config.$schema;
+    }
+    addRules(item.config.rules);
+    const localWorkspaces = item.config.workspaces || { ".": item.config };
     for (const [key, value] of Object.entries(localWorkspaces)) {
-      const workspace = key === "." ? item.root : replacePrefix(key, item.root);
-      workspaces[workspace] = value;
+      const workspace = key === "." ? item.root : item.root === "." ? key : item.root + "/" + key;
+      const workspaceConfig = { ...value };
+      delete workspaceConfig.$schema;
+      delete workspaceConfig.workspaces;
+      addRules(workspaceConfig.rules);
+      delete workspaceConfig.rules;
+      workspaces[workspace] = workspaceConfig;
     }
   }
   for (const owner of owners) {
@@ -152,7 +183,10 @@ function aggregateKnip(owners, knipConfigs) {
       workspaces[owner.root] = { entry: ["src/app/bootstrap/main.ts", "tests/**/*.test.ts"], project: ["src/**/*.ts", "tests/**/*.ts"] };
     }
   }
-  return { $schema: "https://unpkg.com/knip@6/schema.json",
+  if (owners.some((owner) => owner.entries.some((entry) => entry.path === ".repoatlas/index.js")) && !workspaces["."]) {
+    workspaces["."] = { entry: [".repoatlas/index.js"] };
+  }
+  return { $schema: schema || "https://unpkg.com/knip@6/schema.json", ...(rules ? { rules } : {}),
     workspaces: Object.fromEntries(Object.entries(workspaces).sort(([a], [b]) => lexical(a, b))) };
 }
 
@@ -268,17 +302,8 @@ export function composeRepositorySeed({ config, owners }) {
   const workspaceRoots = owners.map((owner) => owner.root).sort(lexical);
   const scripts = {};
   const engines = [];
-  const rootDependencies = new Map();
-  const conflictedDependencies = new Set();
   for (const manifest of manifests) {
     if (manifest.engines && manifest.engines.node) engines.push(manifest.engines.node);
-    for (const [name, version] of Object.entries(manifest.devDependencies || {})) {
-      if (!rootDependencies.has(name) && !conflictedDependencies.has(name)) rootDependencies.set(name, version);
-      else if (rootDependencies.get(name) !== version) {
-        rootDependencies.delete(name);
-        conflictedDependencies.add(name);
-      }
-    }
   }
   const manifestByRoot = new Map(projected.filter((entry) => entry.path.endsWith("/package.json"))
     .map((entry) => [entry.path.slice(0, -"/package.json".length), parseJson(entry.content, entry.path)]));
@@ -300,14 +325,13 @@ export function composeRepositorySeed({ config, owners }) {
       ...(hasScript("test") ? { test: "npm run test --workspaces --if-present" } : {}),
       ...Object.fromEntries(Object.entries(scripts).sort(([a], [b]) => lexical(a, b))),
     },
-    ...(rootDependencies.size ? { devDependencies: Object.fromEntries([...rootDependencies].sort(([a], [b]) => lexical(a, b))) } : {}),
     ...(engines.length ? { engines: { node: combinedEngine(engines) } } : {}) };
   const allOwners = owners.map(ownerRef);
   projected.push(entryFor(".repoatlas/config.yaml", canonicalJson(config) + "\n", allOwners, "repository-design-config",
-    "Complete explicit repository model v2 configuration supplied by the repository design."));
+    "Complete explicit repository ownership configuration supplied by the repository design."));
   projected.push(entryFor("package.json", json(rootPackage), allOwners, "repository-root-manifest",
     "Deterministic root workspace manifest composed from the declared owners."));
-  projected.push(entryFor("README.md", "# RepoAtlas repository seed\n\nGenerated from the complete explicit RepoAtlas repository design.\n\nRun npm run build and npm test to invoke available workspace scripts.\n",
+  projected.push(entryFor("README.md", "# RepoAtlas repository seed\n\nGenerated from the complete explicit RepoAtlas repository design.\n\nInstall dependencies from the repository root with npm install. Run the scripts declared by each workspace package or use the generated root workspace scripts.\n",
     allOwners, "repository-root-readme", "Repository overview for the composed workspace.", false));
   projected.push(entryFor(".gitignore", [...ignores].sort(lexical).join("\n") + "\n", allOwners, "repository-root-gitignore",
     "Union of generated ignore entries from the rendered workspaces."));
@@ -319,13 +343,46 @@ export function composeRepositorySeed({ config, owners }) {
     const owner = owners.find((item) => target === item.root || target.startsWith(item.root + "/"));
     if (owner) throw new TypeError(`Repository ${label} path ${target} is inside workspace ${owner.root}; choose a repository-level tooling path so the generated aggregate does not overwrite workspace configuration.`);
   }
-  projected.push(entryFor(knipPath, json(aggregateKnip(owners, knipConfigs)), allOwners,
+  const rootKnipConfig = aggregateKnip(owners, knipConfigs);
+  projected.push(entryFor(knipPath, json(rootKnipConfig), allOwners,
     "repository-root-knip-config", "Merged Knip workspace entries from all rendered owners."));
   const types = aggregateTypes(owners, typeConfigs);
-  projected.push(entryFor(typescriptPath, json(placeTypeProject(types.project, typescriptPath)), allOwners,
+  const rootTypeConfig = placeTypeProject(types.project, typescriptPath);
+  projected.push(entryFor(typescriptPath, json(rootTypeConfig), allOwners,
     "repository-root-typescript-config", "Deterministic TypeScript project covering all generated owner workspaces."));
-  if (lintPath !== typescriptPath) projected.push(entryFor(lintPath, json(placeTypeProject(types.lint, lintPath, typescriptPath)), allOwners,
+  const rootLintConfig = placeTypeProject(types.lint, lintPath, typescriptPath);
+  if (lintPath !== typescriptPath) projected.push(entryFor(lintPath, json(rootLintConfig), allOwners,
     "repository-root-eslint-typescript-config", "Deterministic ESLint TypeScript project covering all generated owner workspaces."));
+  const syncState = {
+    version: 1,
+    files: {
+      "config.yaml": {
+        tooling: {
+          paths: {},
+          typescript: config.tooling.typescript,
+          tools: {
+            typecheck: { projects: config.tooling.tools?.typecheck?.projects ?? [] },
+            knip: {
+              directory: config.tooling.tools?.knip?.directory ?? null,
+              project: config.tooling.tools?.knip?.project ?? null,
+            },
+          },
+        },
+      },
+      "knip.json": {},
+      "tsconfig.json": {
+        include: rootTypeConfig.include,
+        compilerOptions: { paths: rootTypeConfig.compilerOptions?.paths ?? {} },
+      },
+      "tsconfig.eslint.json": {
+        include: rootLintConfig.include,
+        extends: rootLintConfig.extends,
+        compilerOptions: { paths: rootLintConfig.compilerOptions?.paths ?? {} },
+      },
+    },
+  };
+  projected.push(entryFor(".repoatlas/sync-state.json", json(syncState), allOwners, "repository-root-sync-state",
+    "Initial synchronization baseline for the composed repository tooling metadata."));
 
   for (const entry of projected) assertNormalizedEntryPath(entry);
 

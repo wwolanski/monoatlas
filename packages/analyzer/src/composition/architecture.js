@@ -6,6 +6,7 @@ import { compareArchitectureChange as compare, compareArchitectureTransitions as
 import { renderSeedTemplate } from "#src/infrastructure/generation/seed-template.js";
 import { createSeedRuntime as runtime } from "#src/infrastructure/generation/seed-runtime.js";
 import { createSeedTooling } from "#src/infrastructure/generation/seed-tooling.js";
+import { composeRepositorySeed } from "#src/infrastructure/generation/repository-seed.js";
 import { seedRuntimeAdapters } from "#src/infrastructure/generation/seed-runtime-adapters.js";
 import runtimeCatalog from "#src/domain/architecture/seed-runtime-catalog.json" with { type: "json" };
 import testingCatalog from "#src/domain/architecture/client-testing-catalog.json" with { type: "json" };
@@ -17,7 +18,7 @@ import { libraryIntegrationCatalog } from "#src/domain/architecture/library-inte
 import { seedDataFingerprint } from "#src/domain/architecture/seed-fingerprint.js";
 
 export function getSeedCatalogFingerprint() {
-  return seedDataFingerprint({ catalog, skeleton, templates, runtimeCatalog, libraryIntegrationCatalog, testingCatalog, applicationCatalog, toolingVersion: 11 });
+  return seedDataFingerprint({ catalog, skeleton, templates, runtimeCatalog, libraryIntegrationCatalog, testingCatalog, applicationCatalog, toolingVersion: 12 });
 }
 
 export function compareArchitectureTransitions(options) {
@@ -29,6 +30,7 @@ const operations = {
   getSeedCatalogFingerprint,
   getArchitectureSeedPlan,
   createSeedTooling,
+  composeRepositorySeed,
   createSeedRuntime: (design, references, entries, tooling) => runtime(design, references, entries, tooling, seedRuntimeAdapters),
 };
 
@@ -42,6 +44,11 @@ export function createSeedDesign(options) {
 
 export function createSeedProject(input) {
   return project(input, operations);
+}
+
+/** Render owner-local client files for the repository seed composer. */
+export function createClientSeedProject(input) {
+  return project(input, operations, { compose: false });
 }
 
 export function createSeedDesignFromPreset(id, overrides) {

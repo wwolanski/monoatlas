@@ -1,13 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { explicitFixtureConfig } from "../support/explicit-fixture-config.js";
+import { resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
 
 const { runLint } = vi.hoisted(() => ({ runLint: vi.fn() }));
 vi.mock("#src/infrastructure/eslint/lint-runner.js", () => ({ runLint }));
 
-import { analyzeRepository } from "@/application/analysis/analyze-repository.js";
+import { analyzeWorkspace } from "@/application/analysis/analyze-workspace.js";
 import {
   analysisStages,
-  availableStageExecutors,
+  stageExecutorState,
   stageExecutors,
   stageSelected,
 } from "@/application/analysis/stages.js";
@@ -24,25 +25,48 @@ afterEach(() => {
   runLint.mockReset();
 });
 
-const configFor = (overrides = {}) => explicitFixtureConfig({
-  architecture: null,
-  paths: { source: "src", features: null, packages: null, tests: null, tsconfig: null },
-  tools: {
-    eslint: { enabled: true },
-    typecheck: { enabled: true },
-    knip: { enabled: true },
-  },
-  ...overrides,
-});
+const configFor = (overrides = {}) => {
+  const authoredInput = { ...overrides };
+  if (authoredInput.architecture === null) delete authoredInput.architecture;
+  const authored = explicitFixtureConfig({
+    paths: { source: "src", features: null, packages: null, tests: null, tsconfig: "tsconfig.json" },
+    tools: {
+      eslint: { enabled: true },
+      typecheck: { enabled: true },
+      knip: { enabled: true },
+    },
+    ...authoredInput,
+  });
+  const model = resolveRepositoryModel(authored);
+  const application = model.applications.find(({ id }) => id === "client");
+  // Stage descriptors operate on a scoped application projection. The persisted
+  // fixture remains the canonical authored document returned by the helper.
+  return {
+    ...authored,
+    root: "/repo",
+    model,
+    architecture: Object.hasOwn(overrides, "architecture")
+      ? overrides.architecture === null ? null : application?.architecture ?? null
+      : application?.architecture ?? null,
+    paths: authored.tooling.paths,
+    rules: authored.tooling.rules,
+    tools: authored.tooling.tools,
+    ignores: authored.tooling.ignores,
+    testing: {
+      ...(authored.applications.client.testing === null ? {} : { client: authored.applications.client.testing }),
+      packages: authored.tooling.testing.packages,
+    },
+  };
+};
 
 describe("analysis stages", () => {
   it.each([
-    ["check", ["lint", "react-platform", "reference-structure", "style-policy", "source-directory", "file-lines", "test-public-api", "library-dependencies", "typecheck", "dead-code"]],
-    ["lint", ["lint"]],
-    ["repo", ["lint", "react-platform", "reference-structure", "style-policy", "source-directory", "file-lines", "test-public-api", "library-dependencies"]],
+    ["check", ["lint", "type-locality", "workspace-graph", "port-adapter-relations", "react-platform", "reference-structure", "style-policy", "source-directory", "file-lines", "test-public-api", "library-dependencies", "typecheck", "dead-code"]],
+    ["lint", ["lint", "type-locality", "workspace-graph", "port-adapter-relations"]],
+    ["repo", ["lint", "type-locality", "workspace-graph", "port-adapter-relations", "react-platform", "reference-structure", "style-policy", "source-directory", "file-lines", "test-public-api", "library-dependencies"]],
     ["typecheck", ["typecheck"]],
     ["dead-code", ["dead-code"]],
-  ])("selects the historical stages for %s", (command, expected) => {
+  ])("selects the declared stages for %s", (command, expected) => {
     const context = { command, config: configFor() };
     expect(analysisStages.filter((stage) => stageSelected(stage, context)).map(({ id }) => id)).toEqual(expected);
   });
@@ -70,6 +94,28 @@ describe("analysis stages", () => {
       expect(runLint.mock.calls[0][0].eslintArgs).toEqual(expectedCall);
       expect(runLint.mock.calls[0][0].executors).toEqual(stageExecutors(stage, config));
     }
+  });
+
+  it("selects type-locality with checks while keeping it independent of ESLint", () => {
+    const typeLocality = { provider: "repoatlas", integration: "repository-check", rule: "type-locality" };
+    const config = configFor({ tools: { eslint: { enabled: false }, typecheck: { enabled: true }, knip: { enabled: true } } });
+
+    expect(stageExecutorState(typeLocality, { config, command: "lint", eslintArgs: ["--eslint-only"] }))
+      .toEqual({ enabled: true, selected: false });
+    expect(stageExecutorState(typeLocality, { config, command: "lint", eslintArgs: ["--checks-only"] }))
+      .toEqual({ enabled: true, selected: true });
+    expect(stageExecutorState(typeLocality, { config, command: "check", eslintArgs: [] }))
+      .toEqual({ enabled: true, selected: true });
+  });
+
+  it("attributes custom repository checks to lint-stage command selection", () => {
+    const customCheck = { provider: "repoatlas", integration: "repository-check", rule: "custom-audit" };
+    const config = configFor();
+
+    expect(stageExecutorState(customCheck, { config, command: "lint", eslintArgs: ["--eslint-only"] }))
+      .toEqual({ enabled: true, selected: false });
+    expect(stageExecutorState(customCheck, { config, command: "lint", eslintArgs: ["--checks-only"] }))
+      .toEqual({ enabled: true, selected: true });
   });
 
   it("omits disabled source-directory evidence and marks an enabled provider exception unknown", () => {
@@ -162,51 +208,43 @@ describe("analysis stages", () => {
     expect(coverage.rules[0].status).toBe("unknown");
   });
 
-  it("derives availability from injected stages and runs them through application orchestration", async () => {
+  it("aggregates provider outcomes in the canonical analysis and execution envelopes", async () => {
     const config = configFor();
     const executor = { provider: "example", integration: "native", rule: "custom-audit" };
     const diagnostic = { ruleId: "CUSTOM-001", severity: "warning", message: "custom stage ran" };
-    const customStage = {
-      id: "custom-audit",
-      commands: ["repo"],
-      executors: [executor],
-      run: vi.fn(async () => ({
-        diagnostics: [diagnostic],
-        errors: [],
-        execution: [createExecutionRecord({ executor, status: "completed", scope: repositoryScope("Custom audit command outcome; analyzed paths are unknown.") })],
-      })),
+    const nodes = [
+      { id: "$root", workspaceId: "$root", root: ".", owner: { kind: "repository" }, managed: true,
+        manifestPath: "package.json", manifest: { name: "fixture" } },
+      ...config.model.applications.map((app) => ({ id: app.workspaceId, workspaceId: app.workspaceId,
+        root: app.root, owner: app.owner, managed: true, manifestPath: `${app.root}/package.json`,
+        manifest: { name: `@fixture/${app.id}` } })),
+    ];
+    const inventory = { nodes, files: [], excluded: [], issues: [] };
+    const graph = { apiVersion: "repoatlas.workspace-graph/v1", nodes, edges: [], manifests: [], projects: [],
+      errors: [], unknown: [], prerequisites: [] };
+    const operations = {
+      fingerprint: vi.fn(() => "stable"),
+      discover: vi.fn(() => inventory),
+      discoverProjects: vi.fn(() => ({ projects: [], errors: [] })),
+      observe: vi.fn(() => graph),
+      evaluate: vi.fn(() => []),
+      runTools: vi.fn(),
     };
-    const stages = [customStage];
-    expect(availableStageExecutors(stages)).toEqual([executor]);
-    const coverage = repositoryControlCoverage({ config, stages,
-      registry: { custom: { audit: { code: "CUSTOM-001", executors: [executor] } } },
+    const context = { root: "/repo", config, command: "repo" };
+    operations.runTools.mockResolvedValue({
+      diagnostics: [diagnostic],
+      errors: [],
+      execution: [createExecutionRecord({ executor, status: "completed", scope: repositoryScope("Provider command outcome; analyzed paths are unknown.") })],
     });
-    expect(coverage.rules[0].executors[0].availability).toBe("available");
-    expect(repositoryControlCoverage({ config,
-      registry: { custom: { audit: { code: "CUSTOM-001", executors: [executor] } } },
-    }).rules[0].executors[0].availability).toBe("unknown");
+    const result = await analyzeWorkspace(operations, context);
 
-    const ruleApplications = { apiVersion: "repoatlas.rule-applications/v1", applications: [] };
-    const resolveRuleApplications = vi.fn(() => ruleApplications);
-    const coverageProjection = vi.fn(() => ({ status: "recorded" }));
-    const result = await analyzeRepository({
-      createResolverContext: () => ({}),
-      resolveRepositoryRoot: (root) => root,
-      loadConfig: () => config,
-      validateRepositoryLayout: () => [],
-      loadWorkspaceCustomization: async () => ({ extension: { registry: {}, checks: [] } }),
-      repositoryControlCoverage: coverageProjection,
-      resolveRuleApplications,
-      stages,
-    }, { root: "/repo", command: "repo", eslintArgs: ["--checks-only"] });
-
-    expect(customStage.run).toHaveBeenCalledTimes(1);
-    expect(resolveRuleApplications).toHaveBeenCalledTimes(1);
-    expect(customStage.run.mock.calls[0][0].ruleApplications).toBe(ruleApplications);
+    expect(operations.runTools).toHaveBeenCalledTimes(1);
     expect(result.diagnostics).toEqual([diagnostic]);
-    expect(result.execution.records).toHaveLength(1);
-    expect(result.execution.records[0].executor).toEqual(executor);
-    expect(coverageProjection.mock.calls[0][0].eslintArgs).toEqual(["--checks-only"]);
-    expect(coverageProjection.mock.calls[0][0].stages).toBe(stages);
+    expect(result).toMatchObject({
+      apiVersion: "repoatlas.analysis/v2",
+      execution: { apiVersion: "repoatlas.execution/v2" },
+      coverage: { apiVersion: "repoatlas.workspace-coverage/v1" },
+    });
+    expect(result.execution.records).toContainEqual(expect.objectContaining({ executor, status: "completed" }));
   });
 });

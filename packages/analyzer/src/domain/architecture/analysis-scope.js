@@ -33,13 +33,14 @@ function managedNodes(inventory) {
 }
 
 function allManagedIds(nodes) {
-  return [...new Set(["$root", ...nodes.map(({ id }) => id)])].sort(lexical);
+  const syntheticRoot = nodes.some((node) => node.id === "$root" && node.owner?.kind === "repository");
+  return [...new Set([...(syntheticRoot ? ["$root"] : []), ...nodes.map(({ id }) => id)])].sort(lexical);
 }
 
 function result({ mode, requested, selected, all, fallbackReasons = [] }) {
-  const selectedWorkspaceIds = [...new Set(["$root", ...selected])].sort(lexical);
+  const selectedWorkspaceIds = [...new Set([...(all.includes("$root") ? ["$root"] : []), ...selected])].sort(lexical);
   const selectedSet = new Set(selectedWorkspaceIds);
-  const omittedWorkspaceIds = all.filter((id) => id !== "$root" && !selectedSet.has(id));
+  const omittedWorkspaceIds = all.filter((id) => !(id === "$root" && all.includes("$root")) && !selectedSet.has(id));
   const full = omittedWorkspaceIds.length === 0;
   return {
     apiVersion: API_VERSION,
@@ -93,6 +94,12 @@ function workspaceForPath(filename, roots, inventoryFiles = []) {
   const lower = filename.toLocaleLowerCase("en-US");
   const folded = workspaceRoots.find((node) => pathInside(node.root.toLocaleLowerCase("en-US"), lower));
   if (folded) return { node: folded, caseMismatch: true };
+  // The synthetic repository node is useful for repository-wide selection,
+  // but it does not own arbitrary paths. A root application/package is an
+  // actual owner and may resolve paths that are not under a child workspace.
+  const declaredRoot = roots.find((node) => node.root === "." && node.managed === true &&
+    !(node.id === "$root" && node.owner?.kind === "repository"));
+  if (declaredRoot) return { node: declaredRoot, caseMismatch: false };
   const rootOwned = inventoryFiles.some((file) => file?.path?.normalize?.("NFC").replaceAll("\\", "/") === filename && file.workspaceId === "$root");
   return rootOwned ? { node: roots.find((node) => node.id === "$root") ?? null, caseMismatch: false }
     : { node: null, caseMismatch: false };

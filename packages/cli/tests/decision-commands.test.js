@@ -6,6 +6,7 @@ import { runRepoAtlas } from "@cli/run-cli.js";
 import { loadConfig } from "@repoatlas/analyzer/config";
 import { seedWorkspace } from "@repoatlas/analyzer/workspace";
 import { prepareReactPlatformFixture } from "./helpers/react-platform-fixture.js";
+import { expectSeedProviderOutcome } from "./helpers/seed-provider-outcome.js";
 
 const roots = [];
 function rootDirectory() {
@@ -33,11 +34,10 @@ describe("decision architecture public commands", () => {
     await runRepoAtlas({ root, argv: ["seed", "--feature", "orders", "--dry-run"], write: (value) => text.push(value) });
     expect(text.join("\n")).toContain("explicitly selected feature");
     expect(fs.readdirSync(root)).toEqual([]);
-    await runRepoAtlas({ root, argv: ["seed", "--feature", "orders"], write() {} });
-    prepareReactPlatformFixture(root);
+    const seeded = await runRepoAtlas({ root, argv: ["seed", "--feature", "orders"], write() {} });
+    prepareReactPlatformFixture(root, "client/src");
     const checked = await runRepoAtlas({ root, argv: ["check", "--format=json"], write() {} });
-    expect(checked.ok, JSON.stringify(checked)).toBe(true);
-    expect(checked.diagnostics).toEqual([]);
+    expectSeedProviderOutcome(checked, seeded.seed.projection);
   }, 30000);
 
   it("discovers supported decisions and schema without initializing a workspace", async () => {
@@ -63,19 +63,21 @@ describe("decision architecture public commands", () => {
 
   it("seeds a composed workspace, round-trips YAML, and passes every enabled provider", async () => {
     const root = rootDirectory();
-    await runRepoAtlas({ root, argv: ["seed", "--feature", "orders", ...choices], write() {} });
-    prepareReactPlatformFixture(root);
+    const seeded = await runRepoAtlas({ root, argv: ["seed", "--feature", "orders", ...choices], write() {} });
+    prepareReactPlatformFixture(root, "client/src");
     const config = loadConfig(root);
     const serializedConfig = JSON.parse(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8"));
-    expect(config.architecture).toMatchObject({ version: 2, extensions: { "backend-integration": true }, decisions: { "api-operations": "read-write", "api-contracts": "dto" } });
-    expect(serializedConfig.architecture).toEqual(config.architecture);
-    expect(serializedConfig.scaffolding).toMatchObject({ version: 1, selection: { excluded: [], examples: [] } });
+    const app = Object.values(config.applications)[0];
+    expect(app.architecture).toMatchObject({ version: 2, extensions: { "backend-integration": true }, decisions: { "api-operations": "read-write", "api-contracts": "dto" } });
+    expect(serializedConfig.applications[app.workspaceId].architecture).toEqual(app.architecture);
+    expect(Object.values(serializedConfig.applications).find(({ workspaceId }) => workspaceId === app.workspaceId)?.scaffolding)
+      .toMatchObject({ version: 1, selection: { excluded: [], examples: [] } });
     expect(fs.existsSync(path.join(root, "client/src/features/orders/infrastructure/api/gateway.ts"))).toBe(true);
     const result = await runRepoAtlas({ root, argv: ["check", "--format=json"], write() {} });
-    expect(result.ok, JSON.stringify(result)).toBe(true);
-    expect(result.diagnostics).toEqual([]);
-    const reference = await runRepoAtlas({ root, argv: ["reference", "--feature", "orders"], write() {} });
-    expect(reference.reference.architecture).toEqual(config.architecture);
+    expectSeedProviderOutcome(result, seeded.seed.projection);
+    const reference = await runRepoAtlas({ root, argv: ["reference"], write() {} });
+    const referencedApp = reference.reference.applications.find(({ id }) => id === app.workspaceId);
+    expect(referencedApp.architecture).toEqual(app.architecture);
   }, 30000);
 
   it("persists feature-specific selections through the library seed API", () => {
@@ -83,20 +85,21 @@ describe("decision architecture public commands", () => {
     seedWorkspace(root, { featureName: "billing", applications: { client: { kind: "react-client", root: "client" } }, architecture: { version: 2, features: {
       billing: { extensions: { "client-state": true }, decisions: { "state-selectors": "directory" } },
     } } });
-    prepareReactPlatformFixture(root);
-    expect(loadConfig(root).architecture.features.billing.decisions["state-selectors"]).toBe("directory");
+    prepareReactPlatformFixture(root, "client/src");
+    expect(Object.values(loadConfig(root).applications)[0].architecture.features.billing.decisions["state-selectors"]).toBe("directory");
     expect(fs.existsSync(path.join(root, "client/src/features/billing/application/state/selectors"))).toBe(true);
   });
 
   it("seeds the cross-module event-invalidation example while keeping required feature boundaries independent", async () => {
     const root = rootDirectory();
-    await runRepoAtlas({ root, argv: ["seed", "--feature", "orders", "--extension", "backend-integration=true",
+    const seeded = await runRepoAtlas({ root, argv: ["seed", "--feature", "orders", "--extension", "backend-integration=true",
       "--extension", "server-cache=true", "--decision", "cache-invalidation=events"], write() {} });
-    prepareReactPlatformFixture(root);
+    prepareReactPlatformFixture(root, "client/src");
     const result = await runRepoAtlas({ root, argv: ["check", "--format=json"], write() {} });
-    expect(result.ok, JSON.stringify(result)).toBe(true);
-    const reference = await runRepoAtlas({ root, argv: ["reference", "--feature", "orders"], write() {} });
-    expect(reference.reference.flows).toContainEqual(expect.objectContaining({ from: "application", via: "composition", to: "server-cache" }));
+    expectSeedProviderOutcome(result, seeded.seed.projection);
+    const reference = await runRepoAtlas({ root, argv: ["reference"], write() {} });
+    const flows = reference.reference.applications.flatMap(({ references }) => references.flatMap(({ flows }) => flows ?? []));
+    expect(flows).toContainEqual(expect.objectContaining({ from: "application", via: "composition", to: "server-cache" }));
     fs.rmSync(path.join(root, "client/src/features/orders/index.ts"));
     const invalid = await runRepoAtlas({ root, argv: ["repo", "--format=json"], write() {} });
     expect(invalid.ok).toBe(false);

@@ -19,6 +19,43 @@ describe("server role boundary contract", () => {
     expect(evaluate([])).toEqual({ findings: [], unknown: [] });
     expect(codes([edge("orders/application/run", "orders/domain/order")])).toEqual([]);
   });
+  it("evaluates root-owned module boundaries without claiming nested workspace edges", () => {
+    const architecture = createServerArchitecture({ units: ["orders", "billing"] });
+    const application = { id: "api", workspaceId: "api", root: ".", profile: { id: "node-server" },
+      paths: { source: "src", tests: "tests", units: "src/modules" }, architecture, roles: architecture.layers,
+      units: ["orders", "billing"].map((id) => ({ id, path: `src/modules/${id}`,
+        owner: { kind: "business-unit", applicationId: "api", unitId: id, workspaceId: "api" } })),
+      owner: { kind: "application", applicationId: "api", workspaceId: "api" } };
+    const rootEdge = { path: "src/modules/orders/domain/order.ts", sourceTarget: "src/modules/orders/application/order.ts",
+      status: "resolved", kind: "type", runtime: "erased", fromWorkspaceId: "api", toWorkspaceId: "api" };
+    const sharedEdge = { path: "src/shared/logger.ts", sourceTarget: "src/modules/orders/domain/order.ts",
+      status: "resolved", kind: "type", runtime: "erased", fromWorkspaceId: "api", toWorkspaceId: "api" };
+    const nestedEdge = { path: "src/modules/orders/foreign/domain/order.ts",
+      sourceTarget: "src/modules/orders/foreign/application/order.ts", status: "resolved", kind: "value", runtime: "value",
+      fromWorkspaceId: "child", toWorkspaceId: "child",
+      fromOwner: { kind: "application", applicationId: "child", workspaceId: "child" },
+      toOwner: { kind: "application", applicationId: "child", workspaceId: "child" } };
+    const intoNestedUnit = { path: "src/modules/orders/domain/import-nested.ts",
+      sourceTarget: "src/modules/billing/foreign/domain/order.ts", status: "resolved", kind: "value", runtime: "value",
+      fromWorkspaceId: "api", toWorkspaceId: "child",
+      fromOwner: { kind: "business-unit", applicationId: "api", unitId: "orders", workspaceId: "api" },
+      toOwner: { kind: "application", applicationId: "child", workspaceId: "child" } };
+    const returnFromBilling = { path: "src/modules/billing/domain/import-orders.ts",
+      sourceTarget: "src/modules/orders/domain/order.ts", status: "resolved", kind: "value", runtime: "value",
+      fromWorkspaceId: "api", toWorkspaceId: "api",
+      fromOwner: { kind: "business-unit", applicationId: "api", unitId: "billing", workspaceId: "api" },
+      toOwner: { kind: "business-unit", applicationId: "api", unitId: "orders", workspaceId: "api" } };
+
+    const result = evaluateServerArchitecture({ application, graph: { edges: [rootEdge, sharedEdge, nestedEdge, intoNestedUnit, returnFromBilling] } });
+    expect(result.findings).toEqual(expect.arrayContaining([
+      expect.objectContaining({ ruleId: "BOUNDARY-001", path: rootEdge.path }),
+      expect.objectContaining({ ruleId: "BOUNDARY-052", path: sharedEdge.path }),
+    ]));
+    expect(result.findings.some(({ path }) => path === nestedEdge.path)).toBe(false);
+    expect(result.findings.some(({ ruleId, path }) => ruleId === "BOUNDARY-007" && path === intoNestedUnit.path)).toBe(false);
+    expect(result.findings.some(({ ruleId }) => ruleId === "DEPS-005")).toBe(false);
+    expect(result.unknown).toEqual([]);
+  });
   it.each([
     ["orders/domain/a", "orders/application/b", "BOUNDARY-001"],
     ["orders/domain/a", "orders/infrastructure/b", "BOUNDARY-002"],

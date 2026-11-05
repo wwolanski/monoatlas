@@ -1,4 +1,4 @@
-import type { ExplicitArchitecture, ClientTestingOptions, DecisionReferenceArchitecture, ArchitecturePolicyModel, ArchitectureNodeInspection, ArchitectureOptions, ArchitectureReferenceNode } from "#src/domain/architecture/model.js";
+import type { ExplicitArchitecture, ClientTestingOptions, DecisionReferenceArchitecture, ArchitecturePolicyModel, ArchitectureNodeInspection, ArchitectureOptions, ArchitectureReferenceNode, ArchitecturePolicyInspection, ControlCoverage, PortAdapterGraph } from "#src/domain/architecture/model.js";
 
 export interface ServerArchitectureConfig {
   readonly profile: "module-layered"; readonly version: 1;
@@ -91,7 +91,6 @@ export interface RepositorySystemConfig {
     readonly routes: Readonly<Record<string, { readonly access: "public" | "authenticated" | "role-based" }>> };
 }
 export interface RepositoryModelConfig {
-  readonly configVersion: 2;
   readonly catalogVersion: 1;
   readonly workspaces: Readonly<Record<string, RepositoryWorkspace>>;
   readonly applications: Readonly<Record<string, RepositoryApplication>>;
@@ -115,7 +114,7 @@ export interface ResolvedRepositoryApplication extends Omit<RepositoryApplicatio
 }
 export interface RepositoryModel {
   readonly apiVersion: "repoatlas.repository-model/v1";
-  readonly configVersion: 2; readonly catalogVersion: 1; readonly fingerprint: string;
+  readonly catalogVersion: 1; readonly fingerprint: string;
   readonly workspaces: RepositoryModelConfig["workspaces"];
   readonly applications: readonly ResolvedRepositoryApplication[];
   readonly packages: readonly (RepositoryPackage & { readonly id: string; readonly root: string; readonly owner: RepositoryOwner })[];
@@ -188,12 +187,14 @@ export interface RepositoryModelInspection extends RepositoryLocation {
   readonly node: ArchitectureReferenceNode | ServerInspectionNode | null; readonly module: string | null;
   readonly context: ArchitectureNodeInspection | null; readonly options: ArchitectureOptions | ServerArchitectureOptions | null;
   readonly ruleApplications: readonly RepositoryRuleApplication[];
+  readonly policy?: ArchitecturePolicyInspection | null;
+  readonly portsAndAdapters?: PortAdapterGraph;
   readonly server?: RepositoryServerArchitectureReference;
   readonly package?: { readonly status: "declared" | "undeclared"; readonly enabled: boolean;
     readonly capabilities: readonly PackageCapability[]; readonly contract: PackageContract | null;
     readonly layout: RepositoryPackage["policy"]["layout"]; readonly roles: Readonly<Record<string, string>>;
     readonly roleActivation: "unobserved" | "observed"; readonly analysis: { readonly status: "not-run" }; readonly coverage: null };
-  readonly analysis: { readonly status: "not-run" }; readonly coverage: null;
+  readonly analysis: { readonly status: "not-run" }; readonly coverage: ControlCoverage | null;
 }
 export interface ServerInspectionNode {
   readonly id: string; readonly owner: string; readonly module: string | null; readonly path: string;

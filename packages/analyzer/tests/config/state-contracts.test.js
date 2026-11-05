@@ -8,6 +8,7 @@ import { lintDiagnostics } from "@/infrastructure/eslint/lint-diagnostics.js";
 import { lintMessageRegistry } from "@/domain/rules/registry/index.js";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-state-config-"));
+fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "repoatlas-state-config-fixture", private: true, type: "module" }));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 const sources = {
   // The selected Zustand engine rejects React's state-definition API.

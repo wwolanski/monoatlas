@@ -125,7 +125,7 @@ describe("ESLint per-rule execution evidence", () => {
     const formatterIndex = execute.mock.calls[0][1].indexOf("--format");
     expect(execute.mock.calls[0][1][formatterIndex + 1]).toContain("evidence-formatter.js");
     expect(execute.mock.calls[0][2].env).toMatchObject({ EXAMPLE: "preserved", [ESLINT_EVIDENCE_ENVIRONMENT_VARIABLE]: "1" });
-    expect(execute.mock.calls[1][2].env).toEqual({ EXAMPLE: "preserved" });
+    expect(execute).toHaveBeenCalledTimes(1);
   });
 
   it("surfaces an incomplete per-rule execution as an operational error", () => {

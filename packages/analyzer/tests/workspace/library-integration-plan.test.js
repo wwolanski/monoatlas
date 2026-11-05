@@ -7,6 +7,7 @@ import { applyRepositoryChangePlan } from "@repoatlas/analyzer";
 import { planRepositoryChange, recoverRepositoryChangePlan, seedWorkspace } from "@repoatlas/analyzer/workspace";
 
 const roots = [];
+const appScope = { kind: "application", applicationId: "client" };
 function fixture(options = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-library-plan-"));
   roots.push(root);
@@ -33,7 +34,7 @@ describe("controlled library integration lifecycle", () => {
     const contract = JSON.parse(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8"));
     const plan = planRepositoryChange({ root, change: {
       extensions: { "backend-integration": true, "server-cache": true },
-      kind: "configure-library", feature: "orders", decisions: { "server-cache-library": "tanstack-query" },
+      kind: "configure-library", scope: appScope, feature: "orders", decisions: { "server-cache-library": "tanstack-query" },
     } });
 
     expect(plan).toMatchObject({ status: "requires-work", blockers: [] });
@@ -71,7 +72,7 @@ describe("controlled library integration lifecycle", () => {
     expect(fs.existsSync(compositionPath)).toBe(false);
 
     const plan = planRepositoryChange({ root, change: {
-      kind: "configure-library", feature: "orders", decisions: { "server-cache-library": "tanstack-query" },
+      kind: "configure-library", scope: appScope, feature: "orders", decisions: { "server-cache-library": "tanstack-query" },
     } });
 
     expect(plan.status).toBe("requires-work");
@@ -86,19 +87,19 @@ describe("controlled library integration lifecycle", () => {
       features: { orders: { decisions: { "server-cache-library": "none" } } },
     };
     const root = fixture({ architecture, runtime: "react-vite" });
-    writeJson(root, "package.json", { name: "application", private: true });
+    writeJson(root, "client/package.json", { name: "application", private: true });
 
-    const plan = planRepositoryChange({ root, change: { kind: "add-feature", feature: "billing" } });
+    const plan = planRepositoryChange({ root, change: { kind: "add-feature", scope: appScope, feature: "billing" } });
 
     expect(plan).toMatchObject({ status: "requires-work", blockers: [] });
     expect(plan.libraryIntegration.transitions).toContainEqual(expect.objectContaining({
       id: "tanstack-query", before: false, after: true,
     }));
-    expect(plan.libraryIntegration.manifests).toContainEqual(expect.objectContaining({ path: "package.json", update: true }));
+    expect(plan.libraryIntegration.manifests).toContainEqual(expect.objectContaining({ path: "client/package.json", update: true }));
     expect(plan.operations).toContainEqual(expect.objectContaining({
-      kind: "update-file", path: "package.json", reason: expect.objectContaining({ code: "library-package-declarations" }),
+      kind: "update-file", path: "client/package.json", reason: expect.objectContaining({ code: "library-package-declarations" }),
     }));
-    const manifestUpdate = plan.operations.find((operation) => operation.path === "package.json");
+    const manifestUpdate = plan.operations.find((operation) => operation.path === "client/package.json");
     expect(JSON.parse(manifestUpdate.contents).dependencies).toMatchObject({
       "@tanstack/query-core": "5.104.5", "@tanstack/react-query": "5.104.5",
     });
@@ -112,7 +113,7 @@ describe("controlled library integration lifecycle", () => {
     const applied = await applyRepositoryChangePlan({ root, plan });
     expect(applied).toMatchObject({ ok: true, status: "requires-work", verification: { status: "not-run", tasks: plan.tasks } });
     expect(fs.existsSync(path.join(root, "client/src/features/billing"))).toBe(true);
-    expect(JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).dependencies).toMatchObject({
+    expect(JSON.parse(fs.readFileSync(path.join(root, "client/package.json"), "utf8")).dependencies).toMatchObject({
       "@tanstack/query-core": "5.104.5", "@tanstack/react-query": "5.104.5",
     });
   });
@@ -125,7 +126,7 @@ describe("controlled library integration lifecycle", () => {
     writeJson(root, "client/src/app/package.json", { dependencies: {
       "@tanstack/query-core": "^5.0.0", "@tanstack/react-query": "5.x",
     } });
-    const request = { kind: "configure-library", feature: "orders", decisions: { "server-cache-library": "tanstack-query" } };
+    const request = { kind: "configure-library", scope: appScope, feature: "orders", decisions: { "server-cache-library": "tanstack-query" } };
     const compatible = planRepositoryChange({ root, change: request });
     expect(compatible.status).toBe("requires-work");
     expect(compatible.operations.filter((operation) => operation.reason?.code === "library-package-declarations")).toEqual([]);
@@ -150,7 +151,7 @@ describe("controlled library integration lifecycle", () => {
       writeJson(root, manifestPath, original);
 
       const plan = planRepositoryChange({ root, change: {
-        kind: "configure-library", feature: "orders", decisions: { "server-cache-library": "tanstack-query" },
+        kind: "configure-library", scope: appScope, feature: "orders", decisions: { "server-cache-library": "tanstack-query" },
       } });
 
       expect(plan.status).toBe("blocked");
@@ -167,7 +168,7 @@ describe("controlled library integration lifecycle", () => {
     const root = fixture();
     writeJson(root, "client/src/features/orders/package.json", { name: "orders-feature" });
     const plan = planRepositoryChange({ root, change: {
-      kind: "configure-library", feature: "orders", decisions: { "server-cache-library": "tanstack-query" },
+      kind: "configure-library", scope: appScope, feature: "orders", decisions: { "server-cache-library": "tanstack-query" },
     } });
     writeJson(root, "client/src/features/orders/package.json", { name: "orders-feature", private: true });
     const result = await applyRepositoryChangePlan({ root, plan });
@@ -181,24 +182,24 @@ describe("controlled library integration lifecycle", () => {
     const root = fixture({ runtime: "react-vite", architecture: queryArchitecture,
       selection: { examples: [{ id: "tanstack-query-orders", owner: "orders" }] } });
     const exampleSource = "client/src/features/orders/infrastructure/api/cache/_invalidate-orders.example.ts";
-    const request = { kind: "configure-library", feature: "orders", decisions: { "server-cache-library": "none" } };
+    const request = { kind: "configure-library", scope: appScope, feature: "orders", decisions: { "server-cache-library": "none" } };
     const plan = planRepositoryChange({ root, change: request });
 
     expect(plan.status).toBe("requires-work");
-    expect(plan.targetContract.scaffolding.selection.examples).toEqual([]);
+    expect(plan.targetContract.applications.client.scaffolding.selection.examples).toEqual([]);
     expect(plan.tasks.some((task) => task.code === "migrate-library-import" && task.path === exampleSource)).toBe(true);
     expect(plan.operations.some((operation) => operation.kind === "remove-file")).toBe(false);
     const result = await applyRepositoryChangePlan({ root, plan });
     expect(result).toMatchObject({ ok: true, status: "requires-work", verification: { status: "not-run" } });
     const savedConfig = parse(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8"));
-    expect(savedConfig.scaffolding.selection.examples).toEqual([]);
+    expect(savedConfig.applications.client.scaffolding.selection.examples).toEqual([]);
     expect(fs.existsSync(path.join(root, exampleSource))).toBe(true);
   });
 
   it("preserves requires-work status and semantic tasks across interrupted finalization and reapply", async () => {
     const root = fixture();
     const plan = planRepositoryChange({ root, change: {
-      kind: "configure-library", feature: "orders", decisions: { "server-cache-library": "tanstack-query" },
+      kind: "configure-library", scope: appScope, feature: "orders", decisions: { "server-cache-library": "tanstack-query" },
     } });
     expect(await applyRepositoryChangePlan({ root, plan })).toMatchObject({ ok: true, status: "requires-work" });
     const journalDirectory = path.join(root, ".repoatlas/changes");
@@ -221,7 +222,7 @@ describe("controlled library integration lifecycle", () => {
     fs.writeFileSync(path.join(root, ordersImport), 'import { useQuery } from "@tanstack/react-query";\nvoid useQuery;\n');
     fs.writeFileSync(path.join(root, billingImport), 'import { useQuery } from "@tanstack/react-query";\nvoid useQuery;\n');
     const plan = planRepositoryChange({ root, change: {
-      kind: "configure-library", feature: "orders", decisions: { "server-cache-library": "none" },
+      kind: "configure-library", scope: appScope, feature: "orders", decisions: { "server-cache-library": "none" },
     } });
 
     expect(plan.status).toBe("requires-work");

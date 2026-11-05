@@ -9,18 +9,20 @@ const repositoryCommands = ["check", "repo"];
 /** Ordered stage declarations. Composition supplies run operations; registry owns rule metadata. */
 export const analysisStages = Object.freeze([
   { id: "lint", commands: ["check", "lint", "repo"], executors: [
-    executor("eslint", "command", "eslint"), executor("repoatlas", "repository-check", "type-locality"),
+    executor("eslint", "command", "eslint"),
   ] },
-  { id: "workspace-graph", commands: ["check", "lint", "repo"], when: ({ config }) => config.configVersion === 2,
+  { id: "type-locality", commands: ["check", "lint", "repo"],
+    executors: ["TYPE-001", "TYPE-003", "TYPE-004"].map((ruleId) => executor("repoatlas", "repository-check", "type-locality", ruleId)) },
+  { id: "workspace-graph", commands: ["check", "lint", "repo"],
     executors: ["DEPS-003", "DEPS-005", "DEPS-015", "BOUNDARY-017", "BOUNDARY-018", "BOUNDARY-043", "BOUNDARY-044",
       "BOUNDARY-010", "BOUNDARY-045", "BOUNDARY-046", "API-007", "DEPS-016"].map((ruleId) => native("workspace-graph", ruleId)) },
   { id: "port-adapter-relations", commands: ["check", "lint", "repo"],
     when: ({ config }) => Boolean(config.architecture), executors: [] },
   { id: "server-architecture", commands: ["check", "lint", "repo"],
-    when: ({ config }) => config.configVersion === 2,
+    when: ({ config }) => (config.model?.applications ?? []).some((app) => app.profile?.id === "node-server"),
     executors: serverRuleIds.map((ruleId) => native("server-architecture", ruleId)) },
   { id: "system-contract", commands: ["check", "lint", "repo"],
-    when: ({ config }) => config.configVersion === 2,
+    when: ({ config }) => Boolean(config.model?.system),
     executors: systemRuleIds.map((ruleId) => native("system-contract", ruleId)) },
   { id: "client-testing", commands: repositoryCommands,
     when: ({ config }) => Object.hasOwn(config.testing ?? {}, "client") || (config.testing?.packages?.length ?? 0) > 0,
@@ -87,14 +89,18 @@ export function stageExecutorState(executor, { config, command = null, eslintArg
     executor.provider === "eslint" && executor.integration === "command";
   let owners = stages.filter((stage) => stage.executors.some((candidate) =>
     candidate.provider === executor.provider && candidate.integration === executor.integration && candidate.rule === executor.rule));
-  // ESLint rule executors and repository extensions run inside the lint stage.
-  if (!owners.length && (eslint || executor.integration === "repository-check")) {
+  // ESLint rule executors and custom repository checks run inside the lint stage.
+  // Built-in type-locality has its own stage and keeps its own command selection.
+  const typeLocality = executor.provider === "repoatlas" &&
+    executor.integration === "repository-check" && executor.rule === "type-locality";
+  if (!owners.length && (eslint || executor.integration === "repository-check" && !typeLocality)) {
     owners = stages.filter((stage) => stage.id === "lint");
   }
   const tool = eslint ? "eslint" : owners.find((stage) => stage.tool)?.tool;
   const enabled = tool ? config.tools[tool].enabled : true;
   const selected = command === null ? true : owners.length ? owners.some((stage) => {
     if (!stageCommandSelected(stage, { config, command, eslintArgs })) return false;
+    if (stage.id === "type-locality") return !eslintArgs.includes("--eslint-only");
     if (stage.id !== "lint") return true;
     return eslint ? command !== "repo" && !eslintArgs.includes("--checks-only") : !eslintArgs.includes("--eslint-only");
   }) : null;

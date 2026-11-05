@@ -301,7 +301,7 @@ describe("state responsibility contracts", () => {
   it("generates independently selected Zustand and XState runtimes", () => {
     const custom = createSeedProject(stateDesign("custom", "custom"));
     const adapters = createSeedProject(stateDesign("zustand", "xstate"));
-    const packageJson = (project) => JSON.parse(project.entries.find(({ path }) => path === "package.json").content);
+    const packageJson = (project) => JSON.parse(project.entries.find(({ path }) => path === "client/package.json").content);
 
     expect(packageJson(adapters).dependencies).toEqual({ ...packageJson(custom).dependencies, zustand: "5.0.15", xstate: "5.33.3", "@xstate/react": "6.1.0" });
     expect(packageJson(custom).dependencies).not.toHaveProperty("xstate");

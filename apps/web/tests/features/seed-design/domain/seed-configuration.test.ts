@@ -148,12 +148,12 @@ describe("structure capability transitions", () => {
     expect(workflowNodes.length).toBeGreaterThan(0);
     expect(workflowNodes.every((node) => node.owner === "orders")).toBe(true);
     expect(workflowNodes.find((node) => node.stateRole === "binding")?.role).toBe("ui");
-    const dependencies = (JSON.parse(resolved.entries.find((entry) => entry.path === "package.json")!.content!) as { dependencies: Record<string, string> }).dependencies;
+    const dependencies = (JSON.parse(resolved.entries.find((entry) => entry.path === "client/package.json")!.content!) as { dependencies: Record<string, string> }).dependencies;
     expect(dependencies).toMatchObject({ xstate: "5.33.3", "@xstate/react": "6.1.0" });
     expect(dependencies).not.toHaveProperty("zustand");
     expect(dependencies).not.toHaveProperty("@tanstack/react-query");
     const restored = project(setSeedDecision(next, "orders", "workflow-engine", "custom"));
-    expect((JSON.parse(restored.entries.find((entry) => entry.path === "package.json")!.content!) as { dependencies: Record<string, string> }).dependencies).not.toHaveProperty("xstate");
+    expect((JSON.parse(restored.entries.find((entry) => entry.path === "client/package.json")!.content!) as { dependencies: Record<string, string> }).dependencies).not.toHaveProperty("xstate");
   });
 
   it("reconciles atomic Zustand subscriptions and direct access when switching to native React", () => {
@@ -195,6 +195,42 @@ describe("structure capability transitions", () => {
     });
     expect(next.featureConfigurations.orders.presets).toEqual(configuration.featureConfigurations.orders.presets);
     expect(() => project(next)).not.toThrow();
+  });
+
+  it("keeps the presentation hook boundary when shared UI-state binding becomes direct", () => {
+    const configuration = configured();
+    configuration.featureConfigurations.orders.decisions["ui-hooks"] = "directory";
+    const withState = setSeedDecision(configuration, "orders", "ui-state-engine", "zustand");
+    const direct = setSeedDecision(withState, "orders", "ui-state-binding", "direct");
+    const references = project(direct).references;
+
+    expect(direct.featureConfigurations.orders.decisions["ui-hooks"]).toBe("directory");
+    expect(references.flatMap(({ nodes }) => nodes)).toContainEqual(expect.objectContaining({
+      nodeId: "feature.ui-hooks", path: "client/src/features/orders/ui/hooks", contentKind: "structural",
+    }));
+  });
+
+  it("keeps the default hook boundary after enabling UI state on an initially unconfigured owner", () => {
+    const configuration: SeedConfiguration = {
+      options: {
+        decisions: { ...baseline.decisions },
+        extensions: { ...baseline.extensions, "client-state": true, "ui-state": true },
+      },
+      featureConfigurations: {},
+    };
+    const withoutFeatureState = setSeedExtension(configuration, "client-state", false);
+    const withUIState = setSeedExtension(withoutFeatureState, "ui-state", true);
+    const withEngine = setSeedDecision(withUIState, "orders", "ui-state-engine", "zustand", ["orders"]);
+    const direct = setSeedDecision(withEngine, "orders", "ui-state-binding", "direct", ["orders"]);
+    const projectResult = createSeedProject(createSeedDesign({
+      featureNames: ["orders"], architecture: architectureFromConfiguration(direct),
+    }));
+    const reference = projectResult.references.find((candidate) => candidate.nodes.some((node) => node.role === "feature" && node.owner === "orders"));
+
+    expect(direct.featureConfigurations.orders?.decisions?.["ui-hooks"]).toBeUndefined();
+    expect(reference?.nodes).toContainEqual(expect.objectContaining({
+      nodeId: "feature.ui-hooks", owner: "orders", path: "client/src/features/orders/ui/hooks",
+    }));
   });
 
   it("clears a disabled UI-state preset while preserving unrelated UI decisions", () => {

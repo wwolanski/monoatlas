@@ -62,9 +62,9 @@ function generatedSpecifier(root, config, importer, target, original, kind) {
   return `${base}${suffix}`;
 }
 
-function checkProjectedResolution(root, config, importer, specifier, intended, inventory) {
+function checkProjectedResolution(root, config, importer, specifier, intended, hasFile) {
   const candidates = projectedCandidates(importer, specifier, root, config);
-  const matches = [...new Set(candidates.filter((candidate) => inventory.has(candidate)))];
+  const matches = [...new Set(candidates.filter(hasFile))];
   return matches.length === 1 && matches[0] === intended;
 }
 
@@ -174,10 +174,11 @@ export function planMigrationReferences({ root, config, moves = [], observation 
 
   const imports = new Map();
   const observedReferences = new Set();
+  const matchedLiteralPositions = new Map();
   for (const entry of observation?.imports ?? []) {
     const key = `${entry.path}\0${entry.position}\0${entry.specifier}`;
     imports.set(key, entry);
-    observedReferences.add(key);
+    if (moveSources.has(entry.path) || moveSources.has(entry.target)) observedReferences.add(key);
   }
   for (const from of moveSources) {
     const text = files.get(from);
@@ -191,6 +192,9 @@ export function planMigrationReferences({ root, config, moves = [], observation 
   const inventory = new Set((observation?.entries ?? []).filter((entry) => entry.kind === "file").map((entry) => entry.path));
   for (const file of moveSources) inventory.delete(file);
   for (const to of moveMap.values()) inventory.add(to);
+  const projectedFileExists = (candidate) => inventory.has(candidate) ||
+    (!moveSources.has(candidate) && !path.posix.isAbsolute(candidate) &&
+      !candidate.split("/").includes("..") && observeFile(candidate) !== null);
   for (const [file, text] of files) {
     blockers.push(...pathSensitiveReferences(file, text, moveSources.has(file)));
   }
@@ -202,13 +206,20 @@ export function planMigrationReferences({ root, config, moves = [], observation 
     const text = observeFile(importer);
     if (text === null) continue;
     const importerMoves = moveSources.has(importer);
+    if (typeof edge.specifier !== "string") {
+      if (importerMoves || observedReferences.has(edgeKey) || edge.referenceKind === "path-sensitive") {
+        blockers.push(blocker("computed-dependency", importer,
+          "This moved file contains a dependency that cannot be rewritten from a static string literal.", { position: edge.position }));
+      }
+      continue;
+    }
     const resolved = resolveModuleSpecifier({ importerPath: path.resolve(absoluteRoot, importer), specifier: edge.specifier, settings: config, resolverContext, cwd: absoluteRoot });
     const target = resolved?.target
       ? slash(path.relative(absoluteRoot, resolved.target))
       : edge.referenceKind === "unsupported-path" ? edge.target : null;
     const targetMove = target ? moveMap.get(target) : null;
     const observed = observedReferences.has(edgeKey);
-    if (!importerMoves && !targetMove && !observed && edge.referenceKind !== "path-sensitive") continue;
+    if (!importerMoves && !targetMove && !observed) continue;
     const parsedImporter = dependencyLiterals(importer, text);
     if (importerMoves || targetMove || observed || edge.referenceKind === "path-sensitive") {
       for (const unknown of parsedImporter.unknown) blockers.push(blocker(unknown.code === "syntax-errors" ? "syntax-errors" : "computed-dependency", importer, "This relevant file also contains a dependency or path reference that cannot be resolved statically.", { position: unknown.position }));
@@ -236,24 +247,39 @@ export function planMigrationReferences({ root, config, moves = [], observation 
       continue;
     }
     let nextSpecifier = generatedSpecifier(absoluteRoot, config, movedImporter, nextTarget, edge.specifier, resolved.kind);
-    if (!checkProjectedResolution(absoluteRoot, config, movedImporter, nextSpecifier, nextTarget, inventory)) {
+    if (!checkProjectedResolution(absoluteRoot, config, movedImporter, nextSpecifier, nextTarget, projectedFileExists)) {
       const clean = cleanSpecifier(nextSpecifier);
       if (!path.posix.extname(cleanSpecifier(edge.specifier)) && path.posix.basename(nextTarget).startsWith("index.")) {
         const suffix = nextSpecifier.slice(clean.length);
         nextSpecifier = `${clean.replace(/\/$/, "")}/index${suffix}`;
       }
     }
-    if (!checkProjectedResolution(absoluteRoot, config, movedImporter, nextSpecifier, nextTarget, inventory)) {
+    if (!checkProjectedResolution(absoluteRoot, config, movedImporter, nextSpecifier, nextTarget, projectedFileExists)) {
       blockers.push(blocker("projected-resolution-ambiguous", importer, "The rewritten specifier would not resolve uniquely to the intended file in the projected layout.", { specifier: edge.specifier, proposedSpecifier: nextSpecifier, target: nextTarget }));
       continue;
     }
     const key = importer;
     const current = updatesByPath.get(key) ?? { path: importer, original: text, edits: [] };
-    const literal = dependencyLiterals(importer, text).dependencies.find((entry) => entry.position === edge.position && entry.specifier === edge.specifier);
+    const parsedReferences = dependencyLiterals(importer, text).dependencies;
+    const matchedPositions = matchedLiteralPositions.get(importer) ?? new Set();
+    let literal = parsedReferences.find((entry) => entry.position === edge.position && entry.specifier === edge.specifier &&
+      !matchedPositions.has(entry.position));
+    // Workspace import graphs may identify an affected literal by resolved
+    // target without carrying a TypeScript source offset. Recover the exact
+    // literal from the file parser, consuming same-specifier references in
+    // source order so repeated imports remain independently editable.
     if (!literal) {
-      blockers.push(blocker("reference-range-missing", importer, "The dependency literal could not be matched to its source range."));
+      const candidates = parsedReferences.filter((entry) => entry.specifier === edge.specifier && !matchedPositions.has(entry.position));
+      const onObservedLine = Number.isInteger(edge.line) ? candidates.find((entry) => text.slice(0, entry.position).split("\n").length === edge.line) : null;
+      literal = onObservedLine ?? candidates[0];
+    }
+    if (!literal) {
+      if (parsedReferences.some((entry) => entry.specifier === edge.specifier)) continue;
+      blockers.push(blocker("reference-range-missing", importer, "The dependency literal could not be matched to its source range.", { specifier: edge.specifier, position: edge.position }));
       continue;
     }
+    matchedPositions.add(literal.position);
+    matchedLiteralPositions.set(importer, matchedPositions);
     const raw = text.slice(literal.position, literal.end);
     current.edits.push({ start: literal.position, end: literal.end, value: quoteLiteral(nextSpecifier, raw) });
     updatesByPath.set(key, current);

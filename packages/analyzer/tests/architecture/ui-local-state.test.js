@@ -105,7 +105,7 @@ describe("generated React UI under local state policy", () => {
         fs.writeFileSync(path.join(root, entry.path), entry.content);
       }
       const config = JSON.parse(project.entries.find(({ path }) => path === ".repoatlas/config.yaml").content);
-      expect(config.architecture.decisions["ui-local-state"]).toBe(policy);
+      expect(config.applications.client.architecture.decisions["ui-local-state"]).toBe(policy);
       const linter = new Linter({ cwd: root });
       const lintConfig = [{
         files: ["**/*.{ts,tsx}"], languageOptions: { parser: tseslint.parser, ecmaVersion: "latest", sourceType: "module" },

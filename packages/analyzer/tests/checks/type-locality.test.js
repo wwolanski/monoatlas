@@ -173,6 +173,39 @@ describe("type locality project checker", () => {
     ]);
   });
 
+  it("aggregates consumers across TypeScript projects before reporting locality", () => {
+    const diagnostics = project({
+      "src/shared.types.ts": "export interface SharedContract { value: string }",
+      "src/first.ts":
+        "import type { SharedContract } from './shared.types.js'; export const first = (value: SharedContract) => value.value",
+      "src/second.ts":
+        "import type { SharedContract } from './shared.types.js'; export const second = (value: SharedContract) => value.value",
+      "tsconfig.full.json": JSON.stringify({
+        compilerOptions: {
+          module: "ESNext",
+          moduleResolution: "Bundler",
+          strict: true,
+          target: "ES2022",
+        },
+        include: ["src/**/*.ts"],
+      }),
+      "tsconfig.subset.json": JSON.stringify({
+        compilerOptions: {
+          module: "NodeNext",
+          moduleResolution: "NodeNext",
+          strict: true,
+          target: "ESNext",
+        },
+        include: ["src/shared.types.ts", "src/first.ts"],
+      }),
+    }, {
+      tsconfigPath: null,
+      tsconfigPaths: ["tsconfig.full.json", "tsconfig.subset.json"],
+    });
+
+    expect(diagnostics).toEqual([]);
+  });
+
   it("does not count imports and re-exports as concrete consumers", () => {
     const diagnostics = project({
       "src/value.types.ts": "export type Value = { id: string }",

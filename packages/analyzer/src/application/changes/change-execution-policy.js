@@ -1,7 +1,7 @@
 import { canonicalJson } from "#src/domain/architecture/canonical-json.js";
 import { eligibleMonorepoPlan } from "#src/application/changes/monorepo-execution-policy.js";
 import { resolveClientTesting } from "#src/domain/architecture/client-testing.js";
-import { resolveApplicationPaths, resolveClientApplication } from "#src/domain/architecture/applications.js";
+import { resolveRepositoryConfig } from "#src/domain/configuration/resolve-config.js";
 
 const configPath = ".repoatlas/config.yaml";
 const inside = (parent, target) => target === parent || target.startsWith(`${parent}/`);
@@ -56,11 +56,12 @@ export function eligible(plan, contentFingerprint) {
   let clientTesting = null;
   if (plan.change.kind === "configure-tests") {
     try {
-      const application = resolveClientApplication(plan.targetContract.applications);
-      const paths = resolveApplicationPaths(plan.targetContract.applications, plan.targetContract.paths, { allowResolved: true });
-      clientTesting = resolveClientTesting(paths, application.testing);
-      if (application.id !== plan.change.scope.application || plan.scope.kind !== "application" ||
-          plan.scope.application !== application.id || plan.scope.module !== "tests" || plan.scope.path !== clientTesting.root) {
+      const config = resolveRepositoryConfig(plan.targetContract, plan.root);
+      const application = config.model.applications.find((entry) => entry.id === plan.change.scope.applicationId);
+      if (!application || application.profile?.id !== "react-client") throw new TypeError("The selected application is not a React client.");
+      clientTesting = resolveClientTesting({ source: application.paths.source, features: application.paths.units, tests: application.paths.tests }, application.testing);
+      if (plan.scope.kind !== "application" || plan.scope.application !== application.id ||
+          plan.scope.module !== "tests" || plan.scope.path !== clientTesting.root) {
         return [issue("unsupported-operation", "Client testing operations must stay within the selected application's resolved test root.")];
       }
     } catch (error) {
@@ -178,7 +179,7 @@ export function eligible(plan, contentFingerprint) {
     return [issue("unsupported-operation", "A moved file cannot also be a destination or importer update in the same plan.")];
   }
   if (packageCreation && configurationUpdates !== 1) {
-    return [issue("unsupported-operation", "Package creation must include exactly one reviewed v2 package/workspace configuration update.")];
+    return [issue("unsupported-operation", "Package creation must include exactly one reviewed package/workspace configuration update.")];
   }
   return [];
 }

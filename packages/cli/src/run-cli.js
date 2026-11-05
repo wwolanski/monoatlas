@@ -10,7 +10,7 @@ import { runConfigCommand } from "#cli/commands/config.js";
 import { runRulesCommand } from "#cli/commands/rules.js";
 import { runWorkspaceCommand } from "#cli/commands/workspace.js";
 import { parseArguments } from "#cli/arguments.js";
-import { configurationFailure, outputConfigurationScope, outputDiagnostics } from "#cli/presentation/diagnostics.js";
+import { configurationFailure, outputDiagnostics } from "#cli/presentation/diagnostics.js";
 import { printHelp } from "#cli/presentation/help.js";
 
 export async function runRepoAtlas({
@@ -146,71 +146,31 @@ export async function runRepoAtlas({
     }
   }
   const format = requestedFormat ?? result.format;
-  if (result.apiVersion === "repoatlas.analysis/v2") {
-    if (format === "json") write(JSON.stringify(result));
-    else {
-      write(`RepoAtlas workspace analysis — ${result.status}`);
-      outputDiagnostics({ diagnostics: result.diagnostics, summary: result.summary, format, write });
-      for (const error of result.errors) write(`ERROR ${error.stage}${error.field ? ` ${error.field}` : ""}\n${error.message}`);
-      for (const record of result.execution.records) write(`${JSON.stringify(record.owner)} ${record.executor.provider}/${record.executor.rule}: ${record.status} (${record.scope.coverage})`);
-      for (const limitation of result.limitations) write(typeof limitation === "string" ? limitation : limitation.message);
-      const analysisScope = result.scope;
-      if (!analysisScope || analysisScope.mode === "full" && analysisScope.requested == null) {
-        write("Analysis scope: full (scope omitted)");
-      } else {
-        const selected = analysisScope.selectedWorkspaceIds ?? analysisScope.selected ?? [];
-        write(`Analysis scope: ${analysisScope.mode ?? "unknown"}${selected.length ? `; selected owners: ${selected.join(", ")}` : ""}`);
-      }
-      for (const reason of analysisScope?.fallbackReasons ?? []) {
-        write(`Scope fallback: ${typeof reason === "string" ? reason : reason.message ?? JSON.stringify(reason)}`);
-      }
-      const unknownExecutionRecords = result.execution.records.filter((record) => record.status === "unknown").length;
-      write(`Unknown facts: ${result.unknown.length}; unknown execution records: ${unknownExecutionRecords}. Coverage applies to selected executors and owners.`);
-    }
-    return result;
-  }
-  if (result.errors.some((error) => error.stage === "configuration")) {
-    return configurationFailure({
-      command,
-      root: repositoryRoot,
-      format,
-      issues: result.errors,
-      write,
-    });
-  }
-  if (format === "json") {
-    write(
-      JSON.stringify({
-        apiVersion: "repoatlas.analysis/v1",
-        command,
-        root: result.root,
-        diagnostics: result.diagnostics,
-        errors: result.errors,
-        lint: result.lintResults,
-        summary: result.summary,
-        providerSummary: result.providerSummary,
-        execution: result.execution,
-        coverage: result.coverage,
-        configuration: result.configuration,
-        scaffoldFiles: result.scaffoldFiles ?? [],
-      }),
-    );
-  } else {
+  if (format === "json") write(JSON.stringify(result));
+  else {
     const outputWriter = writeOutput ?? ((message) => process.stdout.write(message));
     for (const event of events) {
       if (event.type === "line") write(event.message);
       else outputWriter(event.message, event.stream);
     }
-    outputConfigurationScope(result.configuration, write);
-    outputDiagnostics({
-      diagnostics: result.diagnostics,
-      summary: result.summary,
-      format,
-      write,
-    });
-    for (const error of result.errors) {
-      write(`\nERROR ${error.stage}\n${error.message}`);
+    write(`RepoAtlas workspace analysis — ${result.status}`);
+    write(`Repository root: ${result.root}`);
+    outputDiagnostics({ diagnostics: result.diagnostics, summary: result.summary, format, write });
+    for (const error of result.errors) write(`ERROR ${error.stage}${error.field ? ` ${error.field}` : ""}\n${error.message}${error.hint ? `\nHint: ${error.hint}` : ""}`);
+    for (const record of result.execution.records) write(`${JSON.stringify(record.owner)} ${record.executor.provider}/${record.executor.rule}: ${record.status} (${record.scope.coverage})`);
+    for (const limitation of result.limitations) write(typeof limitation === "string" ? limitation : limitation.message);
+    const analysisScope = result.scope;
+    if (!analysisScope || analysisScope.mode === "full" && analysisScope.requested == null) {
+      write("Analysis scope: full (scope omitted)");
+    } else {
+      const selected = analysisScope.selectedWorkspaceIds ?? analysisScope.selected ?? [];
+      write(`Analysis scope: ${analysisScope.mode ?? "unknown"}${selected.length ? `; selected owners: ${selected.join(", ")}` : ""}`);
     }
+    for (const reason of analysisScope?.fallbackReasons ?? []) {
+      write(`Scope fallback: ${typeof reason === "string" ? reason : reason.message ?? JSON.stringify(reason)}`);
+    }
+    const unknownExecutionRecords = result.execution.records.filter((record) => record.status === "unknown").length;
+    write(`Unknown facts: ${result.unknown.length}; unknown execution records: ${unknownExecutionRecords}. Coverage applies to selected executors and owners.`);
   }
   return result;
 }

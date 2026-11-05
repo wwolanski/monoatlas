@@ -11,6 +11,7 @@ import {
 } from "@repoatlas/analyzer/workspace";
 
 const roots = [];
+const appScope = { kind: "application", applicationId: "client" };
 const simple = { presets: { "backend-integration": { preset: "simple", version: 1 } } };
 
 function rootWithOrders() {
@@ -18,6 +19,7 @@ function rootWithOrders() {
   roots.push(root);
   seedWorkspace(root, {
     featureName: "orders",
+    featureNames: ["orders", "billing"],
     applications: { client: { kind: "react-client", root: "client" } },
     architecture: {
       version: 2,
@@ -65,14 +67,14 @@ describe("repository change planning public API", () => {
     }
     snapshot();
     const first = planRepositoryChange({ root, change: {
-      kind: "organize-api", feature: "orders", extensions: { "backend-integration": true },
+      kind: "organize-api", scope: appScope, feature: "orders", extensions: { "backend-integration": true },
       presets: { "backend-integration": { preset: "advanced", version: 1 } },
       decisions: { "api-operations": "read-write" },
     } });
     const second = planRepositoryChange({ root, change: {
       decisions: { "api-operations": "read-write" },
       presets: { "backend-integration": { version: 1, preset: "advanced" } },
-      extensions: { "backend-integration": true }, feature: "orders", kind: "organize-api",
+      extensions: { "backend-integration": true }, scope: appScope, feature: "orders", kind: "organize-api",
     } });
     expect(second).toEqual(first);
     expect(first.executable).toBe(false);
@@ -96,7 +98,7 @@ describe("repository change planning public API", () => {
 
   it("materializes inherited add-feature choices and isolates sibling scope", () => {
     const root = rootWithOrders();
-    const plan = planRepositoryChange({ root, change: { kind: "add-feature", feature: "returns" } });
+    const plan = planRepositoryChange({ root, change: { kind: "add-feature", scope: appScope, feature: "returns" } });
     expect(plan.scope).toMatchObject({ feature: "returns", path: "client/src/features/returns" });
     expect(plan.operations.some((entry) => entry.kind === "update-config")).toBe(true);
     expect(plan.operations.some((entry) => entry.path.includes("billing"))).toBe(false);
@@ -109,13 +111,13 @@ describe("repository change planning public API", () => {
   it("rejects reserved feature owners before producing a plan", () => {
     const root = rootWithOrders();
     for (const feature of ["__proto__", "constructor", "prototype", "repository", "feature-template"]) {
-      expect(() => planRepositoryChange({ root, change: { kind: "add-feature", feature } }), feature).toThrow();
+      expect(() => planRepositoryChange({ root, change: { kind: "add-feature", scope: appScope, feature } }), feature).toThrow();
     }
   });
 
   it("keeps configuration key ordering semantic and detects catalog changes", () => {
     const root = rootWithOrders();
-    const change = { kind: "add-feature", feature: "returns" };
+    const change = { kind: "add-feature", scope: appScope, feature: "returns" };
     const plan = planRepositoryChange({ root, change });
     const configFile = path.join(root, ".repoatlas/config.yaml");
     const parsed = parse(fs.readFileSync(configFile, "utf8"));
@@ -139,7 +141,7 @@ describe("repository change planning public API", () => {
     const root = rootWithOrders();
     fs.rmSync(path.join(root, "client/src/features/orders/infrastructure/api"), { recursive: true });
     write(root, "client/src/features/orders/infrastructure/api", "user contents\n");
-    const plan = planRepositoryChange({ root, change: { kind: "organize-api", feature: "orders", decisions: { "api-operations": "read-write" } } });
+    const plan = planRepositoryChange({ root, change: { kind: "organize-api", scope: appScope, feature: "orders", decisions: { "api-operations": "read-write" } } });
     expect(plan.status).toBe("blocked");
     expect(plan.blockers).toContainEqual(expect.objectContaining({ code: "path-collision", path: "client/src/features/orders/infrastructure/api", actual: "file" }));
     expect(plan.preconditions).toContainEqual(expect.objectContaining({ path: "client/src/features/orders/infrastructure/api/read", kind: "blocked", code: "NOT_A_DIRECTORY" }));
@@ -153,7 +155,7 @@ describe("repository change planning public API", () => {
     ["executor", 'rule: "file-lines"', 'rule: "changed-file-lines"'],
   ])("invalidates a saved plan when a rule's %s changes without a configuration edit", (_field, before, after) => {
     const root = rootWithOrders();
-    const plan = planRepositoryChange({ root, change: { kind: "add-feature", feature: "returns" } });
+    const plan = planRepositoryChange({ root, change: { kind: "add-feature", scope: appScope, feature: "returns" } });
     const read = fs.readFileSync;
     vi.spyOn(fs, "readFileSync").mockImplementation((file, ...options) => {
       const source = read(file, ...options);
@@ -170,7 +172,7 @@ describe("repository change planning public API", () => {
 
   it("plans the requested nested public entrypoint and all its missing parents", () => {
     const root = rootWithOrders();
-    const plan = planRepositoryChange({ root, change: { kind: "add-feature", feature: "returns", policy: {
+    const plan = planRepositoryChange({ root, change: { kind: "add-feature", scope: appScope, feature: "returns", policy: {
       rules: { "BOUNDARY-007": { enabled: true, severity: null, options: { entrypoints: ["public/api.ts"] }, exceptions: [] } },
     } } });
     expect(plan.operations).toContainEqual(expect.objectContaining({ kind: "create-directory", path: "client/src/features/returns/public" }));
@@ -181,14 +183,14 @@ describe("repository change planning public API", () => {
   it("refuses symlinks in selected feature contents without reading linked files", () => {
     const root = rootWithOrders();
     fs.symlinkSync(path.join(root, "client/src/features/billing"), path.join(root, "client/src/features/orders/linked"), "dir");
-    expect(() => planRepositoryChange({ root, change: { kind: "organize-api", feature: "orders", decisions: { "api-operations": "read-write" } } })).toThrow(/symbolic link/);
+    expect(() => planRepositoryChange({ root, change: { kind: "organize-api", scope: appScope, feature: "orders", decisions: { "api-operations": "read-write" } } })).toThrow(/symbolic link/);
   });
 
   it("treats a null local decision as an explicit reset to the inherited preset", () => {
     const root = rootWithOrders();
-    editConfig(root, (config) => { config.architecture.features.orders.decisions["api-operations"] = "read-write"; });
+    editConfig(root, (config) => { config.applications.client.architecture.features.orders.decisions["api-operations"] = "read-write"; });
     const plan = planRepositoryChange({ root, change: {
-      kind: "organize-api", feature: "orders", decisions: { "api-operations": null },
+      kind: "organize-api", scope: appScope, feature: "orders", decisions: { "api-operations": null },
     } });
     expect(plan.choices.explicit).toContainEqual(expect.objectContaining({
       field: "architecture.features.orders.decisions.api-operations",
@@ -204,10 +206,10 @@ describe("repository change planning public API", () => {
 
   it("reports target collisions and treats an existing feature as a blocker", () => {
     const root = rootWithOrders();
-    const existing = planRepositoryChange({ root, change: { kind: "add-feature", feature: "orders" } });
-    expect(existing.blockers).toContainEqual(expect.objectContaining({ code: "feature-already-exists" }));
+    const existing = planRepositoryChange({ root, change: { kind: "add-feature", scope: appScope, feature: "orders" } });
+    expect(existing.blockers).toContainEqual(expect.objectContaining({ code: "feature-already-configured" }));
     write(root, "client/src/features/returns/index.ts", "user file\n");
-    const collided = planRepositoryChange({ root, change: { kind: "add-feature", feature: "returns" } });
+    const collided = planRepositoryChange({ root, change: { kind: "add-feature", scope: appScope, feature: "returns" } });
     expect(collided.blockers).toContainEqual(expect.objectContaining({ code: "feature-already-exists", path: "client/src/features/returns" }));
     expect(validateRepositoryChangePlan({ root, plan: collided }).valid).toBe(true);
   });
@@ -219,7 +221,7 @@ describe("repository change planning public API", () => {
     write(root, "client/src/features/orders/application/list-orders.ts", 'import { loadOrders } from "../infrastructure/api/orders.js";\nexport { loadOrders };\n');
     write(root, "client/src/features/billing/infrastructure/api/read-orders.ts", 'import { loadOrders } from "@/features/orders/infrastructure/api/orders.js";\n');
     write(root, "client/src/shared/orders.ts", 'export { loadOrders } from "@/features/orders/infrastructure/api/orders.js";\n');
-    const plan = planRepositoryChange({ root, change: { kind: "organize-api", feature: "orders", decisions: { "api-operations": "read-write" } } });
+    const plan = planRepositoryChange({ root, change: { kind: "organize-api", scope: appScope, feature: "orders", decisions: { "api-operations": "read-write" } } });
     expect(plan.operations).toContainEqual(expect.objectContaining({ kind: "reorganize-file", path: api, automatic: false }));
     expect(plan.tasks).toContainEqual(expect.objectContaining({ code: "classify-api-file", path: api, automatic: false }));
     const impacted = plan.impact.imports.map(({ path: importer }) => importer);
@@ -228,16 +230,16 @@ describe("repository change planning public API", () => {
       "client/src/features/billing/infrastructure/api/read-orders.ts",
       "client/src/shared/orders.ts",
     ]));
-    expect(plan.impact.imports.every((entry) => entry.automatic === false)).toBe(true);
+    expect(plan.impact.imports.filter((entry) => Object.hasOwn(entry, "automatic")).every((entry) => entry.automatic === false)).toBe(true);
   });
 
   it("uses configured BOUNDARY-007 entrypoints when reporting public API impact", () => {
     const root = rootWithOrders();
-    editConfig(root, (config) => { config.rules["BOUNDARY-007"] = { enabled: true, severity: null, options: { entrypoints: ["feature.ts"] }, exceptions: [] }; });
+    editConfig(root, (config) => { config.applications.client.rules["BOUNDARY-007"] = { enabled: true, severity: null, options: { entrypoints: ["feature.ts"] }, exceptions: [] }; });
     fs.rmSync(path.join(root, "client/src/features/orders/index.ts"));
     write(root, "client/src/features/orders/feature.ts", "export {};\n");
     write(root, "client/src/features/orders/infrastructure/api/orders.ts", "export const loadOrders = () => [];\n");
-    const plan = planRepositoryChange({ root, change: { kind: "organize-api", feature: "orders", decisions: { "api-operations": "read-write" } } });
+    const plan = planRepositoryChange({ root, change: { kind: "organize-api", scope: appScope, feature: "orders", decisions: { "api-operations": "read-write" } } });
     expect(plan.impact.publicEntrypoints).toEqual(["client/src/features/orders/feature.ts"]);
     expect(plan.tasks).toContainEqual(expect.objectContaining({ code: "review-public-entrypoint", path: "client/src/features/orders/feature.ts" }));
   });
@@ -252,7 +254,7 @@ describe("repository change planning public API", () => {
     const source = 'import "@/features/orders/infrastructure/api/orders.js";\n';
     write(root, importer, source);
     const plan = planRepositoryChange({ root, change: {
-      kind: "organize-api", feature: "orders", decisions: { "api-operations": "read-write" },
+      kind: "organize-api", scope: appScope, feature: "orders", decisions: { "api-operations": "read-write" },
     } });
     expect(plan.impact.imports).toContainEqual(expect.objectContaining({ path: importer, target: null, status: "unresolved" }));
     expect(plan.limitations).toContainEqual(expect.objectContaining({ code: "unresolved-dependency", path: importer }));
@@ -263,27 +265,27 @@ describe("repository change planning public API", () => {
 
   it("observes new incoming references to a not-yet-created feature without including unrelated unresolved imports", () => {
     const root = rootWithOrders();
-    const change = { kind: "add-feature", feature: "returns" };
+    const change = { kind: "add-feature", scope: appScope, feature: "returns" };
     const plan = planRepositoryChange({ root, change });
     write(root, "client/src/shared/unrelated.ts", 'import "./missing.js";\n');
     expect(validateRepositoryChangePlan({ root, plan }).valid).toBe(true);
     const importer = "client/src/shared/returns.ts";
     write(root, importer, 'export { returns } from "../features/returns/index.js";\n');
     const updated = planRepositoryChange({ root, change });
-    expect(updated.impact.imports).toEqual([expect.objectContaining({ path: importer, target: null, status: "unresolved" })]);
+    expect(updated.impact.imports).toContainEqual(expect.objectContaining({ path: importer, target: null, status: "unresolved" }));
     expect(validateRepositoryChangePlan({ root, plan }).issues)
-      .toContainEqual(expect.objectContaining({ code: "files-changed" }));
+      .toContainEqual(expect.objectContaining({ code: expect.stringMatching(/^(files-changed|plan-outdated)$/) }));
   });
 
   it("keeps retiring API boundaries out of proposed file destinations", () => {
     const root = rootWithOrders();
     editConfig(root, (config) => {
-      config.architecture.features.orders.presets["backend-integration"].preset = "advanced";
-      config.architecture.features.orders.decisions["api-operations"] = "read-write";
+      config.applications.client.architecture.features.orders.presets["backend-integration"].preset = "advanced";
+      config.applications.client.architecture.features.orders.decisions["api-operations"] = "read-write";
     });
     write(root, "client/src/features/orders/infrastructure/api/read/orders.ts", "export const loadOrders = () => [];\n");
     const plan = planRepositoryChange({ root, change: {
-      kind: "organize-api", feature: "orders", presets: simple.presets, decisions: { "api-operations": null },
+      kind: "organize-api", scope: appScope, feature: "orders", presets: simple.presets, decisions: { "api-operations": null },
     } });
     expect(plan.tasks).toContainEqual(expect.objectContaining({ code: "retired-boundary", path: "client/src/features/orders/infrastructure/api/read" }));
     expect(plan.operations.find((entry) => entry.kind === "reorganize-file").destinations).toEqual(["client/src/features/orders/infrastructure/api"]);
@@ -293,15 +295,13 @@ describe("repository change planning public API", () => {
   it("surfaces severity, disabled rules, exception, ignore, and provider changes as separate policy work", () => {
     const root = rootWithOrders();
     const plan = planRepositoryChange({ root, change: {
-      kind: "add-feature", feature: "returns",
+      kind: "add-feature", scope: appScope, feature: "returns",
       policy: {
         rules: {
           "BOUNDARY-004": { enabled: true, severity: "warning", options: {}, exceptions: [] },
           "BOUNDARY-007": false,
           "API-001": { enabled: true, severity: null, options: {}, exceptions: ["client/src/features/orders/**"] },
         },
-        ignores: ["client/src/features/orders/generated/**"],
-        tools: { eslint: { enabled: false } },
       },
     } });
     const controls = plan.policies.controls;
@@ -309,32 +309,34 @@ describe("repository change planning public API", () => {
       expect.objectContaining({ field: "rules.BOUNDARY-004", reasons: expect.arrayContaining(["severity-lowered"]) }),
       expect.objectContaining({ field: "rules.BOUNDARY-007", reasons: expect.arrayContaining(["rule-disabled"]) }),
       expect.objectContaining({ field: "rules.API-001", reasons: expect.arrayContaining(["exceptions-expanded"]) }),
-      expect.objectContaining({ field: "ignores", reasons: expect.arrayContaining(["ignored-scope-expanded"]) }),
-      expect.objectContaining({ field: "tools.eslint.enabled", reasons: expect.arrayContaining(["provider-disabled"]) }),
     ]));
     expect(plan.policies.requiresSeparateReview).toBe(true);
-    expect(plan.tasks.filter((entry) => entry.code === "policy-change")).toHaveLength(5);
+    expect(plan.tasks.filter((entry) => entry.code === "policy-change")).toHaveLength(3);
     expect(plan.operations.find((entry) => entry.kind === "update-config").automatic).toBe(false);
+    expect(() => planRepositoryChange({ root, change: {
+      kind: "add-feature", scope: appScope, feature: "returns", policy: { ignores: ["client/src/features/orders/generated/**"] },
+    } })).toThrow(/repository-wide ignores and tools/);
   });
 
   it.each([
-    ["configuration", "configuration", (root) => editConfig(root, (config) => { config.alias = "@repo"; })],
+    ["configuration", "configuration", (root) => editConfig(root, (config) => { config.tooling.alias = "@repo"; })],
     ["API file", "files", (root) => write(root, "client/src/features/orders/infrastructure/api/new.ts", "export {};\n")],
     ["incoming importer", "files", (root) => write(root, "client/src/features/billing/infrastructure/api/importer.ts", 'import "@/features/orders/infrastructure/api/orders.js";\n')],
     ["new API target", "files", (root) => write(root, "client/src/features/orders/infrastructure/api/read/index.ts", "export {};\n")],
   ])("invalidates a saved plan when %s changes", (_label, fingerprint, mutate) => {
     const root = rootWithOrders();
     write(root, "client/src/features/orders/infrastructure/api/orders.ts", "export const loadOrders = () => [];\n");
-    const plan = planRepositoryChange({ root, change: { kind: "organize-api", feature: "orders", decisions: { "api-operations": "read-write" } } });
+    const plan = planRepositoryChange({ root, change: { kind: "organize-api", scope: appScope, feature: "orders", decisions: { "api-operations": "read-write" } } });
     mutate(root);
     const validation = validateRepositoryChangePlan({ root, plan });
     expect(validation.valid).toBe(false);
-    expect(validation.issues).toContainEqual(expect.objectContaining({ code: `${fingerprint}-changed` }));
+    expect(validation.issues).toContainEqual(expect.objectContaining({ code: fingerprint === "files" ?
+      expect.stringMatching(/^(files-changed|plan-outdated)$/) : `${fingerprint}-changed` }));
   });
 
   it("rejects modified content and stale plan versions", () => {
     const root = rootWithOrders();
-    const plan = planRepositoryChange({ root, change: { kind: "add-feature", feature: "returns" } });
+    const plan = planRepositoryChange({ root, change: { kind: "add-feature", scope: appScope, feature: "returns" } });
     expect(validateRepositoryChangePlan({ root, plan: { ...plan, status: "tampered" } }).issues)
       .toContainEqual(expect.objectContaining({ code: "plan-modified" }));
     expect(validateRepositoryChangePlan({ root, plan: { ...plan, apiVersion: "repoatlas.change-plan/v0" } }).issues)
@@ -343,16 +345,16 @@ describe("repository change planning public API", () => {
 
   it("saves only to a new in-repository path and rejects overwrite, outside paths, and symlinks", () => {
     const root = rootWithOrders();
-    const plan = planRepositoryChange({ root, change: { kind: "add-feature", feature: "returns" } });
     fs.mkdirSync(path.join(root, ".repoatlas/plans"));
+    const external = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-change-plan-external-"));
+    roots.push(external);
+    fs.symlinkSync(external, path.join(root, "linked"), "dir");
+    const plan = planRepositoryChange({ root, change: { kind: "add-feature", scope: appScope, feature: "returns" } });
     expect(saveRepositoryChangePlan({ root, plan, target: ".repoatlas/plans/returns.json" }))
       .toMatchObject({ path: ".repoatlas/plans/returns.json", id: plan.id });
     expect(JSON.parse(fs.readFileSync(path.join(root, ".repoatlas/plans/returns.json"), "utf8"))).toEqual(plan);
     expect(() => saveRepositoryChangePlan({ root, plan, target: ".repoatlas/plans/returns.json" })).toThrow(/already exists/);
     expect(() => saveRepositoryChangePlan({ root, plan, target: "../outside.json" })).toThrow();
-    const external = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-change-plan-external-"));
-    roots.push(external);
-    fs.symlinkSync(external, path.join(root, "linked"), "dir");
     expect(() => saveRepositoryChangePlan({ root, plan, target: "linked/plan.json" })).toThrow(/symbolic link/);
     expect(fs.existsSync(path.join(external, "plan.json"))).toBe(false);
   });

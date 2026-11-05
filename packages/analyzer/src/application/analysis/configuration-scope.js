@@ -82,12 +82,3 @@ export function repositoryConfigurationScope(config, { command = "check", eslint
     command: { name: command, exclusions: commandExclusions },
   };
 }
-
-export function unavailableConfigurationScope(command) {
-  return {
-    apiVersion: CONFIGURATION_SCOPE_API_VERSION,
-    status: "invalid",
-    exclusions: [],
-    command: { name: command, exclusions: [] },
-  };
-}

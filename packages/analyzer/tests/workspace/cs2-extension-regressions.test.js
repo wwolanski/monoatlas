@@ -45,7 +45,7 @@ afterEach(() => {
   for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
 });
 
-describe("F22 generated no-op extension isolation", () => {
+describe("canonical workspace extensions", () => {
   it("recognizes only a neutral empty literal without importing candidate code", () => {
     const root = makeRoot();
     const marker = path.join(root, "executed");
@@ -85,7 +85,7 @@ export default {
     expect(globalThis.__repoatlasSideEffect).toBeUndefined();
   });
 
-  it("allows isolated client lint for the generated no-op and rejects custom extension code", async () => {
+  it("runs client lint with both the generated extension and repository-owned extension code", async () => {
     const root = makeRoot();
     const repository = repositoryModelConfig({
       apps: [{ id: "renderer", workspaceId: "renderer", root: "apps/renderer", units: ["orders"] }],
@@ -110,13 +110,11 @@ export default {
     spawnSync.mockClear();
     write(root, ".repoatlas/index.js", 'export default { ...{ name: "repository-custom-rules", rules: {}, checks: [] } };\n');
     const rejected = await runWorkspaceClientAnalysis({ root, config, inventory, command: "lint", projects: [] });
-    expect(spawnSync).not.toHaveBeenCalled();
-    expect(rejected.execution).toEqual(expect.arrayContaining([
-      expect.objectContaining({ status: "unsupported", scope: expect.objectContaining({ description: expect.stringContaining("cannot be projected safely") }) }),
-    ]));
+    expect(spawnSync).toHaveBeenCalledOnce();
+    expect(rejected.execution.some(({ status }) => status === "unsupported" || status === "failed")).toBe(false);
   });
 
-  it("allows isolated package lint for the generated no-op and keeps meaningful extensions unsupported", () => {
+  it("runs package lint with the repository-owned extension", () => {
     const root = makeRoot();
     const repository = repositoryModelConfig({ apps: [], servers: [], unmanaged: [], packages: [
       { id: "shared", workspaceId: "shared", root: "packages/shared", name: "@example/shared", capabilities: ["node"] },
@@ -144,9 +142,7 @@ export default {
     spawnSync.mockClear();
     write(root, ".repoatlas/index.js", 'export default { name: "repository-custom-rules", rules: { check: {} }, checks: [] };\n');
     const rejected = runWorkspacePackageAnalysis({ root, config, inventory, command: "lint" });
-    expect(spawnSync).not.toHaveBeenCalled();
-    expect(rejected.execution).toEqual(expect.arrayContaining([
-      expect.objectContaining({ status: "unsupported", scope: expect.objectContaining({ description: expect.stringContaining("cannot be projected safely") }) }),
-    ]));
+    expect(spawnSync).toHaveBeenCalledOnce();
+    expect(rejected.execution.some(({ status }) => status === "unsupported" || status === "failed")).toBe(false);
   });
 });

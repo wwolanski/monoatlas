@@ -2,7 +2,7 @@ import { comparePolicyControls } from "#src/domain/rules/change-policy.js";
 import { assertFeatureName } from "#src/domain/architecture/feature-name.js";
 import { compareArchitectureChange } from "#src/application/changes/change-comparison.js";
 import { planFeatureOperations } from "#src/application/changes/plan-feature-operations.js";
-import { planLibraryIntegration } from "#src/application/changes/plan-library-integration.js";
+import { authorApplicationExternalPackageContracts, planLibraryIntegration } from "#src/application/changes/plan-library-integration.js";
 import { createMonorepoPlanContext, finishMonorepoPlan } from "#src/application/changes/monorepo-plan.js";
 
 const applicationIdPattern = /^[a-z][a-z0-9-]*$/;
@@ -12,7 +12,7 @@ function validateRequest(change, applications) {
   const fields = ["kind", "feature", "scope", "decisions", "extensions", "presets", "policy"];
   if (!isRecord(change)) throw new TypeError("An add-feature change request is required.");
   for (const key of Object.keys(change)) if (!fields.includes(key)) throw new TypeError(`Unknown add-feature field: ${key}.`);
-  if (change.kind !== "add-feature") throw new TypeError("add-feature is the only supported v2 application feature change.");
+  if (change.kind !== "add-feature") throw new TypeError("add-feature is the only supported application feature change.");
   if (typeof change.feature !== "string" || !change.feature) throw new TypeError("add-feature requires a feature directory name.");
   assertFeatureName(change.feature, "feature must be a single feature directory name (letters, digits, hyphens or underscores); reserved names are not allowed.");
 
@@ -23,13 +23,13 @@ function validateRequest(change, applications) {
       : candidates.length === 1
         ? `The only declared React application is "${candidates[0]}", and still must be selected explicitly.`
         : "Declare a React application before adding an application feature.";
-    throw new TypeError(`v2 add-feature requires scope: { kind: "application", applicationId: "<id>" }. ${selection}`);
+    throw new TypeError(`add-feature requires scope: { kind: "application", applicationId: "<id>" }. ${selection}`);
   }
 
   if (!isRecord(change.scope) || Object.keys(change.scope).some((key) => !["kind", "applicationId"].includes(key)) ||
       change.scope.kind !== "application" || typeof change.scope.applicationId !== "string" ||
       !applicationIdPattern.test(change.scope.applicationId)) {
-    throw new TypeError('v2 add-feature scope must be { kind: "application", applicationId: "<normalized application id>" }.');
+    throw new TypeError('add-feature scope must be { kind: "application", applicationId: "<normalized application id>" }.');
   }
 
   if (change.policy !== undefined) {
@@ -53,7 +53,7 @@ function unsupportedApplicationPlan(context, change, application, message) {
   });
 }
 
-/** Plan one new React feature through the v2 repository change lifecycle. */
+/** Plan one new React feature through the repository change lifecycle. */
 export function planApplicationFeature(input = {}, operations) {
   const context = createMonorepoPlanContext(input, operations);
   const applications = context.config.model.applications;
@@ -94,8 +94,8 @@ export function planApplicationFeature(input = {}, operations) {
   const featureContract = {
     architecture: application.architecture,
     paths,
-    // In the v2 model null means no explicit seed preferences. The v1
-    // architecture comparator accepts the normalized empty-selection shape.
+    // Null means no explicit seed preferences. The pure architecture comparator
+    // accepts the normalized empty-selection shape.
     scaffolding: application.scaffolding ?? { version: 1 },
     rules: application.rules,
     ignores: tooling.ignores,
@@ -138,6 +138,7 @@ export function planApplicationFeature(input = {}, operations) {
   const proposed = comparison.targetContract;
   const libraryIntegration = planLibraryIntegration({ root: context.root, config: featureContract, proposed, comparison, work, operations });
   if (libraryIntegration) comparison.libraryIntegration = libraryIntegration;
+  authorApplicationExternalPackageContracts(context, comparison);
 
   const controls = comparePolicyControls(featureContract, proposed);
   for (const control of controls) context.task("policy-change", `applications.${applicationId}.${control.field}`,
@@ -174,5 +175,7 @@ export function planApplicationFeature(input = {}, operations) {
     architectureReview,
     policies,
     configurationAutomatic: controls.length === 0,
+    limitationsRequireReview: false,
+    configurationFirst: true,
   });
 }

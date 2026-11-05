@@ -922,15 +922,13 @@ export interface SeedPresetMetadata {
   readonly selection: Partial<SeedSelection>;
 }
 
-/** Legacy/application testing scope. V2 feature creation uses `applicationId` only on its own request kind. */
-export type ArchitectureChangeScope =
-  | { readonly kind: "repository" }
-  | { readonly kind: "application"; readonly application: string };
-
-export interface AddFeatureApplicationScope {
+/** A concrete application owns every client architecture change. */
+export interface ApplicationChangeScope {
   readonly kind: "application";
   readonly applicationId: string;
 }
+export type ArchitectureChangeScope = ApplicationChangeScope;
+export type AddFeatureApplicationScope = ApplicationChangeScope;
 
 interface ArchitectureChangeRequestFields {
   readonly testing?: ClientTestingOptions;
@@ -956,33 +954,29 @@ interface ArchitectureChangeRequestFields {
   };
 }
 
-/** Unknown kinds remain representable, but cannot claim an application owner scope. */
+/** A pure catalog comparison is already isolated to one application's contract. */
+export type ArchitectureContractChangeRequest = ArchitectureChangeRequestFields & {
+  readonly kind: string;
+  readonly feature?: string;
+  readonly scope?: { readonly kind: "repository" };
+};
+
+/** Filesystem planning always names its application, even in a one-app repository. */
 export type ArchitectureChangeRequest =
   | (ArchitectureChangeRequestFields & {
-      readonly kind: "add-feature";
+      readonly kind: "add-feature" | "organize-api" | "configure-library" | "configure-ports-and-adapters";
       readonly feature: string;
-      /** Required at runtime for v2; omitted for the legacy v1 feature contract. */
-      readonly scope?: AddFeatureApplicationScope;
-    })
-  | (ArchitectureChangeRequestFields & {
-      readonly kind: "configure-tests";
-      readonly feature?: never;
-      readonly scope: { readonly kind: "application"; readonly application: string };
+      readonly scope: ApplicationChangeScope;
     })
   | (ArchitectureChangeRequestFields & {
       readonly kind: "configure-state" | "configure-architecture";
       readonly feature?: string;
-      readonly scope?: { readonly kind: "repository" };
+      readonly scope: ApplicationChangeScope;
     })
   | (ArchitectureChangeRequestFields & {
-      readonly kind: "organize-api" | "configure-library" | "configure-ports-and-adapters";
-      readonly feature: string;
-      readonly scope?: never;
-    })
-  | (ArchitectureChangeRequestFields & {
-      readonly kind: string & {};
-      readonly feature?: string;
-      readonly scope?: never;
+      readonly kind: "configure-tests";
+      readonly feature?: never;
+      readonly scope: ApplicationChangeScope;
     });
 
 /** Strict public shape for configure-ports-and-adapters JSON requests. */
@@ -990,7 +984,7 @@ export interface ConfigurePortsAndAdaptersChangeRequest {
   readonly kind: "configure-ports-and-adapters";
   readonly feature: string;
   readonly extensions: Readonly<{ "ports-and-adapters": boolean }>;
-  readonly scope?: never;
+  readonly scope: ApplicationChangeScope;
   readonly decisions?: never;
   readonly presets?: never;
   readonly policy?: never;
@@ -1048,7 +1042,7 @@ export interface ArchitectureChangeComparison<TComparison = unknown> {
     readonly before: readonly (ArchitectureStatePolicy & { readonly nodeId: string; readonly path: string; readonly kind: ArchitectureNodeKind; readonly role: string })[];
     readonly after: readonly (ArchitectureStatePolicy & { readonly nodeId: string; readonly path: string; readonly kind: ArchitectureNodeKind; readonly role: string })[];
   };
-  readonly change: ArchitectureChangeRequest;
+  readonly change: ArchitectureContractChangeRequest;
   readonly scope: { readonly kind: "repository" | "feature" | "application" | "package"; readonly application?: string; readonly feature?: string; readonly packageId?: string; readonly path: string; readonly module: string };
   readonly targetContract: Readonly<Record<string, unknown>>;
   readonly choices: {

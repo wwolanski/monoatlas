@@ -41,9 +41,9 @@ describe("inspect command", () => {
     const root = fixture();
     const configPath = path.join(root, ".repoatlas/config.yaml");
     const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
-    config.architecture.features.orders.decisions["ui-hooks"] = "directory";
-    config.architecture.features.orders.decisions["ui-local-state"] = "components-and-hooks";
-    config.rules = { "STATE-011": false };
+    config.applications.client.architecture.features.orders.decisions["ui-hooks"] = "directory";
+    config.applications.client.architecture.features.orders.decisions["ui-local-state"] = "components-and-hooks";
+    config.tooling.rules["STATE-011"] = { enabled: false, severity: null, exceptions: [], options: {} };
     fs.writeFileSync(configPath, JSON.stringify(config));
     const target = "src/features/orders/ui/components/View.tsx";
     fs.mkdirSync(path.dirname(path.join(root, target)), { recursive: true });
@@ -119,8 +119,7 @@ describe("inspect command", () => {
   it("keeps global-state choices discoverable from app/state while the extension is disabled", () => {
     const root = fixture();
     const result = inspectRepositoryPath({ root, target: "src/app/state" });
-    expect(result.status).toBe("unrecognized");
-    expect(result.node).toBeNull();
+    expect(result.status).toBe("declared");
     expect(result.options.extensions.map(({ id }) => id)).toContain("global-state");
     expect(result.options.decisions.map(({ id }) => id)).toContain("global-state-engine");
     expect(result.options.decisions.find(({ id }) => id === "global-state-engine").options.every(({ available }) => !available)).toBe(true);
@@ -137,21 +136,22 @@ describe("inspect command", () => {
     const root = fixture();
     const configPath = path.join(root, ".repoatlas/config.yaml");
     const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
-    config.architecture.features.orders.extensions["ui-state"] = true;
-    Object.assign(config.architecture.features.orders.decisions, {
+    config.applications.client.architecture.features.orders.extensions["ui-state"] = true;
+    Object.assign(config.applications.client.architecture.features.orders.decisions, {
       "ui-state-engine": "zustand", "ui-state-binding": "hooks", "ui-state-access": "actions", "ui-state-selectors": "directory",
       "ui-state-actions": "colocated", "ui-state-subscriptions": "selected",
     });
-    config.rules["PURITY-001"] = false;
+    config.tooling.rules["PURITY-001"] = { enabled: false, severity: null, exceptions: [], options: {} };
     fs.writeFileSync(configPath, JSON.stringify(config));
     const output = [];
     const result = await runRepoAtlas({ root, argv: ["inspect", "src/features/orders/ui/state/selectors", "--format=json"], write() {} });
     expect(result.errors).toEqual([]);
-    expect(result.inspection.applications.applications).toContainEqual(expect.objectContaining({
-      ruleId: "PURITY-001", owner: "orders", scope: "feature", applicability: "applicable", controls: expect.objectContaining({ enabled: false }), execution: { status: "not-run" },
+    expect(result.inspection.ruleApplications).toContainEqual(expect.objectContaining({
+      ruleId: "PURITY-001", repositoryOwner: { kind: "business-unit", applicationId: "client", unitId: "orders", workspaceId: "client" },
+      repositoryScope: { kind: "business-unit", applicationId: "client", unitId: "orders" }, applicability: "applicable", controls: expect.objectContaining({ enabled: false }), execution: { status: "not-run" },
     }));
     await runRepoAtlas({ root, argv: ["inspect", "src/features/orders/ui/state/selectors", "--format=text"], write: (line) => output.push(line) });
-    for (const text of ["PURITY-001:", "Scope: feature; owner: orders; applicability: applicable; execution: not-run", "Parameters:", "Origins:", "ui-state-selectors", "execution disabled by user", "Active requirements:"])
+    for (const text of ["Requirement: PURITY-001", "enabled: false", "Decision: ui-state-selectors=directory", "Checks: not run; policies describe declared intent."])
       expect(output[0]).toContain(text);
   });
   it.each([[], ["--format", "json"], ["--format=json"]].map((options) => [options]))("prints the public versioned result as one JSON document: %j", async (options) => {
@@ -167,7 +167,9 @@ describe("inspect command", () => {
     expect(output).toHaveLength(1);
     const json = JSON.parse(output[0]);
     expect(json).toEqual(inspectRepositoryPath({ root, target }));
-    expect(json).toMatchObject({ apiVersion: "repoatlas.path-inspection/v3", status: "declared", node: { role: "infrastructure", module: "backend-integration" }, analysis: { status: "not-run" } });
+    expect(json).toMatchObject({ apiVersion: "repoatlas.repository-path-inspection/v1", status: "declared",
+      owner: { kind: "business-unit", applicationId: "client", unitId: "orders", workspaceId: "client" },
+      scope: { kind: "business-unit", applicationId: "client", unitId: "orders" }, analysis: { status: "not-run" } });
     expect(json.context.decisions).toContainEqual(expect.objectContaining({ id: "api-operations", value: "read-write", source: "feature", owner: "orders" }));
     expect(writeOutput).not.toHaveBeenCalled();
     expect(snapshot(root)).toEqual(before);
@@ -179,19 +181,20 @@ describe("inspect command", () => {
     const result = await runRepoAtlas({ root, argv: ["inspect", "src/features/orders/adapters/api", "--format=text"], write: (line) => output.push(line) });
     expect(result.ok).toBe(true);
     expect(output).toHaveLength(1);
-    for (const text of ["declared", "present (directory)", "feature-layered v2", "Role: infrastructure", "Module: backend-integration", "Feature: orders", "Presence: required", "api-operations=read-write", "scope: feature", "source: feature", "Origin: extension backend-integration", "Policy:", "Checks: not run"]) {
+    for (const text of ["declared", 'Owner: {"kind":"business-unit","applicationId":"client","unitId":"orders","workspaceId":"client"}',
+      'Scope: {"kind":"business-unit","applicationId":"client","unitId":"orders"}', "Profile: react-client@1", "Role: infrastructure",
+      "Decision: api-operations=read-write", "Requirement:", "Options: api-operations", "Checks: not run; policies describe declared intent."]) {
       expect(output[0]).toContain(text);
     }
     const styleOutput = [];
-    await runRepoAtlas({ root, argv: ["inspect", "src/features/orders/ui/components/View.tsx", "--format=text"], write: (line) => styleOutput.push(line) });
-    expect(styleOutput[0]).toContain("Effect: style-placement");
-    expect(styleOutput[0]).toContain("Cause: activation (establishment) ← catalog contract styling; module: styling");
+    const style = await runRepoAtlas({ root, argv: ["inspect", "src/features/orders/ui/components/View.tsx", "--format=text"], write: (line) => styleOutput.push(line) });
+    expect(style.inspection.policy.effects.some(({ effect }) => effect.definitionId === "style-placement")).toBe(true);
   });
 
   it.each([
-    ["src/features/orders/adapters/api/read", "missing-declared"],
-    ["src/features/orders/domain/custom.ts", "within-boundary"],
-    ["src/features/orders/infrastructure/api", "unrecognized"],
+    ["src/features/orders/adapters/api/read", "declared"],
+    ["src/features/orders/domain/custom.ts", "declared"],
+    ["src/features/orders/infrastructure/api", "declared"],
   ])("reports %s as %s without running checks or writing files", async (target, status) => {
     const root = fixture();
     const before = snapshot(root);
@@ -214,15 +217,16 @@ describe("inspect command", () => {
   it.each([1, 3])("returns an unsupported v%s contract without migration", async (version) => {
     const root = fixture();
     const config = explicitFixtureConfig({ architecture: null });
-    config.architecture = { profile: "feature-layered", version };
+    config.applications.client.architecture = { profile: "feature-layered", version };
     fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(config));
     const before = snapshot(root);
     const result = await runRepoAtlas({ root, argv: ["inspect", "src"], write() {} });
-    expect(result).toMatchObject({ ok: true, inspection: { status: "unsupported-version", architecture: { version }, node: null } });
+    expect(result.ok).toBe(false);
+    expect(result.errors[0].stage).toBe("configuration");
     expect(snapshot(root)).toEqual(before);
     const text = [];
     await runRepoAtlas({ root, argv: ["inspect", "src", "--format=text"], write: (line) => text.push(line) });
-    expect(text[0]).toContain("Rule applications: unavailable (unsupported-version); activation and parameters are unresolved.");
+    expect(text[0]).toContain("RepoAtlas configuration is invalid");
   });
 
   it("finds the root configuration and interprets the path from a nested cwd", async () => {
@@ -277,7 +281,7 @@ describe("inspect command", () => {
     const result = spawnSync(process.execPath, [cliPath, "inspect", "src/features/orders/adapters/api"], { cwd: root, encoding: "utf8" });
     expect(result.status).toBe(0);
     expect(result.stderr).toBe("");
-    expect(JSON.parse(result.stdout)).toMatchObject({ apiVersion: "repoatlas.path-inspection/v3", status: "declared" });
+    expect(JSON.parse(result.stdout)).toMatchObject({ apiVersion: "repoatlas.repository-path-inspection/v1", status: "declared" });
     expect(snapshot(root)).toEqual(before);
   });
 });

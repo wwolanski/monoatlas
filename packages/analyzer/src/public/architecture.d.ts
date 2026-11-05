@@ -96,6 +96,8 @@ import type {
   SeedDesignOptions,
   SeedPresetMetadata,
   ArchitectureChangeScope,
+  ApplicationChangeScope,
+  ArchitectureContractChangeRequest,
   AddFeatureApplicationScope,
   ArchitectureChangeRequest,
   ConfigurePortsAndAdaptersChangeRequest,
@@ -194,7 +196,7 @@ export interface RepositorySeedProject {
   readonly apiVersion: "repoatlas.seed-project/v1";
   readonly design: RepositoryDesign;
   readonly config: RepositoryModelConfig;
-  readonly architecture: { readonly profile: "repository-model"; readonly version: 2 } | { readonly profile: "full-system"; readonly version: 1 };
+  readonly architecture: { readonly profile: "repository-model" } | { readonly profile: "full-system" };
   readonly entries: readonly {
     readonly kind: "file" | "directory"; readonly path: string; readonly content?: string;
     readonly contentFingerprint?: string; readonly technical?: boolean;
@@ -204,12 +206,6 @@ export interface RepositorySeedProject {
   readonly fingerprint: string;
 }
 export function createRepositorySeedProject(design: RepositoryDesign): RepositorySeedProject;
-export function proposeRepositoryModelConversion(config: unknown): {
-  readonly apiVersion: "repoatlas.repository-conversion/v1"; readonly status: "proposed" | "requires-work";
-  readonly candidate: RepositoryModelConfig | null;
-  readonly tasks: readonly { readonly field: string; readonly message: string }[]; readonly notes: readonly string[];
-  readonly source: Readonly<Record<string, unknown>>;
-};
 import type { ArchitectureContractComparison, DecisionPreviewInput, ArchitectureDecisionCandidate, ArchitectureDecisionPreview } from "#src/composition/decision-preview.js";
 import type { RuleApplicationModel } from "#src/domain/rules/rule-applications.js";
 export type { PortAdapterGraph, PortAdapterSymbol, PortAdapterRelation, PortAdapterLocation } from "#src/domain/architecture/model.js";
@@ -337,6 +333,8 @@ export type {
   SeedDesignOptions,
   SeedPresetMetadata,
   ArchitectureChangeScope,
+  ApplicationChangeScope,
+  ArchitectureContractChangeRequest,
   AddFeatureApplicationScope,
   ArchitectureChangeRequest,
   ConfigurePortsAndAdaptersChangeRequest,
@@ -430,7 +428,7 @@ export function normalizeScaffolding(value?: { readonly version: 1; readonly sel
 
 export function compareArchitectureChange(options: {
   readonly contract: Readonly<Record<string, unknown>>;
-  readonly change: ArchitectureChangeRequest;
+  readonly change: ArchitectureContractChangeRequest;
   readonly observation?: ArchitectureChangeObservation;
   readonly featureNames?: readonly string[];
   readonly paths?: Readonly<Record<string, string | null>>;

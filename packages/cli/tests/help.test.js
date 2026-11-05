@@ -138,9 +138,9 @@ describe("CLI help", () => {
     const lint = await helpText(["lint", "--help"]);
     expect(lint).toContain("--fix");
     expect(lint).toContain("--cache");
-    expect(lint).toContain("V1 example: repoatlas lint --eslint-only --fix");
-    expect(lint).toContain("Workspace v2 example: repoatlas lint --eslint-only");
-    expect(lint).toContain("Workspace v2 accepts only --checks-only and --eslint-only");
+    expect(lint).toContain("repoatlas lint --eslint-only --fix");
+    expect(lint).toContain("repoatlas lint --eslint-only");
+    expect(lint).not.toMatch(/(?:V1|V2|Workspace v[12])/);
 
     const check = await helpText(["check", "--help"]);
     expect(check).toContain("--checks-only");
@@ -149,7 +149,7 @@ describe("CLI help", () => {
     expect(check).toContain("--cache");
   });
 
-  it("shows the application selector shape for v2 add-feature plans", async () => {
+  it("shows the explicit application selector shape for add-feature plans", async () => {
     const plan = await helpText(["plan", "--help"]);
     expect(plan).toContain('"applicationId":"renderer"');
     expect(plan).toContain("repoatlas plan feature.request.json");

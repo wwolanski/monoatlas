@@ -1,7 +1,5 @@
 import repositoryCatalog from "#src/domain/architecture/repository-config-catalog.json" with { type: "json" };
 import clientTestingCatalog from "#src/domain/architecture/client-testing-catalog.json" with { type: "json" };
-import { applicationsConfigSchema } from "#src/domain/architecture/applications.js";
-import { architectureConfigSchema } from "#src/domain/architecture/schema.js";
 
 const objectSchema = (defaults, properties) => ({
   type: "object", additionalProperties: false, required: Object.keys(defaults), properties,
@@ -19,12 +17,7 @@ const ruleControlSchema = {
   ],
 };
 
-const pathsByApplication = {
-  type: "object", additionalProperties: false, required: ["packages", "tsconfig"], properties: {
-    packages: pathField, tsconfig: pathField,
-  },
-};
-const pathsWithoutApplication = {
+const toolingPaths = {
   type: "object", additionalProperties: false, required: Object.keys(repositoryCatalog.defaults.paths), properties: {
     source: { type: "string", minLength: 1 }, features: pathField, packages: pathField,
     tests: pathField, tsconfig: pathField,
@@ -32,6 +25,12 @@ const pathsWithoutApplication = {
 };
 
 const clientTestingOptions = clientTestingCatalog.options;
+export const clientTestingSchema = {
+  type: ["object", "null"], additionalProperties: false,
+  required: Object.keys(clientTestingOptions),
+  properties: Object.fromEntries(Object.entries(clientTestingOptions).map(([key, choices]) =>
+    [key, { enum: choices }])),
+};
 const packageTestingSchema = {
   type: "object", additionalProperties: false, required: ["path", "source", "tests", "environment", "coverage"], properties: {
     path: { type: "string", minLength: 1 }, source: { type: "string", minLength: 1 }, tests: { type: "string", minLength: 1 },
@@ -122,27 +121,13 @@ const typescriptSchema = objectSchema(repositoryCatalog.defaults.typescript, {
 });
 const typeLocalitySchema = objectSchema(repositoryCatalog.defaults.typeLocality, { ignoredPrefixes: stringArray });
 
-/** Complete authored repository config. Cross-field and semantic constraints remain resolver checks. */
-export const repositoryConfigSchema = {
-  $schema: "http://json-schema.org/draft-07/schema#",
-  title: "RepoAtlas complete repository configuration",
-  type: "object", additionalProperties: false,
-  required: ["configVersion", ...Object.keys(repositoryCatalog.defaults)],
-  properties: {
-    configVersion: { const: repositoryCatalog.version },
-    applications: { anyOf: [{ type: "null" }, applicationsConfigSchema] },
-    architecture: { anyOf: [{ type: "null" }, architectureConfigSchema] },
-    paths: { oneOf: [pathsByApplication, pathsWithoutApplication] },
+/** Shared field contracts; this is not a second authored repository schema. */
+export const repositoryConfigFields = {
+    paths: toolingPaths,
     alias: { type: "string", minLength: 1 }, ignores: stringArray,
     typescript: typescriptSchema, typeLocality: typeLocalitySchema, packagePolicy: packagePolicySchema,
     testing: testingSchema, tools: toolsSchema,
     rulePolicy: { const: "registry" },
     rules: { type: "object", additionalProperties: ruleControlSchema },
     scaffolding: { anyOf: [{ type: "null" }, scaffoldingSchema] },
-  },
-  allOf: [
-    { if: { properties: { applications: { type: "object" } }, required: ["applications"] },
-      then: { properties: { paths: pathsByApplication } },
-      else: { properties: { paths: pathsWithoutApplication } } },
-  ],
 };

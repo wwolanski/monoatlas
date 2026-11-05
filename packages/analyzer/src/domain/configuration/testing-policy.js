@@ -1,3 +1,5 @@
+import { resolveClientTesting } from "#src/domain/architecture/client-testing.js";
+
 export const TEST_CODE_EXTENSIONS = "{cjs,cts,js,jsx,mjs,mts,ts,tsx}";
 
 const DEFAULT_TEST_FILE_PATTERNS = Object.freeze([
@@ -21,3 +23,14 @@ export const DEFAULT_TESTING_CONFIG = Object.freeze({
   externalPatterns: DEFAULT_TEST_EXTERNAL_PATTERNS,
   supportPatterns: DEFAULT_TEST_SUPPORT_PATTERNS,
 });
+
+/** Project explicit client testing choices into the shared test-owner classifier. */
+export function deriveClientTestingRoots(paths, testing) {
+  if (!testing.client) return testing;
+  const plan = resolveClientTesting(paths, testing.client);
+  if (!plan.featureRoot) return testing;
+  return { ...testing, roots: [
+    ...testing.roots.filter((entry) => entry.path !== plan.featureRoot),
+    { path: plan.featureRoot, ownership: "mirrored" },
+  ] };
+}

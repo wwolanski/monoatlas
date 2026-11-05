@@ -10,6 +10,7 @@ import { lintDiagnostics } from "@/infrastructure/eslint/lint-diagnostics.js";
 import { createConfig } from "../support/create-config.js";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-state-atomic-"));
+fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "repoatlas-state-atomic-fixture", private: true, type: "module" }));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 const consumer = "src/features/orders/ui/components/panel.js";
 const sources = {

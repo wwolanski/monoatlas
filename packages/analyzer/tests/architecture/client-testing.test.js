@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createSeedDesign, createSeedProject, resolveClientTesting, resolvePackageTesting } from "@repoatlas/analyzer/architecture";
 import { createClientTestingSeed } from "@/infrastructure/generation/client-testing-seed.js";
-import { resolveRepositoryConfig } from "@/domain/configuration/repository-config.js";
+import { resolveRepositoryConfig } from "@repoatlas/analyzer/config";
 import { explicitFixtureConfig } from "../support/explicit-fixture-config.js";
 
 const paths = { source: "client/src", features: "client/src/features", tests: "client/tests", packages: "packages" };
@@ -21,10 +21,10 @@ describe("application and package testing contracts", () => {
   it("normalizes mirrored ownership from the same client contract used by the generator", () => {
     const config = resolve({ applications: { client: { kind: "react-client", root: "client", testing: {} } },
       paths: { packages: "packages" } });
-    expect(config.testing.roots).toContainEqual({ path: "client/tests/features", ownership: "mirrored" });
-    expect(config.testing.client).toEqual({ runner: "vitest", environment: "jsdom", layout: "mirrored", coverage: "v8" });
+    expect(config.model.applications[0].testing).toMatchObject({ runner: "vitest", environment: "jsdom", layout: "mirrored", coverage: "v8" });
+    expect(config.model.applications[0].paths.tests).toBe("client/tests");
     expect(resolve({ applications: { client: { kind: "react-client", root: "client" } },
-      paths: { packages: "packages" } }).testing.client).toBeUndefined();
+      paths: { packages: "packages" } }).model.applications[0].testing).toBeNull();
   });
 
   it("generates runnable examples for custom paths, layers and composed state", () => {
@@ -33,9 +33,9 @@ describe("application and package testing contracts", () => {
     const files = Object.fromEntries(project.entries.filter((entry) => entry.kind === "file").map((entry) => [entry.path, entry.content]));
     expect(files["web/tests/features/billing/business/greeting.test.ts"]).toContain("@/features/billing/business/greeting.js");
     expect(files["web/tests/features/billing/ui/components/greeting-form.test.tsx"]).toContain("FeatureUiStateScope");
-    expect(files["vitest.config.js"]).toContain('"web/tests/e2e/**"');
-    expect(files["playwright.config.js"]).toContain('"./web/tests/e2e"');
-    expect(JSON.parse(files["package.json"]).scripts).toMatchObject({ test: "vitest run --config vitest.config.js", "test:e2e": "playwright test" });
+    expect(files["web/vitest.config.js"]).toContain('"tests/e2e/**"');
+    expect(files["web/playwright.config.js"]).toContain('"./tests/e2e"');
+    expect(JSON.parse(files["web/package.json"]).scripts).toMatchObject({ test: "vitest run --config vitest.config.js", "test:e2e": "playwright test" });
   });
 
   it("keeps package tests independent from React and permits an explicit DOM environment", () => {
@@ -49,7 +49,7 @@ describe("application and package testing contracts", () => {
     expect(dom.commands).not.toHaveProperty("coverage");
     expect(dom.setupFile).toBe("packages/ui/tests/setup.ts");
     const config = resolve({ paths, testing: { packages: [{ path: "packages/money" }] } });
-    expect(config.testing.packages[0].environment).toBe("node");
+    expect(config.tooling.testing.packages[0].environment).toBe("node");
   });
 
   it("does not emit coverage tooling when adoption selects none", () => {
@@ -60,14 +60,17 @@ describe("application and package testing contracts", () => {
   });
 
   it.each([
-    { paths: { ...paths, tests: "client/src/tests" }, testing: { client: {} } },
-    { paths: { ...paths, tests: null }, testing: { client: {} } },
-    { paths, testing: { client: { runner: "jest" } } },
-    { paths, testing: { client: { coverage: 80 } } },
-    { paths, testing: { packages: [{ path: "server" }] } },
-    { paths, testing: { packages: [{ path: "packages/money", tests: "src/tests" }] } },
-    { paths, testing: { packages: [{ path: "packages/money" }, { path: "packages/money" }] } },
-  ])("rejects conflicting or unsupported testing contracts: %j", (config) => {
-    expect(() => resolve(config)).toThrow();
+    ["authored flat test path", (config) => { config.paths = { tests: "client/src/tests" }; }],
+    ["null flat test path", (config) => { config.paths = { tests: null }; }],
+    ["unsupported app runner", (config) => { config.applications.client.testing.runner = "jest"; }],
+    ["invalid coverage choice", (config) => { config.applications.client.testing.coverage = 80; }],
+    ["package tests traversal", (config) => { config.tooling.testing.packages[0].tests = "../outside"; }],
+    ["duplicate package test ownership", (config) => { config.tooling.testing.packages.push(structuredClone(config.tooling.testing.packages[0])); }],
+  ])("rejects conflicting or unsupported testing contracts: %s", (_label, mutate) => {
+    const config = explicitFixtureConfig({ paths,
+      applications: { client: { kind: "react-client", root: "client", testing: {} } },
+      testing: { packages: [{ path: "packages/money" }] } });
+    mutate(config);
+    expect(() => resolveRepositoryConfig(config, process.cwd())).toThrow();
   });
 });

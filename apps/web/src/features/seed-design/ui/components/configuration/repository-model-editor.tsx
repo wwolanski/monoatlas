@@ -3,7 +3,6 @@ import {
   createServerArchitecture,
   getRepositoryModelReference,
   inspectRepositoryModelPath,
-  proposeRepositoryModelConversion,
   readRepositoryDesign,
 } from "@repoatlas/analyzer/architecture";
 import { useMemo, useState, type ReactElement } from "react";
@@ -28,20 +27,14 @@ interface ValidDraft {
 
 function initialDraft(project: SeedProject): DraftState {
   const configEntry = project.entries.find(({ path }) => path === ".repoatlas/config.yaml");
-  if (!configEntry?.content) return { text: "{}", note: "The current seed does not include a repository config entry to convert." };
+  if (!configEntry?.content) return { text: "{}", note: "The seed does not include a repository configuration." };
 
   try {
-    const source: unknown = JSON.parse(configEntry.content);
-    const proposal = proposeRepositoryModelConversion(source);
-    if (!proposal.candidate) {
-      return {
-        text: "{}",
-        note: `The v1 config needs explicit ownership details before conversion: ${proposal.tasks.map(({ message }) => message).join(" ")}`,
-      };
-    }
-    return { text: JSON.stringify(proposal.candidate, null, 2), note: "Draft proposed from the generated v1 repository config." };
+    const config = JSON.parse(configEntry.content) as RepositoryModelConfig;
+    getRepositoryModelReference(config);
+    return { text: JSON.stringify(config, null, 2), note: "Repository configuration from the current seed projection." };
   } catch (error) {
-    return { text: "{}", note: `Could not prepare a v2 draft: ${error instanceof Error ? error.message : String(error)}` };
+    return { text: "{}", note: `Could not read the repository configuration: ${error instanceof Error ? error.message : String(error)}` };
   }
 }
 
@@ -109,7 +102,7 @@ export function RepositoryModelEditor({ project }: RepositoryModelEditorProps): 
   return <details className={styles.editor}>
     <summary className={styles.summary}>Repository ownership</summary>
     <div className={styles.content}>
-      <p className={styles.note}>Inspect declared client/server ownership here, or open the repository designer for multiple applications, packages, seed preview and imported evidence. Analysis is not run in the browser.</p>
+      <p className={styles.note}>Inspect declared application and package ownership here, or open the repository designer for multiple owners, seed preview and imported evidence. Analysis is not run in the browser.</p>
       <a href="./structure.html?view=repository">Open repository designer</a>
       {draft.note && <p className={styles.note}>{draft.note}</p>}
       <label className={styles.field}>

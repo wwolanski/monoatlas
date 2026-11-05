@@ -6,13 +6,14 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { parse, stringify } from "yaml";
-import { applyRepositoryChangePlan, inspectRepositoryPath } from "@repoatlas/analyzer";
+import { analyzeRepository, applyRepositoryChangePlan, inspectRepositoryPath } from "@repoatlas/analyzer";
 import { createSeedDesign, createSeedProject } from "@repoatlas/analyzer/architecture";
 import { canonicalJson } from "@/domain/architecture/canonical-json.js";
 import { linkWorkspaceNodeModules } from "@tests/helpers/link-workspace-node-modules.js";
 import { planRepositoryChange, recoverRepositoryChangePlan, seedWorkspace } from "@repoatlas/analyzer/workspace";
 
 const roots = [];
+const appScope = { kind: "application", applicationId: "client" };
 function fixture(options = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-apply-"));
   roots.push(root);
@@ -27,7 +28,7 @@ function editConfig(root, edit) {
   fs.writeFileSync(target, stringify(config));
 }
 function planFor(root, change = {}) {
-  return planRepositoryChange({ root, change: { kind: "add-feature", feature: "billing", ...change } });
+  return planRepositoryChange({ root, change: { kind: "add-feature", feature: "billing", scope: appScope, ...change } });
 }
 function snapshot(root) {
   return fs.readdirSync(root, { withFileTypes: true }).filter((entry) => entry.name !== "node_modules").sort((a, b) => a.name.localeCompare(b.name))
@@ -66,6 +67,8 @@ describe("applying a reviewed repository change plan", () => {
     const root = fixture();
     const config = fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8");
     const plan = planFor(root);
+    const baseline = await analyzeRepository({ root, command: "check" });
+    expect(baseline.errors).toEqual([]);
     fs.writeFileSync(path.join(root, ".repoatlas/index.js"), 'throw new Error("dry-run must not execute extensions");\n');
     const before = snapshot(root);
     expect(await applyRepositoryChangePlan({ root, plan, dryRun: true })).toMatchObject({ ok: true, status: "dry-run", verification: { status: "not-run" } });
@@ -73,10 +76,27 @@ describe("applying a reviewed repository change plan", () => {
     fs.unlinkSync(path.join(root, ".repoatlas/index.js"));
     fs.writeFileSync(path.join(root, "unrelated-dirty.txt"), "unfinished user work\n");
     const result = await applyRepositoryChangePlan({ root, plan });
-    expect(result).toMatchObject({ ok: true, status: "completed", verification: { status: "passed", diagnostics: [], errors: [] } });
+    expect(result).toMatchObject({ ok: true, status: "completed", verification: { status: "passed", errors: [] } });
+    const warningTuple = ({ ruleId, severity, location, evidence, message }) =>
+      [ruleId, severity, location.file, evidence.issueType, message];
+    const deadFileWarnings = (diagnostics) => diagnostics.filter((entry) => entry.ruleId === "DEAD-001");
+    const expectedWarnings = deadFileWarnings(baseline.diagnostics).map(warningTuple);
+    const commentOnly = (contents) => contents.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "").trim() === "";
+    const generatedDeadFilePaths = plan.operations.filter((operation) => operation.kind === "create-file" &&
+      operation.path.startsWith(`${plan.scope.path}/`) && commentOnly(operation.contents)).map(({ path: file }) => file);
+    for (const file of generatedDeadFilePaths) expectedWarnings.push([
+      "DEAD-001", "warning", file, "files",
+      `Knip reported files: ${file}. Verify actual runtime and framework entrypoints. Remove the file if it has no intended consumer; retain it only with a real use or an accurately configured runtime entrypoint.`,
+    ]);
+    expect(deadFileWarnings(result.verification.diagnostics).map(warningTuple).sort((a, b) => a[2].localeCompare(b[2])))
+      .toEqual(expectedWarnings.sort((a, b) => a[2].localeCompare(b[2])));
+    expect(result.verification.diagnostics.filter((entry) => entry.ruleId !== "DEAD-001")).toEqual([]);
     const appliedConfig = parse(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8"));
-    expect(appliedConfig).toMatchObject(parse(config));
-    expect(appliedConfig.architecture.features).toHaveProperty("billing");
+    const expectedConfig = parse(config);
+    expectedConfig.applications.client.units.push("billing");
+    expectedConfig.applications.client.architecture.features.billing = plan.targetContract.applications.client.architecture.features.billing;
+    expect(appliedConfig).toEqual(expectedConfig);
+    expect(appliedConfig.applications.client.architecture.features).toHaveProperty("billing");
     expect(fs.readFileSync(path.join(root, "unrelated-dirty.txt"), "utf8")).toBe("unfinished user work\n");
     expect(inspectRepositoryPath({ root, target: "client/src/features/billing/index.ts" })).toMatchObject({ status: "declared", path: "client/src/features/billing/index.ts" });
     expect(fs.existsSync(path.join(root, ".repoatlas/changes/active.json"))).toBe(false);
@@ -90,7 +110,8 @@ describe("applying a reviewed repository change plan", () => {
     const before = snapshot(root);
     const change = { extensions: { "backend-integration": true, "client-state": true }, presets: { "backend-integration": { preset: "advanced", version: 1 } } };
     const plan = planFor(root, change);
-    const projection = createSeedProject(createSeedDesign({ applications: options.applications, architecture: plan.targetContract.architecture, featureNames: ["billing"] }));
+    const projection = createSeedProject(createSeedDesign({ applications: options.applications,
+      architecture: plan.targetContract.applications.client.architecture, featureNames: ["billing"] }));
     const entries = projection.entries.filter((entry) => (entry.path === plan.scope.path || entry.path.startsWith(`${plan.scope.path}/`)) && entry.templateId !== "seed.runtime.react-vite");
     expect(plan.operations.filter((op) => op.kind.startsWith("create-")).map((op) => op.path).sort()).toEqual([
       ...entries.map((entry) => entry.path), `${plan.scope.path}/index.ts`,
@@ -117,7 +138,7 @@ describe("applying a reviewed repository change plan", () => {
 
   it("respects nested configured public entrypoints", async () => {
     const root = fixture();
-    editConfig(root, (config) => { config.rules["BOUNDARY-007"] = { enabled: true, severity: null, options: { entrypoints: ["public/feature.ts"] }, exceptions: [] }; });
+    editConfig(root, (config) => { config.applications.client.rules["BOUNDARY-007"] = { enabled: true, severity: null, options: { entrypoints: ["public/feature.ts"] }, exceptions: [] }; });
     fs.mkdirSync(path.join(root, "client/src/features/orders/public"));
     fs.renameSync(path.join(root, "client/src/features/orders/index.ts"), path.join(root, "client/src/features/orders/public/feature.ts"));
     const main = path.join(root, "client/src/app/main.ts");
@@ -133,7 +154,7 @@ describe("applying a reviewed repository change plan", () => {
     const plan = planFor(root);
     if (kind === "modified") plan.operations[0].path = "client/src/shared/forged";
     if (kind === "version") plan.apiVersion = "repoatlas.change-plan/v0";
-    if (kind === "configuration") editConfig(root, (config) => { config.alias = "@new"; });
+    if (kind === "configuration") editConfig(root, (config) => { config.tooling.alias = "@new"; });
     if (kind === "collision") {
       fs.mkdirSync(path.join(root, plan.scope.path));
       fs.writeFileSync(path.join(root, plan.scope.path, "user.txt"), "keep\n");
@@ -154,7 +175,7 @@ describe("applying a reviewed repository change plan", () => {
     fs.mkdirSync(path.dirname(source), { recursive: true });
     fs.writeFileSync(source, "export const loadOrders = () => [];\n");
     const plan = planRepositoryChange({ root, change: {
-      kind: "organize-api", feature: "orders", decisions: { "api-operations": "read-write" },
+      kind: "organize-api", scope: appScope, feature: "orders", decisions: { "api-operations": "read-write" },
       moves: [{ from: "client/src/features/orders/infrastructure/api/orders.ts", to: "client/src/features/orders/infrastructure/api/read/orders.ts" }],
     } });
     fs.appendFileSync(source, "// user changed the reviewed source after planning\n");
@@ -189,10 +210,12 @@ describe("applying a reviewed repository change plan", () => {
 
   it("refuses API migration and separate policy changes", async () => {
     const root = fixture({ architecture: { extensions: { "backend-integration": true } } });
-    const policies = planFor(root, { policy: { tools: { eslint: { enabled: false } } } });
+    const policies = planFor(root, { policy: { rules: { "BOUNDARY-007": false } } });
     expect(await applyRepositoryChangePlan({ root, plan: policies })).toMatchObject({ ok: false, issues: [expect.objectContaining({ code: "policy-review-required" })] });
-    const api = planRepositoryChange({ root, change: { kind: "organize-api", feature: "orders", decisions: { "api-operations": "read-write" } } });
-    expect(await applyRepositoryChangePlan({ root, plan: api })).toMatchObject({ ok: false, issues: [expect.objectContaining({ code: "unsupported-application" })] });
+    const api = planRepositoryChange({ root, change: { kind: "organize-api", scope: appScope, feature: "orders", decisions: { "api-operations": "read-write" } } });
+    expect(api.status).toBe("manual");
+    expect(api.tasks.map(({ code }) => code)).toContain("classify-api-file");
+    expect(await applyRepositoryChangePlan({ root, plan: api })).toMatchObject({ ok: false, issues: [expect.objectContaining({ code: "plan-not-automatic" })] });
   }, 30000);
 
   it("repeats successfully without recreating files and refuses changed applied output", async () => {
@@ -256,7 +279,7 @@ describe("applying a reviewed repository change plan", () => {
     const plan = planFor(root);
     const marker = path.join(os.tmpdir(), `repoatlas-lock-${process.pid}-${Date.now()}-${Math.random()}.ready`);
     const entry = fileURLToPath(new URL("../../src/composition/change-execution.js", import.meta.url));
-    const script = `import fs from 'node:fs'; const { executeRepositoryChangePlan } = await import(${JSON.stringify(pathToFileURL(entry).href)}); const result = await executeRepositoryChangePlan({ root: ${JSON.stringify(root)}, plan: ${JSON.stringify(plan)}, verify: async () => { fs.writeFileSync(${JSON.stringify(marker)}, 'ready'); await new Promise(resolve => process.stdin.once('data', resolve)); return { ok: true, diagnostics: [], errors: [], summary: {}, providerSummary: {}, execution: {}, coverage: {} }; } }); process.stdout.write(JSON.stringify(result));`;
+    const script = `import fs from 'node:fs'; const { executeRepositoryChangePlan } = await import(${JSON.stringify(pathToFileURL(entry).href)}); const result = await executeRepositoryChangePlan({ root: ${JSON.stringify(root)}, plan: ${JSON.stringify(plan)}, verify: async () => { fs.writeFileSync(${JSON.stringify(marker)}, 'ready'); await new Promise(resolve => process.stdin.once('data', resolve)); return { ok: true, diagnostics: [], errors: [], unknown: [{ code: 'fixture-unknown', message: 'Unresolved fixture fact' }], summary: {}, providerSummary: {}, execution: {}, coverage: {} }; } }); process.stdout.write(JSON.stringify(result));`;
     // Keep stdin available for the verification signal; plan JSON may exceed argv limits.
     const child = spawn(globalThis.process.execPath, ["--input-type=module", "-e",
       "await import('data:text/javascript;base64,' + (await import('node:fs')).readFileSync(3).toString('base64'))"], { stdio: ["pipe", "pipe", "pipe", "pipe"] });
@@ -291,7 +314,9 @@ describe("applying a reviewed repository change plan", () => {
     }
     expect(stderr).toBe("");
     expect(exit).toBe(0);
-    expect(stdout).toContain('"status":"completed"');
+    expect(JSON.parse(stdout)).toMatchObject({ status: "completed", verification: { unknown: [
+      { code: "fixture-unknown", message: "Unresolved fixture fact" },
+    ] } });
     expect(fs.existsSync(path.join(root, ".repoatlas/.change-execution.lock"))).toBe(false);
     expect(fs.existsSync(path.join(root, plan.scope.path, "index.ts"))).toBe(true);
   }, 30000);
@@ -314,7 +339,7 @@ describe("applying a reviewed repository change plan", () => {
     const userFile = path.join(root, plan.scope.path, "index.ts");
     fs.writeFileSync(userFile, "// later user work\n");
     fs.writeFileSync(path.join(root, plan.scope.path, "notes.txt"), "later notes\n");
-    editConfig(root, (config) => { config.alias = "@later"; });
+    editConfig(root, (config) => { config.tooling.alias = "@later"; });
     const before = snapshot(root);
     expect(recoverRepositoryChangePlan({ root, plan, dryRun: true })).toMatchObject({ ok: false, status: "recovery-required" });
     expect(snapshot(root)).toEqual(before);
@@ -325,7 +350,7 @@ describe("applying a reviewed repository change plan", () => {
     expect(snapshot(path.join(root, plan.scope.path))).toEqual(expectedTree);
     expect(fs.readFileSync(userFile, "utf8")).toBe("// later user work\n");
     expect(fs.readFileSync(path.join(root, plan.scope.path, "notes.txt"), "utf8")).toBe("later notes\n");
-    expect(parse(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8")).alias).toBe("@later");
+    expect(parse(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8")).tooling.alias).toBe("@later");
   }, 30000);
 
   it("recovers a real process interrupted after publishing a file", async () => {
@@ -373,7 +398,7 @@ describe("applying a reviewed repository change plan", () => {
     const plan = planFor(root);
     expect(plan.operations.some((step) => step.kind === "update-config")).toBe(true);
     expect((await applyRepositoryChangePlan({ root, plan })).status).toBe("verification-failed");
-    editConfig(root, (config) => { config.architecture.features.billing.extensions["backend-integration"] = true; });
+    editConfig(root, (config) => { config.applications.client.architecture.features.billing.extensions["backend-integration"] = true; });
     const authoredConfig = fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8");
     expect(recoverRepositoryChangePlan({ root, plan })).toMatchObject({ ok: false, status: "recovery-required", issues: [expect.objectContaining({ code: "recovery-conflict", path: ".repoatlas/config.yaml" })] });
     expect(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8")).toBe(authoredConfig);

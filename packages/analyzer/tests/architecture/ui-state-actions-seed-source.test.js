@@ -53,7 +53,14 @@ function materializeAndCheck(project) {
       cwd: root, encoding: "utf8", maxBuffer: 16 * 1024 * 1024,
     });
     assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
-    expect(JSON.parse(result.stdout).diagnostics).toEqual([]);
+    const report = JSON.parse(result.stdout);
+    expect(report.status).toBe("partial");
+    expect(report.errors).toEqual([]);
+    expect(report.diagnostics.filter((diagnostic) => diagnostic.severity === "error")).toEqual([]);
+    expect(report.diagnostics.filter((diagnostic) => diagnostic.ruleId === "DEPS-002").map((diagnostic) =>
+      diagnostic.evidence.item.name)).toEqual(project.design.selection.starters === false ? ["@testing-library/user-event"] : []);
+    expect(report.unknown).toEqual([]);
+    expect(report.execution.records.filter((record) => ["failed", "unknown"].includes(record.status))).toEqual([]);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

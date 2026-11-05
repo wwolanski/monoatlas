@@ -39,7 +39,12 @@ function selectedPaths(scope, change, inventory, ownerNodes) {
   add(change?.root);
   for (const file of change?.files ?? []) add(typeof file === "string" ? file : file?.path);
   for (const move of change?.moves ?? []) { add(move?.from); add(move?.to); }
-  for (const node of ownerNodes) add(node.root);
+  // An application owner may contain independent feature owners. When a change
+  // explicitly names one feature, retain the application manifest/tooling as
+  // owner evidence without fingerprinting every sibling feature's source.
+  if (scope?.module !== "feature" && !scope?.feature) {
+    for (const node of ownerNodes) add(node.root);
+  }
   if (!paths.size && change?.source?.root) add(change.source.root);
 
   const sourceFiles = new Set(inventory.files.filter((file) => sourceExtension.test(file.path)).map((file) => file.path));

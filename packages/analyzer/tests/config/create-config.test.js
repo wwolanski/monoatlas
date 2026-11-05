@@ -5,11 +5,38 @@ import os from "node:os";
 import { Linter } from "eslint";
 import tseslint from "typescript-eslint";
 import { describe, expect, it } from "vitest";
+import { createConfig as createPublicConfig } from "@repoatlas/analyzer/eslint";
+import { resolveRepositoryConfig } from "@repoatlas/analyzer/config";
 
 import passThroughRule from "@/infrastructure/eslint/rules/architecture/no-pass-through-public-api.js";
 import { createConfig } from "../support/create-config.js";
+import { explicitFixtureConfig } from "../support/explicit-fixture-config.js";
+import { createServerArchitecture, repositoryConfigurationCatalog } from "@repoatlas/analyzer/architecture";
 
 describe("config paths", () => {
+  it("explains the supported ESLint projection when a server application is selected", () => {
+    const config = explicitFixtureConfig();
+    config.workspaces.api = { root: "api", manifest: "api/package.json" };
+    config.applications.api = { workspaceId: "api", profile: { id: "node-server", version: 1 }, units: ["orders"],
+      architecture: createServerArchitecture({ units: ["orders"] }), testing: null, scaffolding: null, rules: {} };
+    expect(() => createPublicConfig({ config, applicationId: "api" }))
+      .toThrow(/application "api" uses profile "node-server".*repoatlas check/);
+  });
+  it("recomputes owner selection and paths instead of trusting reader model arrays", () => {
+    const authored = explicitFixtureConfig({ applicationRoot: "client" });
+    const resolved = resolveRepositoryConfig(authored, "/repository");
+    const forged = structuredClone(resolved);
+    forged.model.applications[0].id = "forged-owner";
+    forged.model.applications[0].paths.source = "attacker/src";
+
+    const config = createPublicConfig({ config: forged, applicationId: "client" });
+    const configuredFiles = config.flatMap((entry) => entry.files ?? []);
+    expect(configuredFiles.some((pattern) => pattern.includes("attacker/src"))).toBe(false);
+    expect(configuredFiles.some((pattern) => pattern.startsWith("client/src/"))).toBe(true);
+    expect(() => createPublicConfig({ config: forged, applicationId: "forged-owner" }))
+      .toThrow('Unknown ESLint applicationId "forged-owner".');
+  });
+
   it("shares observations across merged settings for one config and isolates a later config", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-eslint-context-"));
     const featureRoot = path.join(root, "src/features/demo");
@@ -48,41 +75,35 @@ describe("config paths", () => {
   it("supports a root source and omits patterns for disabled optional scopes", () => {
     const config = createConfig({
       config: {
-        root: "/repo",
-        paths: {
-          source: ".",
-          features: "features",
-          packages: null,
-          tests: null,
-          tsconfig: "tsconfig.json",
-        },
+        applicationRoot: ".",
+        paths: { packages: null, tsconfig: "tsconfig.json" },
         typescript: {
-          manifest: ["features/**/*.ts"],
+          manifest: ["src/features/**/*.ts"],
           defaultProjectFiles: [],
         },
       },
+      root: "/repo",
     });
     const filePatterns = config.flatMap((entry) =>
       Array.isArray(entry?.files) ? entry.files : [],
     );
 
     expect(filePatterns).not.toContain(null);
-    expect(filePatterns).toContain("**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}");
-    expect(filePatterns).toContain("features/*/index.ts");
+    expect(filePatterns).toContain("src/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}");
+    expect(filePatterns).toContain("src/features/*/index.ts");
     expect(filePatterns).not.toContain("packages/**/*.{js,jsx,ts,tsx}");
     expect(filePatterns).not.toContain("test/**/*.{ts,tsx}");
   });
 
   it("applies package rules to package sources and accepts path-specific exceptions", () => {
+    const authored = createAuthoredPackageConfig();
     const config = createConfig({
-      config: {
-        root: "/repo",
-        paths: { source: "client/src", packages: "packages" },
-        rules: { "BOUNDARY-017": { exceptions: ["packages/legacy/**"] } },
-      },
+      config: authored,
+      packageId: "legacy",
+      root: "/repo",
     });
     const packageRules = config.find((entry) => entry.rules?.["local/no-private-package-imports"]);
-    expect(packageRules.files).toContain("packages/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}");
+    expect(packageRules.files).toContain("packages/legacy/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}");
     expect(packageRules.rules).toMatchObject({
       "local/no-private-package-imports": "error",
       "local/allowed-package-dependencies": "error",
@@ -104,9 +125,7 @@ describe("config paths", () => {
   it("scopes IMPORT-002 to paths.source and uses the configured alias", () => {
     const config = createConfig({
       config: {
-        root: "/repo",
         alias: "~app",
-        paths: { source: "client/source" },
       },
     });
     const importPolicy = config.find(
@@ -114,7 +133,7 @@ describe("config paths", () => {
     );
 
     expect(importPolicy).toMatchObject({
-      files: ["client/source/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}"],
+      files: ["src/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}"],
       rules: {
         "internal-import-alias/no-relative-imports": [
           "error",
@@ -216,3 +235,29 @@ describe("config paths", () => {
     );
   });
 });
+
+function createAuthoredPackageConfig() {
+  const config = explicitFixtureConfig({ applicationRoot: "." });
+  config.workspaces.legacy = { root: "packages/legacy", manifest: "packages/legacy/package.json" };
+  config.packages.legacy = {
+    workspaceId: "legacy",
+    name: "@fixture/legacy",
+    capabilities: ["node"],
+    policy: {
+      enabled: true,
+      layout: "layered",
+      layers: structuredClone(repositoryConfigurationCatalog.packageLayers),
+      sourceEntrypoints: [],
+      allowedDependencies: null,
+      enforcePublicImports: true,
+      typeLocality: true,
+    },
+  };
+  config.tooling.rules["BOUNDARY-017"] = {
+    enabled: true,
+    severity: null,
+    options: {},
+    exceptions: ["packages/legacy/**"],
+  };
+  return config;
+}

@@ -1,16 +1,25 @@
 import {
   materializeArchitecture,
   materializeRepositoryConfig,
+  repositoryConfigurationCatalog,
   repositoryModelConfigSchema,
   createServerArchitecture,
 } from "@repoatlas/analyzer/architecture";
 
 const copy = (value) => structuredClone(value);
+const manifestPath = (root) => root === "." ? "package.json" : `${root}/package.json`;
 const toolingFields = Object.keys(repositoryModelConfigSchema.properties.tooling.properties);
 const materializedDefaults = materializeRepositoryConfig();
-const toolingDefaults = Object.fromEntries(toolingFields.map((field) => [field, copy(materializedDefaults[field])]));
-const packagePolicy = materializeRepositoryConfig({ packagePolicy: { packages: { fixture: {} } } })
-  .packagePolicy.packages.fixture;
+const toolingDefaults = Object.fromEntries(toolingFields.map((field) => [field, copy(materializedDefaults.tooling[field])]));
+const packagePolicy = {
+  enabled: true,
+  layout: repositoryConfigurationCatalog.defaults.packagePolicy.defaultLayout,
+  layers: copy(repositoryConfigurationCatalog.packageLayers),
+  sourceEntrypoints: [],
+  allowedDependencies: null,
+  enforcePublicImports: true,
+  typeLocality: repositoryConfigurationCatalog.defaults.packagePolicy.typeLocality,
+};
 
 const clientArchitecture = (units = ["orders"]) =>
   materializeArchitecture({ version: 2 }, { featureNames: units });
@@ -37,7 +46,7 @@ export function repositoryModelConfig({
   const unmanagedEntries = {};
 
   for (const app of apps) {
-    workspaces[app.workspaceId] = { root: app.root, manifest: `${app.root}/package.json` };
+    workspaces[app.workspaceId] = { root: app.root, manifest: manifestPath(app.root) };
     applications[app.id] = {
       workspaceId: app.workspaceId,
       profile: { id: "react-client", version: 1 },
@@ -50,7 +59,7 @@ export function repositoryModelConfig({
   }
 
   for (const server of servers) {
-    workspaces[server.workspaceId] = { root: server.root, manifest: `${server.root}/package.json` };
+    workspaces[server.workspaceId] = { root: server.root, manifest: manifestPath(server.root) };
     applications[server.id] = {
       workspaceId: server.workspaceId,
       profile: { id: "node-server", version: 1 },
@@ -63,7 +72,7 @@ export function repositoryModelConfig({
   }
 
   for (const pkg of packages) {
-    workspaces[pkg.workspaceId] = { root: pkg.root, manifest: `${pkg.root}/package.json` };
+    workspaces[pkg.workspaceId] = { root: pkg.root, manifest: manifestPath(pkg.root) };
     packageEntries[pkg.id] = {
       workspaceId: pkg.workspaceId,
       name: pkg.name,
@@ -73,27 +82,16 @@ export function repositoryModelConfig({
   }
 
   for (const entry of unmanaged) {
-    workspaces[entry.workspaceId] = { root: entry.root, manifest: `${entry.root}/package.json` };
+    workspaces[entry.workspaceId] = { root: entry.root, manifest: manifestPath(entry.root) };
     unmanagedEntries[entry.id] = { workspaceId: entry.workspaceId, reason: entry.reason };
   }
 
   return {
-    configVersion: 2,
-    catalogVersion: 1,
+    catalogVersion: repositoryConfigurationCatalog.version,
     workspaces,
     applications,
     packages: packageEntries,
     unmanaged: unmanagedEntries,
     tooling: copy(tooling),
   };
-}
-
-export function legacyClientConfig({ root = "client", featureNames = ["orders"], packagePath = null } = {}) {
-  const packages = packagePath ? { packages: { example: {} } } : {};
-  return materializeRepositoryConfig({
-    applications: { client: { kind: "react-client", root } },
-    architecture: { version: 2 },
-    paths: { packages: packagePath },
-    packagePolicy: { packages },
-  }, { featureNames });
 }

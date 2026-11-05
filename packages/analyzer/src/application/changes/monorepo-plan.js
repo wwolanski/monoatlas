@@ -1,7 +1,7 @@
 import { canonicalJson } from "#src/domain/architecture/canonical-json.js";
 import { resolveRepositoryConfig } from "#src/domain/configuration/resolve-config.js";
 
-export const monorepoChangeKinds = ["add-server", "add-module", "add-feature", "rename-owner", "extract-package", "add-subpath", "configure-package", "configure-server", "configure-tests"];
+export const monorepoChangeKinds = ["add-server", "add-module", "add-feature", "rename-owner", "extract-package", "add-subpath", "configure-package", "configure-server", "configure-tests", "configure-state", "configure-architecture", "configure-library", "organize-api", "configure-ports-and-adapters"];
 export const inside = (parent, target) => target === parent || target.startsWith(`${parent}/`);
 
 export function assertChangeFields(change, fields, required = fields) {
@@ -12,17 +12,16 @@ export function assertChangeFields(change, fields, required = fields) {
 
 export function assertRepositoryPath(value) {
   if (typeof value !== "string" || !value.split("/").every((part, index, parts) =>
-    (/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(part) || index === 0 && part === ".repoatlas" ||
+    (/^[A-Za-z0-9_][A-Za-z0-9._-]*$/.test(part) || index === 0 && part === ".repoatlas" ||
       index === parts.length - 1 && [".env.example", ".node-version", ".gitkeep"].includes(part)) &&
       !["node_modules", "dist", "coverage"].includes(part))) throw new TypeError("Use a normalized repository-relative path without traversal or unsupported hidden files.");
 }
 
-/** One observation/write vocabulary shared by bounded v2 changes. No writes occur here. */
-export function createMonorepoPlanContext({ root, change }, adapter) {
+/** One observation/write vocabulary shared by bounded changes. No writes occur here. */
+export function createMonorepoPlanContext({ root }, adapter) {
   const repositoryRoot = adapter.resolveRepositoryRoot(root);
   if (adapter.observeChangePath(repositoryRoot, ".repoatlas/config.yaml").kind !== "file") throw new TypeError("Planning requires a regular .repoatlas/config.yaml.");
   const { parsed } = adapter.readRepositoryConfig(repositoryRoot);
-  if (parsed.configVersion !== 2) throw new TypeError(`${change.kind} requires configVersion 2; review explicit workspace adoption first.`);
   const config = resolveRepositoryConfig(parsed, repositoryRoot);
   const observed = new Map();
   const context = { root: repositoryRoot, parsed, config, target: structuredClone(parsed), operations: [], tasks: [], blockers: [], observed, adapter };
@@ -90,7 +89,8 @@ function needsInstallation(context, operation) {
 }
 
 export function finishMonorepoPlan(context, { change, scope, summary = {}, impact, limitations = [], verification = {},
-  observation: observedChange, architectureReview, policies, configurationAutomatic = true }) {
+  observation: observedChange, architectureReview, clientTesting, policies, configurationAutomatic = true, limitationsRequireReview = true,
+  configurationFirst = false }) {
   if (!change || typeof change !== "object" || !monorepoChangeKinds.includes(change.kind)) throw new TypeError("A monorepo plan must retain its complete change request.");
   const { adapter, parsed, target, root, operations, tasks, blockers, observed } = context;
   try { resolveRepositoryConfig(target, root); }
@@ -101,7 +101,7 @@ export function finishMonorepoPlan(context, { change, scope, summary = {}, impac
   const consumers = [...new Set([...observation.consumers, ...(impact?.consumers ?? [])])].sort();
   for (const entry of observation.entries) if (!observed.has(entry.path)) observed.set(entry.path, entry);
   const allLimitations = [...limitations, ...observation.limitations];
-  for (const limitation of allLimitations) context.task(limitation.code, limitation.path,
+  if (limitationsRequireReview) for (const limitation of allLimitations) context.task(limitation.code, limitation.path,
     limitation.message ?? "Review this unrecognized reference and verify behavior before completing the migration.");
   if (operations.some((op) => needsInstallation(context, op))) {
     const manager = observation.manager ?? (context.read("package.json").includes('"pnpm@') ? "pnpm" : "npm");
@@ -110,19 +110,27 @@ export function finishMonorepoPlan(context, { change, scope, summary = {}, impac
   try { adapter.assertSafeWriteTargets(root, [...new Set(operations.flatMap((op) => [op.path, ...(op.to ? [op.to] : [])]))], { allowMissingParents: true }); }
   catch (error) { context.block("unsafe-write-target", undefined, error.message); }
   const order = { "create-directory": 0, "create-file": 1, "move-file": 2, "update-file": 3, "update-config": 4 };
-  operations.sort((a, b) => order[a.kind] - order[b.kind] || a.path.localeCompare(b.path));
+  operations.sort((a, b) => (configurationFirst ? Number(b.kind === "update-config") - Number(a.kind === "update-config") : 0) ||
+    order[a.kind] - order[b.kind] || a.path.localeCompare(b.path));
   const preconditions = [...observed.values()].sort((a, b) => a.path.localeCompare(b.path));
   const digest = (value) => adapter.contentFingerprint(canonicalJson(value));
   const body = {
     apiVersion: "repoatlas.change-plan/v3", root, executable: false, change: structuredClone(change), scope, targetContract: target,
     monorepoChange: { ...summary, apiVersion: "repoatlas.monorepo-change/v1", kind: change.kind, configurationPaths,
       consumers, verification: { commands: [...new Set([...(observation.verification?.commands ?? []), ...(verification.commands ?? [])])] } },
-    status: blockers.length ? "blocked" : tasks.length ? operations.length ? "requires-work" : "manual" : "reviewable",
+    status: blockers.length ? "blocked" : operations.some((operation) => operation.automatic !== true) ? "manual"
+      : tasks.length ? operations.length ? "requires-work" : "manual" : "reviewable",
     operations, tasks, blockers,
     choices: architectureReview?.choices ?? { effective: [] },
     boundaries: architectureReview?.boundaries ?? [],
     moduleBoundaries: architectureReview?.moduleBoundaries ?? { before: [], after: [] },
+    ...(architectureReview?.comparison ? { comparison: architectureReview.comparison } : {}),
+    ...(architectureReview?.stateChange ? { stateChange: architectureReview.stateChange } : {}),
+    ...(architectureReview?.contractTransition ? { contractTransition: architectureReview.contractTransition } : {}),
+    ...(architectureReview?.portTransition ? { portTransition: architectureReview.portTransition } : {}),
+    ...(architectureReview?.libraryIntegration ? { libraryIntegration: architectureReview.libraryIntegration } : {}),
     ...(architectureReview ? { architectureReview } : {}),
+    ...(clientTesting ? { clientTesting } : {}),
     policies: policies ?? { controls: [], requiresSeparateReview: false },
     impact: { ...impact, publicEntrypoints: impact?.publicEntrypoints ?? [], imports: observation.imports, consumers, analysis: "not-run" },
     limitations: allLimitations,

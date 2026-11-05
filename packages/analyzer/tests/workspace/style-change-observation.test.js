@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { planRepositoryChange, seedWorkspace, validateRepositoryChangePlan } from "@repoatlas/analyzer/workspace";
 
 const roots = [];
+const appScope = { kind: "application", applicationId: "client" };
 
 function createRoot() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-style-change-observation-"));
@@ -27,7 +28,7 @@ function write(root, relative, contents) {
 function planStyles(root) {
   return planRepositoryChange({ root, change: {
     kind: "configure-architecture",
-    scope: { kind: "repository" },
+    scope: appScope,
     extensions: { "global-styles": true },
     decisions: { "global-style-organization": "split" },
   } });

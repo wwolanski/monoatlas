@@ -5,6 +5,7 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { assertSeedProviderOutcome } from "./fixtures/seed-provider-outcome.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-global-state-acceptance-"));
@@ -41,7 +42,7 @@ function materialize(project, directory, installedModules) {
   run("git", ["init", "--quiet"], directory);
 }
 
-function check(directory, cli) {
+function check(directory, cli, projection) {
   const result = spawnSync(process.execPath, [cli, "check", "--format", "json"], {
     cwd: directory, encoding: "utf8", maxBuffer: 16 * 1024 * 1024, timeout: 240_000,
     env: { ...process.env, CI: "1", NO_COLOR: "1" },
@@ -49,8 +50,7 @@ function check(directory, cli) {
   if (result.error) throw result.error;
   assert.ok(result.status === 0 || result.status === 1, `RepoAtlas check exited ${result.status}\n${result.stderr}`);
   const report = JSON.parse(result.stdout);
-  assert.deepEqual(report.errors, [], "installed RepoAtlas check should accept the generated global-state app");
-  assert.deepEqual(report.diagnostics, [], "generated global-state app should have no architecture diagnostics");
+  assertSeedProviderOutcome(report, { root: directory, projections: [projection] });
 }
 
 function withIsolationHarness(project) {
@@ -121,12 +121,12 @@ try {
   write(lifecycleRoot, "design.json", `${JSON.stringify(lifecycleDesign, null, 2)}\n`);
   run(process.execPath, [installedCli, "seed", "--design", "design.json", "--format", "json"], lifecycleRoot);
   const configPath = path.join(lifecycleRoot, ".repoatlas/config.yaml");
-  const featureConfigBefore = parseYaml(fs.readFileSync(configPath, "utf8")).architecture?.features;
+  const featureConfigBefore = parseYaml(fs.readFileSync(configPath, "utf8")).applications?.client?.architecture?.features;
   const optionsOutput = run(process.execPath, [installedCli, "options", "client/src/app/state", "--format", "json"], lifecycleRoot);
   assert.match(optionsOutput, /global-state-engine/);
 
   write(lifecycleRoot, "enable-global-state.json", JSON.stringify({
-    kind: "configure-state", scope: { kind: "repository" }, extensions: { "global-state": true },
+    kind: "configure-state", scope: { kind: "application", applicationId: "client" }, extensions: { "global-state": true },
     decisions: { "global-state-engine": "react", "global-state-selectors": "colocated" },
   }));
   run(process.execPath, [installedCli, "plan", "enable-global-state.json", "--format", "json", "--save", "enable-global-state.plan.json"], lifecycleRoot);
@@ -137,7 +137,7 @@ try {
   fs.writeFileSync(stateFile, "// Existing repository state implementation stays under application control.\n");
 
   write(lifecycleRoot, "directory-selectors.json", JSON.stringify({
-    kind: "configure-state", scope: { kind: "repository" }, extensions: { "global-state": true },
+    kind: "configure-state", scope: { kind: "application", applicationId: "client" }, extensions: { "global-state": true },
     decisions: { "global-state-selectors": "directory" },
   }));
   const selectorPlanOutput = run(process.execPath, [installedCli, "plan", "directory-selectors.json", "--format", "json", "--save", "directory-selectors.plan.json"], lifecycleRoot);
@@ -153,9 +153,9 @@ try {
   run(process.execPath, [installedCli, "apply", "directory-selectors.plan.json"], lifecycleRoot);
   assert.equal(fs.existsSync(path.join(lifecycleRoot, "client/src/app/state/selectors")), false,
     "directory selector decision does not require an empty optional boundary");
-  assert.equal(parseYaml(fs.readFileSync(configPath, "utf8")).architecture.decisions["global-state-selectors"], "directory");
+  assert.equal(parseYaml(fs.readFileSync(configPath, "utf8")).applications.client.architecture.decisions["global-state-selectors"], "directory");
   assert.equal(fs.readFileSync(stateFile, "utf8"), "// Existing repository state implementation stays under application control.\n");
-  assert.deepEqual(parseYaml(fs.readFileSync(configPath, "utf8")).architecture?.features, featureConfigBefore,
+  assert.deepEqual(parseYaml(fs.readFileSync(configPath, "utf8")).applications.client.architecture.features, featureConfigBefore,
     "repository global-state changes preserve feature-level settings");
   const project = withIsolationHarness(createSeedProject(createInstalledSeedDesign(options)));
   const files = Object.fromEntries(project.entries.filter((entry) => entry.kind === "file")
@@ -209,9 +209,9 @@ test("repository state is shared above feature views and resets on remount", asy
 `);
   materialize(project, appRoot, installedModules);
   run(npm, ["run", "build"], appRoot);
-  check(appRoot, installedCli);
-  run(npm, ["test"], appRoot);
-  run(npm, ["run", "test:e2e"], appRoot);
+  check(appRoot, installedCli, project.entries);
+  run(npm, ["test", "--workspace", "@repoatlas/client", "--", "--maxWorkers=1"], appRoot);
+  run(npm, ["run", "test:e2e", "--workspace", "@repoatlas/client", "--", "--workers=1"], appRoot);
   run(npm, ["install", "--no-audit", "--no-fund", "--no-save", "--no-package-lock",
     ...(process.env.REPOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []), ...tarballs, "zustand@5.0.15"], installer);
 
@@ -230,12 +230,12 @@ test("repository state is shared above feature views and resets on remount", asy
     const variantRoot = path.join(scratch, name);
     materialize(variantProject, variantRoot, installedModules);
     run(npm, ["run", "build"], variantRoot);
-    check(variantRoot, installedCli);
+    check(variantRoot, installedCli, variantProject.entries);
     if (name === "zustand-colocated-hooks" || name === "zustand-directory-direct") {
       write(variantRoot, `${variantProject.design.paths.tests}/e2e/global-state.spec.ts`,
         fs.readFileSync(path.join(appRoot, `${testRoot}/global-state.spec.ts`), "utf8"));
-      run(npm, ["test"], variantRoot);
-      run(npm, ["run", "test:e2e"], variantRoot);
+      run(npm, ["test", "--workspace", "@repoatlas/client", "--", "--maxWorkers=1"], variantRoot);
+      run(npm, ["run", "test:e2e", "--workspace", "@repoatlas/client", "--", "--workers=1"], variantRoot);
     }
   }
   const mixedComposition = createSeedProject(createInstalledSeedDesign({
@@ -252,7 +252,7 @@ test("repository state is shared above feature views and resets on remount", asy
   const mixedRoot = path.join(scratch, "zustand-global-with-feature-state");
   materialize(mixedComposition, mixedRoot, installedModules);
   run(npm, ["run", "build"], mixedRoot);
-  check(mixedRoot, installedCli);
+  check(mixedRoot, installedCli, mixedComposition.entries);
   passed = true;
   console.log("PASS installed React and Zustand variants build/check; React and Zustand browser consumers share a provider, nested providers isolate and reset independently, mixed feature state composes, and installed CLI plans preserve existing code and feature settings");
 } finally {

@@ -132,10 +132,6 @@ export async function runPilotAdoption({ scratch, tarballs }) {
     "src/features/orders/index.js",
     "src/features/orders/domain/order-total.js",
     "src/features/orders/domain/order-types.ts",
-    "packages/legacy-adapter/package.json",
-    "packages/legacy-adapter/index.js",
-    "packages/legacy-adapter/src/domain/model.js",
-    "server/src/legacy-handler.js",
   ];
 
   write(root, "package.json", `${JSON.stringify({
@@ -201,19 +197,6 @@ export function isOrder(value: unknown): value is Order {
   return typeof value === "object" && value !== null && "id" in value;
 }
 `);
-  write(root, "packages/legacy-adapter/package.json", `${JSON.stringify({
-    name: "legacy-adapter",
-    version: "1.0.0",
-    private: true,
-    type: "module",
-    exports: "./index.js",
-  }, null, 2)}\n`);
-  write(root, "packages/legacy-adapter/index.js", `export const legacyAdapterEntry = "legacy-adapter";
-`);
-  write(root, "packages/legacy-adapter/src/domain/model.js", `export const legacyModel = { kind: "flat-package" };
-`);
-  write(root, "server/src/legacy-handler.js", `export function legacyHandler(request) { return request; }
-`);
   run("git", ["init", "--quiet"], root);
 
   run(npm, ["install", "--no-audit", "--no-fund", "--ignore-scripts", "--omit=dev", "--no-save", "--no-package-lock",
@@ -260,24 +243,72 @@ export function isOrder(value: unknown): value is Order {
   const configPath = path.join(root, ".repoatlas/config.yaml");
   assert.ok(fs.existsSync(configPath), "init must materialize a complete RepoAtlas config");
   const initializedConfig = configApi.loadConfig(root);
-  assert.equal(initializedConfig.architecture ?? null, null,
-    "init must leave architecture roles undeclared for deliberate proposal review");
-  assert.equal(typeof initializedConfig.paths?.features, "string", "init must declare the existing feature path");
-  assert.equal(typeof initializedConfig.paths?.packages, "string", "init must declare the existing package path");
-  assert.ok(fs.readFileSync(configPath, "utf8").includes("server"),
-    "init must record the unmanaged backend scope in its generated configuration");
+  const initializedAuthoredConfig = configApi.readRepositoryConfig(root).parsed;
+  const rootApplication = Object.entries(initializedConfig.applications ?? {}).find(([, application]) =>
+    initializedConfig.workspaces?.[application.workspaceId]?.root === ".");
+  assert.ok(rootApplication, "init must assign the root React project to an explicit application owner");
+  const [applicationId, application] = rootApplication;
+  assert.ok(application.units.includes("orders"), "init must assign the existing feature to its application owner");
+  assert.ok(application.architecture && typeof application.architecture === "object",
+    "init must materialize architecture at the application that owns the source tree");
+  assert.equal(typeof initializedConfig.tooling?.paths?.packages, "string", "init must declare package-tooling paths under tooling");
+  assert.equal(Object.hasOwn(initializedAuthoredConfig, "configVersion"), false,
+    "the initialized public configuration must not include configVersion");
+  const backendWorkspace = Object.entries(initializedConfig.workspaces ?? {}).find(([, workspace]) => workspace.root === "server");
+  if (backendWorkspace) {
+    const [workspaceId] = backendWorkspace;
+    assert.ok(Object.values(initializedConfig.unmanaged ?? {}).some((owner) => owner.workspaceId === workspaceId),
+      "any discovered backend workspace must receive explicit unmanaged ownership");
+  }
   const initialCheck = checkCommand(cli, root);
   assertNoCommandErrors(initialCheck, "initial check");
   assert.deepEqual(diagnosticErrors(initialCheck.value), [], "the initialized consumer baseline must have no error diagnostics");
 
+  const initializedConfigSource = fs.readFileSync(configPath, "utf8");
+  const authoredPartial = configApi.readRepositoryConfig(root).parsed;
+  authoredPartial.applications[applicationId].architecture = {};
+  fs.writeFileSync(configPath, `${JSON.stringify(authoredPartial, null, 2)}\n`);
+  const partialBeforeProposal = fs.readFileSync(configPath, "utf8");
+  const proposalResult = jsonCommand(cli, root, ["config", "--proposal"]);
+  assert.equal(proposalResult.value.ok, true, "a repairable partial architecture must produce a proposal");
+  assert.ok(proposalResult.value.proposal?.applications?.[applicationId]?.architecture &&
+    typeof proposalResult.value.proposal.applications[applicationId].architecture === "object",
+  "the proposal must explicitly materialize architecture on its owning application");
+  assert.ok((proposalResult.value.originalContractIssues ?? []).some(({ field }) =>
+    String(field).startsWith(`applications.${applicationId}.architecture`)),
+  "the proposal must preserve and report owner-local architecture issues");
+  assert.equal(Object.hasOwn(proposalResult.value.proposal, "configVersion"), false,
+    "the canonical proposal must not include configVersion");
+  assert.ok((proposalResult.value.introducedDeclarations ?? []).length > 0,
+    "the proposal must enumerate declarations it introduces");
+  const proposalReadOnly = fs.readFileSync(configPath, "utf8") === partialBeforeProposal;
+  assert.equal(proposalReadOnly, true,
+    "proposal generation must not mutate the authored partial config");
+
+  fs.writeFileSync(configPath, initializedConfigSource);
+  write(root, "packages/legacy-adapter/package.json", `${JSON.stringify({
+    name: "legacy-adapter",
+    version: "1.0.0",
+    private: true,
+    type: "module",
+    exports: "./index.js",
+  }, null, 2)}\n`);
+  write(root, "packages/legacy-adapter/index.js", `export const legacyAdapterEntry = "legacy-adapter";
+`);
+  write(root, "packages/legacy-adapter/src/domain/model.js", `export const legacyModel = { kind: "flat-package" };
+`);
+  write(root, "server/src/legacy-handler.js", `export function legacyHandler(request) { return request; }
+`);
   const packageInspection = jsonCommand(cli, root, ["inspect", "packages/legacy-adapter/src/domain/model.js"]).value;
-  assert.equal(packageInspection.package?.layout, "flat", "inspection must identify a nested package's flat layout");
-  assert.equal(packageInspection.package?.role, null,
-    "inspection must not infer a domain/application role for the flat package");
+  assert.equal(packageInspection.package?.layout ?? null, null,
+    "inspection must not infer a standalone package from a nested manifest");
+  const packageRoles = valuesForKey(packageInspection, "role");
+  assert.ok(!packageRoles.some((role) => typeof role === "string"),
+    "inspection must not infer package architecture roles without a package owner");
   const backendInspection = jsonCommand(cli, root, ["inspect", "server/src/legacy-handler.js"]).value;
   const backendRoles = valuesForKey(backendInspection, "role");
   assert.ok(!backendRoles.some((role) => typeof role === "string"),
-    "inspection must not infer an architecture role for the unmanaged backend");
+    "inspection must not infer architecture roles for a path outside declared application layers");
   const packageInspectionEvidence = {
     path: packageInspection.path,
     status: packageInspection.status,
@@ -307,29 +338,13 @@ export function isOrder(value: unknown): value is Order {
     analysis: backendInspection.analysis,
   };
 
-  const authoredPartial = configApi.readRepositoryConfig(root).parsed;
-  authoredPartial.architecture = {};
-  fs.writeFileSync(configPath, `${JSON.stringify(authoredPartial, null, 2)}\n`);
-  const partialBeforeProposal = fs.readFileSync(configPath, "utf8");
-  const proposalResult = jsonCommand(cli, root, ["config", "--proposal"]);
-  assert.equal(proposalResult.value.ok, true, "a repairable partial architecture must produce a proposal");
-  assert.ok(proposalResult.value.proposal?.architecture && typeof proposalResult.value.proposal.architecture === "object",
-    "the proposal must explicitly materialize architecture declarations");
-  assert.ok((proposalResult.value.originalContractIssues ?? []).some(({ field }) =>
-    String(field).startsWith("architecture")), "the proposal must preserve and report original architecture issues");
-  assert.ok((proposalResult.value.introducedDeclarations ?? []).length > 0,
-    "the proposal must enumerate declarations it introduces");
-  const proposalReadOnly = fs.readFileSync(configPath, "utf8") === partialBeforeProposal;
-  assert.equal(proposalReadOnly, true,
-    "proposal generation must not mutate the authored partial config");
-
   const adoptedDraft = structuredClone(proposalResult.value.proposal);
-  adoptedDraft.architecture.features.orders.extensions["backend-integration"] = true;
-  adoptedDraft.architecture.decisions["http-client"] = "feature";
+  adoptedDraft.applications[applicationId].architecture.features.orders.extensions["backend-integration"] = true;
+  adoptedDraft.applications[applicationId].architecture.decisions["http-client"] = "feature";
   const adoptedConfig = configApi.materializeRepositoryConfig(adoptedDraft, { featureNames: ["orders"] });
-  assert.equal(adoptedConfig.architecture.features.orders.extensions["backend-integration"], true,
+  assert.equal(adoptedConfig.applications[applicationId].architecture.features.orders.extensions["backend-integration"], true,
     "adopting the proposal must enable orders backend integration as an explicit feature choice");
-  assert.equal(adoptedConfig.architecture.decisions["http-client"], "feature",
+  assert.equal(adoptedConfig.applications[applicationId].architecture.decisions["http-client"], "feature",
     "adopting the proposal must choose feature-owned HTTP transport for its feature-specific endpoint");
   write(root, "src/features/orders/infrastructure/api/shipping-api.js", `export function createShippingLoader(getJson) {
   return async function loadShipping(url) {
@@ -439,17 +454,19 @@ export function isOrder(value: unknown): value is Order {
         preservedFiles: sentinels,
         changedPreservedFiles: changedByInit,
         completeConfig: true,
-        architectureUndeclared: initializedConfig.architecture ?? null,
+        applicationId,
+        applicationWorkspace: initializedConfig.workspaces[application.workspaceId],
+        applicationArchitecture: application.architecture,
         paths: {
-          features: initializedConfig.paths.features,
-          packages: initializedConfig.paths.packages,
-          tsconfig: initializedConfig.paths.tsconfig ?? null,
+          features: initializedConfig.tooling.paths.features,
+          packages: initializedConfig.tooling.paths.packages,
+          tsconfig: initializedConfig.tooling.paths.tsconfig ?? null,
         },
         initialCheck: checkSummaries.initialized,
       },
       discovery: {
-        inspectedFlatPackage: packageInspectionEvidence,
-        inspectedUnmanagedBackend: backendInspectionEvidence,
+        inspectedNestedPackageDirectory: packageInspectionEvidence,
+        inspectedBackendOutsideAppArchitecture: backendInspectionEvidence,
       },
       proposal: {
         command: "repoatlas config --proposal --format json",
@@ -458,12 +475,12 @@ export function isOrder(value: unknown): value is Order {
         originalContractIssues: proposalResult.value.originalContractIssues,
         configUnchanged: proposalReadOnly,
         deliberateAdoptionAdjustments: [{
-          declaration: "architecture.features.orders.extensions.backend-integration",
+          declaration: `applications.${applicationId}.architecture.features.orders.extensions.backend-integration`,
           value: true,
           authoredWith: "materializeRepositoryConfig public API",
           reason: "The shipping endpoint adapter belongs to orders; the accepted proposal is adjusted to use feature-owned HTTP transport.",
         }, {
-          declaration: "architecture.decisions.http-client",
+          declaration: `applications.${applicationId}.architecture.decisions.http-client`,
           value: "feature",
           authoredWith: "materializeRepositoryConfig public API",
           reason: "Avoid a repository-wide shared HTTP client for a single feature-owned endpoint.",
@@ -487,18 +504,18 @@ export function isOrder(value: unknown): value is Order {
     },
     evidence: [
       "The installed CLI initialized an existing Git repository without changing its manifests, TypeScript config, or source bytes.",
-      "The generated configuration loaded as a complete contract and left architecture roles undeclared for explicit review.",
-      "Inspection identified a nested flat package and did not infer domain/application roles for it or the unmanaged backend.",
-      "A read-only proposal reported the partial architecture contract and introduced explicit declarations; the public materializer then recorded orders backend integration as an explicit adoption choice.",
+      "The generated configuration loaded as a complete contract with a root application owner and application-local architecture.",
+      "Inspection did not infer package ownership from a nested manifest or architecture roles for a backend path outside the application layers.",
+      "A read-only proposal reported the application's partial architecture contract; the public materializer then recorded orders backend integration as an explicit adoption choice.",
       "The active backend integration used feature-owned transport at src/features/orders/infrastructure/http/client.ts and kept the shipping endpoint adapter at src/features/orders/infrastructure/api/shipping-api.js; adopting the config made BOUNDARY-037 observable.",
       "A behavior-preserving move of direct I/O to infrastructure resolved the domain boundary diagnostic; the authored TypeScript HTTP client was transpiled through the installed compiler to an ES module outside the analyzed tree, and the runtime probe returned 14.",
       "An unknown declaration refused proposal generation without rewriting the authored file.",
     ],
     warningDispositions,
     limitations: [
-      "Init discovery is heuristic: the consumer must review detected source/package scopes and unmanaged paths before accepting architecture declarations.",
+      "Init discovery is heuristic: the consumer must review the root application owner and any nested package or backend paths before accepting architecture declarations.",
       "The config proposal is text/JSON output and requires an explicit human or caller write to adopt; this helper does not treat a proposal as active configuration.",
-      "Nested packages with default flat layout receive no inferred domain/application role; assigning layered roles remains an explicit configuration decision.",
+      "Nested package-like directories do not become package owners from their manifests alone; package ownership and architecture remain explicit configuration decisions.",
     ],
   };
   return report;

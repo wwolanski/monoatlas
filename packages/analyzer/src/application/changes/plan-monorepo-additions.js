@@ -212,7 +212,6 @@ function checkServerCollisions(context, design, name) {
 
 function planServer(context, change, operations) {
   const { design, name } = change;
-  if (context.parsed?.configVersion !== 2) throw new TypeError("add-server requires the explicit configVersion 2 repository model.");
   if (typeof operations.createServerSeedProject !== "function") throw new TypeError("add-server requires the server seed project renderer.");
   const project = operations.createServerSeedProject(design);
   const configEntry = project.entries.find((entry) => entry.path === configPath && entry.kind === "file");
@@ -290,7 +289,6 @@ function remapModuleEntry(entry, design, unit, application) {
 }
 
 function planModule(context, change, operations) {
-  if (context.parsed?.configVersion !== 2) throw new TypeError("add-module requires the explicit configVersion 2 repository model.");
   const application = context.target.applications?.[change.application];
   const workspace = context.parsed.workspaces?.[application?.workspaceId];
   if (!application || !workspace) {

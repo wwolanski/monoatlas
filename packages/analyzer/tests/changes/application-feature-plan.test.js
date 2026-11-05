@@ -4,9 +4,12 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import { parse, stringify } from "yaml";
-import { applyRepositoryChangePlan } from "@repoatlas/analyzer";
-import { planRepositoryChange, recoverRepositoryChangePlan, validateRepositoryChangePlan } from "@repoatlas/analyzer/workspace";
+import { parse } from "yaml";
+import { analyzeRepository, applyRepositoryChangePlan } from "@repoatlas/analyzer";
+import { createRepositoryDesign, renderPackageBlueprint } from "@repoatlas/analyzer/architecture";
+import { generatedBrowserPackageContracts } from "@/domain/architecture/generated-external-packages.js";
+import { linkWorkspaceNodeModules } from "@tests/helpers/link-workspace-node-modules.js";
+import { planRepositoryChange, recoverRepositoryChangePlan, seedWorkspace, validateRepositoryChangePlan } from "@repoatlas/analyzer/workspace";
 import { repositoryModelConfig } from "../../../../scripts/acceptance/fixtures/repository-model.mjs";
 
 const roots = [];
@@ -18,26 +21,43 @@ function write(root, relative, contents) {
 }
 
 function fixture({ apps = [{ id: "renderer", workspaceId: "renderer", root: "apps/renderer", units: ["orders"] }], packages = [] } = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-v2-feature-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-application-feature-"));
   roots.push(root);
   const config = repositoryModelConfig({ apps, servers: [], packages, unmanaged: [] });
-  write(root, ".repoatlas/config.yaml", stringify(config));
-  write(root, "package.json", `${JSON.stringify({ name: "fixture", private: true, type: "module", packageManager: "npm@10.0.0",
-    workspaces: ["apps/*", "packages/*"], scripts: {} }, null, 2)}\n`);
-  write(root, "tsconfig.json", `${JSON.stringify({ files: [], references: apps.map(({ root: appRoot }) => ({ path: appRoot })) }, null, 2)}\n`);
-  for (const app of apps) {
-    write(root, `${app.root}/package.json`, `${JSON.stringify({ name: `@example/${app.id}`, private: true, type: "module" }, null, 2)}\n`);
-    write(root, `${app.root}/tsconfig.json`, `${JSON.stringify({ compilerOptions: { composite: true, jsx: "react-jsx" }, include: ["src"] }, null, 2)}\n`);
-    write(root, `${app.root}/src/app/main.ts`, "export {};\n");
-    write(root, `${app.root}/src/shared/ui/styles/globals.css`, "/* app styles */\n");
-    write(root, `${app.root}/src/main.tsx`, "export {};\n");
-    fs.mkdirSync(path.join(root, app.root, "src/features"), { recursive: true });
-  }
+  config.externalPackages = generatedBrowserPackageContracts(config.applications[apps[0].id].architecture);
   for (const pkg of packages) {
-    write(root, `${pkg.root}/package.json`, `${JSON.stringify({ name: pkg.name, private: true, type: "module" }, null, 2)}\n`);
-    write(root, `${pkg.root}/tsconfig.json`, `${JSON.stringify({ compilerOptions: { composite: true }, include: ["src"] }, null, 2)}\n`);
-    write(root, `${pkg.root}/src/index.ts`, "export {};\n");
+    const generated = renderPackageBlueprint({ name: pkg.name, blueprint: "browser", distribution: "source", examples: false });
+    config.packages[pkg.id].contract = generated.contract;
+    config.packages[pkg.id].capabilities = generated.capabilities;
+    config.packages[pkg.id].policy = generated.policy;
   }
+  const projects = [
+    ...apps.map((app) => `${app.root}/tsconfig.json`),
+    ...packages.map((pkg) => `${pkg.root}/tsconfig.json`),
+  ].sort();
+  config.tooling.paths.tsconfig = ".repoatlas/tsconfig.json";
+  config.tooling.typescript.projects = projects;
+  config.tooling.typescript.lintProject = null;
+  config.tooling.typescript.manifest = ["apps/*/**/*.ts", "apps/*/**/*.tsx", "packages/*/**/*.ts", "packages/*/**/*.tsx"];
+  config.tooling.tools.typecheck.projects = projects;
+  seedWorkspace(root, { design: createRepositoryDesign(config) });
+  write(root, ".repoatlas/tsconfig.json", `${JSON.stringify({ files: [], references: [] }, null, 2)}\n`);
+  const appProject = {
+    compilerOptions: {
+      target: "ES2022", module: "ESNext", moduleResolution: "Bundler", jsx: "react-jsx",
+      lib: ["ES2022", "DOM", "DOM.Iterable"], noEmit: true, strict: true, skipLibCheck: true,
+      types: ["vite/client"], baseUrl: ".", paths: { "@/*": ["src/*"] },
+    },
+    include: ["src/**/*.ts", "src/**/*.tsx", "tests/**/*.ts", "tests/**/*.tsx"],
+    exclude: ["node_modules/**", "dist/**"],
+  };
+  for (const app of apps) write(root, `${app.root}/tsconfig.json`, `${JSON.stringify(appProject, null, 2)}\n`);
+  const packageTestPath = "packages/shared/tests/public-entry.test.mjs";
+  if (packages.length && fs.existsSync(path.join(root, packageTestPath))) {
+    const contents = fs.readFileSync(path.join(root, packageTestPath), "utf8");
+    write(root, packageTestPath, contents.replace(/;\n(import \* as entry)/, ";\n\n$1"));
+  }
+  linkWorkspaceNodeModules(root);
   return { root, config };
 }
 
@@ -65,11 +85,17 @@ await api.applyRepositoryChangePlan({ root: ${JSON.stringify(root)}, plan: ${JSO
 
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
 
-describe("v2 application add-feature plans", () => {
+describe("application-scoped add-feature plans", () => {
+  it("rejects unknown repository change kinds without invoking a second planner model", () => {
+    const { root } = fixture();
+    expect(() => planRepositoryChange({ root, change: { kind: "configure-unknown" } }))
+      .toThrow(/Unsupported repository change kind: configure-unknown/);
+  });
+
   it("requires an explicit application selector even when there is one React application", () => {
     const { root } = fixture();
     expect(() => planRepositoryChange({ root, change: { kind: "add-feature", feature: "billing" } }))
-      .toThrow(/v2 add-feature requires scope.*renderer/);
+      .toThrow(/add-feature requires scope.*renderer/);
   });
 
   it("names the available applications when selection is ambiguous", () => {
@@ -81,11 +107,11 @@ describe("v2 application add-feature plans", () => {
       .toThrow(/requires scope.*admin, renderer/);
   });
 
-  it("rejects the v1 selector spelling in a v2 add-feature request", () => {
+  it("rejects an application selector without the canonical applicationId field", () => {
     const { root } = fixture();
     expect(() => planRepositoryChange({ root, change: {
       kind: "add-feature", feature: "billing", scope: { kind: "application", application: "renderer" },
-    } })).toThrow(/v2 add-feature scope must be/);
+    } })).toThrow(/add-feature scope must be/);
   });
 
   it("plans, validates, dry-runs, applies and recovers a selected feature without changing siblings or packages", async () => {
@@ -116,8 +142,34 @@ describe("v2 application add-feature plans", () => {
     expect(dryRun).toMatchObject({ ok: true, status: "dry-run" });
     expect(fs.readFileSync(configPath, "utf8")).toBe(configBefore);
 
+    const baseline = await analyzeRepository({ root, command: "check", write: () => {}, writeOutput: () => {} });
+    expect(baseline.ok, JSON.stringify(baseline.unknown, null, 2)).toBe(true);
+    expect(baseline.errors).toEqual([]);
+    expect(baseline.unknown).toEqual([]);
+
     const applied = await applyRepositoryChangePlan({ root, plan });
-    expect(applied.ok).toBe(true);
+    expect(applied.ok, JSON.stringify(applied, null, 2)).toBe(true);
+    expect(applied.status).toBe("completed");
+    expect(applied.verification).toMatchObject({ status: "passed", command: "check", errors: [] });
+    expect(applied.verification.execution.records.filter(({ status }) => status === "unknown")).toEqual([]);
+    const expectedDeadFiles = [
+      ...["renderer", "admin"].flatMap((application) => [
+        `apps/${application}/src/app/providers/dependencies.ts`,
+        `apps/${application}/src/app/routes/routes.ts`,
+        `apps/${application}/src/shared/domain/domain.ts`,
+      ]),
+      ...[["admin", "users"], ["renderer", "orders"]].flatMap(([application, unit]) => [
+        `apps/${application}/src/features/${unit}/application/use-cases/use-cases.ts`,
+        `apps/${application}/src/features/${unit}/composition/create-feature.ts`,
+        `apps/${application}/src/features/${unit}/domain/model.ts`,
+        `apps/${application}/src/features/${unit}/infrastructure/storage/storage.ts`,
+        `apps/${application}/src/features/${unit}/ui/components/view-model.ts`,
+      ]),
+      ...plan.operations.filter((operation) => operation.kind === "create-file" &&
+        /^\s*\/\*\*[\s\S]*\*\/\s*$/.test(operation.contents)).map(({ path }) => path),
+    ].sort();
+    expect(applied.verification.diagnostics.map(({ ruleId, severity, location }) => [ruleId, severity, location?.file]))
+      .toEqual(expectedDeadFiles.map((file) => ["DEAD-001", "warning", file]));
     const persisted = parse(fs.readFileSync(configPath, "utf8"));
     expect(persisted.applications.renderer.units).toContain("billing");
     expect(persisted.applications.renderer.architecture.features.billing).toEqual(plan.targetContract.applications.renderer.architecture.features.billing);
@@ -125,7 +177,7 @@ describe("v2 application add-feature plans", () => {
     expect(persisted.packages.shared).toEqual(untouched.shared);
     expect(fs.existsSync(path.join(root, "apps/renderer/src/features/billing"))).toBe(true);
     expect(recoverRepositoryChangePlan({ root, plan })).toMatchObject({ ok: true });
-  });
+  }, 120_000);
 
   it("declares a selected feature library in the selected application's manifest", () => {
     const { root } = fixture({ apps: [
@@ -145,7 +197,7 @@ describe("v2 application add-feature plans", () => {
   it("invalidates and refuses to apply a plan when selected application inputs change", async () => {
     const { root } = fixture();
     const plan = planRepositoryChange({ root, change: request() });
-    write(root, "apps/renderer/src/main.tsx", "export const changed = true;\n");
+    write(root, "apps/renderer/package.json", `${JSON.stringify({ name: "@example/renderer", private: true, type: "module", changed: true }, null, 2)}\n`);
     const validation = validateRepositoryChangePlan({ root, plan });
     expect(validation.valid).toBe(false);
     expect(validation.issues.map(({ code }) => code)).toContain("files-changed");

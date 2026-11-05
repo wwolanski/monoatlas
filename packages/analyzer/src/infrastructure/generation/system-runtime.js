@@ -1,4 +1,4 @@
-import { materializeRepositoryConfig } from "#src/domain/architecture/repository-configuration.js";
+import { materializeRepositoryConfig, materializeRepositoryTooling } from "#src/domain/architecture/repository-configuration.js";
 import { repositoryToolingFields } from "#src/domain/architecture/repository-model-schema.js";
 import { seedContentFingerprint } from "#src/domain/architecture/seed-fingerprint.js";
 import { createSystemPackageRuntime, systemContractSource, systemSchemas } from "#src/infrastructure/generation/system-package-runtime.js";
@@ -38,13 +38,13 @@ function systemDeclaration(design) {
 }
 
 function packagePolicy(sourceEntrypoints, allowedDependencies) {
-  return materializeRepositoryConfig({ packagePolicy: { packages: { "@example/seed": {
+  return materializeRepositoryTooling({ packagePolicy: { packages: { "@example/seed": {
     layout: "flat", sourceEntrypoints, allowedDependencies,
   } } } }).packagePolicy.packages["@example/seed"];
 }
 
 function repositoryConfig(design, serverArchitecture) {
-  const materialized = materializeRepositoryConfig({
+  const materialized = materializeRepositoryTooling({
     architecture: { extensions: { "backend-integration": true, "global-styles": false }, decisions: { "http-client": "feature" } },
     applications: { client: { kind: "react-client", root: "apps/client", testing: null } },
     paths: { packages: "packages", tsconfig: "apps/client/tsconfig.json" },
@@ -68,8 +68,7 @@ function repositoryConfig(design, serverArchitecture) {
       success: [response(200)], errors: [response(503)] }, route("GET", false, 200), route("POST", true, 201),
     ...(design.integrations.openapi ? [{ file: "src/app/assembly/build-app.ts", kind: "technical", method: "GET", url: "/openapi.json",
       body: false, query: false, success: [], errors: [] }] : [])] } };
-  return {
-    configVersion: 2, catalogVersion: 1,
+  return materializeRepositoryConfig({
     workspaces: Object.fromEntries([["client", "apps/client"], ["api", "apps/api"], ["contracts", "packages/contracts"], ["core", "packages/core"]]
       .map(([id, root]) => [id, { root, manifest: `${root}/package.json` }])),
     applications: {
@@ -88,7 +87,7 @@ function repositoryConfig(design, serverArchitecture) {
     unmanaged: {}, tooling: { ...Object.fromEntries(repositoryToolingFields.map((key) => [key, materialized[key]])),
       paths: { source: "apps/client/src", features: "apps/client/src/features", tests: "apps/client/tests", packages: "packages", tsconfig: "apps/client/tsconfig.json" } },
     system: systemDeclaration(design),
-  };
+  });
 }
 
 function developmentSource() {

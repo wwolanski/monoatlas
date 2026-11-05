@@ -1,47 +1,44 @@
 import { inspectRepositoryPath as inspect } from "#src/application/inspection/inspect-repository-path.js";
-import { observeInspectionTarget, locateInspectionFeature, locateInspectionPackage, observePackageRoleDirectories } from "#src/infrastructure/repository/path-inspection.js";
-import { repositoryControlCoverage } from "#src/infrastructure/repository/control-coverage.js";
-import { resolveArchitecturePolicyModel, getArchitecturePolicyInspection } from "#src/composition/policy-effects.js";
-import { resolveRepositoryConfig } from "#src/domain/configuration/repository-config.js";
+import { observeInspectionTarget, observePackageRoleDirectories } from "#src/infrastructure/repository/path-inspection.js";
+import { resolveRepositoryConfig } from "#src/domain/configuration/resolve-config.js";
+import { resolveRepositoryOwner } from "#src/domain/architecture/repository-model.js";
 import { previewArchitectureDecision } from "#src/composition/decision-preview.js";
-import { resolveRuleApplications } from "#src/composition/rule-applications.js";
-import { ruleApplicationReferences } from "#src/infrastructure/repository/rule-application-context.js";
-import { packageRoleContexts } from "#src/infrastructure/repository/package-context.js";
+import { repositoryControlCoverage } from "#src/infrastructure/repository/control-coverage.js";
 import { inspectRepositoryModelPath } from "#src/composition/repository-model.js";
 
-function inspectPackageApplications({ config, packageContext, path }) {
-  const packageRoles = packageRoleContexts(config, config.root).filter((context) => context.packagePath === packageContext.path &&
-    (path === context.path || path.startsWith(`${context.path}/`)));
-  const model = resolveRuleApplications({ packageRoles, rules: config.rules });
-  model.applications = model.applications.filter((application) => application.target.owner === packageContext.name);
-  return model;
-}
-
-function inspectArchitecturePolicies({ reference, path, kind, coverage, feature, rules }) {
-  const model = resolveArchitecturePolicyModel({ references: [reference] });
-  // A repository location has no feature owner. Keep a resolver's illustrative
-  // feature out of both the effective contract and its explanation.
-  if (!feature) model.effects = model.effects.filter((effect) => effect.scope === "repository");
-  const applications = resolveRuleApplications({ references: [reference], rules });
-  applications.applications = applications.applications.filter((application) => (feature || application.scope === "repository") &&
-    application.target.paths.some((target) => target === "." || path === target || path.startsWith(`${target}/`)));
-  return { ...getArchitecturePolicyInspection(model, { path, kind, coverage }), applications };
+function resolveCoverage({ path, ruleApplications, rules, relatedRules, tooling, architecture, root }) {
+  return repositoryControlCoverage({
+    config: { ...tooling, architecture, rules, root }, path,
+    rules: [...new Set([...relatedRules, ...ruleApplications.map((application) => application.ruleId)])],
+    ruleApplications: { applications: ruleApplications },
+  });
 }
 
 /** Synchronous inspection observes repository state without executing checks or extensions. */
 export function inspectRepositoryPath({ root = process.cwd(), target } = {}) {
-  return inspect({ root, target }, { observeInspectionTarget, locateInspectionFeature, locateInspectionPackage, observePackageRoleDirectories, repositoryControlCoverage, inspectArchitecturePolicies, inspectPackageApplications, inspectRepositoryModelPath });
+  return inspect({ root, target }, { observeInspectionTarget, observePackageRoleDirectories, inspectRepositoryModelPath, resolveRepositoryConfig, resolveCoverage });
 }
 
-/** Read the persisted configuration and identify an owner without loading extensions. */
+/** Resolve the actual application before previewing its catalog decision. */
 export function previewRepositoryDecision({ root = process.cwd(), target, decision, value } = {}) {
   const observed = observeInspectionTarget({ root, target });
-  if (observed.parsed?.configVersion === 2) throw new TypeError("Decision mutation previews for configuration v2 require the R8 change contract. Use options without --decision/--value to inspect the current owner.");
   const config = resolveRepositoryConfig(observed.parsed, observed.directory);
-  const { feature, validFeature } = locateInspectionFeature({ ...observed, config });
-  const featureNames = ruleApplicationReferences(config).flatMap(({ nodes }) => nodes.filter(({ role }) => role === "feature").map(({ owner }) => owner));
-  const preview = previewArchitectureDecision({ architecture: config.architecture, paths: config.paths,
-    rules: config.rules, decision, value, featureNames, ...(validFeature ? { featureName: feature.name } : {}) });
+  const location = resolveRepositoryOwner(config.model, observed.relativePath);
+  const application = config.model.applications.find((entry) => entry.id === location.applicationId);
+  if (!application || application.profile.id !== "react-client") {
+    throw new TypeError("Decision previews require a path owned by a React application. Inspect the owning package or server and use its supported change operation.");
+  }
+  const paths = { source: application.paths.source, features: application.paths.units,
+    tests: application.paths.tests, packages: null, tsconfig: config.tooling.paths.tsconfig };
+  const preview = previewArchitectureDecision({ architecture: application.architecture, paths,
+    rules: { ...config.tooling.rules, ...application.rules }, decision, value,
+    featureNames: application.units.map((unit) => unit.id),
+    ...(location.unitId ? { featureName: location.unitId } : {}) });
+  const candidate = preview.candidate ? structuredClone(observed.parsed) : null;
+  if (candidate) {
+    candidate.applications[application.id].architecture = preview.candidate;
+    resolveRepositoryConfig(candidate, observed.directory);
+  }
   return { ...preview, root: observed.repositoryRoot, path: observed.relativePath,
-    candidate: preview.candidate ? { ...observed.parsed, architecture: preview.candidate } : null };
+    repositoryOwner: location.owner, repositoryScope: location.scope, candidate };
 }

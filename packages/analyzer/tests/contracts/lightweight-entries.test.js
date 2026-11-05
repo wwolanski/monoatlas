@@ -6,6 +6,7 @@ import { pathToFileURL } from "node:url";
 import { spawnSync } from "node:child_process";
 import { afterEach, describe, expect, it } from "vitest";
 import { materializeRepositoryConfig } from "@repoatlas/analyzer/config";
+import { explicitFixtureConfig } from "../support/explicit-fixture-config.js";
 
 const require = createRequire(import.meta.url);
 const roots = [];
@@ -16,12 +17,12 @@ function fixture() {
   roots.push(root);
   fs.mkdirSync(path.join(root, ".repoatlas"));
   fs.mkdirSync(path.join(root, "src"));
-  const config = materializeRepositoryConfig({
+  fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "consumer", private: true, type: "module" }));
+  const config = materializeRepositoryConfig(explicitFixtureConfig({ root: true,
     paths: { source: "src", features: null, packages: null, tests: null, tsconfig: null },
     tools: { eslint: { enabled: true }, typecheck: { enabled: false }, knip: { enabled: false } },
-  });
+  }));
   fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(config));
-  fs.writeFileSync(path.join(root, ".repoatlas/package.json"), '{"type":"module"}');
   fs.writeFileSync(path.join(root, ".repoatlas/index.js"), 'throw new Error("consumer extension executed");');
   return root;
 }

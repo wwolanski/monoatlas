@@ -63,6 +63,7 @@ function project(source = "src", features = `${source}/features`, alias = "@") {
         config: {
           root,
           alias,
+          featureNames: ["canvas"],
           paths: {
             source,
             features,
@@ -170,11 +171,11 @@ describe("shared dependency direction", () => {
     })).toHaveLength(1);
   });
 
-  it("preserves app protection when feature classification is disabled", async () => {
+  it("uses the selected application's feature path instead of a global tool-path override", async () => {
     expect(await lint("import '@/app/bootstrap.js';", { paths: { features: null } }))
       .toHaveLength(1);
     expect(await lint("import '@/features/canvas/index.js';", { paths: { features: null } }))
-      .toEqual([]);
+      .toHaveLength(1);
   });
 
   it("keeps colocated tests outside production architecture policies", async () => {
@@ -201,10 +202,10 @@ describe("shared dependency direction", () => {
   });
 });
 
-describe.each(["client/src", "."])("shared boundaries with source %s", (source) => {
+describe.each(["client/src", "src"])("shared boundaries with source %s", (source) => {
   it("resolves custom aliases and feature directories", async () => {
-    const { lint } = project(source, `${source}/modules`, "~app");
-    expect(await lint("import '~app/modules/canvas/index.js';")).toEqual([
+    const { lint } = project(source, `${source}/features`, "~app");
+    expect(await lint("import '~app/features/canvas/index.js';")).toEqual([
       expect.objectContaining({ message: expect.stringContaining("BOUNDARY-019:") }),
     ]);
     expect(await lint("import '~app/app/bootstrap.js';")).toEqual([

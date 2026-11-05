@@ -4,15 +4,13 @@ import {
   createRepositoryDesign,
   getRepositoryModelReference,
   inspectRepositoryModelPath,
-  materializeRepositoryConfig,
-  proposeRepositoryModelConversion,
   readRepositoryDesign,
   repositoryModelConfigSchema,
   resolveRepositoryModel,
   resolveRepositoryOwner,
   validateRepositoryModelConfig,
 } from "@repoatlas/analyzer/architecture";
-import { legacyClientConfig, repositoryModelConfig } from "../../../../scripts/acceptance/fixtures/repository-model.mjs";
+import { repositoryModelConfig } from "../../../../scripts/acceptance/fixtures/repository-model.mjs";
 
 const invalid = (config, code, field) => {
   const issues = validateRepositoryModelConfig(config);
@@ -79,7 +77,7 @@ describe("explicit repository ownership model", () => {
     });
     expect(() => resolveRepositoryOwner({ ...reference, catalogVersion: 9 },
       "apps/storefront/src/features/orders/domain/order.ts"))
-      .toThrow("Repository reports require configVersion 2 and catalogVersion 1.");
+      .toThrow("Repository reports require catalogVersion 1.");
   });
 
   it("supports server-only and package-only repositories without inventing a client", () => {
@@ -188,7 +186,7 @@ describe("explicit repository ownership model", () => {
     const oldVersion = repositoryModelConfig();
     oldVersion.configVersion = 1;
     expect(validateRepositoryModelConfig(oldVersion)).toEqual(expect.arrayContaining([
-      expect.objectContaining({ code: "unsupported-version", field: "configVersion" }),
+      expect.objectContaining({ code: "additionalProperties", field: "configVersion" }),
     ]));
 
     const catalogVersion = repositoryModelConfig();
@@ -256,9 +254,9 @@ describe("explicit repository ownership model", () => {
     ]));
 
     const serverControls = repositoryModelConfig();
-    serverControls.applications.api.rules["BOUNDARY-001"] = materializeRepositoryConfig({
-      rules: { "BOUNDARY-001": true },
-    }).rules["BOUNDARY-001"];
+    serverControls.applications.api.rules["BOUNDARY-001"] = {
+      enabled: true, severity: null, options: {}, exceptions: [],
+    };
     expect(validateRepositoryModelConfig(serverControls)).toEqual([]);
     expect(getRepositoryModelReference(serverControls).applications.find(({ id }) => id === "api")
       .ruleApplications.find(({ ruleId }) => ruleId === "BOUNDARY-001").controls.enabled).toBe(true);
@@ -295,29 +293,6 @@ describe("explicit repository ownership model", () => {
     expect(() => readRepositoryDesign({ ...design, catalogVersion: 99 })).toThrow();
     expect(() => readRepositoryDesign({ ...design, fingerprint: "stale" })).toThrow();
     expect(() => readRepositoryDesign({ ...design, extra: true })).toThrow();
-  });
-
-  it("proposes legacy conversion explicitly, preserves input, and leaves unobserved package facts as work", () => {
-    const legacy = legacyClientConfig();
-    const before = structuredClone(legacy);
-    const proposal = proposeRepositoryModelConversion(legacy);
-    expect(proposal.status).toBe("proposed");
-    expect(proposal.candidate.configVersion).toBe(2);
-    expect(proposal.candidate.applications.client.units).toEqual(["orders"]);
-    expect(legacy).toEqual(before);
-
-    const packageSource = materializeRepositoryConfig({
-      paths: { packages: "packages" },
-      packagePolicy: { packages: { "packages/money": {} } },
-    });
-    const packageBefore = structuredClone(packageSource);
-    const incomplete = proposeRepositoryModelConversion(packageSource);
-    expect(incomplete.status).toBe("requires-work");
-    expect(incomplete.candidate).toBeNull();
-    expect(incomplete.tasks).toEqual(expect.arrayContaining([
-      expect.objectContaining({ field: "packages" }),
-    ]));
-    expect(packageSource).toEqual(packageBefore);
   });
 
   it("keeps analysis and execution evidence absent in model and path inspections", () => {

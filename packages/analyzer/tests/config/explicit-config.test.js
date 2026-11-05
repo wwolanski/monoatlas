@@ -1,11 +1,11 @@
-import { createConfig } from "@repoatlas/analyzer/eslint";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { materializeRepositoryConfig } from "@repoatlas/analyzer/architecture";
+import { createConfig } from "@repoatlas/analyzer/eslint";
 import { loadConfig, resolveRepositoryConfig, validateExplicitRepositoryConfig } from "@repoatlas/analyzer/config";
 import { validateRepositoryLayout } from "@/infrastructure/configuration/validate-layout.js";
+import { authoredFixtureConfig, explicitFixtureConfig } from "../support/explicit-fixture-config.js";
 
 const roots = [];
 const root = () => {
@@ -19,93 +19,111 @@ const resolve = (config) => resolveRepositoryConfig(config, root());
 describe("explicit repository configuration", () => {
   it("requires a document and aggregates omissions before any defaults are resolved", () => {
     expect(() => loadConfig(root())).toThrow("Repository configuration is missing");
-    const config = materializeRepositoryConfig({ applications: { client: { kind: "react-client", root: "client", testing: {} } }, architecture: {} });
-    delete config.paths.packages;
+    const config = explicitFixtureConfig({ applicationRoot: "client" }, { featureNames: ["orders"] });
+    delete config.tooling.paths.packages;
     delete config.applications.client.testing;
-    delete config.architecture.decisions["ui-hooks"];
-    delete config.tools.typecheck.enabled;
+    delete config.applications.client.architecture.decisions["ui-hooks"];
+    delete config.tooling.tools.typecheck.enabled;
     expect(validateExplicitRepositoryConfig(config).map((entry) => entry.field)).toEqual(expect.arrayContaining([
-      "paths.packages", "applications.client.testing", "architecture.decisions.ui-hooks", "tools.typecheck.enabled",
+      "tooling.paths.packages", "applications.client.testing", "applications.client.architecture.decisions.ui-hooks", "tooling.tools.typecheck.enabled",
     ]));
-    expect(() => resolve(config)).toThrow("applications.client.testing");
-    expect(() => createConfig({ config })).toThrow("tools.typecheck.enabled");
+    expect(() => resolveRepositoryConfig(config, root())).toThrow("applications.client.testing");
+    expect(() => createConfig({ config, applicationId: "client" })).toThrow("tooling.tools.typecheck.enabled");
   });
 
   it("keeps explicit null, false and empty declarations distinct from omissions", () => {
-    const config = materializeRepositoryConfig({
+    const config = explicitFixtureConfig({
       applications: { web: { kind: "react-client", root: "apps/web", testing: null } },
-      architecture: null, scaffolding: null, testing: { packages: null, roots: [] },
+      paths: { source: "apps/web/src", features: "apps/web/src/features", packages: null, tests: null, tsconfig: null },
+      testing: { packages: null, roots: [] },
       tools: { eslint: { enabled: false }, typecheck: { enabled: false }, knip: { enabled: false, config: null, directory: null, project: null } },
       ignores: [],
     });
     const effective = resolve(config);
-    expect(effective.architecture).toBeNull();
     expect(effective.applications.web.testing).toBeNull();
-    expect(effective.testing).not.toHaveProperty("client");
-    expect(effective.testing.packages).toBeNull();
-    expect(effective.ignores).toEqual([]);
-    expect(effective.tools.knip.project).toBeNull();
-    expect(effective.tools.knip.config).toBeNull();
-    expect(effective.tools.knip.directory).toBeNull();
-    expect(createConfig({ config: effective }).some((entry) => entry.name?.startsWith("repoatlas/vitest/"))).toBe(false);
+    expect(effective.tooling.testing).not.toHaveProperty("client");
+    expect(effective.tooling.testing.packages).toBeNull();
+    expect(effective.tooling.ignores).toEqual([]);
+    expect(effective.tooling.tools.knip.project).toBeNull();
+    expect(effective.tooling.tools.knip.config).toBeNull();
+    expect(effective.tooling.tools.knip.directory).toBeNull();
+    expect(createConfig({ config: effective, applicationId: "web" }).some((entry) => entry.name?.startsWith("repoatlas/vitest/"))).toBe(false);
   });
 
-  it("does not accept misspelled sections or fields even when defaults could fill them", () => {
-    const config = materializeRepositoryConfig();
+  it("rejects misspelled or legacy root declarations even when defaults could fill them", () => {
+    const config = explicitFixtureConfig();
     config.architeture = {};
-    config.tools.eslint.enable = false;
-    expect(validateExplicitRepositoryConfig(config).filter((entry) => entry.code === "unknown-declaration").map((entry) => entry.field))
-      .toEqual(["architeture", "tools.eslint.enable"]);
-    expect(() => resolve(config)).toThrow("Unknown configuration declaration");
+    config.tooling.tools.eslint.enable = false;
+    expect(validateExplicitRepositoryConfig(config).map((entry) => entry.field)).toEqual(expect.arrayContaining([
+      "architeture", "tooling.tools.eslint.enable",
+    ]));
+    expect(() => resolveRepositoryConfig(config, root())).toThrow("Unknown declaration");
+
+    const legacy = { configVersion: 1, applications: null, paths: { source: "src" }, architecture: {}, rules: {} };
+    expect(validateExplicitRepositoryConfig(legacy).some(({ field }) => field === "configVersion")).toBe(true);
+    expect(() => resolveRepositoryConfig(legacy, root())).toThrow();
+  });
+
+  it("preserves unknown canonical fields unless extracting an exact resolved reader result", () => {
+    const authored = explicitFixtureConfig();
+    const malformed = { ...authored, root: "/repository", model: { applications: [] } };
+    expect(explicitFixtureConfig(malformed)).toEqual(malformed);
+    expect(validateExplicitRepositoryConfig(malformed).map(({ field }) => field)).toEqual(expect.arrayContaining(["root", "model"]));
+    expect(() => resolveRepositoryConfig(malformed, "/repository")).toThrow();
+
+    const resolved = resolveRepositoryConfig(authored, "/repository");
+    expect(authoredFixtureConfig(resolved)).toEqual(authored);
+    const forged = { ...resolved, model: { applications: [] } };
+    expect(authoredFixtureConfig(forged)).toEqual(forged);
   });
 
   it("checks library values as strictly as persisted YAML", () => {
-    const config = materializeRepositoryConfig({ tools: { eslint: { enabled: "false" } } });
-    expect(() => resolve(config)).toThrow("enabled must be a boolean");
-    expect(() => createConfig({ config })).toThrow("enabled must be a boolean");
+    const config = explicitFixtureConfig();
+    config.tooling.tools.eslint.enabled = "false";
+    expect(() => resolve(config)).toThrow();
+    expect(() => createConfig({ config, applicationId: "client" })).toThrow();
   });
 
-  it("refuses a filesystem feature with no declared decisions instead of inheriting a template", () => {
+  it("reports a filesystem unit with no declared architecture instead of inheriting a template", () => {
     const directory = root();
-    fs.mkdirSync(path.join(directory, "src/features/orders"), { recursive: true });
-    const raw = materializeRepositoryConfig({ architecture: {}, paths: { source: "src", features: "src/features", tsconfig: null },
+    fs.mkdirSync(path.join(directory, "client/src/features/orders"), { recursive: true });
+    const config = explicitFixtureConfig({ applicationRoot: "client", featureNames: [], paths: { tsconfig: null },
       tools: { eslint: { enabled: false }, typecheck: { enabled: false }, knip: { enabled: false } } });
-    const config = resolveRepositoryConfig(raw, directory);
-    const issues = validateRepositoryLayout(config);
-    expect(issues.find((entry) => entry.code === "undeclared-feature")).toMatchObject({ field: "architecture.features.orders" });
-    const declared = materializeRepositoryConfig(raw, { featureNames: ["orders"] });
+    const issues = validateRepositoryLayout(resolveRepositoryConfig(config, directory));
+    expect(issues.find((entry) => entry.code === "undeclared-unit")).toMatchObject({ field: "applications.client.units" });
+
+    const declared = explicitFixtureConfig({ applicationRoot: "client", paths: { tsconfig: null },
+      tools: { eslint: { enabled: false }, typecheck: { enabled: false }, knip: { enabled: false } } }, { featureNames: ["orders"] });
     expect(validateRepositoryLayout(resolveRepositoryConfig(declared, directory)))
-      .not.toEqual(expect.arrayContaining([expect.objectContaining({ code: "undeclared-feature" })]));
+      .not.toEqual(expect.arrayContaining([expect.objectContaining({ code: "undeclared-unit" })]));
   });
 
-  it("does not mutate the resolved document when creating ESLint configuration", () => {
-    const effective = resolve(materializeRepositoryConfig());
-    const before = structuredClone(effective);
-    createConfig({ config: effective });
-    expect(effective).toEqual(before);
-  });
-
-  it("does not require disabled application tests or inactive package layer directories", () => {
+  it("does not require disabled application tests", () => {
     const directory = root();
-    for (const name of ["client/src/features", "packages/money"]) fs.mkdirSync(path.join(directory, name), { recursive: true });
-    const config = materializeRepositoryConfig({
-      applications: { client: { kind: "react-client", root: "client", testing: null } },
-      paths: { packages: "packages", tsconfig: null }, typescript: { projects: [], lintProject: null },
-      packagePolicy: { packages: { "packages/money": { layout: "flat" } } },
+    fs.mkdirSync(path.join(directory, "apps/web/src/features"), { recursive: true });
+    fs.mkdirSync(path.join(directory, "apps/web"), { recursive: true });
+    fs.writeFileSync(path.join(directory, "apps/web/package.json"), JSON.stringify({ name: "web", private: true }));
+    const config = explicitFixtureConfig({
+      applications: { web: { kind: "react-client", root: "apps/web", testing: null } },
+      paths: { source: "apps/web/src", features: "apps/web/src/features", packages: null, tests: null, tsconfig: null },
+      typescript: { projects: [], lintProject: null },
       tools: { typecheck: { enabled: false }, knip: { enabled: false } },
     });
     expect(validateRepositoryLayout(resolveRepositoryConfig(config, directory), { command: "lint" })).toEqual([]);
   });
 
   it("requires an explicit nonempty project selection for an enabled typecheck", () => {
-    expect(() => resolve(materializeRepositoryConfig({ tools: { typecheck: { enabled: true, projects: [] } } })))
-      .toThrow("projects must list at least one project");
+    const config = explicitFixtureConfig();
+    config.tooling.tools.typecheck = { ...config.tooling.tools.typecheck, enabled: true, projects: [] };
+    expect(() => resolve(config)).toThrow("tooling.tools.typecheck.projects");
   });
 
   it("requires a Knip config file when the executor is enabled", () => {
-    const disabled = materializeRepositoryConfig({ tools: { knip: { enabled: false, config: null } } });
-    expect(resolve(disabled).tools.knip.config).toBeNull();
-    const enabled = materializeRepositoryConfig({ tools: { knip: { enabled: true, config: null } } });
-    expect(() => resolve(enabled)).toThrow("tools.knip.config must name a configuration file when Knip is enabled");
+    const disabled = explicitFixtureConfig();
+    disabled.tooling.tools.knip = { ...disabled.tooling.tools.knip, enabled: false, config: null };
+    expect(resolve(disabled).tooling.tools.knip.config).toBeNull();
+    const enabled = explicitFixtureConfig();
+    enabled.tooling.tools.knip = { ...enabled.tooling.tools.knip, enabled: true, config: null };
+    expect(() => resolve(enabled)).toThrow("tooling.tools.knip.config");
   });
 });

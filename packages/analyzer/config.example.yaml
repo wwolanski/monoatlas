@@ -1,235 +1,159 @@
-# Complete explicit configuration for generic adoption.
-# init detects paths; config --proposal prepares reviewed updates without writing.
-# applications: null explicitly leaves application ownership unmanaged.
-paths:
-  # All paths are relative to the repository root, not to .repoatlas/.
-  # Production code scanned by ESLint and architecture checks.
-  source: src
-  # Required by the feature-layered architecture profile below. The directory
-  # does not need to exist yet; change this path to match the consumer layout.
-  features: src/features
-  # Optional workspace/package scope. Use null if packages/ does not exist.
-  packages: null
-  # Optional dedicated test directory: usually test, tests, or __tests__.
-  # Colocated *.test.* files are still recognized when this is null.
-  tests: null
-  # Primary production project detected by init; the RepoAtlas fallback is
-  # used only when the frontend has no tsconfig.
-  tsconfig: tsconfig.json
-
-alias: "@"
-
-ignores:
-  - "**/coverage/**"
-  - "**/dist/**"
-  - "**/node_modules/**"
-  - "tmp/**"
-
-typescript:
-  # One generated project keeps typed ESLint memory usage bounded.
-  lintProject: .repoatlas/tsconfig.eslint.json
-  # Existing app/test/script and shared-package projects detected by init.
-  projects:
-    - tsconfig.json
-    - tsconfig.e2e.json
-  # Repository-root-relative globs used by typed ESLint. `init` fills these
-  # from detected scopes; edit them if the layout is unusual.
-  manifest:
-    - "src/**/*.ts"
-    - "src/**/*.tsx"
-  defaultProjectFiles: []
-
-typeLocality:
-  ignoredPrefixes: []
-
-# Colocated *.test.* and __tests__ files are detected automatically. Under a
-# mirrored root, the first directory names the owning feature. External tests
-# remain ordinary public-API consumers.
-testing:
-  roots:
-    - path: test
-      ownership: mirrored
-    - path: e2e
-      ownership: external
-  externalPatterns:
-    - "**/{integration,e2e,contract,contracts,acceptance}/**/*.{cjs,cts,js,jsx,\
-      mjs,mts,ts,tsx}"
-  packages: null
-  filePatterns:
-    - "**/__tests__/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}"
-    - "**/{test,tests}/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}"
-    - "**/*.{test,spec}.{cjs,cts,js,jsx,mjs,mts,ts,tsx}"
-  supportPatterns:
-    - "**/{fixtures,mocks,__mocks__,testing}/**/*.{cjs,cts,js,jsx,mjs,mts,ts,ts\
-      x}"
-
-tools:
-  eslint:
-    enabled: true
-    # Node heap limit for ESLint in megabytes; set null to disable it.
-    maxOldSpaceSizeMb: 1536
-  typecheck:
-    # Init enables this when it detects frontend projects.
-    enabled: true
+# Complete explicit repository configuration. Paths in tooling are repository-root relative.
+catalogVersion: 1
+workspaces:
+  client:
+    root: client
+    manifest: client/package.json
+applications:
+  client:
+    workspaceId: client
+    profile:
+      id: react-client
+      version: 1
+    units:
+      - orders
+    architecture:
+      profile: feature-layered
+      version: 2
+      blueprint: feature-layered
+      layers:
+        domain: domain
+        application: application
+        infrastructure: infrastructure
+        ui: ui
+        composition: composition
+      decisions:
+        use-case-organization: flat
+        http-client: shared
+        api-operations: null
+        api-contracts: null
+        state-selectors: null
+        cache-invalidation: null
+        server-cache-library: null
+        state-engine: null
+        state-binding: null
+        state-access: null
+        ui-state-engine: null
+        ui-state-binding: null
+        ui-state-access: null
+        ui-state-selectors: null
+        ui-state-actions: null
+        workflow-engine: null
+        ui-hooks: directory
+        ui-model: colocated
+        ui-model-mappers: colocated
+        ui-model-formatters: colocated
+        state-subscriptions: null
+        ui-state-subscriptions: null
+        global-state-engine: null
+        global-state-selectors: null
+        global-state-binding: null
+        global-state-access: null
+        global-state-subscriptions: null
+        ui-local-state: components
+        global-style-organization: single-file
+      extensions:
+        backend-integration: false
+        client-state: false
+        server-cache: false
+        ui-state: false
+        workflow-state: false
+        global-state: false
+        global-styles: true
+        ports-and-adapters: false
+      features:
+        orders:
+          decisions:
+            use-case-organization: flat
+            api-operations: null
+            api-contracts: null
+            state-selectors: null
+            cache-invalidation: null
+            server-cache-library: null
+            state-engine: null
+            state-binding: null
+            state-access: null
+            ui-state-engine: null
+            ui-state-binding: null
+            ui-state-access: null
+            ui-state-selectors: null
+            ui-state-actions: null
+            workflow-engine: null
+            ui-hooks: directory
+            ui-model: colocated
+            ui-model-mappers: colocated
+            ui-model-formatters: colocated
+            state-subscriptions: null
+            ui-state-subscriptions: null
+            ui-local-state: components
+          extensions:
+            backend-integration: false
+            client-state: false
+            server-cache: false
+            ui-state: false
+            workflow-state: false
+            ports-and-adapters: false
+          presets: {}
+    testing: null
+    scaffolding: null
+    rules: {}
+packages: {}
+unmanaged: {}
+tooling:
+  paths:
+    source: client/src
+    features: client/src/features
+    packages: null
+    tests: null
+    tsconfig: client/tsconfig.json
+  alias: "@"
+  ignores:
+    - "**/coverage/**"
+    - "**/dist/**"
+    - "**/external_repos/**"
+    - "**/_context/**"
+    - "**/node_modules/**"
+    - "**/playwright-report/**"
+    - "**/test-results/**"
+  typescript:
+    manifest:
+      - client/src/**/*.ts
+      - client/src/**/*.tsx
+    defaultProjectFiles: []
     projects:
-      - tsconfig.json
-      - tsconfig.e2e.json
-  knip:
-    enabled: true
-    config: .repoatlas/knip.json
-    # Used only for a nested package without a root workspace manifest.
-    # directory: client
-    project: tsconfig.json
-    directory: null
-  output:
-    format: text
-
-# rulePolicy: registry explicitly selects bundled rule defaults. Exception globs are relative to this
-# repository root and apply only to their own rule.
-rules:
-  # Local relative and canonical-alias imports must name the emitted suffix.
-  IMPORT-001:
-    options:
-      extensionMap:
-        .ts: .js
-        .tsx: .js
-        .mts: .mjs
-        .cts: .cjs
-        .js: .js
-        .jsx: .jsx
-        .mjs: .mjs
-        .cjs: .cjs
-      assetExtensions: preserve
-    enabled: true
-    severity: null
-    exceptions: []
-  # Relative module specifiers are forbidden inside paths.source by default.
-  # Set relativePolicy: allow-within-module to permit relative imports only
-  # within one configured feature. canonicalAlias inherits alias when omitted.
-  IMPORT-002:
-    options:
-      canonicalAlias: "@"
-      relativePolicy: forbid-all
-      files:
-        - "src/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}"
-    exceptions:
-      - "src/generated/**"
-    enabled: true
-    severity: null
-  # A feature consumer may use only these module-relative public entrypoints.
-  BOUNDARY-007:
-    options:
-      entrypoints: [ index.ts, index.tsx, index.js, index.jsx ]
-    enabled: true
-    severity: null
-    exceptions: []
-  # Internal code cannot import its own public entrypoint. Keep contract-test
-  # exceptions narrow and scoped to this rule.
-  BOUNDARY-016:
-    options:
-      entrypoints: [ index.ts, index.tsx, index.js, index.jsx ]
-    exceptions:
-      - "src/features/*/__contract__/public-api.test.ts"
-    enabled: true
-    severity: null
-  # Shared code must remain independent of features, including their public
-  # APIs and types. Pass feature-specific data or callbacks into shared.
-  BOUNDARY-019:
-    enabled: true
-    severity: null
-    options: {}
-    exceptions: []
-  # Keep application wiring in <paths.source>/app; inject implementations
-  # into shared through contracts owned by shared.
-  BOUNDARY-020:
-    enabled: true
-    severity: null
-    options: {}
-    exceptions: []
-  # Warn when a feature export exists only for module-owned tests. Keep this a
-  # warning because published consumers may live outside the repository.
-  TEST-002:
-    severity: warning
-    enabled: true
-    options: {}
-    exceptions: []
-  # Requires paths.source by default. Set directory: src to require root src/.
-  STRUCTURE-001:
-    options:
-      directory: src
-    enabled: true
-    severity: null
-    exceptions: []
-  QUALITY-001:
-    severity: warning
-    options:
-      maxLines: 999
-    exceptions: []
-    enabled: true
-applications: null
-architecture:
-  profile: feature-layered
-  version: 2
-  blueprint: feature-layered
-  layers:
-    domain: domain
-    application: application
-    infrastructure: infrastructure
-    ui: ui
-    composition: composition
-  decisions:
-    use-case-organization: flat
-    http-client: shared
-    api-operations: null
-    api-contracts: null
-    state-selectors: null
-    cache-invalidation: null
-    server-cache-library: null
-    state-engine: null
-    state-binding: null
-    state-access: null
-    ui-state-engine: null
-    ui-state-binding: null
-    ui-state-access: null
-    ui-state-selectors: null
-    ui-state-actions: null
-    workflow-engine: null
-    ui-hooks: directory
-    ui-model: colocated
-    ui-model-mappers: colocated
-    ui-model-formatters: colocated
-    state-subscriptions: null
-    ui-state-subscriptions: null
-    global-state-engine: null
-    global-state-selectors: null
-    global-state-binding: null
-    global-state-access: null
-    global-state-subscriptions: null
-    ui-local-state: components
-    global-style-organization: single-file
-  extensions:
-    ports-and-adapters: false
-    backend-integration: false
-    client-state: false
-    server-cache: false
-    ui-state: false
-    workflow-state: false
-    global-state: false
-    global-styles: true
-  features: {}
-packagePolicy:
-  enabled: true
-  defaultLayout: flat
-  typeLocality: false
-  packages: {}
-rulePolicy: registry
-scaffolding: null
-configVersion: 1
-
-# Example:
-# rules:
-#   "RULE-ID":
-#     enabled: true
-#     exceptions:
-#       - src/legacy/**
-#   "ANOTHER-RULE": false
+      - client/tsconfig.json
+    lintProject: client/tsconfig.json
+  typeLocality:
+    ignoredPrefixes: []
+  testing:
+    packages: null
+    roots: []
+    filePatterns:
+      - "**/__tests__/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}"
+      - "**/{test,tests}/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}"
+      - "**/*.{test,spec}.{cjs,cts,js,jsx,mjs,mts,ts,tsx}"
+    externalPatterns:
+      - "**/{integration,e2e,contract,contracts,acceptance}/**/*.{cjs,cts,js,js\
+        x,mjs,mts,ts,tsx}"
+      - "**/*.{integration,e2e,contract,acceptance}.{test,spec}.{cjs,cts,js,jsx\
+        ,mjs,mts,ts,tsx}"
+    supportPatterns:
+      - "**/{fixtures,mocks,__mocks__,testing}/**/*.{cjs,cts,js,jsx,mjs,mts,ts,\
+        tsx}"
+  tools:
+    eslint:
+      enabled: true
+      maxOldSpaceSizeMb: 1536
+    typecheck:
+      enabled: false
+      projects:
+        - client/tsconfig.json
+    knip:
+      enabled: false
+      config: null
+      directory: null
+      project: .repoatlas/tsconfig.json
+    output:
+      format: text
+  rulePolicy: registry
+  rules: {}

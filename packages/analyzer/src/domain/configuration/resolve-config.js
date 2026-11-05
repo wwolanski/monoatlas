@@ -1,21 +1,24 @@
-import { resolveRepositoryConfig as resolveClientConfig } from "#src/domain/configuration/repository-config.js";
 import { resolveRepositoryModel } from "#src/domain/architecture/repository-model.js";
 import { validateRepositoryModelConfig } from "#src/domain/architecture/repository-model.js";
-import { validateExplicitRepositoryConfig as validateClientConfig } from "#src/domain/configuration/explicit-config.js";
-import { validateRepositoryConfigValues as validateClientValues } from "#src/domain/configuration/repository-config.js";
+import { ConfigurationContractError } from "#src/domain/configuration/explicit-config.js";
 
-/** Each version is interpreted by its own explicit contract, without migration. */
+/** Every repository uses the same explicit owner model; readers never migrate it. */
 export function resolveRepositoryConfig(parsed, directory) {
-  if (parsed?.configVersion !== 2) return resolveClientConfig(parsed, directory);
+  if (parsed === undefined) throw new ConfigurationContractError([{
+    field: ".repoatlas/config.yaml", code: "missing-configuration",
+    message: "Repository configuration is missing; no checks have run.",
+    hint: "Run repoatlas init, review the explicit owner declarations, then run check.",
+  }]);
+  const issues = validateRepositoryModelConfig(parsed);
+  if (issues.length) throw new ConfigurationContractError(issues);
   const model = resolveRepositoryModel(parsed);
   return { ...structuredClone(parsed), root: directory, model };
 }
 
-export function validateExplicitRepositoryConfig(parsed, options) {
-  return parsed?.configVersion === 2 ? validateRepositoryModelConfig(parsed) : validateClientConfig(parsed, options);
+export function validateExplicitRepositoryConfig(parsed) {
+  return validateRepositoryModelConfig(parsed);
 }
 
 export function validateRepositoryConfigValues(parsed) {
-  if (parsed?.configVersion === 2) { resolveRepositoryModel(parsed); return; }
-  validateClientValues(parsed);
+  resolveRepositoryModel(parsed);
 }

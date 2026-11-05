@@ -112,6 +112,6 @@ describe("Knip scaffold", () => {
     );
     expect(scaffoldReadme).toContain("Package workspaces are discovered");
     expect(scaffoldReadme).toContain("tools.knip.project: auto");
-    expect(scaffoldReadme).toContain("packagePolicy.defaultLayout: layered");
+    expect(scaffoldReadme).toContain("Package policy belongs to each package owner.");
   });
 });

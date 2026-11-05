@@ -42,6 +42,17 @@ function fixture(manager = "npm") {
 }
 
 describe("R2 workspace discovery", () => {
+  it("ignores installer links inside workspace node_modules without following them", () => {
+    const { root, inventory } = fixture();
+    const installed = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-installed-link-")); roots.push(installed);
+    write(installed, "package.json", { name: "installed-link-target" });
+    write(installed, "src/should-not-be-observed.ts", "export {};");
+    fs.symlinkSync(installed, path.join(root, "services/api/node_modules"), "dir");
+    const result = inventory();
+    expect(result.issues.filter(({ code }) => code === "source-symlink")).toEqual([]);
+    expect(result.files.some(({ path: filename }) => filename.includes("node_modules"))).toBe(false);
+  });
+
   it("rejects executor paths that escape the declared repository", () => {
     const config = repositoryModelConfig();
     config.tooling.typescript.projects = ["../outside/tsconfig.json"];
@@ -167,7 +178,10 @@ describe("R2 workspace discovery", () => {
     fs.unlinkSync(path.join(root, "services/api/src/new.ts"));
     expect(workspaceInputFingerprint(root)).toBe(before);
     fs.symlinkSync(path.join(root, "packages/nested/contracts/src"), path.join(root, "services/api/src/link"), "dir");
-    expect(inventory().issues).toEqual(expect.arrayContaining([expect.objectContaining({ code: "source-symlink" })]));
+    expect(fs.lstatSync(path.join(root, "services/api/src/link")).isSymbolicLink()).toBe(true);
+    const observed = inventory();
+    expect(observed.issues).toEqual([expect.objectContaining({ field: "services/api/src/link", code: "source-symlink" })]);
+    expect(observed.files.some(({ path: file }) => file.startsWith("services/api/src/link/"))).toBe(false);
   });
 });
 

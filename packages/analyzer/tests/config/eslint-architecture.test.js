@@ -13,6 +13,7 @@ const eslint = new ESLint({
   overrideConfig: createConfig({
     config: {
       root: rootDir,
+      featureNames: ["canvas"],
       paths: {
         features: "src/features",
         packages: null,

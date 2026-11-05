@@ -11,7 +11,7 @@ export default defineConfig({
   test: {
     // CLI integration fixtures start their own analyzers and TypeScript workers.
     // Bound outer concurrency to avoid exhausting resources on high-core hosts.
-    maxWorkers: 4,
+    maxWorkers: 1,
     projects: [
       { extends: true, test: { name: "packages", environment: "node",
         include: ["packages/*/tests/**/*.test.js", "tests/structure/**/*.test.js"] } },

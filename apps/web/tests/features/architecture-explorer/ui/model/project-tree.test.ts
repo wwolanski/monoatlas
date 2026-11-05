@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { createSeedDesign, createSeedProject } from "@repoatlas/analyzer/architecture";
 import { buildReferenceTree, filterReferenceTree } from "@web/features/architecture-explorer/ui/model/reference-tree.js";
-import { selectArchitectureExplorerSelection, selectProjectTreeEntries, selectTreeSource } from "@web/features/architecture-explorer/ui/state/selectors/selectors.js";
+import { selectActiveReference, selectArchitectureExplorerSelection, selectProjectTreeEntries, selectTreeSource } from "@web/features/architecture-explorer/ui/state/selectors/selectors.js";
 import { createArchitectureExplorerUIState } from "@web/features/architecture-explorer/ui/state/store/store.js";
 
 describe("project tree presentation", () => {
@@ -32,7 +32,7 @@ describe("project tree presentation", () => {
 
     expect(flattenPaths(filtered)).toEqual([]);
     expect(project.entries).toEqual(sourceEntries);
-    expect(new Set(project.entries.map((entry) => entry.owner))).toEqual(new Set(["repository", "orders", "billing"]));
+    expect(new Set(project.entries.map((entry) => entry.owner).filter(Boolean))).toEqual(new Set(["repository", "orders", "billing"]));
     expect(project.entries.some((entry) => entry.path.startsWith("client/tests/e2e/"))).toBe(true);
     expect(project.entries.some((entry) => entry.path.startsWith("packages/"))).toBe(true);
   });
@@ -53,6 +53,28 @@ describe("project tree presentation", () => {
     expect(output.some((node) => node.contentKind === "starter")).toBe(false);
     expect([...new Set(output.filter((node) => node.contentKind === "example").map((node) => node.exampleSet))]).toEqual(["product-filters"]);
     expect(contract.some((node) => node.contentKind === "starter" || node.contentKind === "example")).toBe(false);
+  });
+
+  it("keeps optional declared boundaries in the architecture tree when the seed omits empty folders", () => {
+    const project = createSeedProject(createSeedDesign({
+      featureNames: ["orders", "billing"],
+      architecture: {
+        extensions: { "ui-state": true },
+        decisions: { "ui-hooks": "directory" },
+        features: {
+          orders: { extensions: { "ui-state": true }, decisions: { "ui-hooks": "directory", "ui-state-engine": "zustand", "ui-state-binding": "direct" } },
+          billing: { extensions: { "ui-state": true }, decisions: { "ui-hooks": "directory", "ui-state-engine": "zustand", "ui-state-binding": "hooks" } },
+        },
+      },
+    }));
+    const reference = selectActiveReference(project, "orders");
+    expect(reference).toBeDefined();
+    const contract = selectTreeSource("reference", selectProjectTreeEntries(project), reference);
+
+    expect(project.entries.some((entry) => entry.path === "client/src/features/orders/ui/hooks")).toBe(false);
+    expect(contract).toContainEqual(expect.objectContaining({
+      nodeId: "feature.ui-hooks", owner: "orders", path: "client/src/features/orders/ui/hooks",
+    }));
   });
 
 });

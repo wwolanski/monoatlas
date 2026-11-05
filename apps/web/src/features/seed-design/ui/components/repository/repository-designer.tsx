@@ -95,7 +95,7 @@ export function RepositoryDesigner({ renderReview }: RepositoryDesignerProps): R
         <div className={styles.content}>
           {tab === "design" && <>
             <section className={styles.card} aria-label="Design import and configuration">
-              <h2>Versioned repository design</h2>
+              <h2>Repository design</h2>
               <p>Import a full design or edit the explicit configuration. Changes stay in this browser session. Analysis: not-run.</p>
               <label className={styles.field}>Import repository design<input type="file" accept=".json,application/json" onChange={(event) => {
                 const input = event.target;

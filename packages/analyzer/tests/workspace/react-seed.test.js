@@ -26,7 +26,7 @@ const createSeedDesign = (options = {}) => createSeedDesignForPaths({ applicatio
 const seedWorkspace = (root, options = {}) => seedWorkspaceForApplication(root, { applications: clientApplication, ...options });
 
 describe("React runtime seed", () => {
-  it("builds and checks the required React base with starters and examples disabled", () => {
+  it("builds the required React base and reports its unsupported static facts without errors", () => {
     const project = createSeedProject(createSeedDesign({
       featureNames: ["orders"],
       selection: { starters: false, examples: [] },
@@ -41,7 +41,8 @@ describe("React runtime seed", () => {
       paths: project.design.paths,
       featureName: "orders",
     });
-    const sourceBases = project.entries.filter((entry) => entry.contentKind === "base");
+    const sourceBases = project.entries.filter((entry) => entry.contentKind === "base" &&
+      reference.nodes.some((node) => node.nodeId === entry.nodeId));
     expect(sourceBases.length).toBeGreaterThan(0);
     for (const entry of sourceBases) {
       expect(entry).toMatchObject({ kind: "file", required: true, presence: "required" });
@@ -69,9 +70,19 @@ describe("React runtime seed", () => {
     });
     expect(check.status, `${check.stdout}\n${check.stderr}`).toBe(0);
     const report = JSON.parse(check.stdout);
+    expect(report.status).toBe("partial");
     expect(report.errors).toEqual([]);
     expect(report.diagnostics.filter((diagnostic) => diagnostic.severity === "error")).toEqual([]);
-    const manifest = JSON.parse(content["package.json"]);
+    expect(report.diagnostics.filter((diagnostic) => diagnostic.ruleId === "DEPS-002")).toEqual([
+      expect.objectContaining({
+        ruleId: "DEPS-002",
+        severity: "warning",
+        evidence: expect.objectContaining({ item: expect.objectContaining({ name: "@testing-library/user-event" }) }),
+      }),
+    ]);
+    expect(report.unknown).toEqual([]);
+    expect(report.execution.records.filter((record) => ["failed", "unknown"].includes(record.status))).toEqual([]);
+    const manifest = JSON.parse(content["client/package.json"]);
     expect(manifest.scripts).not.toHaveProperty("test");
     expect(manifest.scripts).not.toHaveProperty("test:e2e");
     expect(manifest.scripts.verify).not.toContain("npm test");
@@ -101,7 +112,7 @@ describe("React runtime seed", () => {
     const content = files(project);
     expect(project.entries.filter((entry) => entry.contentKind === "starter" || entry.contentKind === "example")).toEqual([]);
     expect(content["client/src/app/main.ts"]).not.toMatch(/TanStack|WorkflowProvider|ApplicationStateProvider|GlobalStateProvider/);
-    const dependencies = JSON.parse(content["package.json"]).dependencies;
+    const dependencies = JSON.parse(content["client/package.json"]).dependencies;
     expect(dependencies).toMatchObject({
       "@tanstack/query-core": expect.any(String),
       "@tanstack/react-query": expect.any(String),
@@ -144,7 +155,8 @@ describe("React runtime seed", () => {
       paths: project.design.paths,
       featureName: "orders",
     });
-    for (const entry of project.entries.filter((candidate) => candidate.contentKind === "base")) {
+    for (const entry of project.entries.filter((candidate) => candidate.contentKind === "base" &&
+      reference.nodes.some((node) => node.nodeId === candidate.nodeId))) {
       expect(entry).toMatchObject({ required: true, presence: "required" });
       expect(entry.reason).toMatchObject({ code: expect.any(String), message: expect.any(String) });
       const node = reference.nodes.find((candidate) => candidate.nodeId === entry.nodeId);
@@ -161,8 +173,8 @@ describe("React runtime seed", () => {
 
   it("always generates React and installs nothing during preview or generation", () => {
     const content = files(createSeedProject(createSeedDesign()));
-    expect(content["index.html"]).toContain("client/src/app/main.ts");
-    expect(JSON.parse(content["package.json"]).dependencies).toEqual(seedRuntimeCatalog["react-vite"].dependencies);
+    expect(content["client/index.html"]).toContain("/src/app/main.ts");
+    expect(JSON.parse(content["client/package.json"]).dependencies).toEqual(seedRuntimeCatalog["react-vite"].dependencies);
     const root = repository();
     const options = { featureName: "orders" };
     const preview = seedWorkspace(root, { ...options, dryRun: true });
@@ -173,10 +185,10 @@ describe("React runtime seed", () => {
     for (const entry of generated.projection.filter((entry) => entry.kind === "file")) {
       expect(fs.readFileSync(path.join(root, entry.path), "utf8")).toBe(entry.content);
     }
-    const manifest = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
+    const manifest = JSON.parse(fs.readFileSync(path.join(root, "client/package.json"), "utf8"));
     expect(manifest.dependencies).toEqual(seedRuntimeCatalog["react-vite"].dependencies);
     expect(manifest.devDependencies).toEqual({ ...seedRuntimeCatalog["react-vite"].devDependencies, ...clientTestingCatalog.devDependencies });
-    expect(loadConfig(root).scaffolding.runtime).toBe("react-vite");
+    expect(loadConfig(root).applications.client.scaffolding.runtime).toBe("react-vite");
     expect(seedWorkspace(root, options).files).toEqual([]);
     fs.writeFileSync(path.join(root, "client/src/app/main.ts"), "// My application\n");
     expect(() => seedWorkspace(root, options)).toThrow("different content");
@@ -190,8 +202,8 @@ describe("React runtime seed", () => {
     const configPath = path.join(root, ".repoatlas/config.yaml");
     const before = JSON.parse(fs.readFileSync(configPath, "utf8"));
     syncWorkspace(root);
-    expect(loadConfig(root).paths).toMatchObject(before.paths);
-    expect(loadConfig(root).testing.roots).toContainEqual({ path: "client/tests/features", ownership: "mirrored" });
+    expect(loadConfig(root).tooling.paths).toMatchObject(before.tooling.paths);
+    expect(loadConfig(root).tooling.testing.roots).toContainEqual({ path: "client/tests/features", ownership: "mirrored" });
   });
 
   it.each(["flat", "read-write"])("uses resolved roles with %s operations, renamed layers and multiple features", (organization) => {
@@ -276,24 +288,31 @@ describe("TanStack Query runtime seed", () => {
       selection: { examples: [{ id: "tanstack-query-orders", owner: "orders" }] },
     }));
     const content = files(project);
-    const manifest = JSON.parse(content["package.json"]);
+    const manifest = JSON.parse(content["client/package.json"]);
     expect(manifest.dependencies["@tanstack/query-core"]).toMatch(/^5\./);
     expect(manifest.dependencies["@tanstack/react-query"]).toMatch(/^5\./);
     expect(exampleFile(project, "tanstack-query-orders", "orders-queries")?.content).toContain("ordersQueryKey");
     expect(exampleFile(project, "tanstack-query-orders", "list-orders-api")?.content).toContain("/demo-api/orders/orders");
     expect(content["scripts/_orders-demo-api.example.js"]).toContain("export function ordersDemoApi()");
+    expect(content["client/vite.config.js"]).toContain('from "../scripts/_orders-demo-api.example.js"');
     expect(exampleFile(project, "tanstack-query-orders", "query-client-provider")?.content).toContain("QueryClientProvider");
     expect(content["client/src/app/main.ts"]).not.toContain("@tanstack/react-query");
     expect(content["client/src/app/main.ts"]).toContain("features/orders/index.js");
     expect(exampleFile(project, "tanstack-query-orders", "order.types")?.content).not.toContain("function nextOrderStatus");
     expect(exampleFile(project, "tanstack-query-orders", "order")?.content).toContain("nextOrderStatus");
-    expect(project.entries.filter((entry) => entry.contentKind === "base")
+    const reference = createReferenceArchitecture({
+      architecture: normalizeArchitecture(project.design.architecture),
+      paths: project.design.paths,
+      featureName: "orders",
+    });
+    expect(project.entries.filter((entry) => entry.contentKind === "base" &&
+      reference.nodes.some((node) => node.nodeId === entry.nodeId))
       .every((entry) => entry.required === true && entry.presence === "required")).toBe(true);
   });
 
   it("adds selected Query integration to the default React application without enabling its example", () => {
     const foundation = files(createSeedProject(createSeedDesign({ featureNames: ["orders"], architecture })));
-    const foundationManifest = JSON.parse(foundation["package.json"]);
+    const foundationManifest = JSON.parse(foundation["client/package.json"]);
     expect(foundationManifest.dependencies).toMatchObject({
       "@tanstack/query-core": expect.stringMatching(/^5\./),
       "@tanstack/react-query": expect.stringMatching(/^5\./),
@@ -303,7 +322,7 @@ describe("TanStack Query runtime seed", () => {
     expect(foundation["client/src/app/providers/query-client-provider.tsx"]).toContain("QueryClientProvider");
 
     const plain = files(createSeedProject(createSeedDesign({ runtime: "react-vite", featureNames: ["plain"] })));
-    expect(JSON.parse(plain["package.json"]).dependencies).toEqual(seedRuntimeCatalog["react-vite"].dependencies);
+    expect(JSON.parse(plain["client/package.json"]).dependencies).toEqual(seedRuntimeCatalog["react-vite"].dependencies);
   });
 
   it("generates only the integration provider unless its orders example is selected", () => {
@@ -319,7 +338,7 @@ describe("TanStack Query runtime seed", () => {
       templateId: "seed.runtime.tanstack-query.provider",
       reason: { code: "runtime-starter" },
     });
-    const manifest = JSON.parse(content["package.json"]);
+    const manifest = JSON.parse(content["client/package.json"]);
     expect(manifest.dependencies).toMatchObject({
       "@tanstack/query-core": expect.stringMatching(/^5\./),
       "@tanstack/react-query": expect.stringMatching(/^5\./),

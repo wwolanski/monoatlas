@@ -23,7 +23,10 @@ export const serverArchitectureSchema = object({ profile: { const: "module-layer
 serverArchitectureSchema.properties.fastify = fastifyConfigSchema;
 
 export const serverPathInside = (parent, child) => typeof child === "string" && typeof parent === "string" &&
-  (child === parent || child.startsWith(`${parent}/`));
+  (child === parent || (parent === "."
+    ? child.length > 0 && !child.startsWith("/") && !child.split("/").some((part) => part === "." || part === "..")
+    : child.startsWith(`${parent}/`)));
+const joinServerPath = (parent, child) => parent === "." ? child : `${parent}/${child}`;
 const normalized = (value) => typeof value === "string" && value.length > 0 &&
   !/[\\:*?{}\u005B\u005D]/.test(value) && value.split("/").every((part) => part && part !== "." && part !== ".." && !part.startsWith(".") && !["node_modules", "dist", "coverage"].includes(part));
 const overlaps = (left, right) => serverPathInside(left, right) || serverPathInside(right, left);
@@ -71,10 +74,10 @@ export function resolveServerLocation(app, path) {
       path: role ? `${unit.path}/${app.roles[role]}` : unit.path };
   }
   const directory = Object.entries(app.architecture.directories).find(([key, value]) =>
-    !["source", "units", "tests"].includes(key) && serverPathInside(`${app.root}/${value}`, path));
+    !["source", "units", "tests"].includes(key) && serverPathInside(joinServerPath(app.root, value), path));
   return { unit: null, role: directory?.[0] === "shared" ? "shared" : directory ? `app-${directory[0]}` : null,
     entryRole: null, portsAndAdapters: false, isPort: false, isAdapter: false, technical: false,
-    path: directory ? `${app.root}/${directory[1]}` : app.root };
+    path: directory ? joinServerPath(app.root, directory[1]) : app.root };
 }
 
 export function serverPortBoundaryContexts(app) {

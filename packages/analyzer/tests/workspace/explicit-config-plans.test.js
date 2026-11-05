@@ -2,12 +2,14 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { parse } from "yaml";
 import { applyRepositoryChangePlan } from "@repoatlas/analyzer";
 import { loadConfig } from "@repoatlas/analyzer/config";
 import { planRepositoryChange, seedWorkspace } from "@repoatlas/analyzer/workspace";
 import { linkWorkspaceNodeModules } from "@tests/helpers/link-workspace-node-modules.js";
 
 const roots = [];
+const appScope = { kind: "application", applicationId: "client" };
 
 function fixture() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-explicit-plan-"));
@@ -24,18 +26,18 @@ describe("plans preserve explicit architecture configuration", () => {
     const root = fixture();
 
     const statePlan = planRepositoryChange({ root, change: {
-      kind: "configure-state", scope: { kind: "repository" }, extensions: { "global-state": true },
+      kind: "configure-state", scope: appScope, extensions: { "global-state": true },
     } });
-    expect(statePlan.targetContract.architecture.extensions).toHaveProperty("global-state", true);
+    expect(statePlan.targetContract.applications.client.architecture.extensions).toHaveProperty("global-state", true);
     expect(await applyRepositoryChangePlan({ root, plan: statePlan })).toMatchObject({ ok: true });
     expect(() => loadConfig(root)).not.toThrow();
 
     const featurePlan = planRepositoryChange({ root, change: {
-      kind: "add-feature", feature: "billing", extensions: { "backend-integration": true },
+      kind: "add-feature", scope: appScope, feature: "billing", extensions: { "backend-integration": true },
       decisions: { "api-contracts": "dto" },
       presets: { "backend-integration": { preset: "advanced", version: 1 } },
     } });
-    expect(featurePlan.targetContract.architecture.features.billing).toMatchObject({
+    expect(featurePlan.targetContract.applications.client.architecture.features.billing).toMatchObject({
       decisions: { "api-contracts": "dto" }, extensions: { "backend-integration": true },
       presets: { "backend-integration": { preset: "advanced", version: 1 } },
     });
@@ -48,16 +50,18 @@ describe("plans preserve explicit architecture configuration", () => {
     expect(() => loadConfig(root)).not.toThrow();
 
     const testingPlan = planRepositoryChange({ root, change: {
-      kind: "configure-tests", scope: { kind: "application", application: "client" }, testing: { coverage: "none" },
+      kind: "configure-tests", scope: { kind: "application", applicationId: "client" },
+      testing: { runner: "vitest", layout: "mirrored", environment: "jsdom", coverage: "none" },
     } });
-    expect(testingPlan.targetContract.architecture).toEqual(featurePlan.targetContract.architecture);
+    expect(testingPlan.targetContract.applications.client.architecture).toEqual(featurePlan.targetContract.applications.client.architecture);
     expect(await applyRepositoryChangePlan({ root, plan: testingPlan })).toMatchObject({ ok: true });
 
-    const loaded = loadConfig(root);
-    expect(loaded.architecture.features).toHaveProperty("orders");
-    expect(loaded.architecture.features).toHaveProperty("billing");
-    expect(loaded.architecture.features.billing.extensions).toHaveProperty("server-cache", false);
-    expect(loaded.architecture.decisions).toHaveProperty("global-state-engine", "react");
+    expect(() => loadConfig(root)).not.toThrow();
+    const loaded = parse(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8"));
+    expect(loaded.applications.client.architecture.features).toHaveProperty("orders");
+    expect(loaded.applications.client.architecture.features).toHaveProperty("billing");
+    expect(loaded.applications.client.architecture.features.billing.extensions).toHaveProperty("server-cache", false);
+    expect(loaded.applications.client.architecture.decisions).toHaveProperty("global-state-engine", "react");
     expect(loaded.applications.client.testing.coverage).toBe("none");
   }, 30000);
 });

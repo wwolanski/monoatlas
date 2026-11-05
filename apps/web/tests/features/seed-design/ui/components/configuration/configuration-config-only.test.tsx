@@ -9,11 +9,11 @@ describe("configuration-only decision navigation", () => {
   it("edits through the configuration picker and returns from policy effects to an editable configuration", async () => {
     const user = userEvent.setup();
     render(<Theme><SeedDesignFeature>{({ sidebar }) => sidebar}</SeedDesignFeature></Theme>);
-    await user.click(screen.getByRole("tab", { name: "Application", exact: true }));
+    await user.click(screen.getByRole("tab", { name: /^Application$/ }));
 
     const picker = screen.getByRole("combobox", { name: "Use-case organization" });
     await user.click(picker);
-    await user.click(screen.getByRole("radio", { name: "Read / write", exact: true }));
+    await user.click(screen.getByRole("radio", { name: /^Read \/ write$/ }));
     expect(screen.getByRole("combobox", { name: "Use-case organization" })).toHaveTextContent("Read / write");
 
     const trigger = screen.getByRole("button", { name: "Policy effects for Use-case organization" });

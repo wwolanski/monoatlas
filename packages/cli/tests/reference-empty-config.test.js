@@ -28,6 +28,23 @@ describe("informational reference on an uninitialized repository", () => {
     const root = temporaryRoot();
     fs.mkdirSync(path.join(root, ".repoatlas"));
     fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), "configVersion: 1\n");
-    await expect(runRepoAtlas({ root, argv: ["reference"], write() {} })).rejects.toThrow(/incomplete or invalid explicit configuration/);
+    await expect(runRepoAtlas({ root, argv: ["reference"], write() {} })).rejects.toThrow(/Invalid repository model/);
+  });
+
+  it("switches from a pure catalog reference to the canonical owner model when config exists", async () => {
+    const root = temporaryRoot();
+    await runRepoAtlas({ root, argv: ["seed", "--feature", "orders"], write() {} });
+
+    const output = [];
+    const result = await runRepoAtlas({ root, argv: ["reference", "--format=json"], write: (value) => output.push(value) });
+
+    expect(result.ok).toBe(true);
+    expect(result.reference.catalogVersion).toBe(1);
+    expect(result.reference.applications).toContainEqual(expect.objectContaining({ id: "client", root: "client",
+      units: expect.arrayContaining([expect.objectContaining({ id: "orders" })]) }));
+    expect(result.reference).not.toHaveProperty("nodes");
+    expect(JSON.parse(output.join(""))).toEqual(result.reference);
+    await expect(runRepoAtlas({ root, argv: ["reference", "--feature", "orders"], write() {} }))
+      .rejects.toThrow(/each declared application and unit/);
   });
 });

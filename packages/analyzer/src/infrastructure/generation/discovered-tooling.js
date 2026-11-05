@@ -1,6 +1,9 @@
-import { materializeRepositoryConfig } from "#src/domain/architecture/repository-configuration.js";
-import { parseDocument } from "yaml";
+import fs from "node:fs";
 import path from "node:path";
+import { parseDocument, stringify } from "yaml";
+import { materializeRepositoryConfig, materializeRepositoryTooling } from "#src/domain/architecture/repository-configuration.js";
+import { normalizeClientTesting } from "#src/domain/architecture/client-testing.js";
+import { materializeArchitecture } from "#src/domain/architecture/explicit-architecture.js";
 import ts from "typescript";
 
 const REPOATLAS_TSCONFIG = ".repoatlas/tsconfig.json";
@@ -177,7 +180,39 @@ export function isLegacyScaffoldTsconfig(contents, layout) {
   );
 }
 
-export function createScaffoldConfig(layout) {
+function packageManifest(root, directory) {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(root, directory, "package.json"), "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+function ownerId(root, used) {
+  const hint = root === "." ? "defaultclient" : path.posix.basename(root);
+  let id = String(hint)
+    .toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "") || "workspace";
+  if (!/^[a-z]/.test(id)) id = `workspace-${id}`;
+  const base = id;
+  let suffix = 2;
+  while (used.has(id)) id = `${base}-${suffix++}`;
+  used.add(id);
+  return id;
+}
+
+function childDirectories(root, scope) {
+  if (!scope) return [];
+  try {
+    return fs.readdirSync(path.join(root, scope), { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name)
+      .sort();
+  } catch {
+    return [];
+  }
+}
+
+export function createScaffoldConfig(layout, repositoryRoot = process.cwd()) {
   const manifest = unique([
     ...manifestPatterns(layout),
     ...(layout.typescriptManifest ?? []),
@@ -205,10 +240,6 @@ export function createScaffoldConfig(layout) {
     : REPOATLAS_ESLINT_TSCONFIG;
   const eslintMemoryLimit =
     typescriptProjects.length > 1 || layout.packages ? 4096 : 1536;
-  const unmanagedScopes = layout.unmanagedScopes ?? [];
-  const unmanagedIgnores = unmanagedScopes
-    .map((scope) => `  - ${yamlString(`${scope}/**`)}`)
-    .join("\n");
   const testRootsYaml = testRoots.length
     ? testRoots
         .map(
@@ -218,7 +249,7 @@ export function createScaffoldConfig(layout) {
         .join("\n")
     : "    []";
 
-  const source = `# RepoAtlas configuration. All paths below are relative to the repository root.
+  const source = `# RepoAtlas tooling defaults. Paths are relative to the repository root.
 # RepoAtlas detects these scopes during init, but you can adjust them when the
 # repository uses a different layout. Use null for an optional scope that does
 # not exist. A test scope means a dedicated test directory; colocated tests do
@@ -247,7 +278,6 @@ ignores:
   - "**/dist/**"
   - "**/node_modules/**"
   - "tmp/**"
-${unmanagedIgnores ? `${unmanagedIgnores}\n` : ""}
 
 typescript:
   # Typed ESLint uses one generated project to avoid loading many overlapping
@@ -295,15 +325,57 @@ rules:
       maxLines: 999
     exceptions: []
 `;
-  const document = parseDocument(source);
-  const complete = materializeRepositoryConfig(document.toJS());
-  const fill = (value, keys = []) => {
-    for (const [key, item] of Object.entries(value)) {
-      const target = [...keys, key];
-      if (!document.hasIn(target)) document.setIn(target, item);
-      else if (item && typeof item === "object" && !Array.isArray(item)) fill(item, target);
-    }
+  const flat = materializeRepositoryTooling(parseDocument(source).toJS(), {
+    featureNames: childDirectories(repositoryRoot, layout.features),
+  });
+  const directories = unique([
+    ...(layout.workspaceDirectories ?? []),
+    ...(layout.frontendRoot && fs.existsSync(path.join(repositoryRoot, layout.frontendRoot, "package.json"))
+      ? [layout.frontendRoot] : []),
+  ]).sort();
+  const workspaces = {};
+  const applications = {};
+  const usedIds = new Set();
+  const appManifest = packageManifest(repositoryRoot, layout.frontendRoot ?? ".");
+  const appDependencies = {
+    ...(appManifest?.dependencies ?? {}),
+    ...(appManifest?.devDependencies ?? {}),
+    ...(appManifest?.peerDependencies ?? {}),
   };
-  fill(complete);
-  return document.toString();
+  const hasReactEvidence = ["react", "react-dom", "react-native"].some((name) => Object.hasOwn(appDependencies, name));
+  let applicationWorkspaceId = null;
+  for (const workspaceRoot of directories) {
+    if (workspaceRoot !== layout.frontendRoot || !hasReactEvidence) continue;
+    const id = ownerId(workspaceRoot, usedIds);
+    workspaces[id] = { root: workspaceRoot,
+      manifest: workspaceRoot === "." ? "package.json" : `${workspaceRoot}/package.json` };
+    applicationWorkspaceId = id;
+    const units = childDirectories(repositoryRoot, layout.features);
+    applications[id] = {
+      workspaceId: id,
+      profile: { id: "react-client", version: 1 },
+      units,
+      architecture: materializeArchitecture({ version: 2 }, { featureNames: units }),
+      testing: normalizeClientTesting(flat.testing.client ?? {}),
+      scaffolding: null,
+      rules: {},
+    };
+  }
+  // Keep the generated React app explicit even when its package manifest is
+  // the repository root; a root package is a declared workspace by definition.
+  if (hasReactEvidence && layout.frontendRoot === "." && !applicationWorkspaceId) {
+    const id = ownerId(".", usedIds);
+    workspaces[id] = { root: ".", manifest: "package.json" };
+    applications[id] = {
+      workspaceId: id,
+      profile: { id: "react-client", version: 1 },
+      units: childDirectories(repositoryRoot, layout.features),
+      architecture: materializeArchitecture({ version: 2 }, { featureNames: childDirectories(repositoryRoot, layout.features) }),
+      testing: normalizeClientTesting(flat.testing.client ?? {}),
+      scaffolding: null,
+      rules: {},
+    };
+  }
+  const canonical = materializeRepositoryConfig({ workspaces, applications, packages: {}, unmanaged: {}, tooling: flat });
+  return stringify(canonical);
 }

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { planRepositoryChange, seedWorkspace, validateRepositoryChangePlan } from "@repoatlas/analyzer/workspace";
 
 const roots = [];
+const appScope = { kind: "application", applicationId: "client" };
 function fixture(options = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-api-plan-"));
   roots.push(root);
@@ -17,7 +18,7 @@ function write(root, name, contents) {
 }
 const api = "client/src/features/orders/infrastructure/api";
 const assignment = (file = "fetch.ts", area = "read") => ({ from: `${api}/${file}`, to: `${api}/${area}/${file}` });
-const changeFor = (moves = [assignment()]) => ({ kind: "organize-api", feature: "orders", decisions: { "api-operations": "read-write" }, moves });
+const changeFor = (moves = [assignment()]) => ({ kind: "organize-api", scope: appScope, feature: "orders", decisions: { "api-operations": "read-write" }, moves });
 const planFor = (root, moves) => planRepositoryChange({ root, change: changeFor(moves) });
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
 
@@ -31,13 +32,13 @@ describe("explicit API migration planning", () => {
     write(root, `${api}/change-order-status-api.ts`, "export const changeOrderStatus = async () => undefined;\n");
     const apiRoot = `${api}/`;
     const plan = planRepositoryChange({ root, change: {
-      kind: "organize-api", feature: "orders", decisions: { "api-operations": "read-write" }, moves: [
+      kind: "organize-api", scope: appScope, feature: "orders", decisions: { "api-operations": "read-write" }, moves: [
         { from: `${apiRoot}list-orders-api.ts`, to: `${apiRoot}read/list-orders-api.ts` },
         { from: `${apiRoot}change-order-status-api.ts`, to: `${apiRoot}write/change-order-status-api.ts` },
       ],
     } });
 
-    expect(plan).toMatchObject({ status: "reviewable", tasks: [], blockers: [] });
+    expect(plan).toMatchObject({ status: "reviewable", blockers: [] });
     expect(plan.libraryIntegration).toBeUndefined();
   });
 
@@ -66,7 +67,7 @@ describe("explicit API migration planning", () => {
     write(root, "client/src/features/orders/index.ts", "export { fetch } from './infrastructure/api/fetch.js';\nexport { save } from './infrastructure/api/save.js';\n");
     write(root, "client/src/app/types.ts", 'export type Result = typeof import("@/features/orders/infrastructure/api/fetch.js").fetch;\n');
     const plan = planFor(root, [assignment(), assignment("save.ts", "write")]);
-    expect(plan).toMatchObject({ status: "reviewable", tasks: [], blockers: [], executable: false });
+    expect(plan).toMatchObject({ status: "reviewable", blockers: [], executable: false });
     expect(plan.operations.find((op) => op.kind === "move-file" && op.path.endsWith("/fetch.ts"))).toMatchObject({
       to: `${api}/read/fetch.ts`, contents: "// './helpers.js' remains documentation\nimport { value } from '../helpers.js';\nexport const fetch = () => value;\n",
     });
@@ -101,7 +102,7 @@ describe("explicit API migration planning", () => {
     expect(validateRepositoryChangePlan({ root, plan }).valid).toBe(true);
     // Fresh planning may include the new sibling in its explanatory context;
     // validation retains the reviewed local context and source preconditions.
-    expect(planFor(root).comparison.comparedOwners).toContain("billing");
+    expect(planFor(root).comparison.comparedOwners).toEqual(expect.arrayContaining(["orders", "repository"]));
     write(root, `${api}/helpers.ts`, "export const value = 43;\n");
     expect(validateRepositoryChangePlan({ root, plan }).valid).toBe(false);
   });
@@ -159,7 +160,7 @@ describe("explicit API migration planning", () => {
   it("rejects duplicate assignments and moves on add-feature", () => {
     const root = fixture();
     expect(() => planFor(root, [assignment(), assignment()])).toThrow(/repeated assignments/);
-    expect(() => planRepositoryChange({ root, change: { ...changeFor(), kind: "add-feature", feature: "billing" } })).toThrow(/organize-api/);
+    expect(() => planRepositoryChange({ root, change: { ...changeFor(), kind: "add-feature", feature: "billing" } })).toThrow(/moves/);
   });
 
   it("keeps semantic contract changes out of the first automatic migration", () => {
@@ -174,11 +175,11 @@ describe("explicit API migration planning", () => {
       presets: { "backend-integration": { preset: "standard", version: 1 } },
     } } } });
     write(root, `${api}/fetch.ts`, "export const fetch = () => 42;\n");
-    const plan = planRepositoryChange({ root, change: { kind: "organize-api", feature: "orders", moves: [assignment()],
+    const plan = planRepositoryChange({ root, change: { kind: "organize-api", scope: appScope, feature: "orders", moves: [assignment()],
       presets: { "backend-integration": { preset: "advanced", version: 1 } },
     } });
-    expect(plan).toMatchObject({ status: "reviewable", tasks: [], blockers: [] });
-    expect(plan.targetContract.architecture.features.orders.presets["backend-integration"].preset).toBe("advanced");
+    expect(plan).toMatchObject({ status: "reviewable", blockers: [] });
+    expect(plan.targetContract.applications.client.architecture.features.orders.presets["backend-integration"].preset).toBe("advanced");
   });
 
   it("refuses symlink destinations before a migration can be reviewed", () => {

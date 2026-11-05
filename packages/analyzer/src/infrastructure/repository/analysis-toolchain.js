@@ -255,7 +255,9 @@ export function describeAnalysisToolchain({ root, inventory, projects = [] } = {
   for (const project of projects ?? []) {
     const projectPath = typeof project.path === "string" ? project.path : null;
     const workspaceId = typeof project.workspaceId === "string" ? project.workspaceId :
-      inventory?.nodes?.find((node) => typeof projectPath === "string" && (projectPath === node.root || projectPath.startsWith(`${node.root}/`)))?.id ?? "$root";
+      inventory?.nodes?.filter((node) => typeof projectPath === "string" &&
+        (node.root === "." || projectPath === node.root || projectPath.startsWith(`${node.root}/`)))
+        .sort((left, right) => right.root.length - left.root.length)[0]?.id ?? "$root";
     if (!projectPath) {
       providers.push(unresolvedProvider({ workspaceId, name: "typescript", requiredRange: typescriptRange,
         message: "TypeScript project has no repository-relative path." }));

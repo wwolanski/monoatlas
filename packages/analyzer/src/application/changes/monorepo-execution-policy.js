@@ -5,9 +5,11 @@ export function eligibleMonorepoPlan(plan, fingerprint) {
   const fail = (message) => [{ code: "unsupported-operation", message }];
   if (!monorepoChangeKinds.includes(plan.change.kind) || plan.monorepoChange?.apiVersion !== "repoatlas.monorepo-change/v1" ||
       plan.monorepoChange.kind !== plan.change.kind || !Array.isArray(plan.monorepoChange.configurationPaths)) return fail("Expected a complete reviewed monorepo change.");
+  if (plan.policies?.controls?.length || plan.policies?.requiresSeparateReview) return [{
+    code: "policy-review-required", message: "Policy controls require separate review.",
+  }];
   if (!["reviewable", "requires-work"].includes(plan.status) || plan.blockers?.length || !plan.operations?.length ||
       plan.status === "reviewable" && plan.tasks?.length) return [{ code: "plan-not-automatic", message: "Resolve blockers and review the remaining tasks before applying this plan." }];
-  if (plan.policies?.controls?.length || plan.policies?.requiresSeparateReview) return fail("Policy controls require separate review.");
   const entries = new Map(plan.preconditions.map((entry) => [entry.path, entry]));
   const outputs = new Set();
   const sources = new Set();
@@ -29,7 +31,9 @@ export function eligibleMonorepoPlan(plan, fingerprint) {
     } else if (["update-file", "move-file"].includes(op.kind)) {
       if (source?.kind !== "file" || source.fingerprint !== op.sourceFingerprint) return fail("Updates and moves require matching source fingerprints.");
       if (op.kind === "move-file") {
-        if (!["rename-owner", "extract-package"].includes(plan.change.kind) || sources.has(op.path) ||
+        const applicationApiMove = plan.change.kind === "organize-api" && plan.change.scope?.kind === "application" &&
+          plan.change.scope.applicationId === plan.scope?.application && plan.scope?.feature === plan.change.feature;
+        if (!(["rename-owner", "extract-package"].includes(plan.change.kind) || applicationApiMove) || sources.has(op.path) ||
             entries.get(op.to)?.kind !== "missing" || op.path.toLowerCase() === op.to.toLowerCase()) return fail("Moves require distinct, absent, non-case-only destinations.");
         sources.add(op.path);
       }

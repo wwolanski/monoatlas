@@ -8,13 +8,18 @@ const testFile = /\.(?:test|spec)\.[cm]?[jt]sx?$/i;
 export function planClientTesting({ root, config, proposed, comparison, work, operations }) {
   const { change, observation } = comparison;
   if (change.kind !== "configure-tests") return null;
-  const applicationId = change.scope.application;
+  const applicationId = change.scope.applicationId;
   const application = resolveClientApplication(proposed.applications);
   if (application.id !== applicationId) throw new TypeError(`The configured test target "${applicationId}" is not the declared application "${application.id}".`);
   const selection = application.testing;
   if (!selection) throw new TypeError(`Application "${applicationId}" has no normalized client testing selection.`);
   const coverage = selection.coverage;
-  const plan = comparison.clientTesting ?? resolveClientTesting(proposed.paths, selection);
+  const resolvedPlan = comparison.clientTesting ?? resolveClientTesting(proposed.paths, selection);
+  const applicationRoot = application.root === "." ? "" : application.root;
+  const viteConfigPath = [applicationRoot, "vite.config.js"].filter(Boolean).join("/");
+  const vitestConfigPath = [applicationRoot, "vitest.config.js"].filter(Boolean).join("/");
+  const manifestPath = [applicationRoot, "package.json"].filter(Boolean).join("/");
+  const plan = { ...resolvedPlan, configFile: vitestConfigPath, manifest: manifestPath };
   const observed = new Map(observation.entries.map((entry) => [entry.path, entry]));
   const task = (code, message, fields = {}) => work.tasks.push({ code, message, automatic: false, application: applicationId, ...fields });
   const record = (file) => {
@@ -37,16 +42,20 @@ export function planClientTesting({ root, config, proposed, comparison, work, op
   const write = (file, contents, reason) => {
     const state = observed.get(file) ?? operations.observeChangePath(root, file);
     if (state.kind !== "missing") return false;
-    if (!inside(plan.root, file) && file !== "vitest.config.js") return false;
+    if (!inside(plan.root, file) && file !== vitestConfigPath) return false;
     work.operations.push({ kind: "create-file", path: file, automatic: true, contents,
       contentFingerprint: operations.contentFingerprint(contents), reason: { code: "client-testing-seed", message: reason } });
     return true;
   };
 
-  const viteConfig = observed.get("vite.config.js") ?? record("vite.config.js");
-  const vitestConfig = observed.get("vitest.config.js") ?? record("vitest.config.js");
+  const viteConfig = observed.get(viteConfigPath) ?? record(viteConfigPath);
+  const vitestConfig = observed.get(vitestConfigPath) ?? record(vitestConfigPath);
   const setup = observed.get(plan.setupFile) ?? record(plan.setupFile);
-  const seed = operations.createClientTestingSeed({ paths: proposed.paths }, [], selection);
+  const localPath = (value) => applicationRoot && inside(applicationRoot, value)
+    ? operations.path.relative(applicationRoot, value) : value;
+  const localPaths = { ...proposed.paths, source: localPath(resolvedPlan.source),
+    features: resolvedPlan.featureRoot ? localPath(proposed.paths.features) : null, tests: localPath(resolvedPlan.root) };
+  const seed = operations.createClientTestingSeed({ paths: localPaths }, [], selection);
   scanTestRoot(plan.source);
   scanTestRoot(plan.root);
   if (config.paths.tests && config.paths.tests !== plan.root) {
@@ -63,14 +72,14 @@ export function planClientTesting({ root, config, proposed, comparison, work, op
   }
 
   if (viteConfig.kind !== "file") {
-    task("configure-vitest-runner", "Add a Vitest configuration that composes with the repository's actual Vite setup. RepoAtlas did not find a regular vite.config.js to compose safely.", { path: "vitest.config.js" });
+    task("configure-vitest-runner", "Add a Vitest configuration that composes with the application's actual Vite setup. RepoAtlas did not find a regular vite.config.js to compose safely.", { path: vitestConfigPath });
   } else if (vitestConfig.kind === "missing") {
-    write("vitest.config.js", seed.files["vitest.config.js"], "Vitest settings for mirrored client tests, jsdom, explicit imports, and the selected coverage mode.");
+    write(vitestConfigPath, seed.files["vitest.config.js"], "Vitest settings for mirrored client tests, jsdom, explicit imports, and the selected coverage mode.");
   } else if (vitestConfig.kind !== "file") {
-    work.blockers.push({ code: "vitest-config-collision", path: "vitest.config.js", actual: vitestConfig.kind,
+    work.blockers.push({ code: "vitest-config-collision", path: vitestConfigPath, actual: vitestConfig.kind,
       message: "Preserve the existing path and resolve its kind before configuring client tests." });
   } else {
-    task("merge-vitest-config", "Review the existing Vitest configuration and merge the client test include, E2E exclusion, jsdom environment, setup file, and coverage selection without replacing custom settings.", { path: "vitest.config.js" });
+    task("merge-vitest-config", "Review the existing Vitest configuration and merge the client test include, E2E exclusion, jsdom environment, setup file, and coverage selection without replacing custom settings.", { path: vitestConfigPath });
   }
 
   if (setup.kind === "missing") {
@@ -79,7 +88,7 @@ export function planClientTesting({ root, config, proposed, comparison, work, op
       reason: { code: "client-testing-seed", message: "Dedicated root for mirrored client tests." } });
     else if (rootState.kind !== "directory") work.blockers.push({ code: "client-test-root-collision", path: plan.root, actual: rootState.kind,
       message: "Preserve the existing path and resolve its kind before creating the client test setup file." });
-    write(plan.setupFile, seed.files[plan.setupFile], "Shared DOM cleanup and jest-dom matchers for client tests.");
+    write(plan.setupFile, seed.files[localPath(plan.setupFile)], "Shared DOM cleanup and jest-dom matchers for client tests.");
   } else if (setup.kind === "file") {
     task("review-client-test-setup", "Review the existing setup file and retain its custom behavior; the plan does not replace it.", { path: plan.setupFile });
   } else {
@@ -87,16 +96,9 @@ export function planClientTesting({ root, config, proposed, comparison, work, op
       message: "Preserve the existing path and resolve its kind before configuring client tests." });
   }
 
-  let directory = operations.path.dirname(plan.source);
-  let manifestPath = directory === "." ? "package.json" : `${directory}/package.json`;
-  let manifestState = record(manifestPath);
-  while (manifestState.kind === "missing" && directory !== ".") {
-    directory = operations.path.dirname(directory);
-    manifestPath = directory === "." ? "package.json" : `${directory}/package.json`;
-    manifestState = record(manifestPath);
-  }
+  const manifestState = record(manifestPath);
   const manifestDirectory = operations.path.dirname(manifestPath);
-  const configPath = operations.path.relative(manifestDirectory, "vitest.config.js") || "vitest.config.js";
+  const configPath = operations.path.relative(manifestDirectory, vitestConfigPath) || "vitest.config.js";
   const commands = {
     test: `vitest run --config ${configPath}`,
     watch: `vitest --config ${configPath}`,
@@ -128,7 +130,7 @@ export function planClientTesting({ root, config, proposed, comparison, work, op
   }
 
   task("review-client-test-types", `Review the TypeScript project configuration for application "${applicationId}" and include its test root so test files receive type checking.`,
-    { path: "tsconfig.json", application: applicationId, testsRoot: plan.root });
+    { path: [applicationRoot, "tsconfig.json"].filter(Boolean).join("/"), application: applicationId, testsRoot: plan.root });
   task("review-client-test-knip", `Review the repository Knip configuration and classify application "${applicationId}" test-only imports, setup files, and runner configuration without hiding production dead code.`,
     { path: "knip.json", application: applicationId, testsRoot: plan.root });
 

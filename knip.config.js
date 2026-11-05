@@ -26,7 +26,6 @@ export default {
         "!tests/fixtures/**"
       ],
       "entry": [
-        "src/infrastructure/repository/check-type-locality.mjs",
         "src/infrastructure/extensions/run-extension-check.mjs",
         "tests/**/*.test.js"
       ]

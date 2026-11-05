@@ -1,4 +1,5 @@
 import { isIgnoredPath } from "#src/infrastructure/repository/ignored-path.js";
+import { ignoredPathRuleIds } from "#src/domain/configuration/ignored-path.js";
 import { getControlCoverage } from "#src/domain/architecture/control-coverage.js";
 import { getRuleControl } from "#src/domain/rules/rule-controls.js";
 import { isRuleExcepted } from "#src/infrastructure/repository/rule-controls.js";
@@ -19,12 +20,13 @@ export function repositoryControlCoverage({ config, rules, reviews = [], path = 
   registry = lintMessageRegistry, execution = null, diagnostics = [], command = null,
   extension = null, stages = analysisStages, ruleApplications = null, eslintArgs = [] } = {}) {
   const builtinExecutors = new Set(availableStageExecutors(stages).map(executorKey));
-  // A v1 client projection cannot select the v2 server executor. Keep it out
-  // of this coverage join rather than letting its not-run state mask ESLint.
+  // React owner contexts cannot select the server executor. Keep its not-run
+  // state from masking the applicable client executors.
+  const clientContext = config.architecture?.profile === "feature-layered";
   const definitions = collectRuleDefinitions(registry).map(({ definition }) => definition)
-    .filter((definition) => config.configVersion !== 1 || !definition.executors.length ||
+    .filter((definition) => !clientContext || !definition.executors.length ||
       definition.executors.some((executor) => executor.rule !== "server-architecture"))
-    .map((definition) => config.configVersion === 1 ? { ...definition,
+    .map((definition) => clientContext ? { ...definition,
       executors: definition.executors.filter((executor) => executor.rule !== "server-architecture") } : definition);
   const controls = {};
   const exceptedRules = [];
@@ -46,10 +48,7 @@ export function repositoryControlCoverage({ config, rules, reviews = [], path = 
   }
   // An excluded parent excludes this target too. Glob matching stays in Node.
   const ignored = path !== null && isIgnoredPath(path, config.ignores);
-  const ignoredRules = ignored ? definitions.filter((definition) => definition.executors.length > 0 && definition.executors.every((executor) =>
-    eslintIntegrations.has(executor.integration) || executor.provider === "knip" ||
-    executor.integration === "native" && ["reference-structure", "style-policy", "file-lines", "test-only-public-export", "client-test-layout", "client-test-required-files", "client-test-tooling", "repository-symlink", "library-dependencies", "server-architecture"].includes(executor.rule)))
-    .map((definition) => definition.code) : [];
+  const ignoredRules = ignored ? ignoredPathRuleIds(definitions) : [];
   return getControlCoverage({ rules: rules ?? definitions.map((definition) => definition.code), reviews,
     path, definitions, controls, exceptedRules, ignoredRules, availableExecutors, unknownExecutors, providerStates, execution, diagnostics, ruleApplications });
 }

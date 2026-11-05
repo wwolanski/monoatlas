@@ -16,6 +16,7 @@ describe("API-002 flat config integration", () => {
       overrideConfig: createConfig({
         config: {
           root: projectRoot,
+          featureNames: ["canvas"],
           paths: {
             features: "src/features",
             packages: null,

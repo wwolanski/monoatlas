@@ -21,6 +21,7 @@ fs.writeFileSync(path.join(root, "tsconfig.json"), JSON.stringify({ compilerOpti
 async function lint(from, to, rules = {}, statement = "import", version = 2) {
   const eslint = new ESLint({ cwd: root, overrideConfigFile: true, overrideConfig: createConfig({ config: {
     root, architecture: { profile: "feature-layered", layers, version },
+    featureNames: ["cart"],
     paths: { source, features: `${source}/features`, packages: null, tests: null, tsconfig: "tsconfig.json" },
     typescript: { manifest: [`${source}/**/*.ts`] }, rules,
   } }) });

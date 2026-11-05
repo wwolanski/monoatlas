@@ -1,3 +1,6 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({ effectFacts: null, evaluation: null, portGraph: null }));
@@ -33,7 +36,9 @@ function input({ rules = {}, command = "repo", eslintArgs = [], files, ignores =
     paths: { source: "api/src", tests: "api/tests" }, architecture: { directories: { tests: "tests" } },
     roles: { domain: "domain" }, units: [{ id: "orders", path: "api/src/modules/orders", owner: { kind: "business-unit", applicationId: "api", unitId: "orders", workspaceId: "api" } }],
     rules };
-  return { root: "/repo", config: { model: { applications: [application] }, tooling: { rules: {}, ignores } },
+  return { root: "/repo", config: { model: { applications: [application] }, tooling: { rules: {
+    "TYPE-001": false, "TYPE-003": false, "TYPE-004": false,
+  }, ignores } },
     inventory: { files: files ?? [{ path: "api/src/modules/orders/domain/model.ts", workspaceId: "api",
       owner: { kind: "business-unit", applicationId: "api", unitId: "orders", workspaceId: "api" } }] },
     graph: { edges, unknown }, command, eslintArgs };
@@ -55,7 +60,7 @@ describe("workspace server analysis dispatch", () => {
       ["BOUNDARY-001", "api/src/modules/orders/domain/model.ts", 4],
       ["BOUNDARY-007", "api/src/modules/orders/domain/model.ts", 5],
     ]);
-    expect(selected.execution[0]).toMatchObject({ ruleId: "BOUNDARY-001", status: "completed", owner: { kind: "business-unit" } });
+    expect(selected.execution.find(({ ruleId }) => ruleId === "BOUNDARY-001")).toMatchObject({ status: "completed", owner: { kind: "business-unit" } });
     const templatedMessage = selected.diagnostics.find(({ ruleId }) => ruleId === "BOUNDARY-007").message;
     expect(templatedMessage).toContain("api/src/modules/orders/index.ts");
     expect(templatedMessage).not.toContain("{{entrypoint}}");
@@ -63,19 +68,19 @@ describe("workspace server analysis dispatch", () => {
 
     const disabled = runWorkspaceServerAnalysis(input({ rules: { "BOUNDARY-001": false } }));
     expect(disabled.diagnostics.map(({ ruleId }) => ruleId)).toEqual(["BOUNDARY-007"]);
-    expect(disabled.execution[0].status).toBe("disabled");
+    expect(disabled.execution.find(({ ruleId }) => ruleId === "BOUNDARY-001").status).toBe("disabled");
   });
 
   it("records source parser errors as failures and skips the stage for eslint-only", () => {
     state.effectFacts = { effects: [], unknown: [], errors: [{ stage: "server-architecture", field: "api/src/modules/orders/domain/model.ts", message: "Could not parse source." }] };
     const failed = runWorkspaceServerAnalysis(input());
     expect(failed.errors).toHaveLength(1);
-    expect(failed.execution[0].status).toBe("failed");
+    expect(failed.execution.find(({ ruleId }) => ruleId === "BOUNDARY-001").status).toBe("failed");
 
     const skipped = runWorkspaceServerAnalysis(input({ command: "lint", eslintArgs: ["--eslint-only"] }));
     expect(skipped.diagnostics).toEqual([]);
     expect(skipped.server.portsAndAdapters.status).toBe("not-run");
-    expect(skipped.execution[0].status).toBe("not-selected");
+    expect(skipped.execution.find(({ ruleId }) => ruleId === "BOUNDARY-001").status).toBe("not-selected");
   });
 
   it("limits observed scope to eligible files and excludes ignored imports from evaluation", () => {
@@ -88,13 +93,88 @@ describe("workspace server analysis dispatch", () => {
       edges: [{ path: kept, to: "api/src/modules/orders/application/service.ts" },
         { path: imported, to: "api/src/modules/orders/application/ignored.ts" }],
     }));
-    expect(result.execution[0].scope.paths).toEqual([kept]);
+    expect(result.execution.find(({ ruleId }) => ruleId === "BOUNDARY-001").scope.paths).toEqual([kept]);
     expect(evaluateServerArchitecture.mock.calls.at(-1)[0].graph.edges.map(({ path }) => path)).toEqual([kept]);
+  });
+
+  it("selects root-app sources and tests while excluding files owned by a nested workspace", () => {
+    const source = "src/modules/orders/domain/model.ts";
+    const test = "tests/orders/domain/model.test.ts";
+    const nested = "apps/child/src/modules/orders/domain/model.ts";
+    const owner = { kind: "business-unit", applicationId: "api", unitId: "orders", workspaceId: "api" };
+    const rootApplication = { id: "api", workspaceId: "api", root: ".", profile: { id: "node-server" },
+      owner: { kind: "application", applicationId: "api", workspaceId: "api" }, paths: { source: "src", tests: "tests" },
+      architecture: { directories: { tests: "tests" }, modules: { orders: { portsAndAdapters: false } } },
+      roles: { domain: "domain", application: "application", infrastructure: "infrastructure", composition: "composition", presentation: "presentation" },
+      units: [{ id: "orders", path: "src/modules/orders", owner }], rules: {} };
+    runWorkspaceServerAnalysis({ root: "/repo", config: { model: { applications: [rootApplication] }, tooling: { rules: {}, ignores: [] } },
+      inventory: { files: [
+        { path: source, workspaceId: "api", owner },
+        { path: test, workspaceId: "api", owner, testOnly: true },
+        { path: nested, workspaceId: "child", owner: { kind: "business-unit", applicationId: "child", unitId: "orders", workspaceId: "child" } },
+      ] }, graph: { edges: [{ path: source }, { path: nested }] }, command: "repo" });
+
+    expect(evaluateServerArchitecture.mock.calls.at(-1)[0].testPaths).toEqual([test]);
+    expect(evaluateServerArchitecture.mock.calls.at(-1)[0].graph.edges).toEqual([{ path: source }]);
+  });
+
+  it("uses root-app module entries for public type locality and excludes a nested owner", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-server-type-locality-"));
+    try {
+      const source = "src/modules/orders/index.ts";
+      const dedicated = "src/modules/orders/domain/public.types.ts";
+      const privateSource = "src/modules/orders/domain/model.ts";
+      const nested = "src/modules/orders/nested-workspace/src/model.ts";
+      const owner = { kind: "business-unit", applicationId: "api", unitId: "orders", workspaceId: "api" };
+      const childOwner = { kind: "application", applicationId: "child", workspaceId: "child" };
+      for (const [file, contents] of [[source, 'export interface PublicShape { value: string; }\nexport type { DedicatedShape } from "./domain/public.types.js";\n'],
+        [dedicated, "export interface DedicatedShape { id: string; }\n"],
+        [privateSource, "export interface PrivateShape { value: number; }\n"],
+        [nested, "export interface NestedShape { value: string; }\n"]]) {
+        const target = path.join(root, file);
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        fs.writeFileSync(target, contents);
+      }
+      fs.writeFileSync(path.join(root, "tsconfig.json"), JSON.stringify({ compilerOptions: { strict: true, noEmit: true }, include: ["src/**/*.ts"] }));
+      const application = { id: "api", workspaceId: "api", root: ".", profile: { id: "node-server" },
+        owner: { kind: "application", applicationId: "api", workspaceId: "api" }, paths: { source: "src", tests: "tests" },
+        architecture: { directories: { tests: "tests" }, entries: { assembly: "index.ts", application: "application/index.ts" } },
+        roles: { domain: "domain", application: "application", infrastructure: "infrastructure", composition: "composition", presentation: "presentation" },
+        units: [{ id: "orders", path: "src/modules/orders", owner }], rules: {} };
+      const result = runWorkspaceServerAnalysis({ root, config: { model: { applications: [application] }, tooling: { ignores: [], rules: {
+        "TYPE-001": { enabled: true, severity: "error", options: {}, exceptions: [] },
+        "TYPE-003": { enabled: true, severity: "error", options: {}, exceptions: [] },
+        "TYPE-004": { enabled: true, severity: "error", options: {}, exceptions: [] },
+      } } }, inventory: { files: [
+        { path: source, workspaceId: "api", owner },
+        { path: dedicated, workspaceId: "api", owner },
+        { path: privateSource, workspaceId: "api", owner },
+        { path: nested, workspaceId: "child", owner: childOwner },
+      ] }, projects: [{ path: "tsconfig.json", workspaceId: "api", owner: application.owner,
+        fileNames: [path.join(root, source), path.join(root, dedicated), path.join(root, privateSource), path.join(root, nested)] }], graph: { edges: [] }, command: "repo" });
+
+      expect(result.diagnostics.filter(({ ruleId }) => ruleId === "TYPE-001").map(({ location }) => location.file)).toEqual([source]);
+      expect(result.diagnostics.filter(({ ruleId }) => ruleId === "TYPE-003").map(({ location }) => location.file)).toEqual([privateSource]);
+      expect(result.diagnostics.some(({ ruleId, location }) => ["TYPE-003", "TYPE-004"].includes(ruleId) && location.file === dedicated)).toBe(false);
+      expect(result.diagnostics.some(({ location }) => location.file === nested)).toBe(false);
+      expect(result.execution.find(({ ruleId }) => ruleId === "TYPE-003")).toMatchObject({
+        status: "completed", owner: { applicationId: "api" }, scope: { coverage: "observed", paths: [source, dedicated, privateSource].sort() },
+      });
+      const eslintOnly = runWorkspaceServerAnalysis({ root, config: { model: { applications: [application] }, tooling: { ignores: [], rules: {
+        "TYPE-001": false, "TYPE-003": { enabled: true, severity: "error", options: {}, exceptions: [] }, "TYPE-004": false,
+      } } }, inventory: { files: [{ path: source, workspaceId: "api", owner }] },
+      projects: [{ path: "tsconfig.json", workspaceId: "api", owner: application.owner, fileNames: [path.join(root, source)] }],
+      graph: { edges: [] }, command: "lint", eslintArgs: ["--eslint-only"] });
+      expect(eslintOnly.execution.find(({ ruleId }) => ruleId === "TYPE-003").status).toBe("not-selected");
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("marks applications with no owned source as unknown without claiming observed coverage", () => {
     const result = runWorkspaceServerAnalysis(input({ files: [] }));
-    expect(result.execution[0]).toMatchObject({ status: "unknown", scope: { paths: [], coverage: "unknown" } });
+    expect(result.execution.find(({ ruleId }) => ruleId === "BOUNDARY-001"))
+      .toMatchObject({ status: "unknown", scope: { paths: [], coverage: "unknown" } });
     expect(result.server.applications[0].status).toBe("unknown");
     expect(result.unknown).toContainEqual(expect.objectContaining({ reason: "no-owned-server-source-files" }));
   });

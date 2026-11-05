@@ -11,7 +11,7 @@ export function selectActiveReference(project: SeedProject, activeFeatureName: s
 export function selectProjectTreeEntries(project: SeedProject): ArchitectureReferenceNode[] {
   return project.entries.map((entry) => ({
     ...entry,
-    provenance: entry.provenance.map((origin) => ({ ...origin })),
+    provenance: entry.provenance?.map((origin) => ({ ...origin })) ?? [],
   }));
 }
 

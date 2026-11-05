@@ -14,6 +14,7 @@ import { normalizeSeedSelection, mapping, featureName } from "#src/domain/archit
  * @property {function(object, object): object} getArchitectureSeedPlan Render a resolved feature plan.
  * @property {function(object, object[]): object} createSeedTooling Render technical files from the design.
  * @property {function(object, object[], object[], object): object} createSeedRuntime Render the selected React integrations.
+ * @property {function(object, object[]): object} composeRepositorySeed Compose the owner into the repository projection.
  */
 
 const lexical = (left, right) => left < right ? -1 : left > right ? 1 : 0;
@@ -99,8 +100,8 @@ export function createSeedDesign(options = {}, operations) {
  * @param {object} input
  * @param {SeedOperations} operations
  */
-export function createSeedProject(input, operations) {
-  const { getSeedCatalogFingerprint, createSeedRuntime, createSeedTooling } = operations;
+export function createSeedProject(input, operations, { compose = true } = {}) {
+  const { getSeedCatalogFingerprint, createSeedRuntime, createSeedTooling, composeRepositorySeed } = operations;
   mapping(input, "seed design", ["apiVersion", "catalogFingerprint", "architecture", "applications", "paths", "featureNames", "selection", "runtime"]);
   for (const key of ["apiVersion", "catalogFingerprint", "architecture", "applications", "paths", "featureNames", "selection", "runtime"]) {
     if (!Object.hasOwn(input, key)) throw new TypeError(`Seed design requires "${key}". Export the complete design again.`);
@@ -110,7 +111,8 @@ export function createSeedProject(input, operations) {
   const design = createSeedDesign({ architecture: input.architecture, applications: input.applications, paths: { packages: input.paths?.packages }, featureNames: input.featureNames, selection: input.selection, runtime: input.runtime }, operations);
   if (canonicalJson(input.paths) !== canonicalJson(design.paths)) throw new TypeError("Seed paths are a derived application projection. Export the design again instead of editing source, features or tests independently.");
   const source = sourceProjection(design, operations);
-  const runtime = createSeedRuntime(design, source.references, source.entries, createSeedTooling(design, source.entries));
+  const seedTooling = createSeedTooling(design, source.entries);
+  const runtime = createSeedRuntime(design, source.references, source.entries, seedTooling);
   const byPath = new Map([...source.entries, ...runtime.entries].map((entry) => [entry.path, entry]));
   const declared = new Map(source.references.flatMap((reference) => reference.nodes).map((node) => [node.path, node]));
   const technicalNode = (name, kind) => ({
@@ -140,9 +142,16 @@ export function createSeedProject(input, operations) {
     if (entry.path.endsWith("/.gitkeep") && [...byPath.keys()].some((name) =>
       name !== entry.path && name.startsWith(entry.path.slice(0, -".gitkeep".length)))) byPath.delete(entry.path);
   }
-  const entries = [...byPath.values()].map((entry) => entry.kind === "file"
+  const ownerEntries = [...byPath.values()].map((entry) => entry.kind === "file"
     ? { ...entry, contentFingerprint: seedContentFingerprint(entry.content) } : entry)
     .sort((left, right) => left.path.split("/").length - right.path.split("/").length || lexical(left.path, right.path));
+  if (!compose) return { apiVersion: "repoatlas.seed-project/v1", design, architecture: design.architecture,
+    references: source.references, entries: ownerEntries, fingerprint: seedDataFingerprint(ownerEntries) };
+  if (typeof composeRepositorySeed !== "function") throw new TypeError("Seed project operations require composeRepositorySeed.");
+  const configuration = JSON.parse(seedTooling[".repoatlas/config.yaml"]);
+  const [[id, application]] = Object.entries(design.applications);
+  const projection = composeRepositorySeed({ config: configuration, owners: [{ kind: "application", id, workspaceId: id,
+    root: application.root, profile: "react-client", entries: ownerEntries }] });
   return { apiVersion: "repoatlas.seed-project/v1", design, architecture: design.architecture,
-    references: source.references, entries, fingerprint: seedDataFingerprint(entries) };
+    references: source.references, entries: projection.entries, fingerprint: projection.fingerprint };
 }

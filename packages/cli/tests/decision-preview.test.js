@@ -14,7 +14,7 @@ function fixture({ decisions = { "ui-state-selectors": "colocated" } } = {}) {
   roots.push(root);
   fs.mkdirSync(path.join(root, ".repoatlas"));
   fs.mkdirSync(path.join(root, "src/features/orders"), { recursive: true });
-  fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(explicitFixtureConfig({ paths: { source: "src", features: "src/features", packages: null, tests: null }, architecture: { features: { orders: { extensions: { "ui-state": true }, decisions } } } }, { featureNames: ["orders"] })));
+  fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(explicitFixtureConfig({ paths: { source: "src", features: "src/features", packages: null, tests: null }, architecture: { features: { orders: { extensions: { "ui-state": true }, decisions } } } }, { featureNames: ["orders", "billing"] })));
   fs.writeFileSync(path.join(root, ".repoatlas/index.js"), 'throw new Error("Preview must not execute repository code");');
   return root;
 }
@@ -28,7 +28,8 @@ describe("options decision preview", () => {
     expect(result.ok).toBe(true);
     const preview = JSON.parse(output.join(""));
     expect(preview).toMatchObject({ apiVersion: "repoatlas.decision-preview/v1", execution: { status: "not-run" },
-      request: { owner: "orders", scope: "feature" }, candidate: { architecture: { features: { orders: { decisions: { "ui-state-selectors": "directory" } } } } } });
+      request: { owner: "orders", scope: "feature" }, candidate: { catalogVersion: 1,
+        applications: { client: { architecture: { features: { orders: { decisions: { "ui-state-selectors": "directory" } } } } } } } });
     for (const ruleId of ["BOUNDARY-031", "PURITY-001", "PURITY-002", "STATE-010"]) {
       expect(preview.applications.enable).toContainEqual(expect.objectContaining({ ruleId, owner: "orders", execution: { status: "not-run" } }));
     }
@@ -51,7 +52,7 @@ describe("options decision preview", () => {
       "PURITY-002": { exceptions: ["src/features/orders/ui/state/selectors/legacy.js"] },
     };
     for (const [ruleId, control] of Object.entries(controls)) {
-      config.rules[ruleId] = { enabled: true, severity: null, exceptions: [], options: {}, ...control };
+      config.tooling.rules[ruleId] = { enabled: true, severity: null, exceptions: [], options: {}, ...control };
     }
     fs.writeFileSync(configPath, JSON.stringify(config));
     const before = fs.readFileSync(configPath, "utf8");
@@ -60,7 +61,7 @@ describe("options decision preview", () => {
     expect(result.preview.execution).toEqual({ status: "not-run" });
     for (const [ruleId, control] of Object.entries(controls)) {
       expect(result.preview.applications.enable).toContainEqual(expect.objectContaining({ ruleId, controls: expect.objectContaining(control), execution: { status: "not-run" } }));
-      expect(result.preview.candidate.rules[ruleId]).toMatchObject(control);
+      expect(result.preview.candidate.tooling.rules[ruleId]).toMatchObject(control);
     }
     expect(fs.readFileSync(configPath, "utf8")).toBe(before);
     expect(fs.readdirSync(path.join(root, ".repoatlas")).sort()).toEqual(["config.yaml", "index.js"]);
@@ -75,7 +76,7 @@ describe("options decision preview", () => {
       "STATE-012": { severity: "info" },
     };
     for (const [ruleId, control] of Object.entries(controls)) {
-      config.rules[ruleId] = { enabled: true, severity: null, exceptions: [], options: {}, ...control };
+      config.tooling.rules[ruleId] = { enabled: true, severity: null, exceptions: [], options: {}, ...control };
     }
     fs.writeFileSync(configPath, JSON.stringify(config));
     const before = fs.readFileSync(configPath, "utf8");
@@ -83,9 +84,7 @@ describe("options decision preview", () => {
     expect(result.ok).toBe(true);
     expect(result.preview.requirements.disable.map(({ ruleId }) => ruleId)).toEqual(["STATE-009"]);
     expect(result.preview.requirements.disable[0]).toMatchObject({ controls: { severity: "warning", exceptions: ["src/features/orders/ui/components/legacy.tsx"] }, execution: { status: "not-run" } });
-    expect(result.preview.candidate.rules["STATE-009"]).toMatchObject(controls["STATE-009"]);
-    expect(result.preview.candidate.rules["STATE-010"]).toMatchObject(controls["STATE-010"]);
-    expect(result.preview.candidate.rules["STATE-012"]).toMatchObject(controls["STATE-012"]);
+    for (const ruleId of Object.keys(controls)) expect(result.preview.candidate.tooling.rules[ruleId]).toMatchObject(controls[ruleId]);
     expect(fs.readFileSync(configPath, "utf8")).toBe(before);
   });
   it("enables only the hook-local-state requirement for the components-only choice", async () => {
@@ -136,7 +135,8 @@ describe("options decision preview", () => {
     const result = await runRepoAtlas({ root, argv: ["options", "src/features/orders", "--decision", "global-state-engine", "--value", "zustand", "--format=json"], write() {} });
     expect(result.preview.status).toBe("ready");
     expect(result.preview.comparedOwners).toEqual(expect.arrayContaining(["repository", "orders", "billing"]));
-    expect(result.preview.candidate.architecture.features).not.toHaveProperty("billing");
+    expect(result.preview.candidate.applications.client.architecture.features.billing)
+      .toEqual(JSON.parse(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8")).applications.client.architecture.features.billing);
   });
 
   it("supports discovery, preview and static inspection and recomputes after a configuration edit", async () => {
@@ -153,7 +153,7 @@ describe("options decision preview", () => {
     expect(rule.inspection.rule).toMatchObject({ id: "PURITY-001", family: "PURITY", subject: expect.any(String), reason: expect.any(String), fix: expect.any(String) });
     const configPath = path.join(root, ".repoatlas/config.yaml");
     const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
-    config.architecture.features.orders.decisions["ui-state-selectors"] = "directory";
+    config.applications.client.architecture.features.orders.decisions["ui-state-selectors"] = "directory";
     fs.writeFileSync(configPath, JSON.stringify(config));
     const second = await runRepoAtlas({ root, argv, write() {} });
     expect(second.preview.outcome).toBe("unchanged");
@@ -168,7 +168,7 @@ describe("options decision preview", () => {
     const root = fixture();
     const configPath = path.join(root, ".repoatlas/config.yaml");
     const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
-    config.rules["PURITY-001"] = { enabled: false, severity: null, exceptions: [], options: {} };
+    config.tooling.rules["PURITY-001"] = { enabled: false, severity: null, exceptions: [], options: {} };
     fs.writeFileSync(configPath, JSON.stringify(config));
     const output = [];
     await runRepoAtlas({ root, argv: ["options", "src/features/orders", "--decision=ui-state-selectors", "--value=directory", "--format=text"], write: (text) => output.push(text) });

@@ -173,13 +173,14 @@ try {
 
   const configPath = ".repoatlas/config.yaml";
   const config = JSON.parse(fs.readFileSync(path.join(consumer, configPath), "utf8"));
-  config.paths.packages = "packages";
-  config.packagePolicy = {
-    enabled: true,
-    defaultLayout: "flat",
-    typeLocality: false,
-    packages: {
-      [packageRoot]: {
+  config.tooling.paths.packages = "packages";
+  const packageId = path.posix.basename(packageRoot);
+  config.workspaces[packageId] = { root: packageRoot, manifest: `${packageRoot}/package.json` };
+  config.packages[packageId] = {
+    workspaceId: packageId,
+    name: "@pilot/shared-catalog",
+    capabilities: ["browser", "node"],
+    policy: {
         enabled: true,
         layout: "layered",
         layers: {
@@ -193,7 +194,6 @@ try {
         allowedDependencies: null,
         enforcePublicImports: true,
         typeLocality: false,
-      },
     },
   };
   write(consumer, configPath, `${JSON.stringify(config, null, 2)}\n`);
@@ -283,7 +283,8 @@ try {
 
   const addFeatureRequest = "pilot-add-feature.request.json";
   const addFeaturePlanPath = "pilot-add-feature.plan.json";
-  write(consumer, addFeatureRequest, `${JSON.stringify({ kind: "add-feature", feature: "reports" }, null, 2)}\n`);
+  write(consumer, addFeatureRequest, `${JSON.stringify({ kind: "add-feature", feature: "reports",
+    scope: { kind: "application", applicationId: "client" } }, null, 2)}\n`);
   const addPlan = command(["plan", addFeatureRequest, "--save", addFeaturePlanPath]);
   assert.ok(["reviewable", "requires-work"].includes(addPlan.status));
   assert.equal(command(["validate-plan", addFeaturePlanPath]).valid, true);
@@ -354,7 +355,7 @@ try {
   const sourceBeforeTransition = snapshot(consumer, existingSources);
   write(consumer, styleRequestPath, `${JSON.stringify({
     kind: "configure-architecture",
-    scope: { kind: "repository" },
+    scope: { kind: "application", applicationId: "client" },
     extensions: { "global-styles": true },
     decisions: { "global-style-organization": "split" },
   }, null, 2)}\n`);
@@ -375,7 +376,7 @@ try {
   assert.equal(styleApplied.verification.status, "not-run");
   assertSnapshot(consumer, sourceBeforeTransition, "style apply before manual work");
   const configAfterStyle = readRepositoryConfig(consumer).parsed;
-  assert.equal(configAfterStyle.architecture.decisions["global-style-organization"], "split");
+  assert.equal(configAfterStyle.applications.client.architecture.decisions["global-style-organization"], "split");
 
   write(consumer, `${sourceRoot}/shared/ui/styles/tokens.css`, ":root { --pilot-accent: rgb(23, 85, 120); }\n");
   let splitStyles = fs.readFileSync(path.join(consumer, globalStyles), "utf8");

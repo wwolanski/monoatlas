@@ -50,11 +50,20 @@ function testUnit(app, path, source) {
   return app.units.find((unit) => relative.startsWith(`${unit.id}/`) || relative.startsWith(`modules/${unit.id}/`))?.id ?? null;
 }
 
+function edgeOwnerMatches(edge, app, direction) {
+  const from = direction === "from";
+  const owner = edge[`${direction}Owner`] ?? (from ? edge.owner ?? edge.repositoryOwner : edge.targetOwner);
+  const workspaceId = edge[`${direction}WorkspaceId`] ?? owner?.workspaceId;
+  const applicationId = edge[`${direction}ApplicationId`] ?? owner?.applicationId;
+  return (workspaceId === undefined || workspaceId === app.workspaceId) &&
+    (applicationId === undefined || applicationId === app.id);
+}
+
 /** Evaluate independent requirements against resolved imports, effects and adapter points. */
 export function evaluateServerArchitecture({ application: app, graph, effects = [], portsAndAdapters = {}, testPaths = [] }) {
   const findings = [];
   const unknown = [];
-  const edges = (graph?.edges ?? []).filter((edge) => inside(app.root, edge.path));
+  const edges = (graph?.edges ?? []).filter((edge) => inside(app.root, edge.path) && edgeOwnerMatches(edge, app, "from"));
   const tests = new Set([...testPaths, ...edges.filter((edge) => edge.testOnly).map((edge) => edge.path)]);
   const add = (id, fact, detail, templateData) => findings.push({ ...finding(id, fact, detail), ...(templateData ? { templateData } : {}) });
   const dependency = (fact, source, specifier) => {
@@ -70,7 +79,8 @@ export function evaluateServerArchitecture({ application: app, graph, effects = 
     if (edge.status === "unknown") { unknown.push(edge); continue; }
     const source = resolveServerLocation(app, edge.path);
     const targetPath = edge.sourceTarget ?? edge.target;
-    const target = typeof targetPath === "string" && inside(app.root, targetPath) ? resolveServerLocation(app, targetPath) : null;
+    const target = typeof targetPath === "string" && inside(app.root, targetPath) && edgeOwnerMatches(edge, app, "to")
+      ? resolveServerLocation(app, targetPath) : null;
     const own = target && sameUnit(source, target);
     const isTest = edge.testOnly === true;
     if (target?.unit) {
@@ -116,12 +126,14 @@ export function evaluateServerArchitecture({ application: app, graph, effects = 
     dependency(edge, source, edge.specifier ?? edge.packageName);
     if (source.entryRole && edge.form === "re-export" && target?.role === "infrastructure") add("API-001", edge, "The public facade exposes infrastructure; export an operation assembled by composition.");
   }
-  for (const effect of effects) {
+  const scopedEffects = effects.filter((effect) => inside(app.root, effect.path) && edgeOwnerMatches(effect, app, "from"));
+  for (const effect of scopedEffects) {
     if (tests.has(effect.path)) continue;
     const source = resolveServerLocation(app, effect.path);
     if (effect.dependencyPackage) dependency(effect, source, effect.dependencyPackage);
     if (source.entryRole && effect.dependencyForm === "re-export" && typeof effect.dependencyPath === "string" &&
-        inside(app.root, effect.dependencyPath) && resolveServerLocation(app, effect.dependencyPath).role === "infrastructure") {
+        inside(app.root, effect.dependencyPath) && edgeOwnerMatches(effect, app, "to") &&
+        resolveServerLocation(app, effect.dependencyPath).role === "infrastructure") {
       add("API-001", effect, "The public facade exposes infrastructure through a recognized re-export chain.");
     }
     if (effect.directIo && source.role === "domain") add("BOUNDARY-037", effect, `Domain performs direct I/O through ${effect.api}.`);
@@ -139,7 +151,8 @@ export function evaluateServerArchitecture({ application: app, graph, effects = 
   const cycleEdges = edges.filter((edge) => !edge.testOnly).flatMap((edge) => {
     const from = resolveServerLocation(app, edge.path).unit;
     const target = edge.sourceTarget ?? edge.target;
-    const to = typeof target === "string" ? resolveServerLocation(app, target).unit : null;
+    const to = typeof target === "string" && inside(app.root, target) && edgeOwnerMatches(edge, app, "to")
+      ? resolveServerLocation(app, target).unit : null;
     return from && to ? [{ ...edge, fromWorkspaceId: nodeId(from), toWorkspaceId: nodeId(to) }] : [];
   });
   findings.push(...runtimeCycles(cycleNodes, cycleEdges).map((item) => ({ ...item,

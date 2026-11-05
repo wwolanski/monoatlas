@@ -259,107 +259,14 @@ function createDiagnostic(
   };
 }
 
-function analyzeTypeLocalityProject({
-  root = process.cwd(),
-  tsconfigPath = "tsconfig.json",
-  sourceRoots = DEFAULT_SOURCE_ROOTS,
-  ignoredPrefixes = DEFAULT_IGNORED_PREFIXES,
-  ruleControls = {},
-  publicApiFiles,
-  featuresRoot = "src/features",
-  packagesRoot = "packages",
+function typeLocalityDiagnostics(contracts, {
+  absoluteRoot,
+  packagesRoot,
   packagePolicy,
-  entrypoints,
+  ruleControls,
 } = {}) {
-  const absoluteRoot = path.resolve(root);
-  const program = loadProgram(absoluteRoot, tsconfigPath);
-  const normalizedSourceRoots = sourceRoots
-    .filter(Boolean)
-    .map((sourceRoot) => normalizePath(sourceRoot));
-  const checker = program.getTypeChecker();
-  const sourceFiles = program
-    .getSourceFiles()
-    .filter((sourceFile) =>
-      isProductionSourceFile(
-        absoluteRoot,
-        sourceFile,
-        normalizedSourceRoots,
-        ignoredPrefixes,
-      ),
-    );
-  const sourceFileSet = new Set(
-    sourceFiles.map((sourceFile) => path.resolve(sourceFile.fileName)),
-  );
-  const resolvedPublicApiFiles = (
-    publicApiFiles ??
-    discoverPublicApiFiles(absoluteRoot, {
-      featuresRoot,
-      packagesRoot,
-      packagePolicy,
-      entrypoints,
-    })
-  )
-    .map((fileName) => path.resolve(absoluteRoot, fileName))
-    .filter((fileName) => sourceFileSet.has(fileName));
-
-  const publicSymbols = new Set();
-  for (const fileName of resolvedPublicApiFiles) {
-    const sourceFile = program.getSourceFile(fileName);
-    if (!sourceFile) continue;
-    for (const symbol of moduleExports(checker, sourceFile)) {
-      publicSymbols.add(canonicalSymbol(checker, symbol));
-    }
-  }
-
-  const contracts = new Map();
-  for (const sourceFile of sourceFiles) {
-    const exportedSymbols = exportedTargetSymbols(checker, sourceFile);
-    for (const statement of sourceFile.statements) {
-      const declaration = ts.isExportAssignment(statement)
-        ? null
-        : ts.isInterfaceDeclaration(statement) ||
-            ts.isTypeAliasDeclaration(statement)
-          ? statement
-          : null;
-      if (!declaration?.name) continue;
-      const symbol = canonicalSymbol(
-        checker,
-        checker.getSymbolAtLocation(declaration.name),
-      );
-      if (!symbol || !exportedSymbols.has(symbol)) continue;
-      contracts.set(symbol, {
-        declaration,
-        sourceFile,
-        consumers: new Set(),
-        dedicated: isDedicatedTypeFile(sourceFile.fileName),
-        publicContract: publicSymbols.has(symbol),
-      });
-    }
-  }
-
-  for (const sourceFile of sourceFiles) {
-    function visit(node) {
-      if (
-        ts.isIdentifier(node) &&
-        !isDeclarationName(node) &&
-        !isInsideImportOrExport(node)
-      ) {
-        const symbol = canonicalSymbol(
-          checker,
-          checker.getSymbolAtLocation(node),
-        );
-        const contract = symbol ? contracts.get(symbol) : undefined;
-        if (contract && !isWithinNode(node, contract.declaration)) {
-          contract.consumers.add(path.resolve(sourceFile.fileName));
-        }
-      }
-      ts.forEachChild(node, visit);
-    }
-    visit(sourceFile);
-  }
-
   const diagnostics = [];
-  for (const contract of contracts.values()) {
+  for (const contract of contracts) {
     const { declaration, sourceFile, dedicated, publicContract } = contract;
     const consumers = new Set(contract.consumers);
     const definingFile = path.resolve(sourceFile.fileName);
@@ -465,51 +372,166 @@ function analyzeTypeLocalityProject({
       };
     })
     .sort(
-    (left, right) =>
-      left.file.localeCompare(right.file) ||
-      left.line - right.line ||
-      left.column - right.column ||
-      left.code.localeCompare(right.code),
+      (left, right) =>
+        left.file.localeCompare(right.file) ||
+        left.line - right.line ||
+        left.column - right.column ||
+        left.code.localeCompare(right.code),
     );
+}
+
+function analyzeTypeLocalityProject({
+  root = process.cwd(),
+  tsconfigPath = "tsconfig.json",
+  sourceRoots = DEFAULT_SOURCE_ROOTS,
+  ignoredPrefixes = DEFAULT_IGNORED_PREFIXES,
+  ruleControls = {},
+  publicApiFiles,
+  featuresRoot = "src/features",
+  packagesRoot = "packages",
+  packagePolicy,
+  entrypoints,
+  onObservedPath,
+  eligibleFiles,
+  collectContracts = false,
+} = {}) {
+  const absoluteRoot = path.resolve(root);
+  const program = loadProgram(absoluteRoot, tsconfigPath);
+  const normalizedSourceRoots = sourceRoots
+    .filter(Boolean)
+    .map((sourceRoot) => normalizePath(sourceRoot));
+  const eligibleFileSet = eligibleFiles === undefined
+    ? null
+    : new Set([...eligibleFiles].map((file) => path.resolve(absoluteRoot, file)));
+  const checker = program.getTypeChecker();
+  const sourceFiles = program
+    .getSourceFiles()
+    .filter((sourceFile) =>
+      isProductionSourceFile(
+        absoluteRoot,
+        sourceFile,
+        normalizedSourceRoots,
+        ignoredPrefixes,
+      ),
+    )
+    .filter((sourceFile) => !eligibleFileSet || eligibleFileSet.has(path.resolve(sourceFile.fileName)));
+  for (const sourceFile of sourceFiles) onObservedPath?.(sourceFile.fileName);
+  const sourceFileSet = new Set(
+    sourceFiles.map((sourceFile) => path.resolve(sourceFile.fileName)),
+  );
+  const resolvedPublicApiFiles = (
+    publicApiFiles ??
+    discoverPublicApiFiles(absoluteRoot, {
+      featuresRoot,
+      packagesRoot,
+      packagePolicy,
+      entrypoints,
+    })
+  )
+    .map((fileName) => path.resolve(absoluteRoot, fileName))
+    .filter((fileName) => sourceFileSet.has(fileName));
+
+  const publicSymbols = new Set();
+  for (const fileName of resolvedPublicApiFiles) {
+    const sourceFile = program.getSourceFile(fileName);
+    if (!sourceFile) continue;
+    for (const symbol of moduleExports(checker, sourceFile)) {
+      publicSymbols.add(canonicalSymbol(checker, symbol));
+    }
+  }
+
+  const contracts = new Map();
+  for (const sourceFile of sourceFiles) {
+    const exportedSymbols = exportedTargetSymbols(checker, sourceFile);
+    for (const statement of sourceFile.statements) {
+      const declaration = ts.isExportAssignment(statement)
+        ? null
+        : ts.isInterfaceDeclaration(statement) ||
+            ts.isTypeAliasDeclaration(statement)
+          ? statement
+          : null;
+      if (!declaration?.name) continue;
+      const symbol = canonicalSymbol(
+        checker,
+        checker.getSymbolAtLocation(declaration.name),
+      );
+      if (!symbol || !exportedSymbols.has(symbol)) continue;
+      contracts.set(symbol, {
+        declaration,
+        sourceFile,
+        consumers: new Set(),
+        dedicated: isDedicatedTypeFile(sourceFile.fileName),
+        publicContract: publicSymbols.has(symbol),
+      });
+    }
+  }
+
+  for (const sourceFile of sourceFiles) {
+    function visit(node) {
+      if (
+        ts.isIdentifier(node) &&
+        !isDeclarationName(node) &&
+        !isInsideImportOrExport(node)
+      ) {
+        const symbol = canonicalSymbol(
+          checker,
+          checker.getSymbolAtLocation(node),
+        );
+        const contract = symbol ? contracts.get(symbol) : undefined;
+        if (contract && !isWithinNode(node, contract.declaration)) {
+          contract.consumers.add(path.resolve(sourceFile.fileName));
+        }
+      }
+      ts.forEachChild(node, visit);
+    }
+    visit(sourceFile);
+  }
+
+  if (collectContracts) return [...contracts.values()];
+  return typeLocalityDiagnostics(contracts.values(), {
+    absoluteRoot,
+    packagesRoot,
+    packagePolicy,
+    ruleControls,
+  });
 }
 
 export function analyzeTypeLocality(options = {}) {
   const projects = [...new Set([
     ...(options.tsconfigPaths ?? []),
-    options.tsconfigPath ?? "tsconfig.json",
+    ...(options.tsconfigPath === null ? [] : [options.tsconfigPath ?? "tsconfig.json"]),
   ].filter(Boolean))];
   const combined = new Map();
   for (const tsconfigPath of projects) {
-    for (const diagnostic of analyzeTypeLocalityProject({
+    for (const contract of analyzeTypeLocalityProject({
       ...options,
       tsconfigPath,
+      collectContracts: true,
     })) {
       const key = JSON.stringify([
-        diagnostic.code,
-        diagnostic.name,
-        diagnostic.file,
-        diagnostic.line,
-        diagnostic.column,
+        path.resolve(contract.sourceFile.fileName),
+        contract.declaration.pos,
+        contract.declaration.end,
+        contract.declaration.name?.text,
       ]);
       const previous = combined.get(key);
       if (!previous) {
-        combined.set(key, diagnostic);
+        combined.set(key, contract);
         continue;
       }
       combined.set(key, {
         ...previous,
-        consumers: [...new Set([...previous.consumers, ...diagnostic.consumers])].sort(),
-        publicContract: previous.publicContract || diagnostic.publicContract,
+        consumers: new Set([...previous.consumers, ...contract.consumers]),
+        publicContract: previous.publicContract || contract.publicContract,
       });
     }
   }
-  return [...combined.values()].sort(
-    (left, right) =>
-      left.file.localeCompare(right.file) ||
-      left.line - right.line ||
-      left.column - right.column ||
-      left.code.localeCompare(right.code),
-  );
+  return typeLocalityDiagnostics(combined.values(), {
+    absoluteRoot: path.resolve(options.root ?? process.cwd()),
+    packagesRoot: options.packagesRoot ?? "packages",
+    packagePolicy: options.packagePolicy,
+    ruleControls: options.ruleControls ?? {},
+  });
 }
 
 export function formatTypeLocalityDiagnostic(diagnostic) {

@@ -31,8 +31,8 @@ export function inspectWorkspaceAdoption(repositoryRoot) {
       workspaces,
       model: {
         apiVersion: "repoatlas.repository-model/v1",
-        configVersion: 2,
         catalogVersion: repositoryModelCatalog.version,
+        workspaces,
         applications: [],
         packages: [],
         unmanaged: [],

@@ -18,7 +18,17 @@ export async function loadWorkspaceCustomization(root = process.cwd()) {
   const modified = fs.statSync(scaffold.entryPath).mtimeMs;
   const moduleUrl = pathToFileURL(scaffold.entryPath);
   moduleUrl.searchParams.set("repoatlas_mtime", String(modified));
-  const loaded = await import(moduleUrl.href);
+  let loaded;
+  try { loaded = await import(moduleUrl.href); }
+  catch (error) {
+    if (["ERR_MODULE_NOT_FOUND", "MODULE_NOT_FOUND"].includes(error?.code) &&
+        error.message.includes("@repoatlas/analyzer")) {
+      const failure = new Error(`Cannot load repository extension "${scaffold.entryPath}": ${error.message}`, { cause: error });
+      failure.hint = `Run npm install --save-dev @repoatlas/analyzer from ${repositoryRoot}, then retry the command.`;
+      throw failure;
+    }
+    throw error;
+  }
   const extension = loaded.default;
   if (!extension || typeof extension !== "object" || Array.isArray(extension)) {
     throw new TypeError(

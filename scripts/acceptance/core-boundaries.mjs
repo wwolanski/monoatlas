@@ -79,12 +79,12 @@ function saveConfig(mutator) {
 }
 
 function ruleControl(config, ruleId, control) {
-  config.rules[ruleId] = {
+  config.tooling.rules[ruleId] = {
     enabled: true,
     severity: "error",
     options: {},
     exceptions: [],
-    ...config.rules[ruleId],
+    ...config.tooling.rules[ruleId],
     ...control,
   };
 }
@@ -105,10 +105,10 @@ try {
   assert.ok(fs.existsSync(cli), "the consumer must run the installed CLI tarball");
   const configPath = path.join(consumer, ".repoatlas/config.yaml");
   const initialConfig = JSON.parse(fs.readFileSync(configPath, "utf8"));
-  assert.equal(initialConfig.architecture.extensions["backend-integration"], false);
-  assert.equal(initialConfig.architecture.features.orders.extensions["backend-integration"], false);
+  assert.equal(initialConfig.applications.client.architecture.extensions["backend-integration"], false);
+  assert.equal(initialConfig.applications.client.architecture.features.orders.extensions["backend-integration"], false);
   saveConfig((config) => {
-    const relativeImports = config.rules["IMPORT-002"]?.options ?? {};
+    const relativeImports = config.tooling.rules["IMPORT-002"]?.options ?? {};
     ruleControl(config, "IMPORT-002", {
       options: { ...relativeImports, relativePolicy: "allow-within-module" },
     });
@@ -228,7 +228,7 @@ export function maybeRead(url) {
     write(relativePath, source);
     const result = lint(1);
     assertOneRule(result, relativePath, rules[key]);
-    assert.equal(initialConfig.architecture.extensions["backend-integration"], false,
+    assert.equal(initialConfig.applications.client.architecture.extensions["backend-integration"], false,
       "the core boundary must stay active with backend integration disabled");
     fs.rmSync(path.join(consumer, relativePath), { force: true });
   }
@@ -271,7 +271,7 @@ export function maybeRead(url) {
   assertOneRule(exceptedResult, r1Path, rules.R1);
 
   saveConfig((config) => {
-    config.architecture = null;
+    config.applications.client.architecture = null;
     ruleControl(config, rules.R1, { exceptions: [] });
     ruleControl(config, rules.R2, { exceptions: [] });
   });

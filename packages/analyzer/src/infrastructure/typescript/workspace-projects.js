@@ -97,7 +97,6 @@ export function discoverWorkspaceProjects({ root, config, inventory } = {}) {
   const tooling = toolConfig(config);
   const configured = [...new Set([
     ...(Array.isArray(tooling.typescript?.projects) ? tooling.typescript.projects : []),
-    ...(typeof tooling.typescript?.lintProject === "string" ? [tooling.typescript.lintProject] : []),
     ...(Array.isArray(tooling.tools?.typecheck?.projects) ? tooling.tools.typecheck.projects : []),
   ])];
   if (!Array.isArray(configured) || configured.some((entry) => typeof entry !== "string" || entry.length === 0)) {
@@ -120,6 +119,37 @@ export function discoverWorkspaceProjects({ root, config, inventory } = {}) {
     return { projects, errors: [] };
   } catch (error) {
     return { projects: [], errors: [{ stage: "typecheck", kind: "project-graph", message: errorMessage(error) }] };
+  }
+}
+
+/** Read the optional aggregate lint project without treating it as a typecheck owner. */
+export function discoverWorkspaceLintProject({ root, config } = {}) {
+  const absoluteRoot = path.resolve(root ?? process.cwd());
+  const tooling = toolConfig(config);
+  const configured = tooling.typescript?.lintProject;
+  if (configured === undefined || configured === null || configured === "") return { files: [], errors: [] };
+  if (typeof configured !== "string" || path.isAbsolute(configured) || configured === ".." || configured.startsWith("../") || configured.startsWith(`..${path.sep}`)) {
+    return { files: [], errors: [{ stage: "eslint", kind: "scope", message: "TypeScript lint project paths must be repository-relative and must not escape the repository root." }] };
+  }
+  try {
+    const absoluteConfig = path.resolve(absoluteRoot, configured);
+    if (!absoluteConfig.startsWith(`${absoluteRoot}${path.sep}`)) throw new Error(`TypeScript lint project path escapes the repository root: ${configured}.`);
+    if (!fs.existsSync(absoluteConfig)) throw new Error(`TypeScript lint project "${relative(absoluteRoot, absoluteConfig)}" does not exist.`);
+    const typescript = loadTypeScript(absoluteConfig);
+    const read = typescript.readConfigFile(absoluteConfig, typescript.sys.readFile);
+    if (read.error) throw new Error(typescript.flattenDiagnosticMessageText(read.error.messageText, "\n"));
+    const parsed = typescript.parseJsonConfigFileContent(read.config, typescript.sys, path.dirname(absoluteConfig), undefined, absoluteConfig);
+    const configErrors = parsed.errors.filter((entry) => entry.code !== 18003);
+    if (configErrors.length) throw new Error(typescript.formatDiagnostics(configErrors, {
+      getCanonicalFileName: (file) => relative(absoluteRoot, file), getCurrentDirectory: () => absoluteRoot, getNewLine: () => "\n",
+    }));
+    const files = parsed.fileNames.map((file) => path.resolve(file));
+    for (const file of files) {
+      if (!file.startsWith(`${absoluteRoot}${path.sep}`)) throw new Error(`TypeScript lint project includes a file outside the repository root: ${file}.`);
+    }
+    return { files, errors: [] };
+  } catch (error) {
+    return { files: [], errors: [{ stage: "eslint", kind: "project-graph", message: errorMessage(error) }] };
   }
 }
 

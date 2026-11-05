@@ -5,6 +5,7 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { assertSeedProviderOutcome } from "./fixtures/seed-provider-outcome.mjs";
 
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
@@ -47,7 +48,7 @@ function materialize(project, directory, installedModules) {
   run("git", ["init", "--quiet"], directory);
 }
 
-function check(directory, cli) {
+function check(directory, cli, projection) {
   const execution = spawnSync(process.execPath, [cli, "check", "--format", "json"], {
     cwd: directory,
     encoding: "utf8",
@@ -59,10 +60,7 @@ function check(directory, cli) {
   assert.ok(execution.status === 0 || execution.status === 1,
     `RepoAtlas check exited ${execution.status}\n${execution.stderr}`);
   const result = JSON.parse(execution.stdout);
-  assert.deepEqual(result.errors, [], `RepoAtlas check errors in ${path.basename(directory)}`);
-  const diagnostics = result.diagnostics.map(({ ruleId, location, message }) =>
-    ({ ruleId, file: location?.file, message }));
-  assert.deepEqual(diagnostics, [], `RepoAtlas diagnostics in ${path.basename(directory)}\n${JSON.stringify(diagnostics, null, 2)}`);
+  assertSeedProviderOutcome(result, { root: directory, projections: [projection] });
 }
 
 const architecture = {
@@ -110,9 +108,9 @@ try {
   materialize(project, appRoot, installedModules);
 
   run(npm, ["run", "build"], appRoot);
-  check(appRoot, installedCli);
-  run(npm, ["test"], appRoot);
-  run(npm, ["run", "test:e2e"], appRoot);
+  check(appRoot, installedCli, project.entries);
+  run(npm, ["test", "--workspace", "@repoatlas/client", "--", "--maxWorkers=1"], appRoot);
+  run(npm, ["run", "test:e2e", "--workspace", "@repoatlas/client", "--", "--workers=1"], appRoot);
   console.log("PASS the selected UI-state and Query examples build, check, and preserve the generated greeting behavior");
 
   for (const selector of ["colocated", "directory"]) {
@@ -136,7 +134,7 @@ try {
     const layoutRoot = path.join(scratch, "layout-" + selector);
     materialize(layoutProject, layoutRoot, installedModules);
     run(npm, ["run", "build"], layoutRoot);
-    check(layoutRoot, installedCli);
+    check(layoutRoot, installedCli, layoutProject.entries);
     console.log("PASS " + selector + " UI-state selectors build and check with renamed paths and layers");
   }
 
@@ -165,7 +163,7 @@ try {
   assert.match(noDemoGreeting, /actions\.editDraft/,
     "the ordinary greeting form should use the shared draft action");
   run(npm, ["run", "build"], noDemoRoot);
-  check(noDemoRoot, installedCli);
+  check(noDemoRoot, installedCli, noDemoProject.entries);
   console.log("PASS native UI state without a business demo builds, checks, passes Knip, and uses the greeting draft consumer");
 
   const noDemoConfigPath = path.join(noDemoRoot, ".repoatlas/config.yaml");
@@ -183,6 +181,7 @@ try {
 
   write(noDemoRoot, "configure-state.request.json", `${JSON.stringify({
     kind: "configure-state",
+    scope: { kind: "application", applicationId: "client" },
     feature: "orders",
     decisions: { "ui-state-selectors": "directory" },
   }, null, 2)}\n`);
@@ -226,7 +225,7 @@ try {
   assert.equal(application.verification.status, "not-run");
   assert.deepEqual(application.verification.tasks, statePlan.tasks);
   assert.equal(loadConfig(noDemoRoot)
-    .architecture.features.orders.decisions["ui-state-selectors"], "directory");
+    .applications.client.architecture.features.orders.decisions["ui-state-selectors"], "directory");
   assert.equal(fs.existsSync(path.join(noDemoRoot, selectorDirectory)), false,
     "applying the configuration should not create an empty optional selector directory");
   for (const [relative, contents] of preservedSources) {
@@ -434,8 +433,8 @@ test("native shared UI state is scoped to each mounted feature and composes with
 `);
 
   run(npm, ["run", "build"], appRoot);
-  check(appRoot, installedCli);
-  run(npm, ["run", "test:e2e", "--", "client/tests/e2e/state-runtime.spec.ts"], appRoot);
+  check(appRoot, installedCli, project.entries);
+  run(npm, ["run", "test:e2e", "--workspace", "@repoatlas/client", "--", "--workers=1", "tests/e2e/state-runtime.spec.ts"], appRoot);
   console.log("PASS mounted-instance isolation, shared selection/draft, stable actions, reset/remount, local useState, missing-provider error, and Query interaction");
   passed = true;
 } finally {

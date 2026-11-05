@@ -6,7 +6,6 @@ import { resolveRepositoryRoot } from "#src/infrastructure/repository/repository
 import { createScaffoldState, SYNC_STATE_FILE } from "#src/infrastructure/workspace/scaffold-state.js";
 import { createScaffoldConfig, createScaffoldEslintTsconfig, createScaffoldTsconfig, isLegacyScaffoldTsconfig } from "#src/infrastructure/generation/discovered-tooling.js";
 import { detectRepositoryLayout } from "#src/infrastructure/configuration/repository-layout.js";
-import { readRepositoryConfig } from "#src/infrastructure/configuration/load-config.js";
 import { GENERATED_NOOP_EXTENSION_SOURCE } from "#src/domain/rules/extensions.js";
 
 export const CUSTOM_RULES_DIR = ".repoatlas";
@@ -26,8 +25,9 @@ Run it in the package whose node_modules/.bin will provide the command; in
 a monorepo that can be client/. The generated index.js is dependency-free,
 so the default checks work from the Git root without a root package link.
 repoatlas lint injects the bundled flat config, so the consumer does not
-need a root eslint.config.js. Configure shared paths and policies in
-config.yaml; use extendConfig below only for repository-owned additions.
+need a root eslint.config.js. Configure ownership in the top-level workspaces,
+applications, packages and unmanaged maps. Tool inputs live under \`tooling\`;
+use extendConfig below only for repository-owned additions.
 
 - Keep one rule or repository check per file.
 - Export the composed extension as the default export from \`index.js\`.
@@ -39,24 +39,23 @@ config.yaml; use extendConfig below only for repository-owned additions.
   Its executor integration and name must match the descriptor: ESLint rules
   use \`custom-eslint-rule\` / \`repoatlas-custom/<name>\`; repository checks
   use \`repository-check\` / the check name.
-- Put repository-root-relative paths and TypeScript scope in \`config.yaml\`.
-- Run \`repoatlas sync --dry-run\` to preview changes after adding packages or
-  TypeScript projects, then \`repoatlas sync\` to apply them. Keep
-  \`sync-state.json\` versioned: it records detected defaults so synchronization
-  preserves manual edits and can remove stale generated entries. Sync leaves
-  rule policies, provider switches, custom extensions and package scripts intact.
-- \`paths.source\` is the production-code directory; \`features\`,
-  \`packages\`, and \`tests\` are optional scopes, not directories required by
-  RepoAtlas.
-- Set \`features\`, \`packages\`, or \`tests\` to \`null\` when that optional
-  directory does not exist.
-- Configure multiple dedicated test conventions under \`testing.roots\`.
+- Put repository-root-relative tool paths and TypeScript scope under \`tooling\`.
+- Run \`repoatlas sync --dry-run\` to preview changes to tooling metadata after
+  adding TypeScript projects or package workspaces, then \`repoatlas sync\` to
+  apply them. Keep \`sync-state.json\` versioned: it records detected defaults
+  so synchronization preserves manual edits and can remove stale generated
+  entries. Sync leaves owner assignments, architecture, rule policies, provider
+  switches, custom extensions and package scripts intact.
+- \`tooling.paths.source\` is the production-code directory; features, packages,
+  and tests are optional tool scopes, not directories required by RepoAtlas.
+- Set optional entries under \`tooling.paths\` to \`null\` when a scope does not exist.
+- Configure multiple dedicated test conventions under \`tooling.testing.roots\`.
   \`ownership: mirrored\` maps the first child directory to a real feature;
   \`ownership: external\` keeps tests on public APIs. Colocated test/spec files
   are recognized automatically, and external patterns override ownership.
 - RepoAtlas adopts existing frontend \`tsconfig*.json\` files. The primary
-  project is \`paths.tsconfig\`; \`typescript.projects\` records detected
-  contexts and \`tools.typecheck.projects\` lists every frontend context checked
+  project is \`tooling.paths.tsconfig\`; \`tooling.typescript.projects\` records detected
+  contexts and \`tooling.tools.typecheck.projects\` lists every frontend context checked
   by RepoAtlas. Typed ESLint uses one generated \`tsconfig.eslint.json\` to keep
   memory bounded instead of loading every overlapping project.
   Keeping those files is intentional because build tools, editors and test
@@ -67,10 +66,9 @@ config.yaml; use extendConfig below only for repository-owned additions.
   receives a project scope for each package and entry files from declared
   exports when their source can be resolved. This keeps files visible to
   unused-file checks without treating every source file as an entrypoint.
-- Package policy defaults to the \`flat\` layout. Choose
-  \`packagePolicy.defaultLayout: layered\` or configure a package's layers when
+- Package policy belongs to each package owner. Choose a layered policy when
   its directory structure represents those dependency boundaries.
-- In npm workspaces, \`tools.knip.project: auto\` lets Knip load each workspace's
+- In npm workspaces, \`tooling.tools.knip.project: auto\` lets Knip load each workspace's
   own \`tsconfig.json\`. An explicit project path is passed through when Knip
   should use one project; \`null\` disables TypeScript project loading.
 - Declare packages imported only by custom rules in this repository's
@@ -78,9 +76,8 @@ config.yaml; use extendConfig below only for repository-owned additions.
 - The fallback .repoatlas/tsconfig.json starts with a portable baseline:
   ES2022, strict, ESNext/Bundler, JSX support, noEmit, and skipLibCheck.
   Optional repository-specific settings are left commented in that file.
-- In an npm workspace, Knip runs from the repository root and init excludes
-  detected server/backend scopes from the current frontend-only analysis. For
-  a non-workspace nested frontend, tools.knip.directory selects that package.
+- In an npm workspace, Knip runs from the repository root. Workspaces assigned
+  as unmanaged remain outside owner analysis until their role is reviewed.
 
 The generated index.js is a dependency-free no-op extension, so a fresh
 installation works even when RepoAtlas is installed in a nested workspace.
@@ -99,7 +96,7 @@ An extension ESLint rule is a descriptor with \`ruleId\`, \`rule\`, and optional
 \`name\`, \`ruleId\`, and \`run(context)\`; use \`context.isExcepted(file)\` when
 filtering its diagnostics.
 
-Rule controls are configured in \`config.yaml\` under \`rules\`. An omitted
+Repository rule controls are configured in \`config.yaml\` under \`tooling.rules\`. An omitted
 entry leaves its control enabled within the rule's applicable scope and
 provider configuration. Use \`enabled: false\` to disable a rule for the
 whole repository, or \`exceptions\` to skip only matching paths for that rule.
@@ -112,11 +109,12 @@ and run \`npm uninstall repoatlas --no-save\` from the directory where it was
 installed. This does not remove a globally linked package.
 
 \`\`\`yaml
-rules:
-  BOUNDARY-007:
-    enabled: true
-    exceptions:
-      - src/legacy/domain/**
+tooling:
+  rules:
+    BOUNDARY-007:
+      enabled: true
+      exceptions:
+        - src/legacy/domain/**
 \`\`\`
 `,
   "index.js": GENERATED_NOOP_EXTENSION_SOURCE,
@@ -140,15 +138,16 @@ export function getScaffoldFiles(
   repositoryRoot,
   layout = detectRepositoryLayout(repositoryRoot),
 ) {
+  const scaffoldLayout = { ...layout };
   const files = {
     ...SCAFFOLD_FILES,
-    "config.yaml": createScaffoldConfig(layout),
-    "knip.json": createScaffoldKnipConfig(layout, repositoryRoot),
+    "config.yaml": createScaffoldConfig(scaffoldLayout, repositoryRoot),
+    "knip.json": createScaffoldKnipConfig(scaffoldLayout, repositoryRoot),
   };
-  if (layout.usesFallbackTsconfig) {
-    files["tsconfig.json"] = createScaffoldTsconfig(layout);
+  if (scaffoldLayout.usesFallbackTsconfig) {
+    files["tsconfig.json"] = createScaffoldTsconfig(scaffoldLayout);
   } else {
-    files["tsconfig.eslint.json"] = createScaffoldEslintTsconfig(layout);
+    files["tsconfig.eslint.json"] = createScaffoldEslintTsconfig(scaffoldLayout);
   }
   return files;
 }
@@ -306,7 +305,6 @@ export function ensureCustomRulesScaffold(
   { installScripts = false } = {},
 ) {
   const repositoryRoot = resolveRepositoryRoot(root);
-  if (readRepositoryConfig(repositoryRoot).parsed?.configVersion === 2) throw new TypeError("Configuration v2 already declares repository ownership. V1 init cannot generate tooling for this model; no files were written.");
   const directory = path.resolve(repositoryRoot, CUSTOM_RULES_DIR);
   const layout = detectRepositoryLayout(repositoryRoot);
   fs.mkdirSync(directory, { recursive: true });

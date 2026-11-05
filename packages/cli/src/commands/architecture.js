@@ -2,7 +2,7 @@ import path from "node:path";
 import fs from "node:fs";
 
 import { createReferenceArchitecture, createSeedDesignFromPreset, createServerSeedDesign, createSystemSeedDesign, getSeedPresets, getRepositoryModelReference } from "@repoatlas/analyzer/architecture";
-import { readRepositoryConfig, resolveRepositoryConfig } from "@repoatlas/analyzer/config";
+import { readRepositoryConfig } from "@repoatlas/analyzer/config";
 import { seedWorkspace } from "@repoatlas/analyzer/workspace";
 import { architectureDecisionCatalog } from "@repoatlas/analyzer/architecture";
 import { architectureConfigSchema } from "@repoatlas/analyzer/architecture";
@@ -110,37 +110,6 @@ function readDesign(root, filename) {
   catch { throw new Error("Seed design must contain valid JSON exported by the repository designer."); }
 }
 
-function mergeArchitecture(configArchitecture, overrideArchitecture) {
-  if (!configArchitecture) return overrideArchitecture;
-  return {
-    ...configArchitecture,
-    ...overrideArchitecture,
-    layers: { ...configArchitecture.layers, ...overrideArchitecture.layers },
-    decisions: { ...configArchitecture.decisions, ...overrideArchitecture.decisions },
-    extensions: { ...configArchitecture.extensions, ...overrideArchitecture.extensions },
-    features: Object.fromEntries([...new Set([
-      ...Object.keys(configArchitecture.features ?? {}),
-      ...Object.keys(overrideArchitecture.features ?? {}),
-    ])].map((featureName) => {
-      const configured = configArchitecture.features?.[featureName] ?? {};
-      const override = overrideArchitecture.features?.[featureName] ?? {};
-      const merged = {
-        ...configured,
-        ...override,
-        decisions: { ...configured.decisions, ...override.decisions },
-        extensions: { ...configured.extensions, ...override.extensions },
-      };
-      const presets = { ...configured.presets, ...override.presets };
-      if (Object.keys(presets).length || Object.hasOwn(configured, "presets") || Object.hasOwn(override, "presets")) {
-        merged.presets = presets;
-      } else {
-        delete merged.presets;
-      }
-      return [featureName, merged];
-    })),
-  };
-}
-
 export function runArchitectureCommand({ command, root, repositoryRoot, forwarded, format, write }) {
   if (command === "decisions") {
     if (forwarded.some((flag) => flag !== "--schema")) throw new Error("Usage: repoatlas decisions [--schema] [--format json|text]");
@@ -189,7 +158,7 @@ export function runArchitectureCommand({ command, root, repositoryRoot, forwarde
     }
     const seed = seedWorkspace(path.resolve(root), seedOptions);
     write(format === "json" ? JSON.stringify({ command, ...seed }) :
-      `${seed.dryRun ? "Planned" : "Created"} ${seed.architecture.profile} v${seed.architecture.version} seed in ${path.resolve(root)}\n` +
+      `${seed.dryRun ? "Planned" : "Created"} ${seed.architecture.profile} seed in ${path.resolve(root)}\n` +
       seed.entries.map((entry) => `  ${entry.path}${entry.kind === "directory" ? "/" : ""} — ${entry.reason.message}`).join("\n") +
       (seed.design.apiVersion === "repoatlas.system-seed-design/v1"
         ? "\nNext: npm install; npm run build; npm test; npm run dev. Verify: npm run check. Provision selected integrations and run any database migration as explicit deployment tasks. Dependencies are not installed by seed."
@@ -201,11 +170,11 @@ export function runArchitectureCommand({ command, root, repositoryRoot, forwarde
     return { ok: true, command, diagnostics: [], errors: [], seed };
   }
   const state = readRepositoryConfig(repositoryRoot);
-  if (state.parsed?.configVersion === 2) {
-    if (forwarded.length) throw new TypeError("Configuration v2 reference uses each declared application and unit. Edit their explicit choices in the repository design instead of supplying unqualified feature overrides.");
+  if (state.parsed !== undefined) {
+    if (forwarded.length) throw new TypeError("Repository reference uses each declared application and unit. Edit their explicit choices in the repository design instead of supplying unqualified feature overrides.");
     const reference = getRepositoryModelReference(state.parsed);
     write(format === "json" ? JSON.stringify(reference) : [
-      `RepoAtlas repository model v1 — ${reference.fingerprint}`,
+      `RepoAtlas repository — ${reference.fingerprint}`,
       ...reference.applications.map((app) => `Application ${app.id}: ${app.profile.id}@${app.profile.version}; workspace ${app.workspaceId}; ${app.root}; ${app.support}\n${app.units.map((unit) => `  ${app.id}/${unit.id}: ${unit.path}`).join("\n")}`),
       ...reference.packages.map((pkg) => `Package ${pkg.id}: ${pkg.name}; workspace ${pkg.workspaceId}; ${pkg.root}; ${pkg.capabilities.join(", ")}`),
       ...reference.unmanaged.map((entry) => `Unmanaged ${entry.workspaceId}: ${entry.root}; ${entry.reason}`),
@@ -213,9 +182,7 @@ export function runArchitectureCommand({ command, root, repositoryRoot, forwarde
     ].join("\n"));
     return { ok: true, command, diagnostics: [], errors: [], reference };
   }
-  const config = state.parsed === undefined ? null : resolveRepositoryConfig(state.parsed, state.directory);
-  const architecture = mergeArchitecture(config?.architecture, options.architecture);
-  const reference = createReferenceArchitecture({ ...options, architecture, ...(config?.architecture ? { paths: config.paths } : {}) });
+  const reference = createReferenceArchitecture(options);
   write(format === "json" ? JSON.stringify({ apiVersion: `repoatlas.reference/v${reference.version}`, ...reference }) :
     `RepoAtlas feature-layered v${reference.version} — frontend reference\n` +
     reference.decisionRecord.filter((entry) => entry.active).map((entry) => `  [${architectureDecisionCatalog.modules[entry.module].label}] ${entry.id}=${entry.value} (${entry.scope}; ${entry.source})\n`).join("") +

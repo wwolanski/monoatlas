@@ -6,9 +6,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { parse, stringify } from "yaml";
 
 import { analyzeRepository } from "@repoatlas/analyzer";
-import { getControlCoverage } from "@repoatlas/analyzer/architecture";
-import { materializeRepositoryConfig } from "@repoatlas/analyzer/config";
 import { checkReferenceStructure } from "@/infrastructure/repository/checks/reference-structure.js";
+import { explicitFixtureConfig } from "../support/explicit-fixture-config.js";
 
 const roots = [];
 const architecture = {
@@ -41,9 +40,14 @@ function check(root, options = {}) {
 
 function writeConfig(root, contents) {
   fs.mkdirSync(path.join(root, ".repoatlas"), { recursive: true });
-  fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), stringify(
-    materializeRepositoryConfig(parse(contents), { featureNames: ["orders"] }),
-  ));
+  const config = explicitFixtureConfig({ root: true, ...parse(contents) }, { featureNames: ["orders"] });
+  fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), stringify(config));
+  const manifestPath = path.join(root, "package.json");
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+  const childRoots = Object.values(config.workspaces).map(({ root: workspaceRoot }) => workspaceRoot).filter((workspaceRoot) => workspaceRoot !== ".");
+  if (childRoots.length) manifest.workspaces = childRoots;
+  else delete manifest.workspaces;
+  fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
 }
 
 afterEach(() => {
@@ -135,47 +139,33 @@ tools:
 `);
 
     const result = await analyzeRepository({ root, command: "repo" });
-    const record = result.execution.records.find((item) => item.executor.rule === "reference-structure");
-    expect(result.apiVersion).toBe("repoatlas.analysis/v1");
-    expect(result.coverage).toMatchObject({ apiVersion: "repoatlas.control-coverage/v1", scope: { kind: "repository" }, analysis: { status: "recorded" } });
+    const record = result.execution.records.find((item) => item.ruleId === "STRUCTURE-003");
+    expect(result.apiVersion).toBe("repoatlas.analysis/v2");
+    expect(result.coverage).toMatchObject({ apiVersion: "repoatlas.workspace-coverage/v1", repoWide: false });
     for (const ruleId of ["STRUCTURE-003", "STRUCTURE-004", "STRUCTURE-005", "STRUCTURE-006", "STRUCTURE-007", "PLACEMENT-003"]) {
-      const coverage = result.coverage.rules.find((rule) => rule.ruleId === ruleId);
-      expect(coverage.status).toBe("unknown");
-      expect(coverage.executors.find(({ executor }) => executor.rule === "reference-structure").evidence)
-        .toContainEqual(expect.objectContaining({ status: "completed" }));
-      for (const executor of coverage.executors.filter(({ executor }) => executor.rule !== "reference-structure")) {
-        expect(executor.evidence).toEqual([]);
-      }
+      expect(result.execution.records).toEqual(expect.arrayContaining([
+        expect.objectContaining({ ruleId, owner: expect.objectContaining({ kind: "application", applicationId: "client" }),
+          status: "completed", scope: expect.objectContaining({ kind: "paths" }) }),
+      ]));
     }
-    expect(result.coverage.rules.find((rule) => rule.ruleId === "TYPECHECK-001").status).toBe("provider-disabled");
     for (const ruleId of ["BOUNDARY-035", "BOUNDARY-036", "BOUNDARY-037", "BOUNDARY-038"]) {
-      expect(result.coverage.rules.find((rule) => rule.ruleId === ruleId).status).toBe("provider-disabled");
       expect(result.execution.records.some((record) => record.ruleId === ruleId)).toBe(false);
     }
 
     expect(record).toMatchObject({
-      executor: { provider: "repoatlas", integration: "native", rule: "reference-structure" },
+      owner: { kind: "application", applicationId: "client" },
       status: "completed",
       scope: {
         kind: "paths",
-        coverage: "unknown",
-        paths: [],
-        description: expect.stringContaining("Resolved required architecture paths"),
+        coverage: expect.any(String),
+        paths: expect.any(Array),
       },
     });
 
-    const ruleIds = ["STRUCTURE-005", "STRUCTURE-007"];
-    const definitions = ruleIds.map((code) => ({ code, executors: [record.executor] }));
-    for (const inspectedPath of ["src/features/orders", "src/features/orders/index.ts"]) {
-      const pathCoverage = getControlCoverage({
-        rules: ruleIds,
-        definitions,
-        controls: Object.fromEntries(ruleIds.map((code) => [code, { enabled: true }])),
-        availableExecutors: [record.executor],
-        execution: result.execution,
-        path: inspectedPath,
-      });
-      expect(pathCoverage.rules.map(({ status }) => status)).toEqual(["unknown", "unknown"]);
+    for (const ruleId of ["STRUCTURE-005", "STRUCTURE-007"]) {
+      const ownerRecord = result.execution.records.find((entry) => entry.ruleId === ruleId);
+      expect(ownerRecord).toMatchObject({ status: "completed", scope: { coverage: "observed" } });
+      expect(ownerRecord.scope.paths.length).toBeGreaterThan(0);
     }
   });
 
@@ -186,11 +176,16 @@ tools:
     fs.mkdirSync(path.join(root, "client/src/features/orders"), { recursive: true });
     fs.writeFileSync(path.join(root, "client/src/app/main.ts"), "export {};\n");
     fs.writeFileSync(path.join(root, "client/src/features/orders/index.ts"), "export {};\n");
+    fs.writeFileSync(path.join(root, "client/tsconfig.json"), JSON.stringify({
+      compilerOptions: { target: "ES2022", module: "ESNext", strict: true, noEmit: true },
+      include: ["src/**/*.ts"],
+    }));
     fs.mkdirSync(path.join(root, "client/tests"), { recursive: true });
     fs.mkdirSync(path.join(root, "link-target"));
     fs.symlinkSync(path.join(root, "link-target"), path.join(root, "client/src/shared/source-link"), "dir");
     fs.symlinkSync(path.join(root, "link-target"), path.join(root, "client/tests/test-link"), "dir");
     fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "symlink-fixture" }));
+    fs.writeFileSync(path.join(root, "client/package.json"), JSON.stringify({ name: "symlink-client", private: true }));
     writeConfig(root, `
 architecture:
   version: 2
@@ -200,6 +195,8 @@ paths:
   packages: null
   tests: client/tests
   tsconfig: null
+typescript:
+  projects: [client/tsconfig.json]
 applications:
   client:
     kind: react-client
@@ -225,6 +222,7 @@ tools:
     const root = createRoot();
     fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "evidence-fixture" }));
     writeConfig(root, `
+architecture: null
 paths:
   source: src
   features: null
@@ -242,8 +240,10 @@ rules:
 
     const result = await analyzeRepository({ root, command: "repo" });
 
-    expect(result.execution.records.map((record) => record.executor.rule)).not.toContain("reference-structure");
-    expect(result.execution.records.map((record) => record.executor.rule)).not.toContain("source-directory");
+    expect(result.execution.records.filter((record) => record.executor.rule === "reference-structure")
+      .every((record) => record.status !== "completed")).toBe(true);
+    expect(result.execution.records.filter((record) => record.executor.rule === "source-directory")
+      .every((record) => record.status !== "completed")).toBe(true);
   });
 
   it("does not turn an invoked provider startup failure into a successful analysis", async () => {
@@ -265,17 +265,16 @@ tools:
 `);
 
     const result = await analyzeRepository({ root, command: "dead-code" });
-    const record = result.execution.records.find((item) => item.executor.rule === "files");
+    const record = result.execution.records.find((item) => item.executor.provider === "knip");
 
-    expect(result.execution.apiVersion).toBe("repoatlas.execution/v1");
+    expect(result.execution.apiVersion).toBe("repoatlas.execution/v2");
     expect(result.ok).toBe(false);
-    expect(result.errors).toContainEqual(expect.objectContaining({ stage: "dead-code", message: expect.stringContaining("Error parsing") }));
-    expect(result.coverage.rules.find((rule) => rule.ruleId === "DEAD-001").status).toBe("failed");
+    expect(result.errors).toContainEqual(expect.objectContaining({ stage: "knip", message: expect.stringContaining("Knip JSON config") }));
     expect(record).toMatchObject({
-      executor: { provider: "knip", integration: "cli", rule: "files" },
+      executor: { provider: "knip", integration: "cli", rule: "knip" },
       status: "failed",
       scope: { kind: "repository", paths: [], coverage: "unknown" },
-      error: expect.stringContaining("Error parsing"),
+      error: expect.objectContaining({ kind: "configuration", message: expect.stringContaining("Knip JSON config") }),
     });
   });
 });

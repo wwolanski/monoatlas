@@ -3,27 +3,32 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { runRepoAtlas } from "@cli/run-cli.js";
+import { repositoryModelConfig } from "../../../scripts/acceptance/fixtures/repository-model.mjs";
 
 const roots = [];
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
 
-function repository(configText) {
+function repository(config) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-config-proposal-"));
   roots.push(root);
   fs.mkdirSync(path.join(root, ".repoatlas"), { recursive: true });
-  fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), configText);
-  return root;
+  const source = JSON.stringify(config);
+  fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), source);
+  return { root, source };
+}
+
+function singleApplicationConfig() {
+  return repositoryModelConfig({
+    apps: [{ id: "client", workspaceId: "client", root: "client", units: ["orders"] }],
+    servers: [],
+    packages: [],
+    unmanaged: [],
+  });
 }
 
 describe("repoatlas config --proposal", () => {
-  it("materializes missing declarations and discovered feature entries without writing the source", async () => {
-    const original = JSON.stringify({
-      paths: { source: "src", features: "src/features", packages: null, tests: null, tsconfig: null },
-      architecture: {},
-    });
-    const root = repository(original);
-    fs.mkdirSync(path.join(root, "src/features/orders"), { recursive: true });
-    fs.mkdirSync(path.join(root, "src/features/billing"), { recursive: true });
+  it("validates and displays the canonical model without writing the source", async () => {
+    const { root, source } = repository(singleApplicationConfig());
     const output = [];
 
     const result = await runRepoAtlas({ root, argv: ["config", "--proposal"], write: (value) => output.push(value) });
@@ -31,43 +36,40 @@ describe("repoatlas config --proposal", () => {
 
     expect(result).toMatchObject({ apiVersion: "repoatlas.config-proposal/v1", ok: true, command: "config", errors: [] });
     expect(json).toEqual(result);
-    expect(result.proposal.configVersion).toBe(1);
-    expect(result.proposal.architecture.features).toHaveProperty("orders");
-    expect(result.proposal.architecture.features).toHaveProperty("billing");
-    expect(result.introducedDeclarations).toContain("configVersion");
-    expect(result.introducedDeclarations).toContain("applications");
-    expect(result.introducedDeclarations).toContain("architecture.features.billing.decisions.api-operations");
-    expect(result.originalContractIssues).toContainEqual(expect.objectContaining({ field: "configVersion", code: "missing-declaration" }));
-    expect(result.originalContractIssues).toContainEqual(expect.objectContaining({ field: "architecture.features.orders", code: "required" }));
-    expect(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8")).toBe(original);
+    expect(result.proposal).not.toHaveProperty("configVersion");
+    expect(result.proposal.catalogVersion).toBe(1);
+    expect(result.model.applications).toHaveLength(1);
+    expect(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8")).toBe(source);
   });
 
-  it("returns an error for malformed declarations instead of replacing them with defaults", async () => {
-    const root = repository(JSON.stringify({ unknownPolicy: true }));
+  it("reports unknown declarations without replacing them", async () => {
+    const config = singleApplicationConfig();
+    config.unknownPolicy = true;
+    const { root, source } = repository(config);
     const output = [];
 
     const result = await runRepoAtlas({ root, argv: ["config", "--proposal"], write: (value) => output.push(value) });
 
-    expect(result).toMatchObject({ ok: false, proposal: null, errors: [{ code: "unknown-declaration" }] });
-    expect(result.originalContractIssues).toContainEqual(expect.objectContaining({ field: "unknownPolicy", code: "unknown-declaration" }));
-    expect(JSON.parse(output.join("")).proposal).toBeNull();
+    expect(result).toMatchObject({ ok: false, proposal: null, errors: [{ code: "CONFIG_PROPOSAL_INVALID", message: expect.stringContaining("unknownPolicy") }] });
+    expect(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8")).toBe(source);
   });
 
-  it("rejects a malformed value on a known declaration", async () => {
-    const root = repository(JSON.stringify({ tools: { eslint: { enabled: "false" } } }));
+  it("rejects malformed values on declared tooling fields", async () => {
+    const config = singleApplicationConfig();
+    config.tooling.tools.eslint.enabled = "false";
+    const { root } = repository(config);
     const output = [];
 
     const result = await runRepoAtlas({ root, argv: ["config", "--proposal"], write: (value) => output.push(value) });
 
-    expect(result).toMatchObject({ ok: false, proposal: null, errors: [{ code: "CONFIG_PROPOSAL_INVALID", message: expect.stringContaining("tools.eslint.enabled must be a boolean") }] });
+    expect(result).toMatchObject({ ok: false, proposal: null, errors: [{ code: "CONFIG_PROPOSAL_INVALID", message: expect.stringContaining("tooling.tools.eslint.enabled") }] });
     expect(JSON.parse(output.join("")).proposal).toBeNull();
   });
 
-  it("validates the completed proposal against cross-field repository constraints", async () => {
-    const root = repository(JSON.stringify({
-      paths: { source: "src", features: null, packages: null, tests: null, tsconfig: null },
-      architecture: {},
-    }));
+  it("validates cross-field application requirements", async () => {
+    const config = singleApplicationConfig();
+    config.applications.client.architecture = null;
+    const { root } = repository(config);
     const output = [];
 
     const result = await runRepoAtlas({ root, argv: ["config", "--proposal"], write: (value) => output.push(value) });
@@ -75,7 +77,7 @@ describe("repoatlas config --proposal", () => {
     expect(result).toMatchObject({
       ok: false,
       proposal: null,
-      errors: [{ code: "CONFIG_PROPOSAL_INVALID", message: expect.stringContaining("feature-layered requires paths.features") }],
+      errors: [{ code: "CONFIG_PROPOSAL_INVALID", message: expect.stringContaining("architecture") }],
     });
     expect(JSON.parse(output.join("")).proposal).toBeNull();
   });
@@ -94,8 +96,14 @@ describe("repoatlas config --proposal", () => {
     expect(JSON.parse(missingFile.join("")).apiVersion).toBe("repoatlas.config-proposal/v1");
   });
 
+  it("rejects the retired version-conversion option", async () => {
+    await expect(runRepoAtlas({ argv: ["config", "--proposal", "--to-version", "2"], write() {} }))
+      .rejects.toThrow(/Unknown repoatlas config option/);
+  });
+
   it("surfaces malformed YAML as a read error", async () => {
-    const root = repository("paths: [\n");
+    const { root } = repository(singleApplicationConfig());
+    fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), "paths: [\n");
     const output = [];
 
     const result = await runRepoAtlas({ root, argv: ["config", "--proposal"], write: (value) => output.push(value) });
@@ -104,10 +112,11 @@ describe("repoatlas config --proposal", () => {
     expect(JSON.parse(output.join("")).proposal).toBeNull();
   });
 
-  it("explains that defaults require review in command help", async () => {
+  it("describes validation and the read-only option in command help", async () => {
     const output = [];
     await runRepoAtlas({ argv: ["help", "config"], write: (value) => output.push(value) });
-    expect(output.join("\n")).toContain("review every choice before saving or using the document");
+    expect(output.join("\n")).toContain("does not add missing declarations");
     expect(output.join("\n")).toContain("--proposal");
+    expect(output.join("\n")).not.toContain("--to-version");
   });
 });

@@ -64,8 +64,11 @@ function declarationClosure(packageRoot, initialTargets) {
     found.add(filename);
     const source = fs.readFileSync(filename, "utf8");
     for (const match of source.matchAll(/(?:from\s*|import\s*)["']([^"']+)["']/g)) {
-      if (!match[1].startsWith(".")) continue;
-      const imported = path.resolve(path.dirname(filename), match[1]);
+      const specifier = match[1];
+      if (!specifier.startsWith(".") && !specifier.startsWith("#src/")) continue;
+      const imported = specifier.startsWith("#src/")
+        ? path.resolve(packageRoot, "src", specifier.slice(5))
+        : path.resolve(path.dirname(filename), specifier);
       const target = localDeclarationTarget(packageRoot, path.relative(packageRoot, imported));
       if (target) pending.push(target);
     }
@@ -186,11 +189,11 @@ export function buildContractSnapshot({ root = repositoryRoot, registry = lintMe
     modelVersions: {
       declaredInPublicTypes: declarationApiVersions(publicDeclarations),
       runtime: {
-        analysisV1: "repoatlas.analysis/v1",
-        analysisV2: "repoatlas.analysis/v2",
+        analysis: "repoatlas.analysis/v2",
+        execution: "repoatlas.execution/v2",
         ruleInspectionV3: "repoatlas.rule-inspection/v3",
         cliRuleInspectionV4: "repoatlas.rule-inspection/v4",
-        cliPathInspectionV2: "repoatlas.path-inspection/v2",
+        repositoryPathInspection: "repoatlas.repository-path-inspection/v1",
         repositoryModel: "repoatlas.repository-model/v1",
         repositoryDesign: "repoatlas.repository-design/v1",
         changePlan: "repoatlas.change-plan/v3",

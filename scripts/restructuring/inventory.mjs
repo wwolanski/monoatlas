@@ -10,7 +10,7 @@ import { seedWorkspace } from "@repoatlas/analyzer/workspace";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const source = path.join(repository, "packages/analyzer/src");
-const destination = path.join(repository, "docs/archive/vision/implementation/analyzer/analyzer-m5/inventory.json");
+const destination = path.join(repository, "docs/plans/single-repository-model/inventory.json");
 const promiseFunctions = new Set(["analyzeRepository", "applyRepositoryChangePlan", "loadWorkspaceCustomization"]);
 const mainFunctions = new Set(["analyzeRepository", "applyRepositoryChangePlan", "inspectRepositoryPath", "previewRepositoryDecision"]);
 const diagnosticNames = new Set(["checkerCertainties", "createDiagnostic", "diagnosticSeverities", "diagnosticsSummary", "formatDiagnostic"]);
@@ -148,7 +148,6 @@ export async function createInventory() {
     imports: captureDependencies(sources),
     publicExports: await capturePublicExports(),
     workers: [
-      { source: "infrastructure/repository/check-type-locality.mjs", target: "infrastructure/repository/check-type-locality.mjs", milestone: "M4", protocol: "Node subprocess; --format=json; cwd=consumer repository" },
       { source: "infrastructure/extensions/run-extension-check.mjs", target: "infrastructure/extensions/run-extension-check.mjs", milestone: "M4", protocol: "Node subprocess; check name + --format=json; cwd=consumer repository; loads consumer extension" },
       { source: "infrastructure/eslint/config.js", target: "infrastructure/eslint/config.js", milestone: "M2", protocol: "CWD-sensitive flat config passed to ESLint subprocess; may load consumer extension" },
     ],
@@ -162,13 +161,13 @@ export async function createInventory() {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   if (process.argv.length !== 3 || !["--write", "--check"].includes(process.argv[2])) {
-    throw new Error("Use --write to explicitly record the current migration inventory, or --check to compare public contracts without updating it.");
+    throw new Error("Use --write to explicitly record the reviewed source inventory, or --check to compare public contracts without updating it.");
   }
   const actual = await createInventory();
   if (process.argv[2] === "--write") {
     fs.mkdirSync(path.dirname(destination), { recursive: true });
     fs.writeFileSync(destination, `${JSON.stringify(actual, null, 2)}\n`);
-    console.log(`Recorded ${actual.sources.length} files and ${actual.publicExports.length} export variants.`);
+    console.log(`Recorded reviewed source inventory: ${actual.sources.length} files and ${actual.publicExports.length} export variants.`);
   } else {
     const expected = JSON.parse(fs.readFileSync(destination, "utf8"));
     if (!isDeepStrictEqual(publicContract(actual.publicExports), publicContract(expected.publicExports))) {
@@ -178,6 +177,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     if (!isDeepStrictEqual(migrationMap(actual), migrationMap(expected))) {
       throw new Error("The analyzer source inventory changed. Assign new or moved files to a migration owner and update the map explicitly.");
     }
-    console.log("Public export contracts match the recorded M5 baseline; every source file has a current migration destination.");
+    console.log("Public export contracts match the reviewed source inventory; every source file has a current destination.");
   }
 }

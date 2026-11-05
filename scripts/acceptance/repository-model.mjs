@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
+import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { repositoryModelConfig } from "./fixtures/repository-model.mjs";
@@ -30,6 +31,173 @@ function run(executable, args, cwd = consumer, acceptedStatuses = [0]) {
 function command(cli, args, acceptedStatuses = [0]) {
   const result = run(process.execPath, [cli, ...args, "--format", "json"], consumer, acceptedStatuses);
   return { result, json: JSON.parse(result.stdout) };
+}
+
+function snapshot(root) {
+  const entries = [];
+  const visit = (directory) => {
+    for (const entry of fs.readdirSync(directory, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      const absolute = path.join(directory, entry.name);
+      const relative = path.relative(root, absolute).split(path.sep).join("/");
+      if (entry.isSymbolicLink()) entries.push([relative, "symlink", fs.readlinkSync(absolute)]);
+      else if (entry.isDirectory()) { entries.push([relative, "directory"]); visit(absolute); }
+      else if (entry.isFile()) entries.push([relative, "file", fs.readFileSync(absolute)]);
+    }
+  };
+  visit(root);
+  return entries;
+}
+
+const fingerprint = (value) => createHash("sha256").update(value).digest("hex");
+
+function assertSyncPreservedConfig(before, after) {
+  for (const key of ["catalogVersion", "workspaces", "applications", "packages", "unmanaged", "rules"]) {
+    assert.deepEqual(after[key], before[key], `sync must preserve authored ${key}`);
+  }
+  const managedTooling = structuredClone(before.tooling);
+  const managedAfter = structuredClone(after.tooling);
+  if (managedTooling.testing) delete managedTooling.testing.roots;
+  if (managedAfter.testing) delete managedAfter.testing.roots;
+  for (const target of [
+    ["paths"], ["testing", "roots"], ["typescript", "projects"], ["typescript", "manifest"],
+    ["typescript", "lintProject"], ["tools", "typecheck", "projects"],
+    ["tools", "knip", "directory"], ["tools", "knip", "project"],
+  ]) {
+    const remove = (object, keys) => {
+      let cursor = object;
+      for (const key of keys.slice(0, -1)) cursor = cursor?.[key];
+      if (cursor) delete cursor[keys.at(-1)];
+    };
+    remove(managedTooling, target);
+    remove(managedAfter, target);
+  }
+  assert.deepEqual(managedAfter, managedTooling, "sync may change only declared tooling metadata fields");
+}
+
+function verifyInstalledSync(cli, consumerRequire, architecture) {
+  const root = path.join(scratch, "sync-consumer");
+  fs.mkdirSync(root);
+  const invoke = (args, statuses = [0]) => run(process.execPath, [cli, ...args, "--format", "json"], root, statuses);
+  const seeded = invoke(["seed", "--feature", "orders"]);
+  assert.equal(seeded.status, 0, "the installed CLI must seed the sync fixture");
+  const configPath = path.join(root, ".repoatlas/config.yaml");
+  const yaml = consumerRequire("yaml");
+  const authored = yaml.parse(fs.readFileSync(configPath, "utf8"));
+  assert.equal(authored.catalogVersion, 1);
+  assert.equal(Object.hasOwn(authored, "configVersion"), false);
+  assert.ok(authored.applications?.client?.architecture, "seed must author an application architecture contract");
+  const packageId = "contracts";
+  const packageRoot = `packages/${packageId}`;
+  const packageName = "@example/contracts";
+  const renderedPackage = architecture.renderPackageBlueprint({
+    name: packageName, blueprint: "contracts", distribution: "source", examples: true,
+  });
+  authored.workspaces[packageId] = { root: packageRoot, manifest: `${packageRoot}/package.json` };
+  authored.packages[packageId] = {
+    workspaceId: packageId,
+    name: packageName,
+    capabilities: [...renderedPackage.capabilities],
+    policy: renderedPackage.policy,
+    contract: renderedPackage.contract,
+  };
+  fs.writeFileSync(configPath, yaml.stringify(authored));
+  const rootManifestPath = path.join(root, "package.json");
+  const rootManifest = JSON.parse(fs.readFileSync(rootManifestPath, "utf8"));
+  rootManifest.workspaces = ["client", "packages/*"];
+  fs.writeFileSync(rootManifestPath, `${JSON.stringify(rootManifest, null, 2)}\n`);
+  const packageRootPath = path.join(root, packageRoot);
+  for (const file of renderedPackage.files.filter(({ path: relative }) =>
+    ["package.json", "tsconfig.json", "src/index.ts"].includes(relative))) {
+    const target = path.join(packageRootPath, file.path);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, file.contents);
+  }
+  const packageManifestSource = renderedPackage.files.find(({ path: relative }) => relative === "package.json").contents;
+  const packageTsconfigSource = renderedPackage.files.find(({ path: relative }) => relative === "tsconfig.json").contents;
+  const packageSource = renderedPackage.files.find(({ path: relative }) => relative === "src/index.ts").contents;
+  const packageManifest = JSON.parse(packageManifestSource);
+  const packageTsconfig = JSON.parse(packageTsconfigSource);
+
+  const generalHelp = run(process.execPath, [cli, "--help"], root).stdout;
+  assert.match(generalHelp, /repoatlas sync\s+Reconcile declared tooling metadata with detected paths, TypeScript projects and Knip workspaces/);
+  assert.match(generalHelp, /tooling\.paths\.source/);
+  const metadataHelp = run(process.execPath, [cli, "sync", "--help"], root).stdout;
+  const aliasHelp = run(process.execPath, [cli, "help", "sync"], root).stdout;
+  assert.equal(metadataHelp, aliasHelp, "both installed sync help surfaces must report the same current contract");
+  assert.match(metadataHelp, /Reconcile declared tooling metadata with detected paths, TypeScript projects and Knip workspaces/);
+  assert.match(metadataHelp, /preserving authored values and owner assignments/);
+
+  const beforeDryRun = snapshot(root);
+  const treeFingerprintBeforeDryRun = fingerprint(JSON.stringify(beforeDryRun));
+  const configBeforeSync = yaml.parse(fs.readFileSync(configPath, "utf8"));
+  assert.deepEqual(configBeforeSync.workspaces[packageId], authored.workspaces[packageId],
+    "the package workspace must be explicitly declared before sync");
+  assert.deepEqual(configBeforeSync.packages[packageId], authored.packages[packageId],
+    "the complete package owner contract must be explicitly declared before sync");
+  const configFingerprintBefore = fingerprint(fs.readFileSync(configPath));
+  const dryRun = JSON.parse(invoke(["sync", "--dry-run"]).stdout);
+  assert.equal(dryRun.command, "sync");
+  assert.equal(dryRun.dryRun, true);
+  assert.ok(dryRun.changes.length > 0, "new package TypeScript metadata must produce a positive sync proposal");
+  assert.ok(dryRun.changes.some(({ field, after }) => field === "tooling.typescript.projects" &&
+    Array.isArray(after) && after.includes("packages/contracts/tsconfig.json")),
+  `sync must discover the explicitly owned package TypeScript project: ${JSON.stringify(dryRun.changes)}`);
+  assert.deepEqual(snapshot(root), beforeDryRun, "sync dry-run must leave every generated and authored file unchanged");
+
+  const applied = JSON.parse(invoke(["sync"]).stdout);
+  assert.equal(applied.command, "sync");
+  assert.equal(applied.dryRun, false);
+  assert.ok(applied.changes.length > 0);
+  const configAfterSync = yaml.parse(fs.readFileSync(configPath, "utf8"));
+  assertSyncPreservedConfig(configBeforeSync, configAfterSync);
+  assert.ok(configAfterSync.tooling.typescript.projects.includes("packages/contracts/tsconfig.json"),
+    "sync must apply discovered tooling metadata");
+  assert.ok(applied.files.includes(".repoatlas/sync-state.json"),
+    "sync must persist its metadata baseline for subsequent reconciliations");
+  const configFingerprintAfter = fingerprint(fs.readFileSync(configPath));
+  assert.notEqual(configFingerprintAfter, configFingerprintBefore,
+    "positive metadata synchronization must update the canonical tooling projection");
+
+  const malformed = `${fs.readFileSync(configPath, "utf8")}\nconfigVersion: 2\n`;
+  fs.writeFileSync(configPath, malformed);
+  const malformedSnapshot = snapshot(root);
+  const rejected = run(process.execPath, [cli, "sync", "--format", "json"], root, [1]);
+  assert.match(`${rejected.stdout}\n${rejected.stderr}`, /configVersion|unknown|unsupported/i,
+    "canonical sync must reject a legacy or unknown configuration field");
+  assert.deepEqual(snapshot(root), malformedSnapshot, "invalid canonical configuration must be rejected before sync writes");
+
+  return {
+    fixture: "installed CLI seed with explicit packages/contracts TypeScript workspace",
+    inputs: {
+      seedCommand: ["seed", "--feature", "orders"],
+      authoredWorkspacePatterns: rootManifest.workspaces,
+      declaredWorkspace: configBeforeSync.workspaces[packageId],
+      declaredPackageOwner: configBeforeSync.packages[packageId],
+      declaredPackageOwnerFingerprint: fingerprint(JSON.stringify(configBeforeSync.packages[packageId])),
+      declaredPackage: packageManifest,
+      declaredPackageManifestFingerprint: fingerprint(packageManifestSource),
+      declaredPackageTsconfig: packageTsconfig,
+      declaredPackageTsconfigFingerprint: fingerprint(packageTsconfigSource),
+      declaredPackageSourceFingerprint: fingerprint(packageSource),
+      initialConfigFingerprint: configFingerprintBefore,
+      preDryRunTreeFingerprint: treeFingerprintBeforeDryRun,
+    },
+    seed: { command: "repoatlas seed --feature orders", status: seeded.status },
+    help: { generalHelp: "passed", syncHelp: "passed", helpSync: "passed", sameOutput: true },
+    dryRun: { status: dryRun.dryRun ? "dry-run" : "unexpected-write", changeCount: dryRun.changes.length,
+      changes: dryRun.changes,
+      configFingerprint: configFingerprintBefore, treePreserved: true },
+    apply: { status: applied.dryRun ? "unexpected-dry-run" : "applied", changeCount: applied.changes.length,
+      changedFields: applied.changes.map(({ file, field }) => `${file}:${field}`),
+      files: applied.files, baselineMissing: applied.baselineMissing,
+      packageOwnerPreserved: JSON.stringify(configAfterSync.packages[packageId]) === JSON.stringify(configBeforeSync.packages[packageId]),
+      packageOwnerFingerprint: fingerprint(JSON.stringify(configAfterSync.packages[packageId])),
+      configFingerprint: configFingerprintAfter, syncStateWritten: true },
+    preservedDeclarations: ["workspaces", "applications", "packages", "unmanaged", "rules", "tooling.testing"],
+    malformedConfig: { status: rejected.status, codeMentioned: true, writes: false },
+    malformedInputFingerprint: fingerprint(malformed),
+    malformedTreeFingerprint: fingerprint(JSON.stringify(malformedSnapshot)),
+  };
 }
 
 try {
@@ -60,6 +228,7 @@ try {
   fs.writeFileSync(sourcePath, "export const orderStatus = 'created';\n");
   const cli = path.join(consumer, "node_modules/@repoatlas/cli/bin/repoatlas.js");
   assert.ok(fs.existsSync(cli), "the consumer must use the installed CLI tarball");
+  const syncReceipt = verifyInstalledSync(cli, consumerRequire, architecture);
 
   const apiReference = architecture.getRepositoryModelReference(config);
   const apiInspection = architecture.inspectRepositoryModelPath(config,
@@ -73,7 +242,7 @@ try {
   assert.equal(reference.json.analysis?.status ?? "not-run", "not-run");
   assert.ok(reference.json.applications?.some(({ id, units }) => id === "storefront" && units.some(({ id: unitId }) => unitId === "orders"))
     || reference.json.repository?.applications?.some(({ id, units }) => id === "storefront" && units.some(({ id: unitId }) => unitId === "orders")),
-  `reference must expose the v2 model identity: ${JSON.stringify(reference.json).slice(0, 1000)}`);
+    `reference must expose the canonical repository model: ${JSON.stringify(reference.json).slice(0, 1000)}`);
   assert.deepEqual(reference.json.applications.map(({ id, root, profile, units }) => ({ id, root, profile, units })),
     apiReference.applications.map(({ id, root, profile, units }) => ({ id, root, profile, units })),
     "installed CLI and analyzer API must project the same application and unit identities");
@@ -93,7 +262,10 @@ try {
   const proposal = command(cli, ["config", "--proposal"]);
   assert.equal(proposal.json.apiVersion, "repoatlas.config-proposal/v1");
   assert.equal(proposal.json.ok, true);
-  assert.equal(proposal.json.proposal.configVersion, 2);
+  assert.ok(Object.hasOwn(proposal.json.proposal, "catalogVersion"),
+    "the canonical public proposal must declare its catalog version");
+  assert.equal(Object.hasOwn(proposal.json.proposal, "configVersion"), false,
+    "the public configuration contract has no configVersion compatibility field");
 
   const bytesBeforeCheck = fs.readFileSync(path.join(consumer, ".repoatlas/config.yaml"));
   const sourceBeforeCheck = fs.readFileSync(sourcePath);
@@ -102,18 +274,19 @@ try {
   assert.equal(check.json.status, "error");
   assert.equal(check.json.ok, false);
   assert.ok(check.json.errors.some(({ code }) => code === "manifest-error"),
-    "a v2 analysis without declared workspace manifests must fail inventory before running tools");
+    "analysis without declared workspace manifests must fail inventory before running tools");
   assert.deepEqual(check.json.diagnostics, []);
   assert.deepEqual(check.json.execution.records, []);
   assert.equal(check.json.coverage, null,
     "analysis that stops during workspace inventory has not measured coverage");
   assert.deepEqual(fs.readFileSync(path.join(consumer, ".repoatlas/config.yaml")), bytesBeforeCheck,
-    "v2 check must not rewrite its configuration when workspace inventory fails");
+    "check must not rewrite its configuration when workspace inventory fails");
   assert.deepEqual(fs.readFileSync(sourcePath), sourceBeforeCheck,
-    "v2 check must not rewrite source files when workspace inventory fails");
+    "check must not rewrite source files when workspace inventory fails");
   assert.deepEqual(apiReference.analysis, { status: "not-run" }, "the public reference API remains a static projection");
 
-  console.log("PASS installed consumer v2 reference, owner inspection, options, proposal, and inventory failure contract");
+  console.log(JSON.stringify({ id: "installed-canonical-sync-lifecycle", ...syncReceipt }, null, 2));
+  console.log("PASS installed consumer canonical repository model, owner inspection, options, proposal, sync and inventory failure contracts");
   passed = true;
 } finally {
   if (process.env.REPOATLAS_ACCEPTANCE_KEEP === "1" || !passed) console.log(`Consumer retained at ${scratch}`);

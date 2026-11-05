@@ -24,15 +24,18 @@ async function runDirect() {
   const definition = Object.values(workspace.extension.registry)
     .flatMap((category) => Object.values(category))
     .find((candidate) => candidate.code === check.ruleId);
+  const ruleControls = config.tooling.rules;
+  const control = getRuleControl(ruleControls, check.ruleId);
+  if (!control.enabled) return;
   const severity =
-    getRuleControl(config.rules, check.ruleId).severity ??
+    control.severity ??
     definition?.defaultSeverity ??
     "error";
 
   const result = await runExtensionCheck(check, {
     root,
     configPath: workspace.configPath,
-    ruleControls: config.rules,
+    ruleControls,
   });
   if (json) {
     console.log(JSON.stringify({

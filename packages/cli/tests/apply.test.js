@@ -14,8 +14,11 @@ function fixture(change = { kind: "add-feature", feature: "billing" }) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-apply-cli-"));
   roots.push(root);
   seedWorkspace(root, { featureName: "orders", applications: { client: { kind: "react-client", root: "client" } } });
-  prepareReactPlatformFixture(root);
-  const plan = planRepositoryChange({ root, change });
+  prepareReactPlatformFixture(root, "client/src");
+  const scopedChange = change.scope
+    ? change
+    : { ...change, scope: { kind: "application", applicationId: "client" } };
+  const plan = planRepositoryChange({ root, change: scopedChange });
   fs.writeFileSync(path.join(root, "plan.json"), JSON.stringify(plan));
   return { root, plan };
 }
@@ -51,7 +54,7 @@ describe("CLI plan application", () => {
     expect(JSON.parse(inspected.stdout).path).toBe("client/src/features/billing");
     const checked = run(root, "check", "--format", "json");
     expect(checked.status).toBe(0);
-    expect(JSON.parse(checked.stdout)).toMatchObject({ apiVersion: "repoatlas.analysis/v1", command: "check" });
+    expect(JSON.parse(checked.stdout)).toMatchObject({ apiVersion: "repoatlas.analysis/v2", command: "check" });
   }, 30000);
 
   it("reports requires-work tasks in text and JSON after applying library operations", () => {

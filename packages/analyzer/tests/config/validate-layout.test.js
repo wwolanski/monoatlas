@@ -5,13 +5,12 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { validateRepositoryLayout } from "@/infrastructure/configuration/validate-layout.js";
+import { explicitFixtureConfig } from "../support/explicit-fixture-config.js";
 
 const roots = [];
 
 afterEach(() => {
-  for (const root of roots.splice(0)) {
-    fs.rmSync(root, { recursive: true, force: true });
-  }
+  for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
 });
 
 function createRoot() {
@@ -20,96 +19,77 @@ function createRoot() {
   return root;
 }
 
-function config(root, overrides = {}) {
+const clientTesting = { runner: "vitest", layout: "mirrored", environment: "jsdom", coverage: "v8" };
+
+function config(root, {
+  applicationRoot = ".",
+  featureNames = [],
+  testing = { client: null, roots: [] },
+  typescript = { manifest: [], projects: [], lintProject: null },
+  tools = {
+    eslint: { enabled: false },
+    typecheck: { enabled: false, projects: [] },
+    knip: { enabled: false, config: null, directory: null, project: null },
+  },
+} = {}) {
   return {
+    ...explicitFixtureConfig({ applicationRoot, featureNames, testing, typescript, tools }),
     root,
-    paths: {
-      source: "src",
-      features: null,
-      packages: null,
-      tests: null,
-      tsconfig: "tsconfig.json",
-      ...overrides.paths,
-    },
-    tools: {
-      eslint: { enabled: true },
-      typecheck: { enabled: true, project: "tsconfig.json" },
-      knip: { enabled: false, config: ".repoatlas/knip.json", directory: null },
-      output: { format: "text" },
-      ...overrides.tools,
-    },
-    testing: overrides.testing ?? { roots: [] },
   };
 }
 
 describe("repository layout validation", () => {
-  it("accepts a root source path and disabled optional scopes", () => {
+  it("accepts a declared root application and disabled optional tools", () => {
     const root = createRoot();
-    fs.mkdirSync(path.join(root, "src"));
-    fs.writeFileSync(path.join(root, "tsconfig.json"), "{}");
+    fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "root-app" }));
+    fs.mkdirSync(path.join(root, "src/features"), { recursive: true });
 
-    expect(
-      validateRepositoryLayout(
-        config(root, {
-          paths: { source: "." },
-        }),
-        { command: "check" },
-      ),
-    ).toEqual([]);
+    expect(validateRepositoryLayout(config(root), { command: "check" })).toEqual([]);
   });
 
-  it("validates every configured test root used by lint", () => {
+  it("validates the selected application's test path when Vitest is declared", () => {
     const root = createRoot();
-    fs.mkdirSync(path.join(root, "src"));
-    fs.writeFileSync(path.join(root, "tsconfig.json"), "{}");
+    fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "root-app" }));
+    fs.mkdirSync(path.join(root, "src/features"), { recursive: true });
 
-    const issues = validateRepositoryLayout(
-      config(root, {
-        testing: {
-          roots: [
-            { path: "tests/unit", ownership: "mirrored" },
-            { path: "e2e", ownership: "external" },
-          ],
-        },
-        tools: { typecheck: { enabled: false, project: "tsconfig.json" } },
-      }),
-      { command: "lint" },
-    );
+    const issues = validateRepositoryLayout(config(root, {
+      testing: { client: clientTesting, roots: [] },
+    }), { command: "lint" });
 
-    expect(issues.map((issue) => issue.field)).toEqual([
-      "testing.roots[0].path",
-      "testing.roots[1].path",
-    ]);
+    expect(issues.map(({ field }) => field)).toEqual(["applications.client.tests"]);
   });
 
-  it("reports every missing active path before a provider starts", () => {
+  it("reports every missing active owner and tool input before a provider starts", () => {
     const root = createRoot();
-    const issues = validateRepositoryLayout(
-      config(root, {
-        paths: {
-          source: "client/src",
-          features: "client/src/features",
-          packages: "packages",
-          tests: "tests",
-          tsconfig: "client/tsconfig.json",
-        },
-        tools: {
-          typecheck: { enabled: true, project: "client/tsconfig.json" },
-          knip: { enabled: true, config: ".repoatlas/knip.json" },
-        },
-      }),
-      { command: "check" },
-    );
+    const issues = validateRepositoryLayout(config(root, {
+      applicationRoot: "client",
+      featureNames: ["orders"],
+      testing: { client: clientTesting, roots: [] },
+      typescript: {
+        manifest: [],
+        lintProject: "client/tsconfig.eslint.json",
+        projects: ["client/tsconfig.json"],
+      },
+      tools: {
+        eslint: { enabled: true, maxOldSpaceSizeMb: 1536 },
+        typecheck: { enabled: true, projects: ["client/tsconfig.json"] },
+        knip: { enabled: true, config: ".repoatlas/knip.json", directory: null, project: ".repoatlas/tsconfig.json" },
+        output: { format: "text" },
+      },
+    }), { command: "check" });
 
-    expect(issues.map((issue) => issue.field)).toEqual([
-      "paths.source",
-      "paths.features",
-      "paths.packages",
-      "paths.tests",
-      "paths.tsconfig",
-      "tools.typecheck.project",
-      "tools.knip.config",
+    expect(issues.map(({ field }) => field)).toEqual([
+      "workspaces.client.root",
+      "workspaces.client.manifest",
+      "applications.client.source",
+      "applications.client.units",
+      "applications.client.tests",
+      "tooling.typescript.lintProject",
+      "tooling.typescript.projects.0",
+      "tooling.tools.typecheck.projects.0",
+      "tooling.tools.knip.config",
+      "tooling.tools.knip.project",
     ]);
-    expect(issues[0].message).toContain("/client/src");
+    expect(issues[2].message).toContain("/client/src");
   });
 });

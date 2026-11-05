@@ -4,14 +4,14 @@ import ts from "typescript";
 export const SYNC_STATE_FILE = "sync-state.json";
 
 const CONFIG_FIELDS = [
-  ["paths"],
-  ["testing", "roots"],
-  ["typescript", "projects"],
-  ["typescript", "manifest"],
-  ["typescript", "lintProject"],
-  ["tools", "typecheck", "projects"],
-  ["tools", "knip", "directory"],
-  ["tools", "knip", "project"],
+  ["tooling", "paths"],
+  ["tooling", "testing", "roots"],
+  ["tooling", "typescript", "projects"],
+  ["tooling", "typescript", "manifest"],
+  ["tooling", "typescript", "lintProject"],
+  ["tooling", "tools", "typecheck", "projects"],
+  ["tooling", "tools", "knip", "directory"],
+  ["tooling", "tools", "knip", "project"],
 ];
 
 export function getValue(object, keys) {

@@ -5,6 +5,7 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { assertSeedProviderOutcome } from "./fixtures/seed-provider-outcome.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-react-acceptance-"));
@@ -16,7 +17,8 @@ function run(executable, args, cwd = consumer, status = 0) {
   const result = spawnSync(executable, args, { cwd, encoding: "utf8", maxBuffer: 16 * 1024 * 1024,
     timeout: 180_000, env: { ...process.env, CI: "1", NO_COLOR: "1" } });
   if (result.error) throw result.error;
-  assert.equal(result.status, status, `${executable} ${args.join(" ")}\n${result.stdout}\n${result.stderr}`);
+  const acceptedStatuses = Array.isArray(status) ? status : [status];
+  assert.ok(acceptedStatuses.includes(result.status), `${executable} ${args.join(" ")} exited ${result.status}; expected ${acceptedStatuses.join(" or ")}\n${result.stdout}\n${result.stderr}`);
   return result.stdout;
 }
 const localCli = path.join(repository, "packages/cli/bin/repoatlas.js");
@@ -27,7 +29,11 @@ const analyze = (args = ["check"], status = 0) => {
   assert.deepEqual(result.errors, []);
   return result;
 };
-const clean = () => assert.deepEqual(analyze().diagnostics, []);
+const clean = (projections, operations = []) => {
+  const result = analyze();
+  assertSeedProviderOutcome(result, { root: consumer, projections, operations });
+  return result;
+};
 const write = (name, contents) => fs.writeFileSync(path.join(consumer, name), contents);
 
 try {
@@ -49,17 +55,92 @@ try {
   run(npm, ["install", "--no-audit", "--no-fund", "--no-save", "--no-package-lock",
     ...(process.env.REPOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []), ...tarballs]);
   cli = path.join(consumer, "node_modules/@repoatlas/cli/bin/repoatlas.js");
-  clean();
+  const publicAnalysis = analyze();
+  assertSeedProviderOutcome(publicAnalysis, { root: consumer, projections: [seed.projection] });
   const consumerRequire = createRequire(path.join(consumer, "package.json"));
   const analyzerEntry = consumerRequire.resolve("@repoatlas/analyzer/extension");
   const analyzerRoot = path.resolve(path.dirname(analyzerEntry), "../..");
-  const typeLocalityWorker = path.join(analyzerRoot, "src/infrastructure/repository/check-type-locality.mjs");
   const extensionWorker = path.join(analyzerRoot, "src/infrastructure/extensions/run-extension-check.mjs");
-  const typeLocality = JSON.parse(run(process.execPath,
-    [typeLocalityWorker, "--format=json"], consumer));
-  assert.deepEqual(typeLocality.errors, []);
-  assert.deepEqual(typeLocality.diagnostics, []);
-  assert.ok(Array.isArray(typeLocality.notices));
+  const architectureApi = await import(pathToFileURL(consumerRequire.resolve("@repoatlas/analyzer/architecture")).href);
+  const typeRecords = publicAnalysis.execution.records.filter((record) =>
+    ["TYPE-001", "TYPE-003", "TYPE-004"].includes(record.ruleId) && record.owner?.applicationId === "client");
+  assert.equal(typeRecords.length, 3, "the public analysis must report all client type-locality requirements");
+  assert.ok(typeRecords.every((record) => record.status === "completed" && record.scope.coverage === "observed"));
+  assert.ok(typeRecords.every((record) => record.scope.paths.some((file) => file.startsWith("client/src/"))));
+
+  const typeProbeRoot = path.join(scratch, "package-type-locality");
+  fs.mkdirSync(typeProbeRoot);
+  for (const relative of ["package.json", ".repoatlas/config.yaml", "client"]) {
+    fs.cpSync(path.join(consumer, relative), path.join(typeProbeRoot, relative), { recursive: true });
+  }
+  fs.symlinkSync(path.join(consumer, "node_modules"), path.join(typeProbeRoot, "node_modules"), "junction");
+  const yaml = consumerRequire("yaml");
+  const typeConfigPath = path.join(typeProbeRoot, ".repoatlas/config.yaml");
+  const typeConfig = yaml.parse(fs.readFileSync(typeConfigPath, "utf8"));
+  const packageId = "public-contract";
+  const packageRoot = `packages/${packageId}`;
+  const packageName = "@acceptance/public-contract";
+  const renderedPackage = architectureApi.renderPackageBlueprint({
+    name: packageName, blueprint: "pure", distribution: "source", examples: false,
+  });
+  renderedPackage.policy.typeLocality = true;
+  typeConfig.workspaces[packageId] = { root: packageRoot, manifest: `${packageRoot}/package.json` };
+  typeConfig.packages[packageId] = {
+    workspaceId: packageId,
+    name: packageName,
+    capabilities: [...renderedPackage.capabilities],
+    policy: renderedPackage.policy,
+    contract: renderedPackage.contract,
+  };
+  typeConfig.tooling.paths.packages = "packages";
+  typeConfig.tooling.typescript.projects = [...new Set([
+    ...typeConfig.tooling.typescript.projects, `${packageRoot}/tsconfig.json`,
+  ])];
+  typeConfig.tooling.tools.typecheck.projects = [...new Set([
+    ...(typeConfig.tooling.tools.typecheck.projects ?? []), `${packageRoot}/tsconfig.json`,
+  ])];
+  fs.writeFileSync(typeConfigPath, yaml.stringify(typeConfig));
+  const workspaceManifestPath = path.join(typeProbeRoot, "package.json");
+  const workspaceManifest = JSON.parse(fs.readFileSync(workspaceManifestPath, "utf8"));
+  const workspacePatterns = Array.isArray(workspaceManifest.workspaces)
+    ? workspaceManifest.workspaces : workspaceManifest.workspaces?.packages ?? [];
+  workspaceManifest.workspaces = [...new Set([...workspacePatterns, "packages/*"])];
+  fs.writeFileSync(workspaceManifestPath, `${JSON.stringify(workspaceManifest, null, 2)}\n`);
+  fs.mkdirSync(path.join(typeProbeRoot, packageRoot, "src"), { recursive: true });
+  for (const file of renderedPackage.files.filter(({ path: filename }) => ["package.json", "tsconfig.json"].includes(filename))) {
+    const filename = path.join(typeProbeRoot, packageRoot, file.path);
+    fs.mkdirSync(path.dirname(filename), { recursive: true });
+    fs.writeFileSync(filename, file.contents);
+  }
+  fs.writeFileSync(path.join(typeProbeRoot, packageRoot, "src/index.ts"), [
+    "export interface PublicPackageRequest { id: string; }",
+    'export type { PublicTypesRequest } from "./public.types.js";',
+    "",
+  ].join("\n"));
+  fs.writeFileSync(path.join(typeProbeRoot, packageRoot, "src/public.types.ts"),
+    "export interface PublicTypesRequest { value: string; }\n");
+  fs.writeFileSync(path.join(typeProbeRoot, packageRoot, "src/internal-types.ts"),
+    "export interface UnusedInternalPackageType { marker: string; }\n");
+  const previousConsumer = consumer;
+  consumer = typeProbeRoot;
+  const packageTypeAnalysis = command(["check", "--owner", packageId, "--checks-only"], [0, 1]);
+  consumer = previousConsumer;
+  assert.deepEqual(packageTypeAnalysis.errors, [],
+    `the selected package's public analysis must execute without provider failures: ${JSON.stringify(packageTypeAnalysis.errors)}`);
+  const packageTypeDiagnostics = packageTypeAnalysis.diagnostics.filter(({ location }) =>
+    location?.file?.startsWith(`${packageRoot}/`));
+  assert.ok(packageTypeDiagnostics.some(({ ruleId, location, message }) => ruleId === "TYPE-001" &&
+    location.file === `${packageRoot}/src/index.ts` && /PublicPackageRequest/.test(message)),
+  `a public non-dedicated package interface must report TYPE-001: ${JSON.stringify(packageTypeDiagnostics)}`);
+  assert.ok(packageTypeDiagnostics.some(({ ruleId, location, message }) => ruleId === "TYPE-003" &&
+    location.file === `${packageRoot}/src/internal-types.ts` && /UnusedInternalPackageType/.test(message)),
+  `an unrelated unused private type must retain TYPE-003: ${JSON.stringify(packageTypeDiagnostics)}`);
+  assert.equal(packageTypeDiagnostics.some(({ ruleId, location }) =>
+    ["TYPE-003", "TYPE-004"].includes(ruleId) && location.file === `${packageRoot}/src/public.types.ts`), false,
+  `a dedicated type re-exported from the declared entry must not be classified as private or single-use: ${JSON.stringify(packageTypeDiagnostics)}`);
+  assert.deepEqual(packageTypeAnalysis.unknown ?? [], [],
+    "the explicitly declared source contract must resolve without fabricated capability metadata");
+  console.log("PASS installed package type-locality: declared pure source contract preserves public and private type semantics");
 
   const extensionDirectory = path.join(consumer, ".repoatlas");
   const extensionPath = path.join(extensionDirectory, "index.js");
@@ -119,7 +200,9 @@ export default defineRepoExtension({
     const authoringGuide = fs.readFileSync(path.join(repository, "docs/rule-authoring.md"), "utf8");
     const sampleMatch = authoringGuide.match(/```js\s*\r?\n([\s\S]*?)\r?\n```/);
     assert.ok(sampleMatch, "rule-authoring guide must contain a JavaScript extension sample");
-    write(".repoatlas/index.js", sampleMatch[1]);
+    const consumerScopedSample = sampleMatch[1].replace('files: ["src/**/*.js"]', 'files: ["client/src/**/*.js"]');
+    assert.notEqual(consumerScopedSample, sampleMatch[1], "the documented extension sample must declare its source files");
+    write(".repoatlas/index.js", consumerScopedSample);
 
     const configApi = await import(pathToFileURL(consumerRequire.resolve("@repoatlas/analyzer/config")).href);
     const eslintApi = await import(pathToFileURL(consumerRequire.resolve("@repoatlas/analyzer/eslint")).href);
@@ -137,44 +220,54 @@ export default defineRepoExtension({
     const repositoryConfig = await configApi.loadConfig(consumer);
     const { ESLint } = eslintApi;
     const controlsFor = (control = {}) => ({
-      ...repositoryConfig.rules,
+      ...repositoryConfig.tooling.rules,
       "CUSTOM-001": { enabled: true, severity: "error", options: {}, exceptions: [], ...control },
     });
-    const lintDocumentedSample = async (source, file, rules = {}) => {
+    const customRuleFile = "client/src/features/orders/domain/custom-rule-sample.js";
+    const withRuleControls = (rules) => {
+      const candidate = { ...repositoryConfig, tooling: { ...repositoryConfig.tooling, rules } };
+      // Changed declarations must be resolved again rather than reusing the
+      // model fingerprint returned for the original loaded configuration.
+      delete candidate.model;
+      return candidate;
+    };
+    const lintDocumentedSample = async (source, rules = {}) => {
+      write(customRuleFile, source);
       const eslint = new ESLint({
         cwd: consumer,
         overrideConfigFile: true,
         overrideConfig: eslintApi.createConfig({
-          config: { ...repositoryConfig, rules: controlsFor(rules["CUSTOM-001"] ?? {}) },
+          config: withRuleControls(controlsFor(rules["CUSTOM-001"] ?? {})),
           extension: documentedExtension,
         }),
       });
-      const [result] = await eslint.lintText(source, { filePath: path.join(consumer, file) });
+      const [result] = await eslint.lintText(source, { filePath: path.join(consumer, customRuleFile) });
       return result.messages;
     };
-    const directCall = await lintDocumentedSample("function legacyCall() {}\nlegacyCall();\n", "src/legacy.js");
+    const directCall = await lintDocumentedSample("function legacyCall() {}\nlegacyCall();\n");
     assert.deepEqual(directCall.map(({ ruleId }) => ruleId), ["repoatlas-custom/no-legacy-call"]);
     assert.match(directCall[0].message, /CUSTOM-001/);
-    assert.deepEqual(await lintDocumentedSample("function currentCall() {}\ncurrentCall();\n", "src/current.js"), []);
-    assert.deepEqual(await lintDocumentedSample("function legacyCall() {}\nconst call = legacyCall;\nvoid call;\nconst object = { legacyCall() {} };\nobject.legacyCall();\n", "src/outside-recognition.js"), []);
+    assert.deepEqual(await lintDocumentedSample("function currentCall() {}\ncurrentCall();\n"), []);
+    assert.deepEqual(await lintDocumentedSample("function legacyCall() {}\nconst call = legacyCall;\nvoid call;\nconst object = { legacyCall() {} };\nobject.legacyCall();\n"), []);
 
-    const disabled = await lintDocumentedSample("function legacyCall() {}\nlegacyCall();\n", "src/legacy.js", { "CUSTOM-001": { enabled: false } });
+    const disabled = await lintDocumentedSample("function legacyCall() {}\nlegacyCall();\n", { "CUSTOM-001": { enabled: false } });
     assert.deepEqual(disabled, []);
-    const warning = await lintDocumentedSample("function legacyCall() {}\nlegacyCall();\n", "src/legacy.js", {
+    const warning = await lintDocumentedSample("function legacyCall() {}\nlegacyCall();\n", {
       "CUSTOM-001": { severity: "warning" },
     });
     assert.equal(warning.length, 1);
     assert.equal(warning[0].severity, 1);
-    const excepted = await lintDocumentedSample("function legacyCall() {}\nlegacyCall();\n", "src/legacy.js", {
-      "CUSTOM-001": { exceptions: ["src/legacy.js"] },
+    const excepted = await lintDocumentedSample("function legacyCall() {}\nlegacyCall();\n", {
+      "CUSTOM-001": { exceptions: [customRuleFile] },
     });
     assert.deepEqual(excepted, []);
+    fs.rmSync(path.join(consumer, customRuleFile), { force: true });
     assert.throws(() => eslintApi.createConfig({
-      config: { ...repositoryConfig, rules: { ...repositoryConfig.rules, "ARCH-028": { enabled: false, severity: "error", options: {}, exceptions: [] } } },
+      config: withRuleControls({ ...repositoryConfig.tooling.rules, "ARCH-028": { enabled: false, severity: "error", options: {}, exceptions: [] } }),
       extension: documentedExtension,
     }), /Retired RepoAtlas rule ID/);
     assert.throws(() => eslintApi.createConfig({
-      config: { ...repositoryConfig, rules: { ...repositoryConfig.rules, "CUSTOM-999": { enabled: false, severity: "error", options: {}, exceptions: [] } } },
+      config: withRuleControls({ ...repositoryConfig.tooling.rules, "CUSTOM-999": { enabled: false, severity: "error", options: {}, exceptions: [] } }),
       extension: documentedExtension,
     }), /Unknown or retired RepoAtlas rule ID/);
     console.log("PASS installed analyzer executes and inspects the documented custom rule sample");
@@ -185,16 +278,17 @@ export default defineRepoExtension({
     }
     else fs.rmSync(extensionPath, { force: true });
   }
-  console.log("PASS installed analyzer type-locality and extension workers execute in the consumer");
+  console.log("PASS installed analyzer type-locality checks and extension worker execute in the consumer");
 
   run(npm, ["run", "build"]);
-  run(npm, ["test"]);
-  run(npm, ["run", "test:e2e"]);
+  run(npm, ["test", "--workspace", "@repoatlas/client", "--", "--maxWorkers=1"]);
+  run(npm, ["run", "test:e2e", "--workspace", "@repoatlas/client", "--", "--workers=1"]);
   console.log("PASS installed tarballs: complete check, production build and Chromium UI interaction");
 
   const domain = "client/src/features/orders/domain/forbidden-react.ts";
   write(domain, 'import { useState } from "react";\nvoid useState;\n');
   let result = analyze(["lint", "--eslint-only"], 1);
+  assertSeedProviderOutcome(result, { root: consumer, projections: [], additionalDiagnosticKeys: [`${domain}:BOUNDARY-011`] });
   assert.deepEqual(result.diagnostics.map(({ ruleId, location }) => [ruleId, location.file]), [["BOUNDARY-011", domain]]);
   fs.rmSync(path.join(consumer, domain));
   const component = "client/src/features/orders/ui/components/greeting-form.tsx";
@@ -202,6 +296,7 @@ export default defineRepoExtension({
   write(component, original.replace('const [name, setName] = useState("");',
     'if (inputId) { useState(""); }\n  const [name, setName] = useState("");'));
   result = analyze(["lint", "--eslint-only"], 1);
+  assertSeedProviderOutcome(result, { root: consumer, projections: [], additionalDiagnosticKeys: [`${component}:REACT-017`] });
   assert.deepEqual(result.diagnostics.map(({ ruleId, location }) => [ruleId, location.file]),
     [["REACT-017", component]]);
   write(component, original);
@@ -213,14 +308,16 @@ export function UnsafeRender(): ReactElement {
 }
 `);
   result = analyze(["lint", "--eslint-only"], 1);
+  assertSeedProviderOutcome(result, { root: consumer, projections: [], additionalDiagnosticKeys: [`${unsafeRender}:REACT-012`] });
   assert.deepEqual(result.diagnostics.map(({ ruleId, location }) => [ruleId, location.file]),
     [["REACT-012", unsafeRender]]);
   assert.equal(result.diagnostics[0].certainty, "static-approximation");
   fs.rmSync(path.join(consumer, unsafeRender));
-  clean();
+  clean([seed.projection]);
   console.log("PASS framework boundary, React hook and compiler-analysis violations are detected, corrected code is clean");
 
-  write("change.request.json", JSON.stringify({ kind: "add-feature", feature: "billing" }));
+  write("change.request.json", JSON.stringify({ kind: "add-feature", feature: "billing",
+    scope: { kind: "application", applicationId: "client" } }));
   const plan = command(["plan", "change.request.json", "--save", "change.plan.json"]);
   assert.equal(plan.status, "reviewable");
   assert.equal(command(["validate-plan", "change.plan.json"]).valid, true);
@@ -228,15 +325,14 @@ export function UnsafeRender(): ReactElement {
   assert.equal(fs.existsSync(path.join(consumer, "client/src/features/billing")), false);
   assert.equal(command(["apply", "change.plan.json"]).ok, true);
   assert.equal(fs.readFileSync(path.join(consumer, component), "utf8"), original);
-  clean();
+  clean([seed.projection], plan.operations.filter(({ path: file }) => file.startsWith("client/src/features/billing/")));
   run(npm, ["run", "build"]);
-  run(npm, ["test"]);
-  run(npm, ["run", "test:e2e"]);
+  run(npm, ["test", "--workspace", "@repoatlas/client", "--", "--maxWorkers=1"]);
+  run(npm, ["run", "test:e2e", "--workspace", "@repoatlas/client", "--", "--workers=1"]);
   console.log("PASS structural change through installed CLI preserves the working React app");
 
   const installedModules = path.join(consumer, "node_modules");
-  const { createSeedDesign } = await import(pathToFileURL(
-    consumerRequire.resolve("@repoatlas/analyzer/architecture")).href);
+  const { createSeedDesign } = architectureApi;
   consumer = path.join(scratch, "custom-paths");
   fs.mkdirSync(consumer);
   run("git", ["init", "--quiet"]);
@@ -250,14 +346,15 @@ export function UnsafeRender(): ReactElement {
   write("design.json", JSON.stringify(design));
   const customPreview = command(["seed", "--design", "design.json", "--dry-run"]);
   assert.equal(fs.existsSync(path.join(consumer, "client")), false);
-  assert.deepEqual(command(["seed", "--design", "design.json"]).projection, customPreview.projection);
+  const customSeed = command(["seed", "--design", "design.json"]);
+  assert.deepEqual(customSeed.projection, customPreview.projection);
   // This variation reuses the independently installed stack, with another source tree.
   fs.symlinkSync(installedModules, path.join(consumer, "node_modules"), "junction");
   assert.match(fs.readFileSync(path.join(consumer, "web/client/src/features/orders/index.ts"), "utf8"), /reserveStock/);
-  clean();
+  clean([customSeed.projection]);
   run(npm, ["run", "build"]);
-  run(npm, ["test"]);
-  run(npm, ["run", "test:e2e"]);
+  run(npm, ["test", "--workspace", "@repoatlas/client", "--", "--maxWorkers=1"]);
+  run(npm, ["run", "test:e2e", "--workspace", "@repoatlas/client", "--", "--workers=1"]);
   console.log("PASS packaged seed with multiple features, custom paths/layers, extensions and a selected domain example");
   passed = true;
   console.log("React consumer acceptance passed.");

@@ -1,13 +1,12 @@
-import fs from "node:fs";
 import path from "node:path";
 import { minimatch } from "minimatch";
 
 import { createExecutionRecord } from "#src/application/analysis/execution-evidence.js";
 import { providerCompatibilityIssue } from "#src/domain/architecture/provider-compatibility.js";
-import { resolveRepositoryConfig } from "#src/domain/configuration/resolve-config.js";
 import { isIgnoredPath } from "#src/infrastructure/repository/ignored-path.js";
 import { runWorkspaceClientLint } from "#src/infrastructure/eslint/workspace-client-lint.js";
-import { hasGeneratedNoopExtension } from "#src/infrastructure/extensions/generated-noop-extension.js";
+import { getRuleControl } from "#src/domain/rules/rule-controls.js";
+import { TYPE_LOCALITY_EXECUTOR, TYPE_LOCALITY_RULE_IDS, runWorkspaceTypeLocality } from "#src/composition/workspace-type-locality.js";
 
 const SOURCE_EXTENSIONS = new Set([".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".ts", ".tsx"]);
 const TYPESCRIPT_EXTENSIONS = new Set([".cts", ".mts", ".ts", ".tsx"]);
@@ -51,45 +50,13 @@ function unsupportedArguments(eslintArgs) {
   return eslintArgs.filter((argument) => !internal.has(argument));
 }
 
-function toV1PackagePolicy(policy) {
-  return {
-    enabled: policy.enabled,
-    layout: policy.layout,
-    layers: structuredClone(policy.layers),
-    sourceEntrypoints: [...policy.sourceEntrypoints],
-    allowedDependencies: policy.allowedDependencies === null ? null : [...policy.allowedDependencies],
-    enforcePublicImports: policy.enforcePublicImports,
-    typeLocality: policy.typeLocality,
-  };
-}
-
-/** Project one explicit v2 package policy onto the validated v1 package ESLint contract. */
-export function projectWorkspacePackageConfig({ root, config, pkg } = {}) {
-  const repositoryRoot = path.resolve(root);
+function packageAnalysisContext({ root, config, pkg }) {
   const model = config?.model ?? config;
-  const policy = pkg?.policy;
-  if (!pkg || typeof pkg.root !== "string" || !policy || typeof policy !== "object") {
-    throw new TypeError("Package ESLint projection requires a declared package root and policy.");
+  const tooling = object(config?.tooling ?? model?.tooling);
+  if (!pkg || typeof pkg.root !== "string" || !pkg.policy || typeof pkg.policy !== "object") {
+    throw new TypeError("Package analysis requires a declared package root and policy.");
   }
-
-  const authored = object(config?.tooling ?? model?.tooling);
-  const paths = { ...object(authored.paths), packages: pkg.root };
-  const packagePolicy = {
-    enabled: true,
-    defaultLayout: "flat",
-    typeLocality: policy.typeLocality,
-    packages: { [pkg.root]: toV1PackagePolicy(policy) },
-  };
-  const projected = resolveRepositoryConfig({
-    ...authored,
-    configVersion: 1,
-    architecture: null,
-    applications: null,
-    scaffolding: null,
-    paths,
-    packagePolicy,
-  }, repositoryRoot);
-  return { ...projected, ownerRoot: path.resolve(repositoryRoot, pkg.root), ownerRootRelative: pkg.root };
+  return { root: path.resolve(root), typescript: object(tooling.typescript), owner: ownerFor(pkg) };
 }
 
 function projectForFile({ root, packageRoot, pkg, projects, file }) {
@@ -127,6 +94,67 @@ function membershipIssue({ root, file, owner, reason }) {
   };
 }
 
+function packageTypeLocality({ root, config, pkg, owner, files, inventory, projects, command, eslintArgs, diagnostics, errors, execution }) {
+  const selected = ["check", "lint", "repo"].includes(command) && !eslintArgs.includes("--eslint-only");
+  const paths = files.map((file) => relative(root, file));
+  const ownerProjects = projects.filter((project) => {
+    const projectRoot = path.resolve(root, project.path);
+    return (project.owner?.packageId === pkg.id || project.workspaceId === pkg.workspaceId) && inside(path.resolve(root, pkg.root), projectRoot);
+  });
+  const typed = files.filter((file) => TYPESCRIPT_EXTENSIONS.has(path.extname(file).toLowerCase()));
+  const typedSet = new Set(typed);
+  const eligibleFiles = [...new Set(ownerProjects.flatMap((project) => project.fileNames ?? project.files ?? [])
+    .map((file) => path.resolve(root, file)).filter((file) => typedSet.has(file)))];
+  const packageRoot = path.resolve(root, pkg.root);
+  const eligibleSet = new Set(eligibleFiles);
+  const publicApiFiles = [...new Set(Object.values(pkg.contract?.entries ?? {}).flatMap((entry) => {
+    if (!entry || !["runtime", "types"].includes(entry.kind) || typeof entry.source !== "string" || path.isAbsolute(entry.source)) return [];
+    const file = path.resolve(packageRoot, entry.source);
+    return file !== packageRoot && inside(packageRoot, file) && eligibleSet.has(file) ? [file] : [];
+  }))];
+  const packageConfig = { ...config, typeLocality: object(config?.tooling?.typeLocality ?? config?.typeLocality),
+    rules: object(config?.tooling?.rules ?? config?.rules) };
+  const enabledRules = TYPE_LOCALITY_RULE_IDS.filter((ruleId) => getRuleControl(packageConfig.rules, ruleId).enabled);
+  let result;
+  let executionError;
+  const shouldRun = selected && pkg.policy?.enabled !== false && pkg.policy?.typeLocality === true && enabledRules.length > 0 && typed.length > 0;
+  if (shouldRun && eligibleFiles.length) {
+    try {
+      result = runWorkspaceTypeLocality({ root, repositoryRoot: root, config: packageConfig,
+        projects: ownerProjects, eligibleFiles, requiredFiles: typed, sourceRoots: [pkg.root],
+        packagePolicy: { enabled: true, typeLocality: true, packages: {} }, publicApiFiles });
+      diagnostics.push(...result.diagnostics);
+    } catch (error) {
+      executionError = error instanceof Error ? error.message : String(error);
+    }
+  }
+  for (const ruleId of TYPE_LOCALITY_RULE_IDS) {
+    const control = getRuleControl(packageConfig.rules, ruleId);
+    const prefix = { owner, executor: TYPE_LOCALITY_EXECUTOR, ruleId, paths,
+      description: `Type-locality for package ${owner.packageId}.` };
+    if (!selected) {
+      execution.push(record({ ...prefix, status: "not-selected", description: `Type-locality was not selected for command "${command}".` }));
+    } else if (pkg.policy?.enabled === false || pkg.policy?.typeLocality !== true || !control.enabled) {
+      execution.push(record({ ...prefix, status: "disabled", description: `Type-locality is disabled for package ${owner.packageId}.` }));
+    } else if (!Array.isArray(inventory?.files)) {
+      const message = `Package inventory is unavailable for type-locality owner ${owner.packageId}.`;
+      errors.push({ stage: "type-locality", message, owner: structuredClone(owner) });
+      execution.push(record({ ...prefix, status: "unknown", error: message }));
+    } else if (!typed.length) {
+      execution.push(record({ ...prefix, status: "not-applicable", description: `Package ${owner.packageId} has no TypeScript source files.` }));
+    } else if (!eligibleFiles.length) {
+      const message = `Package ${owner.packageId} has TypeScript files but no explicit owned TypeScript project; type-locality coverage is unknown.`;
+      errors.push({ stage: "type-locality", message, owner: structuredClone(owner) });
+      execution.push(record({ ...prefix, status: "failed", error: message }));
+    } else {
+      if (executionError) {
+        errors.push({ stage: "type-locality", message: executionError, owner: structuredClone(owner) });
+        execution.push(record({ ...prefix, status: "failed", error: executionError }));
+      } else execution.push(record({ ...prefix, status: "completed", paths: result?.evidence[ruleId]?.paths ?? [], coverage: result?.evidence[ruleId]?.coverage ?? "unknown" }));
+    }
+  }
+}
+
 function addLintResult({ root, owner, files, lint, diagnostics, execution }) {
   diagnostics.push(...lint.diagnostics);
   const messages = [...lint.errors];
@@ -152,7 +180,7 @@ function addLintResult({ root, owner, files, lint, diagnostics, execution }) {
   };
 }
 
-/** Execute package-owned ESLint rules using each v2 package's explicit v1 policy projection. */
+/** Execute package-owned ESLint rules using a private package owner context. */
 export function runWorkspacePackageAnalysis({
   root,
   config,
@@ -162,6 +190,7 @@ export function runWorkspacePackageAnalysis({
   eslintArgs = [],
   timeoutMs = 120_000,
   toolchain,
+  extensionPath,
 } = {}) {
   if (typeof root !== "string") {
     throw new TypeError("Package analysis requires a repository root.");
@@ -176,12 +205,13 @@ export function runWorkspacePackageAnalysis({
   const limitations = [];
   const eslintSelected = selectedEslint(command, eslintArgs);
   const rejectedArguments = unsupportedArguments(eslintArgs);
-  const extensionPath = path.join(repositoryRoot, ".repoatlas", "index.js");
 
   for (const pkg of packages) {
     const owner = ownerFor(pkg);
     const files = packageFiles({ root: repositoryRoot, inventory, pkg, owner, ignores: tooling.ignores ?? [] });
     const relativeFiles = files.map((file) => relative(repositoryRoot, file));
+    packageTypeLocality({ root: repositoryRoot, config, pkg, owner, files, inventory, projects, command, eslintArgs,
+      diagnostics, errors, execution });
     if (!eslintSelected) {
       const flagSelection = eslintArgs.includes("--checks-only") || eslintArgs.includes("--eslint-only");
       const reason = flagSelection ? "flag-selection" : "command-selection";
@@ -214,14 +244,6 @@ export function runWorkspacePackageAnalysis({
         description: "ESLint arguments could not be applied by the project-specific API runner.", error: message }));
       continue;
     }
-    if (fs.existsSync(extensionPath) && !hasGeneratedNoopExtension(repositoryRoot)) {
-      const message = "The repository ESLint extension at .repoatlas/index.js cannot be projected safely into isolated package execution.";
-      errors.push({ stage: "eslint", message, owner: structuredClone(owner) });
-      execution.push(record({ owner, status: "unsupported", paths: relativeFiles,
-        description: message, error: message }));
-      limitations.push(`Package ${owner.packageId} was not linted because .repoatlas/index.js cannot be projected into package ESLint.`);
-      continue;
-    }
     if (!Array.isArray(inventory?.files)) {
       const message = `Resolved inventory file facts are unavailable for package ${owner.packageId}; ESLint scope is unknown.`;
       errors.push({ stage: "eslint", message, owner: structuredClone(owner) });
@@ -235,19 +257,19 @@ export function runWorkspacePackageAnalysis({
       continue;
     }
 
-    let packageConfig;
+    let packageContext;
     try {
-      packageConfig = projectWorkspacePackageConfig({ root: repositoryRoot, config, pkg });
+      packageContext = packageAnalysisContext({ root: repositoryRoot, config, pkg });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       errors.push({ stage: "package-analysis", message, owner: structuredClone(owner) });
       execution.push(record({ owner, status: "failed", paths: relativeFiles,
-        description: "Package configuration could not be projected to the validated v1 checker contract.", error: message }));
+        description: "Package settings could not be projected to the private owner analysis context.", error: message }));
       continue;
     }
 
     const packageRoot = path.resolve(repositoryRoot, pkg.root);
-    const manifest = packageConfig.typescript.manifest;
+    const manifest = packageContext.typescript.manifest;
     const eligible = [];
     const membershipErrors = [];
     for (const file of files) {
@@ -282,10 +304,10 @@ export function runWorkspacePackageAnalysis({
     const observedFiles = [];
     let hasUnknownRules = false;
     for (const [project, groupFiles] of groups) {
-      const lintConfig = { ...packageConfig, typescript: { ...packageConfig.typescript,
-        lintProject: project ? relative(repositoryRoot, path.resolve(repositoryRoot, project.path)) : null } };
       try {
-        const lint = runWorkspaceClientLint({ root: repositoryRoot, config: lintConfig, files: groupFiles, timeoutMs, clientRuntime: false,
+        const lint = runWorkspaceClientLint({ root: repositoryRoot, config, packageId: pkg.id, extensionPath,
+          typescriptProject: project ? relative(repositoryRoot, path.resolve(repositoryRoot, project.path)) : null,
+          files: groupFiles, timeoutMs, clientRuntime: false,
           packageRuntime: packageRuntimeScopes(repositoryRoot, pkg, groupFiles, inventory) });
         const result = addLintResult({ root: repositoryRoot, owner, files: groupFiles, lint, diagnostics, execution });
         lintMessages.push(...result.messages);
@@ -311,7 +333,7 @@ export function runWorkspacePackageAnalysis({
   }
 
   if (packages.length) {
-    limitations.push("Package ESLint projects each declared package policy into the v1 package checker; rule-level evidence contains only observed rule/file executions. Cross-workspace package API and dependency contracts remain covered by the native workspace graph.");
+    limitations.push("Package ESLint executes each declared package policy in its package owner context; rule-level evidence contains only observed rule/file executions. Cross-workspace package API and dependency contracts remain covered by the native workspace graph.");
   }
   return { diagnostics, errors, execution, limitations };
 }

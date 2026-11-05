@@ -183,7 +183,7 @@ test("renders the React application", async ({ page }) => {
   <body><div id="root"></div><script type="module" src="/${urlPath(source.main)}"></script></body>
 </html>
 `,
-    "vite.config.js": `import { fileURLToPath } from "node:url";
+    "vite.config.js": `import { URL, fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 ${runtimeTooling.viteImport}
 

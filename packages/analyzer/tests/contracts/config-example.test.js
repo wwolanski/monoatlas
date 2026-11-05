@@ -27,7 +27,8 @@ describe("public configuration example", () => {
     fs.copyFileSync(new URL("../../config.example.yaml", import.meta.url), path.join(consumer, ".repoatlas", "config.yaml"));
     const config = loadConfig(consumer);
     expect(config.root).toBe(consumer);
-    expect(config.paths.features).toBe("src/features");
-    expect(fs.existsSync(path.join(consumer, "src", "features"))).toBe(false);
+    expect(config.tooling.paths.features).toBe("client/src/features");
+    expect(config.model.applications[0].paths.units).toBe("client/src/features");
+    expect(fs.existsSync(path.join(consumer, "client", "src", "features"))).toBe(false);
   });
 });

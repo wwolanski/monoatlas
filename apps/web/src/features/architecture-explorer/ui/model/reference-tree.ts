@@ -28,7 +28,7 @@ export function filterReferenceTree(nodes: ReferenceTreeNode[], query: string): 
   if (!needle) return nodes;
   const filterNode = (node: ReferenceTreeNode): FilteredReferenceTreeNode | null => {
     const children = node.children.map(filterNode).filter((child): child is FilteredReferenceTreeNode => child !== null);
-    const matches = [node.path, node.role, node.description, node.responsibility, ...node.rules].join(" ").toLocaleLowerCase().includes(needle);
+    const matches = [node.path, node.role, node.description, node.responsibility, ...(node.rules ?? [])].join(" ").toLocaleLowerCase().includes(needle);
     return matches || children.length ? { ...node, children, matches } : null;
   };
   return nodes.map(filterNode).filter((node): node is FilteredReferenceTreeNode => node !== null);

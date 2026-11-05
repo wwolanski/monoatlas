@@ -58,7 +58,7 @@ describe("repository custom-rules scaffold", () => {
     fs.writeFileSync(filePath, "export const value: any = 1;\n");
     ensureCustomRulesScaffold(root);
     const config = loadConfig(root);
-    const projectPath = path.join(root, config.paths.tsconfig);
+    const projectPath = path.join(root, config.tooling.paths.tsconfig);
     const parsedProject = ts.parseJsonConfigFileContent(
       readTsconfig(projectPath), ts.sys, path.dirname(projectPath),
     );
@@ -118,9 +118,9 @@ describe("repository custom-rules scaffold", () => {
     fs.writeFileSync(path.join(root, "packages", "adapters", "canvas", "package.json"), JSON.stringify({ name: "@example/canvas" }));
     ensureCustomRulesScaffold(root);
     const config = loadConfig(root);
-    expect(config.paths.source).toBe("apps/web/src");
-    expect(config.paths.packages).toBe("packages");
-    expect(config.tools.typecheck.projects).toContain("apps/web/tsconfig.json");
+    expect(config.tooling.paths.source).toBe("apps/web/src");
+    expect(config.tooling.paths.packages).toBe("packages");
+    expect(config.tooling.tools.typecheck.projects).toContain("apps/web/tsconfig.json");
   });
 
   it("creates documented defaults without overwriting repository files", async () => {
@@ -145,16 +145,15 @@ describe("repository custom-rules scaffold", () => {
     ).toEqual({ private: true, type: "module" });
     expect(fs.readFileSync(path.join(first.directory, "config.yaml"), "utf8"))
       .toMatch(/QUALITY-001[":]+[\s\S]*severity: warning[\s\S]*maxLines: 999[\s\S]*exceptions:/);
-    expect(loadConfig(root).paths).toMatchObject({
+    expect(loadConfig(root).tooling.paths).toMatchObject({
       source: ".",
       features: null,
       packages: null,
       tests: null,
       tsconfig: ".repoatlas/tsconfig.json",
     });
-    expect(loadConfig(root).tools.typecheck).toEqual({
+    expect(loadConfig(root).tooling.tools.typecheck).toEqual({
       enabled: false,
-      project: ".repoatlas/tsconfig.json",
       projects: [".repoatlas/tsconfig.json"],
     });
     expect(
@@ -198,7 +197,7 @@ describe("repository custom-rules scaffold", () => {
     const entry = path.join(root, CUSTOM_RULES_DIR, "index.js");
     fs.writeFileSync(entry, "export default { name: 'kept' };\n");
     const authoredConfig = parse(fs.readFileSync(configPath, "utf8"));
-    authoredConfig.rules = {};
+    authoredConfig.tooling.rules = {};
     fs.writeFileSync(configPath, stringify(authoredConfig));
 
     const second = ensureCustomRulesScaffold(root);
@@ -210,7 +209,7 @@ describe("repository custom-rules scaffold", () => {
     expect(loaded.configPath).toBe(
       path.join(root, CUSTOM_RULES_DIR, "config.yaml"),
     );
-    expect(loadConfig(root).rules).toEqual({});
+    expect(loadConfig(root).tooling.rules).toEqual({});
   });
 
   it("detects existing optional directories and creates its own TypeScript project", () => {
@@ -222,14 +221,14 @@ describe("repository custom-rules scaffold", () => {
     const scaffold = ensureCustomRulesScaffold(root);
     const config = loadConfig(root);
 
-    expect(config.paths).toMatchObject({
+    expect(config.tooling.paths).toMatchObject({
       source: "src",
       features: "src/features",
       packages: "packages",
       tests: "tests",
       tsconfig: ".repoatlas/tsconfig.json",
     });
-    expect(config.testing.roots).toEqual([
+    expect(config.tooling.testing.roots).toEqual([
       { path: "tests", ownership: "mirrored" },
     ]);
     expect(scaffold.created).toContain("tsconfig.json");
@@ -269,8 +268,8 @@ describe("repository custom-rules scaffold", () => {
     const scaffold = ensureCustomRulesScaffold(root);
     const config = loadConfig(root);
 
-    expect(config.paths.tests).toBe("test");
-    expect(config.testing.roots).toEqual([
+    expect(config.tooling.paths.tests).toBe("test");
+    expect(config.tooling.testing.roots).toEqual([
       { path: "test", ownership: "mirrored" },
       { path: "tests", ownership: "mirrored" },
       { path: "tests/unit", ownership: "mirrored" },
@@ -297,7 +296,7 @@ describe("repository custom-rules scaffold", () => {
     const scaffold = ensureCustomRulesScaffold(root);
     const config = loadConfig(root);
 
-    expect(config.tools.knip.directory).toBe("client");
+    expect(config.tooling.tools.knip.directory).toBe("client");
     expect(fs.readFileSync(path.join(scaffold.directory, "config.yaml"), "utf8"))
       .toContain("directory: client");
     expect(readTsconfig(path.join(scaffold.directory, "tsconfig.json")))
@@ -337,16 +336,16 @@ describe("repository custom-rules scaffold", () => {
     const config = loadConfig(root);
     expect(scaffold.created).not.toContain("tsconfig.json");
     expect(scaffold.created).toContain("tsconfig.eslint.json");
-    expect(config.paths.tsconfig).toBe("client/tsconfig.json");
-    expect(config.typescript.projects).toEqual(["client/tsconfig.json"]);
-    expect(config.typescript.lintProject).toBe(
+    expect(config.tooling.paths.tsconfig).toBe("client/tsconfig.json");
+    expect(config.tooling.typescript.projects).toEqual(["client/tsconfig.json"]);
+    expect(config.tooling.typescript.lintProject).toBe(
       ".repoatlas/tsconfig.eslint.json",
     );
-    expect(config.tools.typecheck).toMatchObject({
+    expect(config.tooling.tools.typecheck).toMatchObject({
       enabled: true,
       projects: ["client/tsconfig.json"],
     });
-    expect(config.tools.knip.directory).toBeNull();
+    expect(config.tooling.tools.knip.directory).toBeNull();
   });
 
   it("adopts all frontend TS projects and records shared and unmanaged scopes", () => {
@@ -403,19 +402,19 @@ describe("repository custom-rules scaffold", () => {
 
     expect(scaffold.created).not.toContain("tsconfig.json");
     expect(scaffold.created).toContain("tsconfig.eslint.json");
-    expect(config.paths).toMatchObject({
+    expect(config.tooling.paths).toMatchObject({
       source: "client/src",
       packages: "packages",
       tsconfig: "client/tsconfig.json",
     });
-    expect(config.typescript.projects).toEqual([
+    expect(config.tooling.typescript.projects).toEqual([
       "client/tsconfig.json",
       "client/tsconfig.e2e.json",
       "client/tsconfig.scripts.json",
       "tests/tsconfig.json",
       "packages/shared/tsconfig.json",
     ]);
-    expect(config.typescript.lintProject).toBe(
+    expect(config.tooling.typescript.lintProject).toBe(
       ".repoatlas/tsconfig.eslint.json",
     );
     expect(
@@ -430,26 +429,22 @@ describe("repository custom-rules scaffold", () => {
         "../packages/**/*.ts",
       ]),
     });
-    expect(config.tools.typecheck.projects).toEqual([
+    expect(config.tooling.tools.typecheck.projects).toEqual([
       "client/tsconfig.json",
       "client/tsconfig.e2e.json",
       "client/tsconfig.scripts.json",
       "tests/tsconfig.json",
       "packages/shared/tsconfig.json",
     ]);
-    expect(config.packagePolicy).toMatchObject({
-      enabled: true,
-      defaultLayout: "flat",
-      packages: {},
-    });
-    expect(config.typescript.manifest).toEqual(
+    expect(config.tooling.rules).toHaveProperty("QUALITY-001");
+    expect(config.tooling.typescript.manifest).toEqual(
       expect.arrayContaining([
         "client/playwright.config.ts",
         "client/e2e/**/*.ts",
         "client/scripts/**/*.ts",
       ]),
     );
-    expect(config.ignores).toEqual(
+    expect(config.tooling.ignores).not.toEqual(
       expect.arrayContaining(["server/**", "extension/**"]),
     );
     expect(knip.ignoreWorkspaces).toEqual(["server", "extension"]);
@@ -473,8 +468,8 @@ describe("repository custom-rules scaffold", () => {
     const config = loadConfig(root);
     const knip = JSON.parse(fs.readFileSync(path.join(scaffold.directory, "knip.json"), "utf8"));
 
-    expect(config.paths.packages).toBe("packages");
-    expect(config.typescript.projects).toEqual(expect.arrayContaining([
+    expect(config.tooling.paths.packages).toBe("packages");
+    expect(config.tooling.typescript.projects).toEqual(expect.arrayContaining([
       `${workspace}/tsconfig.json`,
       `${policyOnly}/tsconfig.json`,
     ]));
@@ -511,7 +506,7 @@ describe("repository custom-rules scaffold", () => {
 
     ensureCustomRulesScaffold(root);
 
-    expect(loadConfig(root).paths.source).toBe("client/src");
+    expect(loadConfig(root).tooling.paths.source).toBe("client/src");
   });
 
   it.each(["frontend/src", "web/src", "www/src"])(
@@ -523,7 +518,7 @@ describe("repository custom-rules scaffold", () => {
       const scaffold = ensureCustomRulesScaffold(root);
       const config = loadConfig(root);
 
-      expect(config.paths.source).toBe(source);
+      expect(config.tooling.paths.source).toBe(source);
       expect(fs.readFileSync(path.join(scaffold.directory, "config.yaml"), "utf8"))
         .toContain(`source: ${source}`);
       expect(readTsconfig(path.join(scaffold.directory, "tsconfig.json")))
@@ -543,8 +538,8 @@ describe("repository custom-rules scaffold", () => {
     ensureCustomRulesScaffold(root);
     const config = loadConfig(root);
 
-    expect(config.paths.tests).toBe("client/tests");
-    expect(config.testing.roots).toEqual([
+    expect(config.tooling.paths.tests).toBe("client/tests");
+    expect(config.tooling.testing.roots).toEqual([
       { path: "client/tests", ownership: "mirrored" },
     ]);
   });

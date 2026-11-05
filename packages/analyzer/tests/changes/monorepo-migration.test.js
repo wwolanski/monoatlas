@@ -64,6 +64,18 @@ describe("bounded monorepo migration", () => {
     expect(fs.existsSync(path.join(root, "apps/shop/src/money.ts"))).toBe(false);
   });
 
+  it("applies reviewed moves of generated files with underscore prefixes", async () => {
+    const root = fixture();
+    const contents = "export const generatedExample = true;\n";
+    write(root, "apps/shop/src/_money.example.ts", contents);
+    const plan = planRepositoryChange({ root, change: { kind: "rename-owner",
+      owner: { kind: "application", id: "shop" }, root: "frontends/storefront" } });
+    expect(plan.blockers).toEqual([]);
+    expect(await applyRepositoryChangePlan({ root, plan })).toMatchObject({ ok: true, status: "requires-work" });
+    expect(fs.readFileSync(path.join(root, "frontends/storefront/src/_money.example.ts"), "utf8")).toBe(contents);
+    expect(fs.existsSync(path.join(root, "apps/shop/src/_money.example.ts"))).toBe(false);
+  });
+
   it("refuses unknown references, case-only rename, collisions and traversal before writes", async () => {
     const root = fixture();
     write(root, "apps/shop/src/dynamic.ts", 'const target = "./money.js";\nexport const load = () => import(target);\n');

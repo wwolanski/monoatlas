@@ -19,6 +19,7 @@ async function lintWithRules(filePath, source, rules = {}) {
     overrideConfig: createConfig({
       config: {
         root,
+        featureNames: ["canvas"],
         rules,
         paths: {
           features: "src/features",

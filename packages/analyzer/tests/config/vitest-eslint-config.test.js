@@ -17,12 +17,16 @@ const paths = {
 function vitestConfig(overrides = {}) {
   const { testing: authoredTesting = { client: { runner: "vitest" } }, paths: authoredPaths = {}, ...rest } = overrides;
   const clientTesting = authoredTesting.client ?? null;
+  const roots = authoredTesting.roots ?? [
+    ...(clientTesting ? [{ path: "client/tests/features", ownership: "mirrored" }] : []),
+    ...(authoredTesting.packages ?? []).map((pkg) => ({ path: `${pkg.path}/${pkg.tests}`, ownership: "external" })),
+  ];
   return createConfig({
     config: {
       root: process.cwd(),
       applications: { client: { kind: "react-client", root: "client", testing: clientTesting } },
       paths: { packages: authoredPaths.packages ?? null, tsconfig: authoredPaths.tsconfig ?? paths.tsconfig },
-      testing: { packages: authoredTesting.packages ?? null },
+      testing: { packages: authoredTesting.packages ?? null, roots },
       typescript: { manifest: [], defaultProjectFiles: [] },
       ...rest,
     },

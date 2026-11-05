@@ -92,8 +92,13 @@ function formatAdoptionProposal(proposal) {
     "Required tasks:",
     ...proposal.tasks.map(({ message, workspace }) => `- ${workspace ? `${workspace}: ` : ""}${message}`),
     "",
-    "No configuration files were written. The configuration candidate remains incomplete until declarations are reviewed.",
   ];
+  if (proposal.configCandidate) {
+    lines.push("", "Canonical configuration candidate:", JSON.stringify(proposal.configCandidate, null, 2),
+      "", "No configuration files were written. Review the candidate before saving it.");
+  } else {
+    lines.push("", "No configuration files were written. The configuration candidate remains incomplete until ownership declarations are reviewed.");
+  }
   return lines.join("\n");
 }
 
@@ -141,7 +146,7 @@ function runSync({ repositoryRoot, forwarded, format, write }) {
         `  ${change.file}${change.field ? `: ${change.field}` : " (create)"}\n    ${JSON.stringify(change.before) ?? "missing"} -> ${JSON.stringify(change.after) ?? "removed"}`,
       );
     }
-    if (sync.legacy) {
+    if (sync.baselineMissing) {
       write("No previous discovery snapshot: sync preserves existing settings, fills missing scopes and adds discovered entries.");
     }
     if (sync.preserved.length) {

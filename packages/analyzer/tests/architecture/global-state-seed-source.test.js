@@ -62,7 +62,7 @@ describe("repository global-state seed runtime", () => {
     expect(output["client/src/app/providers/global-state/global-state-provider.tsx"]).not.toContain("export const store");
     expect(output["client/src/app/global-state-panel.tsx"]).toContain("global-state-binding=direct");
     expect(output["client/src/app/state/selectors/selectors.ts"]).toContain("selectSidebarCollapsed");
-    expect(JSON.parse(output["package.json"]).dependencies.zustand).toBeTruthy();
+    expect(JSON.parse(output["client/package.json"]).dependencies.zustand).toBeTruthy();
     parseSources(output);
   });
 

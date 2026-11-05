@@ -5,7 +5,6 @@ import { createRepositorySeedProject } from "#src/composition/repository-seed.js
 import { createSystemSeedDesign, createSystemSeedProject } from "#src/composition/system-seed.js";
 import { renderPackageBlueprint } from "#src/domain/architecture/package-blueprints.js";
 import { createSeedDesign, createSeedProject } from "#src/composition/architecture.js";
-import { proposeRepositoryModelConversion } from "#src/application/changes/propose-repository-model.js";
 import { repositoryModelConfig } from "../../../../scripts/acceptance/fixtures/repository-model.mjs";
 
 function workspace(config, id, root) {
@@ -45,7 +44,7 @@ describe("repository design seed project", () => {
     const byPath = new Map(first.entries.map((entry) => [entry.path, entry]));
     expect(second).toEqual(first);
     expect(new Set(first.entries.map((entry) => entry.path)).size).toBe(first.entries.length);
-    expect(first.architecture).toEqual({ profile: "repository-model", version: 2 });
+    expect(first.architecture).toEqual({ profile: "repository-model" });
     expect(first.config).toEqual(config);
     expect(JSON.parse(byPath.get(".repoatlas/config.yaml").content)).toEqual(config);
     expect(byPath.has("apps/storefront/src/app/main.ts")).toBe(true);
@@ -68,17 +67,21 @@ describe("repository design seed project", () => {
     }
   });
 
-  it("seeds the exact UI default produced by the legacy seed-to-repository conversion", () => {
-    const legacy = createSeedProject(createSeedDesign());
-    const source = JSON.parse(legacy.entries.find((entry) => entry.path === ".repoatlas/config.yaml").content);
-    const conversion = proposeRepositoryModelConversion(source);
-    expect(conversion.status).toBe("proposed");
-    expect(conversion.candidate.applications.client.scaffolding).toEqual({ version: 1,
+  it("emits the one-app seed directly as the current repository model", () => {
+    const singleApp = createSeedProject(createSeedDesign());
+    const source = JSON.parse(singleApp.entries.find((entry) => entry.path === ".repoatlas/config.yaml").content);
+    expect(source).not.toHaveProperty("configVersion");
+    expect(source).toMatchObject({ catalogVersion: 1,
+      workspaces: { client: { root: "client", manifest: "client/package.json" } },
+      applications: { client: { workspaceId: "client", profile: { id: "react-client", version: 1 }, units: ["example"] } },
+      packages: {}, unmanaged: {},
+    });
+    expect(source.applications.client.scaffolding).toEqual({ version: 1,
       selection: { starters: true, excluded: [], examples: [] }, runtime: "react-vite" });
 
-    const seed = createRepositorySeedProject(createRepositoryDesign(conversion.candidate));
+    const seed = createRepositorySeedProject(createRepositoryDesign(source));
     const byPath = new Map(seed.entries.map((entry) => [entry.path, entry]));
-    expect(seed.config.applications.client.scaffolding).toEqual(conversion.candidate.applications.client.scaffolding);
+    expect(seed.config.applications.client.scaffolding).toEqual(source.applications.client.scaffolding);
     expect(byPath.has("client/src/app/main.ts")).toBe(true);
     expect(JSON.parse(byPath.get("client/package.json").content).scripts.build).toBe("tsc --noEmit && vite build");
     const rootTypes = JSON.parse(byPath.get("tsconfig.json").content);
@@ -86,7 +89,7 @@ describe("repository design seed project", () => {
     expect(rootTypes.include).toContain("client/**/*.tsx");
     expect(JSON.parse(byPath.get(".repoatlas/tsconfig.eslint.json").content).extends).toBe("../tsconfig.json");
 
-    const withoutStarters = structuredClone(conversion.candidate);
+    const withoutStarters = structuredClone(source);
     withoutStarters.applications.client.scaffolding.selection.starters = false;
     const selected = createRepositorySeedProject(createRepositoryDesign(withoutStarters));
     const selectedEntries = new Map(selected.entries.map((entry) => [entry.path, entry]));

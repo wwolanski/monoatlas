@@ -38,11 +38,6 @@ function setTargetConfiguration(document, plan) {
     }
     return;
   }
-  if (plan.change.kind === "configure-tests") {
-    const applicationId = plan.change.scope.application;
-    document.setIn(["applications", applicationId, "testing"], plan.targetContract.applications[applicationId].testing);
-    return;
-  }
   if (plan.change.kind === "add-package") {
     document.setIn(["workspaces", plan.change.workspaceId], plan.targetContract.workspaces[plan.change.workspaceId]);
     document.setIn(["packages", plan.change.packageId], plan.targetContract.packages[plan.change.packageId]);
@@ -55,20 +50,7 @@ function setTargetConfiguration(document, plan) {
       plan.targetContract.tooling.tools.typecheck.projects, tsconfigPath);
     return;
   }
-  if (plan.scope.kind === "repository") {
-    const current = document.toJS().architecture;
-    for (const field of ["decisions", "extensions"]) {
-      const next = plan.targetContract.architecture[field];
-      if (next === undefined) document.deleteIn(["architecture", field]);
-      else if (current[field] === undefined) document.setIn(["architecture", field], next);
-      else for (const key of new Set([...Object.keys(current[field]), ...Object.keys(next)])) {
-        if (!Object.hasOwn(next, key)) document.deleteIn(["architecture", field, key]);
-        else if (current[field][key] !== next[key]) document.setIn(["architecture", field, key], next[key]);
-      }
-    }
-  } else document.setIn(["architecture", "features", plan.scope.feature], plan.targetContract.architecture.features[plan.scope.feature]);
-  const targetExamples = plan.targetContract.scaffolding?.selection?.examples;
-  if (targetExamples) document.setIn(["scaffolding", "selection", "examples"], targetExamples);
+  throw new TypeError("Configuration updates require reviewed repository model paths.");
 }
 
 function baselineFile(root, relative) {

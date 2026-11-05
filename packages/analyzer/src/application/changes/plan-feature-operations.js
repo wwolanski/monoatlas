@@ -3,7 +3,7 @@ import runtimeCatalog from "#src/domain/architecture/seed-runtime-catalog.json" 
 
 const inside = (parent, target) => target === parent || target.startsWith(`${parent}/`);
 
-/** Shared file planning for a new feature in either a legacy or v2 application. */
+/** Shared file planning for a new feature in a declared application. */
 export function planFeatureOperations(comparison, services) {
   const { scope, change, observation } = comparison;
   const observed = new Map(observation.entries.map((entry) => [entry.path, entry]));

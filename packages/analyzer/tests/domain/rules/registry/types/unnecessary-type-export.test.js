@@ -15,7 +15,7 @@ describe("TYPE-003 unnecessaryTypeExport", () => {
           provider: "repoatlas",
           integration: "repository-check",
           rule: "type-locality",
-          file: "src/infrastructure/repository/check-type-locality.mjs",
+          file: "src/infrastructure/repository/type-locality.mjs",
         },
       ],
     });

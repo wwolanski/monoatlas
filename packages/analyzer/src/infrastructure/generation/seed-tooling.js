@@ -1,7 +1,8 @@
-import { materializeRepositoryConfig } from "#src/domain/architecture/repository-configuration.js";
+import { materializeRepositoryConfig, materializeRepositoryTooling } from "#src/domain/architecture/repository-configuration.js";
+import { repositoryToolingFields } from "#src/domain/architecture/repository-model-schema.js";
+import { generatedBrowserPackageContracts } from "#src/domain/architecture/generated-external-packages.js";
 
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
-
 /** React application tooling is rendered from data for identical browser and CLI output. */
 export function createSeedTooling(design, sourceEntries) {
   const { paths, architecture, selection } = design;
@@ -15,7 +16,7 @@ export function createSeedTooling(design, sourceEntries) {
     compilerOptions: { noEmit: true }, include: manifest.map((pattern) => `../${pattern}`),
     exclude: ["../**/node_modules/**", "../**/dist/**", "../.repoatlas/**"],
   };
-  const config = materializeRepositoryConfig({
+  const toolingProjection = materializeRepositoryTooling({
     applications: design.applications,
     paths: { packages: paths.packages, tsconfig: "tsconfig.json" }, alias: "@",
     testing: { roots: [] },
@@ -33,6 +34,34 @@ export function createSeedTooling(design, sourceEntries) {
     architecture,
     scaffolding: { version: 1, selection, runtime: design.runtime },
   }, { featureNames: design.featureNames });
+  const [[applicationId, application]] = Object.entries(design.applications);
+  const root = application.root;
+  const repositoryPath = (value) => !value || root === "." || value === root || value.startsWith(root + "/")
+    ? value : `${root}/${value.replace(/^\.\//, "")}`;
+  const ownerTsconfig = root === "." ? "tsconfig.json" : `${root}/tsconfig.json`;
+  const tooling = Object.fromEntries(repositoryToolingFields.map((field) => [field, toolingProjection[field]]));
+  tooling.paths = { ...tooling.paths,
+    ...Object.fromEntries(["source", "features", "packages", "tests"]
+      .map((key) => [key, repositoryPath(design.paths[key])])) };
+  tooling.typescript = { ...tooling.typescript, projects: [ownerTsconfig] };
+  tooling.tools = { ...tooling.tools,
+    typecheck: { ...tooling.tools.typecheck, projects: [ownerTsconfig] } };
+  const config = materializeRepositoryConfig({
+    workspaces: { [applicationId]: { root, manifest: `${root}/package.json` } },
+    applications: { [applicationId]: {
+      workspaceId: applicationId,
+      profile: { id: "react-client", version: 1 },
+      units: design.featureNames,
+      architecture: toolingProjection.architecture,
+      testing: application.testing,
+      scaffolding: toolingProjection.scaffolding,
+      rules: toolingProjection.rules,
+    } },
+    packages: {},
+    unmanaged: {},
+    tooling,
+    externalPackages: generatedBrowserPackageContracts(toolingProjection.architecture),
+  });
   const knip = {
     $schema: "https://unpkg.com/knip@6/schema.json", ignoreFiles: [".repoatlas/**"],
     project: [...new Set([paths.source, paths.packages, paths.tests].filter(Boolean))]
@@ -46,7 +75,7 @@ export function createSeedTooling(design, sourceEntries) {
       // Seed paths are authored choices, not defaults discovered from a filesystem.
       // Let the first sync record discovery without replacing these selections.
       applications: {}, paths: {}, testing: {},
-      typescript: config.typescript,
+      typescript: config.tooling.typescript,
       tools: { typecheck: { projects: ["tsconfig.json"] }, knip: { project: "tsconfig.json" } },
     },
     "knip.json": {},

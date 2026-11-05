@@ -23,6 +23,7 @@ const rules = new Set([
   "BOUNDARY-040", "BOUNDARY-041", "BOUNDARY-042", "BOUNDARY-047", "BOUNDARY-048",
   "BOUNDARY-049", "BOUNDARY-050", "BOUNDARY-051", "BOUNDARY-052", "BOUNDARY-053",
   "BOUNDARY-054", "BOUNDARY-055", "BOUNDARY-056", "API-006", "DEPS-005",
+  "TYPE-001", "TYPE-003", "TYPE-004",
 ]);
 let cli = path.join(repository, "packages/cli/bin/repoatlas.js");
 let passed = false;
@@ -131,12 +132,17 @@ try {
   config.applications.api.architecture = architecture;
   for (const name of ["eslint", "typecheck", "knip"]) config.tooling.tools[name].enabled = false;
   config.tooling.typescript.projects = [`${appRoot}/tsconfig.json`];
+  config.tooling.typescript.projects.push(`${appRoot}/tsconfig.public-contract.json`);
   config.tooling.typescript.lintProject = null;
   config.tooling.tools.typecheck.projects = [];
+  for (const ruleId of ["TYPE-001", "TYPE-003", "TYPE-004"]) config.tooling.rules[ruleId] = false;
   config.tooling.rules["DEPS-003"] = false;
   fs.mkdirSync(path.join(consumer, ".repoatlas"), { recursive: true });
   fs.writeFileSync(path.join(consumer, ".repoatlas/config.yaml"), stringifyYaml(config));
   write(`${appRoot}/tsconfig.json`, JSON.stringify({ compilerOptions: { rootDir: "./src", outDir: "./dist" }, include: ["src/**/*.ts"] }));
+  write(`${appRoot}/tsconfig.public-contract.json`, JSON.stringify({
+    extends: "./tsconfig.json", include: ["src/**/*.ts"],
+  }));
 
   const cleanDomain = write(`${orders}/domain/order-value.ts`, `export function orderTotal(lines: readonly number[]): number { return lines.reduce((sum, value) => sum + value, 0); }\n`);
   const orderPort = write(`${orders}/application/ports/order-port.ts`, `
@@ -165,7 +171,12 @@ try {
     export function getOrder(port: Parameters<typeof placeOrder>[0], id: string) { return placeOrder(port, id); }
   `);
   write(`${orders}/application/index.ts`, `export { placeOrder } from "./place-order.ts";\n`);
-  write(`${orders}/index.ts`, `export { runOrders } from "./composition/orders.ts";\n`);
+  const orderIndex = write(`${orders}/index.ts`, `
+    export { runOrders } from "./composition/orders.ts";
+    export interface PublicOrderRequest { orderId: string; }
+    export type { PublicTypesRequest } from "./public.types.ts";
+  `);
+  const dedicatedPublicTypes = write(`${orders}/public.types.ts`, `export interface PublicTypesRequest { traceId: string; }\n`);
   write(`${billing}/application/index.ts`, `export function chargeOrder(orderId: string): string { return orderId; }\n`);
   write(`${billing}/index.ts`, `export function runBilling(): string { return "ok"; }\n`);
 
@@ -301,6 +312,21 @@ try {
   assert.equal(controlledAnalysis.server.portsAndAdapters.status, "unknown",
     "disabling one rule must leave server port observation active and retain unsupported-source uncertainty");
   assertions.push("api-006-control-does-not-disable-server-observation");
+
+  saveConfig((config) => {
+    for (const ruleId of ["TYPE-001", "TYPE-003", "TYPE-004"]) config.tooling.rules[ruleId] = true;
+  });
+  const typeResult = command(["repo"], 1);
+  assert.deepEqual(typeResult.errors, [], "public type analysis must complete without tool errors");
+  const publicTypeDiagnostics = typeResult.diagnostics.filter(({ ruleId }) =>
+    ["TYPE-001", "TYPE-003", "TYPE-004"].includes(ruleId));
+  assert.ok(publicTypeDiagnostics.some(({ ruleId, location, message }) => ruleId === "TYPE-001" &&
+    location.file === orderIndex && /PublicOrderRequest/.test(message)),
+  `a type exported from the declared server module entry must be public: ${JSON.stringify(publicTypeDiagnostics)}`);
+  assert.deepEqual(diagnosticsAt(typeResult, dedicatedPublicTypes).filter(({ ruleId }) =>
+    ["TYPE-003", "TYPE-004"].includes(ruleId)), [],
+  "a type reexported from the declared module entry must retain its dedicated public-type status");
+  assertions.push("server-module-public-entry-type-contract-and-dedicated-reexport-classified");
 
   // S-080: extension activation and its rule controls remain independent.
   const disabled = saveConfig((config) => {

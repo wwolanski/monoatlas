@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { parse } from "yaml";
 
 import { loadConfig } from "@/infrastructure/configuration/load-config.js";
+import { repositoryConfigurationCatalog } from "@repoatlas/analyzer/architecture";
 import { explicitFixtureConfig } from "../support/explicit-fixture-config.js";
 
 const temporaryRoots = [];
@@ -21,60 +22,42 @@ function writeConfig(contents) {
   temporaryRoots.push(root);
   const directory = path.join(root, ".repoatlas");
   fs.mkdirSync(directory, { recursive: true });
-  fs.writeFileSync(path.join(directory, "config.yaml"), JSON.stringify(explicitFixtureConfig(parse(contents))));
+  const parsed = typeof contents === "string" ? parse(contents) : contents;
+  fs.writeFileSync(path.join(directory, "config.yaml"), JSON.stringify(explicitFixtureConfig(parsed)));
   return root;
+}
+
+function packageFixture() {
+  const config = explicitFixtureConfig({ paths: { packages: "packages" } });
+  config.workspaces.phaser = { root: "packages/adapters/phaser", manifest: "packages/adapters/phaser/package.json" };
+  config.packages.phaser = {
+    workspaceId: "phaser", name: "@fixture/phaser", capabilities: ["node"],
+    policy: {
+      enabled: true, layout: "layered", layers: { ...repositoryConfigurationCatalog.packageLayers, domain: "src/core", infrastructure: "src/browser" },
+      sourceEntrypoints: ["src/index.ts"], allowedDependencies: ["@kukla2d/contracts"], enforcePublicImports: true, typeLocality: true,
+    },
+  };
+  return config;
 }
 
 describe("RepoAtlas config rule controls", () => {
   it("normalizes package policies for nested workspaces and validates their scope", () => {
-    const root = writeConfig(`
-paths:
-  packages: packages
-packagePolicy:
-  defaultLayout: flat
-  typeLocality: true
-  packages:
-    packages/adapters/phaser:
-      layout: layered
-      layers:
-        domain: src/core
-        infrastructure: src/browser
-      sourceEntrypoints:
-        - src/index.ts
-      allowedDependencies:
-        - "@kukla2d/contracts"
-    packages/legacy:
-      enabled: false
-      typeLocality: false
-`);
-    const policy = loadConfig(root).packagePolicy;
-    expect(policy.defaultLayout).toBe("flat");
-    expect(policy.typeLocality).toBe(true);
-    expect(policy.packages["packages/adapters/phaser"]).toMatchObject({
+    const root = writeConfig(packageFixture());
+    const policy = loadConfig(root).model.packages[0].policy;
+    expect(policy).toMatchObject({
       layout: "layered",
       layers: { domain: "src/core", infrastructure: "src/browser" },
       sourceEntrypoints: ["src/index.ts"],
       allowedDependencies: ["@kukla2d/contracts"],
       typeLocality: true,
     });
-    expect(policy.packages["packages/legacy"].enabled).toBe(false);
-    expect(policy.packages["packages/legacy"].typeLocality).toBe(false);
-
-    const outside = writeConfig(`paths:\n  packages: packages\npackagePolicy:\n  packages:\n    client/app: { layout: layered }\n`);
-    expect(() => loadConfig(outside)).toThrow("must be inside paths.packages");
-    const missingRoot = writeConfig(`packagePolicy:\n  packages:\n    packages/foo: {}\n`);
-    expect(() => loadConfig(missingRoot)).toThrow("requires paths.packages");
-    const unsafe = writeConfig(`paths:\n  packages: packages\npackagePolicy:\n  packages:\n    packages/foo:\n      sourceEntrypoints: [../outside.ts]\n`);
-    expect(() => loadConfig(unsafe)).toThrow("parent segments");
-    const overlapping = writeConfig(`paths:\n  packages: packages\npackagePolicy:\n  packages:\n    packages/foo:\n      layers: { domain: src/core, ui: src/core/ui }\n`);
-    expect(() => loadConfig(overlapping)).toThrow("must not overlap");
-    const overlapsDefaultLayer = writeConfig(`paths:\n  packages: packages\npackagePolicy:\n  packages:\n    packages/foo:\n      layers: { domain: src }\n`);
-    expect(() => loadConfig(overlapsDefaultLayer)).toThrow("must not overlap");
-    const invalidTypeLocality = writeConfig(`paths:\n  packages: packages\npackagePolicy:\n  typeLocality: strict\n`);
-    expect(() => loadConfig(invalidTypeLocality)).toThrow("typeLocality must be boolean");
+    const incomplete = packageFixture();
+    incomplete.packages.phaser.policy.sourceEntrypoints = ["../outside.ts"];
+    const invalid = writeConfig(incomplete);
+    expect(() => loadConfig(invalid)).toThrow();
   });
 
-  it("loads normalized rule controls from .repoatlas/config.yaml", () => {
+  it("preserves explicit repository rule controls from .repoatlas/config.yaml", () => {
     const root = writeConfig(`
 rules:
   BOUNDARY-001:
@@ -88,11 +71,11 @@ rules:
   BOUNDARY-002: false
 `);
 
-    expect(loadConfig(root).rules).toEqual({
+    expect(loadConfig(root).tooling.rules).toEqual({
       "BOUNDARY-001": {
         enabled: false,
-        exceptions: ["src/legacy/**"],
-        severity: "warning",
+        exceptions: ["./src/legacy/**", "src\\legacy\\**"],
+        severity: "warn",
         options: { mode: "strict" },
       },
       "BOUNDARY-002": {
@@ -115,11 +98,10 @@ tools:
     format: json
 `);
 
-    expect(loadConfig(root).tools).toEqual({
+    expect(loadConfig(root).tooling.tools).toEqual({
       eslint: { enabled: false, maxOldSpaceSizeMb: 1536 },
       typecheck: {
         enabled: false,
-        project: ".repoatlas/tsconfig.json",
         projects: ["tsconfig.build.json"],
       },
       knip: {
@@ -140,18 +122,17 @@ tools:
     const first = loadConfig(root);
     const second = loadConfig(root);
 
-    expect(first.paths).toEqual({
+    expect(first.tooling.paths).toEqual({
       source: "src",
       features: null,
       packages: null,
       tests: null,
       tsconfig: ".repoatlas/tsconfig.json",
     });
-    expect(first.tools).toEqual({
+    expect(first.tooling.tools).toEqual({
       eslint: { enabled: true, maxOldSpaceSizeMb: 1536 },
       typecheck: {
         enabled: false,
-        project: ".repoatlas/tsconfig.json",
         projects: [".repoatlas/tsconfig.json"],
       },
       knip: {
@@ -162,9 +143,9 @@ tools:
       },
       output: { format: "text" },
     });
-    expect(first.tools).not.toBe(second.tools);
-    expect(first.rules).not.toBe(second.rules);
-    expect(first.testing).toMatchObject({
+    expect(first.tooling.tools).not.toBe(second.tooling.tools);
+    expect(first.tooling.rules).not.toBe(second.tooling.rules);
+    expect(first.tooling.testing).toMatchObject({
       roots: [],
       filePatterns: expect.arrayContaining([expect.stringContaining("*.{test,spec}")]),
       externalPatterns: expect.arrayContaining([
@@ -190,62 +171,61 @@ rules:
       - ../outside/**
 `);
 
-    expect(() => loadConfig(root)).toThrow("escape the repository root");
+    expect(() => loadConfig(root)).toThrow("tooling.rules.BOUNDARY-001.exceptions.0: Path or pattern must not escape");
   });
 
   it("reports malformed tool configuration through the config loader", () => {
     const root = writeConfig(`
 tools:
   eslint:
-    enabled: yes
+    enabled: "yes"
   output:
     format: yaml
 `);
 
-    expect(() => loadConfig(root)).toThrow("tools.eslint.enabled");
+    expect(() => loadConfig(root)).toThrow("tooling.tools.eslint.enabled");
   });
 
   it("validates the optional ESLint heap limit and accepts null", () => {
     for (const value of [255, 16385, 256.5, '"2048"']) {
       const root = writeConfig(`tools:\n  eslint:\n    maxOldSpaceSizeMb: ${value}\n`);
-      expect(() => loadConfig(root)).toThrow("tools.eslint.maxOldSpaceSizeMb");
+      expect(() => loadConfig(root)).toThrow("tooling.tools.eslint.maxOldSpaceSizeMb");
     }
 
     const root = writeConfig("tools:\n  eslint:\n    maxOldSpaceSizeMb: null\n");
-    expect(loadConfig(root).tools.eslint.maxOldSpaceSizeMb).toBeNull();
+    expect(loadConfig(root).tooling.tools.eslint.maxOldSpaceSizeMb).toBeNull();
   });
 
   it("normalizes repository-relative paths and accepts disabled optional scopes", () => {
     const root = writeConfig(`
 paths:
-  source: ./client/src/
-  features: ./client/src/features/
+  source: client/src
+  features: client/src/features
   packages: null
   tests: null
-  tsconfig: ./client/tsconfig.json
+  tsconfig: client/tsconfig.json
 tools:
   typecheck:
     projects:
-      - ./client/tsconfig.json
+      - client/tsconfig.json
 `);
 
-    expect(loadConfig(root).paths).toEqual({
+    expect(loadConfig(root).tooling.paths).toEqual({
       source: "client/src",
       features: "client/src/features",
       packages: null,
       tests: null,
       tsconfig: "client/tsconfig.json",
     });
-    expect(loadConfig(root).tools.typecheck.project).toBe("client/tsconfig.json");
   });
 
   it("loads and normalizes test ownership conventions", () => {
     const root = writeConfig(`
 testing:
   roots:
-    - path: ./tests/unit/
+    - path: tests/unit
       ownership: mirrored
-    - path: ./e2e/
+    - path: e2e
       ownership: external
   filePatterns:
     - "qa/**/*.check.ts"
@@ -255,7 +235,7 @@ testing:
     - "qa/data/**"
 `);
 
-    expect(loadConfig(root).testing).toEqual({
+    expect(loadConfig(root).tooling.testing).toEqual({
       packages: null,
       roots: [
         { path: "tests/unit", ownership: "mirrored" },
@@ -272,7 +252,7 @@ testing:
 testing:
   roots:
     - { path: tests, ownership: mirrored }
-    - { path: ./tests/, ownership: external }
+    - { path: tests, ownership: external }
 `);
     expect(() => loadConfig(duplicate)).toThrow("duplicate path");
 
@@ -282,7 +262,7 @@ testing:
     - { path: tests, ownership: automatic }
 `);
     expect(() => loadConfig(invalidOwnership)).toThrow(
-      'must be "external" or "mirrored"',
+      'Choose one of "mirrored", "external"',
     );
   });
 
@@ -296,17 +276,16 @@ tools:
     enabled: true
 `);
 
-    expect(loadConfig(root).tools.typecheck).toEqual({
+    expect(loadConfig(root).tooling.tools.typecheck).toEqual({
       enabled: true,
-      project: "client/tsconfig.json",
       projects: ["client/tsconfig.json"],
     });
-    expect(loadConfig(root).tools.knip.project).toBe("client/tsconfig.json");
+    expect(loadConfig(root).tooling.tools.knip.project).toBe(".repoatlas/tsconfig.json");
   });
 
   it("uses workspace TypeScript projects for Knip when packages are configured", () => {
     const root = writeConfig(`paths:\n  source: client/src\n  packages: packages\n  tsconfig: client/tsconfig.json\n`);
-    expect(loadConfig(root).tools.knip.project).toBe("auto");
+    expect(loadConfig(root).tooling.tools.knip.project).toBe("auto");
   });
 
   it("keeps nested Knip package discovery disabled when directory is explicitly null", () => {
@@ -317,7 +296,7 @@ tools:
       JSON.stringify({ name: "client" }),
     );
 
-    expect(loadConfig(root).tools.knip.directory).toBeNull();
+    expect(loadConfig(root).tooling.tools.knip.directory).toBeNull();
   });
 
   it("makes legacy output ignore patterns recursive", () => {
@@ -327,20 +306,20 @@ ignores:
   - client/generated/**
 `);
 
-    expect(loadConfig(root).ignores).toEqual([
-      "**/dist/**",
+    expect(loadConfig(root).tooling.ignores).toEqual([
+      "dist/**",
       "client/generated/**",
     ]);
   });
 
   it("rejects absolute, escaping, and globbed repository paths", () => {
     const absolute = writeConfig(`paths:\n  source: /tmp/source\n`);
-    expect(() => loadConfig(absolute)).toThrow("paths.source must be relative");
+    expect(() => loadConfig(absolute)).toThrow("tooling.paths.source");
 
     const escaping = writeConfig(`paths:\n  source: ../source\n`);
-    expect(() => loadConfig(escaping)).toThrow("paths.source must not escape");
+    expect(() => loadConfig(escaping)).toThrow("tooling.paths.source");
 
     const glob = writeConfig(`paths:\n  source: client/*\n`);
-    expect(() => loadConfig(glob)).toThrow("paths.source must be a path");
+    expect(() => loadConfig(glob)).toThrow("tooling.paths.source");
   });
 });

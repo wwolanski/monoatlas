@@ -5,6 +5,7 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { assertSeedProviderOutcome } from "./fixtures/seed-provider-outcome.mjs";
 
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
@@ -47,7 +48,7 @@ function materialize(project, directory, installedModules) {
   run("git", ["init", "--quiet"], directory);
 }
 
-function check(directory, cli) {
+function check(directory, cli, projection) {
   const execution = spawnSync(process.execPath, [cli, "check", "--format", "json"], {
     cwd: directory,
     encoding: "utf8",
@@ -59,10 +60,7 @@ function check(directory, cli) {
   assert.ok(execution.status === 0 || execution.status === 1,
     `RepoAtlas check exited ${execution.status}\n${execution.stderr}`);
   const result = JSON.parse(execution.stdout);
-  assert.deepEqual(result.errors, [], `RepoAtlas check errors in ${path.basename(directory)}`);
-  const diagnostics = result.diagnostics.map(({ ruleId, location, message }) =>
-    ({ ruleId, file: location?.file, message }));
-  assert.deepEqual(diagnostics, [], `RepoAtlas diagnostics in ${path.basename(directory)}\n${JSON.stringify(diagnostics, null, 2)}`);
+  assertSeedProviderOutcome(result, { root: directory, projections: [projection] });
 }
 
 const stateArchitecture = {
@@ -103,7 +101,7 @@ try {
     installerRequire.resolve("@repoatlas/analyzer/architecture")).href);
   const project = createSeedProject(createInstalledSeedDesign(designOptions));
   const files = sources(project);
-  const dependencies = JSON.parse(files["package.json"]).dependencies;
+  const dependencies = JSON.parse(files["client/package.json"]).dependencies;
   assert.ok(dependencies.zustand);
   assert.ok(dependencies["@tanstack/react-query"]);
   materialize(project, appRoot, installedModules);
@@ -119,9 +117,9 @@ try {
       .replace("return createStore<", "return Vanilla.createStore<"));
   }
   run(npm, ["run", "build"], appRoot);
-  check(appRoot, installedCli);
-  run(npm, ["test"], appRoot);
-  run(npm, ["run", "test:e2e"], appRoot);
+  check(appRoot, installedCli, project.entries);
+  run(npm, ["test", "--workspace", "@repoatlas/client", "--", "--maxWorkers=1"], appRoot);
+  run(npm, ["run", "test:e2e", "--workspace", "@repoatlas/client", "--", "--workers=1"], appRoot);
   console.log("PASS installed Zustand application/UI state and Query examples build, check, and retain the greeting behavior");
 
   write(appRoot, "client/tests/e2e/cart-order-examples.spec.ts", `import { expect, test } from "@playwright/test";
@@ -150,7 +148,7 @@ test("selected cart and order-draft examples expose their scenario actions", asy
   await expect(cart.getByRole("listitem")).toHaveCount(0);
 });
 `);
-  run(npm, ["run", "test:e2e", "--", "client/tests/e2e/cart-order-examples.spec.ts"], appRoot);
+  run(npm, ["run", "test:e2e", "--workspace", "@repoatlas/client", "--", "--workers=1", "tests/e2e/cart-order-examples.spec.ts"], appRoot);
   console.log("PASS selected cart and order-draft scenarios run through scenario-specific example source");
 
   const featureNames = [];
@@ -192,7 +190,7 @@ test("selected cart and order-draft examples expose their scenario actions", asy
   const matrixRoot = path.join(scratch, "layout-matrix");
   materialize(matrixProject, matrixRoot, installedModules);
   run(npm, ["run", "build"], matrixRoot);
-  check(matrixRoot, installedCli);
+  check(matrixRoot, installedCli, matrixProject.entries);
   console.log("PASS 8 selector/binding/access combinations and two native/custom mixed-engine features build/check with custom paths and layers");
 
   const noDemoProject = createSeedProject(createInstalledSeedDesign({
@@ -200,28 +198,28 @@ test("selected cart and order-draft examples expose their scenario actions", asy
     architecture: { ...stateArchitecture, layers },
   }));
   const noDemoFiles = sources(noDemoProject);
-  assert.ok(JSON.parse(noDemoFiles["package.json"]).dependencies.zustand);
+  assert.ok(JSON.parse(noDemoFiles["web/client/package.json"]).dependencies.zustand);
   assert.match(noDemoFiles["web/client/src/features/orders/use-cases/state/store/store.ts"], /createStore/);
   assert.match(noDemoFiles["web/client/src/features/orders/ui/state/store/state.ts"], /createStore/);
   assert.doesNotMatch(noDemoFiles["web/client/src/app/main.ts"], /ZustandStateDemo|ZustandUiStateDemo/);
   const noDemoRoot = path.join(scratch, "no-demo");
   materialize(noDemoProject, noDemoRoot, installedModules);
   run(npm, ["run", "build"], noDemoRoot);
-  check(noDemoRoot, installedCli);
+  check(noDemoRoot, installedCli, noDemoProject.entries);
   console.log("PASS both Zustand modules work without optional business examples");
 
   const preservedSources = new Map(Object.entries(noDemoFiles)
     .filter(([relative]) => relative.startsWith("web/client/")));
-  const manifestPath = path.join(noDemoRoot, "package.json");
+  const manifestPath = path.join(noDemoRoot, "web/client/package.json");
   for (const engine of ["custom", "zustand"]) {
     // Simulate a custom-engine repository without the declaration before adding Zustand again.
     if (engine === "zustand") {
       const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
       delete manifest.dependencies.zustand;
-      write(noDemoRoot, "package.json", JSON.stringify(manifest, null, 2));
+      write(noDemoRoot, "web/client/package.json", JSON.stringify(manifest, null, 2));
     }
     write(noDemoRoot, "configure-state.request.json", JSON.stringify({
-      kind: "configure-state", feature: "orders",
+      kind: "configure-state", scope: { kind: "application", applicationId: "client" }, feature: "orders",
       decisions: { "state-engine": engine, "ui-state-engine": engine },
     }, null, 2));
     const command = (args) => JSON.parse(run(process.execPath, [installedCli, ...args, "--format", "json"], noDemoRoot));
@@ -407,8 +405,8 @@ test("Zustand stores isolate mounted instances, reset/remount independently, and
 });
 `);
   run(npm, ["run", "build"], appRoot);
-  check(appRoot, installedCli);
-  run(npm, ["run", "test:e2e", "--", "client/tests/e2e/zustand-runtime.spec.ts"], appRoot);
+  check(appRoot, installedCli, project.entries);
+  run(npm, ["run", "test:e2e", "--workspace", "@repoatlas/client", "--", "--workers=1", "tests/e2e/zustand-runtime.spec.ts"], appRoot);
   console.log("PASS browser instance isolation, independent reset/remount, stable actions, provider errors, and Query cache/draft separation");
   passed = true;
 } finally {

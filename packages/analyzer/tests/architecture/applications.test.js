@@ -2,11 +2,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { applicationsConfigSchema, clientTestingCatalog, createSeedDesign, createSeedProject, normalizeApplications, resolveClientApplication } from "@repoatlas/analyzer/architecture";
-import { resolveRepositoryConfig } from "@/domain/configuration/repository-config.js";
+import { applicationsConfigSchema, clientTestingCatalog, createSeedDesign, createSeedProject, normalizeApplications, resolveClientApplication,
+  validateRepositoryModelConfig } from "@repoatlas/analyzer/architecture";
+import { resolveRepositoryConfig } from "@repoatlas/analyzer/config";
 import { createConfig } from "../support/create-config.js";
 import { validateRepositoryLayout } from "@/infrastructure/configuration/validate-layout.js";
 import { explicitFixtureConfig } from "../support/explicit-fixture-config.js";
+import { repositoryModelConfig } from "../../../../scripts/acceptance/fixtures/repository-model.mjs";
 
 const applications = { storefront: { kind: "react-client", root: "apps/storefront", testing: { coverage: "none" } } };
 const resolve = (value) => resolveRepositoryConfig(explicitFixtureConfig(value), process.cwd());
@@ -26,27 +28,29 @@ describe("identified application boundaries", () => {
     const design = createSeedDesign({ applications, paths: { packages: "packages" } });
     const project = createSeedProject(JSON.parse(JSON.stringify(design)));
     const files = Object.fromEntries(project.entries.filter((entry) => entry.kind === "file").map((entry) => [entry.path, entry.content]));
-    const authored = JSON.parse(files[".repoatlas/config.yaml"]);
-    expect(authored.applications).toEqual(design.applications);
-    expect(authored.paths).toEqual({ packages: "packages", tsconfig: "tsconfig.json" });
-    expect(authored.testing).not.toHaveProperty("client");
-    const effective = resolve(authored);
-    expect(effective.paths).toMatchObject(design.paths);
-    expect(effective.testing.client.coverage).toBe("none");
-    expect(effective.testing.roots).toContainEqual({ path: "apps/storefront/tests/features", ownership: "mirrored" });
-    const lint = createConfig({ config: effective });
-    expect(lint.some((entry) => entry.name === "repoatlas/vitest/apps/storefront/tests")).toBe(true);
-    const manifest = JSON.parse(files["package.json"]);
+    const config = JSON.parse(files[".repoatlas/config.yaml"]);
+    expect(config).not.toHaveProperty("configVersion");
+    expect(config).toMatchObject({ catalogVersion: 1,
+      workspaces: { storefront: { root: "apps/storefront", manifest: "apps/storefront/package.json" } },
+      applications: { storefront: { workspaceId: "storefront", profile: { id: "react-client", version: 1 }, units: design.featureNames,
+        testing: { coverage: "none" } } },
+      packages: {}, unmanaged: {},
+    });
+    expect(validateRepositoryModelConfig(config)).toEqual([]);
+    expect(config.tooling.paths.packages).toBe("apps/storefront/packages");
+    expect(config.tooling.paths).toHaveProperty("tsconfig");
+    const manifest = JSON.parse(files["apps/storefront/package.json"]);
     expect(manifest.scripts).not.toHaveProperty("test:coverage");
     expect(manifest.devDependencies).not.toHaveProperty("@vitest/coverage-v8");
-    expect(files["vitest.config.js"]).not.toContain('provider: "v8"');
-    expect(files["README.md"]).not.toContain("npm run test:coverage");
+    expect(files["apps/storefront/vitest.config.js"]).not.toContain('provider: "v8"');
+    expect(files["apps/storefront/README.md"]).not.toContain("npm run test:coverage");
+    expect(JSON.parse(files["package.json"]).workspaces).toEqual(["apps/storefront"]);
   });
 
   it("keeps test adoption explicit for an existing application", () => {
     const config = resolve({ applications: { web: { kind: "react-client", root: "apps/web" } } });
-    expect(config.paths.tests).toBe("apps/web/tests");
-    expect(config.testing).not.toHaveProperty("client");
+    expect(config.model.applications[0].paths.tests).toBe("apps/web/tests");
+    expect(config.model.applications[0].testing).toBeNull();
     expect(createSeedDesign().applications.client.testing.coverage).toBe("v8");
   });
 
@@ -54,10 +58,13 @@ describe("identified application boundaries", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-app-layout-"));
     try {
       fs.mkdirSync(path.join(root, "apps/storefront/src/features"), { recursive: true });
+      fs.mkdirSync(path.join(root, "apps/storefront/src/app"), { recursive: true });
+      fs.writeFileSync(path.join(root, "apps/storefront/src/app/main.tsx"), "export {};\n");
+      fs.writeFileSync(path.join(root, "apps/storefront/package.json"), JSON.stringify({ name: "storefront" }));
       const config = resolveRepositoryConfig(explicitFixtureConfig({ applications, paths: { packages: null, tsconfig: null },
         tools: { knip: { enabled: false }, typecheck: { enabled: false } } }), root);
-      const issue = validateRepositoryLayout(config, { command: "lint" }).find((entry) => entry.field === "paths.tests");
-      expect(issue.hint).toContain("applications.storefront.root");
+      const issue = validateRepositoryLayout(config, { command: "lint" }).find((entry) => entry.field.includes("tests"));
+      expect(issue.hint).toContain("owning application");
       expect(issue.hint).not.toContain("tests: null");
       fs.mkdirSync(path.join(root, "apps/storefront/tests"));
       expect(validateRepositoryLayout(config, { command: "lint" })).toEqual([]);
@@ -65,17 +72,28 @@ describe("identified application boundaries", () => {
   });
 
   it.each(["source", "features", "tests"])("rejects independent authored paths.%s and tampered seed projections", (key) => {
-    expect(() => resolve({ applications, paths: { [key]: "elsewhere" } })).toThrow("Unknown configuration declaration");
+    const oldShape = explicitFixtureConfig({ applications });
+    oldShape.paths = { [key]: "elsewhere" };
+    expect(() => resolveRepositoryConfig(oldShape, process.cwd())).toThrow("incomplete or invalid explicit configuration");
     expect(() => createSeedDesign({ applications, paths: { [key]: "elsewhere" } })).toThrow("unknown field");
     const design = createSeedDesign({ applications });
     expect(() => createSeedProject({ ...design, paths: { ...design.paths, [key]: "elsewhere" } })).toThrow("derived application projection");
-    expect(() => createConfig({ config: explicitFixtureConfig({ applications, paths: { [key]: "elsewhere" } }) })).toThrow("derived");
+    expect(() => createConfig({ config: oldShape })).toThrow();
   });
 
   it("rejects duplicate testing ownership and overlapping package boundaries", () => {
-    expect(() => resolve({ applications, testing: { client: {} } })).toThrow("Unknown configuration declaration");
+    const duplicateTesting = explicitFixtureConfig({ applications });
+    duplicateTesting.testing = { client: {} };
+    expect(() => resolveRepositoryConfig(duplicateTesting, process.cwd())).toThrow("incomplete or invalid explicit configuration");
     expect(() => createSeedDesign({ applications, paths: { packages: "apps" } })).toThrow("overlap");
-    expect(() => resolve({ applications, paths: { packages: "apps/storefront/packages" } })).toThrow("overlap");
+    const nestedPackage = repositoryModelConfig({
+      apps: [{ id: "storefront", workspaceId: "storefront", root: "apps/storefront", units: ["orders"] }],
+      servers: [], unmanaged: [],
+      packages: [{ id: "nested", workspaceId: "nested", root: "apps/storefront/packages/nested", name: "@shop/nested", capabilities: ["node"] }],
+    });
+    expect(validateRepositoryModelConfig(nestedPackage)).toEqual(expect.arrayContaining([
+      expect.objectContaining({ code: "overlapping-roots" }),
+    ]));
   });
 
   it.each([

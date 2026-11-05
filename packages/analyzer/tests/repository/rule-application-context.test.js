@@ -37,7 +37,7 @@ describe("rule application owner discovery", () => {
 
     expect(result.ok).toBe(false);
     expect(result.errors).toEqual([]);
-    expect(result.configuration.status).toBe("explicit");
+    expect(result.configuration.status).toBe("resolved");
     expect(result.diagnostics).toContainEqual(expect.objectContaining({
       ruleId: "STRUCTURE-007",
       location: expect.objectContaining({ file: relative }),
@@ -45,31 +45,31 @@ describe("rule application owner discovery", () => {
     }));
   });
 
-  it("preserves the existing undeclared-feature preflight for directories already present", async () => {
+  it("reports unrepresentable physical feature names during analysis", async () => {
     const root = fixture();
     fs.mkdirSync(path.join(root, "client/src/features/invalid.name"));
     const result = await analyzeRepository({ root, command: "repo" });
-    expect(result.errors).toContainEqual(expect.objectContaining({ stage: "configuration", code: "undeclared-feature" }));
-    expect(result.diagnostics).toEqual([]);
+    expect(result.errors).toEqual([]);
+    expect(result.diagnostics).toContainEqual(expect.objectContaining({ ruleId: "STRUCTURE-007", location: { file: "client/src/features/invalid.name" } }));
   });
 
-  it("retains valid configured and physical owners while excluding unrepresentable filesystem names", () => {
+  it("derives feature owners only from canonical application declarations", () => {
     const root = fixture();
     fs.mkdirSync(path.join(root, "client/src/features/returns"));
     fs.mkdirSync(path.join(root, "client/src/features/invalid.name"));
     const config = loadConfig(root);
-    config.architecture.features.billing = {};
+    config.model.applications.find(({ id }) => id === "client").units.push({ id: "billing" });
 
     const references = ruleApplicationReferences(config);
     const owners = new Set(references.flatMap((reference) => reference.nodes.filter((node) => node.owner !== "repository").map((node) => node.owner)));
 
-    expect([...owners].sort()).toEqual(["billing", "orders", "returns"]);
+    expect([...owners].sort()).toEqual(["billing", "orders"]);
   });
 
   it("continues rejecting invalid owner names declared in configuration", () => {
     const root = fixture();
     const config = loadConfig(root);
-    config.architecture.features["invalid.name"] = {};
+    config.model.applications.find(({ id }) => id === "client").units.push({ id: "invalid.name" });
     expect(() => ruleApplicationReferences(config)).toThrow(/feature/i);
   });
 });

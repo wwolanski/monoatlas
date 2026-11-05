@@ -158,7 +158,7 @@ describe("seed document session", () => {
     const disabled = store.getState();
     expect(disabled.document.applications.client.testing).toBeNull();
     expect(disabled.projection.design.applications.client.testing).toBeNull();
-    expect(disabled.projection.project.entries.some((entry) => entry.path === "vitest.config.js")).toBe(false);
+    expect(disabled.projection.project.entries.some((entry) => entry.path === "client/vitest.config.js")).toBe(false);
     expect(disabled.projection.project.entries.some((entry) => entry.path.startsWith("client/tests/e2e/"))).toBe(true);
 
     actions.setClientTestingEnabled(true);
@@ -166,7 +166,7 @@ describe("seed document session", () => {
     expect(enabled.document.applications.client.testing).toEqual({
       runner: "vitest", layout: "mirrored", environment: "jsdom", coverage: "v8",
     });
-    expect(enabled.projection.project.entries.some((entry) => entry.path === "vitest.config.js")).toBe(true);
+    expect(enabled.projection.project.entries.some((entry) => entry.path === "client/vitest.config.js")).toBe(true);
     expect(enabled.projection.project.entries.some((entry) => entry.path.startsWith("client/tests/e2e/"))).toBe(true);
   });
 

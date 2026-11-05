@@ -20,7 +20,7 @@ export function runLintStage(stage, { root, config, command, eslintArgs, workspa
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     // Startup failure has no command outcomes; preserve the previous group boundary.
-    const failedExecutors = executors.filter((executor) => executor.rule === (shouldRunEslint ? "eslint" : "type-locality"));
+    const failedExecutors = shouldRunEslint ? executors.filter((executor) => executor.rule === "eslint") : [];
     return { diagnostics: [], errors: [{ stage: "lint", message }], results: [],
       execution: failedExecutors.map((executor) => createExecutionRecord({ executor, status: "failed",
         scope: repositoryScope(`${executor.rule} command could not produce a command result; per-rule and per-path coverage is unknown.`), error: message })) };

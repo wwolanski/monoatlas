@@ -80,18 +80,31 @@ function saveConfig(mutator) {
 }
 
 function configurePackage(config, relativePath, entry) {
-  config.packagePolicy ??= { enabled: true, defaultLayout: "flat", packages: {} };
-  config.packagePolicy.packages ??= {};
-  config.packagePolicy.packages[relativePath] = entry;
+  const id = path.posix.basename(relativePath);
+  const packageNames = {
+    layered: "@example/layered",
+    automatic: "@example/automatic",
+    flat: "@example/flat",
+    alpha: "@example/alpha",
+    beta: "@example/beta",
+    mapped: "@example/mapped",
+  };
+  config.workspaces[id] = { root: relativePath, manifest: `${relativePath}/package.json` };
+  config.packages[id] = {
+    workspaceId: id,
+    name: packageNames[id] ?? `@acceptance/${id}`,
+    capabilities: ["browser", "node"],
+    policy: entry,
+  };
 }
 
 function ruleControl(config, ruleId, control) {
-  config.rules[ruleId] = {
+  config.tooling.rules[ruleId] = {
     enabled: true,
     severity: "error",
     options: {},
     exceptions: [],
-    ...config.rules[ruleId],
+    ...config.tooling.rules[ruleId],
     ...control,
   };
 }
@@ -144,13 +157,9 @@ try {
     mapped: "packages/mapped",
   };
   saveConfig((config) => {
-    config.paths.packages = "packages";
-    config.packagePolicy = {
-      enabled: true,
-      defaultLayout: "flat",
-      typeLocality: false,
-      packages: {
-        [packagePaths.layered]: packageEntry("layered", {
+    config.tooling.paths.packages = "packages";
+    for (const [packagePath, entry] of [
+      [packagePaths.layered, packageEntry("layered", {
           layers: {
             domain: "src/core",
             application: "src/use",
@@ -158,14 +167,13 @@ try {
             ui: "src/ui",
             composition: "src/wire",
           },
-        }),
-        [packagePaths.automatic]: packageEntry("auto"),
-        [packagePaths.flat]: packageEntry("flat"),
-        [packagePaths.alpha]: packageEntry("flat"),
-        [packagePaths.beta]: packageEntry("flat"),
-        [packagePaths.mapped]: packageEntry("flat"),
-      },
-    };
+        })],
+      [packagePaths.automatic, packageEntry("auto")],
+      [packagePaths.flat, packageEntry("flat")],
+      [packagePaths.alpha, packageEntry("flat")],
+      [packagePaths.beta, packageEntry("flat")],
+      [packagePaths.mapped, packageEntry("flat")],
+    ]) configurePackage(config, packagePath, entry);
   });
 
   for (const [packagePath, layerPaths] of [

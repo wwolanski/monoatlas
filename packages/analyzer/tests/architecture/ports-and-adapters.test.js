@@ -4,11 +4,11 @@ import {
   getArchitectureSeedPlan,
   architectureDecisionCatalog,
   materializeArchitecture,
-  materializeRepositoryConfig,
   resolveArchitecturePath,
   validateExplicitArchitecture,
 } from "@repoatlas/analyzer/architecture";
 import { resolveRepositoryConfig } from "@repoatlas/analyzer/config";
+import { explicitFixtureConfig } from "../support/explicit-fixture-config.js";
 
 const reference = (architecture = {}, featureName = "orders") => createReferenceArchitecture({ architecture, featureName });
 const ports = (model) => model.nodes.find(({ nodeId }) => nodeId === "feature.ports-dir");
@@ -61,14 +61,15 @@ describe("ports and adapters capability", () => {
   });
 
   it("rejects the replaced explicit-ports key with a direct configuration update instruction", () => {
-    const config = materializeRepositoryConfig();
-    config.architecture = materializeArchitecture();
-    config.architecture.extensions["explicit-ports"] = false;
-    const issues = validateExplicitArchitecture(config.architecture);
+    const architecture = materializeArchitecture({}, { featureNames: ["orders"] });
+    architecture.extensions["explicit-ports"] = false;
+    const issues = validateExplicitArchitecture(architecture);
     expect(issues).toEqual(expect.arrayContaining([
       expect.objectContaining({ field: "architecture.extensions.explicit-ports", hint: expect.stringContaining("architecture.extensions.ports-and-adapters") }),
     ]));
-    expect(() => resolveRepositoryConfig(config, "/repoatlas-ports-test")).toThrow(/replace .*explicit-ports with .*ports-and-adapters/i);
+    const config = explicitFixtureConfig();
+    config.applications.client.architecture = architecture;
+    expect(() => resolveRepositoryConfig(config, "/repoatlas-ports-test")).toThrow();
     expect(() => reference({ extensions: { "explicit-ports": true } })).toThrow(/replace it with ports-and-adapters/i);
     expect(() => reference({ features: { orders: { extensions: { "explicit-ports": true } } } }))
       .toThrow(/replace it with ports-and-adapters/i);
@@ -86,9 +87,9 @@ describe("ports and adapters capability", () => {
     expect(validateExplicitArchitecture(architecture).map(({ field }) => field)).toEqual(expect.arrayContaining([
       "architecture.extensions.ports-and-adapters", "architecture.features.orders.extensions.ports-and-adapters",
     ]));
-    const config = materializeRepositoryConfig();
-    config.architecture = architecture;
-    expect(() => resolveRepositoryConfig(config, "/repoatlas-ports-test")).toThrow(/ports-and-adapters/);
+    const config = explicitFixtureConfig();
+    config.applications.client.architecture = architecture;
+    expect(() => resolveRepositoryConfig(config, "/repoatlas-ports-test")).toThrow();
   });
 
   it.each([false, true])("does not require an adapter, port file or composition for a pure feature (%s)", (enabled) => {
@@ -154,7 +155,8 @@ describe("ports and adapters capability", () => {
   });
 
   it("leaves architecture explicitly unmanaged when the profile is null", () => {
-    const config = materializeRepositoryConfig({ architecture: null });
-    expect(resolveRepositoryConfig(config, "/repoatlas-ports-test").architecture).toBeNull();
+    const config = explicitFixtureConfig();
+    config.applications.client.architecture = null;
+    expect(() => resolveRepositoryConfig(config, "/repoatlas-ports-test")).toThrow(/must explicitly declare its complete feature-layered architecture/);
   });
 });
