@@ -4,9 +4,9 @@ export const singleConsumerType = defineMessage({
   code: "TYPE-004",
   summary: 'Type declaration "{{name}}" has only one concrete consumer file.',
   reason:
-    "A non-public contract used by only one production file has no cross-file sharing need. Keeping it beside its sole consumer makes its ownership and change boundary clear.",
+    "A non-public implementation type used by only one production file belongs beside that consumer. Recognized application ports and named types in their signatures retain their architectural ownership within the declared ports boundary.",
   details: ["Consumer: {{consumer}}"],
-  fix: 'Move "{{name}}" into its sole consumer file and keep it local there; retain a dedicated shared type file when the contract has multiple real consumers or is intentionally public.',
+  fix: 'Move "{{name}}" into its sole consumer file and keep it local there. Keep recognized ports and their signature types in the owning application ports boundary; they do not require additional annotations or public exports to increase the consumer count.',
   executors: [
     {
       provider: "repoatlas",

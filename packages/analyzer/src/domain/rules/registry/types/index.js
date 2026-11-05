@@ -59,7 +59,14 @@ const configured = (definition, inputs = typeScopeInputs) => withConfigurationIn
 const typeMessages = {
   exportedTypeOutsideTypeFile: configured(exportedTypeOutsideTypeFile, typeLocalityInputs),
   unnecessaryTypeExport: configured(unnecessaryTypeExport, typeLocalityInputs),
-  singleConsumerType: configured(singleConsumerType, typeLocalityInputs),
+  singleConsumerType: configured(singleConsumerType, [...typeLocalityInputs,
+    { path: "applications.<id>.architecture.extensions.ports-and-adapters", role: "port-recognition",
+      description: "Activates declared client port boundaries; recognized ports and signature types in that boundary keep application ownership regardless of direct consumer count." },
+    { path: "applications.<id>.architecture.features.<feature>.extensions.ports-and-adapters", role: "port-recognition",
+      description: "Feature-local selection determines whether its application ports are recognized." },
+    { path: "applications.<id>.architecture.modules.<module>.portsAndAdapters", role: "port-recognition",
+      description: "Server module selection determines whether its application ports are recognized, using the common port recognizer." },
+  ]),
   runtimeConstruct: configured(runtimeConstruct),
   genericTypesFileName: configured(genericTypesFileName),
   missingTypeExport: configured(missingTypeExport),
@@ -67,6 +74,8 @@ const typeMessages = {
 
 export const typesMessages = Object.fromEntries(Object.entries(typeMessages).map(([name, definition]) => [name,
   withProjectionLimitation(definition,
-    definition.code === "TYPE-001" || definition.code === "TYPE-003" || definition.code === "TYPE-004"
+    definition.code === "TYPE-004"
+      ? "Type locality uses consumers and recognized ports/signature types in active client or server ports boundaries. Architecture supplies ownership facts, not a spatial obligation enforced by this rule; it remains explicitly unmapped."
+      : definition.code === "TYPE-001" || definition.code === "TYPE-003"
       ? "This checker classifies type contracts from consumers, exports, and configured TypeScript projects. These are analysis-scope inputs, not spatial architecture effects, so the rule remains explicitly unmapped."
       : "This checker validates type-file scope or syntax under configured source and package roots. It has no spatial architecture evaluator, so the rule remains explicitly unmapped.")]));

@@ -15,9 +15,8 @@ export function collectPortAdapterFacts({ root, settings, references, files, sou
   return collectFacts({ root, settings, references, files, sources });
 }
 
-/** Collect port and adapter facts for explicitly owned server module boundaries. */
-export function collectServerPortAdapterFacts({ root, settings, files, sources, boundaryContexts = [] } = {}) {
-  const ownerByIdentity = new Map();
+/** Project qualified server ownership into the common port recognizer's boundaries. */
+export function serverPortAdapterReferences(boundaryContexts = []) {
   const nodes = [];
   for (const context of boundaryContexts) {
     const { applicationId, unitId, workspaceId } = context ?? {};
@@ -25,14 +24,23 @@ export function collectServerPortAdapterFacts({ root, settings, files, sources, 
       throw new TypeError("Server port boundary contexts require applicationId, unitId, and workspaceId.");
     }
     const owner = serverOwnerIdentity(applicationId, unitId, workspaceId);
-    ownerByIdentity.set(owner, { kind: "business-unit", applicationId, unitId, workspaceId });
     for (const boundary of context.boundaries ?? []) {
       const nodeId = boundary.nodeId === "module.presentation" ? "feature.ui" : boundary.nodeId;
       const role = boundary.nodeId === "module.presentation" ? "ui" : boundary.role;
       nodes.push({ nodeId, owner, path: boundary.path, role, kind: "directory" });
     }
   }
-  const graph = collectFacts({ root, settings, references: [{ nodes }], files, sources });
+  return [{ nodes }];
+}
+
+/** Collect port and adapter facts for explicitly owned server module boundaries. */
+export function collectServerPortAdapterFacts({ root, settings, files, sources, boundaryContexts = [] } = {}) {
+  const references = serverPortAdapterReferences(boundaryContexts);
+  const nodes = references[0].nodes;
+  const ownerByIdentity = new Map(boundaryContexts.map(({ applicationId, unitId, workspaceId }) => [
+    serverOwnerIdentity(applicationId, unitId, workspaceId), { kind: "business-unit", applicationId, unitId, workspaceId },
+  ]));
+  const graph = collectFacts({ root, settings, references, files, sources });
   graph.boundaries = boundaryContexts.flatMap((context) => {
     const owner = serverOwnerIdentity(context.applicationId, context.unitId, context.workspaceId);
     const repositoryOwner = ownerByIdentity.get(owner);

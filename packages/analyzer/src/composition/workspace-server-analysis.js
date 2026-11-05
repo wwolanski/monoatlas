@@ -10,7 +10,7 @@ import { collectRuleDefinitions, lintMessageRegistry } from "#src/domain/rules/r
 import { collectServerEffectFacts } from "#src/infrastructure/repository/server-effect-facts.js";
 import { collectFastifyFacts } from "#src/infrastructure/repository/fastify-facts.js";
 import { collectFastifyKnipEntries } from "#src/infrastructure/repository/fastify-knip-facts.js";
-import { collectServerPortAdapterFacts } from "#src/infrastructure/repository/port-adapter-facts.js";
+import { collectServerPortAdapterFacts, serverPortAdapterReferences } from "#src/infrastructure/repository/port-adapter-facts.js";
 import { isIgnoredPath } from "#src/infrastructure/repository/ignored-path.js";
 import { createExecutionRecord } from "#src/application/analysis/execution-evidence.js";
 import { TYPE_LOCALITY_EXECUTOR, TYPE_LOCALITY_RULE_IDS, runWorkspaceTypeLocality } from "#src/composition/workspace-type-locality.js";
@@ -166,7 +166,7 @@ export function runWorkspaceServerAnalysis({ root, config, inventory, graph, pro
           }))];
         typeResult = runWorkspaceTypeLocality({ root: repositoryRoot, repositoryRoot, config: typeConfig,
           projects: appProjects, eligibleFiles: eligibleTypeFiles, requiredFiles: typeFiles, sourceRoots: [sourceRoot],
-          publicApiFiles, evidence: {} });
+          publicApiFiles, portReferences: serverPortAdapterReferences(serverPortBoundaryContexts(app)), evidence: {} });
         diagnostics.push(...typeResult.diagnostics);
       } catch (error) {
         typeError = error instanceof Error ? error.message : String(error);

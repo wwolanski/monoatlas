@@ -23,6 +23,7 @@ export function runWorkspaceTypeLocality({
   packagesRoot = null,
   packagePolicy = config?.packagePolicy,
   publicApiFiles,
+  portReferences = [],
   evidence = {},
 } = {}) {
   const analysisRoot = path.resolve(root ?? process.cwd());
@@ -64,6 +65,8 @@ export function runWorkspaceTypeLocality({
     packagesRoot,
     packagePolicy,
     publicApiFiles,
+    portReferences,
+    portRoot: repositoryRoot,
     entrypoints: config?.rules?.["BOUNDARY-007"]?.options?.entrypoints,
     onObservedPath: (file) => observedPaths.add(relative(analysisRoot, file)),
   }) : [];

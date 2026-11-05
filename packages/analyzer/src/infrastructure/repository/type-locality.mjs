@@ -4,10 +4,12 @@ import path from "node:path";
 import ts from "typescript";
 
 import { getRuleControl } from "#src/domain/rules/rule-controls.js";
+import { evaluateTypeLocality } from "#src/domain/rules/type-locality.js";
 import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";
 import { discoverPackageSourceEntrypoints } from "#src/infrastructure/repository/module-public-api.js";
 import { publicEntrypointsForSettings } from "#src/infrastructure/repository/module-specifier-resolver.js";
 import { typesMessages } from "#src/domain/rules/registry/index.js";
+import { portContractSymbols } from "#src/infrastructure/repository/type-locality-ports.js";
 
 const DEFAULT_SOURCE_ROOTS = ["src", "packages"];
 const DEFAULT_IGNORED_PREFIXES = [];
@@ -273,78 +275,19 @@ function typeLocalityDiagnostics(contracts, {
     const externalConsumers = new Set(consumers);
     externalConsumers.delete(definingFile);
 
-    if (publicContract) {
-      if (!dedicated)
-        diagnostics.push(
-          createDiagnostic(
-            "TYPE-001",
-            declaration,
-            sourceFile,
-            absoluteRoot,
-            consumers,
-            true,
-          ),
-        );
-      continue;
-    }
-
-    if (dedicated) {
-      if (externalConsumers.size === 0)
-        diagnostics.push(
-          createDiagnostic(
-            "TYPE-003",
-            declaration,
-            sourceFile,
-            absoluteRoot,
-            consumers,
-            false,
-          ),
-        );
-      else if (externalConsumers.size === 1)
-        diagnostics.push(
-          createDiagnostic(
-            "TYPE-004",
-            declaration,
-            sourceFile,
-            absoluteRoot,
-            externalConsumers,
-            false,
-          ),
-        );
-      continue;
-    }
-
-    if (externalConsumers.size === 0) {
+    const code = evaluateTypeLocality({
+      dedicated, publicContract, portContract: contract.portContract,
+      consumerCount: consumers.size, externalConsumerCount: externalConsumers.size,
+    });
+    if (code) {
       diagnostics.push(
         createDiagnostic(
-          "TYPE-003",
+          code,
           declaration,
           sourceFile,
           absoluteRoot,
-          consumers,
-          false,
-        ),
-      );
-    } else if (consumers.size >= 2) {
-      diagnostics.push(
-        createDiagnostic(
-          "TYPE-001",
-          declaration,
-          sourceFile,
-          absoluteRoot,
-          consumers,
-          false,
-        ),
-      );
-    } else {
-      diagnostics.push(
-        createDiagnostic(
-          "TYPE-004",
-          declaration,
-          sourceFile,
-          absoluteRoot,
-          consumers,
-          false,
+          dedicated && code === "TYPE-004" ? externalConsumers : consumers,
+          publicContract,
         ),
       );
     }
@@ -393,6 +336,8 @@ function analyzeTypeLocalityProject({
   entrypoints,
   onObservedPath,
   eligibleFiles,
+  portReferences = [],
+  portRoot = root,
   collectContracts = false,
 } = {}) {
   const absoluteRoot = path.resolve(root);
@@ -487,6 +432,9 @@ function analyzeTypeLocalityProject({
     visit(sourceFile);
   }
 
+  const ports = portContractSymbols({ root: portRoot, references: portReferences, contracts, checker, eligibleFiles: sourceFileSet });
+  for (const [symbol, contract] of contracts) contract.portContract = ports.has(symbol);
+
   if (collectContracts) return [...contracts.values()];
   return typeLocalityDiagnostics(contracts.values(), {
     absoluteRoot,
@@ -523,6 +471,7 @@ export function analyzeTypeLocality(options = {}) {
         ...previous,
         consumers: new Set([...previous.consumers, ...contract.consumers]),
         publicContract: previous.publicContract || contract.publicContract,
+        portContract: previous.portContract || contract.portContract,
       });
     }
   }

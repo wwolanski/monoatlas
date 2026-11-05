@@ -16,6 +16,7 @@ import { checkSourceDirectory } from "#src/infrastructure/repository/checks/sour
 import { checkStyles } from "#src/infrastructure/repository/checks/styles.js";
 import { checkTestOnlyPublicExports } from "#src/infrastructure/repository/checks/test-only-public-exports.js";
 import { createResolverContext } from "#src/infrastructure/repository/resolver-context.js";
+import { ruleApplicationReferences } from "#src/infrastructure/repository/rule-application-context.js";
 import { runWorkspaceTypeLocality } from "#src/composition/workspace-type-locality.js";
 
 const DEFAULT_TIMEOUT_MS = 120_000;
@@ -142,11 +143,11 @@ function cleanExecutor({ control, ...executor }) {
   return executor;
 }
 
-function typeLocalityDiagnostics(config, projects, evidence, repositoryRoot, eligibleFiles, requiredFiles) {
+function typeLocalityDiagnostics(config, projects, evidence, repositoryRoot, eligibleFiles, requiredFiles, portReferences) {
   return runWorkspaceTypeLocality({ root: config.root, repositoryRoot, config, projects, eligibleFiles,
     requiredFiles,
     sourceRoots: [config.paths.source, config.paths.packages].filter(Boolean),
-    featuresRoot: config.paths.features, packagesRoot: config.paths.packages, evidence }).diagnostics;
+    featuresRoot: config.paths.features, packagesRoot: config.paths.packages, portReferences, evidence }).diagnostics;
 }
 
 function providerForStage(stageId, context, evidence) {
@@ -159,7 +160,7 @@ function providerForStage(stageId, context, evidence) {
     case "reference-structure":
       return checkReferenceStructure(config, { onEvidence: (detail) => { evidence.reference = detail; } });
     case "type-locality":
-      return typeLocalityDiagnostics(config, context.projects, evidence, repositoryRoot, context.eligibleFiles, context.requiredFiles);
+      return typeLocalityDiagnostics(config, context.projects, evidence, repositoryRoot, context.eligibleFiles, context.requiredFiles, context.portReferences);
     case "style-policy":
       return checkStyles(config, { onEvidence: ({ ruleId, paths, coverage }) => { evidence[ruleId] = { paths, coverage }; } });
     case "source-directory":
@@ -242,6 +243,7 @@ export async function runWorkspaceClientAnalysis({
   const errors = [];
   const execution = [];
   const timeout = Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : DEFAULT_TIMEOUT_MS;
+  let portReferences;
 
   for (const application of applications.filter((entry) => entry.profile?.id === "react-client")) {
     const ownerRoot = path.resolve(repositoryRoot, application.root);
@@ -317,7 +319,9 @@ export async function runWorkspaceClientAnalysis({
         const evidence = {};
         try {
           const found = providerForStage(stage.id, { root: ownerRoot, repositoryRoot, config: scopedConfig, resolverContext,
-            projects: appProjects, eligibleFiles: eligibleTypeFiles, requiredFiles: typeSourceFiles }, evidence);
+            projects: appProjects, eligibleFiles: eligibleTypeFiles, requiredFiles: typeSourceFiles,
+            portReferences: stage.id === "type-locality" ? (portReferences ??= ruleApplicationReferences(config))
+              .filter((reference) => reference.applicationId === application.id) : [] }, evidence);
           diagnostics.push(...found.map((diagnostic) => rebaseDiagnostic(diagnostic, ownerRoot, clientConfig.ownerRootRelative)));
           for (const executor of executors) {
             const scope = stageScope(stage.id, executor, evidence);
