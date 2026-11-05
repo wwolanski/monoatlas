@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { analyzeRepository } from "@repoatlas/analyzer";
+import { readRepositoryConfig } from "@repoatlas/analyzer/config";
 import { resolveRepositoryRoot } from "@repoatlas/analyzer/workspace";
 import { runArchitectureCommand } from "#cli/commands/architecture.js";
 import { runApplyCommand } from "#cli/commands/apply.js";
@@ -11,6 +12,7 @@ import { runRulesCommand } from "#cli/commands/rules.js";
 import { runWorkspaceCommand } from "#cli/commands/workspace.js";
 import { parseArguments } from "#cli/arguments.js";
 import { configurationFailure, outputDiagnostics } from "#cli/presentation/diagnostics.js";
+import { outputExecutionSummary } from "#cli/presentation/execution.js";
 import { printHelp } from "#cli/presentation/help.js";
 
 export async function runRepoAtlas({
@@ -112,6 +114,20 @@ export async function runRepoAtlas({
     });
   }
 
+  if (command === "check" && requestedFormat !== "json") {
+    let progressFormat = requestedFormat;
+    if (!progressFormat) {
+      try {
+        progressFormat = readRepositoryConfig(repositoryRoot).parsed?.tooling?.tools?.output?.format;
+      } catch {
+        // Analysis reports configuration read and parse errors below.
+      }
+    }
+    if (progressFormat === "text") {
+      write("Running check. This may take up to few minutes. Please wait..");
+    }
+  }
+
   // Keep writes from the analyzer in their original order across both streams.
   const events = [];
   const abortController = execution && !signal ? new AbortController() : null;
@@ -157,7 +173,7 @@ export async function runRepoAtlas({
     write(`Repository root: ${result.root}`);
     outputDiagnostics({ diagnostics: result.diagnostics, summary: result.summary, format, write });
     for (const error of result.errors) write(`ERROR ${error.stage}${error.field ? ` ${error.field}` : ""}\n${error.message}${error.hint ? `\nHint: ${error.hint}` : ""}`);
-    for (const record of result.execution.records) write(`${JSON.stringify(record.owner)} ${record.executor.provider}/${record.executor.rule}: ${record.status} (${record.scope.coverage})`);
+    outputExecutionSummary({ records: result.execution.records, write });
     for (const limitation of result.limitations) write(typeof limitation === "string" ? limitation : limitation.message);
     const analysisScope = result.scope;
     if (!analysisScope || analysisScope.mode === "full" && analysisScope.requested == null) {

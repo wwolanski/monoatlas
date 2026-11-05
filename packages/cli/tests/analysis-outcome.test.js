@@ -115,5 +115,10 @@ describe("consistent public analysis outcomes", () => {
     expect(output.join("\n")).toContain(`Unknown facts: ${result.unknown.length}; unknown execution records: ${unknownExecutionRecords}.`);
     expect(output.join("\n")).toContain(`RepoAtlas workspace analysis — ${result.status}`);
     expect(output.join("\n")).not.toContain("Unknown imports:");
+    expect(output.join("\n")).toContain(`Execution summary (${result.execution.records.length} records):`);
+    expect(output.join("\n")).toContain("Other execution outcomes by workspace:");
+    expect(output.join("\n")).toContain("Workspace renderer:");
+    expect(output.join("\n")).toContain("--format json");
+    expect(output.join("\n")).not.toContain('{"kind":');
   }, 30000);
 });
