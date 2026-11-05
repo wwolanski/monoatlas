@@ -6,9 +6,9 @@ import { useLayoutEffect, useRef, useState, type ReactElement } from "react";
 import { catalog, extensions } from "@web/shared/ui/architecture/model/catalog-presentation.js";
 import { SemanticMark } from "@web/shared/ui/components/architecture/architecture-visuals.js";
 import { PanelHeading } from "@web/shared/ui/components/fields.js";
+import { SectionHeading } from "@web/shared/ui/components/section-heading.js";
 
 import layoutStyles from "@web/features/seed-design/ui/components/configuration/configuration-layout.module.css";
-import { SectionHeading } from "@web/shared/ui/components/section-heading.js";
 import { ConfigurationModules } from "@web/features/seed-design/ui/components/configuration/configuration-modules.js";
 import type { ConfigurationProps } from "@web/features/seed-design/ui/components/configuration/configuration-panel.types.js";
 import { ConfigurationPolicyEffects } from "@web/features/seed-design/ui/components/configuration/configuration-policy-effects.js";

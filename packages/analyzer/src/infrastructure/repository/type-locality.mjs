@@ -4,12 +4,13 @@ import path from "node:path";
 import ts from "typescript";
 
 import { getRuleControl } from "#src/domain/rules/rule-controls.js";
-import { evaluateTypeLocality } from "#src/domain/rules/type-locality.js";
+import { evaluateTypeLocality, sharedTypeSignatureMembers } from "#src/domain/rules/type-locality.js";
 import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";
 import { discoverPackageSourceEntrypoints } from "#src/infrastructure/repository/module-public-api.js";
 import { publicEntrypointsForSettings } from "#src/infrastructure/repository/module-specifier-resolver.js";
 import { typesMessages } from "#src/domain/rules/registry/index.js";
 import { portContractSymbols } from "#src/infrastructure/repository/type-locality-ports.js";
+import { isConsumerTypeCompanion, localTypeSignatureMembers, typeDeclarationKey } from "#src/infrastructure/repository/type-locality-ownership.js";
 
 const DEFAULT_SOURCE_ROOTS = ["src", "packages"];
 const DEFAULT_IGNORED_PREFIXES = [];
@@ -267,16 +268,22 @@ function typeLocalityDiagnostics(contracts, {
   packagePolicy,
   ruleControls,
 } = {}) {
-  const diagnostics = [];
-  for (const contract of contracts) {
-    const { declaration, sourceFile, dedicated, publicContract } = contract;
+  const facts = [...contracts].map((contract) => {
     const consumers = new Set(contract.consumers);
-    const definingFile = path.resolve(sourceFile.fileName);
+    const definingFile = path.resolve(contract.sourceFile.fileName);
     const externalConsumers = new Set(consumers);
     externalConsumers.delete(definingFile);
-
+    const soleConsumer = externalConsumers.size === 1 ? [...externalConsumers][0] : null;
+    return { ...contract, consumers, externalConsumers, externalConsumerCount: externalConsumers.size,
+      consumerCompanion: soleConsumer !== null && !isDedicatedTypeFile(soleConsumer) && isConsumerTypeCompanion(definingFile, soleConsumer) };
+  });
+  const signatureMembers = sharedTypeSignatureMembers(facts);
+  const diagnostics = [];
+  for (const contract of facts) {
+    const { declaration, sourceFile, dedicated, publicContract, consumers, externalConsumers } = contract;
     const code = evaluateTypeLocality({
       dedicated, publicContract, portContract: contract.portContract,
+      consumerCompanion: contract.consumerCompanion, sharedSignature: signatureMembers.has(typeDeclarationKey(declaration)),
       consumerCount: consumers.size, externalConsumerCount: externalConsumers.size,
     });
     if (code) {
@@ -407,6 +414,7 @@ function analyzeTypeLocalityProject({
         consumers: new Set(),
         dedicated: isDedicatedTypeFile(sourceFile.fileName),
         publicContract: publicSymbols.has(symbol),
+        signatureMembers: localTypeSignatureMembers(declaration, checker),
       });
     }
   }
@@ -456,12 +464,7 @@ export function analyzeTypeLocality(options = {}) {
       tsconfigPath,
       collectContracts: true,
     })) {
-      const key = JSON.stringify([
-        path.resolve(contract.sourceFile.fileName),
-        contract.declaration.pos,
-        contract.declaration.end,
-        contract.declaration.name?.text,
-      ]);
+      const key = typeDeclarationKey(contract.declaration);
       const previous = combined.get(key);
       if (!previous) {
         combined.set(key, contract);
@@ -472,6 +475,7 @@ export function analyzeTypeLocality(options = {}) {
         consumers: new Set([...previous.consumers, ...contract.consumers]),
         publicContract: previous.publicContract || contract.publicContract,
         portContract: previous.portContract || contract.portContract,
+        signatureMembers: new Set([...previous.signatureMembers, ...contract.signatureMembers]),
       });
     }
   }

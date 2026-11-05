@@ -156,7 +156,7 @@ describe("type locality project checker", () => {
     expect(diagnostics).toEqual([]);
   });
 
-  it("reports a dedicated type that has exactly one concrete consumer", () => {
+  it("accepts the exact sibling type companion of its sole concrete consumer", () => {
     const diagnostics = project({
       "src/feedback.types.ts":
         "export interface FeedbackEntry { message: string }",
@@ -164,13 +164,7 @@ describe("type locality project checker", () => {
         "import type { FeedbackEntry } from './feedback.types.js'; export function getFeedback(): FeedbackEntry { return { message: 'ok' } }",
     });
 
-    expect(diagnostics).toEqual([
-      expect.objectContaining({
-        code: "TYPE-004",
-        name: "FeedbackEntry",
-        consumers: ["src/feedback.ts"],
-      }),
-    ]);
+    expect(diagnostics).toEqual([]);
   });
 
   it("aggregates consumers across TypeScript projects before reporting locality", () => {
@@ -636,7 +630,7 @@ describe("type locality project checker", () => {
     });
 
     expect(message).toContain(
-      'TYPE-004: Type declaration "FeedbackEntry" has only one concrete consumer file.',
+      'TYPE-004: Single-consumer type declaration "FeedbackEntry" must stay local to its owner.',
     );
     expect(message).toContain("Consumer: src/domain/editorModeFeedback.ts");
   });
@@ -661,7 +655,7 @@ describe("type locality project checker", () => {
       path.resolve("/repo/src/domain/editorModeFeedback.types.ts"),
     );
     expect(report).toContain(
-      '1:18  error  TYPE-004: Type declaration "FeedbackEntry"',
+      '1:18  error  TYPE-004: Single-consumer type declaration "FeedbackEntry"',
     );
     expect(report).toContain("type-locality");
     expect(report).toContain("✖ 1 problem (1 error, 0 warnings, 0 info)");

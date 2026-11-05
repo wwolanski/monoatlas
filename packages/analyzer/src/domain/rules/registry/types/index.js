@@ -75,7 +75,7 @@ const typeMessages = {
 export const typesMessages = Object.fromEntries(Object.entries(typeMessages).map(([name, definition]) => [name,
   withProjectionLimitation(definition,
     definition.code === "TYPE-004"
-      ? "Type locality uses consumers and recognized ports/signature types in active client or server ports boundaries. Architecture supplies ownership facts, not a spatial obligation enforced by this rule; it remains explicitly unmapped."
+      ? "Type locality uses resolved consumers, exact sibling type companions, same-file named members of shared/public contracts, and recognized ports/signature types in active client or server ports boundaries. Architecture supplies ownership facts, not a spatial obligation enforced by this rule; it remains explicitly unmapped."
       : definition.code === "TYPE-001" || definition.code === "TYPE-003"
       ? "This checker classifies type contracts from consumers, exports, and configured TypeScript projects. These are analysis-scope inputs, not spatial architecture effects, so the rule remains explicitly unmapped."
       : "This checker validates type-file scope or syntax under configured source and package roots. It has no spatial architecture evaluator, so the rule remains explicitly unmapped.")]));
