@@ -40,7 +40,6 @@ export function ConfigurationModules({ moduleIds, options, reference, featureNam
   const featureOptions = getArchitectureOptions(reference, featureNode ?? null, { featureName: normalizedFeatureName });
   return <>
     <section className={`${layoutStyles["configuration-section"]} ${layoutStyles["module-config-section"]}`}>
-      {moduleCards.some(({ extension }) => extension) && <p className={layoutStyles["configuration-field-hint"]} data-policy-muted={policyFocus !== null}>Capability switches apply at their declared scope. Feature choices apply to the selected feature.</p>}
       {orderedModuleCards.map(({ id, module, extension, decisions: ownedDecisions }) => {
         const moduleNode = module.scope === "repository"
           ? reference.nodes.find((node) => node.owner === "repository" && node.module === id) ?? (() => {

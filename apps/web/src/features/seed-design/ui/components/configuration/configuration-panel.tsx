@@ -3,11 +3,12 @@ import { IconButton, Tabs, Tooltip } from "@radix-ui/themes";
 import { clientTestingCatalog } from "@repoatlas/analyzer/architecture";
 import { useLayoutEffect, useRef, useState, type ReactElement } from "react";
 
-import { catalog } from "@web/shared/ui/architecture/model/catalog-presentation.js";
+import { catalog, extensions } from "@web/shared/ui/architecture/model/catalog-presentation.js";
 import { SemanticMark } from "@web/shared/ui/components/architecture/architecture-visuals.js";
 import { PanelHeading } from "@web/shared/ui/components/fields.js";
 
 import layoutStyles from "@web/features/seed-design/ui/components/configuration/configuration-layout.module.css";
+import { SectionHeading } from "@web/shared/ui/components/section-heading.js";
 import { ConfigurationModules } from "@web/features/seed-design/ui/components/configuration/configuration-modules.js";
 import type { ConfigurationProps } from "@web/features/seed-design/ui/components/configuration/configuration-panel.types.js";
 import { ConfigurationPolicyEffects } from "@web/features/seed-design/ui/components/configuration/configuration-policy-effects.js";
@@ -70,14 +71,14 @@ export function Configuration(props: ConfigurationProps): ReactElement {
         <Tooltip content={clientTestingCatalog.label} side="right"><Tabs.Trigger className={`${layoutStyles["configuration-category"]}`} value="tests" aria-label={clientTestingCatalog.label}><SemanticMark className={`${layoutStyles["configuration-semantic-mark"]} ${layoutStyles["configuration-rail-semantic-mark"]}`} identity={{ icon: clientTestingCatalog.identity.icon, color: clientTestingCatalog.identity.accent }} /></Tabs.Trigger></Tooltip>
       </Tabs.List>
       {categories.map(([id, definition]) => <Tabs.Content className={`${layoutStyles["configuration-content"]}`} value={id} key={id}>
-        <header className={`${layoutStyles["configuration-category-heading"]}`} data-policy-muted={policyPageOpen}><h3>{definition.label}</h3><p>{definition.description}</p></header>
+        <SectionHeading className={layoutStyles["configuration-category-heading"]} title={definition.label} description={definition.description} instruction={extensions.some(([, extension]) => definition.modules.includes(extension.module)) ? "Capability switches apply at their declared scope. Feature choices apply to the selected feature." : undefined} data-policy-muted={policyPageOpen} />
         {id === "project" && <div inert={policyPageOpen} data-policy-muted={policyPageOpen}><ConfigurationProject {...props} /><ConfigurationStarters {...props} /></div>}
         {id === "seed" && <div inert={policyPageOpen} data-policy-muted={policyPageOpen}><ConfigurationSeedPresetPicker applySeedPreset={props.applySeedPreset} /></div>}
         {definition.modules.length > 0 && <ConfigurationModules {...props} moduleIds={definition.modules} policyFocus={policyPageOpen ? policyDecision : null} attentionTarget={attentionTarget} onAttentionAcknowledged={() => setAttentionTarget(null)} onTogglePolicyEffects={togglePolicyEffects} />}
         {id === "seed" && <div inert={policyPageOpen} data-policy-muted={policyPageOpen}><ConfigurationSeed {...props} /></div>}
         <p className={`${layoutStyles["configuration-footer"]}`} data-policy-muted={policyPageOpen}>Changes update the preview. Export the design when ready.</p>
       </Tabs.Content>)}
-      <Tabs.Content className={`${layoutStyles["configuration-content"]}`} value="tests"><header className={`${layoutStyles["configuration-category-heading"]}`}><h3>{clientTestingCatalog.label}</h3><p>{clientTestingCatalog.description}</p></header><ConfigurationTests {...props} /><p className={`${layoutStyles["configuration-footer"]}`}>Changes update the preview. Export the design when ready.</p></Tabs.Content>
+      <Tabs.Content className={`${layoutStyles["configuration-content"]}`} value="tests"><SectionHeading className={layoutStyles["configuration-category-heading"]} title={clientTestingCatalog.label} description={clientTestingCatalog.description} /><ConfigurationTests {...props} /><p className={`${layoutStyles["configuration-footer"]}`}>Changes update the preview. Export the design when ready.</p></Tabs.Content>
     </Tabs.Root>
     </div>
     </div>

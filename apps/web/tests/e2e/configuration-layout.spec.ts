@@ -1,5 +1,50 @@
 import { expect, test } from "@playwright/test";
 
+test("category headings keep their size and expand overflowing descriptions without moving the form", async ({ page }) => {
+  await page.goto("/structure.html");
+  const shell = page.getByTestId("configuration-shell");
+  const project = shell.getByRole("tabpanel", { name: "Project", exact: true });
+  const header = project.locator("header");
+  const initial = (await header.boundingBox())!;
+  const panelBounds = (await project.boundingBox())!;
+  expect(initial.x).toBe(panelBounds.x);
+  expect(initial.width).toBe(panelBounds.width);
+  const background = await header.locator(":scope > div").evaluate((element) => getComputedStyle(element).backgroundColor);
+  expect(background).not.toBe("rgba(0, 0, 0, 0)");
+
+  for (const name of ["Application", "UI", "Client tests"]) {
+    await shell.getByRole("tab", { name, exact: true }).click();
+    const bounds = (await shell.getByRole("tabpanel", { name, exact: true }).locator("header").boundingBox())!;
+    expect(bounds.height).toBe(initial.height);
+    if (name === "UI") {
+      const panel = shell.getByRole("tabpanel", { name, exact: true });
+      const instruction = panel.getByText("Capability switches apply at their declared scope. Feature choices apply to the selected feature.", { exact: true });
+      await expect(instruction).toHaveCount(1);
+      await expect(panel.locator("header")).toContainText(await instruction.innerText());
+      const description = panel.locator("header p").first();
+      expect(await instruction.evaluate((element) => Number.parseFloat(getComputedStyle(element).fontSize))).toBeLessThan(await description.evaluate((element) => Number.parseFloat(getComputedStyle(element).fontSize)));
+      expect((await instruction.boundingBox())!.y).toBeGreaterThan((await description.boundingBox())!.y);
+    }
+  }
+  await shell.getByRole("tab", { name: "Project", exact: true }).click();
+  const field = project.getByRole("textbox", { name: "Application identity", exact: true });
+  const fieldY = (await field.boundingBox())!.y;
+  // Exercise actual browser overflow, including a long unbroken word.
+  await header.locator("p").evaluate((element) => { element.textContent = "Long description ".repeat(15) + "x".repeat(100); element.style.width = "80%"; });
+  const expand = header.getByRole("button", { name: "Expand Project description" });
+  await expect(expand).toBeVisible();
+  expect(await header.locator("p").evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
+  await expand.click();
+  const collapse = header.getByRole("button", { name: "Collapse Project description" });
+  await expect(collapse).toHaveAttribute("aria-expanded", "true");
+  expect(await header.locator("p").evaluate((element) => element.scrollHeight === element.clientHeight)).toBe(true);
+  expect((await header.boundingBox())!.height).toBe(initial.height);
+  expect((await field.boundingBox())!.y).toBe(fieldY);
+  await collapse.press("Escape");
+  await expect(expand).toHaveAttribute("aria-expanded", "false");
+  expect((await field.boundingBox())!.y).toBe(fieldY);
+});
+
 for (const width of [1280, 1440, 1920]) {
   test(`keeps configuration flush and policy content inset with independent scrolling at ${width}px`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 900 });
@@ -14,6 +59,26 @@ for (const width of [1280, 1440, 1920]) {
     expect(Math.abs(shellBounds.height - sidebarBounds.height)).toBeLessThan(1);
     expect(Math.abs(shellBounds.width - sidebarBounds.width)).toBeLessThan(2);
     if (width >= 1600) expect(shellBounds.width).toBeGreaterThan(360);
+
+    let categoryHeadingHeight: number | undefined;
+    for (const name of ["Project", "Application", "Backend", "State", "UI", "Seed", "Client tests"]) {
+      await shell.getByRole("tab", { name, exact: true }).click();
+      const category = shell.getByRole("tabpanel", { name, exact: true });
+      const categoryHeader = (await category.locator("header").boundingBox())!;
+      const categoryBounds = (await category.boundingBox())!;
+      const firstContent = name === "Project" ? category.getByText("Feature layered", { exact: true })
+        : name === "Seed" ? category.getByRole("heading", { name: "REPOSITORY SEED PRESET", exact: true })
+        : category.getByRole("group").first();
+      const firstContentBounds = (await firstContent.boundingBox())!;
+      expect(Math.abs(firstContentBounds.y - categoryHeader.y - categoryHeader.height - 16)).toBeLessThan(1);
+      expect(Math.abs(firstContentBounds.x - categoryBounds.x - 16)).toBeLessThan(1);
+      expect(categoryHeader.x).toBe(categoryBounds.x);
+      expect(categoryHeader.width).toBe(categoryBounds.width);
+      categoryHeadingHeight ??= categoryHeader.height;
+      expect(categoryHeader.height).toBe(categoryHeadingHeight);
+      expect(await category.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+      await shell.screenshot({ path: testInfo.outputPath(`configuration-${name.toLowerCase().replaceAll(" ", "-")}-${width}.png`), animations: "disabled" });
+    }
 
     await sidebar.getByRole("tab", { name: "UI", exact: true }).click();
     await sidebar.getByRole("button", { name: "Policy effects for Presentation hooks placement", exact: true }).click();
