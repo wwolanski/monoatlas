@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -17,6 +18,11 @@ const orders = "client/src/features/orders";
 const billing = "client/src/features/billing";
 let cli = path.join(repository, "packages/cli/bin/repoatlas.js");
 let passed = false;
+const seedWarningReceipt = [];
+
+function isCommentOnly(contents) {
+  return contents.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "").trim() === "";
+}
 
 function run(executable, args, cwd = consumer, status = 0) {
   const result = spawnSync(executable, args, {
@@ -43,8 +49,8 @@ function command(args, status = 0, cwd = consumer) {
   return JSON.parse(run(process.execPath, [cli, ...args, "--format", "json"], cwd, status));
 }
 
-function lint(status = 0) {
-  const result = command(["lint", "--eslint-only"], status);
+function lint(status = 0, cwd = consumer) {
+  const result = command(["lint", "--eslint-only"], status, cwd);
   assert.deepEqual(result.errors, [], "the consumer must not fail because an analyzer or provider failed");
   return result;
 }
@@ -53,11 +59,80 @@ function diagnosticsFor(result, relativePath) {
   return result.diagnostics.filter(({ location }) => location?.file === relativePath);
 }
 
+function assertSeedDiagnostics(result, seedRoot, scenario, { optionalTestStarters = true } = {}) {
+  assert.deepEqual(result.errors, [], `${scenario} seed check must have no RepoAtlas errors`);
+  const deadWarnings = result.diagnostics.filter(({ ruleId }) => ruleId === "DEAD-001");
+  const paths = deadWarnings.map(({ severity, location, evidence, provider }) => {
+    assert.equal(severity, "warning", `${scenario} DEAD-001 findings must remain warnings`);
+    assert.equal(evidence?.issueType, "files", `${scenario} DEAD-001 findings must report file evidence`);
+    assert.equal(provider?.id, "knip", `${scenario} DEAD-001 findings must come from Knip`);
+    assert.equal(provider?.rule, "files", `${scenario} DEAD-001 findings must report Knip's files check`);
+    const relative = location?.file?.replaceAll("\\", "/");
+    assert.match(relative ?? "", /^client\/src\//,
+      `${scenario} DEAD-001 location must be a generated client source starter: ${relative}`);
+    assert.match(relative, /\.(?:[cm]?[jt]sx?)$/i,
+      `${scenario} DEAD-001 location must be a generated source file: ${relative}`);
+    assert.equal(evidence?.item?.name, relative, `${scenario} DEAD-001 evidence must match its generated source path`);
+    const contents = fs.readFileSync(path.join(seedRoot, relative), "utf8");
+    assert.ok(isCommentOnly(contents),
+      `${scenario} DEAD-001 location must still be a comment-only optional starter: ${relative}`);
+    return relative;
+  }).sort();
+  const dependencyWarnings = result.diagnostics.filter(({ ruleId }) => ruleId !== "DEAD-001");
+  const expectedDependencyWarning = optionalTestStarters ? [] : [{
+    ruleId: "DEPS-002",
+    severity: "warning",
+    file: "client/package.json",
+    issueType: "devDependencies",
+    dependency: "@testing-library/user-event",
+    provider: "knip",
+    providerRule: "devDependencies",
+  }];
+  assert.deepEqual(dependencyWarnings.map(({ ruleId, severity, location, evidence, provider }) => ({
+    ruleId,
+    severity,
+    file: location?.file ?? null,
+    issueType: evidence?.issueType ?? null,
+    dependency: evidence?.item?.name ?? null,
+    provider: provider?.id ?? null,
+    providerRule: provider?.rule ?? null,
+  })), expectedDependencyWarning,
+  `${scenario} may only have the known unused test-helper warning when optional test starters are omitted`);
+  assert.equal(new Set(paths).size, paths.length, `${scenario} DEAD-001 warning paths must be unique`);
+  seedWarningReceipt.push({
+    scenario,
+    count: result.diagnostics.length,
+    paths,
+    diagnostics: result.diagnostics.map(({ ruleId, severity, location, evidence, provider }) => ({
+      ruleId,
+      severity,
+      file: location?.file ?? null,
+      issueType: evidence?.issueType ?? null,
+      item: evidence?.item?.name ?? null,
+      provider: provider?.id ?? null,
+      providerRule: provider?.rule ?? null,
+      providerVersion: provider?.version ?? null,
+    })).sort((left, right) => `${left.ruleId}:${left.file}`.localeCompare(`${right.ruleId}:${right.file}`)),
+  });
+}
+
 function assertOneRule(result, relativePath, ruleId) {
   const diagnostics = diagnosticsFor(result, relativePath);
   assert.deepEqual(diagnostics.map(({ ruleId: actual }) => actual), [ruleId],
     `expected only ${ruleId} at ${relativePath}; received ${JSON.stringify(diagnostics)}`);
   return diagnostics[0];
+}
+
+function assertApi006Execution(result, relativePath, coverage, reason) {
+  const records = result.execution.records.filter((entry) => entry.ruleId === "API-006" &&
+    entry.scope.paths.includes(relativePath));
+  assert.equal(records.length, 1, `expected one public API-006 execution record for ${relativePath}`);
+  const [record] = records;
+  assert.equal(record.status, "completed", `API-006 must complete for ${relativePath}`);
+  assert.equal(record.scope.coverage, coverage, `API-006 coverage for ${relativePath}`);
+  if (reason) assert.ok(record.scope.description.includes(reason),
+    `API-006 uncertainty for ${relativePath} must identify ${reason}`);
+  return record;
 }
 
 function assertExecution(result, relativePath, coverage) {
@@ -118,7 +193,9 @@ try {
     "the seeded feature must inherit the disabled default");
     assert.equal(fs.existsSync(path.join(consumer, orders, "application/ports")), false,
     "the default seed must not add a ports directory while ports-and-adapters is off");
+  write(`${billing}/index.ts`, `/** Public entrypoint for the opted-out sibling feature. */\nexport {};\n`);
   saveConfig((config) => {
+    config.applications.client.units = [...new Set([...config.applications.client.units, "billing"])].sort();
     config.applications.client.architecture.features.billing = structuredClone(config.applications.client.architecture.features.orders);
     config.applications.client.architecture.features.billing.extensions["ports-and-adapters"] = false;
     const importControl = config.tooling.rules["IMPORT-002"] ?? {};
@@ -138,6 +215,7 @@ try {
       path.join(repository, "packages", name)));
     return path.join(scratch, packed[0].filename);
   });
+  const analyzerTarballSha256 = createHash("sha256").update(fs.readFileSync(tarballs[0])).digest("hex");
   run(npm, ["install", "--offline", "--no-audit", "--no-fund", "--no-save", "--no-package-lock", ...tarballs]);
   cli = path.join(consumer, "node_modules/@repoatlas/cli/bin/repoatlas.js");
   assert.ok(fs.existsSync(cli), "acceptance must run the installed CLI tarball");
@@ -172,8 +250,7 @@ try {
     fs.symlinkSync(path.join(consumer, "node_modules"), path.join(seedRoot, "node_modules"), "junction");
     run(npm, ["run", "build"], seedRoot);
     const checkedSeed = command(["check"], 0, seedRoot);
-    assert.deepEqual(checkedSeed.errors, []);
-    assert.deepEqual(checkedSeed.diagnostics, []);
+    assertSeedDiagnostics(checkedSeed, seedRoot, `empty-example-seed-starters-${starters}`, { optionalTestStarters: starters });
   }
 
   for (const enabled of [false, true]) {
@@ -182,8 +259,11 @@ try {
     run("git", ["init", "--quiet"], seedRoot);
     const design = createSeedDesign({
       runtime: "react-vite",
-      featureNames: ["orders"],
-      architecture: { features: { orders: { extensions: { "ports-and-adapters": enabled, "backend-integration": enabled } } } },
+      featureNames: enabled ? ["orders", "billing"] : ["orders"],
+      architecture: { features: {
+        orders: { extensions: { "ports-and-adapters": enabled, "backend-integration": enabled } },
+        ...(enabled ? { billing: { extensions: { "ports-and-adapters": true, "backend-integration": enabled } } } : {}),
+      } },
       selection: { examples: [{ id: "injected-operation", owner: "orders" }] },
     });
     fs.writeFileSync(path.join(seedRoot, "design.json"), `${JSON.stringify(design, null, 2)}\n`);
@@ -217,39 +297,115 @@ try {
     fs.symlinkSync(path.join(consumer, "node_modules"), path.join(seedRoot, "node_modules"), "junction");
     run(npm, ["run", "build"], seedRoot);
     const checkedSeed = command(["check"], 0, seedRoot);
-    assert.deepEqual(checkedSeed.errors, [], "generated injected-operation seed must have no RepoAtlas errors");
-    assert.deepEqual(checkedSeed.diagnostics, [], "generated injected-operation seed must pass installed-consumer checks");
-    const { analyzeRepository } = await import(pathToFileURL(consumerRequire.resolve("@repoatlas/analyzer")).href);
-    const analysis = await analyzeRepository({ root: seedRoot, command: "check" });
-    const graph = analysis.portsAndAdapters;
-    if (!enabled) {
-      assert.equal(graph.status, "not-run", "the ports-and-adapters graph stays not-run while the extension is off");
-    } else {
-      assert.equal(graph.status, "observed", "installed analyzer must observe selected port and adapter files");
-      const port = graph.symbols.find((symbol) => symbol.name === "OperationPort");
-      const useCase = graph.symbols.find((symbol) => symbol.name === "runInjectedOperation");
-      assert.ok(port, "observed graph must include the generated application port");
-      assert.ok(graph.relations.some((relation) => relation.kind === "declaration" && relation.target === port.id && relation.recognition === "recognized"),
-        "observed graph must recognize the application port declaration");
-      for (const name of ["createInMemoryOperationAdapter", "createHttpOperationAdapter"]) {
-        const adapter = graph.symbols.find((symbol) => symbol.name === name);
-        assert.ok(adapter, `observed graph must include ${name}`);
-        assert.ok(graph.relations.some((relation) => relation.kind === "implementation" && relation.source === adapter.id && relation.target === port.id && relation.recognition === "recognized"),
-          `observed graph must recognize ${name}'s port implementation`);
-        const compositionName = name === "createInMemoryOperationAdapter" ? "runInMemoryInjectedOperation" : "runHttpInjectedOperation";
-        const composition = graph.symbols.find((symbol) => symbol.name === compositionName);
-        assert.ok(composition, `observed graph must include ${compositionName}`);
-        assert.ok(graph.relations.some((relation) => relation.kind === "composition" && relation.source === composition.id && relation.target === adapter.id && relation.recognition === "recognized"),
-          `observed graph must recognize ${compositionName}'s adapter factory call`);
-        assert.ok(graph.relations.some((relation) => relation.kind === "composition" && relation.source === composition.id && relation.target === useCase.id && relation.provenance.startsWith("passes-adapter:") && relation.recognition === "recognized"),
-          `observed graph must recognize ${compositionName} passing its adapter to the use case`);
+    assertSeedDiagnostics(checkedSeed, seedRoot, `injected-operation-seed-ports-${enabled}`);
+    if (enabled) {
+      // Client port facts are not part of the public analyzeRepository projection;
+      // assert installed client behavior through API-006 lint diagnostics and execution evidence.
+      const adaptersDirectory = path.join(featureRoot, "infrastructure/adapters");
+      const indexedPortRelative = `${orders}/application/ports/_indexed-admin-port.types.ts`;
+      const aliasPortRelative = `${orders}/application/ports/_alias-admin-port.types.ts`;
+      const indexedPortPath = path.join(seedRoot, indexedPortRelative);
+      const aliasPortPath = path.join(seedRoot, aliasPortRelative);
+      fs.writeFileSync(indexedPortPath, `
+        export interface AdminOperations { getConfig(): Promise<{ enabled: boolean }> }
+        export type AdminOperationsAlias = AdminOperations;
+        export interface IndexedAdminPort { getConfig: AdminOperationsAlias["getConfig"] }
+        export interface ComputedStringOperations { ["getConfig"](): Promise<{ enabled: boolean }> }
+        export interface ComputedStringAdminPort { getConfig: ComputedStringOperations["getConfig"] }
+        export type AdminOperationName = keyof AdminOperations;
+        export interface DeferredAdminPort { getConfig: AdminOperations[AdminOperationName] }
+        export interface StringIndexedOperations { [name: string]: () => Promise<{ enabled: boolean }> }
+        export interface StringIndexedAdminPort { getConfig: StringIndexedOperations["getConfig"] }
+        export interface NumericIndexedOperations { [index: number]: () => Promise<{ enabled: boolean }> }
+        export interface NumericIndexedAdminPort { getConfig: NumericIndexedOperations["0"] }
+        export interface NumericLiteralOperations { 0: () => Promise<{ enabled: boolean }> }
+        export interface NumericLiteralAdminPort { getConfig: NumericLiteralOperations["0"] }
+        declare const symbolicOperation: unique symbol;
+        export interface SymbolicComputedOperations { [symbolicOperation]: () => Promise<{ enabled: boolean }>; getConfig: () => Promise<{ enabled: boolean }> }
+        export interface SymbolicComputedAdminPort { getConfig: SymbolicComputedOperations["getConfig"] }
+        export interface CallableObjectAdminPort { getConfig: { (): Promise<{ enabled: boolean }> } }
+        export interface DataOnlyAdminPort { label: string }
+        export interface NestedCallableDataPort { getConfig: { handler(): Promise<void> } }
+        export interface StringIndexedData { [name: string]: { handler(): Promise<void> } }
+        export interface StringIndexedDataPort { getConfig: StringIndexedData["getConfig"] }
+        export interface StringDataOperations { getConfig: string }
+        export interface StringDataAdminPort { getConfig: StringDataOperations["getConfig"] }
+        export type ConfigOperation = AdminOperations["getConfig"];
+      `);
+      fs.writeFileSync(aliasPortPath, `
+        import type { IndexedAdminPort } from "@/features/orders/application/ports/_indexed-admin-port.types.js";
+        export type LocalAdminPort = IndexedAdminPort;
+      `);
+      fs.appendFileSync(path.join(featureRoot, "index.ts"), `\nexport type { LocalAdminPort as ReexportedAdminPort } from "./application/ports/_alias-admin-port.types.js";\n`);
+      const foreignPortsDirectory = path.join(seedRoot, "client/src/features/billing/application/ports");
+      fs.mkdirSync(foreignPortsDirectory, { recursive: true });
+      fs.writeFileSync(path.join(foreignPortsDirectory, "_foreign-admin-port.types.ts"),
+        `export interface ForeignAdminPort { persist(): Promise<void> }`);
+      fs.mkdirSync(adaptersDirectory, { recursive: true });
+
+      const positiveAdaptersRelative = `${orders}/infrastructure/adapters/_positive-admin-adapters.ts`;
+      fs.writeFileSync(path.join(seedRoot, positiveAdaptersRelative), `
+        import type { LocalAdminPort } from "@/features/orders/application/ports/_alias-admin-port.types.js";
+        import type { IndexedAdminPort, ComputedStringAdminPort, CallableObjectAdminPort, StringIndexedAdminPort } from "@/features/orders/application/ports/_indexed-admin-port.types.js";
+        import type { ReexportedAdminPort } from "@/features/orders/index.js";
+        export function createIndexedAdminAdapter(): IndexedAdminPort { throw new Error(); }
+        export function createComputedStringAdminAdapter(): ComputedStringAdminPort { throw new Error(); }
+        export function createCallableObjectAdminAdapter(): CallableObjectAdminPort { throw new Error(); }
+        export function createStringIndexedAdminAdapter(): StringIndexedAdminPort { throw new Error(); }
+        export function createLocalAliasAdminAdapter(): LocalAdminPort { throw new Error(); }
+        export function createReexportedAdminAdapter(): ReexportedAdminPort { throw new Error(); }
+      `);
+      const uncertainAdapters = [
+        ["_indexed-return-admin-adapter.ts", "ConfigOperation", "createIndexedReturnAdminAdapter", "unsupported-adapter-type-wrapper"],
+        ["_deferred-admin-adapter.ts", "DeferredAdminPort", "createDeferredAdminAdapter", "unresolved-indexed-port-operation"],
+        ["_numeric-index-admin-adapter.ts", "NumericIndexedAdminPort", "createNumericIndexedAdminAdapter", "unresolved-indexed-port-operation"],
+        ["_numeric-member-admin-adapter.ts", "NumericLiteralAdminPort", "createNumericLiteralAdminAdapter", "unresolved-indexed-port-operation"],
+        ["_symbolic-computed-admin-adapter.ts", "SymbolicComputedAdminPort", "createSymbolicComputedAdminAdapter", "unresolved-indexed-port-operation"],
+      ];
+      const uncertainAdapterPaths = new Map();
+      for (const [filename, typeName, factoryName, reason] of uncertainAdapters) {
+        const relative = `${orders}/infrastructure/adapters/${filename}`;
+        const abs = path.join(seedRoot, relative);
+        fs.writeFileSync(abs, `import type { ${typeName} } from "@/features/orders/application/ports/_indexed-admin-port.types.js"; export function ${factoryName}(): ${typeName} { throw new Error(); }\n`);
+        uncertainAdapterPaths.set(relative, reason);
+      }
+      const invalidAdaptersRelative = `${orders}/infrastructure/adapters/_invalid-admin-adapters.ts`;
+      fs.writeFileSync(path.join(seedRoot, invalidAdaptersRelative), `
+        import type { DataOnlyAdminPort, NestedCallableDataPort, StringIndexedDataPort, StringDataAdminPort } from "@/features/orders/application/ports/_indexed-admin-port.types.js";
+        export function createDataOnlyAdminAdapter(): DataOnlyAdminPort { throw new Error(); }
+        export function createNestedCallableDataAdminAdapter(): NestedCallableDataPort { throw new Error(); }
+        export function createStringIndexedDataAdminAdapter(): StringIndexedDataPort { throw new Error(); }
+        export function createStringDataAdminAdapter(): StringDataAdminPort { throw new Error(); }
+      `);
+      const foreignAdapterRelative = `${orders}/infrastructure/adapters/_foreign-owner-admin-adapter.ts`;
+      fs.writeFileSync(path.join(seedRoot, foreignAdapterRelative), `
+        import type { ForeignAdminPort } from "@/features/billing/application/ports/_foreign-admin-port.types.js";
+        export function createForeignOwnerAdminAdapter(): ForeignAdminPort { throw new Error(); }
+      `);
+
+      // eslint-only keeps this focused on public API-006 evidence; the full generated seed check above remains status 0.
+      const api006Run = lint(1, seedRoot);
+      const api006Findings = api006Run.diagnostics.filter(({ ruleId }) => ruleId === "API-006");
+      const invalidPaths = [invalidAdaptersRelative, invalidAdaptersRelative, invalidAdaptersRelative, invalidAdaptersRelative, foreignAdapterRelative].sort();
+      assert.deepEqual(api006Findings.map(({ location }) => location?.file).sort(), invalidPaths,
+        "only data-only and foreign-owner adapter declarations must produce API-006 findings");
+      assert.deepEqual(api006Run.diagnostics.filter(({ ruleId, location }) => ruleId === "API-006" && location?.file === positiveAdaptersRelative), [],
+        "the positive indexed-access, alias, and computed-member adapters satisfy API-006");
+      assertApi006Execution(api006Run, positiveAdaptersRelative, "observed");
+      assertApi006Execution(api006Run, invalidAdaptersRelative, "observed");
+      assertApi006Execution(api006Run, foreignAdapterRelative, "observed");
+      for (const [relative, reason] of uncertainAdapterPaths) {
+        assert.deepEqual(api006Run.diagnostics.filter(({ ruleId, location }) => ruleId === "API-006" && location?.file === relative), [],
+          `${relative} must remain uncertain without an API-006 violation`);
+        assertApi006Execution(api006Run, relative, "unknown", reason);
       }
     }
     const runtimeProbe = run(process.execPath, ["--input-type=module", "--eval", `
       import assert from "node:assert/strict";
       import path from "node:path";
       import { createServer } from "vite";
-      const server = await createServer({ server: { middlewareMode: true }, appType: "custom" });
+      const appRoot = path.resolve("client");
+      const server = await createServer({ root: appRoot, configFile: path.join(appRoot, "vite.config.js"), server: { middlewareMode: true }, appType: "custom" });
       try {
         const featureEntry = path.relative(server.config.root,
           path.resolve("client/src/features/orders/index.ts")).split(path.sep).join("/");
@@ -379,11 +535,27 @@ export const adapter = billingAdapter;
   const beforePlan = snapshotFiles();
   const plan = command(["plan", requestPath, "--save", planPath]);
   assert.equal(plan.status, "requires-work");
+  assert.deepEqual(plan.scope, {
+    kind: "application",
+    application: "client",
+    module: "feature",
+    feature: "orders",
+    path: orders,
+  }, "the lifecycle plan must target the requested application-owned feature");
   assert.ok(plan.tasks.length > 0, "port configuration retains semantic migration tasks");
   assert.ok(plan.operations.length > 0, "port configuration updates its declared architecture");
-  assert.ok(plan.operations.every((operation) => operation.kind === "update-config"),
+  assert.deepEqual(plan.operations.map(({ kind, path }) => ({ kind, path })), [
+    { kind: "update-config", path: ".repoatlas/config.yaml" },
+  ],
     "port configuration changes only the architecture declaration; it does not move or rewrite implementation files");
-  assert.equal(plan.targetContract.architecture.features.orders.extensions["ports-and-adapters"], true);
+  const targetClient = plan.targetContract.applications.client;
+  assert.ok(targetClient.units.includes("orders") && targetClient.units.includes("billing"),
+    "the target contract must retain both explicitly declared application units");
+  assert.equal(targetClient.architecture.extensions["ports-and-adapters"], false,
+    "feature opt-in must not enable the application-wide default");
+  assert.equal(targetClient.architecture.features.orders.extensions["ports-and-adapters"], true);
+  assert.equal(targetClient.architecture.features.billing.extensions["ports-and-adapters"], false,
+    "the target contract must preserve the sibling feature's opt-out");
 
   const preview = command(["apply", planPath, "--dry-run"]);
   assert.equal(preview.ok, true);
@@ -396,6 +568,8 @@ export const adapter = billingAdapter;
   assert.equal(application.status, "requires-work");
   assert.equal(application.verification.status, "not-run");
   const appliedConfig = parseYaml(fs.readFileSync(path.join(consumer, ".repoatlas/config.yaml"), "utf8"));
+  assert.deepEqual(appliedConfig.applications.client.units, ["billing", "orders"],
+    "applying one feature transition must preserve the application's declared units");
   assert.equal(appliedConfig.applications.client.architecture.extensions["ports-and-adapters"], false,
     "feature opt-in must not enable the repository-wide default");
   assert.equal(appliedConfig.applications.client.architecture.features.orders.extensions["ports-and-adapters"], true);
@@ -432,6 +606,7 @@ export const adapter = billingAdapter;
     config.applications.client.architecture.features.orders.decisions["api-contracts"] = "dto";
   });
   const enabledConfig = parseYaml(fs.readFileSync(path.join(consumer, ".repoatlas/config.yaml"), "utf8"));
+  assert.deepEqual(enabledConfig.applications.client.units, ["billing", "orders"]);
   assert.equal(enabledConfig.applications.client.architecture.extensions["ports-and-adapters"], false,
     "feature opt-in must not enable the repository-wide default");
   assert.equal(enabledConfig.applications.client.architecture.features.orders.extensions["ports-and-adapters"], true);
@@ -505,6 +680,7 @@ export const adapter = billingAdapter;
   assert.equal(disableApplication.status, "requires-work");
   assert.equal(disableApplication.verification.status, "not-run");
   const disabledConfig = parseYaml(fs.readFileSync(path.join(consumer, ".repoatlas/config.yaml"), "utf8"));
+  assert.deepEqual(disabledConfig.applications.client.units, ["billing", "orders"]);
   assert.equal(disabledConfig.applications.client.architecture.features.orders.extensions["ports-and-adapters"], false);
   assert.equal(disabledConfig.applications.client.architecture.features.billing.extensions["ports-and-adapters"], false);
   const afterDisable = snapshotFiles(new Set(["disable-orders-ports.plan.json", ".repoatlas/changes"]));
@@ -567,7 +743,7 @@ export const adapter = billingAdapter;
   assert.deepEqual(diagnosticsFor(result, badTypePath), [], "disabled BOUNDARY-039 must not report diagnostics");
 
   passed = true;
-  console.log("Installed ports-and-adapters consumer acceptance passed.");
+  console.log(`Installed ports-and-adapters consumer acceptance passed. Analyzer tarball SHA-256: ${analyzerTarballSha256}. Seed DEAD-001 receipt: ${JSON.stringify(seedWarningReceipt)}`);
 } finally {
   if (process.env.REPOATLAS_ACCEPTANCE_KEEP === "1" || !passed) console.log(`Consumer and evidence retained at ${scratch}`);
   else fs.rmSync(scratch, { recursive: true, force: true });

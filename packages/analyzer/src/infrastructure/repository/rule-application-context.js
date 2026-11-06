@@ -1,12 +1,12 @@
 import { createReferenceArchitecture } from "#src/domain/architecture/reference.js";
 
-/** Discover owners only. No source parser or extension is loaded for this contract. */
+/** Discover client reference owners only; server checks build their own module references. */
 export function ruleApplicationReferences(config) {
   const model = config?.model ?? config;
   if (!Array.isArray(model?.applications)) return [];
   const tooling = model.tooling ?? config.tooling ?? {};
   return model.applications.flatMap((application) => {
-    if (!application.architecture?.profile) return [];
+    if (application.profile?.id !== "react-client" || !application.architecture?.profile) return [];
     const paths = { source: application.paths?.source, features: application.paths?.units ?? null,
       packages: tooling.paths?.packages ?? null, tests: application.paths?.tests ?? null };
     const base = createReferenceArchitecture({ architecture: application.architecture, paths, featureName: "reference" });

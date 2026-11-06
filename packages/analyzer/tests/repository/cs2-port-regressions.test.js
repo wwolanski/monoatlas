@@ -196,6 +196,104 @@ describe("cs2 ports-and-adapters regressions", () => {
     expect(graph.relations.some((relation) => relation.kind === "declaration" && relation.target.endsWith("#GenericIntersection"))).toBe(false);
   });
 
+  it("recognizes local indexed-access operations and plain port aliases while preserving unresolved shapes", () => {
+    const root = repository();
+    const feature = "src/features/admin";
+    const ports = write(root, `${feature}/application/ports/admin-port.ts`, `
+      export interface ServerAdminPort { getConfig(): Promise<string> }
+      export type AdminOperationsAlias = ServerAdminPort;
+      export interface IndexedAdminPort { getConfig: AdminOperationsAlias["getConfig"] }
+      export type PlainAdminAlias = IndexedAdminPort;
+      export interface UnresolvedAdminPort { getConfig: MissingOperations["getConfig"] }
+      export type CallableAdminOperation = () => Promise<string>;
+      export interface ArbitraryFunctionIndexPort { getConfig: CallableAdminOperation["missing"] }
+      export type CyclicOperations = CyclicOperations;
+      export interface CyclicIndexedAdminPort { getConfig: CyclicOperations["getConfig"] }
+      export interface CallableObjectAdminPort { getConfig: { (): Promise<string> } }
+      export interface NestedCallableFieldData { getConfig: { handler(): Promise<string> } }
+      export interface ComputedStringOperations { ["getConfig"](): Promise<string> }
+      export interface ComputedStringAdminPort { getConfig: ComputedStringOperations["getConfig"] }
+      export interface NumericLiteralOperations { 0: () => Promise<string> }
+      export interface NumericLiteralAdminPort { getConfig: NumericLiteralOperations["0"] }
+      declare const symbolicOperation: unique symbol;
+      export interface SymbolicComputedOperations { [symbolicOperation]: () => Promise<string>; getConfig: () => Promise<string> }
+      export interface SymbolicComputedAdminPort { getConfig: SymbolicComputedOperations["getConfig"] }
+      export interface StringDataOperations { getConfig: string }
+      export interface StringDataAdminPort { getConfig: StringDataOperations["getConfig"] }
+      export interface StringIndexedOperations { [name: string]: () => Promise<string> }
+      export interface StringIndexedAdminPort { getConfig: StringIndexedOperations["getConfig"] }
+      export interface StringIndexedData { [name: string]: { handler(): Promise<string> } }
+      export interface StringIndexedDataPort { getConfig: StringIndexedData["getConfig"] }
+      export interface NumericIndexedOperations { [index: number]: () => Promise<string> }
+      export interface NumericIndexedAdminPort { getConfig: NumericIndexedOperations["0"] }
+      export interface GenericIndexedOperations<T> { [name: string]: T }
+      export interface GenericIndexedAdminPort { getConfig: GenericIndexedOperations<() => Promise<string>>["getConfig"] }
+      export interface TemplateIndexedOperations { [name: \`operation-\${string}\`]: () => Promise<string> }
+      export type TemplateOperationName = \`operation-\${string}\`;
+      export interface TemplateIndexedAdminPort { getConfig: TemplateIndexedOperations[TemplateOperationName] }
+      export type ConfigOperation = ServerAdminPort["getConfig"];
+      export interface DataOnly { label: string }
+    `);
+    const reexports = write(root, `${feature}/application/ports/index.ts`, `
+      export type { PlainAdminAlias as ReexportedAdminPort } from "./admin-port.js";
+    `);
+    const adapters = write(root, `${feature}/infrastructure/adapters/admin-adapters.ts`, `
+      import type { IndexedAdminPort, PlainAdminAlias, UnresolvedAdminPort, ConfigOperation, DataOnly } from "../../application/ports/admin-port.js";
+      import type { ArbitraryFunctionIndexPort, CyclicIndexedAdminPort, CallableObjectAdminPort, NestedCallableFieldData } from "../../application/ports/admin-port.js";
+      import type { StringIndexedAdminPort, StringIndexedDataPort, NumericIndexedAdminPort, GenericIndexedAdminPort, TemplateIndexedAdminPort } from "../../application/ports/admin-port.js";
+      import type { ComputedStringAdminPort, NumericLiteralAdminPort, SymbolicComputedAdminPort, StringDataAdminPort } from "../../application/ports/admin-port.js";
+      import type { ReexportedAdminPort } from "../../application/ports/index.js";
+      export function createIndexedAdapter(): IndexedAdminPort { throw new Error(); }
+      export function createAliasAdapter(): PlainAdminAlias { throw new Error(); }
+      export function createReexportedAliasAdapter(): ReexportedAdminPort { throw new Error(); }
+      export function createUnresolvedAdapter(): UnresolvedAdminPort { throw new Error(); }
+      export function createArbitraryFunctionIndexAdapter(): ArbitraryFunctionIndexPort { throw new Error(); }
+      export function createCyclicIndexedAdapter(): CyclicIndexedAdminPort { throw new Error(); }
+      export function createCallableObjectAdapter(): CallableObjectAdminPort { throw new Error(); }
+      export function createNestedCallableFieldAdapter(): NestedCallableFieldData { throw new Error(); }
+      export function createStringIndexedAdapter(): StringIndexedAdminPort { throw new Error(); }
+      export function createStringIndexedDataAdapter(): StringIndexedDataPort { throw new Error(); }
+      export function createNumericIndexedAdapter(): NumericIndexedAdminPort { throw new Error(); }
+      export function createGenericIndexedAdapter(): GenericIndexedAdminPort { throw new Error(); }
+      export function createTemplateIndexedAdapter(): TemplateIndexedAdminPort { throw new Error(); }
+      export function createComputedStringAdapter(): ComputedStringAdminPort { throw new Error(); }
+      export function createNumericLiteralAdapter(): NumericLiteralAdminPort { throw new Error(); }
+      export function createSymbolicComputedAdapter(): SymbolicComputedAdminPort { throw new Error(); }
+      export function createStringDataAdapter(): StringDataAdminPort { throw new Error(); }
+      export function createIndexedReturnAdapter(): ConfigOperation { throw new Error(); }
+      export function createDataAdapter(): DataOnly { throw new Error(); }
+    `);
+
+    const graph = collectPortAdapterFacts({
+      root,
+      settings: settings(root),
+      references: [{ nodes: featureNodes("admin") }],
+      files: [ports, reexports, adapters],
+    });
+    const point = (name) => graph.adapterPoints.find((entry) => entry.name === name);
+
+    expect(point("createIndexedAdapter")).toMatchObject({ status: "declared", ports: [expect.stringContaining("#IndexedAdminPort")] });
+    expect(point("createAliasAdapter")).toMatchObject({ status: "declared", ports: [expect.stringContaining("#IndexedAdminPort")] });
+    expect(point("createReexportedAliasAdapter")).toMatchObject({ status: "declared", ports: [expect.stringContaining("#IndexedAdminPort")] });
+    expect(point("createUnresolvedAdapter")).toMatchObject({ status: "unknown", reason: "unresolved-indexed-port-operation" });
+    expect(point("createArbitraryFunctionIndexAdapter")).toMatchObject({ status: "unknown" });
+    expect(point("createCyclicIndexedAdapter")).toMatchObject({ status: "unknown" });
+    expect(point("createCallableObjectAdapter")).toMatchObject({ status: "declared" });
+    expect(point("createNestedCallableFieldAdapter")).toMatchObject({ status: "invalid", ports: [] });
+    expect(point("createStringIndexedAdapter")).toMatchObject({ status: "declared", ports: [expect.stringContaining("#StringIndexedAdminPort")] });
+    expect(point("createStringIndexedDataAdapter")).toMatchObject({ status: "invalid", ports: [] });
+    expect(point("createNumericIndexedAdapter")).toMatchObject({ status: "unknown" });
+    expect(point("createGenericIndexedAdapter")).toMatchObject({ status: "unknown" });
+    expect(point("createTemplateIndexedAdapter")).toMatchObject({ status: "unknown" });
+    expect(point("createComputedStringAdapter")).toMatchObject({ status: "declared", ports: [expect.stringContaining("#ComputedStringAdminPort")] });
+    expect(point("createNumericLiteralAdapter")).toMatchObject({ status: "unknown" });
+    expect(point("createSymbolicComputedAdapter")).toMatchObject({ status: "unknown" });
+    expect(point("createStringDataAdapter")).toMatchObject({ status: "invalid", ports: [] });
+    expect(point("createIndexedReturnAdapter")).toMatchObject({ status: "unknown", reason: "unsupported-adapter-type-wrapper" });
+    expect(point("createDataAdapter")).toMatchObject({ status: "invalid", ports: [] });
+    expect(graph.relations.some((relation) => relation.kind === "declaration" && relation.target.endsWith("#ReexportedAdminPort"))).toBe(false);
+  });
+
   it("binds static typed dependency fields and preserves dynamic or incompatible cases as unknown", () => {
     const root = repository();
     const base = "src/features/library";

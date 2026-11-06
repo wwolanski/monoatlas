@@ -3,9 +3,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
+import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { assertSeedProviderOutcome } from "./fixtures/seed-provider-outcome.mjs";
+import { repositoryModelConfig } from "./fixtures/repository-model.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const analyzerRequire = createRequire(path.join(repository, "packages/analyzer/package.json"));
@@ -28,6 +30,13 @@ function run(executable, args, cwd = consumer, status = 0) {
 }
 
 function write(root, name, content) {
+  const filename = path.join(root, name);
+  fs.mkdirSync(path.dirname(filename), { recursive: true });
+  fs.writeFileSync(filename, content);
+  return filename;
+}
+
+function writeAt(root, name, content) {
   const filename = path.join(root, name);
   fs.mkdirSync(path.dirname(filename), { recursive: true });
   fs.writeFileSync(filename, content);
@@ -91,6 +100,9 @@ try {
     const packed = JSON.parse(run(npm, ["pack", "--json", "--pack-destination", scratch], path.join(repository, "packages", name)));
     return path.join(scratch, packed[0].filename);
   });
+  const sha256 = (filename) => createHash("sha256").update(fs.readFileSync(filename)).digest("hex");
+  console.log(JSON.stringify({ event: "installed-style-acceptance-artifacts",
+    analyzerSha256: sha256(tarballs[0]), cliSha256: sha256(tarballs[1]) }));
   run(npm, ["install", "--no-audit", "--no-fund", "--no-save", "--no-package-lock",
     ...(process.env.REPOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []), ...tarballs]);
   cli = path.join(consumer, "node_modules/@repoatlas/cli/bin/repoatlas.js");
@@ -128,6 +140,181 @@ try {
     fs.writeFileSync(projectFile, originalProject);
     write(consumer, bootstrap, originalBootstrap);
     console.log("PASS installed analyzer resolves secondary TypeScript style aliases and retains bootstrap enforcement");
+  }
+
+  {
+    const dualOwner = path.join(scratch, "dual-owner-styles");
+    fs.mkdirSync(dualOwner);
+    run("git", ["init", "--quiet"], dualOwner);
+    const dualConfig = repositoryModelConfig({
+      apps: [
+        { id: "client", workspaceId: "client", root: "apps/client", units: ["orders", "billing"] },
+        { id: "admin", workspaceId: "admin", root: "apps/admin", units: ["orders", "billing"] },
+      ],
+      servers: [], packages: [], unmanaged: [],
+    });
+    dualConfig.tooling.tools.knip.enabled = false;
+    const moduleExtensions = ["ts", "tsx", "mts", "cts"];
+    const projectPaths = ["apps/client/tsconfig.json", "apps/admin/tsconfig.json"];
+    dualConfig.tooling.typescript.manifest = ["client", "admin"].flatMap((applicationId) =>
+      moduleExtensions.map((extension) => `apps/${applicationId}/src/**/*.${extension}`));
+    dualConfig.tooling.typescript.defaultProjectFiles = [];
+    dualConfig.tooling.typescript.projects = projectPaths;
+    dualConfig.tooling.typescript.lintProject = null;
+    dualConfig.tooling.tools.typecheck.projects = projectPaths;
+    for (const [applicationId, alias] of [["client", "@client"], ["admin", "@admin"]]) {
+      dualConfig.applications[applicationId].architecture.decisions["global-style-organization"] = "split";
+      dualConfig.applications[applicationId].rules = {
+        "IMPORT-001": { enabled: true, severity: null, exceptions: [], options: {} },
+        "IMPORT-002": { enabled: true, severity: null, exceptions: [], options: {
+          canonicalAlias: alias, relativePolicy: "allow-within-module",
+        } },
+      };
+      const appRoot = `apps/${applicationId}`;
+      writeAt(dualOwner, `${appRoot}/package.json`, JSON.stringify({ name: `@acceptance/${applicationId}`, private: true, type: "module",
+        dependencies: { react: "^19.0.0", "react-dom": "^19.0.0" } }));
+      const paths = { [`${alias}/*`]: ["./src/*"] };
+      writeAt(dualOwner, `${appRoot}/tsconfig.json`, JSON.stringify({ compilerOptions: {
+        baseUrl: ".", paths, module: "ESNext", moduleResolution: "bundler", target: "ESNext",
+        jsx: "react-jsx", noEmit: true,
+      }, include: ["src/**/*.ts", "src/**/*.tsx", "src/**/*.mts", "src/**/*.cts"] }));
+      writeAt(dualOwner, `${appRoot}/src/app/main.ts`, `import "${alias}/shared/ui/styles/globals.css";\n`);
+      writeAt(dualOwner, `${appRoot}/src/shared/ui/styles/globals.css`,
+        `@import "${alias}/shared/ui/styles/tokens.css";\n:root { color-scheme: light; }\n`);
+      writeAt(dualOwner, `${appRoot}/src/shared/ui/styles/tokens.css`, ":root { --space: 1rem; }\n");
+      for (const unit of ["orders", "billing"]) {
+        writeAt(dualOwner, `${appRoot}/src/features/${unit}/domain/model.ts`, `export const ${unit}Model = true;\n`);
+        writeAt(dualOwner, `${appRoot}/src/features/${unit}/index.ts`, `export { ${unit}Model } from "./domain/model.js";\n`);
+      }
+      writeAt(dualOwner, `${appRoot}/src/features/orders/domain/imports.ts`, [
+        `import "${alias}/features/orders/domain/model.js";`,
+        'import "./model.js";',
+        "export {};",
+        "",
+      ].join("\n"));
+      writeAt(dualOwner, `${appRoot}/src/features/orders/ui/components/model.ts`, "export const uiModel = true;\n");
+      writeAt(dualOwner, `${appRoot}/src/features/orders/ui/components/ordering.tsx`, [
+        'import React from "react";',
+        "",
+        `import { ordersModel } from "${alias}/features/orders/domain/model.js";`,
+        "",
+        'import "./model.js";',
+        "",
+        "export const orderedImports = [React, ordersModel];",
+        "",
+      ].join("\n"));
+    }
+    writeAt(dualOwner, "package.json", JSON.stringify({ name: "repoatlas-dual-owner-styles", private: true, type: "module",
+      workspaces: ["apps/client", "apps/admin"] }));
+    writeAt(dualOwner, ".repoatlas/config.yaml", JSON.stringify(dualConfig, null, 2));
+    fs.symlinkSync(modules, path.join(dualOwner, "node_modules"), "junction");
+    const dualPositive = command(dualOwner, ["check"], 1);
+    assert.deepEqual(dualPositive.errors, []);
+    assert.deepEqual(dualPositive.diagnostics.filter(({ ruleId }) => ["STYLE-005", "STYLE-006"].includes(ruleId)), []);
+    assert.equal(dualPositive.status, "unknown",
+      "the fixture's aggregate check is unknown because unrelated optional/disabled checks have unknown coverage");
+    const positiveRecords = dualPositive.execution.records;
+    for (const applicationId of ["client", "admin"]) {
+      const prefix = `apps/${applicationId}/src/features/`;
+      const ownerFindings = dualPositive.diagnostics.filter(({ ruleId, location }) =>
+        ["IMPORT-001", "IMPORT-002", "import-x/order"].includes(ruleId) && location.file.startsWith(prefix));
+      assert.deepEqual(ownerFindings, [], `${applicationId} accepts mapped emitted extensions, same-feature relative imports and import grouping`);
+      const eslintRecord = positiveRecords.find((record) => record.executor?.provider === "eslint" &&
+        record.owner?.applicationId === applicationId && record.status === "completed" &&
+        record.scope?.coverage === "observed");
+      assert.ok(eslintRecord, `${applicationId} ESLint execution must be completed with observed file coverage`);
+      for (const file of [
+        `apps/${applicationId}/src/features/orders/domain/imports.ts`,
+        `apps/${applicationId}/src/features/orders/ui/components/ordering.tsx`,
+      ]) {
+        assert.ok(eslintRecord.scope.paths.includes(file), `${applicationId} ESLint must observe ${file}`);
+      }
+      for (const ruleId of ["STYLE-005", "STYLE-006"]) {
+        assert.ok(positiveRecords.some((record) => record.ruleId === ruleId &&
+          record.owner?.applicationId === applicationId && record.status === "completed" &&
+          record.scope?.coverage === "observed"), `${applicationId} must have observed completed ${ruleId} evidence`);
+      }
+    }
+    const unknownRules = [...new Set(positiveRecords.filter((record) => record.scope?.coverage === "unknown")
+      .map((record) => record.ruleId ?? record.executor?.ruleId ?? record.executor?.rule))].sort();
+    assert.ok(unknownRules.length > 0, "the aggregate unknown status must have explicit out-of-scope coverage causes");
+    assert.ok(!unknownRules.some((ruleId) => ["IMPORT-001", "IMPORT-002", "STYLE-005", "STYLE-006", "import-x/order"].includes(ruleId)),
+      "the scoped import and style controls must not be among the unknown-coverage causes");
+
+    for (const [applicationId, alias] of [["client", "@client"], ["admin", "@admin"]]) {
+      writeAt(dualOwner, `apps/${applicationId}/src/features/orders/domain/imports.ts`, [
+        `import "${alias}/features/orders/domain/model.js";`,
+        'import "./model.js";',
+        `import "${alias}/features/orders/domain/model";`,
+        'import "../../billing/domain/model.js";',
+        "export {};",
+        "",
+      ].join("\n"));
+      writeAt(dualOwner, `apps/${applicationId}/src/features/orders/ui/components/ordering.tsx`, [
+        `import { ordersModel } from "${alias}/features/orders/domain/model.js";`,
+        "",
+        'import React from "react";',
+        "",
+        'import "./model.js";',
+        "",
+        "export const orderedImports = [React, ordersModel];",
+        "",
+      ].join("\n"));
+    }
+
+    const adminBootstrap = "apps/admin/src/app/main.ts";
+    const adminBootstrapFile = path.join(dualOwner, adminBootstrap);
+    fs.writeFileSync(adminBootstrapFile, fs.readFileSync(adminBootstrapFile, "utf8")
+      .replace(/^import ["']@admin\/shared\/ui\/styles\/globals\.css["'];?\s*\n/m, ""));
+    const styleProbes = new Map();
+    for (const [applicationId, alias] of [["client", "@client"], ["admin", "@admin"]]) {
+      const file = `apps/${applicationId}/src/app/layout/style-probe.ts`;
+      styleProbes.set(applicationId, file);
+      writeAt(dualOwner, file, `import "${alias}/shared/ui/styles/globals.css";\nexport {};\n`);
+    }
+    const dualNegative = command(dualOwner, ["check"], 1);
+    assert.deepEqual(dualNegative.errors, []);
+    const negativeRecords = dualNegative.execution.records;
+    assert.ok(dualNegative.diagnostics.some(({ ruleId, location }) =>
+      ruleId === "STYLE-005" && location.file === adminBootstrap), "the admin bootstrap must load its own mapped global entry");
+    for (const [applicationId, file] of styleProbes) {
+      assert.ok(dualNegative.diagnostics.some(({ ruleId, location }) =>
+        ruleId === "STYLE-006" && location.file === file), `${applicationId} must reject loading its global entry outside its bootstrap`);
+    }
+    for (const [applicationId, alias] of [["client", "@client/"], ["admin", "@admin/"]]) {
+      const file = `apps/${applicationId}/src/features/orders/domain/imports.ts`;
+      const owned = dualNegative.diagnostics.filter(({ ruleId, location }) =>
+        ["IMPORT-001", "IMPORT-002"].includes(ruleId) && location.file === file);
+      assert.ok(owned.some(({ ruleId }) => ruleId === "IMPORT-001"), `${applicationId} must reject a mapped import without its emitted suffix`);
+      assert.ok(owned.some(({ ruleId, message }) => ruleId === "IMPORT-002" && message.includes(alias)),
+        `${applicationId} must report cross-feature relative imports with its canonical alias`);
+      const orderingFile = `apps/${applicationId}/src/features/orders/ui/components/ordering.tsx`;
+      assert.ok(dualNegative.diagnostics.some(({ ruleId, location }) =>
+        ruleId === "import-x/order" && location.file === orderingFile), `${applicationId} must reject internal imports before external imports`);
+      const eslintRecord = negativeRecords.find((record) => record.executor?.provider === "eslint" &&
+        record.owner?.applicationId === applicationId && record.status === "completed" &&
+        record.scope?.coverage === "observed");
+      assert.ok(eslintRecord, `${applicationId} negative ESLint execution must remain completed with observed file coverage`);
+      for (const file of [
+        `apps/${applicationId}/src/features/orders/domain/imports.ts`,
+        `apps/${applicationId}/src/features/orders/ui/components/ordering.tsx`,
+      ]) assert.ok(eslintRecord.scope.paths.includes(file), `${applicationId} negative ESLint must observe ${file}`);
+      for (const ruleId of ["STYLE-005", "STYLE-006"]) {
+        assert.ok(negativeRecords.some((record) => record.ruleId === ruleId &&
+          record.owner?.applicationId === applicationId && record.status === "completed" &&
+          record.scope?.coverage === "observed"), `${applicationId} negative check must have observed completed ${ruleId} evidence`);
+      }
+    }
+    assert.equal(negativeRecords.some((record) => record.status === "failed" || record.status === "error"), false,
+      "scoped owner controls must not contain failed/error execution records");
+    console.log(JSON.stringify({ event: "installed-dual-owner-style-import-evidence",
+      owners: ["client", "admin"], aggregateStatus: dualPositive.status, aggregateExit: 1,
+      completedObserved: ["IMPORT-001", "IMPORT-002", "import-x/order via owner ESLint file coverage", "STYLE-005", "STYLE-006"],
+      positive: "mapped .js and same-feature relative imports accepted; valid ordering; owner styles accepted",
+      negative: "mapped alias missing suffix, cross-feature relative import with owner canonicalAlias guidance, swapped ordering, missing admin bootstrap, and non-bootstrap global imports for both owners diagnosed",
+      unknownCoverageOutsideScope: unknownRules,
+      limits: ["The fixture's broad check remains unknown; this is not a full repository check pass.",
+        "IMPORT rule execution is evidenced by explicit per-application options, observed owner ESLint runs covering the fixture files, and paired positive/negative diagnostics; execution records do not emit per-rule IMPORT/order records."] }));
   }
 
   const noStyles = path.join(scratch, "no-global-styles");

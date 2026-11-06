@@ -417,4 +417,52 @@ describe("R2 shared workspace resolver", () => {
     expect(evaluateWorkspaceGraphResult(graph).findings.map(({ ruleId, path }) => ({ ruleId, path })))
       .toEqual([{ ruleId: "DEPS-015", path: "services/api/src/runtime.ts" }]);
   });
+
+  it.each([
+    { workspace: "services/api", manifest: "services/api/package.json", source: "services/api/src/runtime.ts" },
+    { workspace: "packages/nested/contracts", manifest: "packages/nested/contracts/package.json", source: "packages/nested/contracts/src/runtime.ts" },
+  ])("treats vitest/config imports at the $workspace root as tooling, while checking production imports", ({ workspace, manifest, source }) => {
+    const { root, config, inventory } = fixture();
+    const workspaceManifest = JSON.parse(fs.readFileSync(path.join(root, manifest), "utf8"));
+    workspaceManifest.devDependencies = { vitest: "^4.0.0" };
+    write(root, manifest, workspaceManifest);
+    write(root, "node_modules/vitest/package.json", {
+      name: "vitest",
+      version: "4.0.0",
+      exports: { "./config": "./config.js" },
+    });
+    write(root, "node_modules/vitest/config.js", "export const defineConfig = (value) => value;\n");
+    write(root, `${workspace}/vitest.config.ts`, 'import { defineConfig } from "vitest/config";\nexport default defineConfig({});\n');
+    write(root, source, 'import { defineConfig } from "vitest/config";\nvoid defineConfig({});\n');
+
+    const observedInventory = inventory();
+    expect(observedInventory.files.find((file) => file.path === `${workspace}/vitest.config.ts`))
+      .toMatchObject({ testOnly: false, toolingConfig: true });
+    const graph = observeWorkspaceImports({ root, config, inventory: observedInventory, projects: [], resolverContext: createResolverContext() });
+    const configEdge = graph.edges.find((edge) => edge.path === `${workspace}/vitest.config.ts`);
+    const productionEdge = graph.edges.find((edge) => edge.path === source);
+
+    expect(configEdge).toMatchObject({ status: "resolved", toolingConfig: true, testOnly: false, packageName: "vitest" });
+    expect(productionEdge).toMatchObject({ status: "resolved", toolingConfig: false, packageName: "vitest" });
+    const findings = evaluateWorkspaceGraphResult(graph).findings.map(({ ruleId, path }) => ({ ruleId, path }));
+    expect(findings).toContainEqual({ ruleId: "DEPS-015", path: source });
+    expect(findings).not.toContainEqual({ ruleId: "DEPS-015", path: `${workspace}/vitest.config.ts` });
+  });
+
+  it("keeps DEPS-003 active for an undeclared vitest/config tooling import without misclassifying it as DEPS-015", () => {
+    const { root, config, inventory } = fixture();
+    write(root, "services/api/vitest.config.js", 'import { defineConfig } from "vitest/config";\nexport default defineConfig({});\n');
+    write(root, "node_modules/vitest/package.json", {
+      name: "vitest",
+      version: "4.0.0",
+      exports: { "./config": "./config.js" },
+    });
+    write(root, "node_modules/vitest/config.js", "export const defineConfig = (value) => value;\n");
+
+    const graph = observeWorkspaceImports({ root, config, inventory: inventory(), projects: [], resolverContext: createResolverContext() });
+    const configEdge = graph.edges.find((edge) => edge.path === "services/api/vitest.config.js");
+    expect(configEdge).toMatchObject({ status: "resolved", toolingConfig: true, packageName: "vitest" });
+    expect(evaluateWorkspaceGraphResult(graph).findings.map(({ ruleId, path }) => ({ ruleId, path })))
+      .toEqual([{ ruleId: "DEPS-003", path: "services/api/vitest.config.js" }]);
+  });
 });

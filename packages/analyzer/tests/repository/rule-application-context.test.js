@@ -6,7 +6,9 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { analyzeRepository } from "@repoatlas/analyzer";
 import { loadConfig } from "@repoatlas/analyzer/config";
+import { resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
 import { seedWorkspace } from "@repoatlas/analyzer/workspace";
+import { repositoryModelConfig } from "../../../../scripts/acceptance/fixtures/repository-model.mjs";
 import { ruleApplicationReferences } from "@/infrastructure/repository/rule-application-context.js";
 import { linkWorkspaceNodeModules } from "@tests/helpers/link-workspace-node-modules.js";
 
@@ -22,6 +24,33 @@ function fixture() {
 }
 
 describe("rule application owner discovery", () => {
+  it.each([false, true])("discovers client references without normalizing server architectures (wrapped: %s)", (wrapped) => {
+    const model = resolveRepositoryModel(repositoryModelConfig({ packages: [], unmanaged: [] }));
+    const references = ruleApplicationReferences(wrapped ? { model } : model);
+
+    expect(references.map(({ applicationId }) => applicationId)).toEqual(["storefront", "admin"]);
+    for (const reference of references) {
+      const application = model.applications.find(({ id }) => id === reference.applicationId);
+      expect(reference.applicationOwner).toEqual(application.owner);
+      expect(reference.nodes.find(({ role }) => role === "feature").path).toBe(`${application.root}/src/features/orders`);
+    }
+  });
+
+  it("does not create client references for server-only models or clients without an architecture", () => {
+    const serverOnly = resolveRepositoryModel(repositoryModelConfig({ apps: [], packages: [], unmanaged: [] }));
+    expect(ruleApplicationReferences(serverOnly)).toEqual([]);
+
+    const model = resolveRepositoryModel(repositoryModelConfig({ servers: [], packages: [], unmanaged: [] }));
+    for (const application of model.applications) application.architecture = null;
+    expect(ruleApplicationReferences(model)).toEqual([]);
+  });
+
+  it("preserves validation of the selected client architecture version", () => {
+    const model = resolveRepositoryModel(repositoryModelConfig({ servers: [], packages: [], unmanaged: [] }));
+    model.applications[0].architecture.version = 1;
+    expect(() => ruleApplicationReferences(model)).toThrow("architecture.version must be 2");
+  });
+
   it.each(["2-orders", "invalid.name", "repository"])("reports owner %s created by an extension after preflight as a structure finding", async (name) => {
     const root = fixture();
     const relative = `client/src/features/${name}`;

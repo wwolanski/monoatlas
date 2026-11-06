@@ -95,6 +95,62 @@ describe("ports-and-adapters dependency rules", () => {
       .toContain("local/adapter-port-declaration");
   });
 
+  it("accepts an own port with a statically resolved indexed-access operation", () => {
+    file("client/modules/orders/application/ports/admin-operations.ts", `
+      export interface AdminOperations { getConfig(): Promise<string> }
+      export interface IndexedAdminPort { getConfig: AdminOperations["getConfig"] }
+      export type LocalAdminAlias = IndexedAdminPort;
+      export interface UnresolvedAdminPort { getConfig: MissingOperations["getConfig"] }
+      export interface StringIndexedOperations { [name: string]: () => Promise<string> }
+      export interface StringIndexedAdminPort { getConfig: StringIndexedOperations["getConfig"] }
+      export interface StringIndexedData { [name: string]: { handler(): Promise<string> } }
+      export interface StringIndexedDataPort { getConfig: StringIndexedData["getConfig"] }
+      export interface DeferredIndexedOperations { [index: number]: () => Promise<string> }
+      export interface DeferredIndexedAdminPort { getConfig: DeferredIndexedOperations["0"] }
+      export interface ComputedStringOperations { ["getConfig"](): Promise<string> }
+      export interface ComputedStringAdminPort { getConfig: ComputedStringOperations["getConfig"] }
+      export interface NumericLiteralOperations { 0: () => Promise<string> }
+      export interface NumericLiteralAdminPort { getConfig: NumericLiteralOperations["0"] }
+      declare const symbolicOperation: unique symbol;
+      export interface SymbolicComputedOperations { [symbolicOperation]: () => Promise<string>; getConfig: () => Promise<string> }
+      export interface SymbolicComputedAdminPort { getConfig: SymbolicComputedOperations["getConfig"] }
+      export interface StringDataOperations { getConfig: string }
+      export interface StringDataAdminPort { getConfig: StringDataOperations["getConfig"] }
+      export interface DataOnlyAdminPort { label: string }
+    `);
+    file("client/modules/orders/application/ports/admin-index.ts", `
+      export type { LocalAdminAlias as ReexportedAdminPort } from "./admin-operations.js";
+    `);
+    const adaptersPath = "client/modules/orders/infrastructure/adapters/admin.ts";
+    const declared = (typeName, importPath = "../../application/ports/admin-operations.js") =>
+      `import type { ${typeName} } from "${importPath}"; export function createAdminAdapter(): ${typeName} { throw new Error(); }`;
+
+    expect(lint(declared("IndexedAdminPort"), { location: adaptersPath }))
+      .not.toContain("local/adapter-port-declaration");
+    expect(lint(declared("LocalAdminAlias"), { location: adaptersPath }))
+      .not.toContain("local/adapter-port-declaration");
+    expect(lint(declared("ReexportedAdminPort", "../../application/ports/admin-index.js"), { location: adaptersPath }))
+      .not.toContain("local/adapter-port-declaration");
+    expect(lint(declared("UnresolvedAdminPort"), { location: adaptersPath }))
+      .not.toContain("local/adapter-port-declaration");
+    expect(lint(declared("StringIndexedAdminPort"), { location: adaptersPath }))
+      .not.toContain("local/adapter-port-declaration");
+    expect(lint(declared("StringIndexedDataPort"), { location: adaptersPath }))
+      .toContain("local/adapter-port-declaration");
+    expect(lint(declared("DeferredIndexedAdminPort"), { location: adaptersPath }))
+      .not.toContain("local/adapter-port-declaration");
+    expect(lint(declared("ComputedStringAdminPort"), { location: adaptersPath }))
+      .not.toContain("local/adapter-port-declaration");
+    expect(lint(declared("NumericLiteralAdminPort"), { location: adaptersPath }))
+      .not.toContain("local/adapter-port-declaration");
+    expect(lint(declared("SymbolicComputedAdminPort"), { location: adaptersPath }))
+      .not.toContain("local/adapter-port-declaration");
+    expect(lint(declared("StringDataAdminPort"), { location: adaptersPath }))
+      .toContain("local/adapter-port-declaration");
+    expect(lint(declared("DataOnlyAdminPort"), { location: adaptersPath }))
+      .toContain("local/adapter-port-declaration");
+  });
+
   it("keeps the requirements inactive when the feature extension is off", () => {
     expect(lint('import type { PlaceOrder } from "../use-cases/order.js";', {
       location: "client/modules/orders/application/ports/order-port.ts", enabled: false,

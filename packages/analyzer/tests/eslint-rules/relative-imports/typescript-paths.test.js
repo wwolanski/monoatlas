@@ -52,4 +52,39 @@ describe("custom ESLint checks with application TypeScript aliases", () => {
     expect(lint('import { load } from "@admin/features/orders/application/use-cases/load.js";', rule))
       .toMatchObject([{ messageId: "violation" }]);
   });
+
+  it("checks emitted extensions using the importing owner's TypeScript paths", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-eslint-owner-paths-"));
+    roots.push(root);
+    const write = (file, contents) => {
+      const filename = path.join(root, file);
+      fs.mkdirSync(path.dirname(filename), { recursive: true });
+      fs.writeFileSync(filename, contents);
+      return filename;
+    };
+    write("apps/client/tsconfig.json", JSON.stringify({ compilerOptions: {
+      baseUrl: ".", paths: { "@client/*": ["./src/*"] },
+    } }));
+    write("apps/admin/tsconfig.json", JSON.stringify({ compilerOptions: {
+      baseUrl: ".", paths: { "@admin/*": ["./src/*"] },
+    } }));
+    const clientImporter = write("apps/client/src/features/orders/view.ts", "export {};");
+    const adminImporter = write("apps/admin/src/features/orders/view.ts", "export {};");
+    write("apps/client/src/features/orders/model.ts", "export const clientModel = true;");
+    write("apps/admin/src/features/orders/model.ts", "export const adminModel = true;");
+    const rule = "relative-import-extension";
+    const lint = (filename, specifier) => new Linter({ cwd: root }).verify(
+      `import "${specifier}";`, [{
+        files: ["**/*.ts"], languageOptions: { parser: tseslint.parser },
+        settings: { repoatlas: { root, alias: "@", paths: { source: ".", features: null } } },
+        plugins: { local: { rules: { [rule]: relativeImportExtension } } },
+        rules: { [`local/${rule}`]: "error" },
+      }], { filename },
+    );
+
+    expect(lint(clientImporter, "@client/features/orders/model.js")).toEqual([]);
+    expect(lint(adminImporter, "@admin/features/orders/model.js")).toEqual([]);
+    expect(lint(clientImporter, "@client/features/orders/model")).toMatchObject([{ messageId: "missingExtension" }]);
+    expect(lint(adminImporter, "@admin/features/orders/model")).toMatchObject([{ messageId: "missingExtension" }]);
+  });
 });

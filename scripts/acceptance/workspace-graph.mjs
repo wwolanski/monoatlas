@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { resolvePackageManager } from "./package-manager.mjs";
 import { repositoryModelConfig } from "./fixtures/repository-model.mjs";
 
@@ -17,7 +18,7 @@ const managerCases = [
   { id: "npm", command: npm, versionArgs: ["--version"] },
   { id: "pnpm", command: corepack, versionArgs: ["pnpm@12.16.1", "--version"], prefix: ["pnpm@12.16.1"] },
 ];
-const evidence = { offline, managers: [] };
+const evidence = { offline, artifacts: [], managers: [] };
 let passed = false;
 
 function run(command, args, cwd, acceptedStatuses = [0]) {
@@ -134,6 +135,23 @@ function createWorkspace(root, managerId) {
   write(root, ".repoatlas/config.yaml", `${JSON.stringify(makeConfig(), null, 2)}\n`);
 }
 
+function addVitestConfigScenario(root) {
+  for (const workspace of ["apps/client", "packages/contracts"]) {
+    const manifestPath = `${workspace}/package.json`;
+    const workspaceManifest = JSON.parse(fs.readFileSync(path.join(root, manifestPath), "utf8"));
+    workspaceManifest.devDependencies = { ...workspaceManifest.devDependencies, vitest: "4.0.0" };
+    jsonFile(root, manifestPath, workspaceManifest);
+    write(root, `${workspace}/vitest.config.js`, 'import { defineConfig } from "vitest/config";\nexport default defineConfig({});\n');
+  }
+  write(root, "apps/client/src/vitest-runtime.js", 'import { defineConfig } from "vitest/config";\nvoid defineConfig({});\n');
+  jsonFile(root, "node_modules/vitest/package.json", {
+    name: "vitest",
+    version: "4.0.0",
+    exports: { "./config": "./config.js" },
+  });
+  write(root, "node_modules/vitest/config.js", "export const defineConfig = (value) => value;\n");
+}
+
 function snapshot(root) {
   const files = [];
   const visit = (relative = ".") => {
@@ -208,7 +226,11 @@ try {
   const tarballs = ["analyzer", "cli"].map((name) => {
     const packed = JSON.parse(run(npm, ["pack", "--json", "--pack-destination", scratch],
       path.join(repository, "packages", name)).stdout);
-    return path.join(scratch, packed[0].filename);
+    const filename = path.join(scratch, packed[0].filename);
+    const bytes = fs.readFileSync(filename);
+    evidence.artifacts.push({ package: name, filename: packed[0].filename,
+      sha256: createHash("sha256").update(bytes).digest("hex"), size: bytes.length });
+    return filename;
   });
 
   const toolsRoot = path.join(scratch, "tarball-consumer");
@@ -231,6 +253,7 @@ try {
     const installArgs = managerCommand(manager, ["install", "--ignore-scripts", ...(offline ? ["--offline"] : [])]);
     const installed = run(manager.command, installArgs, root);
     managerInfo.install = { status: installed.status, offline, lockfile: manager.id === "npm" ? "package-lock.json" : "pnpm-lock.yaml" };
+    addVitestConfigScenario(root);
 
     const linkedPackage = path.join(root, "node_modules/@example/contracts");
     assert.ok(fs.lstatSync(linkedPackage).isSymbolicLink(), `${manager.id} must create the root-hoisted workspace package symlink`);
@@ -244,6 +267,18 @@ try {
     assert.ok(fromRoot.errors.length === 0, `${manager.id} valid fixture has analysis errors: ${JSON.stringify(fromRoot.errors)}`);
     assertDiagnostic(fromRoot, "DEPS-003", clientSource);
     assertGraphEdge(fromRoot, clientSource, "@example/contracts", "resolved");
+    const appConfig = "apps/client/vitest.config.js";
+    const packageConfig = "packages/contracts/vitest.config.js";
+    for (const file of [appConfig, packageConfig]) {
+      const edge = fromRoot.graph.edges.find((candidate) => candidate.path === file && candidate.packageName === "vitest");
+      assert.ok(edge, `${manager.id} expected a Vitest config import edge at ${file}`);
+      assert.equal(edge.status, "resolved");
+      assert.equal(edge.toolingConfig, true, `${manager.id} ${file} must be classified as a workspace-root tooling config`);
+      assert.ok(!fromRoot.diagnostics.some((entry) => entry.ruleId === "DEPS-015" && entry.location?.file === file),
+        `${manager.id} must not apply DEPS-015 to tooling config ${file}`);
+    }
+    assertGraphEdge(fromRoot, "apps/client/src/vitest-runtime.js", "vitest", "resolved");
+    assertDiagnostic(fromRoot, "DEPS-015", "apps/client/src/vitest-runtime.js");
     assert.ok(fromRoot.workspace.nodes.some((node) => node.id === "client" && node.managed === true));
     assert.ok(!fromRoot.diagnostics.some(({ ruleId }) => ruleId === "STRUCTURE-003"),
       `${manager.id} valid workspace node_modules symlink must not be reported as STRUCTURE-003`);
@@ -270,6 +305,18 @@ try {
       assertGraphEdge(result, clientSource, "@example/contracts", "resolved");
     });
 
+    const clientManifestPath = "apps/client/package.json";
+    const clientManifest = JSON.parse(fs.readFileSync(path.join(root, clientManifestPath), "utf8"));
+    delete clientManifest.devDependencies.vitest;
+    jsonFile(root, clientManifestPath, clientManifest);
+    assertReadOnlyCheck((result) => {
+      assertDiagnostic(result, "DEPS-003", appConfig);
+      assert.ok(!result.diagnostics.some((entry) => entry.ruleId === "DEPS-015" && entry.location?.file === appConfig),
+        `${manager.id} an undeclared tooling import remains a DEPS-003 fact, not a DEPS-015 production import`);
+    });
+    clientManifest.devDependencies.vitest = "4.0.0";
+    jsonFile(root, clientManifestPath, clientManifest);
+
     const privateSource = 'import "@example/contracts/private";\nexport const privateImport = true;\n';
     write(root, clientSource, privateSource);
     assertReadOnlyCheck((result) => {
@@ -280,6 +327,7 @@ try {
     });
 
     jsonFile(root, "packages/contracts/package.json", manifest("@example/contracts", {
+      devDependencies: { vitest: "4.0.0" },
       exports: { ".": { types: "./dist/index.d.ts", import: "./dist/index.js" } },
     }));
     write(root, clientSource, 'import { contractValue } from "@example/contracts";\nexport const orderContract = contractValue;\n');
@@ -290,6 +338,7 @@ try {
     });
 
     jsonFile(root, "packages/contracts/package.json", manifest("@example/contracts", {
+      devDependencies: { vitest: "4.0.0" },
       exports: { ".": { types: "./src/index.ts", import: "./src/index.js" }, "./private": null },
     }));
     const configPath = ".repoatlas/config.yaml";
@@ -350,28 +399,74 @@ export default {
     assert.ok(!lint.errors.some(({ stage, message = "" }) => stage === "eslint" && /Cannot find (?:package|module)|ERR_MODULE_NOT_FOUND|resolve.*eslint/i.test(message)),
       `${manager.id} installed analyzer must resolve its transitive ESLint modules: ${JSON.stringify(lint.errors)}`);
 
-    const extensionMarker = path.join(root, ".repoatlas/extension-executed");
+    const extensionMarker = path.join(scratch, `${manager.id}-extension-executed`);
+    const extensionApi = pathToFileURL(consumerRequire.resolve("@repoatlas/analyzer/extension")).href;
     write(root, ".repoatlas/index.js", `import fs from "node:fs";
-fs.writeFileSync(new URL("./extension-executed", import.meta.url), "executed");
+import { defineMessage } from ${JSON.stringify(extensionApi)};
+const customRule = {
+  meta: { type: "problem", schema: [], messages: { custom: "Custom extension rule ran." } },
+  create(context) {
+    const filename = context.getFilename().replaceAll("\\\\", "/");
+    if (filename.includes("/apps/client/") || filename.includes("/packages/contracts/")) {
+      fs.writeFileSync(${JSON.stringify(extensionMarker)}, filename);
+    }
+    return {};
+  },
+};
 export default {
   name: "repository-custom-rules",
-  rules: { custom: {} },
+  registry: {
+    custom: {
+      custom: defineMessage({
+        code: "CUSTOM-001",
+        summary: "The custom extension check must be observed.",
+        reason: "A meaningful custom extension rule must have a public requirement definition.",
+        fix: "Keep the custom rule and its public requirement definition in sync.",
+        configuration: {
+          architecture: { status: "unmapped", effects: [], reason: "This acceptance fixture has no architecture effects." },
+          inputs: [{ path: "source", role: "checker-facts", description: "The custom extension rule inspects source files." }],
+        },
+        executors: [{ provider: "repoatlas-custom", integration: "custom-eslint-rule", rule: "repoatlas-custom/custom" }],
+      }),
+    },
+  },
+  rules: { custom: { ruleId: "CUSTOM-001", rule: customRule } },
   checks: [],
 };
 `);
-    const beforeUnsupportedLint = snapshot(root);
-    const unsupportedLint = cliCommand(cli, root, root, ["lint", "--eslint-only"]).json;
-    assertV2(unsupportedLint, new Set(["eslint"]));
-    assert.deepEqual(snapshot(root), beforeUnsupportedLint,
-      `${manager.id} unsupported custom extension recognition must not mutate source, config, lockfile, or emit artifacts`);
-    assert.ok(!fs.existsSync(extensionMarker), `${manager.id} custom extension code must not run while isolated owners are recognized`);
-    const unsupportedRecords = unsupportedLint.execution.records.filter((record) =>
-      record.executor?.provider === "eslint" &&
-      (record.owner?.applicationId === "client" || ["contracts", "pure"].includes(record.owner?.packageId)));
-    assert.equal(unsupportedRecords.length, 3,
-      `${manager.id} unsupported custom extension must report each isolated client/package owner: ${JSON.stringify(unsupportedLint.execution.records)}`);
-    assert.ok(unsupportedRecords.every((record) => record.status === "unsupported"),
-      `${manager.id} meaningful extension must remain unsupported for isolated client/package ESLint: ${JSON.stringify(unsupportedRecords)}`);
+    const beforeClientExtension = snapshot(root);
+    const clientExtension = cliCommand(cli, root, root,
+      ["lint", "--owner", "client", "--eslint-only"]).json;
+    assertV2(clientExtension, new Set(["eslint"]));
+    assert.deepEqual(snapshot(root), beforeClientExtension,
+      `${manager.id} client-scoped custom extension lint must not mutate consumer files`);
+    assert.ok(clientExtension.scope.selectedWorkspaceIds.includes("client"));
+    const clientExtensionRecord = clientExtension.execution.records.find((record) =>
+      record.executor?.provider === "eslint" && record.owner?.applicationId === "client");
+    assert.ok(clientExtensionRecord, `${manager.id} selected React client must have ESLint evidence`);
+    assert.equal(clientExtensionRecord.status, "completed");
+    assert.equal(clientExtensionRecord.scope.coverage, "observed");
+    assert.ok(clientExtensionRecord.scope.paths.includes("apps/client/src/features/orders/domain/order.ts"));
+    assert.match(fs.readFileSync(extensionMarker, "utf8"), /\/apps\/client\//,
+      `${manager.id} custom extension rule must run in the selected client owner`);
+
+    fs.rmSync(extensionMarker, { force: true });
+    const beforePackageExtension = snapshot(root);
+    const packageExtension = cliCommand(cli, root, root,
+      ["lint", "--owner", "contracts", "--eslint-only"]).json;
+    assertV2(packageExtension, new Set(["eslint"]));
+    assert.deepEqual(snapshot(root), beforePackageExtension,
+      `${manager.id} package-scoped custom extension lint must not mutate consumer files`);
+    assert.ok(packageExtension.scope.selectedWorkspaceIds.includes("contracts"));
+    const packageExtensionRecord = packageExtension.execution.records.find((record) =>
+      record.executor?.provider === "eslint" && record.owner?.packageId === "contracts");
+    assert.ok(packageExtensionRecord, `${manager.id} selected contracts package must have ESLint evidence`);
+    assert.equal(packageExtensionRecord.status, "completed");
+    assert.equal(packageExtensionRecord.scope.coverage, "observed");
+    assert.ok(packageExtensionRecord.scope.paths.includes("packages/contracts/src/index.js"));
+    assert.match(fs.readFileSync(extensionMarker, "utf8"), /\/packages\/contracts\//,
+      `${manager.id} custom extension rule must run in the selected contracts package owner`);
+    fs.rmSync(extensionMarker, { force: true });
 
     managerInfo.evidence = {
       workspaceNodeCount: fromRoot.workspace.nodes.length,
@@ -383,6 +478,9 @@ export default {
       linkedWorkspaceSymlink: true,
       genericToolsDisabled: true,
       checkReadOnly: true,
+      vitestConfigsExemptFromProductionDependency: [appConfig, packageConfig],
+      vitestProductionImportStillChecked: "apps/client/src/vitest-runtime.js",
+      undeclaredVitestConfigStillChecksManifest: true,
       typecheckOwner: contractTypecheck.owner,
       typecheckCompleted: true,
       typecheckReadOnly: true,
@@ -390,8 +488,10 @@ export default {
       eslintGenericOwnersCompleted: ["$root", "contracts", "pure", "api"],
       eslintReadOnly: true,
       historicalNoopClientAndPackagesCompleted: true,
-      customExtensionOwnersUnsupported: unsupportedRecords.map(({ owner }) => owner),
-      customExtensionNotExecuted: !fs.existsSync(extensionMarker),
+      customExtensionOwnerRuns: {
+        client: { status: clientExtensionRecord.status, coverage: clientExtensionRecord.scope.coverage },
+        contracts: { status: packageExtensionRecord.status, coverage: packageExtensionRecord.scope.coverage },
+      },
     };
     evidence.managers.push(managerInfo);
     console.log(`PASS ${manager.id} ${managerInfo.version}: installed tarball, workspace linking, graph rules, missing artifact, stable root detection, read-only checks`);

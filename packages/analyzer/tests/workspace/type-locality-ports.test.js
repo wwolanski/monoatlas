@@ -67,6 +67,37 @@ function assertPortLocality(result, portFile, active) {
 }
 
 describe("workspace type locality for declared ports", () => {
+  it("runs client type rules independently of server profiles and other client controls", async () => {
+    const root = temporaryRoot("repoatlas-mixed-port-locality-");
+    const repository = repositoryModelConfig({ packages: [], unmanaged: [] });
+    repository.tooling.rules = typeRules;
+    repository.applications.storefront.architecture.features.orders.extensions["ports-and-adapters"] = true;
+    repository.applications.admin.architecture.features.orders.extensions["ports-and-adapters"] = false;
+    repository.applications.admin.rules = { "TYPE-004": { enabled: false, severity: null, options: {}, exceptions: [] } };
+    const config = { ...repository, model: resolveRepositoryModel(repository) };
+    const inventory = { files: [] };
+    const projects = [];
+
+    for (const application of config.model.applications.filter(({ profile }) => profile.id === "react-client")) {
+      const files = writeProject(root, portFiles(application.root), [application.root]);
+      inventory.files.push(...ownerInventory(root, application, files).files);
+      projects.push({ path: `${application.root}/tsconfig.json`, workspaceId: application.workspaceId,
+        owner: application.owner, fileNames: files });
+    }
+
+    const result = await runWorkspaceClientAnalysis({ root, config, inventory, projects,
+      command: "lint", eslintArgs: ["--checks-only"] });
+
+    assertPortLocality(result, "apps/storefront/src/features/orders/application/ports/order-port.ts", true);
+    expect(typeDiagnostics(result).filter(({ location }) => location.file.startsWith("apps/admin/")))
+      .toEqual([expect.objectContaining({ ruleId: "TYPE-003" })]);
+    const executions = result.execution.filter(({ ruleId }) => Object.hasOwn(typeRules, ruleId));
+    expect(executions).toHaveLength(6);
+    expect(executions.find(({ ruleId, owner }) => ruleId === "TYPE-004" && owner.applicationId === "admin")?.status).toBe("disabled");
+    expect(executions.filter(({ status }) => status === "completed")).toHaveLength(5);
+    expect(executions.every(({ owner }) => ["storefront", "admin"].includes(owner.applicationId))).toBe(true);
+  });
+
   it.each([true, false])("uses client feature activation for the exact recognized port declaration (active: %s)", async (active) => {
     const root = temporaryRoot("repoatlas-client-port-locality-");
     const repository = repositoryModelConfig({

@@ -5,6 +5,9 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { createHash } from "node:crypto";
+
+import { repositoryModelConfig } from "./fixtures/repository-model.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-port-type-locality-"));
@@ -14,6 +17,7 @@ const offline = process.env.REPOATLAS_ACCEPTANCE_OFFLINE === "1";
 const feature = "client/src/features/orders";
 let cli = path.join(repository, "packages/cli/bin/repoatlas.js");
 let passed = false;
+const artifacts = [];
 
 function run(executable, args, cwd = consumer, status = 0) {
   const result = spawnSync(executable, args, {
@@ -75,7 +79,107 @@ function enablePorts(enabled) {
 function pack(packageName) {
   const packagePath = path.join(repository, "packages", packageName);
   const output = run(npm, ["pack", "--json", "--pack-destination", scratch], packagePath);
-  return path.join(scratch, JSON.parse(output)[0].filename);
+  const filename = path.join(scratch, JSON.parse(output)[0].filename);
+  artifacts.push({ package: packageName, sha256: createHash("sha256").update(fs.readFileSync(filename)).digest("hex") });
+  return filename;
+}
+
+function verifyInstalledHelp() {
+  for (const name of ["check", "lint"]) {
+    const help = run(process.execPath, [cli, name, "--help"]);
+    assert.ok(help.includes("--fix, --cache and additional file patterns are rejected before execution"));
+    assert.ok(!help.includes("repoatlas lint --eslint-only --fix"));
+    assert.ok(!help.includes("[eslint args]"));
+  }
+  const referenceHelp = run(process.execPath, [cli, "reference", "--help"]);
+  assert.ok(referenceHelp.includes("Without .repoatlas/config.yaml"));
+  assert.ok(referenceHelp.includes("unqualified architecture flags are rejected"));
+  assert.ok(referenceHelp.includes("repoatlas plan --help"));
+  assert.equal(command(["reference"]).applications[0].id, "client");
+  const configBefore = fs.readFileSync(path.join(consumer, ".repoatlas/config.yaml"), "utf8");
+  run(process.execPath, [cli, "reference", "--feature", "orders"], consumer, 1);
+  command(["lint", "--eslint-only", "--fix"], 1);
+  assert.equal(fs.readFileSync(path.join(consumer, ".repoatlas/config.yaml"), "utf8"), configBefore);
+}
+
+function verifyMixedProfiles(portPath, portSource) {
+  const { parse, stringify } = createRequire(path.join(repository, "packages/analyzer/package.json"))("yaml");
+  const configPath = path.join(consumer, ".repoatlas/config.yaml");
+  const config = parse(fs.readFileSync(configPath, "utf8"));
+  config.applications.client.architecture.features.orders.extensions["ports-and-adapters"] = true;
+  config.workspaces.admin = { root: "admin", manifest: "admin/package.json" };
+  config.applications.admin = { ...structuredClone(config.applications.client), workspaceId: "admin",
+    rules: { "TYPE-004": { enabled: false, severity: null, options: {}, exceptions: [] } } };
+  config.applications.admin.architecture.features.orders.extensions["ports-and-adapters"] = false;
+  const server = repositoryModelConfig({ apps: [], servers: [
+    { id: "api", workspaceId: "api", root: "services/api", units: ["orders"] },
+  ], packages: [], unmanaged: [] });
+  Object.assign(config.workspaces, server.workspaces);
+  Object.assign(config.applications, server.applications);
+  const portFiles = new Map([["client", portPath]]);
+
+  for (const [id, root, units] of [["admin", "admin", "features"], ["api", "services/api", "modules"]]) {
+    write(`${root}/package.json`, JSON.stringify({ name: `@acceptance/${id}`, private: true, type: "module" }));
+    write(`${root}/tsconfig.json`, JSON.stringify({
+      compilerOptions: { strict: true, noEmit: true, module: "NodeNext", moduleResolution: "NodeNext", types: [],
+        baseUrl: ".", paths: { [`@${id}/*`]: ["src/*"] } },
+      include: ["src/**/*.ts"],
+    }));
+    const unit = `${root}/src/${units}/orders`;
+    const ownPort = `${unit}/application/ports/order-reader.types.ts`;
+    portFiles.set(id, ownPort);
+    write(ownPort, portSource);
+    write(`${unit}/infrastructure/adapters/order-reader-adapter.ts`, `import type { ReadOrderPort, ReadOrderQuery, ReadOrderResponse } from "@${id}/${units}/orders/application/ports/order-reader.types.js";
+export function createOrderReaderAdapter(read: (query: ReadOrderQuery) => Promise<ReadOrderResponse>): ReadOrderPort { return { read }; }
+`);
+    write(`${unit}/application/use-cases/use-port-helper.ts`, `import type { SingleConsumerPortHelper } from "../ports/order-reader.types.js";
+export function usePortHelper(value: SingleConsumerPortHelper): string { return value.cacheKey; }
+`);
+    config.tooling.typescript.manifest.push(`${root}/src/**/*.ts`);
+    config.tooling.typescript.projects.push(`${root}/tsconfig.json`);
+    config.tooling.tools.typecheck.projects.push(`${root}/tsconfig.json`);
+  }
+  const manifestPath = path.join(consumer, "package.json");
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+  manifest.workspaces.push("admin", "services/api");
+  fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2));
+  fs.writeFileSync(configPath, stringify(config));
+
+  let result = lintChecks();
+  const expected = [["TYPE-004", 4], ["TYPE-003", 5]];
+  assert.deepEqual(typeLocalityFindings(result, portPath), expected);
+  assert.deepEqual(typeLocalityFindings(result, portFiles.get("api")), expected,
+    "server module ports keep their independent ownership and native type checks");
+  assert.deepEqual(typeLocalityFindings(result, portFiles.get("admin")), [["TYPE-003", 5]],
+    "the second client's disabled TYPE-004 does not affect the first client or server");
+  for (const [id, ownPort] of portFiles) {
+    const records = result.execution.records.filter(({ ruleId, owner }) => owner?.applicationId === id && ["TYPE-001", "TYPE-003", "TYPE-004"].includes(ruleId));
+    assert.equal(records.length, 3);
+    assert.ok(records.every(({ ruleId, status, scope }) => id === "admin" && ruleId === "TYPE-004"
+      ? status === "disabled" : status === "completed" && scope.coverage === "observed"));
+    assert.equal(command(["inspect", ownPort]).owner.applicationId, id);
+  }
+
+  config.applications.admin.rules["TYPE-004"] = { enabled: true, severity: null, options: {}, exceptions: [portFiles.get("admin")] };
+  fs.writeFileSync(configPath, stringify(config));
+  result = lintChecks();
+  assert.deepEqual(typeLocalityFindings(result, portFiles.get("admin")), [["TYPE-003", 5]],
+    "a declaration-path exception still applies only to its own client after reference dispatch");
+  assert.deepEqual(typeLocalityFindings(result, portPath), expected);
+  assert.deepEqual(typeLocalityFindings(result, portFiles.get("api")), expected);
+
+  config.applications.admin.architecture.features.orders.extensions["ports-and-adapters"] = true;
+  fs.writeFileSync(configPath, stringify(config));
+  const adapters = lintAdapters();
+  for (const [id, ownPort] of portFiles) {
+    const adapter = ownPort.replace("application/ports/order-reader.types.ts", "infrastructure/adapters/order-reader-adapter.ts");
+    assert.ok(!diagnosticsFor(adapters, adapter).some(({ ruleId }) => ruleId === "API-006"),
+      `${id}'s adapter resolves its own port through its owning TypeScript aliases`);
+    const records = (id === "api" ? result : adapters).execution.records;
+    assert.ok(records.some(({ ruleId, owner, status, scope }) => ruleId === "API-006" && owner?.applicationId === id &&
+      status === "completed" && scope.coverage === "observed" && scope.paths.includes(adapter)),
+    `${id}'s API-006 executor must observe the adapter rather than merely omit a finding`);
+  }
 }
 
 try {
@@ -87,6 +191,7 @@ try {
   run(npm, ["install", ...(offline ? ["--offline"] : []), "--no-audit", "--no-fund", "--no-save", "--no-package-lock", ...tarballs]);
   cli = path.join(consumer, "node_modules/@repoatlas/cli/bin/repoatlas.js");
   assert.ok(fs.existsSync(cli), "acceptance must use the installed CLI tarball");
+  verifyInstalledHelp();
 
   const portPath = `${feature}/application/ports/order-reader.types.ts`;
   const adapterPath = `${feature}/infrastructure/adapters/order-reader-adapter.ts`;
@@ -198,7 +303,11 @@ export function summarizeSharedOrderShape(value: SharedOrderShape): number { ret
   `]);
   assert.ok(runtimeProbe.includes("Inferred composition calls its adapter successfully."));
 
+  verifyMixedProfiles(portPath, portSource);
+
   passed = true;
+  console.log(JSON.stringify({ artifacts, mixedProfiles: ["client", "admin", "api"],
+    controls: ["ports activation", "disabled", "declaration-path exception", "inspection"], installedHelp: true }));
   console.log("Installed port type-locality acceptance passed.");
 } finally {
   if (process.env.REPOATLAS_ACCEPTANCE_KEEP === "1" || !passed) console.log(`Consumer and evidence retained at ${scratch}`);

@@ -1,9 +1,11 @@
 import { RuleTester } from "eslint";
 import tseslint from "typescript-eslint";
-import { describe, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import noRelativeInternalImports from "@/infrastructure/eslint/rules/relative-imports/no-relative-internal-imports.js";
+import { createConfig } from "@/infrastructure/eslint/create-config.js";
 import { fixturePath } from "@tests/support/fixture-path.js";
+import { explicitFixtureConfig } from "@tests/support/explicit-fixture-config.js";
 
 RuleTester.describe = describe;
 RuleTester.it = it;
@@ -235,4 +237,26 @@ ruleTester.run("no-relative-internal-imports", noRelativeInternalImports, {
       ],
     },
   ],
+});
+
+describe("application-scoped canonical import guidance", () => {
+  it("uses each application's explicit IMPORT-002 canonicalAlias option", () => {
+    const config = explicitFixtureConfig({
+      alias: "@",
+      applications: {
+        client: { kind: "react-client", root: "apps/client", rules: {
+          "IMPORT-002": { enabled: true, severity: null, exceptions: [], options: { canonicalAlias: "@client" } },
+        } },
+        admin: { kind: "react-client", root: "apps/admin", rules: {
+          "IMPORT-002": { enabled: true, severity: null, exceptions: [], options: { canonicalAlias: "@admin" } },
+        } },
+      },
+    });
+    const optionFor = (applicationId) => createConfig({ config, applicationId })
+      .find((entry) => entry.rules?.["internal-import-alias/no-relative-imports"])
+      .rules["internal-import-alias/no-relative-imports"][1].canonicalAlias;
+
+    expect(optionFor("client")).toBe("@client");
+    expect(optionFor("admin")).toBe("@admin");
+  });
 });
