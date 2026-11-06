@@ -34,10 +34,7 @@ const analysisNotes = [
   "Analysis does not create or update RepoAtlas configuration files.",
 ];
 const eslintNotes = [
-      "Example: repoatlas lint --eslint-only --fix.",
-  "Additional file patterns and ESLint options such as --fix or --cache are forwarded to ESLint only.",
-  "The repository model accepts only --checks-only and --eslint-only; options such as --fix, --cache and additional file patterns are rejected before execution.",
-  "--fix modifies only findings with an ESLint autofix; other findings still require the repair described in their diagnostics. RepoAtlas owns ESLint config, reporting and failure policy.",
+  "The repository model accepts only --checks-only and --eslint-only; --fix, --cache and additional file patterns are rejected before execution.",
   "--checks-only and --eslint-only are mutually exclusive; they select only the lint portion of a check.",
 ];
 const pathArgument = [{ name: "<path>", description: "Repository path, relative to the current directory or absolute inside the repository." }];
@@ -270,10 +267,10 @@ export const commandCatalog = {
     summary: "Show the reference tree for configured or default architecture choices.",
     arguments: [],
     options: { ...architectureOptions, "--format": textFormat },
-    examples: ["repoatlas reference --feature orders", "repoatlas reference --feature orders --extension backend-integration=true --decision api-contracts=dto --preset backend-integration=simple@1 --feature-decision api-operations=read-write", "repoatlas reference --decision api-operations=read-write --extension backend-integration=true"],
-    notes: ["Read-only. Uses configured choices when available; flags preview overrides without saving them.",
-      "Use --decision for repository/template choices and --feature-decision for one named feature.",
-      "To persist existing-repository changes, use a supported plan/apply operation or edit .repoatlas/config.yaml, adapt affected code and run repoatlas check.",
+    examples: ["repoatlas reference", "repoatlas reference --format json"],
+    notes: ["Read-only. Without .repoatlas/config.yaml, architecture flags preview the default template choices; this is not a configured-repository reference.",
+      "With .repoatlas/config.yaml, reports the declared applications and units; unqualified architecture flags are rejected. Run repoatlas reference without override flags to read configured choices.",
+      "To preview an existing application's state change, use an application-scoped configure-state request; run repoatlas plan --help for the request JSON. Planning does not apply changes.",
       "Use repoatlas decisions --format text to discover supported choices and extensions."],
   },
   decisions: {
@@ -315,6 +312,5 @@ export const commandCatalog = {
 
 export function commandUsage(command) {
   const definition = commandCatalog[command];
-  return [`repoatlas ${command}`, ...definition.arguments.map(({ name }) => name), "[options]",
-    ...(definition.passthrough ? ["[eslint args]"] : [])].join(" ");
+  return [`repoatlas ${command}`, ...definition.arguments.map(({ name }) => name), "[options]"].join(" ");
 }

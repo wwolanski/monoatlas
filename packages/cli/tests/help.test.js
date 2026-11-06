@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { runRepoAtlas } from "@cli/run-cli.js";
 import { parseArguments } from "#cli/arguments.js";
+import { repositoryModelConfig } from "../../../scripts/acceptance/fixtures/repository-model.mjs";
 
 const roots = [];
 const cliPath = fileURLToPath(new URL("../bin/repoatlas.js", import.meta.url));
@@ -75,6 +76,10 @@ describe("CLI help", () => {
     expect(scoped).toContain("Usage:");
     expect(scoped).toContain("Examples:");
     expect(scoped).toContain("--help");
+    if (["check", "lint"].includes(command)) {
+      expect(scoped).toMatch(new RegExp(`Usage:\\n\\s+repoatlas ${command} \\[options\\]`));
+      expect(scoped).not.toContain("[eslint args]");
+    }
   });
 
   it("documents options only on the commands that accept them", async () => {
@@ -97,6 +102,10 @@ describe("CLI help", () => {
     expect(reference).toContain("--feature");
     expect(reference).toContain("--feature-decision");
     expect(reference).not.toContain("--dry-run");
+    expect(reference).toMatch(/Without \.repoatlas\/config\.yaml[\s\S]*preview the default template choices/);
+    expect(reference).toMatch(/With \.repoatlas\/config\.yaml[\s\S]*unqualified architecture flags are rejected/);
+    expect(reference).toMatch(/application-scoped configure-state request[\s\S]*repoatlas plan --help/);
+    expect(reference).not.toContain("repoatlas reference --feature");
 
     const decisions = await helpText(["decisions", "--help"]);
     expect(decisions).toContain("--schema");
@@ -134,19 +143,61 @@ describe("CLI help", () => {
     expect(rules).toContain("families and subjects");
   });
 
-  it("documents lint forwarding and the check-only execution switches", async () => {
+  it("documents workspace lint rejections and the check-only execution switches", async () => {
     const lint = await helpText(["lint", "--help"]);
-    expect(lint).toContain("--fix");
-    expect(lint).toContain("--cache");
-    expect(lint).toContain("repoatlas lint --eslint-only --fix");
+    expect(lint).toMatch(/--fix, --cache and additional file patterns are rejected before execution/);
+    expect(lint).not.toContain("repoatlas lint --eslint-only --fix");
+    expect(lint).not.toMatch(/forwarded to ESLint|--fix modifies/);
     expect(lint).toContain("repoatlas lint --eslint-only");
-    expect(lint).not.toMatch(/(?:V1|V2|Workspace v[12])/);
 
     const check = await helpText(["check", "--help"]);
     expect(check).toContain("--checks-only");
     expect(check).toContain("--eslint-only");
-    expect(check).toContain("--fix");
-    expect(check).toContain("--cache");
+    expect(check).toMatch(/--fix, --cache and additional file patterns are rejected before execution/);
+  });
+
+  it("rejects lint fix options and reference overrides for configured workspaces without writes", async () => {
+    const root = temporaryRoot();
+    fs.mkdirSync(path.join(root, ".repoatlas"));
+    const configPath = path.join(root, ".repoatlas/config.yaml");
+    fs.writeFileSync(configPath, JSON.stringify(repositoryModelConfig({
+      apps: [{ id: "client", workspaceId: "client", root: "client", units: ["orders"] }],
+      servers: [], packages: [], unmanaged: [],
+    })));
+    const before = snapshot(root);
+
+    const lint = await runRepoAtlas({ root, argv: ["lint", "--fix"], write() {} });
+    expect(lint.ok).toBe(false);
+    expect(lint.errors).toContainEqual(expect.objectContaining({
+      code: "unsupported-arguments",
+      message: expect.stringMatching(/--fix/),
+    }));
+    const lintPath = await runRepoAtlas({ root, argv: ["lint", "client/src/features/orders/index.js"], write() {} });
+    expect(lintPath.ok).toBe(false);
+    expect(lintPath.errors).toContainEqual(expect.objectContaining({
+      code: "unsupported-arguments",
+      message: expect.stringMatching(/client\/src\/features\/orders\/index\.js/),
+    }));
+    const reference = await runRepoAtlas({ root, argv: ["reference"], write() {} });
+    expect(reference.ok).toBe(true);
+    expect(reference.reference.applications.map(({ id }) => id)).toEqual(["client"]);
+    await expect(runRepoAtlas({ root, argv: ["reference", "--feature", "orders"], write() {} }))
+      .rejects.toThrow(/Repository reference uses each declared application and unit/);
+    expect(snapshot(root)).toEqual(before);
+  });
+
+  it("allows reference flags to preview the default template without configuration", async () => {
+    const root = temporaryRoot();
+    const result = await runRepoAtlas({
+      root,
+      argv: ["reference", "--feature", "orders", "--extension", "backend-integration=true"],
+      write() {},
+    });
+
+    expect(result.ok).toBe(true);
+    expect(result.reference.nodes.map(({ path: nodePath }) => nodePath))
+      .toContain("src/features/orders/infrastructure/api");
+    expect(fs.readdirSync(root)).toEqual([]);
   });
 
   it("shows the explicit application selector shape for add-feature plans", async () => {
