@@ -4,7 +4,7 @@ import { minimatch } from "minimatch";
 import { createExecutionRecord } from "#src/application/analysis/execution-evidence.js";
 import { providerCompatibilityIssue } from "#src/domain/architecture/provider-compatibility.js";
 import { isIgnoredPath } from "#src/infrastructure/repository/ignored-path.js";
-import { runWorkspaceClientLint } from "#src/infrastructure/eslint/workspace-client-lint.js";
+import { createWorkspaceClientLintSession } from "#src/infrastructure/eslint/workspace-client-lint.js";
 import { getRuleControl } from "#src/domain/rules/rule-controls.js";
 import { TYPE_LOCALITY_EXECUTOR, TYPE_LOCALITY_RULE_IDS, runWorkspaceTypeLocality } from "#src/composition/workspace-type-locality.js";
 
@@ -181,7 +181,7 @@ function addLintResult({ root, owner, files, lint, diagnostics, execution }) {
 }
 
 /** Execute package-owned ESLint rules using a private package owner context. */
-export function runWorkspacePackageAnalysis({
+export async function runWorkspacePackageAnalysis({
   root,
   config,
   inventory,
@@ -206,6 +206,8 @@ export function runWorkspacePackageAnalysis({
   const eslintSelected = selectedEslint(command, eslintArgs);
   const rejectedArguments = unsupportedArguments(eslintArgs);
 
+  const lintSession = createWorkspaceClientLintSession({ root: repositoryRoot, config, timeoutMs });
+  try {
   for (const pkg of packages) {
     const owner = ownerFor(pkg);
     const files = packageFiles({ root: repositoryRoot, inventory, pkg, owner, ignores: tooling.ignores ?? [] });
@@ -305,7 +307,7 @@ export function runWorkspacePackageAnalysis({
     let hasUnknownRules = false;
     for (const [project, groupFiles] of groups) {
       try {
-        const lint = runWorkspaceClientLint({ root: repositoryRoot, config, packageId: pkg.id, extensionPath,
+        const lint = await lintSession.lint({ packageId: pkg.id, extensionPath,
           typescriptProject: project ? relative(repositoryRoot, path.resolve(repositoryRoot, project.path)) : null,
           files: groupFiles, timeoutMs, clientRuntime: false,
           packageRuntime: packageRuntimeScopes(repositoryRoot, pkg, groupFiles, inventory) });
@@ -331,6 +333,7 @@ export function runWorkspacePackageAnalysis({
       description: `ESLint returned results for ${observedPaths.length} inventory-owned files for package ${owner.packageId}.`,
       ...(summaryError ? { error: summaryError } : {}) }));
   }
+  } finally { await lintSession.close(); }
 
   if (packages.length) {
     limitations.push("Package ESLint executes each declared package policy in its package owner context; rule-level evidence contains only observed rule/file executions. Cross-workspace package API and dependency contracts remain covered by the native workspace graph.");

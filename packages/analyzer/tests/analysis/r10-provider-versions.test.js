@@ -72,7 +72,7 @@ describe("provider version gates", () => {
     packages.tooling.tools.eslint.enabled = true;
     packages.packages.core.policy.enabled = false;
     const packageConfig = { ...packages, model: resolveRepositoryModel(packages) };
-    const packageResult = runWorkspacePackageAnalysis({ root, config: packageConfig,
+    const packageResult = await runWorkspacePackageAnalysis({ root, config: packageConfig,
       inventory: { files: [{ path: "packages/core/src/index.js", workspaceId: "core", owner: packageConfig.model.packages[0].owner }] },
       command: "lint", toolchain: unsupported() });
     assert.ok(packageResult.execution.some(({ status }) => status === "disabled"));

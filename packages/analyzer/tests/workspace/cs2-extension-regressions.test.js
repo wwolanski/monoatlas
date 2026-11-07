@@ -1,10 +1,11 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { EventEmitter } from "node:events";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const { spawnSync } = vi.hoisted(() => ({ spawnSync: vi.fn() }));
-vi.mock("node:child_process", () => ({ spawnSync }));
+const { spawn } = vi.hoisted(() => ({ spawn: vi.fn() }));
+vi.mock("node:child_process", () => ({ spawn }));
 
 import { resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
 import { repositoryModelConfig } from "../../../../scripts/acceptance/fixtures/repository-model.mjs";
@@ -28,20 +29,23 @@ function write(root, file, contents) {
   return target;
 }
 
-function mockedLint(_command, _args, options) {
-  const input = JSON.parse(options.input);
-  return {
-    status: 0,
-    stdout: JSON.stringify({
-      results: input.files.map((filePath) => ({ filePath, messages: [] })),
-      execution: [],
-    }),
-    stderr: "",
+function mockedLintWorker() {
+  const child = new EventEmitter();
+  child.stderr = new EventEmitter();
+  child.send = (request, callback) => {
+    queueMicrotask(() => {
+      child.emit("message", { body: JSON.stringify({
+        results: request.files.map((filePath) => ({ filePath, messages: [] })), execution: [],
+      }) });
+      callback?.(null);
+    });
   };
+  child.kill = () => { queueMicrotask(() => child.emit("close", 0, null)); };
+  return child;
 }
 
 afterEach(() => {
-  spawnSync.mockReset();
+  spawn.mockReset();
   for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
 });
 
@@ -99,22 +103,22 @@ export default {
     write(root, ".repoatlas/index.js", GENERATED_NOOP_EXTENSION_SOURCE);
     const inventory = { files: [{ path: file, workspaceId: application.workspaceId,
       owner: { ...application.owner, kind: "business-unit" } }] };
-    spawnSync.mockImplementation(mockedLint);
+    spawn.mockImplementation(mockedLintWorker);
 
     const allowed = await runWorkspaceClientAnalysis({ root, config, inventory, command: "lint", projects: [] });
-    expect(spawnSync).toHaveBeenCalledOnce();
+    expect(spawn).toHaveBeenCalledOnce();
     expect(allowed.errors).not.toEqual(expect.arrayContaining([
       expect.objectContaining({ message: expect.stringContaining("cannot be projected safely") }),
     ]));
 
-    spawnSync.mockClear();
+    spawn.mockClear();
     write(root, ".repoatlas/index.js", 'export default { ...{ name: "repository-custom-rules", rules: {}, checks: [] } };\n');
     const rejected = await runWorkspaceClientAnalysis({ root, config, inventory, command: "lint", projects: [] });
-    expect(spawnSync).toHaveBeenCalledOnce();
+    expect(spawn).toHaveBeenCalledOnce();
     expect(rejected.execution.some(({ status }) => status === "unsupported" || status === "failed")).toBe(false);
   });
 
-  it("runs package lint with the repository-owned extension", () => {
+  it("runs package lint with the repository-owned extension", async () => {
     const root = makeRoot();
     const repository = repositoryModelConfig({ apps: [], servers: [], unmanaged: [], packages: [
       { id: "shared", workspaceId: "shared", root: "packages/shared", name: "@example/shared", capabilities: ["node"] },
@@ -131,18 +135,18 @@ export default {
     write(root, file, "export {};\n");
     write(root, ".repoatlas/index.js", GENERATED_NOOP_EXTENSION_SOURCE);
     const inventory = { files: [{ path: file, workspaceId: pkg.workspaceId, owner: pkg.owner }] };
-    spawnSync.mockImplementation(mockedLint);
+    spawn.mockImplementation(mockedLintWorker);
 
-    const allowed = runWorkspacePackageAnalysis({ root, config, inventory, command: "lint" });
-    expect(spawnSync).toHaveBeenCalledOnce();
+    const allowed = await runWorkspacePackageAnalysis({ root, config, inventory, command: "lint" });
+    expect(spawn).toHaveBeenCalledOnce();
     expect(allowed.errors).not.toEqual(expect.arrayContaining([
       expect.objectContaining({ message: expect.stringContaining("cannot be projected safely") }),
     ]));
 
-    spawnSync.mockClear();
+    spawn.mockClear();
     write(root, ".repoatlas/index.js", 'export default { name: "repository-custom-rules", rules: { check: {} }, checks: [] };\n');
-    const rejected = runWorkspacePackageAnalysis({ root, config, inventory, command: "lint" });
-    expect(spawnSync).toHaveBeenCalledOnce();
+    const rejected = await runWorkspacePackageAnalysis({ root, config, inventory, command: "lint" });
+    expect(spawn).toHaveBeenCalledOnce();
     expect(rejected.execution.some(({ status }) => status === "unsupported" || status === "failed")).toBe(false);
   });
 });

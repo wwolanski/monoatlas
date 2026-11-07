@@ -1,58 +1,33 @@
-import { spawnSync } from "node:child_process";
-import { createRequire } from "node:module";
+import { spawn, spawnSync } from "node:child_process";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 
 import { eslintSuppressionErrors, excludeSuppressedEslintEvidence } from "#src/infrastructure/eslint/result-integrity.js";
 
-const require = createRequire(import.meta.url);
-const ESLINT_URL = pathToFileURL(require.resolve("eslint")).href;
-const CREATE_CONFIG_URL = new URL("./create-config.js", import.meta.url).href;
-const OBSERVATION_URL = new URL("./execution-observation.js", import.meta.url).href;
-const DIAGNOSTICS_URL = new URL("./lint-diagnostics.js", import.meta.url).href;
-const EXTENSION_LOADER_URL = new URL("../extensions/load-extension.js", import.meta.url).href;
+const WORKER = fileURLToPath(new URL("./workspace-client-lint-worker.js", import.meta.url));
+const workerEnvironment = () => ({ ...process.env, REPOATLAS_RECORD_ESLINT_EVIDENCE: "1" });
 
-const ESLINT_WORKER = `
-import fs from "node:fs";
-const { ESLint } = await import(process.env.REPOATLAS_ESLINT_URL);
-const input = JSON.parse(fs.readFileSync(0, "utf8"));
-const { createConfig } = await import(process.env.REPOATLAS_CREATE_CONFIG_URL);
-const { drainRuleObservations } = await import(process.env.REPOATLAS_OBSERVATION_URL);
-const { lintDiagnostics } = await import(process.env.REPOATLAS_DIAGNOSTICS_URL);
-const { lintMessageRegistry, mergeRuleRegistries } = await import(process.env.REPOATLAS_REGISTRY_URL);
-const { loadWorkspaceCustomization } = await import(process.env.REPOATLAS_EXTENSION_LOADER_URL);
-const customization = await loadWorkspaceCustomization(input.root);
-const extension = customization.extension;
-const eslint = new ESLint({ cwd: input.root, overrideConfig: createConfig({ config: input.config,
-  applicationId: input.applicationId, packageId: input.packageId, typescriptProject: input.typescriptProject,
-  extension, clientRuntime: input.clientRuntime, packageRuntime: input.packageRuntime }),
-  overrideConfigFile: true, allowInlineConfig: false });
-const results = await eslint.lintFiles(input.files);
-const registry = mergeRuleRegistries(lintMessageRegistry, extension.registry);
-const app = input.applicationId ? input.config.model.applications.find(({ id }) => id === input.applicationId) : null;
-const ruleControls = { ...input.config.tooling.rules, ...(app?.rules ?? {}) };
-const diagnostics = lintDiagnostics(results, { kind: "eslint", root: input.root, registry, ruleControls });
-process.stdout.write(JSON.stringify({ results, diagnostics, execution: drainRuleObservations() }));
-`;
+function readPayload(body) {
+  try {
+    const payload = JSON.parse(body);
+    if (!Array.isArray(payload.results) || !Array.isArray(payload.execution)) throw new TypeError("Invalid ESLint worker payload.");
+    return { results: payload.results, diagnostics: payload.diagnostics ?? [], execution: payload.execution, errors: [] };
+  } catch (error) {
+    return failedResult(`Could not read ESLint results: ${error.message}`);
+  }
+}
+
+const failedResult = (message) => ({ results: [], execution: [], errors: [message] });
 
 function runChild({ root, config, files, timeoutMs, clientRuntime, packageRuntime, applicationId, packageId, typescriptProject }) {
   if (!files.length) return { results: [], execution: [], errors: [] };
-  const result = spawnSync(process.execPath, ["--input-type=module", "-e", ESLINT_WORKER], {
+  const result = spawnSync(process.execPath, [WORKER], {
     cwd: root,
     encoding: "utf8",
     input: JSON.stringify({ root, config, files, clientRuntime, packageRuntime, applicationId, packageId, typescriptProject }),
     timeout: timeoutMs,
     maxBuffer: 32 * 1024 * 1024,
-    env: {
-      ...process.env,
-      REPOATLAS_ESLINT_URL: ESLINT_URL,
-      REPOATLAS_CREATE_CONFIG_URL: CREATE_CONFIG_URL,
-      REPOATLAS_OBSERVATION_URL: OBSERVATION_URL,
-      REPOATLAS_DIAGNOSTICS_URL: DIAGNOSTICS_URL,
-      REPOATLAS_EXTENSION_LOADER_URL: EXTENSION_LOADER_URL,
-      REPOATLAS_REGISTRY_URL: new URL("../../domain/rules/registry/index.js", import.meta.url).href,
-      REPOATLAS_RECORD_ESLINT_EVIDENCE: "1",
-    },
+    env: workerEnvironment(),
   });
   if (result.error) {
     const timedOut = result.error.code === "ETIMEDOUT";
@@ -61,19 +36,10 @@ function runChild({ root, config, files, timeoutMs, clientRuntime, packageRuntim
   if (result.status !== 0) {
     return { results: [], execution: [], errors: [result.stderr?.trim() || `ESLint worker exited with status ${result.status}.`] };
   }
-  try {
-    const payload = JSON.parse(result.stdout);
-    if (!Array.isArray(payload.results) || !Array.isArray(payload.execution)) throw new TypeError("Invalid ESLint worker payload.");
-    return { results: payload.results, diagnostics: payload.diagnostics ?? [], execution: payload.execution, errors: [] };
-  } catch (error) {
-    return { results: [], execution: [], errors: [`Could not read ESLint results: ${error.message}`] };
-  }
+  return readPayload(result.stdout);
 }
 
-/** Run one owner's files through RepoAtlas ESLint and normalize diagnostics/evidence. */
-export function runWorkspaceClientLint({ root, config, files, timeoutMs, applicationId, packageId, typescriptProject,
-  clientRuntime = true, packageRuntime = null }) {
-  const child = runChild({ root, config, files, timeoutMs, applicationId, packageId, typescriptProject, clientRuntime, packageRuntime });
+function lintResult(child, root) {
   const parserErrors = child.results.flatMap((file) => (file.messages ?? [])
     .filter((message) => message.fatal === true)
     .map((message) => `${file.filePath}${Number.isInteger(message.line) ? `:${message.line}${Number.isInteger(message.column) ? `:${message.column}` : ""}` : ""}: ${message.message}`));
@@ -85,4 +51,87 @@ export function runWorkspaceClientLint({ root, config, files, timeoutMs, applica
   return { diagnostics, errors, execution: excludeSuppressedEslintEvidence(results, child.execution, root), paths: results
     .filter((file) => typeof file.filePath === "string")
     .map((file) => path.resolve(file.filePath)) };
+}
+
+/** Run one isolated request; also used to verify session/standalone parity. */
+export function runWorkspaceClientLint({ clientRuntime = true, packageRuntime = null, ...input }) {
+  return lintResult(runChild({ ...input, clientRuntime, packageRuntime }), input.root);
+}
+
+function startWorker(root) {
+  const child = spawn(process.execPath, [WORKER], { cwd: root,
+    env: workerEnvironment(), stdio: ["ignore", "ignore", "pipe", "ipc"], windowsHide: true });
+  const state = { child, exited: false, stderr: "" };
+  child.on("error", () => {});
+  child.once("close", () => { state.exited = true; });
+  child.stderr.on("data", (data) => { state.stderr = (state.stderr + data.toString()).slice(-32 * 1024); });
+  return state;
+}
+
+async function stopWorker(state) {
+  if (!state || state.exited) return;
+  await new Promise((resolve) => {
+    const timer = setTimeout(() => state.child.kill("SIGKILL"), 100);
+    state.child.once("close", () => { clearTimeout(timer); resolve(); });
+    state.child.kill("SIGTERM");
+  });
+}
+
+/** Reuse tooling for one provider run; each request retains its own timeout and owner config. */
+export function createWorkspaceClientLintSession({ root, config, timeoutMs = 120_000 }) {
+  const snapshot = structuredClone(config);
+  let worker;
+  let queue = Promise.resolve();
+  let closed = false;
+  const invoke = async (input) => {
+    if (!input.files.length) return lintResult({ results: [], execution: [], errors: [] }, root);
+    if (!worker || worker.exited) {
+      try { worker = startWorker(root); }
+      catch (error) { return lintResult(failedResult(error.message), root); }
+    }
+    const state = worker;
+    state.stderr = "";
+    const duration = Number.isFinite(input.timeoutMs) && input.timeoutMs > 0 ? input.timeoutMs : timeoutMs;
+    const child = await new Promise((resolve) => {
+      let finished = false;
+      const finish = async (error, body, reusable) => {
+        if (finished) return;
+        finished = true;
+        clearTimeout(timer);
+        state.child.removeListener("message", onMessage);
+        state.child.removeListener("error", onError);
+        state.child.removeListener("close", onClose);
+        if (error || reusable === false) {
+          worker = null;
+          await stopWorker(state);
+        }
+        resolve(error ? failedResult(error) : readPayload(body));
+      };
+      const onMessage = (message) => void finish(message?.error ?? (typeof message?.body === "string" ? null : "Invalid ESLint worker payload."), message?.body, message?.reusable);
+      const onError = (error) => void finish(error.message);
+      const onClose = (status, signal) => void finish([state.stderr.trim(),
+        `ESLint worker exited with status ${signal ?? status}.`].filter(Boolean).join("\n"));
+      const timer = setTimeout(() => void finish(`ESLint exceeded ${duration} ms.`), duration);
+      state.child.once("message", onMessage);
+      state.child.once("error", onError);
+      state.child.once("close", onClose);
+      try { state.child.send({ ...input, root, config: snapshot }, (error) => { if (error) void finish(error.message); }); }
+      catch (error) { void finish(error.message); }
+    });
+    return lintResult(child, root);
+  };
+  return {
+    lint({ clientRuntime = true, packageRuntime = null, ...input }) {
+      if (closed) return Promise.resolve(lintResult(failedResult("ESLint session is closed."), root));
+      const next = queue.then(() => invoke({ ...input, clientRuntime, packageRuntime }));
+      queue = next.catch(() => {});
+      return next;
+    },
+    async close() {
+      closed = true;
+      await queue;
+      await stopWorker(worker);
+      worker = null;
+    },
+  };
 }

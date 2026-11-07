@@ -27,8 +27,9 @@ function scopedRuleControls(tooling, app) {
   return { ...asRecord(tooling.rules), ...asRecord(app?.rules) };
 }
 
-function ownerContext(config, { applicationId, packageId, typescriptProject }) {
-  const { root: repositoryRootOverride, model: providedModel, ...authoredConfig } = config ?? {};
+function configurationModel(config) {
+  const { root, model: providedModel, ...authoredConfig } = config ?? {};
+  void root;
   // Runtime reader metadata never substitutes for validating the authored
   // declarations. Re-resolve owners so a stale or forged cache cannot alter
   // paths, controls or the selected application.
@@ -37,6 +38,10 @@ function ownerContext(config, { applicationId, packageId, typescriptProject }) {
       providedModel.fingerprint !== model.fingerprint)) {
     throw new TypeError("ESLint configuration model does not match its authored declarations. Load the current repository configuration again.");
   }
+  return model;
+}
+
+function ownerContext(config, { applicationId, packageId, typescriptProject }, model = configurationModel(config)) {
   const tooling = model.tooling;
   const applications = model.applications;
   const packages = model.packages;
@@ -65,7 +70,7 @@ function ownerContext(config, { applicationId, packageId, typescriptProject }) {
     throw new TypeError(`ESLint createConfig supports react-client applications and package policies; application "${app.id}" uses profile "${app.profile.id}". Run repoatlas check for generic server ESLint and native server architecture checks.`);
   }
 
-  const repositoryRoot = repositoryRootOverride ?? process.cwd();
+  const repositoryRoot = config?.root ?? process.cwd();
   const paths = { ...asRecord(tooling.paths) };
   let architecture = null;
   let rules = scopedRuleControls(tooling, app);
@@ -112,8 +117,22 @@ function ownerContext(config, { applicationId, packageId, typescriptProject }) {
 
 export function createConfig({ config = {}, applicationId, packageId, typescriptProject, extension = null, clientRuntime = true, packageRuntime = null } = {}) {
   if (extension !== null) extension = defineRepoExtension(extension);
+  return ownerConfig({ effectiveConfig: ownerContext(config, { applicationId, packageId, typescriptProject }),
+    extension, clientRuntime, packageRuntime });
+}
+
+/** A private, immutable input snapshot validates declarations once per worker. */
+export function createConfigSession({ config, extension = null }) {
+  const snapshot = structuredClone(config);
+  const model = configurationModel(snapshot);
+  if (extension !== null) extension = defineRepoExtension(extension);
+  return ({ applicationId, packageId, typescriptProject, clientRuntime = true, packageRuntime = null }) =>
+    ownerConfig({ effectiveConfig: ownerContext(snapshot, { applicationId, packageId, typescriptProject }, structuredClone(model)),
+      extension, clientRuntime, packageRuntime });
+}
+
+function ownerConfig({ effectiveConfig, extension, clientRuntime, packageRuntime }) {
   const resolverContext = createResolverContext();
-  const effectiveConfig = ownerContext(config, { applicationId, packageId, typescriptProject });
   const { baseConfig, extensionContext } = createBaseEslintConfig({
     effectiveConfig,
     resolverContext,

@@ -1,10 +1,11 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { EventEmitter } from "node:events";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const { spawnSync } = vi.hoisted(() => ({ spawnSync: vi.fn() }));
-vi.mock("node:child_process", () => ({ spawnSync }));
+const { spawn } = vi.hoisted(() => ({ spawn: vi.fn() }));
+vi.mock("node:child_process", () => ({ spawn }));
 
 import { resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
 import { repositoryModelConfig } from "../../../../scripts/acceptance/fixtures/repository-model.mjs";
@@ -13,7 +14,27 @@ import { createConfig } from "../../src/infrastructure/eslint/create-config.js";
 
 const roots = [];
 
-afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
+function mockedLintWorker() {
+  const child = new EventEmitter();
+  child.stderr = new EventEmitter();
+  child.requests = [];
+  child.send = (request, callback) => {
+    child.requests.push(request);
+    queueMicrotask(() => {
+      child.emit("message", { body: JSON.stringify({
+        results: request.files.map((filePath) => ({ filePath, messages: [] })), execution: [],
+      }) });
+      callback?.(null);
+    });
+  };
+  child.kill = () => { queueMicrotask(() => child.emit("close", 0, null)); };
+  return child;
+}
+
+afterEach(() => {
+  spawn.mockReset();
+  roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true }));
+});
 
 describe("workspace client owner context", () => {
   it("builds a private context from the selected canonical application", () => {
@@ -96,10 +117,7 @@ describe("workspace client owner context", () => {
         owner: { ...admin.owner, kind: "business-unit" } },
       { path: "apps/storefront/README.md", workspaceId: storefront.workspaceId, owner: storefront.owner },
     ] };
-    spawnSync.mockImplementation((_command, _args, options) => {
-      const input = JSON.parse(options.input);
-      return { status: 0, stdout: JSON.stringify({ results: input.files.map((filePath) => ({ filePath, messages: [] })), execution: [] }), stderr: "" };
-    });
+    spawn.mockImplementation(mockedLintWorker);
 
     const projects = [
       { path: "apps/storefront/tsconfig.json", owner: storefront.owner, workspaceId: storefront.workspaceId,
@@ -108,7 +126,7 @@ describe("workspace client owner context", () => {
         fileNames: ["/tmp/repo/apps/admin/src/main.tsx"] },
     ];
     const result = await runWorkspaceClientAnalysis({ root: "/tmp/repo", config, inventory, command: "lint", projects });
-    const payload = JSON.parse(spawnSync.mock.calls[0][2].input);
+    const payload = spawn.mock.results[0].value.requests[0];
 
     expect(payload.files).toEqual(["/tmp/repo/apps/storefront/src/main.tsx"]);
     expect(payload.applicationId).toBe("storefront");
@@ -143,10 +161,7 @@ describe("workspace client owner context", () => {
       { path: "apps/nested/src/app/main.tsx", workspaceId: nestedApplication.workspaceId,
         owner: { ...nestedApplication.owner, kind: "business-unit" } },
     ] };
-    spawnSync.mockImplementation((_command, _args, options) => {
-      const input = JSON.parse(options.input);
-      return { status: 0, stdout: JSON.stringify({ results: input.files.map((filePath) => ({ filePath, messages: [] })), execution: [] }), stderr: "" };
-    });
+    spawn.mockImplementation(mockedLintWorker);
 
     const projects = [
       { path: "tsconfig.json", owner: rootApplication.owner, workspaceId: rootApplication.workspaceId,
@@ -155,7 +170,7 @@ describe("workspace client owner context", () => {
         fileNames: ["/tmp/repo/apps/nested/src/app/main.tsx"] },
     ];
     const result = await runWorkspaceClientAnalysis({ root: "/tmp/repo", config, inventory, command: "lint", projects });
-    const payload = spawnSync.mock.calls.map(([, , options]) => JSON.parse(options.input))
+    const payload = spawn.mock.results.flatMap(({ value }) => value.requests)
       .find(({ applicationId }) => applicationId === "root-ui");
 
     expect(rootApplication.root).toBe(".");
@@ -237,12 +252,7 @@ describe("workspace client owner context", () => {
     }));
     const owner = { ...application.owner, kind: "business-unit" };
     const inventory = { files: [{ path: source, workspaceId: application.workspaceId, owner }] };
-    spawnSync.mockImplementation((_command, _args, options) => {
-      const input = JSON.parse(options.input);
-      return { status: 0, stdout: JSON.stringify({
-        results: input.files.map((filePath) => ({ filePath, messages: [] })), execution: [],
-      }), stderr: "" };
-    });
+    spawn.mockImplementation(mockedLintWorker);
 
     const result = await runWorkspaceClientAnalysis({ root, config, inventory, command: "lint", projects: [{
       path: projectPath, owner: application.owner, workspaceId: application.workspaceId, fileNames: [sourcePath],

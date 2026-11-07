@@ -78,7 +78,7 @@ export async function runWorkspaceTools({ root, config, inventory, graph, projec
       limitations.push("Generic ESLint covers repository and server owners only; React-client owners use the client analyzer and package owners use the package policy projection. This executor emits only registry-mapped IDs, does not load consumer .repoatlas extensions, and does not apply owner-specific architecture rules.");
     }
   }
-  const packageResult = measure("packages", () => runWorkspacePackageAnalysis({ root: absoluteRoot, config: packageConfig, inventory: scopedInventory, projects: discovered.projects,
+  const packageResult = await measure("packages", () => runWorkspacePackageAnalysis({ root: absoluteRoot, config: packageConfig, inventory: scopedInventory, projects: discovered.projects,
     command, eslintArgs, timeoutMs: effectiveTimeoutMs, toolchain, extensionPath }));
   diagnostics.push(...packageResult.diagnostics); errors.push(...packageResult.errors);
   execution.push(...packageResult.execution); limitations.push(...packageResult.limitations);

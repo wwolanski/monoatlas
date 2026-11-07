@@ -115,7 +115,7 @@ function createWorkspace() {
   for (const [name, tool] of Object.entries(config.tooling.tools ?? {})) {
     if (name !== "output") tool.enabled = false;
   }
-  config.tooling.typescript.projects = [];
+  config.tooling.typescript.projects = packages.map((entry) => `${entry.root}/tsconfig.json`);
   config.tooling.tools.output.format = "json";
   jsonFile(fixture, "package.json", {
     name: "repoatlas-analysis-scaling-fixture", version: "1.0.0", private: true, type: "module",

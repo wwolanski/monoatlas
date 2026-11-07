@@ -73,7 +73,7 @@ function addFile(inventory, model, packageId, file) {
   inventory.files.push({ path: file, workspaceId: pkg.workspaceId, owner: pkg.owner });
 }
 
-function analyze(root, config, inventory, projects = []) {
+async function analyze(root, config, inventory, projects = []) {
   return runWorkspacePackageAnalysis({ root, config, inventory, projects, command: "lint" });
 }
 
@@ -88,14 +88,14 @@ describe("R7 package runtime globals", () => {
     { capabilities: ["node"], source: "export const runtime = process.version;\n", missing: null },
     { capabilities: ["node"], source: "export const runtime = window.location;\n", missing: "window" },
     { capabilities: ["browser", "node"], source: "export const runtime = [window.location, process.version];\n", missing: null },
-  ])("uses declared package capabilities without React runtime: %j", ({ capabilities, source, missing }) => {
+  ])("uses declared package capabilities without React runtime: %j", async ({ capabilities, source, missing }) => {
     const root = makeRoot();
     const { config, inventory } = setup([{ id: "runtime", root: "packages/runtime", capabilities, packagePolicy: { layout: "flat" } }]);
     writePackageManifest(root, "runtime");
     const file = "packages/runtime/src/runtime.js";
     write(root, file, source);
     addFile(inventory, config.model, "runtime", file);
-    const result = analyze(root, config, inventory);
+    const result = await analyze(root, config, inventory);
     assert.deepEqual(result.errors, [], JSON.stringify(result));
     const undefinedNames = result.diagnostics.filter(({ ruleId }) => ruleId === "no-undef");
     if (missing) assert.ok(undefinedNames.some(({ message }) => message.includes(missing)), JSON.stringify(result));
@@ -103,7 +103,7 @@ describe("R7 package runtime globals", () => {
     assert.ok(!result.diagnostics.some(({ ruleId }) => ruleId.startsWith("REACT-") || ruleId.startsWith("react")));
   });
 
-  it("uses an exact entry capability before the permissive package-level fallback", () => {
+  it("uses an exact entry capability before the permissive package-level fallback", async () => {
     const root = makeRoot();
     const { config, inventory } = setup([{ id: "runtime", root: "packages/runtime", capabilities: ["browser", "node"], packagePolicy: { layout: "flat" } }]);
     config.model.packages[0].contract = { kind: "node", distribution: "source", entries: {
@@ -113,14 +113,14 @@ describe("R7 package runtime globals", () => {
     const file = "packages/runtime/src/runtime.js";
     write(root, file, "export const runtime = window.location;\n");
     addFile(inventory, config.model, "runtime", file);
-    const result = analyze(root, config, inventory);
+    const result = await analyze(root, config, inventory);
     assert.deepEqual(result.errors, [], JSON.stringify(result));
     assert.ok(result.diagnostics.some(({ ruleId, message }) => ruleId === "no-undef" && message.includes("window")), JSON.stringify(result));
   });
 });
 
 describe("workspace package policy analysis", () => {
-  it("uses the canonical package owner context for custom layers and reports BOUNDARY-002", () => {
+  it("uses the canonical package owner context for custom layers and reports BOUNDARY-002", async () => {
     const root = makeRoot();
     const { config, inventory } = setup([{ id: "core", root: "packages/core", packagePolicy: {
       layout: "layered", layers: { domain: "lib/core", infrastructure: "lib/adapters" },
@@ -131,14 +131,14 @@ describe("workspace package policy analysis", () => {
     addFile(inventory, config.model, "core", "packages/core/lib/core/model.js");
     addFile(inventory, config.model, "core", "packages/core/lib/adapters/store.js");
 
-    const result = analyze(root, config, inventory);
+    const result = await analyze(root, config, inventory);
 
     assert.ok(result.diagnostics.some(({ ruleId, location }) => ruleId === "BOUNDARY-002" && location.file === "packages/core/lib/core/model.js"), JSON.stringify(result));
     assert.ok(result.execution.some(({ owner, status, ruleId }) => owner?.packageId === "core" && status === "completed" && ruleId === undefined),
       "the package ESLint executor completes in the selected owner context");
   });
 
-  it("keeps a flat package with domain-named folders outside layered role checks", () => {
+  it("keeps a flat package with domain-named folders outside layered role checks", async () => {
     const root = makeRoot();
     const { config, inventory } = setup([{ id: "flat", root: "packages/flat", packagePolicy: { layout: "flat" } }]);
     writePackageManifest(root, "flat");
@@ -147,13 +147,13 @@ describe("workspace package policy analysis", () => {
     addFile(inventory, config.model, "flat", "packages/flat/src/domain/model.js");
     addFile(inventory, config.model, "flat", "packages/flat/src/infrastructure/store.js");
 
-    const result = analyze(root, config, inventory);
+    const result = await analyze(root, config, inventory);
 
     assert.equal(result.diagnostics.some(({ ruleId }) => ruleId === "BOUNDARY-002"), false, JSON.stringify(result));
     assert.ok(result.execution.some(({ owner, status }) => owner.packageId === "flat" && status === "completed"));
   });
 
-  it("activates auto roles only after two configured role directories exist", () => {
+  it("activates auto roles only after two configured role directories exist", async () => {
     const root = makeRoot();
     const { config, inventory } = setup([{ id: "automatic", root: "packages/automatic", packagePolicy: {
       layout: "auto", layers: { domain: "src/domain", infrastructure: "src/infrastructure" },
@@ -163,18 +163,18 @@ describe("workspace package policy analysis", () => {
     write(root, "packages/automatic/src/shared.js", "export const load = () => true;\n");
     addFile(inventory, config.model, "automatic", "packages/automatic/src/domain/model.js");
     addFile(inventory, config.model, "automatic", "packages/automatic/src/shared.js");
-    const oneDirectory = analyze(root, config, inventory);
+    const oneDirectory = await analyze(root, config, inventory);
     write(root, "packages/automatic/src/infrastructure/store.js", "export const store = true;\n");
     write(root, "packages/automatic/src/domain/model.js", "import { store } from '../infrastructure/store.js';\nexport const model = store;\n");
     addFile(inventory, config.model, "automatic", "packages/automatic/src/infrastructure/store.js");
 
-    const twoDirectories = analyze(root, config, inventory);
+    const twoDirectories = await analyze(root, config, inventory);
 
     assert.equal(oneDirectory.diagnostics.some(({ ruleId }) => ruleId === "BOUNDARY-002"), false, JSON.stringify(oneDirectory));
     assert.ok(twoDirectories.diagnostics.some(({ ruleId, location }) => ruleId === "BOUNDARY-002" && location.file === "packages/automatic/src/domain/model.js"), JSON.stringify(twoDirectories));
   });
 
-  it("reports disabled and active sibling package policies separately", () => {
+  it("reports disabled and active sibling package policies separately", async () => {
     const root = makeRoot();
     const { config, inventory } = setup([
       { id: "disabled", root: "packages/disabled", packagePolicy: { enabled: false, layout: "layered" } },
@@ -188,14 +188,14 @@ describe("workspace package policy analysis", () => {
       addFile(inventory, config.model, id, `packages/${id}/src/infrastructure/store.js`);
     }
 
-    const result = analyze(root, config, inventory);
+    const result = await analyze(root, config, inventory);
 
     assert.equal(result.execution.find(({ owner }) => owner.packageId === "disabled").status, "disabled");
     assert.ok(result.diagnostics.some(({ ruleId, location }) => ruleId === "BOUNDARY-002" && location.file === "packages/active/src/domain/model.js"));
     assert.equal(result.diagnostics.some(({ ruleId, location }) => ruleId === "BOUNDARY-002" && location.file.startsWith("packages/disabled/")), false);
   });
 
-  it("applies controlled severity and exceptions to package rule diagnostics", () => {
+  it("applies controlled severity and exceptions to package rule diagnostics", async () => {
     const root = makeRoot();
     const { config, inventory } = setup([{ id: "controlled", root: "packages/controlled", packagePolicy: { layout: "layered" } }]);
     writePackageManifest(root, "controlled");
@@ -206,16 +206,16 @@ describe("workspace package policy analysis", () => {
     config.tooling.rules["BOUNDARY-002"] = { enabled: true, severity: "warning", options: {}, exceptions: [] };
     config.model = resolveAuthoredConfig(config);
 
-    const warning = analyze(root, config, inventory);
+    const warning = await analyze(root, config, inventory);
     config.tooling.rules["BOUNDARY-002"].exceptions = ["packages/controlled/src/domain/**"];
     config.model = resolveAuthoredConfig(config);
-    const excepted = analyze(root, config, inventory);
+    const excepted = await analyze(root, config, inventory);
 
     assert.equal(warning.diagnostics.find(({ ruleId }) => ruleId === "BOUNDARY-002")?.severity, "warning");
     assert.equal(excepted.diagnostics.some(({ ruleId }) => ruleId === "BOUNDARY-002"), false);
   });
 
-  it("runs package core API checks and retains observed rule execution paths", () => {
+  it("runs package core API checks and retains observed rule execution paths", async () => {
     const root = makeRoot();
     const { config, inventory } = setup([{ id: "io", root: "packages/io", packagePolicy: {
       layout: "layered", layers: { domain: "lib/core", infrastructure: "lib/adapters" },
@@ -224,7 +224,7 @@ describe("workspace package policy analysis", () => {
     write(root, "packages/io/lib/core/network.js", 'export const response = fetch("/endpoint");\n');
     addFile(inventory, config.model, "io", "packages/io/lib/core/network.js");
 
-    const result = analyze(root, config, inventory);
+    const result = await analyze(root, config, inventory);
     const observation = result.execution.find(({ owner, ruleId }) => owner.packageId === "io" && ruleId === "BOUNDARY-037");
 
     assert.ok(result.diagnostics.some(({ ruleId, location }) => ruleId === "BOUNDARY-037" && location.file === "packages/io/lib/core/network.js"), JSON.stringify(result));
@@ -233,7 +233,7 @@ describe("workspace package policy analysis", () => {
     assert.deepEqual(observation?.scope.paths, ["packages/io/lib/core/network.js"]);
   });
 
-  it("does not JavaScript-parse package TypeScript outside the explicit project", () => {
+  it("does not JavaScript-parse package TypeScript outside the explicit project", async () => {
     const root = makeRoot();
     const { config, inventory } = setup([{ id: "typed", root: "packages/typed", packagePolicy: { layout: "layered" } }]);
     writePackageManifest(root, "typed");
@@ -241,14 +241,14 @@ describe("workspace package policy analysis", () => {
     addFile(inventory, config.model, "typed", "packages/typed/src/domain/model.ts");
     config.tooling.typescript.manifest = ["packages/typed/**/*.ts"];
 
-    const result = analyze(root, config, inventory);
+    const result = await analyze(root, config, inventory);
 
     assert.ok(result.errors.some(({ message, owner }) => owner.packageId === "typed" && message.includes("outside every explicit package-owned TypeScript project")));
     assert.ok(result.execution.some(({ owner, status, scope }) => owner.packageId === "typed" && status === "unknown" && scope.paths.includes("packages/typed/src/domain/model.ts")));
     assert.equal(result.errors.some(({ message }) => message.includes("Parsing error")), false);
   });
 
-  it("executes package type-locality only for opted-in owned projects and honors exceptions", () => {
+  it("executes package type-locality only for opted-in owned projects and honors exceptions", async () => {
     const root = makeRoot();
     const { config, inventory } = setup([{ id: "typed", root: "packages/typed", packagePolicy: { layout: "flat", typeLocality: true } }]);
     writePackageManifest(root, "typed");
@@ -263,25 +263,25 @@ describe("workspace package policy analysis", () => {
     config.tooling.rules["TYPE-003"] = { enabled: true, severity: "error", options: {}, exceptions: [] };
     const runChecks = () => runWorkspacePackageAnalysis({ root, config, inventory, projects: [project], command: "check", eslintArgs: ["--checks-only"] });
 
-    const active = runChecks();
+    const active = await runChecks();
     expect(active.diagnostics.some(({ ruleId, location }) => ruleId === "TYPE-003" && location.file === source)).toBe(true);
     expect(active.execution.find(({ owner, ruleId }) => owner.packageId === "typed" && ruleId === "TYPE-003"))
       .toMatchObject({ status: "completed", scope: { coverage: "observed", paths: [source] } });
 
     config.model.packages[0].policy.typeLocality = false;
-    const disabled = runChecks();
+    const disabled = await runChecks();
     expect(disabled.diagnostics.some(({ ruleId }) => ruleId === "TYPE-003")).toBe(false);
     expect(disabled.execution.find(({ owner, ruleId }) => owner.packageId === "typed" && ruleId === "TYPE-003").status).toBe("disabled");
 
     config.model.packages[0].policy.typeLocality = true;
     config.tooling.rules["TYPE-003"].exceptions = [source];
-    const excepted = runChecks();
+    const excepted = await runChecks();
     expect(excepted.diagnostics.some(({ ruleId }) => ruleId === "TYPE-003")).toBe(false);
     expect(excepted.execution.find(({ owner, ruleId }) => owner.packageId === "typed" && ruleId === "TYPE-003"))
       .toMatchObject({ status: "completed", scope: { coverage: "observed", paths: [source] } });
   });
 
-  it("treats declared runtime package entries as public type APIs", () => {
+  it("treats declared runtime package entries as public type APIs", async () => {
     const root = makeRoot();
     const source = "packages/public-api/src/index.ts";
     const contract = { kind: "pure", distribution: "source", entries: {
@@ -302,14 +302,14 @@ describe("workspace package policy analysis", () => {
     }
     const project = { path: tsconfig, workspaceId: "public-api", owner: config.model.packages[0].owner, fileNames: [absoluteSource] };
 
-    const result = runWorkspacePackageAnalysis({ root, config, inventory, projects: [project], command: "check", eslintArgs: ["--checks-only"] });
+    const result = await runWorkspacePackageAnalysis({ root, config, inventory, projects: [project], command: "check", eslintArgs: ["--checks-only"] });
 
     expect(result.errors).toEqual([]);
     expect(result.diagnostics.some(({ ruleId, location }) => ruleId === "TYPE-001" && location.file === source)).toBe(true);
     expect(result.diagnostics.some(({ ruleId }) => ["TYPE-003", "TYPE-004"].includes(ruleId))).toBe(false);
   });
 
-  it("recognizes a dedicated type declaration re-exported from a declared runtime entry", () => {
+  it("recognizes a dedicated type declaration re-exported from a declared runtime entry", async () => {
     const root = makeRoot();
     const index = "packages/public-types/src/index.ts";
     const source = "packages/public-types/src/public.types.ts";
@@ -334,17 +334,17 @@ describe("workspace package policy analysis", () => {
     const project = { path: tsconfig, workspaceId: "public-types", owner: config.model.packages[0].owner,
       fileNames: [absoluteIndex, absoluteSource] };
 
-    const result = runWorkspacePackageAnalysis({ root, config, inventory, projects: [project], command: "check", eslintArgs: ["--checks-only"] });
+    const result = await runWorkspacePackageAnalysis({ root, config, inventory, projects: [project], command: "check", eslintArgs: ["--checks-only"] });
 
     expect(result.errors).toEqual([]);
     expect(result.diagnostics.some(({ ruleId }) => ["TYPE-001", "TYPE-003", "TYPE-004"].includes(ruleId))).toBe(false);
   });
 
-  it("reports unknown package scope instead of aborting when inventory file facts are unavailable", () => {
+  it("reports unknown package scope instead of aborting when inventory file facts are unavailable", async () => {
     const root = makeRoot();
     const { config, inventory } = setup([{ id: "missing", root: "packages/missing" }]);
     writePackageManifest(root, "missing");
-    const result = analyze(root, config, { nodes: inventory.nodes });
+    const result = await analyze(root, config, { nodes: inventory.nodes });
 
     assert.equal(result.errors.length, 1);
     assert.match(result.errors[0].message, /inventory file facts are unavailable/);

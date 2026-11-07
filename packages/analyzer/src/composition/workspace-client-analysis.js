@@ -6,7 +6,7 @@ import { createExecutionRecord } from "#src/application/analysis/execution-evide
 import { providerCompatibilityIssue } from "#src/domain/architecture/provider-compatibility.js";
 import { deriveClientTestingRoots } from "#src/domain/configuration/testing-policy.js";
 import { getRuleControl } from "#src/domain/rules/rule-controls.js";
-import { runWorkspaceClientLint } from "#src/infrastructure/eslint/workspace-client-lint.js";
+import { createWorkspaceClientLintSession } from "#src/infrastructure/eslint/workspace-client-lint.js";
 import { checkClientTesting } from "#src/infrastructure/repository/checks/client-testing.js";
 import { checkFileLines } from "#src/infrastructure/repository/checks/file-lines.js";
 import { checkLibraryDependencies } from "#src/infrastructure/repository/checks/library-dependencies.js";
@@ -245,6 +245,8 @@ export async function runWorkspaceClientAnalysis({
   const timeout = Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : DEFAULT_TIMEOUT_MS;
   let portReferences;
 
+  const lintSession = createWorkspaceClientLintSession({ root: repositoryRoot, config, timeoutMs: timeout });
+  try {
   for (const application of applications.filter((entry) => entry.profile?.id === "react-client")) {
     const ownerRoot = path.resolve(repositoryRoot, application.root);
     const owner = application.owner ?? { kind: "application", applicationId: application.id, workspaceId: application.workspaceId };
@@ -409,7 +411,7 @@ export async function runWorkspaceClientAnalysis({
         const observedFiles = [];
         const expectedFiles = [...eligibleFiles];
         for (const [project, files] of groups) {
-          const lint = runWorkspaceClientLint({ root: repositoryRoot, config, applicationId: application.id,
+          const lint = await lintSession.lint({ applicationId: application.id,
             extensionPath, typescriptProject: project ? relative(repositoryRoot, path.resolve(repositoryRoot, project.path)) : null,
             files, timeoutMs: timeout });
           diagnostics.push(...lint.diagnostics);
@@ -438,5 +440,6 @@ export async function runWorkspaceClientAnalysis({
 
     // The resolved TS project graph supplies exact typed-file membership without invoking tsc.
   }
+  } finally { await lintSession.close(); }
   return { diagnostics, errors, execution };
 }
