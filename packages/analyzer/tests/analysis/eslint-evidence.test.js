@@ -22,6 +22,28 @@ afterEach(() => {
 });
 
 describe("ESLint per-rule execution evidence", () => {
+  it("keeps evidence identical when ESLint finishes the same files in a different order", () => {
+    vi.stubEnv(ESLINT_EVIDENCE_ENVIRONMENT_VARIABLE, "1");
+    const runs = [
+      { file: "src/z.js", rule: "z", complete: true },
+      { file: "src/a.js", rule: "z", complete: true },
+      { file: "src/a.js", rule: "a", complete: false },
+    ];
+    const record = (order) => {
+      for (const entry of order) {
+        const observation = beginRuleObservation({ filename: path.join(process.cwd(), entry.file) },
+          { ruleId: "BOUNDARY-001", executor: { ...executor, rule: entry.rule } });
+        if (entry.complete) observation.complete();
+      }
+      return drainRuleObservations();
+    };
+    const forward = record(runs);
+    expect(record([...runs].reverse())).toEqual(forward);
+    expect(forward).toHaveLength(3);
+    expect(forward.filter(({ status }) => status === "completed")).toHaveLength(2);
+    expect(forward.filter(({ status }) => status === "failed")).toHaveLength(1);
+  });
+
   it("records an observed exact file only after the rule completes", () => {
     vi.stubEnv(ESLINT_EVIDENCE_ENVIRONMENT_VARIABLE, "1");
     const file = path.join(process.cwd(), "src", "clean.js");

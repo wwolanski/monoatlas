@@ -56,7 +56,7 @@ export function beginRuleObservation(context, { ruleId, executor } = {}) {
 /** Drain observations accumulated in this ESLint child process. */
 export function drainRuleObservations() {
   const drained = observations.splice(0, observations.length);
-  return drained.map(({ ruleId, executor, file, reasons, completed }) => {
+  const records = drained.map(({ ruleId, executor, file, reasons, completed }) => {
     const uncertainty = [...reasons];
     const coverage = completed && uncertainty.length === 0 ? "observed" : "unknown";
     const description = coverage === "observed"
@@ -79,5 +79,12 @@ export function drainRuleObservations() {
       },
       error,
     });
+  });
+  // ESLint can finish files in a different order in fresh processes. The same
+  // observations must produce the same report and evidence fingerprint.
+  return records.sort((left, right) => {
+    const a = JSON.stringify(left);
+    const b = JSON.stringify(right);
+    return a < b ? -1 : a > b ? 1 : 0;
   });
 }

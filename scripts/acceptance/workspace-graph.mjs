@@ -21,7 +21,7 @@ const managerCases = [
 const evidence = { offline, artifacts: [], managers: [] };
 let passed = false;
 
-function run(command, args, cwd, acceptedStatuses = [0]) {
+function run(command, args, cwd, acceptedStatuses = [0], environment = {}) {
   const descriptor = typeof command === "object";
   const executable = descriptor ? command.executable : command;
   const commandArgs = descriptor ? [...command.args, ...args] : args;
@@ -30,7 +30,7 @@ function run(command, args, cwd, acceptedStatuses = [0]) {
     encoding: "utf8",
     maxBuffer: 32 * 1024 * 1024,
     timeout: 240_000,
-    env: { ...process.env, CI: "1", NO_COLOR: "1", npm_config_audit: "false", npm_config_fund: "false" },
+    env: { ...process.env, CI: "1", NO_COLOR: "1", npm_config_audit: "false", npm_config_fund: "false", ...environment },
   });
   if (result.error) throw result.error;
   assert.ok(acceptedStatuses.includes(result.status),
@@ -166,8 +166,8 @@ function snapshot(root) {
   return files;
 }
 
-function cliCommand(cli, root, cwd, args) {
-  const runResult = run(process.execPath, [cli, ...args, "--format", "json"], cwd, [0, 1]);
+function cliCommand(cli, root, cwd, args, environment = {}) {
+  const runResult = run(process.execPath, [cli, ...args, "--format", "json"], cwd, [0, 1], environment);
   let json;
   try {
     json = JSON.parse(runResult.stdout);
@@ -206,6 +206,45 @@ function canonicalRepositoryReport(report) {
   delete canonical.performance;
   if (canonical.graph && typeof canonical.graph === "object") delete canonical.graph.cache;
   return canonical;
+}
+
+function cacheFiles(cacheRoot) {
+  if (!fs.existsSync(cacheRoot)) return [];
+  return fs.readdirSync(cacheRoot).filter((name) => name.endsWith(".json")).sort()
+    .map((name) => ({ name, filename: path.join(cacheRoot, name) }));
+}
+
+function assertTypecheckCache(cacheRoot) {
+  const entries = cacheFiles(cacheRoot);
+  assert.ok(entries.length > 0, "typecheck must populate the isolated external cache");
+  for (const { name, filename } of entries) {
+    const entry = JSON.parse(fs.readFileSync(filename, "utf8"));
+    assert.equal(entry.schema, 1);
+    assert.equal(typeof entry.key, "string");
+    assert.match(entry.key, /^[a-f0-9]{64}$/);
+    assert.equal(name, `${entry.key}.json`);
+    assert.equal(typeof entry.buildInfo, "string");
+    assert.ok(entry.buildInfo.length > 0);
+    assert.equal(entry.integrity, createHash("sha256").update(entry.buildInfo).digest("hex"));
+  }
+  return entries;
+}
+
+function assertTypecheckEvidence(report, expectedDiagnostic) {
+  const contract = report.execution.records.find((record) =>
+    record.ruleId === "TYPECHECK-001" && record.executor?.provider === "typescript" &&
+    record.executor?.project === "packages/contracts/tsconfig.json");
+  assert.ok(contract, `typecheck must report per-project TYPECHECK-001 evidence: ${JSON.stringify(report.execution.records)}`);
+  assert.deepEqual(contract.owner, { kind: "package", packageId: "contracts", workspaceId: "contracts" });
+  assert.equal(contract.status, "completed");
+  if (expectedDiagnostic) {
+    assert.ok(report.diagnostics.some((diagnostic) => diagnostic.ruleId === "TYPECHECK-001" &&
+      diagnostic.provider?.rule === expectedDiagnostic), `Expected ${expectedDiagnostic}: ${JSON.stringify(report.diagnostics)}`);
+  } else {
+    assert.ok(!report.diagnostics.some((diagnostic) => diagnostic.ruleId === "TYPECHECK-001" && diagnostic.provider?.rule === "TS2322"),
+      "fixed contracts source must not retain TS2322");
+  }
+  return contract;
 }
 
 function assertDiagnostic(result, ruleId, file) {
@@ -346,7 +385,7 @@ try {
     config.tooling.tools.typecheck.enabled = true;
     jsonFile(root, configPath, config);
     const beforeTypecheck = snapshot(root);
-    const typecheck = cliCommand(cli, root, root, ["typecheck"]).json;
+    const typecheck = cliCommand(cli, root, root, ["typecheck"], { REPOATLAS_TYPECHECK_CACHE: "off" }).json;
     assertV2(typecheck, new Set(["typecheck"]));
     assert.deepEqual(snapshot(root), beforeTypecheck, `${manager.id} typecheck must not mutate source, config, lockfile, or emit artifacts`);
     const contractTypecheck = typecheck.execution.records.find((record) =>
@@ -357,6 +396,69 @@ try {
     assert.equal(contractTypecheck.status, "completed");
     assert.ok(!typecheck.errors.some(({ stage, owner }) => stage === "typecheck" && owner?.packageId === "contracts"),
       `${manager.id} contracts project must complete without owner-scoped errors: ${JSON.stringify(typecheck.errors)}`);
+
+    const typecheckCache = path.join(scratch, `${manager.id}-typecheck-cache`);
+    const cachedEnvironment = { REPOATLAS_TYPECHECK_CACHE: typecheckCache };
+    const cacheBeforeCold = snapshot(root);
+    const coldCache = cliCommand(cli, root, root, ["typecheck"], cachedEnvironment).json;
+    assertV2(coldCache, new Set(["typecheck"]));
+    assert.deepEqual(snapshot(root), cacheBeforeCold, `${manager.id} cold typecheck cache must not mutate the consumer`);
+    assertTypecheckEvidence(coldCache);
+    const coldEntries = assertTypecheckCache(typecheckCache);
+
+    const cacheBeforeWarm = snapshot(root);
+    const warmCache = cliCommand(cli, root, root, ["typecheck", "--workers", "2"], cachedEnvironment).json;
+    assertV2(warmCache, new Set(["typecheck"]));
+    assert.deepEqual(snapshot(root), cacheBeforeWarm, `${manager.id} warm typecheck cache must not mutate the consumer`);
+    assertTypecheckEvidence(warmCache);
+    assert.deepEqual(canonicalRepositoryReport(warmCache), canonicalRepositoryReport(coldCache),
+      `${manager.id} cold and warm typecheck cache reports must match`);
+    assert.equal(warmCache.evidenceFingerprint, coldCache.evidenceFingerprint,
+      `${manager.id} warm typecheck cache must preserve the evidence fingerprint`);
+
+    const cacheBeforeDisabled = snapshot(root);
+    const entriesBeforeDisabled = coldEntries.map(({ name, filename }) => [name, fs.readFileSync(filename, "utf8")]);
+    const disabledCache = cliCommand(cli, root, root, ["typecheck"], { REPOATLAS_TYPECHECK_CACHE: "off" }).json;
+    assertV2(disabledCache, new Set(["typecheck"]));
+    assert.deepEqual(snapshot(root), cacheBeforeDisabled, `${manager.id} disabled typecheck cache must not mutate the consumer`);
+    assert.deepEqual(cacheFiles(typecheckCache).map(({ name, filename }) => [name, fs.readFileSync(filename, "utf8")]), entriesBeforeDisabled,
+      `${manager.id} disabled typecheck cache must not read or rewrite the isolated cache`);
+    assertTypecheckEvidence(disabledCache);
+
+    for (const { filename } of coldEntries) fs.writeFileSync(filename, "corrupt typecheck cache entry\n");
+    const cacheBeforeCorrupt = snapshot(root);
+    const corruptCache = cliCommand(cli, root, root, ["typecheck"], cachedEnvironment).json;
+    assertV2(corruptCache, new Set(["typecheck"]));
+    assert.deepEqual(snapshot(root), cacheBeforeCorrupt, `${manager.id} corrupt typecheck cache recovery must not mutate the consumer`);
+    assertTypecheckEvidence(corruptCache);
+    assertTypecheckCache(typecheckCache);
+
+    for (const [name, report] of Object.entries({ warmCache, disabledCache, corruptCache })) {
+      assert.deepEqual(canonicalRepositoryReport(report), canonicalRepositoryReport(coldCache),
+        `${manager.id} ${name} report must match cold typecheck cache`);
+      assert.equal(report.evidenceFingerprint, coldCache.evidenceFingerprint,
+        `${manager.id} ${name} typecheck cache must preserve the evidence fingerprint`);
+    }
+
+    write(root, "packages/contracts/src/index.ts", "export const contractValue: string = 42;\n");
+    const beforeTypeError = snapshot(root);
+    const typeError = cliCommand(cli, root, root, ["typecheck"], cachedEnvironment).json;
+    assertV2(typeError, new Set(["typecheck"]));
+    assert.deepEqual(snapshot(root), beforeTypeError, `${manager.id} cached typecheck diagnostics must not emit consumer artifacts`);
+    assertTypecheckEvidence(typeError, "TS2322");
+
+    const beforeWarmTypeError = snapshot(root);
+    const warmTypeError = cliCommand(cli, root, root, ["typecheck"], cachedEnvironment).json;
+    assertV2(warmTypeError, new Set(["typecheck"]));
+    assert.deepEqual(snapshot(root), beforeWarmTypeError, `${manager.id} warm cached diagnostics must not emit consumer artifacts`);
+    assertTypecheckEvidence(warmTypeError, "TS2322");
+
+    write(root, "packages/contracts/src/index.ts", "export const contractValue: string = 'ready';\n");
+    const beforeFixedTypecheck = snapshot(root);
+    const fixedTypecheck = cliCommand(cli, root, root, ["typecheck"], cachedEnvironment).json;
+    assertV2(fixedTypecheck, new Set(["typecheck"]));
+    assert.deepEqual(snapshot(root), beforeFixedTypecheck, `${manager.id} fixed cached typecheck must not emit consumer artifacts`);
+    assertTypecheckEvidence(fixedTypecheck);
 
     config.tooling.tools.typecheck.enabled = false;
     config.tooling.tools.eslint.enabled = true;

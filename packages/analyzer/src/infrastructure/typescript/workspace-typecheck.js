@@ -1,5 +1,3 @@
-import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 
 import { createDiagnostic } from "#src/domain/diagnostics/diagnostic.js";
@@ -10,6 +8,7 @@ import {
   workspaceOwnerForPath, workspaceToolConfig, workspaceToolErrorMessage, workspaceToolStatusRecord, walkWorkspaceSourceFiles,
 } from "#src/infrastructure/repository/workspace-tool-support.js";
 import { buildWorkspaceProjectGraph, resolveWorkspaceTsc, workspaceReferenceOutputsExist } from "#src/infrastructure/typescript/workspace-projects.js";
+import { prepareTypecheckBuildInfo } from "#src/infrastructure/typescript/typecheck-cache.js";
 
 const TS_EXTENSIONS = new Set([".ts", ".tsx", ".mts", ".cts"]);
 const SOURCE_EXTENSIONS = new Set([".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts"]);
@@ -96,13 +95,22 @@ export function runWorkspaceTypecheck(root, config, inventory, timeoutMs, select
         status: "prerequisite-missing", kind: "projects", projects: [project.id], paths: projectFiles.map((file) => relativeWorkspacePath(root, file)), description: "No emit TypeScript check skipped because a referenced declaration prerequisite is missing.", error: { kind: "prerequisite", message } }));
       continue;
     }
+    let buildInfo;
     try {
       const runtime = resolveWorkspaceTsc(project);
-      const tsBuildInfoFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-tsbuildinfo-")), "project.tsbuildinfo");
-      const args = [runtime.bin, "--pretty", "false", "--noEmit", ...(project.parsed.options.incremental || project.parsed.options.composite ? ["--tsBuildInfoFile", tsBuildInfoFile] : []), "-p", project.id];
-      let result;
-      try { result = invokeWorkspaceTool(process.execPath, args, { root, timeoutMs, maxBuffer: 32 * 1024 * 1024 }); }
-      finally { fs.rmSync(path.dirname(tsBuildInfoFile), { recursive: true, force: true }); }
+      buildInfo = prepareTypecheckBuildInfo({ root, project, runtime, identity });
+      const args = [runtime.bin, "--pretty", "false", "--noEmit",
+        ...(buildInfo.incremental ? ["--incremental", "--assumeChangesOnlyAffectDirectDependencies", "false"] : []),
+        ...(buildInfo.incremental || project.parsed.options.incremental || project.parsed.options.composite ? ["--tsBuildInfoFile", buildInfo.filename] : []), "-p", project.id];
+      const invoke = () => invokeWorkspaceTool(process.execPath, args, { root, timeoutMs, maxBuffer: 32 * 1024 * 1024 });
+      let result = invoke();
+      // A structurally damaged compiler state may cause an internal error.
+      // Retry a cold compilation once; never retry timeouts or killed processes.
+      if (buildInfo.restored && !result.timedOut && !result.signal && result.status !== 0 &&
+          parseTypeScriptOutput(`${result.stdout ?? ""}\n${result.stderr ?? ""}`, root, project.id, runtime.version).length === 0) {
+        buildInfo.discard();
+        result = invoke();
+      }
       if (result.timedOut) {
         const message = (result.stderr || result.stdout || `TypeScript timed out for ${project.id}.`).trim();
         errors.push({ stage: "typecheck", message, owner, project: project.id });
@@ -113,6 +121,7 @@ export function runWorkspaceTypecheck(root, config, inventory, timeoutMs, select
       if (result.signal || ![0, 1, 2].includes(result.status)) throw new Error(output || `TypeScript terminated (${result.signal ?? result.status}).`);
       const parsed = parseTypeScriptOutput(output, root, project.id, runtime.version);
       if (result.status !== 0 && parsed.length === 0) throw new Error(output || `TypeScript exited ${result.status} without diagnostics.`);
+      buildInfo.commit();
       const found = parsed.filter((diagnostic) => {
         const file = diagnostic.location?.file;
         return !file || isRuleEnabled(controls, "TYPECHECK-001", file, { root });
@@ -123,7 +132,7 @@ export function runWorkspaceTypecheck(root, config, inventory, timeoutMs, select
       const message = workspaceToolErrorMessage(error);
       errors.push({ stage: "typecheck", message, owner, project: project.id });
       records.push(workspaceToolStatusRecord({ executor: { ...typecheckExecutor, project: project.id }, owner, status: "failed", kind: "projects", projects: [project.id], paths: projectFiles.map((file) => relativeWorkspacePath(root, file)), description: "TypeScript project did not produce a complete result.", error: { kind: "execution", message } }));
-    }
+    } finally { buildInfo?.close(); }
   }
   for (const ownerNode of inventory.nodes.filter((node) => node.managed !== false)) {
     if (selectedWorkspaceIds && !selectedWorkspaceIds.has(ownerNode.id)) continue;
