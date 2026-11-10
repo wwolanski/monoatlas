@@ -23,7 +23,7 @@ export function RepositoryOwnerEditor({ config, inspection, onEdit }: Repository
   const workspace = workspaceId ? config.workspaces[workspaceId] : null;
   const [root, setRoot] = useState(workspace?.root ?? "");
   const [units, setUnits] = useState(app?.units.join(", ") ?? "");
-  return <div className={styles.stack}>
+  return <div className={`${styles.editor} ${styles.stack}`}>
     <h2>{applicationId ?? packageId ?? "Repository"}{inspection.unitId ? ` / ${inspection.unitId}` : ""}{inspection.role ? ` / ${inspection.role}` : ""}</h2>
     <p><strong>{inspection.profile?.id ?? inspection.status}</strong> · role {inspection.role ?? "none"} · analysis not-run</p>
     <p className={styles.note}>{inspection.role === "ui" ? "Client UI presents React components, hooks and view models." : inspection.role === "presentation" ? "Server presentation owns inbound transport, validation and serialization." : "Select a unit or a role to inspect local choices. The model describes declared boundaries; files are not observed in the browser."}</p>

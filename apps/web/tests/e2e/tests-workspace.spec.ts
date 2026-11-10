@@ -2,6 +2,8 @@ import { readFile } from "node:fs/promises";
 
 import { expect, test } from "@playwright/test";
 
+import { createActiveClientSeedDesign, readRepositoryDesign } from "./helpers.js";
+
 test("application identity derives test paths and exports application-scoped choices", async ({ page }) => {
   await page.goto("/structure.html");
 
@@ -45,10 +47,8 @@ test("application identity derives test paths and exports application-scoped cho
   const downloadPromise = page.waitForEvent("download");
   await dialog.getByRole("button", { name: "Download design JSON" }).click();
   const download = await downloadPromise;
-  const design = JSON.parse(await readFile(await download.path(), "utf8")) as {
-    applications: Record<string, { kind: string; root: string; testing: { coverage: string } }>;
-    paths: Record<string, string | null>;
-  };
+  const { config: repositoryConfig } = readRepositoryDesign(await readFile(await download.path(), "utf8"));
+  const design = createActiveClientSeedDesign(repositoryConfig);
   expect(design.applications).toEqual({ storefront: { kind: "react-client", root: "apps/storefront", testing: {
     runner: "vitest", layout: "mirrored", environment: "jsdom", coverage: "none",
   } } });
@@ -58,6 +58,7 @@ test("application identity derives test paths and exports application-scoped cho
 test("invalid application drafts stay visible while Tests uses the last valid projection", async ({ page }) => {
   await page.goto("/structure.html");
   const configuration = page.getByRole("complementary", { name: "Configuration" });
+  const designError = configuration.getByRole("region", { name: "Configuration scope", exact: true }).getByRole("alert");
   const preview = page.getByRole("button", { name: "Preview seed" });
 
   await configuration.getByRole("tab", { name: "Project" }).click();
@@ -65,11 +66,11 @@ test("invalid application drafts stay visible while Tests uses the last valid pr
   const root = configuration.getByRole("textbox", { name: "Application root" });
   await identity.fill("Invalid Identity");
   await expect(identity).toHaveAttribute("aria-invalid", "true");
-  await expect(configuration.getByRole("alert")).toContainText("Invalid application identity");
+  await expect(designError).toContainText("Invalid application identity");
   await expect(preview).toBeDisabled();
 
   await configuration.getByRole("tab", { name: "Tests" }).click();
-  await expect(configuration.getByRole("alert")).toContainText("Invalid application identity");
+  await expect(designError).toContainText("Invalid application identity");
   await expect(configuration).toContainText("client/tests");
   await expect(preview).toBeDisabled();
 
@@ -77,11 +78,11 @@ test("invalid application drafts stay visible while Tests uses the last valid pr
   await identity.fill("client");
   await root.fill("../outside");
   await expect(root).toHaveAttribute("aria-invalid", "true");
-  await expect(configuration.getByRole("alert")).toContainText("applications.client.root");
+  await expect(designError).toContainText("applications.client.root");
   await expect(preview).toBeDisabled();
 
   await configuration.getByRole("tab", { name: "Tests" }).click();
-  await expect(configuration.getByRole("alert")).toContainText("applications.client.root");
+  await expect(designError).toContainText("applications.client.root");
   await expect(configuration).toContainText("client/tests");
   await expect(preview).toBeDisabled();
 
@@ -114,8 +115,7 @@ test("disables Vitest management while keeping browser journeys independently se
   const downloadPromise = page.waitForEvent("download");
   await dialog.getByRole("button", { name: "Download design JSON" }).click();
   const download = await downloadPromise;
-  const design = JSON.parse(await readFile(await download.path(), "utf8")) as {
-    applications: Record<string, { testing: unknown }>;
-  };
+  const { config: repositoryConfig } = readRepositoryDesign(await readFile(await download.path(), "utf8"));
+  const design = createActiveClientSeedDesign(repositoryConfig);
   expect(design.applications.client.testing).toBeNull();
 });

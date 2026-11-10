@@ -52,11 +52,14 @@ for (const width of [1280, 1440, 1920]) {
     await page.goto("/structure.html");
     const sidebar = page.getByRole("complementary", { name: "Configuration", exact: true });
     const shell = sidebar.getByTestId("configuration-shell");
+    const scopeControl = sidebar.getByRole("region", { name: "Configuration scope", exact: true });
     const sidebarBounds = (await sidebar.boundingBox())!;
+    const scopeBounds = (await scopeControl.boundingBox())!;
     const shellBounds = (await shell.boundingBox())!;
     expect(Math.abs(shellBounds.x - sidebarBounds.x)).toBeLessThan(1);
     expect(Math.abs(shellBounds.y - sidebarBounds.y)).toBeLessThan(1);
-    expect(Math.abs(shellBounds.height - sidebarBounds.height)).toBeLessThan(1);
+    expect(scopeBounds.height).toBeLessThanOrEqual(64);
+    expect(Math.abs(shellBounds.y + shellBounds.height - sidebarBounds.y - sidebarBounds.height)).toBeLessThan(1);
     expect(Math.abs(shellBounds.width - sidebarBounds.width)).toBeLessThan(2);
     if (width >= 1600) expect(shellBounds.width).toBeGreaterThan(360);
 
@@ -89,8 +92,9 @@ for (const width of [1280, 1440, 1920]) {
     const openSidebarBounds = (await sidebar.boundingBox())!;
     expect(Math.abs(panelBounds.x - shellBounds.x - shellBounds.width)).toBeLessThan(1);
     expect(Math.abs(panelBounds.width - shellBounds.width)).toBeLessThan(1);
-    expect(panelBounds.x + panelBounds.width).toBeLessThanOrEqual(openSidebarBounds.x + openSidebarBounds.width + 1);
+    expect(Math.abs(panelBounds.y - openSidebarBounds.y)).toBeLessThan(1);
     expect(Math.abs(panelBounds.height - openSidebarBounds.height)).toBeLessThan(1);
+    expect(panelBounds.x + panelBounds.width).toBeLessThanOrEqual(openSidebarBounds.x + openSidebarBounds.width + 1);
 
     const cardBounds = (await content.getByRole("article").first().boundingBox())!;
     const leftInset = cardBounds.x - panelBounds.x;

@@ -1,6 +1,78 @@
 import { expect } from "@playwright/test";
+import { createSeedDesign, readRepositoryDesign as validateRepositoryDesign } from "@repoatlas/analyzer/architecture";
 
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
+import type { ArchitectureInput, ClientTestingOptions, RepositoryDesign, RepositoryModelConfig, SeedDesign, SeedRuntime, SeedSelection } from "@repoatlas/analyzer/architecture";
+
+export interface ReadRepositoryDesignResult {
+  document: RepositoryDesign;
+  config: RepositoryModelConfig;
+}
+
+export function readRepositoryDesign(source: string): ReadRepositoryDesignResult {
+  const document = JSON.parse(source) as RepositoryDesign;
+  expect(document).toMatchObject({
+    apiVersion: "repoatlas.repository-design/v1",
+    catalogVersion: 1,
+    config: expect.any(Object),
+  });
+  return { document, config: validateRepositoryDesign(document) };
+}
+
+export function createActiveClientSeedDesign(config: RepositoryModelConfig, applicationId?: string): SeedDesign {
+  const selected = applicationId
+    ? [applicationId, config.applications[applicationId]] as const
+    : Object.entries(config.applications).find(([, application]) => application.profile.id === "react-client");
+  const [id, application] = selected ?? [];
+  if (!id || !application || application.profile.id !== "react-client") {
+    throw new Error(`Repository design has no React client application${applicationId ? ` "${applicationId}"` : ""}.`);
+  }
+  const workspace = config.workspaces[application.workspaceId];
+  if (!workspace) throw new Error(`React client "${id}" has no declared workspace.`);
+  const scaffolding = application.scaffolding as { runtime?: SeedRuntime; selection?: SeedSelection } | null;
+  const tooling = config.tooling as { paths?: { packages?: string | null } };
+  return createSeedDesign({
+    runtime: scaffolding?.runtime ?? "react-vite",
+    featureNames: [...application.units],
+    architecture: (application.architecture ?? {}) as ArchitectureInput,
+    applications: { [id]: { kind: "react-client", root: workspace.root, testing: application.testing as ClientTestingOptions | null } },
+    paths: { packages: tooling.paths?.packages ?? null },
+    ...(scaffolding?.selection ? { selection: scaffolding.selection } : {}),
+  });
+}
+
+export async function openRepositoryActions(page: Page): Promise<void> {
+  const trigger = page.locator('button[aria-label="Repository actions"]');
+  if (await trigger.getAttribute("aria-expanded") !== "true") await trigger.click();
+  await expect(trigger).toHaveAttribute("aria-expanded", "true");
+}
+
+export async function closeRepositoryActions(page: Page): Promise<void> {
+  const trigger = page.locator('button[aria-label="Repository actions"]');
+  const exportItem = page.getByRole("menuitem", { name: "Export repository design", exact: true });
+  if (await trigger.getAttribute("aria-expanded") === "true") {
+    await page.keyboard.press("Escape");
+    await expect(trigger).toHaveAttribute("aria-expanded", "false");
+    await expect(exportItem).toBeHidden();
+  }
+}
+
+export async function repositoryDesignExportLink(page: Page): Promise<Locator> {
+  await openRepositoryActions(page);
+  return page.getByRole("menuitem", { name: "Export repository design", exact: true });
+}
+
+export async function openRepositoryConfiguration(page: Page): Promise<Locator> {
+  const editor = page.getByRole("textbox", { name: "Repository configuration", exact: true });
+  if (await editor.count() === 0) {
+    await openRepositoryActions(page);
+    const editItem = page.getByRole("menuitem", { name: "Edit configuration JSON…", exact: true });
+    await expect(editItem).toBeVisible();
+    await editItem.click();
+    await expect(editor).toBeVisible();
+  }
+  return editor;
+}
 
 export async function setSwitchState(page: Page, name: string, enabled: boolean): Promise<void> {
   const toggle = page.getByRole("switch", { name, exact: true });

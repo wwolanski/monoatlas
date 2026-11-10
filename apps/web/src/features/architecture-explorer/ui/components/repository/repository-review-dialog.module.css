@@ -1,0 +1,38 @@
+.dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(1120px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow: hidden;
+  padding: 0;
+}
+
+.heading {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--gray-a5);
+}
+
+.titleGroup h1 {
+  margin: 0;
+}
+
+.titleGroup {
+  display: grid;
+  gap: 4px;
+}
+
+.description {
+  margin: 0;
+  color: var(--gray-11);
+  font-size: 12px;
+}
+
+.body {
+  min-height: 0;
+  overflow: auto;
+}

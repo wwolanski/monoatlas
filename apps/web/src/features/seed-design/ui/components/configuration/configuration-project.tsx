@@ -6,9 +6,8 @@ import { StatusBadge } from "@web/shared/ui/components/fields.js";
 
 import layoutStyles from "@web/features/seed-design/ui/components/configuration/configuration-layout.module.css";
 import type { ConfigurationProps } from "@web/features/seed-design/ui/components/configuration/configuration-panel.types.js";
-import { RepositoryModelEditor } from "@web/features/seed-design/ui/components/configuration/repository-model-editor.js";
 
-export function ConfigurationProject({ featureNames, featureName, setFeatureName, selectFeatureName, addFeature, removeFeature, applications, paths, project, setRootEnabled, setApplicationIdentity, setApplicationRoot, projectionError }: ConfigurationProps): ReactElement {
+export function ConfigurationProject({ featureNames, featureName, setFeatureName, selectFeatureName, addFeature, removeFeature, applications, project, setApplicationIdentity, setApplicationRoot, projectionError, applicationContract }: ConfigurationProps): ReactElement {
   const [newFeatureName, setNewFeatureName] = useState("");
   const featureNameFormatIsValid = /^[a-zA-Z][a-zA-Z0-9_-]*$/.test(featureName.trim());
   const featureNameIsReserved = ["__proto__", "constructor", "prototype", "repository", "feature-template"].includes(featureName.trim());
@@ -33,13 +32,11 @@ export function ConfigurationProject({ featureNames, featureName, setFeatureName
       <p className={layoutStyles["configuration-field-hint"]} id="application-hint">One React application owns its identity, source, feature and test paths.</p>
       <dl data-testid="application-derived-paths" className={`${layoutStyles["application-derived-paths"]}`}><div><dt>Source</dt><dd><code>{project.design.paths.source}</code></dd></div><div><dt>Features</dt><dd><code>{project.design.paths.features}</code></dd></div><div><dt>Client tests</dt><dd><code>{project.design.paths.tests}</code></dd></div></dl>
       <p className={layoutStyles["configuration-field-hint"]} id="application-root-hint">Source, feature and test folders are derived from the application root.</p>
-      <p className={layoutStyles["configuration-field-hint"]}>Choose optional shared project roots.</p>
-      <label className={`${layoutStyles["root-toggle"]}`}><span>packages/</span><input type="checkbox" aria-label="Include packages root" checked={paths.packages !== null} onChange={(event) => setRootEnabled("packages", event.target.checked)} /></label>
     </section>
     <section className={`${layoutStyles["configuration-section"]} ${layoutStyles["project-runtime-section"]}`}><h3 className={layoutStyles["configuration-section-label"]}>APPLICATION PLATFORM</h3>
       <div className={`${layoutStyles["profile-card"]}`}><div><strong>React + Vite + TypeScript</strong><span>Runnable application foundation</span></div><StatusBadge>fixed</StatusBadge></div>
       <p className={layoutStyles["configuration-field-hint"]}>Every seed includes this application platform. Architecture choices and optional integrations remain configurable.</p>
     </section>
-    <RepositoryModelEditor project={project} />
+    {applicationContract && <section className={layoutStyles["configuration-section"]}><h3 className={layoutStyles["configuration-section-label"]}>APPLICATION CONTRACT</h3>{applicationContract}</section>}
   </>;
 }

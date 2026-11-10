@@ -3,12 +3,14 @@ import type { ArchitectureExplorerTreeView, ArchitectureExplorerUIState } from "
 import type { ArchitectureImportModel, ArchitectureReferenceNode, DecisionReferenceArchitecture, SeedProject, SeedProjectEntry } from "@repoatlas/analyzer/architecture";
 
 
-export function selectActiveReference(project: SeedProject, activeFeatureName: string): DecisionReferenceArchitecture | undefined {
+type ExplorerProject = Pick<SeedProject, "entries" | "references">;
+
+export function selectActiveReference(project: ExplorerProject, activeFeatureName: string): DecisionReferenceArchitecture | undefined {
   return project.references.find((reference) => reference.nodes.some((node) =>
     node.role === "feature" && node.path.endsWith(`/${activeFeatureName}`))) ?? project.references[0];
 }
 
-export function selectProjectTreeEntries(project: SeedProject): ArchitectureReferenceNode[] {
+export function selectProjectTreeEntries(project: ExplorerProject): ArchitectureReferenceNode[] {
   return project.entries.map((entry) => ({
     ...entry,
     provenance: entry.provenance?.map((origin) => ({ ...origin })) ?? [],
@@ -44,14 +46,13 @@ interface ArchitectureExplorerSelection {
 
 export function selectArchitectureExplorerSelection(
   state: ArchitectureExplorerUIState,
-  project: SeedProject,
+  project: ExplorerProject,
   activeFeatureName: string,
   activeReference: SeedProject["references"][number] | undefined,
 ): ArchitectureExplorerSelection {
-  const requestedReference = project.references.find((reference) => reference.nodes.some((node) =>
-      node.role === "feature" && node.owner === state.selectedOwner)) ?? activeReference;
+  const requestedReference = project.references.find((reference) => reference.nodes.some((node) => node.path === state.selectedPath)) ?? activeReference;
   const requestedReferenceNode = requestedReference?.nodes.find((node) => node.path === state.selectedPath);
-  const requestedEntry = project.entries.find((entry) => entry.path === state.selectedPath && entry.owner === state.selectedOwner);
+  const requestedEntry = project.entries.find((entry) => entry.path === state.selectedPath);
   const selectedEntry = requestedEntry ??
     (requestedReferenceNode ? undefined : project.entries.find((entry) => entry.owner === activeFeatureName && entry.role === "feature") ?? project.entries[0]);
   const selectedReference = requestedEntry || requestedReferenceNode ? requestedReference : activeReference;

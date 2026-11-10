@@ -1,4 +1,4 @@
-import { createRepositoryDesign, createSeedDesign, createSeedProject, createServerArchitecture, getRepositoryModelReference, materializeArchitecture, readRepositoryDesign, renderPackageBlueprint, repositoryModelConfigSchema } from "@repoatlas/analyzer/architecture";
+import { createRepositoryDesign, createServerArchitecture, getRepositoryModelReference, materializeArchitecture, readRepositoryDesign, renderPackageBlueprint, repositoryModelConfigSchema } from "@repoatlas/analyzer/architecture";
 
 import type { RepositoryDraftProjection } from "@web/features/seed-design/domain/repository-draft.types.js";
 
@@ -9,15 +9,6 @@ interface RepositoryNavigationEntry {
   label: string;
   kind: string;
   depth: number;
-}
-
-export function initialRepositoryConfig(): RepositoryModelConfig {
-  const project = createSeedProject(createSeedDesign());
-  const file = project.entries.find((entry) => entry.path === ".repoatlas/config.yaml");
-  if (!file?.content) throw new Error("The seed has no repository configuration.");
-  const config = JSON.parse(file.content) as RepositoryModelConfig;
-  getRepositoryModelReference(config);
-  return config;
 }
 
 export function projectRepositoryDraft(text: string): RepositoryDraftProjection {

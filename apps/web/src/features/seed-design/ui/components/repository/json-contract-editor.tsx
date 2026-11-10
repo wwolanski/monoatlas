@@ -1,22 +1,66 @@
-import { useState, type ReactElement } from "react";
+import { useState, type FormEvent, type ReactElement } from "react";
 
 import styles from "@web/features/seed-design/ui/components/repository/repository-designer.module.css";
 
 interface JsonContractEditorProps { label: string; value: unknown; onSave: (value: unknown) => void; }
 
+const serialize = (value: unknown): string => JSON.stringify(value, null, 2) ?? "null";
+
 export function JsonContractEditor({ label, value, onSave }: JsonContractEditorProps): ReactElement {
-  const [text, setText] = useState(() => JSON.stringify(value, null, 2));
+  const source = serialize(value);
+  const [observedSource, setObservedSource] = useState(source);
+  const [text, setText] = useState(source);
+  const [dirty, setDirty] = useState(false);
+  const [stale, setStale] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // A pristine editor follows canonical updates. A dirty editor keeps its draft
+  // and requires an explicit reload before it can save over a newer contract.
+  if (source !== observedSource) {
+    setObservedSource(source);
+    if (dirty) setStale(true);
+    else {
+      setText(source);
+      setStale(false);
+      setError(null);
+    }
+  }
+
+  const reload = (): void => {
+    setObservedSource(source);
+    setText(source);
+    setDirty(false);
+    setStale(false);
+    setError(null);
+  };
+
+  const save = (event: FormEvent<HTMLFormElement>): void => {
+    event.preventDefault();
+    if (stale) return;
+    try {
+      const parsed: unknown = JSON.parse(text);
+      onSave(parsed);
+      setText(serialize(parsed));
+      setDirty(false);
+      setError(null);
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : String(failure));
+    }
+  };
+
   return <details className={styles.card}>
     <summary>{label}</summary>
-    <form className={styles.stack} onSubmit={(event) => {
-      event.preventDefault();
-      try { const parsed: unknown = JSON.parse(text); onSave(parsed); setError(null); }
-      catch (failure) { setError(failure instanceof Error ? failure.message : String(failure)); }
-    }}>
-      <label className={styles.field}>{label}<textarea spellCheck={false} value={text} onChange={(event) => setText(event.target.value)} /></label>
+    <form className={styles.stack} onSubmit={save}>
+      <label className={styles.field}>{label}<textarea spellCheck={false} value={text} onChange={(event) => {
+        const next = event.target.value;
+        setText(next);
+        setDirty(next !== source);
+        if (next === source) { setStale(false); setError(null); }
+      }} /></label>
+      {stale && <p role="alert">The contract changed elsewhere. Reload the contract before saving this draft.</p>}
       {error && <p role="alert">{error}</p>}
-      <button type="submit">Save {label.toLowerCase()}</button>
+      {stale && <button type="button" onClick={reload}>Reload contract</button>}
+      <button type="submit" disabled={stale}>Save {label.toLowerCase()}</button>
     </form>
   </details>;
 }

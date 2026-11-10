@@ -1,6 +1,7 @@
 .configuration-overview { display: flex; flex: 1; flex-direction: column; min-height: 0; }
 .configuration-panels { display: flex; height: 100%; min-height: 0; overflow: hidden; }
 .configuration-shell { position: relative; z-index: 1; display: flex; flex: 0 0 var(--configuration-width, 360px); flex-direction: column; height: 100%; min-height: 0; min-width: 0; background: #fafbfc; }
+.configuration-body { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 0; }
 .configuration-panel-heading { flex-shrink: 0; padding: 20px 18px 14px; }
 .configuration-owner { display: flex; align-items: center; gap: 12px; padding: 0 18px 16px; color: var(--muted); font-size: 11px; }
 .configuration-owner select { flex: 1; min-width: 0; padding: 6px 8px; background: white; border: 1px solid var(--border); border-radius: 6px; color: var(--text); font: 11px var(--font-mono); }

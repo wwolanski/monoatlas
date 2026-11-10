@@ -1,4 +1,3 @@
-import type { SeedDesign } from "@repoatlas/analyzer/architecture";
 import { expect, test } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 
@@ -6,7 +5,7 @@ import type { Locator, Page, TestInfo } from "@playwright/test";
 import { createReferenceArchitecture } from "@repoatlas/analyzer/architecture";
 import { lintMessageRegistry } from "@repoatlas/analyzer/registry";
 
-import { setSwitchState } from "./helpers.js";
+import { createActiveClientSeedDesign, readRepositoryDesign, setSwitchState } from "./helpers.js";
 
 const STRUCTURE_URL = "/structure.html";
 const RULES_URL = "/index.html";
@@ -72,7 +71,8 @@ test.describe("repository structure explorer", () => {
     const downloadPromise = page.waitForEvent("download");
     await dialog.getByRole("button", { name: "Download design JSON" }).click();
     const download = await downloadPromise;
-    const design = JSON.parse(await readFile(await download.path(), "utf8")) as SeedDesign;
+    const { config: repositoryConfig } = readRepositoryDesign(await readFile(await download.path(), "utf8"));
+    const design = createActiveClientSeedDesign(repositoryConfig);
     expect(design.applications).toMatchObject({ storefront: { kind: "react-client", root: "apps/storefront", testing: {
       runner: "vitest", layout: "mirrored", environment: "jsdom", coverage: "v8",
     } } });
@@ -149,12 +149,13 @@ test.describe("repository structure explorer", () => {
     const downloadPromise = page.waitForEvent("download");
     await dialog.getByRole("button", { name: "Download design JSON" }).click();
     const download = await downloadPromise;
-    const design = JSON.parse(await readFile(await download.path(), "utf8")) as SeedDesign;
+    const { config: repositoryConfig } = readRepositoryDesign(await readFile(await download.path(), "utf8"));
+    const design = createActiveClientSeedDesign(repositoryConfig);
     const reference = createReferenceArchitecture({ architecture: design.architecture, paths: design.paths, featureName: "orders" });
     expect(reference.decisionRecord.find(({ id }) => id === "ui-state-engine"))
-      .toMatchObject({ value: "react", active: true, source: "blueprint" });
+      .toMatchObject({ value: "react", active: true, source: "feature" });
     expect(reference.decisionRecord.find(({ id }) => id === "ui-state-binding"))
-      .toMatchObject({ value: "hooks", active: true, source: "blueprint" });
+      .toMatchObject({ value: "hooks", active: true, source: "feature" });
     expect(reference.decisionRecord.find(({ id }) => id === "ui-state-selectors"))
       .toMatchObject({ value: "directory", active: true });
   });
@@ -257,7 +258,8 @@ test.describe("repository structure explorer", () => {
     const downloadPromise = page.waitForEvent("download");
     await dialog.getByRole("button", { name: "Download design JSON" }).click();
     const download = await downloadPromise;
-    const design = JSON.parse(await readFile(await download.path(), "utf8")) as SeedDesign;
+    const { config: repositoryConfig } = readRepositoryDesign(await readFile(await download.path(), "utf8"));
+    const design = createActiveClientSeedDesign(repositoryConfig);
     expect(design.architecture.features.orders.decisions["workflow-engine"]).toBe("xstate");
     expect(design.architecture.features.orders.decisions["state-engine"]).not.toBe("zustand");
     await dialog.getByRole("button", { name: "Close seed preview" }).click();
@@ -297,7 +299,8 @@ test.describe("repository structure explorer", () => {
     const downloadPromise = page.waitForEvent("download");
     await dialog.getByRole("button", { name: "Download design JSON" }).click();
     const download = await downloadPromise;
-    const design = JSON.parse(await readFile(await download.path(), "utf8")) as SeedDesign;
+    const { config: repositoryConfig } = readRepositoryDesign(await readFile(await download.path(), "utf8"));
+    const design = createActiveClientSeedDesign(repositoryConfig);
     expect(design.architecture.features.orders.decisions["ui-state-engine"]).toBe("zustand");
     expect(design.architecture.features.orders.decisions["ui-state-subscriptions"]).toBe("atomic");
     const reference = createReferenceArchitecture({ architecture: design.architecture, paths: design.paths, featureName: "orders" });
@@ -379,7 +382,8 @@ test.describe("repository structure explorer", () => {
     const downloadPromise = page.waitForEvent("download");
     await dialog.getByRole("button", { name: "Download design JSON" }).click();
     const download = await downloadPromise;
-    const design = JSON.parse(await readFile(await download.path(), "utf8")) as SeedDesign;
+    const { config: repositoryConfig } = readRepositoryDesign(await readFile(await download.path(), "utf8"));
+    const design = createActiveClientSeedDesign(repositoryConfig);
     const reference = createReferenceArchitecture({ architecture: design.architecture, paths: design.paths, featureName: "orders" });
     expect(design.architecture.features.orders.decisions).toMatchObject({
       "ui-model": "colocated",
@@ -387,7 +391,7 @@ test.describe("repository structure explorer", () => {
       "ui-model-formatters": "colocated",
     });
     expect(reference.decisionRecord.find(({ id }) => id === "ui-hooks"))
-      .toMatchObject({ value: "directory", active: true, source: "blueprint" });
+      .toMatchObject({ value: "directory", active: true, source: "feature" });
     expect(design.architecture.extensions["ui-state"]).toBe(true);
   });
 
@@ -412,14 +416,15 @@ test.describe("repository structure explorer", () => {
     const downloadPromise = page.waitForEvent("download");
     await dialog.getByRole("button", { name: "Download design JSON" }).click();
     const download = await downloadPromise;
-    const design = JSON.parse(await readFile(await download.path(), "utf8")) as SeedDesign;
+    const { config: repositoryConfig } = readRepositoryDesign(await readFile(await download.path(), "utf8"));
+    const design = createActiveClientSeedDesign(repositoryConfig);
     const reference = createReferenceArchitecture({ architecture: design.architecture, paths: design.paths, featureName: "orders" });
     expect(design.architecture.features.orders.decisions).toMatchObject({
       "ui-local-state": "components-and-hooks",
       "ui-state-engine": "zustand",
     });
     expect(reference.decisionRecord.find(({ id }) => id === "ui-hooks"))
-      .toMatchObject({ value: "directory", active: true, source: "blueprint" });
+      .toMatchObject({ value: "directory", active: true, source: "feature" });
   });
 
   test("clears profiles and dependent cache settings in every feature when backend integration is disabled", async ({ page }) => {
@@ -586,7 +591,7 @@ test.describe("repository structure explorer", () => {
 
     await page.getByRole("button", { name: /Preview seed/ }).click();
     const dialog = page.getByRole("dialog", { name: "Start with this structure" });
-    await expect(dialog.getByTestId("seed-command-preview")).toContainText('"apiVersion": "repoatlas.seed-design/v1"');
+    await expect(dialog.getByTestId("seed-command-preview")).toContainText('"apiVersion": "repoatlas.repository-design/v1"');
     await expect(dialog.getByTestId("seed-command-preview")).toContainText('"backend-integration": {');
     await expect(dialog.getByTestId("seed-command-preview")).toContainText('"preset": "simple"');
     await expect(dialog.getByTestId("seed-command-preview")).toContainText('"api-operations": "read-write"');
@@ -868,7 +873,7 @@ test.describe("repository structure explorer", () => {
     await page.getByRole("button", { name: "Preview seed" }).click();
     const seedDialog = page.getByRole("dialog", { name: "Start with this structure" });
     await expect(seedDialog).toBeVisible();
-    await expect(seedDialog).toContainText('"apiVersion": "repoatlas.seed-design/v1"');
+    await expect(seedDialog).toContainText('"apiVersion": "repoatlas.repository-design/v1"');
     await expect(seedDialog).toContainText('"billing"');
     await expect(seedDialog).toContainText('"backend-integration": true');
     await expect(seedDialog).toContainText('"api-contracts": "dto"');
@@ -914,7 +919,13 @@ test.describe("repository structure explorer", () => {
     await configuration.getByRole("combobox", { name: "Active feature", exact: true }).selectOption("orders");
     await selectConfigurationCategory(page, "Project");
     await expect(configuration.getByRole("checkbox", { name: "Include starter client/src/assets", exact: true })).toBeChecked();
-    await configuration.getByRole("checkbox", { name: "Include packages root" }).check();
+    await page.getByRole("button", { name: "Add application or package", exact: true }).click();
+    const addOwner = page.getByRole("dialog", { name: "Add application or package", exact: true });
+    await expect(addOwner).toBeVisible();
+    await page.getByRole("textbox", { name: "New owner ID", exact: true }).fill("shared-utils");
+    await page.getByLabel("New owner kind", { exact: true }).selectOption("pure");
+    await addOwner.getByRole("button", { name: "Add", exact: true }).click();
+    await expect(addOwner).toHaveCount(0);
     await configuration.getByRole("combobox", { name: "Active feature", exact: true }).selectOption("billing");
     await selectConfigurationCategory(page, "Seed");
     await configuration.getByRole("checkbox", { name: "Include inventory reservation example for billing" }).check();
@@ -941,12 +952,15 @@ test.describe("repository structure explorer", () => {
     const downloadPromise = page.waitForEvent("download");
     await dialog.getByRole("button", { name: "Download design JSON" }).click();
     const download = await downloadPromise;
-    const design = JSON.parse(await readFile(await download.path(), "utf8")) as SeedDesign;
+    const { config: repositoryConfig } = readRepositoryDesign(await readFile(await download.path(), "utf8"));
+    const design = createActiveClientSeedDesign(repositoryConfig);
     expect(design.featureNames).toEqual(["billing", "orders"]);
     expect(design.applications.client).toMatchObject({ kind: "react-client", root: "client", testing: { runner: "vitest", layout: "mirrored", environment: "jsdom", coverage: "v8" } });
     expect(design.selection.excluded).toContainEqual({ nodeId: "feature.storage-file", owner: "orders" });
     expect(design.selection.examples).toContainEqual({ id: "inventory-reservation", owner: "billing" });
-    expect(design.paths.packages).toBe("packages");
+    expect(repositoryConfig.packages["shared-utils"]).toMatchObject({ contract: { kind: "pure" } });
+    expect(repositoryConfig.workspaces[repositoryConfig.packages["shared-utils"].workspaceId].root).toMatch(/^packages\//);
+    expect(design.paths.packages).toBeNull();
     expect(design.paths.tests).toBe("client/tests");
     expect(design.architecture.features.orders.presets?.["backend-integration"]?.preset).toBe("simple");
     expect(design.architecture.features.billing.presets?.["backend-integration"]?.preset).toBe("advanced");
@@ -1020,15 +1034,16 @@ test.describe("repository structure explorer", () => {
     await expect(dialog).toContainText("npm test");
     await expect(dialog).toContainText("npm run build");
     await expect(dialog).toContainText("npm run check");
-    await expect(dialog).toContainText("RepoAtlas exports the files and dependency versions; you run the installation and project commands yourself.");
+    await expect(dialog).toContainText("This command carries the complete repository: applications, packages, architecture choices and seed selections.");
 
     const downloadPromise = page.waitForEvent("download");
     await dialog.getByRole("button", { name: "Download design JSON" }).click();
     const download = await downloadPromise;
-    const design = JSON.parse(await readFile(await download.path(), "utf8")) as SeedDesign;
+    const { document, config: repositoryConfig } = readRepositoryDesign(await readFile(await download.path(), "utf8"));
+    const design = createActiveClientSeedDesign(repositoryConfig);
     const command = await dialog.getByTestId("seed-command-preview").innerText();
     const commandDesign = command.split("\n").slice(1, -1).join("\n");
-    expect(JSON.parse(commandDesign)).toEqual(design);
+    expect(JSON.parse(commandDesign)).toEqual(document);
     expect(design.runtime).toBe("react-vite");
     expect(design.featureNames).toEqual(["orders"]);
     expect(design.architecture.blueprint).toBe("feature-layered");
@@ -1053,7 +1068,8 @@ test.describe("repository structure explorer", () => {
     const downloadPromise = page.waitForEvent("download");
     await dialog.getByRole("button", { name: "Download design JSON" }).click();
     const download = await downloadPromise;
-    const design = JSON.parse(await readFile(await download.path(), "utf8")) as SeedDesign;
+    const { config: repositoryConfig } = readRepositoryDesign(await readFile(await download.path(), "utf8"));
+    const design = createActiveClientSeedDesign(repositoryConfig);
     expect(design.runtime).toBe("react-vite");
     expect(design.architecture.features.orders.decisions["server-cache-library"]).toBe("tanstack-query");
     expect(design.architecture.extensions["client-state"]).not.toBe(true);
@@ -1085,7 +1101,8 @@ test.describe("repository structure explorer", () => {
     const downloadPromise = page.waitForEvent("download");
     await page.getByRole("dialog").getByRole("button", { name: "Download design JSON" }).click();
     const download = await downloadPromise;
-    const design = JSON.parse(await readFile(await download.path(), "utf8")) as SeedDesign;
+    const { config: repositoryConfig } = readRepositoryDesign(await readFile(await download.path(), "utf8"));
+    const design = createActiveClientSeedDesign(repositoryConfig);
     expect(design.selection.examples).toEqual([{ id: "tanstack-query-orders", owner: "orders" }]);
     await page.keyboard.press("Escape");
     await selectConfigurationCategory(page, "Seed");

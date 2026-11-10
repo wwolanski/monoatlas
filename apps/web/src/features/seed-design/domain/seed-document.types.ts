@@ -15,6 +15,7 @@ export interface SeedDocument {
   selectionNotice: string | null;
   applications: Applications;
   paths: { packages: string | null };
+  layers?: Record<string, string>;
 }
 
 export interface SeedProjection {

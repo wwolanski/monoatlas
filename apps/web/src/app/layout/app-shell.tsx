@@ -9,7 +9,7 @@ import type { WorkspaceSlots } from "@web/shared/ui/workspace-slots.types.js";
 
 
 interface PanelDialogProps { title: string; children: ReactNode; icon: ReactNode; }
-interface AppShellProps extends WorkspaceSlots { page: "structure" | "rules"; }
+interface AppShellProps extends WorkspaceSlots { page: "structure" | "rules"; topbarActions?: ReactNode; }
 
 function useMediaQuery(query: string): boolean {
   const [matches, setMatches] = useState(() => window.matchMedia(query).matches);
@@ -34,7 +34,7 @@ function PanelDialog({ title, children, icon }: PanelDialogProps): ReactElement 
   </Dialog.Root>;
 }
 
-export function AppShell({ page, sidebar, toolbar, inspector, children, footer, styleClassName }: AppShellProps): ReactElement {
+export function AppShell({ page, sidebar, toolbar, inspector, children, footer, styleClassName, topbarActions }: AppShellProps): ReactElement {
   const showSidebar = useMediaQuery("(min-width: 860px)");
   const showInspector = useMediaQuery("(min-width: 1180px)");
   const sidebarLabel = page === "structure" ? "Configuration" : "Filters";
@@ -44,10 +44,9 @@ export function AppShell({ page, sidebar, toolbar, inspector, children, footer, 
       <span className={styles.topbarDivider} />
       <nav className={styles.appNav} aria-label="Main navigation">
         <a href="./structure.html" aria-current={page === "structure" ? "page" : undefined}><StackIcon />Structure</a>
-        <a href="./structure.html?view=repository">Repository</a>
         <a href="./index.html" aria-current={page === "rules" ? "page" : undefined}><FileTextIcon />Rules</a>
       </nav>
-      <div className={styles.topbarEnd}><span className={styles.localIndicator} /><span>Architecture workspace</span></div>
+      <div className={styles.topbarEnd}>{topbarActions ?? <><span className={styles.localIndicator} /><span>Architecture workspace</span></>}</div>
     </header>
     <div className={[styles.workspaceGrid, showSidebar ? styles.hasSidebar : "", showInspector ? styles.hasInspector : ""].filter(Boolean).join(" ")}>
       {showSidebar && <aside className={styles.workspaceSidebar} aria-label={sidebarLabel}>{sidebar}</aside>}

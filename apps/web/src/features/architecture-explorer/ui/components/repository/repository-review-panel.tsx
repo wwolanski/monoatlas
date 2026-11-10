@@ -1,12 +1,14 @@
+import { UploadIcon } from "@radix-ui/react-icons";
+import { Button } from "@radix-ui/themes";
 import { compareRepositoryDesigns, getRepositoryDesignGraphs, readAnalysisReviewReport, resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 
 import styles from "@web/features/architecture-explorer/ui/components/repository/repository-review.module.css";
 import { downloadJson, edgeOwner, emptyFilters, isRecord, list, matchesFinding, matchesFilters, pretty, text, validateChangePlan } from "@web/features/architecture-explorer/ui/model/repository-review-model.js";
 import type { Filters, JsonRecord, RepositoryReviewProps } from "@web/features/architecture-explorer/ui/model/repository-review.types.js";
 
 import type { AnalysisReviewProjection } from "@repoatlas/analyzer/architecture";
-import type { ChangeEvent, ReactElement } from "react";
+import type { ChangeEvent, ReactElement, ReactNode } from "react";
 
 
 type EvidenceView = "imports" | "allowedDependencies" | "ports" | "api";
@@ -120,7 +122,9 @@ function EvidenceCard({ view, projection, designGraphs, model, filters, onFilter
   </section>;
 }
 
-export function RepositoryReviewPanel({ config, baseline }: RepositoryReviewProps): ReactElement {
+export function RepositoryReviewPanel({ config, baseline, children }: RepositoryReviewProps & { children?: (content: ReactNode) => ReactNode }): ReactNode {
+  const reportInput = useRef<HTMLInputElement>(null);
+  const planInput = useRef<HTMLInputElement>(null);
   const [reportText, setReportText] = useState("");
   const [reportError, setReportError] = useState("");
   const [rawReportText, setRawReportText] = useState<string | null>(null);
@@ -181,20 +185,23 @@ export function RepositoryReviewPanel({ config, baseline }: RepositoryReviewProp
   const setReportTextAndParse = (value: string): void => { setReportText(value); if (value.trim()) importReport(value); else { setRawReportText(null); setReportError(""); } };
   const setPlanTextAndParse = (value: string): void => { setPlanText(value); if (value.trim()) importPlan(value); else { setPlan(null); setPlanError(""); } };
 
-  return <section className={styles.review} aria-label="Repository review">
-    <header className={styles.heading}><div><p>RepoAtlas · Architecture</p><h2>Repository review</h2></div><span>Read-only review</span></header>
+  const content = <section className={styles.review} aria-label="Analysis report details">
     <section className={styles.imports} aria-label="Report and plan import">
-      <div className={styles.importPanel}><h3>CLI analysis report</h3><label>Choose report JSON<input aria-label="Choose report JSON" type="file" accept="application/json,.json" onChange={(event) => void onReportFile(event)} /></label><label>Or paste report JSON<textarea aria-label="Analysis report JSON" value={reportText} onChange={(event) => setReportTextAndParse(event.target.value)} rows={5} /></label>
+      <div className={styles.importPanel}><div className={styles.importActions}><Button size="2" variant="soft" color="gray" onClick={() => reportInput.current?.click()}><UploadIcon />Import report JSON</Button><span>Load a CLI report to inspect findings and observed imports.</span></div><input ref={reportInput} className={styles.hiddenInput} aria-label="Choose report JSON" type="file" accept="application/json,.json" onChange={(event) => void onReportFile(event)} /><details className={styles.disclosure}><summary>Paste report JSON</summary><label>Analysis report JSON<textarea aria-label="Analysis report JSON" value={reportText} onChange={(event) => setReportTextAndParse(event.target.value)} rows={5} /></label></details>
         {reportError && <p role="alert" className={styles.error}>{reportError}</p>}
         {projection && <div className={styles.importMeta}><span>Report version: {projection.source.apiVersion ?? "unknown"}</span><span>Analyzer: {projection.source.analyzerVersion ?? "unknown"}</span><span>Config fingerprint: {projection.source.configFingerprint ?? "unknown"}</span><span>Input fingerprint: {projection.source.inputFingerprint ?? "unknown"}</span><strong data-state={projection.freshness.status}>Configuration: {projection.freshness.configuration.status} · workspace freshness: {projection.freshness.status}</strong><span>Report freshness: {text(projection.source.freshness) || projection.freshness.input.status}</span>
           <button type="button" onClick={() => rawReportText !== null && downloadJson("repoatlas-analysis-report.json", rawReportText)}>Export original report JSON</button></div>}
       </div>
-      <div className={styles.importPanel}><h3>R8 change plan</h3><label>Choose plan JSON<input aria-label="Choose plan JSON" type="file" accept="application/json,.json" onChange={(event) => void onPlanFile(event)} /></label><label>Or paste plan JSON<textarea aria-label="Change plan JSON" value={planText} onChange={(event) => setPlanTextAndParse(event.target.value)} rows={5} /></label>
-        {planError && <p role={plan ? "status" : "alert"} className={plan ? styles.notice : styles.error}>{planError}</p>}
-        {plan && <div className={styles.importMeta}><span>Version: {text(plan.apiVersion)}</span><span>ID: {text(plan.id)}</span><span>Operations: {planOperations.length}</span><span>Tasks: {planTasks.length}</span><strong>Plan preview · no apply</strong></div>}
-      </div>
+      <details className={styles.disclosure} aria-label="Change plan">
+        <summary>Change plan</summary>
+        <div className={styles.planImport}><div className={styles.importActions}><Button size="2" variant="soft" color="gray" onClick={() => planInput.current?.click()}><UploadIcon />Import plan JSON</Button></div><input ref={planInput} className={styles.hiddenInput} aria-label="Choose plan JSON" type="file" accept="application/json,.json" onChange={(event) => void onPlanFile(event)} /><details className={styles.disclosure}><summary>Paste plan JSON</summary><label>Change plan JSON<textarea aria-label="Change plan JSON" value={planText} onChange={(event) => setPlanTextAndParse(event.target.value)} rows={5} /></label></details>
+          {planError && <p role={plan ? "status" : "alert"} className={plan ? styles.notice : styles.error}>{planError}</p>}
+          {plan && <div className={styles.importMeta}><span>Version: {text(plan.apiVersion)}</span><span>ID: {text(plan.id)}</span><span>Operations: {planOperations.length}</span><span>Tasks: {planTasks.length}</span><strong>Plan preview · no apply</strong></div>}
+          {plan && <section className={styles.section} aria-label="Change plan contents"><div className={styles.sectionHeading}><h3>Change plan review</h3><span className={styles.badge}>{text(plan.status)}</span></div><p>{text(plan.summary) || "Operations and tasks for review."}</p><div className={styles.planColumns}><div><h4>Operations ({planOperations.length})</h4><pre>{pretty(planOperations)}</pre></div><div><h4>Tasks ({planTasks.length})</h4><pre>{pretty(planTasks)}</pre></div><div><h4>Risks and impact</h4><pre>{pretty({ risks: plan.risks ?? plan.blockers ?? plan.limitations ?? [], impact: plan.impact ?? plan.comparison ?? null })}</pre></div></div></section>}
+        </div>
+      </details>
     </section>
-    <section className={styles.comparison} aria-label="Configuration comparison"><h3>Design change</h3><p>{designComparison.status}: {designComparison.changes.length} changes · {designComparison.affectedOwners.length} owners · {designComparison.consumers.after.status} consumers · execution: {designComparison.execution.status}</p><p>Manual tasks: {designComparison.manualTasks.length}. This compares declared design; code review remains manual.</p><details><summary>Impact details</summary><pre>{pretty({ affectedOwners: designComparison.affectedOwners, consumers: designComparison.consumers, systemImpact: designComparison.systemImpact, manualTasks: designComparison.manualTasks })}</pre></details></section>
+    <details className={styles.disclosure} aria-label="Design comparison"><summary>Design comparison</summary><div className={styles.comparison}><p>{designComparison.status}: {designComparison.changes.length} changes · {designComparison.affectedOwners.length} owners · {designComparison.consumers.after.status} consumers · execution: {designComparison.execution.status}</p><p>Manual tasks: {designComparison.manualTasks.length}. This compares declared design; code review remains manual.</p><details className={styles.disclosure}><summary>Impact details</summary><pre>{pretty({ affectedOwners: designComparison.affectedOwners, consumers: designComparison.consumers, systemImpact: designComparison.systemImpact, manualTasks: designComparison.manualTasks })}</pre></details></div></details>
     <section className={styles.evidence} aria-label="Analysis evidence"><div className={styles.tabs} role="group" aria-label="Evidence views">{views.map((item) => <button type="button" key={item} aria-pressed={view === item} onClick={() => { setView(item); setFilters(emptyFilters); }}>{item === "allowedDependencies" ? "Allowed dependencies" : item === "ports" ? "Ports" : item === "api" ? "API" : "Imports"}</button>)}</div><EvidenceCard view={view} projection={projection} designGraphs={designGraphs} model={resolvedModel} filters={filters} onFilterChange={setFilters} /><StatusLegend projection={projection} /></section>
     {projection && <>
       {projection.validation.status === "invalid" && <section className={styles.error} role="alert">{projection.validation.issues.map((issue) => issue.message).join(" ")}</section>}
@@ -206,7 +213,7 @@ export function RepositoryReviewPanel({ config, baseline }: RepositoryReviewProp
         {visibleFindings.length === 0 && <p className={styles.empty}>No findings match this search.</p>}
         <p className={styles.legend}>Analysis execution by this panel: {projection.execution.status}.</p></section>
     </>}
-    {plan && <section className={styles.section} aria-label="R8 plan contents"><div className={styles.sectionHeading}><h3>R8 plan · review</h3><span className={styles.badge}>{text(plan.status)}</span></div><p>{text(plan.summary) || "Operations and tasks for review."}</p><div className={styles.planColumns}><div><h4>Operations ({planOperations.length})</h4><pre>{pretty(planOperations)}</pre></div><div><h4>Tasks ({planTasks.length})</h4><pre>{pretty(planTasks)}</pre></div><div><h4>Risks and impact</h4><pre>{pretty({ risks: plan.risks ?? plan.blockers ?? plan.limitations ?? [], impact: plan.impact ?? plan.comparison ?? null })}</pre></div></div></section>}
     {!projection && !plan && <p className={styles.empty}>Import a CLI report to review observed imports and execution evidence. Other views show declarations from the current config.</p>}
   </section>;
+  return children ? children(content) : content;
 }

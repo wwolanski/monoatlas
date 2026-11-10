@@ -56,11 +56,13 @@ export function Configuration(props: ConfigurationProps): ReactElement {
     const categoryId = Object.entries(catalog.configurationCategories).find(([, definition]) => module && definition.modules.includes(module))?.[0];
     if (categoryId) setCategory(categoryId);
   }
-  return <div className={`${layoutStyles["configuration-panels"]} ${styles.configurationPanels}`} data-policy-open={policyPageOpen}>
+  return <div className={`${layoutStyles["configuration-panels"]} ${styles.configurationPanels}`} data-policy-open={policyPageOpen} data-repository-workspace={props.repositoryWorkspace}>
     <div className={`${layoutStyles["configuration-shell"]}`} data-testid="configuration-shell" data-policy-focused={policyPageOpen}>
+    <fieldset className={layoutStyles["configuration-body"]} disabled={props.repositoryInvalid}>
     <PanelHeading className={layoutStyles["configuration-panel-heading"]} eyebrow="WORKSPACE" title="Configuration">
       <span inert={policyPageOpen} data-policy-muted={policyPageOpen}><Tooltip content="Reset configuration"><IconButton size="1" variant="ghost" color="gray" aria-label="Reset configuration" disabled={policyPageOpen} onClick={() => { props.reset(); setCategory("project"); setPolicyDecision(null); }}><ResetIcon /></IconButton></Tooltip></span>
     </PanelHeading>
+    {props.repositoryScopeControl}
     <div className={`${layoutStyles["configuration-overview"]}`}>
     <label className={`${layoutStyles["configuration-owner"]}`} inert={policyPageOpen} data-policy-muted={policyPageOpen}><span>Active feature</span><select aria-label="Active feature" value={props.featureName} onChange={(event) => props.selectFeatureName(event.target.value)}>{props.featureNames.map((name) => <option key={name} value={name}>{name || "Unnamed feature"}</option>)}</select></label>
     {props.selectionNotice && <p className={`${layoutStyles["configuration-notice"]}`} role="status" inert={policyPageOpen} data-policy-muted={policyPageOpen}>{props.selectionNotice} <button type="button" onClick={props.clearSelectionNotice}>Dismiss</button></p>}
@@ -81,6 +83,7 @@ export function Configuration(props: ConfigurationProps): ReactElement {
       <Tabs.Content className={`${layoutStyles["configuration-content"]}`} value="tests"><SectionHeading className={layoutStyles["configuration-category-heading"]} title={clientTestingCatalog.label} description={clientTestingCatalog.description} /><ConfigurationTests {...props} /><p className={`${layoutStyles["configuration-footer"]}`}>Changes update the preview. Export the design when ready.</p></Tabs.Content>
     </Tabs.Root>
     </div>
+    </fieldset>
     </div>
     <div className={`${styles["configuration-policy-panel"]}`} data-testid="configuration-policy-panel" inert={!policyPageOpen}>
       {policyPageOpen && policyDecision && <>

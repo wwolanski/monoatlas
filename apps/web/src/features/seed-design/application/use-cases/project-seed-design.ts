@@ -61,6 +61,7 @@ export function createSeedDocumentFromPreset(id: string, current: SeedDocument):
     selectionNotice: `Applied ${recipe?.label ?? id}. The expanded architecture choices and examples are editable.`,
     applications: current.applications,
     paths: { ...current.paths },
+    ...(current.layers ? { layers: { ...current.layers } } : {}),
   };
 }
 
@@ -82,7 +83,7 @@ export function architectureFromConfiguration({ options, featureConfigurations }
 export function projectSeedDesign(document: SeedDocument, previous?: SeedProjection): SeedProjection {
   try {
     const design = createSeedDesign({
-      architecture: architectureFromConfiguration(document.configuration),
+      architecture: { ...architectureFromConfiguration(document.configuration), ...(document.layers ? { layers: document.layers } : {}) },
       applications: document.applications, paths: document.paths,
       featureNames: document.featureNames.map((name) => name.trim()), selection: document.selection,
     });

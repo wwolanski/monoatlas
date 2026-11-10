@@ -68,6 +68,23 @@ function setup() {
   return { config, baseline };
 }
 
+function openReportDialog(): void {
+  fireEvent.click(screen.getByRole("button", { name: "Analysis report" }));
+}
+
+function openReportInput(): HTMLTextAreaElement {
+  openReportDialog();
+  fireEvent.click(screen.getByText("Paste report JSON"));
+  return screen.getByLabelText("Analysis report JSON");
+}
+
+function openPlanInput(): HTMLTextAreaElement {
+  openReportDialog();
+  fireEvent.click(screen.getByText("Change plan"));
+  fireEvent.click(screen.getByText("Paste plan JSON"));
+  return screen.getByLabelText("Change plan JSON");
+}
+
 describe("RepositoryReview", () => {
   beforeEach(() => vi.clearAllMocks());
 
@@ -75,7 +92,7 @@ describe("RepositoryReview", () => {
     const { config, baseline } = setup();
     const source = ` {\n  "apiVersion": "repoatlas.analysis/v2",\n  "analyzerVersion": "2.0.0",\n  "configuration": {"fingerprint":"cfg-1"},\n  "freshness": {"status":"current","fingerprint":"input-1"},\n  "graph": {"status":"error","edges":[],"unknown":[],"errors":[]},\n  "diagnostics": []\n} `;
     render(<RepositoryReview config={config as never} baseline={baseline as never} />);
-    fireEvent.change(screen.getByLabelText("Analysis report JSON"), { target: { value: source } });
+    fireEvent.change(openReportInput(), { target: { value: source } });
 
     expect(screen.getByText(/Report version: repoatlas.analysis\/v2/)).toBeTruthy();
     expect(screen.getByText(/Input fingerprint: input-1/)).toBeTruthy();
@@ -103,6 +120,7 @@ describe("RepositoryReview", () => {
   it("shows config declarations before report import and distinguishes not-run evidence", () => {
     const { config, baseline } = setup();
     render(<RepositoryReview config={config as never} baseline={baseline as never} />);
+    openReportDialog();
     fireEvent.click(screen.getByRole("button", { name: "Allowed dependencies" }));
     expect(screen.getAllByText(/shared-core/).length).toBeGreaterThan(0);
     expect(screen.getByText("declared")).toBeTruthy();
@@ -114,7 +132,7 @@ describe("RepositoryReview", () => {
   it("marks imported evidence stale after the current workspace config changes", () => {
     const { config, baseline } = setup();
     const view = render(<RepositoryReview config={config as never} baseline={baseline as never} />);
-    fireEvent.change(screen.getByLabelText("Analysis report JSON"), { target: { value: JSON.stringify(report) } });
+    fireEvent.change(openReportInput(), { target: { value: JSON.stringify(report) } });
     expect(screen.getByText(/workspace freshness: current/)).toBeTruthy();
     view.rerender(<RepositoryReview config={{ ...config, fingerprint: "cfg-2" } as never} baseline={baseline as never} />);
     expect(screen.getByText(/Configuration: stale · workspace freshness: stale/)).toBeTruthy();
@@ -123,7 +141,7 @@ describe("RepositoryReview", () => {
   it("keeps the selected report when a new import is invalid", () => {
     const { config, baseline } = setup();
     render(<RepositoryReview config={config as never} baseline={baseline as never} />);
-    const input = screen.getByLabelText("Analysis report JSON");
+    const input = openReportInput();
     fireEvent.change(input, { target: { value: JSON.stringify(report) } });
     fireEvent.change(input, { target: { value: JSON.stringify({ ...report, apiVersion: "repoatlas.analysis/v99" }) } });
     expect(screen.getByText(/workspace freshness: current/)).toBeTruthy();
@@ -133,7 +151,7 @@ describe("RepositoryReview", () => {
   it("maps actual report workspace paths to business owners and filters real value/type edge kinds", () => {
     const { config, baseline } = setup();
     render(<RepositoryReview config={config as never} baseline={baseline as never} />);
-    fireEvent.change(screen.getByLabelText("Analysis report JSON"), { target: { value: JSON.stringify(report) } });
+    fireEvent.change(openReportInput(), { target: { value: JSON.stringify(report) } });
     const observed = within(screen.getByRole("region", { name: "Observed imports" }));
     expect(observed.getAllByText(/orders\/ui\.ts/).length).toBeGreaterThan(0);
     expect(observed.getAllByText(/billing\/types\.ts/).length).toBeGreaterThan(0);
@@ -155,7 +173,7 @@ describe("RepositoryReview", () => {
   it("surfaces provider errors, unknown evidence, real diagnostic source, chain, and repair", () => {
     const { config, baseline } = setup();
     render(<RepositoryReview config={config as never} baseline={baseline as never} />);
-    fireEvent.change(screen.getByLabelText("Analysis report JSON"), { target: { value: JSON.stringify(report) } });
+    fireEvent.change(openReportInput(), { target: { value: JSON.stringify(report) } });
     expect(screen.getByText(/Provider unavailable/)).toBeTruthy();
     expect(screen.getByText(/computed target/)).toBeTruthy();
     expect(screen.getByText(/API target unresolved/)).toBeTruthy();
@@ -171,7 +189,7 @@ describe("RepositoryReview", () => {
   it("accepts only the R8 change-plan v3 envelope and presents it as review-only", () => {
     const { config, baseline } = setup();
     render(<RepositoryReview config={config as never} baseline={baseline as never} />);
-    fireEvent.change(screen.getByLabelText("Change plan JSON"), { target: { value: JSON.stringify({ apiVersion: "repoatlas.change-plan/v3", id: "fake", operations: [], tasks: [] }) } });
+    fireEvent.change(openPlanInput(), { target: { value: JSON.stringify({ apiVersion: "repoatlas.change-plan/v3", id: "fake", operations: [], tasks: [] }) } });
     expect(screen.getByRole("alert").textContent).toMatch(/change-plan\/v3 review envelope/);
     const plan = {
       apiVersion: "repoatlas.change-plan/v3", id: "plan-1", root: "/repo", executable: false, status: "requires-work",
@@ -181,7 +199,7 @@ describe("RepositoryReview", () => {
     };
     fireEvent.change(screen.getByLabelText("Change plan JSON"), { target: { value: JSON.stringify(plan) } });
     expect(screen.getByText(/Verify its current fingerprints with repoatlas validate-plan/)).toBeTruthy();
-    expect(screen.getByText("R8 plan · review")).toBeTruthy();
+    expect(screen.getByText("Version: repoatlas.change-plan/v3")).toBeTruthy();
     expect(screen.getByText(/Operations: 1/)).toBeTruthy();
     expect(screen.getByText(/Plan preview · no apply/)).toBeTruthy();
   });
@@ -196,7 +214,7 @@ describe("RepositoryReview", () => {
     });
     const large = { ...report, diagnostics: Array.from({ length: 205 }, (_, index) => ({ ruleId: `RULE-${index}`, message: `finding ${index}` })) };
     const view = render(<RepositoryReview config={config as never} baseline={baseline as never} />);
-    fireEvent.change(screen.getByLabelText("Analysis report JSON"), { target: { value: JSON.stringify(large) } });
+    fireEvent.change(openReportInput(), { target: { value: JSON.stringify(large) } });
     expect(screen.getByText(/Showing 200 of 205 matching findings/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Load next 200" }));
     expect(screen.queryByRole("button", { name: "Load next 200" })).toBeNull();

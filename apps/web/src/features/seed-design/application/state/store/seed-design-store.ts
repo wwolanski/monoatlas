@@ -1,21 +1,67 @@
+import { inspectRepositoryModelPath } from "@repoatlas/analyzer/architecture";
 import { createStore, type StoreApi } from "zustand/vanilla";
 
-import type { SeedDesignActions, SeedDesignState } from "@web/features/seed-design/application/state/store/seed-design-store.types.js";
+import type { RepositoryEditorActions, SeedDesignActions, SeedDesignState } from "@web/features/seed-design/application/state/store/seed-design-store.types.js";
 import { editSeedDesign } from "@web/features/seed-design/application/use-cases/edit-seed-design.js";
 import { createSeedDocument, projectSeedDesign } from "@web/features/seed-design/application/use-cases/project-seed-design.js";
+import { commitClientDocument, repositoryClientDocument, repositoryEditor, seedProjectConfig } from "@web/features/seed-design/application/use-cases/repository-workspace.js";
+import { projectRepositoryDraft } from "@web/features/seed-design/domain/repository-draft.js";
 import type { SeedDocument, SeedEdit } from "@web/features/seed-design/domain/seed-document.types.js";
+
+import type { RepositoryModelConfig } from "@repoatlas/analyzer/architecture";
 
 /** A mounted editor owns one store; neither React nor a process-wide singleton owns the document. */
 export function createSeedDesignStore(initialDocument?: SeedDocument): StoreApi<SeedDesignState> {
-  return createStore<SeedDesignState>()((set) => {
+  return createStore<SeedDesignState>()((set, get) => {
     const document = initialDocument ?? createSeedDocument();
+    const initialProjection = projectSeedDesign(document);
+    const initialConfig = seedProjectConfig(initialProjection.project);
+    const initialPath = Object.values(initialConfig.workspaces)[0].root;
+    const applyRepository = (config: RepositoryModelConfig, selectedPath: string, baseline = get().repository.baseline): Partial<SeedDesignState> => {
+      const repository = repositoryEditor(config, selectedPath, baseline);
+      const document = repositoryClientDocument(config, repository.activeApplicationId, repository.inspection.unitId ?? (repository.activeApplicationId === get().repository.activeApplicationId ? get().document.activeFeatureName : undefined));
+      return { repository, lastChange: null, ...(document ? { document, projection: projectSeedDesign(document) } : {}) };
+    };
     const edit = (command: SeedEdit): void => set((state) => {
+      if (command.type === "reset") {
+        const applicationId = state.repository.activeApplicationId;
+        if (!applicationId) return state;
+        const app = state.repository.config.applications[applicationId];
+        const original = Object.entries(state.repository.baseline.applications).find(([, owner]) => owner.workspaceId === app.workspaceId);
+        const initialApp = Object.values(initialConfig.applications)[0];
+        const restored = original ? repositoryClientDocument(state.repository.baseline, original[0]) : null;
+        const document = original && state.repository.baseline === initialConfig && app.workspaceId === initialApp.workspaceId
+          ? structuredClone(initialDocument ?? createSeedDocument()) : restored ?? {
+            ...createSeedDocument(), featureNames: [...app.units], activeFeatureName: app.units[0],
+            applications: { [applicationId]: { kind: "react-client" as const, root: state.repository.config.workspaces[app.workspaceId].root,
+              testing: state.projection.design.applications[applicationId]?.testing } },
+          };
+        const projection = projectSeedDesign(document);
+        try {
+          const config = commitClientDocument(state.repository.config, applicationId, projection);
+          return { document, projection, lastChange: null,
+            repository: repositoryEditor(config, Object.values(document.applications)[0].root, state.repository.baseline) };
+        } catch (error) { return { repository: { ...state.repository, notice: error instanceof Error ? error.message : String(error) } }; }
+      }
+      if (!state.repository.clientEditable || state.repository.error) return state;
       const next = editSeedDesign(state.document, command);
       if (next === state.document) return state;
       const projectionChanged = next.configuration !== state.document.configuration || next.featureNames !== state.document.featureNames ||
         next.selection !== state.document.selection || next.applications !== state.document.applications || next.paths !== state.document.paths;
-      const projection = projectionChanged ? projectSeedDesign(next, state.projection) : state.projection;
-      return { document: next, projection,
+      let projection = projectionChanged ? projectSeedDesign(next, state.projection) : state.projection;
+      let repository = state.repository;
+      if (projectionChanged && !projection.error && repository.activeApplicationId) {
+        try {
+          const config = commitClientDocument(repository.config, repository.activeApplicationId, projection);
+          const previousRoot = repository.config.workspaces[repository.config.applications[repository.activeApplicationId].workspaceId].root;
+          const [[, client]] = Object.entries(projection.design.applications);
+          const selectedPath = repository.selectedPath === previousRoot ? client.root : repository.selectedPath.startsWith(`${previousRoot}/`) ? client.root + repository.selectedPath.slice(previousRoot.length) : client.root;
+          repository = repositoryEditor(config, selectedPath, repository.baseline);
+        } catch (error) {
+          projection = { ...state.projection, error: error instanceof Error ? error.message : String(error) };
+        }
+      }
+      return { document: next, projection, repository,
         lastChange: projectionChanged ? { command, owner: state.document.activeFeatureName, before: state.projection, after: projection } : state.lastChange };
     });
     const actions: SeedDesignActions = {
@@ -38,6 +84,45 @@ export function createSeedDesignStore(initialDocument?: SeedDocument): StoreApi<
       clearSelectionNotice: () => edit({ type: "dismiss-notice" }),
       reset: () => edit({ type: "reset" }),
     };
-    return { document, projection: projectSeedDesign(document), lastChange: null, actions };
+    const repositoryActions: RepositoryEditorActions = {
+      selectPath: (path) => set((state) => {
+        const inspection = inspectRepositoryModelPath(state.repository.config, path);
+        if (inspection.applicationId === state.repository.activeApplicationId) {
+          return { repository: { ...state.repository, selectedPath: path, inspection },
+            ...(inspection.unitId && state.repository.clientEditable && !state.projection.error
+              ? { document: { ...state.document, activeFeatureName: inspection.unitId } } : {}) };
+        }
+        if (state.repository.clientEditable && state.projection.error) return state;
+        const next = applyRepository(state.repository.config, path);
+        if (next.repository) next.repository = { ...next.repository, text: state.repository.text, error: state.repository.error, notice: state.repository.notice };
+        return next;
+      }),
+      edit: (update) => {
+        const state = get();
+        if (state.repository.error || state.projection.error && state.repository.clientEditable) return;
+        try {
+          const config = update(state.repository.config);
+          set(applyRepository(config, state.repository.selectedPath));
+        } catch (error) { set({ repository: { ...get().repository, notice: error instanceof Error ? error.message : String(error) } }); }
+      },
+      replaceText: (text) => {
+        const state = get();
+        const parsed = projectRepositoryDraft(text);
+        if (parsed.config) {
+          set({ ...applyRepository(parsed.config, state.repository.selectedPath), repository: { ...repositoryEditor(parsed.config, state.repository.selectedPath, state.repository.baseline), text } });
+        } else set({ repository: { ...state.repository, text, error: parsed.error, notice: null } });
+      },
+      importText: (text) => {
+        const parsed = projectRepositoryDraft(text);
+        if (!parsed.config) { set({ repository: { ...get().repository, notice: `Import rejected: ${parsed.error}` } }); return; }
+        const config = parsed.config;
+        const path = Object.values(config.workspaces)[0]?.root ?? ".";
+        const next = applyRepository(config, path, config);
+        if (next.repository) next.repository.notice = "Design imported.";
+        set(next);
+      },
+    };
+    return { document, projection: initialProjection, lastChange: null, actions,
+      repository: repositoryEditor(initialConfig, initialPath), repositoryActions };
   });
 }

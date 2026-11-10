@@ -1,6 +1,6 @@
 import type { SeedDocument, SeedEdit, SeedProjection } from "@web/features/seed-design/domain/seed-document.types.js";
 
-import type { ClientTestingOptions } from "@repoatlas/analyzer/architecture";
+import type { ClientTestingOptions, RepositoryModelConfig, RepositoryModelInspection, RepositoryModelReference, RepositorySeedProject } from "@repoatlas/analyzer/architecture";
 
 export interface SeedDesignActions {
   setActiveFeatureName: (name: string) => void;
@@ -28,6 +28,30 @@ export interface SeedDesignState {
   projection: SeedProjection;
   lastChange: SeedDesignChange | null;
   actions: SeedDesignActions;
+  repository: RepositoryEditorState;
+  repositoryActions: RepositoryEditorActions;
+}
+
+export interface RepositoryEditorState {
+  config: RepositoryModelConfig;
+  baseline: RepositoryModelConfig;
+  reference: RepositoryModelReference;
+  inspection: RepositoryModelInspection;
+  text: string;
+  error: string | null;
+  notice: string | null;
+  selectedPath: string;
+  activeApplicationId: string | null;
+  clientEditable: boolean;
+  seedProject: RepositorySeedProject | null;
+  seedError: string | null;
+}
+
+export interface RepositoryEditorActions {
+  selectPath: (path: string) => void;
+  edit: (update: (config: RepositoryModelConfig) => RepositoryModelConfig) => void;
+  replaceText: (text: string) => void;
+  importText: (text: string) => void;
 }
 
 export interface SeedDesignChange {

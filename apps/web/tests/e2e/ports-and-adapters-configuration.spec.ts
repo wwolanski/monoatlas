@@ -2,6 +2,8 @@ import { readFile } from "node:fs/promises";
 
 import { expect, test } from "@playwright/test";
 
+import { createActiveClientSeedDesign, readRepositoryDesign } from "./helpers.js";
+
 test("keeps ports and adapters local to the selected feature in the tree and exported design", async ({ page }) => {
   await page.goto("/structure.html");
   const configuration = page.getByRole("complementary", { name: "Configuration", exact: true });
@@ -58,10 +60,8 @@ test("keeps ports and adapters local to the selected feature in the tree and exp
   const downloadPromise = page.waitForEvent("download");
   await dialog.getByRole("button", { name: "Download design JSON", exact: true }).click();
   const download = await downloadPromise;
-  const design = JSON.parse(await readFile(await download.path(), "utf8")) as {
-    architecture: { features: Record<string, { extensions?: Record<string, boolean> }> };
-    selection: { examples: { id: string; owner: string }[] };
-  };
+  const { config: repositoryConfig } = readRepositoryDesign(await readFile(await download.path(), "utf8"));
+  const design = createActiveClientSeedDesign(repositoryConfig);
   expect(design.architecture.features.billing.extensions?.["ports-and-adapters"]).toBe(true);
   expect(design.architecture.features.orders?.extensions?.["ports-and-adapters"]).not.toBe(true);
   expect(design.selection.examples).toContainEqual({ id: "injected-operation", owner: "billing" });

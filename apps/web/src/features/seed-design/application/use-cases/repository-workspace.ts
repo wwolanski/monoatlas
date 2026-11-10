@@ -1,0 +1,94 @@
+import { architectureDecisionCatalog, createRepositoryDesign, createRepositorySeedProject, createSeedDesign, getRepositoryModelReference, inspectRepositoryModelPath } from "@repoatlas/analyzer/architecture";
+
+import type { RepositoryEditorState } from "@web/features/seed-design/application/state/store/seed-design-store.types.js";
+import type { SeedDocument, SeedProjection } from "@web/features/seed-design/domain/seed-document.types.js";
+
+import type { ArchitectureInput, ClientTestingOptions, RepositoryModelConfig, SeedProject } from "@repoatlas/analyzer/architecture";
+
+export function seedProjectConfig(project: SeedProject): RepositoryModelConfig {
+  const entry = project.entries.find(({ path }) => path === ".repoatlas/config.yaml");
+  if (!entry?.content) throw new Error("The seed has no repository configuration.");
+  return JSON.parse(entry.content) as RepositoryModelConfig;
+}
+
+/** The rich React editor is a projection of one owner, never another repository document. */
+export function repositoryClientDocument(config: RepositoryModelConfig, applicationId: string | null, activeFeature?: string): SeedDocument | null {
+  const app = applicationId ? config.applications[applicationId] : null;
+  if (!applicationId || !app || app.profile.id !== "react-client" || !app.units.length || app.architecture?.profile !== "feature-layered") return null;
+  try {
+    const architecture: ArchitectureInput = {
+      blueprint: app.architecture.blueprint, layers: app.architecture.layers, extensions: app.architecture.extensions,
+      decisions: Object.fromEntries(Object.entries(app.architecture.decisions).filter((entry): entry is [string, string] => entry[1] !== null)),
+      features: Object.fromEntries(Object.entries(app.architecture.features).map(([id, feature]) => [id, {
+        presets: feature.presets, extensions: feature.extensions,
+        decisions: Object.fromEntries(Object.entries(feature.decisions).filter((entry): entry is [string, string] => entry[1] !== null)),
+      }])),
+    };
+    const design = createSeedDesign({
+      architecture,
+      applications: { [applicationId]: { kind: "react-client", root: config.workspaces[app.workspaceId].root, testing: app.testing as ClientTestingOptions | null } },
+      featureNames: [...app.units],
+      selection: app.scaffolding?.selection as SeedDocument["selection"] | undefined,
+      runtime: app.scaffolding?.runtime as "react-vite" | undefined,
+      paths: { packages: null },
+    });
+    const baseline = architectureDecisionCatalog.blueprints["feature-layered"];
+    return {
+      featureNames: [...design.featureNames], activeFeatureName: activeFeature && app.units.includes(activeFeature) ? activeFeature : design.featureNames[0],
+      configuration: {
+        options: {
+          decisions: { ...baseline.decisions, ...Object.fromEntries(Object.entries(design.architecture.decisions).filter((entry): entry is [string, string] => entry[1] !== null)) },
+          extensions: { ...baseline.extensions, ...design.architecture.extensions } },
+        featureConfigurations: Object.fromEntries(Object.entries(design.architecture.features).map(([id, feature]) => [id, {
+          presets: { ...feature.presets },
+          decisions: Object.fromEntries(Object.entries(feature.decisions ?? {}).filter((entry): entry is [string, string] => entry[1] !== null)),
+          ...(feature.extensions ? { extensions: { ...feature.extensions } } : {}),
+        }])),
+      },
+      applications: structuredClone(design.applications), paths: { packages: null },
+      selection: { starters: design.selection.starters !== false, excluded: design.selection.excluded.map((item) => ({ ...item })), examples: design.selection.examples.map((item) => ({ ...item })) }, selectionNotice: null,
+      layers: { ...design.architecture.layers },
+    };
+  } catch {
+    // Valid declarations with no supported React renderer remain editable through their owner contract.
+    return null;
+  }
+}
+
+export function repositoryEditor(config: RepositoryModelConfig, selectedPath: string, baseline = config): RepositoryEditorState {
+  const reference = getRepositoryModelReference(config);
+  const location = inspectRepositoryModelPath(config, selectedPath);
+  let seedProject: RepositoryEditorState["seedProject"] = null;
+  let seedError: string | null = null;
+  try { seedProject = createRepositorySeedProject(createRepositoryDesign(config)); }
+  catch (error) { seedError = error instanceof Error ? error.message : String(error); }
+  return { config, reference, inspection: location, baseline, text: JSON.stringify(config, null, 2), error: null, notice: null,
+    selectedPath, activeApplicationId: location.applicationId, clientEditable: repositoryClientDocument(config, location.applicationId) !== null,
+    seedProject, seedError };
+}
+
+function rebaseTooling(value: unknown, previousRoot: string, root: string): unknown {
+  if (typeof value === "string") return value === previousRoot ? root : value.startsWith(`${previousRoot}/`) ? root + value.slice(previousRoot.length) : value;
+  if (Array.isArray(value)) return value.map((item: unknown) => rebaseTooling(item, previousRoot, root));
+  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, rebaseTooling(item, previousRoot, root)]));
+  return value;
+}
+
+/** Commit only the selected application's authored choices, preserving every other owner and contract. */
+export function commitClientDocument(config: RepositoryModelConfig, applicationId: string, projection: SeedProjection): RepositoryModelConfig {
+  const app = config.applications[applicationId];
+  const [[nextId, client]] = Object.entries(projection.design.applications);
+  if (nextId !== applicationId && Object.hasOwn(config.applications, nextId)) throw new Error(`Application ${nextId} already exists. Choose a unique identity.`);
+  const generated = seedProjectConfig(projection.project);
+  const rendered = generated.applications[nextId];
+  const previousRoot = config.workspaces[app.workspaceId].root;
+  const applications = { ...config.applications };
+  delete applications[applicationId];
+  applications[nextId] = { ...app, units: rendered.units, architecture: rendered.architecture, testing: rendered.testing,
+    scaffolding: { ...app.scaffolding, ...rendered.scaffolding } };
+  return { ...config, applications,
+    workspaces: { ...config.workspaces, [app.workspaceId]: { root: client.root, manifest: `${client.root}/package.json` } },
+    tooling: previousRoot === client.root ? config.tooling : rebaseTooling(config.tooling, previousRoot, client.root) as RepositoryModelConfig["tooling"],
+    ...(generated.externalPackages ? { externalPackages: { ...config.externalPackages, ...generated.externalPackages } } : {}),
+  };
+}

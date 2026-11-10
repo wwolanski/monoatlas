@@ -15,9 +15,15 @@ interface PolicyNavigation {
 
 interface ProjectionState { selection: PolicySelection | null; notice: string | null; }
 
-export function usePolicyNavigation(selectFeature: (name: string) => void, model: ArchitecturePolicyModel, activeFeatureName: string): PolicyNavigation {
+export function usePolicyNavigation(selectFeature: (name: string) => void, model: ArchitecturePolicyModel, activeFeatureName: string, contextId = ""): PolicyNavigation {
   const [projection, setProjection] = useState<ProjectionState>({ selection: null, notice: null });
   const [configurationTarget, setConfigurationTarget] = useState<ConfigurationTarget | null>(null);
+  const [previousContext, setPreviousContext] = useState(contextId);
+  if (previousContext !== contextId) {
+    setPreviousContext(contextId);
+    setProjection({ selection: null, notice: null });
+    setConfigurationTarget(null);
+  }
   const selection = projection.selection;
   const ownerChanged = selection !== null && selection.owner !== "repository" && selection.owner !== activeFeatureName;
   const subjectRemoved = selection !== null && !model.effects.some((effect) => effect.owner === selection.owner && (effect.instanceId === selection.effectId || effect.definitionId === selection.effectId));

@@ -1,20 +1,32 @@
-.review { display: grid; gap: 16px; padding: 24px; color: var(--gray-12); background: var(--surface); font-size: 12px; }
-.heading, .sectionHeading, .findingHeading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.heading > div > p { margin: 0 0 5px; color: var(--gray-10); font-size: 10px; text-transform: uppercase; letter-spacing: .08em; }
-.heading h2 { margin: 0; font-size: 20px; }
-.heading > span, .badge { padding: 4px 7px; border: 1px solid var(--gray-a5); border-radius: 5px; color: var(--gray-11); font-size: 10px; }
-.imports { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.importPanel, .section, .comparison { min-width: 0; padding: 14px; border: 1px solid var(--gray-a5); border-radius: 8px; background: var(--color-panel-solid); }
-.importPanel h3, .section h3, .comparison h3 { margin: 0; font-size: 13px; }
+.review { display: grid; gap: 16px; padding: 20px; color: var(--gray-12); background: var(--surface); font-size: 12px; }
+.sectionHeading, .findingHeading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.badge { padding: 4px 7px; border: 1px solid var(--gray-a5); border-radius: 5px; color: var(--gray-11); font-size: 10px; }
+.imports { display: grid; gap: 14px; }
+.importPanel { display: grid; gap: 10px; min-width: 0; }
+.importActions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.importActions > span { color: var(--muted); font-size: 11px; }
+.hiddenInput { display: none; }
+.section { min-width: 0; padding: 14px; border: 1px solid var(--gray-a5); border-radius: 8px; background: var(--color-panel-solid); }
+.importPanel h3, .section h3 { margin: 0; font-size: 13px; }
 .importPanel > label { display: grid; gap: 6px; margin-top: 12px; color: var(--gray-11); font-size: 11px; }
 .importPanel input[type="file"] { max-width: 100%; font-size: 11px; }
+.planImport { display: grid; gap: 10px; padding: 10px 0 0; }
+.planImport > label { display: grid; gap: 6px; color: var(--gray-11); font-size: 11px; }
+.disclosure { min-width: 0; }
+.disclosure > summary { width: fit-content; color: var(--accent-11); cursor: pointer; font-weight: 500; }
+.disclosure > label { display: grid; gap: 6px; margin-top: 10px; color: var(--gray-11); font-size: 11px; }
+.disclosure > pre { max-height: 260px; overflow: auto; padding: 8px; border-radius: 5px; background: var(--gray-a2); white-space: pre-wrap; overflow-wrap: anywhere; font: 10px/1.5 var(--font-mono); }
 .importPanel textarea { width: 100%; resize: vertical; box-sizing: border-box; border: 1px solid var(--gray-a6); border-radius: 5px; padding: 8px; color: var(--gray-12); background: var(--color-surface); font: 11px/1.5 var(--font-mono); }
+.disclosure textarea { width: 100%; resize: vertical; box-sizing: border-box; border: 1px solid var(--gray-a6); border-radius: 5px; padding: 8px; color: var(--gray-12); background: var(--color-surface); font: 11px/1.5 var(--font-mono); }
 .importMeta { display: flex; flex-wrap: wrap; gap: 7px 12px; margin-top: 10px; color: var(--gray-11); font-size: 10px; }
+.importMeta > button { padding: 5px 8px; border: 1px solid var(--border); border-radius: 5px; background: var(--surface); color: var(--text); font: inherit; cursor: pointer; }
+.importMeta > button:hover { background: var(--surface-subtle); }
 .importMeta strong { color: var(--gray-12); }
 .importMeta strong[data-state="stale"] { color: var(--red-11); }
 .importMeta strong[data-state="unknown"] { color: var(--amber-11); }
 .error, .notice { margin: 9px 0 0; padding: 8px 10px; border: 1px solid var(--red-a6); border-radius: 5px; color: var(--red-11); background: var(--red-a2); line-height: 1.5; }
 .notice { border-color: var(--amber-a6); color: var(--amber-11); background: var(--amber-a2); }
+.comparison { padding: 8px 0 0; }
 .comparison p { margin: 8px 0 0; color: var(--gray-11); line-height: 1.55; }
 .evidence { display: grid; gap: 10px; }
 .tabs { display: flex; gap: 4px; padding-bottom: 8px; border-bottom: 1px solid var(--gray-a5); }
@@ -49,4 +61,4 @@
 .planColumns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .planColumns h4 { margin: 12px 0 6px; font-size: 11px; }
 .planColumns pre { margin: 0; }
-@media (max-width: 850px) { .imports, .planColumns { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 850px) { .planColumns { grid-template-columns: minmax(0, 1fr); } }
