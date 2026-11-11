@@ -57,7 +57,8 @@ function isShadowed(module, localName, referenceNode) {
       if (ts.isVariableDeclarationList(initializer) &&
         initializer.declarations.some((declaration) => bindingNames(declaration.name).includes(localName))) return true;
     }
-    if (ts.isCatchClause(scope) && bindingNames(scope.variableDeclaration.name).includes(localName)) return true;
+    if (ts.isCatchClause(scope) && scope.variableDeclaration &&
+      bindingNames(scope.variableDeclaration.name).includes(localName)) return true;
     scope = scope.parent;
   }
   return false;

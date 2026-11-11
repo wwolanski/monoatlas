@@ -66,6 +66,43 @@ afterEach(() => {
 });
 
 describe("collectPortAdapterFacts", () => {
+  for (const host of ["server", "client"]) {
+    it.each([
+      ["", 1],
+      ["(error)", 1],
+      ["({ message: error })", 1],
+      ["(placeOrder)", 0],
+      ["({ run: placeOrder })", 0],
+      ["([placeOrder])", 0],
+    ])(`resolves ${host} application calls inside catch %s according to its binding`, (binding, expected) => {
+      const root = repository();
+      const base = host === "server" ? "server/src/modules/orders" : "src/features/orders";
+      const inbound = host === "server" ? "presentation" : "ui";
+      const application = write(root, `${base}/application/place-order.ts`, `
+        export function placeOrder() { return "order"; }
+      `);
+      const entry = write(root, `${base}/${inbound}/orders-handler.ts`, `
+        import { placeOrder } from "../application/place-order.js";
+        export function handleOrder() {
+          try { throw new Error("retry"); }
+          catch ${binding} { placeOrder(); }
+          placeOrder();
+        }
+      `);
+      const input = { root, settings: settings(root), files: [application, entry] };
+      const graph = host === "server"
+        ? collectServerPortAdapterFacts({ ...input, boundaryContexts: [serverContext("api", "orders", "workspace", base)] })
+        : collectPortAdapterFacts({ ...input, references: [{ nodes: featureNodes("orders", base) }] });
+
+      expect(graph.status).toBe("observed");
+      expect(graph.unknown).toEqual([]);
+      const bindings = graph.relations.filter((relation) => relation.kind === "binding");
+      expect(bindings).toHaveLength(expected + 1);
+      const target = graph.symbols.find((symbol) => symbol.name === "placeOrder");
+      expect(bindings.every((relation) => relation.target === target.id)).toBe(true);
+    });
+  }
+
   it("collects server memory adapter relations with qualified module ownership", () => {
     const root = repository();
     const base = "apps/orders/src/modules/orders";

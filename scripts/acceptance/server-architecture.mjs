@@ -30,6 +30,7 @@ let passed = false;
 const scenarioIds = [
   "server-boundary-positives", "server-port-adapter-observation", "server-module-boundaries",
   "server-cross-module-privacy", "server-api-006-control", "server-extension-off", "server-inspect-options-read-only",
+  "server-optional-catch-binding",
 ];
 const assertions = [];
 
@@ -168,7 +169,10 @@ try {
   `);
   const presentation = write(`${orders}/presentation/order-routes.ts`, `
     import { placeOrder } from "../application/place-order.ts";
-    export function getOrder(port: Parameters<typeof placeOrder>[0], id: string) { return placeOrder(port, id); }
+    export async function getOrder(port: Parameters<typeof placeOrder>[0], id: string) {
+      try { return await placeOrder(port, id); }
+      catch { return placeOrder(port, id); }
+    }
   `);
   write(`${orders}/application/index.ts`, `export { placeOrder } from "./place-order.ts";\n`);
   const orderIndex = write(`${orders}/index.ts`, `
@@ -233,6 +237,9 @@ try {
   const use = graph.symbols.find((symbol) => symbol.name === "placeOrder");
   const adapter = graph.symbols.find((symbol) => symbol.name === "createMemoryOrderAdapter");
   assert.ok(port && use && adapter, "server observation should include the port, use case, and adapter");
+  assert.equal(graph.relations.filter((relation) => relation.kind === "binding" && relation.target === use.id).length, 2,
+    "presentation calls in both try and catch without a binding must resolve to the application entry");
+  assertions.push("optional-catch-binding-preserves-application-call-relations-without-provider-errors");
   assert.equal(port.owner, `server:${encodeURIComponent(JSON.stringify(["api", "orders", "api"]))}`,
     "server symbols must be qualified by application, module, and workspace identity");
   assert.deepEqual(port.repositoryOwner, { kind: "business-unit", applicationId: "api", unitId: "orders", workspaceId: "api" });
