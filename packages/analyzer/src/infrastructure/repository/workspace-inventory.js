@@ -6,6 +6,7 @@ import { minimatch } from "minimatch";
 import semver from "semver";
 import { resolveRepositoryOwner } from "#src/domain/architecture/repository-model.js";
 import { resolvePackageRoles } from "#src/domain/architecture/package-contract.js";
+import { matchesPathGlob } from "#src/domain/configuration/path-glob.js";
 
 const omittedDirectories = new Set(["node_modules", ".git", ".codegraph", "dist", "build", "coverage", ".cache", ".vite"]);
 const neverTraverseDirectories = new Set(["node_modules", ".git", ".codegraph"]);
@@ -20,8 +21,8 @@ function ignoredPath(filename, patterns) {
   let current = filename.replace(/\/$/, "");
   while (current && current !== ".") {
     const probe = `${current}/__repoatlas_ignore_probe__`;
-    if (patterns.some((pattern) => minimatch(current, pattern, { dot: true, matchBase: false }) ||
-        minimatch(probe, pattern, { dot: true, matchBase: false }))) return true;
+    if (patterns.some((pattern) => matchesPathGlob(current, pattern) ||
+        matchesPathGlob(probe, pattern))) return true;
     current = path.posix.dirname(current);
   }
   return false;

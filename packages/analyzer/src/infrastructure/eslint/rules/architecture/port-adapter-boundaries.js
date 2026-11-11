@@ -1,7 +1,5 @@
 import path from "node:path";
-import { architectureDecisionCatalog } from "#src/domain/architecture/decisions.js";
 import { evaluatePortAdapterEffect } from "#src/domain/architecture/port-adapter-contract.js";
-import { resolvePolicyEffectMetadata } from "#src/domain/architecture/policy-effect-metadata.js";
 import { lintMessageRegistry } from "#src/domain/rules/registry/index.js";
 import { beginRuleObservation } from "#src/infrastructure/eslint/execution-observation.js";
 import { stateContext } from "#src/infrastructure/eslint/rules/architecture/state-context.js";
@@ -34,8 +32,8 @@ function mayBeLocalSpecifier(specifier, settings) {
   return isRelativeSpecifier(specifier) || specifier.startsWith("#") || specifier === alias || specifier.startsWith(`${alias}/`);
 }
 
-function configuredEffects(reference, definitionId, ruleId) {
-  return resolvePolicyEffectMetadata(architectureDecisionCatalog, [reference]).effects
+function configuredEffects(metadata, definitionId, ruleId) {
+  return metadata.effects
     .filter((effect) => effect.definitionId === definitionId && effect.checks.some((check) => check.rule === ruleId));
 }
 
@@ -53,7 +51,7 @@ function dependencyRule(effectId) {
     create(context) {
       const state = stateContext(context);
       if (!state?.node || requirement.sourceRoles && !requirement.sourceRoles.includes(state.node.role)) return {};
-      const active = configuredEffects(state.reference, effectId, ruleId)
+      const active = configuredEffects(state.effectMetadata, effectId, ruleId)
         .filter((effect) => effect.applicability === "applicable");
       if (!active.length) return {};
       if (effectId !== "adapter-privacy" && active.every((effect) =>
@@ -143,7 +141,7 @@ function adapterPointRule() {
       const repositoryRoot = path.resolve(state.cwd, state.settings.root ?? ".");
       const relativeFilename = path.relative(repositoryRoot, state.filename).split(path.sep).join("/");
       if (!adapterBoundary || !within(relativeFilename, adapterBoundary)) return {};
-      const active = configuredEffects(state.reference, effectId, ruleId)
+      const active = configuredEffects(state.effectMetadata, effectId, ruleId)
         .filter((effect) => effect.applicability === "applicable");
       if (!active.length) return {};
 

@@ -196,7 +196,7 @@ export function maybeRead(url) {
   assert.ok(inspectedCorePolicy, "path inspection should expose the core boundary policy");
   assert.deepEqual(inspectedCorePolicy.checks.flatMap(({ rules: ids }) => ids), Object.values(rules),
     "path inspection should link the fixed core policy to each public rule ID");
-  const inspectedApplication = inspectedUseCase.applications.applications.find(({ ruleId }) => ruleId === rules.R4);
+  const inspectedApplication = inspectedUseCase.ruleApplications.find(({ ruleId }) => ruleId === rules.R4);
   assert.ok(inspectedApplication, "path inspection should expose the applicable R4 rule application");
   assert.equal(inspectedApplication.applicability, "applicable");
   assert.ok(inspectedApplication.target.paths.some((target) => inspectedUseCase.path === target ||
@@ -275,11 +275,15 @@ export function maybeRead(url) {
     ruleControl(config, rules.R1, { exceptions: [] });
     ruleControl(config, rules.R2, { exceptions: [] });
   });
-  const noProfile = lint(0);
+  const noProfile = command(["lint", "--eslint-only"], 1);
+  assert.equal(noProfile.configuration.status, "invalid");
+  assert.deepEqual(noProfile.errors.map(({ stage, code, field }) => ({ stage, code, field })), [
+    { stage: "configuration", code: "missing-profile", field: "applications.client.architecture" },
+  ], "a React client must declare its complete architecture before rules can execute");
   assert.deepEqual(noProfile.diagnostics.filter(({ ruleId }) => Object.values(rules).includes(ruleId)), [],
-    "architecture: null must not claim core-boundary evidence outside an architecture profile");
+    "invalid architecture must not claim core-boundary diagnostics");
   assert.deepEqual(noProfile.execution.records.filter(({ ruleId }) => Object.values(rules).includes(ruleId)), [],
-    "architecture: null must not produce execution evidence for inactive core-boundary rules");
+    "invalid architecture must not produce execution evidence for core-boundary rules");
 
   passed = true;
   console.log("Installed core-boundaries consumer acceptance passed.");

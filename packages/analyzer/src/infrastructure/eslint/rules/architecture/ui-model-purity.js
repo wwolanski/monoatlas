@@ -6,7 +6,7 @@ import {
 import { presentationPurityVisitors } from "#src/infrastructure/eslint/rules/architecture/presentation-purity-visitors.js";
 import { stateContext } from "#src/infrastructure/eslint/rules/architecture/state-context.js";
 import { stateImports } from "#src/infrastructure/eslint/rules/architecture/state-imports.js";
-import { evaluateUiPolicyEffect, resolveUiPolicyEffect } from "#src/domain/architecture/ui-policy-contract.js";
+import { evaluateUiPolicyEffect } from "#src/domain/architecture/ui-policy-contract.js";
 
 const messages = Object.freeze({
   mutation: "This presentation transformation mutates its input. Return a derived value without changing the caller's snapshot.",
@@ -26,7 +26,7 @@ function rule({ effectId, messageId, describe, visit }) {
     create(context) {
       const state = stateContext(context);
       if (!isPresentationModel(state?.node)) return {};
-      const effect = resolveUiPolicyEffect(state.reference, effectId);
+      const effect = state.effectMetadata.effects.find(({ definitionId }) => definitionId === effectId) ?? null;
       const reportIfForbidden = (node, facts) => {
         if (evaluateUiPolicyEffect(effect, { reference: state.reference, node: state.node, facts }).permission === "forbidden") {
           context.report({ node, messageId });

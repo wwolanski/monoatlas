@@ -1,6 +1,6 @@
 import path from "node:path";
 import { stateContext } from "#src/infrastructure/eslint/rules/architecture/state-context.js";
-import { evaluateUiPolicyEffect, resolveUiPolicyEffect } from "#src/domain/architecture/ui-policy-contract.js";
+import { evaluateUiPolicyEffect } from "#src/domain/architecture/ui-policy-contract.js";
 
 const hookName = (name) => typeof name === "string" && /^use[A-Z0-9]/.test(name);
 
@@ -67,7 +67,7 @@ export default {
     if (!state) return {};
     const reference = state.reference;
     if (!reference) return {};
-    const effect = resolveUiPolicyEffect(reference, "ui-hook-placement");
+    const effect = state.effectMetadata.effects.find(({ definitionId }) => definitionId === "ui-hook-placement") ?? null;
     const ui = reference.nodes.find((node) => node.nodeId === "feature.ui");
     const filePath = path.relative(path.resolve(state.settings.root ?? state.cwd), state.filename).split(path.sep).join("/");
     const evaluation = evaluateUiPolicyEffect(effect, {

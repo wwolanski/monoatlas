@@ -1,12 +1,10 @@
 import path from "node:path";
 
-import { architectureDecisionCatalog } from "#src/domain/architecture/decisions.js";
 import {
   evaluateCorePolicyEffect,
   evaluatePackageCoreBoundary,
   packageCoreBoundaryRuleIds,
 } from "#src/domain/architecture/core-boundary-contract.js";
-import { resolvePolicyEffectMetadata } from "#src/domain/architecture/policy-effect-metadata.js";
 import { lintMessageRegistry } from "#src/domain/rules/registry/index.js";
 import { beginRuleObservation } from "#src/infrastructure/eslint/execution-observation.js";
 import { coreIoVisitors } from "#src/infrastructure/eslint/rules/architecture/core-io-visitors.js";
@@ -68,7 +66,7 @@ function rule(ruleId, kind, { packageOnly = false, packageExecutorRule = null } 
 
       const state = packageOnly ? null : stateContext(context);
       const effects = state?.node
-        ? resolvePolicyEffectMetadata(architectureDecisionCatalog, [state.reference]).effects
+        ? state.effectMetadata.effects
           .filter((effect) => effect.checks.some((check) => check.rule === ruleId))
         : [];
       const input = state?.node ? { reference: state.reference, node: state.node } : null;

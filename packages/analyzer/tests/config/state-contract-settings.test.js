@@ -4,6 +4,8 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { resolveStateFile } from "@/infrastructure/eslint/state-contract-settings.js";
 import { createResolverContext } from "@/infrastructure/repository/resolver-context.js";
+import { architectureDecisionCatalog } from "@/domain/architecture/decisions.js";
+import { resolvePolicyEffectMetadata } from "@/domain/architecture/policy-effect-metadata.js";
 
 const roots = [];
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
@@ -39,6 +41,8 @@ describe("state contracts shared by atomic checkers", () => {
     const alternate = { ...settings, architecture: { decisions: { "ui-local-state": "components" } } };
     const alternateOrders = resolve(alternate, "orders");
     expect(alternateOrders.reference).not.toBe(orders.reference);
+    expect(alternateOrders.effectMetadata).not.toBe(orders.effectMetadata);
+    expect(alternateOrders.effectMetadata).toEqual(resolvePolicyEffectMetadata(architectureDecisionCatalog, [alternateOrders.reference]));
     expect(localState(alternateOrders)).toBe("components");
     expect(localState(orders)).toBe("components-and-hooks");
     const relativeRoot = { ...settings, root: "." };
@@ -47,6 +51,8 @@ describe("state contracts shared by atomic checkers", () => {
     const otherOrders = resolve(relativeRoot, "orders", "panel.tsx", otherCwd);
     expect(otherOrders.node.owner).toBe("orders");
     expect(otherOrders.reference).not.toBe(relativeOrders.reference);
+    expect(otherOrders.effectMetadata).not.toBe(relativeOrders.effectMetadata);
+    expect(otherOrders.effectMetadata).toEqual(resolvePolicyEffectMetadata(architectureDecisionCatalog, [otherOrders.reference]));
   });
 
   it("resolves edited choices again at the next observation boundary", () => {
@@ -58,5 +64,27 @@ describe("state contracts shared by atomic checkers", () => {
     expect(localState(before)).toBe("components-and-hooks");
     expect(localState(after)).toBe("components");
     expect(after.reference).not.toBe(before.reference);
+  });
+
+  it("shares effect metadata per resolved reference and refreshes it for a new owner context", () => {
+    const settings = fixture();
+    const orders = resolve(settings, "orders");
+    const nextOrdersFile = resolve(settings, "orders", "next.tsx");
+    const billing = resolve(settings, "billing");
+
+    expect(orders.effectMetadata).toBe(nextOrdersFile.effectMetadata);
+    expect(orders.effectMetadata).toEqual(resolvePolicyEffectMetadata(architectureDecisionCatalog, [orders.reference]));
+    expect(billing.effectMetadata).not.toBe(orders.effectMetadata);
+    expect(billing.effectMetadata).toEqual(resolvePolicyEffectMetadata(architectureDecisionCatalog, [billing.reference]));
+
+    settings.architecture.features.orders.decisions["ui-local-state"] = "components";
+    settings.resolverContext = createResolverContext();
+    const changedOrders = resolve(settings, "orders");
+
+    expect(changedOrders.reference).not.toBe(orders.reference);
+    expect(changedOrders.effectMetadata).not.toBe(orders.effectMetadata);
+    expect(changedOrders.effectMetadata).toEqual(resolvePolicyEffectMetadata(architectureDecisionCatalog, [changedOrders.reference]));
+    expect(localState(changedOrders)).toBe("components");
+    expect(localState(orders)).toBe("components-and-hooks");
   });
 });

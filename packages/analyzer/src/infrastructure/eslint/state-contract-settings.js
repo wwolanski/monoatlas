@@ -2,6 +2,7 @@ import path from "node:path";
 import { createReferenceArchitecture } from "#src/domain/architecture/reference.js";
 import { resolveArchitecturePath } from "#src/domain/architecture/node-inspection.js";
 import { architectureDecisionCatalog } from "#src/domain/architecture/decisions.js";
+import { resolvePolicyEffectMetadata } from "#src/domain/architecture/policy-effect-metadata.js";
 import { featureForFile } from "#src/infrastructure/repository/module-specifier-resolver.js";
 import { assertFeatureName } from "#src/domain/architecture/feature-name.js";
 
@@ -23,6 +24,15 @@ export function resolveStateFile({ settings, cwd, filename }) {
   // Atomic rules share owner contracts within this observation, while distinct
   // flat-config settings and working directories retain their own choices.
   const references = referenceCache(settings, cwd);
+  const effectMetadata = settings.resolverContext?.cache("state-policy-effect-metadata", () => new WeakMap());
+  function metadataFor(reference) {
+    if (!reference) return null;
+    if (!effectMetadata) return resolvePolicyEffectMetadata(architectureDecisionCatalog, [reference]);
+    if (!effectMetadata.has(reference)) {
+      effectMetadata.set(reference, resolvePolicyEffectMetadata(architectureDecisionCatalog, [reference]));
+    }
+    return effectMetadata.get(reference);
+  }
   function referenceFor(file) {
     const feature = featureForFile(file, settings, cwd);
     const name = feature?.name;
@@ -43,6 +53,8 @@ export function resolveStateFile({ settings, cwd, filename }) {
     return node?.owner === "repository" || featureForFile(file, settings, cwd) ? node : null;
   }
   const node = nodeFor(filename);
-  return { settings, cwd, filename, node, policy: node?.statePolicy, nodeFor, reference: referenceFor(filename),
+  const reference = referenceFor(filename);
+  return { settings, cwd, filename, node, policy: node?.statePolicy, nodeFor, reference,
+    get effectMetadata() { return reference ? metadataFor(reference) : null; },
     apis: architectureDecisionCatalog.stateApis, engines: architectureDecisionCatalog.stateEngines };
 }

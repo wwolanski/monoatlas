@@ -1,7 +1,7 @@
 import path from "node:path";
 import { stateContext, unwrap, variableFor } from "#src/infrastructure/eslint/rules/architecture/state-context.js";
 import { stateImports } from "#src/infrastructure/eslint/rules/architecture/state-imports.js";
-import { evaluateUiPolicyEffect, resolveUiPolicyEffect } from "#src/domain/architecture/ui-policy-contract.js";
+import { evaluateUiPolicyEffect } from "#src/domain/architecture/ui-policy-contract.js";
 import { sharedRulePass } from "#src/infrastructure/eslint/rules/architecture/shared-rule-pass.js";
 
 const functions = new Set(["FunctionDeclaration", "FunctionExpression", "ArrowFunctionExpression"]);
@@ -127,10 +127,11 @@ function rule(ruleId) {
       if (!state?.reference) return {};
       const ui = state.reference.nodes.find((node) => node.nodeId === "feature.ui");
       const relative = path.relative(path.resolve(state.cwd, state.settings.root ?? "."), state.filename).split(path.sep).join("/");
+      const effectFor = (definitionId) => state.effectMetadata.effects.find((effect) => effect.definitionId === definitionId) ?? null;
       const effects = [
-        ["state-011", resolveUiPolicyEffect(state.reference, "ui-local-state")],
-        ["state-012", resolveUiPolicyEffect(state.reference, "ui-hook-local-state")],
-        ["state-013", resolveUiPolicyEffect(state.reference, "ui-zustand-runtime-state")],
+        ["state-011", effectFor("ui-local-state")],
+        ["state-012", effectFor("ui-hook-local-state")],
+        ["state-013", effectFor("ui-zustand-runtime-state")],
       ].filter(([, effect]) => effect);
       const place = { reference: state.reference, node: state.node ?? ui, path: relative };
       if (!effects.length) return {};

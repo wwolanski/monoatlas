@@ -3,7 +3,7 @@ import path from "node:path";
 
 import runtimeCatalog from "#src/domain/architecture/seed-runtime-catalog.json" with { type: "json" };
 
-import { minimatch } from "minimatch";
+import { matchesPathGlob } from "#src/domain/configuration/path-glob.js";
 
 import { getRuleControl } from "#src/domain/rules/rule-controls.js";
 import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";
@@ -34,8 +34,8 @@ function ignored(relative, patterns) {
   while (current && current !== ".") {
     const probe = current + "/__repoatlas_ignore_probe__";
     if (patterns.some((pattern) =>
-      minimatch(current, pattern, { dot: true, matchBase: false }) ||
-      minimatch(probe, pattern, { dot: true, matchBase: false }),
+      matchesPathGlob(current, pattern) ||
+      matchesPathGlob(probe, pattern),
     )) return true;
     current = path.posix.dirname(current);
   }

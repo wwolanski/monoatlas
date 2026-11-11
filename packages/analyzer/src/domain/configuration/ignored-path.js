@@ -1,13 +1,13 @@
-import { minimatch } from "minimatch";
+import { matchesPathGlob } from "#src/domain/configuration/path-glob.js";
 
 /** A globally ignored directory excludes descendants as well as exact matches. */
 export function isIgnoredPath(relative, ignores = []) {
   const parts = relative.split("/");
-  return parts.some((_, index) => ignores.some((pattern) => {
+  return parts.some((_, index) => {
     const ancestor = parts.slice(0, index + 1).join("/");
-    return minimatch(ancestor, pattern, { dot: true }) ||
-      minimatch(`${ancestor}/__repoatlas_ignore_probe__`, pattern, { dot: true });
-  }));
+    const probe = `${ancestor}/__repoatlas_ignore_probe__`;
+    return ignores.some((pattern) => matchesPathGlob(ancestor, pattern) || matchesPathGlob(probe, pattern));
+  });
 }
 
 const pathExecutors = new Set([

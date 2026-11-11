@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { minimatch } from "minimatch";
+import { matchesPathGlob } from "#src/domain/configuration/path-glob.js";
 
 import { TEST_CODE_EXTENSIONS, DEFAULT_TESTING_CONFIG } from "#src/domain/configuration/testing-policy.js";
 
@@ -49,7 +49,7 @@ function isDirectory(candidate) {
 
 function matchesAny(relativeFilename, patterns) {
   return patterns.some((pattern) =>
-    minimatch(relativeFilename, pattern, { dot: true }),
+    matchesPathGlob(relativeFilename, pattern),
   );
 }
 

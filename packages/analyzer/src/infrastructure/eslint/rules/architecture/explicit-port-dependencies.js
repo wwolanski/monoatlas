@@ -1,7 +1,5 @@
 import path from "node:path";
-import { architectureDecisionCatalog } from "#src/domain/architecture/decisions.js";
 import { evaluateExplicitPortDependencyEffect } from "#src/domain/architecture/explicit-port-contract.js";
-import { resolvePolicyEffectMetadata } from "#src/domain/architecture/policy-effect-metadata.js";
 import { lintMessageRegistry } from "#src/domain/rules/registry/index.js";
 import { beginRuleObservation } from "#src/infrastructure/eslint/execution-observation.js";
 import { stateContext } from "#src/infrastructure/eslint/rules/architecture/state-context.js";
@@ -40,7 +38,7 @@ function rule() {
     create(context) {
       const state = stateContext(context);
       if (!state?.node || state.node.role !== "infrastructure") return {};
-      const effects = resolvePolicyEffectMetadata(architectureDecisionCatalog, [state.reference]).effects
+      const effects = state.effectMetadata.effects
         .filter((effect) => effect.definitionId === EFFECT_ID && effect.checks.some((check) => check.rule === RULE_ID));
       const active = effects.filter((effect) => effect.applicability === "applicable" &&
         evaluateExplicitPortDependencyEffect(effect, { reference: state.reference, node: state.node }).permission === "conditional");

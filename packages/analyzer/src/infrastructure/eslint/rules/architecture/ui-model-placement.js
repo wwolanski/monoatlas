@@ -1,6 +1,6 @@
 import path from "node:path";
 import { classifyUiModelFile, isPresentationModel } from "#src/domain/architecture/ui-model-contract.js";
-import { evaluateUiPolicyEffect, resolveUiPolicyEffect } from "#src/domain/architecture/ui-policy-contract.js";
+import { evaluateUiPolicyEffect } from "#src/domain/architecture/ui-policy-contract.js";
 import { stateContext } from "#src/infrastructure/eslint/rules/architecture/state-context.js";
 
 export default {
@@ -16,7 +16,8 @@ export default {
     const ui = state.reference.nodes.find((node) => node.nodeId === "feature.ui");
     const node = classifyUiModelFile(state.node ?? ui, filePath, "file");
     if (!isPresentationModel(node)) return {};
-    const evaluation = evaluateUiPolicyEffect(resolveUiPolicyEffect(state.reference, "ui-model-placement"), {
+    const effect = state.effectMetadata.effects.find(({ definitionId }) => definitionId === "ui-model-placement") ?? null;
+    const evaluation = evaluateUiPolicyEffect(effect, {
       reference: state.reference, node, path: filePath,
     });
     return evaluation.permission === "forbidden" ? {
