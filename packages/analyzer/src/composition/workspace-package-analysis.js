@@ -46,7 +46,7 @@ function selectedEslint(command, eslintArgs) {
 }
 
 function unsupportedArguments(eslintArgs) {
-  const internal = new Set(["--checks-only", "--eslint-only"]);
+  const internal = new Set(["--checks-only", "--eslint-only", "--fix"]);
   return eslintArgs.filter((argument) => !internal.has(argument));
 }
 
@@ -308,6 +308,7 @@ export async function runWorkspacePackageAnalysis({
     for (const [project, groupFiles] of groups) {
       try {
         const lint = await lintSession.lint({ packageId: pkg.id, extensionPath,
+          fix: eslintArgs.includes("--fix"),
           typescriptProject: project ? relative(repositoryRoot, path.resolve(repositoryRoot, project.path)) : null,
           files: groupFiles, timeoutMs, clientRuntime: false,
           packageRuntime: packageRuntimeScopes(repositoryRoot, pkg, groupFiles, inventory) });

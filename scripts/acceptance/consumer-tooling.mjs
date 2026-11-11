@@ -54,8 +54,8 @@ function setRule(config, ruleId, controls) {
   };
 }
 
-function lint(cli, expectedStatus) {
-  const result = JSON.parse(run(process.execPath, [cli, "lint", "--eslint-only", "--format", "json"], consumer, expectedStatus));
+function lint(cli, expectedStatus, args = []) {
+  const result = JSON.parse(run(process.execPath, [cli, "lint", "--eslint-only", ...args, "--format", "json"], consumer, expectedStatus));
   assert.deepEqual(result.errors, [], "scoped ESLint acceptance must not pass when the provider fails");
   return result;
 }
@@ -88,6 +88,19 @@ try {
   fs.writeFileSync(rootManifestPath, `${JSON.stringify(rootManifest, null, 2)}\n`);
   const domain = "client/src/features/orders/domain";
 
+  // Native ESLint fixes must work through the executable installed from npm pack.
+  const autofixPath = `${domain}/autofix.mjs`;
+  const autofixSource = "export function enabled(value) { if (!!value) return true; return false; }\n";
+  write(autofixPath, autofixSource);
+  lint(cli, 1);
+  assert.equal(fs.readFileSync(path.join(consumer, autofixPath), "utf8"), autofixSource,
+    "ordinary lint must leave sources unchanged");
+  const fixed = lint(cli, 0, ["--fix"]);
+  assert.equal(fs.readFileSync(path.join(consumer, autofixPath), "utf8"), autofixSource.replace("!!value", "value"));
+  assert.equal(fixed.freshness.status, "current", "autofix must report against the written sources");
+  assert.equal(lint(cli, 0, ["--fix"]).evidenceFingerprint, fixed.evidenceFingerprint,
+    "a second autofix must be idempotent");
+
   // QUALITY-002 exercises a real regex through the packed ESLint integration.
   const control = `${domain}/control-regex.mjs`;
   const ordinary = `${domain}/ordinary-regex.mjs`;
@@ -99,6 +112,11 @@ try {
   const qualityError = lint(cli, 1);
   assert.deepEqual(diagnosticsAt(qualityError, control, "QUALITY-002").map(({ severity }) => severity), ["error"]);
   assert.deepEqual(diagnosticsAt(qualityError, ordinary, "QUALITY-002"), [], "ordinary regexes must not trigger QUALITY-002");
+  write(autofixPath, autofixSource);
+  const remaining = lint(cli, 1, ["--fix"]);
+  assert.equal(diagnosticsAt(remaining, control, "QUALITY-002").length, 1,
+    "an unfixable error must retain a failing exit code after autofix");
+  assert.equal(fs.readFileSync(path.join(consumer, autofixPath), "utf8"), autofixSource.replace("!!value", "value"));
 
   saveConfig((config) => setRule(config, "QUALITY-002", { enabled: false }));
   assert.deepEqual(diagnosticsAt(lint(cli, 0), control, "QUALITY-002"), [], "disabled QUALITY-002 must not report");

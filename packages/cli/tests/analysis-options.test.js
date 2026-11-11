@@ -7,7 +7,7 @@ import { runRepoAtlas } from "@cli/run-cli.js";
 
 describe("analysis CLI options", () => {
   it("collects repeated owner and affected paths without forwarding analysis controls", () => {
-    const selected = parseArguments(["check", "--owner", "client", "--owner=shared", "--workers=3", "--fix"]);
+    const selected = parseArguments(["lint", "--owner", "client", "--owner=shared", "--workers=3", "--fix"]);
     expect(selected.scope).toEqual({ mode: "selected", owners: ["client", "shared"] });
     expect(selected.execution).toEqual({ concurrency: 3 });
     expect(selected.forwarded).toEqual(["--fix"]);

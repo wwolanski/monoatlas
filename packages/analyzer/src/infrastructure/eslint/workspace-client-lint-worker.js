@@ -20,8 +20,9 @@ async function createRunner({ root, config }) {
     drainRuleObservations();
     try {
       const eslint = new ESLint({ cwd: root, overrideConfig: createOwnerConfig(input),
-        overrideConfigFile: true, allowInlineConfig: false });
+        overrideConfigFile: true, allowInlineConfig: false, fix: input.fix === true });
       const results = await eslint.lintFiles(input.files);
+      if (input.fix === true) await ESLint.outputFixes(results);
       const app = input.applicationId ? config.model.applications.find(({ id }) => id === input.applicationId) : null;
       const ruleControls = { ...config.tooling.rules, ...(app?.rules ?? {}) };
       return { results, diagnostics: lintDiagnostics(results, { kind: "eslint", root, registry, ruleControls }),

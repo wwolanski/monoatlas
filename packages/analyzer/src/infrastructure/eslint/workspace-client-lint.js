@@ -19,12 +19,12 @@ function readPayload(body) {
 
 const failedResult = (message) => ({ results: [], execution: [], errors: [message] });
 
-function runChild({ root, config, files, timeoutMs, clientRuntime, packageRuntime, applicationId, packageId, typescriptProject }) {
+function runChild({ root, config, files, timeoutMs, clientRuntime, packageRuntime, applicationId, packageId, typescriptProject, fix = false }) {
   if (!files.length) return { results: [], execution: [], errors: [] };
   const result = spawnSync(process.execPath, [WORKER], {
     cwd: root,
     encoding: "utf8",
-    input: JSON.stringify({ root, config, files, clientRuntime, packageRuntime, applicationId, packageId, typescriptProject }),
+    input: JSON.stringify({ root, config, files, clientRuntime, packageRuntime, applicationId, packageId, typescriptProject, fix }),
     timeout: timeoutMs,
     maxBuffer: 32 * 1024 * 1024,
     env: workerEnvironment(),

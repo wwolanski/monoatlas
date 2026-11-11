@@ -143,20 +143,20 @@ describe("CLI help", () => {
     expect(rules).toContain("families and subjects");
   });
 
-  it("documents workspace lint rejections and the check-only execution switches", async () => {
+  it("documents native lint autofix and the check-only execution switches", async () => {
     const lint = await helpText(["lint", "--help"]);
-    expect(lint).toMatch(/--fix, --cache and additional file patterns are rejected before execution/);
-    expect(lint).not.toContain("repoatlas lint --eslint-only --fix");
-    expect(lint).not.toMatch(/forwarded to ESLint|--fix modifies/);
+    expect(lint).toMatch(/--cache and additional file patterns are rejected before execution/);
+    expect(lint).toContain("repoatlas lint --eslint-only --fix");
+    expect(lint).toContain("Write native ESLint autofixes");
     expect(lint).toContain("repoatlas lint --eslint-only");
 
     const check = await helpText(["check", "--help"]);
     expect(check).toContain("--checks-only");
     expect(check).toContain("--eslint-only");
-    expect(check).toMatch(/--fix, --cache and additional file patterns are rejected before execution/);
+    expect(check).toMatch(/--fix is available only with repoatlas lint/);
   });
 
-  it("rejects lint fix options and reference overrides for configured workspaces without writes", async () => {
+  it("rejects incompatible lint fix options and reference overrides for configured workspaces without writes", async () => {
     const root = temporaryRoot();
     fs.mkdirSync(path.join(root, ".repoatlas"));
     const configPath = path.join(root, ".repoatlas/config.yaml");
@@ -166,7 +166,7 @@ describe("CLI help", () => {
     })));
     const before = snapshot(root);
 
-    const lint = await runRepoAtlas({ root, argv: ["lint", "--fix"], write() {} });
+    const lint = await runRepoAtlas({ root, argv: ["lint", "--checks-only", "--fix"], write() {} });
     expect(lint.ok).toBe(false);
     expect(lint.errors).toContainEqual(expect.objectContaining({
       code: "unsupported-arguments",
@@ -255,10 +255,7 @@ describe("CLI help", () => {
       command: "lint",
       forwarded: ["--fix", "--cache"],
     });
-    expect(parseArguments(["check", "--eslint-only", "--fix", "--cache"])).toMatchObject({
-      command: "check",
-      forwarded: ["--eslint-only", "--fix", "--cache"],
-    });
+    expect(() => parseArguments(["check", "--eslint-only", "--fix"])).toThrow(/Unknown repoatlas check option/);
     expect(parseArguments(["lint", "--", "--help", "--fix"]).forwarded).toEqual([
       "--", "--help", "--fix",
     ]);

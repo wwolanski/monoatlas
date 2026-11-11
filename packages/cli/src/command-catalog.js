@@ -34,7 +34,7 @@ const analysisNotes = [
   "Analysis does not create or update RepoAtlas configuration files.",
 ];
 const eslintNotes = [
-  "The repository model accepts only --checks-only and --eslint-only; --fix, --cache and additional file patterns are rejected before execution.",
+  "--cache and additional file patterns are rejected before execution; file selection and rule controls come from .repoatlas.",
   "--checks-only and --eslint-only are mutually exclusive; they select only the lint portion of a check.",
 ];
 const pathArgument = [{ name: "<path>", description: "Repository path, relative to the current directory or absolute inside the repository." }];
@@ -48,16 +48,19 @@ export const commandCatalog = {
     passthrough: true,
     options: { "--format": diagnosticFormat, ...analysisOptions, ...eslintOptions },
     examples: ["repoatlas check", "repoatlas check --format json"],
-    notes: [...analysisNotes, ...eslintNotes],
+    notes: [...analysisNotes, ...eslintNotes, "--fix is available only with repoatlas lint."],
   },
   lint: {
     group: "Check code",
     summary: "Run ESLint, type-locality and repository extension lint checks.",
     arguments: [],
     passthrough: true,
-    options: { "--format": diagnosticFormat, ...analysisOptions, ...eslintOptions },
-    examples: ["repoatlas lint", "repoatlas lint --eslint-only"],
-    notes: [...analysisNotes, ...eslintNotes],
+    options: { "--format": diagnosticFormat, ...analysisOptions, ...eslintOptions,
+      "--fix": { description: "Write native ESLint autofixes, then analyze the updated files." } },
+    examples: ["repoatlas lint", "repoatlas lint --fix", "repoatlas lint --eslint-only --fix"],
+    notes: [...analysisNotes, ...eslintNotes,
+      "--fix uses the configured ESLint rules, ignores and owner scope; remaining findings still determine the exit code.",
+      "--fix cannot be combined with --checks-only."],
   },
   repo: {
     group: "Check code",

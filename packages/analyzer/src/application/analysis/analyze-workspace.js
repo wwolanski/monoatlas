@@ -138,12 +138,14 @@ export async function analyzeWorkspace(operations, context) {
     result.evidenceFingerprint = measure("serialize-and-fingerprint", () => operations.evidenceFingerprint?.(result) ?? seedDataFingerprint(analysisEvidenceData(result)));
     return result;
   };
-  if (["lint", "check"].includes(command)) {
-    const unsupported = eslintArgs.filter((argument) => !["--checks-only", "--eslint-only"].includes(argument));
-    if (unsupported.length || eslintArgs.includes("--checks-only") && eslintArgs.includes("--eslint-only")) {
+  if (["lint", "check"].includes(command) || eslintArgs.includes("--fix")) {
+    const allowed = ["--checks-only", "--eslint-only", ...(command === "lint" ? ["--fix"] : [])];
+    const unsupported = eslintArgs.filter((argument) => !allowed.includes(argument));
+    const incompatible = eslintArgs.includes("--checks-only") && eslintArgs.some((argument) => ["--eslint-only", "--fix"].includes(argument));
+    if (unsupported.length || incompatible) {
       const message = unsupported.length
-        ? `Workspace analysis does not support forwarded ESLint arguments: ${unsupported.join(" ")}. Configure scope and rule controls in .repoatlas; workspace execution supports --checks-only or --eslint-only.`
-        : "--checks-only and --eslint-only cannot be used together.";
+        ? `Workspace analysis does not support forwarded ESLint arguments: ${unsupported.join(" ")}. Configure scope and rule controls in .repoatlas; use --checks-only or --eslint-only, and --fix with lint only.`
+        : "--checks-only cannot be used together with --eslint-only or --fix.";
       result.errors.push({ stage: "eslint", code: "unsupported-arguments", message });
       result.execution.records.push({ executor: { provider: "eslint", integration: "command", rule: "eslint" },
         owner: { kind: "repository" }, status: "failed", scope: { kind: "repository", paths: [], coverage: "unknown", description: message }, error: { message } });
@@ -198,6 +200,42 @@ export async function analyzeWorkspace(operations, context) {
   catch (error) {
     result.errors.push({ stage: "analysis-scope", code: "invalid-scope", message: error.message });
     return fingerprint();
+  }
+  if (eslintArgs.includes("--fix")) {
+    if (result.errors.length) return fingerprint();
+    // Mutations precede the reporting pass: imports, native checks and freshness
+    // must all describe the written sources, with a new resolver context.
+    const fixContext = { ...context, eslintArgs: ["--eslint-only", "--fix"], inventory: result.workspace,
+      graph, projects: discovered.projects, toolchain: result.toolchain, timeoutMs: context.execution?.timeoutMs };
+    const fixErrors = [];
+    for (const [id, run] of [["tools", operations.runTools], ["clients", operations.runClients]]) {
+      try {
+        if (context.signal?.aborted) throw context.signal.reason ?? new Error("Lint autofix was aborted.");
+        const input = scopedContext(fixContext, result.scope, id);
+        let output;
+        if ((context.execution !== undefined || context.signal !== undefined) && operations.runProviders) {
+          const [response] = await operations.runProviders({ execution: context.execution, signal: context.signal,
+            tasks: [{ id, context: input }] });
+          if (response.error) {
+            fixErrors.push(response.error);
+            continue;
+          }
+          output = response.output;
+        } else output = await run(input);
+        fixErrors.push(...output.errors);
+      } catch (error) { fixErrors.push({ code: "provider-error", message: error.message }); }
+    }
+    const analyzed = await analyzeWorkspace(operations, { ...context, eslintArgs: eslintArgs.filter((argument) => argument !== "--fix"),
+      resolverContext: operations.createResolverContext() });
+    const additionalErrors = fixErrors.filter((error) => !analyzed.errors.some((existing) =>
+      existing.message === error.message && seedDataFingerprint(existing.owner ?? null) === seedDataFingerprint(error.owner ?? null)));
+    if (additionalErrors.length) {
+      analyzed.errors.push(...additionalErrors.map((error) => ({ ...error, stage: "eslint-fix" })));
+      analyzed.ok = false;
+      analyzed.status = "error";
+      analyzed.evidenceFingerprint = operations.evidenceFingerprint?.(analyzed) ?? seedDataFingerprint(analysisEvidenceData(analyzed));
+    }
+    return analyzed;
   }
   result.performance.counts = { files: result.workspace.files.length, workspaces: result.workspace.nodes.length,
     edges: graph.edges.length, projects: discovered.projects.length };

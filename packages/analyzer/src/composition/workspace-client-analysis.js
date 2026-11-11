@@ -213,7 +213,7 @@ function selectedNative(command, eslintArgs) {
 }
 
 function unsupportedEslintArgs(eslintArgs) {
-  const internal = new Set(["--checks-only", "--eslint-only"]);
+  const internal = new Set(["--checks-only", "--eslint-only", "--fix"]);
   return eslintArgs.filter((argument) => !internal.has(argument));
 }
 
@@ -412,6 +412,7 @@ export async function runWorkspaceClientAnalysis({
         const expectedFiles = [...eligibleFiles];
         for (const [project, files] of groups) {
           const lint = await lintSession.lint({ applicationId: application.id,
+            fix: eslintArgs.includes("--fix"),
             extensionPath, typescriptProject: project ? relative(repositoryRoot, path.resolve(repositoryRoot, project.path)) : null,
             files, timeoutMs: timeout });
           diagnostics.push(...lint.diagnostics);

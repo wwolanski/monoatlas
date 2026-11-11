@@ -17,7 +17,7 @@ const SOURCE_EXTENSIONS = new Set([".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx",
 const TS_EXTENSIONS = new Set([".ts", ".tsx", ".mts", ".cts"]);
 const SKIP_DIRECTORIES = new Set([".git", ".repoatlas", "node_modules", "dist", "coverage", ".next", ".turbo"]);
 const WORKER_SOURCE = String.raw`
-const [eslintUrl, jsUrl, tseslintUrl, globalsUrl, filesJson, patternsJson, projectFilesJson, ignoreJson, environmentJson] = process.argv.slice(1);
+const [eslintUrl, jsUrl, tseslintUrl, globalsUrl, controlsUrl, registryUrl, ruleControlsUrl, filesJson, patternsJson, projectFilesJson, ignoreJson, environmentJson, fixJson, ruleControlsJson] = process.argv.slice(1);
 const [eslintModule, jsModule, tseslintModule, globalsModule] = await Promise.all([
   import(eslintUrl), import(jsUrl), import(tseslintUrl), import(globalsUrl),
 ]);
@@ -25,6 +25,9 @@ const ESLint = eslintModule.ESLint ?? eslintModule.default?.ESLint;
 const js = jsModule.default ?? jsModule;
 const tseslint = tseslintModule.default ?? tseslintModule;
 const globals = globalsModule.default ?? globalsModule;
+const [{ applyRuleControls }, { lintMessageRegistry }, { normalizeRuleControls }] = await Promise.all([
+  import(controlsUrl), import(registryUrl), import(ruleControlsUrl),
+]);
 const files = JSON.parse(filesJson);
 const patterns = JSON.parse(patternsJson);
 const projectFiles = new Set(JSON.parse(projectFilesJson));
@@ -42,8 +45,11 @@ const overrideConfig = [
   ...(patterns.length ? [{ files: patterns, languageOptions: { globals: environment === "client" ? globals.browser : globals.node } }] : []),
   ...(ignored.length ? [{ ignores: ignored }] : []),
 ];
-const eslint = new ESLint({ cwd: process.cwd(), overrideConfigFile: true, overrideConfig, fix: false, errorOnUnmatchedPattern: false, allowInlineConfig: false });
+const fix = JSON.parse(fixJson);
+const controlledConfig = applyRuleControls(overrideConfig, normalizeRuleControls(JSON.parse(ruleControlsJson)), lintMessageRegistry, process.cwd());
+const eslint = new ESLint({ cwd: process.cwd(), overrideConfigFile: true, overrideConfig: controlledConfig, fix, errorOnUnmatchedPattern: false, allowInlineConfig: false });
 const results = await eslint.lintFiles(files);
+if (fix) await ESLint.outputFixes(results);
 process.stdout.write(JSON.stringify(results.map((result) => ({
   filePath: result.filePath,
   ignored: result.messages.some(({ ruleId, message }) => ruleId === null && /file (?:was )?ignored/i.test(message)),
@@ -54,12 +60,14 @@ process.stdout.write(JSON.stringify(results.map((result) => ({
 }))));
 `;
 
-function executeEslintScope({ root, owner, node, files, projectFiles, modules, ignored, environment, timeoutMs, ruleControls }) {
+function executeEslintScope({ root, owner, node, files, projectFiles, modules, ignored, environment, timeoutMs, ruleControls, fix }) {
   const executor = { provider: "eslint", integration: "command", rule: "eslint" };
   try {
+    const definitions = Object.values(lintMessageRegistry).flatMap((section) => Object.values(section)).filter((entry) => entry && typeof entry.code === "string");
+    const builtinRuleControls = Object.fromEntries(Object.entries(ruleControls).filter(([id]) => definitions.some((definition) => definition.code === id)));
     const typed = files.filter((file) => projectFiles.has(file));
     const result = invokeWorkspaceTool(process.execPath, ["--input-type=module", "-e", WORKER_SOURCE, ...modules,
-      JSON.stringify(files), JSON.stringify(files.map((file) => relativeWorkspacePath(root, file))), JSON.stringify(typed), JSON.stringify(ignored), JSON.stringify(environment)], { root, timeoutMs });
+      JSON.stringify(files), JSON.stringify(files.map((file) => relativeWorkspacePath(root, file))), JSON.stringify(typed), JSON.stringify(ignored), JSON.stringify(environment), JSON.stringify(fix), JSON.stringify(builtinRuleControls)], { root, timeoutMs });
     if (result.timedOut) {
       const message = (result.stderr || result.stdout || `ESLint timed out for owner ${node.id}.`).trim();
       return { diagnostics: [], errors: [{ stage: "eslint", message, owner }], record: workspaceToolStatusRecord({ executor, owner, status: "timed-out", kind: "paths",
@@ -79,7 +87,6 @@ function executeEslintScope({ root, owner, node, files, projectFiles, modules, i
       const missingPaths = missingFiles.map((file) => relativeWorkspacePath(root, file));
       throw new Error(`ESLint did not return results for every eligible input. Missing: ${missingPaths.join(", ")}${ignoredPaths.length ? `; ignored: ${ignoredPaths.join(", ")}` : ""}.`);
     }
-    const definitions = Object.values(lintMessageRegistry).flatMap((section) => Object.values(section)).filter((entry) => entry && typeof entry.code === "string");
     const diagnostics = [];
     const unsupported = [];
     for (const file of payload.filter((entry) => !entry.ignored)) for (const message of file.messages) {
@@ -114,7 +121,7 @@ function executeEslintScope({ root, owner, node, files, projectFiles, modules, i
   }
 }
 
-export function runWorkspaceEslint({ root, inventory, tooling, projects = [], timeoutMs }) {
+export function runWorkspaceEslint({ root, inventory, tooling, projects = [], timeoutMs, fix = false }) {
   const projectFiles = new Set(projects.flatMap((node) => node.files).map((file) => path.resolve(root, file)));
   const manifestPatterns = Array.isArray(tooling.typescript?.manifest) ? tooling.typescript.manifest : [];
   const owners = inventory.nodes.filter((node) => node.managed !== false && node.owner?.kind !== "package" && node.profile?.id !== "react-client" &&
@@ -126,6 +133,8 @@ export function runWorkspaceEslint({ root, inventory, tooling, projects = [], ti
   const unownedTs = [];
   const require = workspaceToolRequireFrom(import.meta.url);
   const modules = ["eslint", "@eslint/js", "typescript-eslint", "globals"].map((name) => pathToFileURL(require.resolve(name)).href);
+  modules.push(...["./eslint-rule-controls.js", "../../domain/rules/registry/index.js", "../../domain/rules/rule-controls.js"]
+    .map((module) => new URL(module, import.meta.url).href));
   for (const node of owners) {
     const owner = normalizeWorkspaceOwner(node);
     const inventoryFiles = Array.isArray(inventory.files) ? inventory.files
@@ -156,7 +165,7 @@ export function runWorkspaceEslint({ root, inventory, tooling, projects = [], ti
       groups.get(groupKey).files.push(file);
     }
     for (const { environment, owner: effectiveOwner, files: scopedFiles } of groups.values()) {
-      const result = executeEslintScope({ root, owner: effectiveOwner, node, files: scopedFiles, projectFiles, modules, ignored: tooling.ignores ?? [], environment, timeoutMs, ruleControls: tooling.rules ?? {} });
+      const result = executeEslintScope({ root, owner: effectiveOwner, node, files: scopedFiles, projectFiles, modules, ignored: tooling.ignores ?? [], environment, timeoutMs, ruleControls: tooling.rules ?? {}, fix });
       diagnostics.push(...result.diagnostics); errors.push(...result.errors); records.push(result.record);
     }
   }
