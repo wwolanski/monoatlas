@@ -332,6 +332,48 @@ describe("collectPortAdapterFacts", () => {
     expect(graph.relations.filter((relation) => relation.kind === "implementation")).toEqual([]);
   });
 
+  it("does not infer an adapter from a factory wrapper return type", () => {
+    const root = repository();
+    const port = write(root, "src/features/storage/application/ports/object-storage.ts", `
+      export interface ObjectStorage { read(key: string): Promise<Uint8Array> }
+    `);
+    const application = write(root, "src/features/storage/application/read-object.ts", `
+      import type { ObjectStorage } from "./ports/object-storage.js";
+      export function readObject(storage: ObjectStorage) { return storage.read("key"); }
+    `);
+    const adapter = write(root, "src/features/storage/infrastructure/adapters/r2.ts", `
+      import type { ObjectStorage } from "../../application/ports/object-storage.js";
+      export function createR2Storage(): { storage: ObjectStorage; dispose(): void; checkConnection(): Promise<void> } {
+        throw new Error("fixture");
+      }
+      export function createOptionalStorage(): { storage?: ObjectStorage; dispose(): void } {
+        throw new Error("fixture");
+      }
+      export function createAuxiliaryRuntime(): { dispose(): void; checkConnection(): Promise<void> } {
+        throw new Error("fixture");
+      }
+    `);
+    const composition = write(root, "src/features/storage/composition/read-object.ts", `
+      import { readObject } from "../application/read-object.js";
+      import { createR2Storage, createOptionalStorage } from "../infrastructure/adapters/r2.js";
+      export const required = () => readObject(createR2Storage());
+      export const optional = () => readObject(createOptionalStorage());
+    `);
+    const graph = collectPortAdapterFacts({
+      root,
+      settings: settings(root),
+      references: [{ nodes: references("storage") }],
+      files: [port, application, adapter, composition],
+    });
+    const points = new Map(graph.adapterPoints.map((point) => [point.name, point]));
+
+    expect(points.get("createR2Storage")).toMatchObject({ status: "invalid", ports: [] });
+    expect(points.get("createOptionalStorage")).toMatchObject({ status: "invalid", ports: [] });
+    expect(points.get("createAuxiliaryRuntime")).toMatchObject({ status: "invalid", ports: [] });
+    expect(graph.relations.filter((relation) => relation.kind === "implementation")).toEqual([]);
+    expect(graph.relations.some((relation) => relation.provenance.startsWith("passes-adapter:"))).toBe(false);
+  });
+
   it("keeps ambiguous module targets unknown", () => {
     const root = repository();
     const first = write(root, "src/features/orders/application/ports/ambiguous.ts", `export interface AmbiguousPort { load(): string }`);

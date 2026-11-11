@@ -6,7 +6,7 @@ import { buildBaseline, serializeBaseline } from "./monorepo-r0-registry.mjs";
 const scriptPath = fileURLToPath(import.meta.url);
 const repositoryRoot = path.resolve(path.dirname(scriptPath), "../..");
 const snapshotPath = path.join(repositoryRoot, "docs/plans/monorepo-1.0.0/implementation/r7-registry-baseline.json");
-const expectedCounts = { total: 234, rule: 233, "project-validation": 1 };
+const expectedCounts = { total: 235, rule: 234, "project-validation": 1 };
 
 function run() {
   const args = process.argv.slice(2);
@@ -16,6 +16,7 @@ function run() {
       ["server-runtime", "scripts/acceptance/server-runtime.mjs", "Fastify seed, static transport requirements and emitted process lifecycle installed-consumer scenarios."],
       ["system-runtime", "scripts/acceptance/system-runtime.mjs", "Client/server contracts, real browser transport, integration activation and durable PostgreSQL installed-consumer scenarios."],
       ["quality-tools", "scripts/acceptance/quality-knip.mjs", "Knip analysis modes, configuration, workspace/source mapping and execution integrity installed-consumer scenarios."],
+      ["consumer-tooling", "scripts/acceptance/consumer-tooling.mjs", "Installed consumer checks for regex diagnostic controls, explicit TypeScript import extensions and JSON declaration dependencies."],
     ],
   })) + "\n";
   if (args[0] === "--write") {

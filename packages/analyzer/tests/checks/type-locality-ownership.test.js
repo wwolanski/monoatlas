@@ -216,4 +216,15 @@ describe("single-consumer type ownership", () => {
       "src/two.ts": 'import type { Shared } from "./value.js"; export const two = (value: Shared) => value.id;',
     }, { ruleControls: { "TYPE-004": false } }).map(({ code, name }) => [code, name])).toEqual([["TYPE-001", "Shared"], ["TYPE-003", "Dead"]]);
   });
+
+  it.each([false, true])("keeps a named optional parameter type local unless its name has consumers (exported: %s)", (exported) => {
+    expect(project({
+      "src/api.ts": `
+        ${exported ? "export " : ""}type OptionalApiOptions = { mode: "fast" | "safe" };
+        export function ping(options?: OptionalApiOptions) { return options?.mode ?? "fast"; }
+      `,
+      "src/one.ts": 'import { ping } from "./api.js"; ping();',
+      "src/two.ts": 'import { ping } from "./api.js"; ping();',
+    }).map(({ code, name }) => [code, name])).toEqual(exported ? [["TYPE-003", "OptionalApiOptions"]] : []);
+  });
 });

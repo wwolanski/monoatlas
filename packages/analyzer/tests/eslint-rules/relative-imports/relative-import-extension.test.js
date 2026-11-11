@@ -1,3 +1,4 @@
+import path from "node:path";
 import { RuleTester } from "eslint";
 import tseslint from "typescript-eslint";
 import { describe, it } from "vitest";
@@ -32,6 +33,22 @@ const extensionOptions = {
   },
   assetExtensions: "preserve",
 };
+
+const tsExtensionRoot = fixturePath("eslint-rules", "ts-extension-imports");
+const tsExtensionFile = (name) => path.join(tsExtensionRoot, "src", name);
+const tsExtensionSettings = { repoatlas: {
+  root: tsExtensionRoot,
+  alias: "@",
+  paths: { source: "src", features: null, packages: null, tests: null },
+} };
+const tsExtensionRuleTester = (project) => new RuleTester({
+  languageOptions: {
+    ecmaVersion: "latest",
+    parser: tseslint.parser,
+    parserOptions: { project, tsconfigRootDir: tsExtensionRoot },
+    sourceType: "module",
+  },
+});
 
 const domainFile = fixture("src", "features", "canvas", "domain", "canvasTypes.ts");
 const componentFile = fixture("src", "features", "canvas", "components", "Toolbar.tsx");
@@ -179,3 +196,47 @@ ruleTester.run("relative-import-extension", relativeImportExtension, {
     },
   ],
 });
+
+tsExtensionRuleTester("tsconfig.allow-importing-ts-extensions.json").run(
+  "relative-import-extension with allowImportingTsExtensions",
+  relativeImportExtension,
+  {
+    valid: ["ts", "tsx", "mts", "cts"].map((extension) => ({
+      name: `accepts a resolved .${extension} source import when its selected TS program allows source extensions`,
+      code: `import { value } from "./source.${extension}"`,
+      filename: tsExtensionFile("allowed-consumer.mts"),
+      settings: tsExtensionSettings,
+      options: [extensionOptions],
+    })),
+    invalid: [{
+      name: "still requires an explicit extension when source extensions are allowed",
+      code: 'import { value } from "./source"',
+      filename: tsExtensionFile("allowed-consumer.mts"),
+      settings: tsExtensionSettings,
+      options: [extensionOptions],
+      errors: [error],
+    }],
+  },
+);
+
+tsExtensionRuleTester("tsconfig.emitted-import-extensions.json").run(
+  "relative-import-extension with emitted Node extensions",
+  relativeImportExtension,
+  {
+    valid: [{
+      name: "continues to accept the emitted .mjs specifier for an .mts source",
+      code: 'import { value } from "./source.mjs"',
+      filename: tsExtensionFile("emitted-consumer.mts"),
+      settings: tsExtensionSettings,
+      options: [extensionOptions],
+    }],
+    invalid: [{
+      name: "requires the emitted .mjs specifier when allowImportingTsExtensions is disabled",
+      code: 'import { value } from "./source.mts"',
+      filename: tsExtensionFile("emitted-consumer.mts"),
+      settings: tsExtensionSettings,
+      options: [extensionOptions],
+      errors: [error],
+    }],
+  },
+);

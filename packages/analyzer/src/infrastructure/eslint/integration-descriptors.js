@@ -123,6 +123,7 @@ export const shippedEslintIntegrations = Object.freeze([
   Object.freeze({
     provider: "eslint", integration: "core-rule",
     rules: Object.freeze([
+      "no-control-regex",
       "no-restricted-syntax",
     ]),
   }),

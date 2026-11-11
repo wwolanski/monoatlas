@@ -11,6 +11,8 @@ import {
   stripSpecifierQueryAndHash,
 } from "#src/infrastructure/repository/module-specifier-resolver.js";
 
+const TYPESCRIPT_SOURCE_EXTENSIONS = new Set([".ts", ".tsx", ".mts", ".cts"]);
+
 function isLocalSpecifier(specifier, alias) {
   const cleanSpecifier = stripSpecifierQueryAndHash(specifier);
   return (
@@ -24,11 +26,19 @@ function requiredExtension(target, extensionMap) {
   return extensionMap[sourceExtension] ?? sourceExtension;
 }
 
+function allowedTypeScriptExtension(context, specifier, target) {
+  const extension = path.extname(stripSpecifierQueryAndHash(specifier)).toLowerCase();
+  if (!TYPESCRIPT_SOURCE_EXTENSIONS.has(extension) ||
+      path.extname(target).toLowerCase() !== extension) return false;
+  const services = context.sourceCode?.parserServices ?? context.parserServices;
+  return services?.program?.getCompilerOptions?.().allowImportingTsExtensions === true;
+}
+
 export default {
   meta: {
     type: "problem",
     docs: {
-      description: "Require emitted file extensions in local imports.",
+      description: "Require explicit local module extensions consistent with the selected TypeScript program.",
     },
     schema: [
       {
@@ -79,6 +89,7 @@ export default {
 
       if (resolution?.target) {
         if (!isConfiguredProjectFile(resolution.target, settings, cwd)) return;
+        if (allowedTypeScriptExtension(context, specifier, resolution.target)) return;
         const expected = requiredExtension(resolution.target, extensionMap);
         if (specifierExtension === expected) return;
       } else if (hasSpecifierExtension(specifier)) {

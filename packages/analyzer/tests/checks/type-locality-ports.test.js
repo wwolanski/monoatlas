@@ -103,6 +103,14 @@ describe("type locality respects recognized application port ownership", () => {
     expect(project(files(".types"))).toEqual([]);
   });
 
+  it("requires direct consumers for a recursive port that has no external use", () => {
+    expect(project({
+      [`${ports}/unused.ts`]: `
+        export interface RecursiveUnusedPort { clone(): RecursiveUnusedPort }
+      `,
+    })).toEqual([expect.objectContaining({ code: "TYPE-003", name: "RecursiveUnusedPort" })]);
+  });
+
   it("does not turn TYPE-001 into TYPE-004 when related ports move together", () => {
     const files = (suffix) => ({
       [`${ports}/store${suffix}.ts`]: "export interface StorePort { load(): string }; export type ReaderPort = () => StorePort;",

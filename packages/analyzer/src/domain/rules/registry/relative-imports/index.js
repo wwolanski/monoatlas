@@ -15,6 +15,11 @@ const relativeMessages = {
       role: "scope",
       description: "Optional package scope checked by the rule.",
     },
+    {
+      path: "selected TypeScript program compilerOptions.allowImportingTsExtensions",
+      role: "checker-fact",
+      description: "Allows an explicit .ts, .tsx, .mts or .cts specifier when it resolves to that TypeScript source file.",
+    },
   ]),
   noRelativeInternalImports: withConfigurationInputs(
     noRelativeInternalImports,

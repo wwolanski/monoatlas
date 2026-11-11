@@ -12,11 +12,11 @@ const parametersSchema = closedParametersSchema({
 export const missingExtension = defineMessage({
   code: "IMPORT-001",
   parametersSchema,
-  summary: "A local code specifier must include the emitted file extension.",
+  summary: "A local code specifier must include its emitted extension unless its TypeScript project allows source extensions.",
   reason:
-    "The source extension can differ from the emitted runtime extension. Naming the emitted extension lets runtime module resolution follow the actual output file, including explicit index entrypoints.",
+    "The source extension can differ from the emitted runtime extension. Naming the emitted extension lets runtime module resolution follow the actual output file, including explicit index entrypoints. A selected TypeScript program with allowImportingTsExtensions explicitly enabled may instead use the resolved TypeScript source extension.",
   fix:
-    "Use the configured emitted extension for the resolved local source file; if the target is an index file, include its index path explicitly. Keep an explicit extension on an unresolved local specifier while correcting its target.",
+    "Use the configured emitted extension for the resolved local source file unless the selected TypeScript project enables allowImportingTsExtensions; if the target is an index file, include its index path explicitly. Keep an explicit extension on an unresolved local specifier while correcting its target.",
   capability: "code.imports.explicit-local-module-extension",
   certainty: "deterministic",
   provider: "repoatlas",

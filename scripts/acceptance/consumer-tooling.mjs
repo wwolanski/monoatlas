@@ -1,0 +1,196 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { createRequire } from "node:module";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const repository = fileURLToPath(new URL("../../", import.meta.url));
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-consumer-tooling-"));
+const consumer = path.join(scratch, "consumer");
+const npm = process.platform === "win32" ? "npm.cmd" : "npm";
+let passed = false;
+
+function run(executable, args, cwd = consumer, status = 0) {
+  const result = spawnSync(executable, args, {
+    cwd,
+    encoding: "utf8",
+    maxBuffer: 24 * 1024 * 1024,
+    timeout: 180_000,
+    env: { ...process.env, CI: "1", NO_COLOR: "1", npm_config_audit: "false", npm_config_fund: "false" },
+  });
+  if (result.error) throw result.error;
+  assert.equal(result.status, status, `${executable} ${args.join(" ")}\n${result.stdout}\n${result.stderr}`);
+  return result.stdout;
+}
+
+function write(relativePath, contents) {
+  const target = path.join(consumer, relativePath);
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  fs.writeFileSync(target, contents);
+  return target;
+}
+
+function json(relativePath, value) {
+  return write(relativePath, `${JSON.stringify(value, null, 2)}\n`);
+}
+
+function saveConfig(mutator) {
+  const configPath = path.join(consumer, ".repoatlas/config.yaml");
+  const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
+  mutator(config);
+  fs.writeFileSync(configPath, `${JSON.stringify(config, null, 2)}\n`);
+}
+
+function setRule(config, ruleId, controls) {
+  config.tooling.rules[ruleId] = {
+    enabled: true,
+    severity: "error",
+    options: {},
+    exceptions: [],
+    ...config.tooling.rules[ruleId],
+    ...controls,
+  };
+}
+
+function lint(cli, expectedStatus) {
+  const result = JSON.parse(run(process.execPath, [cli, "lint", "--eslint-only", "--format", "json"], consumer, expectedStatus));
+  assert.deepEqual(result.errors, [], "scoped ESLint acceptance must not pass when the provider fails");
+  return result;
+}
+
+function diagnosticsAt(result, file, ruleId) {
+  return result.diagnostics.filter(({ location, ruleId: actual }) => location?.file === file && actual === ruleId);
+}
+
+try {
+  fs.mkdirSync(consumer);
+  run("git", ["init", "--quiet"]);
+  const seedCli = path.join(repository, "packages/cli/bin/repoatlas.js");
+  run(process.execPath, [seedCli, "seed", "--feature", "orders", "--format", "json"]);
+
+  const tarballs = ["analyzer", "cli"].map((name) => {
+    const packed = JSON.parse(run(npm, ["pack", "--json", "--pack-destination", scratch], path.join(repository, "packages", name)));
+    return path.join(scratch, packed[0].filename);
+  });
+  run(npm, ["install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund", "--no-save", "--no-package-lock", ...tarballs]);
+  const cli = path.join(consumer, "node_modules/@repoatlas/cli/bin/repoatlas.js");
+  assert.ok(fs.existsSync(cli), "acceptance must execute the packed CLI from its installed consumer");
+  const analyzerRequire = createRequire(path.join(consumer, "package.json"));
+  const analyzerEntry = analyzerRequire.resolve("@repoatlas/analyzer");
+  assert.ok(analyzerEntry.startsWith(path.join(consumer, "node_modules", "@repoatlas", "analyzer")),
+    "native analysis must load from the packed analyzer installed in the consumer");
+
+  const rootManifestPath = path.join(consumer, "package.json");
+  const rootManifest = JSON.parse(fs.readFileSync(rootManifestPath, "utf8"));
+  rootManifest.workspaces = ["client", "packages/*"];
+  fs.writeFileSync(rootManifestPath, `${JSON.stringify(rootManifest, null, 2)}\n`);
+  const domain = "client/src/features/orders/domain";
+
+  // QUALITY-002 exercises a real regex through the packed ESLint integration.
+  const control = `${domain}/control-regex.mjs`;
+  const ordinary = `${domain}/ordinary-regex.mjs`;
+  const excepted = `${domain}/excepted-regex.mjs`;
+  write(control, 'export const matcher = /[\\x00-\\x1f]/;\n');
+  write(ordinary, 'export const matcher = /[a-z]+/;\n');
+  write(excepted, 'export const matcher = /[\\x00-\\x1f]/;\n');
+  saveConfig((config) => setRule(config, "QUALITY-002", { enabled: true, severity: "error", exceptions: [] }));
+  const qualityError = lint(cli, 1);
+  assert.deepEqual(diagnosticsAt(qualityError, control, "QUALITY-002").map(({ severity }) => severity), ["error"]);
+  assert.deepEqual(diagnosticsAt(qualityError, ordinary, "QUALITY-002"), [], "ordinary regexes must not trigger QUALITY-002");
+
+  saveConfig((config) => setRule(config, "QUALITY-002", { enabled: false }));
+  assert.deepEqual(diagnosticsAt(lint(cli, 0), control, "QUALITY-002"), [], "disabled QUALITY-002 must not report");
+  saveConfig((config) => setRule(config, "QUALITY-002", { enabled: true, severity: "warning", exceptions: [excepted] }));
+  const qualityWarning = lint(cli, 0);
+  assert.deepEqual(diagnosticsAt(qualityWarning, excepted, "QUALITY-002"), [], "the configured path exception must suppress the matching file");
+  assert.deepEqual(diagnosticsAt(qualityWarning, control, "QUALITY-002").map(({ severity }) => severity), ["warning"]);
+  const inspectedQuality = JSON.parse(run(process.execPath, [cli, "inspect-rule", "QUALITY-002", "--format", "json"]));
+  assert.equal(inspectedQuality.rule.id, "QUALITY-002");
+  assert.equal(inspectedQuality.rule.provider, "eslint");
+  assert.ok(inspectedQuality.rule.executors.some(({ rule }) => rule === "no-control-regex"),
+    "public rule inspection must expose the actual ESLint no-control-regex executor");
+
+  // IMPORT-001 reads compiler options from the selected TypeScript program.
+  const importRoot = `${domain}/import-extensions`;
+  const allowedTs = `${importRoot}/allowed.mts`;
+  const emittedMjs = `${importRoot}/emitted.mts`;
+  const missing = `${importRoot}/missing.mts`;
+  write(`${importRoot}/source.mts`, "export const value = 1;\n");
+  write(allowedTs, 'import { value } from "./source.mts";\nexport { value };\n');
+  write(emittedMjs, 'import { value } from "./source.mjs";\nexport { value };\n');
+  write(missing, 'import { value } from "./source";\nexport { value };\n');
+  json("client/tsconfig.accept-allow-ts-extensions.json", {
+    compilerOptions: { target: "ES2022", module: "NodeNext", moduleResolution: "NodeNext", strict: true,
+      noEmit: true, allowImportingTsExtensions: true },
+    include: ["src/features/orders/domain/import-extensions/**/*.mts"],
+  });
+  saveConfig((config) => { config.tooling.typescript.projects = ["client/tsconfig.accept-allow-ts-extensions.json"]; });
+  const allowedResult = lint(cli, 1);
+  assert.deepEqual(diagnosticsAt(allowedResult, allowedTs, "IMPORT-001"), [],
+    "the selected program allows a relative .mts import");
+  assert.deepEqual(diagnosticsAt(allowedResult, emittedMjs, "IMPORT-001"), [],
+    "the emitted .mjs suffix remains valid by default");
+  assert.equal(diagnosticsAt(allowedResult, missing, "IMPORT-001").length, 1,
+    "an extensionless relative import remains invalid");
+
+  json("client/tsconfig.accept-emitted-extensions.json", {
+    compilerOptions: { target: "ES2022", module: "NodeNext", moduleResolution: "NodeNext", strict: true, noEmit: true },
+    include: ["src/features/orders/domain/import-extensions/**/*.mts"],
+  });
+  saveConfig((config) => { config.tooling.typescript.projects = ["client/tsconfig.accept-emitted-extensions.json"]; });
+  const emittedOnlyResult = lint(cli, 1);
+  assert.equal(diagnosticsAt(emittedOnlyResult, allowedTs, "IMPORT-001").length, 1,
+    "the .mts suffix is rejected when the selected program does not enable allowImportingTsExtensions");
+  assert.deepEqual(diagnosticsAt(emittedOnlyResult, emittedMjs, "IMPORT-001"), []);
+
+  // Native public analysis resolves a JSON dependency reachable from a
+  // publishable declaration surface under both browser and Node conditions.
+  const contract = "packages/contracts";
+  json(`${contract}/package.json`, {
+    name: "@example/contracts",
+    version: "1.0.0",
+    type: "module",
+    types: "dist/index.d.ts",
+    exports: { ".": { types: "./dist/index.d.ts", default: "./dist/index.js" } },
+  });
+  write(`${contract}/dist/index.d.ts`, 'import type Assets from "../assets/game-languages.json";\nexport type Language = keyof typeof Assets;\n');
+  write(`${contract}/src/index.ts`, "export type Language = string;\n");
+  write(`${contract}/assets/game-languages.json`, '{"en":{"name":"English"}}\n');
+  saveConfig((config) => {
+    config.workspaces.contracts = { root: contract, manifest: `${contract}/package.json` };
+    config.packages.contracts = {
+      workspaceId: "contracts",
+      name: "@example/contracts",
+      capabilities: ["browser", "node"],
+      contract: { kind: "contracts", distribution: "publishable", entries: {
+        ".": { source: "src/index.ts", capabilities: ["browser", "node"], kind: "types" },
+      } },
+      policy: { enabled: true, layout: "flat", layers: { domain: "src/domain", application: "src/application",
+        infrastructure: "src/infrastructure", ui: "src/ui", composition: "src/composition" },
+      sourceEntrypoints: [], allowedDependencies: null, enforcePublicImports: true, typeLocality: false },
+    };
+    for (const tool of ["eslint", "typecheck", "knip"]) config.tooling.tools[tool].enabled = false;
+  });
+  const { analyzeRepository } = await import(pathToFileURL(analyzerEntry).href);
+  const analysis = await analyzeRepository({ root: consumer, command: "check" });
+  assert.deepEqual(analysis.errors.filter(({ stage }) => stage === "package-contract-declarations"), [],
+    "the declaration provider must finish without parse, read or resolution errors");
+  assert.deepEqual(analysis.errors.filter(({ code }) => code === "missing-type-dependency"), [],
+    "native analyzeRepository must not report a missing type dependency for package-local JSON");
+  assert.deepEqual(analysis.diagnostics.filter(({ ruleId, location }) => ruleId === "DEPS-016" &&
+    location?.file === `${contract}/dist/index.d.ts`), []);
+  assert.equal(analysis.graph.packageContractFacts.declarationEntries.length, 2,
+    "the selected publishable contract must produce browser and Node declaration entries");
+  for (const host of ["browser", "node"]) {
+    assert.ok(analysis.graph.packageContractFacts.declarationEdges.some((edge) => edge.host === host && edge.surfaceWorkspaceId === "contracts" &&
+      edge.specifier === "../assets/game-languages.json" && edge.status === "resolved"),
+    `the ${host} declaration surface must record the resolved JSON dependency`);
+  }
+
+  passed = true;
+  console.log("consumer-tooling installed-consumer acceptance passed");
+} finally {
+  if (passed) fs.rmSync(scratch, { recursive: true, force: true });
+}

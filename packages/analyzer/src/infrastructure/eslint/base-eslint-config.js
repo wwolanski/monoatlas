@@ -136,7 +136,8 @@ const localArchitectureRules = {
 
 /** Inspect shipped implementations without constructing config or scanning a repo. */
 export function hasBuiltinEslintExecutor(executor) {
-  if (executor.integration === "core-rule") return executor.provider === "eslint" && executor.rule === "no-restricted-syntax";
+  if (executor.integration === "core-rule") return executor.provider === "eslint" &&
+    ["no-control-regex", "no-restricted-syntax"].includes(executor.rule);
   const plugins = {
     ...libraryEslintPlugins,
     local: localArchitectureRules,

@@ -237,6 +237,31 @@ describe("public package declaration facts", () => {
     ]));
   });
 
+  it("resolves JSON assets referenced by emitted public declarations for every host", () => {
+    const jsonEntry = { ...entry, target: "packages/contracts/dist/index.d.ts" };
+    const { root, collect } = fixture({ declarations: {
+      [jsonEntry.target]: [
+        'import type Assets from "../assets/game-languages.json";',
+        "export type Language = keyof typeof Assets;",
+        "",
+      ].join("\n"),
+      "packages/contracts/assets/game-languages.json": JSON.stringify({ en: { name: "English" } }),
+    } });
+
+    const facts = collect([
+      { ...jsonEntry, host: "browser", resolverHost: "browser" },
+      { ...jsonEntry, host: "node", resolverHost: "node" },
+    ]);
+
+    expect(facts.errors).toEqual([]);
+    expect(facts.unknown).toEqual([]);
+    expect(facts.declarationEdges).toEqual(expect.arrayContaining([
+      expect.objectContaining({ host: "browser", specifier: "../assets/game-languages.json", status: "resolved" }),
+      expect.objectContaining({ host: "node", specifier: "../assets/game-languages.json", status: "resolved" }),
+    ]));
+    expect(fs.existsSync(path.join(root, "packages/contracts/assets/game-languages.json"))).toBe(true);
+  });
+
   it("does not emit files while binding public declaration symbols", () => {
     const { root, collect } = fixture({ declarations: { [entryPath]: "export interface PublicValue { value: string }\n" } });
     const pathsBefore = fs.readdirSync(path.join(root, "packages/contracts/dist"));
@@ -245,5 +270,19 @@ describe("public package declaration facts", () => {
 
     expect(fs.readdirSync(path.join(root, "packages/contracts/dist"))).toEqual(pathsBefore);
     expect(pathsBefore).toEqual(["index.d.ts"]);
+  });
+
+  it("keeps a missing JSON declaration dependency unknown for both hosts", () => {
+    const { collect } = fixture({ declarations: {
+      [entryPath]: 'import type Assets from "../assets/missing.json"; export type Language = keyof typeof Assets;',
+    } });
+    const facts = collect([entry, { ...entry, host: "browser", resolverHost: "browser" }]);
+
+    for (const host of ["node", "browser"]) {
+      expect(facts.unknown).toContainEqual(expect.objectContaining({
+        rule: "DEPS-016", host, path: entryPath, reason: expect.stringMatching(/no available type target/i),
+      }));
+    }
+    expect(facts.errors).toContainEqual(expect.objectContaining({ code: "missing-type-dependency", field: entryPath }));
   });
 });

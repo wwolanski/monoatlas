@@ -145,7 +145,6 @@ export function callback({}) {}
     const error = result.errors.find(({ stage, owner }) => stage === "eslint" && owner.applicationId === "server");
     assert.ok(error, JSON.stringify(result.errors));
     for (const [file, line, column, rule, message] of [
-      [broken, 1, 24, "no-control-regex/unexpected", "Unexpected control character(s) in regular expression"],
       [broken, 2, 24, "no-useless-escape/unnecessaryEscape", "Unnecessary escape character"],
       [broken, 3, 26, "no-empty-pattern/unexpected", "Unexpected empty object pattern"],
       [repeated, 1, 23, "no-empty-pattern/unexpected", "Unexpected empty object pattern"],
@@ -154,7 +153,8 @@ export function callback({}) {}
       assert.ok(error.message.includes(rule), error.message);
       assert.ok(error.message.includes(message), error.message);
     }
-    assert.equal(result.diagnostics.length, 0, "unregistered findings remain integration errors");
+    assert.deepEqual(result.diagnostics.map(({ ruleId, location }) => [ruleId, location.file, location.line]),
+      [["QUALITY-002", broken, 1]], "registered findings remain available beside unregistered integration errors");
     const failed = result.execution.find(({ owner }) => owner.applicationId === "server");
     assert.equal(failed.status, "failed");
     assert.equal(failed.scope.coverage, "unknown");

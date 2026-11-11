@@ -37,7 +37,7 @@ function fixture(manager = "npm") {
   fs.mkdirSync(path.join(root, "node_modules/@shop"), { recursive: true });
   fs.symlinkSync(path.join(root, "packages/nested/contracts"), path.join(root, "node_modules/@shop/contracts"), "dir");
   const inventory = () => discoverWorkspaceInventory({ root, config });
-  const resolver = (projects = []) => createWorkspaceResolver({ root, inventory: inventory(), projects, resolverContext: createResolverContext() });
+  const resolver = (projects = []) => createWorkspaceResolver({ root, config, inventory: inventory(), projects, resolverContext: createResolverContext() });
   return { root, config, inventory, resolver };
 }
 
@@ -238,6 +238,100 @@ describe("R2 shared workspace resolver", () => {
       options: { baseUrl: root, paths: { "@private/*": ["packages/nested/contracts/src/*"] } } };
     expect(resolver([project]).resolve({ ...edge, specifier: "@private/internal" })).toMatchObject({ status: "resolved", toWorkspaceId: "contracts", public: false, via: "ts-paths" });
     expect(resolver().resolve({ ...edge, specifier: "../../../packages/nested/contracts/src/internal.js" })).toMatchObject({ status: "resolved", public: false });
+  });
+  it("resolves test-runner .js imports to TypeScript sources when the workspace runs tests through tsx", () => {
+    const { root, resolver } = fixture();
+    const manifest = JSON.parse(fs.readFileSync(path.join(root, "services/api/package.json"), "utf8"));
+    manifest.scripts = { test: "node --env-file-if-exists=.env --conditions=execbook-source --import tsx --test tests/*.test.ts" };
+    write(root, "services/api/package.json", manifest);
+    write(root, "services/api/tests/consumer.test.ts", 'import { fixture } from "./fixture.js";\n');
+    write(root, "services/api/tests/fixture.ts", "export const fixture = 1;\n");
+    const importer = { path: "services/api/tests/consumer.test.ts", specifier: "./fixture.js", host: "node" };
+
+    expect(resolver().resolve({ ...importer, testOnly: true })).toMatchObject({
+      status: "resolved", target: "services/api/tests/fixture.ts", sourceTarget: "services/api/tests/fixture.ts",
+    });
+    expect(resolver().resolve(importer)).toMatchObject({
+      status: "unknown", reason: expect.stringContaining("rootDir/outDir mapping"),
+    });
+  });
+  it("does not assume plain node --test resolves TypeScript source peers", () => {
+    const { root, resolver } = fixture();
+    const manifest = JSON.parse(fs.readFileSync(path.join(root, "services/api/package.json"), "utf8"));
+    manifest.scripts = { test: "node --test" };
+    write(root, "services/api/package.json", manifest);
+    write(root, "services/api/tests/consumer.test.ts", 'import { fixture } from "./fixture.js";\n');
+    write(root, "services/api/tests/fixture.ts", "export const fixture = 1;\n");
+
+    expect(resolver().resolve({ path: "services/api/tests/consumer.test.ts", specifier: "./fixture.js", host: "node", testOnly: true }))
+      .toMatchObject({ status: "unknown", reason: expect.stringContaining("rootDir/outDir mapping") });
+  });
+  it("recognizes tsx test commands only when the primary test script names the importing test", () => {
+    const { root, resolver } = fixture();
+    const manifest = JSON.parse(fs.readFileSync(path.join(root, "services/api/package.json"), "utf8"));
+    manifest.scripts = { dev: "tsx src/main.ts", test: "tsx --test tests/*.test.ts" };
+    write(root, "services/api/package.json", manifest);
+    write(root, "services/api/tests/consumer.test.ts", 'import { fixture } from "./fixture.js";\n');
+    write(root, "services/api/tests/fixture.ts", "export const fixture = 1;\n");
+
+    expect(resolver().resolve({ path: "services/api/tests/consumer.test.ts", specifier: "./fixture.js", host: "node", testOnly: true }))
+      .toMatchObject({ status: "resolved", target: "services/api/tests/fixture.ts", sourceTarget: "services/api/tests/fixture.ts" });
+  });
+  it("does not resolve declaration-only peers as runtime test modules", () => {
+    const { root, resolver } = fixture();
+    const manifest = JSON.parse(fs.readFileSync(path.join(root, "services/api/package.json"), "utf8"));
+    manifest.scripts = { test: "tsx --test tests/*.test.ts" };
+    write(root, "services/api/package.json", manifest);
+    write(root, "services/api/tests/consumer.test.ts", 'import "./helper.d.js";\n');
+    write(root, "services/api/tests/helper.d.ts", "export declare const helper: number;\n");
+
+    expect(resolver().resolve({ path: "services/api/tests/consumer.test.ts", specifier: "./helper.d.js", host: "node", testOnly: true }))
+      .toMatchObject({ status: "unknown", reason: expect.stringContaining("rootDir/outDir mapping") });
+  });
+  it("preserves test runner context through package-import aliases", () => {
+    const { root, resolver } = fixture();
+    const manifest = JSON.parse(fs.readFileSync(path.join(root, "services/api/package.json"), "utf8"));
+    manifest.imports = { "#contract-order": "@shop/contracts/features/order" };
+    manifest.scripts = { test: "node --import tsx --test tests/*.test.ts" };
+    write(root, "services/api/package.json", manifest);
+    write(root, "services/api/tests/consumer.test.ts", 'import "#contract-order";\n');
+    fs.rmSync(path.join(root, "packages/nested/contracts/src/order.js"));
+    write(root, "packages/nested/contracts/src/order.ts", "export const order = 1;\n");
+
+    expect(resolver().resolve({ path: "services/api/tests/consumer.test.ts", specifier: "#contract-order", host: "node", testOnly: true }))
+      .toMatchObject({ status: "resolved", target: "packages/nested/contracts/src/order.ts", sourceTarget: "packages/nested/contracts/src/order.ts" });
+  });
+  it.each([
+    { scripts: { dev: "tsx src/main.ts", test: "node --test tests/*.test.ts" }, file: "tests/consumer.test.ts" },
+    { scripts: { test: "echo tsx --test tests/*.test.ts" }, file: "tests/consumer.test.ts" },
+    { scripts: { test: "node --import tsx --test tests/unit/*.test.ts" }, file: "tests/e2e/consumer.test.ts" },
+    { scripts: { test: "node --import tsx --test tests/*.test.ts && node --test" }, file: "tests/consumer.test.ts" },
+    { scripts: { test: "node --import tsx --test" }, file: "tests/consumer.test.ts" },
+  ])("does not infer a TS test runtime from ambiguous or uncovered commands (%j)", ({ scripts, file }) => {
+    const { root, resolver } = fixture();
+    const manifest = JSON.parse(fs.readFileSync(path.join(root, "services/api/package.json"), "utf8"));
+    manifest.scripts = scripts;
+    write(root, "services/api/package.json", manifest);
+    write(root, `services/api/${file}`, 'import { fixture } from "./fixture.js";\n');
+    write(root, `services/api/${path.posix.dirname(file)}/fixture.ts`, "export const fixture = 1;\n");
+
+    expect(resolver().resolve({ path: `services/api/${file}`, specifier: "./fixture.js", host: "node", testOnly: true }))
+      .toMatchObject({ status: "unknown", reason: expect.stringContaining("rootDir/outDir mapping") });
+  });
+  it("requires declared Vitest file coverage and excludes its e2e scope", () => {
+    const { root, config, resolver } = fixture();
+    const application = config.model.applications.find(({ owner }) => owner.workspaceId === "api");
+    application.profile = { id: "react-client" };
+    application.paths = { source: "services/api/src", tests: "services/api/tests", features: "services/api/src/features" };
+    application.testing = { environment: "jsdom", coverage: "none" };
+    write(root, "services/api/tests/unit/consumer.test.ts", 'import { fixture } from "./fixture.js";\n');
+    write(root, "services/api/tests/unit/fixture.ts", "export const fixture = 1;\n");
+    write(root, "services/api/tests/e2e/consumer.test.ts", 'import { fixture } from "./fixture.js";\n');
+    write(root, "services/api/tests/e2e/fixture.ts", "export const fixture = 1;\n");
+    const resolveTest = (filename) => resolver().resolve({ path: `services/api/${filename}`, specifier: "./fixture.js", host: "node", testOnly: true });
+
+    expect(resolveTest("tests/unit/consumer.test.ts")).toMatchObject({ status: "resolved", target: "services/api/tests/unit/fixture.ts", sourceTarget: "services/api/tests/unit/fixture.ts" });
+    expect(resolveTest("tests/e2e/consumer.test.ts")).toMatchObject({ status: "unknown", reason: expect.stringContaining("rootDir/outDir mapping") });
   });
   it("separates missing install from hoisting authorization and checks installed versions", () => {
     const { root, resolver } = fixture();

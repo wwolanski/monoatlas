@@ -1,6 +1,8 @@
+import { Linter } from "eslint";
 import { describe, expect, it } from "vitest";
 
 import { defineMessage } from "@/domain/rules/registry/define-message.js";
+import { lintMessageRegistry } from "@/domain/rules/registry/index.js";
 import { lintDiagnostics } from "@/infrastructure/eslint/lint-diagnostics.js";
 
 const executor = "example/shared-selector-check";
@@ -25,6 +27,25 @@ describe("structured lint diagnostic mapping", () => {
   it("uses messageId to distinguish rules sharing an executor", () => {
     expect(normalize([message(), message({ messageId: "mutation", message: "PURITY-901: mismatched prose" })])
       .map(({ ruleId }) => ruleId)).toEqual(["PURITY-901", "PURITY-902"]);
+  });
+
+  it("maps the ESLint core no-control-regex diagnostic through the rule registry", () => {
+    const messages = new Linter().verify(String.raw`const input = /[\x00-\x1f]/;`, {
+      rules: { "no-control-regex": "error" },
+    });
+    expect(messages[0]).toMatchObject({ ruleId: "no-control-regex", messageId: "unexpected", severity: 2 });
+    const [diagnostic] = lintDiagnostics([{
+      filePath: "/repo/scripts/log-parser.mts",
+      messages,
+    }], { kind: "eslint", root: "/repo", registry: lintMessageRegistry });
+
+    expect(diagnostic).toMatchObject({
+      ruleId: "QUALITY-002",
+      provider: { id: "eslint", rule: "no-control-regex" },
+      location: { file: "scripts/log-parser.mts", line: 1, column: 15 },
+      evidence: { messageId: "unexpected" },
+      severity: "error",
+    });
   });
 
   it("rejects an ambiguous shared executor instead of choosing the first definition", () => {

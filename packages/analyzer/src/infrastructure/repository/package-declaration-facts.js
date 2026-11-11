@@ -30,7 +30,7 @@ export function collectPublicDeclarationFacts({ root, inventory, declarationEntr
         reason: "The publishable types export does not select an emitted declaration file. Build and expose its .d.ts entry explicitly." });
       continue;
     }
-    const options = { noEmit: true, noLib: true, types: [], skipLibCheck: true,
+    const options = { noEmit: true, noLib: true, types: [], skipLibCheck: true, resolveJsonModule: true,
       module: ts.ModuleKind.NodeNext, moduleResolution: ts.ModuleResolutionKind.NodeNext,
       customConditions: [entry.resolverHost ?? entry.host] };
     const recordRead = (filename) => observedPaths.add(inside(root, filename) ? relativePath(root, filename) : filename);
@@ -48,7 +48,7 @@ export function collectPublicDeclarationFacts({ root, inventory, declarationEntr
       let target;
       try { target = fs.realpathSync(resolved.resolvedFileName); } catch { return undefined; }
       if (!inventory.nodes.some((node) => node.owner?.kind === "package" && inside(path.resolve(root, node.root), target))) return undefined;
-      if (!declaration(target) && !sourceDistribution) return undefined;
+      if (!declaration(target) && path.extname(target).toLowerCase() !== ".json" && !sourceDistribution) return undefined;
       return { ...resolved, resolvedFileName: target };
     });
     const program = ts.createProgram([entryPath], options, host);
@@ -78,7 +78,9 @@ export function collectPublicDeclarationFacts({ root, inventory, declarationEntr
       const name = external ? isBuiltin(specifier) ? "@types/node" : packageName(specifier) : null;
       const resolved = ts.resolveModuleName(specifier, node.getSourceFile().fileName, options, resolutionHost).resolvedModule;
       if (resolved) recordRead(resolved.resolvedFileName);
-      if (!isBuiltin(specifier) && (!resolved || !sourceDistribution && !declaration(resolved.resolvedFileName))) {
+      const availableTypeTarget = resolved && (sourceDistribution || declaration(resolved.resolvedFileName) ||
+        path.extname(resolved.resolvedFileName).toLowerCase() === ".json");
+      if (!isBuiltin(specifier) && !availableTypeTarget) {
         const reason = `Public declaration dependency ${specifier} has no available type target for ${entry.host}. Install/build its declared types explicitly.`;
         unknown.push({ rule: "DEPS-016", workspaceId: owner.id, host: entry.host, ...location, reason });
         errors.push({ stage: "package-contract-declarations", code: "missing-type-dependency", field: location.path,
@@ -144,6 +146,7 @@ export function collectPublicDeclarationFacts({ root, inventory, declarationEntr
     const visitModule = (file, chain = []) => {
       if (visitedModules.has(file.fileName)) return;
       visitedModules.add(file.fileName);
+      if (path.extname(file.fileName).toLowerCase() === ".json") return;
       const symbol = checker.getSymbolAtLocation(file);
       if (!symbol) { noteUnknown(file, "The selected types entry is not a recognized external module."); return; }
       for (const exported of checker.getExportsOfModule(symbol)) visitSymbol(exported, chain);

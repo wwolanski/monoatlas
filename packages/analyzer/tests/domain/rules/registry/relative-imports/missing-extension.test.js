@@ -21,7 +21,7 @@ describe("IMPORT-001 missingExtension", () => {
     });
 
     expect(missingExtension).toMatchObject({
-      summary: "A local code specifier must include the emitted file extension.",
+      summary: "A local code specifier must include its emitted extension unless its TypeScript project allows source extensions.",
       configuration: {
         optionsSchema: {
           properties: {

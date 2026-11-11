@@ -5,6 +5,8 @@ import semver from "semver";
 import { repositoryPath, workspaceNodeForPath } from "#src/infrastructure/repository/workspace-inventory.js";
 import { resolvePackageTarget } from "#src/infrastructure/repository/package-target.js";
 import { typeScriptPathTargets } from "#src/infrastructure/repository/typescript-paths.js";
+import { resolveClientTesting } from "#src/domain/architecture/client-testing.js";
+import { matchesPathGlob } from "#src/domain/configuration/path-glob.js";
 
 const sourceExtensions = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".d.ts", ".d.mts", ".d.cts"];
 const localTarballPattern = /\.(?:tgz|tar\.gz)$/i;
@@ -55,6 +57,45 @@ function installedNode(root, importer, name) {
   return null;
 }
 
+function testRunnerResolvesTypeScript(config, importerNode, importer) {
+  const application = config?.model?.applications?.find(({ owner }) => owner.workspaceId === importerNode?.id);
+  const relativeImporter = importerNode?.root === "." ? importer : importer?.slice(importerNode.root.length + 1);
+  if (application?.profile?.id === "react-client" && application.testing) {
+    const testing = resolveClientTesting(application.paths, application.testing);
+    return testing.include.some((pattern) => matchesPathGlob(importer, pattern)) &&
+      !testing.exclude.some((pattern) => matchesPathGlob(importer, pattern));
+  }
+  const script = importerNode?.manifest?.scripts?.test;
+  if (typeof script !== "string" || /[;&|<>`$()'"\\\n\r]/.test(script)) return false;
+  const [executable, ...args] = script.trim().split(/\s+/);
+  let index = 0;
+  if (executable === "tsx") {
+    if (args[index++] !== "--test") return false;
+  } else if (executable === "node") {
+    let hasTsxLoader = false;
+    while (index < args.length && args[index] !== "--test") {
+      const argument = args[index++];
+      if (/^--(?:env-file(?:-if-exists)?|conditions)=\S+$/.test(argument)) continue;
+      if (argument === "--import" && args[index] === "tsx") {
+        index += 1;
+        hasTsxLoader = true;
+        continue;
+      }
+      if (argument === "--import=tsx") {
+        hasTsxLoader = true;
+        continue;
+      }
+      return false;
+    }
+    if (!hasTsxLoader || args[index++] !== "--test") return false;
+  } else return false;
+
+  const patterns = args.slice(index);
+  if (patterns.length === 0 || !importerNode || !importer.startsWith(`${importerNode.root === "." ? "" : `${importerNode.root}/`}`)) return false;
+  return patterns.some((pattern) => typeof pattern === "string" && !pattern.startsWith("-") && !pattern.includes("\\") &&
+    pattern.split("/").every((part) => part && part !== "." && part !== "..") && matchesPathGlob(relativeImporter, pattern));
+}
+
 function aliasTarget(specifier, importer, projects, root) {
   const targets = new Set();
   for (const project of projects.filter((entry) => entry.fileNames.includes(importer))) {
@@ -66,8 +107,8 @@ function aliasTarget(specifier, importer, projects, root) {
 /** One per-run resolver for all workspace graph observations. No install or emit. */
 export function createWorkspaceResolver({ root, inventory, projects = [], resolverContext, config }) {
   const cache = resolverContext.cache("workspace-resolution", () => new Map());
-  const resolve = ({ path: importer, specifier, kind = "value", form = "import", host = "node" }, depth = 0) => {
-    const key = JSON.stringify([importer, specifier, kind, form, host]);
+  const resolve = ({ path: importer, specifier, kind = "value", form = "import", host = "node", testOnly = false }, depth = 0) => {
+    const key = JSON.stringify([importer, specifier, kind, form, host, testOnly]);
     if (depth === 0 && cache.has(key)) return cache.get(key);
     const finish = (result) => { if (depth === 0) cache.set(key, result); return result; };
     if (typeof specifier !== "string" || depth > 12) return finish({ status: "unknown", reason: "Computed or recursive module target.", conditions: [] });
@@ -106,7 +147,7 @@ export function createWorkspaceResolver({ root, inventory, projects = [], resolv
       const selection = resolvePackageTarget(importerNode.manifest.imports, moduleSpecifier, conditions, { imports: true });
       if (selection.status !== "resolved") return finish({ ...selection, status: selection.status === "absent" ? "unresolved" : selection.status });
       if (!selection.target.startsWith("./")) return finish({ ...resolve({ path: importer,
-        specifier: `${selection.target}${assetQuery ? `?${assetQuery}` : ""}`, kind, form, host }, depth + 1), via: "package-import", conditions: selection.conditions });
+        specifier: `${selection.target}${assetQuery ? `?${assetQuery}` : ""}`, kind, form, host, testOnly }, depth + 1), via: "package-import", conditions: selection.conditions });
       target = path.resolve(root, importerNode.root, selection.target); via = "package-import";
       selectedConditions = selection.conditions;
     } else {
@@ -171,6 +212,12 @@ export function createWorkspaceResolver({ root, inventory, projects = [], resolv
       : finish({ ...base, status: "unresolved", reason: "Explicit asset import target does not exist." });
     if (mapped.length > 1) return finish({ ...base, status: "unknown", reason: "Output maps to multiple TS sources." });
     const runtimeNeedsExact = host === "node" && kind === "value" && form !== "require";
+    if (!fileExists(target) && runtimeNeedsExact && testOnly && testRunnerResolvesTypeScript(config, importerNode, importer) &&
+        direct && /\.(?:tsx?|mts|cts)$/.test(direct) && !/\.d\.[cm]?ts$/i.test(direct) && path.extname(target)) {
+      // The test runner resolves this peer to the existing source; this is not evidence of an emitted .js artifact.
+      const sourcePath = repositoryPath(root, direct);
+      return finish({ ...base, target: sourcePath, sourceTarget: sourcePath, status: "resolved" });
+    }
     if (!fileExists(target) && (via === "package-export" || runtimeNeedsExact && path.extname(target))) {
       // A .js specifier in TS source names its emitted peer, not JS beside the .ts file.
       if (via !== "package-export" && direct) {
