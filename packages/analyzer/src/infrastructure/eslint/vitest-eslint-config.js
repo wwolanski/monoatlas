@@ -40,11 +40,11 @@ function createMappedVitestPlugin({ ruleControls = {}, root = process.cwd() } = 
   return { ...vitest, rules: { ...vitest.rules, ...adapter.rules } };
 }
 
-/** Apply Vitest's recommended rules only to explicit client test files. */
-export function createVitestEslintConfigs({ paths = {}, testing = {}, ruleControls = {}, root = process.cwd() } = {}) {
+/** Apply Vitest's recommended rules only to explicit client and package test files. */
+export function createVitestEslintConfigs({ paths = {}, testing = {}, packagePlans = null, ruleControls = {}, root = process.cwd() } = {}) {
   const client = testing.client;
   const plans = [...(client ? [resolveClientTesting(paths, client)] : []),
-    ...(testing.packages ?? []).map((entry) => resolvePackageTesting(paths, entry))];
+    ...(packagePlans ?? (testing.packages ?? []).map((entry) => resolvePackageTesting(paths, entry)))];
   const plugin = createMappedVitestPlugin({ ruleControls, root });
   return plans.map((resolved) => ({
     ...vitest.configs.recommended,

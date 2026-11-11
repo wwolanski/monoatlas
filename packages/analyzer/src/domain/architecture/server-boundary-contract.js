@@ -43,13 +43,6 @@ const finding = (ruleId, fact, details) => ({ ruleId, path: fact.path, line: fac
 const sameUnit = (left, right) => left.unit && right.unit && left.unit.id === right.unit.id;
 const privateLayers = new Set(["domain", "application", "infrastructure", "presentation"]);
 
-function testUnit(app, path, source) {
-  if (source.unit) return source.unit.id;
-  if (!inside(app.paths.tests, path)) return null;
-  const relative = path.slice(app.paths.tests.length + 1);
-  return app.units.find((unit) => relative.startsWith(`${unit.id}/`) || relative.startsWith(`modules/${unit.id}/`))?.id ?? null;
-}
-
 function edgeOwnerMatches(edge, app, direction) {
   const from = direction === "from";
   const owner = edge[`${direction}Owner`] ?? (from ? edge.owner ?? edge.repositoryOwner : edge.targetOwner);
@@ -60,7 +53,7 @@ function edgeOwnerMatches(edge, app, direction) {
 }
 
 /** Evaluate independent requirements against resolved imports, effects and adapter points. */
-export function evaluateServerArchitecture({ application: app, graph, effects = [], portsAndAdapters = {}, testPaths = [] }) {
+export function evaluateServerArchitecture({ application: app, graph, effects = [], portsAndAdapters = {}, testPaths = [], testOwners = {} }) {
   const findings = [];
   const unknown = [];
   const edges = (graph?.edges ?? []).filter((edge) => inside(app.root, edge.path) && edgeOwnerMatches(edge, app, "from"));
@@ -81,17 +74,17 @@ export function evaluateServerArchitecture({ application: app, graph, effects = 
     const targetPath = edge.sourceTarget ?? edge.target;
     const target = typeof targetPath === "string" && inside(app.root, targetPath) && edgeOwnerMatches(edge, app, "to")
       ? resolveServerLocation(app, targetPath) : null;
-    const own = target && sameUnit(source, target);
-    const isTest = edge.testOnly === true;
+    const isTest = tests.has(edge.path);
+    const testOwner = isTest ? testOwners[edge.path] ?? null : null;
+    const own = target?.unit && (isTest ? testOwner === target.unit.id : sameUnit(source, target));
     if (target?.unit) {
       const cross = !own;
       if (cross && !target.entryRole) {
-        const testOwner = isTest ? testUnit(app, edge.path, source) : null;
-        if (isTest && testOwner !== target.unit.id) add("TEST-001", edge, "This test imports another module's private implementation; consume its public contract.");
-        else if (!isTest) add("BOUNDARY-007", edge, "The target module is accessible through its declared assembly or application facade.",
+        if (isTest && testOwner !== null) add("TEST-001", edge, "This test imports another module's private implementation; consume its public contract.");
+        else add("BOUNDARY-007", edge, "The target module is accessible through its declared assembly or application facade.",
           { entrypoint: Object.values(app.architecture.entries).map((entry) => `${target.unit.path}/${entry}`).join(" or ") });
       }
-      if (cross && target.role === "infrastructure" && (!isTest || testUnit(app, edge.path, source) !== target.unit.id)) add("BOUNDARY-008", edge, "Infrastructure belongs to another module.");
+      if (cross && target.role === "infrastructure") add("BOUNDARY-008", edge, "Infrastructure belongs to another module.");
       if (!isTest && target.entryRole) {
         if (own) add("BOUNDARY-016", edge, "Module internals import their own facade; use the underlying owned contract.");
         const allowed = target.entryRole === "assembly"
@@ -100,7 +93,7 @@ export function evaluateServerArchitecture({ application: app, graph, effects = 
         if (!own && !allowed) add("BOUNDARY-051", edge, `The ${target.entryRole} entry is not available to this consumer role; compose through assembly or implement an inter-module port through the application facade.`);
       }
       if (target.isAdapter && target.portsAndAdapters && (!own || !source.isAdapter && source.role !== "composition") &&
-          (!isTest || testUnit(app, edge.path, source) !== target.unit.id)) add("BOUNDARY-042", edge, "Keep concrete adapters private to their owning adapters, composition and tests.");
+          !(isTest && own)) add("BOUNDARY-042", edge, "Keep concrete adapters private to their owning adapters, composition and tests.");
     }
     if (isTest) continue;
     if (target) {
@@ -148,7 +141,7 @@ export function evaluateServerArchitecture({ application: app, graph, effects = 
   }
   const nodeId = (unit) => `${app.id}:${unit.id}`;
   const cycleNodes = new Map(app.units.map((unit) => [nodeId(unit), { managed: true, owner: unit.owner }]));
-  const cycleEdges = edges.filter((edge) => !edge.testOnly).flatMap((edge) => {
+  const cycleEdges = edges.filter((edge) => !tests.has(edge.path)).flatMap((edge) => {
     const from = resolveServerLocation(app, edge.path).unit;
     const target = edge.sourceTarget ?? edge.target;
     const to = typeof target === "string" && inside(app.root, target) && edgeOwnerMatches(edge, app, "to")

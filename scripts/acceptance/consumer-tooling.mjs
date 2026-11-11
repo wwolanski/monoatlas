@@ -207,6 +207,48 @@ try {
     `the ${host} declaration surface must record the resolved JSON dependency`);
   }
 
+  // An explicit package Vitest plan supplies source-loader evidence only for
+  // its test entrypoints, without granting production artifact availability.
+  const vitestVersion = analyzerRequire("vitest/package.json").version;
+  const packageManifest = JSON.parse(fs.readFileSync(path.join(consumer, contract, "package.json"), "utf8"));
+  packageManifest.scripts = { test: "vitest run --config vitest.config.js" };
+  packageManifest.devDependencies = { vitest: vitestVersion };
+  json(`${contract}/package.json`, packageManifest);
+  write(`${contract}/vitest.config.js`, 'export default { test: { environment: "node", include: ["tests/**/*.test.ts"] } };\n');
+  write(`${contract}/tests/fixture.ts`, "export const value = 42;\n");
+  const packageTest = `${contract}/tests/value.test.ts`;
+  write(packageTest, 'import { expect, test } from "vitest";\nimport { value } from "./fixture.js";\ntest("loads the source peer", () => expect(value).toBe(42));\n');
+  const supportHelper = `${contract}/tests/support-helper.ts`;
+  write(supportHelper, 'import { value } from "./fixture.js";\nexport { value };\n');
+  const productionPeer = `${contract}/src/production.ts`;
+  write(productionPeer, 'import { value } from "../tests/fixture.js";\nexport { value };\n');
+  saveConfig((config) => {
+    config.tooling.paths.packages = "packages";
+    config.tooling.testing.packages = [{ path: contract, source: "src", tests: "tests", environment: "node", coverage: "none" }];
+  });
+  const { loadConfig } = await import(pathToFileURL(analyzerRequire.resolve("@repoatlas/analyzer/config")).href);
+  const { createConfig, ESLint } = await import(pathToFileURL(analyzerRequire.resolve("@repoatlas/analyzer/eslint")).href);
+  const packageLint = new ESLint({ cwd: consumer, overrideConfigFile: true, overrideConfig: createConfig({
+    config: loadConfig(consumer), packageId: "contracts", typescriptProject: null, clientRuntime: false,
+  }) });
+  const effectiveTestLint = await packageLint.calculateConfigForFile(path.join(consumer, packageTest));
+  assert.equal(effectiveTestLint.rules["vitest/no-conditional-expect"][0], 2,
+    "the selected package retains its own Vitest rules after ownership scoping");
+  run(npm, ["test", "--workspace", "@example/contracts"]);
+  const packagePlan = await analyzeRepository({ root: consumer, command: "repo" });
+  const peerEdge = (result, file) => result.graph.edges.find((edge) => edge.path === file && edge.host === "node" && edge.specifier.endsWith("fixture.js"));
+  assert.equal(peerEdge(packagePlan, packageTest)?.status, "resolved");
+  assert.equal(peerEdge(packagePlan, packageTest)?.sourceTarget, `${contract}/tests/fixture.ts`);
+  for (const file of [supportHelper, productionPeer]) {
+    assert.notEqual(peerEdge(packagePlan, file)?.status, "resolved", `${file} must not inherit a Vitest entrypoint loader`);
+    assert.ok(peerEdge(packagePlan, file), "the negative case must be observed rather than omitted");
+  }
+  saveConfig((config) => { config.tooling.testing.packages = null; });
+  const noPackagePlan = await analyzeRepository({ root: consumer, command: "repo" });
+  assert.ok(peerEdge(noPackagePlan, packageTest));
+  assert.notEqual(peerEdge(noPackagePlan, packageTest).status, "resolved",
+    "a manifest Vitest command alone does not replace an explicit managed test plan");
+
   passed = true;
   console.log("consumer-tooling installed-consumer acceptance passed");
 } finally {

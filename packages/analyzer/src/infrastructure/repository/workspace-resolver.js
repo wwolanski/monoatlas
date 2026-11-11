@@ -5,7 +5,7 @@ import semver from "semver";
 import { repositoryPath, workspaceNodeForPath } from "#src/infrastructure/repository/workspace-inventory.js";
 import { resolvePackageTarget } from "#src/infrastructure/repository/package-target.js";
 import { typeScriptPathTargets } from "#src/infrastructure/repository/typescript-paths.js";
-import { resolveClientTesting } from "#src/domain/architecture/client-testing.js";
+import { resolveClientTesting, resolvePackageTesting } from "#src/domain/architecture/client-testing.js";
 import { matchesPathGlob } from "#src/domain/configuration/path-glob.js";
 
 const sourceExtensions = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".d.ts", ".d.mts", ".d.cts"];
@@ -62,6 +62,12 @@ function testRunnerResolvesTypeScript(config, importerNode, importer) {
   const relativeImporter = importerNode?.root === "." ? importer : importer?.slice(importerNode.root.length + 1);
   if (application?.profile?.id === "react-client" && application.testing) {
     const testing = resolveClientTesting(application.paths, application.testing);
+    return testing.include.some((pattern) => matchesPathGlob(importer, pattern)) &&
+      !testing.exclude.some((pattern) => matchesPathGlob(importer, pattern));
+  }
+  const packageTesting = config?.tooling?.testing?.packages?.find(({ path: packagePath }) => packagePath === importerNode?.root);
+  if (packageTesting) {
+    const testing = resolvePackageTesting(config.tooling.paths, packageTesting);
     return testing.include.some((pattern) => matchesPathGlob(importer, pattern)) &&
       !testing.exclude.some((pattern) => matchesPathGlob(importer, pattern));
   }

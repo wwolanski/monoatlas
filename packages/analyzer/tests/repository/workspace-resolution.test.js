@@ -333,6 +333,33 @@ describe("R2 shared workspace resolver", () => {
     expect(resolveTest("tests/unit/consumer.test.ts")).toMatchObject({ status: "resolved", target: "services/api/tests/unit/fixture.ts", sourceTarget: "services/api/tests/unit/fixture.ts" });
     expect(resolveTest("tests/e2e/consumer.test.ts")).toMatchObject({ status: "unknown", reason: expect.stringContaining("rootDir/outDir mapping") });
   });
+  it("resolves managed Vitest package test peers only within the selected Node test plan", () => {
+    const { root, config, resolver } = fixture();
+    const packagePlan = { path: "packages/nested/contracts", source: "src", tests: "tests", environment: "node", coverage: "none" };
+    config.tooling.paths.packages = "packages";
+    config.tooling.testing.packages = [packagePlan];
+    const importer = "packages/nested/contracts/tests/unit/consumer.test.ts";
+    const outsideInclude = "packages/nested/contracts/tests/unit/support-helper.ts";
+    write(root, importer, 'import { fixture } from "./fixture.js";\n');
+    write(root, "packages/nested/contracts/tests/unit/fixture.ts", "export const fixture = 1;\n");
+    write(root, outsideInclude, 'import { fixture } from "./fixture.js";\n');
+
+    expect(resolver().resolve({ path: importer, specifier: "./fixture.js", host: "node", testOnly: true }))
+      .toMatchObject({ status: "resolved", target: "packages/nested/contracts/tests/unit/fixture.ts", sourceTarget: "packages/nested/contracts/tests/unit/fixture.ts" });
+    expect(resolver().resolve({ path: outsideInclude, specifier: "./fixture.js", host: "node", testOnly: true }))
+      .toMatchObject({ status: "unknown", reason: expect.stringContaining("rootDir/outDir mapping") });
+    expect(resolver().resolve({ path: importer, specifier: "./fixture.js", host: "node", testOnly: false }))
+      .toMatchObject({ status: "unknown", reason: expect.stringContaining("rootDir/outDir mapping") });
+
+    write(root, "packages/nested/contracts/tests/unit/fixture.tsx", "export const fixture = 1;\n");
+    fs.rmSync(path.join(root, "packages/nested/contracts/tests/unit/fixture.ts"));
+    expect(resolver().resolve({ path: importer, specifier: "./fixture.js", host: "node", testOnly: true }))
+      .toMatchObject({ status: "resolved", target: "packages/nested/contracts/tests/unit/fixture.tsx" });
+
+    config.tooling.testing.packages = null;
+    expect(resolver().resolve({ path: importer, specifier: "./fixture.js", host: "node", testOnly: true }))
+      .toMatchObject({ status: "unknown", reason: expect.stringContaining("rootDir/outDir mapping") });
+  });
   it("separates missing install from hoisting authorization and checks installed versions", () => {
     const { root, resolver } = fixture();
     fs.rmSync(path.join(root, "node_modules/@shop/contracts"));

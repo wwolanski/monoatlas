@@ -759,6 +759,7 @@ export function createBaseEslintConfig({ effectiveConfig, resolverContext, clien
   ...createVitestEslintConfigs({
     paths,
     testing,
+    packagePlans: effectiveConfig.packageTestPlans,
     ruleControls: normalizeRuleControls(effectiveConfig.rules ?? {}),
     root: repositoryRoot,
   }),

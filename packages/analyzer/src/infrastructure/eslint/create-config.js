@@ -13,6 +13,7 @@ import { createBaseEslintConfig } from "#src/infrastructure/eslint/base-eslint-c
 import { defineRepoExtension } from "#src/domain/rules/extensions.js";
 import { normalizePackagePolicy } from "#src/domain/configuration/package-policy.js";
 import { deriveClientTestingRoots } from "#src/domain/configuration/testing-policy.js";
+import { resolvePackageTesting } from "#src/domain/architecture/client-testing.js";
 import { resolveRepositoryModel } from "#src/domain/architecture/repository-model.js";
 
 validateArchitectureCatalog(architectureDecisionCatalog, {
@@ -53,6 +54,7 @@ function ownerContext(config, { applicationId, packageId, typescriptProject }, m
   }
   let app = null;
   let pkg = null;
+  let packageTestPlans = null;
   if (applicationId !== undefined) {
     app = applications.find((entry) => entry.id === applicationId) ?? null;
     if (!app) throw new TypeError(`Unknown ESLint applicationId "${applicationId}".`);
@@ -84,6 +86,9 @@ function ownerContext(config, { applicationId, packageId, typescriptProject }, m
     paths.packages = tooling.paths?.packages ?? null;
     testing = deriveClientTestingRoots(paths, { ...testing, ...(app.testing === null ? {} : { client: app.testing }) });
   } else if (pkg) {
+    packageTestPlans = (testing.packages ?? [])
+      .map((entry) => resolvePackageTesting(tooling.paths, entry))
+      .filter((plan) => plan.path === pkg.root);
     paths.packages = pkg.root;
     packagePolicy = normalizePackagePolicy({ enabled: true, defaultLayout: pkg.policy.layout,
       typeLocality: pkg.policy.typeLocality,
@@ -103,6 +108,7 @@ function ownerContext(config, { applicationId, packageId, typescriptProject }, m
     architecture,
     paths,
     testing,
+    packageTestPlans,
     rules,
     packagePolicy,
     alias: tooling.alias,

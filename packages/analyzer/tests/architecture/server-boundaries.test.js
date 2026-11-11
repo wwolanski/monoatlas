@@ -88,8 +88,18 @@ describe("server role boundary contract", () => {
     expect(codes([edge("orders/composition/create", "orders/infrastructure/adapters/db")])).toEqual([]);
   });
   it("allows only own classified tests to access concrete adapters", () => {
-    expect(codes([edge("orders/a.test", "orders/infrastructure/adapters/db", { testOnly: true })])).toEqual([]);
-    expect(codes([edge("billing/a.test", "orders/infrastructure/adapters/db", { testOnly: true })])).toEqual(expect.arrayContaining(["TEST-001", "BOUNDARY-042"]));
+    expect(codes([edge("orders/a.test", "orders/infrastructure/adapters/db", { testOnly: true })], true,
+      { testOwners: { [file("orders/a.test")]: "orders" } })).toEqual([]);
+    expect(codes([edge("billing/a.test", "orders/infrastructure/adapters/db", { testOnly: true })], true,
+      { testOwners: { [file("billing/a.test")]: "billing" } })).toEqual(expect.arrayContaining(["TEST-001", "BOUNDARY-042"]));
+  });
+  it("keeps external colocated tests outside physical module ownership", () => {
+    const test = edge("orders/tests/acceptance/a.test", "orders/infrastructure/adapters/db", { testOnly: true });
+    expect(codes([test], true, { testOwners: { [test.path]: null } })).toEqual(["BOUNDARY-007", "BOUNDARY-008", "BOUNDARY-042"]);
+  });
+  it("uses observed test paths for imports as well as effects", () => {
+    const test = edge("orders/domain/a.test", "orders/infrastructure/adapters/db");
+    expect(codes([test], true, { testPaths: [test.path], testOwners: { [test.path]: "orders" } })).toEqual([]);
   });
   it("recognizes framework types and reexports without inferring wrapper behavior", () => {
     const dependency = { path: file("orders/application/run"), specifier: "fastify", status: "resolved", kind: "type" };
@@ -124,6 +134,11 @@ describe("server role boundary contract", () => {
       edge("billing/infrastructure/adapters/b", "orders/application/index", { kind: "value", runtime: "value" })];
     expect(evaluate(cycle).findings).toContainEqual(expect.objectContaining({ ruleId: "DEPS-005", chain: ["api:orders", "api:billing", "api:orders"] }));
     expect(codes(cycle.map((entry) => ({ ...entry, kind: "type", runtime: "erased" })))).not.toContain("DEPS-005");
+  });
+  it("excludes observed test imports from runtime module cycles without requiring an edge flag", () => {
+    const production = edge("orders/infrastructure/adapters/a", "billing/application/index", { kind: "value", runtime: "value" });
+    const test = edge("billing/tests/a.test", "orders/application/index", { kind: "value", runtime: "value" });
+    expect(codes([production, test], true, { testPaths: [test.path], testOwners: { [test.path]: "billing" } })).not.toContain("DEPS-005");
   });
   it("preserves unknown adapter declarations and reports missing and foreign ports separately", () => {
     const path = file("orders/infrastructure/adapters/db");

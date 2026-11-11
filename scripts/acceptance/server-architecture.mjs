@@ -23,14 +23,14 @@ const rules = new Set([
   "BOUNDARY-040", "BOUNDARY-041", "BOUNDARY-042", "BOUNDARY-047", "BOUNDARY-048",
   "BOUNDARY-049", "BOUNDARY-050", "BOUNDARY-051", "BOUNDARY-052", "BOUNDARY-053",
   "BOUNDARY-054", "BOUNDARY-055", "BOUNDARY-056", "API-006", "DEPS-005",
-  "TYPE-001", "TYPE-003", "TYPE-004",
+  "TEST-001", "TYPE-001", "TYPE-003", "TYPE-004",
 ]);
 let cli = path.join(repository, "packages/cli/bin/repoatlas.js");
 let passed = false;
 const scenarioIds = [
   "server-boundary-positives", "server-port-adapter-observation", "server-module-boundaries",
   "server-cross-module-privacy", "server-api-006-control", "server-extension-off", "server-inspect-options-read-only",
-  "server-optional-catch-binding",
+  "server-optional-catch-binding", "server-test-ownership-and-controls",
 ];
 const assertions = [];
 
@@ -131,6 +131,7 @@ try {
     unmanaged: [],
   });
   config.applications.api.architecture = architecture;
+  config.tooling.rules["TEST-001"] = true;
   for (const name of ["eslint", "typecheck", "knip"]) config.tooling.tools[name].enabled = false;
   config.tooling.typescript.projects = [`${appRoot}/tsconfig.json`];
   config.tooling.typescript.projects.push(`${appRoot}/tsconfig.public-contract.json`);
@@ -217,9 +218,70 @@ try {
   write("node_modules/fastify/package.json", JSON.stringify({ name: "fastify", version: "0.0.0-acceptance", types: "index.d.ts" }));
   write("node_modules/fastify/index.d.ts", `export interface FastifyRequest { url: string } export interface FastifyInstance { get(path: string, handler: () => void): void }\n`);
 
+  const ownModuleTest = write(`${appRoot}/tests/orders/adapter.test.ts`, `
+    import { createMemoryOrderAdapter } from "../../src/modules/orders/infrastructure/adapters/memory-orders.ts";
+    void createMemoryOrderAdapter;
+  `);
+  const customMirroredTest = write(`${appRoot}/tests/unit/orders/adapter.test.ts`, `
+    import { createMemoryOrderAdapter } from "../../../src/modules/orders/infrastructure/adapters/memory-orders.ts";
+    void createMemoryOrderAdapter;
+  `);
+  const foreignModuleTest = write(`${appRoot}/tests/billing/orders-adapter.test.ts`, `
+    import { createMemoryOrderAdapter } from "../../src/modules/orders/infrastructure/adapters/memory-orders.ts";
+    void createMemoryOrderAdapter;
+  `);
+  const rootTest = write(`${appRoot}/tests/orders-adapter.test.ts`, `
+    import { createMemoryOrderAdapter } from "../src/modules/orders/infrastructure/adapters/memory-orders.ts";
+    void createMemoryOrderAdapter;
+  `);
+  const externalTest = write(`${appRoot}/tests/e2e/orders-adapter.test.ts`, `
+    import { createMemoryOrderAdapter } from "../../src/modules/orders/infrastructure/adapters/memory-orders.ts";
+    void createMemoryOrderAdapter;
+  `);
+  config.tooling.testing.roots = [
+    ...config.tooling.testing.roots.filter(({ path: root }) => root !== `${appRoot}/tests/unit`),
+    { path: `${appRoot}/tests/unit`, ownership: "mirrored" },
+  ];
+  fs.writeFileSync(path.join(consumer, ".repoatlas/config.yaml"), stringifyYaml(config));
+
   const result = command(["repo"], 1);
   assert.deepEqual(result.errors, [], "server analysis must complete without tool errors");
   assert.deepEqual(result.diagnostics.filter(({ ruleId }) => !rules.has(ruleId)), [], "fixtures must avoid unrelated diagnostics");
+  assert.deepEqual(diagnosticsAt(result, ownModuleTest), [], "a module-owned test may inspect its own adapter");
+  assert.deepEqual(diagnosticsAt(result, customMirroredTest), [], "a configured mirrored test root maps its module directory to ownership");
+  includesRules(result, foreignModuleTest, ["TEST-001", "BOUNDARY-008", "BOUNDARY-042"]);
+  for (const file of [rootTest, externalTest]) {
+    includesRules(result, file, ["BOUNDARY-007", "BOUNDARY-008", "BOUNDARY-042"]);
+  }
+  assertions.push("module-owned-tests-pass-foreign-tests-report-TEST-001-and-external-tests-use-BOUNDARY-007");
+
+  const configuredExternalPatterns = [...config.tooling.testing.externalPatterns];
+  saveConfig((value) => {
+    value.tooling.testing.externalPatterns = [...configuredExternalPatterns, `**/tests/unit/orders/**`];
+  });
+  const externalPrecedence = command(["repo"], 1);
+  includesRules(externalPrecedence, customMirroredTest, ["BOUNDARY-007", "BOUNDARY-008", "BOUNDARY-042"]);
+  saveConfig((value) => { value.tooling.testing.externalPatterns = configuredExternalPatterns; });
+
+  saveConfig((value) => { value.tooling.rules["TEST-001"] = false; });
+  const testRuleDisabled = command(["repo"], 1);
+  includesRules(testRuleDisabled, foreignModuleTest, ["BOUNDARY-008", "BOUNDARY-042"]);
+  for (const file of [rootTest, externalTest]) {
+    includesRules(testRuleDisabled, file, ["BOUNDARY-007", "BOUNDARY-008", "BOUNDARY-042"]);
+  }
+  saveConfig((value) => {
+    value.tooling.rules["TEST-001"] = {
+      enabled: true, severity: "error", options: {}, exceptions: [foreignModuleTest],
+    };
+  });
+  const testRuleExcepted = command(["repo"], 1);
+  includesRules(testRuleExcepted, foreignModuleTest, ["BOUNDARY-008", "BOUNDARY-042"]);
+  for (const file of [rootTest, externalTest]) {
+    includesRules(testRuleExcepted, file, ["BOUNDARY-007", "BOUNDARY-008", "BOUNDARY-042"]);
+  }
+  saveConfig((value) => { value.tooling.rules["TEST-001"] = true; });
+  assertions.push("test-ownership-external-precedence-and-rule-control-exception-are-independent");
+
   assert.deepEqual(diagnosticsAt(result, cleanDomain), [], "a pure server domain must pass");
   assert.deepEqual(diagnosticsAt(result, orderPort), [], "declared local ports must pass");
   assert.deepEqual(diagnosticsAt(result, useCase), [], "an injected port use case must pass");

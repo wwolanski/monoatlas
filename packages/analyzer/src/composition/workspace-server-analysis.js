@@ -14,6 +14,7 @@ import { collectServerPortAdapterFacts, serverPortAdapterReferences } from "#src
 import { isIgnoredPath } from "#src/infrastructure/repository/ignored-path.js";
 import { createExecutionRecord } from "#src/application/analysis/execution-evidence.js";
 import { TYPE_LOCALITY_EXECUTOR, TYPE_LOCALITY_RULE_IDS, runWorkspaceTypeLocality } from "#src/composition/workspace-type-locality.js";
+import { classifyTestFile } from "#src/infrastructure/repository/test-policy.js";
 
 const SOURCE_EXTENSIONS = new Set([".js", ".jsx", ".ts", ".tsx", ".mjs", ".mts", ".cjs", ".cts"]);
 const definitions = new Map(collectRuleDefinitions(lintMessageRegistry).map(({ definition }) => [definition.code, definition]));
@@ -135,10 +136,26 @@ export function runWorkspaceServerAnalysis({ root, config, inventory, graph, pro
     let fastifyEvaluation = { findings: [], unknown: [] };
     let knipFacts = { entries: undefined, unknown: [], errors: [] };
     const testsRoot = app.paths?.tests ?? joinWorkspacePath(app.root, app.architecture?.directories?.tests ?? "tests");
-    const testPaths = ownerFiles.filter((file) => file.testOnly || inside(testsRoot, file.path)).map((file) => file.path);
+    const testing = { ...tooling.testing, roots: [...(tooling.testing?.roots ?? [])] };
+    for (const testRoot of [testsRoot, `${testsRoot}/modules`]) {
+      if (!testing.roots.some((entry) => entry.path === testRoot || entry.ownership === "external" && inside(entry.path, testRoot))) {
+        testing.roots.push({ path: testRoot, ownership: "mirrored" });
+      }
+    }
+    const testSettings = { root: repositoryRoot, testing, paths: { tests: testsRoot,
+      features: app.paths?.units ?? joinWorkspacePath(app.root, app.architecture?.directories?.units ?? "src/modules") } };
+    const classifications = new Map(ownerFiles.map((file) => [file.path,
+      classifyTestFile(path.resolve(repositoryRoot, file.path), testSettings, repositoryRoot)]));
+    const testPaths = ownerFiles.filter((file) => file.testOnly || classifications.get(file.path)).map((file) => file.path);
+    const testOwners = Object.fromEntries(testPaths.map((file) => {
+      const classification = classifications.get(file);
+      const unit = classification?.kind === "module" ? app.units.find((unit) => unit.id === classification.feature.name) : null;
+      return [file, unit?.id ?? null];
+    }));
+    const testFiles = new Set(testPaths);
 
     const typeSelected = ["check", "repo", "lint"].includes(command) && !eslintArgs.includes("--eslint-only");
-    const typeFiles = ownerFiles.filter((file) => !file.testOnly && !inside(testsRoot, file.path) &&
+    const typeFiles = ownerFiles.filter((file) => !testFiles.has(file.path) &&
       [".cts", ".mts", ".ts", ".tsx"].includes(path.extname(file.path).toLowerCase())).map((file) => file.path);
     const typeFileSet = new Set(typeFiles.map((file) => path.resolve(repositoryRoot, file)));
     const appProjects = projects.filter((project) => {
@@ -214,7 +231,7 @@ export function runWorkspaceServerAnalysis({ root, config, inventory, graph, pro
         edges: (graph?.edges ?? []).filter((edge) => eligibleFiles.has(edge.path)),
         unknown: appUnknown };
       evaluation = evaluateServerArchitecture({ application: app, graph: relevantGraph,
-        effects: effectFacts.effects, portsAndAdapters, testPaths });
+        effects: effectFacts.effects, portsAndAdapters, testPaths, testOwners });
       if (app.architecture.fastify) {
         fastifyFacts = collectFastifyFacts({ root: repositoryRoot, files: files.filter((file) => !testPaths.includes(file)),
           application: app, graph: relevantGraph, settings: { ...tooling, root: repositoryRoot, resolverContext } });
