@@ -36,7 +36,8 @@ export function createTestingUseCases({ resolveSystem, repository, runner, evide
   if (typeof resolveSystem !== "function" || !repository || !runner) throw new TypeError("Testing use cases require system, repository, and runner adapters.");
   let sequence = 0;
   const newRunGroupId = createRunGroupId ?? (() => `local-${Date.now()}-${++sequence}`);
-  const context = async ({ root, config }) => {
+  const context = async ({ root, config, signal }) => {
+    checkSignal(signal);
     const model = await resolveSystem(root, config);
     const system = model?.apiVersion === "repoatlas.testing-system/v1" ? model : model.testingSystem;
     if (!system) throw new TypeError("The repository has no complete testingSystem declaration.");
@@ -83,13 +84,189 @@ export function createTestingUseCases({ resolveSystem, repository, runner, evide
       inputsUnchanged, errors, trust: { status: "local", source: "repoatlas-runner" } };
   };
 
+  const requestKey = ({ suite, variant }) => `${suite.id}:${variant.id}`;
+  const gateRequests = (system, gate) => gate.requiredSuites.flatMap((requirement) => {
+    const suite = findSuite(system, requirement.suite);
+    return requirement.variants.map((id) => {
+      const variant = variantFor(suite, id);
+      if (!suite || !variant) throw new TypeError("Gate requires an unknown suite or variant.");
+      return { suite, variant };
+    });
+  });
+  const checkpoint = async (root, system, requests, selectedRequests = requests) => {
+    if (repository.checkpoint) {
+      const { generation, fingerprints } = await repository.checkpoint(root, system, requests, selectedRequests);
+      return { generation, fingerprints: Object.fromEntries(selectedRequests.map((request, index) => [requestKey(request), fingerprints[index]])) };
+    }
+    const values = repository.fingerprints ? await repository.fingerprints(root, system, requests)
+      : await Promise.all(requests.map(({ suite, variant }) => fingerprint(root, system, suite, variant)));
+    return { fingerprints: Object.fromEntries(requests.map((request, index) => [requestKey(request), values[index]])) };
+  };
+  const sameGeneration = (before, after) => before.generation && after.generation ? before.generation === after.generation
+    : Object.keys(before.fingerprints).every((key) => before.fingerprints[key]?.value === after.fingerprints[key]?.value);
+  const checkSignal = (signal) => {
+    if (signal?.aborted) throw Object.assign(new Error("Test operation cancelled."), { code: "ABORT_ERR" });
+  };
+  const staleResult = (prepared) => ({ apiVersion: "repoatlas.test-gate/v1", status: "stale", passed: false, exitCode: 3,
+    freshness: { status: "stale" }, reasons: ["inputs-changed-during-session"], session: prepared.statistics });
+  async function prepare(input, model, system, requests) {
+    checkSignal(input.signal);
+    input.onProgress?.({ phase: "fingerprint" });
+    const before = await checkpoint(input.root, system, requests);
+    checkSignal(input.signal);
+    input.onProgress?.({ phase: "inventory" });
+    let files;
+    let staticResult;
+    input.onProgress?.({ phase: "static-analysis" });
+    if (repository.prepare) ({ files, staticResult } = await repository.prepare(model, system, undefined, { signal: input.signal }));
+    else {
+      files = await inventory(input.root, system);
+      staticResult = await repository.evaluate?.(model, system, files, { signal: input.signal }) ?? {};
+    }
+    checkSignal(input.signal);
+    const after = await checkpoint(input.root, system, requests, []);
+    checkSignal(input.signal);
+    return { model, system, requests, files, staticResult, ...before, current: sameGeneration(before, after),
+      statistics: { staticAnalyses: 1, variants: requests.length, runnerConcurrency: 1 } };
+  }
+  async function runPrepared({ root, suiteId, variantId, signal, onProgress }, prepared) {
+    if (!prepared.current) return staleResult(prepared);
+    const { system, files: staticFiles, staticResult } = prepared;
+    const suite = findSuite(system, suiteId);
+    const variant = variantFor(suite, variantId);
+    const results = [];
+    const runGroupId = newRunGroupId();
+    let current = true;
+    for (const shard of variant.shards?.length ? variant.shards : ["default"]) {
+      checkSignal(signal);
+      onProgress?.({ phase: "fingerprint", suiteId, variantId, shard });
+      const beforeAll = await checkpoint(root, system, prepared.requests, [{ suite, variant }]);
+      if (!sameGeneration(prepared, beforeAll)) return { ...staleResult(prepared), suiteId, variantId, runs: results };
+      const before = beforeAll.fingerprints[`${suiteId}:${variantId}`];
+      const shardVariant = { ...variant, shard };
+      onProgress?.({ phase: "runner", suiteId, variantId, shard });
+      checkSignal(signal);
+      const run = await runner.runTestSuite({ root, system, suite, variant: shardVariant, signal, expectedFingerprint: before, inventory: staticFiles });
+      const afterAll = await checkpoint(root, system, prepared.requests, [{ suite, variant }]);
+      checkSignal(signal);
+      current = sameGeneration(prepared, afterAll);
+      const after = afterAll.fingerprints[`${suiteId}:${variantId}`];
+      const normalized = normalizeRun({ ...run, inputsUnchanged: current && run.inputsUnchanged !== false }, before, after, runGroupId,
+        { root, suiteId, variantId, shard }, staticResult.capabilitiesBySuite?.[suiteId] ?? {});
+      results.push(normalized);
+      onProgress?.({ phase: "evidence", suiteId, variantId, shard });
+      await evidenceStore?.save(root, normalized, { origin: "local-execution" });
+      checkSignal(signal);
+      if (!current) break;
+    }
+    const aggregate = aggregateTestRuns(results, suiteId, variantId);
+    aggregate.discovery = groupDiscovery(results, expectedSuiteFiles(suite, staticFiles));
+    const execution = evaluateTestExecution({ suite, variant, evidence: aggregate, expectedFingerprint: aggregate?.fingerprint, quarantine: system.quarantine });
+    return { apiVersion: "repoatlas.test-gate/v1", status: current ? execution.status : "stale", passed: current && execution.passed, suiteId, variantId,
+      fingerprint: aggregate?.fingerprint, runs: results, suites: [{ suiteId, variantId, ...execution }], limitations: execution.limitations,
+      exitCode: current ? exitCodeFor(execution.status) : 3 };
+  }
+
+  async function verifyPrepared({ root, config, gateId, evidence, scope = "all", signal, onProgress }, prepared) {
+    const { model, system } = prepared ?? await context({ root, config });
+    const gate = system.gates.find((entry) => entry.id === gateId);
+    if (!gate) return { apiVersion: "repoatlas.test-gate/v1", status: "configuration-error", passed: false, exitCode: 2, reasons: ["unknown-gate"] };
+    const suppliedRuns = evidence === undefined ? null : Array.isArray(evidence) ? evidence : [evidence];
+    const storedRuns = suppliedRuns ?? await evidenceStore?.read(root) ?? [];
+    const runs = suppliedRuns ? await Promise.all(suppliedRuns.map(async (entry) => {
+      const verified = typeof verifyImported === "function" && await verifyImported(entry, { source: "verify-argument" });
+      return { ...entry, trust: { status: verified ? "verified-ci" : "untrusted", source: "verify-argument" } };
+    })) : storedRuns;
+    const requests = gateRequests(system, gate);
+    prepared ??= await prepare({ root, config, signal, onProgress }, model, system, requests);
+    if (!prepared.current) return staleResult(prepared);
+    checkSignal(signal);
+    const expectedFingerprints = prepared.fingerprints;
+    const gateResult = evaluateTestingGate({ system, gateId, runs, expectedFingerprints, selectedScope: scope });
+    const observed = prepared ?? (repository.prepare ? await repository.prepare(model, system) : null);
+    const inventoryFiles = observed?.files ?? await inventory(root, system);
+    const selectedRuns = gate.requiredSuites.flatMap(({ suite, variants }) => variants.flatMap((variantId) =>
+      latestTestRunGroup(runs, suite, variantId, expectedFingerprints[`${suite}:${variantId}`])));
+    const coverage = [];
+    for (const requirement of gate.requiredSuites) for (const variantId of requirement.variants) {
+      const suite = findSuite(system, requirement.suite);
+      if (!suite || suite.coverage?.mode === "none") continue;
+      const shardRuns = selectedRuns.filter((run) => run.scope?.suiteId === suite.id && run.scope?.variantId === variantId);
+      const reports = shardRuns.map((run) => ({ ...(run.coverage?.data ?? run.coverage), fingerprint: run.fingerprint,
+        tool: run.tool, format: run.coverage?.format ?? run.coverage?.data?.format }));
+      const report = mergeTestCoverageReports(reports);
+      const evaluated = evaluateTestCoverage({ policy: suite.coverage,
+        sources: inventoryFiles.filter((entry) => entry.owner === suite.owner && entry.role === "production"), report,
+        expectedFingerprint: expectedFingerprints[`${suite.id}:${variantId}`] });
+      coverage.push({ ...evaluated, suiteId: suite.id, variantId, owner: suite.owner,
+        findings: (evaluated.findings ?? []).map((finding) => ({ ...finding, suiteId: suite.id, variantId, owner: suite.owner })) });
+    }
+    const tests = inventoryFiles.filter((entry) => entry.role === "test").map((entry) => ({ id: repositoryRelativePath(entry.path, root) ?? entry.path,
+      path: repositoryRelativePath(entry.path, root) ?? entry.path,
+      covers: entry.scenario?.facts?.requirementRefs ?? entry.scenarioFacts?.requirementRefs ?? [], status: "active" }));
+    const caseToFile = new Map(selectedRuns.flatMap((run) => (run.discovery?.cases ?? [])
+      .map((testCase) => [testCase.id, repositoryRelativePath(testCase.file, root)])));
+    const testRuns = selectedRuns.flatMap((run) => {
+      const cases = new Map();
+      for (const attempt of run.attempts ?? []) {
+        const current = cases.get(attempt.caseId) ?? [];
+        current.push(attempt);
+        cases.set(attempt.caseId, current);
+      }
+      return [...cases].map(([caseId, attempts]) => {
+        const statuses = attempts.map((attempt) => attempt.status);
+        const status = statuses.at(-1);
+        const quarantined = system.quarantine.some((entry) => entry.suite === run.scope?.suiteId && entry.variant === run.scope?.variantId &&
+          entry.caseId === caseId && Date.parse(entry.expiresAt) > Date.now() && entry.reason && entry.maintainer && entry.issue);
+        return { id: caseId, testId: caseId, file: repositoryRelativePath(attempts.at(-1).file, root) ?? caseToFile.get(caseId), status,
+          variantId: run.scope?.variantId, fresh: run.fingerprint?.value === expectedFingerprints[`${run.scope?.suiteId}:${run.scope?.variantId}`]?.value,
+          flaky: statuses.includes("failed") && status === "passed", quarantined };
+      });
+    });
+    const scopedRequirements = system.requirements.filter((requirement) => gate.scopeOwners.includes(requirement.owner));
+    const requirements = evaluateBehaviorRequirements({ requirements: scopedRequirements, tests, runs: testRuns });
+    const modeledFiles = inventoryFiles.filter((entry) => entry.role === "test").map((entry) => entry.path);
+    const discoveryFindings = gate.requiredSuites.flatMap(({ suite: suiteId, variants }) => variants.flatMap((variantId) => {
+      const suite = findSuite(system, suiteId);
+      const group = selectedRuns.filter((run) => run.scope?.suiteId === suiteId && run.scope?.variantId === variantId);
+      return evaluateTestDiscovery({ suite, discovery: groupDiscovery(group, expectedSuiteFiles(suite, inventoryFiles)), modeledFiles }).findings;
+    }));
+    const skippedCases = selectedRuns.flatMap((run) => (run.attempts ?? []).filter((attempt) => ["skipped", "todo", "expected-failure"].includes(attempt.status))
+      .map((attempt) => ({ ruleId: "TEST-031", caseId: attempt.caseId, file: repositoryRelativePath(attempt.file, root), passed: false, status: "violation", observed: attempt.status })));
+    const findings = [...discoveryFindings, ...skippedCases,
+      ...coverage.flatMap((entry) => entry.findings ?? []), ...(requirements.findings ?? []).map((finding) => ({ ...finding,
+        owner: scopedRequirements.find(({ id }) => id === finding.id)?.owner }))];
+    const failedCoverage = coverage.some((item) => !item.passed);
+    const failedRequirements = (gate.requiredCapabilities ?? []).includes("behavior-requirements") && requirements.status !== "passed" ||
+      requirements.requirements.some((requirement) => !requirement.passed || requirement.reviewRequired && !requirement.reviewed);
+    const staticResult = observed?.staticResult ?? await repository.evaluate?.(model, system, inventoryFiles) ?? { findings: [] };
+    const staticFailures = (staticResult.findings ?? []).filter((finding) => finding.enabled !== false && !finding.excepted &&
+      (!finding.severity || finding.severity === "error") && (finding.passed === false || finding.status === "violation"));
+    const staticFailure = staticResult.status === "failed" || staticFailures.length > 0;
+    const passed = gateResult.passed && !failedCoverage && !failedRequirements && !staticFailure && !findings.some((finding) => finding.status === "violation");
+    const ruleFailure = staticFailure || findings.some((finding) => finding.status === "violation");
+    const suiteFailure = gateResult.suites.some((entry) => entry.status === "failed");
+    const status = gateResult.status === "configuration-error" || gateResult.status === "execution-error" ? gateResult.status
+      : gateResult.status === "partial" ? "partial" : passed ? "passed" : ruleFailure || suiteFailure ? "failed" : "insufficient";
+    return { apiVersion: "repoatlas.test-gate/v1", ...gateResult, status, passed, findings: [...findings, ...staticFailures], coverage, requirements,
+      runs: selectedRuns,
+      freshness: { status: gateResult.suites.some((entry) => entry.reasons.includes("stale-fingerprint") || entry.reasons.includes("inputs-changed-during-run")) ? "stale"
+        : selectedRuns.length > 0 && gateResult.suites.every((entry) => !entry.reasons.some((reason) => /missing-execution|missing-fingerprint|missing-shard/.test(reason))) ? "current" : "unknown" },
+      provenance: { trust: selectedRuns.length > 0 && selectedRuns.every((run) => run.trust?.status === "local") ? "local"
+        : selectedRuns.length > 0 && selectedRuns.every((run) => run.trust?.status === "verified-ci") ? "verified-ci" : "mixed-or-untrusted" },
+      static: staticResult, limitations: [...(gateResult.limitations ?? []), ...coverage.flatMap((entry) => entry.limitations ?? []), ...requirements.limitations, ...(requirements.status === "not-declared" ? ["behavior-requirements-not-declared"] : [])],
+      exitCode: exitCodeFor(status) };
+  }
+
   return {
-    async inspect({ root, config, filename }) {
+    async inspect({ root, config, filename, signal }) {
       const { model, system } = await context({ root, config });
-      const files = await inventory(root, system);
+      const prepared = repository.prepare ? await repository.prepare(model, system, undefined, { signal }) : null;
+      const files = prepared?.files ?? await inventory(root, system);
       const discovery = { level: "files", expectedFiles: files.filter((file) => file.role === "test").map((file) => file.path), selectedFiles: [], cases: [] };
-      const staticResult = await repository.evaluate?.(model, system, files) ?? { findings: [] };
+      const staticResult = prepared?.staticResult ?? await repository.evaluate?.(model, system, files) ?? { findings: [] };
       const file = filename ? files.find((entry) => entry.path === filename) : null;
+      checkSignal(signal);
       const status = staticResult.status === "failed" ? "failed" : "observed";
       return { apiVersion: "repoatlas.testing-inspection/v1", status, files, ...(file ? { file } : {}),
         static: staticResult, discovery, exitCode: exitCodeFor(staticResult.status ?? "observed") };
@@ -100,11 +277,14 @@ export function createTestingUseCases({ resolveSystem, repository, runner, evide
       const variant = variantFor(suite, variantId);
       if (!suite || !variant) return { status: "configuration-error", exitCode: 2, errors: ["unknown-suite-or-variant"] };
       const expected = await fingerprint(root, system, suite, variant);
+      checkSignal(signal);
       const results = [];
       for (const shard of variant.shards?.length ? variant.shards : ["default"]) {
         const shardVariant = { ...variant, shard };
+        checkSignal(signal);
         const result = await runner.discoverTestSuite({ root, system, suite, variant: shardVariant, signal, expectedFingerprint: expected });
         const current = await fingerprint(root, system, suite, variant);
+        checkSignal(signal);
         results.push(normalizeRun(result, expected, current, `discovery-${newRunGroupId()}`, { root, suiteId, variantId, shard }));
       }
       const discovered = results.flatMap((entry) => entry.discovery?.selectedFiles ?? []);
@@ -119,124 +299,59 @@ export function createTestingUseCases({ resolveSystem, repository, runner, evide
         findings: staticDiscovery.flatMap((entry) => entry.findings),
         status: exitCode === 0 ? "observed" : exitCode === 1 ? "failed" : exitCode === 2 ? "execution-error" : "insufficient", exitCode };
     },
-    async run({ root, config, suiteId, variantId, signal }) {
-      const { model, system } = await context({ root, config });
-      const suite = findSuite(system, suiteId);
-      const variant = variantFor(suite, variantId);
-      if (!suite || !variant) return { status: "configuration-error", exitCode: 2, errors: ["unknown-suite-or-variant"] };
-      const staticFiles = await inventory(root, system);
-      const staticResult = await repository.evaluate?.(model, system, staticFiles) ?? {};
-      const staticCapabilities = staticResult.capabilitiesBySuite?.[suiteId] ?? {};
+    async run(input) {
+      const { model, system } = await context(input);
+      const suite = findSuite(system, input.suiteId);
+      const variants = suite?.variants.filter((variant) => input.variantId ? variant.id === input.variantId : variant.required) ?? [];
+      if (!variants.length) return { status: "configuration-error", exitCode: 2, errors: ["unknown-suite-or-variant"] };
+      const requests = variants.map((variant) => ({ suite, variant }));
+      const prepared = await prepare(input, model, system, requests);
       const results = [];
-      const runGroupId = newRunGroupId();
-      for (const shard of variant.shards?.length ? variant.shards : ["default"]) {
-        const shardVariant = { ...variant, shard };
-        const before = await fingerprint(root, system, suite, shardVariant);
-        const run = await runner.runTestSuite({ root, system, suite, variant: shardVariant, signal, expectedFingerprint: before });
-        const after = await fingerprint(root, system, suite, shardVariant);
-        const normalized = normalizeRun(run, before, after, runGroupId, { root, suiteId, variantId, shard }, staticCapabilities);
-        results.push(normalized);
-        await evidenceStore?.save(root, normalized, { origin: "local-execution" });
+      for (const { variant } of requests) {
+        const result = await runPrepared({ ...input, variantId: variant.id }, prepared);
+        results.push(result);
+        if (result.status === "stale") break;
       }
-      const aggregate = aggregateTestRuns(results, suiteId, variantId);
-      aggregate.discovery = groupDiscovery(results, expectedSuiteFiles(suite, staticFiles));
-      const execution = evaluateTestExecution({ suite, variant, evidence: aggregate, expectedFingerprint: aggregate?.fingerprint, quarantine: system.quarantine });
-      return { apiVersion: "repoatlas.test-gate/v1", status: execution.status, passed: execution.passed, suiteId, variantId,
-        fingerprint: aggregate?.fingerprint, runs: results, suites: [{ suiteId, variantId, ...execution }], limitations: execution.limitations,
-        exitCode: exitCodeFor(execution.status) };
+      if (results.length === 1) return { ...results[0], session: prepared.statistics };
+      const exitCode = results.some((entry) => entry.exitCode === 2) ? 2 : results.some((entry) => entry.exitCode === 1) ? 1
+        : results.some((entry) => entry.exitCode !== 0) ? 3 : 0;
+      return { apiVersion: "repoatlas.test-gate/v1", status: exitCode === 0 ? "passed" : exitCode === 1 ? "failed" : exitCode === 2 ? "execution-error" : results.some((entry) => entry.status === "stale") ? "stale" : "insufficient",
+        passed: exitCode === 0, exitCode, results, runs: results.flatMap((entry) => entry.runs ?? []),
+        suites: results.flatMap((entry) => entry.suites ?? []), session: prepared.statistics };
     },
-    async verify({ root, config, gateId, evidence, scope = "all" }) {
-      const { model, system } = await context({ root, config });
-      const gate = system.gates.find((entry) => entry.id === gateId);
+    async runGate(input) {
+      const { model, system } = await context(input);
+      const gate = system.gates.find((entry) => entry.id === input.gateId);
       if (!gate) return { apiVersion: "repoatlas.test-gate/v1", status: "configuration-error", passed: false, exitCode: 2, reasons: ["unknown-gate"] };
-      const suppliedRuns = evidence === undefined ? null : Array.isArray(evidence) ? evidence : [evidence];
-      const storedRuns = suppliedRuns ?? await evidenceStore?.read(root) ?? [];
-      const runs = suppliedRuns ? await Promise.all(suppliedRuns.map(async (entry) => {
-        const verified = typeof verifyImported === "function" && await verifyImported(entry, { source: "verify-argument" });
-        return { ...entry, trust: { status: verified ? "verified-ci" : "untrusted", source: "verify-argument" } };
-      })) : storedRuns;
-      const expectedFingerprints = {};
-      for (const requirement of gate.requiredSuites) {
-        const suite = findSuite(system, requirement.suite);
-        for (const variantId of requirement.variants) {
-          const variant = variantFor(suite, variantId);
-          expectedFingerprints[`${requirement.suite}:${variantId}`] = await fingerprint(root, system, suite, variant);
+      const requests = gateRequests(system, gate);
+      const prepared = await prepare(input, model, system, requests);
+      if (!prepared.current) return staleResult(prepared);
+      const initial = await verifyPrepared(input, prepared);
+      const results = [];
+      for (const { suite, variant } of requests) {
+        checkSignal(input.signal);
+        const previous = initial.suites.find((entry) => entry.suiteId === suite.id && entry.variantId === variant.id);
+        const previousRuns = initial.runs.filter((run) => run.scope?.suiteId === suite.id && run.scope?.variantId === variant.id);
+        const capabilitiesObserved = previousRuns.length > 0 && previousRuns.every((run) => (gate.requiredCapabilities ?? []).every((id) =>
+          (run.capabilities ?? []).some((capability) => capability.id === id && capability.status === "observed")));
+        if (!input.force && previous?.passed && capabilitiesObserved) {
+          input.onProgress?.({ phase: "reuse", suiteId: suite.id, variantId: variant.id });
+          results.push({ ...previous, reused: true, runs: previousRuns });
+          continue;
         }
+        const result = await runPrepared({ ...input, suiteId: suite.id, variantId: variant.id }, prepared);
+        results.push({ ...result, reused: false });
+        if (result.status === "stale") return { ...staleResult(prepared), gateId: gate.id, results, runs: results.flatMap((entry) => entry.runs ?? []) };
       }
-      const gateResult = evaluateTestingGate({ system, gateId, runs, expectedFingerprints, selectedScope: scope });
-      const inventoryFiles = await inventory(root, system);
-      const selectedRuns = gate.requiredSuites.flatMap(({ suite, variants }) => variants.flatMap((variantId) =>
-        latestTestRunGroup(runs, suite, variantId, expectedFingerprints[`${suite}:${variantId}`])));
-      const coverage = [];
-      for (const requirement of gate.requiredSuites) for (const variantId of requirement.variants) {
-        const suite = findSuite(system, requirement.suite);
-        if (!suite || suite.coverage?.mode === "none") continue;
-        const shardRuns = selectedRuns.filter((run) => run.scope?.suiteId === suite.id && run.scope?.variantId === variantId);
-        const reports = shardRuns.map((run) => ({ ...(run.coverage?.data ?? run.coverage), fingerprint: run.fingerprint,
-          tool: run.tool, format: run.coverage?.format ?? run.coverage?.data?.format }));
-        const report = mergeTestCoverageReports(reports);
-        const evaluated = evaluateTestCoverage({ policy: suite.coverage,
-          sources: inventoryFiles.filter((entry) => entry.owner === suite.owner && entry.role === "production"), report,
-          expectedFingerprint: expectedFingerprints[`${suite.id}:${variantId}`] });
-        coverage.push({ ...evaluated, suiteId: suite.id, variantId, owner: suite.owner,
-          findings: (evaluated.findings ?? []).map((finding) => ({ ...finding, suiteId: suite.id, variantId, owner: suite.owner })) });
-      }
-      const tests = inventoryFiles.filter((entry) => entry.role === "test").map((entry) => ({ id: repositoryRelativePath(entry.path, root) ?? entry.path,
-        path: repositoryRelativePath(entry.path, root) ?? entry.path,
-        covers: entry.scenario?.facts?.requirementRefs ?? entry.scenarioFacts?.requirementRefs ?? [], status: "active" }));
-      const caseToFile = new Map(selectedRuns.flatMap((run) => (run.discovery?.cases ?? [])
-        .map((testCase) => [testCase.id, repositoryRelativePath(testCase.file, root)])));
-      const testRuns = selectedRuns.flatMap((run) => {
-        const cases = new Map();
-        for (const attempt of run.attempts ?? []) {
-          const current = cases.get(attempt.caseId) ?? [];
-          current.push(attempt);
-          cases.set(attempt.caseId, current);
-        }
-        return [...cases].map(([caseId, attempts]) => {
-          const statuses = attempts.map((attempt) => attempt.status);
-          const status = statuses.at(-1);
-          const quarantined = system.quarantine.some((entry) => entry.suite === run.scope?.suiteId && entry.variant === run.scope?.variantId &&
-            entry.caseId === caseId && Date.parse(entry.expiresAt) > Date.now() && entry.reason && entry.maintainer && entry.issue);
-          return { id: caseId, testId: caseId, file: repositoryRelativePath(attempts.at(-1).file, root) ?? caseToFile.get(caseId), status,
-            variantId: run.scope?.variantId, fresh: run.fingerprint?.value === expectedFingerprints[`${run.scope?.suiteId}:${run.scope?.variantId}`]?.value,
-            flaky: statuses.includes("failed") && status === "passed", quarantined };
-        });
-      });
-      const scopedRequirements = system.requirements.filter((requirement) => gate.scopeOwners.includes(requirement.owner));
-      const requirements = evaluateBehaviorRequirements({ requirements: scopedRequirements, tests, runs: testRuns });
-      const modeledFiles = inventoryFiles.filter((entry) => entry.role === "test").map((entry) => entry.path);
-      const discoveryFindings = gate.requiredSuites.flatMap(({ suite: suiteId, variants }) => variants.flatMap((variantId) => {
-        const suite = findSuite(system, suiteId);
-        const group = selectedRuns.filter((run) => run.scope?.suiteId === suiteId && run.scope?.variantId === variantId);
-        return evaluateTestDiscovery({ suite, discovery: groupDiscovery(group, expectedSuiteFiles(suite, inventoryFiles)), modeledFiles }).findings;
-      }));
-      const skippedCases = selectedRuns.flatMap((run) => (run.attempts ?? []).filter((attempt) => ["skipped", "todo", "expected-failure"].includes(attempt.status))
-        .map((attempt) => ({ ruleId: "TEST-031", caseId: attempt.caseId, file: repositoryRelativePath(attempt.file, root), passed: false, status: "violation", observed: attempt.status })));
-      const findings = [...discoveryFindings, ...skippedCases,
-        ...coverage.flatMap((entry) => entry.findings ?? []), ...(requirements.findings ?? []).map((finding) => ({ ...finding,
-          owner: scopedRequirements.find(({ id }) => id === finding.id)?.owner }))];
-      const failedCoverage = coverage.some((item) => !item.passed);
-      const failedRequirements = (gate.requiredCapabilities ?? []).includes("behavior-requirements") && requirements.status !== "passed" ||
-        requirements.requirements.some((requirement) => !requirement.passed || requirement.reviewRequired && !requirement.reviewed);
-      const staticResult = await repository.evaluate?.(model, system, inventoryFiles) ?? { findings: [] };
-      const staticFailures = (staticResult.findings ?? []).filter((finding) => finding.enabled !== false && !finding.excepted &&
-        (!finding.severity || finding.severity === "error") && (finding.passed === false || finding.status === "violation"));
-      const staticFailure = staticResult.status === "failed" || staticFailures.length > 0;
-      const passed = gateResult.passed && !failedCoverage && !failedRequirements && !staticFailure && !findings.some((finding) => finding.status === "violation");
-      const ruleFailure = staticFailure || findings.some((finding) => finding.status === "violation");
-      const suiteFailure = gateResult.suites.some((entry) => entry.status === "failed");
-      const status = gateResult.status === "configuration-error" || gateResult.status === "execution-error" ? gateResult.status
-        : gateResult.status === "partial" ? "partial" : passed ? "passed" : ruleFailure || suiteFailure ? "failed" : "insufficient";
-      return { apiVersion: "repoatlas.test-gate/v1", ...gateResult, status, passed, findings: [...findings, ...staticFailures], coverage, requirements,
-        runs: selectedRuns,
-        freshness: { status: gateResult.suites.some((entry) => entry.reasons.includes("stale-fingerprint") || entry.reasons.includes("inputs-changed-during-run")) ? "stale"
-          : selectedRuns.length > 0 && gateResult.suites.every((entry) => !entry.reasons.some((reason) => /missing-execution|missing-fingerprint|missing-shard/.test(reason))) ? "current" : "unknown" },
-        provenance: { trust: selectedRuns.length > 0 && selectedRuns.every((run) => run.trust?.status === "local") ? "local"
-          : selectedRuns.length > 0 && selectedRuns.every((run) => run.trust?.status === "verified-ci") ? "verified-ci" : "mixed-or-untrusted" },
-        static: staticResult, limitations: [...(gateResult.limitations ?? []), ...coverage.flatMap((entry) => entry.limitations ?? []), ...requirements.limitations, ...(requirements.status === "not-declared" ? ["behavior-requirements-not-declared"] : [])],
-        exitCode: exitCodeFor(status) };
+      input.onProgress?.({ phase: "verify", gateId: gate.id });
+      const fingerprints = await checkpoint(input.root, system, requests);
+      checkSignal(input.signal);
+      if (!sameGeneration(prepared, fingerprints)) return { ...staleResult(prepared), gateId: gate.id, results, runs: results.flatMap((entry) => entry.runs ?? []) };
+      const verified = await verifyPrepared(input, { ...prepared, fingerprints: fingerprints.fingerprints });
+      checkSignal(input.signal);
+      return { ...verified, results, session: prepared.statistics };
     },
+    verify: (input) => verifyPrepared(input),
     async importEvidence({ root, evidence, source = "user-import" }) {
       if (!evidenceStore?.save || evidence?.apiVersion !== "repoatlas.test-run/v1") return { status: "configuration-error", exitCode: 2 };
       const verified = typeof verifyImported === "function" && await verifyImported(evidence, { source });

@@ -583,13 +583,14 @@ async function invokeExternal(context, mode, fingerprint) {
   return { result, report, runId, scope, directory };
 }
 
-async function execute({ root, suite, variant = {}, signal, expectedFingerprint }, mode) {
+async function execute({ root, suite, variant = {}, signal, expectedFingerprint, measure = async (_phase, operation) => operation() }, mode) {
   let context;
   try {
     context = await prepareInvocation({ root, suite, variant });
   }
   catch (error) { return failedPreflight({ suite, variant, error }); }
   context.signal = signal;
+  context.measure = (phase, operation) => measure(phase, operation, { suiteId: suite.id, variantId: variant.id, shard: variant.shard });
   context.environmentLimitations = Object.entries(suite.environmentVariables ?? {})
     .filter(([name, declaration]) => declaration.classification === "secret" && Object.hasOwn(process.env, name))
     .map(([name]) => `Changes to secret environment variable ${name} cannot be detected without storing a secret digest.`);
@@ -615,7 +616,7 @@ async function execute({ root, suite, variant = {}, signal, expectedFingerprint 
         : observedFingerprint;
     context.fingerprint = fingerprint;
     context.observedFingerprint = observedFingerprint;
-    lifecycle = await startSuiteLifecycle(context);
+    lifecycle = await context.measure("prerequisites", () => startSuiteLifecycle(context));
     if (lifecycle.errors.length) {
       runner = { id: suite.runner, version: null };
       processResult = { runId: crypto.randomUUID(), status: "error", exitCode: null,
@@ -625,7 +626,7 @@ async function execute({ root, suite, variant = {}, signal, expectedFingerprint 
         coverage: { status: "unavailable", reason: "Participant setup failed before runner discovery." } };
     } else {
     if (suite.runner === "vitest") {
-      const discovered = await invokeVitestList(context);
+      const discovered = await context.measure("runner-discovery", () => invokeVitestList(context));
       const normalized = await normalizeVitestReport(discovered.report, context, "discover", fingerprint);
       if (normalized.selectedFiles.length === 0) normalized.errors.push({ code: "TEST_DISCOVERY_EMPTY", phase: "collection",
         message: `Vitest list selected zero files. Raw files: ${JSON.stringify(discovered.report?.selectedFiles)}; raw cases: ${JSON.stringify(discovered.report?.cases)}; selectors: ${JSON.stringify(suite.files)}.` });
@@ -640,7 +641,7 @@ async function execute({ root, suite, variant = {}, signal, expectedFingerprint 
         reportData = { ...normalized, discovery: { level: "cases", expectedFiles: suite.expectedFiles ?? [], selectedFiles: [], cases: [] }, selectedFiles: [], cases: [], attempts: [], focused: null,
           coverage: { status: "missing", reason: "Vitest selected no files for this required suite." } };
       } else {
-        invocation = await invokeVitest(context, mode);
+        invocation = await context.measure(mode === "discover" ? "runner-discovery" : "runner-execution", () => invokeVitest(context, mode));
         processResult = invocation.result;
         reportData = invocation.report ? await normalizeVitestReport(invocation.report, context, mode, fingerprint) : null;
       }
@@ -649,7 +650,7 @@ async function execute({ root, suite, variant = {}, signal, expectedFingerprint 
       let listed;
       let normalized;
       if (mode === "run") {
-        listed = await invokePlaywright(context, "discover");
+        listed = await context.measure("runner-discovery", () => invokePlaywright(context, "discover"));
         normalized = playwrightReport(listed.report, context, "discover");
         context.selectedFiles = normalized.selectedFiles.map((file) => path.resolve(root, file));
         if (!context.selectedFiles.length) listError = { code: "TEST_DISCOVERY_EMPTY", phase: "collection",
@@ -661,7 +662,7 @@ async function execute({ root, suite, variant = {}, signal, expectedFingerprint 
         processResult = { ...listed.result, status: "error" };
         reportData = { ...normalized, errors: [...normalized.errors, listError] };
       } else {
-        invocation = await invokePlaywright(context, mode);
+        invocation = await context.measure(mode === "discover" ? "runner-discovery" : "runner-execution", () => invokePlaywright(context, mode));
         processResult = invocation.result;
         reportData = invocation.report ? playwrightReport(invocation.report, context, mode) : null;
       }
@@ -690,7 +691,7 @@ async function execute({ root, suite, variant = {}, signal, expectedFingerprint 
           limitations: ["Node's built-in test runner does not expose static case collection; discovery is file-level until execution."],
           coverage: { status: "unavailable", reason: "Coverage is collected during execution." } };
       } else {
-      invocation = await invokeNode(context, mode);
+      invocation = await context.measure(mode === "discover" ? "runner-discovery" : "runner-execution", () => invokeNode(context, mode));
       processResult = invocation.result;
       const selectedFiles = (invocation.report?.selectedFiles ?? []).map((file) => path.relative(context.root, path.resolve(root, file)).split(path.sep).join("/"));
       const cases = (invocation.report?.cases ?? []).map((item) => ({ ...item, file: path.relative(context.root, path.resolve(root, item.file)).split(path.sep).join("/") }));
@@ -708,7 +709,7 @@ async function execute({ root, suite, variant = {}, signal, expectedFingerprint 
     } else {
       observedFingerprint = await fingerprintSuite(context, runner, suite.expectedFiles ?? []);
       context.observedFingerprint = observedFingerprint;
-      invocation = await invokeExternal(context, mode, fingerprint);
+      invocation = await context.measure(mode === "discover" ? "runner-discovery" : "runner-execution", () => invokeExternal(context, mode, fingerprint));
       processResult = invocation.result;
       processResult.runId = invocation.runId;
       actualTool = invocation.report?.tool ?? null;
@@ -738,7 +739,11 @@ async function execute({ root, suite, variant = {}, signal, expectedFingerprint 
       if (processResult.status === "completed" && reportData.errors.some(({ phase }) => ["setup", "teardown", "collection", "protocol"].includes(phase))) processResult.status = "error";
     }
     if (invocation?.limitations?.length) reportData.limitations = [...(reportData.limitations ?? []), ...invocation.limitations];
-    const currentFingerprint = await fingerprintSuite(context, runner, reportData.discovery.selectedFiles);
+    // Node shards report only their executed subset. Revalidate the complete candidate
+    // set observed before sharding, including candidates assigned to other shards.
+    const revalidatedFiles = suite.runner === "node-test"
+      ? context.selectedFiles?.map((file) => path.relative(context.root, file)) ?? [] : reportData.discovery.selectedFiles;
+    const currentFingerprint = await fingerprintSuite(context, runner, revalidatedFiles);
     const inputsUnchanged = currentFingerprint.value === observedFingerprint.value;
     if (!inputsUnchanged) {
       reportData.errors.push({ code: "TEST_INPUTS_CHANGED_DURING_RUN", message: "Fingerprint inputs changed during test discovery or execution.", phase: "execution" });

@@ -4,6 +4,27 @@ import { createRequire } from "node:module";
 
 import ts from "typescript";
 
+const MAX_HELPER_CACHE_ENTRIES = 512;
+
+/** Create short lived caches for a single Vitest quality pass. */
+export function createVitestAssertionHelperCache() {
+  return new Map();
+}
+
+function cacheValue(cache, key, create) {
+  if (!cache) return create();
+  if (cache.has(key)) {
+    const value = cache.get(key);
+    cache.delete(key);
+    cache.set(key, value);
+    return value;
+  }
+  const value = create();
+  cache.set(key, value);
+  if (cache.size > MAX_HELPER_CACHE_ENTRIES) cache.delete(cache.keys().next().value);
+  return value;
+}
+
 function parse(source, filename) {
   return ts.createSourceFile(filename, source, ts.ScriptTarget.Latest, true,
     /\.tsx$/i.test(filename) ? ts.ScriptKind.TSX : /\.jsx$/i.test(filename) ? ts.ScriptKind.JSX : ts.ScriptKind.TS);
@@ -125,18 +146,19 @@ function resolvedImportPath(root, importer, specifier) {
   }
 }
 
-function importedHelperIsVerified({ root, importer, specifier, exportedName }) {
+function importedHelperIsVerified({ root, importer, specifier, exportedName, cache }) {
   const resolved = resolvedImportPath(root, importer, specifier);
   if (!resolved) return false;
-  let source;
-  try {
-    source = fs.readFileSync(resolved, "utf8");
-  } catch {
-    return false;
-  }
-  const sourceFile = parse(source, resolved);
-  const helper = exportedFunctions(sourceFile).get(exportedName);
-  return Boolean(helper && hasAssertionMatcher(helper, sourceFile));
+  const source = cacheValue(cache, `source\0${resolved}`, () => {
+    try { return fs.readFileSync(resolved, "utf8"); }
+    catch { return null; }
+  });
+  if (source === null) return false;
+  return cacheValue(cache, `imported\0${resolved}\0${exportedName}\0${source}`, () => {
+    const sourceFile = parse(source, resolved);
+    const helper = exportedFunctions(sourceFile).get(exportedName);
+    return Boolean(helper && hasAssertionMatcher(helper, sourceFile));
+  });
 }
 
 function hasBindingNamed(sourceFile, name, declaration = null) {
@@ -155,7 +177,9 @@ function hasBindingNamed(sourceFile, name, declaration = null) {
 }
 
 /** Find narrowly verified helper names suitable for Vitest's expect-expect rule. */
-export function findVerifiedVitestAssertionHelpers({ root, file, source }) {
+export function findVerifiedVitestAssertionHelpers({ root, file, source, cache = null }) {
+  const cacheKey = `file\0${path.resolve(root, file)}\0${source}`;
+  return cacheValue(cache, cacheKey, () => {
   const sourceFile = parse(source, file);
   const names = new Set();
   for (const statement of sourceFile.statements) {
@@ -170,8 +194,9 @@ export function findVerifiedVitestAssertionHelpers({ root, file, source }) {
       const exportedName = (element.propertyName ?? element.name).text;
       const localName = element.name.text;
       if (!hasBindingNamed(sourceFile, localName) &&
-          importedHelperIsVerified({ root, importer: file, specifier: statement.moduleSpecifier.text, exportedName })) names.add(localName);
+          importedHelperIsVerified({ root, importer: file, specifier: statement.moduleSpecifier.text, exportedName, cache })) names.add(localName);
     }
   }
   return [...names].sort();
+  });
 }

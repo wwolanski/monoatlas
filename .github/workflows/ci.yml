@@ -45,6 +45,8 @@ jobs:
         run: node scripts/release/run-lane.mjs --output "${{ runner.temp }}/r11-linux-node24.json"
       - name: Measure generated v2 scale corpora
         run: set -o pipefail; node scripts/performance/benchmark.mjs --verify-repeat --output "$RUNNER_TEMP/r10-performance.json" 2>&1 | tee "$RUNNER_TEMP/performance.log"
+      - name: Measure testing sessions with installed packages
+        run: npm run benchmark:testing -- --output "${{ runner.temp }}/testing-session-benchmark.json"
       - name: Verify RepoAtlas's declared test gate through runner adapters
         run: npm run test:testing-system -- --output "${{ runner.temp }}/testing-system-self/receipt.json"
       - name: Upload CI evidence
@@ -59,6 +61,7 @@ jobs:
             ${{ runner.temp }}/linux-node24-*.log
             ${{ runner.temp }}/performance.log
             ${{ runner.temp }}/testing-system-*.json
+            ${{ runner.temp }}/testing-session-*.json
             ${{ runner.temp }}/testing-system-self/*.json
           if-no-files-found: warn
           retention-days: 90

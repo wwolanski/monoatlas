@@ -15,9 +15,9 @@ import { runTestingSystemVitestQuality } from "#src/infrastructure/eslint/testin
 
 const roots = [];
 
-async function run(source, rules = {}, { filename = "packages/example/tests/src/unit.test.js", language = "javascript", testing = {}, standalone = false, files = {} } = {}) {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), "repoatlas-vitest-quality-"));
-  roots.push(root);
+async function run(source, rules = {}, { filename = "packages/example/tests/src/unit.test.js", language = "javascript", testing = {}, standalone = false, files = {}, root: existingRoot = null } = {}) {
+  const root = existingRoot ?? await fs.mkdtemp(path.join(os.tmpdir(), "repoatlas-vitest-quality-"));
+  if (!existingRoot) roots.push(root);
   const absolute = path.join(root, filename);
   await fs.mkdir(path.dirname(absolute), { recursive: true });
   await fs.writeFile(absolute, source);
@@ -26,11 +26,12 @@ async function run(source, rules = {}, { filename = "packages/example/tests/src/
     await fs.mkdir(path.dirname(target), { recursive: true });
     await fs.writeFile(target, contents);
   }
-  return runTestingSystemVitestQuality({ root,
+  const result = await runTestingSystemVitestQuality({ root,
     config: { paths: testing.client ? { source: "client/src", tests: "client/tests", features: "client/src/features" } : {},
       testing, tooling: { rules }, model: { applications: [] } },
     inventory: { files: [{ path: filename, owner: filename.startsWith("client/") ? "application:client" : "package:example",
       executable: true, runner: "vitest", language, assignedSuites: ["client-unit"] }] }, standalone });
+  return { ...result, root };
 }
 
 afterEach(async () => {
@@ -100,6 +101,36 @@ describe("testing-system Vitest ESLint adapter", () => {
 
     expect(result.diagnostics.filter(({ ruleId }) => ruleId === "VITEST-001")).toHaveLength(1);
     expect(result.diagnostics.find(({ ruleId }) => ruleId === "VITEST-001").location.file).toContain("unit.test.js");
+  });
+
+  it("rechecks imported helper content on a later quality pass", async () => {
+    const filename = "packages/example/tests/src/unit.test.js";
+    const source = `
+      import { it } from "vitest";
+      import { checkRegistry } from "./support/registry-helper.js";
+      it("uses the imported helper", () => { checkRegistry(); });
+    `;
+    const helperPath = "packages/example/tests/src/support/registry-helper.js";
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "repoatlas-vitest-helper-refresh-"));
+    roots.push(root);
+    const valid = await run(source, {}, { root, filename, files: { [helperPath]: `
+      import { expect } from "vitest";
+      export function checkRegistry(value) { expect(value).toBeDefined(); }
+    ` } });
+    expect(valid.diagnostics.map(({ ruleId }) => ruleId)).not.toContain("VITEST-001");
+
+    const changed = await run(source, {}, { root, filename, files: { [helperPath]: `
+      export function checkRegistry(value) { return Boolean(value); }
+    ` } });
+    expect(changed.diagnostics.map(({ ruleId }) => ruleId)).toContain("VITEST-001");
+  });
+
+  it("checks cancellation between inventory files", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    await expect(runTestingSystemVitestQuality({ root: process.cwd(), config: { tooling: { rules: {} }, model: { applications: [] } },
+      inventory: { files: [{ path: "one.test.js", owner: "package:example", executable: true, runner: "vitest", language: "javascript" }] },
+      signal: controller.signal })).rejects.toMatchObject({ name: "AbortError" });
   });
 
   it("does not whitelist an imported helper name when a local binding shadows it", async () => {

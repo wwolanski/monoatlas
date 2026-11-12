@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import ts from "typescript";
-import { minimatch } from "minimatch";
+import { Minimatch } from "minimatch";
 import { isIgnoredPath } from "#src/domain/configuration/ignored-path.js";
 import { testingSystemCatalog } from "#src/domain/architecture/testing-system.js";
 
@@ -191,11 +191,15 @@ function recognizedTestRunner(sourceFile) {
   return found ? { runner, topLevel } : null;
 }
 
-function commentRecords(source, language, file) {
+function commentRecords(source, language, file, suppliedSourceFile = null) {
   if (language === "javascript") {
     const kind = /\.[cm]?jsx?$/i.test(file) || /\.[cm]?tsx?$/i.test(file) ?
       /\.[cm]?(?:j|t)sx$/i.test(file) ? ts.ScriptKind.TSX : ts.ScriptKind.TS : ts.ScriptKind.TS;
-    const sourceFile = ts.createSourceFile(file || "scenario.ts", source, ts.ScriptTarget.Latest, true, kind);
+    const variant = kind === ts.ScriptKind.TSX ? ts.LanguageVariant.JSX : ts.LanguageVariant.Standard;
+    // Reuse only a compatible parse: extension casing can select a different JSX
+    // mode in runner recognition, and JSX text must never become metadata comments.
+    const sourceFile = suppliedSourceFile?.languageVariant === variant ? suppliedSourceFile
+      : ts.createSourceFile(file || "scenario.ts", source, ts.ScriptTarget.Latest, true, kind);
     const excluded = [];
     const opaqueKinds = new Set([
       ts.SyntaxKind.StringLiteral, ts.SyntaxKind.NoSubstitutionTemplateLiteral,
@@ -362,8 +366,8 @@ function firstCodePosition(sourceFile, source, language, records) {
 }
 
 /** Parse scenario metadata into facts. It does not assess prose quality or target existence. */
-export function parseScenarioHeader(source, { file = "", language = sourceLanguage(file) } = {}) {
-  const { records, sourceFile } = commentRecords(source, language, file);
+export function parseScenarioHeader(source, { file = "", language = sourceLanguage(file), sourceFile: suppliedSourceFile = null } = {}) {
+  const { records, sourceFile } = commentRecords(source, language, file, suppliedSourceFile);
   const blocks = [];
   const issues = [];
   for (const record of records) {
@@ -512,30 +516,64 @@ function excludedDirectoryRole(root, relative, owners, ignorePatterns) {
   return null;
 }
 
-function pathIsInSelector(file, suites) {
-  return suites.some((suite) => suite?.files?.include?.some((pattern) => minimatch(file, pattern, { dot: true })) &&
-    !suite.files.exclude?.some((pattern) => minimatch(file, pattern, { dot: true })));
+function matcher(pattern, cache) {
+  let compiled = cache.get(pattern);
+  if (!compiled) {
+    compiled = new Minimatch(pattern, { dot: true });
+    cache.set(pattern, compiled);
+  }
+  return compiled;
 }
 
-function ownerSourceRootFor(file, owners) {
-  const owner = deepestOwnerFor(file, owners);
+function compileSuites(suites, cache) {
+  return suites.map((suite) => ({
+    suite,
+    include: (suite?.files?.include ?? []).map((pattern) => matcher(pattern, cache)),
+    exclude: (suite?.files?.exclude ?? []).map((pattern) => matcher(pattern, cache)),
+  }));
+}
+
+function matchesAny(file, matchers) {
+  return matchers.some((compiled) => compiled.match(file));
+}
+
+function pathIsInSelector(file, suites, compiledSuites = compileSuites(suites, new Map())) {
+  return compiledSuites.some(({ include, exclude }) => matchesAny(file, include) && !matchesAny(file, exclude));
+}
+
+function ownerSourceRootFor(file, owners, roots = ownerRootIndex(owners)) {
+  const owner = indexedDeepestOwner(file, roots);
   if (!owner || owner.management !== "managed") return null;
   return (owner.sourceRoots ?? []).map((sourceRoot) => ({ owner, root: ownerRootPath(owner, sourceRoot) }))
     .filter(({ root }) => inside(root, file)).sort((left, right) => right.root.length - left.root.length)[0] ?? null;
 }
 
-function ownerTestRootFor(file, owners) {
-  const owner = deepestOwnerFor(file, owners);
+function ownerTestRootFor(file, owners, roots = ownerRootIndex(owners)) {
+  const owner = indexedDeepestOwner(file, roots);
   if (!owner || owner.management !== "managed") return null;
   const root = ownerRootPath(owner, owner.testRoot ?? "tests");
   return inside(root, file) ? { owner, root } : null;
 }
 
-function deepestOwnerFor(file, owners) {
-  const candidates = owners.map((owner) => ({ owner, root: ownerRootPath(owner, ".") }))
-    .filter(({ root }) => inside(root, file)).sort((left, right) => right.root.length - left.root.length);
-  if (!candidates.length || candidates[0].root === candidates[1]?.root) return null;
-  return candidates[0].owner;
+function ownerRootIndex(owners) {
+  const roots = new Map();
+  for (const owner of owners) {
+    const root = ownerRootPath(owner, ".");
+    if (!roots.has(root)) roots.set(root, []);
+    roots.get(root).push(owner);
+  }
+  return roots;
+}
+
+function indexedDeepestOwner(file, roots) {
+  const segments = file.split("/");
+  let ownersAtRoot = roots.get(".");
+  let root = "";
+  for (const segment of segments) {
+    root = root ? `${root}/${segment}` : segment;
+    if (roots.has(root)) ownersAtRoot = roots.get(root);
+  }
+  return ownersAtRoot?.length === 1 ? ownersAtRoot[0] : null;
 }
 
 function declaredScopeIntersects(directory, owners) {
@@ -545,19 +583,18 @@ function declaredScopeIntersects(directory, owners) {
       .some((scope) => inside(directory, scope) || inside(scope, directory)));
 }
 
-function testingScopeOverridesIgnore(file, owners, suites, requiredPaths) {
-  if (ownerSourceRootFor(file, owners)) return true;
-  const selectedOwner = ownerTestRootFor(file, owners);
+function testingScopeOverridesIgnore(file, owners, suites, requiredPaths, ownerRoots = ownerRootIndex(owners), compiledSuites = compileSuites(suites, new Map())) {
+  if (ownerSourceRootFor(file, owners, ownerRoots)) return true;
+  const selectedOwner = ownerTestRootFor(file, owners, ownerRoots);
   if (!selectedOwner || selectedOwner.owner.management !== "managed") return false;
   if (requiredPaths.includes(file)) return true;
-  return suites.some((suite) => suite?.owner === selectedOwner.owner.owner &&
-    suite.files?.include?.some((pattern) => minimatch(file, pattern, { dot: true })) &&
-    !suite.files.exclude?.some((pattern) => minimatch(file, pattern, { dot: true })));
+  return compiledSuites.some(({ suite, include, exclude }) => suite?.owner === selectedOwner.owner.owner &&
+    matchesAny(file, include) && !matchesAny(file, exclude));
 }
 
 function configuredIgnoreApplies(file, options) {
   return isIgnoredPath(file, options.ignorePatterns ?? []) &&
-    !testingScopeOverridesIgnore(file, options.owners ?? [], options.suites ?? [], options.requiredPaths ?? []);
+    !testingScopeOverridesIgnore(file, options.owners ?? [], options.suites ?? [], options.requiredPaths ?? [], options.ownerRoots, options.compiledSuites);
 }
 
 function walk(root, relative, records, issues, options = {}) {
@@ -598,7 +635,7 @@ function walk(root, relative, records, issues, options = {}) {
       } else walk(root, child, records, issues, options);
     } else if (entry.isFile()) {
       const ignored = configuredIgnoreApplies(child, options);
-      const selected = options.requiredPaths?.includes(child) || pathIsInSelector(child, options.suites ?? []);
+      const selected = options.requiredPaths?.includes(child) || pathIsInSelector(child, options.suites ?? [], options.compiledSuites);
       if (!ignored || selected) records.push({ path: child, stat: { size: entry.size }, ...(ignored ? { ignoredByConfiguration: true } : {}) });
     }
   }
@@ -617,16 +654,22 @@ function sourceRootFor(file, owners) {
   }))).filter(({ root }) => file === root || file.startsWith(`${root}/`)).sort((a, b) => b.root.length - a.root.length)[0] ?? null;
 }
 
-function testRootFor(file, owners) {
-  const owner = deepestOwnerFor(file, owners);
+function testRootFor(file, owners, roots = ownerRootIndex(owners)) {
+  const owner = indexedDeepestOwner(file, roots);
   if (!owner) return null;
   const root = ownerRootPath(owner, owner.testRoot ?? "tests");
   return inside(root, file) ? { owner: owner.owner ?? owner.id, root } : null;
 }
 
-function ownerRootFor(file, owners) {
-  return owners.map((owner) => ownerRootPath(owner, "."))
-    .filter((root) => file === root || file.startsWith(`${root}/`)).sort((a, b) => b.length - a.length)[0] ?? null;
+function ownerRootFor(file, owners, roots = ownerRootIndex(owners)) {
+  const segments = file.split("/");
+  let found = null;
+  let current = "";
+  for (const segment of segments) {
+    current = current ? `${current}/${segment}` : segment;
+    if (roots.has(current)) found = current;
+  }
+  return found;
 }
 
 function normalizeInputPath(file, absoluteRoot) {
@@ -691,6 +734,12 @@ export function collectTestingInventory({ root, owners = [], suites = [], discov
   const absoluteRoot = path.resolve(root);
   const records = [];
   const issues = [];
+  // A context belongs to this inventory call: repeated suites and files reuse
+  // compiled Minimatch instances without retaining repository state globally.
+  const globCache = new Map();
+  const compiledSuites = compileSuites(suites, globCache);
+  const compiledBySuite = new Map(compiledSuites.map((entry) => [entry.suite, entry]));
+  const ownerRoots = ownerRootIndex(owners);
   const normalizeInputs = (values, source) => new Set(values.flatMap((file) => {
     const relative = normalizeInputPath(file, absoluteRoot);
     if (relative === null) {
@@ -711,18 +760,18 @@ export function collectTestingInventory({ root, owners = [], suites = [], discov
       }
       const inspected = inspectRepositoryFile(absoluteRoot, filename, "file-inventory", issues);
       if (inspected.state === "file") records.push({ path: filename, stat: { size: inspected.stat.size },
-        ...(configuredIgnoreApplies(filename, { owners, suites, ignorePatterns, requiredPaths }) ? { ignoredByConfiguration: true } : {}) });
+        ...(configuredIgnoreApplies(filename, { owners, suites, compiledSuites, ownerRoots, ignorePatterns, requiredPaths }) ? { ignoredByConfiguration: true } : {}) });
       else if (inspected.state === "symlink") records.push({ path: filename, role: "unknown", roleOrigin: "symbolic-link",
         symlink: true, language: sourceLanguage(filename), executable: false, candidate: false, recognition: "unavailable" });
     }
-  } else walk(absoluteRoot, "", records, issues, { owners, suites, ignorePatterns, requiredPaths });
+  } else walk(absoluteRoot, "", records, issues, { owners, suites, compiledSuites, ownerRoots, ignorePatterns, requiredPaths });
   const suiteAssignments = new Map();
   for (const suite of suites) {
     if (!suite?.files?.include || typeof suite.cwd !== "string") continue;
     for (const record of records) {
       if (!record.stat) continue;
-      if (suite.files.include.some((pattern) => minimatch(record.path, pattern, { dot: true })) &&
-          !suite.files.exclude?.some((pattern) => minimatch(record.path, pattern, { dot: true }))) {
+      const compiled = compiledBySuite.get(suite);
+      if (matchesAny(record.path, compiled.include) && !matchesAny(record.path, compiled.exclude)) {
         assigned.add(record.path);
         if (!suiteAssignments.has(record.path)) suiteAssignments.set(record.path, []);
         suiteAssignments.get(record.path).push(suite.id);
@@ -736,13 +785,13 @@ export function collectTestingInventory({ root, owners = [], suites = [], discov
     if (records.some((record) => record.path === file && (record.stat || record.symlink))) continue;
     const inspected = inspectRepositoryFile(absoluteRoot, file, source, issues);
     if (inspected.state === "file") records.push({ path: file, stat: { size: inspected.stat.size },
-      ...(configuredIgnoreApplies(file, { owners, suites, ignorePatterns, requiredPaths }) ? { ignoredByConfiguration: true } : {}) });
+      ...(configuredIgnoreApplies(file, { owners, suites, compiledSuites, ownerRoots, ignorePatterns, requiredPaths }) ? { ignoredByConfiguration: true } : {}) });
     else if (inspected.state === "symlink") records.push({ path: file, role: "unknown", roleOrigin: "symbolic-link",
       symlink: true, language: sourceLanguage(file), executable: false, candidate: true,
       ...(source === "runner-discovery" ? { discovered: true, recognition: "runner-discovery" } : {}) });
   }
   const explicit = new Set([...discovered, ...assigned]);
-  const ignoreOptions = { owners, suites, ignorePatterns, requiredPaths: [...explicit] };
+  const ignoreOptions = { owners, suites, compiledSuites, ownerRoots, ignorePatterns, requiredPaths: [...explicit] };
   const selectedRecords = records.filter((record) => !record.stat || !configuredIgnoreApplies(record.path, ignoreOptions) ||
     explicit.has(record.path) || suiteAssignments.has(record.path));
   const files = [];
@@ -764,7 +813,7 @@ export function collectTestingInventory({ root, owners = [], suites = [], discov
           runnerFacts = recognizedTestRunner(sourceFile);
           if (sourceFile.parseDiagnostics.length) parseError = sourceFile.parseDiagnostics.length;
         }
-        scenario = parseScenarioHeader(content, { file, language });
+        scenario = parseScenarioHeader(content, { file, language, sourceFile });
       } catch (error) { parseError = error.message; }
     }
     const discoveredTest = discovered.has(file);
@@ -772,8 +821,8 @@ export function collectTestingInventory({ root, owners = [], suites = [], discov
     const inferredRunner = runnerFacts?.runner ?? null;
     const astTest = runnerFacts?.topLevel === true;
     const recognizedCandidate = namedCandidate || astTest || discoveredTest || assignedTest;
-    const ownerRoot = ownerRootFor(file, owners);
-    const testRoot = testRootFor(file, owners);
+    const ownerRoot = ownerRootFor(file, owners, ownerRoots);
+    const testRoot = testRootFor(file, owners, ownerRoots);
     const [baseRole, baseRoleOrigin] = defaultRole(absoluteRoot, file, segments, ownerRoot, testRoot?.root, astTest, discoveredTest, namedCandidate, assignedTest);
     const ignoredByConfiguration = configuredIgnoreApplies(file, ignoreOptions);
     const selectedByDeclaration = discoveredTest || assignedTest;

@@ -3,7 +3,7 @@ import path from "node:path";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
 import { loadConfig } from "@repoatlas/analyzer/config";
-import { runTestingSystem, verifyTestingEvidence } from "@repoatlas/analyzer/testing";
+import { runTestingSystem } from "@repoatlas/analyzer/testing";
 import { assertIsolatedTemporaryRoot } from "./acceptance/isolated-scratch.mjs";
 import { inputEvidence } from "./release/input-evidence.mjs";
 
@@ -26,21 +26,23 @@ const report = { apiVersion: "repoatlas.testing-self-acceptance/v1", status: "ru
 const save = () => fs.writeFileSync(destination, JSON.stringify(report, null, 2) + "\n");
 save();
 try {
-  for (const selected of gate.requiredSuites) for (const variant of selected.variants) {
-    report.activeSuite = { suite: selected.suite, variant };
-    save();
-    console.log(`Running ${selected.suite}/${variant}`);
-    const started = performance.now();
-    const result = await runTestingSystem({ root, suite: selected.suite, variant });
-    const artifact = `${selected.suite}-${variant}.json`;
+  const verified = await runTestingSystem({ root, gate: gate.id, force: true,
+    onProgress(event) {
+      if (event.status === "completed") return;
+      report.phase = event.phase;
+      if (event.suiteId) report.activeSuite = { suite: event.suiteId, variant: event.variantId, shard: event.shard };
+      save();
+      console.log([event.phase, event.suiteId, event.variantId, event.shard].filter(Boolean).join(" "));
+    } });
+  for (const result of verified.results ?? []) {
+    const artifact = `${result.suiteId}-${result.variantId}.json`;
     fs.writeFileSync(path.join(path.dirname(destination), artifact), JSON.stringify(result) + "\n");
-    report.suites.push({ suite: selected.suite, variant, status: result.status, exitCode: result.exitCode,
-      elapsedMs: Math.round(performance.now() - started), artifact });
-    console.log(`${selected.suite}/${variant}: ${result.status}`);
-    delete report.activeSuite;
-    save();
+    report.suites.push({ suite: result.suiteId, variant: result.variantId, status: result.status,
+      exitCode: result.exitCode, reused: result.reused, artifact });
   }
-  const verified = await verifyTestingEvidence({ root, gate: gate.id });
+  delete report.activeSuite;
+  report.session = verified.session;
+  report.performance = verified.performance;
   fs.writeFileSync(path.join(path.dirname(destination), "gate.json"), JSON.stringify(verified) + "\n");
   report.gate = { status: verified.status, exitCode: verified.exitCode, artifact: "gate.json" };
   report.inputsUnchanged = inputEvidence(root).inputFingerprint === inputs.inputFingerprint;

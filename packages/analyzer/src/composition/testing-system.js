@@ -11,7 +11,8 @@ import { resolveRepositoryConfig } from "#src/domain/configuration/resolve-confi
 import { loadConfig } from "#src/infrastructure/configuration/load-config.js";
 import { collectTestingInventory } from "#src/infrastructure/repository/testing-system-inventory.js";
 import { runWorkspaceTestingAnalysis } from "#src/composition/workspace-testing-analysis.js";
-import { fingerprintTestInputs } from "#src/infrastructure/testing-evidence/fingerprint.js";
+import { fingerprintTestInputs, fingerprintTestInputsCheckpoint } from "#src/infrastructure/testing-evidence/fingerprint.js";
+import { createTestingMeasurement } from "#src/infrastructure/testing-evidence/measurement.js";
 import { createFileTestEvidenceStore } from "#src/infrastructure/testing-evidence/store.js";
 import { discoverTestSuite, runTestSuite } from "#src/infrastructure/testing/index.js";
 import { discoverWorkspaceInventory } from "#src/infrastructure/repository/workspace-inventory.js";
@@ -19,25 +20,69 @@ import { observeWorkspaceImports } from "#src/infrastructure/repository/workspac
 import { discoverWorkspaceProjects } from "#src/infrastructure/typescript/workspace-projects.js";
 import { createResolverContext } from "#src/infrastructure/repository/resolver-context.js";
 
-function compose(options) {
+async function compose(options, measurement) {
+  const measure = (phase, operation, metadata) => measurement.measure(phase, async () => {
+    if (options.signal?.aborted) throw Object.assign(new Error("Test operation cancelled."), { code: "ABORT_ERR" });
+    return operation();
+  }, metadata);
   const root = path.resolve(options.root ?? process.cwd());
-  const config = options.config?.model ? options.config
-    : options.config ? resolveRepositoryConfig(options.config, root) : loadConfig(root);
-  const system = resolveTestingSystem(config.model, config.testingSystem);
+  const { config, system } = await measure("config", () => {
+    const config = options.config?.model ? options.config
+      : options.config ? resolveRepositoryConfig(options.config, root) : loadConfig(root);
+    return { config, system: resolveTestingSystem(config.model, config.testingSystem) };
+  });
   const directory = options.evidenceDirectory ?? path.join(os.tmpdir(), "repoatlas-test-evidence",
     createHash("sha256").update(root).digest("hex"));
   const evidenceStore = createFileTestEvidenceStore({ directory });
   const withInventory = (args) => {
-    const inventory = collectTestingInventory({ root, owners: system.owners, suites: system.suites,
-      ignorePatterns: config.tooling?.ignores ?? [] });
+    const files = args.inventory ?? collectTestingInventory({ root, owners: system.owners, suites: system.suites,
+      ignorePatterns: config.tooling?.ignores ?? [] }).files;
     const matches = (filename) => args.suite.files.include.some((pattern) => matchesPathGlob(filename, pattern)) &&
       !args.suite.files.exclude.some((pattern) => matchesPathGlob(filename, pattern));
     const owner = system.owners.find((entry) => entry.owner === args.suite.owner);
     return { ...args, suite: { ...args.suite,
-      expectedFiles: inventory.files.filter((file) => file.executable && matches(file.path)).map((file) => file.path),
+      expectedFiles: files.filter((file) => file.executable && matches(file.path)).map((file) => file.path),
       fingerprintRoots: owner ? [...owner.sourceRoots, owner.testRoot] : [],
     } };
   };
+  const prepareRepository = async (_model, _system, _files, { signal } = {}) => {
+    const inventory = await measure("workspace-inventory", () => discoverWorkspaceInventory({ root, config }));
+    const projects = await measure("projects", () => discoverWorkspaceProjects({ root, config, inventory }));
+    const graph = await measure("graph", () => observeWorkspaceImports({ root, config, inventory, projects: projects.projects, projectErrors: projects.errors,
+      resolverContext: createResolverContext() }));
+    const checked = await runWorkspaceTestingAnalysis({ root, config, inventory, graph, standalone: true, signal, measure });
+    const qualityRules = new Set(["VITEST-001", "VITEST-003", "VITEST-005", "VITEST-016", "VITEST-018", "VITEST-019", "TEST-035", "TEST-036"]);
+    const capabilitiesBySuite = Object.fromEntries(system.suites.map((suite) => {
+      const files = checked.inventory.files.filter((file) => file.executable &&
+        suite.files.include.some((pattern) => matchesPathGlob(file.path, pattern)) &&
+        !suite.files.exclude.some((pattern) => matchesPathGlob(file.path, pattern)));
+      const js = files.length > 0 && files.every((file) => ["javascript", "typescript"].includes(file.language));
+      const graphComplete = js && inventory.issues.length === 0 && projects.errors.length === 0 &&
+        graph.errors.length === 0 && files.every((file) => inventory.files.some((entry) => entry.path === file.path)) &&
+        !(graph.unknown ?? []).some((entry) => files.some((file) => file.path === (entry.path ?? entry.from)));
+      const qualityComplete = js && files.every((file) => (checked.records ?? []).some((record) =>
+        qualityRules.has(record.ruleId) && record.status === "completed" && record.scope?.paths?.includes(file.path))) &&
+        !(checked.unknown ?? []).some((entry) => files.some((file) => file.path === entry.path) && entry.ruleIds?.some((id) => qualityRules.has(id)));
+      const state = (observed, source) => ({ status: observed ? "observed" : "unavailable", source });
+      return [suite.id, { inventory: state(files.length > 0 && checked.inventory.issues.length === 0, "repository test inventory"),
+        imports: state(graphComplete, "workspace import graph"), quality: state(qualityComplete, "runner-specific static checker") }];
+    }));
+    return { files: checked.inventory.files, staticResult: { status: checked.diagnostics.some((item) => item.severity === "error") ? "failed" : "observed",
+      findings: checked.findings ?? [], diagnostics: checked.diagnostics, unknown: checked.unknown, records: checked.records,
+      capabilities: checked.capabilities, capabilitiesBySuite, observedParticipants: checked.observedParticipants,
+      limitations: checked.limitations ?? [], execution: { status: "not-run" } } };
+  };
+  const fingerprintCounters = {};
+  const measuredFingerprint = (operation, metadata = {}) => measure("fingerprint", async () => {
+    let latest = {};
+    try { return await operation((event) => { latest = event; }); }
+    finally {
+      for (const [name, value] of Object.entries(latest)) if (typeof value === "number" && name !== "generation") {
+        fingerprintCounters[name] = (fingerprintCounters[name] ?? 0) + value;
+        measurement.record(`fingerprint.${name}`, fingerprintCounters[name]);
+      }
+    }
+  }, metadata);
   const cases = createTestingUseCases({
     createRunGroupId: randomUUID,
     verifyImported: options.verifyImported,
@@ -45,41 +90,20 @@ function compose(options) {
     repository: {
       inventory: (repositoryRoot, resolved) => collectTestingInventory({ root: repositoryRoot, owners: resolved.owners,
         suites: resolved.suites, ignorePatterns: config.tooling?.ignores ?? [] }).files,
-      fingerprint: (repositoryRoot, resolved, suite, variant) => fingerprintTestInputs({ root: repositoryRoot, system: resolved, suite, variant,
-        fingerprintSecretValue: evidenceStore.fingerprintSecretValue }),
-      evaluate: async () => {
-        const inventory = discoverWorkspaceInventory({ root, config });
-        const projects = discoverWorkspaceProjects({ root, config, inventory });
-        const graph = observeWorkspaceImports({ root, config, inventory, projects: projects.projects, projectErrors: projects.errors,
-          resolverContext: createResolverContext() });
-        const checked = await runWorkspaceTestingAnalysis({ root, config, inventory, graph, standalone: true });
-        const qualityRules = new Set(["VITEST-001", "VITEST-003", "VITEST-005", "VITEST-016", "VITEST-018", "VITEST-019", "TEST-035", "TEST-036"]);
-        const capabilitiesBySuite = Object.fromEntries(system.suites.map((suite) => {
-          const files = checked.inventory.files.filter((file) => file.executable &&
-            suite.files.include.some((pattern) => matchesPathGlob(file.path, pattern)) &&
-            !suite.files.exclude.some((pattern) => matchesPathGlob(file.path, pattern)));
-          const js = files.length > 0 && files.every((file) => ["javascript", "typescript"].includes(file.language));
-          const graphComplete = js && inventory.issues.length === 0 && projects.errors.length === 0 &&
-            graph.errors.length === 0 && files.every((file) => inventory.files.some((entry) => entry.path === file.path)) &&
-            !(graph.unknown ?? []).some((entry) => files.some((file) => file.path === (entry.path ?? entry.from)));
-          const qualityComplete = js && files.every((file) => (checked.records ?? []).some((record) =>
-            qualityRules.has(record.ruleId) && record.status === "completed" && record.scope?.paths?.includes(file.path))) &&
-            !(checked.unknown ?? []).some((entry) => files.some((file) => file.path === entry.path) && entry.ruleIds?.some((id) => qualityRules.has(id)));
-          const state = (observed, source) => ({ status: observed ? "observed" : "unavailable", source });
-          return [suite.id, { inventory: state(files.length > 0 && checked.inventory.issues.length === 0, "repository test inventory"),
-            imports: state(graphComplete, "workspace import graph"), quality: state(qualityComplete, "runner-specific static checker") }];
-        }));
-        return { status: checked.diagnostics.some((item) => item.severity === "error") ? "failed" : "observed",
-          findings: checked.findings ?? [], diagnostics: checked.diagnostics, unknown: checked.unknown, records: checked.records,
-          capabilities: checked.capabilities, capabilitiesBySuite, observedParticipants: checked.observedParticipants,
-          limitations: checked.limitations ?? [], execution: { status: "not-run" } };
-      },
+      fingerprint: (repositoryRoot, resolved, suite, variant) => measuredFingerprint((onMeasurement) => fingerprintTestInputs({ root: repositoryRoot, system: resolved, suite, variant,
+        fingerprintSecretValue: evidenceStore.fingerprintSecretValue, onMeasurement }), { suiteId: suite.id, variantId: variant.id }),
+      prepare: prepareRepository,
+      evaluate: async (...args) => (await prepareRepository(...args)).staticResult,
+      checkpoint: (repositoryRoot, resolved, requests, selectedRequests) => measuredFingerprint((onMeasurement) => fingerprintTestInputsCheckpoint({ root: repositoryRoot, system: resolved, requests, selectedRequests,
+        fingerprintSecretValue: evidenceStore.fingerprintSecretValue, onMeasurement })),
     },
     runner: {
-      discoverTestSuite: (args) => discoverTestSuite(withInventory(args)),
-      runTestSuite: (args) => runTestSuite(withInventory(args)),
+      discoverTestSuite: (args) => measure("discovery", () => discoverTestSuite({ ...withInventory(args), measure }), { suiteId: args.suite.id, variantId: args.variant.id, shard: args.variant.shard }),
+      runTestSuite: (args) => measure("runner", () => runTestSuite({ ...withInventory(args), measure }), { suiteId: args.suite.id, variantId: args.variant.id, shard: args.variant.shard }),
     },
-    evidenceStore,
+    evidenceStore: { ...evidenceStore,
+      save: (repositoryRoot, receipt, provenance) => measure("evidence-save", () => evidenceStore.save(repositoryRoot, receipt, provenance), receipt.scope),
+      read: (repositoryRoot) => measure("evidence-read", () => evidenceStore.read(repositoryRoot)) },
   });
   return { cases, root, config, system };
 }
@@ -97,11 +121,24 @@ function projection(result, system, config) {
 }
 
 async function execute(operation, options = {}) {
+  const measurement = createTestingMeasurement({ onProgress: options.onProgress });
+  try {
+    let result = await dispatch(operation, { ...options, onProgress: measurement.progress }, measurement);
+    const performance = await measurement.finish();
+    if (options.signal?.aborted) result = { apiVersion: "repoatlas.test-operation/v1", status: "execution-error", passed: false, exitCode: 2,
+      errors: [{ stage: "testing", code: "ABORT_ERR", message: "Test operation cancelled." }] };
+    return { ...result, performance };
+  } finally {
+    measurement.dispose();
+  }
+}
+
+async function dispatch(operation, options, measurement) {
   try {
     const operationDescriptor = testingOperations.find((entry) => entry.operation === operation);
     if (!operationDescriptor) throw new TypeError(`Unsupported test evidence operation "${operation}".`);
     const useCase = operationDescriptor.useCase;
-    const { cases, root, config, system } = compose(options);
+    const { cases, root, config, system } = await compose(options, measurement);
     const input = { ...options, root, config, suiteId: options.suite ?? options.suiteId,
       variantId: options.variant ?? options.variantId, gateId: options.gate ?? options.gateId,
       ...(options.evidence?.runs ? { evidence: options.evidence.runs } : {}) };
@@ -111,6 +148,15 @@ async function execute(operation, options = {}) {
       const gateId = input.gateId ?? (system.gates.length === 1 ? system.gates[0].id : null);
       if (!gateId) throw new TypeError("Select an explicitly declared test gate.");
       return projection(await cases.verify({ ...input, gateId }), system, config);
+    }
+    if (useCase === "run") {
+      if (input.gateId && input.suiteId) throw new TypeError("Select either a test gate or a suite.");
+      if (input.gateId) {
+        if (input.variantId) throw new TypeError("A gate run selects its declared variants.");
+        return projection(await cases.runGate(input), system, config);
+      }
+      if (input.force) throw new TypeError("Force execution requires an explicitly selected test gate.");
+      return projection(await cases.run(input), system, config);
     }
     const suite = system.suites.find((entry) => entry.id === input.suiteId);
     if (!suite) throw new TypeError("Select an explicitly declared test suite.");
@@ -128,7 +174,7 @@ async function execute(operation, options = {}) {
       suites: results.flatMap((entry) => entry.suites ?? []), findings: results.flatMap((entry) => entry.findings ?? []),
       limitations: results.flatMap((entry) => entry.limitations ?? []) }, system, config);
   } catch (error) {
-    return { apiVersion: "repoatlas.test-operation/v1", status: "configuration-error", passed: false, exitCode: 2,
+    return { apiVersion: "repoatlas.test-operation/v1", status: error.code === "ABORT_ERR" || error.name === "AbortError" ? "execution-error" : "configuration-error", passed: false, exitCode: 2,
       errors: [{ stage: "testing", code: error.code ?? "TEST_OPERATION_ERROR", message: error.message }] };
   }
 }

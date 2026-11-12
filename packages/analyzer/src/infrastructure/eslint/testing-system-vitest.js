@@ -2,11 +2,11 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { ESLint } from "eslint";
-import { minimatch } from "minimatch";
+import { Minimatch } from "minimatch";
 
 import { getRuleControl, isRuleEnabled, isRuleExcepted } from "#src/domain/rules/rule-controls.js";
 import { lintMessageRegistry } from "#src/domain/rules/registry/index.js";
-import { findVerifiedVitestAssertionHelpers } from "#src/infrastructure/eslint/testing-assertion-helpers.js";
+import { createVitestAssertionHelperCache, findVerifiedVitestAssertionHelpers } from "#src/infrastructure/eslint/testing-assertion-helpers.js";
 import { vitestMessages } from "#src/domain/rules/registry/vitest/index.js";
 import { createVitestEslintConfigs, createTestingSystemVitestEslintConfig } from "#src/infrastructure/eslint/vitest-eslint-config.js";
 import { lintDiagnostics } from "#src/infrastructure/eslint/lint-diagnostics.js";
@@ -23,20 +23,44 @@ function legacyVitestPlans(config) {
   return createVitestEslintConfigs({ paths: config.paths ?? {}, testing, ruleControls: {} });
 }
 
-function legacyCovers(filename, configs) {
-  return configs.some((entry) => entry.files.some((pattern) => minimatch(filename, pattern, { dot: true })) &&
-    !(entry.ignores ?? []).some((pattern) => minimatch(filename, pattern, { dot: true })));
+function compileGlobs(patterns, cache) {
+  return patterns.map((pattern) => {
+    if (!cache.has(pattern)) cache.set(pattern, new Minimatch(pattern, { dot: true }));
+    return cache.get(pattern);
+  });
 }
 
 function testingSystemDeclaration(config) {
   return config.testingSystem ?? config.model?.testingSystem ?? null;
 }
 
-function declaredVitestSuiteForFile(file, system) {
-  const matching = system.suites.filter((suite) => suite.owner === file.owner &&
-    suite.files.include.some((pattern) => minimatch(file.path, pattern, { dot: true })) &&
-    !suite.files.exclude.some((pattern) => minimatch(file.path, pattern, { dot: true })));
-  return matching.length === 1 && testingSuiteRunner(matching[0]) === "vitest" ? matching[0] : null;
+function suiteMatchers(system) {
+  const cache = new Map();
+  const byOwner = new Map();
+  for (const suite of system.suites) {
+    const entry = { suite, include: compileGlobs(suite.files.include, cache), exclude: compileGlobs(suite.files.exclude, cache) };
+    if (!byOwner.has(suite.owner)) byOwner.set(suite.owner, []);
+    byOwner.get(suite.owner).push(entry);
+  }
+  return byOwner;
+}
+
+function matchingDeclaredSuites(file, byOwner) {
+  return (byOwner.get(file.owner) ?? []).filter(({ include, exclude }) =>
+    include.some((matcher) => matcher.match(file.path)) && !exclude.some((matcher) => matcher.match(file.path)))
+    .map(({ suite }) => suite);
+}
+
+function legacyCovers(filename, compiledConfigs) {
+  return compiledConfigs.some(({ include, exclude }) =>
+    include.some((matcher) => matcher.match(filename)) && !exclude.some((matcher) => matcher.match(filename)));
+}
+
+function abortIfRequested(signal) {
+  if (!signal?.aborted) return;
+  const error = new Error("Vitest quality analysis was aborted.");
+  error.name = "AbortError";
+  throw error;
 }
 
 function vitestExecutions(files, rules) {
@@ -51,20 +75,29 @@ function vitestExecutions(files, rules) {
 }
 
 /** Run only the declared Vitest AST quality rules; this does not start Vitest. */
-export async function runTestingSystemVitestQuality({ root, config, inventory, standalone = false }) {
+export async function runTestingSystemVitestQuality({ root, config, inventory, standalone = false, signal } = {}) {
   const declaredSystem = testingSystemDeclaration(config);
   const legacyConfigs = declaredSystem ? [] : legacyVitestPlans(config);
+  const declaredSuitesByOwner = declaredSystem ? suiteMatchers(declaredSystem) : new Map();
+  const legacyGlobCache = new Map();
+  const legacyMatchers = legacyConfigs.map((entry) => ({
+    include: compileGlobs(entry.files, legacyGlobCache),
+    exclude: compileGlobs(entry.ignores ?? [], legacyGlobCache),
+  }));
+  const helperCache = createVitestAssertionHelperCache();
   const filesByOwner = new Map();
   const legacyFilesByOwner = new Map();
   const suiteIdsByFile = new Map();
   for (const file of inventory?.files ?? []) {
+    abortIfRequested(signal);
     if (!["javascript", "typescript"].includes(file.language)) continue;
-    const selectedVitestSuite = declaredSystem ? declaredVitestSuiteForFile(file, declaredSystem) : null;
+    const matching = declaredSystem ? matchingDeclaredSuites(file, declaredSuitesByOwner) : [];
+    const selectedVitestSuite = matching.length === 1 && testingSuiteRunner(matching[0]) === "vitest" ? matching[0] : null;
     if (declaredSystem
       ? !(file.executable || file.candidate) || !selectedVitestSuite
       : !file.executable || file.runner !== "vitest") continue;
     suiteIdsByFile.set(file.path, declaredSystem ? [selectedVitestSuite.id] : file.assignedSuites ?? []);
-    if (!declaredSystem && !standalone && legacyCovers(file.path, legacyConfigs)) {
+    if (!declaredSystem && !standalone && legacyCovers(file.path, legacyMatchers)) {
       const ownerFiles = legacyFilesByOwner.get(file.owner) ?? [];
       ownerFiles.push(file.path);
       legacyFilesByOwner.set(file.owner, ownerFiles);
@@ -79,21 +112,24 @@ export async function runTestingSystemVitestQuality({ root, config, inventory, s
   const records = [];
   const observedByOwner = [];
   for (const [ownerId, relativeFiles] of filesByOwner) {
+    abortIfRequested(signal);
     const rules = rulesFor(config, ownerId);
     const files = [...new Set(relativeFiles)].sort();
     const configEntries = files.map((filename) => {
+      abortIfRequested(signal);
       let source = "";
       try {
         source = fs.readFileSync(path.resolve(root, filename), "utf8");
       } catch {
         // ESLint reports unreadable files through its normal file result.
       }
-      const assertFunctionNames = findVerifiedVitestAssertionHelpers({ root, file: filename, source });
+      const assertFunctionNames = findVerifiedVitestAssertionHelpers({ root, file: filename, source, cache: helperCache });
       return createTestingSystemVitestEslintConfig({ files: [filename], ruleControls: rules, root, assertFunctionNames });
     }).filter(Boolean);
     if (!configEntries.length) continue;
     const eslint = new ESLint({ cwd: root, overrideConfigFile: true, overrideConfig: configEntries, allowInlineConfig: false });
     const results = await eslint.lintFiles(files.map((filename) => path.resolve(root, filename)));
+    abortIfRequested(signal);
     const parsed = results.flatMap((result) => result.messages.filter((message) => message.fatal));
     if (parsed.length) {
       const message = parsed.map((entry) => entry.message).join("\n");

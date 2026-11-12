@@ -40,13 +40,16 @@ async function gitFiles(root) {
   }
 }
 
-async function contentDigest(root, relative) {
+async function contentDigest(root, relative, statistics) {
   const filename = path.join(root, relative);
   try {
     const stat = await lstat(filename);
     if (stat.isSymbolicLink()) return sha256(`symlink:${await readlink(filename)}`);
     if (!stat.isFile()) return sha256(`non-file:${stat.mode}`);
-    return sha256(await readFile(filename));
+    const contents = await readFile(filename);
+    statistics.repositoryFilesRead += 1;
+    statistics.repositoryBytesRead += contents.byteLength;
+    return sha256(contents);
   } catch (error) {
     if (error?.code === "ENOENT") return null;
     throw error;
@@ -144,41 +147,33 @@ async function collectCommandPathInputs(root, suite) {
   return [...files].sort(compareText);
 }
 
-/** Fingerprint current source/config/lock/tool inputs, including dirty and untracked non-ignored files. */
-export async function fingerprintTestInputs({ root, system, suite, variant, environment = process.env, fingerprintSecretValue }) {
-  const absoluteRoot = path.resolve(root);
-  const files = await gitFiles(absoluteRoot);
-  const scopeRoots = (system?.owners ?? []).flatMap((entry) => entry ? [...(entry.sourceRoots ?? []), entry.testRoot] : [])
-    .filter((entry) => typeof entry === "string" && entry);
-  const suiteInputs = [suite?.config, ...(suite?.files?.include ?? []), ...(suite?.files?.exclude ?? []),
-    ...(suite?.prerequisites ?? []).flatMap((step) => [step.cwd, ...(step.argv ?? [])].filter((entry) => typeof entry === "string" && !entry.startsWith("-") && !entry.includes(" ")))].filter(Boolean);
-  const lockfiles = files.filter((file) => TOOL_FILES.has(path.posix.basename(file)) || /(^|\/)(?:vitest|playwright|node-test)[^/]*\.config\.[cm]?[jt]sx?$/.test(file));
-  const manifests = files.filter((file) => path.posix.basename(file) === "package.json" || file === ".repoatlas/config.yaml");
-  const commandFiles = await collectCommandPathInputs(absoluteRoot, suite);
-  const selected = files.filter((file) => scopeRoots.some((scope) => {
-    const normalized = path.posix.normalize(scope);
-    return normalized === "." || file === normalized || file.startsWith(`${normalized}/`);
-  }) ||
-    file === ".repoatlas" || file.startsWith(".repoatlas/") || lockfiles.includes(file) || manifests.includes(file) || suiteInputs.includes(file));
-  const inputs = [];
-  for (const file of [...new Set([...selected, ...commandFiles])].sort(compareText)) inputs.push({ path: file, sha256: await contentDigest(absoluteRoot, file) });
-  inputs.push(...await testingRuntimeInputs());
-  const runnerPackages = suite?.runner === "vitest" ? ["vitest", ...(suite.coverage?.mode !== "none" ? ["@vitest/coverage-v8"] : [])]
-    : suite?.runner === "playwright" ? ["@playwright/test"] : [];
-  for (const packageForRunner of runnerPackages) {
-    try {
-      const require = createRequire(path.join(absoluteRoot, "package.json"));
-      const manifest = require.resolve(`${packageForRunner}/package.json`, { paths: [absoluteRoot] });
-      inputs.push({ path: `runner-package:${packageForRunner}`, sha256: sha256(await readFile(manifest)) });
-    } catch { /* The adapter preflight reports an unavailable installed package. */ }
-  }
-  const selectedEnvironment = {};
+// A checkpoint owns every cached promise. No metadata-based or process-global content cache.
+async function mapInputs(files, digest) {
+  const inputs = new Array(files.length);
+  let cursor = 0;
+  await Promise.all(Array.from({ length: Math.min(16, files.length) }, async () => {
+    while (cursor < files.length) {
+      const index = cursor++;
+      inputs[index] = { path: files[index], sha256: await digest(files[index]) };
+    }
+  }));
+  return inputs;
+}
+
+function suitePathInputs(suite) {
+  return [suite?.config, ...(suite?.files?.include ?? []), ...(suite?.files?.exclude ?? []),
+    ...(suite?.prerequisites ?? []).flatMap((step) => [step.cwd, ...(step.argv ?? [])]
+      .filter((entry) => typeof entry === "string" && !entry.startsWith("-") && !entry.includes(" ")))].filter(Boolean);
+}
+
+async function selectedEnvironmentInputs(suite, environment, root, fingerprintSecretValue) {
+  const selected = {};
   for (const key of Object.keys(suite?.environmentVariables ?? {}).sort()) {
     const declaration = suite.environmentVariables[key];
     const classification = typeof declaration === "object" && declaration ? declaration.classification : undefined;
     const value = environment[key];
     if (value === undefined) {
-      selectedEnvironment[key] = { classification: classification ?? null, present: false };
+      selected[key] = { classification: classification ?? null, present: false };
       continue;
     }
     const secret = classification === "secret" || classification === undefined && /secret|token|password|credential|private.?key/i.test(key);
@@ -188,23 +183,167 @@ export async function fingerprintTestInputs({ root, system, suite, variant, envi
         error.code = "SECRET_ENV_FINGERPRINT_UNAVAILABLE";
         throw error;
       }
-      selectedEnvironment[key] = { classification: classification ?? "secret", fingerprint: await fingerprintSecretValue(value, absoluteRoot) };
+      selected[key] = { classification: classification ?? "secret", fingerprint: await fingerprintSecretValue(value, root) };
     } else {
-      selectedEnvironment[key] = { classification: classification ?? null, sha256: sha256(value) };
+      selected[key] = { classification: classification ?? null, sha256: sha256(value) };
     }
   }
-  let revision = null;
-  try { revision = (await execFileAsync("git", ["rev-parse", "HEAD"], { cwd: absoluteRoot })).stdout.trim(); } catch { /* Standalone fixture without Git. */ }
-  const execution = {
-    suite: suite ? { id: suite.id, runner: suite.runner, runnerVersion: suite.runnerVersion, cwd: suite.cwd, config: suite.config,
-      files: suite.files, coverage: suite.coverage, retryPolicy: suite.retryPolicy, requiredCapabilities: suite.requiredCapabilities,
-      timeoutMs: suite.timeoutMs, environment: suite.environment, variant: variant?.id ?? null,
-      project: variant?.project ?? null, platform: variant?.platform ?? null, shards: variant?.shards ?? [], commandSha256: suite.command ? sha256(JSON.stringify(suite.command)) : null,
-      participantsSha256: sha256(JSON.stringify(suite.participants ?? [])),
-      prerequisites: suite.prerequisites?.map((step) => ({ argvSha256: sha256(JSON.stringify(step.argv)), cwd: step.cwd, timeoutMs: step.timeoutMs })) ?? [] } : null,
-    systemSha256: sha256(JSON.stringify(system ?? {})), repository: { worktreeId: sha256(absoluteRoot), revision },
-    node: process.version, nodeOptionsSha256: sha256(environment.NODE_OPTIONS ?? ""), platform: process.platform, arch: process.arch, environment: selectedEnvironment,
+  return selected;
+}
+
+/**
+ * Share reads only inside an explicit, stable checkpoint. Start a fresh checkpoint after
+ * every prerequisite, discovery or runner process; neither mtime nor Git status is proof
+ * that content stayed unchanged. Starting a checkpoint retires the previous generation.
+ */
+export function createTestInputFingerprintSession({ root, system, environment = process.env, fingerprintSecretValue, onMeasurement }) {
+  const absoluteRoot = path.resolve(root);
+  let generation = 0;
+  return {
+    async checkpoint() {
+      const currentGeneration = ++generation;
+      const assertCurrent = () => {
+        if (currentGeneration !== generation) throw Object.assign(new Error("Test input fingerprint checkpoint has been retired."),
+          { code: "TEST_FINGERPRINT_CHECKPOINT_RETIRED" });
+      };
+      const currentSystem = structuredClone(system);
+      const currentEnvironment = { ...environment };
+      const statistics = { enumerations: 1, repositoryFilesRead: 0, repositoryBytesRead: 0, contentRequests: 0, contentCacheHits: 0,
+        commandCollections: 0, runtimeCollections: 1, runtimeInputFiles: 0, runnerManifestFilesRead: 0, runnerManifestBytesRead: 0, fingerprints: 0, generationIdentities: 0 };
+      const measure = (phase) => onMeasurement?.({ phase, generation: currentGeneration, ...statistics });
+      const contents = new Map();
+      const digest = (file) => {
+        assertCurrent();
+        statistics.contentRequests += 1;
+        if (contents.has(file)) statistics.contentCacheHits += 1;
+        else contents.set(file, contentDigest(absoluteRoot, file, statistics));
+        return contents.get(file);
+      };
+      const files = await gitFiles(absoluteRoot);
+      const scopeRoots = (currentSystem?.owners ?? []).flatMap((entry) => entry ? [...(entry.sourceRoots ?? []), entry.testRoot] : [])
+        .filter((entry) => typeof entry === "string" && entry).map((entry) => path.posix.normalize(entry));
+      const commonFiles = files.filter((file) => scopeRoots.some((scope) =>
+        scope === "." || file === scope || file.startsWith(`${scope}/`)) ||
+        file === ".repoatlas" || file.startsWith(".repoatlas/") || TOOL_FILES.has(path.posix.basename(file)) ||
+        /(^|\/)(?:vitest|playwright|node-test)[^/]*\.config\.[cm]?[jt]sx?$/.test(file) || path.posix.basename(file) === "package.json");
+      await mapInputs(commonFiles, digest);
+      const runtimeInputs = await testingRuntimeInputs();
+      statistics.runtimeInputFiles = runtimeInputs.length;
+      let revision = null;
+      try { revision = (await execFileAsync("git", ["rev-parse", "HEAD"], { cwd: absoluteRoot })).stdout.trim(); } catch { /* Standalone fixture without Git. */ }
+      assertCurrent();
+      const systemSha256 = sha256(JSON.stringify(currentSystem ?? {}));
+      const worktreeId = sha256(absoluteRoot);
+      const commands = new Map();
+      const runnerManifests = new Map();
+      const runnerManifest = (packageForRunner) => {
+        if (!runnerManifests.has(packageForRunner)) runnerManifests.set(packageForRunner, (async () => {
+          try {
+            const require = createRequire(path.join(absoluteRoot, "package.json"));
+            const manifest = require.resolve(`${packageForRunner}/package.json`, { paths: [absoluteRoot] });
+            const bytes = await readFile(manifest);
+            statistics.runnerManifestFilesRead += 1;
+            statistics.runnerManifestBytesRead += bytes.byteLength;
+            return { path: `runner-package:${packageForRunner}`, sha256: sha256(bytes) };
+          } catch { return null; /* The adapter preflight reports an unavailable installed package. */ }
+        })());
+        return runnerManifests.get(packageForRunner);
+      };
+      const fileSet = new Set(files);
+      const buildOverlay = async ({ suite, variant, environment: requestEnvironment = currentEnvironment }) => {
+        assertCurrent();
+        const commandKey = JSON.stringify([suite?.cwd, suite?.command, suite?.prerequisites]);
+        if (!commands.has(commandKey)) {
+          statistics.commandCollections += 1;
+          commands.set(commandKey, collectCommandPathInputs(absoluteRoot, suite));
+        }
+        const commandFiles = await commands.get(commandKey);
+        const extraFiles = [...new Set([...suitePathInputs(suite).filter((file) => fileSet.has(file)), ...commandFiles])];
+        const manifests = [];
+        const runnerPackages = suite?.runner === "vitest" ? ["vitest", ...(suite.coverage?.mode !== "none" ? ["@vitest/coverage-v8"] : [])]
+          : suite?.runner === "playwright" ? ["@playwright/test"] : [];
+        for (const packageForRunner of runnerPackages) {
+          const manifest = await runnerManifest(packageForRunner);
+          if (manifest) manifests.push(manifest);
+        }
+        const selectedEnvironment = await selectedEnvironmentInputs(suite, requestEnvironment, absoluteRoot, fingerprintSecretValue);
+        const execution = {
+          suite: suite ? { id: suite.id, runner: suite.runner, runnerVersion: suite.runnerVersion, cwd: suite.cwd, config: suite.config,
+            files: suite.files, coverage: suite.coverage, retryPolicy: suite.retryPolicy, requiredCapabilities: suite.requiredCapabilities,
+            timeoutMs: suite.timeoutMs, environment: suite.environment, variant: variant?.id ?? null,
+            project: variant?.project ?? null, platform: variant?.platform ?? null, shards: variant?.shards ?? [], commandSha256: suite.command ? sha256(JSON.stringify(suite.command)) : null,
+            participantsSha256: sha256(JSON.stringify(suite.participants ?? [])),
+            prerequisites: suite.prerequisites?.map((step) => ({ argvSha256: sha256(JSON.stringify(step.argv)), cwd: step.cwd, timeoutMs: step.timeoutMs })) ?? [] } : null,
+          systemSha256, repository: { worktreeId, revision },
+          node: process.version, nodeOptionsSha256: sha256(requestEnvironment.NODE_OPTIONS ?? ""), platform: process.platform, arch: process.arch, environment: selectedEnvironment,
+        };
+        return { extraFiles, manifests, execution };
+      };
+      const fingerprint = async (request) => {
+        const { extraFiles, manifests, execution } = await buildOverlay(request);
+        const selected = new Set([...commonFiles, ...extraFiles]);
+        const inputs = await mapInputs([...selected].sort(compareText), digest);
+        inputs.push(...runtimeInputs.map((input) => ({ ...input })), ...manifests.map((input) => ({ ...input })));
+        const material = JSON.stringify({ files: inputs, execution });
+        assertCurrent();
+        statistics.fingerprints += 1;
+        measure("fingerprint");
+        return { algorithm: "sha256", value: sha256(material), inputs, execution };
+      };
+      // This identity protects all requested dependencies while serializing the shared
+      // manifest once. It is an internal generation identity, not persisted suite evidence.
+      const fingerprintGeneration = async (requests) => {
+        assertCurrent();
+        const selected = new Set(commonFiles);
+        const manifests = new Map();
+        const executions = [];
+        for (const request of requests) {
+          const overlay = await buildOverlay(request);
+          for (const file of overlay.extraFiles) selected.add(file);
+          for (const manifest of overlay.manifests) manifests.set(manifest.path, manifest);
+          executions.push(overlay.execution);
+        }
+        const inputs = await mapInputs([...selected].sort(compareText), digest);
+        inputs.push(...runtimeInputs, ...[...manifests.values()].sort((left, right) => compareText(left.path, right.path)));
+        const value = sha256(JSON.stringify({ files: inputs, executions }));
+        assertCurrent();
+        statistics.generationIdentities += 1;
+        measure("generation");
+        return value;
+      };
+      measure("checkpoint");
+      return { fingerprint, fingerprintGeneration, async fingerprintMany(requests) {
+        const results = [];
+        for (const request of requests) results.push(await fingerprint(request));
+        return results;
+      }, statistics: () => ({ ...statistics }) };
+    },
+    close() { generation += 1; },
   };
-  const material = JSON.stringify({ files: inputs, execution });
-  return { algorithm: "sha256", value: sha256(material), inputs, execution };
+}
+
+/**
+ * Revalidate every requested suite with one union identity, producing compatible suite
+ * fingerprints only for selectedRequests. Use [] for pure freshness checkpoints.
+ */
+export async function fingerprintTestInputsCheckpoint({ requests, selectedRequests = requests, ...options }) {
+  const session = createTestInputFingerprintSession(options);
+  try {
+    const checkpoint = await session.checkpoint();
+    const generation = await checkpoint.fingerprintGeneration(requests);
+    const fingerprints = await checkpoint.fingerprintMany(selectedRequests);
+    return { generation, fingerprints };
+  } finally { session.close(); }
+}
+
+/** Fingerprint one stable set of suite/variant overlays with a single fresh base. */
+export async function fingerprintTestInputsMany({ requests, ...options }) {
+  const session = createTestInputFingerprintSession(options);
+  try { return await (await session.checkpoint()).fingerprintMany(requests); }
+  finally { session.close(); }
+}
+
+/** Fingerprint current source/config/lock/tool inputs, including dirty and untracked non-ignored files. */
+export async function fingerprintTestInputs({ suite, variant, ...options }) {
+  return (await fingerprintTestInputsMany({ ...options, requests: [{ suite, variant }] }))[0];
 }

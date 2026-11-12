@@ -20,11 +20,16 @@ const operationExitCode = (result = {}) => {
 export function parseTestingArguments(forwarded) {
   const [operation, ...args] = forwarded;
   if (!operationNames.includes(operation)) {
-    throw new Error("Usage: repoatlas tests <inspect|discover|run|verify|import|schema|example> [--suite ID] [--variant ID] [--gate ID] [--evidence FILE] [--format json|text]");
+    throw new Error("Usage: repoatlas tests <inspect|discover|run|verify|import|schema|example> [--suite ID | --gate ID] [--variant ID] [--force] [--evidence FILE] [--format json|text]");
   }
   const options = {};
   for (let index = 0; index < args.length; index += 1) {
     const argument = args[index];
+    if (argument === "--force") {
+      if (Object.hasOwn(options, "force")) throw new Error("--force may only be specified once.");
+      options.force = true;
+      continue;
+    }
     const [flag, inline] = argument.split(/=(.*)/s);
     const key = { "--suite": "suite", "--variant": "variant", "--gate": "gate", "--evidence": "evidence", "--profile": "profile" }[flag];
     if (!key) throw new Error(`Unknown repoatlas tests ${operation} option: ${argument}`);
@@ -33,7 +38,10 @@ export function parseTestingArguments(forwarded) {
     if (!value || value.startsWith("-")) throw new Error(`${flag} requires a value.`);
     options[key] = value;
   }
-  if (["discover", "run"].includes(operation) && !options.suite) throw new Error(`repoatlas tests ${operation} requires --suite ID.`);
+  if (operation === "discover" && !options.suite) throw new Error("repoatlas tests discover requires --suite ID.");
+  if (operation === "run" && !options.suite && !options.gate) throw new Error("repoatlas tests run requires --suite ID or --gate ID.");
+  if (operation === "run" && options.suite && options.gate) throw new Error("repoatlas tests run accepts either --suite ID or --gate ID, not both.");
+  if (options.force && (operation !== "run" || !options.gate)) throw new Error("--force is only supported with repoatlas tests run --gate ID.");
   if (operation === "verify" && !options.gate) throw new Error("repoatlas tests verify requires --gate ID.");
   if (operation === "import" && !options.evidence) throw new Error("repoatlas tests import requires --evidence FILE.");
   if (operation === "schema" && Object.keys(options).length) throw new Error("repoatlas tests schema does not accept selectors.");
@@ -72,7 +80,7 @@ function formatTestingResult(operation, result) {
 
 /** Test operations are explicit. Inspect only reads the model; runner calls occur in discover/run. */
 export async function runTestingCommand({ repositoryRoot, forwarded, format = "json", write, signal,
-  api, loadConfig = readRepositoryConfig }) {
+  api, loadConfig = readRepositoryConfig, stderr = (message) => process.stderr.write(`${message}\n`) }) {
   const { operation, options } = parseTestingArguments(forwarded);
   if (operation === "schema") {
     const result = { apiVersion: "repoatlas.testing-schema/v1", configField: "testingSystem", schema: testingSystemConfigSchema };
@@ -96,6 +104,19 @@ export async function runTestingCommand({ repositoryRoot, forwarded, format = "j
     write(format === "text" ? JSON.stringify(result, null, 2) : JSON.stringify(result));
     return { ...result, command: "tests", operation, exitCode: 0, ok: true, diagnostics: [], errors: [] };
   }
+  const onProgress = (event = {}) => {
+    const details = [event.phase, event.suiteId, event.variantId, event.shard]
+      .filter((value) => value !== undefined && value !== null && value !== "")
+      .join(" ");
+    stderr(`RepoAtlas tests run: ${details || "running"}`);
+  };
+  const isRun = operation === "run";
+  let heartbeat;
+  if (isRun) {
+    onProgress({ phase: "starting", suiteId: options.suite ?? options.gate });
+
+  }
+
   let config;
   try {
     const loaded = loadConfig(repositoryRoot);
@@ -109,6 +130,10 @@ export async function runTestingCommand({ repositoryRoot, forwarded, format = "j
   }
 
   try {
+    if (isRun) {
+      heartbeat = setInterval(() => onProgress({ phase: "running", suiteId: options.suite ?? options.gate }), 5000);
+      heartbeat.unref?.();
+    }
     const testingApi = api ?? await import(testingApiSpecifier);
     const apiName = { inspect: "inspectTestingSystem", discover: "discoverTestingSystem", run: "runTestingSystem",
       verify: "verifyTestingEvidence", import: "importTestingEvidence" }[operation];
@@ -116,15 +141,22 @@ export async function runTestingCommand({ repositoryRoot, forwarded, format = "j
     if (typeof invoke !== "function") throw new Error(`Testing operation "${operation}" is unavailable in this RepoAtlas installation.`);
     const evidence = ["import", "verify"].includes(operation) && options.evidence
       ? loadEvidence(repositoryRoot, options.evidence) : undefined;
-    const result = await invoke({
-      root: repositoryRoot,
-      config,
-      ...(options.suite ? { suite: options.suite } : {}),
-      ...(options.variant ? { variant: options.variant } : {}),
-      ...(options.gate ? { gate: options.gate } : {}),
-      ...(evidence === undefined ? {} : { evidence }),
-      ...(signal ? { signal } : {}),
-    });
+    let result;
+    try {
+      result = await invoke({
+        root: repositoryRoot,
+        config,
+        ...(options.suite ? { suite: options.suite } : {}),
+        ...(options.variant ? { variant: options.variant } : {}),
+        ...(options.gate ? { gate: options.gate } : {}),
+        ...(options.force ? { force: true } : {}),
+        ...(isRun ? { onProgress } : {}),
+        ...(evidence === undefined ? {} : { evidence }),
+        ...(signal ? { signal } : {}),
+      });
+    } finally {
+      if (heartbeat) clearInterval(heartbeat);
+    }
     const normalized = { apiVersion: "repoatlas.test-operation/v1", command: "tests", operation, ...result };
     const exitCode = operationExitCode(normalized);
     write(format === "text" ? formatTestingResult(operation, normalized) : JSON.stringify(normalized));
@@ -136,5 +168,7 @@ export async function runTestingCommand({ repositoryRoot, forwarded, format = "j
       errors: [{ stage: configError ? "configuration" : "execution", code: error.code ?? "TEST_OPERATION_ERROR", message: error.message }] };
     write(format === "text" ? formatTestingResult(operation, result) : JSON.stringify(result));
     return { ...result, exitCode: 2, diagnostics: [] };
+  } finally {
+    if (heartbeat) clearInterval(heartbeat);
   }
 }

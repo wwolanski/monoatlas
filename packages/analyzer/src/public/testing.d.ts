@@ -7,6 +7,9 @@ export interface TestingOperationOptions {
   readonly suite?: string;
   readonly variant?: string;
   readonly gate?: string;
+  /** Run every required gate variant even when fresh passing receipts exist. */
+  readonly force?: boolean;
+  readonly onProgress?: (event: { readonly phase: string; readonly suiteId?: string; readonly variantId?: string; readonly shard?: string }) => void;
   readonly filename?: string;
   readonly evidence?: unknown;
   /** Explicit receipt directory outside the analyzed repository. */
@@ -28,6 +31,10 @@ export interface TestingOperationReport {
   readonly files?: readonly Readonly<Record<string, unknown>>[];
   readonly suites?: readonly Readonly<Record<string, unknown>>[];
   readonly runs?: readonly Readonly<Record<string, unknown>>[];
+  /** One result per executed or reused suite variant, with its shard runs. */
+  readonly results?: readonly Readonly<Record<string, unknown>>[];
+  readonly session?: { readonly staticAnalyses: number; readonly variants: number; readonly runnerConcurrency: number };
+  readonly performance?: Readonly<Record<string, unknown>>;
   readonly findings?: readonly Readonly<Record<string, unknown>>[];
   readonly errors?: readonly Readonly<Record<string, unknown>>[];
   readonly limitations?: readonly unknown[];

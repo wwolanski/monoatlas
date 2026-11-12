@@ -85,9 +85,13 @@ export async function fingerprintInputs(root, suite, selectedFiles = []) {
     try { await fs.access(path.join(root, candidate)); paths.add(candidate); } catch { /* absent lockfile */ }
   }
   const entries = [];
+  const visited = new Set();
   const visit = async (relative) => {
     const absolute = path.resolve(root, relative);
     if (!isInside(root, absolute)) throw new TypeError(`Fingerprint path escapes the repository: ${relative}`);
+    relative = path.relative(root, absolute).split(path.sep).join("/");
+    if (visited.has(relative)) return;
+    visited.add(relative);
     let stat;
     try { stat = await fs.lstat(absolute); } catch { entries.push({ path: relative, status: "missing" }); return; }
     if (stat.isSymbolicLink()) { entries.push({ path: relative, status: "symlink" }); return; }
@@ -104,6 +108,7 @@ export async function fingerprintInputs(root, suite, selectedFiles = []) {
     entries.push({ path: relative.split(path.sep).join("/"), sha256: crypto.createHash("sha256").update(bytes).digest("hex") });
   };
   for (const item of [...paths].sort()) await visit(item);
+  entries.sort((left, right) => left.path < right.path ? -1 : left.path > right.path ? 1 : 0);
   const fingerprint = crypto.createHash("sha256").update(JSON.stringify(entries)).digest("hex");
   return { algorithm: "sha256", value: fingerprint, inputs: entries };
 }

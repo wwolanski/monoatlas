@@ -8,11 +8,21 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 import { collectTestingInventory, parseScenarioHeader } from "#src/infrastructure/repository/testing-system-inventory.js";
 
 describe("scenario header parser", () => {
+  it.each([["sample.tsx", ts.ScriptKind.TSX], ["sample.TSX", ts.ScriptKind.TS]])(
+    "keeps JSX text opaque when reusing a source AST for %s", (file, kind) => {
+      const source = '/* @scenario-id actual-header */\nconst view = <div>/* @scenario-id hidden */</div>;';
+      const sourceFile = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, kind);
+      const parsed = parseScenarioHeader(source, { file, sourceFile });
+      expect(parsed.blocks.map((block) => block.fields["scenario-id"])).toEqual(["actual-header"]);
+      expect(parsed.issues).toEqual([]);
+    });
+
   it("compares scenario IDs only across active test files, not compiled header copies", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-scenario-inventory-"));
     const write = (file, source) => {

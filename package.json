@@ -47,7 +47,7 @@
     "test:acceptance:workspace-graph": "node scripts/acceptance/workspace-graph.mjs",
     "test:acceptance:package-lifecycle": "node scripts/acceptance/package-lifecycle.mjs",
     "test:acceptance:cs2-remediation": "node scripts/acceptance/cs2-consumer-remediation.mjs",
-    "test:acceptance": "npm run test:acceptance:lifecycle && npm run test:acceptance:policy-projection-consumer && npm run test:acceptance:react && npm run test:acceptance:styles && npm run test:acceptance:query && npm run test:acceptance:state && npm run test:acceptance:zustand && npm run test:acceptance:xstate && npm run test:acceptance:global-state && npm run test:acceptance:core-boundaries && npm run test:acceptance:server-architecture && npm run test:acceptance:server-runtime && npm run test:acceptance:system-runtime && npm run test:acceptance:package-core && npm run test:acceptance:consumer-tooling && npm run test:acceptance:type-locality && npm run test:acceptance:port-type-locality && npm run test:acceptance:ports-and-adapters && npm run test:acceptance:readiness && npm run test:acceptance:repository-model && npm run test:acceptance:workspace-graph && npm run test:acceptance:package-lifecycle && npm run test:acceptance:quality-tools && npm run test:acceptance:monorepo-changes && npm run test:acceptance:repository-review && npm run test:acceptance:analysis-scaling && npm run test:acceptance:beta && npm run test:acceptance:cs2-remediation && npm run test:acceptance:testing-system",
+    "test:acceptance": "npm run test:acceptance:lifecycle && npm run test:acceptance:policy-projection-consumer && npm run test:acceptance:react && npm run test:acceptance:styles && npm run test:acceptance:query && npm run test:acceptance:state && npm run test:acceptance:zustand && npm run test:acceptance:xstate && npm run test:acceptance:global-state && npm run test:acceptance:core-boundaries && npm run test:acceptance:server-architecture && npm run test:acceptance:server-runtime && npm run test:acceptance:system-runtime && npm run test:acceptance:package-core && npm run test:acceptance:consumer-tooling && npm run test:acceptance:type-locality && npm run test:acceptance:port-type-locality && npm run test:acceptance:ports-and-adapters && npm run test:acceptance:readiness && npm run test:acceptance:repository-model && npm run test:acceptance:workspace-graph && npm run test:acceptance:package-lifecycle && npm run test:acceptance:quality-tools && npm run test:acceptance:monorepo-changes && npm run test:acceptance:repository-review && npm run test:acceptance:analysis-scaling && npm run test:acceptance:beta && npm run test:acceptance:cs2-remediation && npm run test:acceptance:testing-system && npm run test:acceptance:testing-session",
     "test:acceptance:zustand": "node scripts/acceptance/zustand.mjs",
     "test:acceptance:xstate": "node scripts/acceptance/xstate.mjs",
     "test:coverage": "vitest run --config vitest.config.js --project web --coverage",
@@ -70,7 +70,9 @@
     "test:acceptance:beta": "node scripts/acceptance/beta-pilot.mjs",
     "check:baseline:testing": "node scripts/baselines/testing-system-registry.mjs",
     "test:acceptance:testing-system": "node scripts/acceptance/testing-system.mjs",
-    "test:testing-system": "node scripts/testing-system-self-check.mjs"
+    "test:testing-system": "node scripts/testing-system-self-check.mjs",
+    "test:acceptance:testing-session": "node scripts/acceptance/testing-session.mjs",
+    "benchmark:testing": "node scripts/performance/testing-benchmark.mjs"
   },
   "engines": {
     "node": ">=24.22.1 <25 || >=26.12.1 <27"

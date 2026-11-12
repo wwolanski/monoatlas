@@ -562,3 +562,25 @@ for (const runner of ["node-test", "vitest", "playwright"]) {
     } finally { await sample.cleanup(); }
   }, 60_000);
 }
+
+test("Node shards revalidate the same complete candidate set without duplicate fingerprint paths", async () => {
+  const sample = await fixture("node-test");
+  try {
+    const secondFile = path.join(sample.directory, "second.unit.test.js");
+    await fs.writeFile(secondFile, 'import test from "node:test"; import assert from "node:assert/strict"; test("second", () => assert.equal(2, 2));\n');
+    const relativeDirectory = path.relative(root, sample.directory).split(path.sep).join("/");
+    const selected = { ...sample.value, files: { include: [`${relativeDirectory}/*.unit.test.js`], exclude: [] },
+      expectedFiles: [...sample.value.expectedFiles, `${relativeDirectory}/second.unit.test.js`], fingerprintRoots: [relativeDirectory] };
+    const reports = [];
+    for (const shard of ["1/2", "2/2"]) reports.push(await runTestSuite({ root, suite: selected, variant: { id: "default", shard } }));
+    assert.ok(reports.every((report) => report.inputsUnchanged), JSON.stringify(reports.map(({ errors }) => errors)));
+    assert.ok(reports.every((report) => report.execution.result === "passed"));
+    assert.deepEqual([...new Set(reports.flatMap((report) => report.discovery.selectedFiles))].sort(), selected.expectedFiles.sort());
+    for (const report of reports) {
+      const paths = report.observedFingerprint.inputs.map((input) => input.path);
+      assert.equal(paths.length, new Set(paths).size);
+    }
+  } finally {
+    await sample.cleanup();
+  }
+});

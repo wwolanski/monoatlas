@@ -68,7 +68,21 @@ export async function runRepoAtlas({
   }
 
   if (command === "tests") {
-    return runTestingCommand({ root, repositoryRoot, forwarded, format: requestedFormat ?? "json", write, signal });
+    const controller = signal ? null : new AbortController();
+    const cancel = () => controller?.abort();
+    if (controller) {
+      process.on("SIGINT", cancel);
+      process.on("SIGTERM", cancel);
+    }
+    try {
+      return await runTestingCommand({ root, repositoryRoot, forwarded, format: requestedFormat ?? "json", write,
+        signal: signal ?? controller.signal });
+    } finally {
+      if (controller) {
+        process.removeListener("SIGINT", cancel);
+        process.removeListener("SIGTERM", cancel);
+      }
+    }
   }
 
   const workspaceResult = runWorkspaceCommand({

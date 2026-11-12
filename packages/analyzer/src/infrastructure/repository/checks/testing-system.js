@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { minimatch } from "minimatch";
+import { Minimatch } from "minimatch";
 
 import { createDiagnostic } from "#src/domain/diagnostics/diagnostic.js";
 import { evaluateTestingSystemFile, resolveTestingSystem } from "#src/domain/architecture/testing-system.js";
@@ -27,21 +27,41 @@ function controlsFor(config, ownerId) {
   return { ...config.tooling.rules, ...(app?.rules ?? {}) };
 }
 
-function ownerForPath(system, filename) {
+function ownerForPath(system, filename, cache = null) {
+  if (cache?.has(filename)) return cache.get(filename);
   const candidates = system.owners.filter((owner) =>
     inside(owner.testRoot, filename) || owner.sourceRoots.some((sourceRoot) => inside(sourceRoot, filename)))
     .sort((left, right) => right.root.length - left.root.length);
-  if (candidates.length) return candidates[0];
-  return system.owners.find(({ owner }) => owner === "repository") ?? null;
+  const owner = candidates[0] ?? system.owners.find(({ owner }) => owner === "repository") ?? null;
+  cache?.set(filename, owner);
+  return owner;
 }
 
-function pathMatchesSuite(filename, suite) {
-  return suite.files.include.some((pattern) => minimatch(filename, pattern, { dot: true })) &&
-    !suite.files.exclude.some((pattern) => minimatch(filename, pattern, { dot: true }));
+function compileSuites(system) {
+  const byOwner = new Map();
+  const compiled = system.suites.map((suite) => ({
+    suite,
+    include: suite.files.include.map((pattern) => new Minimatch(pattern, { dot: true })),
+    exclude: suite.files.exclude.map((pattern) => new Minimatch(pattern, { dot: true })),
+  }));
+  for (const entry of compiled) {
+    if (!byOwner.has(entry.suite.owner)) byOwner.set(entry.suite.owner, []);
+    byOwner.get(entry.suite.owner).push(entry);
+  }
+  return byOwner;
 }
 
-function suiteForFile(system, file) {
-  const matches = system.suites.filter((suite) => suite.owner === file.owner && pathMatchesSuite(file.path, suite));
+function pathMatchesSuite(filename, entry) {
+  return entry.include.some((matcher) => matcher.match(filename)) &&
+    !entry.exclude.some((matcher) => matcher.match(filename));
+}
+
+function matchingSuitesForFile(suitesByOwner, owner, filename) {
+  return (suitesByOwner.get(owner) ?? []).filter((entry) => pathMatchesSuite(filename, entry)).map(({ suite }) => suite);
+}
+
+function suiteForFile(suitesByOwner, file) {
+  const matches = matchingSuitesForFile(suitesByOwner, file.owner, file.path);
   return matches.length === 1 ? matches[0] : null;
 }
 
@@ -221,10 +241,12 @@ export function checkTestingSystem({ root, config, inventory: workspaceInventory
   const declaration = config?.testingSystem ?? config?.model?.testingSystem;
   if (!declaration) return { diagnostics: [], unknown: [], records: [], inventory: null, capabilities: { status: "not-declared" } };
   const system = resolveTestingSystem(config.model, declaration);
+  const suitesByOwner = compileSuites(system);
+  const ownerPathCache = new Map();
   const assignedTestFiles = [...new Set([
     ...(workspaceInventory?.files ?? []).map(({ path: filename }) => filename),
     ...(graph?.edges ?? []).flatMap((edge) => [edge.path, edge.sourceTarget]).filter(Boolean),
-  ])].filter((filename) => system.suites.some((suite) => suite.owner === ownerForPath(system, filename)?.owner && pathMatchesSuite(filename, suite)));
+  ])].filter((filename) => matchingSuitesForFile(suitesByOwner, ownerForPath(system, filename, ownerPathCache)?.owner, filename).length > 0);
   const inventory = collectTestingInventory({ root, owners: system.owners, suites: system.suites, assignedTestFiles,
     ignorePatterns: config?.tooling?.ignores ?? [] });
   const diagnostics = [];
@@ -238,7 +260,7 @@ export function checkTestingSystem({ root, config, inventory: workspaceInventory
   }
 
   const allFiles = inventory.files.map((file) => {
-    const owner = ownerForPath(system, file.path);
+    const owner = ownerForPath(system, file.path, ownerPathCache);
     return candidateForEvaluator(system, file, owner, inventory.files, productionDirectories, inventory.issues.length === 0);
   });
   const testFiles = allFiles.filter((file) => (file.executable || file.candidate) && !PAYLOAD_ROLES.has(file.role));
@@ -296,7 +318,7 @@ export function checkTestingSystem({ root, config, inventory: workspaceInventory
     }
 
     if (file.executable || file.candidate) {
-      const matchingSuites = system.suites.filter((entry) => entry.owner === file.owner && pathMatchesSuite(file.path, entry));
+      const matchingSuites = matchingSuitesForFile(suitesByOwner, file.owner, file.path);
       if (matchingSuites.length !== 1) {
         const ruleId = matchingSuites.length > 1 ? "TEST-027" : "TEST-026";
         const result = diagnostic(ruleId, file.path, root, controls,
@@ -309,7 +331,7 @@ export function checkTestingSystem({ root, config, inventory: workspaceInventory
     }
 
     if (["javascript", "typescript"].includes(file.language) && file.executable && file.runner && file.runner !== "vitest") {
-      const matchingSuites = system.suites.filter((entry) => entry.owner === file.owner && pathMatchesSuite(file.path, entry));
+      const matchingSuites = matchingSuitesForFile(suitesByOwner, file.owner, file.path);
       const suite = matchingSuites.length === 1 ? matchingSuites[0] : null;
       if (!suite) {
         const result = diagnostic("TEST-026", file.path, root, controls,
@@ -340,7 +362,7 @@ export function checkTestingSystem({ root, config, inventory: workspaceInventory
         reason: `Runner quality recognition is partial: ${result.capabilities.limitations.join(", ")}.` });
     }
     if (file.candidate && !file.runner && ["javascript", "typescript"].includes(file.language)) {
-      const assigned = system.suites.filter((suite) => suite.owner === file.owner && pathMatchesSuite(file.path, suite));
+      const assigned = matchingSuitesForFile(suitesByOwner, file.owner, file.path);
       if (assigned.length === 1 && ["node-test", "playwright"].includes(testingSuiteRunner(assigned[0]))) {
         unknown.push({ ruleIds: QUALITY_RULES, path: file.path,
           reason: "A suite-selected test candidate has no statically recognized Node or Playwright test API." });
@@ -399,7 +421,7 @@ export function checkTestingSystem({ root, config, inventory: workspaceInventory
     }
   }
   for (const file of testFiles) {
-    const suite = suiteForFile(system, file);
+    const suite = suiteForFile(suitesByOwner, file);
     const declaredRunner = testingSuiteRunner(suite);
     const runner = declaredRunner === "node-test" || declaredRunner === "playwright" ? declaredRunner : null;
     if (!runner || !["javascript", "typescript"].includes(file.language) || !(file.executable || file.candidate)) continue;

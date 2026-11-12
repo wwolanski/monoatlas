@@ -7,8 +7,20 @@ import { parseTestingArguments, runTestingCommand } from "#cli/commands/testing.
 describe("tests command", () => {
   it("requires explicit selectors for executable and gate operations", () => {
     expect(() => parseTestingArguments(["run"])).toThrow("requires --suite ID");
+    expect(parseTestingArguments(["run", "--gate", "release"]).options).toMatchObject({ gate: "release" });
     expect(() => parseTestingArguments(["verify"])).toThrow("requires --gate ID");
     expect(() => parseTestingArguments(["import"])).toThrow("requires --evidence FILE");
+  });
+
+  it("requires run selectors to be exclusive and limits force to gate runs", () => {
+    expect(() => parseTestingArguments(["run", "--suite", "unit", "--gate", "release"]))
+      .toThrow("either --suite ID or --gate ID");
+    expect(parseTestingArguments(["run", "--gate", "release", "--force"]).options)
+      .toMatchObject({ gate: "release", force: true });
+    expect(() => parseTestingArguments(["run", "--suite", "unit", "--force"]))
+      .toThrow("only supported with repoatlas tests run --gate ID");
+    expect(() => parseTestingArguments(["verify", "--gate", "release", "--force"]))
+      .toThrow("only supported with repoatlas tests run --gate ID");
   });
 
   it("rejects duplicate and unknown selectors before invoking a runner", () => {
@@ -82,6 +94,24 @@ describe("tests command", () => {
     const result = await runTestingCommand({ repositoryRoot: "/repo", forwarded: ["run", "--suite", "unit"], write: vi.fn(),
       loadConfig: () => ({ parsed: {} }), api: { run } });
     expect(result.exitCode).toBe(exitCode);
+  });
+
+  it("passes gate force, progress callback and cancellation signal to the testing API", async () => {
+    const controller = new AbortController();
+    const stderr = vi.fn();
+    const run = vi.fn(async ({ onProgress }) => {
+      onProgress({ phase: "shard", suiteId: "unit", variantId: "linux", shard: 2 });
+      return { status: "passed" };
+    });
+    await runTestingCommand({ repositoryRoot: "/repo", forwarded: ["run", "--gate", "release", "--force"],
+      write: vi.fn(), stderr, signal: controller.signal, loadConfig: () => ({ parsed: {} }), api: { run } });
+
+    expect(run).toHaveBeenCalledWith(expect.objectContaining({
+      root: "/repo", config: {}, gate: "release", force: true, signal: controller.signal,
+      onProgress: expect.any(Function),
+    }));
+    expect(stderr).toHaveBeenCalledWith("RepoAtlas tests run: starting release");
+    expect(stderr).toHaveBeenCalledWith("RepoAtlas tests run: shard unit linux 2");
   });
 
   it("imports evidence as parsed data and never interprets its fields as commands", async () => {
