@@ -258,7 +258,7 @@ describe("coverage and behavior requirement evidence", () => {
   });
 
   it("merges only compatible per-location shard hit maps", () => {
-    const report = (hits) => ({ fingerprint, format: "istanbul", tool: { id: "vitest", version: "4.1.9" }, files: [{ path: "src/a.js", sourceHash: "source", sourceMapVersion: "1",
+    const report = (hits) => ({ fingerprint, format: "istanbul", tool: { id: "vitest", version: "4.1.12" }, files: [{ path: "src/a.js", sourceHash: "source", sourceMapVersion: "1",
       hits: { lines: { one: hits, two: 0 }, branches: {}, functions: {}, statements: {} } }] });
     const merged = mergeTestCoverageReports([report(0), report(1)]);
     expect(merged.files[0].lines).toEqual({ covered: 1, total: 2 });
@@ -293,7 +293,7 @@ describe("coverage and behavior requirement evidence", () => {
     const absent = evaluateTestCoverage({ policy: { mode: "enforce", metrics: ["lines", "branches"], thresholds: { lines: 80, branches: 80 }, exclude: [] },
       sources: [{ path: "src/a.js", role: "production" }], report: { fingerprint, files: [{ path: "src/a.js", lines: { covered: 1, total: 2 } }] }, expectedFingerprint: fingerprint });
     expect(absent.missing).toContain("src/a.js:branches");
-    const report = (sourceMapVersion) => ({ fingerprint, format: "istanbul", tool: { id: "vitest", version: "4.1.9" }, files: [{ path: "src/a.js", sourceHash: "source", sourceMapVersion,
+    const report = (sourceMapVersion) => ({ fingerprint, format: "istanbul", tool: { id: "vitest", version: "4.1.12" }, files: [{ path: "src/a.js", sourceHash: "source", sourceMapVersion,
       hits: { lines: { one: 1 }, branches: {}, functions: {}, statements: {} } }] });
     expect(mergeTestCoverageReports([report("1"), report("2")])).toMatchObject({ status: "unavailable", reason: "location-hit-data-required-for-shard-merge" });
 

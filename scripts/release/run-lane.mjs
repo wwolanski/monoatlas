@@ -12,9 +12,9 @@ const args = process.argv.slice(2);
 const major = Number(process.versions.node.split(".")[0]);
 const osName = { linux: "linux", darwin: "macos", win32: "windows" }[process.platform];
 const laneId = `${osName}-node${major}`;
-const allowed = ["linux-node22", "linux-node24", "linux-node26", "macos-node24", "windows-node24"];
+const allowed = ["linux-node24", "linux-node26", "macos-node24", "windows-node24"];
 if (!allowed.includes(laneId) || args.length !== 2 || args[0] !== "--output") {
-  throw new Error("Usage: node scripts/release/run-lane.mjs --output receipt.json (Linux Node 22/24/26 or macOS/Windows Node 24).");
+  throw new Error("Usage: node scripts/release/run-lane.mjs --output receipt.json (Linux Node 24/26 or macOS/Windows Node 24).");
 }
 const receiptPath = path.resolve(args[1]);
 const directory = path.dirname(receiptPath);

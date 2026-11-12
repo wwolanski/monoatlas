@@ -18,7 +18,7 @@
     "README.md"
   ],
   "engines": {
-    "node": ">=22.23.4"
+    "node": ">=24.22.1 <25 || >=26.12.1 <27"
   },
   "dependencies": {
     "@repoatlas/analyzer": "2.0.0"
@@ -28,6 +28,6 @@
   },
   "license": "MIT",
   "devDependencies": {
-    "vitest": "^4.1.9"
+    "vitest": "4.1.12"
   }
 }

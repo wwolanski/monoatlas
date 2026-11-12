@@ -98,7 +98,7 @@ const RUNNER_MATRIX = Object.freeze(Object.fromEntries([...VITEST_RULE_IDS, ...T
 })));
 export const testingSystemCatalog = Object.freeze({
   version: 1, apiVersion: "repoatlas.testing-system/v1", convention: "owner-mirror/v1",
-  runnerVersions: Object.freeze({ vitest: ["4.1.9"], "node-test": ["22.23.4", "24.22.0", "24.22.1", "26.12.1"],
+  runnerVersions: Object.freeze({ vitest: ["4.1.12"], "node-test": ["24.22.1", "26.12.1"],
     playwright: ["1.64.1"] }),
   bridgeVersions: Object.freeze(["repoatlas.test-bridge/v1"]),
   capabilities: Object.freeze(["inventory", "imports", "quality", "discovery", "results", "coverage"]),
@@ -143,6 +143,16 @@ const allOwners = (model) => [
 
 function ownerFor(model, ref) {
   return allOwners(model).find(({ id }) => id === ref) ?? null;
+}
+
+function supportsRunnerVersion(runner, version) {
+  const supported = testingSystemCatalog.runnerVersions[runner] ?? [];
+  if (runner !== "node-test") return supported.includes(version);
+  const [major, minor, patch] = version.split(".").map(Number);
+  return supported.some((minimum) => {
+    const [minimumMajor, minimumMinor, minimumPatch] = minimum.split(".").map(Number);
+    return major === minimumMajor && (minor > minimumMinor || minor === minimumMinor && patch >= minimumPatch);
+  });
 }
 
 /** Semantic validation after schema validation. References always use the repository model's owner identities. */
@@ -196,10 +206,11 @@ export function validateTestingSystemConfig(value, model) {
     if (!owners.has(suite.owner)) issue(issues, `${field}.owner`, "undeclared-owner", `Suite ${suite.id} must refer to a declared testing owner.`);
     if (suite.runner === "external" && !/^[A-Za-z0-9_.@+-]+\/[0-9A-Za-z.+-]+$/.test(suite.runnerVersion)) {
       issue(issues, `${field}.runnerVersion`, "exact-runner-version-required", "External suites need an exact executable version such as pytest/9.0.2 or dotnet/8.0.11.");
-    } else if (suite.runner !== "external" && !/^\d+\.\d+\.\d+$/.test(suite.runnerVersion)) {
+    } else if (suite.runner !== "external" && !/^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/.test(suite.runnerVersion)) {
       issue(issues, `${field}.runnerVersion`, "exact-runner-version-required", "Managed runner suites must pin one exact semantic version without a range or tag.");
-    } else if (suite.runner !== "external" && !(testingSystemCatalog.runnerVersions[suite.runner] ?? []).includes(suite.runnerVersion)) {
-      issue(issues, `${field}.runnerVersion`, "unsupported-runner-version", `Supported exact ${suite.runner} versions: ${(testingSystemCatalog.runnerVersions[suite.runner] ?? []).join(", ") || "none"}.`);
+    } else if (suite.runner !== "external" && !supportsRunnerVersion(suite.runner, suite.runnerVersion)) {
+      const requirement = suite.runner === "node-test" ? "Supported Node.js lines start at" : `Supported exact ${suite.runner} versions`;
+      issue(issues, `${field}.runnerVersion`, "unsupported-runner-version", `${requirement}: ${(testingSystemCatalog.runnerVersions[suite.runner] ?? []).join(", ") || "none"}. Pin an exact supported version.`);
     }
     if (suite.runner === "external" && !suite.command) issue(issues, `${field}.command`, "external-command-required", "External suites need an explicit executable and argv command.");
     if (suite.runner !== "external" && suite.command !== null) issue(issues, `${field}.command`, "native-command-not-supported", "Native runner adapters use their versioned CLI protocol; set command to null or declare an external bridge for a custom command.");

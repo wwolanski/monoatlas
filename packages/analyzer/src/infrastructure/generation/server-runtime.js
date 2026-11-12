@@ -582,7 +582,7 @@ function readme(design, packageName) {
     ? "The app loads the health plugin and declared module assembly plugins with `@fastify/autoload`."
     : "The app registers the health plugin and declared module assembly plugins explicitly.";
   return `# ${design.applicationId} Node server\n\n` +
-    `This is a Node.js ${design.applicationId} server using Fastify 5 and TypeScript ESM. The tested runtime reference is Node v24.22.0.\n\n` +
+    `This is a Node.js ${design.applicationId} server using Fastify 5 and TypeScript ESM. The runtime reference is Node v${runtimeCatalog.node.reference}; supported versions: ${runtimeCatalog.node.engines}.\n\n` +
     `- Build: \`npm run build --workspace ${packageName}\`\n` +
     `- Development: \`npm run dev --workspace ${packageName}\`\n` +
     `- Start: \`npm run start --workspace ${packageName}\`\n` +

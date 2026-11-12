@@ -43,7 +43,6 @@ function receiptFixture(receipt, baseDirectory = os.tmpdir()) {
 }
 
 const laneScripts = {
-  "linux-node22": ["check:contract", "check:readiness", "build:web", "test:acceptance:workspace-graph", "test:acceptance:beta"],
   "linux-node24": ["check:contract", "check:readiness", "build:web", "check", "test:acceptance"],
   "linux-node26": ["check:contract", "check:readiness", "build:web", "test:acceptance:workspace-graph", "test:acceptance:beta"],
   "macos-node24": ["check:contract", "check:readiness", "build:web", "test:acceptance:workspace-graph", "test:acceptance:beta"],
@@ -54,7 +53,7 @@ function laneFixture(laneId = "linux-node24", { scope, scripts = laneScripts[lan
   const environment = {
     os: laneId.startsWith("linux-") ? "linux" : laneId.startsWith("macos-") ? "darwin" : "win32",
     arch: "x64",
-    runtime: laneId.endsWith("node24") ? "v24.22.1" : laneId.endsWith("node22") ? "v22.23.4" : "v26.0.0",
+    runtime: laneId.endsWith("node24") ? "v24.22.1" : "v26.12.1",
   };
   const fixture = receiptFixture({});
   const commands = scripts.map((script) => {
@@ -289,7 +288,7 @@ describe("R11 readiness registry", () => {
   });
 
   test("rejects a smoke receipt or command sequence for the full Linux 24 lane", () => {
-    const smokeScripts = laneScripts["linux-node22"];
+    const smokeScripts = laneScripts["linux-node26"];
     const { fixture, owner } = laneFixture("linux-node24", { scope: "workspace-and-beta-smoke", scripts: smokeScripts });
     const errors = validateEvidenceArtifacts({ lanes: [owner] }, fixture.root).join("\n");
     expect(errors).toContain("scope does not match the required lane scope full-check-and-acceptance");

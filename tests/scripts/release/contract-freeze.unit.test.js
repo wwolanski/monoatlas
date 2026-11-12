@@ -31,8 +31,8 @@ describe("candidate public contract freeze", () => {
     expect(first.packages["@repoatlas/cli"].manifest.analyzerDependency).toBe("2.0.0");
     expect(first.packages["@repoatlas/analyzer"].publicFiles["packages/analyzer/src/public/architecture.d.ts"]).toContain("ArchitecturePolicyModel");
     expect(first.schemas.repositoryModelConfigSchema.properties.catalogVersion.const).toBe(1);
-    expect(first.catalogs.seedRuntime["react-vite"].engines.node).toBe(">=22.23.4");
-    expect(first.catalogs.serverRuntime.node.engines).toBe(">=22.23.4");
+    expect(first.catalogs.seedRuntime["react-vite"].engines.node).toBe(">=24.22.1 <25 || >=26.12.1 <27");
+    expect(first.catalogs.serverRuntime.node.engines).toBe(">=24.22.1 <25 || >=26.12.1 <27");
     expect(first.catalogs.serverRuntime.node.reference).toBe("24.22.1");
     expect(first.modelVersions.runtime).toMatchObject({
       analysis: "repoatlas.analysis/v2",

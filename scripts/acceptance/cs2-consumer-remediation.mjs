@@ -30,9 +30,10 @@ const evidence = {
 };
 
 function assertSupportedNode() {
-  const [major, minor, patch] = process.versions.node.split(".").map(Number);
-  assert.ok(major > 22 || major === 22 && (minor > 23 || minor === 23 && patch >= 4),
-    `RepoAtlas acceptance requires Node >=22.23.4; found ${process.version}`);
+  const [major] = parseVersion(process.versions.node);
+  assert.ok(major === 24 && isAtLeast(process.versions.node, "24.22.1") ||
+    major === 26 && isAtLeast(process.versions.node, "26.12.1"),
+    `RepoAtlas acceptance requires Node >=24.22.1 <25 || >=26.12.1 <27; found ${process.version}`);
 }
 
 function run(command, args, cwd, acceptedStatuses = [0]) {

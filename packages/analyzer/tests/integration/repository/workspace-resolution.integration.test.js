@@ -50,7 +50,7 @@ function fixture(manager = "npm") {
 }
 
 function testingSuite(id, owner, include) {
-  return { id, owner, kind: "unit", runner: "vitest", runnerVersion: "4.1.9", bridgeVersion: null,
+  return { id, owner, kind: "unit", runner: "vitest", runnerVersion: "4.1.12", bridgeVersion: null,
     cwd: ".", config: null, command: null, retryPolicy: { retries: 0 }, requiredCapabilities: ["inventory"],
     files: { include: [include], exclude: [] }, timeoutMs: 30000, environment: "node", participants: [],
     variants: [{ id: "default", required: true, project: null, platform: "any", shards: ["all"] }], prerequisites: [],

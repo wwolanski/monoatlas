@@ -16,7 +16,7 @@ const clientSuite: TestingSystemDeclaration["suites"][number] = {
   owner: clientOwner,
   kind: "unit",
   runner: "vitest",
-  runnerVersion: "4.1.9",
+  runnerVersion: "4.1.12",
   bridgeVersion: null,
   cwd: "client",
   config: "client/vitest.config.ts",

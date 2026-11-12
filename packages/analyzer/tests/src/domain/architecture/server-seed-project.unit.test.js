@@ -25,7 +25,7 @@ describe("server seed project renderer", () => {
     expect(validateRepositoryModelConfig(config)).toEqual([]);
     expect(rootManifest.scripts.knip).toBe("knip --config .repoatlas/knip.json");
     expect(rootManifest.devDependencies.knip).toBe("6.44.0");
-    expect(rootManifest.engines.node).toBe(">=22.23.4");
+    expect(rootManifest.engines.node).toBe(">=24.22.1 <25 || >=26.12.1 <27");
     expect(contentAt(project, "server/.node-version")).toBe("24.22.1\n");
     expect(serverManifest.dependencies.fastify).toBe("5.12.7");
     expect(serverManifest.devDependencies["@fastify/type-provider-json-schema-to-ts"]).toBe("5.0.1");

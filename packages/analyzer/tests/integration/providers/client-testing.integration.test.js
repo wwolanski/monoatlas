@@ -165,7 +165,7 @@ describe("atomic native client testing checks", () => {
     for (const name of ["vitest", "@vitest/coverage-v8"]) {
       const directory = path.join(root, "node_modules", ...name.split("/"));
       fs.mkdirSync(directory, { recursive: true });
-      fs.writeFileSync(path.join(directory, "package.json"), JSON.stringify({ name, version: "4.1.9" }));
+      fs.writeFileSync(path.join(directory, "package.json"), JSON.stringify({ name, version: "4.1.12" }));
     }
 
     expect(checkClientTesting({

@@ -33,7 +33,7 @@ function fixture() {
 const declaration = {
   apiVersion: "repoatlas.testing-system/v1", convention: "owner-mirror/v1",
   owners: [{ owner: "repository", sourceRoots: ["scripts"], testRoot: "tests", management: "managed", reason: null }],
-  suites: [{ id: "repository-unit", owner: "repository", kind: "unit", runner: "node-test", runnerVersion: "22.23.4",
+  suites: [{ id: "repository-unit", owner: "repository", kind: "unit", runner: "node-test", runnerVersion: "24.22.1",
     bridgeVersion: null, cwd: ".", config: null, command: null, retryPolicy: { retries: 0 },
     requiredCapabilities: ["inventory", "discovery", "results"], files: { include: ["tests/scripts/**/*.unit.test.js"], exclude: [] },
     timeoutMs: 30000, environment: "node", participants: [],

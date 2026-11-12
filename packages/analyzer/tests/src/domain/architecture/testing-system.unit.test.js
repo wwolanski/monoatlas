@@ -30,7 +30,7 @@ const declaration = {
   ],
   suites: ["application:client", "technical:server", "repository"].map((owner) => ({
     id: `main-${owner.split(":")[1]}`, owner, kind: "unit", runner: owner.startsWith("technical:") ? "external" : "vitest",
-    runnerVersion: owner.startsWith("technical:") ? "pytest/9.0.2" : "4.1.9",
+    runnerVersion: owner.startsWith("technical:") ? "pytest/9.0.2" : "4.1.12",
     bridgeVersion: owner.startsWith("technical:") ? "repoatlas.test-bridge/v1" : null, cwd: ".", config: null,
     command: owner.startsWith("technical:") ? { executable: "python", args: ["-m", "pytest"] } : null,
     retryPolicy: { retries: 0 }, requiredCapabilities: ["inventory", "discovery", "results"],
@@ -61,6 +61,32 @@ describe("testing system model", () => {
     expect(validateDeclarations(testingSystemConfigSchema, declaration)).toEqual([]);
     expect(validateDeclarations(testingSystemConfigSchema, { ...declaration, layout: "colocated" })
       .map(({ code }) => code)).toContain("additionalProperties");
+  });
+
+  it.each(["24.22.1", "24.22.2", "24.23.0", "26.12.1", "26.12.2", "26.13.0"])("accepts exact Node runner version %s within a supported line", (runnerVersion) => {
+    const config = structuredClone(declaration);
+    Object.assign(config.suites[0], { runner: "node-test", runnerVersion });
+    expect(validateTestingSystemConfig(config, model)).toEqual([]);
+  });
+
+  it.each(["22.23.4", "24.22.0", "25.0.0", "26.12.0", "27.0.0"])("rejects Node runner version %s outside the supported lines", (runnerVersion) => {
+    const config = structuredClone(declaration);
+    Object.assign(config.suites[0], { runner: "node-test", runnerVersion });
+    expect(validateTestingSystemConfig(config, model)).toContainEqual(expect.objectContaining({
+      code: "unsupported-runner-version", field: "testingSystem.suites.0.runnerVersion",
+    }));
+  });
+
+  it.each(["4.1.9", "4.1.13", "4.2.0", "5.1.0"])("rejects Vitest runner version %s outside the pinned version", (runnerVersion) => {
+    const config = structuredClone(declaration);
+    config.suites[0].runnerVersion = runnerVersion;
+    expect(validateTestingSystemConfig(config, model)).toContainEqual(expect.objectContaining({ code: "unsupported-runner-version" }));
+  });
+
+  it.each(["24.x", ">=24.22.1", "26.13.0-beta.1", "024.22.1", "24.022.1", "24.22.01"])("requires an exact stable Node runner version instead of %s", (runnerVersion) => {
+    const config = structuredClone(declaration);
+    Object.assign(config.suites[0], { runner: "node-test", runnerVersion });
+    expect(validateTestingSystemConfig(config, model)).toContainEqual(expect.objectContaining({ code: "exact-runner-version-required" }));
   });
 
   it("accepts only environment variable classifications and required-presence flags", () => {

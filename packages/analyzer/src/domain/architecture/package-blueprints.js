@@ -72,7 +72,7 @@ export function renderPackageBlueprint({ name, blueprint, distribution, examples
     devDependencies: {
       ...(blueprint === "node" || blueprint === "tooling" ? { "@types/node": "22.20.5" } : {}),
       typescript: "5.9.3",
-      ...(distribution === "source" ? { vitest: "4.1.9" } : {}),
+      ...(distribution === "source" ? { vitest: "4.1.12" } : {}),
     },
   };
   const node = blueprint === "node" || blueprint === "tooling";

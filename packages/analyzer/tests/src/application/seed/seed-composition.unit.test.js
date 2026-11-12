@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import semver from "semver";
 
 import { getArchitectureSeedPlan as getApplicationSeedPlan } from "@/application/seed/seed-plan.js";
 import { createSeedProject as createApplicationSeedProject } from "@/application/seed/seed-project.js";
@@ -131,6 +132,29 @@ describe("seed application composition", () => {
     expect(serverSource).toMatch(/from "[^"]+\.ts"/);
     expect(sharedProject.compilerOptions).toMatchObject({ noEmit: true, allowImportingTsExtensions: true, strict: true });
     expect(sharedProject.include).toContain("../server/**/*.ts");
+  });
+
+  it("preserves both supported Node lines when composing client and server workspaces", () => {
+    const client = createComposedSeedProject(createSeedDesign({ featureNames: ["orders"] }));
+    const server = createServerSeedProject(createServerSeedDesign({ units: ["orders"] }));
+    const repository = composeRepositorySeed({ config: { tooling: {} }, owners: [
+      { kind: "application", id: "client", workspaceId: "client", root: "client", entries: client.entries.filter(({ path }) => path === "client/package.json") },
+      { kind: "server", id: "api", workspaceId: "api", root: "server", entries: server.entries },
+    ] });
+    const manifest = JSON.parse(repository.entries.find(({ path }) => path === "package.json").content);
+    for (const version of ["24.22.1", "24.23.0", "26.12.1", "26.13.0"]) expect(semver.satisfies(version, manifest.engines.node)).toBe(true);
+    for (const version of ["22.23.4", "24.22.0", "25.0.0", "26.12.0", "27.0.0"]) expect(semver.satisfies(version, manifest.engines.node)).toBe(false);
+  });
+
+  it("intersects alternative Node ranges across owners and rejects disjoint requirements", () => {
+    const compose = (ranges) => composeRepositorySeed({ config: { tooling: {} }, owners: ranges.map((node, index) => ({
+      kind: "package", id: `owner-${index}`, workspaceId: `owner-${index}`, root: `packages/owner-${index}`,
+      entries: [{ kind: "file", path: `packages/owner-${index}/package.json`, content: JSON.stringify({ name: `owner-${index}`, engines: { node } }) }],
+    })) });
+    const repository = compose([">=24.22.1 <25 || >=26.12.1 <27", ">=26.13.0 <27"]);
+    const manifest = JSON.parse(repository.entries.find(({ path }) => path === "package.json").content);
+    expect(manifest.engines.node).toBe(">=26.13.0 <27.0.0");
+    expect(() => compose([">=24.22.1 <25 || >=26.12.1 <27", ">=25 <26"])).toThrow(/do not intersect/);
   });
 
   it("keeps the global style entry required and bootstrapped while making its extension and split starters explicit", () => {

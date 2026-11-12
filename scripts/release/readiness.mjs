@@ -16,9 +16,8 @@ export const READINESS_RECEIPT_SCHEMA = "repoatlas.r11-receipt/v1";
 
 const SCENARIO_IDS = Array.from({ length: 164 }, (_, index) => `S-${String(index + 1).padStart(3, "0")}`);
 const MUST_IDS = Array.from({ length: 12 }, (_, index) => `MUST-${String(index + 1).padStart(2, "0")}`);
-const REQUIRED_LANES = ["linux-node22", "linux-node24", "linux-node26", "macos-node24", "windows-node24"];
+const REQUIRED_LANES = ["linux-node24", "linux-node26", "macos-node24", "windows-node24"];
 const REQUIRED_LANE_COMMANDS = {
-  "linux-node22": ["check:contract", "check:readiness", "build:web", "test:acceptance:workspace-graph", "test:acceptance:beta"],
   "linux-node24": ["check:contract", "check:readiness", "build:web", "check", "test:acceptance"],
   "linux-node26": ["check:contract", "check:readiness", "build:web", "test:acceptance:workspace-graph", "test:acceptance:beta"],
   "macos-node24": ["check:contract", "check:readiness", "build:web", "test:acceptance:workspace-graph", "test:acceptance:beta"],

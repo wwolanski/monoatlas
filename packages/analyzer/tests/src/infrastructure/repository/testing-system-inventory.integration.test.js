@@ -113,7 +113,7 @@ describe("real repository test inventory", () => {
       testingSystem: {
         apiVersion: "repoatlas.testing-system/v1", convention: "owner-mirror/v1",
         owners: [{ owner: "application:shop", sourceRoots: ["src"], testRoot: "tests", management: "managed", reason: null }],
-        suites: [{ id: "shop-tests", owner: "application:shop", kind: "unit", runner: "vitest", runnerVersion: "4.1.9",
+        suites: [{ id: "shop-tests", owner: "application:shop", kind: "unit", runner: "vitest", runnerVersion: "4.1.12",
           bridgeVersion: null, cwd: "apps/shop", config: null, command: null, retryPolicy: { retries: 0 }, requiredCapabilities: ["inventory"],
           files: { include: ["apps/shop/tests/**/*.unit.test.ts"], exclude: [] }, timeoutMs: 30000, environment: "node",
           participants: [], variants: [{ id: "default", required: true, project: null, platform: "any", shards: ["all"] }], prerequisites: [],

@@ -182,7 +182,7 @@ describe("add-package change planning", () => {
       ? { types: "./src/index.ts", import: "./src/index.ts", default: "./src/index.ts" }
       : { types: "./dist/index.d.ts", import: "./dist/index.js", default: "./dist/index.js" });
     expect(manifest.scripts.test).toBe(source ? "vitest run" : "npm run build && node --test");
-    expect(manifest.devDependencies.vitest).toBe(source ? "4.1.9" : undefined);
+    expect(manifest.devDependencies.vitest).toBe(source ? "4.1.12" : undefined);
     expect(manifest.files).toEqual([source ? "src" : "dist"]);
     expect(manifest.private).toBe(source ? true : undefined);
     const entry = planned.operations.find((operation) => operation.path === "packages/money/src/index.ts");

@@ -221,6 +221,7 @@ export const testingSystemCatalog: Readonly<{
   readonly version: 1;
   readonly apiVersion: "repoatlas.testing-system/v1";
   readonly convention: "owner-mirror/v1";
+  /** Exact runner versions; node-test entries are minimum versions for each supported Node.js major. */
   readonly runnerVersions: Readonly<Partial<Record<TestingRunner, readonly string[]>>>;
   readonly bridgeVersions: readonly string[];
   readonly capabilities: readonly TestingCapability[];

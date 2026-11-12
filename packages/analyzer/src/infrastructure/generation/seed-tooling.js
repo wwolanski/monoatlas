@@ -67,7 +67,7 @@ export function createSeedTooling(design, sourceEntries) {
   const repositoryTestRoot = repositoryPath(design.paths.tests);
   const testRoot = root === "." ? repositoryTestRoot : repositoryTestRoot.slice(root.length + 1);
   const suites = application.testing ? [generatedTestSuite({ id: `${applicationId}-unit`, owner, kind: "unit", runner: "vitest",
-    runnerVersion: "4.1.9", cwd: root, environment: application.testing.environment ?? "jsdom",
+    runnerVersion: "4.1.12", cwd: root, environment: application.testing.environment ?? "jsdom",
     files: [`${testRoot}/src/**/*.unit.test.{js,jsx,ts,tsx,mjs,mts,cjs,cts}`] })] : [];
   config.testingSystem = generatedTestingSystem(config, suites);
   const knip = {

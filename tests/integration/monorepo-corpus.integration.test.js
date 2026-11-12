@@ -57,7 +57,7 @@ describe("R0 monorepo corpus", () => {
     assert.equal(clientPackage.private, true);
     assert.equal(clientPackage.type, "module");
     assert.equal(clientPackage.description, undefined);
-    assert.equal(clientPackage.engines.node, ">=22.23.4");
+    assert.equal(clientPackage.engines.node, ">=24.22.1 <25 || >=26.12.1 <27");
     assert.equal(clientPackage.scripts.dev, "vite");
     assert.equal(clientPackage.scripts.build, "tsc --noEmit && vite build");
     assert.equal(clientPackage.scripts.test, "vitest run --config vitest.config.js");

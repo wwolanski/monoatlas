@@ -3,7 +3,7 @@
     "version": 1,
     "label": "React + Vite",
     "description": "Runnable React application with local form state, validation, architecture checks and optional TanStack Query orders examples backed by a local demo API.",
-    "engines": { "node": ">=22.23.4" },
+    "engines": { "node": ">=24.22.1 <25 || >=26.12.1 <27" },
     "dependencies": { "react": "19.3.1", "react-dom": "19.3.1" },
     "devDependencies": {
       "@repoatlas/cli": "2.0.0",

@@ -34,7 +34,7 @@ function config({ include = ["apps/client/tests/**/*.unit.test.ts", "apps/client
         { owner: "repository", sourceRoots: ["scripts"], testRoot: "tests", management: "managed", reason: null },
         { owner: "application:client", sourceRoots: ["src"], testRoot: "tests", management: "managed", reason: null },
       ],
-      suites: [{ id: "client-tests", owner: "application:client", kind: "unit", runner: "vitest", runnerVersion: "4.1.9",
+      suites: [{ id: "client-tests", owner: "application:client", kind: "unit", runner: "vitest", runnerVersion: "4.1.12",
         cwd: "apps/client", config: null, files: { include, exclude: [] }, timeoutMs: 30_000, environment: "node",
         participants: [], variants: [{ id: "linux", required: true, project: null, platform: "linux", shards: ["all"] }], prerequisites: [],
         coverage: { mode: "none", metrics: [], thresholds: {}, include: [], exclude: [] } }],
@@ -77,7 +77,7 @@ describe("checkTestingSystem", () => {
     write(root, "apps/client/src/features/orders/domain/total.ts", "export const total = 1;\n");
     write(root, filename, 'import { expect, test } from "vitest"; test("total", () => expect(1).toBe(1));\n');
     const external = { path: filename, specifier: "vitest", status: "resolved", sourceTarget: null,
-      installedManifest: "/installed/vitest/package.json", installedVersion: "4.1.9", toOwner: null, toWorkspaceId: null };
+      installedManifest: "/installed/vitest/package.json", installedVersion: "4.1.12", toOwner: null, toWorkspaceId: null };
     const builtin = { path: filename, specifier: "node:assert/strict", status: "builtin", sourceTarget: null };
     const observed = checkTestingSystem({ root, config: config(), graph: { edges: [external, builtin] } });
     expect(observed.unknown.filter(({ ruleIds }) => ruleIds.includes("TEST-001"))).toEqual([]);

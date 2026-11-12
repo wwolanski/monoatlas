@@ -159,7 +159,7 @@ async function main() {
   const cliPackage = pack("cli");
   packageArtifacts.push(analyzer, cliPackage);
   run(npmManager.executable, [...npmManager.args, "install", "--no-audit", "--no-fund", ...(npmOffline ? ["--offline"] : []),
-    analyzer.filename, cliPackage.filename, "vitest@4.1.9", "@vitest/coverage-v8@4.1.9", "@playwright/test@1.64.1"], consumer,
+    analyzer.filename, cliPackage.filename, "vitest@4.1.12", "@vitest/coverage-v8@4.1.12", "@playwright/test@1.64.1"], consumer,
   [0], { timeout: 600_000 });
 
   const installedAnalyzer = path.join(consumer, "node_modules/@repoatlas/analyzer/package.json");
@@ -178,7 +178,7 @@ async function main() {
     analyzer: JSON.parse(fs.readFileSync(installedAnalyzer, "utf8")).version,
     cli: JSON.parse(fs.readFileSync(path.join(consumer, "node_modules/@repoatlas/cli/package.json"), "utf8")).version,
   };
-  assert.equal(versions.vitest, "4.1.9");
+  assert.equal(versions.vitest, "4.1.12");
   assert.equal(versions.playwright, "1.64.1");
   packageArtifacts.push({ name: "tool-versions", ...versions });
 
@@ -446,8 +446,8 @@ async function main() {
   });
   assert.ok(belowThreshold.missing.includes("threshold:lines:80"));
   const incompatibleShards = arch.mergeTestCoverageReports([
-    { fingerprint: { value: "source-one" }, tool: { id: "vitest", version: "4.1.9" }, format: "istanbul-json", files: [] },
-    { fingerprint: { value: "source-two" }, tool: { id: "vitest", version: "4.1.9" }, format: "istanbul-json", files: [] },
+    { fingerprint: { value: "source-one" }, tool: { id: "vitest", version: "4.1.12" }, format: "istanbul-json", files: [] },
+    { fingerprint: { value: "source-two" }, tool: { id: "vitest", version: "4.1.12" }, format: "istanbul-json", files: [] },
   ]);
   assert.equal(incompatibleShards.status, "unavailable", "reports from different source fingerprints must not merge");
   gates.push({ id: "coverage-denominator-threshold-and-shards", status: "passed",

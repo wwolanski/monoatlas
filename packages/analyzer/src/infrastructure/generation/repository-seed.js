@@ -138,15 +138,24 @@ function parseEngine(range) {
 }
 
 function combinedEngine(ranges) {
-  const parsed = ranges.map(parseEngine).filter(Boolean);
+  const parsed = ranges.filter((range) => typeof range === "string")
+    .map((range) => range.split("||").map(parseEngine).filter(Boolean))
+    .filter((alternatives) => alternatives.length);
   if (!parsed.length) return undefined;
-  const lower = parsed.map((entry) => entry.lower).sort(compareVersion).at(-1);
-  const upper = parsed.filter((entry) => entry.upper).map((entry) => entry.upper).sort(compareVersion)[0] || null;
-  if (upper && compareVersion(lower, upper) >= 0) {
+  let intersection = parsed[0];
+  for (const alternatives of parsed.slice(1)) {
+    intersection = intersection.flatMap((left) => alternatives.flatMap((right) => {
+      const lower = compareVersion(left.lower, right.lower) >= 0 ? left.lower : right.lower;
+      const upper = [left.upper, right.upper].filter(Boolean).sort(compareVersion)[0] || null;
+      return upper && compareVersion(lower, upper) >= 0 ? [] : [{ lower, upper }];
+    }));
+  }
+  if (!intersection.length) {
     throw new TypeError("Generated workspace Node engine ranges do not intersect; align owner runtime requirements before seeding.");
   }
   const version = (parts) => [parts[0], parts[1] || 0, parts[2] || 0].join(".");
-  return ">=" + version(lower) + (upper ? " <" + version(upper) : "");
+  return [...new Set(intersection.sort((left, right) => compareVersion(left.lower, right.lower))
+    .map(({ lower, upper }) => ">=" + version(lower) + (upper ? " <" + version(upper) : "")))].join(" || ");
 }
 
 function aggregateKnip(owners, knipConfigs) {

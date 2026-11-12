@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "node": { "reference": "24.22.1", "engines": ">=22.23.4" },
+  "node": { "reference": "24.22.1", "engines": ">=24.22.1 <25 || >=26.12.1 <27" },
   "dependencies": { "fastify": "5.12.7" },
   "optionalDependencies": { "@fastify/autoload": "6.5.1" },
   "rootDevDependencies": { "knip": "6.44.0" },
